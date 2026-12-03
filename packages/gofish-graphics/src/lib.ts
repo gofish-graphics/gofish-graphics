@@ -279,6 +279,7 @@ export {
   subtract,
   exclude,
   atop,
+  withBounds,
 } from "./ast/marks/chart";
 export type {
   CompositePaint,

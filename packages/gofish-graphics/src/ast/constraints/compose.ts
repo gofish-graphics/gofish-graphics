@@ -378,6 +378,12 @@ export type SharingPlan = {
    *  with content a σ-scope of its own (`GoFishNode.isScope`). None when
    *  absent. */
   rooms?: [Set<number>, Set<number>];
+  /** PROTOTYPE (user-space layouts): per axis, children that are a scale
+   *  of their own, domain included: each is the root of a space of its own
+   *  for the keyed domains (`keyedDomains.ts`), as a coordinate space is,
+   *  so its data never joins the domain of the space around it (a
+   *  `withBounds` node's children). None when absent. */
+  spaces?: [Set<number>, Set<number>];
   /** Per axis: children a datum `position` places. None when absent. */
   datumPlaced?: [Set<number>, Set<number>];
   /** Per axis: the data width of the cell a datum interval places a child

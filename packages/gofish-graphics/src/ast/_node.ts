@@ -2352,7 +2352,12 @@ export class GoFishNode {
    */
   public resolveAliases(): void {
     const work: (() => void)[] = [];
-    this.collectAxisScopeWork(BASE_AXIS_SCOPE, work);
+    // A subtree resolved inside a tree (an arrangement a `withBounds` node
+    // builds in its layout) is in the scope of the nodes above it.
+    this.collectAxisScopeWork(
+      this.parent?.axisScope() ?? BASE_AXIS_SCOPE,
+      work
+    );
     for (const run of work) run();
   }
 

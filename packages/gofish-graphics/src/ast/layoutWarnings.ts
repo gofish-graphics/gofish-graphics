@@ -260,6 +260,29 @@ export function fixedOverflow(
   );
 }
 
+/**
+ * PROTOTYPE (user-space layouts): whether `node`'s fixed parts fit
+ * `bounds`, the test behind {@link fixedOverflow}: on each axis, the claim
+ * of its content at σ = 0 needs no more than the bounds. A node that is a
+ * scope of its own claims nothing outward, so its content's claim is read
+ * (`composeExtent` over its children's claims).
+ */
+export function fixedFits(
+  node: GoFishNode,
+  bounds: readonly number[]
+): boolean {
+  const content = node.composeExtent(
+    node.children.map((c) => c.resolveExtent())
+  );
+  return ([0, 1] as const).every((axis) => {
+    const claim = content[axis];
+    return (
+      claim === undefined ||
+      !Pwl.overflows(room(Pwl.at(claim.width, 0)), bounds[axis])
+    );
+  });
+}
+
 /** A `fixed-overflow` warning: `node`'s fixed `parts` need `needed` pixels
  *  on `axis`, more than the `available` pixels of its slot, so the parts
  *  that scale are drawn as if the fixed parts took no room. */

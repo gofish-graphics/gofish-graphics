@@ -13,7 +13,7 @@ import {
   validateOperands,
   type ConstraintSpec,
 } from "./index";
-import { childNameKey, type ConstraintRef } from "./shared";
+import { NodeOperand, childNameKey, type ConstraintRef } from "./shared";
 import { andThen, isThenable, mapInOrder, type MaybePromise } from "../../util";
 
 /**
@@ -192,6 +192,23 @@ export function resolveRelateClauses(
           );
         } else terms.push({ term: c, position });
       });
+      // A built node is a handle on itself (the children a `withBounds`
+      // function is handed): as an operand it means that node.
+      // One operand per node, so the operand lists of a spec agree.
+      const handles = new Map<GoFishNode, NodeOperand>();
+      const handle = (ref: unknown) => {
+        if (!(ref instanceof GoFishNode)) return ref;
+        let h = handles.get(ref);
+        if (h === undefined) handles.set(ref, (h = new NodeOperand(ref)));
+        return h;
+      };
+      for (const c of constraints) {
+        const spec = c as { operands?: unknown[]; children?: unknown[] };
+        if (Array.isArray(spec.operands))
+          spec.operands = spec.operands.map(handle);
+        if (Array.isArray(spec.children))
+          spec.children = spec.children.map(handle);
+      }
       validateOperands(constraints, layer);
       // One at a time, like `reifyChildrenSequentially`: resolving a term can
       // have effects (a mark function or builder runs), so their order is

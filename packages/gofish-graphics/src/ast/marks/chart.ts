@@ -78,6 +78,11 @@ import type {
   ZOrderValue,
 } from "./createOperator";
 import { layer as Layer } from "../graphicalOperators/layer";
+import {
+  WithBounds as WithBoundsNode,
+  type WithBoundsFn,
+  type WithBoundsOptions,
+} from "../graphicalOperators/withBounds";
 import type { BlendMode } from "../blendMode";
 import {
   applyFilter,
@@ -1689,3 +1694,29 @@ export const exclude = makeCompositeCombinator<ExcludeOptions>(
   "exclude"
 );
 export const atop = makeCompositeCombinator<AtopOptions>(Atop, "atop");
+
+/**
+ * PROTOTYPE (user-space layouts): `withBounds(children, fn, options?)`, a
+ * node whose arrangement `fn(bounds, children, { fits })` returns once its
+ * bounds are known, in the place pass (see `graphicalOperators/withBounds`).
+ * The children are resolved here, as any combinator's are, and are the
+ * node's children from the start.
+ */
+export function withBounds<T>(
+  marks: MarkChild[],
+  fn: WithBoundsFn,
+  opts: WithBoundsOptions = {}
+): NameableMark<T> {
+  const base: Mark<T> = (d, key, given): any => {
+    const layerContext = markContext(given);
+    const children = mapInOrder(marks, (m) =>
+      resolveMarkResult(m, layerContext, d, key)
+    );
+    return andThen(children, (children) => {
+      const node = WithBoundsNode(opts, children, fn, layerContext);
+      node.datum = datumOfInput(d as unknown[]);
+      return node;
+    });
+  };
+  return nameableMark(base);
+}

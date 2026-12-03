@@ -223,7 +223,9 @@ export class KeyedDomains {
             ? seats[axis]
             : {
                 spaceRoot:
-                  role(axis) === "nested" ? child : seats[axis].spaceRoot,
+                  role(axis) === "nested" || plan.spaces?.[axis].has(i)
+                    ? child
+                    : seats[axis].spaceRoot,
                 top: child,
                 topType: child._underlyingSpace?.[axis],
               }
