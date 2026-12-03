@@ -28,12 +28,51 @@ export class LengthValue {
     /** Pixels added to the percent (`percent(n).offset(px)`). */
     public readonly px?: number,
     /** A weight: `fr` shares of the σ of the nearest scope. */
-    public readonly fr?: number
-  ) {}
+    public readonly fr?: number,
+    read?: () => Pwl.Value
+  ) {
+    // Not an own enumerable field, so a percent or fr keeps exactly its
+    // wire fields (the IR check walks them).
+    if (read !== undefined)
+      Object.defineProperty(this, "read", { value: read, enumerable: false });
+  }
+  /** PROTOTYPE (user-space layouts, stage 2): a length read off children
+   *  (`measure` in `layoutProtocol.ts`), as a value in the σ of their
+   *  scope, read when the claim walk asks for it. It is written before
+   *  the children's claims exist, and its arithmetic stays symbolic. */
+  declare readonly read?: () => Pwl.Value;
+
+  /** This length plus another, or plus pixels. Only a measured length
+   *  composes this way; a percent takes `offset`. */
+  add(other: LengthValue | number): LengthValue {
+    return measured(() => Pwl.add(readOf(this), readOf(other)));
+  }
+  /** This length less another, or less pixels. */
+  sub(other: LengthValue | number): LengthValue {
+    return measured(() => Pwl.add(readOf(this), Pwl.negate(readOf(other))));
+  }
+  /** This length times `k`. */
+  times(k: number): LengthValue {
+    return measured(() => Pwl.scale(k, readOf(this)));
+  }
+  /** Its pixels: only for a length with no scale in it, read once the
+   *  claims exist. A comparison needs pixels, so a decision made on a
+   *  length that the scale changes is an error. */
+  get pixels(): number {
+    const v = readOf(this);
+    if (!Pwl.isConstant(v))
+      throw new Error(
+        "a measured length changes with the scale, so it has no pixels " +
+          "before the scale is solved. Compose it with add, sub, times " +
+          "and maxLength, and give it to a relation."
+      );
+    return Pwl.at(v, 0);
+  }
 
   /** This percent plus `px` pixels (CSS `calc(30% + 10px)`). An `fr`
    *  weight takes no offset. */
   offset(px: number): LengthValue {
+    if (this.read !== undefined) return this.add(px);
     if (this.fr !== undefined)
       throw new Error(
         `fr(${this.fr}).offset(...): an fr weight takes no offset.`
@@ -46,6 +85,11 @@ export class LengthValue {
   }
 
   toJSON(): Length {
+    if (this.read !== undefined)
+      throw new Error(
+        "a measured length is read off children inside the engine, so it " +
+          "has no wire form."
+      );
     return this.fr !== undefined
       ? { type: "length", fr: this.fr }
       : this.px === undefined || this.px === 0
@@ -53,6 +97,27 @@ export class LengthValue {
         : { type: "length", percent: this.percent!, px: this.px };
   }
 }
+
+/** A measured length: `read` gives its value in σ once the claims exist. */
+export const measured = (read: () => Pwl.Value): LengthValue =>
+  new LengthValue(undefined, undefined, undefined, read);
+
+/** The value in σ of a measured length or of pixels. A percent or an `fr`
+ *  is a share of the bounds or the scope it is laid out in, so it does not
+ *  compose with one. */
+const readOf = (v: LengthValue | number): Pwl.Value => {
+  if (typeof v === "number") return Pwl.constant(v);
+  if (v.read === undefined)
+    throw new Error(
+      `${printLength(v)} does not compose with a measured length: a percent ` +
+        `or an fr is a share of the bounds or the scope it is laid out in.`
+    );
+  return v.read();
+};
+
+/** The larger of lengths, at every scale. */
+export const maxLength = (...ls: (LengthValue | number)[]): LengthValue =>
+  measured(() => Pwl.envelope(ls.map(readOf)));
 
 /** The wire form of a {@link LengthValue}. */
 export type Length = Frontend.LengthIR;
@@ -93,6 +158,7 @@ export const isFr = (v: Length | LengthValue): boolean =>
 /** `v` as it is written: `percent(30)`, `percent(30).offset(10)`,
  *  `fr(2)`. */
 export const printLength = (v: Length | LengthValue): string => {
+  if ((v as LengthValue).read !== undefined) return "a measured length";
   const { percent: p, px, fr: k } = v as LengthFields;
   if (k !== undefined) return `fr(${k})`;
   return px === undefined || px === 0
@@ -111,6 +177,8 @@ export const lengthIn = (
   room: () => Pwl.Value
 ): Pwl.Value => {
   if (typeof v === "number") return Pwl.constant(v);
+  const read = (v as LengthValue).read;
+  if (read !== undefined) return read();
   const { percent: p, px, fr: k } = v as LengthFields;
   if (k !== undefined) return Pwl.affine(k, 0);
   return Pwl.addConstant(Pwl.scale((p ?? 0) / 100, room()), px ?? 0);

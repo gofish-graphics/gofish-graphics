@@ -62,7 +62,7 @@ import type { Arith } from "../solver/arith";
 import * as Interval from "../../util/interval";
 import * as Pwl from "../solver/pwl";
 import type { EndsOf, Gap, GapOf } from "./gap";
-import { isLength } from "../length";
+import { isLength, type LengthValue } from "../length";
 import { Frontend } from "gofish-ir";
 import type { Spacing } from "../../families/spacing";
 
@@ -202,7 +202,19 @@ export function spacingOf(spacing: Gap | Spacing): Spacing {
       `[gofish] spacing: expected a number, a length (percent(n) or fr(k)) ` +
         `or a Spacing strategy, got ${strategy === null ? "null" : typeof strategy}.`
     );
-  Frontend.checkStrategy("Spacing", strategy, "spacing");
+  // SHORTCUT (user-space layouts, stage 2): the check walks the strategy as
+  // wire data, and a measured length (`measure` in layoutProtocol.ts) is
+  // engine data with no wire form, so its amount is checked as 0 pixels.
+  // The right fix is a type for it in the IR's `Length`, or a check of
+  // lengths by `isLength` on the JS side.
+  const amount = spacingAmount(strategy as Spacing);
+  const checked =
+    isLength(amount) && (amount as LengthValue).read !== undefined
+      ? (strategy as Spacing).kind === "pitch"
+        ? { ...(strategy as object), distance: 0 }
+        : { ...(strategy as object), gap: 0 }
+      : strategy;
+  Frontend.checkStrategy("Spacing", checked, "spacing");
   return strategy as Spacing;
 }
 

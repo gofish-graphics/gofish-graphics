@@ -26,6 +26,11 @@ export type { FieldAccessor, LiteralValue } from "./ast/data";
 // share of the nearest scope's room (#1176 step 6).
 export { percent, fr } from "./ast/length";
 export type { LengthValue, Length } from "./ast/length";
+// PROTOTYPE (user-space layouts): measured lengths, `measure(child).w`,
+// composed with `maxLength(...)`, `.add`, `.times`. (`Length.max` would
+// collide with the exported wire type `Length`.)
+export { measure } from "./ast/measuredLength";
+export { maxLength } from "./ast/length";
 // `chunk(size)` — a `by` key that groups consecutive rows `size` at a time
 // (a bin over row position).
 export { chunk } from "./ast/data";
