@@ -162,8 +162,10 @@
           <tr>
             <td><code>choose(children, alternatives)</code></td>
             <td>
-              Takes the first alternative that fits. In the prototype it is
-              eight lines of user code on top of <code>withBounds</code>.
+              Takes the first alternative that fits. The prototype's version is
+              eight lines of user code on top of <code>withBounds</code>, and it
+              will be replaced by a node kind of its own. See "How a full
+              <code>choose</code> would be built" below.
             </td>
             <td><span class="tag proto">prototype</span></td>
           </tr>
@@ -199,6 +201,14 @@
         parts that do not shrink with the scale, fit the bounds.
       </li>
     </ul>
+    <p>
+      The callback receives the children because a mark is a recipe.
+      <code>rect({...})</code> does not return a node. It returns a function
+      that builds a node when a parent uses it, and each use builds a new node.
+      So the list holds recipes, and the callback receives the nodes that were
+      built from them. <code>.relate</code> on main has the same shape for the
+      same reason, and its callback receives the children by name.
+    </p>
 
     <h2>The examples</h2>
     <div class="gallery">
@@ -430,9 +440,9 @@
         <p>
           <code>pitched</code> is a plain function that returns a layer with
           constraints, and the pitch is the length
-          <code>max(3σ, σ, 4σ, ...) + 6</code>. It should not need
-          <code>withBounds</code>. It is called inside one here because of the
-          first item in the next section.
+          <code>max(3σ, σ, 4σ, ...) + 6</code>. It is called inside a
+          <code>withBounds</code> here only because of item 1 in the next
+          section.
         </p>
       </div>
 
@@ -452,8 +462,9 @@
         {{code:wb-slice-dice}}
         <p>
           There is no <code>withBounds</code> and no <code>measure</code> here.
-          It uses <code>spread</code> with no gap where it should use
-          <code>stack</code>, because of the second item in the next section.
+          A treemap's cells are amounts of one whole, so each level is a
+          <code>stack</code> with its <code>size</code> option, which is on
+          main.
         </p>
       </div>
     </div>
@@ -465,63 +476,21 @@
     </p>
     <ol>
       <li>
-        <b>A mark cannot be used in a constraint until it is built.</b> So
-        <code>pitched</code>, which is a plain function, had to be called inside
-        a <code>withBounds</code>. That is a misuse of <code>withBounds</code>.
-        The fix is to make a mark usable as a constraint operand when it is
-        created.
+        <b>A helper function cannot name its children in a constraint.</b>
+        <code>.relate</code> gives its callback the children by name only, so a
+        function that takes an array of children has nothing to pass to
+        <code>Constraint.align</code>. The built-in operators use an internal
+        call that refers to children by position. <code>pitched</code> was
+        called inside a <code>withBounds</code> to get the built children. The
+        fix is for <code>.relate</code> to give its callback the children by
+        position as well.
       </li>
       <li>
-        <b><code>stack</code> rejects <code>fr</code> parts.</b> A stack adds
-        data amounts, so the slice and dice treemap used
-        <code>spread</code> with no gap. The fix is for <code>stack</code> to
-        accept shares.
-      </li>
-      <li>
-        <b
-          >Under a coordinate transform the bounds are in the transform's
-          units.</b
-        >
-        Inside <code>Coord.polar()</code> the function received
-        <code>w</code> as 2π radians and <code>h</code> as 120 pixels of radius,
-        so <code>w &gt;= h</code> compared an angle with a length.
-        <div class="natural">
-          <figure>
-            <img
-              src="img/wb-split-polar.png"
-              alt="The binary split under a polar transform, as two rings"
-            />
-            <figcaption>
-              The split under <b>Coord.polar()</b>. It always splits along the
-              radius.
-            </figcaption>
-          </figure>
-        </div>
-        <p>
-          The fix needs a decision. The bounds could be given in pixels, or they
-          could carry their units so that comparing an angle with a length is an
-          error.
-        </p>
-      </li>
-      <li>
-        <b>Circle packing as a plain function overflows.</b> The radii and
-        positions were computed from the data and placed in one unit, so the
-        discs touch correctly. A mark placed at a data position reports only
-        that position to measure, and not its size around it. So the scale was
-        fit to the centers, and the discs spill 62 and 87 pixels past the
-        canvas.
-        <div class="natural">
-          <figure>
-            <img
-              src="img/wb-circle-pack.png"
-              alt="Packed discs cut off at the top and right edges"
-            />
-          </figure>
-        </div>
-        <p>
-          This is a rule of the engine today, and scatter plots with large marks
-          hit it too.
-        </p>
+        <b>The prototype's <code>choose</code> is too weak.</b> It is built on
+        <code>withBounds</code>, so the node fills its bounds and has its own
+        scale. A legend that should take only the room it needs cannot be
+        written with it. The next section says how a full <code>choose</code>
+        would be built.
       </li>
       <li>
         <b>The root legend is built before place.</b> It lists every child of a
@@ -529,16 +498,15 @@
         The fix is to build the legend from what was placed.
       </li>
       <li>
-        <b>New operators get no axes.</b> The operators that
-        <code>fn</code> creates are made during place, after axes and labels are
-        added. A chart passed in as a child keeps its own axes. A
-        <code>spread</code> created by <code>fn</code> cannot have any.
+        <b>New operators get no axes.</b> The operators that the function
+        creates are made during place, after axes and labels are added. A chart
+        passed in as a child keeps its own axes. A <code>spread</code> created
+        by the function cannot have any.
       </li>
       <li>
         <b><code>measure</code> cannot read a child that fills its bounds.</b>
-        It throws. So <code>fn</code> cannot pick a column count from the
-        measured width of a panel, and the small multiples story uses the number
-        165.
+        It throws. So the function cannot pick a column count from the measured
+        width of a panel, and the small multiples story uses the number 165.
       </li>
       <li>
         <b>A measured length cannot be serialized.</b> The prototype checks it
@@ -547,40 +515,127 @@
         serialized format, which Python also needs.
       </li>
       <li>
-        <b><code>fn</code> runs again on every place.</b> <code>fits</code>
-        builds each candidate layout to test it. Nothing is cached.
+        <b>The function runs again on every place.</b> <code>fits</code> builds
+        each candidate layout to test it. Nothing is cached.
       </li>
     </ol>
     <p>
-      My reading of this list, for the question of whether this is the right
-      abstraction:
+      Two results are not on this list, because they are not about this design.
     </p>
+    <p>
+      <b
+        >Under a coordinate transform the bounds are in the transform's
+        units.</b
+      >
+      Inside <code>Coord.polar()</code> the function receives the angle range in
+      radians and the radius range in pixels, 2π and 120 in the story below.
+      That is the box the transform hands to every child, and
+      <code>withBounds</code> passes it on unchanged. The split compares the two
+      numbers, so it always runs along the radius. What that box should mean
+      belongs to the coordinate work, and the engine code already notes it (TODO
+      #1176).
+    </p>
+    <div class="natural">
+      <figure>
+        <img
+          src="img/wb-split-polar.png"
+          alt="The binary split under a polar transform, as two rings"
+        />
+        <figcaption>The split under <b>Coord.polar()</b>.</figcaption>
+      </figure>
+    </div>
+    <p>
+      <b
+        >A circle with a data position and a data size is measured as a
+        point.</b
+      >
+      Circle packing as a plain function places and sizes its discs in one data
+      unit. The discs touch correctly and hang past the canvas, because the
+      scale was fit to their centers alone. A rect with the same two values is
+      measured as an interval and fits. This is issue #1417, and main has it
+      too.
+    </p>
+    <div class="natural">
+      <figure>
+        <img
+          src="img/wb-circle-pack.png"
+          alt="Packed discs cut off at the top and right edges"
+        />
+      </figure>
+    </div>
+
+    <h2>How a full <code>choose</code> would be built</h2>
+    <p>
+      The maintainer wants <code>choose</code> at full strength, as its own node
+      kind and not as a composition of other things. It is not built. This is
+      how it could be.
+    </p>
+    <ol>
+      <li>
+        <b>The node.</b> <code>choose</code> holds its alternatives as separate
+        subtrees, built up front. Because a mark is a recipe,
+        <code
+          >choose([spread({ dir: "x" }, [plot, legend]), spread({ dir: "y" },
+          [plot, legend])])</code
+        >
+        builds separate nodes for each alternative from the same two recipes.
+        Every step before place sees all of them. Only the chosen one is placed
+        and drawn.
+      </li>
+      <li>
+        <b>Its measure.</b> The node has a current alternative, and its size is
+        that alternative's size. So it takes only the room its content needs,
+        and it shares its parent's scale.
+      </li>
+      <li>
+        <b>Picking.</b> The engine picks while it fits the scale. For each
+        alternative in order, it makes that alternative current, measures again
+        from the <code>choose</code> node up to the root of the group that
+        shares the scale, and solves the scale. It keeps the first alternative
+        whose fixed parts fit. Each alternative's own subtree is measured once
+        and kept.
+      </li>
+      <li>
+        <b>The cost.</b> It is one walk up the ancestors and one solve for each
+        alternative. The label angle choice on main
+        (<code>chooseFirstFit</code>) rebuilds and lays out the whole chart for
+        each candidate, so it would be the first thing to move onto the node.
+      </li>
+    </ol>
+    <p>What the code supports:</p>
     <ul>
       <li>
-        <code>withBounds</code> did what it was meant to do in seven examples,
-        and the squarify result matches the built-in to rounding error. The
-        function that returns ordinary operators was easier to write than a
-        function that returns rectangles.
+        The test "do the fixed parts fit" exists as a pure function (<code
+          >fixedOverflow</code
+        >
+        in <code>layoutWarnings.ts</code>).
       </li>
       <li>
-        Items 1 and 2 are not about <code>withBounds</code>. They are gaps that
-        make plain functions harder to write than they should be.
+        A node's measure reads its parent in six places, so a child shared
+        between alternatives would have to be measured once for each anyway.
+        Separate subtrees cost nothing extra.
+      </li>
+    </ul>
+    <p>What is missing or open:</p>
+    <ul>
+      <li>
+        Nothing clears the kept measure for a node's ancestors only. The one
+        reset, <code>clearUnderlyingSpace</code>, clears a whole subtree. Step 3
+        needs that added.
       </li>
       <li>
-        Item 3 is the one that questions the abstraction itself. A function that
-        reads pixel numbers is only meaningful where the bounds are a pixel
-        rectangle. Under a coordinate transform they are not.
+        A name appears once in each alternative, so a <code>ref</code> from
+        outside has to resolve to the chosen one.
       </li>
       <li>
-        <code>choose</code> built on <code>fits</code> works for the legend, but
-        it is weaker than the <code>choose</code> of the choice proposal,
-        because the node fills its bounds. A legend that should take only the
-        room it needs cannot be written this way.
+        A layout with a data scale always fits, because the scale shrinks. A
+        breakpoint needs a minimum size on the alternative (#630). The choice
+        proposal (artifact XNcR48ib) raised this, and it is not settled.
       </li>
       <li>
-        The binary treemap makes one <code>withBounds</code> node for each
-        split, and each has its own scale. That is right for a treemap. It would
-        be wrong for a layout whose parts must share a scale across splits.
+        Several <code>choose</code> nodes in one group are picked one at a time,
+        in order. Optimal wrapping needs the pretty printer method of keeping a
+        set of candidate sizes, which is a later step.
       </li>
     </ul>
 
@@ -829,17 +884,21 @@
             <td>A row pitched by its widest child</td>
           </tr>
           <tr>
+            <td>Whether its content fits</td>
+            <td><code>choose</code></td>
+            <td>The chosen alternative's</td>
+            <td>Legend beside or below, label angle, wrapping</td>
+          </tr>
+          <tr>
             <td>Its bounds</td>
             <td><code>withBounds</code></td>
             <td>It fills its bounds, or has a stated size</td>
-            <td>
-              Treemap splits, squarify, force, breakpoints, <code>choose</code>
-            </td>
+            <td>Treemap splits, squarify, force, breakpoints</td>
           </tr>
         </tbody>
       </table>
     </div>
-    <p><b>The node kinds.</b> The engine needs four kinds of node.</p>
+    <p><b>The node kinds.</b> The engine needs five kinds of node.</p>
     <ul>
       <li>
         A <b>layer</b> has children, constraints, and optionally a coordinate
@@ -849,6 +908,10 @@
       <li>
         A <b><code>withBounds</code></b> node has children and a function of its
         bounds.
+      </li>
+      <li>
+        A <b><code>choose</code></b> node holds alternative layouts and draws
+        one.
       </li>
       <li>A <b>reference</b> points at a node somewhere else.</li>
     </ul>

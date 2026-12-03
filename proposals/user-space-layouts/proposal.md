@@ -27,7 +27,7 @@ There are four. The first is on main today.
 | `layer(children).relate(fn)` with `Constraint.align`, `Constraint.distribute`, `Constraint.position`, `Constraint.nest` | Constraints among the children of one layer. `spread`, `stack`, `scatter` and `table` are functions that return this. The engine derives both passes from the constraints, so the author writes neither.                                | (today)     |
 | `measure(child)`                                                                                                        | Returns the child's size as `{ w, h }`. Each is a length, which is a size that may depend on the scale. Lengths have `.add(n)`, `.sub(n)`, `.times(n)` and `maxLength(...lengths)`. An author uses them inside constraints.             | (prototype) |
 | `withBounds(children, fn, { w, h })`                                                                                    | A node whose arrangement is computed from its bounds. `fn(bounds, children, { fits })` runs during place. `bounds` is `{ w, h }` in pixels. It returns an ordinary layout of the children, or one of them. The size option is optional. | (prototype) |
-| `choose(children, alternatives)`                                                                                        | Takes the first alternative that fits. In the prototype it is eight lines of user code on top of `withBounds`.                                                                                                                          | (prototype) |
+| `choose(children, alternatives)`                                                                                        | Takes the first alternative that fits. The prototype's version is eight lines of user code on top of `withBounds`, and it will be replaced by a node kind of its own. See "How a full `choose` would be built" below.                   | (prototype) |
 
 `fr(n)` and `percent(n)`, both on main, give a child a share of its parent's bounds without any function.
 
@@ -53,6 +53,8 @@ What `withBounds` does:
 - The children are built up front and passed in, so the engine's earlier steps (colors, names, axes, labels) have already seen them. `fn` may not create marks. The prototype throws if the returned layout has a leaf that was not passed in.
 - A child that `fn` leaves out is not drawn.
 - `fits(layout)` is true when the fixed parts of a layout, the parts that do not shrink with the scale, fit the bounds.
+
+The callback receives the children because a mark is a recipe. `rect({...})` does not return a node. It returns a function that builds a node when a parent uses it, and each use builds a new node. So the list holds recipes, and the callback receives the nodes that were built from them. `.relate` on main has the same shape for the same reason, and its callback receives the children by name.
 
 ### The examples
 
@@ -331,84 +333,83 @@ export const PitchedBars = {
 };
 ```
 
-`pitched` is a plain function that returns a layer with constraints, and the pitch is the length `max(3σ, σ, 4σ, ...) + 6`. It should not need `withBounds`. It is called inside one here because of the first item in the next section.
+`pitched` is a plain function that returns a layer with constraints, and the pitch is the length `max(3σ, σ, 4σ, ...) + 6`. It is called inside a `withBounds` here only because of item 1 in the next section.
 
 #### A slice and dice treemap with shares only (prototype)
 
 ![](img/wb-slice-dice.png)
 
 ```js
+/** Lakes side by side, each sized by its catch, and in each lake its
+ *  species one above the other, each sized by its count. A treemap's cells
+ *  are amounts of one whole, so each level is a stack with its `size`
+ *  option. */
 const sliceDice = () =>
-  spread(
-    { dir: "x", spacing: 0 },
+  split(
+    "x",
+    lakes.map((lake) => lake.count),
     lakes.map((lake) =>
-      spread(
-        { dir: "y", spacing: 0, w: fr(lake.count) },
-        speciesNames.map((species) => {
-          const count =
+      split(
+        "y",
+        speciesNames.map(
+          (species) =>
             seafood.find((d) => d.lake === lake.label && d.species === species)
-              ?.count ?? 0;
-          return rect({
-            h: fr(count),
-            fill: hues[speciesNames.indexOf(species)],
-            stroke: "white",
-            strokeWidth: 1,
-          });
-        })
+              ?.count ?? 0
+        ),
+        speciesNames.map((species, i) =>
+          rect({ fill: hues[i], stroke: "white", strokeWidth: 1 })
+        )
       )
     )
   );
 ```
 
-There is no `withBounds` and no `measure` here. It uses `spread` with no gap where it should use `stack`, because of the second item in the next section.
+There is no `withBounds` and no `measure` here. A treemap's cells are amounts of one whole, so each level is a `stack` with its `size` option, which is on main.
 
 ### Where it did not fit
 
 These are the places where the prototype hit a wall or took a shortcut. Each one says what the right fix would be.
 
-1.  **A mark cannot be used in a constraint until it is built.** So `pitched`, which is a plain function, had to be called inside a `withBounds`. That is a misuse of `withBounds`. The fix is to make a mark usable as a constraint operand when it is created.
+1.  **A helper function cannot name its children in a constraint.** `.relate` gives its callback the children by name only, so a function that takes an array of children has nothing to pass to `Constraint.align`. The built-in operators use an internal call that refers to children by position. `pitched` was called inside a `withBounds` to get the built children. The fix is for `.relate` to give its callback the children by position as well.
+2.  **The prototype's `choose` is too weak.** It is built on `withBounds`, so the node fills its bounds and has its own scale. A legend that should take only the room it needs cannot be written with it. The next section says how a full `choose` would be built.
+3.  **The root legend is built before place.** It lists every child of a `withBounds`, drawn or not. The stories turn the legend off. The fix is to build the legend from what was placed.
+4.  **New operators get no axes.** The operators that the function creates are made during place, after axes and labels are added. A chart passed in as a child keeps its own axes. A `spread` created by the function cannot have any.
+5.  **`measure` cannot read a child that fills its bounds.** It throws. So the function cannot pick a column count from the measured width of a panel, and the small multiples story uses the number 165.
+6.  **A measured length cannot be serialized.** The prototype checks it as 0 pixels when it validates the spacing. This is a declared shortcut with a TODO. The fix is a form for "the width of this child" in the serialized format, which Python also needs.
+7.  **The function runs again on every place.** `fits` builds each candidate layout to test it. Nothing is cached.
 
-2.  **`stack` rejects `fr` parts.** A stack adds data amounts, so the slice and dice treemap used `spread` with no gap. The fix is for `stack` to accept shares.
+Two results are not on this list, because they are not about this design.
 
-3.  **Under a coordinate transform the bounds are in the transform's units.** Inside `Coord.polar()` the function received `w` as 2π radians and `h` as 120 pixels of radius, so `w >= h` compared an angle with a length.
+**Under a coordinate transform the bounds are in the transform's units.** Inside `Coord.polar()` the function receives the angle range in radians and the radius range in pixels, 2π and 120 in the story below. That is the box the transform hands to every child, and `withBounds` passes it on unchanged. The split compares the two numbers, so it always runs along the radius. What that box should mean belongs to the coordinate work, and the engine code already notes it (TODO \#1176).
 
-    <div class="natural">
+![The binary split under a polar transform, as two rings](img/wb-split-polar.png)
 
-    ![The binary split under a polar transform, as two rings](img/wb-split-polar.png)
+_The split under **Coord.polar()**._
 
-    _The split under **Coord.polar()**. It always splits along the radius._
+**A circle with a data position and a data size is measured as a point.** Circle packing as a plain function places and sizes its discs in one data unit. The discs touch correctly and hang past the canvas, because the scale was fit to their centers alone. A rect with the same two values is measured as an interval and fits. This is issue \#1417, and main has it too.
 
-    </div>
+![](img/wb-circle-pack.png)
 
-    The fix needs a decision. The bounds could be given in pixels, or they could carry their units so that comparing an angle with a length is an error.
+### How a full `choose` would be built
 
-4.  **Circle packing as a plain function overflows.** The radii and positions were computed from the data and placed in one unit, so the discs touch correctly. A mark placed at a data position reports only that position to measure, and not its size around it. So the scale was fit to the centers, and the discs spill 62 and 87 pixels past the canvas.
+The maintainer wants `choose` at full strength, as its own node kind and not as a composition of other things. It is not built. This is how it could be.
 
-    <div class="natural">
+1.  **The node.** `choose` holds its alternatives as separate subtrees, built up front. Because a mark is a recipe, `choose([spread({ dir: "x" }, [plot, legend]), spread({ dir: "y" },           [plot, legend])])` builds separate nodes for each alternative from the same two recipes. Every step before place sees all of them. Only the chosen one is placed and drawn.
+2.  **Its measure.** The node has a current alternative, and its size is that alternative's size. So it takes only the room its content needs, and it shares its parent's scale.
+3.  **Picking.** The engine picks while it fits the scale. For each alternative in order, it makes that alternative current, measures again from the `choose` node up to the root of the group that shares the scale, and solves the scale. It keeps the first alternative whose fixed parts fit. Each alternative's own subtree is measured once and kept.
+4.  **The cost.** It is one walk up the ancestors and one solve for each alternative. The label angle choice on main (`chooseFirstFit`) rebuilds and lays out the whole chart for each candidate, so it would be the first thing to move onto the node.
 
-    ![](img/wb-circle-pack.png)
+What the code supports:
 
-    </div>
+- The test "do the fixed parts fit" exists as a pure function (`fixedOverflow` in `layoutWarnings.ts`).
+- A node's measure reads its parent in six places, so a child shared between alternatives would have to be measured once for each anyway. Separate subtrees cost nothing extra.
 
-    This is a rule of the engine today, and scatter plots with large marks hit it too.
+What is missing or open:
 
-5.  **The root legend is built before place.** It lists every child of a `withBounds`, drawn or not. The stories turn the legend off. The fix is to build the legend from what was placed.
-
-6.  **New operators get no axes.** The operators that `fn` creates are made during place, after axes and labels are added. A chart passed in as a child keeps its own axes. A `spread` created by `fn` cannot have any.
-
-7.  **`measure` cannot read a child that fills its bounds.** It throws. So `fn` cannot pick a column count from the measured width of a panel, and the small multiples story uses the number 165.
-
-8.  **A measured length cannot be serialized.** The prototype checks it as 0 pixels when it validates the spacing. This is a declared shortcut with a TODO. The fix is a form for "the width of this child" in the serialized format, which Python also needs.
-
-9.  **`fn` runs again on every place.** `fits` builds each candidate layout to test it. Nothing is cached.
-
-My reading of this list, for the question of whether this is the right abstraction:
-
-- `withBounds` did what it was meant to do in seven examples, and the squarify result matches the built-in to rounding error. The function that returns ordinary operators was easier to write than a function that returns rectangles.
-- Items 1 and 2 are not about `withBounds`. They are gaps that make plain functions harder to write than they should be.
-- Item 3 is the one that questions the abstraction itself. A function that reads pixel numbers is only meaningful where the bounds are a pixel rectangle. Under a coordinate transform they are not.
-- `choose` built on `fits` works for the legend, but it is weaker than the `choose` of the choice proposal, because the node fills its bounds. A legend that should take only the room it needs cannot be written this way.
-- The binary treemap makes one `withBounds` node for each split, and each has its own scale. That is right for a treemap. It would be wrong for a layout whose parts must share a scale across splits.
+- Nothing clears the kept measure for a node's ancestors only. The one reset, `clearUnderlyingSpace`, clears a whole subtree. Step 3 needs that added.
+- A name appears once in each alternative, so a `ref` from outside has to resolve to the chosen one.
+- A layout with a data scale always fits, because the scale shrinks. A breakpoint needs a minimum size on the alternative (\#630). The choice proposal (artifact XNcR48ib) raised this, and it is not settled.
+- Several `choose` nodes in one group are picked one at a time, in order. Optimal wrapping needs the pretty printer method of keeping a set of candidate sizes, which is a later step.
 
 ### The reasoning
 
@@ -480,13 +481,15 @@ The maintainer's guess was that a layout node can always be taken apart into con
 | ---------------------------------------------------- | -------------------------------------------------------------- | ----------------------------------------- | -------------------------------------------------------------- |
 | Nothing about sizes                                  | A function that returns a layer with constraints               | Derived, exact                            | `spread`, `stack`, `scatter`, `table`, slice and dice treemaps |
 | Its children's sizes, as lengths it does not compare | The same, with `measure(child)` lengths inside the constraints | Derived, exact                            | A row pitched by its widest child                              |
-| Its bounds                                           | `withBounds`                                                   | It fills its bounds, or has a stated size | Treemap splits, squarify, force, breakpoints, `choose`         |
+| Whether its content fits                             | `choose`                                                       | The chosen alternative's                  | Legend beside or below, label angle, wrapping                  |
+| Its bounds                                           | `withBounds`                                                   | It fills its bounds, or has a stated size | Treemap splits, squarify, force, breakpoints                   |
 
-**The node kinds.** The engine needs four kinds of node.
+**The node kinds.** The engine needs five kinds of node.
 
 - A **layer** has children, constraints, and optionally a coordinate transform.
 - A **mark** is a leaf. It has a size and draws itself.
 - A **`withBounds`** node has children and a function of its bounds.
+- A **`choose`** node holds alternative layouts and draws one.
 - A **reference** points at a node somewhere else.
 
 `tile` would be a function on `withBounds`. `position` and `offset` are a layer with one position constraint. The region operators and `cut` change how a layer is painted. `enclose`, `connect`, `arrow`, `line` and `ribbon` are marks that read references after place.

@@ -231,23 +231,25 @@ export const PitchedBars = {
 <!-- id: wb-slice-dice -->
 
 ```js
+/** Lakes side by side, each sized by its catch, and in each lake its
+ *  species one above the other, each sized by its count. A treemap's cells
+ *  are amounts of one whole, so each level is a stack with its `size`
+ *  option. */
 const sliceDice = () =>
-  spread(
-    { dir: "x", spacing: 0 },
+  split(
+    "x",
+    lakes.map((lake) => lake.count),
     lakes.map((lake) =>
-      spread(
-        { dir: "y", spacing: 0, w: fr(lake.count) },
-        speciesNames.map((species) => {
-          const count =
+      split(
+        "y",
+        speciesNames.map(
+          (species) =>
             seafood.find((d) => d.lake === lake.label && d.species === species)
-              ?.count ?? 0;
-          return rect({
-            h: fr(count),
-            fill: hues[speciesNames.indexOf(species)],
-            stroke: "white",
-            strokeWidth: 1,
-          });
-        })
+              ?.count ?? 0
+        ),
+        speciesNames.map((species, i) =>
+          rect({ fill: hues[i], stroke: "white", strokeWidth: 1 })
+        )
       )
     )
   );
