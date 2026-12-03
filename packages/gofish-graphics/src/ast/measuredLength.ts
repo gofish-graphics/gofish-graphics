@@ -10,7 +10,7 @@
  */
 import { GoFishNode } from "./_node";
 import type { GoFishAST } from "./_ast";
-import type { ConstraintRef } from "./constraints/shared";
+import { SlotOperand, type ConstraintRef } from "./constraints/shared";
 import { measured, type LengthValue } from "./length";
 import { axisName } from "./constraints/shared";
 
@@ -20,9 +20,14 @@ export type Measurable = GoFishNode | ConstraintRef;
 
 const nodeOf = (child: Measurable): GoFishAST => {
   if (child instanceof GoFishNode) return child;
-  // An operand bound by a `.relate()` call, or one a pass built, reads its
-  // nodes without its layer.
-  const nodes = child.means(undefined as unknown as GoFishNode);
+  // A slot operand (a `.relate()` child by position) reads its slot of the
+  // layer that handed it out. A name bound by a `.relate()` call, or a node
+  // a pass built, reads its nodes without a layer.
+  const nodes = child.means(
+    child instanceof SlotOperand
+      ? child.layer
+      : (undefined as unknown as GoFishNode)
+  );
   if (nodes.length !== 1)
     throw new Error(
       `measure(${child.name}): it means ${nodes.length} nodes; measure one.`

@@ -94,7 +94,7 @@ console.log("# scheduleRelate: ties go to the step declared first");
     (layer as any)([(rect as any)({ w: 10, h: 10 }).name("a")]).relate(
       // A macro's handle on the second clause's slot (a user's operand
       // names only nodes the layer held when the call ran).
-      ({ a }: any, layer: any) => {
+      ({ a }: any, _children: any, layer: any) => {
         const slot = layer.children.length + 1;
         const box = new SlotOperand(layer, slot);
         return [
@@ -210,7 +210,7 @@ console.log("# resolution: one stamp over the children and the constraints");
       (layer as any)([
         (rect as any)({ w: 10, h: 10 }).name("a"),
         (rect as any)({ w: 10, h: 10 }).name("b"),
-      ]).relate(({ a, b }: any, at: any) => [
+      ]).relate(({ a, b }: any, _children: any, at: any) => [
         Constraint.align({ x: "middle" }, [
           a,
           new SlotOperand(at, at.children.length),

@@ -13,7 +13,12 @@ import {
   validateOperands,
   type ConstraintSpec,
 } from "./index";
-import { NodeOperand, childNameKey, type ConstraintRef } from "./shared";
+import {
+  NodeOperand,
+  SlotOperand,
+  childNameKey,
+  type ConstraintRef,
+} from "./shared";
 import { andThen, isThenable, mapInOrder, type MaybePromise } from "../../util";
 
 /**
@@ -74,12 +79,16 @@ export type RelateClause =
   | undefined
   | false;
 
-/** A `.relate()` callback: it receives the layer's environment and the
- *  layer running it, and returns its clauses (or a promise of them). An
- *  author's callback reads only the environment; the deserializer's binds
- *  the wire's scope id to the layer. */
+/** A `.relate()` callback: it receives the layer's environment (its
+ *  children by name), the layer's children by position (one slot operand
+ *  per child, in child order, not counting an earlier call's drawing
+ *  clauses), and the layer running it, and returns its clauses (or a
+ *  promise of them). An author's callback reads the environment, the
+ *  children, or both: names suit a chart with many named parts, positions
+ *  a helper function that takes an array. */
 export type RelateFn = (
   env: RelateEnv,
+  children: SlotOperand[],
   layer: GoFishNode
 ) => RelateClause[] | PromiseLike<RelateClause[]>;
 

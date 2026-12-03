@@ -149,6 +149,7 @@ import {
   type DistributeConstraint,
 } from "./constraints/distribute";
 import { relateEnv } from "./constraints";
+import { SlotOperand } from "./constraints/shared";
 import { applyRelationalZBelowDefaults } from "./constraints/relationalPaint";
 import type { ResolvedConstraints } from "./_ref";
 import { resolveRelateClauses, type RelateFn } from "./constraints/relate";
@@ -3698,7 +3699,14 @@ export class GoFishNode {
    */
   public relate(fn: RelateFn, rows?: unknown): MaybePromise<this> {
     this.requireLayer();
-    return this.INTERNAL_relate(fn(relateEnv(this), this), rows);
+    // The children by position: a slot operand per child that is not an
+    // earlier call's drawing clause. Installing this call keeps those
+    // children in order at the front (`installRelate`), so the k-th of
+    // them fills slot k when the constraints are solved.
+    const children = this.children
+      .filter((_, i) => !this._relateClauses.has(i))
+      .map((_, k) => new SlotOperand(this, k));
+    return this.INTERNAL_relate(fn(relateEnv(this), children, this), rows);
   }
 
   /**
