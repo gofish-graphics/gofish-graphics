@@ -87,7 +87,12 @@
       existing stories were compared with the proposal branch, and the result is
       in the note under this paragraph.
     </p>
-    <p class="note">CAPTURE_DIFF_NOTE</p>
+    <p class="note">
+      All 748 existing stories render the same normalized DOM and the same
+      layout warnings as on the proposal branch (<code>pnpm capture-diff</code>
+      against commit 9d9b245cb). The 17 stories on this tab are the only
+      additions. The unit tests and the type check pass.
+    </p>
     <p>Three things are decided, all by the maintainer.</p>
     <ul>
       <li>
@@ -604,7 +609,7 @@
       >
       and <code>_node.ts:2597</code>). The proposal renames them to
       <code>measure</code> and <code>place</code> and uses those two words
-      everywhere, including in the public protocol below.
+      everywhere.
     </p>
     <p>
       The names have precedent. Jetpack Compose uses exactly these two words: a

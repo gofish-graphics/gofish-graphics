@@ -10,7 +10,7 @@ This tab shows a prototype of one way to write layouts in user code. The maintai
 
 The prototype is on the branch `withbounds-prototype`. Every picture is a render of the code under it, made on that branch. The existing stories were compared with the proposal branch, and the result is in the note under this paragraph.
 
-CAPTURE_DIFF_NOTE
+All 748 existing stories render the same normalized DOM and the same layout warnings as on the proposal branch (`pnpm capture-diff` against commit 9d9b245cb). The 17 stories on this tab are the only additions. The unit tests and the type check pass.
 
 Three things are decided, all by the maintainer.
 
@@ -420,7 +420,7 @@ After measure, the engine picks σ for each group of nodes that share a scale, s
 
 **Place** runs from the root down. Each node receives its bounds, a rectangle in pixels, and the solved scale. It gives each child its bounds.
 
-In the code today the two passes are `resolveExtent` (the comments call it "the claim walk") and `layout` (`_node.ts:1595` and `_node.ts:2597`). The proposal renames them to `measure` and `place` and uses those two words everywhere, including in the public protocol below.
+In the code today the two passes are `resolveExtent` (the comments call it "the claim walk") and `layout` (`_node.ts:1595` and `_node.ts:2597`). The proposal renames them to `measure` and `place` and uses those two words everywhere.
 
 The names have precedent. Jetpack Compose uses exactly these two words: a parent calls `measurable.measure(constraints)` and then `placeable.place(x, y)`. WPF calls its passes measure and arrange, and Android's View calls them measure and layout. One collision is known. GoFish already uses `Measure` for a unit of measure, and the text mark has an internal `measure()`. Issue \#1410 (the vocabulary audit) should list it.
 
