@@ -175,7 +175,7 @@ A label layout needs more than its own bounds, as the maintainer expected. What 
 
 #### Recursion, for a composite layout such as a treemap (sketch)
 
-A treemap is one tiling applied at each level of a hierarchy. Today that is a chain, `.flow(tile({ by: "continent" }), tile({ by: "region" }), tile())`. On an explicit hierarchy it is a recursive function, and a slice and dice treemap needs only `stack` and `fr`:
+A treemap is one tiling applied at each level of a hierarchy. Today that is a chain, `.flow(tile({ by: "continent" }), tile({ by: "region" }),             tile())`. On an explicit hierarchy it is a recursive function, and a slice and dice treemap needs only `stack` and `fr`:
 
 ```js
 // Each node takes a share of its parent's direction, and stacks its
@@ -279,7 +279,7 @@ The next step, after the three questions are answered, is to rebuild that protot
 2.  What a node does when its measure cannot be written as a function of σ, e.g., circle packing with pixel padding. Either it gets its own scale and fits itself inside its bounds, or the solver calls its measure at several values of σ. Recommended: its own scale, with no iteration in the protocol.
 3.  Whether the declarative layer has any way to read the bounds other than `choose`. Recommended: no. `choose` with a cost covers branching, and `place` covers the rest.
 
-The GoTree and polar coordinate work is on its own page: [GoTree and polar coordinates](GOTREE_POLAR_URL).
+The GoTree and polar coordinate work is on its own page: [GoTree and polar coordinates](https://claude.ai/artifact/NKWvjEevx1V8F1KvvvhozQ).
 
 ## Review: what landed and what is open
 
@@ -289,7 +289,7 @@ This tab has two parts. The first part shows what is open now: three layout ques
 
 > The layout design under review is on the first tab, Measure and place, which replaces the `defineLayout` prototype on the next tab.
 
-The GoTree polar stories checked against the GoTree gallery are on their own page: [GoTree and polar coordinates](GOTREE_POLAR_URL).
+The GoTree polar stories checked against the GoTree gallery are on their own page: [GoTree and polar coordinates](https://claude.ai/artifact/NKWvjEevx1V8F1KvvvhozQ).
 
 #### Layout questions
 
@@ -421,7 +421,7 @@ layer({ coord: Coord.clock(), w: 360, h: 320 }, [
 ]).render(container, { axes: false });
 ```
 
-When this question was written, the default turned four GoTree stories by half their root gap: side-tree, spiral-layout, tornado-tree and tornado-tree2. The pictures below are from then. Since the GoTree rework (on the [GoTree and polar coordinates](GOTREE_POLAR_URL) page), the tornado trees have no gaps on the angle, so the default does not touch them. The side tree and the spiral layout now write `ends: [0, 1]` on the root's chain themselves, because in both GoTree references the first branch starts at the start angle.
+When this question was written, the default turned four GoTree stories by half their root gap: side-tree, spiral-layout, tornado-tree and tornado-tree2. The pictures below are from then. Since the GoTree rework (on the [GoTree and polar coordinates](https://claude.ai/artifact/NKWvjEevx1V8F1KvvvhozQ) page), the tornado trees have no gaps on the angle, so the default does not touch them. The side tree and the spiral layout now write `ends: [0, 1]` on the root's chain themselves, because in both GoTree references the first branch starts at the start angle.
 
 ![Side tree, main and branch](img/rev2-main-vs-branch-side-tree.png)
 

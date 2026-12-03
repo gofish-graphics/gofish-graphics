@@ -1,6 +1,6 @@
 # GoTree and polar coordinates
 
-This page holds the coordinate-space fixes and GoTree gallery ports that were split out of [Layouts in user space](LAYOUTS_URL). The cards are unchanged from that page.
+This page holds the coordinate-space fixes and GoTree gallery ports that were split out of [Layouts in user space](https://claude.ai/artifact/JDLfHPePJ1GkP6GuVjXDHg). The cards are unchanged from that page.
 
 ### GoTree polar stories against the GoTree gallery
 
