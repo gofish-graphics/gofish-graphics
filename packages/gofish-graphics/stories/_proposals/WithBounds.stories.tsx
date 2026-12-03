@@ -404,24 +404,27 @@ export const BinarySplitPolar: StoryObj = {
 
 /** Every child starts the same distance after the one before it: the
  *  widest child's width plus `gap`. The distance is a length read off the
- *  children, in the scale, so the row's claim is derived by the solver. */
-const pitched = ({ gap = 8 }: { gap?: number }, children: any[]) => {
-  const pitch = maxLength(...children.map((c) => measure(c).w)).add(gap);
-  return layer(children).relate(() => [
-    Constraint.align({ y: "start" }, children),
-    Constraint.distribute(
-      { dir: "x", spacing: Spacing.pitch(pitch, { at: "start" }) },
-      children
-    ),
-  ]);
-};
+ *  children, in the scale, so the row's claim is derived by the solver. The
+ *  children are unnamed, so the constraints take them by position, the
+ *  second argument of the `.relate` callback. */
+const pitched = ({ gap = 8 }: { gap?: number }, children: any[]) =>
+  layer(children).relate((_, children) => {
+    const pitch = maxLength(...children.map((c) => measure(c).w)).add(gap);
+    return [
+      Constraint.align({ y: "start" }, children),
+      Constraint.distribute(
+        { dir: "x", spacing: Spacing.pitch(pitch, { at: "start" }) },
+        children
+      ),
+    ];
+  });
 
 const barWidths = [3, 1, 4, 1, 5, 9, 2, 6];
 export const PitchedBars: StoryObj = {
   render: show(
-    withBounds(
-      barWidths.map((w) => rect({ w: v(w), h: 100, fill: "#f2cf57" })),
-      (_bounds, bars) => pitched({ gap: 6 }, bars)
+    pitched(
+      { gap: 6 },
+      barWidths.map((w) => rect({ w: v(w), h: 100, fill: "#f2cf57" }))
     ),
     400,
     120

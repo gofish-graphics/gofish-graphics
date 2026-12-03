@@ -22,12 +22,12 @@ Three things are decided, all by the maintainer.
 
 There are four. The first is on main today.
 
-| API                                                                                                                     | What it is                                                                                                                                                                                                                              | State       |
-| ----------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
-| `layer(children).relate(fn)` with `Constraint.align`, `Constraint.distribute`, `Constraint.position`, `Constraint.nest` | Constraints among the children of one layer. `spread`, `stack`, `scatter` and `table` are functions that return this. The engine derives both passes from the constraints, so the author writes neither.                                | (today)     |
-| `measure(child)`                                                                                                        | Returns the child's size as `{ w, h }`. Each is a length, which is a size that may depend on the scale. Lengths have `.add(n)`, `.sub(n)`, `.times(n)` and `maxLength(...lengths)`. An author uses them inside constraints.             | (prototype) |
-| `withBounds(children, fn, { w, h })`                                                                                    | A node whose arrangement is computed from its bounds. `fn(bounds, children, { fits })` runs during place. `bounds` is `{ w, h }` in pixels. It returns an ordinary layout of the children, or one of them. The size option is optional. | (prototype) |
-| `choose(children, alternatives)`                                                                                        | Takes the first alternative that fits. The prototype's version is eight lines of user code on top of `withBounds`, and it will be replaced by a node kind of its own. See "How a full `choose` would be built" below.                   | (prototype) |
+| API                                                                                                                     | What it is                                                                                                                                                                                                                                                                                   | State       |
+| ----------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| `layer(children).relate(fn)` with `Constraint.align`, `Constraint.distribute`, `Constraint.position`, `Constraint.nest` | Constraints among the children of one layer. `spread`, `stack`, `scatter` and `table` are functions that return this. The engine derives both passes from the constraints, so the author writes neither. The callback receives the children by name and, in the prototype, also by position. | (today)     |
+| `measure(child)`                                                                                                        | Returns the child's size as `{ w, h }`. Each is a length, which is a size that may depend on the scale. Lengths have `.add(n)`, `.sub(n)`, `.times(n)` and `maxLength(...lengths)`. An author uses them inside constraints.                                                                  | (prototype) |
+| `withBounds(children, fn, { w, h })`                                                                                    | A node whose arrangement is computed from its bounds. `fn(bounds, children, { fits })` runs during place. `bounds` is `{ w, h }` in pixels. It returns an ordinary layout of the children, or one of them. The size option is optional.                                                      | (prototype) |
+| `choose(children, alternatives)`                                                                                        | Takes the first alternative that fits. The prototype's version is eight lines of user code on top of `withBounds`, and it will be replaced by a node kind of its own. See "How a full `choose` would be built" below.                                                                        | (prototype) |
 
 `fr(n)` and `percent(n)`, both on main, give a child a share of its parent's bounds without any function.
 
@@ -54,7 +54,7 @@ What `withBounds` does:
 - A child that `fn` leaves out is not drawn.
 - `fits(layout)` is true when the fixed parts of a layout, the parts that do not shrink with the scale, fit the bounds.
 
-The callback receives the children because a mark is a recipe. `rect({...})` does not return a node. It returns a function that builds a node when a parent uses it, and each use builds a new node. So the list holds recipes, and the callback receives the nodes that were built from them. `.relate` on main has the same shape for the same reason, and its callback receives the children by name.
+The callback receives the children because a mark is a recipe. `rect({...})` does not return a node. It returns a function that builds a node when a parent uses it, and each use builds a new node. So the list holds recipes, and the callback receives the nodes that were built from them. `.relate` has the same shape for the same reason. Its callback receives the children by name, which suits a chart with many named parts, and by position, which suits a helper function that takes an array.
 
 ### The examples
 
@@ -309,23 +309,24 @@ The blue chart and the `withBounds` node sit in one spread. The two charts insid
 ![](img/wb-pitched.png)
 
 ```js
-const pitched = ({ gap = 8 }, children) => {
-  const pitch = maxLength(...children.map((c) => measure(c).w)).add(gap);
-  return layer(children).relate(() => [
-    Constraint.align({ y: "start" }, children),
-    Constraint.distribute(
-      { dir: "x", spacing: Spacing.pitch(pitch, { at: "start" }) },
-      children
-    ),
-  ]);
-};
+const pitched = ({ gap = 8 }, children) =>
+  layer(children).relate((_, children) => {
+    const pitch = maxLength(...children.map((c) => measure(c).w)).add(gap);
+    return [
+      Constraint.align({ y: "start" }, children),
+      Constraint.distribute(
+        { dir: "x", spacing: Spacing.pitch(pitch, { at: "start" }) },
+        children
+      ),
+    ];
+  });
 
 const barWidths = [3, 1, 4, 1, 5, 9, 2, 6];
 export const PitchedBars = {
   render: show(
-    withBounds(
-      barWidths.map((w) => rect({ w: v(w), h: 100, fill: "#f2cf57" })),
-      (_bounds, bars) => pitched({ gap: 6 }, bars)
+    pitched(
+      { gap: 6 },
+      barWidths.map((w) => rect({ w: v(w), h: 100, fill: "#f2cf57" }))
     ),
     400,
     120
@@ -333,7 +334,7 @@ export const PitchedBars = {
 };
 ```
 
-`pitched` is a plain function that returns a layer with constraints, and the pitch is the length `max(3σ, σ, 4σ, ...) + 6`. It is called inside a `withBounds` here only because of item 1 in the next section.
+`pitched` is a plain function that returns a layer with constraints, and the pitch is the length `max(3σ, σ, 4σ, ...) + 6`. The second argument of the `.relate` callback is the children by position.
 
 #### A slice and dice treemap with shares only (prototype)
 
@@ -370,13 +371,12 @@ There is no `withBounds` and no `measure` here. A treemap's cells are amounts of
 
 These are the places where the prototype hit a wall or took a shortcut. Each one says what the right fix would be.
 
-1.  **A helper function cannot name its children in a constraint.** `.relate` gives its callback the children by name only, so a function that takes an array of children has nothing to pass to `Constraint.align`. The built-in operators use an internal call that refers to children by position. `pitched` was called inside a `withBounds` to get the built children. The fix is for `.relate` to give its callback the children by position as well.
-2.  **The prototype's `choose` is too weak.** It is built on `withBounds`, so the node fills its bounds and has its own scale. A legend that should take only the room it needs cannot be written with it. The next section says how a full `choose` would be built.
-3.  **The root legend is built before place.** It lists every child of a `withBounds`, drawn or not. The stories turn the legend off. The fix is to build the legend from what was placed.
-4.  **New operators get no axes.** The operators that the function creates are made during place, after axes and labels are added. A chart passed in as a child keeps its own axes. A `spread` created by the function cannot have any.
-5.  **`measure` cannot read a child that fills its bounds.** It throws. So the function cannot pick a column count from the measured width of a panel, and the small multiples story uses the number 165.
-6.  **A measured length cannot be serialized.** The prototype checks it as 0 pixels when it validates the spacing. This is a declared shortcut with a TODO. The fix is a form for "the width of this child" in the serialized format, which Python also needs.
-7.  **The function runs again on every place.** `fits` builds each candidate layout to test it. Nothing is cached.
+1.  **The prototype's `choose` is too weak.** It is built on `withBounds`, so the node fills its bounds and has its own scale. A legend that should take only the room it needs cannot be written with it. The next section says how a full `choose` would be built.
+2.  **The root legend is built before place.** It lists every child of a `withBounds`, drawn or not. The stories turn the legend off. The fix is to build the legend from what was placed.
+3.  **New operators get no axes.** The operators that the function creates are made during place, after axes and labels are added. A chart passed in as a child keeps its own axes. A `spread` created by the function cannot have any.
+4.  **`measure` cannot read a child that fills its bounds.** It throws. So the function cannot pick a column count from the measured width of a panel, and the small multiples story uses the number 165.
+5.  **A measured length cannot be serialized.** The prototype checks it as 0 pixels when it validates the spacing. This is a declared shortcut with a TODO. The fix is a form for "the width of this child" in the serialized format, which Python also needs.
+6.  **The function runs again on every place.** `fits` builds each candidate layout to test it. Nothing is cached.
 
 Two results are not on this list, because they are not about this design.
 
@@ -502,7 +502,7 @@ Bluefish states the same idea about relations: "while a component must ensure it
 
 Every system that lets a function of the available size build new content pays for it. SwiftUI's `GeometryReader` "returns a flexible preferred size to its parent layout", so it takes all the space it is offered. Flutter's `LayoutBuilder` throws when asked for its size ahead of time: "Calculating the intrinsic dimensions would require running the layout callback speculatively." Compose's `BoxWithConstraints` "defers composition until the layout phase, when these constraints are known, causing more work to be performed during layout."
 
-In GoFish the cost would be larger, because the engine runs about ten steps before place: the shared color scale and legend, names for `ref` and `selectAll`, axes, labels and tooltips. Content created during place would miss all of them. Passing the children in avoids that for the content. Items 5 and 6 above are what is left of the cost, and they apply to the operators that `fn` creates.
+In GoFish the cost would be larger, because the engine runs about ten steps before place: the shared color scale and legend, names for `ref` and `selectAll`, axes, labels and tooltips. Content created during place would miss all of them. Passing the children in avoids that for the content. Items 2 and 3 above are what is left of the cost, and they apply to the operators that `fn` creates.
 
 #### Should a composite layout be able to override measure?
 

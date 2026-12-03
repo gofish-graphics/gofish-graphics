@@ -133,7 +133,8 @@
               <code>spread</code>, <code>stack</code>, <code>scatter</code> and
               <code>table</code> are functions that return this. The engine
               derives both passes from the constraints, so the author writes
-              neither.
+              neither. The callback receives the children by name and, in the
+              prototype, also by position.
             </td>
             <td><span class="tag today">today</span></td>
           </tr>
@@ -206,8 +207,10 @@
       <code>rect({...})</code> does not return a node. It returns a function
       that builds a node when a parent uses it, and each use builds a new node.
       So the list holds recipes, and the callback receives the nodes that were
-      built from them. <code>.relate</code> on main has the same shape for the
-      same reason, and its callback receives the children by name.
+      built from them. <code>.relate</code> has the same shape for the same
+      reason. Its callback receives the children by name, which suits a chart
+      with many named parts, and by position, which suits a helper function that
+      takes an array.
     </p>
 
     <h2>The examples</h2>
@@ -440,9 +443,8 @@
         <p>
           <code>pitched</code> is a plain function that returns a layer with
           constraints, and the pitch is the length
-          <code>max(3σ, σ, 4σ, ...) + 6</code>. It is called inside a
-          <code>withBounds</code> here only because of item 1 in the next
-          section.
+          <code>max(3σ, σ, 4σ, ...) + 6</code>. The second argument of the
+          <code>.relate</code> callback is the children by position.
         </p>
       </div>
 
@@ -475,16 +477,6 @@
       Each one says what the right fix would be.
     </p>
     <ol>
-      <li>
-        <b>A helper function cannot name its children in a constraint.</b>
-        <code>.relate</code> gives its callback the children by name only, so a
-        function that takes an array of children has nothing to pass to
-        <code>Constraint.align</code>. The built-in operators use an internal
-        call that refers to children by position. <code>pitched</code> was
-        called inside a <code>withBounds</code> to get the built children. The
-        fix is for <code>.relate</code> to give its callback the children by
-        position as well.
-      </li>
       <li>
         <b>The prototype's <code>choose</code> is too weak.</b> It is built on
         <code>withBounds</code>, so the node fills its bounds and has its own
@@ -952,7 +944,7 @@
       steps before place: the shared color scale and legend, names for
       <code>ref</code> and <code>selectAll</code>, axes, labels and tooltips.
       Content created during place would miss all of them. Passing the children
-      in avoids that for the content. Items 5 and 6 above are what is left of
+      in avoids that for the content. Items 2 and 3 above are what is left of
       the cost, and they apply to the operators that <code>fn</code> creates.
     </p>
     <h3>Should a composite layout be able to override measure?</h3>
