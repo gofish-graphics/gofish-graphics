@@ -49,7 +49,13 @@ import type { Token } from "./createName";
 import type { MarkTransition } from "../animation/transition";
 import { attachTerminals } from "./marks/terminals";
 import { withWire } from "./wire";
-import { isThenable } from "../util";
+import {
+  allOf,
+  andThen,
+  isThenable,
+  mapInOrder,
+  type MaybePromise,
+} from "../util";
 import { withKindValues } from "./strategyKind";
 import { functionInChannelError, groupFun } from "./groupExpr";
 
@@ -142,12 +148,15 @@ function hasRenderMethod(value: any): value is GoFishNode {
  * `null`/`undefined` (a thunk that opted out) comes back as `undefined` and is
  * dropped by the caller.
  */
-async function reifyChild(
+function reifyChild(
   child: unknown,
   layerContext: LayerContext
-): Promise<GoFishAST | undefined> {
+): MaybePromise<GoFishAST | undefined> {
   if (child == null) return undefined;
-  return (await resolveMarkResult(child as any, layerContext)) ?? undefined;
+  return andThen(
+    resolveMarkResult(child as any, layerContext),
+    (node) => node ?? undefined
+  );
 }
 
 /** The GoFishNode methods `addRenderMethod` republishes on a promise: each one
@@ -191,13 +200,19 @@ export function addRenderMethod<T>(promise: Promise<T>): PromiseWithRender<T> {
   return promise as PromiseWithRender<T>;
 }
 
+/** A built node as it is, or a promise of one with the node's chainable
+ *  methods (`addRenderMethod`): what a node operator returns. */
+function settle<T>(built: MaybePromise<T>): T | PromiseWithRender<T> {
+  return isThenable(built) ? addRenderMethod(Promise.resolve(built)) : built;
+}
+
 /**
- * Recursively flattens nested structures and awaits all promises, returning a flat array.
- * If the type includes functions (thunks), they are preserved (not called).
- * Always returns a flat array.
- * ChartBuilder instances are automatically resolved.
+ * Flatten nested child lists into one flat list, waiting only for the
+ * promises in them (a child list from `map(...)`, a child still being
+ * built): a list of values is flattened now. Thunks, marks and chart
+ * builders are kept as they are; resolving them is the child loops' work.
  */
-export async function flattenAndAwaitPromises<T>(
+export function flattenChildren<T>(
   value:
     | T
     | Promise<T>
@@ -205,34 +220,23 @@ export async function flattenAndAwaitPromises<T>(
     | Promise<ListOfRecursiveArraysOrValues<T | Promise<T>>>
     | null
     | undefined
-): Promise<T[]> {
-  if (value === null || value === undefined) {
-    return [];
-  }
-
-  if (value instanceof Promise) {
-    const resolved = await value;
-    return flattenAndAwaitPromises(resolved);
-  }
-
-  // A chart/layer builder falls through to the single-value case below, which
-  // preserves it unresolved — resolution is the child loops' business.
-
-  if (Array.isArray(value)) {
-    const awaited = await Promise.all(
-      value.map((item) => flattenAndAwaitPromises(item))
+): MaybePromise<T[]> {
+  if (value === null || value === undefined) return [];
+  if (value instanceof Promise)
+    return andThen(value as Promise<any>, (v) => flattenChildren<T>(v));
+  if (Array.isArray(value))
+    return andThen(
+      allOf(value.map((item) => flattenChildren<T>(item))),
+      (parts) => _.flattenDeep(parts) as T[]
     );
-    return _.flattenDeep(awaited) as T[];
-  }
-
   return [value as T];
 }
 
 /**
- * Process children sequentially, calling thunks and awaiting promises one at a time
- * ChartBuilder instances are automatically resolved sequentially
+ * Reify children one at a time: a child that reads a name an earlier
+ * sibling registers needs it registered first.
  */
-export async function reifyChildrenSequentially(
+export function reifyChildrenSequentially(
   children: (
     | GoFishAST
     | (() => GoFishAST | Promise<GoFishAST>)
@@ -241,16 +245,11 @@ export async function reifyChildrenSequentially(
     | Mark<any>
   )[],
   layerContext: LayerContext
-): Promise<GoFishAST[]> {
-  // A thunked promise must resolve before the next child is resolved.
-  const resolved: GoFishAST[] = [];
-
-  for (const child of children) {
-    const node = await reifyChild(child, layerContext);
-    if (node != null) resolved.push(node);
-  }
-
-  return resolved;
+): MaybePromise<GoFishAST[]> {
+  return andThen(
+    mapInOrder(children, (child) => reifyChild(child, layerContext)),
+    (nodes) => nodes.filter((n): n is GoFishAST => n != null)
+  );
 }
 
 /**
@@ -271,27 +270,39 @@ function parseOperatorArgs<T extends Record<string, any>, C>(
   return { opts: {} as T, children: args.length === 1 ? args[0] : undefined };
 }
 
+/** Children that are already nodes (nested lists of them): a node operator
+ *  over these builds its node in the call. */
+export type NodeChildren = ListOfRecursiveArraysOrValues<GoFishAST> | null;
+
+/** A node operator: `(opts?, children?)` or `(children)`. Over nodes it
+ *  returns the node it builds. Over children that must still be resolved (a
+ *  mark, a chart builder, a promise) it returns the node too, unless one of
+ *  them is truly asynchronous; then it returns a promise of it. */
+export type NodeOperator<T, R, C> = {
+  (opts: T, children: NodeChildren): R;
+  (children: NodeChildren): R;
+  (opts?: T, children?: C): R | PromiseWithRender<R>;
+  (children: C): R | PromiseWithRender<R>;
+};
+
 /**
  * Turn a low-level `(opts, children) => node` function into an operator that
- * flattens deeply nested children, awaits promises anywhere in them, and lets
- * `opts` be omitted.
+ * flattens deeply nested children, resolves marks and builders among them,
+ * and lets `opts` be omitted. The node is built in the call: only a child
+ * that is truly asynchronous (a promise) defers it.
  */
 export function createNodeOperator<T extends Record<string, any>, R>(
   func: (opts: T, children: GoFishAST[]) => R
-): {
-  (opts?: T, children?: GoFishChildrenInput): PromiseWithRender<Awaited<R>>;
-  (children: GoFishChildrenInput): PromiseWithRender<Awaited<R>>;
-} {
-  return function (...args: any[]): PromiseWithRender<Awaited<R>> {
-    const promise = (async () => {
-      const { opts, children } = parseOperatorArgs<T, GoFishChildrenInput>(
-        args,
-        "createNodeOperator"
-      );
-      return func(opts, await reifyChildren(children ?? null));
-    })();
-    return addRenderMethod(promise) as PromiseWithRender<Awaited<R>>;
-  };
+): NodeOperator<T, R, GoFishChildrenInput> {
+  return function (...args: any[]) {
+    const { opts, children } = parseOperatorArgs<T, GoFishChildrenInput>(
+      args,
+      "createNodeOperator"
+    );
+    return settle(
+      andThen(reifyChildren(children ?? null), (kids) => func(opts, kids))
+    );
+  } as NodeOperator<T, R, GoFishChildrenInput>;
 }
 
 /**
@@ -300,25 +311,22 @@ export function createNodeOperator<T extends Record<string, any>, R>(
  * node, and each ChartBuilder resolved. Shared by every combinator form, so
  * a child list means the same thing to all of them.
  */
-export async function reifyChildren(
+export function reifyChildren(
   children: GoFishChildrenInput
-): Promise<GoFishAST[]> {
-  // Built before the first `await`, so a combinator called in a user call (a
-  // component thunk) takes that call's registrar (`LayerContext.registrar`).
+): MaybePromise<GoFishAST[]> {
+  // Built in the call, so a combinator called in a user call (a component
+  // thunk) takes that call's registrar (`LayerContext.registrar`).
   const layerContext = new LayerContext();
-  const flattened = await flattenAndAwaitPromises<
-    | GoFishAST
-    | Promise<GoFishAST>
-    | ChartBuilder<any, any>
-    | LayerBuilder
-    | Mark<any>
-  >(children);
-  const resolvedAll = await Promise.all(
-    flattened.map((child) => reifyChild(child, layerContext))
+  return andThen(
+    flattenChildren<
+      GoFishAST | ChartBuilder<any, any> | LayerBuilder | Mark<any>
+    >(children as any),
+    (flattened) =>
+      andThen(
+        allOf(flattened.map((child) => reifyChild(child, layerContext))),
+        (all) => all.filter((child): child is GoFishAST => child != null)
+      )
   );
-  return resolvedAll.filter(
-    (child): child is GoFishAST => child != null && !(child instanceof Promise)
-  ) as GoFishAST[];
 }
 
 /**
@@ -328,38 +336,32 @@ export async function reifyChildren(
  */
 export function createNodeOperatorSequential<T extends Record<string, any>, R>(
   func: (opts: T, children: GoFishAST[]) => R
-): {
-  (
-    opts?: T,
-    children?: GoFishChildrenInputWithThunks
-  ): PromiseWithRender<Awaited<R>>;
-  (children: GoFishChildrenInputWithThunks): PromiseWithRender<Awaited<R>>;
-} {
-  return function (...args: any[]): PromiseWithRender<Awaited<R>> {
-    const promise = (async () => {
-      const { opts, children } = parseOperatorArgs<
-        T,
-        GoFishChildrenInputWithThunks
-      >(args, "createNodeOperatorSequential");
-      // Built before the first `await`, as in `reifyChildren`.
-      const layerContext = new LayerContext();
-      // First phase: flatten and await, preserving thunks, marks, and
-      // ChartBuilder instances for the sequential second phase.
-      const flattenedWithThunks = await flattenAndAwaitPromises<
-        | GoFishAST
-        | (() => GoFishAST | Promise<GoFishAST>)
-        | ChartBuilder<any, any>
-        | LayerBuilder
-        | Mark<any>
-      >(children);
-      const resolvedChildren = await reifyChildrenSequentially(
-        flattenedWithThunks,
-        layerContext
-      );
-      return func(opts, resolvedChildren);
-    })();
-    return addRenderMethod(promise) as PromiseWithRender<Awaited<R>>;
-  };
+): NodeOperator<T, R, GoFishChildrenInputWithThunks> {
+  return function (...args: any[]) {
+    const { opts, children } = parseOperatorArgs<
+      T,
+      GoFishChildrenInputWithThunks
+    >(args, "createNodeOperatorSequential");
+    // Built in the call, as in `reifyChildren`.
+    const layerContext = new LayerContext();
+    // Flatten first, keeping thunks, marks and builders for the sequential
+    // second phase.
+    return settle(
+      andThen(
+        flattenChildren<
+          | GoFishAST
+          | (() => GoFishAST | Promise<GoFishAST>)
+          | ChartBuilder<any, any>
+          | LayerBuilder
+          | Mark<any>
+        >(children as any),
+        (flat) =>
+          andThen(reifyChildrenSequentially(flat, layerContext), (kids) =>
+            func(opts, kids)
+          )
+      )
+    );
+  } as NodeOperator<T, R, GoFishChildrenInputWithThunks>;
 }
 
 /**
@@ -510,11 +512,11 @@ function buildCreatedMark(
   // (`drawEffect.ts`), whatever the mark draws. It is checked once, here.
   const { effect, ...channelOpts } = markOpts;
   const filter = displayFilter(effect, `${serialize ?? "mark"}({ effect })`);
-  const baseMark: Mark<any> = async (
+  const baseMark: Mark<any> = (
     d: unknown[],
     key?: string | number,
     given?: LayerContext
-  ) => {
+  ): any => {
     const _layerContext = markContext(given);
     if (markOpts.debug) {
       console.log("mark", key, d);
@@ -532,98 +534,119 @@ function buildCreatedMark(
     // resolve-time value; the paint layer re-evaluates it reactively per frame
     // via the datum-bound thunk baked at lower time. One split, shared with
     // every other mark factory — see `splitLiveChannels`. It is evaluated
-    // before the first `await`, in the scope `callMark` sets.
+    // in the call, in the scope `callMark` sets.
     const { static: staticOpts, live: liveChannels } = splitLiveChannels(
       channelOpts,
       d
     );
-    const pending = resolveChannelAccessors(staticOpts, channels, () => d);
-    const resolvedOpts = isThenable(pending) ? await pending : pending;
-    // A data channel the mark is given that has no value over its rows (the
-    // mean of no rows, a field of no first row) leaves the mark nothing to
-    // draw it with, whichever channel it is (a size, a position, a color, a
-    // text, a slot of a `dims` bag: `hasNoValue`), so the mark is not drawn
-    // (Vega-Lite's default `invalid: "filter"`). It keeps its place in the
-    // layout. A sum or a count of no rows is 0, a value, and draws.
-    let noValue = false;
-    // The one call of a mark's channel functions and of a `createMark` body,
-    // after the `await` above, in the scope of the mark's context.
-    const raw = await withRegistrar(_layerContext.registrar, () => {
-      for (const propName of Object.keys(resolvedOpts)) {
-        if (propName === "debug") continue;
-        const channelSpec = channels[propName];
-        const markValue = resolvedOpts[propName];
+    return andThen(
+      resolveChannelAccessors(staticOpts, channels, () => d),
+      (resolvedOpts) =>
+        buildFromOpts(resolvedOpts as Record<string, any>, liveChannels)
+    );
+    function buildFromOpts(
+      resolvedOpts: Record<string, any>,
+      liveChannels: ReturnType<typeof splitLiveChannels>["live"]
+    ): any {
+      // A data channel the mark is given that has no value over its rows (the
+      // mean of no rows, a field of no first row) leaves the mark nothing to
+      // draw it with, whichever channel it is (a size, a position, a color, a
+      // text, a slot of a `dims` bag: `hasNoValue`), so the mark is not drawn
+      // (Vega-Lite's default `invalid: "filter"`). It keeps its place in the
+      // layout. A sum or a count of no rows is 0, a value, and draws.
+      let noValue = false;
+      // The one call of a mark's channel functions and of a `createMark` body,
+      // in the scope of the mark's context.
+      const raw = withRegistrar(_layerContext.registrar, () => {
+        for (const propName of Object.keys(resolvedOpts)) {
+          if (propName === "debug") continue;
+          const channelSpec = channels[propName];
+          const markValue = resolvedOpts[propName];
 
-        const channelType: ChannelType | undefined =
-          typeof channelSpec === "string" ? channelSpec : channelSpec?.type;
-        const isEntry =
-          typeof channelSpec === "object" && channelSpec?.entry === true;
+          const channelType: ChannelType | undefined =
+            typeof channelSpec === "string" ? channelSpec : channelSpec?.type;
+          const isEntry =
+            typeof channelSpec === "object" && channelSpec?.entry === true;
 
-        if (isEntry && channelType === "size") {
-          // An already-wrapped value (`v(...)`) is the size as it is.
-          shapeProps[propName] = isValue(markValue)
-            ? markValue
-            : inferEntrySize(markValue, d);
-        } else if (channelType !== undefined) {
-          // A function value is read only by a mark that draws along a path
-          // (the shape form of ribbon and line, which is no createMark).
-          if (groupFun(markValue, d) !== undefined)
-            throw functionInChannelError(serialize ?? "mark", propName);
-          // Each kind reads an already-wrapped value (`datum(...)`) itself
-          // (`CHANNEL_INFER`): an area roots it, the others keep it.
-          shapeProps[propName] = CHANNEL_INFER[channelType](markValue, d);
-          if (
-            markValue !== undefined &&
-            hasNoValue(channelType, shapeProps[propName])
-          )
-            noValue = true;
-        } else {
-          shapeProps[propName] = markValue;
+          if (isEntry && channelType === "size") {
+            // An already-wrapped value (`v(...)`) is the size as it is.
+            shapeProps[propName] = isValue(markValue)
+              ? markValue
+              : inferEntrySize(markValue, d);
+          } else if (channelType !== undefined) {
+            // A function value is read only by a mark that draws along a path
+            // (the shape form of ribbon and line, which is no createMark).
+            if (groupFun(markValue, d) !== undefined)
+              throw functionInChannelError(serialize ?? "mark", propName);
+            // Each kind reads an already-wrapped value (`datum(...)`) itself
+            // (`CHANNEL_INFER`): an area roots it, the others keep it.
+            shapeProps[propName] = CHANNEL_INFER[channelType](markValue, d);
+            if (
+              markValue !== undefined &&
+              hasNoValue(channelType, shapeProps[propName])
+            )
+              noValue = true;
+          } else {
+            shapeProps[propName] = markValue;
+          }
         }
+        // For expand-kind marks, hand the data array to shapeFn so it can
+        // build N output nodes 1:1 with input rows. shapeFn may be async.
+        // A component body may return anything a combinator child may be (a
+        // built node, or a mark such as `layer([...])`), so it is reified
+        // through the same `resolveMarkResult` path. The name context is fresh:
+        // the component is a naming boundary. An expand mark (its kind,
+        // declared at `createMark`) returns an array of slices, each reified
+        // the same way, in one boundary.
+        return shapeFn(shapeProps, kind === "expand" ? d : undefined);
+      });
+      // A fresh ROOT registry, a name boundary, for the same chart.
+      const boundary = new LayerContext(undefined, _layerContext.registrar);
+      if (kind === "expand") {
+        return andThen(
+          andThen(raw as MaybePromise<MarkChild[]>, (slices) =>
+            allOf(slices.map((slice) => resolveMarkResult(slice, boundary)))
+          ),
+          (result) => sealSlices(result)
+        );
       }
-      // For expand-kind marks, hand the data array to shapeFn so it can
-      // build N output nodes 1:1 with input rows. shapeFn may be async.
-      // A component body may return anything a combinator child may be (a
-      // built node, or a mark such as `layer([...])`), so it is reified
-      // through the same `resolveMarkResult` path. The name context is fresh:
-      // the component is a naming boundary. An expand mark (its kind,
-      // declared at `createMark`) returns an array of slices, each reified
-      // the same way, in one boundary.
-      return shapeFn(shapeProps, kind === "expand" ? d : undefined);
-    });
-    // A fresh ROOT registry, a name boundary, for the same chart.
-    const boundary = new LayerContext(undefined, _layerContext.registrar);
-    if (kind === "expand") {
-      const result = await Promise.all(
-        (raw as MarkChild[]).map((slice) => resolveMarkResult(slice, boundary))
+      return andThen(
+        andThen(raw as MaybePromise<MarkChild>, (r) =>
+          resolveMarkResult(r, boundary)
+        ),
+        (node) => sealNode(node)
       );
-      const types = getColumnTypes(d);
-      // Expand path: stamp each slice with its own datum, a one-row group
-      // `[row]` tagged with the column types like any split leaf. A slice
-      // past the last row (a `size` array longer than the data) has no row of
-      // its own and keeps the whole group.
-      for (let i = 0; i < result.length; i++) {
-        const node = result[i];
-        node.datum =
-          i >= d.length
-            ? datumOfInput(d)
-            : types
-              ? setColumnTypes([d[i]], types)
-              : [d[i]];
+      function sealSlices(result: GoFishNode[]): GoFishNode {
+        const types = getColumnTypes(d);
+        // Expand path: stamp each slice with its own datum, a one-row group
+        // `[row]` tagged with the column types like any split leaf. A slice
+        // past the last row (a `size` array longer than the data) has no row of
+        // its own and keeps the whole group.
+        for (let i = 0; i < result.length; i++) {
+          const node = result[i];
+          node.datum =
+            i >= d.length
+              ? datumOfInput(d)
+              : types
+                ? setColumnTypes([d[i]], types)
+                : [d[i]];
+          if (liveChannels) node.__gfLive = liveChannels;
+          applyFilter(node, filter);
+        }
+        return result as unknown as GoFishNode;
+      }
+      function sealNode(node: GoFishNode): GoFishNode {
         if (liveChannels) node.__gfLive = liveChannels;
         applyFilter(node, filter);
+        // Its whole drawing, not only its own lowering: a component's children
+        // lower on their own. TODO(#1267): a mark with no value draws no shape
+        // either, even under a compositor; should it be `.hidden()`, giving its
+        // shape as a blank does?
+        if (noValue)
+          for (const n of breadthFirst(node)) n.INTERNAL_emitNothing();
+        return sealComponent(node, d);
       }
-      return result as unknown as GoFishNode;
     }
-    const node = await resolveMarkResult(raw, boundary);
-    if (liveChannels) node.__gfLive = liveChannels;
-    applyFilter(node, filter);
-    // Its whole drawing, not only its own lowering: a component's children
-    // lower on their own. TODO(#1267): a mark with no value draws no shape
-    // either, even under a compositor; should it be `.hidden()`, giving its
-    // shape as a blank does?
-    if (noValue) for (const n of breadthFirst(node)) n.INTERNAL_emitNothing();
-    return sealComponent(node, d);
   };
   withMarkKind(baseMark, kind);
 

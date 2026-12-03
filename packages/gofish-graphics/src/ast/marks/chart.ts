@@ -26,7 +26,13 @@ import { type ColorConfig } from "../colorSchemes";
 
 export type { ColorConfig };
 import { colorValue, resolveChannelAccessors } from "../channels";
-import { isThenable } from "../../util";
+import {
+  allOf,
+  andThen,
+  isThenable,
+  mapInOrder,
+  type MaybePromise,
+} from "../../util";
 import { MARK_CHANNELS } from "../markChannels.generated";
 import {
   liveChannelsOf,
@@ -716,16 +722,25 @@ const groupChannelsOf = (type: string): Record<string, "color" | "raw"> =>
  * Python accessors are resolved first, over exactly the rows that walk reads
  * (`rowsReached`), in one batch call each (`resolveChannelAccessors`).
  */
-async function resolveGroupPaint<O extends Record<string, unknown>>(
+function resolveGroupPaint<O extends Record<string, unknown>>(
   type: string,
   opts: O,
   group: unknown
-): Promise<O> {
+): MaybePromise<O> {
   const paint = groupChannelsOf(type);
-  const pending = resolveChannelAccessors(opts, paint, () =>
-    rowsReached(group)
+  return andThen(
+    resolveChannelAccessors(opts, paint, () => rowsReached(group)),
+    (resolved) => readGroupPaint(type, paint, resolved, group)
   );
-  let resolved = isThenable(pending) ? await pending : pending;
+}
+
+/** {@link resolveGroupPaint} once its Python accessors are resolved. */
+function readGroupPaint<O extends Record<string, unknown>>(
+  type: string,
+  paint: ReturnType<typeof groupChannelsOf>,
+  resolved: O,
+  group: unknown
+): O {
   for (const key of Object.keys(paint)) {
     const raw = (resolved as any)[key];
     if (typeof raw !== "string" && typeof raw !== "function") continue;
@@ -911,28 +926,31 @@ export function createRelationalMark<O extends Record<string, unknown>>(
     /** Build one connector over `operands` from `o`: its paint (and other
      *  per-group channels) read off the rows `group` reaches, its live
      *  channels at `datum`, tagged by `finish`. */
-    const build = async (
+    const build = (
       o: O,
       group: unknown,
       operands: GoFishAST[],
       datum: unknown,
       key?: string,
       layerContext?: LayerContext
-    ): Promise<GoFishNode> => {
-      const paint = await resolveGroupPaint(type, o, group);
-      // The one call of its `produce`, with its `live()` channels evaluated
-      // at resolve, in the scope of the context it is applied in.
-      const node = await withRegistrar(layerContext?.registrar, () =>
-        produce(
-          resolveLive(paint, datum),
-          operands,
-          inferred,
-          key,
-          layerContext
+    ): MaybePromise<GoFishNode> =>
+      andThen(resolveGroupPaint(type, o, group), (paint) =>
+        andThen(
+          // The one call of its `produce`, with its `live()` channels
+          // evaluated at resolve, in the scope of the context it is applied
+          // in.
+          withRegistrar(layerContext?.registrar, () =>
+            produce(
+              resolveLive(paint, datum),
+              operands,
+              inferred,
+              key,
+              layerContext
+            )
+          ),
+          (node) => finish(node as GoFishNode, operands, datum)
         )
       );
-      return finish(node as GoFishNode, operands, datum);
-    };
     /** The rows a bag of operands reaches: each operand's datum (a ref's is
      *  its node's, a node's its own). */
     const rowsOf = (operands: GoFishAST[]): unknown[] =>
@@ -948,20 +966,15 @@ export function createRelationalMark<O extends Record<string, unknown>>(
       // what this form already returned (`produce` is itself async).
       // The combinator form carries its IR tag (`tagCombinator`), so a
       // chart that holds it serializes it with its children.
-      const built = addRenderMethod(
-        (async () => {
-          // The same child list every combinator takes: marks, promises and
-          // nested arrays reify to nodes (`reifyChildren`).
-          const operands = await reifyChildren(children);
-          // The connector's paint is read off its operands' data.
-          return build(
-            opts,
-            rowsOf(operands),
-            operands,
-            groupDatumOf(operands)
-          );
-        })()
+      // The same child list every combinator takes: marks, promises and
+      // nested arrays reify to nodes (`reifyChildren`). The connector's
+      // paint is read off its operands' data.
+      const pending = andThen(reifyChildren(children), (operands) =>
+        build(opts, rowsOf(operands), operands, groupDatumOf(operands))
       );
+      const built = isThenable(pending)
+        ? addRenderMethod(Promise.resolve(pending))
+        : pending;
       return tagCombinator(
         built,
         type,
@@ -986,9 +999,9 @@ export function createRelationalMark<O extends Record<string, unknown>>(
       }
       const from = spatialOpts.from;
       const to = spatialOpts.to;
-      const mark: Mark<any[]> = async (rows: any[], _key, layerContext) => {
-        const segments = await Promise.all(
-          rows.map(async (row) => {
+      const mark: Mark<any[]> = (rows: any[], _key, layerContext): any => {
+        const segments = allOf(
+          rows.map((row) => {
             const a = row[from];
             const b = row[to];
             if (!(a instanceof GoFishRef) || !(b instanceof GoFishRef)) {
@@ -1004,7 +1017,7 @@ export function createRelationalMark<O extends Record<string, unknown>>(
             return build(opts, datum, [a, b], datum, undefined, layerContext);
           })
         );
-        return Layer({}, segments);
+        return andThen(segments, (segments) => Layer({}, segments));
       };
       const result = withWire(nameableMark(mark), { type, opts });
       return result;
@@ -1020,11 +1033,11 @@ export function createRelationalMark<O extends Record<string, unknown>>(
     // `.mark()`/`.layer()`, and writes it into `inferred`, a cell disjoint
     // from `opts` (see `tagRelationalFusable`'s doc comment). `opts.dir`, if
     // given, still wins over the inferred travel direction.
-    const mark: Mark<GoFishRef[]> = async (
+    const mark: Mark<GoFishRef[]> = (
       d: GoFishRef[],
       _key,
       layerContext
-    ) => {
+    ): any => {
       const split = inferred.split;
       const dir = (opts as any).dir ?? inferred.dir;
       // Only allocate a copy when there's actually an inferred `dir` to
@@ -1038,7 +1051,7 @@ export function createRelationalMark<O extends Record<string, unknown>>(
 
       if (split !== undefined) {
         const entries = splitByTiers(split, d);
-        const nodes = await Promise.all(
+        const nodes = allOf(
           [...entries].map(([key, groupRefs]) =>
             build(
               baseOpts,
@@ -1050,7 +1063,7 @@ export function createRelationalMark<O extends Record<string, unknown>>(
             )
           )
         );
-        return Layer({}, nodes);
+        return andThen(nodes, (nodes) => Layer({}, nodes));
       }
 
       // Unsplit: one connector through the whole bag, treated as a single
@@ -1552,9 +1565,8 @@ export type RelatableMark<T> = Mark<T> & {
  */
 const relateModifier = {
   name: "relate",
-  apply: async (node, _layerContext, datum, fn) => {
-    await node.relate(fn, datum);
-  },
+  apply: (node, _layerContext, datum, fn) =>
+    andThen(node.relate(fn, datum), () => undefined),
 } satisfies ModifierConfig<[fn: RelateFn]>;
 
 function makeRelatableMark<T>(base: Mark<T>): RelatableMark<T> {
@@ -1589,7 +1601,7 @@ export function layer<T>(
   const marks = (Array.isArray(marksOrOpts) ? marksOrOpts : maybeMarks) ?? [];
   const withChildren =
     (children: readonly MarkChild[]): Mark<T> =>
-    async (d, key, _layerContext) => {
+    (d, key, _layerContext): any => {
       // A layer establishes its OWN name scope: `.name(...)` registrations of
       // its children go into a registry nested in the enclosing one
       // (`LayerContext.child`). A `ref(name)`/`selectAll(name)` reads the
@@ -1599,18 +1611,19 @@ export function layer<T>(
       // sequentially so a child referencing a name sees earlier siblings'
       // registrations.
       const sharedContext = markContext(_layerContext).child();
-      const resolved: GoFishNode[] = [];
-      for (const m of children) {
-        // Each child is a mark position over this layer's rows: an empty-scope
-        // `chart()` child (or a chain whose first tier is one) binds them
-        // (issue #243, #1181), as in every combinator and `.mark(...)`.
-        resolved.push(await resolveMarkResult(m, sharedContext, d, key));
-      }
-      const node = await Layer(opts, resolved);
-      node.datum = datumOfInput(d as unknown[]);
-      // Its `.relate()` clauses are resolved in the same context.
-      node._names = sharedContext;
-      return node;
+      // Each child is a mark position over this layer's rows: an empty-scope
+      // `chart()` child (or a chain whose first tier is one) binds them
+      // (issue #243, #1181), as in every combinator and `.mark(...)`.
+      const resolved = mapInOrder(children, (m) =>
+        resolveMarkResult(m, sharedContext, d, key)
+      );
+      return andThen(resolved, (resolved) => {
+        const node = Layer(opts, resolved);
+        node.datum = datumOfInput(d as unknown[]);
+        // Its `.relate()` clauses are resolved in the same context.
+        node._names = sharedContext;
+        return node;
+      });
     };
   // Each child is applied to the layer's own input.
   const base = forwardInputsResolver(withChildren(marks), marks, (children) =>
@@ -1636,17 +1649,21 @@ function makeCompositeCombinator<O extends object>(
     const marks = (Array.isArray(optsOrMarks) ? optsOrMarks : maybeMarks) ?? [];
     const withChildren =
       (children: readonly MarkChild[]): Mark<T> =>
-      async (d, key, given) => {
+      (d, key, given): any => {
         const layerContext = markContext(given);
-        const operands = await Promise.all(
+        const operands = allOf(
           children.map((m) => resolveMarkResult(m, layerContext, d, key))
         );
         // Its paint (`fill` and `stroke`) is read off its input, as a
         // connector's is off the group it threads.
-        const paintOpts = await resolveGroupPaint(irType, opts, d);
-        const node = await lowLevel(paintOpts, operands);
-        node.datum = datumOfInput(d as unknown[]);
-        return node;
+        return andThen(operands, (operands) =>
+          andThen(resolveGroupPaint(irType, opts as any, d), (paintOpts) =>
+            andThen(lowLevel(paintOpts, operands), (node: GoFishNode) => {
+              node.datum = datumOfInput(d as unknown[]);
+              return node;
+            })
+          )
+        );
       };
     // Each child is applied to the combinator's own input.
     const base = forwardInputsResolver(withChildren(marks), marks, (children) =>

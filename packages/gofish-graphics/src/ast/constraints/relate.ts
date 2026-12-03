@@ -7,14 +7,14 @@ import { GoFishNode } from "../_node";
 import { GoFishRef, directChildOf, one, type ResolvedOperand } from "../_ref";
 import type { ChartBuilder, LayerBuilder } from "../marks/chartBuilder";
 import { LayerContext, resolveMarkResult } from "../marks/markResult";
-import { flattenAndAwaitPromises } from "../withGoFish";
+import { flattenChildren } from "../withGoFish";
 import {
   isZOrderConstraint,
   validateOperands,
   type ConstraintSpec,
 } from "./index";
 import { childNameKey, type ConstraintRef } from "./shared";
-import { isThenable } from "../../util";
+import { andThen, isThenable, mapInOrder, type MaybePromise } from "../../util";
 
 /**
  * An operand of a `.relate()` callback: a name, bound when the call runs to
@@ -132,11 +132,11 @@ function flattenClausesSync(c: unknown, out: unknown[] = []): unknown[] {
 }
 
 /** Flatten clauses the way an operator flattens its children
- *  (`flattenAndAwaitPromises`), with two additions: any thenable is awaited,
+ *  (`flattenChildren`), with two additions: any thenable is awaited,
  *  not only a `Promise`, and `false` is dropped, so `cond && clause` works. */
 async function flattenClausesAsync(c: unknown): Promise<unknown[]> {
   if (isThenable(c)) c = await c;
-  const flat = await flattenAndAwaitPromises<unknown>(c);
+  const flat = await flattenChildren<unknown>(c);
   const parts = await Promise.all(
     flat.map((x) => (isThenable(x) ? flattenClausesAsync(x) : [x]))
   );
@@ -155,61 +155,66 @@ async function flattenClausesAsync(c: unknown): Promise<unknown[]> {
  * `names`, with its 1-based position in the flattened list (for error
  * messages).
  */
-export async function resolveRelateClauses(
+export function resolveRelateClauses(
   result: unknown,
   layer: GoFishNode,
   names: LayerContext,
   rows?: unknown
-): Promise<{
+): MaybePromise<{
   constraints: ConstraintSpec[];
   nodes: GoFishNode[];
   positions: number[];
 }> {
-  const awaited = isThenable(result) ? await result : result;
-  if (!Array.isArray(awaited)) {
-    throw new Error(
-      `.relate(): the callback must return a list of clauses, got ${String(
-        awaited
-      )}.`
-    );
-  }
-  const clauses = containsThenable(awaited)
-    ? await flattenClausesAsync(awaited)
-    : flattenClausesSync(awaited);
-  const constraints: ConstraintSpec[] = [];
-  const terms: { term: unknown; position: number }[] = [];
-  clauses.forEach((c, i) => {
-    const position = i + 1;
-    if (isConstraintSpec(c)) constraints.push(c);
-    else if (c instanceof RelateOperand || c instanceof GoFishRef) {
+  return andThen(result, (awaited) => {
+    if (!Array.isArray(awaited)) {
       throw new Error(
-        `.relate(): clause ${position} is a bare reference${
-          c instanceof RelateOperand ? ` ("${c.name}")` : ""
-        }. A reference draws nothing and places nothing on its own; use it ` +
-          `as an operand of a constraint or as a child of a drawing clause, ` +
-          `e.g. arrow({}, [a, b]).`
-      );
-    } else terms.push({ term: c, position });
-  });
-  validateOperands(constraints, layer);
-  // One at a time, like `reifyChildrenSequentially`: resolving a term can
-  // have effects (a mark function or builder runs), so their order is kept.
-  const nodes: GoFishNode[] = [];
-  const positions: number[] = [];
-  for (const { term, position } of terms) {
-    // A drawing clause is a mark position over the layer's rows, as the
-    // layer's children are: an empty-scope `chart()` in it binds them.
-    const node = await resolveMarkResult(term as any, names, rows);
-    if (!(node instanceof GoFishNode)) {
-      throw new Error(
-        `.relate(): clause ${position} is neither a constraint nor a mark or ` +
-          `operator (got ${String(node)}).`
+        `.relate(): the callback must return a list of clauses, got ${String(
+          awaited
+        )}.`
       );
     }
-    nodes.push(node);
-    positions.push(position);
-  }
-  return { constraints, nodes, positions };
+    const flat = containsThenable(awaited)
+      ? flattenClausesAsync(awaited)
+      : flattenClausesSync(awaited);
+    return andThen(flat, (clauses) => {
+      const constraints: ConstraintSpec[] = [];
+      const terms: { term: unknown; position: number }[] = [];
+      clauses.forEach((c, i) => {
+        const position = i + 1;
+        if (isConstraintSpec(c)) constraints.push(c);
+        else if (c instanceof RelateOperand || c instanceof GoFishRef) {
+          throw new Error(
+            `.relate(): clause ${position} is a bare reference${
+              c instanceof RelateOperand ? ` ("${c.name}")` : ""
+            }. A reference draws nothing and places nothing on its own; use it ` +
+              `as an operand of a constraint or as a child of a drawing clause, ` +
+              `e.g. arrow({}, [a, b]).`
+          );
+        } else terms.push({ term: c, position });
+      });
+      validateOperands(constraints, layer);
+      // One at a time, like `reifyChildrenSequentially`: resolving a term can
+      // have effects (a mark function or builder runs), so their order is
+      // kept. A drawing clause is a mark position over the layer's rows, as
+      // the layer's children are: an empty-scope `chart()` in it binds them.
+      const nodes = mapInOrder(terms, ({ term, position }) =>
+        andThen(resolveMarkResult(term as any, names, rows), (node) => {
+          if (!(node instanceof GoFishNode)) {
+            throw new Error(
+              `.relate(): clause ${position} is neither a constraint nor a ` +
+                `mark or operator (got ${String(node)}).`
+            );
+          }
+          return node;
+        })
+      );
+      return andThen(nodes, (nodes) => ({
+        constraints,
+        nodes,
+        positions: terms.map((t) => t.position),
+      }));
+    });
+  });
 }
 
 /** Every ref in `node`'s subtree (a ref has no children of its own). */

@@ -16,6 +16,7 @@ import { GoFishRef } from "../_ref";
 import { RelateOperand } from "../constraints/relate";
 import { isToken } from "../createName";
 import type { Mark, MarkChild } from "../types";
+import { andThen, isThenable, type MaybePromise } from "../../util";
 import {
   scopedRegistrar,
   withRegistrar,
@@ -294,19 +295,20 @@ export function callMark(
  * itself. What a mark function returns is resolved as a root: with
  * {@link NO_ROWS}, the rows of no partition.
  */
-export async function resolveMarkResult(
+export function resolveMarkResult(
   raw: MarkChild,
   layerContext: LayerContext,
   rows: unknown = NO_ROWS,
   key?: string | number
-): Promise<GoFishNode> {
-  // Mark functions are typed as sync-returning, but async marks are a
-  // valid pattern (e.g. the Python wrapper's mark-as-function bridges via
-  // RPC and returns `Promise<ChartBuilder>`). Await any thenable upfront
-  // so the checks below see the resolved value.
-  if (raw && typeof (raw as any).then === "function") {
-    raw = await (raw as unknown as Promise<ReturnType<Mark<any>>>);
-  }
+): MaybePromise<GoFishNode> {
+  // A mark may be asynchronous (the Python wrapper's mark-as-function
+  // bridges over RPC and returns `Promise<ChartBuilder>`): its result is
+  // resolved once it is there, by the same rule. Anything else resolves in
+  // the call.
+  if (isThenable(raw))
+    return andThen(raw as PromiseLike<MarkChild>, (r) =>
+      resolveMarkResult(r, layerContext, rows, key)
+    );
   // A `.relate()` operand in term position (a child of a drawing clause) is
   // a string ref to the node it names, resolved from the layer that bound it.
   if (raw instanceof RelateOperand) return raw.toRef() as unknown as GoFishNode;
@@ -322,7 +324,7 @@ export async function resolveMarkResult(
       // Pass layerContext through so mark wrappers (e.g. .name(...)) that
       // need to register into the layer context still see it when invoked
       // here.
-      callMark(raw as Mark<any>, rows, key, layerContext),
+      callMark(raw as Mark<any>, rows, key, layerContext) as MarkChild,
       layerContext
     );
   return raw as unknown as GoFishNode;

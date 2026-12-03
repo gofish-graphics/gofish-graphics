@@ -1,3 +1,4 @@
+import { now } from "../../util";
 import { GoFishNode } from "../_node";
 import { GoFishAST } from "../_ast";
 import { createNodeOperator } from "../withGoFish";
@@ -17,7 +18,7 @@ import type { OrdinalKey } from "../underlyingSpace";
  * and centers it. See `constraints/grid.ts`.
  */
 const Table = createNodeOperator(
-  async (
+  (
     {
       key,
       numCols: numColsOpt,
@@ -48,24 +49,27 @@ const Table = createNodeOperator(
 
     // The grid refers to the cells by slot, as spread does.
 
-    const node = (await layer(children)) as GoFishNode;
-    await node.INTERNAL_relate([
-      // grid is table's private elaboration target — not part of the public
-      // `Constraint` factory (see constraints/index.ts).
-      createGridConstraint(
-        {
-          numCols,
-          spacing,
-          colKeys,
-          rowKeys,
-          colMeasure: axisMeasures?.x,
-          rowMeasure: axisMeasures?.y,
-          colHasOrder,
-          rowHasOrder,
-        },
-        childSlots(node)
-      ),
-    ]);
+    const node = layer(children) as GoFishNode;
+    now(
+      node.INTERNAL_relate([
+        // grid is table's private elaboration target — not part of the public
+        // `Constraint` factory (see constraints/index.ts).
+        createGridConstraint(
+          {
+            numCols,
+            spacing,
+            colKeys,
+            rowKeys,
+            colMeasure: axisMeasures?.x,
+            rowMeasure: axisMeasures?.y,
+            colHasOrder,
+            rowHasOrder,
+          },
+          childSlots(node)
+        ),
+      ]),
+      "table's grid"
+    );
 
     // `_ordinalKeyMap`: axis elaboration runs BEFORE layout and needs the
     // representative cell for each col/row key — first-row cells for columns,

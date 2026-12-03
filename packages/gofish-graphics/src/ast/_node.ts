@@ -117,7 +117,7 @@ import type { LayerPlan } from "./solver/plan";
 import { aroundShare, plotForms } from "./solver/plotForms";
 import { toJSON, width as intervalWidth } from "../util/interval";
 import type { AxisMap, AxisScale } from "./domain";
-import { envFlag } from "../util";
+import { envFlag, isThenable, type MaybePromise } from "../util";
 import type { AxesOptions, AxisOptions, ScaleContext } from "./gofish";
 import type { LabelRow } from "./axes/elaborate";
 import type { Ring } from "./geometry/ring";
@@ -2350,25 +2350,22 @@ export class GoFishNode {
    * {@link resolveEmbedding}, not here. A name no enclosing coord declares is
    * a build-time error that lists the names that are declared.
    */
-  public async resolveAliases(): Promise<void> {
-    const work: (() => Promise<void>)[] = [];
+  public resolveAliases(): void {
+    const work: (() => void)[] = [];
     this.collectAxisScopeWork(BASE_AXIS_SCOPE, work);
-    for (const run of work) await run();
+    for (const run of work) run();
   }
 
   /** The synchronous walk of {@link resolveAliases}: queue each node's hook,
    *  with its scopes, in pre-order. Every coord establishes its own scope: the
    *  names its transform declares, or only `x`/`y` when it declares none (a
    *  name has a meaning only inside the space that declares it). */
-  private collectAxisScopeWork(
-    outer: AxisScope,
-    work: (() => Promise<void>)[]
-  ): void {
+  private collectAxisScopeWork(outer: AxisScope, work: (() => void)[]): void {
     const inner = this._space ? axisScopeFor(this._space, outer) : outer;
     const hook = this._elaborateInAxisScope;
     if (hook) {
-      work.push(async () => {
-        await hook(outer, inner);
+      work.push(() => {
+        hook(outer, inner);
         if (this._elaborateInAxisScope === hook)
           this._elaborateInAxisScope = undefined;
       });
@@ -3598,7 +3595,7 @@ export class GoFishNode {
       : undefined;
   }
 
-  public render(container: HTMLElement, options: GoFishRenderOptions) {
+  public render(container: HTMLElement, options: GoFishRenderOptions = {}) {
     return gofish(container, options, this);
   }
 
@@ -3694,7 +3691,7 @@ export class GoFishNode {
    * node this layer's lookup finds, not a same-named node of the nested
    * layer.
    */
-  public async relate(fn: RelateFn, rows?: unknown): Promise<this> {
+  public relate(fn: RelateFn, rows?: unknown): MaybePromise<this> {
     this.requireLayer();
     return this.INTERNAL_relate(fn(relateEnv(this), this), rows);
   }
@@ -3711,20 +3708,41 @@ export class GoFishNode {
    * sees the names the layer holds, and the call that replaces it discards
    * that registry, so its names are gone.
    */
-  public async INTERNAL_relate(
-    clauses: unknown,
-    rows?: unknown
-  ): Promise<this> {
+  public INTERNAL_relate(clauses: unknown, rows?: unknown): MaybePromise<this> {
     this.requireLayer();
     const names = this._names?.child() ?? new LayerContext();
-    let resolved: Awaited<ReturnType<typeof resolveRelateClauses>>;
-    try {
-      resolved = await resolveRelateClauses(clauses, this, names, rows);
-    } catch (e) {
+    const fail = (e: unknown): never => {
       names.discard();
       throw e;
+    };
+    let resolved: ReturnType<typeof resolveRelateClauses>;
+    try {
+      resolved = resolveRelateClauses(clauses, this, names, rows);
+    } catch (e) {
+      return fail(e);
     }
-    const { constraints, nodes, positions } = resolved;
+    return isThenable(resolved)
+      ? Promise.resolve(resolved).then(
+          (r) => this.installRelate(names, r),
+          fail
+        )
+      : this.installRelate(names, resolved);
+  }
+
+  /** Attach what {@link INTERNAL_relate} resolved, replacing an earlier
+   *  call's clauses. */
+  private installRelate(
+    names: LayerContext,
+    {
+      constraints,
+      nodes,
+      positions,
+    }: {
+      constraints: ConstraintSpec[];
+      nodes: GoFishNode[];
+      positions: number[];
+    }
+  ): this {
     // A later call replaces the drawing clauses of an earlier one.
     const old = this._relateClauses;
     const kept = this.children.filter((_, i) => !old.has(i));

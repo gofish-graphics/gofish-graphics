@@ -91,7 +91,13 @@ import {
 import { withWire, wireOf } from "../wire";
 import { recordTooltip, type TooltipCall } from "../tooltip/request";
 import { isFlowStep, withFlowStep } from "./compose";
-import { isThenable } from "../../util";
+import {
+  allOf,
+  andThen,
+  isThenable,
+  mapInOrder,
+  type MaybePromise,
+} from "../../util";
 import { withKindValues } from "../strategyKind";
 import { resolveRefData } from "./resolveRefData";
 import { GoFishRef } from "../_ref";
@@ -155,30 +161,30 @@ export function withMarkKind<M>(mark: M, kind: MarkKind): M {
  * Both branches return `GoFishNode[]`. Per-item returns a singleton; expand
  * returns N nodes 1:1 with the input data.
  */
-export async function applyMark<T>(
+export function applyMark<T>(
   mark: Mark<T> | Mark<T[]>,
   group: T[],
   groupKey: string | number | undefined,
   layerContext: LayerContext
-): Promise<GoFishNode[]> {
+): MaybePromise<GoFishNode[]> {
   const kind = getMarkKind(mark);
   if (kind === "expand") {
-    const result = await callMark(
-      mark as Mark<T[]>,
-      group,
-      groupKey,
-      layerContext
-    );
-    return Promise.all(
-      (result as unknown as GoFishNode[]).map((r) =>
-        resolveMarkResult(r as any, layerContext)
-      )
+    return andThen(
+      callMark(mark as Mark<T[]>, group, groupKey, layerContext) as any,
+      (result) =>
+        allOf(
+          (result as unknown as GoFishNode[]).map((r) =>
+            resolveMarkResult(r as any, layerContext)
+          )
+        )
     );
   }
   // per-item: one call per leaf; the mark may aggregate. The mark is any
   // mark position's child (a chart or chain binds the leaf as an empty scope).
-  const node = await resolveMarkResult(mark, layerContext, group, groupKey);
-  return [node];
+  return andThen(
+    resolveMarkResult(mark, layerContext, group, groupKey),
+    (node) => [node]
+  );
 }
 
 /* ------------------------------------------------------------------------ *
@@ -215,7 +221,7 @@ export type ModifierConfig<Args extends any[] = any[]> = {
     layerContext: LayerContext,
     datum: unknown,
     ...args: Args
-  ) => void | Promise<void>;
+  ) => MaybePromise<void>;
   tag?: (wrapped: Mark<any>, base: Mark<any>, ...args: Args) => void;
   /** Called once per chained call, with the arguments it was given; what
    *  it returns is what `apply` and `resolveArgs` receive, for every node
@@ -328,30 +334,42 @@ function modifierMethod(
   return (...given: any[]) => {
     const args = cfg.bind ? cfg.bind(...given) : given;
     const resolveArgs = cfg.resolveArgs?.(...args);
-    const wrapped: Mark<any> = async (
+    const wrapped: Mark<any> = (
       d: any,
       key?: string | number,
       given?: LayerContext
-    ) => {
+    ): any => {
       const layerContext = markContext(given);
-      const raw = await callMark(base, d, key, layerContext);
+      const raw = callMark(base, d, key, layerContext) as MaybePromise<any>;
       // Resolved once per input, however many nodes it produces.
-      const applied = resolveArgs ? await resolveArgs([d]) : args;
+      const applied = resolveArgs ? resolveArgs([d]) : args;
+      const apply = (node: GoFishNode, a: any[]) =>
+        andThen(cfg.apply(node, layerContext, d, ...a), () => node);
       // Expand-kind marks return an array of nodes; per-item return one.
       // Apply the modifier to each produced node either way.
       if (getMarkKind(base) === "expand") {
-        const nodes = await Promise.all(
-          (raw as unknown as GoFishNode[]).map((r) =>
-            resolveMarkResult(r, layerContext)
+        return andThen(raw, (slices) =>
+          andThen(
+            allOf(
+              (slices as GoFishNode[]).map((r) =>
+                resolveMarkResult(r, layerContext)
+              )
+            ),
+            (nodes) =>
+              andThen(applied, (a) =>
+                andThen(
+                  mapInOrder(nodes, (node) => apply(node, a)),
+                  () => nodes as unknown as GoFishNode
+                )
+              )
           )
         );
-        for (const node of nodes)
-          await cfg.apply(node, layerContext, d, ...applied);
-        return nodes as unknown as GoFishNode;
       }
-      const node = await resolveMarkResult(raw, layerContext);
-      await cfg.apply(node, layerContext, d, ...applied);
-      return node;
+      return andThen(raw, (r) =>
+        andThen(resolveMarkResult(r, layerContext), (node) =>
+          andThen(applied, (a) => apply(node, a))
+        )
+      );
     };
     // The same chain with every link's arguments resolved over `inputs`
     // (`inputsResolver`), so a batch accessor anywhere in it makes one
@@ -395,15 +413,19 @@ export function translateMark<T>(
   base: Mark<T>,
   opts: TranslateModifierOptions
 ): Mark<T> {
-  const wrapped: Mark<T> = async (
+  const wrapped: Mark<T> = (
     d: T,
     key?: string | number,
     given?: LayerContext
-  ) => {
+  ): any => {
     const layerContext = markContext(given);
-    const raw = await callMark(base, d, key, layerContext);
-    const node = await resolveMarkResult(raw, layerContext);
-    return positionNode(opts, [node]);
+    return andThen(
+      resolveMarkResult(
+        callMark(base, d, key, layerContext) as any,
+        layerContext
+      ),
+      (node) => positionNode(opts, [node])
+    );
   };
   withMarkKind(wrapped, getMarkKind(base));
   withFlowStep(wrapped, isFlowStep(base));
@@ -1303,7 +1325,7 @@ function stripFactoryKeys<Options extends Record<string, any>>(
  *  channel is resolved first, over every row `applyChannels` reads (the
  *  whole input and each entry's rows), so `applyChannels` stays synchronous
  *  (`resolveChannelAccessors`, #1080). */
-async function buildLayoutOpts<Datum, Options extends Record<string, any>>(
+function buildLayoutOpts<Datum, Options extends Record<string, any>>(
   channels: ChannelAnnotations<Options> | undefined,
   opts: Options,
   d: Datum[],
@@ -1311,7 +1333,7 @@ async function buildLayoutOpts<Datum, Options extends Record<string, any>>(
   layoutOpts: Record<string, unknown> | undefined,
   layerContext: LayerContext,
   operator = "operator"
-): Promise<Options> {
+): MaybePromise<Options> {
   const pending = resolveChannelAccessors(
     opts,
     channels,
@@ -1328,14 +1350,15 @@ async function buildLayoutOpts<Datum, Options extends Record<string, any>>(
     // each entry, the arrays `applyChannels` reads.
     () => [d, ...(entries?.values() ?? [])]
   );
-  const resolved = isThenable(pending) ? await pending : pending;
-  // The one call of an operator's channel functions.
-  const withChannels = withRegistrar(layerContext.registrar, () =>
-    applyChannels(resolved, channels, d, entries, operator)
-  );
-  const stripped = stripFactoryKeys(withChannels);
-  // Merge the opts the split computed (e.g. colKeys, rowKeys for table).
-  return { ...stripped, ...layoutOpts } as Options;
+  return andThen(pending, (resolved) => {
+    // The one call of an operator's channel functions.
+    const withChannels = withRegistrar(layerContext.registrar, () =>
+      applyChannels(resolved, channels, d, entries, operator)
+    );
+    const stripped = stripFactoryKeys(withChannels);
+    // Merge the opts the split computed (e.g. colKeys, rowKeys for table).
+    return { ...stripped, ...layoutOpts } as Options;
+  });
 }
 
 /**
@@ -1365,39 +1388,50 @@ export function createOperator<Datum, Options extends Record<string, any>>(
       // Combinator form: apply each mark to the same data d, then layout.
       const withChildren =
         (children: MarkChild[] | Promise<MarkChild[]>): Mark<Datum[]> =>
-        async (d: Datum[], key?: string | number, given?: LayerContext) => {
+        (d: Datum[], key?: string | number, given?: LayerContext): any => {
           const layerContext = markContext(given);
           // Marks may be a Promise<Mark[]> when produced by helpers like
-          // `map(...)` — await before mapping. Entries may also be already
-          // resolved nodes (e.g. `ref(...)`) rather than mark functions, so
-          // pass non-functions through as-is.
-          const resolvedMarks = await Promise.resolve(children);
+          // `map(...)`. Entries may also be already resolved nodes (e.g.
+          // `ref(...)`) rather than mark functions, so pass non-functions
+          // through as-is.
           // Each child is a mark position over `d` (a chart or chain binds it
           // as an empty scope). Its key is local (not parent-prefixed) —
           // matches the operator form: a nested grouping's keys are scoped to
           // its own subtree, so ordinal axis labels read locally and per-layer
           // uniqueness suffices.
-          const nodes = await Promise.all(
-            resolvedMarks.map((mark, i) =>
-              resolveMarkResult(mark, layerContext, d, i)
+          const nodes = andThen(children, (resolvedMarks) =>
+            allOf(
+              resolvedMarks.map((mark, i) =>
+                resolveMarkResult(mark, layerContext, d, i)
+              )
             )
           );
-          const lowOpts = await buildLayoutOpts(
-            cfg.channels,
-            opts,
-            d,
-            undefined,
-            undefined,
-            layerContext,
-            cfg.serialize
+          return andThen(nodes, (nodes) =>
+            andThen(
+              buildLayoutOpts(
+                cfg.channels,
+                opts,
+                d,
+                undefined,
+                undefined,
+                layerContext,
+                cfg.serialize
+              ),
+              (lowOpts) =>
+                andThen(
+                  // The one call of the layout function, in the scope of the
+                  // context the operator is applied in (`time.sequence` reads
+                  // its clock in it).
+                  withRegistrar(layerContext.registrar, () =>
+                    layout(lowOpts, nodes)
+                  ) as MaybePromise<GoFishNode>,
+                  (node) => {
+                    node.datum = datumOfInput(d);
+                    return node;
+                  }
+                )
+            )
           );
-          // The one call of the layout function, in the scope of the context
-          // the operator is applied in (`time.sequence` reads its clock in it).
-          const node = (await withRegistrar(layerContext.registrar, () =>
-            layout(lowOpts, nodes)
-          )) as GoFishNode;
-          node.datum = datumOfInput(d);
-          return node;
         };
       const combinator = nameableMark(withChildren(marks));
       // Each child is applied to the combinator's own input. A child list

@@ -404,7 +404,7 @@ export const axesEnabled = (
   return enabled;
 };
 
-export async function layout(
+export function layout(
   {
     w,
     h,
@@ -432,11 +432,11 @@ export async function layout(
      *  inputs through, so a tooltip in it has a focus. */
     interaction?: InteractionRuntime;
   },
-  child: GoFishNode | Promise<GoFishNode>,
+  child: GoFishNode,
   contexts: {
     session: RenderSession;
   }
-): Promise<{
+): {
   underlyingSpaceX: UnderlyingSpace;
   underlyingSpaceY: UnderlyingSpace;
   posScales: PixelPosScales;
@@ -445,9 +445,10 @@ export async function layout(
   height: number;
   legendFields: ReadonlySet<string>;
   warnings: LayoutWarning[];
-}> {
-  child = await child;
-  // The render's size is the outermost room: pixels only (a size from the
+} {
+  // The whole pass is synchronous: the node tree it lays out is built, and
+  // whatever building it waited for (data, `derive` and Python callbacks,
+  // images) is done. The render's size is the outermost room: pixels only (a size from the
   // HTML container is a separate feature).
   rejectLength("render's w", w);
   rejectLength("render's h", h);
@@ -467,7 +468,7 @@ export async function layout(
   // Resolve axis names (polar theta/r, geo lon/lat, …) BEFORE space inference
   // reads the dims: run each node's deferred axis-scope work (a mark's `dims`,
   // spread's `dir`, scatter's `dims`). Top-down + scope-bounded (see resolveAliases).
-  await child.resolveAliases();
+  child.resolveAliases();
   // Then every reference, the operands of the constraints that pass
   // installed included (one round of the fixed point; see `reresolve`).
   resolveReferences(child);
@@ -481,11 +482,11 @@ export async function layout(
   // wrappers, every cached space is cleared and recomputed from scratch. The
   // color scale is NOT re-resolved: it was final before chrome was elaborated
   // (the legend shows it), and chrome adds no data colors.
-  const reresolve = async (n: GoFishNode) => {
+  const reresolve = (n: GoFishNode) => {
     n.setRenderSession(contexts.session);
     // The inserted chrome is built from operators (Spread) whose constraints
     // install in this pass; nodes resolved before are consumed and untouched.
-    await n.resolveAliases();
+    n.resolveAliases();
     resolveReferences(n);
     n.clearUnderlyingSpace();
     n.resolveUnderlyingSpace();
@@ -571,7 +572,7 @@ export async function layout(
     });
   });
   child._chromeRequest = {
-    legend: await legendRing(
+    legend: legendRing(
       {
         color: hasLegend
           ? (unitScale as CategoricalScale | ContinuousColorScale)
@@ -587,7 +588,7 @@ export async function layout(
     const chartAxes = n === child ? axes : n._chartAxes;
     n._chromeRequest = { ...n._chromeRequest, axes: chartAxes };
   }
-  const elaborated = await elaborateChrome(child, {
+  const elaborated = elaborateChrome(child, {
     sides: [read[0].side, read[1].side],
     labelSettings: labelRowSettings ?? manualLabelRowSettings(read),
     perLevel,
@@ -602,7 +603,7 @@ export async function layout(
   if (levelsErr !== undefined) throw levelsErr;
   if (elaborated.changed) {
     child = elaborated.node;
-    await reresolve(child);
+    reresolve(child);
   }
 
   // The modifiers lowered as layers over their selections
@@ -618,10 +619,10 @@ export async function layout(
     : [labelLayer];
   for (const modifier of layers) {
     const lowered: { node: GoFishNode; changed: boolean } =
-      await lowerSelectionLayers(child, modifier);
+      lowerSelectionLayers(child, modifier);
     if (lowered.changed) {
       child = lowered.node;
-      await reresolve(child);
+      reresolve(child);
     }
   }
   perfAdd("axes", perfNow() - __tAxes);
@@ -1285,7 +1286,7 @@ async function layoutOnce(
       perfAdd("fonts", perfNow() - __tFonts);
     }
 
-    return await layout(
+    return layout(
       {
         w,
         h,
@@ -1298,7 +1299,7 @@ async function layoutOnce(
         labelRowSettings,
         interaction: options.interaction,
       },
-      child,
+      await child,
       contexts
     );
   } finally {
@@ -1461,7 +1462,7 @@ export function gofish(
       const node = await build();
       // A thunk can build the chart again, which `label.angle: "auto"` needs
       // (see `GoFishNode.rebuild`); the rebuild is for the same render.
-      node.rebuild = build;
+      node.rebuild = async () => build();
       return { node, options: { ...options } };
     }, container);
   }

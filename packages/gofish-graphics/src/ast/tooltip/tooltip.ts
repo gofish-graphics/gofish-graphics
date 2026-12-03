@@ -30,6 +30,7 @@
  * after the labels (`gofish.tsx`).
  */
 import { GoFishNode } from "../_node";
+import { now } from "../../util";
 import { text } from "../shapes/text";
 import { spread } from "../graphicalOperators/spread";
 import { circle, enclose } from "../marks/chart";
@@ -129,7 +130,7 @@ export const tooltipLayer: SelectionLayer<TooltipEntry, null> = {
   },
   target: (entry) => entry.node,
   home: (_target, root) => root,
-  async draw(entries) {
+  draw(entries) {
     const nodes: GoFishNode[] = [];
     type Seat = {
       stand: GoFishNode;
@@ -148,20 +149,26 @@ export const tooltipLayer: SelectionLayer<TooltipEntry, null> = {
     for (const { node, rows, point } of entries) {
       const stand = selectNode(node) as unknown as GoFishNode;
       const shown = float(
-        await resolveMarkResult(box(rows) as any, new LayerContext())
+        now(
+          resolveMarkResult(box(rows) as any, new LayerContext()),
+          "a tooltip's box"
+        )
       );
       const marker =
         point &&
         float(
-          await resolveMarkResult(
-            circle({
-              r: MARKER_RADIUS,
-              fill: "white",
-              // The line's own color: this point, on this line.
-              stroke: point.color ?? VALUE_FILL,
-              strokeWidth: 2,
-            }) as any,
-            new LayerContext()
+          now(
+            resolveMarkResult(
+              circle({
+                r: MARKER_RADIUS,
+                fill: "white",
+                // The line's own color: this point, on this line.
+                stroke: point.color ?? VALUE_FILL,
+                strokeWidth: 2,
+              }) as any,
+              new LayerContext()
+            ),
+            "a tooltip's marker"
           )
         );
       nodes.push(stand, ...(marker ? [marker] : []), shown);

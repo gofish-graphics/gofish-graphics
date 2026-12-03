@@ -1560,11 +1560,8 @@ function elaborationsFor(
 
 /** Wrap `inner` in one ring of chrome (`wrapRing`), marked as one
  *  (`GoFishNode._chromeRing`). */
-async function wrapChromeRing(
-  inner: GoFishNode,
-  ring: ChromeRing
-): Promise<GoFishNode> {
-  const root = await wrapRing(inner, ring);
+function wrapChromeRing(inner: GoFishNode, ring: ChromeRing): GoFishNode {
+  const root = wrapRing(inner, ring);
   root._chromeRing = true;
   return root;
 }
@@ -1612,21 +1609,21 @@ export type ChromeOptions = {
  * OWN children folded. `layout` reads the root's fold to check every
  * per-level entry applied.
  */
-export async function elaborateChrome(
+export function elaborateChrome(
   node: GoFishNode,
   options: ChromeOptions = {}
-): Promise<{
+): {
   node: GoFishNode;
   changed: boolean;
   fold: LevelFold;
-}> {
+} {
   let changed = false;
   const below = emptyFold();
   // Bottom-up: replace each child with its elaborated form.
   for (let i = 0; i < node.children.length; i++) {
     const child = node.children[i];
     if (child instanceof GoFishNode) {
-      const res = await elaborateChrome(child, options);
+      const res = elaborateChrome(child, options);
       if (res.changed) changed = true;
       for (const dim of [0, 1] as (0 | 1)[]) {
         const b = below.dims[dim];
@@ -1671,7 +1668,7 @@ export async function elaborateChrome(
     return { node, changed, fold };
   }
 
-  const root = await wrapPreservingIdentity(node, async (content) => {
+  const root = wrapPreservingIdentity(node, (content) => {
     let ring: GoFishNode = content;
     // The box its axes (continuous ones and category label rows) are
     // seated beside is a plot: it covers the whole niced domain they draw.
@@ -1691,7 +1688,7 @@ export async function elaborateChrome(
     // grid by that overhang.
     if (constrained.length > 0)
       // Ticks read their datums in the content's frame.
-      ring = await wrapChromeRing(ring, axesRing(constrained));
+      ring = wrapChromeRing(ring, axesRing(constrained));
 
     // Category label rows: ordinal labels track their keys via `ref(...)`, so
     // they must be laid out AFTER the gutters have shifted the content (the
@@ -1699,12 +1696,11 @@ export async function elaborateChrome(
     // their own. They `distribute` against the ring inside, whose bbox
     // includes any nested inner-facet labels, so an outer label row stacks
     // below the inner row.
-    if (refBased.length > 0)
-      ring = await wrapChromeRing(ring, axesRing(refBased));
+    if (refBased.length > 0) ring = wrapChromeRing(ring, axesRing(refBased));
 
     // Axis titles, seated past the axes so they clear the tick and label rows.
     if (titles[0] !== undefined || titles[1] !== undefined)
-      ring = await wrapChromeRing(
+      ring = wrapChromeRing(
         ring,
         axisTitles(
           titles,
@@ -1714,7 +1710,7 @@ export async function elaborateChrome(
       );
 
     // The legend, beside everything inside it, titles included.
-    if (legend !== undefined) ring = await wrapChromeRing(ring, legend);
+    if (legend !== undefined) ring = wrapChromeRing(ring, legend);
     return ring;
   });
   // A chart is placed whole, its chrome with it (#1241): its outermost ring

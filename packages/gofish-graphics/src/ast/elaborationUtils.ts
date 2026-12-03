@@ -1,4 +1,5 @@
 import { GoFishNode } from "./_node";
+import { now } from "../util";
 import { type SharingPlan } from "./constraints/compose";
 import { round12 } from "./cells";
 import { layer } from "./graphicalOperators/layer";
@@ -19,10 +20,10 @@ import type { GoFishAST } from "./_ast";
  * `.hidden()` moves with it the same way, so a hidden mark's label, and a
  * hidden chart's axes and legend, are hidden with it. Shared
  * by the axis, legend and label elaboration passes. */
-export async function wrapPreservingIdentity(
+export function wrapPreservingIdentity(
   node: GoFishNode,
-  build: (node: GoFishNode) => GoFishNode | Promise<GoFishNode>
-): Promise<GoFishNode> {
+  build: (node: GoFishNode) => GoFishNode
+): GoFishNode {
   const origKey = node.key;
   node.key = undefined;
   const moved = MOVED_FIELDS.map(([field, unset]) => {
@@ -30,7 +31,7 @@ export async function wrapPreservingIdentity(
     (node as any)[field] = unset;
     return [field, unset, value] as const;
   });
-  const root = await build(node);
+  const root = build(node);
   if (origKey !== undefined) root.setKey(origKey);
   for (const [field, unset, value] of moved)
     if (value !== unset) (root as any)[field] = value;
@@ -69,11 +70,8 @@ export type ChromeRing = {
  *  placement is first-write-wins, so the box the ring reads is placed before
  *  anything seats off it): at the ring's origin, by its baseline, so a
  *  chain of chrome against it moves only the chrome. */
-export async function wrapRing(
-  inner: GoFishNode,
-  ring: ChromeRing
-): Promise<GoFishNode> {
-  const root = (await (layer as any)([inner, ...ring.nodes])) as GoFishNode;
+export function wrapRing(inner: GoFishNode, ring: ChromeRing): GoFishNode {
+  const root = layer([inner, ...ring.nodes]) as GoFishNode;
   root._transparent = true;
   // A ring's content is the box it dresses, seated in the ring's own frame:
   // it is the ring's own set on both axes, so the ring reports the content's
@@ -93,20 +91,16 @@ export async function wrapRing(
     return { sets: [sets, [...sets]], nested: [new Set(), new Set()] };
   });
   // Every handle is a slot: the content is slot 0, and each of the ring's
-  // shapes is the slot of the child `layer` made of it. A shape may be
-  // handed in as the promise its builder returned, which the layer awaits:
-  // awaiting it again gives the same node, so each entry is matched to its
-  // child by identity, and a shape the layer did not keep is an error, not
-  // a shifted slot.
+  // shapes is the slot of the child `layer` made of it. Each shape is
+  // matched to its child by identity, and a shape the layer did not keep is
+  // an error, not a shifted slot.
   const slots = new Map<unknown, number>();
-  for (const entry of ring.nodes) {
-    const node = await entry;
+  for (const node of ring.nodes) {
     const k = root.indexOfChild(node);
     if (k === undefined || k === 0)
       throw new Error(
         "[gofish] wrapRing: a shape of the ring is not a child of its layer"
       );
-    slots.set(entry, k);
     slots.set(node, k);
   }
   const at = (node: GoFishAST): SlotOperand => {
@@ -116,10 +110,13 @@ export async function wrapRing(
     return new SlotOperand(root, k);
   };
   const content = new SlotOperand(root, 0);
-  await root.INTERNAL_relate([
-    Constraint.position({ x: 0, y: 0, anchor: "baseline" }, [content]),
-    ...ring.constraints(at, content),
-  ]);
+  now(
+    root.INTERNAL_relate([
+      Constraint.position({ x: 0, y: 0, anchor: "baseline" }, [content]),
+      ...ring.constraints(at, content),
+    ]),
+    "a chrome ring's constraints"
+  );
   return root;
 }
 

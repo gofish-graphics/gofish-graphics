@@ -1,3 +1,4 @@
+import { now } from "../../util";
 import { axisOverrideOf, GoFishNode } from "../_node";
 import { checkLengths, type LengthValue } from "../length";
 import { Frontend } from "gofish-ir";
@@ -51,7 +52,7 @@ const unwrapLodashArray = function <T>(value: T[] | Collection<T>): T[] {
  * rule that a data-valued size nests its content.
  */
 export const Spread = createNodeOperator(
-  async (
+  (
     {
       key,
       dir,
@@ -133,26 +134,24 @@ export const Spread = createNodeOperator(
       }
       // The wrapper's size is on the `dir` axis, named the same way `dir`
       // names it, so it resolves in the same scope pass as `dir` itself.
-      childList = await Promise.all(
-        childList.map(async (child, i) => {
-          const wrapped = (await layer(
-            { dims: { [dirName]: { size: size[i] } } } as any,
-            [child]
-          )) as GoFishNode;
-          // Copy split identity onto the wrapper so downstream ordinal-axis
-          // labeling / resolve()-by-key see the same key/datum the unwrapped
-          // child would have — the wrapper is purely a sizing shim.
-          if (child instanceof GoFishNode) {
-            wrapped.setKey(child.key ?? "");
-            wrapped._syntheticKey = child._syntheticKey;
-            wrapped.keyCell = child.keyCell;
-            wrapped.keyBy = child.keyBy;
-            (wrapped as any).__splitBy = (child as any).__splitBy;
-            wrapped.datum = child.datum;
-          }
-          return wrapped;
-        })
-      );
+      childList = childList.map((child, i) => {
+        const wrapped = layer(
+          { dims: { [dirName]: { size: size[i] } } } as any,
+          [child]
+        ) as GoFishNode;
+        // Copy split identity onto the wrapper so downstream ordinal-axis
+        // labeling / resolve()-by-key see the same key/datum the unwrapped
+        // child would have — the wrapper is purely a sizing shim.
+        if (child instanceof GoFishNode) {
+          wrapped.setKey(child.key ?? "");
+          wrapped._syntheticKey = child._syntheticKey;
+          wrapped.keyCell = child.keyCell;
+          wrapped.keyBy = child.keyBy;
+          (wrapped as any).__splitBy = (child as any).__splitBy;
+          wrapped.datum = child.datum;
+        }
+        return wrapped;
+      });
     }
 
     // Its constraints refer to the children by slot (`SlotOperand`), so no
@@ -161,21 +160,21 @@ export const Spread = createNodeOperator(
     // Elaborate to a layer carrying the cross-axis align + the stack distribute.
     // `fancyDims` (explicit w/h) flow to the layer, which is then a sized
     // node: it maps its keyed domain into that size.
-    const node = (await layer(
+    const node = layer(
       {
         key,
         ...fancyDims,
       } as any,
       childList
-    )) as GoFishNode;
+    ) as GoFishNode;
     // `dir` names an axis in the scope of the spread's children: `x`/`y`, or a
     // name the enclosing coordinate space declares (`theta`, `lon`, ...). The
     // spread is built before that space exists, so the constraints, which need
     // the axis, are installed by the resolveAliases pass, after the layer's
     // own `dims` hook (if the spread was given `dims`).
     const layerDims = node._elaborateInAxisScope;
-    node._elaborateInAxisScope = async (outer, inner) => {
-      await layerDims?.(outer, inner);
+    node._elaborateInAxisScope = (outer, inner) => {
+      layerDims?.(outer, inner);
       const stackDir = resolveAxisName(inner, dirName, `spread({ dir })`);
       const alignAxis = axisName((1 - stackDir) as Direction);
       const stackAxis = axisName(stackDir);
@@ -192,28 +191,31 @@ export const Spread = createNodeOperator(
       // self-positioned child (a scatter facet) is left alone by `align`
       // automatically — the placement solver reads the child's abstract
       // placement, so no guard flag.
-      await node.INTERNAL_relate([
-        Constraint.align({ [alignAxis]: alignment }, refs),
-        Constraint.distribute(
-          {
-            dir: stackAxis,
-            spacing,
-            glue,
-            order: reverse ? "reverse" : "forward",
-            baseline:
-              baseline?.kind === "at"
-                ? { ...baseline, part: refs[baseline.part] }
-                : baseline,
-            hasMidpoint,
-            // The grouping field for this (stack) axis → the ORDINAL
-            // space's measure, so a spread-by-category axis titles itself
-            // off its space.
-            measure: axisMeasures?.[dirName],
-            hasOrder,
-          },
-          refs
-        ),
-      ]);
+      now(
+        node.INTERNAL_relate([
+          Constraint.align({ [alignAxis]: alignment }, refs),
+          Constraint.distribute(
+            {
+              dir: stackAxis,
+              spacing,
+              glue,
+              order: reverse ? "reverse" : "forward",
+              baseline:
+                baseline?.kind === "at"
+                  ? { ...baseline, part: refs[baseline.part] }
+                  : baseline,
+              hasMidpoint,
+              // The grouping field for this (stack) axis → the ORDINAL
+              // space's measure, so a spread-by-category axis titles itself
+              // off its space.
+              measure: axisMeasures?.[dirName],
+              hasOrder,
+            },
+            refs
+          ),
+        ]),
+        "spread's constraints"
+      );
       // Tag with stack direction so coord can map axis overrides to polar dims.
       node.axisDir = stackDir;
     };

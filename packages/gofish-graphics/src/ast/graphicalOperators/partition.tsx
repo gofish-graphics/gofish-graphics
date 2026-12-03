@@ -2,6 +2,7 @@
 // @wiki Underlying Space — /internals/core/underlying-space
 // </gofish-wiki>
 
+import { now } from "../../util";
 import { CycleCell, RegionCell, spell, type BinStep } from "../cells";
 import { columnValue, resolveColumn } from "../channels";
 import { isField, type FieldAccessor } from "../data";
@@ -186,7 +187,7 @@ type PartitionNodeProps = {
 };
 
 const PartitionNode = createNodeOperator(
-  async (
+  (
     {
       key,
       dir,
@@ -208,10 +209,10 @@ const PartitionNode = createNodeOperator(
         );
       return cell;
     });
-    const node = (await layer({ key, ...rest } as any, children)) as GoFishNode;
+    const node = layer({ key, ...rest } as any, children) as GoFishNode;
     // `dir` may be a name the enclosing coordinate space declares, so the
     // constraints wait for the resolveAliases pass.
-    node._elaborateInAxisScope = async (_outer, inner) => {
+    node._elaborateInAxisScope = (_outer, inner) => {
       // The axes the key's columns are placed along: `dir` for a field, both
       // for a struct (a cell of the plane).
       const placed: (0 | 1)[] =
@@ -237,14 +238,17 @@ const PartitionNode = createNodeOperator(
         (axis) => regions[0]?.spans[axis] === undefined
       );
       const refs = childSlots(node);
-      await node.INTERNAL_relate([
-        ...refs.map((ref, i) =>
-          Constraint.position({ region: regions[i] }, [ref])
-        ),
-        ...free.map((axis) =>
-          Constraint.align({ [axisName(axis)]: alignment }, refs)
-        ),
-      ]);
+      now(
+        node.INTERNAL_relate([
+          ...refs.map((ref, i) =>
+            Constraint.position({ region: regions[i] }, [ref])
+          ),
+          ...free.map((axis) =>
+            Constraint.align({ [axisName(axis)]: alignment }, refs)
+          ),
+        ]),
+        "partition's constraints"
+      );
     };
     if (axes !== undefined) node._axisOverride = axisOverrideOf(axes);
     return node;

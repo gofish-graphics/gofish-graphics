@@ -71,10 +71,7 @@ export type SelectionLayer<E, D> = {
    * once per home, when its content is about to be wrapped. A tier reads a
    * node through a ref made as `selectAll` makes one (`selectNode`).
    */
-  draw(
-    entries: E[],
-    env: { home: GoFishNode; inside: D[] }
-  ): Promise<DrawnTier<D>> | DrawnTier<D>;
+  draw(entries: E[], env: { home: GoFishNode; inside: D[] }): DrawnTier<D>;
 };
 
 /**
@@ -96,10 +93,10 @@ export function homeOf(target: GoFishNode, root: GoFishNode): GoFishNode {
  * home's content wrapped once with its tier, the deepest homes first. The
  * wrapper takes the home's place in its parent (or is the new root).
  */
-export async function lowerSelectionLayers<E, D>(
+export function lowerSelectionLayers<E, D>(
   root: GoFishNode,
   modifier: SelectionLayer<E, D>
-): Promise<{ node: GoFishNode; changed: boolean }> {
+): { node: GoFishNode; changed: boolean } {
   const entries = modifier.take(root);
   if (entries.length === 0) return { node: root, changed: false };
   const homes = new Map<GoFishNode, E[]>();
@@ -126,8 +123,8 @@ export async function lowerSelectionLayers<E, D>(
       .filter((d) => isBelow(d.node, home))
       .map((d) => d.drawn);
     let drawn!: D;
-    const wrapped = await wrapPreservingIdentity(home, async (content) => {
-      const tier = await modifier.draw(here, { home: content, inside });
+    const wrapped = wrapPreservingIdentity(home, (content) => {
+      const tier = modifier.draw(here, { home: content, inside });
       drawn = tier.drawn;
       return wrapRing(content, tier);
     });

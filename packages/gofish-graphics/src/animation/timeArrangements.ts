@@ -65,8 +65,8 @@ type TimeArrangementOperator = Operator<any, any> & TimeArrangement;
 
 function timeOperator(spec: ArrangementSpec): TimeArrangementOperator {
   const operator = createOperator<any, ArrangementSpec>(
-    async (_opts, children) => {
-      const node = (await layer({}, children)) as GoFishNode;
+    (_opts, children) => {
+      const node = layer({}, children) as GoFishNode;
       // The split below already put each group in its own child.
       const { by: _spent, ...arrangement } = spec;
       setNodeTransition(node, { kind: "operator", enter: arrangement });

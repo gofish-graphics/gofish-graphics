@@ -231,10 +231,7 @@ export const resolveAxisName = (
  * in (its parent's), `inner` the scope of its children (different only on a
  * coord that declares names).
  */
-export type AxisScopeHook = (
-  outer: AxisScope,
-  inner: AxisScope
-) => void | Promise<void>;
+export type AxisScopeHook = (outer: AxisScope, inner: AxisScope) => void;
 
 /** The hook a box-dims factory leaves on its node: write the `dims` option
  *  (if any) onto the node's own per-axis dims array, against `outer`. */

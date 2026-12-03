@@ -2,6 +2,7 @@
 // @wiki Legends — /internals/frontend/legends
 // </gofish-wiki>
 
+import { now } from "../../util";
 import { breadthFirst, GoFishNode } from "../_node";
 import { Rect } from "../shapes/rect";
 import { Text } from "../shapes/text";
@@ -55,18 +56,11 @@ function legendRow(key: any, color: string): GoFishNode {
  * The swatch column: one row per entry of `colorMap`, in that order, top to
  * bottom (a `Spread({dir:"y"})` reads top-down).
  */
-export async function legendColumn(
-  colorMap: Map<any, string>
-): Promise<GoFishNode> {
+export function legendColumn(colorMap: Map<any, string>): GoFishNode {
   const rows = [...colorMap.entries()].map(([key, color]) =>
     legendRow(key, color)
   );
-  // `Spread` returns a PromiseWithRender — await the real node.
-  const col = (await (Spread as any)(
-    { dir: "y", spacing: ROW_GAP, alignment: "start" },
-    rows
-  )) as GoFishNode;
-  return col;
+  return Spread({ dir: "y", spacing: ROW_GAP, alignment: "start" }, rows);
 }
 
 /**
@@ -133,10 +127,10 @@ const BAR_LABEL_GAP = 4; // gap between a tick mark and its label
  * is the union of these, so the colorbar is measured by normal layout exactly
  * like the swatch column.
  */
-export async function legendColorbar(
+export function legendColorbar(
   scaleFn: (v: number) => string,
   domain: [number, number]
-): Promise<GoFishNode> {
+): GoFishNode {
   const [min, max] = domain;
   // A one-value domain still needs a span to lay the bar out over.
   const span = max === min ? 1 : max - min;
@@ -173,11 +167,11 @@ export async function legendColorbar(
     })
   );
 
-  const root = (await (layer as any)({ h: BAR_HEIGHT }, [
+  const root = (layer as any)({ h: BAR_HEIGHT }, [
     ...bands,
     ...tickMarks,
     ...tickLabels,
-  ])) as GoFishNode;
+  ]) as GoFishNode;
 
   const at = slotOf(root);
   const cs: any[] = [];
@@ -219,7 +213,7 @@ export async function legendColorbar(
       )
     );
   });
-  await root.INTERNAL_relate(cs);
+  now(root.INTERNAL_relate(cs), "the colorbar's constraints");
 
   return root;
 }
@@ -246,7 +240,7 @@ const ENTRY_SWATCH_GAP = 14; // gap between the entry and the swatches below
  * many pixels, so the legend column's claim is a claim in σ and the fit
  * solves the plot's room and the entry's length together.
  */
-async function lengthEntryNode(e: LengthEntry): Promise<GoFishNode> {
+function lengthEntryNode(e: LengthEntry): GoFishNode {
   const along = e.dim === 1 ? "y" : "x";
   const across = e.dim === 1 ? "x" : "y";
   const line = Rect(
@@ -261,29 +255,32 @@ async function lengthEntryNode(e: LengthEntry): Promise<GoFishNode> {
         : { w: 1, h: ENTRY_TICK, fill: LABEL_COLOR }
     )
   );
-  const bracket = (await (layer as any)([line, ...ticks])) as GoFishNode;
+  const bracket = layer([line, ...ticks]) as GoFishNode;
   const at = slotOf(bracket);
-  await bracket.INTERNAL_relate([
-    // The ticks hang from the line, one at each end, on the side the label
-    // is on.
-    Constraint.align({ [across]: "start" } as any, [
-      at(line),
-      at(ticks[0]),
-      at(ticks[1]),
+  now(
+    bracket.INTERNAL_relate([
+      // The ticks hang from the line, one at each end, on the side the label
+      // is on.
+      Constraint.align({ [across]: "start" } as any, [
+        at(line),
+        at(ticks[0]),
+        at(ticks[1]),
+      ]),
+      Constraint.align({ [along]: "start" } as any, [at(line), at(ticks[0])]),
+      Constraint.align({ [along]: "end" } as any, [at(line), at(ticks[1])]),
     ]),
-    Constraint.align({ [along]: "start" } as any, [at(line), at(ticks[0])]),
-    Constraint.align({ [along]: "end" } as any, [at(line), at(ticks[1])]),
-  ]);
+    "a length entry's constraints"
+  );
   const text = Text({
     text: e.label,
     fontSize: LABEL_FONT_SIZE,
     fill: LABEL_COLOR,
   });
   // The label sits past the bracket's ticks, across from its middle.
-  return (await (Spread as any)(
-    { dir: "x", spacing: ENTRY_LABEL_GAP, alignment: "middle" },
-    [bracket, text]
-  )) as GoFishNode;
+  return Spread({ dir: "x", spacing: ENTRY_LABEL_GAP, alignment: "middle" }, [
+    bracket,
+    text,
+  ]);
 }
 
 /**
@@ -299,22 +296,22 @@ async function lengthEntryNode(e: LengthEntry): Promise<GoFishNode> {
  * the screen, when it does (see `seriesDownTheScreen`), and "top" is read in
  * the axis order of the rings around it.
  */
-export async function legendRing(
+export function legendRing(
   scales: {
     color?: CategoricalScale | ContinuousColorScale;
     lengths: LengthEntry[];
   },
   owner: GoFishNode
-): Promise<ChromeRing | undefined> {
+): ChromeRing | undefined {
   const { color, lengths } = scales;
   const entries = [
-    ...(await Promise.all(lengths.map(lengthEntryNode))),
+    ...lengths.map(lengthEntryNode),
     ...(color === undefined
       ? []
       : [
           "scaleFn" in color
-            ? await legendColorbar(color.scaleFn, color.domain)
-            : await legendColumn(legendEntries(color, owner)),
+            ? legendColorbar(color.scaleFn, color.domain)
+            : legendColumn(legendEntries(color, owner)),
         ]),
   ];
   if (entries.length === 0) return undefined;

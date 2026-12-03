@@ -1,3 +1,4 @@
+import { now } from "../../util";
 import { axisOverrideOf, GoFishNode } from "../_node";
 import type { AxisOptions } from "../gofish";
 import { MaybeValue, type PositionValue } from "../data";
@@ -193,10 +194,7 @@ function placedChildren(
 }
 
 const Scatter = createNodeOperator(
-  async (
-    options: ScatterProps,
-    children: GoFishAST[] | Collection<GoFishAST>
-  ) => {
+  (options: ScatterProps, children: GoFishAST[] | Collection<GoFishAST>) => {
     const {
       key,
       x,
@@ -235,14 +233,11 @@ const Scatter = createNodeOperator(
       dims
     );
     const childList = placed.children;
-    const node = (await layer(
-      { key, ...fancyDims } as any,
-      childList
-    )) as GoFishNode;
+    const node = layer({ key, ...fancyDims } as any, childList) as GoFishNode;
     // `dims` names its axes the way the enclosing coordinate space does
     // (`theta`, `lon`, ...), so the per-axis placement, and the constraints
     // built from it, wait for the resolveAliases pass.
-    node._elaborateInAxisScope = async (_outer, inner) => {
+    node._elaborateInAxisScope = (_outer, inner) => {
       if (overlap !== undefined) assertLinearSpace(inner);
       const placement = scatterAxes(
         placed.xy,
@@ -294,7 +289,7 @@ const Scatter = createNodeOperator(
             ? createOverlapConstraint(axisName(axis), alignment, overlap, refs)
             : Constraint.align({ [axisName(axis)]: alignment }, refs)
         );
-      await node.INTERNAL_relate(cs);
+      now(node.INTERNAL_relate(cs), "scatter's constraints");
     };
     if (axes !== undefined) node._axisOverride = axisOverrideOf(axes);
     return node;

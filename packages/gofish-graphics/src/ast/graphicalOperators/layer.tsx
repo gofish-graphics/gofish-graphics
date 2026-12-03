@@ -216,7 +216,7 @@ export type LayerOptions = {
   FancyDims;
 
 export const layer = createNodeOperatorSequential(
-  async (
+  (
     childrenOrOptions: LayerOptions | GoFishAST[],
     maybeChildren?: GoFishAST[]
   ) => {
@@ -245,7 +245,7 @@ export const layer = createNodeOperatorSequential(
       // target's, which only a layer plans (`planPlacement`), so the space
       // gets the nodes alone.
       return applyFilter(
-        await coord(
+        coord(
           { ...rest, transform: coordTransform },
           children.filter((c): c is GoFishNode => c instanceof GoFishNode)
         ),
