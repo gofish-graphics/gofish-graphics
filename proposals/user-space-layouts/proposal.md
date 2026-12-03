@@ -4,18 +4,415 @@ A design for writing layout algorithms as GoFish code, on the smallest set of la
 
 ## Measure and place
 
-### What changed in this round
+### What this tab is
 
-This tab replaces the `defineLayout` design with its `relate` and `arrange` bodies. The maintainer's review of that design was that it is overcomplicated, and that the shape should be low-level `measure` and `place` functions with a declarative layer on top. This tab is that design. It has four points.
+This tab shows a prototype of one way to write layouts in user code. The maintainer asked to see every API first and the examples straight after, and said "I'm not sure we've found the right abstraction yet". So the tab has four parts in that order: the APIs, the examples, the places where the design did not fit, and the reasoning.
+
+The prototype is on the branch `withbounds-prototype`. Every picture is a render of the code under it, made on that branch. The existing stories were compared with the proposal branch, and the result is in the note under this paragraph.
+
+CAPTURE_DIFF_NOTE
+
+Three things are decided, all by the maintainer.
 
 - The two passes are called measure and place. "Layout" means both together.
-- Most layouts never write `measure` or `place`. An author writes them as ordinary functions that return a `layer` with constraints, and uses `choose` when the layout depends on the available size.
-- A constraint is one statement from which a layer gets both its measure and its place. An author writes a `measure` and `place` pair by hand only when the arrangement cannot be stated as constraints before the bounds are known.
-- The engine needs four kinds of node: a layer, a mark, a choice and a reference.
+- A node whose size cannot be written as a function of the scale gets its own scale and fits itself in its bounds.
+- A layout that depends on its bounds is written with `withBounds`, and its function only arranges the children it is given.
 
-Nothing on this tab is built yet. Each code block is marked (sketch) unless it runs today. Where a picture is shown under a sketch, the picture is from the earlier prototype of the same layout, and its caption says so. The GoTree and polar coordinate work has moved to its own page, linked at the end.
+### Every API
 
-### The two passes
+There are four. The first is on main today.
+
+| API                                                                                                                     | What it is                                                                                                                                                                                                                              | State       |
+| ----------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| `layer(children).relate(fn)` with `Constraint.align`, `Constraint.distribute`, `Constraint.position`, `Constraint.nest` | Constraints among the children of one layer. `spread`, `stack`, `scatter` and `table` are functions that return this. The engine derives both passes from the constraints, so the author writes neither.                                | (today)     |
+| `measure(child)`                                                                                                        | Returns the child's size as `{ w, h }`. Each is a length, which is a size that may depend on the scale. Lengths have `.add(n)`, `.sub(n)`, `.times(n)` and `maxLength(...lengths)`. An author uses them inside constraints.             | (prototype) |
+| `withBounds(children, fn, { w, h })`                                                                                    | A node whose arrangement is computed from its bounds. `fn(bounds, children, { fits })` runs during place. `bounds` is `{ w, h }` in pixels. It returns an ordinary layout of the children, or one of them. The size option is optional. | (prototype) |
+| `choose(children, alternatives)`                                                                                        | Takes the first alternative that fits. In the prototype it is eight lines of user code on top of `withBounds`.                                                                                                                          | (prototype) |
+
+`fr(n)` and `percent(n)`, both on main, give a child a share of its parent's bounds without any function.
+
+```ts
+function measure(child: Child): { w: Length; h: Length };
+function maxLength(...lengths: Length[]): Length;
+
+function withBounds(
+  children: Child[],
+  fn: (
+    bounds: { w: number; h: number },
+    children: Child[],
+    tools: { fits: (layout: Layout) => boolean }
+  ) => Layout,
+  options?: { w?: number; h?: number }
+): Layout;
+```
+
+What `withBounds` does:
+
+- From outside it is one box. It fills the bounds its parent gives it, or takes the size in its options. It has its own scale, so nothing inside shares a scale with anything outside.
+- Inside, the layout that `fn` returns is solved by the usual rules once the bounds are known. Children inside share a scale with each other when the returned operators say so.
+- The children are built up front and passed in, so the engine's earlier steps (colors, names, axes, labels) have already seen them. `fn` may not create marks. The prototype throws if the returned layout has a leaf that was not passed in.
+- A child that `fn` leaves out is not drawn.
+- `fits(layout)` is true when the fixed parts of a layout, the parts that do not shrink with the scale, fit the bounds.
+
+### The examples
+
+#### A treemap split, at two sizes (prototype)
+
+![Lake B and the other lakes side by side in a wide box](img/wb-split-wide.png)
+
+_420 by 200_
+
+![Lake B above the other lakes in a tall box](img/wb-split-tall.png)
+
+_200 by 360_
+
+```js
+const binarySplit = () =>
+  withBounds([cell(lakes[0]), cell(others)], ({ w, h }, [a, b]) =>
+    split(w >= h ? "x" : "y", [lakes[0].count, others.count], [a, b])
+  );
+
+// Children along dir, each with its weight's share of the length.
+const split = (dir, weights, children) =>
+  stack(
+    {
+      dir,
+      reverse: dir === "y",
+      size: weights.map((w) => v(w / sum(weights))),
+    },
+    children
+  );
+```
+
+The same node splits along x in a wide box and along y in a tall one.
+
+#### A binary treemap as a recursive function (prototype)
+
+![](img/wb-binary-treemap.png)
+
+```js
+const binaryTreemap = (items) => {
+  if (items.length === 1) return cell(items[0]);
+  const half = total(items) / 2;
+  let k = 1;
+  for (let i = 1; i < items.length; i++)
+    if (
+      Math.abs(total(items.slice(0, i)) - half) <
+      Math.abs(total(items.slice(0, k)) - half)
+    )
+      k = i;
+  const [first, second] = [items.slice(0, k), items.slice(k)];
+  return withBounds(
+    [binaryTreemap(first), binaryTreemap(second)],
+    ({ w, h }, [a, b]) =>
+      split(w >= h ? "x" : "y", [total(first), total(second)], [a, b])
+  );
+};
+```
+
+Each split is its own `withBounds` node, so each one reads its own bounds.
+
+#### Small multiples in as many columns as fit (prototype)
+
+![Six bar chart panels in three columns](img/wb-multiples-wide.png)
+
+_520 wide, 3 columns_
+
+![Six bar chart panels in two columns](img/wb-multiples-narrow.png)
+
+_340 wide, 2 columns_
+
+```js
+const smallMultiples = () =>
+  withBounds(lakeNames.map(panel), ({ w }, panels) => {
+    const cols = Math.max(1, Math.floor(w / 165));
+    const rows = [];
+    for (let i = 0; i < panels.length; i += cols)
+      rows.push(panels.slice(i, i + cols));
+    return spread(
+      { dir: "y", spacing: 16, alignment: "start" },
+      rows.map((row) =>
+        spread({ dir: "x", spacing: 16, alignment: "start" }, row)
+      )
+    );
+  });
+```
+
+The panels share one y scale, because the spreads that `fn` returns put them in one layout.
+
+#### A full chart from 400 pixels, a sparkline below that (prototype)
+
+![Stacked bar chart of the catch by lake, with axes](img/wb-full-chart.png)
+
+_520 by 260_
+
+![A thin blue line of the catch by lake](img/wb-sparkline.png)
+
+_240 by 48_
+
+```js
+const fullOrSparkline = () =>
+  withBounds(
+    [
+      chart(seafood, { axes: true })
+        .flow(
+          spread({ by: "lake", dir: "x", spacing: 8 }),
+          stack({ by: "species", dir: "y" })
+        )
+        .mark(rect({ h: "count", fill: "species" })),
+      chart(ordered, { axes: false })
+        .flow(scatter({ by: "lake", x: "i", y: "count" }))
+        .mark(blank())
+        .layer(line({ stroke: "#4e79a7", strokeWidth: 2 })),
+    ],
+    ({ w }, [full, sparkline]) => (w >= 400 ? full : sparkline)
+  );
+```
+
+Both charts are built up front. The function returns one, and the other is not drawn.
+
+#### Squarify, beside the built-in (prototype)
+
+![Two identical squarified treemaps side by side](img/wb-squarify.png)
+
+_Left: the user function. Right: **tile({ tiling: Tiling.squarify() })** on the same weights. The largest difference in cell geometry is 5.7e-14 pixels._
+
+```js
+const userSquarify = withBounds(
+  catches.map(cell),
+  ({ w, h }, cells) =>
+    drawPlan(
+      squarifyPlan(
+        weights,
+        weights.map((_, i) => i),
+        [w, h]
+      ),
+      cells,
+      weights
+    ),
+  { w: 360, h: 300 }
+);
+
+// One row of the plan, then the rest beside or below it.
+const drawPlan = (plan, cells, weights) => {
+  const row = split(
+    across(plan.dir),
+    plan.row.map((i) => weights[i]),
+    plan.row.map((i) => cells[i])
+  );
+  if (!plan.rest) return row;
+  return split(
+    plan.dir,
+    [sum(plan.row.map((i) => weights[i])), weightsOf(plan.rest, weights)],
+    [row, drawPlan(plan.rest, cells, weights)]
+  );
+};
+```
+
+`squarifyPlan` is the row rule from d3, 25 lines of arithmetic on the weights and the bounds. It decides which cells go in each row. The layout itself is nested `split` calls, so the user function returns stacks and never computes a rectangle.
+
+#### A force layout inside the bounds (prototype)
+
+![Discs pushed apart into a wide cloud](img/wb-force-wide.png)
+
+_480 by 240_
+
+![Discs pushed apart into a tall cloud](img/wb-force-tall.png)
+
+_240 by 400_
+
+```js
+const forceLayout = () =>
+  withBounds(
+    seafood.map((d, i) =>
+      circle({ r: discRadii[i], fill: lakeColor(d.lake), opacity: 0.85 })
+    ),
+    ({ w, h }, discs) => {
+      const at = relax(discRadii, w, h);
+      return layer(discs).relate(() =>
+        discs.map((disc, i) =>
+          Constraint.position({ x: at[i][0], y: at[i][1] }, [disc])
+        )
+      );
+    }
+  );
+```
+
+`relax` is a hand-written relaxation that pushes overlapping discs apart inside the bounds. The function returns position constraints.
+
+#### A legend beside the plot if it fits, below if not (prototype)
+
+![Stacked bar chart with its legend to the right](img/wb-legend-beside.png)
+
+_460 wide_
+
+![Stacked bar chart with its legend below](img/wb-legend-below.png)
+
+_360 wide_
+
+```js
+const choose = (children, alternatives) =>
+  withBounds(children, (_bounds, kids, { fits }) => {
+    for (const alt of alternatives.slice(0, -1)) {
+      const layout = alt(kids);
+      if (fits(layout)) return layout;
+    }
+    return alternatives[alternatives.length - 1](kids);
+  });
+
+const plotAndLegend = () =>
+  choose(
+    [plot(), legend()],
+    [
+      ([p, l]) => spread({ dir: "x", spacing: 16, alignment: "end" }, [p, l]),
+      ([p, l]) => spread({ dir: "y", spacing: 12, alignment: "start" }, [p, l]),
+    ]
+  );
+```
+
+`choose` here differs from the `choose([a, b])` of the choice proposal in two ways. Each alternative is a function of the children, because one child cannot sit in two layouts at once. And the node fills its bounds, where the proposal's `choose` would size itself to the alternative it picked.
+
+#### One box with its own scale, beside an ordinary chart (prototype)
+
+![](img/wb-beside-bars.png)
+
+```js
+spread({ dir: "x", spacing: 32, alignment: "start" }, [
+  lakeBars(seafood, "#4e79a7"),
+  withBounds(
+    [
+      lakeBars(
+        seafood.filter((d) => d.species === "Bass"),
+        "#e15759"
+      ),
+      lakeBars(
+        seafood.filter((d) => d.species === "Trout"),
+        "#59a14f"
+      ),
+    ],
+    ({ w, h }, [bass, trout]) =>
+      spread({ dir: w >= h ? "x" : "y", spacing: 12, alignment: "start" }, [
+        bass,
+        trout,
+      ]),
+    { w: 300, h: 200 }
+  ),
+]);
+```
+
+The blue chart and the `withBounds` node sit in one spread. The two charts inside the node share a scale with each other and not with the blue chart. The overlapping tick labels are a cosmetic fault of the story.
+
+#### A row pitched by its widest child (prototype)
+
+![](img/wb-pitched.png)
+
+```js
+const pitched = ({ gap = 8 }, children) => {
+  const pitch = maxLength(...children.map((c) => measure(c).w)).add(gap);
+  return layer(children).relate(() => [
+    Constraint.align({ y: "start" }, children),
+    Constraint.distribute(
+      { dir: "x", spacing: Spacing.pitch(pitch, { at: "start" }) },
+      children
+    ),
+  ]);
+};
+
+const barWidths = [3, 1, 4, 1, 5, 9, 2, 6];
+export const PitchedBars = {
+  render: show(
+    withBounds(
+      barWidths.map((w) => rect({ w: v(w), h: 100, fill: "#f2cf57" })),
+      (_bounds, bars) => pitched({ gap: 6 }, bars)
+    ),
+    400,
+    120
+  ),
+};
+```
+
+`pitched` is a plain function that returns a layer with constraints, and the pitch is the length `max(3σ, σ, 4σ, ...) + 6`. It should not need `withBounds`. It is called inside one here because of the first item in the next section.
+
+#### A slice and dice treemap with shares only (prototype)
+
+![](img/wb-slice-dice.png)
+
+```js
+const sliceDice = () =>
+  spread(
+    { dir: "x", spacing: 0 },
+    lakes.map((lake) =>
+      spread(
+        { dir: "y", spacing: 0, w: fr(lake.count) },
+        speciesNames.map((species) => {
+          const count =
+            seafood.find((d) => d.lake === lake.label && d.species === species)
+              ?.count ?? 0;
+          return rect({
+            h: fr(count),
+            fill: hues[speciesNames.indexOf(species)],
+            stroke: "white",
+            strokeWidth: 1,
+          });
+        })
+      )
+    )
+  );
+```
+
+There is no `withBounds` and no `measure` here. It uses `spread` with no gap where it should use `stack`, because of the second item in the next section.
+
+### Where it did not fit
+
+These are the places where the prototype hit a wall or took a shortcut. Each one says what the right fix would be.
+
+1.  **A mark cannot be used in a constraint until it is built.** So `pitched`, which is a plain function, had to be called inside a `withBounds`. That is a misuse of `withBounds`. The fix is to make a mark usable as a constraint operand when it is created.
+
+2.  **`stack` rejects `fr` parts.** A stack adds data amounts, so the slice and dice treemap used `spread` with no gap. The fix is for `stack` to accept shares.
+
+3.  **Under a coordinate transform the bounds are in the transform's units.** Inside `Coord.polar()` the function received `w` as 2π radians and `h` as 120 pixels of radius, so `w >= h` compared an angle with a length.
+
+    <div class="natural">
+
+    ![The binary split under a polar transform, as two rings](img/wb-split-polar.png)
+
+    _The split under **Coord.polar()**. It always splits along the radius._
+
+    </div>
+
+    The fix needs a decision. The bounds could be given in pixels, or they could carry their units so that comparing an angle with a length is an error.
+
+4.  **Circle packing as a plain function overflows.** The radii and positions were computed from the data and placed in one unit, so the discs touch correctly. A mark placed at a data position reports only that position to measure, and not its size around it. So the scale was fit to the centers, and the discs spill 62 and 87 pixels past the canvas.
+
+    <div class="natural">
+
+    ![](img/wb-circle-pack.png)
+
+    </div>
+
+    This is a rule of the engine today, and scatter plots with large marks hit it too.
+
+5.  **The root legend is built before place.** It lists every child of a `withBounds`, drawn or not. The stories turn the legend off. The fix is to build the legend from what was placed.
+
+6.  **New operators get no axes.** The operators that `fn` creates are made during place, after axes and labels are added. A chart passed in as a child keeps its own axes. A `spread` created by `fn` cannot have any.
+
+7.  **`measure` cannot read a child that fills its bounds.** It throws. So `fn` cannot pick a column count from the measured width of a panel, and the small multiples story uses the number 165.
+
+8.  **A measured length cannot be serialized.** The prototype checks it as 0 pixels when it validates the spacing. This is a declared shortcut with a TODO. The fix is a form for "the width of this child" in the serialized format, which Python also needs.
+
+9.  **`fn` runs again on every place.** `fits` builds each candidate layout to test it. Nothing is cached.
+
+My reading of this list, for the question of whether this is the right abstraction:
+
+- `withBounds` did what it was meant to do in seven examples, and the squarify result matches the built-in to rounding error. The function that returns ordinary operators was easier to write than a function that returns rectangles.
+- Items 1 and 2 are not about `withBounds`. They are gaps that make plain functions harder to write than they should be.
+- Item 3 is the one that questions the abstraction itself. A function that reads pixel numbers is only meaningful where the bounds are a pixel rectangle. Under a coordinate transform they are not.
+- `choose` built on `fits` works for the legend, but it is weaker than the `choose` of the choice proposal, because the node fills its bounds. A legend that should take only the room it needs cannot be written this way.
+- The binary treemap makes one `withBounds` node for each split, and each has its own scale. That is right for a treemap. It would be wrong for a layout whose parts must share a scale across splits.
+
+### The reasoning
+
+#### The two passes
 
 **Measure** runs from the leaves up. Each node reports a size to its parent. The size is not a number of pixels, because the scale is not known yet. The scale, written σ, is the number of pixels per data unit, and the engine solves for it after measuring. So a size is a function of σ. A bar 3 data units wide reports 3σ, and a row of that bar and a 20 pixel label reports 3σ + 20.
 
@@ -29,7 +426,7 @@ The names have precedent. Jetpack Compose uses exactly these two words: a parent
 
 GoFish differs from those systems in one way, and the difference is the reason the passes can stay at two. In Compose, SwiftUI and Flutter, measure takes the available size as an argument and returns numbers. A SwiftUI parent "might call this method more than once during a layout pass with different proposed sizes". In GoFish, measure takes no size and returns a function of the scale, so one call answers for every scale. Pretty printers work the same way. In "A pretty expressive printer" (Porncharoenwase, Pombrio and Torlak, 2023), "printing proceeds in two phases: resolving choices and rendering the optimal choice", and the first phase works on small summaries of each layout and not on the laid out text. TeX does it too: a list of boxes reports a natural size with an amount of stretch and shrink, and the final size is set later.
 
-### Can measure always be exact?
+#### Can measure always be exact?
 
 Recommendation: no. Measure is exact wherever the engine derives it, and a hand-written measure is allowed to be an upper bound.
 
@@ -50,7 +447,7 @@ The proposed rule has two parts.
 
 A node that needs a better summary than a box gets one by adding to the summary, not by measuring twice. Examples are a circle for a pack nested in a pack, a contour for a tidy tree, and a height for each width for wrapped text. Every richer summary must also reduce to a box, so that a parent that reads only boxes still works.
 
-### Layouts whose size is found by placing
+#### Layouts whose size is found by placing
 
 The maintainer's example is circle packing. Its size is known only after the circles are positioned, so it seems to need measure, then place, then the parent's measure. It does not need a loop, and the reason is what "measure" is allowed to do.
 
@@ -62,14 +459,14 @@ A node's arrangement depends on one of three things.
 
 The first group has one catch, and it is the "exact thing, then approximate it for the parent" case the maintainer described. The arrangement done in measure has to hold at every scale. It does when every size is a multiple of σ, because then the whole arrangement grows with σ and can be computed once at σ = 1. A fixed pixel padding between circles breaks that. d3 has the same problem and documents its answer: "the padding is approximate because a two-pass algorithm is needed to fit within the layout size: the circles are first packed without padding; a scaling factor is computed and applied to the specified padding; and lastly the circles are re-packed with padding."
 
-There are two ways to handle that case, and this is the second question in the Inbox.
+There were two ways to handle that case.
 
 - The node becomes a group with its own scale. It takes its bounds and fits itself inside them, as each cell of `tile` does today. It then belongs to the second group above. There is no loop, and the node no longer shares a scale with its siblings.
 - The node gives its measure as a plain function from σ to a size, and the solver calls it at a few values of σ. The engine did this before \#1220 for sizes it could not write as formulas. It keeps the shared scale and costs one arrangement per call.
 
-Recommendation: the first, with no iteration in the protocol. Typst is the precedent for the cost of the alternative. Its `layout` and `measure` callbacks can depend on each other, so Typst resolves a document by running it again, and its documentation says: "If Typst cannot resolve everything within five attempts, it will stop and output the warning 'document did not converge within five attempts.'"
+The maintainer chose the first, so the protocol has no iteration. Typst is the precedent for the cost of the alternative. Its `layout` and `measure` callbacks can depend on each other, so Typst resolves a document by running it again, and its documentation says: "If Typst cannot resolve everything within five attempts, it will stop and output the warning 'document did not converge within five attempts.'"
 
-### How constraints relate to measure and place
+#### How constraints relate to measure and place
 
 The maintainer's guess was that a layout node can always be taken apart into constraints, that `spread` and `stack` name common patterns of constraints, and that `layer` is the main way to compose them. The code on main supports the guess, with one correction and one limit.
 
@@ -77,184 +474,34 @@ The maintainer's guess was that a layout node can always be taken apart into con
 
 **Why the tree and the constraints seemed to disagree.** Constraints relate the children of one layer, and the solver handles all of them together. A node boundary is a place where only two things cross: a size going up and bounds coming down. So the tree says which things are solved together, and the constraints say what is solved inside one node. The two do not compete. A reference (`ref`) is the one thing that crosses a boundary sideways, and the engine already orders those.
 
-**The limit.** Every place function ends as constraints, because its result is a set of bounds, one per child, and a child's bounds are a pinned position. Not every measure can be derived from them. Bounds that are computed from the node's own bounds do not exist yet when measure runs. So what a layout reads decides what its author writes:
+**The limit.** A constraint has to be understood before the bounds exist, because the engine reads the constraints early to decide which children share a scale and to build the size formulas. A scatter pins one point of each child and its children share a scale. A treemap fixes every edge of each cell and gives each cell its own scale. A function that runs after the bounds are known cannot say ahead of time which of these it will do. So an arrangement computed from the bounds cannot be a member of a layer's constraints. It is a node of its own, which is `withBounds`.
 
-| The layout reads                                     | The author writes                                              | Measure                                           | Examples                                                                     |
-| ---------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------- | ---------------------------------------------------------------------------- |
-| Nothing about sizes                                  | A function that returns a layer with constraints               | Derived, exact                                    | `spread`, `stack`, `scatter`, `table`, slice and dice treemaps, a dendrogram |
-| Its children's sizes, as lengths it does not compare | The same, with `measure(child)` lengths inside the constraints | Derived, exact                                    | A row pitched by its widest child                                            |
-| Its bounds, to pick one of several written layouts   | `choose`                                                       | Derived from the alternatives                     | Row or column, label angle, wrapping                                         |
-| Its children's sizes, as numbers it computes with    | `measure` and `place`, with the arrangement done in measure    | Hand-written, exact when sizes are multiples of σ | Circle packing, tidy tree                                                    |
-| Its bounds, in arbitrary code                        | `place`, and `measure` if it has a size                        | Hand-written. With no measure it fills its bounds | Squarify, Voronoi, force                                                     |
+| The layout reads                                     | The author writes                                              | Measure                                   | Examples                                                       |
+| ---------------------------------------------------- | -------------------------------------------------------------- | ----------------------------------------- | -------------------------------------------------------------- |
+| Nothing about sizes                                  | A function that returns a layer with constraints               | Derived, exact                            | `spread`, `stack`, `scatter`, `table`, slice and dice treemaps |
+| Its children's sizes, as lengths it does not compare | The same, with `measure(child)` lengths inside the constraints | Derived, exact                            | A row pitched by its widest child                              |
+| Its bounds                                           | `withBounds`                                                   | It fills its bounds, or has a stated size | Treemap splits, squarify, force, breakpoints, `choose`         |
 
-The first three rows are the declarative layer. The last two are the low-level protocol.
+**The node kinds.** The engine needs four kinds of node.
 
-**The node kinds.** With that table, the engine needs four kinds of node.
-
-- A **layer** has children, constraints, and optionally a coordinate transform and its own scale.
+- A **layer** has children, constraints, and optionally a coordinate transform.
 - A **mark** is a leaf. It has a size and draws itself.
-- A **choice** holds alternatives.
+- A **`withBounds`** node has children and a function of its bounds.
 - A **reference** points at a node somewhere else.
 
-This is how today's other node kinds map onto the four (`pack.tsx`, `tile.tsx`, `positionNode.tsx`, `offset.tsx`, `coord.tsx`, `porterDuff.tsx`, `enclose.tsx`, `connect.tsx` each have their own measure and place code now):
-
-- `spread`, `stack`, `scatter`, `table` and `partition` are already layers with constraints.
-- `position` and `offset` are a layer with one position constraint.
-- `tile` and `pack` are a layer whose arrangement is a hand-written `measure` and `place` pair. This is the first question in the Inbox.
-- A coordinate transform is a property of a layer. The maintainer's rule that a transform appears only at a chart or layer boundary already says this.
-- The region operators and `cut` change how a layer is painted. They are not layouts.
-- `enclose`, `connect`, `arrow`, `line` and `ribbon` are marks that read references after place.
+`tile` would be a function on `withBounds`. `position` and `offset` are a layer with one position constraint. The region operators and `cut` change how a layer is painted. `enclose`, `connect`, `arrow`, `line` and `ribbon` are marks that read references after place.
 
 A mark could also be a layer with no children, a size and a fill. Nothing here needs that, so this tab does not propose it.
 
 Bluefish states the same idea about relations: "while a component must ensure its childrens' sizes and positions are fully determined, a relation can leave some unspecified for other relations to determine." A GoFish constraint is a relation in that sense, and a layer is the place where relations meet.
 
-### What an author writes
+#### Why the children are passed in
 
-#### A function that returns a layer (sketch)
+Every system that lets a function of the available size build new content pays for it. SwiftUI's `GeometryReader` "returns a flexible preferred size to its parent layout", so it takes all the space it is offered. Flutter's `LayoutBuilder` throws when asked for its size ahead of time: "Calculating the intrinsic dimensions would require running the layout callback speculatively." Compose's `BoxWithConstraints` "defers composition until the layout phase, when these constraints are known, causing more work to be performed during layout."
 
-![Eight yellow bars of different widths, evenly pitched across 400 px](img/lp-pitched-bars-fit.png)
+In GoFish the cost would be larger, because the engine runs about ten steps before place: the shared color scale and legend, names for `ref` and `selectAll`, axes, labels and tooltips. Content created during place would miss all of them. Passing the children in avoids that for the content. Items 5 and 6 above are what is left of the cost, and they apply to the operators that `fn` creates.
 
-_Bars of data widths 3, 1, 4, 1, 5, 9, 2, 6 in 400 pixels. The picture is from the earlier prototype of the same layout. The solver found σ = 5.19, and the last bar ends at 400._
-
-```js
-// A row where each child starts one pitch after the one before it.
-// The pitch is the widest child's width plus a gap.
-const pitched = ({ gap = 8 }, children) => {
-  const pitch = Length.max(...children.map((c) => measure(c).w)).add(gap);
-  return layer(children).relate(() => [
-    Constraint.align({ y: "start" }, children),
-    Constraint.distribute(
-      { dir: "x", spacing: Spacing.pitch(pitch, { at: "start" }) },
-      children
-    ),
-  ]);
-};
-```
-
-There is no definition call. `layer(...).relate(...)` and the `Constraint` family are public today. The new part is `measure(child)`, which returns the child's width and height as lengths. A length is a size that may depend on σ, here `max(3σ, σ, 4σ, ...) + 8`. The author can add, scale and take the maximum of lengths, and cannot compare them or read pixels from them, because σ is not known when this function runs.
-
-The earlier prototype needed `defineLayout` for three more things: a name for error messages, the split between the operator's own options and the box options, and use inside `.flow(...)`. Those belong to registering an operator (\#692), which is separate from defining a layout.
-
-#### `choose`, for a layout that depends on the available size (sketch)
-
-```js
-// A row if it fits, and a column if it does not.
-const rowOrColumn = (children) =>
-  choose([spread({ dir: "x" }, children), spread({ dir: "y" }, children)]);
-```
-
-`choose` takes the first alternative that fits. The author never sees a width. SwiftUI's `ViewThatFits` has the same rule: "It selects the first child whose ideal size on the constrained axes fits within the proposed size." Wadler's pretty printer has it as `group`, where "if one line fits in the available width and the other does not, the one that fits is better."
-
-A branch on the available size is a `choose` with a different test. A binary treemap splits along the longer side of its bounds, and that is a choice between two stacks with a cost on the aspect ratio of the cells:
-
-```js
-const split = (a, b) =>
-  choose([stack({ dir: "x" }, [a, b]), stack({ dir: "y" }, [a, b])], {
-    cost: Cost.aspect(),
-  });
-```
-
-The `cost` option and the `Cost` family are from the choice proposal (artifact XNcR48ib), which is not signed off.
-
-#### Why `choose` and not a function of the bounds
-
-The maintainer asked for something more abstract than SwiftUI's `GeometryReader`. There is an engine reason to want that, beyond taste.
-
-`choose` lists its alternatives before anything is measured. So the engine can measure each alternative, and the measure of the choice is derived from them. A function from bounds to a layout cannot be measured, because the layout does not exist until the bounds do. Every system with such a function pays for it:
-
-- SwiftUI's `GeometryReader` "returns a flexible preferred size to its parent layout", so it takes all the space it is offered. Apple's own talk on custom layouts says that sending the size back up "isn't recommended" and that "the layout protocol gives you a better way."
-- Flutter's `LayoutBuilder` throws when asked for its size ahead of time: "Calculating the intrinsic dimensions would require running the layout callback speculatively."
-- CSS container queries require the container's size not to depend on its contents, "to avoid infinite loops".
-
-Parser combinators have the same split, which is the comparison the maintainer made. McBride and Paterson describe parsers whose structure "is independent of the results of parsing", so that an implementation can "analyse the grammar" before running it, and they contrast those with monadic bind, which "allows the value returned by one computation to influence the choice of another." `choose` is the first kind. A function of the bounds is the second.
-
-So the proposal has two ways to read the bounds and no third. `choose` is the declarative one, and the engine keeps deriving measure. The `place` function is the low-level one, and its author writes measure. This is the third question in the Inbox.
-
-A label layout needs more than its own bounds, as the maintainer expected. What it needs is where other nodes ended up. That comes from references read after place, which the engine has, and not from a larger bounds argument.
-
-#### Recursion, for a composite layout such as a treemap (sketch)
-
-A treemap is one tiling applied at each level of a hierarchy. Today that is a chain, `.flow(tile({ by: "continent" }), tile({ by: "region" }),             tile())`. On an explicit hierarchy it is a recursive function, and a slice and dice treemap needs only `stack` and `fr`:
-
-```js
-// Each node takes a share of its parent's direction, and stacks its
-// own children along the other direction.
-const sliceDice = (node, dir = "x") => {
-  const share = { [dir === "x" ? "w" : "h"]: fr(node.value) };
-  const other = dir === "x" ? "y" : "x";
-  return node.children
-    ? stack(
-        { dir: other, ...share },
-        node.children.map((c) => sliceDice(c, other))
-      )
-    : rect({ fill: node.name, ...share });
-};
-```
-
-This function contains no `measure` and no `place`. A squarified treemap is the same recursion with a squarify layout in place of `stack`, and squarify is the one part written on the low-level protocol.
-
-### The low-level protocol
-
-An author uses this only for the last two rows of the table. It is two functions.
-
-```ts
-type Layout<Options> = {
-  /** Bottom up. Left out, the layout fills the bounds it is given. */
-  measure?: (children: Measured[], options: Options) => Size;
-  /** Top down. Returns the bounds of each child, in order. */
-  place: (
-    bounds: Bounds,
-    children: Placed[],
-    options: Options,
-    measured: Size,
-    scale: Scale
-  ) => Bounds[];
-};
-
-type Size = { w: Length; h: Length }; // each a function of the scale
-type Bounds = { x: number; y: number; w: number; h: number }; // pixels
-```
-
-`place` returns bounds, the same thing it receives. The earlier prototype needed a new constraint name for "lay this child out inside this box". With `place`, a child's bounds are what the parent's `place` returns, and no new name is needed. On main a size also has an ascent and a descent for baselines (`extent.ts`), which the sketch leaves out.
-
-#### Squarify (sketch)
-
-It has no measure, so it fills its bounds.
-
-![Squarified treemap of 20 countries, written by a user](img/lp-user-squarify.png)
-
-_From the earlier prototype, where this layout was written as an `arrange` body. It matched the built-in squarify exactly._
-
-```js
-const squarified = layout({
-  place: (bounds, children, { weights }) => squarify(weights, bounds),
-});
-
-squarified({ weights: countries.map((d) => d.pop), w: 360, h: 300 }, cells);
-```
-
-#### Circle packing (sketch, not prototyped)
-
-It arranges in measure and only moves in place.
-
-```js
-const packed = layout({
-  measure(children) {
-    // Radii in data units. This throws if a size is not a multiple of the scale.
-    const radii = children.map((c) => c.size.w.perScale / 2);
-    const circles = frontChain(radii);
-    const r = enclosingRadius(circles);
-    return { w: Length.scale(2 * r), h: Length.scale(2 * r), circles };
-  },
-  place: (bounds, children, options, { circles }, scale) =>
-    circles.map((c) => circleBounds(c, bounds, scale)),
-});
-```
-
-The call is named `layout` here because it makes a layout from its two passes, which is how the maintainer uses the word. The name is not signed off.
-
-### Should a composite layout be able to override measure?
+#### Should a composite layout be able to override measure?
 
 Recommendation: not as a separate feature. The maintainer's guess is right that nothing today would gain much.
 
@@ -262,22 +509,7 @@ The numbers are from the earlier prototype's copy. Measure visits each node once
 
 One case would gain a lot, which is many children of the same kind, e.g., a scatter of 10,000 points. Its measure could come from the data's range without visiting each point. That is better solved by letting one node stand for many marks (\#1009 and \#41) than by an override on each layout.
 
-When an override is needed, the low-level protocol already is one. The author rewrites the composite as a `measure` and `place` pair. A debug build can check the hand-written measure against the derived one, because both are formulas in σ and the engine can compare formulas exactly.
-
-### What carries over from the earlier prototype
-
-- `spread`, `stack` and `tile` were rebuilt on the public call there, and all 751 stories rendered the same. The `relate` bodies of `spread` and `stack` become plain functions that return a layer, with no change to what they emit.
-- The `arrange` body with its optional `request` becomes `place` with an optional `measure`. `request` returned pixels, and `measure` returns lengths, so a hand-written layout can share a scale with its siblings.
-- The measured lengths (`measure(child)`, `Length.max`) are the same mechanism.
-- `orientation` and the `tools.axis` helper are gone from the author's view.
-
-The next step, after the three questions are answered, is to rebuild that prototype in this shape and render every sketch on this tab.
-
-### The three questions
-
-1.  Where a hand-written `measure` and `place` pair lives. Either it is a member of a layer's constraint list, so the engine has four node kinds and a hand-written arrangement can sit beside `align` in one layer. Or it is its own node kind, as `tile` and `pack` are today. Recommended: a member of a layer. It costs a change to how a layer reads its constraints before the bounds exist, which the earlier prototype stopped at.
-2.  What a node does when its measure cannot be written as a function of σ, e.g., circle packing with pixel padding. Either it gets its own scale and fits itself inside its bounds, or the solver calls its measure at several values of σ. Recommended: its own scale, with no iteration in the protocol.
-3.  Whether the declarative layer has any way to read the bounds other than `choose`. Recommended: no. `choose` with a cost covers branching, and `place` covers the rest.
+When a faster measure is needed for one composite, a debug build can check a hand-written size against the derived one, because both are formulas in σ and the engine can compare formulas exactly.
 
 The GoTree and polar coordinate work is on its own page: [GoTree and polar coordinates](https://claude.ai/artifact/NKWvjEevx1V8F1KvvvhozQ).
 

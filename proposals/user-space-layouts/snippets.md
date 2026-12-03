@@ -2,13 +2,210 @@
 
 Each block is named by the comment above it. `page.html` places a block with `{{code:name}}`, and `build.py` builds `index.html` and `proposal.md` from the two. Blocks are formatted with prettier (JS and TS) and black (Python).
 
-<!-- id: mp-pitched -->
+<!-- id: wb-signatures -->
+
+```ts
+function measure(child: Child): { w: Length; h: Length };
+function maxLength(...lengths: Length[]): Length;
+
+function withBounds(
+  children: Child[],
+  fn: (
+    bounds: { w: number; h: number },
+    children: Child[],
+    tools: { fits: (layout: Layout) => boolean }
+  ) => Layout,
+  options?: { w?: number; h?: number }
+): Layout;
+```
+
+<!-- id: wb-split -->
 
 ```js
-// A row where each child starts one pitch after the one before it.
-// The pitch is the widest child's width plus a gap.
+const binarySplit = () =>
+  withBounds([cell(lakes[0]), cell(others)], ({ w, h }, [a, b]) =>
+    split(w >= h ? "x" : "y", [lakes[0].count, others.count], [a, b])
+  );
+
+// Children along dir, each with its weight's share of the length.
+const split = (dir, weights, children) =>
+  stack(
+    {
+      dir,
+      reverse: dir === "y",
+      size: weights.map((w) => v(w / sum(weights))),
+    },
+    children
+  );
+```
+
+<!-- id: wb-binary-treemap -->
+
+```js
+const binaryTreemap = (items) => {
+  if (items.length === 1) return cell(items[0]);
+  const half = total(items) / 2;
+  let k = 1;
+  for (let i = 1; i < items.length; i++)
+    if (
+      Math.abs(total(items.slice(0, i)) - half) <
+      Math.abs(total(items.slice(0, k)) - half)
+    )
+      k = i;
+  const [first, second] = [items.slice(0, k), items.slice(k)];
+  return withBounds(
+    [binaryTreemap(first), binaryTreemap(second)],
+    ({ w, h }, [a, b]) =>
+      split(w >= h ? "x" : "y", [total(first), total(second)], [a, b])
+  );
+};
+```
+
+<!-- id: wb-multiples -->
+
+```js
+const smallMultiples = () =>
+  withBounds(lakeNames.map(panel), ({ w }, panels) => {
+    const cols = Math.max(1, Math.floor(w / 165));
+    const rows = [];
+    for (let i = 0; i < panels.length; i += cols)
+      rows.push(panels.slice(i, i + cols));
+    return spread(
+      { dir: "y", spacing: 16, alignment: "start" },
+      rows.map((row) =>
+        spread({ dir: "x", spacing: 16, alignment: "start" }, row)
+      )
+    );
+  });
+```
+
+<!-- id: wb-responsive -->
+
+```js
+const fullOrSparkline = () =>
+  withBounds(
+    [
+      chart(seafood, { axes: true })
+        .flow(
+          spread({ by: "lake", dir: "x", spacing: 8 }),
+          stack({ by: "species", dir: "y" })
+        )
+        .mark(rect({ h: "count", fill: "species" })),
+      chart(ordered, { axes: false })
+        .flow(scatter({ by: "lake", x: "i", y: "count" }))
+        .mark(blank())
+        .layer(line({ stroke: "#4e79a7", strokeWidth: 2 })),
+    ],
+    ({ w }, [full, sparkline]) => (w >= 400 ? full : sparkline)
+  );
+```
+
+<!-- id: wb-squarify -->
+
+```js
+const userSquarify = withBounds(
+  catches.map(cell),
+  ({ w, h }, cells) =>
+    drawPlan(
+      squarifyPlan(
+        weights,
+        weights.map((_, i) => i),
+        [w, h]
+      ),
+      cells,
+      weights
+    ),
+  { w: 360, h: 300 }
+);
+
+// One row of the plan, then the rest beside or below it.
+const drawPlan = (plan, cells, weights) => {
+  const row = split(
+    across(plan.dir),
+    plan.row.map((i) => weights[i]),
+    plan.row.map((i) => cells[i])
+  );
+  if (!plan.rest) return row;
+  return split(
+    plan.dir,
+    [sum(plan.row.map((i) => weights[i])), weightsOf(plan.rest, weights)],
+    [row, drawPlan(plan.rest, cells, weights)]
+  );
+};
+```
+
+<!-- id: wb-force -->
+
+```js
+const forceLayout = () =>
+  withBounds(
+    seafood.map((d, i) =>
+      circle({ r: discRadii[i], fill: lakeColor(d.lake), opacity: 0.85 })
+    ),
+    ({ w, h }, discs) => {
+      const at = relax(discRadii, w, h);
+      return layer(discs).relate(() =>
+        discs.map((disc, i) =>
+          Constraint.position({ x: at[i][0], y: at[i][1] }, [disc])
+        )
+      );
+    }
+  );
+```
+
+<!-- id: wb-choose -->
+
+```js
+const choose = (children, alternatives) =>
+  withBounds(children, (_bounds, kids, { fits }) => {
+    for (const alt of alternatives.slice(0, -1)) {
+      const layout = alt(kids);
+      if (fits(layout)) return layout;
+    }
+    return alternatives[alternatives.length - 1](kids);
+  });
+
+const plotAndLegend = () =>
+  choose(
+    [plot(), legend()],
+    [
+      ([p, l]) => spread({ dir: "x", spacing: 16, alignment: "end" }, [p, l]),
+      ([p, l]) => spread({ dir: "y", spacing: 12, alignment: "start" }, [p, l]),
+    ]
+  );
+```
+
+<!-- id: wb-beside -->
+
+```js
+spread({ dir: "x", spacing: 32, alignment: "start" }, [
+  lakeBars(seafood, "#4e79a7"),
+  withBounds(
+    [
+      lakeBars(
+        seafood.filter((d) => d.species === "Bass"),
+        "#e15759"
+      ),
+      lakeBars(
+        seafood.filter((d) => d.species === "Trout"),
+        "#59a14f"
+      ),
+    ],
+    ({ w, h }, [bass, trout]) =>
+      spread({ dir: w >= h ? "x" : "y", spacing: 12, alignment: "start" }, [
+        bass,
+        trout,
+      ]),
+    { w: 300, h: 200 }
+  ),
+]);
+```
+
+<!-- id: wb-pitched -->
+
+```js
 const pitched = ({ gap = 8 }, children) => {
-  const pitch = Length.max(...children.map((c) => measure(c).w)).add(gap);
+  const pitch = maxLength(...children.map((c) => measure(c).w)).add(gap);
   return layer(children).relate(() => [
     Constraint.align({ y: "start" }, children),
     Constraint.distribute(
@@ -17,86 +214,43 @@ const pitched = ({ gap = 8 }, children) => {
     ),
   ]);
 };
+
+const barWidths = [3, 1, 4, 1, 5, 9, 2, 6];
+export const PitchedBars = {
+  render: show(
+    withBounds(
+      barWidths.map((w) => rect({ w: v(w), h: 100, fill: "#f2cf57" })),
+      (_bounds, bars) => pitched({ gap: 6 }, bars)
+    ),
+    400,
+    120
+  ),
+};
 ```
 
-<!-- id: mp-choose-row -->
+<!-- id: wb-slice-dice -->
 
 ```js
-// A row if it fits, and a column if it does not.
-const rowOrColumn = (children) =>
-  choose([spread({ dir: "x" }, children), spread({ dir: "y" }, children)]);
-```
-
-<!-- id: mp-choose-aspect -->
-
-```js
-const split = (a, b) =>
-  choose([stack({ dir: "x" }, [a, b]), stack({ dir: "y" }, [a, b])], {
-    cost: Cost.aspect(),
-  });
-```
-
-<!-- id: mp-slice-dice -->
-
-```js
-// Each node takes a share of its parent's direction, and stacks its
-// own children along the other direction.
-const sliceDice = (node, dir = "x") => {
-  const share = { [dir === "x" ? "w" : "h"]: fr(node.value) };
-  const other = dir === "x" ? "y" : "x";
-  return node.children
-    ? stack(
-        { dir: other, ...share },
-        node.children.map((c) => sliceDice(c, other))
+const sliceDice = () =>
+  spread(
+    { dir: "x", spacing: 0 },
+    lakes.map((lake) =>
+      spread(
+        { dir: "y", spacing: 0, w: fr(lake.count) },
+        speciesNames.map((species) => {
+          const count =
+            seafood.find((d) => d.lake === lake.label && d.species === species)
+              ?.count ?? 0;
+          return rect({
+            h: fr(count),
+            fill: hues[speciesNames.indexOf(species)],
+            stroke: "white",
+            strokeWidth: 1,
+          });
+        })
       )
-    : rect({ fill: node.name, ...share });
-};
-```
-
-<!-- id: mp-types -->
-
-```ts
-type Layout<Options> = {
-  /** Bottom up. Left out, the layout fills the bounds it is given. */
-  measure?: (children: Measured[], options: Options) => Size;
-  /** Top down. Returns the bounds of each child, in order. */
-  place: (
-    bounds: Bounds,
-    children: Placed[],
-    options: Options,
-    measured: Size,
-    scale: Scale
-  ) => Bounds[];
-};
-
-type Size = { w: Length; h: Length }; // each a function of the scale
-type Bounds = { x: number; y: number; w: number; h: number }; // pixels
-```
-
-<!-- id: mp-squarify -->
-
-```js
-const squarified = layout({
-  place: (bounds, children, { weights }) => squarify(weights, bounds),
-});
-
-squarified({ weights: countries.map((d) => d.pop), w: 360, h: 300 }, cells);
-```
-
-<!-- id: mp-pack -->
-
-```js
-const packed = layout({
-  measure(children) {
-    // Radii in data units. This throws if a size is not a multiple of the scale.
-    const radii = children.map((c) => c.size.w.perScale / 2);
-    const circles = frontChain(radii);
-    const r = enclosingRadius(circles);
-    return { w: Length.scale(2 * r), h: Length.scale(2 * r), circles };
-  },
-  place: (bounds, children, options, { circles }, scale) =>
-    circles.map((c) => circleBounds(c, bounds, scale)),
-});
+    )
+  );
 ```
 
 <!-- id: p-api -->
