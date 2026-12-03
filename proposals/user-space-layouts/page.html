@@ -11,9 +11,17 @@
   <div class="tabs" role="tablist">
     <button
       role="tab"
+      id="tab-measure"
+      aria-controls="measure"
+      aria-selected="true"
+    >
+      Measure and place
+    </button>
+    <button
+      role="tab"
       id="tab-review"
       aria-controls="review"
-      aria-selected="true"
+      aria-selected="false"
     >
       Review: what landed and what is open
     </button>
@@ -23,7 +31,7 @@
       aria-controls="protocol"
       aria-selected="false"
     >
-      Layout protocol prototype
+      Earlier prototype: relate and arrange
     </button>
     <button
       role="tab"
@@ -57,6 +65,669 @@
     </button>
   </div>
 
+  <!-- ========================= MEASURE AND PLACE ========================= -->
+  <section
+    class="panel"
+    id="measure"
+    role="tabpanel"
+    aria-labelledby="tab-measure"
+    data-title="Measure and place"
+  >
+    <h2 class="first">What changed in this round</h2>
+    <p>
+      This tab replaces the <code>defineLayout</code> design with its
+      <code>relate</code> and <code>arrange</code> bodies. The maintainer's
+      review of that design was that it is overcomplicated, and that the shape
+      should be low-level <code>measure</code> and <code>place</code> functions
+      with a declarative layer on top. This tab is that design. It has four
+      points.
+    </p>
+    <ul>
+      <li>
+        The two passes are called measure and place. "Layout" means both
+        together.
+      </li>
+      <li>
+        Most layouts never write <code>measure</code> or <code>place</code>. An
+        author writes them as ordinary functions that return a
+        <code>layer</code> with constraints, and uses <code>choose</code> when
+        the layout depends on the available size.
+      </li>
+      <li>
+        A constraint is one statement from which a layer gets both its measure
+        and its place. An author writes a <code>measure</code> and
+        <code>place</code> pair by hand only when the arrangement cannot be
+        stated as constraints before the bounds are known.
+      </li>
+      <li>
+        The engine needs four kinds of node: a layer, a mark, a choice and a
+        reference.
+      </li>
+    </ul>
+    <p>
+      Nothing on this tab is built yet. Each code block is marked
+      <span class="tag sketch">sketch</span> unless it runs today. Where a
+      picture is shown under a sketch, the picture is from the earlier prototype
+      of the same layout, and its caption says so. The GoTree and polar
+      coordinate work has moved to its own page, linked at the end.
+    </p>
+
+    <h2>The two passes</h2>
+    <p>
+      <b>Measure</b> runs from the leaves up. Each node reports a size to its
+      parent. The size is not a number of pixels, because the scale is not known
+      yet. The scale, written σ, is the number of pixels per data unit, and the
+      engine solves for it after measuring. So a size is a function of σ. A bar
+      3 data units wide reports 3σ, and a row of that bar and a 20 pixel label
+      reports 3σ + 20.
+    </p>
+    <p>
+      After measure, the engine picks σ for each group of nodes that share a
+      scale, so that the root fits the size the user asked for.
+    </p>
+    <p>
+      <b>Place</b> runs from the root down. Each node receives its bounds, a
+      rectangle in pixels, and the solved scale. It gives each child its bounds.
+    </p>
+    <p>
+      In the code today the two passes are <code>resolveExtent</code> (the
+      comments call it "the claim walk") and <code>layout</code> (<code
+        >_node.ts:1595</code
+      >
+      and <code>_node.ts:2597</code>). The proposal renames them to
+      <code>measure</code> and <code>place</code> and uses those two words
+      everywhere, including in the public protocol below.
+    </p>
+    <p>
+      The names have precedent. Jetpack Compose uses exactly these two words: a
+      parent calls <code>measurable.measure(constraints)</code> and then
+      <code>placeable.place(x, y)</code>. WPF calls its passes measure and
+      arrange, and Android's View calls them measure and layout. One collision
+      is known. GoFish already uses <code>Measure</code> for a unit of measure,
+      and the text mark has an internal <code>measure()</code>. Issue #1410 (the
+      vocabulary audit) should list it.
+    </p>
+    <p>
+      GoFish differs from those systems in one way, and the difference is the
+      reason the passes can stay at two. In Compose, SwiftUI and Flutter,
+      measure takes the available size as an argument and returns numbers. A
+      SwiftUI parent "might call this method more than once during a layout pass
+      with different proposed sizes". In GoFish, measure takes no size and
+      returns a function of the scale, so one call answers for every scale.
+      Pretty printers work the same way. In "A pretty expressive printer"
+      (Porncharoenwase, Pombrio and Torlak, 2023), "printing proceeds in two
+      phases: resolving choices and rendering the optimal choice", and the first
+      phase works on small summaries of each layout and not on the laid out
+      text. TeX does it too: a list of boxes reports a natural size with an
+      amount of stretch and shrink, and the final size is set later.
+    </p>
+
+    <h2>Can measure always be exact?</h2>
+    <p>
+      Recommendation: no. Measure is exact wherever the engine derives it, and a
+      hand-written measure is allowed to be an upper bound.
+    </p>
+    <p>
+      For a layer with constraints, measure is exact by construction. The engine
+      solves the layer's constraints once, with sizes kept as formulas in σ.
+      Measure reads the layer's size from those formulas. Place evaluates the
+      same formulas at the solved σ and does not solve again
+      (<code>solver/formula.ts:15</code>, <code>layer.tsx:1560</code>). There is
+      no second calculation that could disagree.
+    </p>
+    <p>
+      A hand-written measure cannot always be exact, and three cases on main are
+      already not exact:
+    </p>
+    <ul>
+      <li>
+        A text mark in a run with no browser is measured as 0.6 of the font size
+        per character (<code>shapes/text.tsx:78</code>).
+      </li>
+      <li>
+        <code>pack</code> reports no size at all and does not fit the bounds it
+        is given (<code>pack.tsx:59</code>, issue #967).
+      </li>
+      <li>
+        A circle reports its bounding box, so a parent treats it as a square.
+      </li>
+    </ul>
+    <p>
+      The third case is the general one. A measure is a summary, and a summary
+      leaves things out. The diagrams library for Haskell says the same about
+      its own summary: "The envelope is an approximation used to be able to
+      place diagrams next to one another."
+    </p>
+    <p>The proposed rule has two parts.</p>
+    <ul>
+      <li>
+        <b>A measure must not be smaller than what place then uses.</b> If the
+        measure is too large, the result has blank space. If it is too small,
+        the result overflows its bounds, which is worse.
+      </li>
+      <li>
+        <b>The engine checks it.</b> After place, the engine compares each
+        hand-written node's placed size with its measured size at the solved σ,
+        and warns when they differ. The warning list already has the entry
+        "layout drew it larger than its claim"
+        (<code>layoutWarnings.ts:442</code>). The check makes a third-party
+        layout testable without reading its code.
+      </li>
+    </ul>
+    <p>
+      A node that needs a better summary than a box gets one by adding to the
+      summary, not by measuring twice. Examples are a circle for a pack nested
+      in a pack, a contour for a tidy tree, and a height for each width for
+      wrapped text. Every richer summary must also reduce to a box, so that a
+      parent that reads only boxes still works.
+    </p>
+
+    <h2>Layouts whose size is found by placing</h2>
+    <p>
+      The maintainer's example is circle packing. Its size is known only after
+      the circles are positioned, so it seems to need measure, then place, then
+      the parent's measure. It does not need a loop, and the reason is what
+      "measure" is allowed to do.
+    </p>
+    <p>A node's arrangement depends on one of three things.</p>
+    <ul>
+      <li>
+        <b>Only its children's sizes.</b> Circle packing and the tidy tree are
+        in this group. The node arranges its children during measure, in its own
+        coordinates, and keeps the result. It reports the size of that
+        arrangement. In place it only moves the kept arrangement to its bounds.
+        The order is child measure, then the node's arrangement, then the
+        parent's measure, then place, and no pass runs twice. Measure may do any
+        work that does not need the bounds.
+      </li>
+      <li>
+        <b>Its bounds.</b> A squarified treemap, a Voronoi treemap and a force
+        layout are in this group. The node reports "I fill the bounds I am
+        given", or a fixed size, and does all its work in place.
+      </li>
+      <li>
+        <b>Its bounds on one axis, for its size on the other.</b> Wrapped text
+        and a flowing row are in this group. The height depends on the width
+        given. A function of σ cannot express that, and this is the case
+        <code>choose</code> and wrapping are for. The summary becomes a set of
+        alternatives.
+      </li>
+    </ul>
+    <p>
+      The first group has one catch, and it is the "exact thing, then
+      approximate it for the parent" case the maintainer described. The
+      arrangement done in measure has to hold at every scale. It does when every
+      size is a multiple of σ, because then the whole arrangement grows with σ
+      and can be computed once at σ = 1. A fixed pixel padding between circles
+      breaks that. d3 has the same problem and documents its answer: "the
+      padding is approximate because a two-pass algorithm is needed to fit
+      within the layout size: the circles are first packed without padding; a
+      scaling factor is computed and applied to the specified padding; and
+      lastly the circles are re-packed with padding."
+    </p>
+    <p>
+      There are two ways to handle that case, and this is the second question in
+      the Inbox.
+    </p>
+    <ul>
+      <li>
+        The node becomes a group with its own scale. It takes its bounds and
+        fits itself inside them, as each cell of <code>tile</code> does today.
+        It then belongs to the second group above. There is no loop, and the
+        node no longer shares a scale with its siblings.
+      </li>
+      <li>
+        The node gives its measure as a plain function from σ to a size, and the
+        solver calls it at a few values of σ. The engine did this before #1220
+        for sizes it could not write as formulas. It keeps the shared scale and
+        costs one arrangement per call.
+      </li>
+    </ul>
+    <p>
+      Recommendation: the first, with no iteration in the protocol. Typst is the
+      precedent for the cost of the alternative. Its <code>layout</code> and
+      <code>measure</code> callbacks can depend on each other, so Typst resolves
+      a document by running it again, and its documentation says: "If Typst
+      cannot resolve everything within five attempts, it will stop and output
+      the warning 'document did not converge within five attempts.'"
+    </p>
+
+    <h2>How constraints relate to measure and place</h2>
+    <p>
+      The maintainer's guess was that a layout node can always be taken apart
+      into constraints, that <code>spread</code> and <code>stack</code> name
+      common patterns of constraints, and that <code>layer</code> is the main
+      way to compose them. The code on main supports the guess, with one
+      correction and one limit.
+    </p>
+    <p>
+      <b>The correction.</b> A constraint is not a piece of measure joined to a
+      piece of place. It is one statement, e.g., "b starts 8 pixels after a
+      ends", and the layer's solver derives both passes from it. Solved with
+      sizes as formulas in σ, the statement adds a + 8 + b to the layer's width,
+      which is measure. Evaluated at the solved σ, the same formula gives b's
+      position, which is place. So an author who writes constraints writes
+      neither function.
+    </p>
+    <p>
+      <b>Why the tree and the constraints seemed to disagree.</b> Constraints
+      relate the children of one layer, and the solver handles all of them
+      together. A node boundary is a place where only two things cross: a size
+      going up and bounds coming down. So the tree says which things are solved
+      together, and the constraints say what is solved inside one node. The two
+      do not compete. A reference (<code>ref</code>) is the one thing that
+      crosses a boundary sideways, and the engine already orders those.
+    </p>
+    <p>
+      <b>The limit.</b> Every place function ends as constraints, because its
+      result is a set of bounds, one per child, and a child's bounds are a
+      pinned position. Not every measure can be derived from them. Bounds that
+      are computed from the node's own bounds do not exist yet when measure
+      runs. So what a layout reads decides what its author writes:
+    </p>
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr>
+            <th>The layout reads</th>
+            <th>The author writes</th>
+            <th>Measure</th>
+            <th>Examples</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Nothing about sizes</td>
+            <td>A function that returns a layer with constraints</td>
+            <td>Derived, exact</td>
+            <td>
+              <code>spread</code>, <code>stack</code>, <code>scatter</code>,
+              <code>table</code>, slice and dice treemaps, a dendrogram
+            </td>
+          </tr>
+          <tr>
+            <td>Its children's sizes, as lengths it does not compare</td>
+            <td>
+              The same, with <code>measure(child)</code> lengths inside the
+              constraints
+            </td>
+            <td>Derived, exact</td>
+            <td>A row pitched by its widest child</td>
+          </tr>
+          <tr>
+            <td>Its bounds, to pick one of several written layouts</td>
+            <td><code>choose</code></td>
+            <td>Derived from the alternatives</td>
+            <td>Row or column, label angle, wrapping</td>
+          </tr>
+          <tr>
+            <td>Its children's sizes, as numbers it computes with</td>
+            <td>
+              <code>measure</code> and <code>place</code>, with the arrangement
+              done in measure
+            </td>
+            <td>Hand-written, exact when sizes are multiples of σ</td>
+            <td>Circle packing, tidy tree</td>
+          </tr>
+          <tr>
+            <td>Its bounds, in arbitrary code</td>
+            <td>
+              <code>place</code>, and <code>measure</code> if it has a size
+            </td>
+            <td>Hand-written. With no measure it fills its bounds</td>
+            <td>Squarify, Voronoi, force</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p>
+      The first three rows are the declarative layer. The last two are the
+      low-level protocol.
+    </p>
+    <p>
+      <b>The node kinds.</b> With that table, the engine needs four kinds of
+      node.
+    </p>
+    <ul>
+      <li>
+        A <b>layer</b> has children, constraints, and optionally a coordinate
+        transform and its own scale.
+      </li>
+      <li>A <b>mark</b> is a leaf. It has a size and draws itself.</li>
+      <li>A <b>choice</b> holds alternatives.</li>
+      <li>A <b>reference</b> points at a node somewhere else.</li>
+    </ul>
+    <p>
+      This is how today's other node kinds map onto the four
+      (<code>pack.tsx</code>, <code>tile.tsx</code>,
+      <code>positionNode.tsx</code>, <code>offset.tsx</code>,
+      <code>coord.tsx</code>, <code>porterDuff.tsx</code>,
+      <code>enclose.tsx</code>, <code>connect.tsx</code> each have their own
+      measure and place code now):
+    </p>
+    <ul>
+      <li>
+        <code>spread</code>, <code>stack</code>, <code>scatter</code>,
+        <code>table</code> and <code>partition</code> are already layers with
+        constraints.
+      </li>
+      <li>
+        <code>position</code> and <code>offset</code> are a layer with one
+        position constraint.
+      </li>
+      <li>
+        <code>tile</code> and <code>pack</code> are a layer whose arrangement is
+        a hand-written <code>measure</code> and <code>place</code> pair. This is
+        the first question in the Inbox.
+      </li>
+      <li>
+        A coordinate transform is a property of a layer. The maintainer's rule
+        that a transform appears only at a chart or layer boundary already says
+        this.
+      </li>
+      <li>
+        The region operators and <code>cut</code> change how a layer is painted.
+        They are not layouts.
+      </li>
+      <li>
+        <code>enclose</code>, <code>connect</code>, <code>arrow</code>,
+        <code>line</code> and <code>ribbon</code> are marks that read references
+        after place.
+      </li>
+    </ul>
+    <p>
+      A mark could also be a layer with no children, a size and a fill. Nothing
+      here needs that, so this tab does not propose it.
+    </p>
+    <p>
+      Bluefish states the same idea about relations: "while a component must
+      ensure its childrens' sizes and positions are fully determined, a relation
+      can leave some unspecified for other relations to determine." A GoFish
+      constraint is a relation in that sense, and a layer is the place where
+      relations meet.
+    </p>
+
+    <h2>What an author writes</h2>
+    <div class="gallery">
+      <div class="card">
+        <h3>
+          A function that returns a layer
+          <span class="tag sketch">sketch</span>
+        </h3>
+        <div class="natural">
+          <figure>
+            <img
+              src="img/lp-pitched-bars-fit.png"
+              alt="Eight yellow bars of different widths, evenly pitched across 400 px"
+            />
+            <figcaption>
+              Bars of data widths 3, 1, 4, 1, 5, 9, 2, 6 in 400 pixels. The
+              picture is from the earlier prototype of the same layout. The
+              solver found σ = 5.19, and the last bar ends at 400.
+            </figcaption>
+          </figure>
+        </div>
+        {{code:mp-pitched}}
+        <p>
+          There is no definition call. <code>layer(...).relate(...)</code> and
+          the <code>Constraint</code> family are public today. The new part is
+          <code>measure(child)</code>, which returns the child's width and
+          height as lengths. A length is a size that may depend on σ, here
+          <code>max(3σ, σ, 4σ, ...) + 8</code>. The author can add, scale and
+          take the maximum of lengths, and cannot compare them or read pixels
+          from them, because σ is not known when this function runs.
+        </p>
+        <p>
+          The earlier prototype needed <code>defineLayout</code> for three more
+          things: a name for error messages, the split between the operator's
+          own options and the box options, and use inside
+          <code>.flow(...)</code>. Those belong to registering an operator
+          (#692), which is separate from defining a layout.
+        </p>
+      </div>
+
+      <div class="card">
+        <h3>
+          <code>choose</code>, for a layout that depends on the available size
+          <span class="tag sketch">sketch</span>
+        </h3>
+        {{code:mp-choose-row}}
+        <p>
+          <code>choose</code> takes the first alternative that fits. The author
+          never sees a width. SwiftUI's <code>ViewThatFits</code> has the same
+          rule: "It selects the first child whose ideal size on the constrained
+          axes fits within the proposed size." Wadler's pretty printer has it as
+          <code>group</code>, where "if one line fits in the available width and
+          the other does not, the one that fits is better."
+        </p>
+        <p>
+          A branch on the available size is a <code>choose</code> with a
+          different test. A binary treemap splits along the longer side of its
+          bounds, and that is a choice between two stacks with a cost on the
+          aspect ratio of the cells:
+        </p>
+        {{code:mp-choose-aspect}}
+        <p>
+          The <code>cost</code> option and the <code>Cost</code> family are from
+          the choice proposal (artifact XNcR48ib), which is not signed off.
+        </p>
+      </div>
+
+      <div class="card">
+        <h3>Why <code>choose</code> and not a function of the bounds</h3>
+        <p>
+          The maintainer asked for something more abstract than SwiftUI's
+          <code>GeometryReader</code>. There is an engine reason to want that,
+          beyond taste.
+        </p>
+        <p>
+          <code>choose</code> lists its alternatives before anything is
+          measured. So the engine can measure each alternative, and the measure
+          of the choice is derived from them. A function from bounds to a layout
+          cannot be measured, because the layout does not exist until the bounds
+          do. Every system with such a function pays for it:
+        </p>
+        <ul class="tight">
+          <li>
+            SwiftUI's <code>GeometryReader</code> "returns a flexible preferred
+            size to its parent layout", so it takes all the space it is offered.
+            Apple's own talk on custom layouts says that sending the size back
+            up "isn't recommended" and that "the layout protocol gives you a
+            better way."
+          </li>
+          <li>
+            Flutter's <code>LayoutBuilder</code> throws when asked for its size
+            ahead of time: "Calculating the intrinsic dimensions would require
+            running the layout callback speculatively."
+          </li>
+          <li>
+            CSS container queries require the container's size not to depend on
+            its contents, "to avoid infinite loops".
+          </li>
+        </ul>
+        <p>
+          Parser combinators have the same split, which is the comparison the
+          maintainer made. McBride and Paterson describe parsers whose structure
+          "is independent of the results of parsing", so that an implementation
+          can "analyse the grammar" before running it, and they contrast those
+          with monadic bind, which "allows the value returned by one computation
+          to influence the choice of another." <code>choose</code> is the first
+          kind. A function of the bounds is the second.
+        </p>
+        <p>
+          So the proposal has two ways to read the bounds and no third.
+          <code>choose</code> is the declarative one, and the engine keeps
+          deriving measure. The <code>place</code> function is the low-level
+          one, and its author writes measure. This is the third question in the
+          Inbox.
+        </p>
+        <p>
+          A label layout needs more than its own bounds, as the maintainer
+          expected. What it needs is where other nodes ended up. That comes from
+          references read after place, which the engine has, and not from a
+          larger bounds argument.
+        </p>
+      </div>
+
+      <div class="card">
+        <h3>
+          Recursion, for a composite layout such as a treemap
+          <span class="tag sketch">sketch</span>
+        </h3>
+        <p>
+          A treemap is one tiling applied at each level of a hierarchy. Today
+          that is a chain,
+          <code
+            >.flow(tile({ by: "continent" }), tile({ by: "region" }),
+            tile())</code
+          >. On an explicit hierarchy it is a recursive function, and a slice
+          and dice treemap needs only <code>stack</code> and <code>fr</code>:
+        </p>
+        {{code:mp-slice-dice}}
+        <p>
+          This function contains no <code>measure</code> and no
+          <code>place</code>. A squarified treemap is the same recursion with a
+          squarify layout in place of <code>stack</code>, and squarify is the
+          one part written on the low-level protocol.
+        </p>
+      </div>
+    </div>
+
+    <h2>The low-level protocol</h2>
+    <p>
+      An author uses this only for the last two rows of the table. It is two
+      functions.
+    </p>
+    {{code:mp-types}}
+    <p>
+      <code>place</code> returns bounds, the same thing it receives. The earlier
+      prototype needed a new constraint name for "lay this child out inside this
+      box". With <code>place</code>, a child's bounds are what the parent's
+      <code>place</code> returns, and no new name is needed. On main a size also
+      has an ascent and a descent for baselines (<code>extent.ts</code>), which
+      the sketch leaves out.
+    </p>
+    <div class="gallery">
+      <div class="card">
+        <h3>Squarify <span class="tag sketch">sketch</span></h3>
+        <p>It has no measure, so it fills its bounds.</p>
+        <div class="natural">
+          <figure>
+            <img
+              src="img/lp-user-squarify.png"
+              alt="Squarified treemap of 20 countries, written by a user"
+            />
+            <figcaption>
+              From the earlier prototype, where this layout was written as an
+              <code>arrange</code> body. It matched the built-in squarify
+              exactly.
+            </figcaption>
+          </figure>
+        </div>
+        {{code:mp-squarify}}
+      </div>
+
+      <div class="card">
+        <h3>
+          Circle packing <span class="tag sketch">sketch, not prototyped</span>
+        </h3>
+        <p>It arranges in measure and only moves in place.</p>
+        {{code:mp-pack}}
+        <p>
+          The call is named <code>layout</code> here because it makes a layout
+          from its two passes, which is how the maintainer uses the word. The
+          name is not signed off.
+        </p>
+      </div>
+    </div>
+
+    <h2>Should a composite layout be able to override measure?</h2>
+    <p>
+      Recommendation: not as a separate feature. The maintainer's guess is right
+      that nothing today would gain much.
+    </p>
+    <p>
+      The numbers are from the earlier prototype's copy. Measure visits each
+      node once, because results are kept, and costs about 0.04 ms per node. It
+      is 36 to 43 percent of layout time for spreads and stacks (5,102 nodes
+      took 184 ms of 517 ms). A closed form for one composite would save only
+      that composite's own formula building, because place reads its children's
+      measures anyway.
+    </p>
+    <p>
+      One case would gain a lot, which is many children of the same kind, e.g.,
+      a scatter of 10,000 points. Its measure could come from the data's range
+      without visiting each point. That is better solved by letting one node
+      stand for many marks (#1009 and #41) than by an override on each layout.
+    </p>
+    <p>
+      When an override is needed, the low-level protocol already is one. The
+      author rewrites the composite as a <code>measure</code> and
+      <code>place</code> pair. A debug build can check the hand-written measure
+      against the derived one, because both are formulas in σ and the engine can
+      compare formulas exactly.
+    </p>
+
+    <h2>What carries over from the earlier prototype</h2>
+    <ul>
+      <li>
+        <code>spread</code>, <code>stack</code> and <code>tile</code> were
+        rebuilt on the public call there, and all 751 stories rendered the same.
+        The <code>relate</code> bodies of <code>spread</code> and
+        <code>stack</code> become plain functions that return a layer, with no
+        change to what they emit.
+      </li>
+      <li>
+        The <code>arrange</code> body with its optional
+        <code>request</code> becomes <code>place</code> with an optional
+        <code>measure</code>. <code>request</code> returned pixels, and
+        <code>measure</code> returns lengths, so a hand-written layout can share
+        a scale with its siblings.
+      </li>
+      <li>
+        The measured lengths (<code>measure(child)</code>,
+        <code>Length.max</code>) are the same mechanism.
+      </li>
+      <li>
+        <code>orientation</code> and the <code>tools.axis</code> helper are gone
+        from the author's view.
+      </li>
+    </ul>
+    <p>
+      The next step, after the three questions are answered, is to rebuild that
+      prototype in this shape and render every sketch on this tab.
+    </p>
+
+    <h2>The three questions</h2>
+    <ol class="decisions">
+      <li>
+        Where a hand-written <code>measure</code> and <code>place</code> pair
+        lives. Either it is a member of a layer's constraint list, so the engine
+        has four node kinds and a hand-written arrangement can sit beside
+        <code>align</code> in one layer. Or it is its own node kind, as
+        <code>tile</code> and <code>pack</code> are today. Recommended: a member
+        of a layer. It costs a change to how a layer reads its constraints
+        before the bounds exist, which the earlier prototype stopped at.
+      </li>
+      <li>
+        What a node does when its measure cannot be written as a function of σ,
+        e.g., circle packing with pixel padding. Either it gets its own scale
+        and fits itself inside its bounds, or the solver calls its measure at
+        several values of σ. Recommended: its own scale, with no iteration in
+        the protocol.
+      </li>
+      <li>
+        Whether the declarative layer has any way to read the bounds other than
+        <code>choose</code>. Recommended: no. <code>choose</code> with a cost
+        covers branching, and <code>place</code> covers the rest.
+      </li>
+    </ol>
+    <p>
+      The GoTree and polar coordinate work is on its own page:
+      <a href="GOTREE_POLAR_URL">GoTree and polar coordinates</a>.
+    </p>
+  </section>
+
   <!-- ============================== REVIEW ============================== -->
   <section
     class="panel"
@@ -64,11 +735,11 @@
     role="tabpanel"
     aria-labelledby="tab-review"
     data-title="Review: what landed and what is open"
+    hidden
   >
     <p>
-      This tab has two parts. The first part shows what is open now: the GoTree
-      polar stories checked against the GoTree gallery, then four layout
-      questions, each with real renders, the code that drew them, and a
+      This tab has two parts. The first part shows what is open now: three
+      layout questions, each with real renders, the code that drew them, and a
       recommendation where there is one. The second part shows what has been
       decided and built on the branch. Every picture is a render of the code
       under it, made on the branch today unless its caption says otherwise.
@@ -76,628 +747,14 @@
 
     <h2 class="first">Open now</h2>
     <div class="callout">
-      The layout protocol prototype is on the next tab. It defines
-      <code>spread</code>, <code>stack</code>, <code>tile</code> and user
-      layouts with one public call, <code>defineLayout</code>, and has three
-      forks of its own.
+      The layout design under review is on the first tab, Measure and place,
+      which replaces the <code>defineLayout</code> prototype on the next tab.
     </div>
-    <h3>GoTree polar stories against the GoTree gallery</h3>
     <p>
-      Each card puts one GoTree story beside the picture in the GoTree gallery
-      that it ports (BIT-VIS/gotree,
-      <code>gallery/&lt;Name&gt;/tree.png</code>). Changed stories show three
-      panels: the reference, the branch before this round (38a79eac3), and the
-      branch now. The cause of each difference is one of four kinds.
-      <b>(a)</b> The port's spec was wrong. <b>(b)</b> The engine has a bug.
-      <b>(c)</b> GoFish cannot write it yet. <b>(d)</b> Cosmetic, such as
-      different data. The first round found no engine bug. The second round, on
-      the coordinate systems, found one, shown on the icicle card.
+      The GoTree polar stories checked against the GoTree gallery are on their
+      own page:
+      <a href="GOTREE_POLAR_URL">GoTree and polar coordinates</a>.
     </p>
-    <p>
-      Each gallery story now uses the coordinate system its reference uses. A
-      port never turns a cartesian picture into a polar one or a polar picture
-      into a cartesian one. This is the maintainer's rule: "in general yeah we
-      shouldn't convert between cartesian and polar with the gallery examples."
-      The table checks every gallery story against its picture. The picture
-      decides, not the <code>dsl.json</code>, because the icicle and deep tree
-      folders hold a copy of the sunburst's polar <code>dsl.json</code> under
-      cartesian pictures. Three stories broke the rule. Their cards show the
-      reference, the branch before this round (11ecb7c9d), and the branch now.
-    </p>
-    <div class="tablewrap">
-      <table>
-        <thead>
-          <tr>
-            <th>Story</th>
-            <th>Reference</th>
-            <th>Port</th>
-            <th>Verdict</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td>
-              arc-tree, barcodetree, BeamTree, cartesian-deep-tree,
-              CascadedTreemap, cheops, dendrogram, ElasticHierarchy,
-              GardenLayout, HTreeLayout, HVDrawing, IndentedTree, iptp, Jewelry,
-              NodeLinkTree, OrthogonalTree, ReadableTreeLayout, StairTree,
-              Treemap, TreemapOval, treemap-slice, WeaveTree
-            </td>
-            <td>cartesian</td>
-            <td>cartesian</td>
-            <td>same</td>
-          </tr>
-          <tr>
-            <td>
-              ClockTree, ClockTreeWithLink, FlowerTree, HierarchicalSectorChart,
-              MultilevelSilhouetteTree, OakTreeVis, OrthogonalGridEmbedding,
-              outside-in-tree, radial-deep, RadialTree, RadialTreeIncline,
-              RotationTree, SectorTree, SectorTree2, SideTree, SpiralLayout,
-              sunburst, TornadoTree, TornadoTree2, TyreTree, ViolinTree
-            </td>
-            <td>polar</td>
-            <td>polar</td>
-            <td>same</td>
-          </tr>
-          <tr>
-            <td>RadialPhylogeneticTree</td>
-            <td>polar</td>
-            <td>polar, projected to the screen by the story</td>
-            <td>same picture</td>
-          </tr>
-          <tr>
-            <td>icicleplot</td>
-            <td>cartesian</td>
-            <td>polar</td>
-            <td>fixed, now cartesian</td>
-          </tr>
-          <tr>
-            <td>deep-tree</td>
-            <td>cartesian</td>
-            <td>polar</td>
-            <td>fixed, now cartesian</td>
-          </tr>
-          <tr>
-            <td>NestedPieTree</td>
-            <td>polar</td>
-            <td>cartesian</td>
-            <td>fixed, now polar</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-    <div class="gallery">
-      <div class="card">
-        <h3>Sunburst <span class="ev exact">fixed</span></h3>
-        <div class="natural">
-          <figure>
-            <img
-              src="img/gt-sunburst.png"
-              alt="Sunburst: reference, before, after"
-            />
-            <figcaption>The rings now touch, as in the reference.</figcaption>
-          </figure>
-        </div>
-        <p>
-          <b>(a)</b> The port put a whole ring's thickness of space between a
-          parent and its children, which drew the white rings. The dsl's margin
-          is zero. The reference also uses real, uneven data (d), and the port
-          keeps its balanced tree.
-        </p>
-        <p class="label">Old code</p>
-        {{code:gt-sunburst-old}}
-        <p class="label prop">New code</p>
-        {{code:gt-sunburst-new}}
-      </div>
-
-      <div class="card">
-        <h3>Icicle plot <span class="ev exact">fixed, now cartesian</span></h3>
-        <div class="natural">
-          <figure>
-            <img
-              src="img/gt2-icicleplot.png"
-              alt="Icicle plot: reference, before, after"
-            />
-            <figcaption>
-              The story now draws the cartesian icicle in the reference. Before,
-              it drew a polar icicle, the same picture as the sunburst.
-            </figcaption>
-          </figure>
-        </div>
-        <p>
-          <b>(a)</b> The reference is a cartesian icicle, and its
-          <code>dsl.json</code> is a byte copy of the sunburst's, so the story
-          had followed the copy. The story is now cartesian. The root is one
-          band across the top, its 19 children sit in the band below, and their
-          leaves in the band below that. Each leaf is as wide as its value, read
-          off the reference. The file is renamed from
-          <code>IciclePlotPolar.stories.tsx</code> to
-          <code>IciclePlot.stories.tsx</code>, and its gallery title from
-          "GoTree: Polar Icicle" to "GoTree: Icicle Plot". Nothing referred to
-          the old id. The node-link IciclePlot story is not a gallery story and
-          stays as it is.
-        </p>
-        <p>
-          <b>(b)</b> The bands are pixels, not <code>h: datum(1)</code>. With a
-          data height, a parent at depth 1 is drawn below its own children while
-          the root stays above its children. The four-node repro is below the
-          new code.
-        </p>
-        <p class="label">Old code</p>
-        {{code:gt2-icicle-old}}
-        <p class="label prop">New code</p>
-        {{code:gt2-icicle-new}}
-        <p class="label">Engine bug repro</p>
-        {{code:gt2-icicle-bug}}
-      </div>
-
-      <div class="card">
-        <h3>Nested pie tree <span class="ev close">fixed, now polar</span></h3>
-        <div class="natural">
-          <figure>
-            <img
-              src="img/gt2-nested-pie-tree.png"
-              alt="Nested pie tree: reference, before, after"
-            />
-            <figcaption>
-              The story now draws a polar nested pie. Before, it drew nested
-              rectangles.
-            </figcaption>
-          </figure>
-        </div>
-        <p>
-          <b>(a)</b> The reference is polar, and the story was a cartesian
-          treemap. The story now alternates the two GoTree templates by depth
-          under <code>Coord.clock()</code>. The root's children split the angle
-          by value, and their children split the radius by value. A node is
-          sized only along the axis its parent splits, so a wedge with no
-          children runs from the hub to the rim. Nothing is sized in radians.
-          The data is read off the reference: 19 wedges, ten of them split into
-          two to four bands.
-        </p>
-        <p>
-          <b>(c)</b> Two things still differ. First, GoTree fills every wedge to
-          the rim and splits it by value inside. Here the bands of all wedges
-          share one radial scale, so a wedge whose bands add up to less stops
-          short of the rim. Second, the reference has gaps between siblings
-          measured in data units. A gap inside a coord can only be pixels or
-          <code>fr</code>, which warns beside data weights, and a percent is
-          #1238. So the wedges touch, and a white stroke parts them. The story
-          stays in the gallery. It is clearly the reference's kind of picture,
-          and its gallery description now says polar.
-        </p>
-        <p class="label">Old code</p>
-        {{code:gt2-npt-old}}
-        <p class="label prop">New code</p>
-        {{code:gt2-npt-new}}
-      </div>
-
-      <div class="card">
-        <h3>Deep tree <span class="ev exact">fixed, now cartesian</span></h3>
-        <div class="natural">
-          <figure>
-            <img
-              src="img/gt2-deep-tree.png"
-              alt="Deep tree: reference, before, after"
-            />
-            <figcaption>
-              The story now draws the cartesian tree in the reference.
-            </figcaption>
-          </figure>
-        </div>
-        <p>
-          <b>(a)</b> Like the icicle, the reference is cartesian and its
-          <code>dsl.json</code> is a copy of the sunburst's. The story had drawn
-          a polar binary tree with hand-set pitches in radians. It is now a
-          top-down tree with the reference's 19 children and their leaves,
-          bezier links, and thicker links out of the root (the dsl's LinkWidth
-          by depth). It is not a gallery story.
-        </p>
-        <p class="label">Old code</p>
-        {{code:gt2-deep-old}}
-        <p class="label prop">New code</p>
-        {{code:gt2-deep-new}}
-      </div>
-
-      <div class="card">
-        <h3>Hierarchical sector chart <span class="ev exact">fixed</span></h3>
-        <div class="natural">
-          <figure>
-            <img
-              src="img/gt-hierarchical-sector-chart.png"
-              alt="Hierarchical sector chart: reference, before, after"
-            />
-            <figcaption>
-              The root disc is now twice a ring's thickness.
-            </figcaption>
-          </figure>
-        </div>
-        <p>
-          <b>(a)</b> Every ring had the same thickness in pixels, and siblings
-          were centered. In GoTree a parent is as thick as its child group, so
-          the root is two rings thick here. The reference's tree also has some
-          leaves at depth 1 (d).
-        </p>
-        <p class="label">Old code</p>
-        {{code:gt-hsc-old}}
-        <p class="label prop">New code</p>
-        {{code:gt-hsc-new}}
-      </div>
-
-      <div class="card">
-        <h3>Tyre tree <span class="ev exact">fixed</span></h3>
-        <div class="natural">
-          <figure>
-            <img
-              src="img/gt-tyre-tree.png"
-              alt="Tyre tree: reference, before, after"
-            />
-            <figcaption>
-              The root now shows at the rim and around the hub, and nothing is
-              clipped.
-            </figcaption>
-          </figure>
-        </div>
-        <p>
-          <b>(a)</b> The port aligned each child group at the parent's inner
-          edge, so the root showed only at the rim. GoTree's "within" centers
-          it. The bands were also pixels that needed 224 px of room in a canvas
-          with 187.5 px. They are weights now, so they fit.
-        </p>
-        <p class="label">Old code</p>
-        {{code:gt-tyre-old}}
-        <p class="label prop">New code</p>
-        {{code:gt-tyre-new}}
-      </div>
-
-      <div class="card">
-        <h3>Clock tree <span class="ev exact">fixed</span></h3>
-        <div class="natural">
-          <figure>
-            <img
-              src="img/gt-clock-tree.png"
-              alt="Clock tree: reference, before, after"
-            />
-            <figcaption>
-              Wedges hang from the rim, and the root is just before 12.
-            </figcaption>
-          </figure>
-        </div>
-        <p>
-          <b>(a)</b> Three rules were off. Bottom-up layout puts a parent after
-          its children, a wedge's length is its reverse depth, not its height,
-          and the dsl aligns every wedge at the rim, not at the middle of the
-          band.
-        </p>
-        <p class="label">Old code</p>
-        {{code:gt-clock-old}}
-        <p class="label prop">New code</p>
-        {{code:gt-clock-new}}
-      </div>
-
-      <div class="card">
-        <h3>
-          Clock tree with link
-          <span class="ev close">wedges fixed, links differ</span>
-        </h3>
-        <div class="natural">
-          <figure>
-            <img
-              src="img/gt-clock-tree-with-link.png"
-              alt="Clock tree with link: reference, before, after"
-            />
-            <figcaption>
-              The wedges follow the clock tree's rule. The links do not match.
-            </figcaption>
-          </figure>
-        </div>
-        <p>
-          The wedges were <b>(a)</b>, the same three rules as the clock tree.
-          The links are <b>(c)</b>. The reference draws straight step links
-          across the hollow center in screen space. A link inside a coord is
-          drawn in the coord's space, so it bends with the circle.
-        </p>
-        <div class="callout">
-          To match, a link needs a route that is drawn in screen space while its
-          ends stay on marks placed in the polar space.
-        </div>
-        <p class="label">Old code</p>
-        {{code:gt-ctwl-old}}
-        <p class="label prop">New code</p>
-        {{code:gt-ctwl-new}}
-      </div>
-
-      <div class="card">
-        <h3>Sector tree <span class="ev exact">fixed</span></h3>
-        <div class="natural">
-          <figure>
-            <img
-              src="img/gt-sector-tree.png"
-              alt="Sector tree: reference, before, after"
-            />
-            <figcaption>
-              Arcs centered on 6 o'clock, the root the outer circle.
-            </figcaption>
-          </figure>
-        </div>
-        <p>
-          <b>(a)</b> The dsl sets <code>PolarAxis: x-axis</code>, which puts the
-          layout's X on the radius and its Y on the angle. The port drew a
-          sunburst instead. GoFish's polar always reads x as θ, but the swap is
-          still easy to write: the X relations go on <code>y</code> and the Y
-          relations on <code>x</code>. The reference has more nodes (d).
-        </p>
-        <p class="label">Old code</p>
-        {{code:gt-sector-old}}
-        <p class="label prop">New code</p>
-        {{code:gt-sector-new}}
-      </div>
-
-      <div class="card">
-        <h3>Sector tree 2 <span class="ev exact">fixed</span></h3>
-        <div class="natural">
-          <figure>
-            <img
-              src="img/gt-sector-tree2.png"
-              alt="Sector tree 2: reference, before, after"
-            />
-            <figcaption>
-              The root is the left half, and the leaves split the radius.
-            </figcaption>
-          </figure>
-        </div>
-        <p>
-          <b>(a)</b> The same axis swap as the sector tree. The levels run
-          around the angle and the leaves along the radius. The reference's tree
-          is three levels deep with uneven fan-out, and the port keeps a
-          balanced tree four levels deep, so it has one more angular slot (d).
-        </p>
-        <p class="label">Old code</p>
-        {{code:gt-sector2-old}}
-        <p class="label prop">New code</p>
-        {{code:gt-sector2-new}}
-      </div>
-
-      <div class="card">
-        <h3>Tornado trees <span class="ev no">still differ</span></h3>
-        <div class="natural">
-          <figure>
-            <img
-              src="img/gt-tornado-tree.png"
-              alt="Tornado tree: reference, before, after"
-            />
-            <figcaption>Tornado tree. The root is the outer circle.</figcaption>
-          </figure>
-          <figure>
-            <img
-              src="img/gt-tornado-tree2.png"
-              alt="Tornado tree 2: reference, before, after"
-            />
-            <figcaption>
-              Tornado tree 2. The root is the dot at the center.
-            </figcaption>
-          </figure>
-        </div>
-        <p>
-          The axes were <b>(a)</b>. Both use <code>PolarAxis: x-axis</code>,
-          which the port had ignored, and placed nodes by hand-set pitches with
-          the <code>emX</code> flag. The rewrite uses the swap and has no flags
-          or hand numbers. What is left is <b>(c)</b>. The dsl overlaps each
-          sibling with the one before it by 46% of its length (<code
-            >Margin -0.46</code
-          >), which winds the spiral tighter.
-        </p>
-        <div class="callout">
-          To match, a gap needs to be writable as a negative share of the
-          children's own size. A box gap today is pixels, a percent of the room,
-          or a non-negative <code>fr</code>.
-        </div>
-        <p class="label">Old code</p>
-        {{code:gt-tornado-old}}
-        <p class="label prop">New code</p>
-        {{code:gt-tornado-new}}
-      </div>
-
-      <div class="card">
-        <h3>Violin tree <span class="ev no">still differs</span></h3>
-        <div class="natural">
-          <figure>
-            <img
-              src="img/gt-violin-tree.png"
-              alt="Violin tree: reference, before, after"
-            />
-            <figcaption>
-              The root wedge reaches from the center to the rim just after 12,
-              and the rest spiral inward.
-            </figcaption>
-          </figure>
-        </div>
-        <p>
-          The order was <b>(a)</b>. The port placed nodes by pitches with
-          <code>emX</code>, and its parents were centered over their children
-          instead of after them. The rewrite gives each node its own slot,
-          parent after children, counter-clockwise from 12. The steps are wider
-          than the reference's for the same reason as the tornado trees,
-          <b>(c)</b>, and the port's tree is smaller (d).
-        </p>
-        <div class="callout">
-          To match, the same negative gap as the tornado trees.
-        </div>
-        <p class="label">Old code</p>
-        {{code:gt-violin-old}}
-        <p class="label prop">New code</p>
-        {{code:gt-violin-new}}
-      </div>
-
-      <div class="card">
-        <h3>
-          Side tree and spiral layout <span class="ev no">still differ</span>
-        </h3>
-        <div class="natural">
-          <figure>
-            <img
-              src="img/gt-side-tree.png"
-              alt="Side tree: reference, before, after"
-            />
-            <figcaption>Side tree.</figcaption>
-          </figure>
-          <figure>
-            <img
-              src="img/gt-spiral-layout.png"
-              alt="Spiral layout: reference, before, after"
-            />
-            <figcaption>Spiral layout.</figcaption>
-          </figure>
-        </div>
-        <p>
-          In both references the first branch starts at the start angle, so the
-          root's chain now writes <code>ends: [0, 1]</code>. That is the only
-          change. The rest is <b>(a)</b> and <b>(c)</b>. These stories place
-          circles by hand-set pitches in radians, and their links bend with the
-          circle, while the references draw straight links. A circle node gets
-          no angular room from the tree, which is the gap GALLERY.md lists
-          first.
-        </p>
-        <div class="callout">
-          To match, point nodes need angular room by leaf count, and links need
-          a straight route in screen space.
-        </div>
-        <p class="label">Old code</p>
-        {{code:gt-ends-old}}
-        <p class="label prop">New code</p>
-        {{code:gt-ends-new}}
-      </div>
-
-      <div class="card">
-        <h3>
-          Node-link sunburst and nested pie tree
-          <span class="ev close">cleaned up</span>
-        </h3>
-        <div class="natural">
-          <figure>
-            <img
-              src="img/gt-nl-sunburst.png"
-              alt="Node-link sunburst: reference, before, after"
-            />
-            <figcaption>Sunburst. The normalized DOM is unchanged.</figcaption>
-          </figure>
-          <figure>
-            <img
-              src="img/gt-nl-nested-pietree.png"
-              alt="Nested pie tree: reference, before, after"
-            />
-            <figcaption>
-              Nested pie tree. The ring now closes and fills the canvas.
-            </figcaption>
-          </figure>
-        </div>
-        <p>
-          Both stories sized wedges by hand in radians, and the sunburst also
-          set <code>emX</code>. They now give weights, which the coord fits. The
-          sunburst draws the same picture. The nested pie tree's hand sizes
-          added up to more than a full turn, so it had a seam at 12; now it
-          closes. Neither is a port of one gallery picture: the gallery's
-          NestedPieTree has many more leaves and alternates slice and dice by
-          depth (d).
-        </p>
-        <p class="label">Old code</p>
-        {{code:gt-nl-old}}
-        <p class="label prop">New code</p>
-        {{code:gt-nl-new}}
-      </div>
-
-      <div class="card">
-        <h3>Stories not changed in this round</h3>
-        <p>
-          The reference beside the branch, with the main difference in each
-          caption.
-        </p>
-        <div class="strip wide">
-          <figure>
-            <img src="img/gt-outside-in-tree.png" alt="Outside-in tree" />
-            <figcaption>
-              Outside-in tree. Matches; the data differs (d).
-            </figcaption>
-          </figure>
-          <figure>
-            <img
-              src="img/gt-multilevel-silhouette-tree.png"
-              alt="Multilevel silhouette tree"
-            />
-            <figcaption>
-              Multilevel silhouette tree. Close. A gap runs between the root
-              disc and the first ring, and the links bend (c).
-            </figcaption>
-          </figure>
-          <figure>
-            <img src="img/gt-radial-tree.png" alt="Radial tree" />
-            <figcaption>Radial tree. Close; the links bend (c).</figcaption>
-          </figure>
-          <figure>
-            <img
-              src="img/gt-radial-tree-incline.png"
-              alt="Radial tree incline"
-            />
-            <figcaption>
-              Radial tree incline. Close; the links bend (c).
-            </figcaption>
-          </figure>
-          <figure>
-            <img src="img/gt-radial-deep.png" alt="Radial deep" />
-            <figcaption>
-              Radial deep. Close; curved links are drawn straight (c).
-            </figcaption>
-          </figure>
-          <figure>
-            <img
-              src="img/gt-radial-phylogenetic-tree.png"
-              alt="Radial phylogenetic tree"
-            />
-            <figcaption>Radial phylogenetic tree. Close.</figcaption>
-          </figure>
-          <figure>
-            <img src="img/gt-rotation-tree.png" alt="Rotation tree" />
-            <figcaption>
-              Rotation tree. Close; the arc links are approximated (c).
-            </figcaption>
-          </figure>
-          <figure>
-            <img
-              src="img/gt-nl-radial-nodes.png"
-              alt="Node-link radial nodes"
-            />
-            <figcaption>
-              Node-link radial nodes. Does not match. Every level uses the same
-              pitch, a third of a turn, so the fans wrap around (a).
-            </figcaption>
-          </figure>
-          <figure>
-            <img src="img/gt-flower-tree.png" alt="Flower tree" />
-            <figcaption>
-              Flower tree. Does not match. Circles nest on one axis, which a
-              circle cannot do (c).
-            </figcaption>
-          </figure>
-          <figure>
-            <img src="img/gt-oak-tree-vis.png" alt="Oak tree" />
-            <figcaption>
-              Oak tree. Does not match. It needs the axis swap and straight step
-              links (a, c).
-            </figcaption>
-          </figure>
-          <figure>
-            <img
-              src="img/gt-orthogonal-grid-embedding.png"
-              alt="Orthogonal grid embedding"
-            />
-            <figcaption>
-              Orthogonal grid embedding. Does not match; orthogonal links are
-              drawn straight (c).
-            </figcaption>
-          </figure>
-        </div>
-      </div>
-    </div>
 
     <h3>Layout questions</h3>
     <div class="gallery">
@@ -815,11 +872,12 @@
           When this question was written, the default turned four GoTree stories
           by half their root gap: side-tree, spiral-layout, tornado-tree and
           tornado-tree2. The pictures below are from then. Since the GoTree
-          rework above, the tornado trees have no gaps on the angle, so the
-          default does not touch them. The side tree and the spiral layout now
-          write <code>ends: [0, 1]</code> on the root's chain themselves,
-          because in both GoTree references the first branch starts at the start
-          angle.
+          rework (on the
+          <a href="GOTREE_POLAR_URL">GoTree and polar coordinates</a> page), the
+          tornado trees have no gaps on the angle, so the default does not touch
+          them. The side tree and the spiral layout now write
+          <code>ends: [0, 1]</code> on the root's chain themselves, because in
+          both GoTree references the first branch starts at the start angle.
         </p>
         <div class="strip wide">
           <figure>
@@ -899,219 +957,10 @@
         {{code:r2-gotree-ends-b}}
       </div>
 
-      <!-- O3 -->
-      <div class="card">
-        <h3>
-          3. Embedding, and the last <code>emX</code> and <code>emY</code> flags
-          <span class="tag today">today</span>
-        </h3>
-        <p>
-          A mark's size along an axis can be read in two ways. It can be
-          <b>embedded</b>, a quantity of the space, so a bar's width in a polar
-          space is an angle and the bar is drawn as a wedge. Or it can be
-          <b>ink</b>, pixels drawn where the mark sits, so the bar stays a
-          straight bar of that many pixels.
-        </p>
-        <p>
-          The branch has one rule. A relation embeds a mark's extent on an axis
-          only when it fixes both of the mark's edges there. Box spacing, a
-          minimum gap in a chain, an align by span, and an align at both start
-          and end all do. A pitch, or an align at one anchor, pins one point,
-          and the extent stays ink. No rule reads sizes or units. In the
-          maintainer's words, "a spread embeds its children b/c otherwise its
-          spatial relationships aren't properly preserved. it has nothing to do
-          with absolute sizes".
-        </p>
-        <h4>The model case: the rose</h4>
-        <div class="strip">
-          <figure>
-            <img src="img/rev2-rose-main.png" alt="Rose on main" />
-            <figcaption>
-              Main, with the old code. Each bar states its angle,
-              <b>w: (Math.PI * 2) / 12</b>.
-            </figcaption>
-          </figure>
-          <figure>
-            <img src="img/rev2-rose-branch.png" alt="Rose on the branch" />
-            <figcaption>
-              The branch, with no width on the bar. The normalized DOM is
-              byte-identical to main.
-            </figcaption>
-          </figure>
-          <figure>
-            <img
-              src="img/rev2-rose-old-code-on-branch.png"
-              alt="Rose with the old code on the branch"
-            />
-            <figcaption>
-              The old code on the branch. The spread already fixes both edges,
-              so a stated width is now read as ink, and each bar is a thin line.
-            </figcaption>
-          </figure>
-        </div>
-        <p class="label">Old code</p>
-        {{code:r2-rose-old}}
-        <p class="label prop">New code</p>
-        {{code:r2-rose-new}}
-
-        <p>
-          When this question was written, seven stories set a flag. Each pair
-          below is the branch with its flag, then the same story with the flag
-          removed, rendered in a throwaway copy of the branch. Since then the
-          GoTree rework above removed the flag from the tornado trees, the
-          violin tree and the node-link sunburst, and the balloon chart dropped
-          its flag too. The multilevel silhouette tree and the outside-in tree
-          still set one.
-        </p>
-        <h4>(i) Widths placed by a pitch</h4>
-        <p>
-          The tornado trees and the violin tree place nodes by pitches between
-          centers. A pitch pins one point, so without the flag every node is a
-          sliver.
-        </p>
-        <div class="strip wide">
-          <figure>
-            <img
-              src="img/rev2-flag-tornado-tree.png"
-              alt="Tornado, flag pair"
-            />
-            <figcaption>Tornado tree.</figcaption>
-          </figure>
-          <figure>
-            <img
-              src="img/rev2-flag-tornado-tree2.png"
-              alt="Tornado 2, flag pair"
-            />
-            <figcaption>Tornado tree 2.</figcaption>
-          </figure>
-          <figure>
-            <img src="img/rev2-flag-violin-tree.png" alt="Violin, flag pair" />
-            <figcaption>Violin tree.</figcaption>
-          </figure>
-        </div>
-        <p>
-          Rewriting the tornado with box gaps fixes both edges. It ran, and it
-          does embed the nodes as wedges, but the picture is not the same. The
-          fan spreads wider. So the rewrite below is a sketch of the direction,
-          not a replacement yet.
-        </p>
-        <div class="natural">
-          <figure>
-            <img
-              src="img/rev2-tornado-box-attempt.png"
-              alt="Tornado rewritten with box gaps"
-            />
-            <figcaption>
-              The rewrite, run in a throwaway copy. Not identical to the branch.
-            </figcaption>
-          </figure>
-        </div>
-        <p class="label prop">Sketch</p>
-        {{code:r2-tornado-box}}
-
-        <h4>(ii) Wedges placed by hand with literal numbers</h4>
-        <p>
-          The multilevel silhouette tree and the outside-in tree compute angles
-          in story code and write them as literal <code>x</code> and
-          <code>w</code>. The balloon chart's strings are literal heights in a
-          wavy space. No relation places these marks, so nothing embeds them.
-        </p>
-        <div class="strip wide">
-          <figure>
-            <img
-              src="img/rev2-flag-multilevel-silhouette-tree.png"
-              alt="Multilevel silhouette, flag pair"
-            />
-            <figcaption>
-              Multilevel silhouette tree. Without the flag the wedges and the
-              disc become lines.
-            </figcaption>
-          </figure>
-          <figure>
-            <img
-              src="img/rev2-flag-outside-in-tree.png"
-              alt="Outside-in, flag pair"
-            />
-            <figcaption>
-              Outside-in tree. Without the flag it is four tick lines.
-            </figcaption>
-          </figure>
-          <figure>
-            <img
-              src="img/rev2-flag-balloon-chart.png"
-              alt="Balloon chart, flag pair"
-            />
-            <figcaption>
-              Balloon chart. Without <b>emY</b> the strings are straight.
-            </figcaption>
-          </figure>
-        </div>
-        {{code:r2-wedge}}
-        <details class="code">
-          <summary>The balloon's string</summary>
-          <div class="inner">{{code:r2-balloon}}</div>
-        </details>
-        <div class="callout">
-          <b>Fork: a literal written in the space.</b> (a) A literal
-          <code>x</code> or <code>w</code> on a mark with no relation counts as
-          a quantity of the space, so these stories embed with no flag. (b) The
-          story writes its literals as data with <code>datum(...)</code>, so
-          they embed through the data scale. (c) Keep an override, which is
-          today's flag. This one is the maintainer's call, and there is no
-          recommendation.
-        </div>
-        {{code:r2-wedge-datum}}
-
-        <h4>(iii) The node-link sunburst, placed by a center align</h4>
-        <p>
-          The GoTree node-link sunburst aligns each parent to its children at
-          their middle. That pins one point, so without the flag only the leaf
-          ring keeps its shape. Aligning at start and end instead fixes both
-          edges. That rewrite ran, and its normalized DOM is byte-identical to
-          the branch's render.
-        </p>
-        <div class="strip wide">
-          <figure>
-            <img
-              src="img/rev2-flag-nodelink-sunburst.png"
-              alt="Node-link sunburst, flag pair"
-            />
-            <figcaption>The flag kept, then removed.</figcaption>
-          </figure>
-          <figure>
-            <img
-              src="img/rev2-nodelink-sunburst-rewrite.png"
-              alt="Node-link sunburst rewritten without the flag"
-            />
-            <figcaption>
-              The flag kept, then removed with the parent aligned at both edges.
-              Identical.
-            </figcaption>
-          </figure>
-        </div>
-        <p class="label">Code today</p>
-        {{code:r2-nodelink-sunburst}}
-        <p class="label prop">Rewrite, run</p>
-        {{code:r2-nodelink-rewrite}}
-        <p>
-          Recommended for (i) and (iii): rewrite each to relations that fix both
-          edges, story by story. That is now done. The tornado and violin trees
-          were rewritten from their GoTree specs, with the axis swap and weights
-          in place of pitches, and the node-link sunburst gives its wedges
-          weights.
-        </p>
-        <p class="note">
-          <code>emX</code> and <code>emY</code> cannot be deleted from the API
-          yet, since the multilevel silhouette tree and the outside-in tree
-          still use them. The <code>embed()</code> that
-          <code>connect</code> uses inside the library stays either way.
-        </p>
-      </div>
-
       <!-- O4 -->
       <div class="card">
         <h3>
-          4. Two workarounds in the radar <span class="tag today">today</span>
+          3. Two workarounds in the radar <span class="tag today">today</span>
         </h3>
         <div class="natural">
           <figure>
@@ -1353,275 +1202,6 @@
         </p>
       </div>
 
-      <!-- D4 -->
-      <div class="card">
-        <h3>
-          Embedding from relations that fix both edges
-          <span class="tag today">decided</span>
-        </h3>
-        <p>
-          The rule is the one in open question 3. A mark embedded on one axis
-          only is drawn as a filled band, not a stroked line. These pairs show
-          the change in the commit that made the rule.
-        </p>
-        <div class="strip wide">
-          <figure>
-            <img src="img/rev2-embed-chord.png" alt="Chord, before and now" />
-            <figcaption>
-              Chord arcs. The notches at the sub-arc joins are gone.
-            </figcaption>
-          </figure>
-          <figure>
-            <img
-              src="img/rev2-embed-pixel-bars-apart.png"
-              alt="Pixel bars apart, before and now"
-            />
-            <figcaption>
-              Bars with pixel widths in a spread. Box spacing fixes both edges,
-              so they are now wedges.
-            </figcaption>
-          </figure>
-          <figure>
-            <img
-              src="img/rev2-embed-pixel-bar-alone.png"
-              alt="Pixel bar alone, before and now"
-            />
-            <figcaption>
-              A lone bar with a pixel width. No relation, so it stays ink. Same
-              picture.
-            </figcaption>
-          </figure>
-          <figure>
-            <img
-              src="img/rev2-embed-gotree-sunburst-radial-band.png"
-              alt="GoTree sunburst, before and now"
-            />
-            <figcaption>
-              GoTree sunburst with its <b>emY</b> flag, then with the flag
-              dropped. Both are rendered with the branch's code today. Same
-              picture.
-            </figcaption>
-          </figure>
-        </div>
-        <h4>Every story the branch changed, main beside branch</h4>
-        <p>
-          Sixteen stories changed from embedding alone. The expected kinds of
-          change are an arc that now ends on the mark's edges, a stroke that is
-          now an outline, a flag dropped with the same picture, or a root node
-          that now shows where main drew nothing. Captions marked <b>Flag</b>
-          show something else.
-        </p>
-        <p>
-          Seven stories below now show a root node that main did not draw. In
-          each one the spec gives the root a size and a fill. In six of them the
-          GoTree reference image also shows a root, and for the node-link
-          sunburst no reference was checked. Main hid the root because a ring
-          that spans the full circle collapsed to a point. On the branch a mark
-          that spans a full turn has no seam, so no white line runs from the
-          center to 12 o'clock.
-        </p>
-        <div class="strip wide">
-          <figure>
-            <img
-              src="img/rev2-main-vs-branch-nested-pietree.png"
-              alt="Nested pie tree"
-            />
-            <figcaption>Nested pie tree. Same picture.</figcaption>
-          </figure>
-          <figure>
-            <img
-              src="img/rev2-main-vs-branch-clock-tree-with-link.png"
-              alt="Clock tree with link"
-            />
-            <figcaption>Clock tree with link. Same picture.</figcaption>
-          </figure>
-          <figure>
-            <img
-              src="img/rev2-main-vs-branch-multilevel-silhouette-tree.png"
-              alt="Multilevel silhouette tree"
-            />
-            <figcaption>
-              Multilevel silhouette tree. Same picture as main.
-            </figcaption>
-          </figure>
-          <figure>
-            <img
-              src="img/rev2-main-vs-branch-outside-in-tree.png"
-              alt="Outside-in tree"
-            />
-            <figcaption>Outside-in tree. Same picture.</figcaption>
-          </figure>
-          <figure>
-            <img
-              src="img/rev2-main-vs-branch-violin-tree.png"
-              alt="Violin tree"
-            />
-            <figcaption>
-              Violin tree. Same picture. Since rewritten; see the GoTree cards
-              above.
-            </figcaption>
-          </figure>
-          <figure>
-            <img
-              src="img/rev2-main-vs-branch-balloon-chart.png"
-              alt="Balloon chart"
-            />
-            <figcaption>Balloon chart. Same picture.</figcaption>
-          </figure>
-          <figure>
-            <img
-              src="img/rev2-main-vs-branch-hierarchical-sector-chart.png"
-              alt="Hierarchical sector chart"
-            />
-            <figcaption>
-              Hierarchical sector chart. The root now shows as a red-orange disc
-              at the center, as in the GoTree reference image.
-            </figcaption>
-          </figure>
-          <figure>
-            <img
-              src="img/rev2-main-vs-branch-icicleplot.png"
-              alt="Icicle plot"
-            />
-            <figcaption>
-              Icicle plot in polar. The root now shows as a disc at the center.
-              Its reference is a cartesian icicle, whose top band is the root.
-              The rings around the root sit at uneven radii, as they do on main.
-              Since rewritten as the cartesian icicle of its reference; see the
-              GoTree cards above.
-            </figcaption>
-          </figure>
-          <figure>
-            <img
-              src="img/rev2-main-vs-branch-sector-tree2.png"
-              alt="Sector tree 2"
-            />
-            <figcaption>
-              Sector tree 2. The root now shows as a dark disc at the center.
-              The reference's root is the left half-disc; the GoTree cards above
-              show the story rewritten to match.
-            </figcaption>
-          </figure>
-          <figure>
-            <img
-              src="img/rev2-main-vs-branch-gotree-sunburst.png"
-              alt="GoTree sunburst"
-            />
-            <figcaption>
-              GoTree sunburst. The root now shows as a dark disc at the center,
-              as in the GoTree reference image.
-            </figcaption>
-          </figure>
-          <figure>
-            <img
-              src="img/rev2-main-vs-branch-nodelink-sunburst.png"
-              alt="Node-link sunburst"
-            />
-            <figcaption>
-              Node-link sunburst. The root now shows as a disc at the center.
-              The spec declares the root the same way as the other sunbursts. No
-              reference image was checked.
-            </figcaption>
-          </figure>
-          <figure>
-            <img
-              src="img/rev2-main-vs-branch-sector-tree.png"
-              alt="Sector tree"
-            />
-            <figcaption>
-              Sector tree. The root now shows as an 8 px circle at the center.
-              The GoTree reference draws the root as the outer circle, because
-              its rings run the other way. The GoTree cards above show the story
-              rewritten to match.
-            </figcaption>
-          </figure>
-          <figure>
-            <img src="img/rev2-main-vs-branch-tyre-tree.png" alt="Tyre tree" />
-            <figcaption>
-              <b>Flag.</b> Tyre tree. The root now shows as the dark outer rim,
-              as in the GoTree reference image. The layout did not change, and
-              every ring has the same radii on main and on the branch. The two
-              sides are scaled to the same height, so the rings look smaller on
-              the branch. The picture is clipped by 15 px on the right and the
-              bottom, and it was clipped on main too, with the same warning that
-              it draws past the canvas. The story's four bands are sized by hand
-              in pixels and need 224 px of radial room, and the canvas gives
-              187.5 px. That was a problem in the story's spec. It is fixed in
-              the GoTree cards above.
-            </figcaption>
-          </figure>
-          <figure>
-            <img
-              src="img/rev2-main-vs-branch-spread-end-under-coord.png"
-              alt="Spread under a wavy space"
-            />
-            <figcaption>
-              <b>Flag.</b> A spread in a wavy space. The bars now bend on both
-              axes, and their outlines follow the wave.
-            </figcaption>
-          </figure>
-          <figure>
-            <img
-              src="img/rev2-main-vs-branch-tornado-tree.png"
-              alt="Tornado tree"
-            />
-            <figcaption>
-              Tornado tree. Turned by the end spacing default, open question 2.
-              Since rewritten; see the GoTree cards above.
-            </figcaption>
-          </figure>
-          <figure>
-            <img
-              src="img/rev2-main-vs-branch-tornado-tree2.png"
-              alt="Tornado tree 2"
-            />
-            <figcaption>
-              Tornado tree 2. Turned by the end spacing default, open question
-              2. Since rewritten; see the GoTree cards above.
-            </figcaption>
-          </figure>
-        </div>
-      </div>
-
-      <!-- D5 -->
-      <div class="card">
-        <h3>
-          <code>Coord.clock</code> is a preset of <code>Coord.polar</code>
-          <span class="tag today">decided</span>
-        </h3>
-        <p>
-          <code>Coord.clock()</code> is <code>Coord.polar</code> with 0 at 12
-          o'clock and turning clockwise. It is sent over the wire as polar, and
-          it takes only the options it does not fix. Any other start is written
-          on <code>Coord.polar</code>.
-        </p>
-        <div class="strip small">
-          <figure>
-            <img src="img/rev2-pie-polar.png" alt="Pie in polar" />
-            <figcaption>
-              <b>Coord.polar()</b>. 0 at 3 o'clock, counterclockwise.
-            </figcaption>
-          </figure>
-          <figure>
-            <img src="img/rev2-pie-clock.png" alt="Pie in clock" />
-            <figcaption>
-              <b>Coord.clock()</b>. 0 at 12 o'clock, clockwise.
-            </figcaption>
-          </figure>
-          <figure>
-            <img
-              src="img/rev2-pie-polar-clockwise.png"
-              alt="Pie in polar, clockwise"
-            />
-            <figcaption>
-              <b>Coord.polar({ baselineAngle: 0, direction: -1 })</b>. 0 at 3
-              o'clock, clockwise.
-            </figcaption>
-          </figure>
-        </div>
-        {{code:r2-pies}} {{code:r2-clock-error}}
-      </div>
-
       <!-- D6 -->
       <div class="card">
         <h3>
@@ -1716,38 +1296,6 @@
         {{code:r2-hull-error}}
       </div>
 
-      <!-- D7 -->
-      <div class="card">
-        <h3>
-          Refs across a coordinate space, and a polygon over marks
-          <span class="tag today">decided</span>
-        </h3>
-        <p>
-          A mark outside a polar layer can refer to marks inside it, and it
-          reads them where the space draws them. A <code>polygon</code> or
-          <code>line</code> over a selection runs through those points.
-        </p>
-        <div class="strip small">
-          <figure>
-            <img src="img/rev2-radar-outside-open.png" alt="Outside, open" />
-            <figcaption>
-              A line outside the space, through the points inside it.
-            </figcaption>
-          </figure>
-          <figure>
-            <img src="img/rev2-radar-inside-coord.png" alt="Inside the space" />
-            <figcaption>
-              The line inside the space, so it bends with the angle.
-            </figcaption>
-          </figure>
-        </div>
-        {{code:r2-radar-outside-open}}
-        <details class="code">
-          <summary>Inside the space</summary>
-          <div class="inner">{{code:r2-radar-inside}}</div>
-        </details>
-      </div>
-
       <!-- D8 -->
       <div class="card">
         <h3>Two fixes in placement <span class="tag today">decided</span></h3>
@@ -1783,9 +1331,14 @@
     id="protocol"
     role="tabpanel"
     aria-labelledby="tab-protocol"
-    data-title="Layout protocol prototype"
+    data-title="Earlier prototype: relate and arrange"
     hidden
   >
+    <div class="callout">
+      This tab is the earlier design, kept for its evidence. The first tab,
+      Measure and place, replaces it. The renders and the 751-story comparison
+      here are still valid.
+    </div>
     <h2 class="first">What this is</h2>
     <p>
       The maintainer set the goal in two sentences. "I think we can treat

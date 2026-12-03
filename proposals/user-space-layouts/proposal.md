@@ -2,865 +2,294 @@
 
 A design for writing layout algorithms as GoFish code, on the smallest set of layout primitives that covers them. Every d3 layout is checked against it. (today) marks a real render on today's public API. (sketch) marks proposed syntax that does not run yet.
 
+## Measure and place
+
+### What changed in this round
+
+This tab replaces the `defineLayout` design with its `relate` and `arrange` bodies. The maintainer's review of that design was that it is overcomplicated, and that the shape should be low-level `measure` and `place` functions with a declarative layer on top. This tab is that design. It has four points.
+
+- The two passes are called measure and place. "Layout" means both together.
+- Most layouts never write `measure` or `place`. An author writes them as ordinary functions that return a `layer` with constraints, and uses `choose` when the layout depends on the available size.
+- A constraint is one statement from which a layer gets both its measure and its place. An author writes a `measure` and `place` pair by hand only when the arrangement cannot be stated as constraints before the bounds are known.
+- The engine needs four kinds of node: a layer, a mark, a choice and a reference.
+
+Nothing on this tab is built yet. Each code block is marked (sketch) unless it runs today. Where a picture is shown under a sketch, the picture is from the earlier prototype of the same layout, and its caption says so. The GoTree and polar coordinate work has moved to its own page, linked at the end.
+
+### The two passes
+
+**Measure** runs from the leaves up. Each node reports a size to its parent. The size is not a number of pixels, because the scale is not known yet. The scale, written σ, is the number of pixels per data unit, and the engine solves for it after measuring. So a size is a function of σ. A bar 3 data units wide reports 3σ, and a row of that bar and a 20 pixel label reports 3σ + 20.
+
+After measure, the engine picks σ for each group of nodes that share a scale, so that the root fits the size the user asked for.
+
+**Place** runs from the root down. Each node receives its bounds, a rectangle in pixels, and the solved scale. It gives each child its bounds.
+
+In the code today the two passes are `resolveExtent` (the comments call it "the claim walk") and `layout` (`_node.ts:1595` and `_node.ts:2597`). The proposal renames them to `measure` and `place` and uses those two words everywhere, including in the public protocol below.
+
+The names have precedent. Jetpack Compose uses exactly these two words: a parent calls `measurable.measure(constraints)` and then `placeable.place(x, y)`. WPF calls its passes measure and arrange, and Android's View calls them measure and layout. One collision is known. GoFish already uses `Measure` for a unit of measure, and the text mark has an internal `measure()`. Issue \#1410 (the vocabulary audit) should list it.
+
+GoFish differs from those systems in one way, and the difference is the reason the passes can stay at two. In Compose, SwiftUI and Flutter, measure takes the available size as an argument and returns numbers. A SwiftUI parent "might call this method more than once during a layout pass with different proposed sizes". In GoFish, measure takes no size and returns a function of the scale, so one call answers for every scale. Pretty printers work the same way. In "A pretty expressive printer" (Porncharoenwase, Pombrio and Torlak, 2023), "printing proceeds in two phases: resolving choices and rendering the optimal choice", and the first phase works on small summaries of each layout and not on the laid out text. TeX does it too: a list of boxes reports a natural size with an amount of stretch and shrink, and the final size is set later.
+
+### Can measure always be exact?
+
+Recommendation: no. Measure is exact wherever the engine derives it, and a hand-written measure is allowed to be an upper bound.
+
+For a layer with constraints, measure is exact by construction. The engine solves the layer's constraints once, with sizes kept as formulas in σ. Measure reads the layer's size from those formulas. Place evaluates the same formulas at the solved σ and does not solve again (`solver/formula.ts:15`, `layer.tsx:1560`). There is no second calculation that could disagree.
+
+A hand-written measure cannot always be exact, and three cases on main are already not exact:
+
+- A text mark in a run with no browser is measured as 0.6 of the font size per character (`shapes/text.tsx:78`).
+- `pack` reports no size at all and does not fit the bounds it is given (`pack.tsx:59`, issue \#967).
+- A circle reports its bounding box, so a parent treats it as a square.
+
+The third case is the general one. A measure is a summary, and a summary leaves things out. The diagrams library for Haskell says the same about its own summary: "The envelope is an approximation used to be able to place diagrams next to one another."
+
+The proposed rule has two parts.
+
+- **A measure must not be smaller than what place then uses.** If the measure is too large, the result has blank space. If it is too small, the result overflows its bounds, which is worse.
+- **The engine checks it.** After place, the engine compares each hand-written node's placed size with its measured size at the solved σ, and warns when they differ. The warning list already has the entry "layout drew it larger than its claim" (`layoutWarnings.ts:442`). The check makes a third-party layout testable without reading its code.
+
+A node that needs a better summary than a box gets one by adding to the summary, not by measuring twice. Examples are a circle for a pack nested in a pack, a contour for a tidy tree, and a height for each width for wrapped text. Every richer summary must also reduce to a box, so that a parent that reads only boxes still works.
+
+### Layouts whose size is found by placing
+
+The maintainer's example is circle packing. Its size is known only after the circles are positioned, so it seems to need measure, then place, then the parent's measure. It does not need a loop, and the reason is what "measure" is allowed to do.
+
+A node's arrangement depends on one of three things.
+
+- **Only its children's sizes.** Circle packing and the tidy tree are in this group. The node arranges its children during measure, in its own coordinates, and keeps the result. It reports the size of that arrangement. In place it only moves the kept arrangement to its bounds. The order is child measure, then the node's arrangement, then the parent's measure, then place, and no pass runs twice. Measure may do any work that does not need the bounds.
+- **Its bounds.** A squarified treemap, a Voronoi treemap and a force layout are in this group. The node reports "I fill the bounds I am given", or a fixed size, and does all its work in place.
+- **Its bounds on one axis, for its size on the other.** Wrapped text and a flowing row are in this group. The height depends on the width given. A function of σ cannot express that, and this is the case `choose` and wrapping are for. The summary becomes a set of alternatives.
+
+The first group has one catch, and it is the "exact thing, then approximate it for the parent" case the maintainer described. The arrangement done in measure has to hold at every scale. It does when every size is a multiple of σ, because then the whole arrangement grows with σ and can be computed once at σ = 1. A fixed pixel padding between circles breaks that. d3 has the same problem and documents its answer: "the padding is approximate because a two-pass algorithm is needed to fit within the layout size: the circles are first packed without padding; a scaling factor is computed and applied to the specified padding; and lastly the circles are re-packed with padding."
+
+There are two ways to handle that case, and this is the second question in the Inbox.
+
+- The node becomes a group with its own scale. It takes its bounds and fits itself inside them, as each cell of `tile` does today. It then belongs to the second group above. There is no loop, and the node no longer shares a scale with its siblings.
+- The node gives its measure as a plain function from σ to a size, and the solver calls it at a few values of σ. The engine did this before \#1220 for sizes it could not write as formulas. It keeps the shared scale and costs one arrangement per call.
+
+Recommendation: the first, with no iteration in the protocol. Typst is the precedent for the cost of the alternative. Its `layout` and `measure` callbacks can depend on each other, so Typst resolves a document by running it again, and its documentation says: "If Typst cannot resolve everything within five attempts, it will stop and output the warning 'document did not converge within five attempts.'"
+
+### How constraints relate to measure and place
+
+The maintainer's guess was that a layout node can always be taken apart into constraints, that `spread` and `stack` name common patterns of constraints, and that `layer` is the main way to compose them. The code on main supports the guess, with one correction and one limit.
+
+**The correction.** A constraint is not a piece of measure joined to a piece of place. It is one statement, e.g., "b starts 8 pixels after a ends", and the layer's solver derives both passes from it. Solved with sizes as formulas in σ, the statement adds a + 8 + b to the layer's width, which is measure. Evaluated at the solved σ, the same formula gives b's position, which is place. So an author who writes constraints writes neither function.
+
+**Why the tree and the constraints seemed to disagree.** Constraints relate the children of one layer, and the solver handles all of them together. A node boundary is a place where only two things cross: a size going up and bounds coming down. So the tree says which things are solved together, and the constraints say what is solved inside one node. The two do not compete. A reference (`ref`) is the one thing that crosses a boundary sideways, and the engine already orders those.
+
+**The limit.** Every place function ends as constraints, because its result is a set of bounds, one per child, and a child's bounds are a pinned position. Not every measure can be derived from them. Bounds that are computed from the node's own bounds do not exist yet when measure runs. So what a layout reads decides what its author writes:
+
+| The layout reads                                     | The author writes                                              | Measure                                           | Examples                                                                     |
+| ---------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------- | ---------------------------------------------------------------------------- |
+| Nothing about sizes                                  | A function that returns a layer with constraints               | Derived, exact                                    | `spread`, `stack`, `scatter`, `table`, slice and dice treemaps, a dendrogram |
+| Its children's sizes, as lengths it does not compare | The same, with `measure(child)` lengths inside the constraints | Derived, exact                                    | A row pitched by its widest child                                            |
+| Its bounds, to pick one of several written layouts   | `choose`                                                       | Derived from the alternatives                     | Row or column, label angle, wrapping                                         |
+| Its children's sizes, as numbers it computes with    | `measure` and `place`, with the arrangement done in measure    | Hand-written, exact when sizes are multiples of σ | Circle packing, tidy tree                                                    |
+| Its bounds, in arbitrary code                        | `place`, and `measure` if it has a size                        | Hand-written. With no measure it fills its bounds | Squarify, Voronoi, force                                                     |
+
+The first three rows are the declarative layer. The last two are the low-level protocol.
+
+**The node kinds.** With that table, the engine needs four kinds of node.
+
+- A **layer** has children, constraints, and optionally a coordinate transform and its own scale.
+- A **mark** is a leaf. It has a size and draws itself.
+- A **choice** holds alternatives.
+- A **reference** points at a node somewhere else.
+
+This is how today's other node kinds map onto the four (`pack.tsx`, `tile.tsx`, `positionNode.tsx`, `offset.tsx`, `coord.tsx`, `porterDuff.tsx`, `enclose.tsx`, `connect.tsx` each have their own measure and place code now):
+
+- `spread`, `stack`, `scatter`, `table` and `partition` are already layers with constraints.
+- `position` and `offset` are a layer with one position constraint.
+- `tile` and `pack` are a layer whose arrangement is a hand-written `measure` and `place` pair. This is the first question in the Inbox.
+- A coordinate transform is a property of a layer. The maintainer's rule that a transform appears only at a chart or layer boundary already says this.
+- The region operators and `cut` change how a layer is painted. They are not layouts.
+- `enclose`, `connect`, `arrow`, `line` and `ribbon` are marks that read references after place.
+
+A mark could also be a layer with no children, a size and a fill. Nothing here needs that, so this tab does not propose it.
+
+Bluefish states the same idea about relations: "while a component must ensure its childrens' sizes and positions are fully determined, a relation can leave some unspecified for other relations to determine." A GoFish constraint is a relation in that sense, and a layer is the place where relations meet.
+
+### What an author writes
+
+#### A function that returns a layer (sketch)
+
+![Eight yellow bars of different widths, evenly pitched across 400 px](img/lp-pitched-bars-fit.png)
+
+_Bars of data widths 3, 1, 4, 1, 5, 9, 2, 6 in 400 pixels. The picture is from the earlier prototype of the same layout. The solver found σ = 5.19, and the last bar ends at 400._
+
+```js
+// A row where each child starts one pitch after the one before it.
+// The pitch is the widest child's width plus a gap.
+const pitched = ({ gap = 8 }, children) => {
+  const pitch = Length.max(...children.map((c) => measure(c).w)).add(gap);
+  return layer(children).relate(() => [
+    Constraint.align({ y: "start" }, children),
+    Constraint.distribute(
+      { dir: "x", spacing: Spacing.pitch(pitch, { at: "start" }) },
+      children
+    ),
+  ]);
+};
+```
+
+There is no definition call. `layer(...).relate(...)` and the `Constraint` family are public today. The new part is `measure(child)`, which returns the child's width and height as lengths. A length is a size that may depend on σ, here `max(3σ, σ, 4σ, ...) + 8`. The author can add, scale and take the maximum of lengths, and cannot compare them or read pixels from them, because σ is not known when this function runs.
+
+The earlier prototype needed `defineLayout` for three more things: a name for error messages, the split between the operator's own options and the box options, and use inside `.flow(...)`. Those belong to registering an operator (\#692), which is separate from defining a layout.
+
+#### `choose`, for a layout that depends on the available size (sketch)
+
+```js
+// A row if it fits, and a column if it does not.
+const rowOrColumn = (children) =>
+  choose([spread({ dir: "x" }, children), spread({ dir: "y" }, children)]);
+```
+
+`choose` takes the first alternative that fits. The author never sees a width. SwiftUI's `ViewThatFits` has the same rule: "It selects the first child whose ideal size on the constrained axes fits within the proposed size." Wadler's pretty printer has it as `group`, where "if one line fits in the available width and the other does not, the one that fits is better."
+
+A branch on the available size is a `choose` with a different test. A binary treemap splits along the longer side of its bounds, and that is a choice between two stacks with a cost on the aspect ratio of the cells:
+
+```js
+const split = (a, b) =>
+  choose([stack({ dir: "x" }, [a, b]), stack({ dir: "y" }, [a, b])], {
+    cost: Cost.aspect(),
+  });
+```
+
+The `cost` option and the `Cost` family are from the choice proposal (artifact XNcR48ib), which is not signed off.
+
+#### Why `choose` and not a function of the bounds
+
+The maintainer asked for something more abstract than SwiftUI's `GeometryReader`. There is an engine reason to want that, beyond taste.
+
+`choose` lists its alternatives before anything is measured. So the engine can measure each alternative, and the measure of the choice is derived from them. A function from bounds to a layout cannot be measured, because the layout does not exist until the bounds do. Every system with such a function pays for it:
+
+- SwiftUI's `GeometryReader` "returns a flexible preferred size to its parent layout", so it takes all the space it is offered. Apple's own talk on custom layouts says that sending the size back up "isn't recommended" and that "the layout protocol gives you a better way."
+- Flutter's `LayoutBuilder` throws when asked for its size ahead of time: "Calculating the intrinsic dimensions would require running the layout callback speculatively."
+- CSS container queries require the container's size not to depend on its contents, "to avoid infinite loops".
+
+Parser combinators have the same split, which is the comparison the maintainer made. McBride and Paterson describe parsers whose structure "is independent of the results of parsing", so that an implementation can "analyse the grammar" before running it, and they contrast those with monadic bind, which "allows the value returned by one computation to influence the choice of another." `choose` is the first kind. A function of the bounds is the second.
+
+So the proposal has two ways to read the bounds and no third. `choose` is the declarative one, and the engine keeps deriving measure. The `place` function is the low-level one, and its author writes measure. This is the third question in the Inbox.
+
+A label layout needs more than its own bounds, as the maintainer expected. What it needs is where other nodes ended up. That comes from references read after place, which the engine has, and not from a larger bounds argument.
+
+#### Recursion, for a composite layout such as a treemap (sketch)
+
+A treemap is one tiling applied at each level of a hierarchy. Today that is a chain, `.flow(tile({ by: "continent" }), tile({ by: "region" }), tile())`. On an explicit hierarchy it is a recursive function, and a slice and dice treemap needs only `stack` and `fr`:
+
+```js
+// Each node takes a share of its parent's direction, and stacks its
+// own children along the other direction.
+const sliceDice = (node, dir = "x") => {
+  const share = { [dir === "x" ? "w" : "h"]: fr(node.value) };
+  const other = dir === "x" ? "y" : "x";
+  return node.children
+    ? stack(
+        { dir: other, ...share },
+        node.children.map((c) => sliceDice(c, other))
+      )
+    : rect({ fill: node.name, ...share });
+};
+```
+
+This function contains no `measure` and no `place`. A squarified treemap is the same recursion with a squarify layout in place of `stack`, and squarify is the one part written on the low-level protocol.
+
+### The low-level protocol
+
+An author uses this only for the last two rows of the table. It is two functions.
+
+```ts
+type Layout<Options> = {
+  /** Bottom up. Left out, the layout fills the bounds it is given. */
+  measure?: (children: Measured[], options: Options) => Size;
+  /** Top down. Returns the bounds of each child, in order. */
+  place: (
+    bounds: Bounds,
+    children: Placed[],
+    options: Options,
+    measured: Size,
+    scale: Scale
+  ) => Bounds[];
+};
+
+type Size = { w: Length; h: Length }; // each a function of the scale
+type Bounds = { x: number; y: number; w: number; h: number }; // pixels
+```
+
+`place` returns bounds, the same thing it receives. The earlier prototype needed a new constraint name for "lay this child out inside this box". With `place`, a child's bounds are what the parent's `place` returns, and no new name is needed. On main a size also has an ascent and a descent for baselines (`extent.ts`), which the sketch leaves out.
+
+#### Squarify (sketch)
+
+It has no measure, so it fills its bounds.
+
+![Squarified treemap of 20 countries, written by a user](img/lp-user-squarify.png)
+
+_From the earlier prototype, where this layout was written as an `arrange` body. It matched the built-in squarify exactly._
+
+```js
+const squarified = layout({
+  place: (bounds, children, { weights }) => squarify(weights, bounds),
+});
+
+squarified({ weights: countries.map((d) => d.pop), w: 360, h: 300 }, cells);
+```
+
+#### Circle packing (sketch, not prototyped)
+
+It arranges in measure and only moves in place.
+
+```js
+const packed = layout({
+  measure(children) {
+    // Radii in data units. This throws if a size is not a multiple of the scale.
+    const radii = children.map((c) => c.size.w.perScale / 2);
+    const circles = frontChain(radii);
+    const r = enclosingRadius(circles);
+    return { w: Length.scale(2 * r), h: Length.scale(2 * r), circles };
+  },
+  place: (bounds, children, options, { circles }, scale) =>
+    circles.map((c) => circleBounds(c, bounds, scale)),
+});
+```
+
+The call is named `layout` here because it makes a layout from its two passes, which is how the maintainer uses the word. The name is not signed off.
+
+### Should a composite layout be able to override measure?
+
+Recommendation: not as a separate feature. The maintainer's guess is right that nothing today would gain much.
+
+The numbers are from the earlier prototype's copy. Measure visits each node once, because results are kept, and costs about 0.04 ms per node. It is 36 to 43 percent of layout time for spreads and stacks (5,102 nodes took 184 ms of 517 ms). A closed form for one composite would save only that composite's own formula building, because place reads its children's measures anyway.
+
+One case would gain a lot, which is many children of the same kind, e.g., a scatter of 10,000 points. Its measure could come from the data's range without visiting each point. That is better solved by letting one node stand for many marks (\#1009 and \#41) than by an override on each layout.
+
+When an override is needed, the low-level protocol already is one. The author rewrites the composite as a `measure` and `place` pair. A debug build can check the hand-written measure against the derived one, because both are formulas in σ and the engine can compare formulas exactly.
+
+### What carries over from the earlier prototype
+
+- `spread`, `stack` and `tile` were rebuilt on the public call there, and all 751 stories rendered the same. The `relate` bodies of `spread` and `stack` become plain functions that return a layer, with no change to what they emit.
+- The `arrange` body with its optional `request` becomes `place` with an optional `measure`. `request` returned pixels, and `measure` returns lengths, so a hand-written layout can share a scale with its siblings.
+- The measured lengths (`measure(child)`, `Length.max`) are the same mechanism.
+- `orientation` and the `tools.axis` helper are gone from the author's view.
+
+The next step, after the three questions are answered, is to rebuild that prototype in this shape and render every sketch on this tab.
+
+### The three questions
+
+1.  Where a hand-written `measure` and `place` pair lives. Either it is a member of a layer's constraint list, so the engine has four node kinds and a hand-written arrangement can sit beside `align` in one layer. Or it is its own node kind, as `tile` and `pack` are today. Recommended: a member of a layer. It costs a change to how a layer reads its constraints before the bounds exist, which the earlier prototype stopped at.
+2.  What a node does when its measure cannot be written as a function of σ, e.g., circle packing with pixel padding. Either it gets its own scale and fits itself inside its bounds, or the solver calls its measure at several values of σ. Recommended: its own scale, with no iteration in the protocol.
+3.  Whether the declarative layer has any way to read the bounds other than `choose`. Recommended: no. `choose` with a cost covers branching, and `place` covers the rest.
+
+The GoTree and polar coordinate work is on its own page: [GoTree and polar coordinates](GOTREE_POLAR_URL).
+
 ## Review: what landed and what is open
 
-This tab has two parts. The first part shows what is open now: the GoTree polar stories checked against the GoTree gallery, then four layout questions, each with real renders, the code that drew them, and a recommendation where there is one. The second part shows what has been decided and built on the branch. Every picture is a render of the code under it, made on the branch today unless its caption says otherwise.
+This tab has two parts. The first part shows what is open now: three layout questions, each with real renders, the code that drew them, and a recommendation where there is one. The second part shows what has been decided and built on the branch. Every picture is a render of the code under it, made on the branch today unless its caption says otherwise.
 
 ### Open now
 
-> The layout protocol prototype is on the next tab. It defines `spread`, `stack`, `tile` and user layouts with one public call, `defineLayout`, and has three forks of its own.
+> The layout design under review is on the first tab, Measure and place, which replaces the `defineLayout` prototype on the next tab.
 
-#### GoTree polar stories against the GoTree gallery
-
-Each card puts one GoTree story beside the picture in the GoTree gallery that it ports (BIT-VIS/gotree, `gallery/<Name>/tree.png`). Changed stories show three panels: the reference, the branch before this round (38a79eac3), and the branch now. The cause of each difference is one of four kinds. **(a)** The port's spec was wrong. **(b)** The engine has a bug. **(c)** GoFish cannot write it yet. **(d)** Cosmetic, such as different data. The first round found no engine bug. The second round, on the coordinate systems, found one, shown on the icicle card.
-
-Each gallery story now uses the coordinate system its reference uses. A port never turns a cartesian picture into a polar one or a polar picture into a cartesian one. This is the maintainer's rule: "in general yeah we shouldn't convert between cartesian and polar with the gallery examples." The table checks every gallery story against its picture. The picture decides, not the `dsl.json`, because the icicle and deep tree folders hold a copy of the sunburst's polar `dsl.json` under cartesian pictures. Three stories broke the rule. Their cards show the reference, the branch before this round (11ecb7c9d), and the branch now.
-
-| Story                                                                                                                                                                                                                                                                                                                   | Reference | Port                                        | Verdict              |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- | ------------------------------------------- | -------------------- |
-| arc-tree, barcodetree, BeamTree, cartesian-deep-tree, CascadedTreemap, cheops, dendrogram, ElasticHierarchy, GardenLayout, HTreeLayout, HVDrawing, IndentedTree, iptp, Jewelry, NodeLinkTree, OrthogonalTree, ReadableTreeLayout, StairTree, Treemap, TreemapOval, treemap-slice, WeaveTree                             | cartesian | cartesian                                   | same                 |
-| ClockTree, ClockTreeWithLink, FlowerTree, HierarchicalSectorChart, MultilevelSilhouetteTree, OakTreeVis, OrthogonalGridEmbedding, outside-in-tree, radial-deep, RadialTree, RadialTreeIncline, RotationTree, SectorTree, SectorTree2, SideTree, SpiralLayout, sunburst, TornadoTree, TornadoTree2, TyreTree, ViolinTree | polar     | polar                                       | same                 |
-| RadialPhylogeneticTree                                                                                                                                                                                                                                                                                                  | polar     | polar, projected to the screen by the story | same picture         |
-| icicleplot                                                                                                                                                                                                                                                                                                              | cartesian | polar                                       | fixed, now cartesian |
-| deep-tree                                                                                                                                                                                                                                                                                                               | cartesian | polar                                       | fixed, now cartesian |
-| NestedPieTree                                                                                                                                                                                                                                                                                                           | polar     | cartesian                                   | fixed, now polar     |
-
-#### Sunburst (fixed)
-
-![Sunburst: reference, before, after](img/gt-sunburst.png)
-
-_The rings now touch, as in the reference._
-
-**(a)** The port put a whole ring's thickness of space between a parent and its children, which drew the white rings. The dsl's margin is zero. The reference also uses real, uneven data (d), and the port keeps its balanced tree.
-
-**Old code**
-
-```ts
-// GoTree / Gallery / sunburst, before. Each ring is bandHeight px thick.
-mount({
-  parentChild: combine({
-    x: { kind: "nest", pad: 0 },
-    y: { kind: "distribute", spacing: bandHeight }, // a ring's thickness of gap
-  }),
-  sibling: combine({
-    x: { kind: "distribute", spacing: 0 },
-    y: { kind: "align", alignment: "middle" },
-  }),
-});
-```
-
-**New code**
-
-```ts
-// After. Rings touch (the dsl's Margin is "0rr"), and siblings start on
-// the same ring.
-mount({
-  parentChild: combine({
-    x: { kind: "nest", pad: 0 },
-    y: { kind: "distribute", spacing: 0 },
-  }),
-  sibling: combine({
-    x: { kind: "distribute", spacing: 0 },
-    y: { kind: "align", alignment: "start" },
-  }),
-});
-```
-
-#### Icicle plot (fixed, now cartesian)
-
-![Icicle plot: reference, before, after](img/gt2-icicleplot.png)
-
-_The story now draws the cartesian icicle in the reference. Before, it drew a polar icicle, the same picture as the sunburst._
-
-**(a)** The reference is a cartesian icicle, and its `dsl.json` is a byte copy of the sunburst's, so the story had followed the copy. The story is now cartesian. The root is one band across the top, its 19 children sit in the band below, and their leaves in the band below that. Each leaf is as wide as its value, read off the reference. The file is renamed from `IciclePlotPolar.stories.tsx` to `IciclePlot.stories.tsx`, and its gallery title from "GoTree: Polar Icicle" to "GoTree: Icicle Plot". Nothing referred to the old id. The node-link IciclePlot story is not a gallery story and stays as it is.
-
-**(b)** The bands are pixels, not `h: datum(1)`. With a data height, a parent at depth 1 is drawn below its own children while the root stays above its children. The four-node repro is below the new code.
-
-**Old code**
-
-```ts
-// GoTree / Gallery / icicleplot, before (IciclePlotPolar.stories.tsx).
-// A polar picture: the same layout as the sunburst story.
-const node = (d: any) =>
-  d.height === 0
-    ? rect({ w: datum(1), h: bandHeight, fill: byDepth(icicleBlues)(d) })
-    : rect({ h: bandHeight, fill: byDepth(icicleBlues)(d) });
-tree(
-  {
-    node,
-    link: "none",
-    parentChild: combine({
-      x: { kind: "nest", pad: 0 },
-      y: { kind: "distribute", spacing: 0 },
-    }),
-    sibling: combine({
-      x: { kind: "distribute", spacing: 0 },
-      y: { kind: "align", alignment: "start" },
-    }),
-    coord: Coord.clock(),
-  },
-  sampleTree
-).render(container);
-```
-
-**New code**
-
-```ts
-// After (IciclePlot.stories.tsx). A cartesian icicle, as in the picture.
-// The root's 19 children, read off the reference: a number is a leaf with
-// that value, a list is a child whose leaves have those values.
-const branches = [
-  10,
-  [7, 5],
-  [5, 5],
-  16,
-  3,
-  [5, 9],
-  [12, 1],
-  4,
-  7,
-  3,
-  [4, 3, 4],
-  [5, 13, 2, 2],
-  4,
-  [8, 1, 3, 3],
-  7,
-  [5, 4, 6, 9],
-  8,
-  7,
-  [2, 6, 6, 10],
-];
-const bandHeight = 120; // one depth band
-const node = (d: any) =>
-  d.height === 0
-    ? rect({
-        w: datum(d.data.value),
-        h: bandHeight,
-        fill: byDepth(icicleBlues)(d),
-      })
-    : rect({ h: bandHeight, fill: byDepth(icicleBlues)(d) });
-tree(
-  {
-    node,
-    link: "none",
-    parentChild: combine({
-      x: { kind: "nest", pad: 0 },
-      y: { kind: "distribute", spacing: 0 },
-    }),
-    sibling: combine({
-      x: { kind: "distribute", spacing: 0 },
-      y: { kind: "align", alignment: "start" },
-    }),
-  },
-  icicleData
-).render(container, { w: 640 });
-```
-
-**Engine bug repro**
-
-```ts
-// The engine bug in four nodes. With h: datum(1), the parent A is drawn
-// below its own child a1, while the root stays above A and B. With h: 100,
-// every parent is above its children.
-const data = {
-  name: "root",
-  children: [{ name: "A", children: [{ name: "a1" }] }, { name: "B" }],
-};
-tree(
-  {
-    node: (d) =>
-      rect({ w: d.height === 0 ? datum(1) : undefined, h: datum(1) }),
-    link: "none",
-    parentChild: combine({
-      x: { kind: "nest", pad: 0 },
-      y: { kind: "distribute", spacing: 0 },
-    }),
-    sibling: combine({
-      x: { kind: "distribute", spacing: 0 },
-      y: { kind: "align", alignment: "start" },
-    }),
-  },
-  data
-).render(container, { w: 200, h: 300 });
-// Drawn: root y=0, A y=200, a1 y=100.
-// Expected (and drawn with h: 100): root y=0, A y=100, a1 y=200.
-```
-
-#### Nested pie tree (fixed, now polar)
-
-![Nested pie tree: reference, before, after](img/gt2-nested-pie-tree.png)
-
-_The story now draws a polar nested pie. Before, it drew nested rectangles._
-
-**(a)** The reference is polar, and the story was a cartesian treemap. The story now alternates the two GoTree templates by depth under `Coord.clock()`. The root's children split the angle by value, and their children split the radius by value. A node is sized only along the axis its parent splits, so a wedge with no children runs from the hub to the rim. Nothing is sized in radians. The data is read off the reference: 19 wedges, ten of them split into two to four bands.
-
-**(c)** Two things still differ. First, GoTree fills every wedge to the rim and splits it by value inside. Here the bands of all wedges share one radial scale, so a wedge whose bands add up to less stops short of the rim. Second, the reference has gaps between siblings measured in data units. A gap inside a coord can only be pixels or `fr`, which warns beside data weights, and a percent is \#1238. So the wedges touch, and a white stroke parts them. The story stays in the gallery. It is clearly the reference's kind of picture, and its gallery description now says polar.
-
-**Old code**
-
-```ts
-// GoTree / Gallery / NestedPieTree, before. A cartesian picture.
-const node = (d: any) =>
-  d.height === 0
-    ? rect({
-        w: 92,
-        h: (d.data.value ?? d.width ?? 1) * 37,
-        fill: byDepth()(d),
-      })
-    : rect({ fill: byDepth()(d), stroke: "#08306b", strokeWidth: 1 });
-const dice = combine({
-  x: { kind: "align", alignment: "middle" },
-  y: { kind: "distribute", spacing: 18 },
-});
-const slice = combine({
-  x: { kind: "distribute", spacing: 18 },
-  y: { kind: "align", alignment: "middle" },
-});
-tree(
-  {
-    node,
-    link: "none",
-    parentChild: combine({
-      x: { kind: "nest", pad: 14 },
-      y: { kind: "nest", pad: 14 },
-    }),
-    sibling: alternate([slice, dice]),
-  },
-  sampleTree
-).render(container);
-```
-
-**New code**
-
-```ts
-// After. A polar picture. A node is sized by its value only along the axis
-// its parent splits (a slice splits the angle, a dice the radius), and it
-// fills its parent on the other axis.
-const wedges = [
-  [3, 2, 2, 1],
-  4,
-  5,
-  [3, 2, 1, 1],
-  3,
-  [3, 2, 2, 1],
-  1.5,
-  [4, 2, 2],
-  [2, 2],
-  1,
-  2,
-  3,
-  [3, 2],
-  [4, 3],
-  1.5,
-  5,
-  [3, 2],
-  [3, 2],
-  4,
-];
-const node = (d: any) => {
-  const style = {
-    fill: byDepth(pieBlues)(d),
-    stroke: "white",
-    strokeWidth: 1.5,
-  };
-  if (d.depth === 0) return rect(style);
-  const value = datum(total(d.data)); // a leaf's value, or its leaves' sum
-  return d.depth % 2 === 1
-    ? rect({ w: value, ...style })
-    : rect({ h: value, ...style });
-};
-const slice = combine({
-  x: { kind: "distribute", spacing: 0 },
-  y: { kind: "align", alignment: "start" },
-});
-const dice = combine({
-  x: { kind: "align", alignment: "middle" },
-  y: { kind: "distribute", spacing: 4 },
-});
-tree(
-  {
-    node,
-    link: "none",
-    parentChild: combine({
-      x: { kind: "nest", pad: 0 },
-      y: { kind: "nest", pad: 4 },
-    }),
-    sibling: alternate([slice, dice]),
-    coord: Coord.clock(),
-  },
-  pieData
-).render(container, { w: 520, h: 520 });
-```
-
-#### Deep tree (fixed, now cartesian)
-
-![Deep tree: reference, before, after](img/gt2-deep-tree.png)
-
-_The story now draws the cartesian tree in the reference._
-
-**(a)** Like the icicle, the reference is cartesian and its `dsl.json` is a copy of the sunburst's. The story had drawn a polar binary tree with hand-set pitches in radians. It is now a top-down tree with the reference's 19 children and their leaves, bezier links, and thicker links out of the root (the dsl's LinkWidth by depth). It is not a gallery story.
-
-**Old code**
-
-```ts
-// GoTree / Gallery / deep-tree, before. A polar picture.
-mount(
-  {
-    node: (d) =>
-      circle({ r: 6, fill: byDepth()(d), stroke: "#08306b", strokeWidth: 1 }),
-    link: { curve: Curve.linear(), stroke: "#5f6b7a", strokeWidth: 1.5 },
-    parentChild: combine({
-      x: { kind: "nest", pad: 0 },
-      y: {
-        kind: "distribute",
-        spacing: Spacing.pitch(151, { at: "middle" }),
-      },
-    }),
-    sibling: combine({
-      x: {
-        kind: "distribute",
-        spacing: Spacing.pitch((2 * Math.PI) / 10, { at: "middle" }),
-      },
-      y: { kind: "align", alignment: "middle" },
-    }),
-    coord: Coord.clock(),
-  },
-  {},
-  deepTree // a balanced binary tree, 4 levels
-);
-```
-
-**New code**
-
-```ts
-// After. A cartesian picture with the reference's 19 children.
-const leafCounts = [0, 2, 2, 0, 0, 2, 2, 0, 0, 0, 3, 4, 0, 4, 0, 4, 0, 0, 4];
-const linkWidths = [9, 6]; // LinkWidth=depth
-mount(
-  {
-    node: (d) =>
-      circle({
-        r: 8,
-        fill: byDepth(deepBlues)(d),
-        stroke: "white",
-        strokeWidth: 2,
-      }),
-    link: (source) => ({
-      curve: Curve.bezier(),
-      stroke: "#606060",
-      strokeWidth: linkWidths[source.depth],
-    }),
-    parentChild: combine({
-      x: { kind: "nest", pad: 0 },
-      y: { kind: "distribute", spacing: 180 },
-    }),
-    sibling: combine({
-      x: { kind: "distribute", spacing: 4 },
-      y: { kind: "align", alignment: "start" },
-    }),
-  },
-  {},
-  deepTree
-);
-```
-
-#### Hierarchical sector chart (fixed)
-
-![Hierarchical sector chart: reference, before, after](img/gt-hierarchical-sector-chart.png)
-
-_The root disc is now twice a ring's thickness._
-
-**(a)** Every ring had the same thickness in pixels, and siblings were centered. In GoTree a parent is as thick as its child group, so the root is two rings thick here. The reference's tree also has some leaves at depth 1 (d).
-
-**Old code**
-
-```ts
-// GoTree / Gallery / HierarchicalSectorChart, before.
-const bandHeight = 90; // radial thickness of one ring
-rect({ w: datum(1), h: bandHeight /* ... */ }); // leaves
-rect({ h: bandHeight /* ... */ }); // internal nodes
-mount({
-  sibling: combine({
-    x: { kind: "distribute", spacing: 0 },
-    y: { kind: "align", alignment: "middle" },
-  }),
-});
-tree(spec, data).render(container);
-```
-
-**New code**
-
-```ts
-// After. GoTree sizes a parent like its child group, so a node of height h
-// is 2^(h-1) rings thick and a leaf one ring.
-const rings = (d: any) => (d.height === 0 ? 1 : 2 ** (d.height - 1));
-rect({ w: datum(1), h: datum(rings(d)) /* ... */ }); // leaves
-rect({ h: datum(rings(d)) /* ... */ }); // internal nodes
-mount({
-  sibling: combine({
-    x: { kind: "distribute", spacing: 0 },
-    y: { kind: "align", alignment: "start" },
-  }),
-});
-tree(spec, data).render(container, { w: 540, h: 540 });
-```
-
-#### Tyre tree (fixed)
-
-![Tyre tree: reference, before, after](img/gt-tyre-tree.png)
-
-_The root now shows at the rim and around the hub, and nothing is clipped._
-
-**(a)** The port aligned each child group at the parent's inner edge, so the root showed only at the rim. GoTree's "within" centers it. The bands were also pixels that needed 224 px of room in a canvas with 187.5 px. They are weights now, so they fit.
-
-**Old code**
-
-```ts
-// GoTree / Gallery / TyreTree, before. Bands in pixels: 224 px of radial
-// room in a canvas that has 187.5 px.
-const band = 56;
-rect({ h: (d.height + 1) * band /* ... */ });
-mount({
-  parentChild: combine({
-    x: { kind: "nest", pad: 0 },
-    y: { kind: "align", alignment: "start" },
-  }),
-  sibling: combine({
-    x: { kind: "distribute", spacing: 0 },
-    y: { kind: "align", alignment: "start" },
-  }),
-});
-```
-
-**New code**
-
-```ts
-// After. A band is as thick as its reverse depth (RootHeight: rdepth), and
-// the child group sits centered within its parent's band ("within").
-const LEVELS = 4;
-const rdepth = (d: any) => LEVELS - d.depth;
-rect({ h: datum(rdepth(d)) /* ... */ });
-mount({
-  parentChild: combine({
-    x: { kind: "nest", pad: 0 },
-    y: { kind: "align", alignment: "middle" },
-  }),
-  sibling: combine({
-    x: { kind: "distribute", spacing: 0 },
-    y: { kind: "align", alignment: "middle" },
-  }),
-});
-```
-
-#### Clock tree (fixed)
-
-![Clock tree: reference, before, after](img/gt-clock-tree.png)
-
-_Wedges hang from the rim, and the root is just before 12._
-
-**(a)** Three rules were off. Bottom-up layout puts a parent after its children, a wedge's length is its reverse depth, not its height, and the dsl aligns every wedge at the rim, not at the middle of the band.
-
-**Old code**
-
-```ts
-// GoTree / Gallery / ClockTree, before.
-rect({ w: datum(1), h: datum(d.height + 1) /* ... */ });
-mount({
-  parentChild: combine({
-    x: { kind: "distribute", spacing: 0 },
-    y: { kind: "align", alignment: "middle" },
-  }),
-  sibling: combine({
-    x: { kind: "distribute", spacing: 0 },
-    y: { kind: "align", alignment: "middle" },
-  }),
-});
-```
-
-**New code**
-
-```ts
-// After. Bottom-up puts a parent after its children; RootHeight: rdepth
-// sizes by depth; Y align "bottom" hangs every wedge from the rim.
-const LEVELS = 4;
-rect({ w: datum(1), h: datum(LEVELS - d.depth) /* ... */ });
-mount({
-  parentChild: combine({
-    x: { kind: "distribute", spacing: 0, order: "reverse" },
-    y: { kind: "align", alignment: "end" },
-  }),
-  sibling: combine({
-    x: { kind: "distribute", spacing: 0 },
-    y: { kind: "align", alignment: "end" },
-  }),
-});
-```
-
-#### Clock tree with link (wedges fixed, links differ)
-
-![Clock tree with link: reference, before, after](img/gt-clock-tree-with-link.png)
-
-_The wedges follow the clock tree's rule. The links do not match._
-
-The wedges were **(a)**, the same three rules as the clock tree. The links are **(c)**. The reference draws straight step links across the hollow center in screen space. A link inside a coord is drawn in the coord's space, so it bends with the circle.
-
-> To match, a link needs a route that is drawn in screen space while its ends stay on marks placed in the polar space.
-
-**Old code**
-
-```ts
-// GoTree / Gallery / ClockTreeWithLink, before.
-const bandHeight = 60;
-rect({ w: datum(1), h: bandHeight /* ... */ });
-mount({
-  parentChild: combine({
-    x: { kind: "distribute", spacing: 0 },
-    y: { kind: "align", alignment: "middle" },
-  }),
-  sibling: combine({
-    x: { kind: "distribute", spacing: 0 },
-    y: { kind: "align", alignment: "middle" },
-  }),
-});
-```
-
-**New code**
-
-```ts
-// After. The same rule as ClockTree. The links are unchanged.
-const LEVELS = 3;
-rect({ w: datum(1), h: datum(LEVELS - d.depth) /* ... */ });
-mount({
-  parentChild: combine({
-    x: { kind: "distribute", spacing: 0, order: "reverse" },
-    y: { kind: "align", alignment: "end" },
-  }),
-  sibling: combine({
-    x: { kind: "distribute", spacing: 0 },
-    y: { kind: "align", alignment: "end" },
-  }),
-});
-```
-
-#### Sector tree (fixed)
-
-![Sector tree: reference, before, after](img/gt-sector-tree.png)
-
-_Arcs centered on 6 o'clock, the root the outer circle._
-
-**(a)** The dsl sets `PolarAxis: x-axis`, which puts the layout's X on the radius and its Y on the angle. The port drew a sunburst instead. GoFish's polar always reads x as θ, but the swap is still easy to write: the X relations go on `y` and the Y relations on `x`. The reference has more nodes (d).
-
-**Old code**
-
-```ts
-// GoTree / Gallery / SectorTree, before: one ring per depth.
-rect({ w: datum(1), h: 8 /* ... */ }); // leaves; internal nodes have no w
-mount({
-  parentChild: combine({
-    x: { kind: "nest", pad: 0 },
-    y: { kind: "distribute", spacing: 35 },
-  }),
-  sibling: combine({
-    x: { kind: "distribute", spacing: 0 },
-    y: { kind: "align", alignment: "middle" },
-  }),
-});
-```
-
-**New code**
-
-```ts
-// After. PolarAxis: x-axis puts the dsl's X on r and its Y on θ, so the X
-// relations go on `y` and the Y relations on `x`.
-const LEVELS = 3;
-rect({ w: datum(LEVELS - d.depth), h: datum(1) /* ... */ });
-mount({
-  parentChild: combine({
-    x: { kind: "align", alignment: "middle" }, // Y Root: within
-    y: { kind: "distribute", spacing: 0, order: "reverse" }, // X Root: juxtapose
-  }),
-  sibling: combine({
-    x: { kind: "align", alignment: "middle" }, // Y Subtree: align
-    y: { kind: "distribute", spacing: 0 }, // X Subtree: flatten
-  }),
-});
-```
-
-#### Sector tree 2 (fixed)
-
-![Sector tree 2: reference, before, after](img/gt-sector-tree2.png)
-
-_The root is the left half, and the leaves split the radius._
-
-**(a)** The same axis swap as the sector tree. The levels run around the angle and the leaves along the radius. The reference's tree is three levels deep with uneven fan-out, and the port keeps a balanced tree four levels deep, so it has one more angular slot (d).
-
-**Old code**
-
-```ts
-// GoTree / Gallery / SectorTree2, before: a sunburst with gaps.
-rect({ w: datum(1), h: 42 /* ... */ }); // leaves; internal nodes have no w
-mount({
-  parentChild: combine({
-    x: { kind: "nest", pad: 0 },
-    y: { kind: "distribute", spacing: 42 },
-  }),
-  sibling: combine({
-    x: { kind: "distribute", spacing: 0 },
-    y: { kind: "align", alignment: "middle" },
-  }),
-  coord: Coord.clock(),
-});
-```
-
-**New code**
-
-```ts
-// After. PolarAxis: x-axis, so the X relations go on `y` (r) and the Y
-// relations on `x` (θ). A node of height h takes 2^(h-1) angular slots.
-const slots = (d: any) => (d.height === 0 ? 1 : 2 ** (d.height - 1));
-rect({ w: datum(slots(d)), h: datum(1) /* ... */ }); // leaves
-rect({ w: datum(slots(d)) /* ... */ }); // internal nodes
-mount({
-  parentChild: combine({
-    x: { kind: "distribute", spacing: 0 }, // Y Root: juxtapose
-    y: { kind: "nest", pad: 0 }, // X Root: include
-  }),
-  sibling: combine({
-    x: { kind: "align", alignment: "start" }, // Y Subtree: align
-    y: { kind: "distribute", spacing: 0 }, // X Subtree: flatten
-  }),
-  coord: Coord.polar({ baselineAngle: Math.PI / 2 }), // counter-clockwise from 12
-});
-```
-
-#### Tornado trees (still differ)
-
-![Tornado tree: reference, before, after](img/gt-tornado-tree.png)
-
-_Tornado tree. The root is the outer circle._
-
-![Tornado tree 2: reference, before, after](img/gt-tornado-tree2.png)
-
-_Tornado tree 2. The root is the dot at the center._
-
-The axes were **(a)**. Both use `PolarAxis: x-axis`, which the port had ignored, and placed nodes by hand-set pitches with the `emX` flag. The rewrite uses the swap and has no flags or hand numbers. What is left is **(c)**. The dsl overlaps each sibling with the one before it by 46% of its length (`Margin -0.46`), which winds the spiral tighter.
-
-> To match, a gap needs to be writable as a negative share of the children's own size. A box gap today is pixels, a percent of the room, or a non-negative `fr`.
-
-**Old code**
-
-```ts
-// GoTree / Gallery / TornadoTree, before. TornadoTree2 was the same with
-// other numbers.
-rect({ w: 0.13, h: 59, emX: true /* ... */ }); // leaves
-rect({ w: 0.13, emX: true /* ... */ }); // internal nodes
-mount({
-  parentChild: combine({
-    x: { kind: "distribute", spacing: Spacing.pitch(0.55, { at: "middle" }) },
-    y: { kind: "nest", pad: 44 },
-  }),
-  sibling: combine({
-    x: { kind: "distribute", spacing: Spacing.pitch(0.42, { at: "middle" }) },
-    y: { kind: "distribute", spacing: Spacing.pitch(44, { at: "middle" }) },
-  }),
-});
-```
-
-**New code**
-
-```ts
-// After. PolarAxis: x-axis, so the X relations go on `y` (r) and the Y
-// relations on `x` (θ). No flags and no hand numbers.
-rect({ w: datum(1), h: datum(1) /* ... */ }); // leaves
-rect({ h: datum(1) /* ... */ }); // internal nodes
-mount({
-  parentChild: combine({
-    x: { kind: "nest", pad: 0 }, // Y Root: include
-    // X Root: juxtapose, bottom-up. TornadoTree2 (PolarCenter: left) leaves
-    // out `order: "reverse"`, so its root is at the center.
-    y: { kind: "distribute", spacing: 4, order: "reverse" },
-  }),
-  sibling: combine({
-    x: { kind: "distribute", spacing: 0 }, // Y Subtree: flatten
-    y: { kind: "distribute", spacing: 4 }, // X Subtree: flatten
-  }),
-});
-```
-
-#### Violin tree (still differs)
-
-![Violin tree: reference, before, after](img/gt-violin-tree.png)
-
-_The root wedge reaches from the center to the rim just after 12, and the rest spiral inward._
-
-The order was **(a)**. The port placed nodes by pitches with `emX`, and its parents were centered over their children instead of after them. The rewrite gives each node its own slot, parent after children, counter-clockwise from 12. The steps are wider than the reference's for the same reason as the tornado trees, **(c)**, and the port's tree is smaller (d).
-
-> To match, the same negative gap as the tornado trees.
-
-**Old code**
-
-```ts
-// GoTree / Gallery / ViolinTree, before.
-const LEAF_THETA = (2 * Math.PI) / 9;
-rect({ w: LEAF_THETA, h: d.data.value * 42, emX: true /* ... */ }); // leaves
-rect({ w: LEAF_THETA, emX: true /* ... */ }); // internal nodes
-mount({
-  parentChild: combine({
-    x: { kind: "distribute", spacing: Spacing.pitch(0, { at: "middle" }) },
-    y: { kind: "nest", pad: 18 },
-  }),
-  sibling: combine({
-    x: {
-      kind: "distribute",
-      spacing: Spacing.pitch(LEAF_THETA, { at: "middle" }),
-    },
-    y: { kind: "distribute", spacing: Spacing.pitch(0, { at: "middle" }) },
-  }),
-  coord: Coord.clock(),
-});
-```
-
-**New code**
-
-```ts
-// After. Each node takes its own angular slot, parent after children.
-rect({ w: datum(1), h: datum(1) /* ... */ }); // leaves
-rect({ w: datum(1) /* ... */ }); // internal nodes
-mount({
-  parentChild: combine({
-    x: { kind: "distribute", spacing: 0, order: "reverse" }, // X Root: juxtapose
-    y: { kind: "nest", pad: 0 }, // Y Root: include
-  }),
-  sibling: combine({
-    x: { kind: "distribute", spacing: 0 }, // X Subtree: flatten
-    // Y Subtree: flatten. PolarCenter: bottom puts the layout's top at the rim.
-    y: { kind: "distribute", spacing: 0, order: "reverse" },
-  }),
-  coord: Coord.polar({ baselineAngle: Math.PI / 2 }), // counter-clockwise from 12
-});
-```
-
-#### Side tree and spiral layout (still differ)
-
-![Side tree: reference, before, after](img/gt-side-tree.png)
-
-_Side tree._
-
-![Spiral layout: reference, before, after](img/gt-spiral-layout.png)
-
-_Spiral layout._
-
-In both references the first branch starts at the start angle, so the root's chain now writes `ends: [0, 1]`. That is the only change. The rest is **(a)** and **(c)**. These stories place circles by hand-set pitches in radians, and their links bend with the circle, while the references draw straight links. A circle node gets no angular room from the tree, which is the gap GALLERY.md lists first.
-
-> To match, point nodes need angular room by leaf count, and links need a straight route in screen space.
-
-**Old code**
-
-```ts
-// GoTree / Gallery / SideTree and SpiralLayout, before: the root's chain
-// around the turn took the default ends, half a gap at each end.
-mount({
-  parentChild: combine({
-    x: { kind: "distribute", spacing: Spacing.pitch(0.5, { at: "middle" }) },
-    // ...
-  }),
-});
-```
-
-**New code**
-
-```ts
-// After. GoTree puts the first branch at the start angle, so no room
-// before it and a whole gap after the last.
-mount({
-  parentChild: combine({
-    x: {
-      kind: "distribute",
-      spacing: Spacing.pitch(0.5, { at: "middle", ends: [0, 1] }),
-    },
-    // ...
-  }),
-});
-```
-
-#### Node-link sunburst and nested pie tree (cleaned up)
-
-![Node-link sunburst: reference, before, after](img/gt-nl-sunburst.png)
-
-_Sunburst. The normalized DOM is unchanged._
-
-![Nested pie tree: reference, before, after](img/gt-nl-nested-pietree.png)
-
-_Nested pie tree. The ring now closes and fills the canvas._
-
-Both stories sized wedges by hand in radians, and the sunburst also set `emX`. They now give weights, which the coord fits. The sunburst draws the same picture. The nested pie tree's hand sizes added up to more than a full turn, so it had a seam at 12; now it closes. Neither is a port of one gallery picture: the gallery's NestedPieTree has many more leaves and alternates slice and dice by depth (d).
-
-**Old code**
-
-```ts
-// GoTree / Node-Link / Sunburst and NestedPietree, before.
-const leafTheta = (2 * Math.PI) / deepLeafCount;
-rect({ w: d.width * leafTheta, h: bandHeight, emX: true /* ... */ });
-// NestedPietree leaves, sized by hand to fit 2π with the pads and gaps
-const NPT_LEAF_W = Math.PI / 2 - 0.27;
-rect({ w: NPT_LEAF_W, h: 36 /* ... */ });
-```
-
-**New code**
-
-```ts
-// After. Weights, which the coord fits to the turn and the radius.
-rect({ w: datum(d.width), h: bandHeight /* ... */ });
-rect({ w: datum(1), h: datum(1) /* ... */ }); // NestedPietree leaves
-```
-
-#### Stories not changed in this round
-
-The reference beside the branch, with the main difference in each caption.
-
-![Outside-in tree](img/gt-outside-in-tree.png)
-
-_Outside-in tree. Matches; the data differs (d)._
-
-![Multilevel silhouette tree](img/gt-multilevel-silhouette-tree.png)
-
-_Multilevel silhouette tree. Close. A gap runs between the root disc and the first ring, and the links bend (c)._
-
-![Radial tree](img/gt-radial-tree.png)
-
-_Radial tree. Close; the links bend (c)._
-
-![Radial tree incline](img/gt-radial-tree-incline.png)
-
-_Radial tree incline. Close; the links bend (c)._
-
-![Radial deep](img/gt-radial-deep.png)
-
-_Radial deep. Close; curved links are drawn straight (c)._
-
-![Radial phylogenetic tree](img/gt-radial-phylogenetic-tree.png)
-
-_Radial phylogenetic tree. Close._
-
-![Rotation tree](img/gt-rotation-tree.png)
-
-_Rotation tree. Close; the arc links are approximated (c)._
-
-![Node-link radial nodes](img/gt-nl-radial-nodes.png)
-
-_Node-link radial nodes. Does not match. Every level uses the same pitch, a third of a turn, so the fans wrap around (a)._
-
-![Flower tree](img/gt-flower-tree.png)
-
-_Flower tree. Does not match. Circles nest on one axis, which a circle cannot do (c)._
-
-![Oak tree](img/gt-oak-tree-vis.png)
-
-_Oak tree. Does not match. It needs the axis swap and straight step links (a, c)._
-
-![Orthogonal grid embedding](img/gt-orthogonal-grid-embedding.png)
-
-_Orthogonal grid embedding. Does not match; orthogonal links are drawn straight (c)._
+The GoTree polar stories checked against the GoTree gallery are on their own page: [GoTree and polar coordinates](GOTREE_POLAR_URL).
 
 #### Layout questions
 
@@ -992,7 +421,7 @@ layer({ coord: Coord.clock(), w: 360, h: 320 }, [
 ]).render(container, { axes: false });
 ```
 
-When this question was written, the default turned four GoTree stories by half their root gap: side-tree, spiral-layout, tornado-tree and tornado-tree2. The pictures below are from then. Since the GoTree rework above, the tornado trees have no gaps on the angle, so the default does not touch them. The side tree and the spiral layout now write `ends: [0, 1]` on the root's chain themselves, because in both GoTree references the first branch starts at the start angle.
+When this question was written, the default turned four GoTree stories by half their root gap: side-tree, spiral-layout, tornado-tree and tornado-tree2. The pictures below are from then. Since the GoTree rework (on the [GoTree and polar coordinates](GOTREE_POLAR_URL) page), the tornado trees have no gaps on the angle, so the default does not touch them. The side tree and the spiral layout now write `ends: [0, 1]` on the root's chain themselves, because in both GoTree references the first branch starts at the start angle.
 
 ![Side tree, main and branch](img/rev2-main-vs-branch-side-tree.png)
 
@@ -1072,230 +501,7 @@ barsWith(Spacing.box(fr(1), { ends: 1 }));
 Spacing.pitch(0.42, { at: "middle", ends: [0, 1] }); // root siblings only
 ```
 
-#### 3\. Embedding, and the last `emX` and `emY` flags (today)
-
-A mark's size along an axis can be read in two ways. It can be **embedded**, a quantity of the space, so a bar's width in a polar space is an angle and the bar is drawn as a wedge. Or it can be **ink**, pixels drawn where the mark sits, so the bar stays a straight bar of that many pixels.
-
-The branch has one rule. A relation embeds a mark's extent on an axis only when it fixes both of the mark's edges there. Box spacing, a minimum gap in a chain, an align by span, and an align at both start and end all do. A pitch, or an align at one anchor, pins one point, and the extent stays ink. No rule reads sizes or units. In the maintainer's words, "a spread embeds its children b/c otherwise its spatial relationships aren't properly preserved. it has nothing to do with absolute sizes".
-
-#### The model case: the rose
-
-![Rose on main](img/rev2-rose-main.png)
-
-_Main, with the old code. Each bar states its angle, **w: (Math.PI \* 2) / 12**._
-
-![Rose on the branch](img/rev2-rose-branch.png)
-
-_The branch, with no width on the bar. The normalized DOM is byte-identical to main._
-
-![Rose with the old code on the branch](img/rev2-rose-old-code-on-branch.png)
-
-_The old code on the branch. The spread already fixes both edges, so a stated width is now read as ink, and each bar is a thin line._
-
-**Old code**
-
-```ts
-// Forward Syntax / Pie / Rose, on main: the bar states its angular width.
-chart(nightingale, { coord: Coord.clock(), axes: true, padding: 40 /* ... */ })
-  .flow(
-    spread({ by: "Month", dir: "x", spacing: 0, axes: { x: false, y: true } }),
-    stack({ by: "Type", dir: "y" }),
-    derive((d) => d.map((d) => ({ ...d, Death: Math.sqrt(d.Death) })))
-  )
-  .mark(rect({ w: (Math.PI * 2) / 12, h: "Death", fill: "Type" }));
-```
-
-**New code**
-
-```ts
-// On the branch: the same, with no width on the bar.
-chart(nightingale, { coord: Coord.clock(), axes: true, padding: 40 /* ... */ })
-  .flow(
-    spread({ by: "Month", dir: "x", spacing: 0, axes: { x: false, y: true } }),
-    stack({ by: "Type", dir: "y" }),
-    derive((d) => d.map((d) => ({ ...d, Death: Math.sqrt(d.Death) })))
-  )
-  .mark(rect({ h: "Death", fill: "Type" }));
-```
-
-When this question was written, seven stories set a flag. Each pair below is the branch with its flag, then the same story with the flag removed, rendered in a throwaway copy of the branch. Since then the GoTree rework above removed the flag from the tornado trees, the violin tree and the node-link sunburst, and the balloon chart dropped its flag too. The multilevel silhouette tree and the outside-in tree still set one.
-
-#### (i) Widths placed by a pitch
-
-The tornado trees and the violin tree place nodes by pitches between centers. A pitch pins one point, so without the flag every node is a sliver.
-
-![Tornado, flag pair](img/rev2-flag-tornado-tree.png)
-
-_Tornado tree._
-
-![Tornado 2, flag pair](img/rev2-flag-tornado-tree2.png)
-
-_Tornado tree 2._
-
-![Violin, flag pair](img/rev2-flag-violin-tree.png)
-
-_Violin tree._
-
-Rewriting the tornado with box gaps fixes both edges. It ran, and it does embed the nodes as wedges, but the picture is not the same. The fan spreads wider. So the rewrite below is a sketch of the direction, not a replacement yet.
-
-![Tornado rewritten with box gaps](img/rev2-tornado-box-attempt.png)
-
-_The rewrite, run in a throwaway copy. Not identical to the branch._
-
-**Sketch**
-
-```ts
-// Run in a throwaway copy of the branch, not proposed: no emX, and box
-// gaps (pitch less the 0.13 rad node width) instead of the two pitches.
-const node = (d: any) =>
-  d.height === 0
-    ? rect({ w: TH, h: 59, fill: byDepth()(d) /* ... */ })
-    : rect({ w: TH, fill: byDepth()(d) /* ... */ });
-
-mount({
-  node,
-  link: "none",
-  parentChild: combine({
-    x: { kind: "distribute", spacing: Spacing.box(0.42) },
-    y: { kind: "nest", pad: 44 },
-  }),
-  sibling: combine({
-    x: { kind: "distribute", spacing: Spacing.box(0.29) },
-    y: { kind: "distribute", spacing: Spacing.pitch(44, { at: "middle" }) },
-  }),
-  coord: Coord.clock(),
-});
-```
-
-#### (ii) Wedges placed by hand with literal numbers
-
-The multilevel silhouette tree and the outside-in tree compute angles in story code and write them as literal `x` and `w`. The balloon chart's strings are literal heights in a wavy space. No relation places these marks, so nothing embeds them.
-
-![Multilevel silhouette, flag pair](img/rev2-flag-multilevel-silhouette-tree.png)
-
-_Multilevel silhouette tree. Without the flag the wedges and the disc become lines._
-
-![Outside-in, flag pair](img/rev2-flag-outside-in-tree.png)
-
-_Outside-in tree. Without the flag it is four tick lines._
-
-![Balloon chart, flag pair](img/rev2-flag-balloon-chart.png)
-
-_Balloon chart. Without **emY** the strings are straight._
-
-```ts
-// GoTree / Gallery / MultilevelSilhouetteTree (OutsideInTree is alike):
-// angles and radii computed in story code and written as literal x, w,
-// y and h. No relation places the wedge.
-const wedgeMark = (
-  w: Wedge,
-  rInner: number,
-  rOuter: number,
-  strokeWidth: number
-) =>
-  rect({
-    x: w.theta0,
-    w: w.theta1 - w.theta0,
-    y: rInner,
-    h: rOuter - rInner,
-    emX: true,
-    fill: w.fill,
-    stroke: w.stroke,
-    strokeWidth,
-  });
-```
-
-**The balloon's string**
-
-```ts
-// Low Level Syntax / Balloon Chart: each string is a rect in a wavy
-// space, inside a layer placed at the data's x. No relation fixes its
-// height.
-layer(
-  { coord: Coord.wavy(), x: 0, y: 0 },
-  scatterData.map((data, i) =>
-    layer({ x: data.x }, [
-      rect({ x: 0, y: 0, w: 1, h: data.y, emY: true, fill: color.black }),
-      Balloon({ scale: 1, x: 0, y: data.y /* ... */ }),
-    ])
-  )
-);
-```
-
-> **Fork: a literal written in the space.** (a) A literal `x` or `w` on a mark with no relation counts as a quantity of the space, so these stories embed with no flag. (b) The story writes its literals as data with `datum(...)`, so they embed through the data scale. (c) Keep an override, which is today's flag. This one is the maintainer's call, and there is no recommendation.
-
-```ts
-// Option (b) for this group, a sketch, not run: the literal angles as
-// data values, so a data width embeds by the data size, with no flag.
-rect({
-  x: datum(w.theta0),
-  w: datum(w.theta1 - w.theta0),
-  y: rInner,
-  h: rOuter - rInner,
-  fill: w.fill,
-});
-```
-
-#### (iii) The node-link sunburst, placed by a center align
-
-The GoTree node-link sunburst aligns each parent to its children at their middle. That pins one point, so without the flag only the leaf ring keeps its shape. Aligning at start and end instead fixes both edges. That rewrite ran, and its normalized DOM is byte-identical to the branch's render.
-
-![Node-link sunburst, flag pair](img/rev2-flag-nodelink-sunburst.png)
-
-_The flag kept, then removed._
-
-![Node-link sunburst rewritten without the flag](img/rev2-nodelink-sunburst-rewrite.png)
-
-_The flag kept, then removed with the parent aligned at both edges. Identical._
-
-**Code today**
-
-```ts
-// GoTree / Node-Link / Sunburst, as on the branch
-const sunburstNode = (d: any) =>
-  rect({
-    w: d.width * leafTheta,
-    h: bandHeight,
-    emX: true,
-    fill: polarGreens[Math.min(d.depth, polarGreens.length - 1)],
-    stroke: "white",
-    strokeWidth: 2,
-  });
-
-tree(
-  {
-    node: sunburstNode,
-    link: "none",
-    parentChild: distribute({ dir: "y", spacing: 0, alignment: "middle" }),
-    sibling: distribute({ dir: "x", spacing: 0, alignment: "middle" }),
-    coord: Coord.clock(),
-  },
-  deepBalancedTree
-);
-```
-
-**Rewrite, run**
-
-```ts
-// Run in a throwaway copy of the branch: no emX on sunburstNode, and the
-// parent aligned to its children's group at both edges instead of the
-// middle. The normalized DOM is byte-identical to the branch's render.
-const parentChild = (children: any[]) => {
-  const named = children.map((c, i) => layer([c]).name(`pc-${i}`));
-  const refs = (c: any) => named.map((_, i) => c[`pc-${i}`]);
-  return layer(named).relate((c: any) => [
-    Constraint.distribute({ dir: "y", spacing: 0 }, refs(c)),
-    Constraint.align({ x: "start" }, refs(c)),
-    Constraint.align({ x: "end" }, refs(c)),
-  ]);
-};
-```
-
-Recommended for (i) and (iii): rewrite each to relations that fix both edges, story by story. That is now done. The tornado and violin trees were rewritten from their GoTree specs, with the axis swap and weights in place of pitches, and the node-link sunburst gives its wedges weights.
-
-`emX` and `emY` cannot be deleted from the API yet, since the multilevel silhouette tree and the outside-in tree still use them. The `embed()` that `connect` uses inside the library stays either way.
-
-#### 4\. Two workarounds in the radar (today)
+#### 3\. Two workarounds in the radar (today)
 
 ![Radar with two series, a grid and spokes](img/rev2-radar-two-series.png)
 
@@ -1589,136 +795,6 @@ layer([
 
 The earlier `closed` option on the coordinate space was dropped, since `ends` covers every case it served. The earlier candidates for this card, a switch between two defaults and a `closed` flag, are kept only in the history of the page.
 
-#### Embedding from relations that fix both edges (decided)
-
-The rule is the one in open question 3. A mark embedded on one axis only is drawn as a filled band, not a stroked line. These pairs show the change in the commit that made the rule.
-
-![Chord, before and now](img/rev2-embed-chord.png)
-
-_Chord arcs. The notches at the sub-arc joins are gone._
-
-![Pixel bars apart, before and now](img/rev2-embed-pixel-bars-apart.png)
-
-_Bars with pixel widths in a spread. Box spacing fixes both edges, so they are now wedges._
-
-![Pixel bar alone, before and now](img/rev2-embed-pixel-bar-alone.png)
-
-_A lone bar with a pixel width. No relation, so it stays ink. Same picture._
-
-![GoTree sunburst, before and now](img/rev2-embed-gotree-sunburst-radial-band.png)
-
-_GoTree sunburst with its **emY** flag, then with the flag dropped. Both are rendered with the branch's code today. Same picture._
-
-#### Every story the branch changed, main beside branch
-
-Sixteen stories changed from embedding alone. The expected kinds of change are an arc that now ends on the mark's edges, a stroke that is now an outline, a flag dropped with the same picture, or a root node that now shows where main drew nothing. Captions marked **Flag** show something else.
-
-Seven stories below now show a root node that main did not draw. In each one the spec gives the root a size and a fill. In six of them the GoTree reference image also shows a root, and for the node-link sunburst no reference was checked. Main hid the root because a ring that spans the full circle collapsed to a point. On the branch a mark that spans a full turn has no seam, so no white line runs from the center to 12 o'clock.
-
-![Nested pie tree](img/rev2-main-vs-branch-nested-pietree.png)
-
-_Nested pie tree. Same picture._
-
-![Clock tree with link](img/rev2-main-vs-branch-clock-tree-with-link.png)
-
-_Clock tree with link. Same picture._
-
-![Multilevel silhouette tree](img/rev2-main-vs-branch-multilevel-silhouette-tree.png)
-
-_Multilevel silhouette tree. Same picture as main._
-
-![Outside-in tree](img/rev2-main-vs-branch-outside-in-tree.png)
-
-_Outside-in tree. Same picture._
-
-![Violin tree](img/rev2-main-vs-branch-violin-tree.png)
-
-_Violin tree. Same picture. Since rewritten; see the GoTree cards above._
-
-![Balloon chart](img/rev2-main-vs-branch-balloon-chart.png)
-
-_Balloon chart. Same picture._
-
-![Hierarchical sector chart](img/rev2-main-vs-branch-hierarchical-sector-chart.png)
-
-_Hierarchical sector chart. The root now shows as a red-orange disc at the center, as in the GoTree reference image._
-
-![Icicle plot](img/rev2-main-vs-branch-icicleplot.png)
-
-_Icicle plot in polar. The root now shows as a disc at the center. Its reference is a cartesian icicle, whose top band is the root. The rings around the root sit at uneven radii, as they do on main. Since rewritten as the cartesian icicle of its reference; see the GoTree cards above._
-
-![Sector tree 2](img/rev2-main-vs-branch-sector-tree2.png)
-
-_Sector tree 2. The root now shows as a dark disc at the center. The reference's root is the left half-disc; the GoTree cards above show the story rewritten to match._
-
-![GoTree sunburst](img/rev2-main-vs-branch-gotree-sunburst.png)
-
-_GoTree sunburst. The root now shows as a dark disc at the center, as in the GoTree reference image._
-
-![Node-link sunburst](img/rev2-main-vs-branch-nodelink-sunburst.png)
-
-_Node-link sunburst. The root now shows as a disc at the center. The spec declares the root the same way as the other sunbursts. No reference image was checked._
-
-![Sector tree](img/rev2-main-vs-branch-sector-tree.png)
-
-_Sector tree. The root now shows as an 8 px circle at the center. The GoTree reference draws the root as the outer circle, because its rings run the other way. The GoTree cards above show the story rewritten to match._
-
-![Tyre tree](img/rev2-main-vs-branch-tyre-tree.png)
-
-**\*Flag.** Tyre tree. The root now shows as the dark outer rim, as in the GoTree reference image. The layout did not change, and every ring has the same radii on main and on the branch. The two sides are scaled to the same height, so the rings look smaller on the branch. The picture is clipped by 15 px on the right and the bottom, and it was clipped on main too, with the same warning that it draws past the canvas. The story's four bands are sized by hand in pixels and need 224 px of radial room, and the canvas gives 187.5 px. That was a problem in the story's spec. It is fixed in the GoTree cards above.\*
-
-![Spread under a wavy space](img/rev2-main-vs-branch-spread-end-under-coord.png)
-
-**\*Flag.** A spread in a wavy space. The bars now bend on both axes, and their outlines follow the wave.\*
-
-![Tornado tree](img/rev2-main-vs-branch-tornado-tree.png)
-
-_Tornado tree. Turned by the end spacing default, open question 2. Since rewritten; see the GoTree cards above._
-
-![Tornado tree 2](img/rev2-main-vs-branch-tornado-tree2.png)
-
-_Tornado tree 2. Turned by the end spacing default, open question 2. Since rewritten; see the GoTree cards above._
-
-#### `Coord.clock` is a preset of `Coord.polar` (decided)
-
-`Coord.clock()` is `Coord.polar` with 0 at 12 o'clock and turning clockwise. It is sent over the wire as polar, and it takes only the options it does not fix. Any other start is written on `Coord.polar`.
-
-![Pie in polar](img/rev2-pie-polar.png)
-
-**\*Coord.polar()**. 0 at 3 o'clock, counterclockwise.\*
-
-![Pie in clock](img/rev2-pie-clock.png)
-
-**\*Coord.clock()**. 0 at 12 o'clock, clockwise.\*
-
-![Pie in polar, clockwise](img/rev2-pie-polar-clockwise.png)
-
-**\*Coord.polar({ baselineAngle: 0, direction: -1 })**. 0 at 3 o'clock, clockwise.\*
-
-```ts
-// Proposals / Review Examples / PiePolar, PieClock, PiePolarClockwise
-const pie = (coord: any) =>
-  chart(slices, { coord, w: 200, h: 200, color: palette })
-    .flow(spread({ by: "name", dir: "x", spacing: 0.06 }))
-    .mark(rect({ w: "value", fill: "name" }));
-
-pie(Coord.polar()); // 0 at 3 o'clock, counter-clockwise
-pie(Coord.clock()); // 0 at 12 o'clock, clockwise
-pie(Coord.polar({ baselineAngle: 0, direction: -1 })); // 3 o'clock, clockwise
-```
-
-```text
-Coord.clock({ baselineAngle: 0 })
-
-[gofish] Coord.clock({ baselineAngle }): Coord.clock is Coord.polar with
-baselineAngle 1.5707963267948966 and direction -1, and takes only the
-options it does not fix. For another baselineAngle, write the kind:
-Coord.polar({ baselineAngle: 0, direction: -1 }).
-
-On the wire, Coord.clock() is
-{"type":"polar","baselineAngle":1.5707963267948966,"direction":-1}
-```
-
 #### Presets take only the options they do not fix (decided)
 
 | Preset             | Is the kind     | Fixes                                          | Still takes                               |
@@ -1742,43 +818,6 @@ convexity 1 and neck 1, and takes only the options it does not fix. For
 another convexity, write the kind: Shape.blob({ convexity: 0.5, neck: 1 }).
 ```
 
-#### Refs across a coordinate space, and a polygon over marks (decided)
-
-A mark outside a polar layer can refer to marks inside it, and it reads them where the space draws them. A `polygon` or `line` over a selection runs through those points.
-
-![Outside, open](img/rev2-radar-outside-open.png)
-
-_A line outside the space, through the points inside it._
-
-![Inside the space](img/rev2-radar-inside-coord.png)
-
-_The line inside the space, so it bends with the angle._
-
-```ts
-// Proposals / Radar Outline / OutsideOpen: a line outside the space,
-// through the points where the space draws them
-layer({ w: 320, h: 320 }, [
-  layer({ coord: Coord.clock() }, [
-    chart(rows)
-      .flow(scatter({ by: "metric", x: "metric", y: "value" }))
-      .mark(circle({ r: 4, fill: INK }).name("pts")),
-  ]),
-  chart(selectAll("pts")).mark(
-    line({ stroke: RED, strokeWidth: 2, curve: Curve.linear() })
-  ),
-]);
-```
-
-**Inside the space**
-
-```ts
-// Proposals / Radar Outline / InsideCoord: the line inside the space
-chart(rows, { coord: Coord.clock(), w: 320, h: 320 })
-  .flow(scatter({ by: "metric", x: "metric", y: "value" }))
-  .mark(circle({ r: 4, fill: INK }))
-  .layer(line({ stroke: INK, strokeWidth: 2 }));
-```
-
 #### Two fixes in placement (decided)
 
 - The Bluefish baking recipes story broke when minimum gaps landed. An align by span only reads its source, so a source nested in a child no longer counts as moving that child, and the story draws again.
@@ -1788,7 +827,9 @@ chart(rows, { coord: Coord.clock(), w: 320, h: 320 })
 
 _RowPinned. The ends are one rigid group, 160 px apart, and the middle box's minimum gaps leave it and come back._
 
-## Layout protocol prototype
+## Earlier prototype: relate and arrange
+
+> This tab is the earlier design, kept for its evidence. The first tab, Measure and place, replaces it. The renders and the 751-story comparison here are still valid.
 
 ### What this is
 

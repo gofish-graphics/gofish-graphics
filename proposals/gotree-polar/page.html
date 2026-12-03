@@ -1,0 +1,1121 @@
+<main>
+  <h1>GoTree and polar coordinates</h1>
+  <p class="lede">
+    This page holds the coordinate-space fixes and GoTree gallery ports that
+    were split out of
+    <a href="LAYOUTS_URL">Layouts in user space</a>. The cards are unchanged
+    from that page.
+  </p>
+
+  <h2 class="first">GoTree polar stories against the GoTree gallery</h2>
+  <p>
+    Each card puts one GoTree story beside the picture in the GoTree gallery
+    that it ports (BIT-VIS/gotree,
+    <code>gallery/&lt;Name&gt;/tree.png</code>). Changed stories show three
+    panels: the reference, the branch before this round (38a79eac3), and the
+    branch now. The cause of each difference is one of four kinds.
+    <b>(a)</b> The port's spec was wrong. <b>(b)</b> The engine has a bug.
+    <b>(c)</b> GoFish cannot write it yet. <b>(d)</b> Cosmetic, such as
+    different data. The first round found no engine bug. The second round, on
+    the coordinate systems, found one, shown on the icicle card.
+  </p>
+  <p>
+    Each gallery story now uses the coordinate system its reference uses. A port
+    never turns a cartesian picture into a polar one or a polar picture into a
+    cartesian one. This is the maintainer's rule: "in general yeah we shouldn't
+    convert between cartesian and polar with the gallery examples." The table
+    checks every gallery story against its picture. The picture decides, not the
+    <code>dsl.json</code>, because the icicle and deep tree folders hold a copy
+    of the sunburst's polar <code>dsl.json</code> under cartesian pictures.
+    Three stories broke the rule. Their cards show the reference, the branch
+    before this round (11ecb7c9d), and the branch now.
+  </p>
+  <div class="tablewrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Story</th>
+          <th>Reference</th>
+          <th>Port</th>
+          <th>Verdict</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>
+            arc-tree, barcodetree, BeamTree, cartesian-deep-tree,
+            CascadedTreemap, cheops, dendrogram, ElasticHierarchy, GardenLayout,
+            HTreeLayout, HVDrawing, IndentedTree, iptp, Jewelry, NodeLinkTree,
+            OrthogonalTree, ReadableTreeLayout, StairTree, Treemap, TreemapOval,
+            treemap-slice, WeaveTree
+          </td>
+          <td>cartesian</td>
+          <td>cartesian</td>
+          <td>same</td>
+        </tr>
+        <tr>
+          <td>
+            ClockTree, ClockTreeWithLink, FlowerTree, HierarchicalSectorChart,
+            MultilevelSilhouetteTree, OakTreeVis, OrthogonalGridEmbedding,
+            outside-in-tree, radial-deep, RadialTree, RadialTreeIncline,
+            RotationTree, SectorTree, SectorTree2, SideTree, SpiralLayout,
+            sunburst, TornadoTree, TornadoTree2, TyreTree, ViolinTree
+          </td>
+          <td>polar</td>
+          <td>polar</td>
+          <td>same</td>
+        </tr>
+        <tr>
+          <td>RadialPhylogeneticTree</td>
+          <td>polar</td>
+          <td>polar, projected to the screen by the story</td>
+          <td>same picture</td>
+        </tr>
+        <tr>
+          <td>icicleplot</td>
+          <td>cartesian</td>
+          <td>polar</td>
+          <td>fixed, now cartesian</td>
+        </tr>
+        <tr>
+          <td>deep-tree</td>
+          <td>cartesian</td>
+          <td>polar</td>
+          <td>fixed, now cartesian</td>
+        </tr>
+        <tr>
+          <td>NestedPieTree</td>
+          <td>polar</td>
+          <td>cartesian</td>
+          <td>fixed, now polar</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="gallery">
+    <div class="card">
+      <h3>Sunburst <span class="ev exact">fixed</span></h3>
+      <div class="natural">
+        <figure>
+          <img
+            src="img/gt-sunburst.png"
+            alt="Sunburst: reference, before, after"
+          />
+          <figcaption>The rings now touch, as in the reference.</figcaption>
+        </figure>
+      </div>
+      <p>
+        <b>(a)</b> The port put a whole ring's thickness of space between a
+        parent and its children, which drew the white rings. The dsl's margin is
+        zero. The reference also uses real, uneven data (d), and the port keeps
+        its balanced tree.
+      </p>
+      <p class="label">Old code</p>
+      {{code:gt-sunburst-old}}
+      <p class="label prop">New code</p>
+      {{code:gt-sunburst-new}}
+    </div>
+
+    <div class="card">
+      <h3>Icicle plot <span class="ev exact">fixed, now cartesian</span></h3>
+      <div class="natural">
+        <figure>
+          <img
+            src="img/gt2-icicleplot.png"
+            alt="Icicle plot: reference, before, after"
+          />
+          <figcaption>
+            The story now draws the cartesian icicle in the reference. Before,
+            it drew a polar icicle, the same picture as the sunburst.
+          </figcaption>
+        </figure>
+      </div>
+      <p>
+        <b>(a)</b> The reference is a cartesian icicle, and its
+        <code>dsl.json</code> is a byte copy of the sunburst's, so the story had
+        followed the copy. The story is now cartesian. The root is one band
+        across the top, its 19 children sit in the band below, and their leaves
+        in the band below that. Each leaf is as wide as its value, read off the
+        reference. The file is renamed from
+        <code>IciclePlotPolar.stories.tsx</code> to
+        <code>IciclePlot.stories.tsx</code>, and its gallery title from "GoTree:
+        Polar Icicle" to "GoTree: Icicle Plot". Nothing referred to the old id.
+        The node-link IciclePlot story is not a gallery story and stays as it
+        is.
+      </p>
+      <p>
+        <b>(b)</b> The bands are pixels, not <code>h: datum(1)</code>. With a
+        data height, a parent at depth 1 is drawn below its own children while
+        the root stays above its children. The four-node repro is below the new
+        code.
+      </p>
+      <p class="label">Old code</p>
+      {{code:gt2-icicle-old}}
+      <p class="label prop">New code</p>
+      {{code:gt2-icicle-new}}
+      <p class="label">Engine bug repro</p>
+      {{code:gt2-icicle-bug}}
+    </div>
+
+    <div class="card">
+      <h3>Nested pie tree <span class="ev close">fixed, now polar</span></h3>
+      <div class="natural">
+        <figure>
+          <img
+            src="img/gt2-nested-pie-tree.png"
+            alt="Nested pie tree: reference, before, after"
+          />
+          <figcaption>
+            The story now draws a polar nested pie. Before, it drew nested
+            rectangles.
+          </figcaption>
+        </figure>
+      </div>
+      <p>
+        <b>(a)</b> The reference is polar, and the story was a cartesian
+        treemap. The story now alternates the two GoTree templates by depth
+        under <code>Coord.clock()</code>. The root's children split the angle by
+        value, and their children split the radius by value. A node is sized
+        only along the axis its parent splits, so a wedge with no children runs
+        from the hub to the rim. Nothing is sized in radians. The data is read
+        off the reference: 19 wedges, ten of them split into two to four bands.
+      </p>
+      <p>
+        <b>(c)</b> Two things still differ. First, GoTree fills every wedge to
+        the rim and splits it by value inside. Here the bands of all wedges
+        share one radial scale, so a wedge whose bands add up to less stops
+        short of the rim. Second, the reference has gaps between siblings
+        measured in data units. A gap inside a coord can only be pixels or
+        <code>fr</code>, which warns beside data weights, and a percent is
+        #1238. So the wedges touch, and a white stroke parts them. The story
+        stays in the gallery. It is clearly the reference's kind of picture, and
+        its gallery description now says polar.
+      </p>
+      <p class="label">Old code</p>
+      {{code:gt2-npt-old}}
+      <p class="label prop">New code</p>
+      {{code:gt2-npt-new}}
+    </div>
+
+    <div class="card">
+      <h3>Deep tree <span class="ev exact">fixed, now cartesian</span></h3>
+      <div class="natural">
+        <figure>
+          <img
+            src="img/gt2-deep-tree.png"
+            alt="Deep tree: reference, before, after"
+          />
+          <figcaption>
+            The story now draws the cartesian tree in the reference.
+          </figcaption>
+        </figure>
+      </div>
+      <p>
+        <b>(a)</b> Like the icicle, the reference is cartesian and its
+        <code>dsl.json</code> is a copy of the sunburst's. The story had drawn a
+        polar binary tree with hand-set pitches in radians. It is now a top-down
+        tree with the reference's 19 children and their leaves, bezier links,
+        and thicker links out of the root (the dsl's LinkWidth by depth). It is
+        not a gallery story.
+      </p>
+      <p class="label">Old code</p>
+      {{code:gt2-deep-old}}
+      <p class="label prop">New code</p>
+      {{code:gt2-deep-new}}
+    </div>
+
+    <div class="card">
+      <h3>Hierarchical sector chart <span class="ev exact">fixed</span></h3>
+      <div class="natural">
+        <figure>
+          <img
+            src="img/gt-hierarchical-sector-chart.png"
+            alt="Hierarchical sector chart: reference, before, after"
+          />
+          <figcaption>
+            The root disc is now twice a ring's thickness.
+          </figcaption>
+        </figure>
+      </div>
+      <p>
+        <b>(a)</b> Every ring had the same thickness in pixels, and siblings
+        were centered. In GoTree a parent is as thick as its child group, so the
+        root is two rings thick here. The reference's tree also has some leaves
+        at depth 1 (d).
+      </p>
+      <p class="label">Old code</p>
+      {{code:gt-hsc-old}}
+      <p class="label prop">New code</p>
+      {{code:gt-hsc-new}}
+    </div>
+
+    <div class="card">
+      <h3>Tyre tree <span class="ev exact">fixed</span></h3>
+      <div class="natural">
+        <figure>
+          <img
+            src="img/gt-tyre-tree.png"
+            alt="Tyre tree: reference, before, after"
+          />
+          <figcaption>
+            The root now shows at the rim and around the hub, and nothing is
+            clipped.
+          </figcaption>
+        </figure>
+      </div>
+      <p>
+        <b>(a)</b> The port aligned each child group at the parent's inner edge,
+        so the root showed only at the rim. GoTree's "within" centers it. The
+        bands were also pixels that needed 224 px of room in a canvas with 187.5
+        px. They are weights now, so they fit.
+      </p>
+      <p class="label">Old code</p>
+      {{code:gt-tyre-old}}
+      <p class="label prop">New code</p>
+      {{code:gt-tyre-new}}
+    </div>
+
+    <div class="card">
+      <h3>Clock tree <span class="ev exact">fixed</span></h3>
+      <div class="natural">
+        <figure>
+          <img
+            src="img/gt-clock-tree.png"
+            alt="Clock tree: reference, before, after"
+          />
+          <figcaption>
+            Wedges hang from the rim, and the root is just before 12.
+          </figcaption>
+        </figure>
+      </div>
+      <p>
+        <b>(a)</b> Three rules were off. Bottom-up layout puts a parent after
+        its children, a wedge's length is its reverse depth, not its height, and
+        the dsl aligns every wedge at the rim, not at the middle of the band.
+      </p>
+      <p class="label">Old code</p>
+      {{code:gt-clock-old}}
+      <p class="label prop">New code</p>
+      {{code:gt-clock-new}}
+    </div>
+
+    <div class="card">
+      <h3>
+        Clock tree with link
+        <span class="ev close">wedges fixed, links differ</span>
+      </h3>
+      <div class="natural">
+        <figure>
+          <img
+            src="img/gt-clock-tree-with-link.png"
+            alt="Clock tree with link: reference, before, after"
+          />
+          <figcaption>
+            The wedges follow the clock tree's rule. The links do not match.
+          </figcaption>
+        </figure>
+      </div>
+      <p>
+        The wedges were <b>(a)</b>, the same three rules as the clock tree. The
+        links are <b>(c)</b>. The reference draws straight step links across the
+        hollow center in screen space. A link inside a coord is drawn in the
+        coord's space, so it bends with the circle.
+      </p>
+      <div class="callout">
+        To match, a link needs a route that is drawn in screen space while its
+        ends stay on marks placed in the polar space.
+      </div>
+      <p class="label">Old code</p>
+      {{code:gt-ctwl-old}}
+      <p class="label prop">New code</p>
+      {{code:gt-ctwl-new}}
+    </div>
+
+    <div class="card">
+      <h3>Sector tree <span class="ev exact">fixed</span></h3>
+      <div class="natural">
+        <figure>
+          <img
+            src="img/gt-sector-tree.png"
+            alt="Sector tree: reference, before, after"
+          />
+          <figcaption>
+            Arcs centered on 6 o'clock, the root the outer circle.
+          </figcaption>
+        </figure>
+      </div>
+      <p>
+        <b>(a)</b> The dsl sets <code>PolarAxis: x-axis</code>, which puts the
+        layout's X on the radius and its Y on the angle. The port drew a
+        sunburst instead. GoFish's polar always reads x as θ, but the swap is
+        still easy to write: the X relations go on <code>y</code> and the Y
+        relations on <code>x</code>. The reference has more nodes (d).
+      </p>
+      <p class="label">Old code</p>
+      {{code:gt-sector-old}}
+      <p class="label prop">New code</p>
+      {{code:gt-sector-new}}
+    </div>
+
+    <div class="card">
+      <h3>Sector tree 2 <span class="ev exact">fixed</span></h3>
+      <div class="natural">
+        <figure>
+          <img
+            src="img/gt-sector-tree2.png"
+            alt="Sector tree 2: reference, before, after"
+          />
+          <figcaption>
+            The root is the left half, and the leaves split the radius.
+          </figcaption>
+        </figure>
+      </div>
+      <p>
+        <b>(a)</b> The same axis swap as the sector tree. The levels run around
+        the angle and the leaves along the radius. The reference's tree is three
+        levels deep with uneven fan-out, and the port keeps a balanced tree four
+        levels deep, so it has one more angular slot (d).
+      </p>
+      <p class="label">Old code</p>
+      {{code:gt-sector2-old}}
+      <p class="label prop">New code</p>
+      {{code:gt-sector2-new}}
+    </div>
+
+    <div class="card">
+      <h3>Tornado trees <span class="ev no">still differ</span></h3>
+      <div class="natural">
+        <figure>
+          <img
+            src="img/gt-tornado-tree.png"
+            alt="Tornado tree: reference, before, after"
+          />
+          <figcaption>Tornado tree. The root is the outer circle.</figcaption>
+        </figure>
+        <figure>
+          <img
+            src="img/gt-tornado-tree2.png"
+            alt="Tornado tree 2: reference, before, after"
+          />
+          <figcaption>
+            Tornado tree 2. The root is the dot at the center.
+          </figcaption>
+        </figure>
+      </div>
+      <p>
+        The axes were <b>(a)</b>. Both use <code>PolarAxis: x-axis</code>, which
+        the port had ignored, and placed nodes by hand-set pitches with the
+        <code>emX</code> flag. The rewrite uses the swap and has no flags or
+        hand numbers. What is left is <b>(c)</b>. The dsl overlaps each sibling
+        with the one before it by 46% of its length (<code>Margin -0.46</code>),
+        which winds the spiral tighter.
+      </p>
+      <div class="callout">
+        To match, a gap needs to be writable as a negative share of the
+        children's own size. A box gap today is pixels, a percent of the room,
+        or a non-negative <code>fr</code>.
+      </div>
+      <p class="label">Old code</p>
+      {{code:gt-tornado-old}}
+      <p class="label prop">New code</p>
+      {{code:gt-tornado-new}}
+    </div>
+
+    <div class="card">
+      <h3>Violin tree <span class="ev no">still differs</span></h3>
+      <div class="natural">
+        <figure>
+          <img
+            src="img/gt-violin-tree.png"
+            alt="Violin tree: reference, before, after"
+          />
+          <figcaption>
+            The root wedge reaches from the center to the rim just after 12, and
+            the rest spiral inward.
+          </figcaption>
+        </figure>
+      </div>
+      <p>
+        The order was <b>(a)</b>. The port placed nodes by pitches with
+        <code>emX</code>, and its parents were centered over their children
+        instead of after them. The rewrite gives each node its own slot, parent
+        after children, counter-clockwise from 12. The steps are wider than the
+        reference's for the same reason as the tornado trees, <b>(c)</b>, and
+        the port's tree is smaller (d).
+      </p>
+      <div class="callout">
+        To match, the same negative gap as the tornado trees.
+      </div>
+      <p class="label">Old code</p>
+      {{code:gt-violin-old}}
+      <p class="label prop">New code</p>
+      {{code:gt-violin-new}}
+    </div>
+
+    <div class="card">
+      <h3>
+        Side tree and spiral layout <span class="ev no">still differ</span>
+      </h3>
+      <div class="natural">
+        <figure>
+          <img
+            src="img/gt-side-tree.png"
+            alt="Side tree: reference, before, after"
+          />
+          <figcaption>Side tree.</figcaption>
+        </figure>
+        <figure>
+          <img
+            src="img/gt-spiral-layout.png"
+            alt="Spiral layout: reference, before, after"
+          />
+          <figcaption>Spiral layout.</figcaption>
+        </figure>
+      </div>
+      <p>
+        In both references the first branch starts at the start angle, so the
+        root's chain now writes <code>ends: [0, 1]</code>. That is the only
+        change. The rest is <b>(a)</b> and <b>(c)</b>. These stories place
+        circles by hand-set pitches in radians, and their links bend with the
+        circle, while the references draw straight links. A circle node gets no
+        angular room from the tree, which is the gap GALLERY.md lists first.
+      </p>
+      <div class="callout">
+        To match, point nodes need angular room by leaf count, and links need a
+        straight route in screen space.
+      </div>
+      <p class="label">Old code</p>
+      {{code:gt-ends-old}}
+      <p class="label prop">New code</p>
+      {{code:gt-ends-new}}
+    </div>
+
+    <div class="card">
+      <h3>
+        Node-link sunburst and nested pie tree
+        <span class="ev close">cleaned up</span>
+      </h3>
+      <div class="natural">
+        <figure>
+          <img
+            src="img/gt-nl-sunburst.png"
+            alt="Node-link sunburst: reference, before, after"
+          />
+          <figcaption>Sunburst. The normalized DOM is unchanged.</figcaption>
+        </figure>
+        <figure>
+          <img
+            src="img/gt-nl-nested-pietree.png"
+            alt="Nested pie tree: reference, before, after"
+          />
+          <figcaption>
+            Nested pie tree. The ring now closes and fills the canvas.
+          </figcaption>
+        </figure>
+      </div>
+      <p>
+        Both stories sized wedges by hand in radians, and the sunburst also set
+        <code>emX</code>. They now give weights, which the coord fits. The
+        sunburst draws the same picture. The nested pie tree's hand sizes added
+        up to more than a full turn, so it had a seam at 12; now it closes.
+        Neither is a port of one gallery picture: the gallery's NestedPieTree
+        has many more leaves and alternates slice and dice by depth (d).
+      </p>
+      <p class="label">Old code</p>
+      {{code:gt-nl-old}}
+      <p class="label prop">New code</p>
+      {{code:gt-nl-new}}
+    </div>
+
+    <div class="card">
+      <h3>Stories not changed in this round</h3>
+      <p>
+        The reference beside the branch, with the main difference in each
+        caption.
+      </p>
+      <div class="strip wide">
+        <figure>
+          <img src="img/gt-outside-in-tree.png" alt="Outside-in tree" />
+          <figcaption>
+            Outside-in tree. Matches; the data differs (d).
+          </figcaption>
+        </figure>
+        <figure>
+          <img
+            src="img/gt-multilevel-silhouette-tree.png"
+            alt="Multilevel silhouette tree"
+          />
+          <figcaption>
+            Multilevel silhouette tree. Close. A gap runs between the root disc
+            and the first ring, and the links bend (c).
+          </figcaption>
+        </figure>
+        <figure>
+          <img src="img/gt-radial-tree.png" alt="Radial tree" />
+          <figcaption>Radial tree. Close; the links bend (c).</figcaption>
+        </figure>
+        <figure>
+          <img src="img/gt-radial-tree-incline.png" alt="Radial tree incline" />
+          <figcaption>
+            Radial tree incline. Close; the links bend (c).
+          </figcaption>
+        </figure>
+        <figure>
+          <img src="img/gt-radial-deep.png" alt="Radial deep" />
+          <figcaption>
+            Radial deep. Close; curved links are drawn straight (c).
+          </figcaption>
+        </figure>
+        <figure>
+          <img
+            src="img/gt-radial-phylogenetic-tree.png"
+            alt="Radial phylogenetic tree"
+          />
+          <figcaption>Radial phylogenetic tree. Close.</figcaption>
+        </figure>
+        <figure>
+          <img src="img/gt-rotation-tree.png" alt="Rotation tree" />
+          <figcaption>
+            Rotation tree. Close; the arc links are approximated (c).
+          </figcaption>
+        </figure>
+        <figure>
+          <img src="img/gt-nl-radial-nodes.png" alt="Node-link radial nodes" />
+          <figcaption>
+            Node-link radial nodes. Does not match. Every level uses the same
+            pitch, a third of a turn, so the fans wrap around (a).
+          </figcaption>
+        </figure>
+        <figure>
+          <img src="img/gt-flower-tree.png" alt="Flower tree" />
+          <figcaption>
+            Flower tree. Does not match. Circles nest on one axis, which a
+            circle cannot do (c).
+          </figcaption>
+        </figure>
+        <figure>
+          <img src="img/gt-oak-tree-vis.png" alt="Oak tree" />
+          <figcaption>
+            Oak tree. Does not match. It needs the axis swap and straight step
+            links (a, c).
+          </figcaption>
+        </figure>
+        <figure>
+          <img
+            src="img/gt-orthogonal-grid-embedding.png"
+            alt="Orthogonal grid embedding"
+          />
+          <figcaption>
+            Orthogonal grid embedding. Does not match; orthogonal links are
+            drawn straight (c).
+          </figcaption>
+        </figure>
+      </div>
+    </div>
+  </div>
+
+  <h2>Coordinate-space fixes</h2>
+  <div class="gallery">
+    <!-- O3 -->
+    <div class="card">
+      <h3>
+        3. Embedding, and the last <code>emX</code> and <code>emY</code> flags
+        <span class="tag today">today</span>
+      </h3>
+      <p>
+        A mark's size along an axis can be read in two ways. It can be
+        <b>embedded</b>, a quantity of the space, so a bar's width in a polar
+        space is an angle and the bar is drawn as a wedge. Or it can be
+        <b>ink</b>, pixels drawn where the mark sits, so the bar stays a
+        straight bar of that many pixels.
+      </p>
+      <p>
+        The branch has one rule. A relation embeds a mark's extent on an axis
+        only when it fixes both of the mark's edges there. Box spacing, a
+        minimum gap in a chain, an align by span, and an align at both start and
+        end all do. A pitch, or an align at one anchor, pins one point, and the
+        extent stays ink. No rule reads sizes or units. In the maintainer's
+        words, "a spread embeds its children b/c otherwise its spatial
+        relationships aren't properly preserved. it has nothing to do with
+        absolute sizes".
+      </p>
+      <h4>The model case: the rose</h4>
+      <div class="strip">
+        <figure>
+          <img src="img/rev2-rose-main.png" alt="Rose on main" />
+          <figcaption>
+            Main, with the old code. Each bar states its angle,
+            <b>w: (Math.PI * 2) / 12</b>.
+          </figcaption>
+        </figure>
+        <figure>
+          <img src="img/rev2-rose-branch.png" alt="Rose on the branch" />
+          <figcaption>
+            The branch, with no width on the bar. The normalized DOM is
+            byte-identical to main.
+          </figcaption>
+        </figure>
+        <figure>
+          <img
+            src="img/rev2-rose-old-code-on-branch.png"
+            alt="Rose with the old code on the branch"
+          />
+          <figcaption>
+            The old code on the branch. The spread already fixes both edges, so
+            a stated width is now read as ink, and each bar is a thin line.
+          </figcaption>
+        </figure>
+      </div>
+      <p class="label">Old code</p>
+      {{code:r2-rose-old}}
+      <p class="label prop">New code</p>
+      {{code:r2-rose-new}}
+
+      <p>
+        When this question was written, seven stories set a flag. Each pair
+        below is the branch with its flag, then the same story with the flag
+        removed, rendered in a throwaway copy of the branch. Since then the
+        GoTree rework above removed the flag from the tornado trees, the violin
+        tree and the node-link sunburst, and the balloon chart dropped its flag
+        too. The multilevel silhouette tree and the outside-in tree still set
+        one.
+      </p>
+      <h4>(i) Widths placed by a pitch</h4>
+      <p>
+        The tornado trees and the violin tree place nodes by pitches between
+        centers. A pitch pins one point, so without the flag every node is a
+        sliver.
+      </p>
+      <div class="strip wide">
+        <figure>
+          <img src="img/rev2-flag-tornado-tree.png" alt="Tornado, flag pair" />
+          <figcaption>Tornado tree.</figcaption>
+        </figure>
+        <figure>
+          <img
+            src="img/rev2-flag-tornado-tree2.png"
+            alt="Tornado 2, flag pair"
+          />
+          <figcaption>Tornado tree 2.</figcaption>
+        </figure>
+        <figure>
+          <img src="img/rev2-flag-violin-tree.png" alt="Violin, flag pair" />
+          <figcaption>Violin tree.</figcaption>
+        </figure>
+      </div>
+      <p>
+        Rewriting the tornado with box gaps fixes both edges. It ran, and it
+        does embed the nodes as wedges, but the picture is not the same. The fan
+        spreads wider. So the rewrite below is a sketch of the direction, not a
+        replacement yet.
+      </p>
+      <div class="natural">
+        <figure>
+          <img
+            src="img/rev2-tornado-box-attempt.png"
+            alt="Tornado rewritten with box gaps"
+          />
+          <figcaption>
+            The rewrite, run in a throwaway copy. Not identical to the branch.
+          </figcaption>
+        </figure>
+      </div>
+      <p class="label prop">Sketch</p>
+      {{code:r2-tornado-box}}
+
+      <h4>(ii) Wedges placed by hand with literal numbers</h4>
+      <p>
+        The multilevel silhouette tree and the outside-in tree compute angles in
+        story code and write them as literal <code>x</code> and <code>w</code>.
+        The balloon chart's strings are literal heights in a wavy space. No
+        relation places these marks, so nothing embeds them.
+      </p>
+      <div class="strip wide">
+        <figure>
+          <img
+            src="img/rev2-flag-multilevel-silhouette-tree.png"
+            alt="Multilevel silhouette, flag pair"
+          />
+          <figcaption>
+            Multilevel silhouette tree. Without the flag the wedges and the disc
+            become lines.
+          </figcaption>
+        </figure>
+        <figure>
+          <img
+            src="img/rev2-flag-outside-in-tree.png"
+            alt="Outside-in, flag pair"
+          />
+          <figcaption>
+            Outside-in tree. Without the flag it is four tick lines.
+          </figcaption>
+        </figure>
+        <figure>
+          <img
+            src="img/rev2-flag-balloon-chart.png"
+            alt="Balloon chart, flag pair"
+          />
+          <figcaption>
+            Balloon chart. Without <b>emY</b> the strings are straight.
+          </figcaption>
+        </figure>
+      </div>
+      {{code:r2-wedge}}
+      <details class="code">
+        <summary>The balloon's string</summary>
+        <div class="inner">{{code:r2-balloon}}</div>
+      </details>
+      <div class="callout">
+        <b>Fork: a literal written in the space.</b> (a) A literal
+        <code>x</code> or <code>w</code> on a mark with no relation counts as a
+        quantity of the space, so these stories embed with no flag. (b) The
+        story writes its literals as data with <code>datum(...)</code>, so they
+        embed through the data scale. (c) Keep an override, which is today's
+        flag. This one is the maintainer's call, and there is no recommendation.
+      </div>
+      {{code:r2-wedge-datum}}
+
+      <h4>(iii) The node-link sunburst, placed by a center align</h4>
+      <p>
+        The GoTree node-link sunburst aligns each parent to its children at
+        their middle. That pins one point, so without the flag only the leaf
+        ring keeps its shape. Aligning at start and end instead fixes both
+        edges. That rewrite ran, and its normalized DOM is byte-identical to the
+        branch's render.
+      </p>
+      <div class="strip wide">
+        <figure>
+          <img
+            src="img/rev2-flag-nodelink-sunburst.png"
+            alt="Node-link sunburst, flag pair"
+          />
+          <figcaption>The flag kept, then removed.</figcaption>
+        </figure>
+        <figure>
+          <img
+            src="img/rev2-nodelink-sunburst-rewrite.png"
+            alt="Node-link sunburst rewritten without the flag"
+          />
+          <figcaption>
+            The flag kept, then removed with the parent aligned at both edges.
+            Identical.
+          </figcaption>
+        </figure>
+      </div>
+      <p class="label">Code today</p>
+      {{code:r2-nodelink-sunburst}}
+      <p class="label prop">Rewrite, run</p>
+      {{code:r2-nodelink-rewrite}}
+      <p>
+        Recommended for (i) and (iii): rewrite each to relations that fix both
+        edges, story by story. That is now done. The tornado and violin trees
+        were rewritten from their GoTree specs, with the axis swap and weights
+        in place of pitches, and the node-link sunburst gives its wedges
+        weights.
+      </p>
+      <p class="note">
+        <code>emX</code> and <code>emY</code> cannot be deleted from the API
+        yet, since the multilevel silhouette tree and the outside-in tree still
+        use them. The <code>embed()</code> that <code>connect</code> uses inside
+        the library stays either way.
+      </p>
+    </div>
+
+    <!-- D4 -->
+    <div class="card">
+      <h3>
+        Embedding from relations that fix both edges
+        <span class="tag today">decided</span>
+      </h3>
+      <p>
+        The rule is the one in open question 3. A mark embedded on one axis only
+        is drawn as a filled band, not a stroked line. These pairs show the
+        change in the commit that made the rule.
+      </p>
+      <div class="strip wide">
+        <figure>
+          <img src="img/rev2-embed-chord.png" alt="Chord, before and now" />
+          <figcaption>
+            Chord arcs. The notches at the sub-arc joins are gone.
+          </figcaption>
+        </figure>
+        <figure>
+          <img
+            src="img/rev2-embed-pixel-bars-apart.png"
+            alt="Pixel bars apart, before and now"
+          />
+          <figcaption>
+            Bars with pixel widths in a spread. Box spacing fixes both edges, so
+            they are now wedges.
+          </figcaption>
+        </figure>
+        <figure>
+          <img
+            src="img/rev2-embed-pixel-bar-alone.png"
+            alt="Pixel bar alone, before and now"
+          />
+          <figcaption>
+            A lone bar with a pixel width. No relation, so it stays ink. Same
+            picture.
+          </figcaption>
+        </figure>
+        <figure>
+          <img
+            src="img/rev2-embed-gotree-sunburst-radial-band.png"
+            alt="GoTree sunburst, before and now"
+          />
+          <figcaption>
+            GoTree sunburst with its <b>emY</b> flag, then with the flag
+            dropped. Both are rendered with the branch's code today. Same
+            picture.
+          </figcaption>
+        </figure>
+      </div>
+      <h4>Every story the branch changed, main beside branch</h4>
+      <p>
+        Sixteen stories changed from embedding alone. The expected kinds of
+        change are an arc that now ends on the mark's edges, a stroke that is
+        now an outline, a flag dropped with the same picture, or a root node
+        that now shows where main drew nothing. Captions marked <b>Flag</b>
+        show something else.
+      </p>
+      <p>
+        Seven stories below now show a root node that main did not draw. In each
+        one the spec gives the root a size and a fill. In six of them the GoTree
+        reference image also shows a root, and for the node-link sunburst no
+        reference was checked. Main hid the root because a ring that spans the
+        full circle collapsed to a point. On the branch a mark that spans a full
+        turn has no seam, so no white line runs from the center to 12 o'clock.
+      </p>
+      <div class="strip wide">
+        <figure>
+          <img
+            src="img/rev2-main-vs-branch-nested-pietree.png"
+            alt="Nested pie tree"
+          />
+          <figcaption>Nested pie tree. Same picture.</figcaption>
+        </figure>
+        <figure>
+          <img
+            src="img/rev2-main-vs-branch-clock-tree-with-link.png"
+            alt="Clock tree with link"
+          />
+          <figcaption>Clock tree with link. Same picture.</figcaption>
+        </figure>
+        <figure>
+          <img
+            src="img/rev2-main-vs-branch-multilevel-silhouette-tree.png"
+            alt="Multilevel silhouette tree"
+          />
+          <figcaption>
+            Multilevel silhouette tree. Same picture as main.
+          </figcaption>
+        </figure>
+        <figure>
+          <img
+            src="img/rev2-main-vs-branch-outside-in-tree.png"
+            alt="Outside-in tree"
+          />
+          <figcaption>Outside-in tree. Same picture.</figcaption>
+        </figure>
+        <figure>
+          <img
+            src="img/rev2-main-vs-branch-violin-tree.png"
+            alt="Violin tree"
+          />
+          <figcaption>
+            Violin tree. Same picture. Since rewritten; see the GoTree cards
+            above.
+          </figcaption>
+        </figure>
+        <figure>
+          <img
+            src="img/rev2-main-vs-branch-balloon-chart.png"
+            alt="Balloon chart"
+          />
+          <figcaption>Balloon chart. Same picture.</figcaption>
+        </figure>
+        <figure>
+          <img
+            src="img/rev2-main-vs-branch-hierarchical-sector-chart.png"
+            alt="Hierarchical sector chart"
+          />
+          <figcaption>
+            Hierarchical sector chart. The root now shows as a red-orange disc
+            at the center, as in the GoTree reference image.
+          </figcaption>
+        </figure>
+        <figure>
+          <img src="img/rev2-main-vs-branch-icicleplot.png" alt="Icicle plot" />
+          <figcaption>
+            Icicle plot in polar. The root now shows as a disc at the center.
+            Its reference is a cartesian icicle, whose top band is the root. The
+            rings around the root sit at uneven radii, as they do on main. Since
+            rewritten as the cartesian icicle of its reference; see the GoTree
+            cards above.
+          </figcaption>
+        </figure>
+        <figure>
+          <img
+            src="img/rev2-main-vs-branch-sector-tree2.png"
+            alt="Sector tree 2"
+          />
+          <figcaption>
+            Sector tree 2. The root now shows as a dark disc at the center. The
+            reference's root is the left half-disc; the GoTree cards above show
+            the story rewritten to match.
+          </figcaption>
+        </figure>
+        <figure>
+          <img
+            src="img/rev2-main-vs-branch-gotree-sunburst.png"
+            alt="GoTree sunburst"
+          />
+          <figcaption>
+            GoTree sunburst. The root now shows as a dark disc at the center, as
+            in the GoTree reference image.
+          </figcaption>
+        </figure>
+        <figure>
+          <img
+            src="img/rev2-main-vs-branch-nodelink-sunburst.png"
+            alt="Node-link sunburst"
+          />
+          <figcaption>
+            Node-link sunburst. The root now shows as a disc at the center. The
+            spec declares the root the same way as the other sunbursts. No
+            reference image was checked.
+          </figcaption>
+        </figure>
+        <figure>
+          <img
+            src="img/rev2-main-vs-branch-sector-tree.png"
+            alt="Sector tree"
+          />
+          <figcaption>
+            Sector tree. The root now shows as an 8 px circle at the center. The
+            GoTree reference draws the root as the outer circle, because its
+            rings run the other way. The GoTree cards above show the story
+            rewritten to match.
+          </figcaption>
+        </figure>
+        <figure>
+          <img src="img/rev2-main-vs-branch-tyre-tree.png" alt="Tyre tree" />
+          <figcaption>
+            <b>Flag.</b> Tyre tree. The root now shows as the dark outer rim, as
+            in the GoTree reference image. The layout did not change, and every
+            ring has the same radii on main and on the branch. The two sides are
+            scaled to the same height, so the rings look smaller on the branch.
+            The picture is clipped by 15 px on the right and the bottom, and it
+            was clipped on main too, with the same warning that it draws past
+            the canvas. The story's four bands are sized by hand in pixels and
+            need 224 px of radial room, and the canvas gives 187.5 px. That was
+            a problem in the story's spec. It is fixed in the GoTree cards
+            above.
+          </figcaption>
+        </figure>
+        <figure>
+          <img
+            src="img/rev2-main-vs-branch-spread-end-under-coord.png"
+            alt="Spread under a wavy space"
+          />
+          <figcaption>
+            <b>Flag.</b> A spread in a wavy space. The bars now bend on both
+            axes, and their outlines follow the wave.
+          </figcaption>
+        </figure>
+        <figure>
+          <img
+            src="img/rev2-main-vs-branch-tornado-tree.png"
+            alt="Tornado tree"
+          />
+          <figcaption>
+            Tornado tree. Turned by the end spacing default, open question 2.
+            Since rewritten; see the GoTree cards above.
+          </figcaption>
+        </figure>
+        <figure>
+          <img
+            src="img/rev2-main-vs-branch-tornado-tree2.png"
+            alt="Tornado tree 2"
+          />
+          <figcaption>
+            Tornado tree 2. Turned by the end spacing default, open question 2.
+            Since rewritten; see the GoTree cards above.
+          </figcaption>
+        </figure>
+      </div>
+    </div>
+
+    <!-- D5 -->
+    <div class="card">
+      <h3>
+        <code>Coord.clock</code> is a preset of <code>Coord.polar</code>
+        <span class="tag today">decided</span>
+      </h3>
+      <p>
+        <code>Coord.clock()</code> is <code>Coord.polar</code> with 0 at 12
+        o'clock and turning clockwise. It is sent over the wire as polar, and it
+        takes only the options it does not fix. Any other start is written on
+        <code>Coord.polar</code>.
+      </p>
+      <div class="strip small">
+        <figure>
+          <img src="img/rev2-pie-polar.png" alt="Pie in polar" />
+          <figcaption>
+            <b>Coord.polar()</b>. 0 at 3 o'clock, counterclockwise.
+          </figcaption>
+        </figure>
+        <figure>
+          <img src="img/rev2-pie-clock.png" alt="Pie in clock" />
+          <figcaption>
+            <b>Coord.clock()</b>. 0 at 12 o'clock, clockwise.
+          </figcaption>
+        </figure>
+        <figure>
+          <img
+            src="img/rev2-pie-polar-clockwise.png"
+            alt="Pie in polar, clockwise"
+          />
+          <figcaption>
+            <b>Coord.polar({ baselineAngle: 0, direction: -1 })</b>. 0 at 3
+            o'clock, clockwise.
+          </figcaption>
+        </figure>
+      </div>
+      {{code:r2-pies}} {{code:r2-clock-error}}
+    </div>
+
+    <!-- D7 -->
+    <div class="card">
+      <h3>
+        Refs across a coordinate space, and a polygon over marks
+        <span class="tag today">decided</span>
+      </h3>
+      <p>
+        A mark outside a polar layer can refer to marks inside it, and it reads
+        them where the space draws them. A <code>polygon</code> or
+        <code>line</code> over a selection runs through those points.
+      </p>
+      <div class="strip small">
+        <figure>
+          <img src="img/rev2-radar-outside-open.png" alt="Outside, open" />
+          <figcaption>
+            A line outside the space, through the points inside it.
+          </figcaption>
+        </figure>
+        <figure>
+          <img src="img/rev2-radar-inside-coord.png" alt="Inside the space" />
+          <figcaption>
+            The line inside the space, so it bends with the angle.
+          </figcaption>
+        </figure>
+      </div>
+      {{code:r2-radar-outside-open}}
+      <details class="code">
+        <summary>Inside the space</summary>
+        <div class="inner">{{code:r2-radar-inside}}</div>
+      </details>
+    </div>
+  </div>
+</main>
