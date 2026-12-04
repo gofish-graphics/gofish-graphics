@@ -1195,11 +1195,16 @@
   </ul>
   <h3>The recommendation</h3>
   <p>
-    <code>fits</code>. It is the only candidate that names the test, and the
-    test is what separates this operator from <code>cases</code>. It reads well
-    in every position, including with a cost. The boolean tool in the low-level
-    callback gets another name, and the <code>"auto"</code> strings stay as
-    sugar for a <code>fits</code> list. The second choice is <code>auto</code>.
+    Josh narrowed the list to <code>fits</code>, <code>fit</code> and
+    <code>bestFit</code> on 2026-12-04, because <code>auto</code> and
+    <code>choose</code> have nothing to do with layout. Of those three,
+    <code>bestFit</code> used alone, with no <code>firstFit</code> beside it.
+    The list is in order of preference, so the best of the alternatives that fit
+    is the first one that fits, and with a cost it is the best by that cost. One
+    name covers both. It is a noun phrase for one thing, so it does not read as
+    a yes or no question as <code>fits(x)</code> does, and it does not read as
+    "scale these to fit" as <code>fit</code> can. An earlier draft of this
+    section recommended <code>fits</code>.
   </p>
   <p>
     This would also rename the operator in the choice and cost proposal, which

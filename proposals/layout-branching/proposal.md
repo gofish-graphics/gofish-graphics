@@ -733,7 +733,7 @@ choose([a, b, c], { cost: [Cost.overflow(), Cost.lines()] });
 
 ### The recommendation
 
-`fits`. It is the only candidate that names the test, and the test is what separates this operator from `cases`. It reads well in every position, including with a cost. The boolean tool in the low-level callback gets another name, and the `"auto"` strings stay as sugar for a `fits` list. The second choice is `auto`.
+Josh narrowed the list to `fits`, `fit` and `bestFit` on 2026-12-04, because `auto` and `choose` have nothing to do with layout. Of those three, `bestFit` used alone, with no `firstFit` beside it. The list is in order of preference, so the best of the alternatives that fit is the first one that fits, and with a cost it is the best by that cost. One name covers both. It is a noun phrase for one thing, so it does not read as a yes or no question as `fits(x)` does, and it does not read as "scale these to fit" as `fit` can. An earlier draft of this section recommended `fits`.
 
 This would also rename the operator in the choice and cost proposal, which is not signed off.
 
