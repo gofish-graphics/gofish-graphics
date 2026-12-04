@@ -31,6 +31,13 @@ export type { LengthValue, Length } from "./ast/length";
 // collide with the exported wire type `Length`.)
 export { measure } from "./ast/measuredLength";
 export { maxLength } from "./ast/length";
+// PROTOTYPE (user-space layouts): a layout operator from a user's `measure`
+// and `place` functions.
+export { createLayout } from "./ast/graphicalOperators/createLayout";
+export type {
+  Box as LayoutBox,
+  Child as LayoutChild,
+} from "./ast/graphicalOperators/createLayout";
 // `chunk(size)` — a `by` key that groups consecutive rows `size` at a time
 // (a bin over row position).
 export { chunk } from "./ast/data";

@@ -2704,6 +2704,10 @@ export class GoFishNode {
     const parentDirection = yDirection(this.parent);
     this._spans.plot.fill(undefined);
     this._spans.bare.fill(undefined);
+    // PROTOTYPE (user-space layouts): a layout replaces the one before it,
+    // so its ledger starts empty. A trial layout (`createLayout`'s child
+    // `r`) would otherwise fix the box the real layout writes after it.
+    this._bbox = undefined;
     if (this.strokeOverhang > 0) {
       const session = this.tryGetRenderSession();
       if (session !== undefined) session.outlined = true;

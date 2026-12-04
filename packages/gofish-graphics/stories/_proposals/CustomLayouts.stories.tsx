@@ -6,6 +6,8 @@ import {
   chart,
   circle,
   Constraint,
+  createLayout,
+  type LayoutBox,
   layer,
   line,
   measure,
@@ -655,4 +657,265 @@ export const ForceAsDataWide: StoryObj = {
 };
 export const ForceAsDataTall: StoryObj = {
   render: show(forceAsData(), 300, 420),
+};
+
+// ═══ Place: a layout as `measure` and `place` functions ══════════════════
+//
+// `createLayout({ channels, measure, place })`: `place` returns one box per
+// child in pixels; the engine lays each child out in its box. One
+// definition is an operator in a flow and a combinator over a child list.
+
+// ─── Place 1. Treemap ────────────────────────────────────────────────────
+
+/** Squarify the weights (largest first) into boxes of `[0, w] × [0, h]`. */
+export function squarifyBoxes(ws: number[], w: number, h: number) {
+  const boxes: LayoutBox[] = [];
+  let [x, y, rest] = [0, 0, sum(ws)];
+  for (let i = 0; i < ws.length; ) {
+    const alpha = Math.max(w / h, h / w) / (rest * PHI);
+    const worst = (s: number, lo: number, hi: number) =>
+      Math.max(hi / (s * s * alpha), (s * s * alpha) / lo);
+    let [k, s, lo, hi] = [i + 1, ws[i], ws[i], ws[i]];
+    for (; k < ws.length; k++) {
+      const [s2, lo2, hi2] = [
+        s + ws[k],
+        Math.min(lo, ws[k]),
+        Math.max(hi, ws[k]),
+      ];
+      if (worst(s2, lo2, hi2) > worst(s, lo, hi)) break;
+      [s, lo, hi] = [s2, lo2, hi2];
+    }
+    const across = w < h ? h * (s / rest) : w * (s / rest);
+    let at = w < h ? x : y;
+    for (let j = i; j < k; j++) {
+      const len = ((w < h ? w : h) * ws[j]) / s;
+      boxes.push(
+        w < h
+          ? { x: at, y, w: len, h: across }
+          : { x, y: at, w: across, h: len }
+      );
+      at += len;
+    }
+    if (w < h) [y, h] = [y + across, h - across];
+    else [x, w] = [x + across, w - across];
+    [rest, i] = [rest - s, k];
+  }
+  return boxes;
+}
+
+// The user code: squarify the children by weight, largest first, and move
+// each box in by half the gap from every edge it shares with a sibling.
+export const treemap = createLayout({
+  channels: { weight: "size" },
+  place: ({ w, h }, children, { gap = 0 }: { gap?: number }) => {
+    const ws = children.map((c) => c.weight);
+    const order = byWeight(ws);
+    const boxes = squarifyBoxes(
+      order.map((i) => ws[i]),
+      w,
+      h
+    );
+    const out: LayoutBox[] = [];
+    order.forEach((i, k) => {
+      const b = boxes[k];
+      const g = gap / 2;
+      const [x0, y0] = [b.x > 1e-6 ? g : 0, b.y > 1e-6 ? g : 0];
+      const x1 = b.x + b.w! < w - 1e-6 ? g : 0;
+      const y1 = b.y + b.h! < h - 1e-6 ? g : 0;
+      out[i] = { x: b.x + x0, y: b.y + y0, w: b.w! - x0 - x1, h: b.h! - y0 - y1 };
+    });
+    return out;
+  },
+});
+
+const placeTreemap = (opts: object = {}) =>
+  chart(catches, { w: W, h: H })
+    .flow(treemap({ by: "label", weight: "count", ...opts }))
+    .mark(cellOf);
+
+export const PlaceTreemap: StoryObj = {
+  render: beside(placeTreemap(), builtinTreemap()),
+};
+
+export const PlaceTreemapNested: StoryObj = {
+  render: beside(
+    chart(seafood, { w: W, h: H })
+      .flow(
+        treemap({ by: "lake", weight: "count" }),
+        treemap({ by: "species", weight: "count" })
+      )
+      .mark(rect({ fill: "species", stroke: "white", strokeWidth: 1 })),
+    nestedTreemap(Tiling.squarify())
+  ),
+};
+
+export const PlaceTreemapSpacing: StoryObj = {
+  render: beside(
+    placeTreemap({ gap: 4 }),
+    builtinTreemap(catches, { spacing: 4 })
+  ),
+};
+
+// ─── Place 2. Circle packing ─────────────────────────────────────────────
+
+/** A box per packed disc, `2 k r` on a side, the pack centered in w × h. */
+const discBoxes = (
+  cs: Disc[],
+  e: Disc,
+  rs: number[],
+  k: number,
+  w: number,
+  h: number
+): LayoutBox[] =>
+  cs.map((c, i) => ({
+    x: w / 2 + c.x - e.x - k * rs[i],
+    y: h / 2 + c.y - e.y - k * rs[i],
+    w: 2 * k * rs[i],
+    h: 2 * k * rs[i],
+  }));
+
+// The user code: find the scale `k` whose pack, with a 3 px gap, fits the
+// bounds, and make each disc `2 k r` pixels. Its own size, when a parent
+// asks, is its pack at `k = 1`.
+export const packLayout = createLayout({
+  channels: { r: "size" },
+  measure: (children, { gap = GAP }: { gap?: number }) => {
+    const cs = packSiblings(children.map((c) => ({ r: c.r + gap / 2 })));
+    const d = 2 * packEnclose(cs)!.r;
+    return { w: d, h: d };
+  },
+  place: ({ w, h }, children, { gap = GAP }) => {
+    const rs = children.map((c) => c.r);
+    const { k, cs, e } = fitPack(rs, Math.min(w, h), gap);
+    return discBoxes(cs, e, rs, k, w, h);
+  },
+});
+
+const seafoodR = seafood.map((d) => ({ ...d, r: Math.sqrt(d.count) }));
+export const PlacePack: StoryObj = {
+  render: beside(
+    chart(seafoodR, { w: P, h: P })
+      .flow(packLayout({ r: "r" }))
+      .mark((d: any): any =>
+        circle({ fill: lakeColor(d[0].lake), opacity: 0.85 })
+      ),
+    builtinPack(seafood)
+  ),
+};
+
+// The user code: pack the children by their own circles, at their own
+// size, in the middle of the bounds.
+export const packMarks = createLayout({
+  place: ({ w, h }, children) => {
+    const cs = packSiblings(children.map((c) => ({ r: c.r! + GAP / 2 })));
+    const e = packEnclose(cs)!;
+    return children.map((c, i) => ({
+      x: w / 2 + cs[i].x - e.x - c.w! / 2,
+      y: h / 2 + cs[i].y - e.y - c.h! / 2,
+    }));
+  },
+});
+
+export const PlacePackOfMarks: StoryObj = {
+  render: show(packMarks({}, lakeNames.map(lakePanel)), P, P),
+};
+
+// Two levels: the lakes packed by their own circles, each lake a pack of
+// its species: the same `packLayout` twice in one flow.
+export const PlacePackNested: StoryObj = {
+  render: show(
+    chart(seafoodR, { w: P, h: P })
+      .flow(packLayout({ by: "lake" }), packLayout({ by: "species", r: "r" }))
+      .mark((d: any): any => circle({ fill: speciesColor(d[0].species) })),
+    P,
+    P
+  ),
+};
+
+// The same, each lake a layer of its circle and its pack of species.
+export const PlacePackNestedCircle: StoryObj = {
+  render: show(
+    chart(seafoodR, { w: P, h: P })
+      .flow(packLayout({ by: "lake" }))
+      .mark((rows: any): any =>
+        layer([
+          circle({ fill: lakeColor(rows[0].lake), opacity: 0.18 }),
+          packLayout(
+            { r: rows.map((d: any) => d.r) },
+            rows.map((d: any) => circle({ fill: speciesColor(d.species) }))
+          ),
+        ])
+      ),
+    P,
+    P
+  ),
+};
+
+// ─── Place 3. A force layout ─────────────────────────────────────────────
+
+// The user code: simulate in the bounds; each node's center where it ends.
+export const force = createLayout({
+  place: ({ w, h }, children, { links }: { links?: [number, number][] }) => {
+    const at = simulate(
+      children.map((c) => c.r!),
+      links ?? [],
+      w,
+      h
+    );
+    return children.map((c, i) => ({
+      x: at[i][0] - c.w! / 2,
+      y: at[i][1] - c.h! / 2,
+    }));
+  },
+});
+
+// The layout node in a layer, the edges relations of the layer. (Edges as
+// plain siblings in the layer fail: a string `ref` is legal only inside a
+// `.relate()`.)
+const placeForce = () =>
+  layer([force({ links: linkIdx }, gNodes.map(gNode))]).relate(() =>
+    gLinks.map((l) => gEdge(l).zOrder(-1))
+  );
+
+export const PlaceForceWide: StoryObj = {
+  render: show(placeForce(), 520, 300),
+};
+export const PlaceForceTall: StoryObj = {
+  render: show(placeForce(), 300, 420),
+};
+
+// ─── Place 4. A beeswarm ─────────────────────────────────────────────────
+
+// The user code: each dot at its count on x, moved up or down from the
+// middle until it overlaps no dot placed before. `place` reads no scale,
+// so it makes its own: the counts' range across the bounds.
+export const swarm = createLayout({
+  channels: { x: "pos" },
+  place: ({ w, h }, children) => {
+    const xs = children.map((c) => c.x);
+    const [lo, hi] = [Math.min(...xs), Math.max(...xs)];
+    const done: Disc[] = [];
+    return children.map((c, i) => {
+      const r = c.r!;
+      const x = r + ((xs[i] - lo) / (hi - lo || 1)) * (w - 2 * r);
+      let y = h / 2;
+      const hits = () =>
+        done.some((d) => Math.hypot(d.x - x, d.y - y) < d.r + r + 1);
+      for (let n = 1; hits(); n++)
+        y = h / 2 + (n % 2 ? 1 : -1) * Math.ceil(n / 2) * 2;
+      done.push({ x, y, r });
+      return { x: x - r, y: y - r };
+    });
+  },
+});
+
+export const PlaceBeeswarm: StoryObj = {
+  render: () => {
+    const container = initializeContainer();
+    chart(seafood, { w: 460, h: 160 })
+      .flow(swarm({ x: "count" }))
+      .mark((d: any): any => circle({ r: 5, fill: lakeColor(d[0].lake) }))
+      .render(container, { w: 460, h: 160, axes: true });
+    return container;
+  },
 };
