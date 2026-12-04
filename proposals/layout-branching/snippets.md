@@ -220,14 +220,6 @@ choose([a, b, c]);                                   // the first that fits
 cases([bounds.w.gtEq(400), a]).otherwise(b);         // the first whose condition holds
 ```
 
-<!-- id: rec-sugar -->
-
-```js
-choose([a, b, c]);
-// is the same as
-cases([fits(a), a], [fits(b), b]).otherwise(c);
-```
-
 <!-- id: python -->
 
 ```python

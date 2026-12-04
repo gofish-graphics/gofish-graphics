@@ -571,15 +571,9 @@ choose([a, b, c]); // the first that fits
 cases([bounds.w.gtEq(400), a]).otherwise(b); // the first whose condition holds
 ```
 
-With no cost, `choose` is `cases` with "fits" as each condition.
+The two differ in who supplies the test. In `cases` the author writes the test. In `choose` the engine supplies it. The next section says why they do not overlap.
 
-```js
-choose([a, b, c]);
-// is the same as
-cases([fits(a), a], [fits(b), b]).otherwise(c);
-```
-
-So there are three new leaves for a condition, `bounds.w`, `bounds.h` and `fits(alternative)`, and they combine with the operations the expression language already has, e.g., `bounds.w.gtEq(400).and(fits(a))`.
+There are two new leaves for a condition, `bounds.w` and `bounds.h`. They combine with the operations the expression language already has, e.g., `bounds.w.gtEq(400).and(bounds.h.gtEq(200))`.
 
 **One rule for picking.** The engine takes the alternatives in order. For each one, it lays out with that alternative and tests its condition. It keeps the first alternative whose condition holds. This is the same rule for a condition on the bounds and for "fits", so an author has one thing to learn.
 
@@ -593,8 +587,8 @@ Why this and not the others:
 
 - **The engine can read it.** The parity branch's API rules say "Inspectable by default; closures degrade gracefully". Points 2 and 3 above are what that rule buys: labels, axes and a legend for the alternative that is drawn.
 - **It crosses to Python.** A Python function that is read during layout raises today, because layout is synchronous and the bridge is not. `cases` and `choose` are data.
-- **One concept is one operator.** A conditional on data and a conditional on size are the same `cases`. `choose` is defined by a rewrite into it, so the two do not overlap.
-- **A default is sugar.** "The first that fits" is a default an author can write out in full.
+- **One concept is one operator.** A conditional on data and a conditional on size are the same `cases`. `choose` is a different concept, and the two share no case.
+- **A default is sugar.** "The first that fits" is `choose` with its default cost, and an author can write that cost out.
 - **It is the combination the survey did not find.** CSS has the condition and SwiftUI has the first fit. Neither has both.
 
 What would change the pick:
@@ -609,6 +603,36 @@ What would change the pick:
 - **Cost.** The rule lays out once for each alternative it tests. Several choices in one layout are picked one at a time, in order. Picking the best combination is the pretty printer problem, and the choice and cost proposal covers it.
 - **Padding in the fit test.** The treemap names touch their cells' edges.
 
+## Are `cases` and `choose` orthogonal?
+
+Josh's worry, in his words:
+
+> it seems like choose is more tightly integrated with layout than cases... but the name `choose` suggests something more generic than that\! On the other hand, cases makes a lot of sense for generic branching everywhere eg just picking colors based on some data, but then if we give it access to bounds all of a sudden it starts to have something to do with layout as well
+
+They are orthogonal if the line between them is who supplies the test.
+
+- **`cases`**: the author writes the test, as an expression over inputs. The inputs are the data, the pointer, time, and now the bounds.
+- **`choose`**: the engine supplies the test. It lays out an alternative and judges the result, by fit or by a cost. The author gives the alternatives and at most names the cost.
+
+What each one selects is a separate question, and both can select any value. So there are two independent axes, and all four combinations exist.
+
+|                  | The author's condition decides                                   | The engine's test decides    |
+| ---------------- | ---------------------------------------------------------------- | ---------------------------- |
+| Selects a value  | `fill: cases([field("count").gt(cut), "red"]).otherwise("blue")` | `angle: choose([0, 45, 90])` |
+| Selects a layout | `cases([bounds.w.gtEq(400), row]).otherwise(column)`             | `choose([beside, below])`    |
+
+On the two halves of the worry:
+
+**`cases` does not become a layout operator.** `bounds` is an input, as the pointer and the clock are inputs. A fill whose condition reads the pointer has to do with interaction, and nobody would call `cases` an interaction operator for it. What an expression has to do with comes from the leaves it reads. At the root, the bounds are the size passed to `render`, which is an input in the plainest sense.
+
+A leaf does bring one rule with it, which is when it can be read. A field can be read once there is a datum. The pointer can be read on each frame. The bounds can be read only during layout. So an expression that reads `bounds` cannot set something that layout itself depends on from the outside, e.g., a bar's data height, and that is an error. The prototype's measured lengths already have a rule of this kind.
+
+**`choose` is tied to layout by its test, and that is where it should be.** The only thing an engine can judge without the author's help is the result of laying something out. That is why its tests are "fits" and the `Cost` family. What it selects is as generic as its name says: an angle, a column count, a label placement, or a whole layout.
+
+To keep the two from overlapping, this page drops one thing from its earlier draft. `fits(alternative)` is not a leaf of the expression language. With it, `cases([fits(a), a]).otherwise(b)` and `choose([a, b])` would be two spellings of one thing. Without it, a `cases` condition never mentions the alternative it guards, and a `choose` never takes a condition from the author. To use both, nest them.
+
+Underneath, both are one kind of node, as the next section shows. That is shared machinery, and it is not an overlap an author sees.
+
 ## Does this extend to `choose` with a cost?
 
 Josh asked whether this extends to the general `choose`, the one that picks by dynamic programming. It does, with one correction to how the two spellings relate.
@@ -621,7 +645,7 @@ The general node is a set of alternatives, a condition on each, and a cost. The 
 | `choose([a, b, c])`                                            | those that fit                 | list order     |
 | `choose([a, b, c], { cost: [Cost.overflow(), Cost.lines()] })` | all                            | the cost given |
 
-So `choose` is not sugar for `cases` in general. Both are sugar for the one node, and they agree when the cost is list order. "The first whose condition holds" is "the lowest cost" when the cost is the position in the list.
+So the engine needs one kind of node for both. "The first whose condition holds" is "the lowest cost" when the cost is the position in the list. The author still sees two operators, because one takes conditions and the other takes a cost.
 
 The rule on this page picks one node at a time. Dynamic programming changes that step and nothing an author writes. Each alternative reports its size as a set of candidates, a parent combines the sets and drops a candidate that another one beats on every count, and the pick happens once for the whole group that shares a scale. This is the method of the pretty printers of Bernardy and of Porncharoenwase, Pombrio and Torlak, and the choice and cost proposal covers it.
 
@@ -661,6 +685,6 @@ Stories that pick by hand today and would use this are `FacetedScatterDriving` a
 
 ## Decisions
 
-1.  Are the forms `cases` for a conditional and `choose` for a fit or a cost, both over one node whose rule is "the allowed alternative with the lowest cost"?
+1.  Is the line between the two "who supplies the test", with `fits` kept out of the expression language so that `cases` and `choose` do not overlap?
 
 Decided on 2026-12-04: a choice sizes itself to the alternative it draws and shares its parent's scale, and the leaves are `bounds.w` and `bounds.h`.

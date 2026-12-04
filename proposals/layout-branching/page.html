@@ -12,6 +12,11 @@
       <li><a href="#prototype">What the prototype showed</a></li>
       <li><a href="#recommendation">The recommendation</a></li>
       <li>
+        <a href="#orthogonal"
+          >Are <code>cases</code> and <code>choose</code> orthogonal?</a
+        >
+      </li>
+      <li>
         <a href="#cost">Does this extend to <code>choose</code> with a cost?</a>
       </li>
       <li><a href="#python">Python</a></li>
@@ -863,15 +868,15 @@
   <p><strong>Two spellings for it.</strong></p>
   {{code:rec-spellings}}
   <p>
-    With no cost, <code>choose</code> is <code>cases</code> with "fits" as each
-    condition.
+    The two differ in who supplies the test. In <code>cases</code> the author
+    writes the test. In <code>choose</code> the engine supplies it. The next
+    section says why they do not overlap.
   </p>
-  {{code:rec-sugar}}
   <p>
-    So there are three new leaves for a condition, <code>bounds.w</code>,
-    <code>bounds.h</code> and <code>fits(alternative)</code>, and they combine
-    with the operations the expression language already has, e.g.,
-    <code>bounds.w.gtEq(400).and(fits(a))</code>.
+    There are two new leaves for a condition, <code>bounds.w</code> and
+    <code>bounds.h</code>. They combine with the operations the expression
+    language already has, e.g.,
+    <code>bounds.w.gtEq(400).and(bounds.h.gtEq(200))</code>.
   </p>
   <p>
     <strong>One rule for picking.</strong> The engine takes the alternatives in
@@ -912,11 +917,12 @@
     <li>
       <strong>One concept is one operator.</strong> A conditional on data and a
       conditional on size are the same <code>cases</code>. <code>choose</code>
-      is defined by a rewrite into it, so the two do not overlap.
+      is a different concept, and the two share no case.
     </li>
     <li>
-      <strong>A default is sugar.</strong> "The first that fits" is a default an
-      author can write out in full.
+      <strong>A default is sugar.</strong> "The first that fits" is
+      <code>choose</code> with its default cost, and an author can write that
+      cost out.
     </li>
     <li>
       <strong>It is the combination the survey did not find.</strong> CSS has
@@ -964,6 +970,110 @@
     </li>
   </ul>
 
+  <h2 id="orthogonal">
+    Are <code>cases</code> and <code>choose</code> orthogonal?
+  </h2>
+  <p>Josh's worry, in his words:</p>
+  <blockquote>
+    <p>
+      it seems like choose is more tightly integrated with layout than cases...
+      but the name <code>choose</code> suggests something more generic than
+      that! On the other hand, cases makes a lot of sense for generic branching
+      everywhere eg just picking colors based on some data, but then if we give
+      it access to bounds all of a sudden it starts to have something to do with
+      layout as well
+    </p>
+  </blockquote>
+  <p>They are orthogonal if the line between them is who supplies the test.</p>
+  <ul>
+    <li>
+      <strong><code>cases</code></strong
+      >: the author writes the test, as an expression over inputs. The inputs
+      are the data, the pointer, time, and now the bounds.
+    </li>
+    <li>
+      <strong><code>choose</code></strong
+      >: the engine supplies the test. It lays out an alternative and judges the
+      result, by fit or by a cost. The author gives the alternatives and at most
+      names the cost.
+    </li>
+  </ul>
+  <p>
+    What each one selects is a separate question, and both can select any value.
+    So there are two independent axes, and all four combinations exist.
+  </p>
+  <div class="tablewrap">
+    <table>
+      <thead>
+        <tr>
+          <th></th>
+          <th>The author's condition decides</th>
+          <th>The engine's test decides</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <th scope="row">Selects a value</th>
+          <td>
+            <code
+              >fill: cases([field("count").gt(cut),
+              "red"]).otherwise("blue")</code
+            >
+          </td>
+          <td><code>angle: choose([0, 45, 90])</code></td>
+        </tr>
+        <tr>
+          <th scope="row">Selects a layout</th>
+          <td>
+            <code>cases([bounds.w.gtEq(400), row]).otherwise(column)</code>
+          </td>
+          <td><code>choose([beside, below])</code></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <p>On the two halves of the worry:</p>
+  <p>
+    <strong><code>cases</code> does not become a layout operator.</strong>
+    <code>bounds</code> is an input, as the pointer and the clock are inputs. A
+    fill whose condition reads the pointer has to do with interaction, and
+    nobody would call <code>cases</code> an interaction operator for it. What an
+    expression has to do with comes from the leaves it reads. At the root, the
+    bounds are the size passed to <code>render</code>, which is an input in the
+    plainest sense.
+  </p>
+  <p>
+    A leaf does bring one rule with it, which is when it can be read. A field
+    can be read once there is a datum. The pointer can be read on each frame.
+    The bounds can be read only during layout. So an expression that reads
+    <code>bounds</code> cannot set something that layout itself depends on from
+    the outside, e.g., a bar's data height, and that is an error. The
+    prototype's measured lengths already have a rule of this kind.
+  </p>
+  <p>
+    <strong
+      ><code>choose</code> is tied to layout by its test, and that is where it
+      should be.</strong
+    >
+    The only thing an engine can judge without the author's help is the result
+    of laying something out. That is why its tests are "fits" and the
+    <code>Cost</code> family. What it selects is as generic as its name says: an
+    angle, a column count, a label placement, or a whole layout.
+  </p>
+  <p>
+    To keep the two from overlapping, this page drops one thing from its earlier
+    draft. <code>fits(alternative)</code> is not a leaf of the expression
+    language. With it, <code>cases([fits(a), a]).otherwise(b)</code> and
+    <code>choose([a, b])</code> would be two spellings of one thing. Without it,
+    a <code>cases</code> condition never mentions the alternative it guards, and
+    a <code>choose</code> never takes a condition from the author. To use both,
+    nest them.
+  </p>
+  <p>
+    Underneath, both are one kind of node, as the next section shows. That is
+    shared machinery, and it is not an overlap an author sees.
+  </p>
+
   <h2 id="cost">Does this extend to <code>choose</code> with a cost?</h2>
   <p>
     Josh asked whether this extends to the general <code>choose</code>, the one
@@ -1009,10 +1119,10 @@
     </table>
   </div>
   <p>
-    So <code>choose</code> is not sugar for <code>cases</code> in general. Both
-    are sugar for the one node, and they agree when the cost is list order. "The
-    first whose condition holds" is "the lowest cost" when the cost is the
-    position in the list.
+    So the engine needs one kind of node for both. "The first whose condition
+    holds" is "the lowest cost" when the cost is the position in the list. The
+    author still sees two operators, because one takes conditions and the other
+    takes a cost.
   </p>
   <p>
     The rule on this page picks one node at a time. Dynamic programming changes
@@ -1114,9 +1224,9 @@
   <h2 id="decisions">Decisions</h2>
   <ol class="decisions">
     <li>
-      Are the forms <code>cases</code> for a conditional and <code>choose</code>
-      for a fit or a cost, both over one node whose rule is "the allowed
-      alternative with the lowest cost"?
+      Is the line between the two "who supplies the test", with
+      <code>fits</code> kept out of the expression language so that
+      <code>cases</code> and <code>choose</code> do not overlap?
     </li>
   </ol>
   <p>
