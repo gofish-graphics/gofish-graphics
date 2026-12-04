@@ -48,6 +48,7 @@ import { avoidedRefs } from "../nodeRefs";
 import type { Member, Pt } from "./enclose/prims";
 import { membersOf } from "./enclose/members";
 import { ovalOutline } from "./enclose/oval";
+import { circleOutline, enclosingDisc } from "./enclose/circle";
 import {
   cutOutline,
   encloseOutline,
@@ -62,12 +63,13 @@ import { Extent, hullExtent, padExtent } from "../extent";
 import * as Pwl from "../solver/pwl";
 import { ringPathData } from "../geometry/plane";
 import {
+  ellipseOutline,
   outlinePaint,
   ringOutline,
   roundedBoxOutline,
   simplifyRing,
 } from "../geometry/outline";
-import { ringsEnclosingCircle } from "../geometry/enclosingCircle";
+import { ringsEnclosingCircle, type Circle } from "../geometry/enclosingCircle";
 import { insetConvex, intersectRings } from "../geometry/clip";
 import {
   boxRing,
@@ -118,6 +120,18 @@ export type Resolved = {
 /** The shape, checked against the `Shape` family's table. */
 function checkedShape(shape: Shape | undefined): Shape {
   if (shape === undefined) return box();
+  // TODO(prototype): `Shape.disc()` is not in gofish-ir's `STRATEGIES`
+  // table yet, which `checkStrategy` reads, so it is checked here: it has
+  // no options. A real version adds it to the table and drops this.
+  if (shape.kind === "disc") {
+    const extra = Object.keys(shape).filter((k) => k !== "kind");
+    if (extra.length > 0)
+      throw new Error(
+        `[gofish] enclose({ shape }): Shape.disc has no options, but was ` +
+          `given ${extra.join(", ")}.`
+      );
+    return shape;
+  }
   Frontend.checkStrategy("Shape", shape, "enclose({ shape })");
   return shape;
 }
@@ -234,19 +248,23 @@ function Enclose(
             .flatMap((child, i) =>
               from > 0 && !avoids(child) ? [] : membersOf(placed[from + i])
             );
+        const own = geometry(0, memberCount);
+        const avoiding = geometry(memberCount, children.length);
         const loops = outlineOf(
           shape,
-          geometry(0, memberCount),
-          {
-            padding,
-            avoiding: geometry(memberCount, children.length),
-            clearance,
-          },
+          own,
+          { padding, avoiding, clearance },
           { min: [minX, minY], max: [maxX, maxY] }
         );
         // A computed outline's box is the outline's own.
         const pts = loops?.flat() ?? [];
         if (pts.length > 0) ({ minX, maxX, minY, maxY } = ringExtent(pts));
+        // PROTOTYPE: a circle that nothing cuts is exactly its disc, which
+        // its geometry reports as a circle, as an ellipse mark does.
+        const disc =
+          shape.kind === "disc" && avoiding.length === 0
+            ? enclosingDisc(own, padding)
+            : undefined;
         return {
           intrinsicDims: {
             x: minX,
@@ -257,7 +275,7 @@ function Enclose(
           transform: { translate: [undefined, undefined] },
           // The outline in the frame the children were read in, which is
           // the frame `local` maps from in `lower`.
-          renderData: { loops, box: [minX, minY, maxX, maxY] },
+          renderData: { loops, box: [minX, minY, maxX, maxY], disc },
         };
       },
       // The outline is the node's geometry: a `pack` that holds it packs the
@@ -273,6 +291,22 @@ function Enclose(
         if (loops === undefined || loops.length === 0) return { box };
         const d = node.yFrame.direction;
         const paint = outlinePaint({ fill, stroke, strokeWidth });
+        // PROTOTYPE: `Shape.disc()` uncut, as its exact circle.
+        const disc = renderData?.disc as Circle | undefined;
+        if (disc !== undefined) {
+          const [cx, cy, r] = [disc.cx, d * disc.cy, disc.r];
+          return {
+            box,
+            outline: (tolerance) => [
+              ellipseOutline(cx, cy, r, r, tolerance, paint),
+            ],
+            enclosingCircle: () => ({
+              cx,
+              cy,
+              r: r + outlineOverhang(stroke, strokeWidth),
+            }),
+          };
+        }
         return {
           box,
           // The painted loops, thinned to the tolerance asked for: an outer
@@ -399,12 +433,22 @@ function fillingLayout(
   const [w, h] = size;
   // The shape it is handed, unless that is its box.
   const cell = isWholeBox(space, w, h) ? undefined : space;
+  // The oval in the box, or the circle in the middle of it (PROTOTYPE).
+  const round =
+    shape.kind === "disc"
+      ? ovalRing(Math.min(w, h), Math.min(w, h)).map(
+          ([x, y]): [number, number] => [
+            x + (w - Math.min(w, h)) / 2,
+            y + (h - Math.min(w, h)) / 2,
+          ]
+        )
+      : ovalRing(w, h);
   const outline: Ring =
     shape.kind === "box"
       ? (cell ?? boxRing(w, h))
       : cell === undefined
-        ? ovalRing(w, h)
-        : (intersectRings(ovalRing(w, h), cell) ?? []);
+        ? round
+        : (intersectRings(round, cell) ?? []);
   const inner =
     padding > 0 && outline.length >= 3
       ? (insetConvex(outline, padding) ?? [])
@@ -510,6 +554,8 @@ function outlineOf(
       return encloseOutline(own, { ...shape, ...avoid });
     case "oval":
       return cutOutline(ovalOutline(own, avoid.padding), own, avoid);
+    case "disc":
+      return cutOutline(circleOutline(own, avoid.padding), own, avoid);
     case "box": {
       if (!avoid.avoiding?.length) return undefined;
       const { rx, ry } = cornerRadii(shape.rx, shape.ry, 2);

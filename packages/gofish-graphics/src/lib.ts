@@ -37,6 +37,10 @@ export { createOperator } from "./ast/graphicalOperators/createOperator";
 export type {
   Box as LayoutBox,
   Child as LayoutChild,
+  PlacedChild as LayoutPlacedChild,
+  MeasureArgs,
+  PlaceArgs,
+  GeometryArgs,
 } from "./ast/graphicalOperators/createOperator";
 // `chunk(size)` — a `by` key that groups consecutive rows `size` at a time
 // (a bin over row position).

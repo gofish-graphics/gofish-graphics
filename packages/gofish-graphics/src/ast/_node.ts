@@ -1058,6 +1058,13 @@ export class GoFishNode {
    *  does where it has a size of its own; a coordinate space does on both
    *  axes, as its room is its own coordinates. */
   public ownsScopeOn?: (axis: 0 | 1) => boolean;
+  /** PROTOTYPE (user-space layouts). Set by a construct with children
+   *  whose claim is its own rather than built from its children's (a
+   *  `createOperator` with a `measure`): whether its content fills the room
+   *  it is given on `axis` ({@link fillsBy}). Without it, a node with
+   *  children fills where every child does. Read while its claim is made,
+   *  after its definition's `resolveExtent`. */
+  public fillsOn?: (axis: 0 | 1) => boolean;
   /** Set on a ROOT node by the surface that built it (a chart builder or a
    *  component thunk): builds a fresh, unlaid-out copy of the same chart.
    *  Layout writes each node's box once, so a choice that must lay the chart
@@ -2099,7 +2106,8 @@ export class GoFishNode {
   /** Whether this node, which holds children, fills the room it is given
    *  on `axis`, where `childFills` says whether a child does: it has no
    *  scope of its own (`own`), and its room is given to it from outside its
-   *  content (`scope`) or every child fills. */
+   *  content (`scope`) or its content fills: every child fills, or, for a
+   *  construct whose claim is its own ({@link fillsOn}), it says so. */
   private fillsBy(
     axis: 0 | 1,
     childFills: (c: GoFishNode) => boolean,
@@ -2109,7 +2117,11 @@ export class GoFishNode {
     return (
       !own &&
       (scope ||
-        this.children.every((c) => c instanceof GoFishNode && childFills(c)))
+        (this.fillsOn !== undefined
+          ? this.fillsOn(axis)
+          : this.children.every(
+              (c) => c instanceof GoFishNode && childFills(c)
+            )))
     );
   }
 

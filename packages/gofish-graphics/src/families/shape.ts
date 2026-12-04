@@ -35,8 +35,16 @@ export type OvalShape = Extract<Frontend.ShapeIR, { kind: "oval" }>;
 /** `fillet()`: the padded members, closed by a disc. See {@link fillet}. */
 export type FilletShape = Extract<Frontend.ShapeIR, { kind: "fillet" }>;
 
+/** `disc()`: the smallest enclosing circle. See {@link disc}. (Not
+ *  `circle`: a family's members are never also top-level names, and
+ *  `circle` is the mark, as `ellipse` is and the ellipse shape is `oval`.)
+ *  PROTOTYPE (user-space layouts): declared here, not in gofish-ir's
+ *  `ShapeIR` and `STRATEGIES` table, so it does not serialize and has no
+ *  Python twin yet. */
+export type DiscShape = { kind: "disc" };
+
 /** Every built-in outline: the value of `enclose`'s `shape`. */
-export type Shape = BoxShape | OvalShape | FilletShape | BlobShape;
+export type Shape = BoxShape | OvalShape | DiscShape | FilletShape | BlobShape;
 
 /** The options of `blob()`. `hull()` and `spine()` take those they do not
  *  fix. */
@@ -69,6 +77,18 @@ export const oval = bareKind(
   // name, as the other kinds' unknown options do.
   (opts: Omit<OvalShape, "kind"> = {}): OvalShape => ({
     kind: "oval",
+    ...given(opts),
+  })
+);
+
+/**
+ * The smallest circle that holds every member grown by `enclose`'s
+ * `padding`. PROTOTYPE: see {@link DiscShape}.
+ */
+export const disc = bareKind(
+  "Shape.disc",
+  (opts: Omit<DiscShape, "kind"> = {}): DiscShape => ({
+    kind: "disc",
     ...given(opts),
   })
 );

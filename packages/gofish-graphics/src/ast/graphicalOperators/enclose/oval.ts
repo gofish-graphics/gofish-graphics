@@ -43,7 +43,7 @@ const ELLIPSE_SIDES = 64;
 
 /** The discs, `[cx, cy, r]`, whose union's hull holds the member grown by
  *  `pad` (is it, but for an ellipse that is not a circle). */
-const discsOf = (m: Member, pad: number): [number, number, number][] =>
+export const discsOf = (m: Member, pad: number): [number, number, number][] =>
   m.kind === "disc"
     ? m.axes === undefined
       ? [[m.cx, m.cy, m.r + pad]]

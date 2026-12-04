@@ -1,24 +1,47 @@
 /**
- * PROTOTYPE (user-space layouts): `createOperator({ channels, measure, place })`.
+ * PROTOTYPE (user-space layouts): `createOperator({ channels, measure,
+ * place, geometry })`.
  *
  * A layout operator written by a user, on the same hooks the built-in `tile`
- * and `pack` use. `place(bounds, children, options)` returns one box per
- * child, in pixels: each child is laid out in its box (`w`, `h`), or at its
- * own size when the box gives none, and placed with its min corner at
- * `x, y`. `measure(children, options)` is the size the node claims, in
+ * and `pack` use. Each function takes one object.
+ * `place({ bounds, children, options, scales, measured })` returns one box
+ * per child, in pixels: each child is laid out in its box (`w`, `h`), or at
+ * its own size when the box gives none, and placed with its min corner at
+ * `x, y`. `measure({ children, options })` is the size the node claims, in
  * pixels; without it the node claims nothing and fills the room it is
  * given, as `tile` does. Either way `place` gets the room the parent hands
- * it. One definition makes both surfaces (`createFlowOperator`): `op({ by })`
- * in a flow, and `op({ ... }, [a, b])` over a child list. Each child is a
- * scope of its own (`nestEach`), as a tile is.
+ * it (`bounds`). One definition makes both surfaces (`createFlowOperator`):
+ * `op({ by })` in a flow, and `op({ ... }, [a, b])` over a child list. Each
+ * child is a scope of its own (`nestEach`), as a tile is.
+ *
+ * A child is read through the engine's geometry interface (`geometry/`):
+ * its `box`, its enclosing `circle` and its `outline`, the same queries the
+ * built-in operators read (`pack` reads the circle, `enclose` the outline).
+ * The circle and the outline need the child laid out: they are read
+ * lazily, by a trial layout at the child's own size, only when the function
+ * reads them. Its channels are fields of their own (`child.weight`).
+ *
+ * The node reports its own geometry the same way: `geometry({ bounds,
+ * children, options, measured })`, called after `place` (lazily, when a
+ * parent reads it), returns its `circle` and its `outline`; each child
+ * there carries its placed box, circle and outline in the node's frame. A
+ * query it leaves out is the engine's default (`defaultGeometry`): the box,
+ * and the smallest circle around the children's circles.
  *
  * A channel declared `{ position: "x" }` is a position on the parent's x
  * axis: the node's type there is the interval of its values, pinned, as a
  * mark with a data `x` reports, so the parent's scale spans it and draws its
- * axis, and `place` gets that scale's map (`scales.x`). `place` also gets
- * what `measure` returned, which may carry more than the size.
+ * axis, and `place` gets that scale's map (`scales.x`). `place` and
+ * `geometry` also get what `measure` returned, which may carry more than
+ * the size.
  */
-import { GoFishNode, nestEach } from "../_node";
+import {
+  GoFishNode,
+  defaultGeometry,
+  nestEach,
+  placedTranslate,
+  type GeometryFn,
+} from "../_node";
 import type { GoFishAST } from "../_ast";
 import {
   CONTINUOUS,
@@ -33,23 +56,48 @@ import { createFlowOperator } from "../marks/createFlowOperator";
 import { splitEntries } from "../datumProjection";
 import { getValue, isValue } from "../data";
 import * as Pwl from "../solver/pwl";
-import { enclosingCircle } from "../geometry/enclosingCircle";
+import {
+  enclosingCircle,
+  translateCircle,
+  translateOutline,
+  type Circle,
+  type Geometry,
+  type Outline,
+} from "../geometry";
 
 export type Bounds = { w: number; h: number };
 /** Where a child goes: its min corner, and the size it is laid out at. */
 export type Box = { x: number; y: number; w?: number; h?: number };
-/** What `measure` and `place` read about a child: each declared channel's
- *  value as a number (a channel named `r` stands in for its circle's
- *  radius), and these. */
-export type Child<C extends string = never> = { [K in C]: number } & {
-  /** Its own pixel size, `undefined` where it fills the room it is given. */
-  w: number | undefined;
-  h: number | undefined;
-  /** The radius of its enclosing circle, when it has a size of its own. */
-  r: number | undefined;
+export type { Circle, Outline };
+
+/** The engine's shape queries, as a user function reads them. */
+type Shape = {
+  /** The smallest circle around it the engine knows (`enclosingCircle`):
+   *  its own shape's, or the one around its box. */
+  readonly circle: Circle;
+  /** Its outlines (`HasOutline`), sampled within `tolerance` pixels: its own
+   *  shape's, or its box. */
+  readonly outline: (tolerance: number) => Outline[];
+};
+type Fields<C extends string> = { [K in C]: number } & {
   datum: unknown;
   key: string | undefined;
 };
+/** What `measure` and `place` read about a child: each declared channel's
+ *  value as a number, its own size, and its circle and outline in its own
+ *  box's frame (min corner at 0, 0), which a trial layout at its own size
+ *  computes on first read. A child that fills the room it is given has no
+ *  size of its own (`undefined`), and reading its circle or outline throws. */
+export type Child<C extends string = never> = Fields<C> &
+  Shape & {
+    readonly box: { w: number | undefined; h: number | undefined };
+  };
+/** What `geometry` reads about a child: where it was placed, and its circle
+ *  and outline, all in the node's frame. */
+export type PlacedChild<C extends string = never> = Fields<C> &
+  Shape & {
+    readonly box: { x: number; y: number; w: number; h: number };
+  };
 /** A channel that is a position on the parent's x or y axis: the node's
  *  type on that axis is the interval of the channel's values, as a mark's
  *  with a data `x` is, so the parent's scale spans them, draws its axis, and
@@ -62,6 +110,33 @@ export type Scales = {
   x?: (value: number) => number;
   y?: (value: number) => number;
 };
+/** What `measure` is handed. (Exported so a definition can name its
+ *  options' type on one function: `MeasureArgs<{ gap?: number }, "r">`.) */
+export type MeasureArgs<O, C extends string = never> = {
+  children: Child<C>[];
+  options: O;
+};
+/** What `place` is handed. */
+export type PlaceArgs<O, C extends string = never, M = unknown> = {
+  bounds: Bounds;
+  children: Child<C>[];
+  options: O;
+  scales: Scales;
+  /** What `measure` last returned for this node, if it has one. */
+  measured: M | undefined;
+};
+/** What `geometry` is handed. */
+export type GeometryArgs<O, C extends string = never, M = unknown> = {
+  bounds: Bounds;
+  children: PlacedChild<C>[];
+  options: O;
+  measured: M | undefined;
+};
+/** What `geometry` reports: the engine's queries it answers. */
+export type ReportedGeometry = {
+  circle?: Circle;
+  outline?: (tolerance: number) => Outline[];
+};
 export type LayoutDefinition<O, C extends string, M extends Partial<Bounds>> = {
   /** Per-child values: a field name in a flow, a list over a child list. */
   channels?: Record<C, ChannelType>;
@@ -69,20 +144,17 @@ export type LayoutDefinition<O, C extends string, M extends Partial<Bounds>> = {
    *  it gives none it fills what it is given. On a position axis it claims
    *  its children about their values, and `measure` is not read there. It
    *  may return more than `w` and `h`: `place` gets what it returned. */
-  measure?: (children: Child<C>[], options: O) => M | undefined;
-  place: (
-    bounds: Bounds,
-    children: Child<C>[],
-    options: O,
-    context: {
-      scales: Scales;
-      /** What `measure` last returned for this node, if it has one. */
-      measured: M | undefined;
-    }
-  ) => Box[];
+  measure?: (args: MeasureArgs<O, C>) => M | undefined;
+  place: (args: PlaceArgs<O, C, M>) => Box[];
+  /** The shape it reports to its parent, in its own frame (that of
+   *  `bounds`): its enclosing circle, its outlines, or both. A query it
+   *  leaves out is the engine's default. */
+  geometry?: (args: GeometryArgs<O, C, M>) => ReportedGeometry;
 };
 
 const AXES = { x: 0, y: 1 } as const;
+/** The fields of a child that are not channels. */
+const RESERVED = new Set(["box", "circle", "outline", "datum", "key"]);
 
 const num = (v: any): number => Number(isValue(v) ? getValue(v) : v);
 
@@ -97,8 +169,43 @@ const ownSize = (node: GoFishAST, axis: 0 | 1): number | undefined => {
     : undefined;
 };
 
-/** The children as the user functions see them. `r` is read by a trial
- *  layout at the child's own size, only when the function asks for it. */
+/** A child's fields: its data, and each channel the caller gives, which
+ *  replaces what the child reports. */
+const fieldsOf = (
+  node: GoFishAST,
+  i: number,
+  opts: Record<string, any>,
+  channels: string[]
+): Record<string, unknown> => {
+  const out: Record<string, unknown> = {
+    datum: (node as GoFishNode).datum,
+    key: (node as GoFishNode).key,
+  };
+  for (const c of channels) if (opts[c] !== undefined) out[c] = num(opts[c][i]);
+  return out;
+};
+
+/** Give `target` a `circle` and an `outline` read from `geometry`, moved by
+ *  `by`, each read on first use. */
+const addShape = (
+  target: Record<string, unknown>,
+  geometry: () => Geometry,
+  by: () => [number, number]
+): void => {
+  let circle: Circle | undefined;
+  Object.defineProperty(target, "circle", {
+    enumerable: true,
+    get: () => (circle ??= translateCircle(enclosingCircle(geometry()), by())),
+  });
+  target.outline = (tolerance: number) =>
+    geometry()
+      .outline(tolerance)
+      .map((o) => translateOutline(o, by()));
+};
+
+/** The children as `measure` and `place` see them. The circle and outline
+ *  are read by a trial layout at the child's own size, in its own box's
+ *  frame, only when the function asks for them. */
 const childrenOf = (
   nodes: readonly GoFishAST[],
   opts: Record<string, any>,
@@ -106,22 +213,49 @@ const childrenOf = (
 ): Child<string>[] =>
   nodes.map((node, i) => {
     const [w, h] = [ownSize(node, 0), ownSize(node, 1)];
-    const child: Record<string, unknown> = {
-      w,
-      h,
-      get r() {
-        if (w === undefined || h === undefined) return undefined;
-        node.layout([w, h], [undefined, undefined]);
-        return enclosingCircle(node.geometry()).r;
-      },
-      datum: (node as GoFishNode).datum,
-      key: (node as GoFishNode).key,
+    const child = fieldsOf(node, i, opts, channels);
+    child.box = { w, h };
+    let laid: Geometry | undefined;
+    const geometry = (): Geometry => {
+      if (w === undefined || h === undefined)
+        throw new Error(
+          `[gofish] createOperator: child ${i} fills the room it is given, ` +
+            `so it has no circle or outline before it is placed.`
+        );
+      return (laid ??= node.layout([w, h], [undefined, undefined]).geometry());
     };
-    // A channel the caller gives replaces what the child reports.
-    for (const c of channels)
-      if (opts[c] !== undefined)
-        Object.defineProperty(child, c, { value: num(opts[c][i]) });
+    addShape(child, geometry, () => {
+      const { min } = geometry().box;
+      return [-min[0], -min[1]];
+    });
     return child as Child<string>;
+  });
+
+/** The children as `geometry` sees them, laid out and placed: their boxes,
+ *  circles and outlines in `node`'s frame, as `defaultGeometry` and `pack`
+ *  read them. */
+const placedChildrenOf = (
+  nodes: readonly GoFishAST[],
+  node: GoFishNode,
+  opts: Record<string, any>,
+  channels: string[]
+): PlacedChild<string>[] =>
+  nodes.map((child, i) => {
+    const out = fieldsOf(child, i, opts, channels);
+    const at = placedTranslate(child, node);
+    const { min, max } = child.geometry().box;
+    out.box = {
+      x: min[0] + at[0],
+      y: min[1] + at[1],
+      w: max[0] - min[0],
+      h: max[1] - min[1],
+    };
+    addShape(
+      out,
+      () => child.geometry(),
+      () => at
+    );
+    return out as PlacedChild<string>;
   });
 
 export function createOperator<
@@ -130,6 +264,12 @@ export function createOperator<
   M extends Partial<Bounds> = Partial<Bounds>,
 >(def: LayoutDefinition<O, C, M>) {
   const channelNames = Object.keys(def.channels ?? {});
+  for (const name of channelNames)
+    if (RESERVED.has(name))
+      throw new Error(
+        `[gofish] createOperator: a channel cannot be named "${name}", ` +
+          `which a child already has (${[...RESERVED].join(", ")}).`
+      );
   // The channel that is a position on each axis, if one is.
   const positionOn: Size<string | undefined> = [undefined, undefined];
   const channelTypes: Record<string, ChannelType> = def.channels ?? {};
@@ -137,12 +277,37 @@ export function createOperator<
     if (typeof type === "object") positionOn[AXES[type.position]] = name;
   const layoutNode = (opts: any, children: GoFishAST[]): GoFishNode => {
     const kids = () => childrenOf(children, opts, channelNames) as Child<C>[];
-    // What `measure` last returned, for `place`: the node is rebuilt when
-    // its children or options change, so it lives as long as they do.
+    // What `measure` last returned, and the bounds `place` was last given,
+    // for `place` and `geometry`: the node is rebuilt when its children or
+    // options change, so they live as long as those do.
     let measured: M | undefined;
+    let hasMeasured = false;
+    let bounds: Bounds = { w: 0, h: 0 };
     const valuesOn = (axis: 0 | 1): number[] =>
       (opts[positionOn[axis]!] as unknown[]).map(num);
-    return new GoFishNode(
+    // The engine's default, with what the user's `geometry` reports over it.
+    const geometry: GeometryFn | undefined =
+      def.geometry &&
+      ((laidOut, childAsts, node) => {
+        const base = defaultGeometry(laidOut, childAsts, node);
+        const own = def.geometry!({
+          bounds,
+          children: placedChildrenOf(
+            childAsts,
+            node,
+            opts,
+            channelNames
+          ) as PlacedChild<C>[],
+          options: opts,
+          measured,
+        });
+        return {
+          ...base,
+          ...(own.circle && { enclosingCircle: () => own.circle! }),
+          ...(own.outline && { outline: own.outline }),
+        };
+      });
+    const node = new GoFishNode(
       {
         type: "createOperator",
         args: {},
@@ -162,7 +327,11 @@ export function createOperator<
         // axis, each child's own box about its value, as a scatter's dots
         // claim (`boxExtent` on a pinned point).
         resolveExtent: (_ce, _cs, spaces) => {
-          const own = (measured = def.measure?.(kids(), opts));
+          const own = (measured = def.measure?.({
+            children: kids(),
+            options: opts,
+          }));
+          hasMeasured = true;
           return ([0, 1] as const).map((axis) => {
             if (positionOn[axis] === undefined)
               return literalBoxExtent(spaces[axis], {
@@ -177,7 +346,7 @@ export function createOperator<
           }) as Size<Extent | undefined>;
         },
         layout: (size, scales, childAsts) => {
-          const bounds = { w: size[0], h: size[1] };
+          bounds = { w: size[0], h: size[1] };
           // The parent's map on each position axis. The node sits at its
           // parent's origin there (translate 0), so a pixel of the map is a
           // pixel of the node's own frame.
@@ -193,7 +362,10 @@ export function createOperator<
             return (v: number) => pxOf(map, v);
           };
           const [sx, sy] = [toPx(0), toPx(1)];
-          const boxes = def.place(bounds, kids(), opts, {
+          const boxes = def.place({
+            bounds,
+            children: kids(),
+            options: opts,
             scales: { ...(sx && { x: sx }), ...(sy && { y: sy }) },
             measured,
           });
@@ -237,9 +409,21 @@ export function createOperator<
             },
           };
         },
+        geometry,
       },
       children
     );
+    // Its claim is its own, not its children's: it fills the room it is
+    // given where `measure` gives no size (so an `enclose` around a pack
+    // that measures itself hugs it rather than filling it). On a position
+    // axis it claims its children about their values, and fills nothing.
+    node.fillsOn = (axis) => {
+      if (positionOn[axis] !== undefined) return false;
+      if (def.measure === undefined) return true;
+      if (!hasMeasured) node.resolveExtent();
+      return (axis === 0 ? measured?.w : measured?.h) === undefined;
+    };
+    return node;
   };
   type Options = Partial<O> & { by?: any } & { [K in C]?: any };
   return createFlowOperator<any, Options>(layoutNode as any, {
