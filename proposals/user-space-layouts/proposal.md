@@ -392,7 +392,7 @@ With `Shape.oval()` the outline follows the discs, now that the user pack report
 
 _The same flow with **Shape.oval()**._
 
-The name: Josh approved `Shape.circle()`. The prototype calls it `Shape.disc()`, because a test forbids a member of a family from having the name of a top-level export, and `circle` is the mark. The family already avoids `rect` and `ellipse` the same way, with `Shape.box()` and `Shape.oval()`. This is a question for Josh.
+The name is `Shape.disc()`, which Josh picked on 2026-12-04. It is not `Shape.circle()`, because a test forbids a member of a family from having the name of a top-level export, and `circle` is the mark. The family already avoids `rect` and `ellipse` the same way, with `Shape.box()` and `Shape.oval()`.
 
 Written as a plain function in data units, the same picture comes out wrong. A layer fits x and y with two separate scales, and nothing makes them equal.
 
@@ -567,7 +567,6 @@ Josh's prior from a conversation with a SwiftUI developer is that SwiftUI is not
 5.  **Not tested.** Polar coordinates, and a position channel on both axes at once.
 6.  **Python.** A function that runs during layout cannot cross to Python today, because layout is synchronous and the bridge is not. An operator written this way is JavaScript only.
 7.  **How the engine now decides that a node fills its bounds.** The hook from the last round is gone. A node that gives each child a room of its own fills exactly where its own claim gives no size, as a mark does. For a user operator the claim comes from `measure` and from any position channel. One earlier prototype story moved because of it: bar labels written as one `withBounds` for each bar now share their column equally, where each got 0 px before.
-8.  **The name of the circle shape.** `Shape.circle()` or `Shape.disc()`, as above.
 
 ### Related issues
 

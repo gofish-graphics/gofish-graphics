@@ -1381,7 +1381,14 @@ const at = (k) =&gt; {
   const shapes = children.map((c, i) =&gt;
     c.at({ w: 2 * k * rs[i], h: 2 * k * rs[i] })
   );
-  return { shapes, ...packAt(shapes.map((s) =&gt; s.circle.r), 1, gap) };
+  return {
+    shapes,
+    ...packAt(
+      shapes.map((s) =&gt; s.circle.r),
+      1,
+      gap
+    ),
+  };
 };</code></pre>
         <p>
           With <code>Shape.oval()</code> the outline follows the discs, now that
@@ -1397,13 +1404,12 @@ const at = (k) =&gt; {
           </figure>
         </div>
         <p>
-          The name: Josh approved <code>Shape.circle()</code>. The prototype
-          calls it <code>Shape.disc()</code>, because a test forbids a member of
-          a family from having the name of a top-level export, and
-          <code>circle</code> is the mark. The family already avoids
+          The name is <code>Shape.disc()</code>, which Josh picked on
+          2026-12-04. It is not <code>Shape.circle()</code>, because a test
+          forbids a member of a family from having the name of a top-level
+          export, and <code>circle</code> is the mark. The family already avoids
           <code>rect</code> and <code>ellipse</code> the same way, with
-          <code>Shape.box()</code> and <code>Shape.oval()</code>. This is a
-          question for Josh.
+          <code>Shape.box()</code> and <code>Shape.oval()</code>.
         </p>
         <p>
           Written as a plain function in data units, the same picture comes out
@@ -1795,10 +1801,6 @@ chart(seafood, { w: 460, h: 160 })
         position channel. One earlier prototype story moved because of it: bar
         labels written as one <code>withBounds</code> for each bar now share
         their column equally, where each got 0 px before.
-      </li>
-      <li>
-        <b>The name of the circle shape.</b> <code>Shape.circle()</code> or
-        <code>Shape.disc()</code>, as above.
       </li>
     </ol>
 
