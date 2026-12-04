@@ -11,12 +11,24 @@
  * it. One definition makes both surfaces (`createFlowOperator`): `op({ by })`
  * in a flow, and `op({ ... }, [a, b])` over a child list. Each child is a
  * scope of its own (`nestEach`), as a tile is.
+ *
+ * A channel declared `{ position: "x" }` is a position on the parent's x
+ * axis: the node's type there is the interval of its values, pinned, as a
+ * mark with a data `x` reports, so the parent's scale spans it and draws its
+ * axis, and `place` gets that scale's map (`scales.x`). `place` also gets
+ * what `measure` returned, which may carry more than the size.
  */
 import { GoFishNode, nestEach } from "../_node";
 import type { GoFishAST } from "../_ast";
-import { UNDEFINED, type UnderlyingSpace } from "../underlyingSpace";
+import {
+  CONTINUOUS,
+  UNDEFINED,
+  type UnderlyingSpace,
+} from "../underlyingSpace";
 import type { Size } from "../dims";
-import { literalBoxExtent } from "../extent";
+import { Extent, literalBoxExtent } from "../extent";
+import { pxOf } from "../domain";
+import { interval } from "../../util/interval";
 import { createFlowOperator } from "../marks/createFlowOperator";
 import { splitEntries } from "../datumProjection";
 import { getValue, isValue } from "../data";
@@ -38,12 +50,39 @@ export type Child<C extends string = never> = { [K in C]: number } & {
   datum: unknown;
   key: string | undefined;
 };
-export type LayoutDefinition<O, C extends string> = {
-  /** Per-child values: a field name in a flow, a list over a child list. */
-  channels?: Record<C, "size" | "pos">;
-  measure?: (children: Child<C>[], options: O) => Bounds | undefined;
-  place: (bounds: Bounds, children: Child<C>[], options: O) => Box[];
+/** A channel that is a position on the parent's x or y axis: the node's
+ *  type on that axis is the interval of the channel's values, as a mark's
+ *  with a data `x` is, so the parent's scale spans them, draws its axis, and
+ *  is shared with siblings. */
+export type PositionChannel = { position: "x" | "y" };
+type ChannelType = "size" | "pos" | PositionChannel;
+/** The parent's map from a data value to a pixel, on each axis a position
+ *  channel names, in the node's own frame. */
+export type Scales = {
+  x?: (value: number) => number;
+  y?: (value: number) => number;
 };
+export type LayoutDefinition<O, C extends string, M extends Partial<Bounds>> = {
+  /** Per-child values: a field name in a flow, a list over a child list. */
+  channels?: Record<C, ChannelType>;
+  /** The size it claims, in pixels, on each axis it gives one; on an axis
+   *  it gives none it fills what it is given. On a position axis it claims
+   *  its children about their values, and `measure` is not read there. It
+   *  may return more than `w` and `h`: `place` gets what it returned. */
+  measure?: (children: Child<C>[], options: O) => M | undefined;
+  place: (
+    bounds: Bounds,
+    children: Child<C>[],
+    options: O,
+    context: {
+      scales: Scales;
+      /** What `measure` last returned for this node, if it has one. */
+      measured: M | undefined;
+    }
+  ) => Box[];
+};
+
+const AXES = { x: 0, y: 1 } as const;
 
 const num = (v: any): number => Number(isValue(v) ? getValue(v) : v);
 
@@ -88,30 +127,76 @@ const childrenOf = (
 export function createOperator<
   O extends Record<string, any> = Record<string, never>,
   C extends string = never,
->(def: LayoutDefinition<O, C>) {
+  M extends Partial<Bounds> = Partial<Bounds>,
+>(def: LayoutDefinition<O, C, M>) {
   const channelNames = Object.keys(def.channels ?? {});
+  // The channel that is a position on each axis, if one is.
+  const positionOn: Size<string | undefined> = [undefined, undefined];
+  const channelTypes: Record<string, ChannelType> = def.channels ?? {};
+  for (const [name, type] of Object.entries(channelTypes))
+    if (typeof type === "object") positionOn[AXES[type.position]] = name;
   const layoutNode = (opts: any, children: GoFishAST[]): GoFishNode => {
     const kids = () => childrenOf(children, opts, channelNames) as Child<C>[];
+    // What `measure` last returned, for `place`: the node is rebuilt when
+    // its children or options change, so it lives as long as they do.
+    let measured: M | undefined;
+    const valuesOn = (axis: 0 | 1): number[] =>
+      (opts[positionOn[axis]!] as unknown[]).map(num);
     return new GoFishNode(
       {
         type: "createOperator",
         args: {},
         resolveSharing: nestEach,
-        resolveUnderlyingSpace: (): Size<UnderlyingSpace> => [
-          UNDEFINED,
-          UNDEFINED,
-        ],
-        // Its measured size in pixels, or nothing: it fills.
+        // On a position axis, the interval of the channel's values, pinned,
+        // as a mark at a data `x` reports: the parent's scale spans it.
+        resolveUnderlyingSpace: (): Size<UnderlyingSpace> =>
+          ([0, 1] as const).map((axis) => {
+            if (positionOn[axis] === undefined) return UNDEFINED;
+            const vs = valuesOn(axis);
+            return CONTINUOUS(
+              interval(Math.min(...vs), Math.max(...vs)),
+              "pinned"
+            );
+          }) as Size<UnderlyingSpace>,
+        // Its measured size in pixels, or nothing: it fills. On a position
+        // axis, each child's own box about its value, as a scatter's dots
+        // claim (`boxExtent` on a pinned point).
         resolveExtent: (_ce, _cs, spaces) => {
-          const own = def.measure?.(kids(), opts);
-          return [
-            literalBoxExtent(spaces[0], { size: own?.w }),
-            literalBoxExtent(spaces[1], { size: own?.h }),
-          ];
+          const own = (measured = def.measure?.(kids(), opts));
+          return ([0, 1] as const).map((axis) => {
+            if (positionOn[axis] === undefined)
+              return literalBoxExtent(spaces[axis], {
+                size: axis === 0 ? own?.w : own?.h,
+              });
+            const vs = valuesOn(axis);
+            const half = children.map((c) => (ownSize(c, axis) ?? 0) / 2);
+            return Extent(
+              Pwl.envelope(vs.map((v, i) => Pwl.affine(v, half[i]))),
+              Pwl.envelope(vs.map((v, i) => Pwl.affine(-v, half[i])))
+            );
+          }) as Size<Extent | undefined>;
         },
         layout: (size, scales, childAsts) => {
           const bounds = { w: size[0], h: size[1] };
-          const boxes = def.place(bounds, kids(), opts);
+          // The parent's map on each position axis. The node sits at its
+          // parent's origin there (translate 0), so a pixel of the map is a
+          // pixel of the node's own frame.
+          const toPx = (axis: 0 | 1) => {
+            if (positionOn[axis] === undefined) return undefined;
+            const map = scales[axis]?.map;
+            if (map === undefined)
+              throw new Error(
+                `[gofish] createOperator: the channel "${positionOn[axis]}" ` +
+                  `is a position on ${axis === 0 ? "x" : "y"}, but the ` +
+                  `parent hands down no scale on that axis.`
+              );
+            return (v: number) => pxOf(map, v);
+          };
+          const [sx, sy] = [toPx(0), toPx(1)];
+          const boxes = def.place(bounds, kids(), opts, {
+            scales: { ...(sx && { x: sx }), ...(sy && { y: sy }) },
+            measured,
+          });
           if (boxes.length !== childAsts.length)
             throw new Error(
               `[gofish] createOperator: place returned ${boxes.length} boxes ` +
@@ -130,12 +215,26 @@ export function createOperator<
               p.place(1, y, "min");
             }
           });
+          // On a position axis, the box is where the children landed, and
+          // the node stays at its parent's origin.
+          const span = (axis: 0 | 1) => {
+            const lo = boxes.map((b) => (axis ? b.y : b.x));
+            const hi = boxes.map(
+              (b, i) =>
+                lo[i] + ((axis ? b.h : b.w) ?? ownSize(childAsts[i], axis) ?? 0)
+            );
+            const min = Math.min(...lo);
+            return { min, size: Math.max(...hi) - min };
+          };
+          const at = (axis: 0 | 1) => positionOn[axis] !== undefined;
           return {
             intrinsicDims: {
-              0: { min: 0, size: bounds.w },
-              1: { min: 0, size: bounds.h },
+              0: at(0) ? span(0) : { min: 0, size: bounds.w },
+              1: at(1) ? span(1) : { min: 0, size: bounds.h },
             },
-            transform: { translate: { 0: undefined, 1: undefined } },
+            transform: {
+              translate: { 0: at(0) ? 0 : undefined, 1: at(1) ? 0 : undefined },
+            },
           };
         },
       },
@@ -148,8 +247,16 @@ export function createOperator<
     channels: Object.fromEntries(
       Object.entries(def.channels ?? {}).map(([k, type]) => [
         k,
-        { type, entry: true },
+        { type: typeof type === "object" ? "pos" : type, entry: true },
       ])
     ) as any,
+    // A position channel's field titles its axis, as `scatter`'s `x` does.
+    axisFields: (opts: any) => {
+      const field = (axis: 0 | 1) => {
+        const f = positionOn[axis] && opts[positionOn[axis]];
+        return typeof f === "string" ? f : undefined;
+      };
+      return { x: field(0), y: field(1) };
+    },
   });
 }

@@ -7,12 +7,15 @@ import {
   circle,
   Constraint,
   createOperator,
+  datum,
+  enclose,
   type LayoutBox,
   layer,
   line,
   measure,
   pack,
   rect,
+  Shape,
   ref,
   spread,
   stack,
@@ -345,24 +348,35 @@ export const PackPlain: StoryObj = {
 const GAP = 3;
 let packsRun = 0;
 
-/** The largest scale `k` whose pack, each radius `k r + gap / 2`, fits a
- *  circle of diameter `side`; at most 32 packs, by bisection. */
+/** The pack of the radii at scale `k`, each `k r + gap / 2`, and its
+ *  enclosing circle. */
+export function packAt(radii: number[], k: number, gap: number) {
+  packsRun++;
+  const cs = packSiblings(
+    radii.map((r) => ({ r: k * r + gap / 2, x: 0, y: 0 }))
+  );
+  return { cs, e: packEnclose(cs)! };
+}
+
+/** The largest scale `k` whose pack fits a circle of diameter `side`; at
+ *  most 32 packs, by bisection. */
 export function fitPack(radii: number[], side: number, gap: number) {
-  const packAt = (k: number) => {
-    packsRun++;
-    const cs = packSiblings(
-      radii.map((r) => ({ r: k * r + gap / 2, x: 0, y: 0 }))
-    );
-    return { cs, e: packEnclose(cs)! };
-  };
+  const at = (k: number) => packAt(radii, k, gap);
   let [lo, hi] = [0, side / 2 / Math.max(...radii)];
   for (let i = 0; i < 32 && hi - lo > 1e-4 * hi; i++) {
     const mid = (lo + hi) / 2;
-    if (2 * packAt(mid).e.r <= side) lo = mid;
+    if (2 * at(mid).e.r <= side) lo = mid;
     else hi = mid;
   }
-  return { k: lo, ...packAt(lo) };
+  return { k: lo, ...at(lo) };
 }
+
+/** A pack made at `k = 1`, scaled by `s`: the pack at `k = s` when it has
+ *  no gap, and itself at `s = 1`. */
+const scalePack = (pack: { cs: Disc[]; e: Disc }, s: number) => {
+  const by = (c: Disc) => ({ x: s * c.x, y: s * c.y, r: s * c.r });
+  return { k: s, cs: pack.cs.map(by), e: by(pack.e) };
+};
 
 // The user code: the children have data radii, so the engine sizes them;
 // the function places their centers in pixels.
@@ -722,7 +736,12 @@ export const myTile = createOperator({
       const [x0, y0] = [b.x > 1e-6 ? g : 0, b.y > 1e-6 ? g : 0];
       const x1 = b.x + b.w! < w - 1e-6 ? g : 0;
       const y1 = b.y + b.h! < h - 1e-6 ? g : 0;
-      out[i] = { x: b.x + x0, y: b.y + y0, w: b.w! - x0 - x1, h: b.h! - y0 - y1 };
+      out[i] = {
+        x: b.x + x0,
+        y: b.y + y0,
+        w: b.w! - x0 - x1,
+        h: b.h! - y0 - y1,
+      };
     });
     return out;
   },
@@ -780,13 +799,22 @@ const discBoxes = (
 export const packLayout = createOperator({
   channels: { r: "size" },
   measure: (children, { gap = GAP }: { gap?: number }) => {
-    const cs = packSiblings(children.map((c) => ({ r: c.r + gap / 2 })));
-    const d = 2 * packEnclose(cs)!.r;
-    return { w: d, h: d };
+    const pack = packAt(
+      children.map((c) => c.r),
+      1,
+      gap
+    );
+    return { w: 2 * pack.e.r, h: 2 * pack.e.r, pack };
   },
-  place: ({ w, h }, children, { gap = GAP }) => {
+  // `place` gets the pack `measure` made. At that size it is the answer,
+  // and with no gap every size is that pack scaled; else search.
+  place: ({ w, h }, children, { gap = GAP }, { measured }) => {
     const rs = children.map((c) => c.r);
-    const { k, cs, e } = fitPack(rs, Math.min(w, h), gap);
+    const side = Math.min(w, h);
+    const { k, cs, e } =
+      measured && (gap === 0 || Math.abs(side - measured.w) < 1e-6)
+        ? scalePack(measured.pack, side / measured.w)
+        : fitPack(rs, side, gap);
     return discBoxes(cs, e, rs, k, w, h);
   },
 });
@@ -851,6 +879,47 @@ export const PlacePackNestedCircle: StoryObj = {
   ),
 };
 
+// The same with `enclose`, as the bubble treemap writes it: the lakes
+// packed, each enclosed, each a pack of its species. First the built-ins,
+// which keep pixel radii. (The `Shape` family has no circle; `oval` is the
+// nearest.)
+const encloseLake = enclose({
+  shape: Shape.oval(),
+  padding: 2,
+  fill: "#e8eef4",
+  stroke: "#9aa7b1",
+});
+export const PackEncloseBuiltin: StoryObj = {
+  render: show(
+    chart(seafoodR)
+      .flow(
+        pack({ by: "lake", spacing: GAP }),
+        encloseLake,
+        pack({ spacing: GAP })
+      )
+      .mark((d: any): any =>
+        circle({ r: 2.6 * d[0].r, fill: speciesColor(d[0].species) })
+      ),
+    P,
+    P
+  ),
+};
+
+// The user-space pack in the built-in's place.
+export const PlacePackNestedEnclose: StoryObj = {
+  render: show(
+    chart(seafoodR, { w: P, h: P })
+      .flow(
+        packLayout({ by: "lake" }),
+        encloseLake,
+        packLayout({ by: "species", r: "r" })
+      )
+      .mark((d: any): any => circle({ fill: speciesColor(d[0].species) })),
+    P,
+    P
+  ),
+};
+
 // ─── Place 3. A force layout ─────────────────────────────────────────────
 
 // The user code: simulate in the bounds; each node's center where it ends.
@@ -886,18 +955,18 @@ export const PlaceForceTall: StoryObj = {
 
 // ─── Place 4. A beeswarm ─────────────────────────────────────────────────
 
-// The user code: each dot at its count on x, moved up or down from the
-// middle until it overlaps no dot placed before. `place` reads no scale,
-// so it makes its own: the counts' range across the bounds.
+// The user code: each dot at its count on the parent's x scale, moved up
+// or down from the middle until it overlaps no dot placed before. Its
+// height is `height` when given (a row of a spread needs one), else the
+// room it is given.
 export const swarm = createOperator({
-  channels: { x: "pos" },
-  place: ({ w, h }, children) => {
-    const xs = children.map((c) => c.x);
-    const [lo, hi] = [Math.min(...xs), Math.max(...xs)];
+  channels: { x: { position: "x" } },
+  measure: (_children, { height }: { height?: number }) => ({ h: height }),
+  place: ({ h }, children, _opts, { scales }) => {
     const done: Disc[] = [];
-    return children.map((c, i) => {
+    return children.map((c) => {
       const r = c.r!;
-      const x = r + ((xs[i] - lo) / (hi - lo || 1)) * (w - 2 * r);
+      const x = scales.x!(c.x);
       let y = h / 2;
       const hits = () =>
         done.some((d) => Math.hypot(d.x - x, d.y - y) < d.r + r + 1);
@@ -909,13 +978,43 @@ export const swarm = createOperator({
   },
 });
 
+/** A chart with its axes, at the size it was given. */
+const withAxes = (node: any) => () => {
+  const container = initializeContainer();
+  node.render(container, { axes: true, legend: false });
+  return container;
+};
+
+const dot = (d: any): any => circle({ r: 5, fill: lakeColor(d[0].lake) });
+
 export const PlaceBeeswarm: StoryObj = {
-  render: () => {
-    const container = initializeContainer();
+  render: withAxes(
     chart(seafood, { w: 460, h: 160 })
       .flow(swarm({ x: "count" }))
-      .mark((d: any): any => circle({ r: 5, fill: lakeColor(d[0].lake) }))
-      .render(container, { w: 460, h: 160, axes: true });
-    return container;
-  },
+      .mark(dot)
+  ),
+};
+
+// The same, with a rule at the mean count, a second layer on the same x
+// scale.
+const meanCount = sum(seafood.map((d) => d.count)) / seafood.length;
+export const PlaceBeeswarmWithRule: StoryObj = {
+  render: withAxes(
+    chart(seafood, { w: 460, h: 160 })
+      .flow(swarm({ x: "count" }))
+      .mark(dot)
+      .layer(rect({ x: datum(meanCount), w: 2, fill: "#333" }))
+  ),
+};
+
+// A beeswarm per lake, in rows, on one x axis.
+export const PlaceBeeswarmFacets: StoryObj = {
+  render: withAxes(
+    chart(seafood, { w: 460, h: 352 })
+      .flow(
+        spread({ by: "lake", dir: "y", spacing: 8 }),
+        swarm({ x: "count", height: 52 })
+      )
+      .mark(dot)
+  ),
 };
