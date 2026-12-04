@@ -81,6 +81,9 @@ main {
 .natural img { display: block; max-width: 100%; height: auto; margin: 0; }
 .natural figcaption { font-size: 0.8rem; color: #444; padding: 4px 2px 0; max-width: 46ch; }
 .natural figcaption b { font-family: var(--mono); font-weight: 500; color: #1d2430; }
+.natural.small figure { max-width: min(100%, 392px); }
+.natural.pair img { max-height: 320px; width: auto; }
+.natural.pair figure:last-child { max-width: 300px; }
 .card .callout { margin: 4px 0; max-width: none; font-size: 0.92rem; }
 .card pre { max-width: 100%; }
 ol li { margin: 4px 0; }

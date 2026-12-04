@@ -11,11 +11,19 @@
   <div class="tabs" role="tablist">
     <button
       role="tab"
-      id="tab-measure"
-      aria-controls="measure"
+      id="tab-custom"
+      aria-controls="custom"
       aria-selected="true"
     >
-      Measure and place
+      Custom layouts
+    </button>
+    <button
+      role="tab"
+      id="tab-measure"
+      aria-controls="measure"
+      aria-selected="false"
+    >
+      Earlier: a function of the bounds
     </button>
     <button
       role="tab"
@@ -65,13 +73,594 @@
     </button>
   </div>
 
+  <!-- =========================== CUSTOM LAYOUTS =========================== -->
+  <section
+    class="panel"
+    id="custom"
+    role="tabpanel"
+    aria-labelledby="tab-custom"
+    data-title="Custom layouts"
+  >
+    <h2 class="first">Summary</h2>
+    <ul>
+      <li>
+        A custom layout is two functions. <code>place</code> takes the bounds
+        and the children and returns one box for each child.
+        <code>measure</code> is optional and returns the layout's own size.
+      </li>
+      <li>
+        <code>createLayout</code> turns the two functions into an operator. The
+        operator works in <code>.flow()</code> and over a list of children, as
+        the built-in operators do.
+      </li>
+      <li>
+        A treemap, circle packing, nested circle packing and a force layout are
+        each written this way below, with real renders. A beeswarm is not yet
+        possible, because <code>place</code> cannot read a scale it shares with
+        a parent.
+      </li>
+      <li>
+        This is the low level. <code>cases</code>, <code>firstFit</code> and
+        <code>bestFit</code> are the declarative level above it, and they are in
+        <a href="https://claude.ai/artifact/XNcR48ibrg14eDxHKiiZqJ"
+          >the choice and cost proposal</a
+        >
+        and
+        <a href="https://claude.ai/artifact/QXp1zBztMG1DXpoSLZj4zQ"
+          >Branching a Layout on Its Size</a
+        >.
+      </li>
+    </ul>
+
+    <h2>What Josh asked</h2>
+    <div class="callout">
+      I feel pretty good about cases with bounds, firstFit, and bestFit. I want
+      to return our attention to the custom layouts we were talking about before
+      and how to implement them eg treemap, circle packing, force layout.
+    </div>
+    <p>
+      The first ask in this effort was for low-level <code>measure</code> and
+      <code>place</code> functions with a declarative language on top. The
+      declarative language is now <code>cases</code>, <code>firstFit</code> and
+      <code>bestFit</code>. This tab is the low level.
+    </p>
+
+    <h2>Terms</h2>
+    <ul>
+      <li><b>Bounds.</b> The width and height a layout is given, in pixels.</li>
+      <li>
+        <b>Box.</b> A position and a size in pixels,
+        <code>{ x, y, w, h }</code>. <code>x</code> and <code>y</code> are the
+        top left corner.
+      </li>
+      <li>
+        <b>Own size.</b> The size a child has when nothing tells it how big to
+        be, e.g., a rect with <code>w: 40</code>. A child with no own size takes
+        the box it is given.
+      </li>
+      <li>
+        <b>Channel.</b> A named value for each child that the layout reads,
+        e.g., a weight. In a flow the caller gives a field name, and over a list
+        of children the caller gives a list of numbers.
+      </li>
+    </ul>
+
+    <h2>The API</h2>
+    {{code:cl-api}}
+    <ul>
+      <li>
+        <b><code>place</code></b> is called once the layout's bounds are known.
+        It returns one box for each child, in order. A box with
+        <code>w</code> and <code>h</code> gives the child that size. A box with
+        only <code>x</code> and <code>y</code> leaves the child at its own size.
+      </li>
+      <li>
+        <b><code>measure</code></b> is called before sizes are final. It returns
+        the size the layout would like, in pixels. A layout with no
+        <code>measure</code> takes the bounds it is given, as a treemap does.
+      </li>
+      <li>
+        <b><code>children</code></b> is what the two functions can read about
+        each child:
+      </li>
+    </ul>
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Field</th>
+            <th>What it is</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>a channel, e.g., <code>child.weight</code></td>
+            <td>the number the caller gave for this child</td>
+          </tr>
+          <tr>
+            <td><code>child.w</code>, <code>child.h</code></td>
+            <td>
+              the child's own size in pixels, or <code>undefined</code> when it
+              has none
+            </td>
+          </tr>
+          <tr>
+            <td><code>child.r</code></td>
+            <td>
+              the radius of the circle around the child, when it has an own size
+            </td>
+          </tr>
+          <tr>
+            <td><code>child.datum</code>, <code>child.key</code></td>
+            <td>the child's data and key</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <ul>
+      <li>
+        <b><code>options</code></b> is everything else the caller passed, e.g.,
+        a gap or a list of links.
+      </li>
+      <li>
+        <b>Scales.</b> Each child has its own scale, as a cell of the built-in
+        treemap does. A layout made this way shares no scale with its parent.
+        The beeswarm below shows what that rules out.
+      </li>
+    </ul>
+    <p>
+      The prototype is 155 lines, in <code>createLayout.tsx</code>. It uses the
+      same three hooks a built-in operator provides to the engine.
+    </p>
+
+    <h2>The examples</h2>
+    <div class="gallery">
+      <div class="card">
+        <h3>
+          A treemap
+          <span class="tag today">today, prototype branch</span>
+        </h3>
+        <div class="natural">
+          <figure>
+            <img
+              src="img/pl-treemap.png"
+              alt="Two squarified treemaps of the fourteen largest catches, side by side and the same"
+            />
+            <figcaption>
+              Left: the treemap below. Right: the built-in <b>tile</b> with
+              <b>Tiling.squarify()</b>. They agree to the pixel.
+            </figcaption>
+          </figure>
+        </div>
+        {{code:cl-treemap}}
+        <p>
+          The same operator twice in one flow is a nested treemap, with no more
+          code.
+        </p>
+        <div class="natural">
+          <figure>
+            <img
+              src="img/pl-treemap-nested.png"
+              alt="Two nested treemaps of the catch by lake and then species, side by side"
+            />
+            <figcaption>
+              Left: two levels of the treemap above. Right: the built-in. The
+              largest difference is 0.83 px, because the built-in rounds to
+              whole pixels.
+            </figcaption>
+          </figure>
+        </div>
+        {{code:cl-treemap-nested}}
+        <p>
+          A gap between cells is six more lines in <code>place</code>, which
+          move each box in by half the gap on every edge it shares with another
+          cell.
+        </p>
+        <div class="natural">
+          <figure>
+            <img
+              src="img/pl-treemap-spacing.png"
+              alt="Two treemaps with white gaps between the cells, side by side"
+            />
+            <figcaption>
+              Left: a 4 px gap written in <b>place</b>. Right: the built-in with
+              <b>spacing: 4</b>. They differ by up to 1.63 px, because d3
+              divides the space in a different way.
+            </figcaption>
+          </figure>
+        </div>
+        {{code:cl-treemap-gap}}
+      </div>
+
+      <div class="card">
+        <h3>
+          Circle packing with a fixed gap
+          <span class="tag today">today, prototype branch</span>
+        </h3>
+        <p>
+          The discs must scale to fit the bounds, and the gap must stay 3 px. So
+          <code>place</code> searches for the scale <code>k</code> at which the
+          pack fits, and gives each disc a box <code>2 * k * r</code> wide.
+        </p>
+        <div class="natural">
+          <figure>
+            <img
+              src="img/pl-pack.png"
+              alt="Two circle packs of the catch, colored by lake, side by side"
+            />
+            <figcaption>
+              Left: the pack below. The smallest gap between neighbors is 3.000
+              px. Right: the built-in <b>pack</b>, which works in pixels and
+              does not fit itself to its bounds (#967, pack does not fit the
+              size it is given).
+            </figcaption>
+          </figure>
+        </div>
+        {{code:cl-pack}}
+        <p>The mark is a circle with no size. It takes the box it is given.</p>
+        <p>
+          The earlier form could not do this. Its function could not give a
+          child a size, so the engine scaled the discs by its own factor, and
+          the gaps came out between -1.4 px and 0.8 px.
+        </p>
+        <div class="natural small">
+          <figure>
+            <img
+              src="img/cl-pack-with-gaps.png"
+              alt="Two circle packs, the left one with discs that overlap"
+            />
+            <figcaption>
+              The earlier form, a function of the bounds that returns operators.
+              Left: discs overlap or sit less than 1 px apart.
+            </figcaption>
+          </figure>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>
+          Packing any marks
+          <span class="tag today">today, prototype branch</span>
+        </h3>
+        <p>
+          The children here are six small bar charts with sizes of their own.
+          The layout packs them by the circle around each one. It reads
+          <code>child.r</code>, <code>child.w</code> and <code>child.h</code>,
+          and returns positions only.
+        </p>
+        <div class="natural">
+          <figure>
+            <img
+              src="img/pl-pack-of-marks.png"
+              alt="Six small bar charts, one for each lake, packed together"
+            />
+          </figure>
+        </div>
+        {{code:cl-pack-of-marks}}
+      </div>
+
+      <div class="card">
+        <h3>
+          Nested circle packing
+          <span class="tag today">today, prototype branch</span>
+        </h3>
+        <p>
+          The lake level and the species level are the same
+          <code>packLayout</code>. The inner pack has a <code>measure</code>,
+          which is the diameter of its pack at <code>k = 1</code>, and the outer
+          pack reads that as <code>child.r</code>. Each lake is a layer of a
+          circle and the pack of its species.
+        </p>
+        <div class="natural">
+          <figure>
+            <img
+              src="img/pl-pack-nested-circle.png"
+              alt="Six pale lake circles, each holding a pack of species discs"
+            />
+            <figcaption>
+              The lake circles are 3.00 px apart, as the species are.
+            </figcaption>
+          </figure>
+        </div>
+        {{code:cl-pack-nested}}
+        <p>
+          Written as a plain function in data units, the same picture comes out
+          wrong. A layer fits x and y with two separate scales, and nothing
+          makes them equal.
+        </p>
+        <div class="natural small">
+          <figure>
+            <img
+              src="img/cl-pack-nested.png"
+              alt="Lake circles with species packs inside, with uneven space between the lakes"
+            />
+            <figcaption>
+              As a plain function in data units. The lake circles are 8 to 22 px
+              apart when they should touch.
+            </figcaption>
+          </figure>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>
+          A force layout
+          <span class="tag today">today, prototype branch</span>
+        </h3>
+        <p>
+          <code>place</code> runs the simulation inside the bounds and returns
+          where each node ended. The links are relations between the placed
+          nodes, so they go in the <code>.relate</code> of a layer around the
+          layout, as any line between two shapes does.
+        </p>
+        <div class="natural pair">
+          <figure>
+            <img
+              src="img/pl-force-wide.png"
+              alt="A graph of lakes and species, spread across a wide box"
+            />
+          </figure>
+          <figure>
+            <img
+              src="img/pl-force-tall.png"
+              alt="The same graph, spread across a tall box"
+            />
+            <figcaption>
+              The same graph at 520 by 300 and at 300 by 420. Each size gets its
+              own arrangement.
+            </figcaption>
+          </figure>
+        </div>
+        {{code:cl-force}}
+        <p>
+          Running the simulation once in a unit square and letting a scale
+          stretch it to the canvas needs no custom layout, but it distorts the
+          angles and the link lengths.
+        </p>
+        <div class="natural small">
+          <figure>
+            <img
+              src="img/cl-force-as-data-wide.png"
+              alt="The same graph, with one arrangement stretched to a wide box"
+            />
+            <figcaption>One arrangement stretched to the canvas.</figcaption>
+          </figure>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>
+          A beeswarm, which does not work yet
+          <span class="tag today">today, prototype branch</span>
+        </h3>
+        <p>
+          A beeswarm puts each dot at a data position on x and moves it on y
+          until it overlaps no other dot. The x position must come from a scale
+          that the chart shares, so that the axis is right and other layers line
+          up.
+        </p>
+        <div class="natural">
+          <figure>
+            <img
+              src="img/pl-beeswarm.png"
+              alt="Dots in a horizontal band, stacked up and down where they would overlap"
+            />
+            <figcaption>
+              The dots are spread on a scale the function made up from the
+              smallest and largest count. No axis is drawn.
+            </figcaption>
+          </figure>
+        </div>
+        {{code:cl-swarm}}
+        <p>
+          <code>place</code> cannot read a shared scale, because a layout made
+          with <code>createLayout</code> has a scale of its own. To write a
+          beeswarm, a layout would have to say that a channel is a position on
+          x, and <code>place</code> would receive the function from a value to a
+          pixel. I have not prototyped this.
+        </p>
+      </div>
+    </div>
+
+    <h2>How much code</h2>
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Layout</th>
+            <th>With <code>place</code></th>
+            <th>Earlier form</th>
+            <th>Note</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Treemap</td>
+            <td>56 lines</td>
+            <td>64 as nested stacks</td>
+            <td>40 as a function passed to <code>tile</code></td>
+          </tr>
+          <tr>
+            <td>Treemap, nested</td>
+            <td>0 more</td>
+            <td>0 more</td>
+            <td></td>
+          </tr>
+          <tr>
+            <td>Pack with a gap</td>
+            <td>44</td>
+            <td>40</td>
+            <td>the earlier form drew the wrong gaps</td>
+          </tr>
+          <tr>
+            <td>Pack of marks</td>
+            <td>10</td>
+            <td>22</td>
+            <td></td>
+          </tr>
+          <tr>
+            <td>Pack, nested</td>
+            <td>0 more</td>
+            <td>25</td>
+            <td>the earlier form drew circles that did not touch</td>
+          </tr>
+          <tr>
+            <td>Force</td>
+            <td>13 plus the simulation</td>
+            <td>15 plus the simulation</td>
+            <td></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>What this replaces</h2>
+    <ul>
+      <li>
+        <b><code>withBounds</code>.</b> The earlier form was a function from the
+        bounds to a tree of operators. It is not needed as a public operator. A
+        layout that changes with its size is <code>cases</code>,
+        <code>firstFit</code> or <code>bestFit</code>. A layout computed from
+        numbers is a <code>place</code> function.
+      </li>
+      <li>
+        <b>Nothing in the built-ins yet.</b> The built-in <code>tile</code> and
+        <code>pack</code> could be written with <code>createLayout</code>, and
+        that would be a good test of it. This proposal does not ask for that.
+      </li>
+    </ul>
+
+    <h2>A function as a strategy</h2>
+    <p>
+      The shortest treemap above is not a <code>createLayout</code>. It is a
+      function passed to the built-in operator as its strategy.
+    </p>
+    {{code:cl-tiling}}
+    <p>
+      This took 8 changed lines in <code>tile.tsx</code>, and the user function
+      gets the operator's sorting and nesting. Its <code>spacing</code> and
+      <code>padding</code> do nothing, because today only a built-in strategy
+      applies them. This is the function form that issue #1101 (one way to
+      extend every strategy family) asks for. I recommend both: a function as a
+      strategy when only the algorithm inside an existing operator changes, and
+      <code>createLayout</code> for a new operator.
+    </p>
+
+    <h2>Precedent</h2>
+    <p>
+      The systems below are described from memory and were not checked again for
+      this tab.
+    </p>
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr>
+            <th>System</th>
+            <th>Measure</th>
+            <th>Place</th>
+            <th>A value for each child</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>SwiftUI <code>Layout</code></td>
+            <td><code>sizeThatFits(proposal, subviews)</code></td>
+            <td>
+              <code>placeSubviews(in: bounds, ...)</code>, which calls
+              <code>subview.place(at:, proposal:)</code>
+            </td>
+            <td><code>LayoutValueKey</code></td>
+          </tr>
+          <tr>
+            <td>Jetpack Compose <code>Layout</code></td>
+            <td><code>measurable.measure(constraints)</code></td>
+            <td><code>placeable.place(x, y)</code></td>
+            <td>parent data</td>
+          </tr>
+          <tr>
+            <td>CSS Layout API</td>
+            <td><code>intrinsicSizes</code></td>
+            <td>
+              <code>layout</code>, which returns child fragments with offsets
+            </td>
+            <td>none</td>
+          </tr>
+          <tr>
+            <td>d3 layouts</td>
+            <td>none</td>
+            <td>a function from data and a size to positions</td>
+            <td>accessors</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p>
+      <code>createLayout</code> has the same two functions as SwiftUI and
+      Compose. It differs in one way. In those systems <code>place</code> calls
+      a method on each child to place it. Here <code>place</code> returns a list
+      of boxes, so it is a function with no effects and the engine does the
+      placing.
+    </p>
+    <p>
+      Josh's prior from a conversation with a SwiftUI developer is that SwiftUI
+      is not very declarative for custom layouts. This level is not declarative
+      here either. What GoFish adds is the level above it, which those systems
+      lack.
+    </p>
+
+    <h2>Open questions</h2>
+    <ol>
+      <li>
+        <b>A shared scale.</b> The beeswarm needs a channel that is a position
+        on a shared axis. I do not know yet how a <code>place</code> function
+        should receive that scale.
+      </li>
+      <li>
+        <b>When <code>measure</code> and the bounds disagree.</b> A layout that
+        reports a size can still be given a different box, and nested packing
+        relies on that. The rule I propose is the one SwiftUI uses:
+        <code>measure</code> is the size the layout would like, and
+        <code>place</code> must work in whatever bounds it gets.
+      </li>
+      <li>
+        <b>A size that depends on a data scale.</b> <code>measure</code> returns
+        pixels. A pack whose discs are sized by a scale shared with other marks
+        needs a size that changes with that scale, which is the fix that #967
+        describes. The prototype does not cover it.
+      </li>
+      <li>
+        <b>Names that collide.</b> A channel named <code>r</code> replaces the
+        measured <code>child.r</code> without a warning. It should be an error.
+      </li>
+      <li>
+        <b>Python.</b> A function that runs during layout cannot cross to Python
+        today, because layout is synchronous and the bridge is not. A layout
+        written this way is JavaScript only.
+      </li>
+    </ol>
+
+    <h2>Related issues</h2>
+    <ul>
+      <li>
+        #1101: one way to extend every strategy family, with a user function as
+        the escape hatch.
+      </li>
+      <li>#967: the built-in pack does not fit the size it is given.</li>
+      <li>
+        #1417: a circle with a data position and a data size was measured as a
+        point. Fixed on this branch.
+      </li>
+    </ul>
+  </section>
+
   <!-- ========================= MEASURE AND PLACE ========================= -->
   <section
     class="panel"
     id="measure"
     role="tabpanel"
     aria-labelledby="tab-measure"
-    data-title="Measure and place"
+    data-title="Earlier: a function of the bounds"
+    hidden
   >
     <h2 class="first">What this tab is</h2>
     <p>
@@ -1111,8 +1700,8 @@
 
     <h2 class="first">Open now</h2>
     <div class="callout">
-      The layout design under review is on the first tab, Measure and place,
-      which replaces the <code>defineLayout</code> prototype on the next tab.
+      The layout design under review is on the first tab, Custom layouts, which
+      replaces the <code>defineLayout</code> prototype on the next tab.
     </div>
     <p>
       The GoTree polar stories checked against the GoTree gallery are on their
@@ -1704,8 +2293,8 @@
   >
     <div class="callout">
       This tab is the earlier design, kept for its evidence. The first tab,
-      Measure and place, replaces it. The renders and the 751-story comparison
-      here are still valid.
+      Custom layouts, replaces it. The renders and the 751-story comparison here
+      are still valid.
     </div>
     <h2 class="first">What this is</h2>
     <p>

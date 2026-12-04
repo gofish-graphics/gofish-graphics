@@ -2,7 +2,375 @@
 
 A design for writing layout algorithms as GoFish code, on the smallest set of layout primitives that covers them. Every d3 layout is checked against it. (today) marks a real render on today's public API. (sketch) marks proposed syntax that does not run yet.
 
-## Measure and place
+## Custom layouts
+
+### Summary
+
+- A custom layout is two functions. `place` takes the bounds and the children and returns one box for each child. `measure` is optional and returns the layout's own size.
+- `createLayout` turns the two functions into an operator. The operator works in `.flow()` and over a list of children, as the built-in operators do.
+- A treemap, circle packing, nested circle packing and a force layout are each written this way below, with real renders. A beeswarm is not yet possible, because `place` cannot read a scale it shares with a parent.
+- This is the low level. `cases`, `firstFit` and `bestFit` are the declarative level above it, and they are in [the choice and cost proposal](https://claude.ai/artifact/XNcR48ibrg14eDxHKiiZqJ) and [Branching a Layout on Its Size](https://claude.ai/artifact/QXp1zBztMG1DXpoSLZj4zQ).
+
+### What Josh asked
+
+> I feel pretty good about cases with bounds, firstFit, and bestFit. I want to return our attention to the custom layouts we were talking about before and how to implement them eg treemap, circle packing, force layout.
+
+The first ask in this effort was for low-level `measure` and `place` functions with a declarative language on top. The declarative language is now `cases`, `firstFit` and `bestFit`. This tab is the low level.
+
+### Terms
+
+- **Bounds.** The width and height a layout is given, in pixels.
+- **Box.** A position and a size in pixels, `{ x, y, w, h }`. `x` and `y` are the top left corner.
+- **Own size.** The size a child has when nothing tells it how big to be, e.g., a rect with `w: 40`. A child with no own size takes the box it is given.
+- **Channel.** A named value for each child that the layout reads, e.g., a weight. In a flow the caller gives a field name, and over a list of children the caller gives a list of numbers.
+
+### The API
+
+```js
+const treemap = createLayout({
+  channels: { weight: "size" },
+  measure: (children, options) => ({ w, h }), // optional
+  place: ({ w, h }, children, options) => boxes, // one box for each child
+});
+
+// in a flow
+chart(seafood)
+  .flow(treemap({ by: "species", weight: "count" }))
+  .mark(rect({ fill: "species" }));
+
+// over a list of children
+treemap({ weight: [3, 2, 1] }, [a, b, c]);
+```
+
+- **`place`** is called once the layout's bounds are known. It returns one box for each child, in order. A box with `w` and `h` gives the child that size. A box with only `x` and `y` leaves the child at its own size.
+- **`measure`** is called before sizes are final. It returns the size the layout would like, in pixels. A layout with no `measure` takes the bounds it is given, as a treemap does.
+- **`children`** is what the two functions can read about each child:
+
+| Field                           | What it is                                                         |
+| ------------------------------- | ------------------------------------------------------------------ |
+| a channel, e.g., `child.weight` | the number the caller gave for this child                          |
+| `child.w`, `child.h`            | the child's own size in pixels, or `undefined` when it has none    |
+| `child.r`                       | the radius of the circle around the child, when it has an own size |
+| `child.datum`, `child.key`      | the child's data and key                                           |
+
+- **`options`** is everything else the caller passed, e.g., a gap or a list of links.
+- **Scales.** Each child has its own scale, as a cell of the built-in treemap does. A layout made this way shares no scale with its parent. The beeswarm below shows what that rules out.
+
+The prototype is 155 lines, in `createLayout.tsx`. It uses the same three hooks a built-in operator provides to the engine.
+
+### The examples
+
+#### A treemap (today, prototype branch)
+
+![Two squarified treemaps of the fourteen largest catches, side by side and the same](img/pl-treemap.png)
+
+_Left: the treemap below. Right: the built-in **tile** with **Tiling.squarify()**. They agree to the pixel._
+
+```js
+const treemap = createLayout({
+  channels: { weight: "size" },
+  place: ({ w, h }, children) => {
+    const order = largestFirst(children.map((c) => c.weight));
+    // squarify: 34 lines, the algorithm of Bruls et al.
+    const boxes = squarify(
+      order.map((i) => children[i].weight),
+      w,
+      h
+    );
+    const out = [];
+    order.forEach((i, k) => (out[i] = boxes[k]));
+    return out;
+  },
+});
+
+// cell: a filled rect with its label in the middle
+chart(catches, { w: 460, h: 300 })
+  .flow(treemap({ by: "label", weight: "count" }))
+  .mark((rows) => cell(rows[0]));
+```
+
+The same operator twice in one flow is a nested treemap, with no more code.
+
+![Two nested treemaps of the catch by lake and then species, side by side](img/pl-treemap-nested.png)
+
+_Left: two levels of the treemap above. Right: the built-in. The largest difference is 0.83 px, because the built-in rounds to whole pixels._
+
+```js
+chart(seafood, { w: 460, h: 300 })
+  .flow(
+    treemap({ by: "lake", weight: "count" }),
+    treemap({ by: "species", weight: "count" })
+  )
+  .mark(rect({ fill: "species", stroke: "white", strokeWidth: 1 }));
+```
+
+A gap between cells is six more lines in `place`, which move each box in by half the gap on every edge it shares with another cell.
+
+![Two treemaps with white gaps between the cells, side by side](img/pl-treemap-spacing.png)
+
+_Left: a 4 px gap written in **place**. Right: the built-in with **spacing: 4**. They differ by up to 1.63 px, because d3 divides the space in a different way._
+
+```js
+const treemap = createLayout({
+  channels: { weight: "size" },
+  place: ({ w, h }, children, { gap = 0 }) => {
+    const order = largestFirst(children.map((c) => c.weight));
+    const boxes = squarify(
+      order.map((i) => children[i].weight),
+      w,
+      h
+    );
+    const out = [];
+    order.forEach((i, k) => {
+      const b = boxes[k];
+      const g = gap / 2;
+      const [x0, y0] = [b.x > 1e-6 ? g : 0, b.y > 1e-6 ? g : 0];
+      const x1 = b.x + b.w < w - 1e-6 ? g : 0;
+      const y1 = b.y + b.h < h - 1e-6 ? g : 0;
+      out[i] = { x: b.x + x0, y: b.y + y0, w: b.w - x0 - x1, h: b.h - y0 - y1 };
+    });
+    return out;
+  },
+});
+
+chart(catches, { w: 460, h: 300 })
+  .flow(treemap({ by: "label", weight: "count", gap: 4 }))
+  .mark((rows) => cell(rows[0]));
+```
+
+#### Circle packing with a fixed gap (today, prototype branch)
+
+The discs must scale to fit the bounds, and the gap must stay 3 px. So `place` searches for the scale `k` at which the pack fits, and gives each disc a box `2 * k * r` wide.
+
+![Two circle packs of the catch, colored by lake, side by side](img/pl-pack.png)
+
+_Left: the pack below. The smallest gap between neighbors is 3.000 px. Right: the built-in **pack**, which works in pixels and does not fit itself to its bounds (\#967, pack does not fit the size it is given)._
+
+```js
+const GAP = 3;
+
+const packLayout = createLayout({
+  channels: { r: "size" },
+  measure: (children, { gap = GAP }) => {
+    const cs = packSiblings(children.map((c) => ({ r: c.r + gap / 2 })));
+    const d = 2 * packEnclose(cs).r;
+    return { w: d, h: d };
+  },
+  place: ({ w, h }, children, { gap = GAP }) => {
+    const rs = children.map((c) => c.r);
+    // fitPack, 17 lines: the largest k at which the pack fits the bounds,
+    // found by bisection
+    const { k, cs, e } = fitPack(rs, Math.min(w, h), gap);
+    // discBoxes, 14 lines: a box 2 * k * r wide for each disc, with the
+    // pack in the middle of the bounds
+    return discBoxes(cs, e, rs, k, w, h);
+  },
+});
+
+const seafoodR = seafood.map((d) => ({ ...d, r: Math.sqrt(d.count) }));
+
+chart(seafoodR, { w: 360, h: 360 })
+  .flow(packLayout({ r: "r" }))
+  .mark((rows) => circle({ fill: lakeColor(rows[0].lake), opacity: 0.85 }));
+```
+
+The mark is a circle with no size. It takes the box it is given.
+
+The earlier form could not do this. Its function could not give a child a size, so the engine scaled the discs by its own factor, and the gaps came out between -1.4 px and 0.8 px.
+
+![Two circle packs, the left one with discs that overlap](img/cl-pack-with-gaps.png)
+
+_The earlier form, a function of the bounds that returns operators. Left: discs overlap or sit less than 1 px apart._
+
+#### Packing any marks (today, prototype branch)
+
+The children here are six small bar charts with sizes of their own. The layout packs them by the circle around each one. It reads `child.r`, `child.w` and `child.h`, and returns positions only.
+
+![](img/pl-pack-of-marks.png)
+
+```js
+const packMarks = createLayout({
+  place: ({ w, h }, children) => {
+    const cs = packSiblings(children.map((c) => ({ r: c.r + GAP / 2 })));
+    const e = packEnclose(cs);
+    return children.map((c, i) => ({
+      x: w / 2 + cs[i].x - e.x - c.w / 2,
+      y: h / 2 + cs[i].y - e.y - c.h / 2,
+    }));
+  },
+});
+
+// lakePanel: a lake's name over a small bar chart of its species, as large
+// as the lake's catch
+packMarks({}, lakeNames.map(lakePanel));
+```
+
+#### Nested circle packing (today, prototype branch)
+
+The lake level and the species level are the same `packLayout`. The inner pack has a `measure`, which is the diameter of its pack at `k = 1`, and the outer pack reads that as `child.r`. Each lake is a layer of a circle and the pack of its species.
+
+![Six pale lake circles, each holding a pack of species discs](img/pl-pack-nested-circle.png)
+
+_The lake circles are 3.00 px apart, as the species are._
+
+```js
+chart(seafoodR, { w: 360, h: 360 })
+  .flow(packLayout({ by: "lake" }))
+  .mark((rows) =>
+    layer([
+      circle({ fill: lakeColor(rows[0].lake), opacity: 0.18 }),
+      packLayout(
+        { r: rows.map((d) => d.r) },
+        rows.map((d) => circle({ fill: speciesColor(d.species) }))
+      ),
+    ])
+  );
+```
+
+Written as a plain function in data units, the same picture comes out wrong. A layer fits x and y with two separate scales, and nothing makes them equal.
+
+![Lake circles with species packs inside, with uneven space between the lakes](img/cl-pack-nested.png)
+
+_As a plain function in data units. The lake circles are 8 to 22 px apart when they should touch._
+
+#### A force layout (today, prototype branch)
+
+`place` runs the simulation inside the bounds and returns where each node ended. The links are relations between the placed nodes, so they go in the `.relate` of a layer around the layout, as any line between two shapes does.
+
+![](img/pl-force-wide.png)
+
+![The same graph, spread across a tall box](img/pl-force-tall.png)
+
+_The same graph at 520 by 300 and at 300 by 420. Each size gets its own arrangement._
+
+```js
+const force = createLayout({
+  place: ({ w, h }, children, { links = [] }) => {
+    // simulate, 48 lines: link springs, repulsion, a pull to the center,
+    // and a clamp to the bounds
+    const at = simulate(
+      children.map((c) => c.r),
+      links,
+      w,
+      h
+    );
+    return children.map((c, i) => ({
+      x: at[i][0] - c.w / 2,
+      y: at[i][1] - c.h / 2,
+    }));
+  },
+});
+
+// gNode: a disc with its name in the middle, named by its id
+const gEdge = ([a, b]) =>
+  line({ stroke: "#9aa7b1", strokeWidth: 1.5 }, [ref(a), ref(b)]);
+
+const placeForce = () =>
+  layer([force({ links: linkIdx }, gNodes.map(gNode))]).relate(() =>
+    gLinks.map((l) => gEdge(l).zOrder(-1))
+  );
+```
+
+Running the simulation once in a unit square and letting a scale stretch it to the canvas needs no custom layout, but it distorts the angles and the link lengths.
+
+![The same graph, with one arrangement stretched to a wide box](img/cl-force-as-data-wide.png)
+
+_One arrangement stretched to the canvas._
+
+#### A beeswarm, which does not work yet (today, prototype branch)
+
+A beeswarm puts each dot at a data position on x and moves it on y until it overlaps no other dot. The x position must come from a scale that the chart shares, so that the axis is right and other layers line up.
+
+![Dots in a horizontal band, stacked up and down where they would overlap](img/pl-beeswarm.png)
+
+_The dots are spread on a scale the function made up from the smallest and largest count. No axis is drawn._
+
+```js
+const swarm = createLayout({
+  channels: { x: "pos" },
+  place: ({ w, h }, children) => {
+    const xs = children.map((c) => c.x);
+    const [lo, hi] = [Math.min(...xs), Math.max(...xs)];
+    const done = [];
+    return children.map((c, i) => {
+      const r = c.r;
+      const x = r + ((xs[i] - lo) / (hi - lo || 1)) * (w - 2 * r);
+      let y = h / 2;
+      const hits = () =>
+        done.some((d) => Math.hypot(d.x - x, d.y - y) < d.r + r + 1);
+      for (let n = 1; hits(); n++)
+        y = h / 2 + (n % 2 ? 1 : -1) * Math.ceil(n / 2) * 2;
+      done.push({ x, y, r });
+      return { x: x - r, y: y - r };
+    });
+  },
+});
+
+chart(seafood, { w: 460, h: 160 })
+  .flow(swarm({ x: "count" }))
+  .mark((rows) => circle({ r: 5, fill: lakeColor(rows[0].lake) }));
+```
+
+`place` cannot read a shared scale, because a layout made with `createLayout` has a scale of its own. To write a beeswarm, a layout would have to say that a channel is a position on x, and `place` would receive the function from a value to a pixel. I have not prototyped this.
+
+### How much code
+
+| Layout          | With `place`           | Earlier form           | Note                                             |
+| --------------- | ---------------------- | ---------------------- | ------------------------------------------------ |
+| Treemap         | 56 lines               | 64 as nested stacks    | 40 as a function passed to `tile`                |
+| Treemap, nested | 0 more                 | 0 more                 |                                                  |
+| Pack with a gap | 44                     | 40                     | the earlier form drew the wrong gaps             |
+| Pack of marks   | 10                     | 22                     |                                                  |
+| Pack, nested    | 0 more                 | 25                     | the earlier form drew circles that did not touch |
+| Force           | 13 plus the simulation | 15 plus the simulation |                                                  |
+
+### What this replaces
+
+- **`withBounds`.** The earlier form was a function from the bounds to a tree of operators. It is not needed as a public operator. A layout that changes with its size is `cases`, `firstFit` or `bestFit`. A layout computed from numbers is a `place` function.
+- **Nothing in the built-ins yet.** The built-in `tile` and `pack` could be written with `createLayout`, and that would be a good test of it. This proposal does not ask for that.
+
+### A function as a strategy
+
+The shortest treemap above is not a `createLayout`. It is a function passed to the built-in operator as its strategy.
+
+```js
+chart(catches)
+  .flow(tile({ by: "label", size: "count", tiling: mySquarify }))
+  .mark((rows) => cell(rows[0]));
+```
+
+This took 8 changed lines in `tile.tsx`, and the user function gets the operator's sorting and nesting. Its `spacing` and `padding` do nothing, because today only a built-in strategy applies them. This is the function form that issue \#1101 (one way to extend every strategy family) asks for. I recommend both: a function as a strategy when only the algorithm inside an existing operator changes, and `createLayout` for a new operator.
+
+### Precedent
+
+The systems below are described from memory and were not checked again for this tab.
+
+| System                   | Measure                            | Place                                                                         | A value for each child |
+| ------------------------ | ---------------------------------- | ----------------------------------------------------------------------------- | ---------------------- |
+| SwiftUI `Layout`         | `sizeThatFits(proposal, subviews)` | `placeSubviews(in: bounds, ...)`, which calls `subview.place(at:, proposal:)` | `LayoutValueKey`       |
+| Jetpack Compose `Layout` | `measurable.measure(constraints)`  | `placeable.place(x, y)`                                                       | parent data            |
+| CSS Layout API           | `intrinsicSizes`                   | `layout`, which returns child fragments with offsets                          | none                   |
+| d3 layouts               | none                               | a function from data and a size to positions                                  | accessors              |
+
+`createLayout` has the same two functions as SwiftUI and Compose. It differs in one way. In those systems `place` calls a method on each child to place it. Here `place` returns a list of boxes, so it is a function with no effects and the engine does the placing.
+
+Josh's prior from a conversation with a SwiftUI developer is that SwiftUI is not very declarative for custom layouts. This level is not declarative here either. What GoFish adds is the level above it, which those systems lack.
+
+### Open questions
+
+1.  **A shared scale.** The beeswarm needs a channel that is a position on a shared axis. I do not know yet how a `place` function should receive that scale.
+2.  **When `measure` and the bounds disagree.** A layout that reports a size can still be given a different box, and nested packing relies on that. The rule I propose is the one SwiftUI uses: `measure` is the size the layout would like, and `place` must work in whatever bounds it gets.
+3.  **A size that depends on a data scale.** `measure` returns pixels. A pack whose discs are sized by a scale shared with other marks needs a size that changes with that scale, which is the fix that \#967 describes. The prototype does not cover it.
+4.  **Names that collide.** A channel named `r` replaces the measured `child.r` without a warning. It should be an error.
+5.  **Python.** A function that runs during layout cannot cross to Python today, because layout is synchronous and the bridge is not. A layout written this way is JavaScript only.
+
+### Related issues
+
+- \#1101: one way to extend every strategy family, with a user function as the escape hatch.
+- \#967: the built-in pack does not fit the size it is given.
+- \#1417: a circle with a data position and a data size was measured as a point. Fixed on this branch.
+
+## Earlier: a function of the bounds
 
 ### What this tab is
 
@@ -587,7 +955,7 @@ This tab has two parts. The first part shows what is open now: three layout ques
 
 ### Open now
 
-> The layout design under review is on the first tab, Measure and place, which replaces the `defineLayout` prototype on the next tab.
+> The layout design under review is on the first tab, Custom layouts, which replaces the `defineLayout` prototype on the next tab.
 
 The GoTree polar stories checked against the GoTree gallery are on their own page: [GoTree and polar coordinates](https://claude.ai/artifact/NKWvjEevx1V8F1KvvvhozQ).
 
@@ -1129,7 +1497,7 @@ _RowPinned. The ends are one rigid group, 160 px apart, and the middle box's min
 
 ## Earlier prototype: relate and arrange
 
-> This tab is the earlier design, kept for its evidence. The first tab, Measure and place, replaces it. The renders and the 751-story comparison here are still valid.
+> This tab is the earlier design, kept for its evidence. The first tab, Custom layouts, replaces it. The renders and the 751-story comparison here are still valid.
 
 ### What this is
 

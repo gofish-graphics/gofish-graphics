@@ -3653,3 +3653,222 @@ arrange: (
 ```
 
 <!-- layout protocol prototype: end -->
+
+<!-- custom layouts (createLayout): start -->
+
+<!-- id: cl-api -->
+
+```js
+const treemap = createLayout({
+  channels: { weight: "size" },
+  measure: (children, options) => ({ w, h }), // optional
+  place: ({ w, h }, children, options) => boxes, // one box for each child
+});
+
+// in a flow
+chart(seafood)
+  .flow(treemap({ by: "species", weight: "count" }))
+  .mark(rect({ fill: "species" }));
+
+// over a list of children
+treemap({ weight: [3, 2, 1] }, [a, b, c]);
+```
+
+<!-- id: cl-treemap -->
+
+```js
+const treemap = createLayout({
+  channels: { weight: "size" },
+  place: ({ w, h }, children) => {
+    const order = largestFirst(children.map((c) => c.weight));
+    // squarify: 34 lines, the algorithm of Bruls et al.
+    const boxes = squarify(
+      order.map((i) => children[i].weight),
+      w,
+      h
+    );
+    const out = [];
+    order.forEach((i, k) => (out[i] = boxes[k]));
+    return out;
+  },
+});
+
+// cell: a filled rect with its label in the middle
+chart(catches, { w: 460, h: 300 })
+  .flow(treemap({ by: "label", weight: "count" }))
+  .mark((rows) => cell(rows[0]));
+```
+
+<!-- id: cl-treemap-nested -->
+
+```js
+chart(seafood, { w: 460, h: 300 })
+  .flow(
+    treemap({ by: "lake", weight: "count" }),
+    treemap({ by: "species", weight: "count" })
+  )
+  .mark(rect({ fill: "species", stroke: "white", strokeWidth: 1 }));
+```
+
+<!-- id: cl-treemap-gap -->
+
+```js
+const treemap = createLayout({
+  channels: { weight: "size" },
+  place: ({ w, h }, children, { gap = 0 }) => {
+    const order = largestFirst(children.map((c) => c.weight));
+    const boxes = squarify(
+      order.map((i) => children[i].weight),
+      w,
+      h
+    );
+    const out = [];
+    order.forEach((i, k) => {
+      const b = boxes[k];
+      const g = gap / 2;
+      const [x0, y0] = [b.x > 1e-6 ? g : 0, b.y > 1e-6 ? g : 0];
+      const x1 = b.x + b.w < w - 1e-6 ? g : 0;
+      const y1 = b.y + b.h < h - 1e-6 ? g : 0;
+      out[i] = { x: b.x + x0, y: b.y + y0, w: b.w - x0 - x1, h: b.h - y0 - y1 };
+    });
+    return out;
+  },
+});
+
+chart(catches, { w: 460, h: 300 })
+  .flow(treemap({ by: "label", weight: "count", gap: 4 }))
+  .mark((rows) => cell(rows[0]));
+```
+
+<!-- id: cl-pack -->
+
+```js
+const GAP = 3;
+
+const packLayout = createLayout({
+  channels: { r: "size" },
+  measure: (children, { gap = GAP }) => {
+    const cs = packSiblings(children.map((c) => ({ r: c.r + gap / 2 })));
+    const d = 2 * packEnclose(cs).r;
+    return { w: d, h: d };
+  },
+  place: ({ w, h }, children, { gap = GAP }) => {
+    const rs = children.map((c) => c.r);
+    // fitPack, 17 lines: the largest k at which the pack fits the bounds,
+    // found by bisection
+    const { k, cs, e } = fitPack(rs, Math.min(w, h), gap);
+    // discBoxes, 14 lines: a box 2 * k * r wide for each disc, with the
+    // pack in the middle of the bounds
+    return discBoxes(cs, e, rs, k, w, h);
+  },
+});
+
+const seafoodR = seafood.map((d) => ({ ...d, r: Math.sqrt(d.count) }));
+
+chart(seafoodR, { w: 360, h: 360 })
+  .flow(packLayout({ r: "r" }))
+  .mark((rows) => circle({ fill: lakeColor(rows[0].lake), opacity: 0.85 }));
+```
+
+<!-- id: cl-pack-of-marks -->
+
+```js
+const packMarks = createLayout({
+  place: ({ w, h }, children) => {
+    const cs = packSiblings(children.map((c) => ({ r: c.r + GAP / 2 })));
+    const e = packEnclose(cs);
+    return children.map((c, i) => ({
+      x: w / 2 + cs[i].x - e.x - c.w / 2,
+      y: h / 2 + cs[i].y - e.y - c.h / 2,
+    }));
+  },
+});
+
+// lakePanel: a lake's name over a small bar chart of its species, as large
+// as the lake's catch
+packMarks({}, lakeNames.map(lakePanel));
+```
+
+<!-- id: cl-pack-nested -->
+
+```js
+chart(seafoodR, { w: 360, h: 360 })
+  .flow(packLayout({ by: "lake" }))
+  .mark((rows) =>
+    layer([
+      circle({ fill: lakeColor(rows[0].lake), opacity: 0.18 }),
+      packLayout(
+        { r: rows.map((d) => d.r) },
+        rows.map((d) => circle({ fill: speciesColor(d.species) }))
+      ),
+    ])
+  );
+```
+
+<!-- id: cl-force -->
+
+```js
+const force = createLayout({
+  place: ({ w, h }, children, { links = [] }) => {
+    // simulate, 48 lines: link springs, repulsion, a pull to the center,
+    // and a clamp to the bounds
+    const at = simulate(
+      children.map((c) => c.r),
+      links,
+      w,
+      h
+    );
+    return children.map((c, i) => ({
+      x: at[i][0] - c.w / 2,
+      y: at[i][1] - c.h / 2,
+    }));
+  },
+});
+
+// gNode: a disc with its name in the middle, named by its id
+const gEdge = ([a, b]) =>
+  line({ stroke: "#9aa7b1", strokeWidth: 1.5 }, [ref(a), ref(b)]);
+
+const placeForce = () =>
+  layer([force({ links: linkIdx }, gNodes.map(gNode))]).relate(() =>
+    gLinks.map((l) => gEdge(l).zOrder(-1))
+  );
+```
+
+<!-- id: cl-swarm -->
+
+```js
+const swarm = createLayout({
+  channels: { x: "pos" },
+  place: ({ w, h }, children) => {
+    const xs = children.map((c) => c.x);
+    const [lo, hi] = [Math.min(...xs), Math.max(...xs)];
+    const done = [];
+    return children.map((c, i) => {
+      const r = c.r;
+      const x = r + ((xs[i] - lo) / (hi - lo || 1)) * (w - 2 * r);
+      let y = h / 2;
+      const hits = () =>
+        done.some((d) => Math.hypot(d.x - x, d.y - y) < d.r + r + 1);
+      for (let n = 1; hits(); n++)
+        y = h / 2 + (n % 2 ? 1 : -1) * Math.ceil(n / 2) * 2;
+      done.push({ x, y, r });
+      return { x: x - r, y: y - r };
+    });
+  },
+});
+
+chart(seafood, { w: 460, h: 160 })
+  .flow(swarm({ x: "count" }))
+  .mark((rows) => circle({ r: 5, fill: lakeColor(rows[0].lake) }));
+```
+
+<!-- id: cl-tiling -->
+
+```js
+chart(catches)
+  .flow(tile({ by: "label", size: "count", tiling: mySquarify }))
+  .mark((rows) => cell(rows[0]));
+```
+
+<!-- custom layouts (createLayout): end -->
