@@ -258,7 +258,8 @@ html[data-docs-lang="python"] .lang-toggle__btn[data-lang="python"] {
   order: 4;
   width: 36px;
 }
-/* On phones Internals shrinks to its book icon, so the row fits. */
+/* On phones Internals shrinks to its book icon, so the row fits. The range
+   includes 768px, where the landing page's row is too wide for the label. */
 @media (max-width: 768px) {
   .VPNavBar .content-body > .internals-link span {
     display: none;
