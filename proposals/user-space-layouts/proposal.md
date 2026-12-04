@@ -367,6 +367,70 @@ const sliceDice = () =>
 
 There is no `withBounds` and no `measure` here. A treemap's cells are amounts of one whole, so each level is a `stack` with its `size` option, which is on main.
 
+### The same examples with `when` and `choose` (proposed, not built)
+
+The maintainer read the examples above and said most of them only branch on width and height, so they would be more declarative as a choice, and that would also remove the children argument. This section rewrites them that way. None of this code runs yet.
+
+The proposal has two forms, and both hold their alternatives as values that are listed up front.
+
+- `when(condition).then(layout).otherwise(layout)` branches on a condition. It is the same form that the expressions reference uses for a fill, e.g., `when(field("count").sum().gt(cut)).then("red").otherwise("blue")`. The new parts are two leaves, `width` and `height`, which stand for the bounds the node is given.
+- `choose([a, b, c])` takes the first alternative that fits.
+
+#### Treemap split
+
+```js
+const binarySplit = () =>
+  when(width.gtEq(height))
+    .then(split("x", weights, [cell(lakes[0]), cell(others)]))
+    .otherwise(split("y", weights, [cell(lakes[0]), cell(others)]));
+```
+
+#### A full chart or a sparkline
+
+```js
+when(width.gtEq(300)).then(fullChart).otherwise(sparkline);
+```
+
+#### Small multiples in as many columns as fit
+
+```js
+const smallMultiples = () =>
+  choose([3, 2, 1].map((cols) => grid(cols, lakeNames.map(panel))));
+```
+
+`grid` is a plain function that returns a `spread` of `spread` rows. This needs each panel to have a smallest width, which is the open minimum size question (\#630). Without it the form is a chain of conditions, `when(width.gtEq(495)).then(grid(3, panels)).when(width.gtEq(330)).then(grid(2, panels)).otherwise(grid(1, panels))`.
+
+#### The legend beside or below the plot
+
+```js
+choose([
+  spread({ dir: "x", spacing: 16 }, [plot, legend]),
+  spread({ dir: "y", spacing: 12 }, [plot, legend]),
+]);
+```
+
+#### Why this removes the children argument
+
+`withBounds` takes a function, and the engine cannot see inside a function. It cannot know what the function will draw until it runs, and it runs during place. So the children had to be passed separately, for the steps that come before place. A plain `w >= h ? a : b` has the same problem, because `w` has no value when the spec is written.
+
+`when` and `choose` are values. Every alternative is in the spec, so the engine can walk all of them before place, and each alternative builds its own nodes from the same recipes. There is no callback, so there is nothing to pass to one.
+
+Two more things follow from the alternatives being values.
+
+- They can be serialized, so the Python API can write them. A `withBounds` function cannot be serialized.
+- An operator created in an alternative exists before place, so it can have axes and a legend. Those are items 2 and 3 in the list below.
+
+#### What does not fit
+
+- **Squarify and the force layout.** Their layout is computed from the width and height as numbers. It is not one of a few alternatives. These still need a function from bounds to a layout.
+- **The recursive binary treemap.** It can be written as a `when` at each level, but both alternatives of each level hold a whole subtree, so the number of built nodes doubles with each level. It needs the function form, or alternatives that are built only when they are picked.
+
+So the function form stays, as the low-level tool for a few operators such as a treemap. `when` and `choose` are what a chart author writes.
+
+#### One open point
+
+A condition on `width` can only be tested once the node's size is known. The simple rule is that a `when` on `width` or `height` takes the bounds its parent gives it, as `withBounds` does. `choose` is different, because the engine can test "fits" while it fits the scale, so a `choose` can take only the room its content needs.
+
 ### Where it did not fit
 
 These are the places where the prototype hit a wall or took a shortcut. Each one says what the right fix would be.

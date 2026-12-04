@@ -1245,6 +1245,116 @@ const sliceDice = () =&gt;
       </div>
     </div>
 
+    <h2>
+      The same examples with <code>when</code> and <code>choose</code>
+      <span class="tag sketch">proposed, not built</span>
+    </h2>
+    <p>
+      The maintainer read the examples above and said most of them only branch
+      on width and height, so they would be more declarative as a choice, and
+      that would also remove the children argument. This section rewrites them
+      that way. None of this code runs yet.
+    </p>
+    <p>
+      The proposal has two forms, and both hold their alternatives as values
+      that are listed up front.
+    </p>
+    <ul>
+      <li>
+        <code>when(condition).then(layout).otherwise(layout)</code> branches on
+        a condition. It is the same form that the expressions reference uses for
+        a fill, e.g.,
+        <code
+          >when(field("count").sum().gt(cut)).then("red").otherwise("blue")</code
+        >. The new parts are two leaves, <code>width</code> and
+        <code>height</code>, which stand for the bounds the node is given.
+      </li>
+      <li>
+        <code>choose([a, b, c])</code> takes the first alternative that fits.
+      </li>
+    </ul>
+    <h3>Treemap split</h3>
+    <pre><code class="language-javascript">const binarySplit = () =&gt;
+  when(width.gtEq(height))
+    .then(split(&quot;x&quot;, weights, [cell(lakes[0]), cell(others)]))
+    .otherwise(split(&quot;y&quot;, weights, [cell(lakes[0]), cell(others)]));</code></pre>
+    <h3>A full chart or a sparkline</h3>
+    <pre><code class="language-javascript">when(width.gtEq(300)).then(fullChart).otherwise(sparkline);</code></pre>
+    <h3>Small multiples in as many columns as fit</h3>
+    <pre><code class="language-javascript">const smallMultiples = () =&gt;
+  choose([3, 2, 1].map((cols) =&gt; grid(cols, lakeNames.map(panel))));</code></pre>
+    <p>
+      <code>grid</code> is a plain function that returns a
+      <code>spread</code> of <code>spread</code> rows. This needs each panel to
+      have a smallest width, which is the open minimum size question (#630).
+      Without it the form is a chain of conditions,
+      <code
+        >when(width.gtEq(495)).then(grid(3,
+        panels)).when(width.gtEq(330)).then(grid(2, panels)).otherwise(grid(1,
+        panels))</code
+      >.
+    </p>
+    <h3>The legend beside or below the plot</h3>
+    <pre><code class="language-javascript">choose([
+  spread({ dir: &quot;x&quot;, spacing: 16 }, [plot, legend]),
+  spread({ dir: &quot;y&quot;, spacing: 12 }, [plot, legend]),
+]);</code></pre>
+    <h3>Why this removes the children argument</h3>
+    <p>
+      <code>withBounds</code> takes a function, and the engine cannot see inside
+      a function. It cannot know what the function will draw until it runs, and
+      it runs during place. So the children had to be passed separately, for the
+      steps that come before place. A plain <code>w &gt;= h ? a : b</code> has
+      the same problem, because <code>w</code> has no value when the spec is
+      written.
+    </p>
+    <p>
+      <code>when</code> and <code>choose</code> are values. Every alternative is
+      in the spec, so the engine can walk all of them before place, and each
+      alternative builds its own nodes from the same recipes. There is no
+      callback, so there is nothing to pass to one.
+    </p>
+    <p>Two more things follow from the alternatives being values.</p>
+    <ul>
+      <li>
+        They can be serialized, so the Python API can write them. A
+        <code>withBounds</code> function cannot be serialized.
+      </li>
+      <li>
+        An operator created in an alternative exists before place, so it can
+        have axes and a legend. Those are items 2 and 3 in the list below.
+      </li>
+    </ul>
+    <h3>What does not fit</h3>
+    <ul>
+      <li>
+        <b>Squarify and the force layout.</b> Their layout is computed from the
+        width and height as numbers. It is not one of a few alternatives. These
+        still need a function from bounds to a layout.
+      </li>
+      <li>
+        <b>The recursive binary treemap.</b> It can be written as a
+        <code>when</code> at each level, but both alternatives of each level
+        hold a whole subtree, so the number of built nodes doubles with each
+        level. It needs the function form, or alternatives that are built only
+        when they are picked.
+      </li>
+    </ul>
+    <p>
+      So the function form stays, as the low-level tool for a few operators such
+      as a treemap. <code>when</code> and <code>choose</code> are what a chart
+      author writes.
+    </p>
+    <h3>One open point</h3>
+    <p>
+      A condition on <code>width</code> can only be tested once the node's size
+      is known. The simple rule is that a <code>when</code> on
+      <code>width</code> or <code>height</code> takes the bounds its parent
+      gives it, as <code>withBounds</code> does. <code>choose</code> is
+      different, because the engine can test "fits" while it fits the scale, so
+      a <code>choose</code> can take only the room its content needs.
+    </p>
+
     <h2>Where it did not fit</h2>
     <p>
       These are the places where the prototype hit a wall or took a shortcut.

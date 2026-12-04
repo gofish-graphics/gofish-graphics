@@ -256,6 +256,37 @@ const sliceDice = () =>
   );
 ```
 
+<!-- id: when-split -->
+
+```js
+const binarySplit = () =>
+  when(width.gtEq(height))
+    .then(split("x", weights, [cell(lakes[0]), cell(others)]))
+    .otherwise(split("y", weights, [cell(lakes[0]), cell(others)]));
+```
+
+<!-- id: when-sparkline -->
+
+```js
+when(width.gtEq(300)).then(fullChart).otherwise(sparkline);
+```
+
+<!-- id: when-multiples -->
+
+```js
+const smallMultiples = () =>
+  choose([3, 2, 1].map((cols) => grid(cols, lakeNames.map(panel))));
+```
+
+<!-- id: when-legend -->
+
+```js
+choose([
+  spread({ dir: "x", spacing: 16 }, [plot, legend]),
+  spread({ dir: "y", spacing: 12 }, [plot, legend]),
+]);
+```
+
 <!-- id: p-api -->
 
 ```ts
