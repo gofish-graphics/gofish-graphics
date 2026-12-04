@@ -222,11 +222,11 @@ html[data-docs-lang="python"] .lang-toggle__btn[data-lang="python"] {
 /* The Internals link + language toggle are injected via the
    `nav-bar-content-after` theme slot. Reorder the right-hand cluster with
    flexbox `order`: language toggle · search sit on the left by the logo, while
-   the flex-growing search pushes GitHub · Internals to the right.
+   the flex-growing search pushes the social links · Internals to the right.
    NOTE: the selectors below target VitePress's internal nav class names —
    re-test the nav layout after any `vitepress` upgrade. */
 /* Nav menu (Examples · API Reference) sits between search and the
-   GitHub/Internals cluster. (This was `display: none` while `nav` was empty.) */
+   social links/Internals cluster. (This was `display: none` while `nav` was empty.) */
 .VPNavBar .content-body > .VPNavBarMenu {
   margin-right: 8px;
 }
