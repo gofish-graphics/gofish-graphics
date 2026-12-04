@@ -1,0 +1,658 @@
+import type { Meta, StoryObj } from "@storybook/html";
+import { packEnclose, packSiblings } from "d3-hierarchy";
+import { initializeContainer } from "../helper";
+import { seafood } from "../../src/data/catch";
+import {
+  chart,
+  circle,
+  Constraint,
+  layer,
+  line,
+  measure,
+  pack,
+  rect,
+  ref,
+  spread,
+  stack,
+  text,
+  tile,
+  Tiling,
+  v,
+  withBounds,
+} from "../../src/lib";
+// The children a `withBounds` function is handed are `GoFishNode`s, which
+// the constraint factories do not accept by type (they want a
+// `ConstraintRef`), though they work: hence the `as any` on them below.
+// Internal imports: what a public API for user layouts would have to expose.
+import type { Ring } from "../../src/ast/geometry/ring";
+import type { CellsFn } from "../../src/ast/graphicalOperators/tile";
+import { createOperator } from "../../src/ast/marks/createOperator";
+import { splitEntries } from "../../src/ast/datumProjection";
+import { getValue } from "../../src/ast/data";
+
+// PROTOTYPE stories: a treemap, circle packing and a force layout written
+// by a user, outside the engine, each beside the built-in where there is
+// one. Not gallery-tagged. Lowercase exports are helpers; Storybook skips
+// them.
+const meta: Meta = {
+  title: "Proposals/Custom Layouts",
+  excludeStories: /^[a-z]/,
+};
+export default meta;
+
+// ─── Shared data and helpers ─────────────────────────────────────────────
+
+type Dir = "x" | "y";
+type Item = { label: string; group: string; count: number };
+const sum = (ws: number[]) => ws.reduce((a, b) => a + b, 0);
+
+const lakeNames = ["Lake A", "Lake B", "Lake C", "Lake D", "Lake E", "Lake F"];
+const speciesNames = ["Bass", "Trout", "Catfish", "Perch", "Salmon"];
+const hues = ["#4e79a7", "#f28e2b", "#e15759", "#76b7b2", "#59a14f", "#edc948"];
+const lakeColor = (lake: string) => hues[lakeNames.indexOf(lake)];
+const speciesColor = (s: string) => hues[speciesNames.indexOf(s)];
+
+/** The fourteen largest catches, by lake and species, largest first. */
+const catches: Item[] = [...seafood]
+  .sort((a, b) => b.count - a.count)
+  .slice(0, 14)
+  .map((d) => ({
+    label: `${d.lake.slice(5)} ${d.species}`,
+    group: d.lake,
+    count: d.count,
+  }));
+
+/** A cell that fills its room: a filled rect with its label centered. */
+const cell = (d: Item) =>
+  layer([
+    rect({ fill: lakeColor(d.group), stroke: "white", strokeWidth: 2 }).name(
+      "box"
+    ),
+    text({ text: d.label, fontSize: 10, fill: "white" }).name("label"),
+  ]).relate(({ box, label }) => [
+    Constraint.align({ x: "middle", y: "middle" }, [box, label]),
+  ]);
+
+/** The cell of a group of one row. (Typed `any`: a `.mark` function that
+ *  returns a related layer does not type-check, as in WithBounds.stories.) */
+const cellOf = (rows: any): any => cell(Array.isArray(rows) ? rows[0] : rows);
+
+const show = (node: any, w: number, h: number) => () => {
+  const container = initializeContainer();
+  node.render(container, { w, h, axes: false, legend: false });
+  return container;
+};
+
+/** Two graphics side by side, each with the size it was given. */
+const beside = (a: any, b: any) => () => {
+  const container = initializeContainer();
+  spread({ dir: "x", spacing: 32, alignment: "start" }, [a, b]).render(
+    container,
+    { axes: false, legend: false }
+  );
+  return container;
+};
+
+const W = 460;
+const H = 300;
+const builtinTreemap = (rows: Item[] = catches, opts: object = {}) =>
+  chart(rows, { w: W, h: H })
+    .flow(
+      tile({
+        by: "label",
+        size: "count",
+        tiling: Tiling.squarify(),
+        round: false,
+        ...opts,
+      })
+    )
+    .mark(cellOf);
+
+// ─── Job 2a. Treemap as a plan of nested stacks ──────────────────────────
+
+const PHI = (1 + Math.sqrt(5)) / 2;
+type Plan = { dir: Dir; row: number[]; rest?: Plan };
+
+/** Children along `dir`, each with its weight's share of the length. A
+ *  stack along y runs upward, so it is reversed to put the first on top. */
+const split = (dir: Dir, weights: number[], children: any[]) =>
+  stack(
+    {
+      dir,
+      reverse: dir === "y",
+      size: weights.map((w) => v(w / sum(weights))),
+    },
+    children
+  );
+
+/** The squarify row rule (Bruls et al. 2000, as d3's squarifyRatio). */
+export function squarifyPlan(
+  weights: number[],
+  idx: number[],
+  [w, h]: [number, number]
+): Plan | undefined {
+  if (idx.length === 0) return undefined;
+  const tot = (is: number[]) => sum(is.map((i) => weights[i]));
+  const alpha = Math.max(w / h, h / w) / (tot(idx) * PHI);
+  const worst = (row: number[]) => {
+    const beta = tot(row) ** 2 * alpha;
+    const ws = row.map((i) => weights[i]);
+    return Math.max(Math.max(...ws) / beta, beta / Math.min(...ws));
+  };
+  let k = 1;
+  while (k < idx.length && worst(idx.slice(0, k + 1)) <= worst(idx.slice(0, k)))
+    k++;
+  const dir: Dir = w < h ? "y" : "x";
+  const share = tot(idx.slice(0, k)) / tot(idx);
+  const rest: [number, number] =
+    dir === "x" ? [w * (1 - share), h] : [w, h * (1 - share)];
+  return {
+    dir,
+    row: idx.slice(0, k),
+    rest: squarifyPlan(weights, idx.slice(k), rest),
+  };
+}
+
+const across = (dir: Dir): Dir => (dir === "x" ? "y" : "x");
+const planWeight = (plan: Plan | undefined, weights: number[]): number =>
+  plan
+    ? sum(plan.row.map((i) => weights[i])) + planWeight(plan.rest, weights)
+    : 0;
+
+/** A plan as nested stacks over the children. */
+export const drawPlan = (plan: Plan, cells: any[], weights: number[]): any => {
+  const row = split(
+    across(plan.dir),
+    plan.row.map((i) => weights[i]),
+    plan.row.map((i) => cells[i])
+  );
+  if (!plan.rest) return row;
+  return split(
+    plan.dir,
+    [sum(plan.row.map((i) => weights[i])), planWeight(plan.rest, weights)],
+    [row, drawPlan(plan.rest, cells, weights)]
+  );
+};
+
+/** The children by weight, largest first, as squarify wants them. */
+const byWeight = (weights: number[]) =>
+  weights.map((_, i) => i).sort((a, b) => weights[b] - weights[a]);
+
+// The user code.
+const weights = catches.map((d) => d.count);
+const treemapAsPlan = withBounds(
+  catches.map(cell),
+  ({ w, h }, cells) =>
+    drawPlan(squarifyPlan(weights, byWeight(weights), [w, h])!, cells, weights),
+  { w: W, h: H }
+);
+
+export const TreemapAsPlan: StoryObj = {
+  render: beside(treemapAsPlan, builtinTreemap()),
+};
+
+// ─── Job 2b. Treemap as a user tiling function ───────────────────────────
+
+/** A rectangle as a ring. */
+const box = (x: number, y: number, w: number, h: number): Ring => [
+  [x, y],
+  [x + w, y],
+  [x + w, y + h],
+  [x, y + h],
+];
+
+// The user code: squarify as a `tile` strategy. The operator hands it the
+// weights in order (largest first) and its size; it returns one ring each.
+export const mySquarify: CellsFn = (_region, weights, { size }) => {
+  const rings: Ring[] = [];
+  let [x, y, w, h] = [0, 0, size[0], size[1]];
+  let rest = sum([...weights]);
+  for (let i = 0; i < weights.length; ) {
+    const alpha = Math.max(w / h, h / w) / (rest * PHI);
+    const worst = (s: number, lo: number, hi: number) =>
+      Math.max(hi / (s * s * alpha), (s * s * alpha) / lo);
+    let [k, s, lo, hi] = [i + 1, weights[i], weights[i], weights[i]];
+    for (; k < weights.length; k++) {
+      const [s2, lo2, hi2] = [
+        s + weights[k],
+        Math.min(lo, weights[k]),
+        Math.max(hi, weights[k]),
+      ];
+      if (worst(s2, lo2, hi2) > worst(s, lo, hi)) break;
+      [s, lo, hi] = [s2, lo2, hi2];
+    }
+    const across = w < h ? h * (s / rest) : w * (s / rest);
+    let at = w < h ? x : y;
+    for (let j = i; j < k; j++) {
+      const len = ((w < h ? w : h) * weights[j]) / s;
+      rings.push(w < h ? box(at, y, len, across) : box(x, at, across, len));
+      at += len;
+    }
+    if (w < h) [y, h] = [y + across, h - across];
+    else [x, w] = [x + across, w - across];
+    [rest, i] = [rest - s, k];
+  }
+  return rings;
+};
+
+const treemapAsTiling = (rows: Item[] = catches, opts: object = {}) =>
+  chart(rows, { w: W, h: H })
+    .flow(
+      tile({ by: "label", size: "count", tiling: mySquarify as any, ...opts })
+    )
+    .mark(cellOf);
+
+export const TreemapAsTiling: StoryObj = {
+  render: beside(treemapAsTiling(catches, { round: false }), builtinTreemap()),
+};
+
+// The same, with the operator's own options: spacing, padding and sorting.
+export const TreemapAsTilingOptions: StoryObj = {
+  render: beside(
+    treemapAsTiling(catches, { spacing: 4, padding: 10, sort: "asc" }),
+    builtinTreemap(catches, { spacing: 4, padding: 10, sort: "asc" })
+  ),
+};
+
+// Two levels: lakes, then species in each lake.
+const nestedTreemap = (tiling: any) =>
+  chart(seafood, { w: W, h: H })
+    .flow(
+      tile({ by: "lake", size: "count", tiling }),
+      tile({ by: "species", size: "count", tiling })
+    )
+    .mark(rect({ fill: "species", stroke: "white", strokeWidth: 1 }));
+
+export const TreemapAsTilingNested: StoryObj = {
+  render: beside(nestedTreemap(mySquarify), nestedTreemap(Tiling.squarify())),
+};
+
+// ─── Job 2c. The plan treemap as an operator in a flow ───────────────────
+
+type TreemapOptions = { by?: string; weight?: any };
+
+// The user code: an operator whose layout is a `withBounds` over the
+// children the flow made. The weight channel hands it one Value per entry.
+export const userTreemap = createOperator<any, TreemapOptions>(
+  ((opts: { weight: unknown[] }, children: any[]) => {
+    const ws = opts.weight.map((x) => Number(getValue(x as any)));
+    return withBounds(children, ({ w, h }, cells) =>
+      drawPlan(squarifyPlan(ws, byWeight(ws), [w, h])!, cells, ws)
+    )([] as any);
+  }) as any,
+  {
+    split: ({ by }, d) => splitEntries(by, d),
+    channels: { weight: { type: "size", entry: true } } as any,
+  }
+);
+
+export const TreemapInFlow: StoryObj = {
+  render: beside(
+    chart(catches, { w: W, h: H })
+      .flow(userTreemap({ by: "label", weight: "count" }))
+      .mark(cellOf),
+    builtinTreemap()
+  ),
+};
+
+// ─── Job 3a. Circle packing as a plain function ──────────────────────────
+
+const P = 360;
+type Disc = { x: number; y: number; r: number };
+
+/** A disc at a packed position, every number a datum. */
+const dataDisc = (c: Disc, style: object) =>
+  circle({ x: v(c.x - c.r), y: v(c.y - c.r), r: v(c.r), ...style });
+
+// The user code: d3 packs the radii; every position and radius is data.
+const packPlain = (rows: typeof seafood) => {
+  const discs = packSiblings(
+    rows.map((d) => ({ r: Math.sqrt(d.count), x: 0, y: 0, d }))
+  );
+  return layer(
+    { w: P, h: P },
+    discs.map((c) => dataDisc(c, { fill: lakeColor(c.d.lake), opacity: 0.85 }))
+  );
+};
+
+/** The built-in `pack` works in pixels and does not fit its box, so the
+ *  user finds the scale that fits: the enclosing circle of the same pack. */
+const builtinPack = (rows: typeof seafood) => {
+  const R = packEnclose(
+    packSiblings(rows.map((d) => ({ r: Math.sqrt(d.count), x: 0, y: 0 })))
+  )!.r;
+  const k = P / 2 / R;
+  return chart(rows, { w: P, h: P })
+    .flow(pack())
+    .mark((d: any): any => {
+      const row = Array.isArray(d) ? d[0] : d;
+      return circle({
+        r: k * Math.sqrt(row.count),
+        fill: lakeColor(row.lake),
+        opacity: 0.85,
+      });
+    });
+};
+
+export const PackPlain: StoryObj = {
+  render: beside(packPlain(seafood), builtinPack(seafood)),
+};
+
+// ─── Job 3b. Packing with a 3 px gap: search the scale ───────────────────
+
+const GAP = 3;
+let packsRun = 0;
+
+/** The largest scale `k` whose pack, each radius `k r + gap / 2`, fits a
+ *  circle of diameter `side`; at most 32 packs, by bisection. */
+export function fitPack(radii: number[], side: number, gap: number) {
+  const packAt = (k: number) => {
+    packsRun++;
+    const cs = packSiblings(
+      radii.map((r) => ({ r: k * r + gap / 2, x: 0, y: 0 }))
+    );
+    return { cs, e: packEnclose(cs)! };
+  };
+  let [lo, hi] = [0, side / 2 / Math.max(...radii)];
+  for (let i = 0; i < 32 && hi - lo > 1e-4 * hi; i++) {
+    const mid = (lo + hi) / 2;
+    if (2 * packAt(mid).e.r <= side) lo = mid;
+    else hi = mid;
+  }
+  return { k: lo, ...packAt(lo) };
+}
+
+// The user code: the children have data radii, so the engine sizes them;
+// the function places their centers in pixels.
+const radii = seafood.map((d) => Math.sqrt(d.count));
+const packWithGaps = withBounds(
+  seafood.map((d, i) =>
+    circle({ r: v(radii[i]), fill: lakeColor(d.lake), opacity: 0.85 })
+  ),
+  ({ w, h }, discs) => {
+    packsRun = 0;
+    const t0 = performance.now();
+    const { k, cs, e } = fitPack(radii, Math.min(w, h), GAP);
+    console.log(
+      `[custom-layouts] PackWithGaps: ${packsRun} packs, k = ${k.toFixed(3)}, ` +
+        `${(performance.now() - t0).toFixed(1)} ms`
+    );
+    return layer(discs).relate(() =>
+      discs.map((disc, i) =>
+        Constraint.position(
+          { x: w / 2 + cs[i].x - e.x, y: h / 2 + cs[i].y - e.y },
+          [disc as any]
+        )
+      )
+    );
+  },
+  { w: P, h: P }
+);
+
+/** The built-in with the same gap: pixel radii, at the scale the search
+ *  found for this size (computed by the user, outside). */
+const gapK = fitPack(radii, P, GAP).k;
+export const PackWithGaps: StoryObj = {
+  render: beside(
+    packWithGaps,
+    chart(seafood, { w: P, h: P })
+      .flow(pack({ spacing: GAP }))
+      .mark((d: any): any => {
+        const row = Array.isArray(d) ? d[0] : d;
+        return circle({
+          r: gapK * Math.sqrt(row.count),
+          fill: lakeColor(row.lake),
+          opacity: 0.85,
+        });
+      })
+  ),
+};
+
+// ─── Job 3c. Packing marks with sizes of their own ───────────────────────
+
+/** A lake's panel: its name over a bar per species, in pixels, the panel
+ *  as large as the lake's catch. */
+const lakeTotal = (lake: string) =>
+  sum(seafood.filter((d) => d.lake === lake).map((d) => d.count));
+const lakePanel = (lake: string) => {
+  const s = 0.8 * lakeTotal(lake);
+  return spread({ dir: "y", spacing: 2, alignment: "middle" }, [
+    text({ text: lake, fontSize: 10 }),
+    chart(
+      seafood.filter((d) => d.lake === lake),
+      { w: s, h: s * 0.6, axes: false }
+    )
+      .flow(spread({ by: "species", dir: "x", spacing: 2 }))
+      .mark(rect({ h: "count", fill: lakeColor(lake) })),
+  ]);
+};
+
+// The user code: read each child's size, pack the circles around them, and
+// put each child's center at its circle's center.
+const packOfMarks = withBounds(
+  lakeNames.map(lakePanel),
+  ({ w, h }, panels) => {
+    const sizes = panels.map((p) => {
+      const size = measure(p);
+      return [size.w.pixels, size.h.pixels];
+    });
+    const cs = packSiblings(
+      sizes.map(([pw, ph]) => ({ r: Math.hypot(pw, ph) / 2 + GAP, x: 0, y: 0 }))
+    );
+    const e = packEnclose(cs)!;
+    return layer(panels).relate(() =>
+      panels.map((p, i) =>
+        Constraint.position(
+          { x: w / 2 + cs[i].x - e.x, y: h / 2 + cs[i].y - e.y },
+          [p as any]
+        )
+      )
+    );
+  },
+  { w: P, h: P }
+);
+
+export const PackOfMarks: StoryObj = { render: show(packOfMarks, P, P) };
+
+// ─── Job 3d. Nested packing as a plain function ──────────────────────────
+
+// The user code: pack each lake's species, enclose them, pack the lakes'
+// circles, and move each lake's species with its circle. All in data units.
+const PAD = 1.5;
+const packNested = () => {
+  const lakes = lakeNames.map((lake) => {
+    const kids = packSiblings(
+      seafood
+        .filter((d) => d.lake === lake)
+        .map((d) => ({ r: Math.sqrt(d.count), x: 0, y: 0, d }))
+    );
+    const e = packEnclose(kids)!;
+    return { lake, kids, cx: e.x, cy: e.y, r: e.r + PAD, x: 0, y: 0 };
+  });
+  packSiblings(lakes);
+  return layer(
+    { w: P, h: P },
+    lakes.flatMap((L) => [
+      dataDisc(L, { fill: lakeColor(L.lake), opacity: 0.18 }),
+      ...L.kids.map((k) =>
+        dataDisc(
+          { x: L.x + k.x - L.cx, y: L.y + k.y - L.cy, r: k.r },
+          { fill: speciesColor(k.d.species) }
+        )
+      ),
+    ])
+  );
+};
+
+export const PackNested: StoryObj = { render: show(packNested(), P, P) };
+
+// ─── Job 4. A force layout ───────────────────────────────────────────────
+
+/** The graph: six lakes and five species; each lake is linked to the two
+ *  species it catches most of, and two pairs of lakes are linked. */
+type GNode = { id: string; r: number; fill: string };
+const speciesTotal = (s: string) =>
+  sum(seafood.filter((d) => d.species === s).map((d) => d.count));
+const gNodes: GNode[] = [
+  ...lakeNames.map((id) => ({
+    id,
+    r: 2 + Math.sqrt(lakeTotal(id)) * 1.2,
+    fill: lakeColor(id),
+  })),
+  ...speciesNames.map((id) => ({
+    id,
+    r: 2 + Math.sqrt(speciesTotal(id)) * 1.1,
+    fill: "#8c8c8c",
+  })),
+];
+const gLinks: [string, string][] = [
+  ...lakeNames.flatMap((lake) =>
+    seafood
+      .filter((d) => d.lake === lake)
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 2)
+      .map((d): [string, string] => [lake, d.species])
+  ),
+  ["Lake A", "Bass"],
+  ["Lake C", "Lake D"],
+];
+const ids = gNodes.map((n) => n.id);
+const linkIdx = gLinks.map(([a, b]): [number, number] => [
+  ids.indexOf(a),
+  ids.indexOf(b),
+]);
+
+/** A seeded random number in [0, 1) (mulberry32). */
+const seeded = (seed: number) => () => {
+  seed = (seed + 0x6d2b79f5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+
+/** Springs on the links, repulsion between every pair, a pull to the
+ *  middle that is weaker along the long side, and walls at the bounds.
+ *  `radii` are in the units of `w` and `h`. A fixed seed and step count. */
+export function simulate(
+  radii: number[],
+  links: [number, number][],
+  w: number,
+  h: number,
+  steps = 400
+): [number, number][] {
+  const rand = seeded(7);
+  const n = radii.length;
+  const p = radii.map(() => [
+    w * (0.3 + 0.4 * rand()),
+    h * (0.3 + 0.4 * rand()),
+  ]);
+  const rest = Math.sqrt((w * h) / n);
+  const m = Math.min(w, h);
+  for (let step = 0; step < steps; step++) {
+    const f = p.map(() => [0, 0]);
+    const add = (i: number, fx: number, fy: number) => {
+      f[i][0] += fx;
+      f[i][1] += fy;
+    };
+    for (let i = 0; i < n; i++)
+      for (let j = i + 1; j < n; j++) {
+        const [dx, dy] = [p[j][0] - p[i][0], p[j][1] - p[i][1]];
+        const d = Math.max(Math.hypot(dx, dy), 1e-3 * rest);
+        const push = (0.1 * rest ** 3) / d ** 3;
+        add(i, -push * dx, -push * dy);
+        add(j, push * dx, push * dy);
+      }
+    for (const [i, j] of links) {
+      const [dx, dy] = [p[j][0] - p[i][0], p[j][1] - p[i][1]];
+      const pull = (Math.hypot(dx, dy) - rest) / (Math.hypot(dx, dy) || 1);
+      add(i, pull * dx * 0.5, pull * dy * 0.5);
+      add(j, -pull * dx * 0.5, -pull * dy * 0.5);
+    }
+    const a = 0.2 * (1 - step / steps);
+    for (let i = 0; i < n; i++) {
+      add(i, (w / 2 - p[i][0]) * (m / w) ** 2 * 0.02, 0);
+      add(i, 0, (h / 2 - p[i][1]) * (m / h) ** 2 * 0.02);
+      const clamp = (v: number, hi: number) =>
+        Math.min(Math.max(v, radii[i]), hi - radii[i]);
+      p[i][0] = clamp(p[i][0] + a * f[i][0], w);
+      p[i][1] = clamp(p[i][1] + a * f[i][1], h);
+    }
+  }
+  return p as [number, number][];
+}
+
+/** A node in pixels: its disc and its name, centered on each other. */
+const gNode = (n: GNode) =>
+  layer([
+    circle({ r: n.r, fill: n.fill }).name("dot"),
+    text({ text: n.id.replace("Lake ", ""), fontSize: 8, fill: "white" }).name(
+      "label"
+    ),
+  ])
+    .relate(({ dot, label }) => [
+      Constraint.align({ x: "middle", y: "middle" }, [dot, label]),
+    ])
+    .name(n.id);
+const gEdge = ([a, b]: [string, string]) =>
+  line({ stroke: "#9aa7b1", strokeWidth: 1.5 }, [ref(a), ref(b)]);
+
+// The user code: simulate in the bounds, in pixels, pin each node, and
+// draw the edges as relations of the layer that holds the nodes.
+const forceGraph = () =>
+  withBounds(gNodes.map(gNode), ({ w, h }, nodes) => {
+    const at = simulate(
+      gNodes.map((n) => n.r),
+      linkIdx,
+      w,
+      h
+    );
+    return layer(nodes).relate(() => [
+      ...nodes.map((node, i) =>
+        Constraint.position({ x: at[i][0], y: at[i][1] }, [node as any])
+      ),
+      ...gLinks.map((l) => gEdge(l).zOrder(-1)),
+    ]);
+  });
+
+export const ForceGraphWide: StoryObj = {
+  render: show(forceGraph(), 520, 300),
+};
+export const ForceGraphTall: StoryObj = {
+  render: show(forceGraph(), 300, 420),
+};
+
+// The user code: simulate once in a unit square that knows no bounds, and
+// draw each node at its data position; the scale stretches it to fit.
+const unitAt = simulate(
+  gNodes.map(() => 0.04),
+  linkIdx,
+  1,
+  1
+);
+const forceAsData = () =>
+  layer(
+    gNodes.map((n, i) =>
+      layer([
+        circle({
+          cx: v(unitAt[i][0]),
+          cy: v(unitAt[i][1]),
+          r: n.r,
+          fill: n.fill,
+        }),
+        text({
+          cx: v(unitAt[i][0]),
+          cy: v(unitAt[i][1]),
+          text: n.id.replace("Lake ", ""),
+          fontSize: 9,
+          fill: "white",
+        }),
+      ]).name(n.id)
+    )
+  ).relate(() => gLinks.map((l) => gEdge(l).zOrder(-1)));
+
+export const ForceAsDataWide: StoryObj = {
+  render: show(forceAsData(), 520, 300),
+};
+export const ForceAsDataTall: StoryObj = {
+  render: show(forceAsData(), 300, 420),
+};

@@ -53,7 +53,7 @@ import { voronoiTiling } from "../geometry/voronoiTiling";
 
 /** What a strategy's cells read from the `tile` operator: its options, the
  *  size of its box, and how an error message names it (`where`). */
-type CellsInput = {
+export type CellsInput = {
   spacing: number;
   padding: number;
   round: boolean;
@@ -69,7 +69,7 @@ type CellsInput = {
  * (`cellsOf`), and the operator lays its children out in the cells the same
  * way whatever the strategy.
  */
-type CellsFn = (
+export type CellsFn = (
   region: Ring | undefined,
   weights: readonly number[],
   options: CellsInput
@@ -168,11 +168,14 @@ const boxCenter = (ring: Ring): [number, number] => {
   return [at[0] + size[0] / 2, at[1] + size[1] / 2];
 };
 
-/** The cells a `Tiling` strategy makes. */
-const cellsOf = (strategy: Tiling): CellsFn =>
-  strategy.kind === "voronoi"
-    ? voronoiCells(strategy.seed ?? VORONOI_SEED)
-    : d3Cells(strategy);
+/** The cells a `Tiling` strategy makes. PROTOTYPE (user-space layouts): a
+ *  plain function is a tiling of the user's, used as its cells as it is. */
+const cellsOf = (strategy: Tiling | CellsFn): CellsFn =>
+  typeof strategy === "function"
+    ? strategy
+    : strategy.kind === "voronoi"
+      ? voronoiCells(strategy.seed ?? VORONOI_SEED)
+      : d3Cells(strategy);
 
 type TileSort = "asc" | "desc" | "none";
 
@@ -183,8 +186,9 @@ type TileProps = {
   /** Inset around the outer edge of the tiled box, in pixels. Default 0. */
   padding?: number;
   round?: boolean;
-  /** The tiling strategy. Default `Tiling.squarify()`. */
-  tiling?: Tiling;
+  /** The tiling strategy, or a user function with a strategy's signature.
+   *  Default `Tiling.squarify()`. */
+  tiling?: Tiling | CellsFn;
   sort?: TileSort;
   /** Per-entry weight driving each leaf's tile area — one value per child, in
    *  child order (mirrors `spread`'s entry-flagged `size`, #700-style). */
@@ -328,7 +332,8 @@ const TileNode = createNodeOperator(
 
           const resolvedSize: Size = [resolveAxisSize(0), resolveAxisSize(1)];
 
-          Frontend.checkStrategy("Tiling", tiling, "tile({ tiling })");
+          if (typeof tiling !== "function")
+            Frontend.checkStrategy("Tiling", tiling, "tile({ tiling })");
           if (childAsts.length === 0) {
             return {
               intrinsicDims: {
