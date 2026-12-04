@@ -39,6 +39,7 @@ import { createFlowOperator } from "../../src/ast/marks/createFlowOperator";
 import { splitEntries } from "../../src/ast/datumProjection";
 import { getValue } from "../../src/ast/data";
 import { trialLayouts } from "../../src/ast/graphicalOperators/createOperator";
+import { packRuns } from "../../src/ast/graphicalOperators/pack";
 
 // PROTOTYPE stories: a treemap, circle packing and a force layout written
 // by a user, outside the engine, each beside the built-in where there is
@@ -811,7 +812,7 @@ const showCounted =
   () => {
     const container = initializeContainer();
     const [n0, t0] = [trialLayouts.count, trialLayouts.ms];
-    const p0 = packsRun;
+    const [p0, b0] = [packsRun, packRuns.count];
     const start = performance.now();
     void Promise.resolve(
       node.render(container, { ...size, axes: false, legend: false })
@@ -819,7 +820,8 @@ const showCounted =
       console.log(
         `[custom-layouts] ${name}: ${trialLayouts.count - n0} trial layouts, ` +
           `${(trialLayouts.ms - t0).toFixed(1)} ms in them, ` +
-          `${packsRun - p0} packs, render ` +
+          `${packsRun - p0} user packs, ` +
+          `${packRuns.count - b0} built-in packs, render ` +
           `${(performance.now() - start).toFixed(1)} ms`
       )
     );
@@ -1086,6 +1088,82 @@ export const PlacePackThreeLevelsFitted: StoryObj = {
         packLayout({ r: "r", gap: 1 })
       )
       .mark((d: any): any => circle({ fill: speciesColor(d[0].species) }))
+  ),
+};
+
+// ─── Built-in pack, fit to its bounds (#967) ─────────────────────────────
+
+// The built-in `pack` with circles whose radius is data (`r`, the square
+// root of the catch): it finds the largest scale whose pack, with a 3 px
+// gap, fits the size it is given, as `packLayout` does.
+const builtinFit = (w: number, h: number) =>
+  chart(seafoodR, { w, h })
+    .flow(pack({ spacing: GAP }))
+    .mark((d: any): any =>
+      circle({ r: "r", fill: lakeColor(d[0].lake), opacity: 0.85 })(d)
+    );
+export const BuiltinPackFit: StoryObj = {
+  render: showCounted("BuiltinPackFit", builtinFit(P, P)),
+};
+export const BuiltinPackFitWide: StoryObj = {
+  render: showCounted("BuiltinPackFitWide", builtinFit(520, 240), {
+    w: 520,
+    h: 240,
+  }),
+};
+
+// Two levels, as the bubble treemap writes them: the lakes packed, each a
+// circle around its pack of species. Every circle is on one scale, which
+// the outer pack fits; the inner packs draw at it.
+const builtinNested = chart(seafoodR, { w: P, h: P })
+  .flow(pack({ by: "lake", spacing: GAP }), circleLake, pack({ spacing: GAP }))
+  .mark((d: any): any =>
+    circle({ r: "r", fill: speciesColor(d[0].species) })(d)
+  );
+export const BuiltinPackFitNested: StoryObj = {
+  render: showCounted("BuiltinPackFitNested", builtinNested),
+};
+// The user-space pack (left) beside the built-in (right).
+export const BuiltinPackFitNestedBeside: StoryObj = {
+  render: beside(
+    chart(seafoodR, { w: P, h: P })
+      .flow(
+        packLayout({ by: "lake" }),
+        circleLake,
+        packLayout({ by: "species", r: "r" })
+      )
+      .mark((d: any): any => circle({ fill: speciesColor(d[0].species) })),
+    builtinNested
+  ),
+};
+
+// Three levels: lakes, species, hauls.
+const builtinThree = chart(hauls, { w: P, h: P })
+  .flow(
+    pack({ by: "lake", spacing: GAP }),
+    circleLake,
+    pack({ by: "species", spacing: 2 }),
+    circleSpecies,
+    pack({ spacing: 1 })
+  )
+  .mark((d: any): any =>
+    circle({ r: "r", fill: speciesColor(d[0].species) })(d)
+  );
+export const BuiltinPackFitThreeLevels: StoryObj = {
+  render: showCounted("BuiltinPackFitThreeLevels", builtinThree),
+};
+export const BuiltinPackFitThreeLevelsBeside: StoryObj = {
+  render: beside(
+    chart(hauls, { w: P, h: P })
+      .flow(
+        packLayout({ by: "lake" }),
+        circleLake,
+        packLayout({ by: "species", gap: 2 }),
+        circleSpecies,
+        packLayout({ r: "r", gap: 1 })
+      )
+      .mark((d: any): any => circle({ fill: speciesColor(d[0].species) })),
+    builtinThree
   ),
 };
 
