@@ -4,7 +4,7 @@ section: Frontend
 order: 30
 status: draft
 covers:
-  - packages/gofish-graphics/src/ast/marks/createOperator.ts
+  - packages/gofish-graphics/src/ast/marks/createFlowOperator.ts
   - packages/gofish-graphics/src/ast/marks/terminals.ts
 ---
 

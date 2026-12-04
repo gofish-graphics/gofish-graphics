@@ -1,4 +1,4 @@
-import { NAMEABLE_METHODS } from "../marks/createOperator";
+import { NAMEABLE_METHODS } from "../marks/createFlowOperator";
 import { posFn, pxOf } from "../domain";
 import { GoFishNode } from "../_node";
 import { placedExtents, rigidPlacement } from "../rigid";

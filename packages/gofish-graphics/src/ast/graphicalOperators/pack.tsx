@@ -10,10 +10,10 @@ import { createNodeOperator } from "../withGoFish";
 import { Size } from "../dims";
 import { UNDEFINED, UnderlyingSpace } from "../underlyingSpace";
 import {
-  createOperator,
+  createFlowOperator,
   type NameableMark,
   type TranslatableOperator,
-} from "../marks/createOperator";
+} from "../marks/createFlowOperator";
 import type { MarkChild } from "../types";
 import { SplitBy, splitEntries } from "../datumProjection";
 import { boxOfDims, enclosingCircle, translateOutline } from "../geometry";
@@ -145,7 +145,7 @@ export type PackOptions = {
   by?: SplitBy;
 };
 
-const packOperator = createOperator<any, PackOptions>(
+const packOperator = createFlowOperator<any, PackOptions>(
   ((props: PackProps, children: GoFishAST[]) => Pack(props, children)) as any,
   {
     split: ({ by }, d) => splitEntries(by, d),

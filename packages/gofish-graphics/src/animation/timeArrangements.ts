@@ -23,7 +23,7 @@
  * records the effects and the marks they animate.
  */
 import type { DisplayList } from "gofish-ir";
-import { createOperator } from "../ast/marks/createOperator";
+import { createFlowOperator } from "../ast/marks/createFlowOperator";
 import { layer } from "../ast/graphicalOperators/layer";
 import { targetOf } from "../ast/constraints/relationalPaint";
 import { GoFishAST } from "../ast/_ast";
@@ -64,7 +64,7 @@ export type StaggerOptions = {
 type TimeArrangementOperator = Operator<any, any> & TimeArrangement;
 
 function timeOperator(spec: ArrangementSpec): TimeArrangementOperator {
-  const operator = createOperator<any, ArrangementSpec>(
+  const operator = createFlowOperator<any, ArrangementSpec>(
     (_opts, children) => {
       const node = layer({}, children) as GoFishNode;
       // The split below already put each group in its own child.

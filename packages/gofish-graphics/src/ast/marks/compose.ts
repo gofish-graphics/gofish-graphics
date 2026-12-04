@@ -19,7 +19,7 @@ type ComposedOperator = Operator<any, any> & {
  * `compose(...)`) as a step, when `flowStep` holds. `enclose(opts)` is the
  * one such mark (its descriptor's `flowStep`). Every mark modifier carries
  * the tag to the mark it returns, as it carries the mark's kind
- * (`createOperator.ts`). Returns `mark`.
+ * (`createFlowOperator.ts`). Returns `mark`.
  */
 export function withFlowStep<M extends object>(mark: M, flowStep = true): M {
   if (flowStep)

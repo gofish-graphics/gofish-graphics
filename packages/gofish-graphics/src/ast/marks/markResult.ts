@@ -5,10 +5,10 @@
 /**
  * What a mark returns, and the per-chart registry named marks join.
  *
- * `chartBuilder.ts` and `createOperator.ts` (with every module that builds a
+ * `chartBuilder.ts` and `createFlowOperator.ts` (with every module that builds a
  * node from a mark) both import from here, and this module imports neither,
  * so the dependency between the two runs one way: chartBuilder imports
- * createOperator (for `nameableMark`), never the reverse.
+ * createFlowOperator (for `nameableMark`), never the reverse.
  */
 
 import { GoFishNode } from "../_node";

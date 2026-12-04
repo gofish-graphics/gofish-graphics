@@ -101,7 +101,7 @@ async function main() {
   console.log("\n# Frontend-IR emitter — toJSON()");
 
   check(
-    "translate modifier exists on createOperator output",
+    "translate modifier exists on createFlowOperator output",
     typeof scatter({ x: "hp" }).translate === "function"
   );
   check(
@@ -1302,7 +1302,7 @@ async function main() {
   }
 
   // `.translate().label()` and `.label().translate()` both serialize both
-  // fields, regardless of chain order (createOperator.ts's translateOperator
+  // fields, regardless of chain order (createFlowOperator.ts's translateOperator
   // delegates .label() back to the base operator's own setter).
   {
     const translateThenLabel = scatter({ by: "lake", x: "count" })

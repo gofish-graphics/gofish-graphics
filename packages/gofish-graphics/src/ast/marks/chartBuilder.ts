@@ -25,7 +25,7 @@ import {
 } from "./terminals";
 import { expandComposedOperator } from "./compose";
 import { resolveRefData } from "./resolveRefData";
-import { nameableMark, type RegistrationTag } from "./createOperator";
+import { nameableMark, type RegistrationTag } from "./createFlowOperator";
 import type { RelationalMark } from "./chart";
 import {
   layerKey,
@@ -196,7 +196,7 @@ function findTimeTier(operators: Operator<any, any>[]): TimeTier | undefined {
 
 /** How one flow tier (`spread`/`stack`/`scatter`/`group`/other) relates to
  *  the travel-axis rule. Each operator DECLARES its own class through
- *  `createOperator`'s `arrangement` config, which tags the built operator with
+ *  `createFlowOperator`'s `arrangement` config, which tags the built operator with
  *  `__arrangement`; a tier that declares nothing is "none".
  *   - "arrangement" (spread/stack): `dir` is the axis the tier LAYS ITS
  *     GROUPS OUT ALONG — walking that sequence IS a natural path, so a

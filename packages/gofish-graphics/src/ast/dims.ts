@@ -130,7 +130,7 @@ export type AxisDimsSlot = Exclude<IntervalKey, "embedded">;
  * interval. `embedded` passes through. An interval key the form does not allow
  * is an error. This is the one walk over a bag's values, shared by mark
  * channel inference (channels.ts) and operator channel inference
- * (createOperator.ts), which decide what each anchor's channel is.
+ * (createFlowOperator.ts), which decide what each anchor's channel is.
  */
 export const mapAxisDims = <A, B>(
   dims: AxisDims<A>,

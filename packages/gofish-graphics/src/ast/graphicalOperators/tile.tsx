@@ -33,7 +33,7 @@ import { posFn, pxOf } from "../domain";
 import { UnderlyingSpace, UNDEFINED, magnitude } from "../underlyingSpace";
 import * as Pwl from "../solver/pwl";
 import { rejectLength, type LengthValue } from "../length";
-import { createOperator } from "../marks/createOperator";
+import { createFlowOperator } from "../marks/createFlowOperator";
 import { SplitBy, splitEntries } from "../datumProjection";
 import type { FieldExpr } from "../fieldExpr";
 import type { ValueExpr } from "../groupExpr";
@@ -455,7 +455,7 @@ export type TileOptions<T = any> = Omit<TileProps, "size"> & {
   size?: (keyof T & string) | FieldExpr | ValueExpr | MaybeValue<number>[];
 };
 
-export const tile = createOperator<any, TileOptions>(
+export const tile = createFlowOperator<any, TileOptions>(
   ((props: TileProps, children: GoFishAST[]) =>
     TileNode(props, children)) as any,
   {

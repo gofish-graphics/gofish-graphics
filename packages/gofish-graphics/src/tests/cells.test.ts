@@ -963,7 +963,7 @@ async function main() {
       {}
     );
     // An operator hands each group its rows with their column types, the
-    // domain among them (createOperator copies them).
+    // domain among them (createFlowOperator copies them).
     const groups = splitEntries("g", rows);
     for (const leaf of groups.values()) copyColumnTypes(leaf, rows);
     const byCell = field("x").bin(Binning.step(2));

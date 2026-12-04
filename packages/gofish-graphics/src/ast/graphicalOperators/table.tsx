@@ -2,7 +2,7 @@ import { now } from "../../util";
 import { GoFishNode } from "../_node";
 import { GoFishAST } from "../_ast";
 import { createNodeOperator } from "../withGoFish";
-import { createOperator } from "../marks/createOperator";
+import { createFlowOperator } from "../marks/createFlowOperator";
 import { layer } from "./layer";
 import { createGridConstraint } from "../constraints/grid";
 import type { Gap } from "../constraints/gap";
@@ -38,7 +38,7 @@ const Table = createNodeOperator(
       rowKeys?: OrdinalKey[];
       colHasOrder?: boolean;
       rowHasOrder?: boolean;
-      /** Resolved grouping fields per axis, injected by createOperator (table's
+      /** Resolved grouping fields per axis, injected by createFlowOperator (table's
        *  `by.x`/`by.y`) → the col/row ORDINAL measures. */
       axisMeasures?: { x?: string; y?: string };
     },
@@ -102,7 +102,7 @@ export type TableOptions = {
   numCols?: number;
 };
 
-export const table = createOperator<any, TableOptions>(Table, {
+export const table = createFlowOperator<any, TableOptions>(Table, {
   // The columns are the split of the rows by `by.x`, and the rows the split
   // by `by.y`, each as `spread` splits (`splitEntries`: a binned key's groups
   // are its cells, empty ones included). Each cell of the table holds the

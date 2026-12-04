@@ -28,7 +28,7 @@
  * styling (sliding in, fading out), and segues between two different specs. Those are §§5-9 of the
  * note and are not built.
  */
-import { createOperator } from "./createOperator";
+import { createFlowOperator } from "./createFlowOperator";
 import { createRelationalMark } from "./chart";
 import { layer } from "../graphicalOperators/layer";
 import { tween } from "../graphicalOperators/tween";
@@ -249,13 +249,13 @@ export function sequence(opts: SequenceOptions) {
   // Built per call so the split hook can close over this sequence's own
   // `observe`; every other operator is a module-level factory because it has
   // no state to keep.
-  const operator = createOperator<any, SequenceOptions>(
+  const operator = createFlowOperator<any, SequenceOptions>(
     async (_o, children) => {
       // Read ONCE, HERE, and only for what a resolve-time read is for: this is
       // where the clock is lazily built (the domain is known by now) and where
       // it registers with the chart's interaction runtime. It is the first
       // statement, so it is in the scope the layout function is called in
-      // (`createOperator`). `readLive` is what keeps it paint-time —
+      // (`createFlowOperator`). `readLive` is what keeps it paint-time —
       // untracked and flagged, so the clock wires up for events without
       // becoming a pipeline dependency (see `src/interaction/live.ts`).
       readLive(tier.clock);
@@ -548,7 +548,7 @@ export type HistoryOptions = {
  *  children, recorded with its `last` (`markHistory`) for the enclosing
  *  sequence to read. The flow form splits nothing: the marks below it are
  *  drawn over all of its data, and it wraps them. */
-const historyOperator = createOperator<any, HistoryOptions>(
+const historyOperator = createFlowOperator<any, HistoryOptions>(
   async (o, children) => {
     const node = await layer({}, children);
     markHistory(node, o.last!);

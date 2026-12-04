@@ -17,7 +17,7 @@ import { GoFishAST } from "../_ast";
 import { Size } from "../dims";
 import { UNDEFINED, UnderlyingSpace, CONTINUOUS } from "../underlyingSpace";
 import { createMark } from "../withGoFish";
-import { nameableMark, type NameableMark } from "../marks/createOperator";
+import { nameableMark, type NameableMark } from "../marks/createFlowOperator";
 import { layer as Layer } from "../graphicalOperators/layer";
 import { getValue, isValue, MaybeValue, value } from "../data";
 import { posFn } from "../domain";

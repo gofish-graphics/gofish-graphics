@@ -687,17 +687,17 @@ export class GoFishNode {
   /** The node's `key` was assigned POSITIONALLY (an auto-index from an operator
    *  with no `by`), not from a data grouping or an explicit user `key`. An
    *  ordinal built entirely from synthetic keys is `anonymous` — a layout-only
-   *  spread that renders no axis. Set in `createOperator`; read when folding the
+   *  spread that renders no axis. Set in `createFlowOperator`; read when folding the
    *  distribute ordinal (see `compose` / `distributeSpaceFold`). */
   public _syntheticKey?: boolean;
   /** The cell the node's `key` names, when the operator grouped by a binned
    *  key (`field(x).bin(p)`): the key is the cell's id. Set in
-   *  `createOperator`; read when folding the distribute ordinal, which then
+   *  `createFlowOperator`; read when folding the distribute ordinal, which then
    *  holds cells (`ORDINAL_TYPE.cells`, see `distributeSpaceFold`). */
   public keyCell?: KeyCell;
   /** The `by` the operator that made this node grouped by, when it grouped
    *  by one: the node's `key` is its group's key under it. Set in
-   *  `createOperator`; a fused relational mark's default split reads it, to
+   *  `createFlowOperator`; a fused relational mark's default split reads it, to
    *  key a mark by the groups it is in (`computeDefaultBy`). */
   public keyBy?: SplitBy;
   public _name?: string | Token;
@@ -2705,7 +2705,7 @@ export class GoFishNode {
     this._spans.plot.fill(undefined);
     this._spans.bare.fill(undefined);
     // PROTOTYPE (user-space layouts): a layout replaces the one before it,
-    // so its ledger starts empty. A trial layout (`createLayout`'s child
+    // so its ledger starts empty. A trial layout (`createOperator`'s child
     // `r`) would otherwise fix the box the real layout writes after it.
     this._bbox = undefined;
     if (this.strokeOverhang > 0) {

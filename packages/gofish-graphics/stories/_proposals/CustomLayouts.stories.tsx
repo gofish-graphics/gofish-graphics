@@ -6,7 +6,7 @@ import {
   chart,
   circle,
   Constraint,
-  createLayout,
+  createOperator,
   type LayoutBox,
   layer,
   line,
@@ -28,7 +28,7 @@ import {
 // Internal imports: what a public API for user layouts would have to expose.
 import type { Ring } from "../../src/ast/geometry/ring";
 import type { CellsFn } from "../../src/ast/graphicalOperators/tile";
-import { createOperator } from "../../src/ast/marks/createOperator";
+import { createFlowOperator } from "../../src/ast/marks/createFlowOperator";
 import { splitEntries } from "../../src/ast/datumProjection";
 import { getValue } from "../../src/ast/data";
 
@@ -275,7 +275,7 @@ type TreemapOptions = { by?: string; weight?: any };
 
 // The user code: an operator whose layout is a `withBounds` over the
 // children the flow made. The weight channel hands it one Value per entry.
-export const userTreemap = createOperator<any, TreemapOptions>(
+export const userTreemap = createFlowOperator<any, TreemapOptions>(
   ((opts: { weight: unknown[] }, children: any[]) => {
     const ws = opts.weight.map((x) => Number(getValue(x as any)));
     return withBounds(children, ({ w, h }, cells) =>
@@ -661,11 +661,11 @@ export const ForceAsDataTall: StoryObj = {
 
 // ═══ Place: a layout as `measure` and `place` functions ══════════════════
 //
-// `createLayout({ channels, measure, place })`: `place` returns one box per
+// `createOperator({ channels, measure, place })`: `place` returns one box per
 // child in pixels; the engine lays each child out in its box. One
 // definition is an operator in a flow and a combinator over a child list.
 
-// ─── Place 1. Treemap ────────────────────────────────────────────────────
+// ─── Place 1. Tile ───────────────────────────────────────────────────────
 
 /** Squarify the weights (largest first) into boxes of `[0, w] × [0, h]`. */
 export function squarifyBoxes(ws: number[], w: number, h: number) {
@@ -705,7 +705,7 @@ export function squarifyBoxes(ws: number[], w: number, h: number) {
 
 // The user code: squarify the children by weight, largest first, and move
 // each box in by half the gap from every edge it shares with a sibling.
-export const treemap = createLayout({
+export const myTile = createOperator({
   channels: { weight: "size" },
   place: ({ w, h }, children, { gap = 0 }: { gap?: number }) => {
     const ws = children.map((c) => c.weight);
@@ -728,30 +728,30 @@ export const treemap = createLayout({
   },
 });
 
-const placeTreemap = (opts: object = {}) =>
+const placeTile = (opts: object = {}) =>
   chart(catches, { w: W, h: H })
-    .flow(treemap({ by: "label", weight: "count", ...opts }))
+    .flow(myTile({ by: "label", weight: "count", ...opts }))
     .mark(cellOf);
 
-export const PlaceTreemap: StoryObj = {
-  render: beside(placeTreemap(), builtinTreemap()),
+export const PlaceTile: StoryObj = {
+  render: beside(placeTile(), builtinTreemap()),
 };
 
-export const PlaceTreemapNested: StoryObj = {
+export const PlaceTileNested: StoryObj = {
   render: beside(
     chart(seafood, { w: W, h: H })
       .flow(
-        treemap({ by: "lake", weight: "count" }),
-        treemap({ by: "species", weight: "count" })
+        myTile({ by: "lake", weight: "count" }),
+        myTile({ by: "species", weight: "count" })
       )
       .mark(rect({ fill: "species", stroke: "white", strokeWidth: 1 })),
     nestedTreemap(Tiling.squarify())
   ),
 };
 
-export const PlaceTreemapSpacing: StoryObj = {
+export const PlaceTileSpacing: StoryObj = {
   render: beside(
-    placeTreemap({ gap: 4 }),
+    placeTile({ gap: 4 }),
     builtinTreemap(catches, { spacing: 4 })
   ),
 };
@@ -777,7 +777,7 @@ const discBoxes = (
 // The user code: find the scale `k` whose pack, with a 3 px gap, fits the
 // bounds, and make each disc `2 k r` pixels. Its own size, when a parent
 // asks, is its pack at `k = 1`.
-export const packLayout = createLayout({
+export const packLayout = createOperator({
   channels: { r: "size" },
   measure: (children, { gap = GAP }: { gap?: number }) => {
     const cs = packSiblings(children.map((c) => ({ r: c.r + gap / 2 })));
@@ -805,7 +805,7 @@ export const PlacePack: StoryObj = {
 
 // The user code: pack the children by their own circles, at their own
 // size, in the middle of the bounds.
-export const packMarks = createLayout({
+export const packMarks = createOperator({
   place: ({ w, h }, children) => {
     const cs = packSiblings(children.map((c) => ({ r: c.r! + GAP / 2 })));
     const e = packEnclose(cs)!;
@@ -854,7 +854,7 @@ export const PlacePackNestedCircle: StoryObj = {
 // ─── Place 3. A force layout ─────────────────────────────────────────────
 
 // The user code: simulate in the bounds; each node's center where it ends.
-export const force = createLayout({
+export const force = createOperator({
   place: ({ w, h }, children, { links }: { links?: [number, number][] }) => {
     const at = simulate(
       children.map((c) => c.r!),
@@ -889,7 +889,7 @@ export const PlaceForceTall: StoryObj = {
 // The user code: each dot at its count on x, moved up or down from the
 // middle until it overlaps no dot placed before. `place` reads no scale,
 // so it makes its own: the counts' range across the bounds.
-export const swarm = createLayout({
+export const swarm = createOperator({
   channels: { x: "pos" },
   place: ({ w, h }, children) => {
     const xs = children.map((c) => c.x);

@@ -5,7 +5,7 @@
 /**
  * What a mark's `.tooltip()` records on the nodes it makes (#1395), for the
  * render to draw the boxes from (`tooltip.ts`). INTERNAL. A leaf module, so
- * the modifier table (`createOperator.ts`) can call it without importing
+ * the modifier table (`createFlowOperator.ts`) can call it without importing
  * the chart builder.
  */
 import { GoFishNode } from "../_node";

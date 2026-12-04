@@ -33,11 +33,11 @@ export { measure } from "./ast/measuredLength";
 export { maxLength } from "./ast/length";
 // PROTOTYPE (user-space layouts): a layout operator from a user's `measure`
 // and `place` functions.
-export { createLayout } from "./ast/graphicalOperators/createLayout";
+export { createOperator } from "./ast/graphicalOperators/createOperator";
 export type {
   Box as LayoutBox,
   Child as LayoutChild,
-} from "./ast/graphicalOperators/createLayout";
+} from "./ast/graphicalOperators/createOperator";
 // `chunk(size)` — a `by` key that groups consecutive rows `size` at a time
 // (a bin over row position).
 export { chunk } from "./ast/data";

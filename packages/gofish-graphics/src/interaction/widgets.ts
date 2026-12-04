@@ -34,7 +34,10 @@ import { ellipse } from "../ast/shapes/ellipse";
 import { text } from "../ast/shapes/text";
 import { layer as Layer } from "../ast/graphicalOperators/layer";
 import { Constraint } from "../ast/constraints";
-import { nameableMark, type NameableMark } from "../ast/marks/createOperator";
+import {
+  nameableMark,
+  type NameableMark,
+} from "../ast/marks/createFlowOperator";
 import {
   markContext,
   resolveMarkResult,

@@ -1,7 +1,7 @@
 // The fluent `group` operator. Lives in its own file (not in layer.tsx with
 // the node `layer`) because chartBuilder.ts imports `layer` and we don't
-// want that import to transitively pull in createOperator → ChartBuilder.
-import { createOperator } from "../marks/createOperator";
+// want that import to transitively pull in createFlowOperator → ChartBuilder.
+import { createFlowOperator } from "../marks/createFlowOperator";
 import { layer } from "./layer";
 import { SplitBy, splitEntries } from "../datumProjection";
 import type { SpreadOptions } from "./spread";
@@ -20,7 +20,7 @@ export type GroupOptions = {
 /** The options `group`'s layout gets, as `layer` takes them. */
 type GroupBox = Omit<GroupOptions, "w" | "h"> & { w?: number; h?: number };
 
-export const group = createOperator<any, GroupOptions>(
+export const group = createFlowOperator<any, GroupOptions>(
   // TODO(#1333): `LayoutFn` types a layout's options as the options the user wrote,
   // so `w` and `h` read here as a field name or a length. They reach the
   // layout with their size channels read (a number or a data value, or a

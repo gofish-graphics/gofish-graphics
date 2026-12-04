@@ -19,7 +19,7 @@ import { Constraint } from "../constraints";
 import { axisName, childSlots } from "../constraints/shared";
 import type { Spacing } from "../../families/spacing";
 import type { Gap } from "../constraints/gap";
-import { createOperator } from "../marks/createOperator";
+import { createFlowOperator } from "../marks/createFlowOperator";
 import { Mark, MarkChild, Operator } from "../types";
 import type { FieldExpr } from "../fieldExpr";
 import type { ValueExpr } from "../groupExpr";
@@ -103,7 +103,7 @@ export const Spread = createNodeOperator(
       /** Override axis rendering for this node. true/false applies to both
        * dims; object form controls x/y independently. */
       axes?: boolean | { x?: AxisOptions; y?: AxisOptions };
-      /** Resolved grouping field per axis name, injected by createOperator (the
+      /** Resolved grouping field per axis name, injected by createFlowOperator (the
        *  `by` field keyed by `dir`, e.g. `{ x: "lake" }`). Stamped onto the
        *  ORDINAL space the stack distribute builds so a category axis names
        *  itself off its own space. */
@@ -264,10 +264,10 @@ export type SpreadOptions<T = any> = {
   axes?: boolean | { x?: AxisOptions; y?: AxisOptions };
 };
 
-export const spread = createOperator<any, SpreadOptions>(Spread as any, {
+export const spread = createFlowOperator<any, SpreadOptions>(Spread as any, {
   // Without `by`, `splitEntries` splits by row identity. Expand-kind marks
   // (e.g. `cut`) need the whole array in one leaf instead; that override
-  // lives in createOperator (it dispatches on the mark's kind), not here, so
+  // lives in createFlowOperator (it dispatches on the mark's kind), not here, so
   // this split stays kind-agnostic.
   //
   // A `baseline` names its part by a value of the `by` column, and a spread

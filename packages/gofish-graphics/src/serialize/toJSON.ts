@@ -7,7 +7,7 @@
  * mark) into a {@link Frontend.FrontendIRDocument}.
  *
  * The emitter walks the runtime operator/mark tree and reads the
- * `__serialize` tag that the factories (`createOperator`, `createMark`, and
+ * `__serialize` tag that the factories (`createFlowOperator`, `createMark`, and
  * various manual tagging sites in `marks/chart.ts`) attach to each value.
  * Operators or marks without a tag emit an opaque `{ type: "derive" }`
  * fallback — the most permissive default, mirroring how the Python widget
@@ -50,12 +50,12 @@ interface SerializeTag {
   /** Set when `.name(layerName)` is chained on a mark. Strings pass through; Tokens become bridge-style sentinels. */
   name?: string | { __gofish_token: string; __tag: string };
   /** Set when `.label(accessor, options)` is chained on a mark or an
-   *  operator's traversal form (createOperator.ts's `translateOperator` /
+   *  operator's traversal form (createFlowOperator.ts's `translateOperator` /
    *  bottom-of-`dual` attachment, and `labelModifier`'s mark-side tag).
    *  Always an array — one entry per `.label()` call, in call order;
    *  `pushLabelField` appends. `accessor` is a bare field name or a
    *  `field(...)` aggregate's serialized `FieldExprWire` (`{type: "field",
-   *  ...}`) — see `labelIRField` in createOperator.ts. */
+   *  ...}`) — see `labelIRField` in createFlowOperator.ts. */
   label?: Array<{ accessor: string | AnyObject; [k: string]: unknown }>;
   /** Set when `.translate({x, y})` is chained on a mark (`translateMark`)
    *  or an operator (traversal form) — `translateOperator` copies the base operator's tag forward onto
@@ -407,7 +407,7 @@ function operatorToIR(op: Operator<any, any>): Frontend.OperatorIR {
   // `.label(accessor, options)` / `.translate({x, y})` chained on the
   // operator (traversal) form land in `tag.label` / `tag.translate`,
   // mirroring how a chained mark `.label()` surfaces as a top-level field in
-  // `markToIR` — see createOperator.ts's `attachChainedMethod` calls (its
+  // `markToIR` — see createFlowOperator.ts's `attachChainedMethod` calls (its
   // `groupModifiers` list holds the `.name()` and `.label()` calls) and
   // `translateOperator`.
   return {

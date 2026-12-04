@@ -14,7 +14,7 @@ import type { AxesOptions, View } from "./gofish";
 import type { ColorConfig } from "./colorSchemes";
 import _, { ListOfRecursiveArraysOrValues } from "lodash";
 import { ChartBuilder, LayerBuilder } from "./marks/chart";
-// From markResult, which imports neither chartBuilder nor createOperator, so
+// From markResult, which imports neither chartBuilder nor createFlowOperator, so
 // the dependency between those modules keeps running one way.
 import {
   LayerContext,
@@ -39,7 +39,7 @@ import {
   type MarkKind,
   type ZOrderValue,
   type HiddenValue,
-} from "./marks/createOperator";
+} from "./marks/createFlowOperator";
 import { isValue } from "./data";
 import { splitLiveChannels } from "../interaction/live";
 import { Mark, MarkChild } from "./types";

@@ -268,7 +268,7 @@ export function planConstraintComposition(
       (node.key as string | undefined)
     );
   };
-  // A child whose `key` was assigned positionally (no `by` — see createOperator).
+  // A child whose `key` was assigned positionally (no `by` — see createFlowOperator).
   // An ordinal folded entirely from synthetic-keyed children is `anonymous`.
   const syntheticOf = (i: number): boolean => {
     const node = childNodes[i];

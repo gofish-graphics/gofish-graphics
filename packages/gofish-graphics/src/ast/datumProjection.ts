@@ -305,7 +305,7 @@ export function splitKeyFn(
  * `by`s but the path tier's, outermost first) gave the ref's mark. A ref's
  * key under a tier is the key that tier's split gave the group the ref's
  * mark is in: the `key` of the mark's ancestor that the split made, which
- * `createOperator` stamps with the split's `by` (`GoFishNode.keyBy`). So it
+ * `createFlowOperator` stamps with the split's `by` (`GoFishNode.keyBy`). So it
  * is the split's own key in every form: a field's value, a key function's, a
  * `chunk(n)`'s position within its parent group, or a binned key's cell over
  * the split's domain. Nothing is recomputed from the mark's rows, which do
@@ -825,7 +825,7 @@ function keepCell<T>(
 /** Which axes a scatter-family opts object positions: `x`/`y` true when a
  *  plain point value or a full range (`Min`+`Max`) is given for that axis.
  *  Shared by `Scatter`'s `isPlaced` (over the axes merged with `dims`) and
- *  the `arrangement` declaration the scatter operator hands `createOperator`
+ *  the `arrangement` declaration the scatter operator hands `createFlowOperator`
  *  (both in `graphicalOperators/scatter.tsx`) so the two don't drift. */
 export function scatterPositions(opts: {
   x?: unknown;

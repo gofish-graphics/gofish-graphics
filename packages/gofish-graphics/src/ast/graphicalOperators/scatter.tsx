@@ -17,7 +17,7 @@ import { GoFishAST } from "../_ast";
 import { Collection } from "lodash";
 import { SplitBy, splitEntries, scatterPositions } from "../datumProjection";
 import { Alignment } from "./alignment";
-import { createOperator } from "../marks/createOperator";
+import { createFlowOperator } from "../marks/createFlowOperator";
 import { layer } from "./layer";
 import { Constraint, type ConstraintSpec } from "../constraints";
 import { axisName, childSlots } from "../constraints/shared";
@@ -339,7 +339,7 @@ export type ScatterOptions = {
   h?: MaybeValue<number>;
 };
 
-export const scatter = createOperator<any, ScatterOptions>(Scatter as any, {
+export const scatter = createFlowOperator<any, ScatterOptions>(Scatter as any, {
   split: ({ by }, d) => splitEntries(by, d),
   channels: {
     x: { type: "pos", entry: true, discrete: true },

@@ -37,7 +37,7 @@ import {
   getMarkKind,
   nameableMark,
   withMarkKind,
-} from "../ast/marks/createOperator";
+} from "../ast/marks/createFlowOperator";
 import { Frontend } from "gofish-ir";
 import { RESOLVE_ROWS } from "../ast/channels";
 import { applySchema } from "../ast/schema";
@@ -185,7 +185,7 @@ export function isTokenSentinel(v: any): v is TokenSentinel {
  * ({@link RESOLVE_ROWS}): one bridge call for every input it is resolved
  * over. A channel resolves it over its rows before inference
  * (`resolveChannelAccessors` in channels.ts); a mark's `zOrder` over the
- * inputs the mark is applied to (`inputsResolver` in createOperator.ts).
+ * inputs the mark is applied to (`inputsResolver` in createFlowOperator.ts).
  * The reply's list has one value per input, typed by `applySchema` like a
  * chart's rows (a time comes back as epoch milliseconds). Called per row, it
  * throws.

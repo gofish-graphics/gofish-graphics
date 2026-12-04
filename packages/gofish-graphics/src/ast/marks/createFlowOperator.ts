@@ -6,7 +6,7 @@ import { Frontend } from "gofish-ir";
 import { checkLengths } from "../length";
 
 /**
- * createOperator: a factory for the fluent API's layout operators.
+ * createFlowOperator: a factory for the fluent API's layout operators.
  *
  * Every layout operator (spread, stack, scatter, table, group) has the same
  * underlying shape: split the data into pieces, apply a mark to each piece,
@@ -560,7 +560,7 @@ const groupNameModifier = {
 /**
  * Compute the IR-serializable form of a `.label(accessor, options)` call, or
  * `undefined` when the accessor can't round-trip. Shared by the mark-side
- * `labelModifier` and the operator-form `.label()` (createOperator's `dual`)
+ * `labelModifier` and the operator-form `.label()` (createFlowOperator's `dual`)
  * so both surfaces warn identically on a function accessor.
  */
 function labelIRField(
@@ -931,14 +931,14 @@ export type DeriveOperatorOptions<LayoutProps, Channels, Datum> = {
     : LayoutProps[K];
 };
 
-/** The low-level layout function passed as createOperator's first arg. */
+/** The low-level layout function passed as createFlowOperator's first arg. */
 export type LayoutFn<Options> = (
   opts: Options,
   children: GoFishAST[]
 ) => GoFishAST | PromiseLike<GoFishAST | PromiseLike<GoFishAST>>;
 
 /**
- * Config for createOperator (second positional arg).
+ * Config for createFlowOperator (second positional arg).
  *
  * - `split` (required): split the data into an ordered Map of (key, subdata)
  *   entries. Can also return `keys` — axis labels (colKeys/rowKeys for table)
@@ -1369,7 +1369,7 @@ function buildLayoutOpts<Datum, Options extends Record<string, any>>(
  * Signature mirrors `createMark(shapeFn, channels)` — low-level builder
  * first, config second.
  */
-export function createOperator<Datum, Options extends Record<string, any>>(
+export function createFlowOperator<Datum, Options extends Record<string, any>>(
   layout: LayoutFn<Options>,
   cfg: OperatorConfig<Datum, Options>
 ): DualModeOperator<Datum, Options> {

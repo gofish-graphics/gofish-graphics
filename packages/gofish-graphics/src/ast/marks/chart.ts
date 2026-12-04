@@ -71,12 +71,12 @@ import {
   labelModifier,
   zOrderModifier,
   hiddenModifier,
-} from "./createOperator";
+} from "./createFlowOperator";
 import type {
   HiddenValue,
   ModifierConfig,
   ZOrderValue,
-} from "./createOperator";
+} from "./createFlowOperator";
 import { layer as Layer } from "../graphicalOperators/layer";
 import {
   WithBounds as WithBoundsNode,
@@ -555,7 +555,7 @@ export function selectAll(
 
 // A `RelationalMark` is a mark whose geometry is *derived* from other marks
 // via refs — i.e. a connector. Like `createMark` (leaf shapes) and
-// `createOperator` (relations over data), this factory yields a value that
+// `createFlowOperator` (relations over data), this factory yields a value that
 // works in BOTH levels:
 //   - low-level combinator: `line(opts, [ref(a), ref(b)])` → AST node
 //       (explicit-children form, e.g. for a manual `layer([...])`)

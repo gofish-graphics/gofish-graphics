@@ -1,5 +1,5 @@
 /**
- * PROTOTYPE (user-space layouts): `createLayout({ channels, measure, place })`.
+ * PROTOTYPE (user-space layouts): `createOperator({ channels, measure, place })`.
  *
  * A layout operator written by a user, on the same hooks the built-in `tile`
  * and `pack` use. `place(bounds, children, options)` returns one box per
@@ -8,7 +8,7 @@
  * `x, y`. `measure(children, options)` is the size the node claims, in
  * pixels; without it the node claims nothing and fills the room it is
  * given, as `tile` does. Either way `place` gets the room the parent hands
- * it. One definition makes both surfaces (`createOperator`): `op({ by })`
+ * it. One definition makes both surfaces (`createFlowOperator`): `op({ by })`
  * in a flow, and `op({ ... }, [a, b])` over a child list. Each child is a
  * scope of its own (`nestEach`), as a tile is.
  */
@@ -17,7 +17,7 @@ import type { GoFishAST } from "../_ast";
 import { UNDEFINED, type UnderlyingSpace } from "../underlyingSpace";
 import type { Size } from "../dims";
 import { literalBoxExtent } from "../extent";
-import { createOperator } from "../marks/createOperator";
+import { createFlowOperator } from "../marks/createFlowOperator";
 import { splitEntries } from "../datumProjection";
 import { getValue, isValue } from "../data";
 import * as Pwl from "../solver/pwl";
@@ -85,7 +85,7 @@ const childrenOf = (
     return child as Child<string>;
   });
 
-export function createLayout<
+export function createOperator<
   O extends Record<string, any> = Record<string, never>,
   C extends string = never,
 >(def: LayoutDefinition<O, C>) {
@@ -94,7 +94,7 @@ export function createLayout<
     const kids = () => childrenOf(children, opts, channelNames) as Child<C>[];
     return new GoFishNode(
       {
-        type: "createLayout",
+        type: "createOperator",
         args: {},
         resolveSharing: nestEach,
         resolveUnderlyingSpace: (): Size<UnderlyingSpace> => [
@@ -114,7 +114,7 @@ export function createLayout<
           const boxes = def.place(bounds, kids(), opts);
           if (boxes.length !== childAsts.length)
             throw new Error(
-              `[gofish] createLayout: place returned ${boxes.length} boxes ` +
+              `[gofish] createOperator: place returned ${boxes.length} boxes ` +
                 `for ${childAsts.length} children; it returns one per child.`
             );
           childAsts.forEach((child, i) => {
@@ -143,7 +143,7 @@ export function createLayout<
     );
   };
   type Options = Partial<O> & { by?: any } & { [K in C]?: any };
-  return createOperator<any, Options>(layoutNode as any, {
+  return createFlowOperator<any, Options>(layoutNode as any, {
     split: ({ by }, d) => splitEntries(by, d),
     channels: Object.fromEntries(
       Object.entries(def.channels ?? {}).map(([k, type]) => [

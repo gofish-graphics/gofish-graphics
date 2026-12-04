@@ -14,9 +14,9 @@ import { axisOverrideOf, GoFishNode } from "../_node";
 import type { GoFishAST } from "../_ast";
 import type { Operator } from "../types";
 import {
-  createOperator,
+  createFlowOperator,
   type TranslatableOperator,
-} from "../marks/createOperator";
+} from "../marks/createFlowOperator";
 import { compose } from "../marks/compose";
 import { createNodeOperator } from "../withGoFish";
 import { Constraint, PositionRegion } from "../constraints";
@@ -276,7 +276,7 @@ const hasRegion = (by: unknown): boolean =>
     ? structBin(by) !== undefined
     : isField(by) && getFieldOps(by).some((op) => op.op === "bin"));
 
-const partitionOperator = createOperator<
+const partitionOperator = createFlowOperator<
   any,
   PartitionAxisOptions | PartitionPlaneOptions
 >(

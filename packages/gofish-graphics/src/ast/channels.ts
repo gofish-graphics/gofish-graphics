@@ -63,7 +63,7 @@ export type ChannelType = "size" | "area" | "pos" | "color" | "raw" | "dims";
  * to one output node and the channel value differs per node.
  *
  * `C` narrows which channel types are admissible: the operator factory
- * (marks/createOperator.ts) narrows it to exclude "raw".
+ * (marks/createFlowOperator.ts) narrows it to exclude "raw".
  */
 export type ChannelSpec<C extends ChannelType = ChannelType> =
   | C
@@ -257,7 +257,7 @@ export const inferEntrySize = <T>(
  * the chart's schema, when it has one, so a position over a time column
  * (in `Unit.time()`) builds a time space. A value with a column type also
  * records the field it was read from. The caller may pass the column
- * (createOperator resolves it once per channel from the array carrying the
+ * (createFlowOperator resolves it once per channel from the array carrying the
  * column types); when omitted it is resolved locally from `d`.
  *
  * `agg` also takes the column's quantity, so a size channel's sum checks that
@@ -583,7 +583,7 @@ export function resolveChannelAccessors<O extends Record<string, any>>(
 /**
  * The one channel-type → inference dispatch table, shared by the mark factory
  * (`buildCreatedMark` in withGoFish.ts) and the operator factory
- * (`applyChannels` in marks/createOperator.ts). Each kind says what an
+ * (`applyChannels` in marks/createFlowOperator.ts). Each kind says what an
  * already-wrapped value (`datum(...)`) means to it: every kind passes it
  * through as it is, except an area, which roots it ({@link sqrtArea}), and
  * a `dims` bag, which takes one only in a slot.

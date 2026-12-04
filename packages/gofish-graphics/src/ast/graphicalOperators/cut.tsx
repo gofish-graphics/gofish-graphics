@@ -45,7 +45,7 @@ import { Mark } from "../types";
 import {
   resolveMarkResult,
   attachTransformModifiers,
-} from "../marks/createOperator";
+} from "../marks/createFlowOperator";
 import { markContext, type LayerContext } from "../marks/markResult";
 import { intersect } from "./porterDuff";
 import { offset as offsetOp } from "./offset";
