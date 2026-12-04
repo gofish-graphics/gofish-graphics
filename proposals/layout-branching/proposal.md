@@ -574,7 +574,7 @@ bestFit([a, b, c], { cost }); // the best by a cost
 cases([bounds.w.gtEq(400), a]).otherwise(b); // the first whose condition holds
 ```
 
-The two differ in who supplies the test. In `cases` the author writes the test. In `firstFit` and `bestFit` the engine supplies it. The next section says why they do not overlap.
+They differ in who supplies the test. In `cases` the author writes the test. In `firstFit` and `bestFit` the engine supplies it. The next section says why they do not overlap.
 
 There are two new leaves for a condition, `bounds.w` and `bounds.h`. They combine with the operations the expression language already has, e.g., `bounds.w.gtEq(400).and(bounds.h.gtEq(200))`.
 
@@ -590,7 +590,7 @@ Why this and not the others:
 
 - **The engine can read it.** The parity branch's API rules say "Inspectable by default; closures degrade gracefully". Points 2 and 3 above are what that rule buys: labels, axes and a legend for the alternative that is drawn.
 - **It crosses to Python.** A Python function that is read during layout raises today, because layout is synchronous and the bridge is not. `cases`, `firstFit` and `bestFit` are data.
-- **One concept is one operator.** A conditional on data and a conditional on size are the same `cases`. `firstFit` and `bestFit` are a different concept, and the two share no case.
+- **One concept is one operator.** A conditional on data and a conditional on size are the same `cases`. `firstFit` and `bestFit` are a different concept, and the two concepts share no case.
 - **A default is sugar.** `firstFit` is `bestFit` with a cost an author can write out.
 - **It is the combination the survey did not find.** CSS has the condition and SwiftUI has the first fit. Neither has both.
 
@@ -688,7 +688,7 @@ This also renames the operator in the choice and cost proposal, which is not sig
 
 ## Does this extend to a choice with a cost?
 
-Josh asked whether this extends to the general `bestFit`, the one that picks by dynamic programming. It does, with one correction to how the two spellings relate.
+Josh asked whether this extends to the general `bestFit`, the one that picks by dynamic programming. It does, with one correction to how the spellings relate.
 
 The general node is a set of alternatives, a condition on each, and a cost. The rule is to take the allowed alternative with the lowest cost, and list order breaks a tie. The spellings are cases of it.
 
@@ -698,7 +698,7 @@ The general node is a set of alternatives, a condition on each, and a cost. The 
 | `firstFit([a, b, c])`                                           | those that fit                 | list order     |
 | `bestFit([a, b, c], { cost: [Cost.overflow(), Cost.lines()] })` | all                            | the cost given |
 
-So the engine needs one kind of node for both. "The first whose condition holds" is "the lowest cost" when the cost is the position in the list. The author still sees two operators, because one takes conditions and the other takes a cost.
+So the engine needs one kind of node for both. "The first whose condition holds" is "the lowest cost" when the cost is the position in the list. The author still sees separate operators, because `cases` takes conditions, `firstFit` takes an order, and `bestFit` takes a cost.
 
 The rule on this page picks one node at a time. Dynamic programming changes that step and nothing an author writes. Each alternative reports its size as a set of candidates, a parent combines the sets and drops a candidate that another one beats on every count, and the pick happens once for the whole group that shares a scale. This is the method of the pretty printers of Bernardy and of Porncharoenwase, Pombrio and Torlak, and the choice and cost proposal covers it.
 

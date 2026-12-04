@@ -880,7 +880,7 @@
   <p><strong>Three spellings for it.</strong></p>
   {{code:rec-spellings}}
   <p>
-    The two differ in who supplies the test. In <code>cases</code> the author
+    They differ in who supplies the test. In <code>cases</code> the author
     writes the test. In <code>firstFit</code> and <code>bestFit</code> the
     engine supplies it. The next section says why they do not overlap.
   </p>
@@ -931,7 +931,7 @@
       <strong>One concept is one operator.</strong> A conditional on data and a
       conditional on size are the same <code>cases</code>.
       <code>firstFit</code> and <code>bestFit</code> are a different concept,
-      and the two share no case.
+      and the two concepts share no case.
     </li>
     <li>
       <strong>A default is sugar.</strong> <code>firstFit</code> is
@@ -1193,7 +1193,7 @@
   <p>
     Josh asked whether this extends to the general <code>bestFit</code>, the one
     that picks by dynamic programming. It does, with one correction to how the
-    two spellings relate.
+    spellings relate.
   </p>
   <p>
     The general node is a set of alternatives, a condition on each, and a cost.
@@ -1236,8 +1236,9 @@
   <p>
     So the engine needs one kind of node for both. "The first whose condition
     holds" is "the lowest cost" when the cost is the position in the list. The
-    author still sees two operators, because one takes conditions and the other
-    takes a cost.
+    author still sees separate operators, because <code>cases</code> takes
+    conditions, <code>firstFit</code> takes an order, and
+    <code>bestFit</code> takes a cost.
   </p>
   <p>
     The rule on this page picks one node at a time. Dynamic programming changes
