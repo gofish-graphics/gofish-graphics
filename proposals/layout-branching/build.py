@@ -160,7 +160,10 @@ def sub(pattern, repl, text):
     return re.sub(pattern, repl, text, flags=re.S)
 
 
-m = sub(r"\{\{code:([\w-]+)\}\}", code_md, page)
+# prettier wraps long inline code in page.html; pandoc would keep the
+# indentation as spaces, so collapse it first.
+m = sub(r"<code\s*>([^<]*)</code\s*>", lambda c: f"<code>{' '.join(c.group(1).split())}</code>", page)
+m = sub(r"\{\{code:([\w-]+)\}\}", code_md, m)
 m = sub(r"<nav.*?</nav>", "", m)
 m = sub(
     r"<figure>\s*<img\s+src=\"([^\"]+)\"\s+alt=\"([^\"]*)\"\s*/>\s*<figcaption>(.*?)</figcaption>\s*</figure>",
