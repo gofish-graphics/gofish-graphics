@@ -100,7 +100,7 @@ import {
   type CONTINUOUS_TYPE,
   unitKeyOf,
 } from "./underlyingSpace";
-import { impliedExtents, Extent, padExtent } from "./extent";
+import { impliedExtents, Extent, padExtent, scalesWithSigma } from "./extent";
 import * as Pwl from "./solver/pwl";
 import {
   DEFAULT_CANVAS_SIZE,
@@ -245,6 +245,10 @@ type SizeKind = "length" | "glyph" | "follows";
 /** The claim walk's memos of a node (`GoFishNode._claimMemo`), cleared with
  *  its claims. */
 type ClaimMemo = {
+  /** PROTOTYPE (scale scopes): per axis, whether its own claim grows with
+   *  σ (a size it draws from data that its type does not show: a user
+   *  operator's size channel); set with its claim. */
+  ownScales?: [boolean, boolean];
   /** Per axis, {@link GoFishNode.carriesData}. */
   carriesData: [boolean | undefined, boolean | undefined];
   /** Per axis, {@link GoFishNode.sharesRoom}. */
@@ -613,6 +617,35 @@ export const nestEach: ResolveSharing = (childNodes) => {
     sets: [sets, [...sets]],
     nested: [all(), all()],
     rooms: [all(), all()],
+  };
+};
+
+/**
+ * PROTOTYPE (user-space layouts): how an operator's children share its
+ * scales, the option `scales` on an operator that groups (`spread`, `pack`,
+ * a `createOperator`). `"shared"` (the default) is the operator's own rule.
+ * `"independent"` makes each child a space of its own (`SharingPlan.
+ * spaces`): its scale, domain included, is its own, and it solves its own σ
+ * in the room it is given (`GoFishNode.isScope`), as each panel of a
+ * Vega-Lite facet with `resolve: { scale: "independent" }` does.
+ */
+export type ScaleSharing = "shared" | "independent";
+
+/** `rule`, with every child a space of its own when `scales` is
+ *  `"independent"` ({@link ScaleSharing}). */
+export const withScaleSharing = (
+  rule: ResolveSharing,
+  scales: ScaleSharing | undefined
+): ResolveSharing => {
+  if (scales === undefined || scales === "shared") return rule;
+  if (scales !== "independent")
+    throw new Error(
+      `[gofish] scales: ${JSON.stringify(scales)} is not "shared" or ` +
+        `"independent".`
+    );
+  return (childNodes, constraints) => {
+    const all = () => new Set(childNodes.map((_, i) => i));
+    return { ...rule(childNodes, constraints), spaces: [all(), all()] };
   };
 };
 
@@ -1246,6 +1279,14 @@ export class GoFishNode {
     return this;
   }
 
+  /** PROTOTYPE: this node's rule with `scales` applied
+   *  ({@link withScaleSharing}). */
+  public INTERNAL_setScaleSharing(scales: ScaleSharing | undefined): this {
+    return this.INTERNAL_setSharing(
+      withScaleSharing(this._resolveSharing, scales)
+    );
+  }
+
   /** Collect the distinct color values in this subtree, in first-seen order.
    *  `seen` is the membership index for `out` (which keeps the order).
    *  `orders` collects the levels of the column each value was read from
@@ -1714,6 +1755,13 @@ export class GoFishNode {
       this.children,
       this.constraints
     );
+    // σ enters its claim here: none of its children's claims grows with σ
+    // (a share does, so a spread of shares is no source of data).
+    this._claimMemo.ownScales = ([0, 1] as const).map(
+      (d) =>
+        scalesWithSigma(own[d]) &&
+        !childExtents.some((e) => scalesWithSigma(e[d]))
+    ) as [boolean, boolean];
     const extent = this.glyphClaim(own);
     if (this._plotExtent !== undefined)
       this._plotExtent =
@@ -1898,6 +1946,17 @@ export class GoFishNode {
     if (this.ownsScope(axis)) return true;
     if (this.children.length === 0 || this.parent === undefined) return false;
     if (this.shareOf(axis) !== undefined) return true;
+    // PROTOTYPE (user-space layouts): a space of its own (`SharingPlan.
+    // spaces`: a `withBounds` child, a child of an operator with
+    // `scales: "independent"`) has its own scale, so where something in it
+    // is sized or placed by data (`carriesData`) it solves its own σ, as a
+    // coordinate space does.
+    const p = this.parent;
+    if (
+      p.sharing().spaces?.[axis].has(p.indexOfChild(this) ?? -1) === true &&
+      this.carriesData(axis)
+    )
+      return true;
     const space = this._underlyingSpace?.[axis];
     return (
       (this.givenRoom(axis) && space !== undefined && !isUNDEFINED(space)) ||
@@ -2326,13 +2385,18 @@ export class GoFishNode {
   public carriesData(axis: 0 | 1): boolean {
     const memo = this._claimMemo.carriesData;
     if (memo[axis] !== undefined) return memo[axis]!;
+    // PROTOTYPE (scale scopes): or its own claim grows with σ, a size it
+    // draws from data that its type does not show (a user operator's size
+    // channel). Known once it has claimed; not remembered before.
+    const ownScales = this._claimMemo.ownScales?.[axis];
     const result =
       this._underlyingSpace?.[axis]?.kind === "continuous" ||
+      ownScales === true ||
       this.children.some(
         (c) =>
           c instanceof GoFishNode && !c.isScope(axis) && c.carriesData(axis)
       );
-    memo[axis] = result;
+    if (ownScales !== undefined || result) memo[axis] = result;
     return result;
   }
 

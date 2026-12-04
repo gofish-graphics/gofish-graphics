@@ -1,5 +1,5 @@
 import { now } from "../../util";
-import { axisOverrideOf, GoFishNode } from "../_node";
+import { axisOverrideOf, GoFishNode, type ScaleSharing } from "../_node";
 import { checkLengths, type LengthValue } from "../length";
 import { Frontend } from "gofish-ir";
 import type { AxisOptions } from "../gofish";
@@ -66,8 +66,12 @@ export const Spread = createNodeOperator(
       size,
       axes,
       axisMeasures,
+      scales,
       ...fancyDims
     }: {
+      /** PROTOTYPE: whether its children share its scales
+       *  (`ScaleSharing`). */
+      scales?: ScaleSharing;
       key?: string;
       /** The axis to spread along: `x`/`y`, a name the enclosing coordinate
        *  space declares (`theta`, `lon`, ...), or an axis index. */
@@ -221,6 +225,7 @@ export const Spread = createNodeOperator(
     };
 
     if (axes !== undefined) node._axisOverride = axisOverrideOf(axes);
+    if (scales !== undefined) node.INTERNAL_setScaleSharing(scales);
     return node;
   }
 );
@@ -262,6 +267,10 @@ export type SpreadOptions<T = any> = {
   size?: (keyof T & string) | FieldExpr | ValueExpr | MaybeValue<number>[];
   debug?: boolean;
   axes?: boolean | { x?: AxisOptions; y?: AxisOptions };
+  /** PROTOTYPE: `"shared"` (the default): its children are read on its
+   *  scales. `"independent"`: each child has scales of its own, domain
+   *  included, fit to its slot (`ScaleSharing`). */
+  scales?: "shared" | "independent";
 };
 
 export const spread = createFlowOperator<any, SpreadOptions>(Spread as any, {

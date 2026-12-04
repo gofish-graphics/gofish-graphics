@@ -45,12 +45,16 @@
  */
 import {
   GoFishNode,
+  circleIn as circleInAt,
   defaultGeometry,
   nestEach,
   placedTranslate,
   trialLayouts,
+  withScaleSharing,
   type GeometryFn,
+  type ScaleSharing,
 } from "../_node";
+import { dataSized, sampledClaim, sigmaFor, withSigma } from "./pack";
 import type { GoFishAST } from "../_ast";
 import {
   CONTINUOUS,
@@ -125,18 +129,33 @@ export type PlacedChild<C extends string = never> = Fields<C> &
  *  with a data `x` is, so the parent's scale spans them, draws its axis, and
  *  is shared with siblings. */
 export type PositionChannel = { position: "x" | "y" };
-type ChannelType = "size" | "pos" | PositionChannel;
+/** PROTOTYPE (scale scopes): a channel that is a data size on a scale,
+ *  named as a mark names its data sizes: `w` on x, `h` on y, `r` a radius
+ *  on both (`circle({ r: "count" })`). The node's size then grows with σ,
+ *  so it claims it as a function of σ (`measure` at a trial scale), the
+ *  scope it is in solves σ, and `place` gets the scale (`scales.r`). */
+export type SizeChannel = { size: "w" | "h" | "r" };
+type ChannelType = "size" | "pos" | PositionChannel | SizeChannel;
 /** The parent's map from a data value to a pixel, on each axis a position
- *  channel names, in the node's own frame. */
+ *  channel names, in the node's own frame; and on each size a size channel
+ *  names, the pixels of a data size at the scope's σ (`r(v) = σ·v`). A
+ *  size map is there only where the node is on its scope's scale: not in
+ *  a child of an operator with `scales: "independent"` above it. */
 export type Scales = {
   x?: (value: number) => number;
   y?: (value: number) => number;
+  w?: (value: number) => number;
+  h?: (value: number) => number;
+  r?: (value: number) => number;
 };
 /** What `measure` is handed. (Exported so a definition can name its
- *  options' type on one function: `MeasureArgs<{ gap?: number }, "r">`.) */
+ *  options' type on one function: `MeasureArgs<{ gap?: number }, "r">`.)
+ *  On a scale, `measure` is called at trial scales, and its children's
+ *  `circleIn` reads them at the same scale. */
 export type MeasureArgs<O, C extends string = never> = {
   children: Child<C>[];
   options: O;
+  scales: Scales;
 };
 /** What `place` is handed. */
 export type PlaceArgs<O, C extends string = never, M = unknown> = {
@@ -160,6 +179,7 @@ export type CircleInArgs<O, C extends string = never, M = unknown> = {
   children: Child<C>[];
   options: O;
   measured: M | undefined;
+  scales: Scales;
 };
 /** What `geometry` reports: the engine's queries it answers. */
 export type ReportedGeometry = {
@@ -283,7 +303,8 @@ const trialsOf = new WeakMap<GoFishAST, Map<string, ShapeAt>>();
 const childrenOf = (
   nodes: readonly GoFishAST[],
   opts: Record<string, any>,
-  channels: string[]
+  channels: string[],
+  sigma?: number
 ): Child<string>[] =>
   nodes.map((node, i) => {
     const [w, h] = [ownSize(node, 0), ownSize(node, 1)];
@@ -298,11 +319,14 @@ const childrenOf = (
       return shape;
     };
     child.at = at;
-    // Its closed form when it has one, else a trial there, as `at`.
+    // Its closed form when it has one, else a trial there, as `at`; on a
+    // scale, at the σ the caller reads it at.
     child.circleIn = (size: Bounds) =>
-      (node instanceof GoFishNode
-        ? node.circleIn([size.w, size.h])
-        : undefined) ?? at(size).circle.r;
+      sigma !== undefined
+        ? circleInAt(node, [size.w, size.h], sigma)
+        : ((node instanceof GoFishNode
+            ? node.circleIn([size.w, size.h])
+            : undefined) ?? at(size).circle.r);
     const own = (): ShapeAt => {
       if (w === undefined || h === undefined)
         throw new Error(
@@ -361,10 +385,44 @@ export function createOperator<
   // The channel that is a position on each axis, if one is.
   const positionOn: Size<string | undefined> = [undefined, undefined];
   const channelTypes: Record<string, ChannelType> = def.channels ?? {};
-  for (const [name, type] of Object.entries(channelTypes))
-    if (typeof type === "object") positionOn[AXES[type.position]] = name;
+  // The channels that are a size on a scale.
+  const sizeChannels: string[] = [];
+  for (const [name, type] of Object.entries(channelTypes)) {
+    if (typeof type !== "object") continue;
+    if ("position" in type) positionOn[AXES[type.position]] = name;
+    else sizeChannels.push(name);
+  }
   const layoutNode = (opts: any, children: GoFishAST[]): GoFishNode => {
-    const kids = () => childrenOf(children, opts, channelNames) as Child<C>[];
+    const sharing: ScaleSharing | undefined = opts.scales;
+    const independent = sharing === "independent";
+    // Its values on its size channels: a node given none (a `by` level
+    // above the one with the data) has no size of its own from data.
+    const sizeValues = sizeChannels.flatMap(
+      (c) => (opts[c] as unknown[] | undefined) ?? []
+    );
+    const hasSize = sizeValues.length > 0;
+    // On a scale: it has a size channel, or a child draws a size from
+    // data, and it does not give each child a scale of its own. Its size
+    // then grows with σ, and its scope solves σ.
+    const onScale = () => !independent && (hasSize || children.some(dataSized));
+    // The size maps at σ (none without one).
+    const sizeScales = (sigma: number | undefined): Scales =>
+      sigma === undefined
+        ? {}
+        : { w: (v) => sigma * v, h: (v) => sigma * v, r: (v) => sigma * v };
+    const kids = (sigma?: number) =>
+      childrenOf(children, opts, channelNames, sigma) as Child<C>[];
+    const measureAt = (sigma: number | undefined) =>
+      def.measure?.({
+        children: kids(sigma),
+        options: opts,
+        scales: sizeScales(sigma),
+      });
+    // Its size at each σ on `axis`: the claim it reports, and the one it
+    // solves as the root of its scope (a scope reports outward only the
+    // share it takes, so it solves its content's claim, as a layer does).
+    const contentClaim = (axis: 0 | 1) =>
+      Extent(sampledClaim((s) => measureAt(s)?.[axis ? "h" : "w"] ?? 0));
     // What `measure` last returned, and the bounds `place` was last given,
     // for `place` and `geometry`: the node is rebuilt when its children or
     // options change, so they live as long as those do.
@@ -398,9 +456,32 @@ export function createOperator<
       {
         type: "createOperator",
         args: {},
-        resolveSharing: nestEach,
+        // Each child in a room of its own (`nestEach`). A child whose type
+        // says nothing of its data (an `enclose`, a `pack`) is no scope of
+        // its own there, so it inherits the σ it is handed: a size below it
+        // is on the scale of the scope above. `scales: "independent"` makes
+        // each child a space of its own, which solves its own σ.
+        // On a position axis each child is placed at a datum (its value),
+        // as a scatter places its dots (`datumPlaced`): a data size of the
+        // child in another unit there is a glyph, on the size scale the
+        // engine keys by that unit (#972), not a length of the axis.
+        resolveSharing: withScaleSharing((childNodes, constraints) => {
+          const plan = nestEach(childNodes, constraints);
+          const all = () => new Set(childNodes.map((_, i) => i));
+          const none = () => new Set<number>();
+          return {
+            ...plan,
+            datumPlaced: [
+              positionOn[0] === undefined ? none() : all(),
+              positionOn[1] === undefined ? none() : all(),
+            ],
+          };
+        }, sharing),
         // On a position axis, the interval of the channel's values, pinned,
         // as a mark at a data `x` reports: the parent's scale spans it.
+        // Elsewhere nothing, size channel or not, as `pack`: its size is
+        // no interval of its data (a pack's diameter is not its largest
+        // radius), so it is in its claim, which grows with σ.
         resolveUnderlyingSpace: (): Size<UnderlyingSpace> =>
           ([0, 1] as const).map((axis) => {
             if (positionOn[axis] === undefined) return UNDEFINED;
@@ -415,12 +496,22 @@ export function createOperator<
         // claim (`boxExtent` on a pinned point). It gives each child a room
         // of its own (`nestEach`), so this claim is its own, and the engine
         // reads it as filling exactly where it gives no size (`fillsBy`).
+        // On a scale, its size is a claim in σ on each axis that is no
+        // position: `measure` at each σ, read through its samples
+        // (`sampledClaim`), which the scope it is in solves.
         resolveExtent: (_ce, _cs, spaces) => {
-          const own = (measured = def.measure?.({
-            children: kids(),
-            options: opts,
-          }));
+          const scaled = onScale();
+          const own = scaled ? undefined : (measured = measureAt(undefined));
           return ([0, 1] as const).map((axis) => {
+            if (positionOn[axis] === undefined && scaled) {
+              if (def.measure === undefined)
+                throw new Error(
+                  `[gofish] createOperator: it is on a scale (a size ` +
+                    `channel, or a child sized from data), so it claims its ` +
+                    `size at each scale, which takes a measure function.`
+                );
+              return contentClaim(axis);
+            }
             if (positionOn[axis] === undefined)
               return literalBoxExtent(spaces[axis], {
                 size: axis === 0 ? own?.w : own?.h,
@@ -450,11 +541,26 @@ export function createOperator<
             return (v: number) => pxOf(map, v);
           };
           const [sx, sy] = [toPx(0), toPx(1)];
+          // On a scale, the σ its scope solved (or it solves its own, the
+          // root of its scope), handed to its children; with scales of
+          // their own, none.
+          let sigma: number | undefined;
+          let childScales = scales;
+          if (onScale()) {
+            const axis = positionOn[0] === undefined ? 0 : 1;
+            sigma = sigmaFor(node, contentClaim(axis), size, scales).sigma;
+            measured = measureAt(sigma);
+            childScales = withSigma(scales, sigma);
+          } else if (independent) childScales = withSigma(scales, undefined);
           const boxes = def.place({
             bounds,
-            children: kids(),
+            children: kids(sigma),
             options: opts,
-            scales: { ...(sx && { x: sx }), ...(sy && { y: sy }) },
+            scales: {
+              ...(sx && { x: sx }),
+              ...(sy && { y: sy }),
+              ...sizeScales(sigma),
+            },
             measured,
           });
           if (boxes.length !== childAsts.length)
@@ -465,12 +571,12 @@ export function createOperator<
           childAsts.forEach((child, i) => {
             const { x, y, w, h } = boxes[i];
             if (w !== undefined && h !== undefined) {
-              const p = child.layout([w, h], scales);
+              const p = child.layout([w, h], childScales);
               p.place(0, x + w / 2, "center");
               p.place(1, y + h / 2, "center");
             } else {
               const own = [ownSize(child, 0) ?? 0, ownSize(child, 1) ?? 0];
-              const p = child.layout(own as Size, scales);
+              const p = child.layout(own as Size, childScales);
               p.place(0, x, "min");
               p.place(1, y, "min");
             }
@@ -498,15 +604,22 @@ export function createOperator<
           };
         },
         geometry,
+        // On a scale and handed no σ, it is the root of its scope, which
+        // fills its room: the circle of the room. Else what the user says,
+        // at the σ it is asked at.
         circleIn:
           def.circleIn &&
-          ((room) => {
+          ((room, sigma) => {
+            if (onScale() && sigma === undefined)
+              return Math.min(room[0], room[1]) / 2;
             node.resolveExtent();
+            const at = onScale() ? sigma : undefined;
             return def.circleIn!({
               bounds: { w: room[0], h: room[1] },
-              children: kids(),
+              children: kids(at),
               options: opts,
-              measured,
+              measured: at === undefined ? measured : measureAt(at),
+              scales: sizeScales(at),
             });
           }),
       },
@@ -514,7 +627,9 @@ export function createOperator<
     );
     return node;
   };
-  type Options = Partial<O> & { by?: any } & { [K in C]?: any };
+  type Options = Partial<O> & { by?: any; scales?: ScaleSharing } & {
+    [K in C]?: any;
+  };
   return createFlowOperator<any, Options>(layoutNode as any, {
     split: ({ by }, d) => splitEntries(by, d),
     channels: Object.fromEntries(

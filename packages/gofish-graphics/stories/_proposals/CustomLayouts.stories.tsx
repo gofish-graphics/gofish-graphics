@@ -38,7 +38,10 @@ import type { CellsFn } from "../../src/ast/graphicalOperators/tile";
 import { createFlowOperator } from "../../src/ast/marks/createFlowOperator";
 import { splitEntries } from "../../src/ast/datumProjection";
 import { getValue } from "../../src/ast/data";
-import { trialLayouts } from "../../src/ast/graphicalOperators/createOperator";
+import {
+  trialLayouts,
+  type Scales,
+} from "../../src/ast/graphicalOperators/createOperator";
 import { packRuns } from "../../src/ast/graphicalOperators/pack";
 
 // PROTOTYPE stories: a treemap, circle packing and a force layout written
@@ -846,34 +849,40 @@ const discBoxes = (
     h: 2 * k * rs[i],
   }));
 
-// The user code: find the scale `k` whose pack, with a 3 px gap, fits the
-// bounds. Each child's box is `k` times its reference box: `2 r` on a side
-// for a child with an `r`, else its own box. Each child says what its
-// circle is in that box (`circleIn`), so the pack needs no rule of its own
-// for how a circle grows. Its own size, when a parent asks, is its pack at
-// `k = 1`, and handed a box it fills it, so its circle is half the box.
-const halfOf = (c: LayoutChild<"r">) => c.r ?? c.box.w! / 2;
-const circlesAt = (children: LayoutChild<"r">[], k: number) =>
-  children.map((c) => {
-    const s = 2 * k * halfOf(c);
-    return c.circleIn({ w: s, h: s });
-  });
+// The user code: a pack on a scale. `r` is a size channel, a radius on the
+// scale (`scales.r(value)` is its pixels). A child with no `r` (a lake: an
+// `enclose` around a pack of its own) is read at the same scale
+// (`circleIn`). `measure` is the pack's size at the scale it is handed: the
+// engine calls it at trial scales to know how the size grows, and the
+// scope the pack is in solves the scale, as it solves a bar chart's. With
+// no scale (no data sizes, or `scales: "independent"`: its children have
+// scales of their own), it finds the `k` whose pack of its children's
+// circles fits the bounds, so each child fills the room it is given.
+const radiiOn = (children: LayoutChild<"r">[], scales: Scales) =>
+  children.map((c) =>
+    c.r !== undefined && scales.r
+      ? scales.r(c.r)
+      : c.circleIn({ w: 2, h: 2 })
+  );
 export const packLayout = createOperator({
-  channels: { r: "size" },
+  channels: { r: { size: "r" } },
   measure: ({
     children,
+    scales,
     options: { gap = GAP },
   }: MeasureArgs<{ gap?: number }, "r">) => {
-    const { e } = packAt(circlesAt(children, 1), 1, gap);
+    const { e } = packAt(radiiOn(children, scales), 1, gap);
     return { w: 2 * e.r, h: 2 * e.r };
   },
-  place: ({ bounds: { w, h }, children, options: { gap = GAP } }) => {
-    const { k, cs, e } = fitScale(Math.min(w, h), (k) =>
-      packAt(circlesAt(children, k), 1, gap)
-    );
-    return discBoxes(cs, e, children.map(halfOf), k, w, h);
+  place: ({ bounds: { w, h }, children, scales, options: { gap = GAP } }) => {
+    const rs = radiiOn(children, scales);
+    const { k, cs, e } = scales.r
+      ? { k: 1, ...packAt(rs, 1, gap) }
+      : fitScale(Math.min(w, h), (k) => packAt(rs, k, gap));
+    return discBoxes(cs, e, rs, k, w, h);
   },
-  circleIn: ({ bounds: { w, h } }) => Math.min(w, h) / 2,
+  circleIn: ({ children, scales, options: { gap = GAP } }) =>
+    packAt(radiiOn(children, scales), 1, gap).e.r,
   geometry: ({ children }) => packGeometry(children),
 });
 
@@ -1071,10 +1080,10 @@ export const PlacePackThreeLevels: StoryObj = {
   ),
 };
 
-// The same with `packLayout`, which fits each level to the box its parent
-// hands it by scaling its children's boxes by one `k`. Each child says
-// what its circle is in a box (`circleIn`: an `enclose` around a pack that
-// fits its box is half the box, plus its stroke), so the gaps between the
+// The same with `packLayout`: its `r` is a size on one scale for all three
+// levels, which the scope above the outer pack solves. Each child says what
+// its circle is at that scale (`circleIn`: an `enclose` around a pack is
+// the pack's circle plus its padding and stroke), so the gaps between the
 // circles' ink are the ones asked, with no trial layouts.
 export const PlacePackThreeLevelsFitted: StoryObj = {
   render: showCounted(
@@ -1095,7 +1104,8 @@ export const PlacePackThreeLevelsFitted: StoryObj = {
 
 // The built-in `pack` with circles whose radius is data (`r`, the square
 // root of the catch): it finds the largest scale whose pack, with a 3 px
-// gap, fits the size it is given, as `packLayout` does.
+// gap, fits the size it is given: its scope solves the scale of its claim,
+// as `packLayout`'s does.
 const builtinFit = (w: number, h: number) =>
   chart(seafoodR, { w, h })
     .flow(pack({ spacing: GAP }))
@@ -1165,6 +1175,95 @@ export const BuiltinPackFitThreeLevelsBeside: StoryObj = {
       .mark((d: any): any => circle({ fill: speciesColor(d[0].species) })),
     builtinThree
   ),
+};
+
+// ─── Scale scopes: shared or independent sizes ───────────────────────────
+
+// 1. One size scale through three levels: a haul of 8 fish is the same size
+// in every lake. The user `packLayout` (left) and the built-in (right):
+// every fish's radius agrees to 0.0001 px.
+export const ScopeShared: StoryObj = {
+  render: beside(
+    chart(hauls, { w: P, h: P })
+      .flow(
+        packLayout({ by: "lake" }),
+        circleLake,
+        packLayout({ by: "species", gap: 2 }),
+        circleSpecies,
+        packLayout({ r: "r", gap: 1 })
+      )
+      .mark((d: any): any => circle({ fill: speciesColor(d[0].species) })),
+    builtinThree
+  ),
+};
+
+// 2. The same flow, each lake a scale of its own: every lake fills an equal
+// circle, and sizes compare only inside a lake.
+export const ScopeIndependent: StoryObj = {
+  render: beside(
+    chart(hauls, { w: P, h: P })
+      .flow(
+        packLayout({ by: "lake", scales: "independent" }),
+        circleLake,
+        packLayout({ by: "species", gap: 2 }),
+        circleSpecies,
+        packLayout({ r: "r", gap: 1 })
+      )
+      .mark((d: any): any => circle({ fill: speciesColor(d[0].species) })),
+    chart(hauls, { w: P, h: P })
+      .flow(
+        pack({ by: "lake", spacing: GAP, scales: "independent" }),
+        circleLake,
+        pack({ by: "species", spacing: 2 }),
+        circleSpecies,
+        pack({ spacing: 1 })
+      )
+      .mark((d: any): any =>
+        circle({ r: "r", fill: speciesColor(d[0].species) })(d)
+      )
+  ),
+};
+
+// 3. Where independent is what you want: lakes in a row, each a pack of
+// its species, and Lake B's catch counted in units 20 times smaller (its
+// counts times 20). On one scale Lake B fills its slot and every other
+// lake is a few dots; each on its own, each lake is readable.
+const unevenCatch = seafood.map((d) => {
+  const count = d.lake === "Lake B" ? 20 * d.count : d.count;
+  return { ...d, count, r: Math.sqrt(count) };
+});
+const RW = 640;
+const RH = 150;
+const lakeRow = (scales: "shared" | "independent") =>
+  chart(unevenCatch, { w: RW, h: RH })
+    .flow(
+      spread({ by: "lake", dir: "x", spacing: 12, scales }),
+      pack({ spacing: 2 })
+    )
+    .mark((d: any): any =>
+      circle({ r: "r", fill: speciesColor(d[0].species) })(d)
+    );
+const lakeRowUser = (scales: "shared" | "independent") =>
+  chart(unevenCatch, { w: RW, h: RH })
+    .flow(
+      spread({ by: "lake", dir: "x", spacing: 12, scales }),
+      packLayout({ r: "r", gap: 2 })
+    )
+    .mark((d: any): any => circle({ fill: speciesColor(d[0].species) }));
+/** Graphics one above the other, each with the size it was given. */
+const stacked = (...nodes: any[]) => () => {
+  const container = initializeContainer();
+  spread({ dir: "y", spacing: 24, alignment: "start" }, nodes).render(
+    container,
+    { axes: false, legend: false }
+  );
+  return container;
+};
+export const ScopeRowShared: StoryObj = {
+  render: stacked(lakeRowUser("shared"), lakeRow("shared")),
+};
+export const ScopeRowIndependent: StoryObj = {
+  render: stacked(lakeRowUser("independent"), lakeRow("independent")),
 };
 
 // ─── Place 3. A force layout ─────────────────────────────────────────────
@@ -1259,6 +1358,20 @@ export const PlaceBeeswarmWithRule: StoryObj = {
       .flow(swarm({ x: "count" }))
       .mark(dot)
       .layer(rect({ x: datum(meanCount), w: 2, fill: "#333" }))
+  ),
+};
+
+// Each dot's radius from its count (r = √count), on one size scale for
+// every dot: a data size at a datum on x in another unit is a glyph, whose
+// scale the engine keys by unit (#972). The swarm claims each dot's half
+// size past its value, so the ends of the axis make room for the end dots.
+export const PlaceBeeswarmSized: StoryObj = {
+  render: withAxes(
+    chart(seafoodR, { w: 460, h: 200 })
+      .flow(swarm({ x: "count" }))
+      .mark((d: any): any =>
+        circle({ r: "r", fill: lakeColor(d[0].lake) })(d)
+      )
   ),
 };
 

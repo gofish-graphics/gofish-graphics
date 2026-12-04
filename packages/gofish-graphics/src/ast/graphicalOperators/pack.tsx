@@ -4,7 +4,15 @@
 
 import { packEnclose, packSiblings } from "d3-hierarchy";
 
-import { GoFishNode, circleIn, placedTranslate, sigmaScales } from "../_node";
+import {
+  GoFishNode,
+  circleIn,
+  placedTranslate,
+  shareAll,
+  sigmaScales,
+  withScaleSharing,
+  type ScaleSharing,
+} from "../_node";
 import { GoFishAST } from "../_ast";
 import { createNodeOperator } from "../withGoFish";
 import { Size } from "../dims";
@@ -18,13 +26,16 @@ import {
 import type { MarkChild } from "../types";
 import { SplitBy, splitEntries } from "../datumProjection";
 import { boxOfDims, enclosingCircle, translateOutline } from "../geometry";
-import { scalesWithSigma } from "../extent";
-import { warnLayout } from "../layoutWarnings";
+import { Extent, scalesWithSigma } from "../extent";
+import * as Pwl from "../solver/pwl";
+import { getScopeRegistry } from "../solver/scopes";
 
 type PackProps = {
   key?: string;
   /** Pixels between sibling circles. Default 0. */
   spacing?: number;
+  /** PROTOTYPE: whether its children share its scale (`ScaleSharing`). */
+  scales?: ScaleSharing;
 };
 
 /** PROTOTYPE: how many times a `pack` has packed its circles, for a story
@@ -33,7 +44,7 @@ export const packRuns = { count: 0 };
 
 /** Whether `node` draws a size from data: its claim, or one below it, has
  *  σ in it (the claim walk's `scalesWithSigma`). */
-const dataSized = (node: GoFishAST): boolean =>
+export const dataSized = (node: GoFishAST): boolean =>
   node instanceof GoFishNode &&
   (node.resolveExtent().some(scalesWithSigma) || node.children.some(dataSized));
 
@@ -55,37 +66,69 @@ const packCircles = (radii: number[], pad: number) => {
   return { at, ex, ey, R };
 };
 
-/** How close, in pixels, a fitted pack's diameter comes to its room. */
-const FIT_TOLERANCE = 0.5;
-/** The most packs one fit runs. */
-const FIT_PACKS = 32;
+/**
+ * PROTOTYPE: the σ samples a claim that is not piecewise linear is drawn
+ * through ({@link Pwl.sampled}): 0, then doubling from where the part that
+ * grows with σ (`slope` pixels per unit of σ near σ = 1) is a quarter pixel,
+ * to 2^30 times that.
+ */
+export const claimSamples = (slope: number): number[] => {
+  const s0 = 0.25 / (slope > 0 && Number.isFinite(slope) ? slope : 1);
+  return [0, ...Array.from({ length: 31 }, (_, k) => s0 * 2 ** k)];
+};
+
+/** `f`, a size in pixels at each σ that is not piecewise linear in it, as
+ *  the claim the scope solve inverts ({@link Pwl.sampled}). */
+export const sampledClaim = (f: (sigma: number) => number): Pwl.Value =>
+  Pwl.sampled(f, claimSamples(f(1) - f(0)));
+
+/** A room so large no data-sized child reads it: a data size does not
+ *  depend on the room, and a child that does (it fills) has no size a pack
+ *  can claim. */
+export const ANY_ROOM: Size = [1e9, 1e9];
+
+/** `scales` with `sigma` handed down on both axes (each keeps its map), or
+ *  with no σ at all (`undefined`), for children that solve their own. */
+export const withSigma = (
+  scales: Size<AxisScale | undefined>,
+  sigma: number | undefined
+): Size<AxisScale | undefined> => {
+  const given = sigmaScales(sigma);
+  return ([0, 1] as const).map((d) =>
+    sigma === undefined
+      ? scales[d] && { ...scales[d], sigma: undefined }
+      : { ...scales[d], ...given[d] }
+  ) as Size<AxisScale | undefined>;
+};
 
 /**
- * The largest σ at which a pack of diameter `size(σ)` fits `side`, as #967
- * searches it: from the linear guess, double until it no longer fits, then
- * halve the bracket (whose lower end, σ = 0, fits whenever anything does)
- * until it is within {@link FIT_TOLERANCE}, at most {@link FIT_PACKS}
- * packs in all. The result is the lower end, which fits; undefined when
- * not even σ = 0 fits.
+ * The σ `node`, whose claim is `claim` on both axes, draws at when laid out
+ * in `size` handed `scales`: the smaller of the two it is handed (a circle
+ * has one size), unless it is handed none or is a scope of its own
+ * (`isScope`), when it is the root of its scope and solves its own claim in
+ * its room, on the shorter side, as any scope does (`ScopeRegistry.fit`).
+ * `solved` says which.
  */
-const fitSigma = (
-  side: number,
-  size: (sigma: number) => number
-): number | undefined => {
-  let [lo, loSize, hi, packs] = [0, -Infinity, side / size(1), 1];
-  if (!(hi > 0 && Number.isFinite(hi))) hi = 1;
-  for (let s = size(hi); s <= side && packs < FIT_PACKS; s = size(hi)) {
-    if (s === loSize) return hi; // nothing grows past here
-    [lo, loSize, hi, packs] = [hi, s, 2 * hi, packs + 1];
-  }
-  for (; packs < FIT_PACKS && !(side - loSize <= FIT_TOLERANCE); packs++) {
-    const mid = (lo + hi) / 2;
-    const s = size(mid);
-    if (s <= side) [lo, loSize] = [mid, s];
-    else hi = mid;
-  }
-  if (lo > 0) return lo;
-  return size(0) <= side ? 0 : undefined;
+export const sigmaFor = (
+  node: GoFishNode,
+  claim: Extent,
+  size: Size,
+  scales: Size<AxisScale | undefined>
+): { sigma: number; solved: boolean } => {
+  const handed = [scales[0]?.sigma, scales[1]?.sigma].filter(
+    (s): s is number => s !== undefined
+  );
+  if (handed.length > 0 && !node.isScope(0) && !node.isScope(1))
+    return { sigma: Math.min(...handed), solved: false };
+  const axis = size[0] <= size[1] ? 0 : 1;
+  const fitted = getScopeRegistry(node.tryGetRenderSession()).fit(
+    { kind: "sized", rootKey: node.key ?? node.type, axis },
+    node,
+    UNDEFINED,
+    node.widenToDomain(axis, UNDEFINED, claim),
+    { px: size[axis], limit: true }
+  );
+  return { sigma: fitted?.scope?.sigma ?? 0, solved: true };
 };
 
 /**
@@ -100,15 +143,22 @@ const fitSigma = (
  * themselves, so the gap is only between siblings. There is one packing
  * strategy, so there is no option to choose one (#1013).
  *
- * PROTOTYPE (#967): children with pixel sizes keep them, and the pack's
- * size follows from them, as before. When a child draws a size from data
- * (`circle({ r: "count" })`, or an `enclose` around a pack of such), the
- * pack fits the room it is given: it finds the largest σ (pixels per data
- * unit) whose pack fits, reading each child's circle at σ before layout
- * (`circleIn`), and lays its children out at that σ; `spacing` stays in
- * pixels. A pack inside one that fits is handed that σ and draws at it, so
- * every data size in the tree is on one scale. It claims nothing in the
- * measure pass, so it fills the room it is given, as `tile` does.
+ * PROTOTYPE (#967, scale scopes): children with pixel sizes keep them, and
+ * the pack's size follows from them, as before. When a child draws a size
+ * from data (`circle({ r: "count" })`, or an `enclose` around a pack of
+ * such), its circle grows with σ, so the pack's diameter is a claim in σ on
+ * both axes, as a bar's data height is one on y: the pack of its children's
+ * circles at σ (`circleIn`), `spacing` in pixels. The scope the pack is in
+ * solves σ from that claim (`ScopeRegistry.fit`), as it solves a bar
+ * chart's, and hands it down; the pack draws at that σ, and a pack inside it
+ * draws at the same σ, so every data size in the scope is on one scale. A
+ * pack handed no σ, or a scope of its own, solves its claim in its room
+ * ({@link sigmaFor}) and fills the room, its circle in the middle.
+ *
+ * `scales: "independent"` makes each child a space of its own
+ * (`withScaleSharing`): each is handed an equal room, the largest whose pack
+ * fits the pack's own room, and solves its own σ there, so each child fills
+ * its room and its sizes compare only with each other.
  *
  * Its outline is its children's outlines, so an `enclose` around a pack hugs
  * what it packed, not the pack's box. TODO(#1233): every node with children
@@ -116,13 +166,14 @@ const fitSigma = (
  */
 export const Pack = createNodeOperator(
   (opts: PackProps, children: GoFishAST[]) => {
-    const { key, spacing = 0 } = opts;
+    const { key, spacing = 0, scales: sharing } = opts;
     if (typeof spacing !== "number" || !Number.isFinite(spacing) || spacing < 0)
       throw new Error(
         `[gofish] pack({ spacing }): ${JSON.stringify(spacing)} is not a ` +
           `number of pixels at least 0.`
       );
     const pad = spacing / 2;
+    const independent = sharing === "independent";
     // The pack of its children's circles before layout, in `room` at σ.
     const packAt = (
       kids: readonly GoFishAST[],
@@ -133,54 +184,71 @@ export const Pack = createNodeOperator(
         kids.map((c) => circleIn(c, room, sigma)),
         pad
       );
+    // Whether it draws its children at one σ: some child draws a size from
+    // data, and it does not give each child a scale of its own.
+    const sized = (kids: readonly GoFishAST[]) =>
+      !independent && kids.some(dataSized);
+    // Its diameter at each σ: the claim it reports, and the one it solves
+    // when it is the root of its scope (a scope reports outward only the
+    // share it takes, so it solves its content's claim, as a layer does).
+    const contentClaim = () =>
+      Extent(sampledClaim((s) => 2 * packAt(children, ANY_ROOM, s).R));
     const node: GoFishNode = new GoFishNode(
       {
         type: "pack",
         args: { key },
         key,
-        // Its type says nothing of its children's data, so no scale above it
-        // maps their sizes: it sizes them itself (#967).
+        resolveSharing: withScaleSharing(shareAll, sharing),
+        // Its type says nothing of its children's data: it places none of
+        // it. Its claim carries their sizes, in σ.
         resolveUnderlyingSpace: (): Size<UnderlyingSpace> => [
           UNDEFINED,
           UNDEFINED,
         ],
+        // A pack of data sizes claims its diameter on both axes. Any other
+        // claims nothing: a pack of pixel sizes is its own size, and one
+        // whose children have scales of their own fills its room.
+        resolveExtent: () => {
+          if (!sized(children)) return [undefined, undefined];
+          const d = contentClaim();
+          return [d, d];
+        },
         layout: (size, scales, childAsts) => {
-          // A child that draws a size from data is drawn at a σ: the one
-          // handed down, else the largest whose pack fits the room.
           let childScales = scales;
-          let fits = false;
-          if (childAsts.some(dataSized)) {
-            let sigma = scales[0]?.sigma ?? scales[1]?.sigma;
-            if (sigma === undefined) {
-              fits = true;
-              const side = Math.min(size[0], size[1]);
-              sigma = fitSigma(side, (s) => 2 * packAt(childAsts, size, s).R);
-              if (sigma === undefined) {
-                const needed = 2 * packAt(childAsts, size, 0).R;
-                warnLayout(node, {
-                  kind: "fixed-overflow",
-                  node: "pack",
-                  axis: size[0] <= size[1] ? "x" : "y",
-                  needed,
-                  available: side,
-                  parts: [],
-                  message:
-                    `pack: its children's pixel sizes and spacing alone ` +
-                    `need ${needed.toFixed(1)} px, more than the ` +
-                    `${side.toFixed(1)} px it is given, so it draws its ` +
-                    `data sizes at 0 (#967).`,
-                });
-                sigma = 0;
-              }
-            }
-            const given = sigmaScales(sigma);
-            childScales = ([0, 1] as const).map((d) => ({
-              ...scales[d],
-              ...given[d],
-            })) as Size<AxisScale | undefined>;
+          let fills = false;
+          let room: Size = size;
+          // Handed a larger σ on one axis than it draws at (its parent
+          // solved the two axes apart, and a circle has one size), it takes
+          // there what it claimed at that σ, its circle in the middle.
+          let claimed: Size<number | undefined> = [undefined, undefined];
+          if (independent) {
+            // An equal room per child: the largest radius whose pack of
+            // equal circles fits the pack's room. Each child is handed no
+            // σ, so it solves its own there.
+            fills = true;
+            const n = childAsts.length;
+            const rho =
+              Pwl.fill(
+                sampledClaim((r) => 2 * packCircles(Array(n).fill(r), pad).R),
+                Math.min(size[0], size[1])
+              ) ?? 0;
+            room = [2 * rho, 2 * rho];
+            childScales = withSigma(scales, undefined);
+          } else if (sized(childAsts)) {
+            const claim = contentClaim();
+            const { sigma, solved } = sigmaFor(node, claim, size, scales);
+            fills = solved;
+            childScales = withSigma(scales, sigma);
+            if (!solved)
+              claimed = ([0, 1] as const).map((d) => {
+                const s = scales[d]?.sigma;
+                return s !== undefined && s > sigma
+                  ? Pwl.at(claim.width, s)
+                  : undefined;
+              }) as Size<number | undefined>;
           }
           const placed = childAsts.map((child) =>
-            child.layout(size, childScales)
+            child.layout(room, childScales)
           );
           const local = placed.map((p) => enclosingCircle(p.geometry()));
           for (const c of local) {
@@ -197,8 +265,14 @@ export const Pack = createNodeOperator(
             local.map((c) => c.r),
             pad
           );
-          // A pack that fits its room fills it, its circle in the middle.
-          const [w, h] = fits ? size : [2 * R, 2 * R];
+          // A pack that solves its own scale, or divides its room, fills
+          // the room, its circle in the middle.
+          const [w, h] = fills
+            ? size
+            : [
+                Math.max(2 * R, claimed[0] ?? 0),
+                Math.max(2 * R, claimed[1] ?? 0),
+              ];
 
           placed.forEach((p, i) => {
             const box = p.geometry().box;
@@ -219,10 +293,10 @@ export const Pack = createNodeOperator(
             renderData: { R },
           };
         },
-        // Before layout: a pack that fits its room has the circle of the
+        // Before layout: a pack that fills its room has the circle of the
         // room; any other, the circle its children's circles pack into.
         circleIn: (room, sigma, kids) =>
-          sigma === undefined && kids.some(dataSized)
+          independent || (sigma === undefined && kids.some(dataSized))
             ? Math.min(room[0], room[1]) / 2
             : packAt(kids, room, sigma).R,
         // The circle pack already found, in the middle of its box; the
@@ -262,6 +336,10 @@ export type PackOptions = {
   /** Field to partition rows by (like `spread`/`scatter`); also accepts a
    *  `field(...)` accessor. Without `by`, one child per row. */
   by?: SplitBy;
+  /** PROTOTYPE: `"shared"` (the default): every data size below it is on
+   *  one scale. `"independent"`: each child has a scale of its own, fit to
+   *  an equal room (`ScaleSharing`). */
+  scales?: ScaleSharing;
 };
 
 const packOperator = createFlowOperator<any, PackOptions>(
