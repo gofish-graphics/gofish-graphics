@@ -3661,8 +3661,9 @@ arrange: (
 ```js
 const myTile = createOperator({
   channels: { weight: "size" },
-  measure: (children, options) => ({ w, h }), // optional
-  place: ({ w, h }, children, options, { scales, measured }) => boxes, // one box for each child
+  measure: ({ children, options }) => ({ w, h }), // optional
+  place: ({ bounds, children, options, scales, measured }) => boxes, // one box for each child
+  geometry: ({ bounds, children, options, measured }) => ({ circle, outline }), // optional
 });
 
 // in a flow
@@ -3679,7 +3680,7 @@ myTile({ weight: [3, 2, 1] }, [a, b, c]);
 ```js
 const myTile = createOperator({
   channels: { weight: "size" },
-  place: ({ w, h }, children) => {
+  place: ({ bounds: { w, h }, children }) => {
     const ws = children.map((c) => c.weight);
     const order = byWeight(ws);
     // squarifyBoxes, 34 lines: the algorithm of Bruls et al.
@@ -3716,7 +3717,7 @@ chart(seafood, { w: 460, h: 300 })
 ```js
 const myTile = createOperator({
   channels: { weight: "size" },
-  place: ({ w, h }, children, { gap = 0 }) => {
+  place: ({ bounds: { w, h }, children, options: { gap = 0 } }) => {
     const ws = children.map((c) => c.weight);
     const order = byWeight(ws);
     const boxes = squarifyBoxes(
@@ -3759,20 +3760,20 @@ const GAP = 3;
 // scalePack, 4 lines: a pack made at k = 1, scaled by s
 // discBoxes, 14 lines: a box 2 * k * r wide for each disc, with the pack
 //   in the middle of the bounds
+
+// A child's radius is its `r` channel, or else its own circle's.
+const radiusOf = (c) => c.r ?? c.circle.r;
+
 const packLayout = createOperator({
   channels: { r: "size" },
-  measure: (children, { gap = GAP }) => {
-    const pack = packAt(
-      children.map((c) => c.r),
-      1,
-      gap
-    );
+  measure: ({ children, options: { gap = GAP } }) => {
+    const pack = packAt(children.map(radiusOf), 1, gap);
     return { w: 2 * pack.e.r, h: 2 * pack.e.r, pack };
   },
   // `place` gets the pack `measure` made. At that size it is the answer,
   // and with no gap every size is that pack scaled; else search.
-  place: ({ w, h }, children, { gap = GAP }, { measured }) => {
-    const rs = children.map((c) => c.r);
+  place: ({ bounds: { w, h }, children, options: { gap = GAP }, measured }) => {
+    const rs = children.map(radiusOf);
     const side = Math.min(w, h);
     const { k, cs, e } =
       measured && (gap === 0 || Math.abs(side - measured.w) < 1e-6)
@@ -3780,7 +3781,20 @@ const packLayout = createOperator({
         : fitPack(rs, side, gap);
     return discBoxes(cs, e, rs, k, w, h);
   },
+  geometry: ({ children }) => packGeometry(children),
 });
+
+// What a pack reports: the smallest circle around its children's, and
+// their outlines as its own.
+function packGeometry(children) {
+  const e = packEnclose(
+    children.map(({ circle: c }) => ({ x: c.cx, y: c.cy, r: c.r }))
+  );
+  return {
+    circle: { cx: e.x, cy: e.y, r: e.r },
+    outline: (tolerance) => children.flatMap((c) => c.outline(tolerance)),
+  };
+}
 
 const seafoodR = seafood.map((d) => ({ ...d, r: Math.sqrt(d.count) }));
 
@@ -3793,14 +3807,23 @@ chart(seafoodR, { w: 360, h: 360 })
 
 ```js
 const packMarks = createOperator({
-  place: ({ w, h }, children) => {
-    const cs = packSiblings(children.map((c) => ({ r: c.r + GAP / 2 })));
+  measure: ({ children, options: { gap = GAP } }) => {
+    const cs = packSiblings(
+      children.map((c) => ({ r: c.circle.r + gap / 2, x: 0, y: 0 }))
+    );
     const e = packEnclose(cs);
-    return children.map((c, i) => ({
-      x: w / 2 + cs[i].x - e.x - c.w / 2,
-      y: h / 2 + cs[i].y - e.y - c.h / 2,
-    }));
+    // The circle around the children themselves, not their grown circles.
+    const R = Math.max(
+      ...cs.map((c) => Math.hypot(c.x - e.x, c.y - e.y) + c.r - gap / 2)
+    );
+    return { w: 2 * R, h: 2 * R, cs, e };
   },
+  place: ({ bounds: { w, h }, children, measured }) =>
+    children.map(({ circle: c }, i) => ({
+      x: w / 2 + measured.cs[i].x - measured.e.x - c.cx,
+      y: h / 2 + measured.cs[i].y - measured.e.y - c.cy,
+    })),
+  geometry: ({ children }) => packGeometry(children),
 });
 
 // lakePanel: a lake's name over a small bar chart of its species, as large
@@ -3811,8 +3834,8 @@ packMarks({}, lakeNames.map(lakePanel));
 <!-- id: cl-pack-nested -->
 
 ```js
-const encloseLake = enclose({
-  shape: Shape.oval(),
+const circleLake = enclose({
+  shape: Shape.disc(),
   padding: 2,
   fill: "#e8eef4",
   stroke: "#9aa7b1",
@@ -3821,36 +3844,56 @@ const encloseLake = enclose({
 chart(seafoodR, { w: 360, h: 360 })
   .flow(
     packLayout({ by: "lake" }),
-    encloseLake,
+    circleLake,
     packLayout({ by: "species", r: "r" })
   )
   .mark((d) => circle({ fill: speciesColor(d[0].species) }));
 ```
 
-<!-- id: cl-pack-enclose-builtin -->
+<!-- id: cl-pack-three-levels -->
 
 ```js
-chart(seafoodR)
-  .flow(pack({ by: "lake", spacing: GAP }), encloseLake, pack({ spacing: GAP }))
-  .mark((d) => circle({ r: 2.6 * d[0].r, fill: speciesColor(d[0].species) }));
+// each species' catch in hauls of at most 8 fish
+const hauls = seafood.flatMap((d) =>
+  Array.from({ length: Math.ceil(d.count / 8) }, (_, i) => ({
+    ...d,
+    r: Math.sqrt(Math.min(8, d.count - 8 * i)),
+  }))
+);
+const circleSpecies = enclose({
+  shape: Shape.disc(),
+  padding: 1.5,
+  fill: "white",
+  stroke: "#c3ccd3",
+});
+
+chart(hauls, { w: 360, h: 360 })
+  .flow(
+    packMarks({ by: "lake" }),
+    circleLake,
+    packMarks({ by: "species", gap: 2 }),
+    circleSpecies,
+    packMarks({ gap: 1 })
+  )
+  .mark((d) => circle({ r: 2.4 * d[0].r, fill: speciesColor(d[0].species) }));
 ```
 
 <!-- id: cl-force -->
 
 ```js
 const force = createOperator({
-  place: ({ w, h }, children, { links = [] }) => {
+  place: ({ bounds: { w, h }, children, options: { links } }) => {
     // simulate, 48 lines: link springs, repulsion, a pull to the center,
     // and a clamp to the bounds
     const at = simulate(
-      children.map((c) => c.r),
-      links,
+      children.map((c) => c.circle.r),
+      links ?? [],
       w,
       h
     );
-    return children.map((c, i) => ({
-      x: at[i][0] - c.w / 2,
-      y: at[i][1] - c.h / 2,
+    return children.map(({ circle: c }, i) => ({
+      x: at[i][0] - c.cx,
+      y: at[i][1] - c.cy,
     }));
   },
 });
@@ -3870,11 +3913,11 @@ const placeForce = () =>
 ```js
 const swarm = createOperator({
   channels: { x: { position: "x" } },
-  measure: (_children, { height }) => ({ h: height }),
-  place: ({ h }, children, _opts, { scales }) => {
+  measure: ({ options: { height } }) => ({ h: height }),
+  place: ({ bounds: { h }, children, scales }) => {
     const done = [];
     return children.map((c) => {
-      const r = c.r;
+      const { r } = c.circle;
       const x = scales.x(c.x);
       let y = h / 2;
       const hits = () =>

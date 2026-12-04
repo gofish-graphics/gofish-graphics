@@ -17,7 +17,7 @@ A design for writing layout algorithms as GoFish code, on the smallest set of la
 
 The first ask in this effort was for low-level `measure` and `place` functions with a declarative language on top. The declarative language is now `cases`, `firstFit` and `bestFit`. This tab is the low level.
 
-Decided on 2026-12-04: the low-level form is a `place` function that returns one box for each child, with an optional `measure`. Its name is `createOperator`, and it replaces the engine's internal function of that name.
+Decided on 2026-12-04: the low-level form is a `place` function that returns one box for each child, with an optional `measure`. Its name is `createOperator`, and it replaces the engine's internal function of that name. `place` takes one object with named fields. A user operator reads and reports the same geometry the built-in operators do.
 
 ### Terms
 
@@ -31,8 +31,9 @@ Decided on 2026-12-04: the low-level form is a `place` function that returns one
 ```js
 const myTile = createOperator({
   channels: { weight: "size" },
-  measure: (children, options) => ({ w, h }), // optional
-  place: ({ w, h }, children, options, { scales, measured }) => boxes, // one box for each child
+  measure: ({ children, options }) => ({ w, h }), // optional
+  place: ({ bounds, children, options, scales, measured }) => boxes, // one box for each child
+  geometry: ({ bounds, children, options, measured }) => ({ circle, outline }), // optional
 });
 
 // in a flow
@@ -48,19 +49,39 @@ myTile({ weight: [3, 2, 1] }, [a, b, c]);
 - **`measure`** is called before sizes are final. It returns the size the layout would like, in pixels. A layout with no `measure` takes the bounds it is given, as a tile operator does.
 - **`children`** is what the two functions can read about each child:
 
-| Field                           | What it is                                                         |
-| ------------------------------- | ------------------------------------------------------------------ |
-| a channel, e.g., `child.weight` | the number the caller gave for this child                          |
-| `child.w`, `child.h`            | the child's own size in pixels, or `undefined` when it has none    |
-| `child.r`                       | the radius of the circle around the child, when it has an own size |
-| `child.datum`, `child.key`      | the child's data and key                                           |
+| Field                           | What it is                                                                                          |
+| ------------------------------- | --------------------------------------------------------------------------------------------------- |
+| a channel, e.g., `child.weight` | the number the caller gave for this child                                                           |
+| `child.box`                     | the child's own width and height in pixels. It is `undefined` when the child has no size of its own |
+| `child.circle`                  | the circle around the child, as a center and a radius                                               |
+| `child.outline`                 | the child's outline, as the engine's own outline type                                               |
+| `child.datum`, `child.key`      | the child's data and key                                                                            |
+
+A channel may not be named `box`, `circle`, `outline`, `datum` or `key`. That is an error when the operator is made.
 
 - **`options`** is everything else the caller passed, e.g., a gap or a list of links.
 - **A position channel.** A channel declared as `{ position: "x" }` is a position on the x axis that the layout shares with its parent. The chart draws the axis for it, other layers line up with it, and `place` receives `scales.x`, the function from a value to a pixel. This is the mechanism a mark at a data position already uses.
 - **Other scales.** On an axis with no position channel the layout shares nothing with its parent, and each child has a scale of its own, as a cell of the built-in `tile` does.
 - **`measured`.** Whatever `measure` returned is passed to `place`. `measure` may return more than a width and a height, so work done once can be used in both.
+- **`geometry`** is optional. It reports the operator's own circle and outline to whatever is around it, e.g., an `enclose` or an outer pack. With no `geometry`, the operator reports its box.
 
-The prototype is in `createOperator.tsx`. The engine's own factory for the built-in operators is renamed `createFlowOperator`. It uses the same three hooks a built-in operator provides to the engine.
+The prototype is in `createOperator.tsx`. The engine's own factory for the built-in operators is renamed `createFlowOperator`.
+
+### What nodes tell each other
+
+Josh's note on the outline function was that it is about the interfaces between nodes in general. These are the kinds of geometry a node can report today, who reports each, and who reads it.
+
+| Kind               | Reported by                                                                                                                             | Read by                                                       |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| Box                | every node                                                                                                                              | `pack`, scatter overlap, and everything that reads an outline |
+| Enclosing circle   | ellipse, polygon, `pack`, `enclose`, and any node with children by default. Other nodes fall back to the circle around their box        | `pack`, scatter overlap                                       |
+| Outline            | rect, ellipse, polygon, text, region, band, arrow, connect, the region operators, `pack`, `enclose`. Other nodes fall back to their box | `enclose`, the region operators, label placement, tooltips    |
+| Cross section      | band                                                                                                                                    | tests only                                                    |
+| Points along a row | band, as a line                                                                                                                         | tooltips                                                      |
+
+A user operator now reads the first three from its children and reports the circle and the outline itself. So it can do what the built-in `pack` does.
+
+One kind is missing for both. A pack that fits its bounds needs a child's circle at the size the pack is about to give it, before layout. A node can only report its geometry after it is laid out. This is the same gap as \#967 (the built-in pack does not fit the size it is given), and one example below shows what it costs.
 
 ### The examples
 
@@ -75,7 +96,7 @@ _Left: the tile operator below. Right: the built-in **tile** with **Tiling.squar
 ```js
 const myTile = createOperator({
   channels: { weight: "size" },
-  place: ({ w, h }, children) => {
+  place: ({ bounds: { w, h }, children }) => {
     const ws = children.map((c) => c.weight);
     const order = byWeight(ws);
     // squarifyBoxes, 34 lines: the algorithm of Bruls et al.
@@ -120,7 +141,7 @@ _Left: a 4 px gap written in **place**. Right: the built-in with **spacing: 4**.
 ```js
 const myTile = createOperator({
   channels: { weight: "size" },
-  place: ({ w, h }, children, { gap = 0 }) => {
+  place: ({ bounds: { w, h }, children, options: { gap = 0 } }) => {
     const ws = children.map((c) => c.weight);
     const order = byWeight(ws);
     const boxes = squarifyBoxes(
@@ -169,20 +190,20 @@ const GAP = 3;
 // scalePack, 4 lines: a pack made at k = 1, scaled by s
 // discBoxes, 14 lines: a box 2 * k * r wide for each disc, with the pack
 //   in the middle of the bounds
+
+// A child's radius is its `r` channel, or else its own circle's.
+const radiusOf = (c) => c.r ?? c.circle.r;
+
 const packLayout = createOperator({
   channels: { r: "size" },
-  measure: (children, { gap = GAP }) => {
-    const pack = packAt(
-      children.map((c) => c.r),
-      1,
-      gap
-    );
+  measure: ({ children, options: { gap = GAP } }) => {
+    const pack = packAt(children.map(radiusOf), 1, gap);
     return { w: 2 * pack.e.r, h: 2 * pack.e.r, pack };
   },
   // `place` gets the pack `measure` made. At that size it is the answer,
   // and with no gap every size is that pack scaled; else search.
-  place: ({ w, h }, children, { gap = GAP }, { measured }) => {
-    const rs = children.map((c) => c.r);
+  place: ({ bounds: { w, h }, children, options: { gap = GAP }, measured }) => {
+    const rs = children.map(radiusOf);
     const side = Math.min(w, h);
     const { k, cs, e } =
       measured && (gap === 0 || Math.abs(side - measured.w) < 1e-6)
@@ -190,7 +211,20 @@ const packLayout = createOperator({
         : fitPack(rs, side, gap);
     return discBoxes(cs, e, rs, k, w, h);
   },
+  geometry: ({ children }) => packGeometry(children),
 });
+
+// What a pack reports: the smallest circle around its children's, and
+// their outlines as its own.
+function packGeometry(children) {
+  const e = packEnclose(
+    children.map(({ circle: c }) => ({ x: c.cx, y: c.cy, r: c.r }))
+  );
+  return {
+    circle: { cx: e.x, cy: e.y, r: e.r },
+    outline: (tolerance) => children.flatMap((c) => c.outline(tolerance)),
+  };
+}
 
 const seafoodR = seafood.map((d) => ({ ...d, r: Math.sqrt(d.count) }));
 
@@ -200,6 +234,8 @@ chart(seafoodR, { w: 360, h: 360 })
 ```
 
 `measure` and `place` both need the pack. `measure` returns it with the size, and `place` reads it from `measured`. When the bounds equal the measured size, or the gap is 0, `place` scales that pack and does not search again. In the nested picture below this takes the number of packs for one render from 417 to 126.
+
+`geometry` reports the circle around the discs and the discs' own outlines, which is what the built-in `pack` reports.
 
 The mark is a circle with no size. It takes the box it is given.
 
@@ -211,20 +247,29 @@ _The earlier form, a function of the bounds that returns operators. Left: discs 
 
 #### Packing any marks (today, prototype branch)
 
-The children here are six small bar charts with sizes of their own. The layout packs them by the circle around each one. It reads `child.r`, `child.w` and `child.h`, and returns positions only.
+The children here are six small bar charts with sizes of their own. The layout packs them by the circle around each one. It places each chart by the center of its circle. It returns positions only.
 
-![](img/pl-pack-of-marks.png)
+![](img/pl-pack-of-marks-v2.png)
 
 ```js
 const packMarks = createOperator({
-  place: ({ w, h }, children) => {
-    const cs = packSiblings(children.map((c) => ({ r: c.r + GAP / 2 })));
+  measure: ({ children, options: { gap = GAP } }) => {
+    const cs = packSiblings(
+      children.map((c) => ({ r: c.circle.r + gap / 2, x: 0, y: 0 }))
+    );
     const e = packEnclose(cs);
-    return children.map((c, i) => ({
-      x: w / 2 + cs[i].x - e.x - c.w / 2,
-      y: h / 2 + cs[i].y - e.y - c.h / 2,
-    }));
+    // The circle around the children themselves, not their grown circles.
+    const R = Math.max(
+      ...cs.map((c) => Math.hypot(c.x - e.x, c.y - e.y) + c.r - gap / 2)
+    );
+    return { w: 2 * R, h: 2 * R, cs, e };
   },
+  place: ({ bounds: { w, h }, children, measured }) =>
+    children.map(({ circle: c }, i) => ({
+      x: w / 2 + measured.cs[i].x - measured.e.x - c.cx,
+      y: h / 2 + measured.cs[i].y - measured.e.y - c.cy,
+    })),
+  geometry: ({ children }) => packGeometry(children),
 });
 
 // lakePanel: a lake's name over a small bar chart of its species, as large
@@ -234,15 +279,15 @@ packMarks({}, lakeNames.map(lakePanel));
 
 #### Nested circle packing (today, prototype branch)
 
-This is the form the bubble treemap uses: a pack for each level, with an `enclose` step between them that draws the outline of each group. The pack here is the user operator, at both levels.
+This is the form the bubble treemap uses: a pack for each level, with an `enclose` step between them that draws the outline of each group. The pack is the user operator at both levels, and the outline is the new `Shape.disc()`, the smallest circle around the members plus the padding.
 
-![Six pale lake outlines, each holding a pack of species discs](img/pl-pack-nested-enclose.png)
+![Six pale lake circles, each holding a pack of species discs](img/pl-pack-nested-enclose-circle.png)
 
-_The same **packLayout** at both levels, with the built-in **enclose** between them. Gaps between the lake outlines are 3.1 to 3.2 px._
+_The user pack at both levels with **enclose** between them. Each lake circle is exactly 2 px, the padding, from its species. The gaps between lake circles are 2.0 px where 3 were asked._
 
 ```js
-const encloseLake = enclose({
-  shape: Shape.oval(),
+const circleLake = enclose({
+  shape: Shape.disc(),
   padding: 2,
   fill: "#e8eef4",
   stroke: "#9aa7b1",
@@ -251,23 +296,53 @@ const encloseLake = enclose({
 chart(seafoodR, { w: 360, h: 360 })
   .flow(
     packLayout({ by: "lake" }),
-    encloseLake,
+    circleLake,
     packLayout({ by: "species", r: "r" })
   )
   .mark((d) => circle({ fill: speciesColor(d[0].species) }));
 ```
 
-The outer pack reads each enclosed lake's radius as `child.r`. The outline is a circle only because the inner pack's box is a square. A user operator reports its box as its outline. The built-in `pack` reports the outlines of its children, so an `enclose` around it follows the discs, as below. `createOperator` has no way to report an outline yet.
+The gap is wrong by 1 px because of the missing kind above. The outer pack scales each lake by one factor. A lake is its discs times that factor plus a fixed padding and stroke, and the pack cannot ask for the lake's circle at the size it will give it.
 
-![Lake outlines that follow the species discs inside them](img/pl-pack-enclose-builtin.png)
+When each pack keeps its children at their own size, as the built-in does, every number is exact, and the form nests to three levels.
 
-_The built-in **pack** and **enclose**. The outline follows the discs. The built-in works in pixels and does not fit its bounds (\#967)._
+![Lake circles holding species circles, each holding a pack of small haul discs](img/pl-pack-three-levels.png)
+
+_Lakes, species and hauls of at most 8 fish. The clearance is the padding at every level, and the gaps are 3 px plus 1 px of stroke._
 
 ```js
-chart(seafoodR)
-  .flow(pack({ by: "lake", spacing: GAP }), encloseLake, pack({ spacing: GAP }))
-  .mark((d) => circle({ r: 2.6 * d[0].r, fill: speciesColor(d[0].species) }));
+// each species' catch in hauls of at most 8 fish
+const hauls = seafood.flatMap((d) =>
+  Array.from({ length: Math.ceil(d.count / 8) }, (_, i) => ({
+    ...d,
+    r: Math.sqrt(Math.min(8, d.count - 8 * i)),
+  }))
+);
+const circleSpecies = enclose({
+  shape: Shape.disc(),
+  padding: 1.5,
+  fill: "white",
+  stroke: "#c3ccd3",
+});
+
+chart(hauls, { w: 360, h: 360 })
+  .flow(
+    packMarks({ by: "lake" }),
+    circleLake,
+    packMarks({ by: "species", gap: 2 }),
+    circleSpecies,
+    packMarks({ gap: 1 })
+  )
+  .mark((d) => circle({ r: 2.4 * d[0].r, fill: speciesColor(d[0].species) }));
 ```
+
+With `Shape.oval()` the outline follows the discs, now that the user pack reports their outlines.
+
+![Lake outlines that follow the species discs inside them](img/pl-pack-nested-enclose-v2.png)
+
+_The same flow with **Shape.oval()**._
+
+The name: Josh approved `Shape.circle()`. The prototype calls it `Shape.disc()`, because a test forbids a member of a family from having the name of a top-level export, and `circle` is the mark. The family already avoids `rect` and `ellipse` the same way, with `Shape.box()` and `Shape.oval()`. This is a question for Josh.
 
 Written as a plain function in data units, the same picture comes out wrong. A layer fits x and y with two separate scales, and nothing makes them equal.
 
@@ -287,18 +362,18 @@ _The same graph at 520 by 300 and at 300 by 420. Each size gets its own arrangem
 
 ```js
 const force = createOperator({
-  place: ({ w, h }, children, { links = [] }) => {
+  place: ({ bounds: { w, h }, children, options: { links } }) => {
     // simulate, 48 lines: link springs, repulsion, a pull to the center,
     // and a clamp to the bounds
     const at = simulate(
-      children.map((c) => c.r),
-      links,
+      children.map((c) => c.circle.r),
+      links ?? [],
       w,
       h
     );
-    return children.map((c, i) => ({
-      x: at[i][0] - c.w / 2,
-      y: at[i][1] - c.h / 2,
+    return children.map(({ circle: c }, i) => ({
+      x: at[i][0] - c.cx,
+      y: at[i][1] - c.cy,
     }));
   },
 });
@@ -330,11 +405,11 @@ _The axis is the chart's own. Each dot sits at its count._
 ```js
 const swarm = createOperator({
   channels: { x: { position: "x" } },
-  measure: (_children, { height }) => ({ h: height }),
-  place: ({ h }, children, _opts, { scales }) => {
+  measure: ({ options: { height } }) => ({ h: height }),
+  place: ({ bounds: { h }, children, scales }) => {
     const done = [];
     return children.map((c) => {
-      const r = c.r;
+      const { r } = c.circle;
       const x = scales.x(c.x);
       let y = h / 2;
       const hits = () =>
@@ -397,6 +472,8 @@ chart(seafood, { w: 460, h: 352 })
 | Force           | 13 plus the simulation         | 15 plus the simulation |                                                  |
 | Beeswarm        | 18                             | not possible           | needs a position channel                         |
 
+These counts were taken before the arguments became one object and were not counted again.
+
 ### What this replaces
 
 - **`withBounds`.** The earlier form was a function from the bounds to a tree of operators. It is not needed as a public operator. A layout that changes with its size is `cases`, `firstFit` or `bestFit`. A layout computed from numbers is a `place` function.
@@ -433,14 +510,15 @@ Josh's prior from a conversation with a SwiftUI developer is that SwiftUI is not
 
 ### Open questions
 
-1.  **An outline.** A user operator cannot report its outline, so an `enclose` around it draws around its box. The built-in `pack` reports the outlines of its children. `createOperator` needs a third optional function for this.
+1.  **Geometry before layout.** A pack that fits its bounds cannot ask for a child's circle at the size it is about to give it. The nested pack above is 1 px off because of it. This is the gap that \#967 names for the built-in pack.
 2.  **A size on a shared scale.** A position channel works. A size in data units on the same scale does not yet, e.g., a dot whose radius is a count. The layout would have to claim the span from the value minus the radius to the value plus the radius. This is also what \#967 needs for the built-in pack.
 3.  **`measure` on a shared axis.** `measure` is not read on an axis that has a position channel, and it cannot depend on a scale, because it runs before the scale is solved.
 4.  **When `measure` and the bounds disagree.** A layout that reports a size can still be given a different box, and nested packing relies on that. The rule I propose is the one SwiftUI uses: `measure` is the size the layout would like, and `place` must work in whatever bounds it gets.
-5.  **The arguments of `place`.** It now takes four, `(bounds, children, options, { scales, measured })`. One object with named fields may read better.
-6.  **Not tested.** Polar coordinates, and a position channel on both axes at once.
-7.  **Names that collide.** A channel named `r` replaces the measured `child.r` without a warning. It should be an error.
-8.  **Python.** A function that runs during layout cannot cross to Python today, because layout is synchronous and the bridge is not. An operator written this way is JavaScript only.
+5.  **Not tested.** Polar coordinates, and a position channel on both axes at once.
+6.  **Names that collide.** A channel named `r` replaces the measured `child.r` without a warning. It should be an error.
+7.  **Python.** A function that runs during layout cannot cross to Python today, because layout is synchronous and the bridge is not. An operator written this way is JavaScript only.
+8.  **A new engine hook.** `enclose` treated the user pack as something that fills its bounds, and drew an oval in its box. The prototype adds a hook, `fillsOn`, by which a node whose size comes from `measure` says that it does not fill. It is one more thing a node kind can declare, and it may be better derived from whether the operator has a `measure`.
+9.  **The name of the circle shape.** `Shape.circle()` or `Shape.disc()`, as above.
 
 ### Related issues
 

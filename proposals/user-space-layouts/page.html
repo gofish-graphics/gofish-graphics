@@ -127,6 +127,8 @@
       that returns one box for each child, with an optional
       <code>measure</code>. Its name is <code>createOperator</code>, and it
       replaces the engine's internal function of that name.
+      <code>place</code> takes one object with named fields. A user operator
+      reads and reports the same geometry the built-in operators do.
     </p>
 
     <h2>Terms</h2>
@@ -183,17 +185,19 @@
             <td>the number the caller gave for this child</td>
           </tr>
           <tr>
-            <td><code>child.w</code>, <code>child.h</code></td>
+            <td><code>child.box</code></td>
             <td>
-              the child's own size in pixels, or <code>undefined</code> when it
-              has none
+              the child's own width and height in pixels. It is
+              <code>undefined</code> when the child has no size of its own
             </td>
           </tr>
           <tr>
-            <td><code>child.r</code></td>
-            <td>
-              the radius of the circle around the child, when it has an own size
-            </td>
+            <td><code>child.circle</code></td>
+            <td>the circle around the child, as a center and a radius</td>
+          </tr>
+          <tr>
+            <td><code>child.outline</code></td>
+            <td>the child's outline, as the engine's own outline type</td>
           </tr>
           <tr>
             <td><code>child.datum</code>, <code>child.key</code></td>
@@ -202,6 +206,11 @@
         </tbody>
       </table>
     </div>
+    <p>
+      A channel may not be named <code>box</code>, <code>circle</code>,
+      <code>outline</code>, <code>datum</code> or <code>key</code>. That is an
+      error when the operator is made.
+    </p>
     <ul>
       <li>
         <b><code>options</code></b> is everything else the caller passed, e.g.,
@@ -225,12 +234,88 @@
         passed to <code>place</code>. <code>measure</code> may return more than
         a width and a height, so work done once can be used in both.
       </li>
+      <li>
+        <b><code>geometry</code></b> is optional. It reports the operator's own
+        circle and outline to whatever is around it, e.g., an
+        <code>enclose</code> or an outer pack. With no <code>geometry</code>,
+        the operator reports its box.
+      </li>
     </ul>
     <p>
       The prototype is in <code>createOperator.tsx</code>. The engine's own
       factory for the built-in operators is renamed
-      <code>createFlowOperator</code>. It uses the same three hooks a built-in
-      operator provides to the engine.
+      <code>createFlowOperator</code>.
+    </p>
+
+    <h2>What nodes tell each other</h2>
+    <p>
+      Josh's note on the outline function was that it is about the interfaces
+      between nodes in general. These are the kinds of geometry a node can
+      report today, who reports each, and who reads it.
+    </p>
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Kind</th>
+            <th>Reported by</th>
+            <th>Read by</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Box</td>
+            <td>every node</td>
+            <td>
+              <code>pack</code>, scatter overlap, and everything that reads an
+              outline
+            </td>
+          </tr>
+          <tr>
+            <td>Enclosing circle</td>
+            <td>
+              ellipse, polygon, <code>pack</code>, <code>enclose</code>, and any
+              node with children by default. Other nodes fall back to the circle
+              around their box
+            </td>
+            <td><code>pack</code>, scatter overlap</td>
+          </tr>
+          <tr>
+            <td>Outline</td>
+            <td>
+              rect, ellipse, polygon, text, region, band, arrow, connect, the
+              region operators, <code>pack</code>, <code>enclose</code>. Other
+              nodes fall back to their box
+            </td>
+            <td>
+              <code>enclose</code>, the region operators, label placement,
+              tooltips
+            </td>
+          </tr>
+          <tr>
+            <td>Cross section</td>
+            <td>band</td>
+            <td>tests only</td>
+          </tr>
+          <tr>
+            <td>Points along a row</td>
+            <td>band, as a line</td>
+            <td>tooltips</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p>
+      A user operator now reads the first three from its children and reports
+      the circle and the outline itself. So it can do what the built-in
+      <code>pack</code> does.
+    </p>
+    <p>
+      One kind is missing for both. A pack that fits its bounds needs a child's
+      circle at the size the pack is about to give it, before layout. A node can
+      only report its geometry after it is laid out. This is the same gap as
+      #967 (the built-in pack does not fit the size it is given), and one
+      example below shows what it costs.
     </p>
 
     <h2>The examples</h2>
@@ -333,6 +418,11 @@
           scales that pack and does not search again. In the nested picture
           below this takes the number of packs for one render from 417 to 126.
         </p>
+        <p>
+          <code>geometry</code> reports the circle around the discs and the
+          discs' own outlines, which is what the built-in <code>pack</code>
+          reports.
+        </p>
         <p>The mark is a circle with no size. It takes the box it is given.</p>
         <p>
           The earlier form could not do this. Its function could not give a
@@ -360,14 +450,13 @@
         </h3>
         <p>
           The children here are six small bar charts with sizes of their own.
-          The layout packs them by the circle around each one. It reads
-          <code>child.r</code>, <code>child.w</code> and <code>child.h</code>,
-          and returns positions only.
+          The layout packs them by the circle around each one. It places each
+          chart by the center of its circle. It returns positions only.
         </p>
         <div class="natural">
           <figure>
             <img
-              src="img/pl-pack-of-marks.png"
+              src="img/pl-pack-of-marks-v2.png"
               alt="Six small bar charts, one for each lake, packed together"
             />
           </figure>
@@ -383,45 +472,69 @@
         <p>
           This is the form the bubble treemap uses: a pack for each level, with
           an <code>enclose</code> step between them that draws the outline of
-          each group. The pack here is the user operator, at both levels.
+          each group. The pack is the user operator at both levels, and the
+          outline is the new <code>Shape.disc()</code>, the smallest circle
+          around the members plus the padding.
         </p>
         <div class="natural">
           <figure>
             <img
-              src="img/pl-pack-nested-enclose.png"
-              alt="Six pale lake outlines, each holding a pack of species discs"
+              src="img/pl-pack-nested-enclose-circle.png"
+              alt="Six pale lake circles, each holding a pack of species discs"
             />
             <figcaption>
-              The same <b>packLayout</b> at both levels, with the built-in
-              <b>enclose</b> between them. Gaps between the lake outlines are
-              3.1 to 3.2 px.
+              The user pack at both levels with <b>enclose</b> between them.
+              Each lake circle is exactly 2 px, the padding, from its species.
+              The gaps between lake circles are 2.0 px where 3 were asked.
             </figcaption>
           </figure>
         </div>
         {{code:cl-pack-nested}}
         <p>
-          The outer pack reads each enclosed lake's radius as
-          <code>child.r</code>. The outline is a circle only because the inner
-          pack's box is a square. A user operator reports its box as its
-          outline. The built-in <code>pack</code> reports the outlines of its
-          children, so an <code>enclose</code> around it follows the discs, as
-          below. <code>createOperator</code> has no way to report an outline
-          yet.
+          The gap is wrong by 1 px because of the missing kind above. The outer
+          pack scales each lake by one factor. A lake is its discs times that
+          factor plus a fixed padding and stroke, and the pack cannot ask for
+          the lake's circle at the size it will give it.
+        </p>
+        <p>
+          When each pack keeps its children at their own size, as the built-in
+          does, every number is exact, and the form nests to three levels.
+        </p>
+        <div class="natural">
+          <figure>
+            <img
+              src="img/pl-pack-three-levels.png"
+              alt="Lake circles holding species circles, each holding a pack of small haul discs"
+            />
+            <figcaption>
+              Lakes, species and hauls of at most 8 fish. The clearance is the
+              padding at every level, and the gaps are 3 px plus 1 px of stroke.
+            </figcaption>
+          </figure>
+        </div>
+        {{code:cl-pack-three-levels}}
+        <p>
+          With <code>Shape.oval()</code> the outline follows the discs, now that
+          the user pack reports their outlines.
         </p>
         <div class="natural small">
           <figure>
             <img
-              src="img/pl-pack-enclose-builtin.png"
+              src="img/pl-pack-nested-enclose-v2.png"
               alt="Lake outlines that follow the species discs inside them"
             />
-            <figcaption>
-              The built-in <b>pack</b> and <b>enclose</b>. The outline follows
-              the discs. The built-in works in pixels and does not fit its
-              bounds (#967).
-            </figcaption>
+            <figcaption>The same flow with <b>Shape.oval()</b>.</figcaption>
           </figure>
         </div>
-        {{code:cl-pack-enclose-builtin}}
+        <p>
+          The name: Josh approved <code>Shape.circle()</code>. The prototype
+          calls it <code>Shape.disc()</code>, because a test forbids a member of
+          a family from having the name of a top-level export, and
+          <code>circle</code> is the mark. The family already avoids
+          <code>rect</code> and <code>ellipse</code> the same way, with
+          <code>Shape.box()</code> and <code>Shape.oval()</code>. This is a
+          question for Josh.
+        </p>
         <p>
           Written as a plain function in data units, the same picture comes out
           wrong. A layer fits x and y with two separate scales, and nothing
@@ -599,6 +712,10 @@
         </tbody>
       </table>
     </div>
+    <p>
+      These counts were taken before the arguments became one object and were
+      not counted again.
+    </p>
 
     <h2>What this replaces</h2>
     <ul>
@@ -703,10 +820,10 @@
     <h2>Open questions</h2>
     <ol>
       <li>
-        <b>An outline.</b> A user operator cannot report its outline, so an
-        <code>enclose</code> around it draws around its box. The built-in
-        <code>pack</code> reports the outlines of its children.
-        <code>createOperator</code> needs a third optional function for this.
+        <b>Geometry before layout.</b> A pack that fits its bounds cannot ask
+        for a child's circle at the size it is about to give it. The nested pack
+        above is 1 px off because of it. This is the gap that #967 names for the
+        built-in pack.
       </li>
       <li>
         <b>A size on a shared scale.</b> A position channel works. A size in
@@ -728,11 +845,6 @@
         <code>place</code> must work in whatever bounds it gets.
       </li>
       <li>
-        <b>The arguments of <code>place</code>.</b> It now takes four,
-        <code>(bounds, children, options, { scales, measured })</code>. One
-        object with named fields may read better.
-      </li>
-      <li>
         <b>Not tested.</b> Polar coordinates, and a position channel on both
         axes at once.
       </li>
@@ -744,6 +856,18 @@
         <b>Python.</b> A function that runs during layout cannot cross to Python
         today, because layout is synchronous and the bridge is not. An operator
         written this way is JavaScript only.
+      </li>
+      <li>
+        <b>A new engine hook.</b> <code>enclose</code> treated the user pack as
+        something that fills its bounds, and drew an oval in its box. The
+        prototype adds a hook, <code>fillsOn</code>, by which a node whose size
+        comes from <code>measure</code> says that it does not fill. It is one
+        more thing a node kind can declare, and it may be better derived from
+        whether the operator has a <code>measure</code>.
+      </li>
+      <li>
+        <b>The name of the circle shape.</b> <code>Shape.circle()</code> or
+        <code>Shape.disc()</code>, as above.
       </li>
     </ol>
 
