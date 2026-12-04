@@ -515,10 +515,9 @@ Josh's prior from a conversation with a SwiftUI developer is that SwiftUI is not
 3.  **`measure` on a shared axis.** `measure` is not read on an axis that has a position channel, and it cannot depend on a scale, because it runs before the scale is solved.
 4.  **When `measure` and the bounds disagree.** A layout that reports a size can still be given a different box, and nested packing relies on that. The rule I propose is the one SwiftUI uses: `measure` is the size the layout would like, and `place` must work in whatever bounds it gets.
 5.  **Not tested.** Polar coordinates, and a position channel on both axes at once.
-6.  **Names that collide.** A channel named `r` replaces the measured `child.r` without a warning. It should be an error.
-7.  **Python.** A function that runs during layout cannot cross to Python today, because layout is synchronous and the bridge is not. An operator written this way is JavaScript only.
-8.  **A new engine hook.** `enclose` treated the user pack as something that fills its bounds, and drew an oval in its box. The prototype adds a hook, `fillsOn`, by which a node whose size comes from `measure` says that it does not fill. It is one more thing a node kind can declare, and it may be better derived from whether the operator has a `measure`.
-9.  **The name of the circle shape.** `Shape.circle()` or `Shape.disc()`, as above.
+6.  **Python.** A function that runs during layout cannot cross to Python today, because layout is synchronous and the bridge is not. An operator written this way is JavaScript only.
+7.  **A new engine hook.** `enclose` treated the user pack as something that fills its bounds, and drew an oval in its box. The prototype adds a hook, `fillsOn`, by which a node whose size comes from `measure` says that it does not fill. It is one more thing a node kind can declare, and it may be better derived from whether the operator has a `measure`.
+8.  **The name of the circle shape.** `Shape.circle()` or `Shape.disc()`, as above.
 
 ### Related issues
 
