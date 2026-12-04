@@ -1064,8 +1064,8 @@ html.landing-page .DocSearch-Button {
   align-items: center;
 }
 
-/* mobile navbar: the hamburger only holds the GitHub link — show the link
-   itself instead, and shrink Internals to its book icon when space is tight */
+/* mobile navbar: the hamburger only holds the social links — show the links
+   themselves instead, and shrink Internals to its book icon when space is tight */
 html.landing-page .VPNavBarHamburger {
   display: none !important;
 }
@@ -1083,6 +1083,13 @@ html.landing-page .VPNavBarSocialLinks {
 /* phones: the title shrinks to "GoFish" so the icons after it fit */
 @media (max-width: 480px) {
   html.landing-page .VPNavBarTitle .title-rest {
+    display: none;
+  }
+}
+/* the smallest phones: the row needs 360px with the title text, so only the
+   logo stays */
+@media (max-width: 359px) {
+  html.landing-page .VPNavBarTitle .title > span {
     display: none;
   }
 }
@@ -1104,7 +1111,6 @@ html.landing-page .VPNavBarSocialLinks {
 .landing .band-foot .foot-logo {
   height: 34px;
   width: auto;
-  vertical-align: middle;
   display: block;
   /* the PNG has transparent padding baked in; pull the neighbors closer */
   margin: 0 -5px 0 -3px;
