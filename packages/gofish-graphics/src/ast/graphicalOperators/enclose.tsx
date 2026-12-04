@@ -216,14 +216,20 @@ function Enclose(
             );
           return fillingLayout(shape, padding, size, scales, children, space);
         }
+        // PROTOTYPE (user-space layouts): handed a box, the outline draws
+        // inside it, as a rect does: the members are laid out in the box
+        // less the padding on each side, so the padded outline around
+        // members that fill that room is the box (its stroke reaches past
+        // it, as a rect's does). Avoided refs are laid out in the box.
+        const inner = size.map((s) => Math.max(0, s - 2 * padding)) as Size;
         // Child placement (`placeUnplacedChild`): a FRESH child reports an
         // undefined translate until placed, so its baseline is placed at the
         // origin. An already-placed operand
         // (a `ref(...)`, which reconciles its own translate against its LCA
         // in `GoFishRef.layout`) must not be re-placed: `GoFishRef.place()`
         // has no ledger to make that a no-op.
-        const placed = children.map((child) => {
-          const p = child.layout(size, scales);
+        const placed = children.map((child, i) => {
+          const p = child.layout(i < memberCount ? inner : size, scales);
           placeUnplacedChild(p);
           return p;
         });

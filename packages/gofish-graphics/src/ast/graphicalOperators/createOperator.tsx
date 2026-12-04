@@ -19,7 +19,9 @@
  * built-in operators read (`pack` reads the circle, `enclose` the outline).
  * The circle and the outline need the child laid out: they are read
  * lazily, by a trial layout at the child's own size, only when the function
- * reads them. Its channels are fields of their own (`child.weight`).
+ * reads them. `child.at({ w, h })` is the same three as the child would be
+ * if handed a box of that size, by a trial layout there (one per size).
+ * Its channels are fields of their own (`child.weight`).
  *
  * The node reports its own geometry the same way: `geometry({ bounds,
  * children, options, measured })`, called after `place` (lazily, when a
@@ -83,14 +85,21 @@ type Fields<C extends string> = { [K in C]: number } & {
   datum: unknown;
   key: string | undefined;
 };
+/** A child as it would be laid out in a box of a given size: the box it
+ *  takes there, and its circle and outline in that box's frame (min corner
+ *  at 0, 0). */
+export type ShapeAt = Shape & { readonly box: Bounds };
 /** What `measure` and `place` read about a child: each declared channel's
  *  value as a number, its own size, and its circle and outline in its own
  *  box's frame (min corner at 0, 0), which a trial layout at its own size
  *  computes on first read. A child that fills the room it is given has no
- *  size of its own (`undefined`), and reading its circle or outline throws. */
+ *  size of its own (`undefined`), and reading its circle or outline throws.
+ *  `at({ w, h })` is the child as it would be if handed a box of that
+ *  size: a trial layout there, one per size. */
 export type Child<C extends string = never> = Fields<C> &
   Shape & {
     readonly box: { w: number | undefined; h: number | undefined };
+    at: (size: Bounds) => ShapeAt;
   };
 /** What `geometry` reads about a child: where it was placed, and its circle
  *  and outline, all in the node's frame. */
@@ -203,9 +212,49 @@ const addShape = (
       .map((o) => translateOutline(o, by()));
 };
 
+/** PROTOTYPE: how many trial layouts `at` has run, and how long they took
+ *  in all, for a story to report. */
+export const trialLayouts = { count: 0, ms: 0 };
+
+/** The size each node was last laid out at by a trial, so a trial's
+ *  outline, read lazily, lays it out again if a later layout moved it. */
+const lastTrial = new WeakMap<GoFishAST, string>();
+
+/** `node` laid out in a box of `w × h` by a trial: its box, its circle,
+ *  read now, and its outline, read when asked, in that box's frame. */
+const trial = (node: GoFishAST, w: number, h: number): ShapeAt => {
+  const key = `${w},${h}`;
+  const run = (): Geometry => {
+    const t0 = performance.now();
+    const g = node.layout([w, h], [undefined, undefined]).geometry();
+    trialLayouts.count++;
+    trialLayouts.ms += performance.now() - t0;
+    lastTrial.set(node, key);
+    return g;
+  };
+  let g = run();
+  const { min, max } = g.box;
+  const by: [number, number] = [-min[0], -min[1]];
+  const out: Record<string, unknown> = {
+    box: { w: max[0] - min[0], h: max[1] - min[1] },
+  };
+  addShape(
+    out,
+    () => (lastTrial.get(node) === key ? g : (g = run())),
+    () => by
+  );
+  // Read the circle now, before another layout of the node moves it.
+  void out.circle;
+  return out as ShapeAt;
+};
+
+/** Each node's trials, by size: a trial at a size is the same each time. */
+const trialsOf = new WeakMap<GoFishAST, Map<string, ShapeAt>>();
+
 /** The children as `measure` and `place` see them. The circle and outline
  *  are read by a trial layout at the child's own size, in its own box's
- *  frame, only when the function asks for them. */
+ *  frame, only when the function asks for them; `at` lays it out in a box
+ *  of the size asked, once per size. */
 const childrenOf = (
   nodes: readonly GoFishAST[],
   opts: Record<string, any>,
@@ -215,19 +264,28 @@ const childrenOf = (
     const [w, h] = [ownSize(node, 0), ownSize(node, 1)];
     const child = fieldsOf(node, i, opts, channels);
     child.box = { w, h };
-    let laid: Geometry | undefined;
-    const geometry = (): Geometry => {
+    let trials = trialsOf.get(node);
+    if (trials === undefined) trialsOf.set(node, (trials = new Map()));
+    const at = ({ w, h }: Bounds): ShapeAt => {
+      const key = `${w},${h}`;
+      let shape = trials!.get(key);
+      if (shape === undefined) trials!.set(key, (shape = trial(node, w, h)));
+      return shape;
+    };
+    child.at = at;
+    const own = (): ShapeAt => {
       if (w === undefined || h === undefined)
         throw new Error(
           `[gofish] createOperator: child ${i} fills the room it is given, ` +
             `so it has no circle or outline before it is placed.`
         );
-      return (laid ??= node.layout([w, h], [undefined, undefined]).geometry());
+      return at({ w, h });
     };
-    addShape(child, geometry, () => {
-      const { min } = geometry().box;
-      return [-min[0], -min[1]];
+    Object.defineProperty(child, "circle", {
+      enumerable: true,
+      get: () => own().circle,
     });
+    child.outline = (tolerance: number) => own().outline(tolerance);
     return child as Child<string>;
   });
 
@@ -281,7 +339,6 @@ export function createOperator<
     // for `place` and `geometry`: the node is rebuilt when its children or
     // options change, so they live as long as those do.
     let measured: M | undefined;
-    let hasMeasured = false;
     let bounds: Bounds = { w: 0, h: 0 };
     const valuesOn = (axis: 0 | 1): number[] =>
       (opts[positionOn[axis]!] as unknown[]).map(num);
@@ -325,13 +382,14 @@ export function createOperator<
           }) as Size<UnderlyingSpace>,
         // Its measured size in pixels, or nothing: it fills. On a position
         // axis, each child's own box about its value, as a scatter's dots
-        // claim (`boxExtent` on a pinned point).
+        // claim (`boxExtent` on a pinned point). It gives each child a room
+        // of its own (`nestEach`), so this claim is its own, and the engine
+        // reads it as filling exactly where it gives no size (`fillsBy`).
         resolveExtent: (_ce, _cs, spaces) => {
           const own = (measured = def.measure?.({
             children: kids(),
             options: opts,
           }));
-          hasMeasured = true;
           return ([0, 1] as const).map((axis) => {
             if (positionOn[axis] === undefined)
               return literalBoxExtent(spaces[axis], {
@@ -413,16 +471,6 @@ export function createOperator<
       },
       children
     );
-    // Its claim is its own, not its children's: it fills the room it is
-    // given where `measure` gives no size (so an `enclose` around a pack
-    // that measures itself hugs it rather than filling it). On a position
-    // axis it claims its children about their values, and fills nothing.
-    node.fillsOn = (axis) => {
-      if (positionOn[axis] !== undefined) return false;
-      if (def.measure === undefined) return true;
-      if (!hasMeasured) node.resolveExtent();
-      return (axis === 0 ? measured?.w : measured?.h) === undefined;
-    };
     return node;
   };
   type Options = Partial<O> & { by?: any } & { [K in C]?: any };

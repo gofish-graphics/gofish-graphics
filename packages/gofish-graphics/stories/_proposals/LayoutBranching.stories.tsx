@@ -296,9 +296,11 @@ const labelOutside = (d: (typeof barData)[0]) =>
   ]);
 
 /** The real attempt: one `chooseFit` per bar, in a data-driven column.
- *  WALL: each `withBounds` claims nothing, so the column gives it a slot
- *  0 px tall, and it has a scale of its own, so every bar fills the full
- *  width whatever its count; with no height, no label fits inside. */
+ *  WALL: each `withBounds` claims nothing, so it fills an equal share of
+ *  the column, and it has a scale of its own, so every bar fills the full
+ *  width whatever its count. (Before the engine read a node that gives
+ *  each child a room as filling where it claims nothing, the share was
+ *  0 px tall.) */
 export const BarLabelsChooseFit: StoryObj = {
   render: show(
     spread(

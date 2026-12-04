@@ -1058,13 +1058,6 @@ export class GoFishNode {
    *  does where it has a size of its own; a coordinate space does on both
    *  axes, as its room is its own coordinates. */
   public ownsScopeOn?: (axis: 0 | 1) => boolean;
-  /** PROTOTYPE (user-space layouts). Set by a construct with children
-   *  whose claim is its own rather than built from its children's (a
-   *  `createOperator` with a `measure`): whether its content fills the room
-   *  it is given on `axis` ({@link fillsBy}). Without it, a node with
-   *  children fills where every child does. Read while its claim is made,
-   *  after its definition's `resolveExtent`. */
-  public fillsOn?: (axis: 0 | 1) => boolean;
   /** Set on a ROOT node by the surface that built it (a chart builder or a
    *  component thunk): builds a fresh, unlaid-out copy of the same chart.
    *  Layout writes each node's box once, so a choice that must lay the chart
@@ -1691,7 +1684,8 @@ export class GoFishNode {
               dim,
               (c) => c._claimMemo.fills?.[dim] === true,
               own,
-              scope
+              scope,
+              extent[dim]
             )
           : extent[dim] === undefined && this.inkOn?.[dim] !== true;
       const forms =
@@ -2097,7 +2091,9 @@ export class GoFishNode {
   private fillsShape(axis: 0 | 1): boolean {
     if (this.lengthOn(axis) !== undefined) return true;
     if (this.children.length > 0)
-      return this.fillsBy(axis, (c) => c.fillsShape(axis));
+      return this.givesEachRoom(axis)
+        ? this.fillsRoom(axis)
+        : this.fillsBy(axis, (c) => c.fillsShape(axis));
     return (
       !this.ownsScope(axis) && (this.isScope(axis) || this.fillsRoom(axis))
     );
@@ -2106,22 +2102,37 @@ export class GoFishNode {
   /** Whether this node, which holds children, fills the room it is given
    *  on `axis`, where `childFills` says whether a child does: it has no
    *  scope of its own (`own`), and its room is given to it from outside its
-   *  content (`scope`) or its content fills: every child fills, or, for a
-   *  construct whose claim is its own ({@link fillsOn}), it says so. */
+   *  content (`scope`) or its content fills. Its content fills where every
+   *  child does; but where it gives every child a room of its own
+   *  ({@link givesEachRoom}), its children's claims are not its own, and
+   *  it fills where its own claim (`claim`) gives no size, as a leaf does. */
   private fillsBy(
     axis: 0 | 1,
     childFills: (c: GoFishNode) => boolean,
     own = this.ownsScope(axis),
-    scope = !own && this.isScope(axis)
+    scope = !own && this.isScope(axis),
+    claim?: Extent
   ): boolean {
     return (
       !own &&
       (scope ||
-        (this.fillsOn !== undefined
-          ? this.fillsOn(axis)
+        (this.givesEachRoom(axis)
+          ? claim === undefined
           : this.children.every(
               (c) => c instanceof GoFishNode && childFills(c)
             )))
+    );
+  }
+
+  /** PROTOTYPE (user-space layouts): whether this node gives each of its
+   *  children a room of its own on `axis`, from outside the child's
+   *  content ({@link givenRoom}): a `tile`, a `withBounds`, a
+   *  `createOperator`. Its claim is then its own, made without its
+   *  children's. */
+  private givesEachRoom(axis: 0 | 1): boolean {
+    return (
+      this.children.length > 0 &&
+      this.children.every((c) => c instanceof GoFishNode && c.givenRoom(axis))
     );
   }
 
