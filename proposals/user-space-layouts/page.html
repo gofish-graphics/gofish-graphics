@@ -89,15 +89,13 @@
         <code>measure</code> is optional and returns the layout's own size.
       </li>
       <li>
-        <code>createLayout</code> turns the two functions into an operator. The
-        operator works in <code>.flow()</code> and over a list of children, as
-        the built-in operators do.
+        <code>createOperator</code> turns the two functions into an operator.
+        The operator works in <code>.flow()</code> and over a list of children,
+        as the built-in operators do.
       </li>
       <li>
-        A treemap, circle packing, nested circle packing and a force layout are
-        each written this way below, with real renders. A beeswarm is not yet
-        possible, because <code>place</code> cannot read a scale it shares with
-        a parent.
+        A tile operator, circle packing, nested circle packing, a force layout
+        and a beeswarm are each written this way below, with real renders.
       </li>
       <li>
         This is the low level. <code>cases</code>, <code>firstFit</code> and
@@ -123,6 +121,12 @@
       <code>place</code> functions with a declarative language on top. The
       declarative language is now <code>cases</code>, <code>firstFit</code> and
       <code>bestFit</code>. This tab is the low level.
+    </p>
+    <p>
+      Decided on 2026-12-04: the low-level form is a <code>place</code> function
+      that returns one box for each child, with an optional
+      <code>measure</code>. Its name is <code>createOperator</code>, and it
+      replaces the engine's internal function of that name.
     </p>
 
     <h2>Terms</h2>
@@ -157,7 +161,8 @@
       <li>
         <b><code>measure</code></b> is called before sizes are final. It returns
         the size the layout would like, in pixels. A layout with no
-        <code>measure</code> takes the bounds it is given, as a treemap does.
+        <code>measure</code> takes the bounds it is given, as a tile operator
+        does.
       </li>
       <li>
         <b><code>children</code></b> is what the two functions can read about
@@ -203,32 +208,55 @@
         a gap or a list of links.
       </li>
       <li>
-        <b>Scales.</b> Each child has its own scale, as a cell of the built-in
-        treemap does. A layout made this way shares no scale with its parent.
-        The beeswarm below shows what that rules out.
+        <b>A position channel.</b> A channel declared as
+        <code>{ position: "x" }</code> is a position on the x axis that the
+        layout shares with its parent. The chart draws the axis for it, other
+        layers line up with it, and <code>place</code> receives
+        <code>scales.x</code>, the function from a value to a pixel. This is the
+        mechanism a mark at a data position already uses.
+      </li>
+      <li>
+        <b>Other scales.</b> On an axis with no position channel the layout
+        shares nothing with its parent, and each child has a scale of its own,
+        as a cell of the built-in <code>tile</code> does.
+      </li>
+      <li>
+        <b><code>measured</code>.</b> Whatever <code>measure</code> returned is
+        passed to <code>place</code>. <code>measure</code> may return more than
+        a width and a height, so work done once can be used in both.
       </li>
     </ul>
     <p>
-      The prototype is 155 lines, in <code>createLayout.tsx</code>. It uses the
-      same three hooks a built-in operator provides to the engine.
+      The prototype is in <code>createOperator.tsx</code>. The engine's own
+      factory for the built-in operators is renamed
+      <code>createFlowOperator</code>. It uses the same three hooks a built-in
+      operator provides to the engine.
     </p>
 
     <h2>The examples</h2>
     <div class="gallery">
       <div class="card">
         <h3>
-          A treemap
+          A tile operator
           <span class="tag today">today, prototype branch</span>
         </h3>
+        <p>
+          This is the built-in <code>tile</code> with
+          <code>Tiling.squarify()</code>, written again in user code. A function
+          passed to <code>tile</code> as its tiling is the shorter way to get
+          this picture, as a later section shows. It is here as a test of
+          <code>createOperator</code>.
+        </p>
         <div class="natural">
           <figure>
             <img
-              src="img/pl-treemap.png"
+              src="img/pl-tile.png"
               alt="Two squarified treemaps of the fourteen largest catches, side by side and the same"
             />
             <figcaption>
-              Left: the treemap below. Right: the built-in <b>tile</b> with
-              <b>Tiling.squarify()</b>. They agree to the pixel.
+              Left: the tile operator below. Right: the built-in
+              <b>tile</b> with <b>Tiling.squarify()</b>. They agree to the
+              pixel.
             </figcaption>
           </figure>
         </div>
@@ -240,12 +268,12 @@
         <div class="natural">
           <figure>
             <img
-              src="img/pl-treemap-nested.png"
+              src="img/pl-tile-nested.png"
               alt="Two nested treemaps of the catch by lake and then species, side by side"
             />
             <figcaption>
-              Left: two levels of the treemap above. Right: the built-in. The
-              largest difference is 0.83 px, because the built-in rounds to
+              Left: two levels of the tile operator above. Right: the built-in.
+              The largest difference is 0.83 px, because the built-in rounds to
               whole pixels.
             </figcaption>
           </figure>
@@ -259,7 +287,7 @@
         <div class="natural">
           <figure>
             <img
-              src="img/pl-treemap-spacing.png"
+              src="img/pl-tile-spacing.png"
               alt="Two treemaps with white gaps between the cells, side by side"
             />
             <figcaption>
@@ -297,6 +325,14 @@
           </figure>
         </div>
         {{code:cl-pack}}
+        <p>
+          <code>measure</code> and <code>place</code> both need the pack.
+          <code>measure</code> returns it with the size, and
+          <code>place</code> reads it from <code>measured</code>. When the
+          bounds equal the measured size, or the gap is 0, <code>place</code>
+          scales that pack and does not search again. In the nested picture
+          below this takes the number of packs for one render from 417 to 126.
+        </p>
         <p>The mark is a circle with no size. It takes the box it is given.</p>
         <p>
           The earlier form could not do this. Its function could not give a
@@ -345,24 +381,47 @@
           <span class="tag today">today, prototype branch</span>
         </h3>
         <p>
-          The lake level and the species level are the same
-          <code>packLayout</code>. The inner pack has a <code>measure</code>,
-          which is the diameter of its pack at <code>k = 1</code>, and the outer
-          pack reads that as <code>child.r</code>. Each lake is a layer of a
-          circle and the pack of its species.
+          This is the form the bubble treemap uses: a pack for each level, with
+          an <code>enclose</code> step between them that draws the outline of
+          each group. The pack here is the user operator, at both levels.
         </p>
         <div class="natural">
           <figure>
             <img
-              src="img/pl-pack-nested-circle.png"
-              alt="Six pale lake circles, each holding a pack of species discs"
+              src="img/pl-pack-nested-enclose.png"
+              alt="Six pale lake outlines, each holding a pack of species discs"
             />
             <figcaption>
-              The lake circles are 3.00 px apart, as the species are.
+              The same <b>packLayout</b> at both levels, with the built-in
+              <b>enclose</b> between them. Gaps between the lake outlines are
+              3.1 to 3.2 px.
             </figcaption>
           </figure>
         </div>
         {{code:cl-pack-nested}}
+        <p>
+          The outer pack reads each enclosed lake's radius as
+          <code>child.r</code>. The outline is a circle only because the inner
+          pack's box is a square. A user operator reports its box as its
+          outline. The built-in <code>pack</code> reports the outlines of its
+          children, so an <code>enclose</code> around it follows the discs, as
+          below. <code>createOperator</code> has no way to report an outline
+          yet.
+        </p>
+        <div class="natural small">
+          <figure>
+            <img
+              src="img/pl-pack-enclose-builtin.png"
+              alt="Lake outlines that follow the species discs inside them"
+            />
+            <figcaption>
+              The built-in <b>pack</b> and <b>enclose</b>. The outline follows
+              the discs. The built-in works in pixels and does not fit its
+              bounds (#967).
+            </figcaption>
+          </figure>
+        </div>
+        {{code:cl-pack-enclose-builtin}}
         <p>
           Written as a plain function in data units, the same picture comes out
           wrong. A layer fits x and y with two separate scales, and nothing
@@ -430,35 +489,56 @@
 
       <div class="card">
         <h3>
-          A beeswarm, which does not work yet
+          A beeswarm
           <span class="tag today">today, prototype branch</span>
         </h3>
         <p>
           A beeswarm puts each dot at a data position on x and moves it on y
-          until it overlaps no other dot. The x position must come from a scale
-          that the chart shares, so that the axis is right and other layers line
-          up.
+          until it overlaps no other dot. The x position is a position channel,
+          so it is on the chart's own x scale.
         </p>
         <div class="natural">
           <figure>
             <img
               src="img/pl-beeswarm.png"
-              alt="Dots in a horizontal band, stacked up and down where they would overlap"
+              alt="Dots in a horizontal band over an x axis, moved up and down where they would overlap"
             />
             <figcaption>
-              The dots are spread on a scale the function made up from the
-              smallest and largest count. No axis is drawn.
+              The axis is the chart's own. Each dot sits at its count.
             </figcaption>
           </figure>
         </div>
         {{code:cl-swarm}}
         <p>
-          <code>place</code> cannot read a shared scale, because a layout made
-          with <code>createLayout</code> has a scale of its own. To write a
-          beeswarm, a layout would have to say that a channel is a position on
-          x, and <code>place</code> would receive the function from a value to a
-          pixel. I have not prototyped this.
+          A second layer on the same chart uses the same scale. The rule below
+          is at the mean count, and its pixel position matches
+          <code>scales.x(mean)</code> exactly.
         </p>
+        <div class="natural">
+          <figure>
+            <img
+              src="img/pl-beeswarm-with-rule.png"
+              alt="The same beeswarm with a dark vertical rule at the mean count"
+            />
+          </figure>
+        </div>
+        {{code:cl-swarm-rule}}
+        <p>
+          A beeswarm in each row of a <code>spread</code> shares one x axis.
+        </p>
+        <div class="natural">
+          <figure>
+            <img
+              src="img/pl-beeswarm-facets.png"
+              alt="Six rows of beeswarms, one for each lake, over one shared x axis"
+            />
+            <figcaption>
+              Each row is given a height of 52 px. A row that claims no height
+              gets none.
+            </figcaption>
+          </figure>
+        </div>
+        {{code:cl-swarm-facets}}
       </div>
     </div>
 
@@ -475,13 +555,13 @@
         </thead>
         <tbody>
           <tr>
-            <td>Treemap</td>
+            <td>Tile</td>
             <td>56 lines</td>
             <td>64 as nested stacks</td>
             <td>40 as a function passed to <code>tile</code></td>
           </tr>
           <tr>
-            <td>Treemap, nested</td>
+            <td>Tile, nested</td>
             <td>0 more</td>
             <td>0 more</td>
             <td></td>
@@ -500,7 +580,7 @@
           </tr>
           <tr>
             <td>Pack, nested</td>
-            <td>0 more</td>
+            <td>0 more, plus an <code>enclose</code> step</td>
             <td>25</td>
             <td>the earlier form drew circles that did not touch</td>
           </tr>
@@ -509,6 +589,12 @@
             <td>13 plus the simulation</td>
             <td>15 plus the simulation</td>
             <td></td>
+          </tr>
+          <tr>
+            <td>Beeswarm</td>
+            <td>18</td>
+            <td>not possible</td>
+            <td>needs a position channel</td>
           </tr>
         </tbody>
       </table>
@@ -525,14 +611,14 @@
       </li>
       <li>
         <b>Nothing in the built-ins yet.</b> The built-in <code>tile</code> and
-        <code>pack</code> could be written with <code>createLayout</code>, and
+        <code>pack</code> could be written with <code>createOperator</code>, and
         that would be a good test of it. This proposal does not ask for that.
       </li>
     </ul>
 
     <h2>A function as a strategy</h2>
     <p>
-      The shortest treemap above is not a <code>createLayout</code>. It is a
+      The shortest treemap above is not a <code>createOperator</code>. It is a
       function passed to the built-in operator as its strategy.
     </p>
     {{code:cl-tiling}}
@@ -543,7 +629,7 @@
       applies them. This is the function form that issue #1101 (one way to
       extend every strategy family) asks for. I recommend both: a function as a
       strategy when only the algorithm inside an existing operator changes, and
-      <code>createLayout</code> for a new operator.
+      <code>createOperator</code> for a new operator.
     </p>
 
     <h2>Precedent</h2>
@@ -595,11 +681,17 @@
       </table>
     </div>
     <p>
-      <code>createLayout</code> has the same two functions as SwiftUI and
+      <code>createOperator</code> has the same two functions as SwiftUI and
       Compose. It differs in one way. In those systems <code>place</code> calls
       a method on each child to place it. Here <code>place</code> returns a list
       of boxes, so it is a function with no effects and the engine does the
       placing.
+    </p>
+    <p>
+      SwiftUI lets the two functions share work through a cache that the layout
+      makes once and both functions receive. Here <code>measure</code> returns
+      the shared value and <code>place</code> receives it, so there is no third
+      function.
     </p>
     <p>
       Josh's prior from a conversation with a SwiftUI developer is that SwiftUI
@@ -611,9 +703,22 @@
     <h2>Open questions</h2>
     <ol>
       <li>
-        <b>A shared scale.</b> The beeswarm needs a channel that is a position
-        on a shared axis. I do not know yet how a <code>place</code> function
-        should receive that scale.
+        <b>An outline.</b> A user operator cannot report its outline, so an
+        <code>enclose</code> around it draws around its box. The built-in
+        <code>pack</code> reports the outlines of its children.
+        <code>createOperator</code> needs a third optional function for this.
+      </li>
+      <li>
+        <b>A size on a shared scale.</b> A position channel works. A size in
+        data units on the same scale does not yet, e.g., a dot whose radius is a
+        count. The layout would have to claim the span from the value minus the
+        radius to the value plus the radius. This is also what #967 needs for
+        the built-in pack.
+      </li>
+      <li>
+        <b><code>measure</code> on a shared axis.</b> <code>measure</code> is
+        not read on an axis that has a position channel, and it cannot depend on
+        a scale, because it runs before the scale is solved.
       </li>
       <li>
         <b>When <code>measure</code> and the bounds disagree.</b> A layout that
@@ -623,10 +728,13 @@
         <code>place</code> must work in whatever bounds it gets.
       </li>
       <li>
-        <b>A size that depends on a data scale.</b> <code>measure</code> returns
-        pixels. A pack whose discs are sized by a scale shared with other marks
-        needs a size that changes with that scale, which is the fix that #967
-        describes. The prototype does not cover it.
+        <b>The arguments of <code>place</code>.</b> It now takes four,
+        <code>(bounds, children, options, { scales, measured })</code>. One
+        object with named fields may read better.
+      </li>
+      <li>
+        <b>Not tested.</b> Polar coordinates, and a position channel on both
+        axes at once.
       </li>
       <li>
         <b>Names that collide.</b> A channel named <code>r</code> replaces the
@@ -634,7 +742,7 @@
       </li>
       <li>
         <b>Python.</b> A function that runs during layout cannot cross to Python
-        today, because layout is synchronous and the bridge is not. A layout
+        today, because layout is synchronous and the bridge is not. An operator
         written this way is JavaScript only.
       </li>
     </ol>

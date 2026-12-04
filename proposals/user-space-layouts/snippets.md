@@ -3654,36 +3654,37 @@ arrange: (
 
 <!-- layout protocol prototype: end -->
 
-<!-- custom layouts (createLayout): start -->
+<!-- custom layouts (createOperator): start -->
 
 <!-- id: cl-api -->
 
 ```js
-const treemap = createLayout({
+const myTile = createOperator({
   channels: { weight: "size" },
   measure: (children, options) => ({ w, h }), // optional
-  place: ({ w, h }, children, options) => boxes, // one box for each child
+  place: ({ w, h }, children, options, { scales, measured }) => boxes, // one box for each child
 });
 
 // in a flow
 chart(seafood)
-  .flow(treemap({ by: "species", weight: "count" }))
+  .flow(myTile({ by: "species", weight: "count" }))
   .mark(rect({ fill: "species" }));
 
 // over a list of children
-treemap({ weight: [3, 2, 1] }, [a, b, c]);
+myTile({ weight: [3, 2, 1] }, [a, b, c]);
 ```
 
 <!-- id: cl-treemap -->
 
 ```js
-const treemap = createLayout({
+const myTile = createOperator({
   channels: { weight: "size" },
   place: ({ w, h }, children) => {
-    const order = largestFirst(children.map((c) => c.weight));
-    // squarify: 34 lines, the algorithm of Bruls et al.
-    const boxes = squarify(
-      order.map((i) => children[i].weight),
+    const ws = children.map((c) => c.weight);
+    const order = byWeight(ws);
+    // squarifyBoxes, 34 lines: the algorithm of Bruls et al.
+    const boxes = squarifyBoxes(
+      order.map((i) => ws[i]),
       w,
       h
     );
@@ -3693,10 +3694,10 @@ const treemap = createLayout({
   },
 });
 
-// cell: a filled rect with its label in the middle
+// cellOf: a filled rect with its label in the middle
 chart(catches, { w: 460, h: 300 })
-  .flow(treemap({ by: "label", weight: "count" }))
-  .mark((rows) => cell(rows[0]));
+  .flow(myTile({ by: "label", weight: "count" }))
+  .mark(cellOf);
 ```
 
 <!-- id: cl-treemap-nested -->
@@ -3704,8 +3705,8 @@ chart(catches, { w: 460, h: 300 })
 ```js
 chart(seafood, { w: 460, h: 300 })
   .flow(
-    treemap({ by: "lake", weight: "count" }),
-    treemap({ by: "species", weight: "count" })
+    myTile({ by: "lake", weight: "count" }),
+    myTile({ by: "species", weight: "count" })
   )
   .mark(rect({ fill: "species", stroke: "white", strokeWidth: 1 }));
 ```
@@ -3713,12 +3714,13 @@ chart(seafood, { w: 460, h: 300 })
 <!-- id: cl-treemap-gap -->
 
 ```js
-const treemap = createLayout({
+const myTile = createOperator({
   channels: { weight: "size" },
   place: ({ w, h }, children, { gap = 0 }) => {
-    const order = largestFirst(children.map((c) => c.weight));
-    const boxes = squarify(
-      order.map((i) => children[i].weight),
+    const ws = children.map((c) => c.weight);
+    const order = byWeight(ws);
+    const boxes = squarifyBoxes(
+      order.map((i) => ws[i]),
       w,
       h
     );
@@ -3729,15 +3731,20 @@ const treemap = createLayout({
       const [x0, y0] = [b.x > 1e-6 ? g : 0, b.y > 1e-6 ? g : 0];
       const x1 = b.x + b.w < w - 1e-6 ? g : 0;
       const y1 = b.y + b.h < h - 1e-6 ? g : 0;
-      out[i] = { x: b.x + x0, y: b.y + y0, w: b.w - x0 - x1, h: b.h - y0 - y1 };
+      out[i] = {
+        x: b.x + x0,
+        y: b.y + y0,
+        w: b.w - x0 - x1,
+        h: b.h - y0 - y1,
+      };
     });
     return out;
   },
 });
 
 chart(catches, { w: 460, h: 300 })
-  .flow(treemap({ by: "label", weight: "count", gap: 4 }))
-  .mark((rows) => cell(rows[0]));
+  .flow(myTile({ by: "label", weight: "count", gap: 4 }))
+  .mark(cellOf);
 ```
 
 <!-- id: cl-pack -->
@@ -3745,20 +3752,32 @@ chart(catches, { w: 460, h: 300 })
 ```js
 const GAP = 3;
 
-const packLayout = createLayout({
+// packAt, 7 lines: the pack of the radii at scale k, each k * r + gap / 2,
+//   and its enclosing circle
+// fitPack, 10 lines: the largest k whose pack fits a circle of diameter
+//   side, by bisection
+// scalePack, 4 lines: a pack made at k = 1, scaled by s
+// discBoxes, 14 lines: a box 2 * k * r wide for each disc, with the pack
+//   in the middle of the bounds
+const packLayout = createOperator({
   channels: { r: "size" },
   measure: (children, { gap = GAP }) => {
-    const cs = packSiblings(children.map((c) => ({ r: c.r + gap / 2 })));
-    const d = 2 * packEnclose(cs).r;
-    return { w: d, h: d };
+    const pack = packAt(
+      children.map((c) => c.r),
+      1,
+      gap
+    );
+    return { w: 2 * pack.e.r, h: 2 * pack.e.r, pack };
   },
-  place: ({ w, h }, children, { gap = GAP }) => {
+  // `place` gets the pack `measure` made. At that size it is the answer,
+  // and with no gap every size is that pack scaled; else search.
+  place: ({ w, h }, children, { gap = GAP }, { measured }) => {
     const rs = children.map((c) => c.r);
-    // fitPack, 17 lines: the largest k at which the pack fits the bounds,
-    // found by bisection
-    const { k, cs, e } = fitPack(rs, Math.min(w, h), gap);
-    // discBoxes, 14 lines: a box 2 * k * r wide for each disc, with the
-    // pack in the middle of the bounds
+    const side = Math.min(w, h);
+    const { k, cs, e } =
+      measured && (gap === 0 || Math.abs(side - measured.w) < 1e-6)
+        ? scalePack(measured.pack, side / measured.w)
+        : fitPack(rs, side, gap);
     return discBoxes(cs, e, rs, k, w, h);
   },
 });
@@ -3767,13 +3786,13 @@ const seafoodR = seafood.map((d) => ({ ...d, r: Math.sqrt(d.count) }));
 
 chart(seafoodR, { w: 360, h: 360 })
   .flow(packLayout({ r: "r" }))
-  .mark((rows) => circle({ fill: lakeColor(rows[0].lake), opacity: 0.85 }));
+  .mark((d) => circle({ fill: lakeColor(d[0].lake), opacity: 0.85 }));
 ```
 
 <!-- id: cl-pack-of-marks -->
 
 ```js
-const packMarks = createLayout({
+const packMarks = createOperator({
   place: ({ w, h }, children) => {
     const cs = packSiblings(children.map((c) => ({ r: c.r + GAP / 2 })));
     const e = packEnclose(cs);
@@ -3792,23 +3811,34 @@ packMarks({}, lakeNames.map(lakePanel));
 <!-- id: cl-pack-nested -->
 
 ```js
+const encloseLake = enclose({
+  shape: Shape.oval(),
+  padding: 2,
+  fill: "#e8eef4",
+  stroke: "#9aa7b1",
+});
+
 chart(seafoodR, { w: 360, h: 360 })
-  .flow(packLayout({ by: "lake" }))
-  .mark((rows) =>
-    layer([
-      circle({ fill: lakeColor(rows[0].lake), opacity: 0.18 }),
-      packLayout(
-        { r: rows.map((d) => d.r) },
-        rows.map((d) => circle({ fill: speciesColor(d.species) }))
-      ),
-    ])
-  );
+  .flow(
+    packLayout({ by: "lake" }),
+    encloseLake,
+    packLayout({ by: "species", r: "r" })
+  )
+  .mark((d) => circle({ fill: speciesColor(d[0].species) }));
+```
+
+<!-- id: cl-pack-enclose-builtin -->
+
+```js
+chart(seafoodR)
+  .flow(pack({ by: "lake", spacing: GAP }), encloseLake, pack({ spacing: GAP }))
+  .mark((d) => circle({ r: 2.6 * d[0].r, fill: speciesColor(d[0].species) }));
 ```
 
 <!-- id: cl-force -->
 
 ```js
-const force = createLayout({
+const force = createOperator({
   place: ({ w, h }, children, { links = [] }) => {
     // simulate, 48 lines: link springs, repulsion, a pull to the center,
     // and a clamp to the bounds
@@ -3838,15 +3868,14 @@ const placeForce = () =>
 <!-- id: cl-swarm -->
 
 ```js
-const swarm = createLayout({
-  channels: { x: "pos" },
-  place: ({ w, h }, children) => {
-    const xs = children.map((c) => c.x);
-    const [lo, hi] = [Math.min(...xs), Math.max(...xs)];
+const swarm = createOperator({
+  channels: { x: { position: "x" } },
+  measure: (_children, { height }) => ({ h: height }),
+  place: ({ h }, children, _opts, { scales }) => {
     const done = [];
-    return children.map((c, i) => {
+    return children.map((c) => {
       const r = c.r;
-      const x = r + ((xs[i] - lo) / (hi - lo || 1)) * (w - 2 * r);
+      const x = scales.x(c.x);
       let y = h / 2;
       const hits = () =>
         done.some((d) => Math.hypot(d.x - x, d.y - y) < d.r + r + 1);
@@ -3858,9 +3887,36 @@ const swarm = createLayout({
   },
 });
 
+const dot = (d) => circle({ r: 5, fill: lakeColor(d[0].lake) });
+
 chart(seafood, { w: 460, h: 160 })
   .flow(swarm({ x: "count" }))
-  .mark((rows) => circle({ r: 5, fill: lakeColor(rows[0].lake) }));
+  .mark(dot)
+  .render(container, { axes: true });
+```
+
+<!-- id: cl-swarm-rule -->
+
+```js
+const meanCount = sum(seafood.map((d) => d.count)) / seafood.length;
+
+chart(seafood, { w: 460, h: 160 })
+  .flow(swarm({ x: "count" }))
+  .mark(dot)
+  .layer(rect({ x: datum(meanCount), w: 2, fill: "#333" }))
+  .render(container, { axes: true });
+```
+
+<!-- id: cl-swarm-facets -->
+
+```js
+chart(seafood, { w: 460, h: 352 })
+  .flow(
+    spread({ by: "lake", dir: "y", spacing: 8 }),
+    swarm({ x: "count", height: 52 })
+  )
+  .mark(dot)
+  .render(container, { axes: true });
 ```
 
 <!-- id: cl-tiling -->
@@ -3871,4 +3927,4 @@ chart(catches)
   .mark((rows) => cell(rows[0]));
 ```
 
-<!-- custom layouts (createLayout): end -->
+<!-- custom layouts (createOperator): end -->
