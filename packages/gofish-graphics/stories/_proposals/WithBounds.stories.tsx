@@ -188,9 +188,7 @@ const fullOrSparkline = () =>
         )
         .mark(rect({ h: "count", fill: "species" })),
       chart(ordered, { axes: false })
-        .flow(scatter({ by: "lake", x: "i", y: "count" }))
-        .mark(blank())
-        .layer(line({ stroke: "#4e79a7", strokeWidth: 2 })),
+        .mark(line({ x: "i", y: "count", stroke: "#4e79a7", strokeWidth: 2 })),
     ],
     ({ w }, [full, sparkline]) => (w >= 400 ? full : sparkline)
   );

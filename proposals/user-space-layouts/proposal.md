@@ -162,10 +162,9 @@ const fullOrSparkline = () =>
           stack({ by: "species", dir: "y" })
         )
         .mark(rect({ h: "count", fill: "species" })),
-      chart(ordered, { axes: false })
-        .flow(scatter({ by: "lake", x: "i", y: "count" }))
-        .mark(blank())
-        .layer(line({ stroke: "#4e79a7", strokeWidth: 2 })),
+      chart(ordered, { axes: false }).mark(
+        line({ x: "i", y: "count", stroke: "#4e79a7", strokeWidth: 2 })
+      ),
     ],
     ({ w }, [full, sparkline]) => (w >= 400 ? full : sparkline)
   );
@@ -398,7 +397,7 @@ const smallMultiples = () =>
   choose([3, 2, 1].map((cols) => grid(cols, lakeNames.map(panel))));
 ```
 
-`grid` is a plain function that returns a `spread` of `spread` rows. This needs each panel to have a smallest width, which is the open minimum size question (\#630). Without it the form is a chain of conditions, `when(width.gtEq(495)).then(grid(3, panels)).when(width.gtEq(330)).then(grid(2, panels)).otherwise(grid(1, panels))`.
+`grid` is a plain function that returns a `spread` of `spread` rows. This needs each panel to have a smallest width, which is the open minimum size question (\#630). Without it the form is a chain of conditions, `when(width.gtEq(495)).then(grid(3,         panels)).when(width.gtEq(330)).then(grid(2, panels)).otherwise(grid(1,         panels))`.
 
 #### The legend beside or below the plot
 

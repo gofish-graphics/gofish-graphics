@@ -959,9 +959,7 @@ const split = (dir, weights, children) =&gt;
         )
         .mark(rect({ h: &quot;count&quot;, fill: &quot;species&quot; })),
       chart(ordered, { axes: false })
-        .flow(scatter({ by: &quot;lake&quot;, x: &quot;i&quot;, y: &quot;count&quot; }))
-        .mark(blank())
-        .layer(line({ stroke: &quot;#4e79a7&quot;, strokeWidth: 2 })),
+        .mark(line({ x: &quot;i&quot;, y: &quot;count&quot;, stroke: &quot;#4e79a7&quot;, strokeWidth: 2 })),
     ],
     ({ w }, [full, sparkline]) =&gt; (w &gt;= 400 ? full : sparkline)
   );</code></pre>

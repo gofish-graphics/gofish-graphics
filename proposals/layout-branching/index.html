@@ -1207,9 +1207,7 @@ cases([
     .mark(rect({ h: &quot;count&quot;, fill: &quot;species&quot; })),
 ]).otherwise(
   chart(ordered, { axes: false })
-    .flow(scatter({ by: &quot;lake&quot;, x: &quot;i&quot;, y: &quot;count&quot; }))
-    .mark(blank())
-    .layer(line({ stroke: &quot;#4e79a7&quot;, strokeWidth: 2 }))
+    .mark(line({ x: &quot;i&quot;, y: &quot;count&quot;, stroke: &quot;#4e79a7&quot;, strokeWidth: 2 }))
 );</code></pre>
 
   <h3>Treemap names that show only when they fit</h3>

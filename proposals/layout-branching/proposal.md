@@ -372,10 +372,9 @@ cases([
     )
     .mark(rect({ h: "count", fill: "species" })),
 ]).otherwise(
-  chart(ordered, { axes: false })
-    .flow(scatter({ by: "lake", x: "i", y: "count" }))
-    .mark(blank())
-    .layer(line({ stroke: "#4e79a7", strokeWidth: 2 }))
+  chart(ordered, { axes: false }).mark(
+    line({ x: "i", y: "count", stroke: "#4e79a7", strokeWidth: 2 })
+  )
 );
 ```
 
