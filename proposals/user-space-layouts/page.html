@@ -260,9 +260,9 @@
         scale applied to a value. A size is the same scale with no origin.
       </li>
       <li>
-        <b>Other scales.</b> On an axis with no position channel the layout
-        shares nothing with its parent, and each child has a scale of its own,
-        as a cell of the built-in <code>tile</code> does.
+        <b>Other scales.</b> On an axis with no position channel and no size
+        channel the layout shares nothing with its parent, and each child has a
+        scale of its own, as a cell of the built-in <code>tile</code> does.
       </li>
       <li>
         <b><code>measured</code>.</b> Whatever <code>measure</code> returned is
@@ -278,8 +278,8 @@
       </li>
       <li>
         <b><code>circleIn</code></b> is optional. It reports the radius of the
-        operator's circle in a given box, before layout. A pack that fits its
-        bounds reports half the smaller side.
+        operator's circle in a given box, before layout. The pack example
+        reports the radius of its pack at the scale in use.
       </li>
     </ul>
     <p>
@@ -375,7 +375,7 @@
         are short. A mark with a pixel size reports that size. A mark with no
         size reports half the smaller side of the box, plus its stroke. An
         <code>enclose</code> reports its member's answer plus its padding and
-        stroke. A pack that fits reports half the box.
+        stroke. A pack reports the radius of its pack at the scale in use.
       </li>
     </ul>
     <p>
@@ -453,7 +453,7 @@
             <figcaption>
               One scale. A fish is the same size in every lake. Left: the user
               operator. Right: the built-in. The largest difference in a radius
-              is 0.0000 px.
+              is under 0.001 px.
             </figcaption>
           </figure>
         </div>
@@ -580,8 +580,9 @@
         </h3>
         <p>
           The discs must scale to fit the bounds, and the gap must stay 3 px. So
-          <code>place</code> searches for the scale <code>k</code> at which the
-          pack fits, and gives each disc a box <code>2 * k * r</code> wide.
+          the radius is a size channel. <code>measure</code> reports the size of
+          the pack at a given scale, the engine finds the scale at which that
+          size fits, and <code>place</code> packs the discs at it.
         </p>
         <div class="natural">
           <figure>
@@ -598,11 +599,12 @@
         </div>
         {{code:cl-pack}}
         <p>
-          <code>place</code> asks each child for its circle at each scale it
-          tries, and takes the largest scale that fits.
-          <code>circleIn</code> says that this pack fills its box, so a pack
-          around it can do the same. <code>geometry</code> reports the circle
-          around the discs and the discs' own outlines.
+          A child with no <code>r</code>, e.g., an <code>enclose</code> around a
+          nested pack, is asked for its circle with <code>child.circleIn</code>.
+          The operator's own <code>circleIn</code> reports the radius of the
+          pack at the scale in use, so a pack around it can read it the same
+          way. <code>geometry</code> reports the circle around the discs and the
+          discs' own outlines.
         </p>
         <p>The mark is a circle with no size. It takes the box it is given.</p>
         <p>
@@ -894,8 +896,9 @@
         </div>
         {{code:cl-swarm-facets}}
         <p>
-          A dot's radius can be a size channel too. The scale comes from above,
-          and the end dots stay inside the axis.
+          A dot's radius can be data too, given on the mark as
+          <code>r: "r"</code>. The operator is unchanged. The engine puts every
+          dot on one size scale, and the end dots stay inside the axis.
         </p>
         <div class="natural">
           <figure>
@@ -1082,8 +1085,7 @@
       </li>
       <li>
         <b><code>measure</code> on a shared axis.</b> <code>measure</code> is
-        not read on an axis that has a position channel, and it cannot depend on
-        a scale, because it runs before the scale is solved.
+        not read on an axis that has a position channel.
       </li>
       <li>
         <b>When <code>measure</code> and the bounds disagree.</b> A layout that
@@ -1130,6 +1132,11 @@
         draws a legend yet.
       </li>
       <li>
+        <b>A difference not yet explained.</b> In the row of lakes on one scale,
+        the user operator centers each lake in its slot and the built-in puts it
+        at the top.
+      </li>
+      <li>
         <b>A change in the core.</b> For a size channel to count as data, the
         rule for whether a node carries data now also looks at whether the scale
         enters the node's own claim.
@@ -1144,8 +1151,8 @@
       </li>
       <li>
         #967: the built-in pack does not fit the size it is given. This branch
-        fits it, for marks with data sizes. Data sizes on a scale shared with
-        other marks are still open.
+        fits it, for marks with data sizes, through the engine's own solve. A
+        size legend is still missing.
       </li>
       <li>
         #1417: a circle with a data position and a data size was measured as a

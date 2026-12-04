@@ -74,10 +74,10 @@ A channel may not be named `box`, `circle`, `outline`, `datum` or `key`. That is
 - **A position channel.** A channel declared as `{ position: "x" }` is a position on the x axis that the layout shares with its parent. The chart draws the axis for it, other layers line up with it, and `place` receives `scales.x`, the function from a value to a pixel. This is the mechanism a mark at a data position already uses.
 - **A size channel.** A channel declared as `{ size: "r" }` is a size in data units, as a mark's `r`, `w` or `h` is. `place` and `measure` receive `scales.r`, the function from a value to a length in pixels. The scale is found by the engine's own solve, at whichever node owns it, and passed down. So a nested operator draws at the scale of the operator around it, unless an author says otherwise.
 - **Position and size are one scale read two ways.** A position is the scale applied to a value. A size is the same scale with no origin.
-- **Other scales.** On an axis with no position channel the layout shares nothing with its parent, and each child has a scale of its own, as a cell of the built-in `tile` does.
+- **Other scales.** On an axis with no position channel and no size channel the layout shares nothing with its parent, and each child has a scale of its own, as a cell of the built-in `tile` does.
 - **`measured`.** Whatever `measure` returned is passed to `place`. `measure` may return more than a width and a height, so work done once can be used in both. The tile and force examples do not need it.
 - **`geometry`** is optional. It reports the operator's own circle and outline to whatever is around it, e.g., an `enclose` or an outer pack. With no `geometry`, the operator reports its box.
-- **`circleIn`** is optional. It reports the radius of the operator's circle in a given box, before layout. A pack that fits its bounds reports half the smaller side.
+- **`circleIn`** is optional. It reports the radius of the operator's circle in a given box, before layout. The pack example reports the radius of its pack at the scale in use.
 
 The prototype is in `createOperator.tsx`. The engine's own factory for the built-in operators is renamed `createFlowOperator`.
 
@@ -99,7 +99,7 @@ A user operator now reads the first three from its children and reports the circ
 A pack that fits its bounds needs a child's circle at the size the pack is about to give it. Two rules provide that.
 
 - **A node handed a box draws inside it.** A `rect` already did. An `enclose` now lays its members out in the box less its padding.
-- **A node reports its circle in a given box before layout.** The rules are short. A mark with a pixel size reports that size. A mark with no size reports half the smaller side of the box, plus its stroke. An `enclose` reports its member's answer plus its padding and stroke. A pack that fits reports half the box.
+- **A node reports its circle in a given box before layout.** The rules are short. A mark with a pixel size reports that size. A mark with no size reports half the smaller side of the box, plus its stroke. An `enclose` reports its member's answer plus its padding and stroke. A pack reports the radius of its pack at the scale in use.
 
 A circle's radius now includes its stroke, so circles are measured around their ink. Before this, an ellipse's own geometry left the stroke out and `enclose` put it in.
 
@@ -127,7 +127,7 @@ What this branch does:
 
 ![Two three-level packs of lakes, species and hauls, side by side, with fish the same size in every lake](img/pl-scope-shared-v5.png)
 
-_One scale. A fish is the same size in every lake. Left: the user operator. Right: the built-in. The largest difference in a radius is 0.0000 px._
+_One scale. A fish is the same size in every lake. Left: the user operator. Right: the built-in. The largest difference in a radius is under 0.001 px._
 
 ![Two three-level packs in which every lake circle is the same size and full](img/pl-scope-independent-v5.png)
 
@@ -264,7 +264,7 @@ chart(catches, { w: 460, h: 300 })
 
 #### Circle packing with a fixed gap (today, prototype branch)
 
-The discs must scale to fit the bounds, and the gap must stay 3 px. So `place` searches for the scale `k` at which the pack fits, and gives each disc a box `2 * k * r` wide.
+The discs must scale to fit the bounds, and the gap must stay 3 px. So the radius is a size channel. `measure` reports the size of the pack at a given scale, the engine finds the scale at which that size fits, and `place` packs the discs at it.
 
 ![Two circle packs of the catch, colored by lake, side by side](img/pl-pack.png)
 
@@ -317,7 +317,7 @@ chart(seafoodR, { w: 360, h: 360 })
   .mark((d) => circle({ fill: lakeColor(d[0].lake), opacity: 0.85 }));
 ```
 
-`place` asks each child for its circle at each scale it tries, and takes the largest scale that fits. `circleIn` says that this pack fills its box, so a pack around it can do the same. `geometry` reports the circle around the discs and the discs' own outlines.
+A child with no `r`, e.g., an `enclose` around a nested pack, is asked for its circle with `child.circleIn`. The operator's own `circleIn` reports the radius of the pack at the scale in use, so a pack around it can read it the same way. `geometry` reports the circle around the discs and the discs' own outlines.
 
 The mark is a circle with no size. It takes the box it is given.
 
@@ -570,7 +570,7 @@ chart(seafood, { w: 460, h: 352 })
   .render(container, { axes: true });
 ```
 
-A dot's radius can be a size channel too. The scale comes from above, and the end dots stay inside the axis.
+A dot's radius can be data too, given on the mark as `r: "r"`. The operator is unchanged. The engine puts every dot on one size scale, and the end dots stay inside the axis.
 
 ![](img/pl-place-beeswarm-sized-v5.png)
 
@@ -633,7 +633,7 @@ Josh's prior from a conversation with a SwiftUI developer is that SwiftUI is not
 ### Open questions
 
 1.  **The control for a scale's scope.** `scales: "independent"` is a stand-in. Issue \#1056 should decide what an author writes. Whatever it is, a custom layout follows it with no extra work, because its sizes and positions are on the engine's own scales.
-2.  **`measure` on a shared axis.** `measure` is not read on an axis that has a position channel, and it cannot depend on a scale, because it runs before the scale is solved.
+2.  **`measure` on a shared axis.** `measure` is not read on an axis that has a position channel.
 3.  **When `measure` and the bounds disagree.** A layout that reports a size can still be given a different box, and nested packing relies on that. The rule I propose is the one SwiftUI uses: `measure` is the size the layout would like, and `place` must work in whatever bounds it gets.
 4.  **Not tested.** Polar coordinates, and a position channel on both axes at once.
 5.  **Python.** A function that runs during layout cannot cross to Python today, because layout is synchronous and the bridge is not. An operator written this way is JavaScript only.
@@ -642,12 +642,13 @@ Josh's prior from a conversation with a SwiftUI developer is that SwiftUI is not
 8.  **An existing story moved.** Measuring circles around their ink moves the hyperedges story under Enclose by 0.75 px, and its canvas by 1.5 px.
 9.  **The size claim is sampled.** A pack's diameter is not a straight line in the scale when the spacing is in pixels. The prototype samples it into a piecewise line for the solve. An exact version needs the solver to accept any function that only grows.
 10. **No size legend.** Neither a shared nor an independent size scale draws a legend yet.
-11. **A change in the core.** For a size channel to count as data, the rule for whether a node carries data now also looks at whether the scale enters the node's own claim.
+11. **A difference not yet explained.** In the row of lakes on one scale, the user operator centers each lake in its slot and the built-in puts it at the top.
+12. **A change in the core.** For a size channel to count as data, the rule for whether a node carries data now also looks at whether the scale enters the node's own claim.
 
 ### Related issues
 
 - \#1101: one way to extend every strategy family, with a user function as the escape hatch.
-- \#967: the built-in pack does not fit the size it is given. This branch fits it, for marks with data sizes. Data sizes on a scale shared with other marks are still open.
+- \#967: the built-in pack does not fit the size it is given. This branch fits it, for marks with data sizes, through the engine's own solve. A size legend is still missing.
 - \#1417: a circle with a data position and a data size was measured as a point. Fixed on this branch.
 - \#1056: whether the chart is the only root of a continuous space, and how a nested one shares or does not share a scale. It is open, and it owns the control that the prototype stands in for.
 
