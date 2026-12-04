@@ -188,7 +188,7 @@ The discs must scale to fit the bounds, and the gap must stay 3 px. So `place` s
 
 ![Two circle packs of the catch, colored by lake, side by side](img/pl-pack.png)
 
-_Left: the pack below. The smallest gap between neighbors is 3.000 px. Right: the built-in **pack**, which works in pixels and does not fit itself to its bounds (\#967, pack does not fit the size it is given)._
+_Left: the pack below. The smallest gap between neighbors is 3.000 px. Right: the built-in **pack** with discs sized in pixels, which stay the size they are given._
 
 ```js
 const GAP = 3;
