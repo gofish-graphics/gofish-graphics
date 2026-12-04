@@ -4,11 +4,13 @@ Status: proposal, not implemented. Advances #486 (choice operator), #122 (wrap o
 
 ## Summary
 
-- Add one operator, `choose`, which lists alternatives in order of preference. You can use it as a node over child subtrees, and you can also use it as the value of an option, e.g. `angle: choose([0, 45, 90])` or `cols: choose({ from: 4, to: 24 })`.
-- Add a `Cost` strategy family that says how alternatives are ranked. By default `choose` takes the first alternative that fits. With `cost: [Cost.overflow(), Cost.lines()]` it takes the alternative with the lowest cost, compared term by term.
-- Add a `wrap` option to `stack` and `spread`. It folds the operator's row of children into several rows. Each seam between two children is a `choose` between continuing on the current row and starting a new row, so the same ranking rule applies. By default the first fit at each seam gives greedy line breaking. `wrap: { cost: Cost.badness() }` gives Knuth-Plass.
+- Add one operator, `firstFit` and `bestFit`, which lists alternatives in order of preference. You can use it as a node over child subtrees, and you can also use it as the value of an option, e.g. `angle: firstFit([0, 45, 90])` or `cols: firstFit({ from: 4, to: 24 })`.
+- Add a `Cost` strategy family that says how alternatives are ranked. `firstFit` takes the first alternative that fits. With `cost: [Cost.overflow(), Cost.lines()]`, `bestFit` takes the alternative with the lowest cost, compared term by term.
+- Add a `wrap` option to `stack` and `spread`. It folds the operator's row of children into several rows. Each seam between two children is a `firstFit` or `bestFit` between continuing on the current row and starting a new row, so the same ranking rule applies. By default the first fit at each seam gives greedy line breaking. `wrap: { cost: Cost.badness() }` gives Knuth-Plass.
 
 Wrapping is about rows, and `stack` versus `spread` is about spaces, so the two are separate options. A `stack` glues its children's spaces into one space, and a `spread` keeps each child's space separate. Either one can wrap. The stacked waffle is a `stack` by species that wraps, and a facet grid is a `spread` by panel that wraps.
+
+On 2026-12-04 the operator this proposal first called `choose` was renamed to `firstFit` and `bestFit`, and a conditional on the size, `cases` with `bounds.w` and `bounds.h`, was added beside it. Those decisions were made in [Branching a Layout on Its Size](https://claude.ai/artifact/QXp1zBztMG1DXpoSLZj4zQ), and the sections marked with that date below come from it. The low level under both, a custom layout written as `measure` and `place` functions, is in [Layouts in User Space](https://claude.ai/artifact/JDLfHPePJ1GkP6GuVjXDHg).
 
 ```js
 // Stacked waffle: species glued into one count, folded into rows.
@@ -18,7 +20,7 @@ chart(seafood)
     stack({
       by: "species",
       dir: "x",
-      wrap: { cols: choose({ from: 4, to: 24 }, { cost: Cost.waste() }) },
+      wrap: { cols: bestFit({ from: 4, to: 24 }, { cost: Cost.waste() }) },
     }),
     derive((d) => repeat(d, "count")),
     stack({ dir: "x" })
@@ -32,14 +34,14 @@ spread(
 );
 
 // Axis labels: the first angle whose labels do not overlap.
-chart(data, { axes: { x: { label: { angle: choose([0, 45, 90]) } } } });
+chart(data, { axes: { x: { label: { angle: firstFit([0, 45, 90]) } } } });
 ```
 
 One question stays open on purpose: whether wrapping names its rule with a `Break` family (`wrap: { break: Break.optimal() }`) or with a cost (`wrap: { cost: Cost.badness() }`). The section [Break or no Break](#break-or-no-break) shows every example both ways. We lean toward no `Break`.
 
 ## Terms
 
-- **Alternative.** One of the layouts a `choose` node can pick. An alternative is a subtree, or a value for an option.
+- **Alternative.** One of the layouts a `firstFit` or `bestFit` node can pick. An alternative is a subtree, or a value for an option.
 - **Fit.** An alternative fits when its layout stays inside the room its parent gives it and passes the operator's own test, e.g. axis labels that do not overlap.
 - **Cost.** A number, or a list of numbers compared in order, that ranks alternatives. Lower is better. A list compared in order is called lexicographic. The second number only matters when the first numbers are equal.
 - **Seam.** The place between two neighboring children of a `stack` or `spread`. Without `wrap`, every seam continues the row. With `wrap`, every seam is a choice between continuing and starting a new row.
@@ -108,19 +110,19 @@ We present the axes one at a time.
 
 ### Axis 1. Where the choice appears
 
-#### Approach A. `choose` is a node over subtrees
+#### Approach A. `firstFit` and `bestFit` are a node over subtrees
 
-`choose` takes a list of child subtrees, like `layer`. It is the pretty printer's `<|>`. To choose an option value, you write the subtree once per value.
+`firstFit` and `bestFit` take a list of child subtrees, like `layer`. It is the pretty printer's `<|>`. To choose an option value, you write the subtree once per value.
 
 ```js
 // waffle
-choose(
+bestFit(
   [4, 8, 12, 16, 24].map((cols) => stack({ dir: "x", wrap: { cols } }, cells)),
   { cost: Cost.waste() }
 );
 
 // axis label angle: the axis is chrome, so the choice has to repeat the whole chart
-choose(
+firstFit(
   [0, 45, 90].map((angle) =>
     chart(data, { axes: { x: { label: { angle } } } })
       .flow(spread({ by: "product", dir: "x" }))
@@ -130,7 +132,7 @@ choose(
 ```
 
 ```python
-choose(
+best_fit(
     [stack(cells, dir="x", wrap={"cols": c}) for c in [4, 8, 12, 16, 24]],
     cost=Cost.waste(),
 )
@@ -140,19 +142,19 @@ choose(
 - Axis options are hard to reach. The axis is built by the engine, so the user has to repeat the whole chart per alternative. That is today's whole-chart loop, moved into user code.
 - A continuous choice, e.g. an angle between 0 and 90, cannot be written as a finite list of subtrees.
 
-#### Approach B. `choose` is a node, and also an option value (recommended)
+#### Approach B. `firstFit` and `bestFit` are a node, and also an option value (recommended)
 
-The same `choose` works in two places. As a node it takes subtrees. As an option value it takes values, and the option takes the chosen value. The value form is sugar. It means "build this node once per value, then choose among those nodes", so it desugars to Approach A.
+The same `firstFit` and `bestFit` work in two places. As a node it takes subtrees. As an option value it takes values, and the option takes the chosen value. The value form is sugar. It means "build this node once per value, then choose among those nodes", so it desugars to Approach A.
 
 ```js
 // option value, discrete
-chart(data, { axes: { x: { label: { angle: choose([0, 45, 90]) } } } });
+chart(data, { axes: { x: { label: { angle: firstFit([0, 45, 90]) } } } });
 
 // option value, a whole record per alternative (today's "auto" written out)
 chart(data, {
   axes: {
     x: {
-      label: choose([
+      label: firstFit([
         { angle: 0 },
         { angle: 45 },
         { angle: 90 },
@@ -165,27 +167,29 @@ chart(data, {
 // option value, an integer range with a cost
 stack({
   dir: "x",
-  wrap: { cols: choose({ from: 4, to: 24 }, { cost: Cost.waste() }) },
+  wrap: { cols: bestFit({ from: 4, to: 24 }, { cost: Cost.waste() }) },
 });
 
 // option value, a continuous interval: the smallest angle that clears
-chart(data, { axes: { x: { label: { angle: choose({ from: 0, to: 90 }) } } } });
+chart(data, {
+  axes: { x: { label: { angle: firstFit({ from: 0, to: 90 }) } } },
+});
 
 // node form, for structurally different layouts
-choose([flatIf, brokenIf]);
+firstFit([flatIf, brokenIf]);
 ```
 
 ```python
-chart(data, axes={"x": {"label": {"angle": choose([0, 45, 90])}}})
-stack(dir="x", wrap={"cols": choose(start=4, stop=24, cost=Cost.waste())})
-choose([flat_if, broken_if])
+chart(data, axes={"x": {"label": {"angle": first_fit([0, 45, 90])}}})
+stack(dir="x", wrap={"cols": best_fit(start=4, stop=24, cost=Cost.waste())})
+first_fit([flat_if, broken_if])
 ```
 
 - One word covers every case in the examples list.
 - The axis case no longer repeats the chart. The engine builds one axis node with a choice inside, and only that axis is laid out again per alternative.
 - A range or interval is a lazy list. For a first-fit choice over an interval the engine can bisect, because overlap falls as the angle grows. This is the "pick a basin, then solve inside it" idea from #486.
-- `"auto"` stays as named sugar. `angle: "auto"` is the same as `label: choose([{ angle: 0 }, { angle: 45 }, { angle: 90 }, { hidden: true }])`. The docs show the expansion, so the user can copy it and change the list.
-- The user must learn which options accept `choose(...)`, and each such option says so in its type. We would start with a small set: `wrap.cols`, `label.angle`, `label` as a whole, `ticks.count`, and `axes.x` as a whole.
+- `"auto"` stays as named sugar. `angle: "auto"` is the same as `label: firstFit([{ angle: 0 }, { angle: 45 }, { angle: 90 }, { hidden: true }])`. The docs show the expansion, so the user can copy it and change the list.
+- The user must learn which options accept `firstFit(...)` and `bestFit(...)`, and each such option says so in its type. We would start with a small set: `wrap.cols`, `label.angle`, `label` as a whole, `ticks.count`, and `axes.x` as a whole.
 
 #### Approach C. No user-facing choice, only strategies
 
@@ -202,7 +206,7 @@ chart(data, {
 - It is the simplest surface, and it is close to what GoFish ships today.
 - The pretty printer cannot be written, because its alternatives are arbitrary user subtrees.
 - Each `"auto"` is a hidden conditional. The user cannot change the candidate list or the order, which goes against the rule that a default should desugar to code the user could write.
-- It is the runner-up, and it is also the first shipping step of Approach B. Every `"auto"` in this list is sugar for a `choose` that B makes writable.
+- It is the runner-up, and it is also the first shipping step of Approach B. Every `"auto"` in this list is sugar for a `firstFit` or `bestFit` that B makes writable.
 
 #### Approach D. Free variables and an objective (foil)
 
@@ -224,7 +228,7 @@ chart(data, { minimize: [overflow(), waste()] }).flow(
 
 #### Ranking 1. Preference order with a fit test (default)
 
-`choose` takes the first alternative that fits. If none fits, it takes the one that overflows least. This is `ViewThatFits`, Plotly and today's `chooseFirstFit`.
+`firstFit` takes the first alternative that fits. If none fits, it takes the one that overflows least. This is `ViewThatFits`, Plotly and today's `chooseFirstFit`.
 
 The fit test has two parts:
 
@@ -236,10 +240,10 @@ The fit test has two parts:
 `cost` replaces preference order with a list of named terms compared in order. Preference order is the last tie breaker.
 
 ```js
-choose(alternatives, { cost: [Cost.overflow(), Cost.lines()] }); // the pretty printer default
+bestFit(alternatives, { cost: [Cost.overflow(), Cost.lines()] }); // the pretty printer default
 stack({
   dir: "x",
-  wrap: { cols: choose({ from: 4, to: 24 }, { cost: Cost.waste() }) },
+  wrap: { cols: bestFit({ from: 4, to: 24 }, { cost: Cost.waste() }) },
 });
 spread({ dir: "x", wrap: { cost: Cost.badness() } }); // Knuth-Plass
 ```
@@ -262,7 +266,7 @@ The cost terms must follow the laws in the silhouette note. Every join must be m
 
 #### Ranking 3. Penalties on alternatives
 
-Knuth-Plass penalties and the pretty printer's `cost n d` attach a cost to one alternative. In GoFish this could be a method, e.g. `brokenIf.cost(2)`, or a weight per alternative in `choose`. We do not propose it now, because preference order covers the cases above. It is listed as a decision.
+Knuth-Plass penalties and the pretty printer's `cost n d` attach a cost to one alternative. In GoFish this could be a method, e.g. `brokenIf.cost(2)`, or a weight per alternative in `bestFit`. We do not propose it now, because preference order covers the cases above. It is listed as a decision.
 
 ### Axis 3. Where wrapping lives
 
@@ -328,22 +332,22 @@ The continuing case is the only place the engine needs more than a box. A child 
 
 ### Axis 4. Break or no Break
 
-Wrapping can name its rule in two ways. With a `Break` family, each rule has a name. Without it, `wrap` takes the same `cost` option as `choose`, and the rule is the cost.
+Wrapping can name its rule in two ways. With a `Break` family, each rule has a name. Without it, `wrap` takes the same `cost` option as `bestFit`, and the rule is the cost.
 
-| Rule                         | With `Break`                                                          | Without `Break`                                  |
-| ---------------------------- | --------------------------------------------------------------------- | ------------------------------------------------ |
-| greedy (the default)         | `wrap: true`                                                          | `wrap: true`                                     |
-| Knuth-Plass                  | `wrap: { break: Break.optimal() }`                                    | `wrap: { cost: Cost.badness() }`                 |
-| Knuth-Plass with a tolerance | `wrap: { break: Break.optimal({ tolerance: 2 }) }`                    | `wrap: { cost: Cost.badness({ tolerance: 2 }) }` |
-| balanced rows                | `wrap: { break: Break.balance() }`                                    | `wrap: { cost: Cost.balance() }`                 |
-| fixed columns                | `wrap: { cols: 10 }`                                                  | `wrap: { cols: 10 }`                             |
-| columns chosen by a cost     | `wrap: { cols: choose({ from: 4, to: 24 }, { cost: Cost.waste() }) }` | the same                                         |
-| one row, or one item per row | `choose([spread(items), spread({ dir: "y" }, items)])`                | the same                                         |
-| never break                  | no `wrap`                                                             | no `wrap`                                        |
+| Rule                         | With `Break`                                                           | Without `Break`                                  |
+| ---------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------ |
+| greedy (the default)         | `wrap: true`                                                           | `wrap: true`                                     |
+| Knuth-Plass                  | `wrap: { break: Break.optimal() }`                                     | `wrap: { cost: Cost.badness() }`                 |
+| Knuth-Plass with a tolerance | `wrap: { break: Break.optimal({ tolerance: 2 }) }`                     | `wrap: { cost: Cost.badness({ tolerance: 2 }) }` |
+| balanced rows                | `wrap: { break: Break.balance() }`                                     | `wrap: { cost: Cost.balance() }`                 |
+| fixed columns                | `wrap: { cols: 10 }`                                                   | `wrap: { cols: 10 }`                             |
+| columns chosen by a cost     | `wrap: { cols: bestFit({ from: 4, to: 24 }, { cost: Cost.waste() }) }` | the same                                         |
+| one row, or one item per row | `firstFit([spread(items), spread({ dir: "y" }, items)])`               | the same                                         |
+| never break                  | no `wrap`                                                              | no `wrap`                                        |
 
-The two spellings differ in three rows only. Everything else is the same, because `choose` over columns, all-or-nothing, and never breaking are not break rules.
+The two spellings differ in three rows only. Everything else is the same, because `bestFit` over columns, all-or-nothing, and never breaking are not break rules.
 
-Each `Break` rule desugars to a `choose` at every seam plus a ranking:
+Each `Break` rule desugars to a `firstFit` or `bestFit` at every seam plus a ranking:
 
 - `Break.greedy` is first fit at each seam. Each seam prefers "continue" over "new row". The first assignment in that order that fits continues whenever the current row still fits, because a later break is always possible. That is exactly the greedy rule.
 - `Break.optimal()` is `cost: Cost.badness()`.
@@ -358,7 +362,7 @@ So `Break` is a set of names for costs.
 
 **Against `Break`:**
 
-- Two families would say the same thing. `wrap: { break: Break.optimal() }` and `wrap: { cost: Cost.badness() }` would both have to work, or `wrap` would rank alternatives differently from `choose`.
+- Two families would say the same thing. `wrap: { break: Break.optimal() }` and `wrap: { cost: Cost.badness() }` would both have to work, or `wrap` would rank alternatives differently from `bestFit`.
 - With only `cost`, there is one ranking rule for every choice in GoFish. A user who learns `cost` for the pretty printer can use the same word for paragraphs, and a cost list such as `[Cost.overflow(), Cost.badness()]` works without a new spelling.
 - Every `Break` strategy would be a one-line alias, and the rule from `three-surfaces.md` is that an option with nothing to choose between gets no family.
 
@@ -401,7 +405,7 @@ chart(seafood, { axes: { x: { side: "end" } } })
       dir: "x",
       spacing: 2,
       reverse: "rows",
-      wrap: { cols: choose({ from: 4, to: 24 }, { cost: Cost.waste() }) },
+      wrap: { cols: bestFit({ from: 4, to: 24 }, { cost: Cost.waste() }) },
     }),
     derive((d) => repeat(d, "count")),
     stack({ dir: "x" })
@@ -420,7 +424,7 @@ chart(seafood, { axes: { x: { side: "end" } } })
             dir="x",
             spacing=2,
             reverse="rows",
-            wrap={"cols": choose(start=4, stop=24, cost=Cost.waste())},
+            wrap={"cols": best_fit(start=4, stop=24, cost=Cost.waste())},
         ),
         derive(lambda d: repeat(d, "count")),
         stack(dir="x"),
@@ -492,7 +496,7 @@ const sexp = (e) => {
   // "(" sticks to the head, and ")" sticks to the last argument
   const open = glued([word("("), head]);
   const rest = [...args.slice(0, -1), glued([args.at(-1), word(")")])];
-  return choose(
+  return bestFit(
     [
       // flat: everything on one row
       row([open, ...rest]),
@@ -531,7 +535,7 @@ def sexp(e):
     head, *args = [sexp(x) for x in e]
     open_ = glued([word("("), head])
     rest = [*args[:-1], glued([args[-1], word(")")])]
-    return choose(
+    return best_fit(
         [
             row([open_, *rest]),
             row([open_, column(rest)]),
@@ -550,8 +554,8 @@ The mapping to the pretty expressive printer:
 | `a <$> b` (newline)                | `spread({ dir: "y", alignment: "start" }, [a, b])`                       |
 | `nest n d`                         | `offset({ x: n }, d)` inside a column                                    |
 | `a <> b` (unaligned concatenation) | a same-direction `spread` without `wrap`, inside a wrapped `spread`      |
-| `a <\|> b`                         | `choose([a, b])`                                                         |
-| `group d`                          | `choose([row(items), column(items)])`                                    |
+| `a <\|> b`                         | `firstFit([a, b])`                                                       |
+| `group d`                          | `firstFit([row(items), column(items)])`                                  |
 | cost factory                       | `cost: [Cost.overflow(), Cost.lines()]`, and later a function (#1101)    |
 | page width                         | the room from `render(container, { w })`                                 |
 
@@ -575,7 +579,7 @@ Proposed, with `"auto"` kept as the short spelling:
 chart(regionProduct, {
   axes: {
     x: {
-      label: choose([
+      label: firstFit([
         { angle: 0 },
         { angle: 45 },
         { angle: 90 },
@@ -587,7 +591,7 @@ chart(regionProduct, {
 
 // or a continuous angle: the smallest angle from 0 to 90 that clears
 chart(regionProduct, {
-  axes: { x: { label: { angle: choose({ from: 0, to: 90 }) } } },
+  axes: { x: { label: { angle: firstFit({ from: 0, to: 90 }) } } },
 });
 ```
 
@@ -596,7 +600,7 @@ chart(
     region_product,
     axes={
         "x": {
-            "label": choose(
+            "label": first_fit(
                 [{"angle": 0}, {"angle": 45}, {"angle": 90}, {"hidden": True}]
             )
         }
@@ -619,13 +623,13 @@ Proposed:
 ```js
 // the most ticks whose labels do not overlap
 chart(data, {
-  axes: { x: { ticks: { count: choose([10, 8, 6, 5, 4, 3, 2]) } } },
+  axes: { x: { ticks: { count: firstFit([10, 8, 6, 5, 4, 3, 2]) } } },
 });
 
 // tick count and angle as one choice, which #1194 asks for
 chart(data, {
   axes: {
-    x: choose([
+    x: firstFit([
       { ticks: { count: 10 } },
       { ticks: { count: 5 } },
       { ticks: { count: 10 }, label: { angle: 45 } },
@@ -639,7 +643,7 @@ chart(data, {
   axes: {
     x: {
       ticks: {
-        count: choose(
+        count: bestFit(
           { from: 2, to: 12 },
           {
             cost: Cost.weighted({
@@ -665,7 +669,7 @@ The third form needs `density` and `simplicity` terms that only make sense for t
 4. When the parent gives room, the engine scores what is left, e.g. overflow past the room width. It commits one pair and places the children row by row.
 5. Only the box leaves the wrapped operator. Its outline gets one part per row, so `enclose`, `.label()` and `ref` can follow the staircase shape.
 
-A `choose` node works the same way over whole alternatives. Before the parent gives room, `choose` reports the smallest size among its alternatives, which is the `min` in #630. A wrapped flow whose width comes from the room needs its height as a function of its width, `h(w)`. That is stage 3 of the shipping order.
+A `firstFit` or `bestFit` node works the same way over whole alternatives. Before the parent gives room, it reports the smallest size among its alternatives, which is the `min` in #630. A wrapped flow whose width comes from the room needs its height as a function of its width, `h(w)`. That is stage 3 of the shipping order.
 
 ## Railroad diagrams
 
@@ -684,11 +688,11 @@ Their layout has three steps. Alignment picks where each part's rail enters and 
 | Sequence, wrapped into rows (inline vertical concatenation)                                          | `spread({ dir: "x", wrap: {...} })`. Each wrapped row is a row of the silhouette.                                                                       |
 | Choice (positive stack)                                                                              | `spread({ dir: "y" }, [top, bottom])`. Each branch is its own track, so this is a spread and not a stack.                                               |
 | Loop (negative stack)                                                                                | The same spread. Its lower track reads right to left, which is `reverse: true`, an option `spread` has today.                                           |
-| Collapse: `(+ (+ a b) c)` drawn as one three-way stack                                               | The nested-flow rule along y. Whether to collapse is a `choose`, because authors sometimes keep negative stacks apart on purpose.                       |
-| Local wrapping: the first wrap, in order of preference, whose min-content width fits                 | First fit over an ordered `choose`, the default.                                                                                                        |
+| Collapse: `(+ (+ a b) c)` drawn as one three-way stack                                               | The nested-flow rule along y. Whether to collapse is a `firstFit`, because authors sometimes keep negative stacks apart on purpose.                     |
+| Local wrapping: the first wrap, in order of preference, whose min-content width fits                 | `firstFit` over an ordered list.                                                                                                                        |
 | Wrap cost `max(0, maxContent − w)² + 10 · Σ ℓ · 4^depth`, then the smallest max-content width        | `cost: [Cost.overflow(), Cost.weighted(Cost.lines(), 4 ** depth), Cost.balance()]`. The grammar function passes the depth, so no hidden rule is needed. |
 | Objectives ranked lexicographically or by a linear combination                                       | The `cost: [...]` list is lexicographic, and `Cost.weighted` is the linear form.                                                                        |
-| min-content and max-content widths                                                                   | `choose` reporting its smallest size (#630), and `h(w)` from stage 3 of the shipping order.                                                             |
+| min-content and max-content widths                                                                   | `firstFit` and `bestFit` reporting their smallest size (#630), and `h(w)` from stage 3 of the shipping order.                                           |
 | Justification: grow parts to max-content, then split the rest between gaps (`flex-absorb`) and parts | The layout engine's room and `fr` distribution (#1176). Even gaps are #1165.                                                                            |
 | Rails                                                                                                | Connectors drawn after layout between anchors. They stretch when justification adds width.                                                              |
 
@@ -781,9 +785,9 @@ obj = seq(
 ```js
 // (a | b | c) written as two binary choices. The inner spread has the same
 // direction and no options of its own, so it continues the outer tracks and
-// draws as one three-way choice. choose decides whether to keep it separate.
+// draws as one three-way choice. firstFit decides whether to keep it separate.
 const tracks = (branches) => spread({ dir: "y", spacing: 8 }, branches);
-choose([
+firstFit([
   rails(tracks([a, tracks([b, c])])), // collapsed: one set of brackets
   rails(tracks([a, rails(tracks([b, c]))])), // nested: two sets of brackets
 ]);
@@ -799,58 +803,58 @@ choose([
 
 ## How it composes
 
-- **Layout engine.** A `choose` node lays out each alternative in the room its parent gives, and keeps the chosen one. When the parent asks for its size before giving room, `choose` reports the smallest size among its alternatives (#630). Monotone piecewise-linear claims stay invertible under `min`.
-- **Scale scopes.** A choice must not change a scale domain (#486). Alternatives that would give different domains are an error. The search is bounded to the scope that holds the `choose`.
+- **Layout engine.** A `firstFit` or `bestFit` node lays out each alternative in the room its parent gives, and keeps the chosen one. When the parent asks for its size before giving room, it reports the smallest size among its alternatives (#630). Monotone piecewise-linear claims stay invertible under `min`.
+- **Scale scopes.** A choice must not change a scale domain (#486). Alternatives that would give different domains are an error. The search is bounded to the scope that holds the `firstFit` or `bestFit`.
 - **Spaces.** A wrapped `stack` keeps one glued space, and a wrapped `spread` keeps separate spaces. Wrapping changes rows, not spaces, so axes and scales come out the same as without `wrap`.
 - **Coordinate transforms.** The choice is made in the layout space, before the coordinate transform. In polar coordinates `Cost.overflow` measures the box, not the arc. That is fine for labels and rows, which do not bend.
 - **Animation.** A choice can change between frames. A tween between two alternatives moves shared marks by key. A choice that flips back and forth while a value changes is a known risk, and we would add hysteresis only if it shows up.
-- **Data types.** Nothing new. Ranges in `choose({ from, to })` are plain numbers.
-- **Python.** `choose` is a builtin construct with a list of children or values. Costs are strategies such as `Cost.overflow()` in the `STRATEGIES` table. A cost function crosses through the callback runner once #1101 decides its spelling.
+- **Data types.** Nothing new. Ranges in `firstFit({ from, to })` and `bestFit({ from, to })` are plain numbers.
+- **Python.** `first_fit` and `best_fit` are a builtin construct with a list of children or values. Costs are strategies such as `Cost.overflow()` in the `STRATEGIES` table. A cost function crosses through the callback runner once #1101 decides its spelling.
 
 ## Overlap with existing operators
 
-| Existing                                         | Relation                                                                                               | Regime                                                                            |
-| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------- |
-| `angle: "auto"`, `chooseFirstFit`                | `"auto"` becomes named sugar for a written-out `choose`                                                | exact rewrite, and the special loop is deleted                                    |
-| `.label({ position: Place.around })`             | each label's first free position is a `choose` over `Place.along` candidates, with an overlap fit test | exact rewrite, and the placer becomes a client of `choose`                        |
-| `spread({ by: chunk(n) })`, `table({ numCols })` | `wrap: { cols: n }` is the same as nested spreads over chunks                                          | exact rewrite. We define `wrap: { cols }` by it, and `chunk` stays for other uses |
-| `stack`, `spread`                                | `wrap` is an option on both                                                                            | no overlap. Wrapping is about rows, and glue is about spaces                      |
-| `Overlap` family (`scatter`)                     | deterministic, with no alternatives                                                                    | none                                                                              |
-| region `union` (shape compositing)               | the name is taken, so we do not call the row geometry a "union" in the API                             | none, naming only                                                                 |
+| Existing                                         | Relation                                                                                                 | Regime                                                                            |
+| ------------------------------------------------ | -------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `angle: "auto"`, `chooseFirstFit`                | `"auto"` becomes named sugar for a written-out `firstFit`                                                | exact rewrite, and the special loop is deleted                                    |
+| `.label({ position: Place.around })`             | each label's first free position is a `firstFit` over `Place.along` candidates, with an overlap fit test | exact rewrite, and the placer becomes a client of `firstFit`                      |
+| `spread({ by: chunk(n) })`, `table({ numCols })` | `wrap: { cols: n }` is the same as nested spreads over chunks                                            | exact rewrite. We define `wrap: { cols }` by it, and `chunk` stays for other uses |
+| `stack`, `spread`                                | `wrap` is an option on both                                                                              | no overlap. Wrapping is about rows, and glue is about spaces                      |
+| `Overlap` family (`scatter`)                     | deterministic, with no alternatives                                                                      | none                                                                              |
+| region `union` (shape compositing)               | the name is taken, so we do not call the row geometry a "union" in the API                               | none, naming only                                                                 |
 
 ## Trade-offs
 
 - **Easy.** Every example above is a few lines. The default (first fit) is predictable. Costs are named terms that a user can read. Wrapping keeps the meaning of `stack` and `spread`.
-- **Awkward.** Options have to declare that they accept `choose`. A cost over several terms is lexicographic, and users may expect a weighted sum. The nested-flow rule is one more thing to learn, though it changes nothing for charts that do not wrap.
-- **New terms.** `choose`, `Cost` and the `wrap` option, and `Break` if you want it. "Silhouette" stays internal.
+- **Awkward.** Options have to declare that they accept `firstFit` and `bestFit`. A cost over several terms is lexicographic, and users may expect a weighted sum. The nested-flow rule is one more thing to learn, though it changes nothing for charts that do not wrap.
+- **New terms.** `firstFit`, `bestFit`, `Cost` and the `wrap` option, and `Break` if you want it. "Silhouette" stays internal.
 - **Extension cost.** New cost terms are new entries in the `Cost` family. User cost functions wait for #1101.
 
 ## Recommendation
 
 Approach B with first fit by default and a `Cost` list when given, `wrap` as an option on `stack` and `spread`, and no `Break` family.
 
-- **It desugars into the core.** The value form of `choose` desugars to the node form. Wrapping desugars to a `choose` at each seam plus a ranking. `"auto"` desugars to a written-out `choose`. The core grows by one operator, one option and one internal summary (`principles.md`, "Why keep the core small").
-- **One concept is one operator.** Label angle, tick count, label placement, waffle columns, line breaks and pretty printing all use `choose`. Two existing first-fit loops (`chooseFirstFit` and the label placer) become clients of it (`api-design.md`, "One concept is one operator").
+- **It desugars into the core.** The value form of `firstFit` and `bestFit` desugars to the node form. Wrapping desugars to a `firstFit` or `bestFit` at each seam plus a ranking. `"auto"` desugars to a written-out `firstFit`. The core grows by one operator, one option and one internal summary (`principles.md`, "Why keep the core small").
+- **One concept is one operator.** Label angle, tick count, label placement, waffle columns, line breaks and pretty printing all use `firstFit` and `bestFit`. Two existing first-fit loops (`chooseFirstFit` and the label placer) become clients of it (`api-design.md`, "One concept is one operator").
 - **Overlaps stay at the edges.** Glue versus separate stays on `stack` versus `spread`, and wrapping is a separate option on both, so no two operators share half their behavior.
 - **Names match precedent.** `wrap` is the CSS and Flutter word. `choose` is a plain verb, like most GoFish operators (`spread`, `stack`, `derive`, `filter`, `resolve`). It avoids the pretty printer's `group`, which already means something else in GoFish, and `alt`, which is jargon.
 - **Closed kinds plus a function.** `Cost` is a closed family like the others, and the function escape hatch is #1101's question, not a new one.
-- **Same shape in JS and Python.** `choose([...], cost=[Cost.overflow()])` in both.
+- **Same shape in JS and Python.** `bestFit([...], { cost: [Cost.overflow()] })` in JS and `best_fit([...], cost=[Cost.overflow()])` in Python.
 
-The runner-up is Approach C. It is a subset of B, with the same engine and no user-facing `choose`. If you want to ship waffles and paragraphs before deciding on the value form, ship `wrap: { cols: "auto" }` and the cost first. Each `"auto"` is then a named `choose` that B makes writable later.
+The runner-up is Approach C. It is a subset of B, with the same engine and no user-facing `firstFit` or `bestFit`. If you want to ship waffles and paragraphs before deciding on the value form, ship `wrap: { cols: "auto" }` and the cost first. Each `"auto"` is then a named `firstFit` or `bestFit` that B makes writable later.
 
 ## Shipping order
 
 1. `wrap: { cols }` and `wrap: true` on `stack` and `spread`, with greedy breaks and the nested-flow rule. This needs no choice machinery and works on today's engine (#122 comment, 07-12). `stack` also takes `spacing`.
-2. `choose` with first fit as a node and as an option value. Port `angle: "auto"` and the label placer to it, and delete `chooseFirstFit`'s whole-chart loop.
-3. `Cost` with a frontier inside wrapped flows and `choose`. This brings `Cost.badness`, `cols: choose(...)` with `Cost.waste()`, and pretty printing. This step needs the cross-axis claim `h(w)` for a wrapped flow whose width comes from the room (silhouette note §6).
+2. `firstFit` as a node and as an option value. Port `angle: "auto"` and the label placer to it, and delete `chooseFirstFit`'s whole-chart loop.
+3. `Cost` with a frontier inside wrapped flows and `bestFit`. This brings `Cost.badness`, `cols: bestFit(...)` with `Cost.waste()`, and pretty printing. This step needs the cross-axis claim `h(w)` for a wrapped flow whose width comes from the room (silhouette note §6).
 
 ## Decisions for Josh
 
 1. Is the operator called `choose`? Other options are `choice`, `alt`, `oneOf` and `firstOf`. Parsec's `choice` tries alternatives in order, which is the best argument for `choice`.
-2. Should `choose` also be an option value (B), or only a node (A)?
+2. Should `firstFit` and `bestFit` also be an option value (B), or only a node (A)?
 3. Is first fit in list order the default, with `cost` as the override? The other option is to always minimize a default cost.
 4. Is `cost` a lexicographic list of `Cost` terms, with `Cost.weighted` for sums?
-5. Is the range spelled `choose({ from: 4, to: 24 })`, with an integer step when both ends are integers? Python would use `choose(start=4, stop=24)`.
+5. Is the range spelled `firstFit({ from: 4, to: 24 })`, with an integer step when both ends are integers? Python would use `first_fit(start=4, stop=24)`.
 6. Is wrapping an option on `stack` and `spread` (`wrap: { cols }`), or its own operator?
 7. Does wrapping name its rule with `Break` (`wrap: { break: Break.optimal() }`), or with a cost (`wrap: { cost: Cost.badness() }`)?
 8. Is the nested-flow rule right? A same-direction `stack` or `spread` without its own `wrap` continues the parent's rows, and every other child is a block.
@@ -867,22 +871,24 @@ The runner-up is Approach C. It is a subset of B, with the same engine and no us
 ## Syntax to review
 
 ```js
-choose([a, b, c]);
-choose([a, b], { cost: [Cost.overflow(), Cost.lines()] });
-chart(data, { axes: { x: { label: { angle: choose([0, 45, 90]) } } } });
+firstFit([a, b, c]);
+bestFit([a, b], { cost: [Cost.overflow(), Cost.lines()] });
+chart(data, { axes: { x: { label: { angle: firstFit([0, 45, 90]) } } } });
 chart(data, {
   axes: {
-    x: { label: choose([{ angle: 0 }, { angle: 45 }, { hidden: true }]) },
+    x: { label: firstFit([{ angle: 0 }, { angle: 45 }, { hidden: true }]) },
   },
 });
-chart(data, { axes: { x: { label: { angle: choose({ from: 0, to: 90 }) } } } });
 chart(data, {
-  axes: { x: { ticks: { count: choose([10, 8, 6, 5, 4, 3, 2]) } } },
+  axes: { x: { label: { angle: firstFit({ from: 0, to: 90 }) } } },
+});
+chart(data, {
+  axes: { x: { ticks: { count: firstFit([10, 8, 6, 5, 4, 3, 2]) } } },
 });
 stack({ by: "species", dir: "x", wrap: { cols: 10 } });
 stack({
   dir: "x",
-  wrap: { cols: choose({ from: 4, to: 24 }, { cost: Cost.waste() }) },
+  wrap: { cols: bestFit({ from: 4, to: 24 }, { cost: Cost.waste() }) },
 });
 spread({ by: "panel", dir: "x", wrap: { cols: 3 } });
 spread({ dir: "x", w: 260, wrap: true });

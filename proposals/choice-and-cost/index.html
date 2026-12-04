@@ -557,6 +557,39 @@
           margin: 0 0 4px;
         }
       }
+      section.prose-w > h2 {
+        max-width: none;
+      }
+      .tag code {
+        text-transform: none;
+        background: none;
+        padding: 0;
+      }
+      blockquote {
+        border-left: 3px solid var(--line);
+        margin: 12px 0;
+        padding: 2px 0 2px 14px;
+        color: var(--muted);
+        max-width: 65ch;
+      }
+      blockquote p {
+        margin: 6px 0;
+      }
+      .natural {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        align-items: flex-start;
+        margin: 12px 0;
+      }
+      .natural figure {
+        margin: 0;
+        max-width: 100%;
+      }
+      .natural figcaption {
+        width: 0;
+        min-width: 100%;
+      }
     </style>
   </head>
   <body>
@@ -571,27 +604,32 @@
         </p>
         <ul>
           <li>
-            Add one operator, <code>choose</code>, which lists alternatives in
-            order of preference. You can use it as a node over child subtrees,
-            and you can also use it as the value of an option, e.g.
-            <code>angle: choose([0, 45, 90])</code> or
-            <code>cols: choose({ from: 4, to: 24 })</code>.
+            Add one operator, <code>firstFit</code> and <code>bestFit</code>,
+            which lists alternatives in order of preference. You can use it as a
+            node over child subtrees, and you can also use it as the value of an
+            option, e.g. <code>angle: firstFit([0, 45, 90])</code> or
+            <code>cols: firstFit({ from: 4, to: 24 })</code>.
           </li>
           <li>
             Add a <code>Cost</code> strategy family that says how alternatives
-            are ranked. By default <code>choose</code> takes the first
-            alternative that fits. With
-            <code>cost: [Cost.overflow(), Cost.lines()]</code> it takes the
-            alternative with the lowest cost, compared term by term.
+            are ranked. <span class="tag rec">Decided 2026-12-04</span>
+            <code>firstFit(alternatives)</code> takes the first alternative, in
+            the author's order, that fits. It takes no cost.
+            <code
+              >bestFit(alternatives, { cost: [Cost.overflow(), Cost.lines()]
+              })</code
+            >
+            takes the alternative with the lowest cost, compared term by term.
           </li>
           <li>
             Add a <code>wrap</code> option to <code>stack</code> and
             <code>spread</code>. It folds the operator's row of children into
             several rows. Each seam between two children is a
-            <code>choose</code> between continuing on the current row and
-            starting a new row, so the same ranking rule applies. By default the
-            first fit at each seam gives greedy line breaking.
-            <code>wrap: { cost: Cost.badness() }</code> gives Knuth-Plass.
+            <code>firstFit</code> or <code>bestFit</code> between continuing on
+            the current row and starting a new row, so the same ranking rule
+            applies. By default the first fit at each seam gives greedy line
+            breaking. <code>wrap: { cost: Cost.badness() }</code> gives
+            Knuth-Plass.
           </li>
         </ul>
         <p>
@@ -603,10 +641,29 @@
           wraps, and a facet grid is a <code>spread</code> by panel that wraps.
         </p>
         <p class="reco">
-          <b>Recommendation.</b> Approach B with first fit by default and a
-          <code>Cost</code> list when given, <code>wrap</code> as an option on
-          <code>stack</code> and <code>spread</code>, and no
-          <code>Break</code> family.
+          On 2026-12-04 the operator this proposal first called
+          <code>choose</code> was renamed to <code>firstFit</code> and
+          <code>bestFit</code>, and a conditional on the size,
+          <code>cases</code> with <code>bounds.w</code> and
+          <code>bounds.h</code>, was added beside it. Those decisions were made
+          in
+          <a href="https://claude.ai/artifact/QXp1zBztMG1DXpoSLZj4zQ"
+            >Branching a Layout on Its Size</a
+          >, and the sections marked with that date below come from it. The low
+          level under both, a custom layout written as <code>measure</code> and
+          <code>place</code> functions, is in
+          <a href="https://claude.ai/artifact/JDLfHPePJ1GkP6GuVjXDHg"
+            >Layouts in User Space</a
+          >.
+        </p>
+        <p class="reco">
+          <b>Recommendation.</b>
+          <span class="tag rec">Decided 2026-12-04</span> Approach B with two
+          names. <code>firstFit</code> takes the first alternative, in the
+          author's order, that fits, and <code>bestFit</code> takes the
+          alternative with the lowest cost, given as a <code>Cost</code> list.
+          Also <code>wrap</code> as an option on <code>stack</code> and
+          <code>spread</code>, and no <code>Break</code> family.
         </p>
         <p class="reco">
           <b>Open on purpose.</b> Whether wrapping names its rule with a
@@ -617,7 +674,12 @@
           both ways. We lean toward no <code>Break</code>.
         </p>
         <nav class="toc">
-          <a href="#gallery">Gallery</a
+          <a href="#orthogonal">Cases and the fit operators</a
+          ><a href="#names">The names</a
+          ><a href="#cost-extend">A choice with a cost</a
+          ><a href="#a-choice-is-a-value">A choice is a value</a
+          ><a href="#prototype">What the prototype showed</a
+          ><a href="#gallery">Gallery</a
           ><a href="#break-or-no-break">Break or no Break</a
           ><a href="#approaches">Approaches</a
           ><a href="#wrapping">Where wrapping lives</a
@@ -631,14 +693,568 @@
       <div class="syntax">
         <pre
           class="code"
-        ><code data-lang="javascript"><span class="ln">// Stacked waffle: species glued into one count, folded into rows.</span><span class="ln">// The column count is the one whose square cells fill the box best.</span><span class="ln">chart(seafood)</span><span class="ln">  .flow(</span><span class="ln">    stack({</span><span class="ln">      by: "species",</span><span class="ln">      dir: "x",</span><span class="ln">      wrap: { cols: choose({ from: 4, to: 24 }, { cost: Cost.waste() }) },</span><span class="ln">    }),</span><span class="ln">    derive((d) =&gt; repeat(d, "count")),</span><span class="ln">    stack({ dir: "x" })</span><span class="ln">  )</span><span class="ln">  .mark(rect({ fill: "species" }));</span><span class="ln"></span><span class="ln">// Paragraph: Knuth-Plass line breaking.</span><span class="ln">spread(</span><span class="ln">  { dir: "x", spacing: "0.5ch", w: 260, wrap: { cost: Cost.badness() } },</span><span class="ln">  words.map((w) =&gt; text({ text: w }))</span><span class="ln">);</span><span class="ln"></span><span class="ln">// Axis labels: the first angle whose labels do not overlap.</span><span class="ln">chart(data, { axes: { x: { label: { angle: choose([0, 45, 90]) } } } });</span></code></pre>
+        ><code data-lang="javascript"><span class="ln">// Stacked waffle: species glued into one count, folded into rows.</span><span class="ln">// The column count is the one whose square cells fill the box best.</span><span class="ln">chart(seafood)</span><span class="ln">  .flow(</span><span class="ln">    stack({</span><span class="ln">      by: "species",</span><span class="ln">      dir: "x",</span><span class="ln">      wrap: { cols: bestFit({ from: 4, to: 24 }, { cost: Cost.waste() }) },</span><span class="ln">    }),</span><span class="ln">    derive((d) =&gt; repeat(d, "count")),</span><span class="ln">    stack({ dir: "x" })</span><span class="ln">  )</span><span class="ln">  .mark(rect({ fill: "species" }));</span><span class="ln"></span><span class="ln">// Paragraph: Knuth-Plass line breaking.</span><span class="ln">spread(</span><span class="ln">  { dir: "x", spacing: "0.5ch", w: 260, wrap: { cost: Cost.badness() } },</span><span class="ln">  words.map((w) =&gt; text({ text: w }))</span><span class="ln">);</span><span class="ln"></span><span class="ln">// Axis labels: the first angle whose labels do not overlap.</span><span class="ln">chart(data, { axes: { x: { label: { angle: firstFit([0, 45, 90]) } } } });</span></code></pre>
       </div>
       <h3>Syntax to review</h3>
       <div class="syntax">
         <pre
           class="code"
-        ><code data-lang="javascript"><span class="ln">choose([a, b, c]);</span><span class="ln">choose([a, b], { cost: [Cost.overflow(), Cost.lines()] });</span><span class="ln">chart(data, { axes: { x: { label: { angle: choose([0, 45, 90]) } } } });</span><span class="ln">chart(data, {</span><span class="ln">  axes: {</span><span class="ln">    x: { label: choose([{ angle: 0 }, { angle: 45 }, { hidden: true }]) },</span><span class="ln">  },</span><span class="ln">});</span><span class="ln">chart(data, { axes: { x: { label: { angle: choose({ from: 0, to: 90 }) } } } });</span><span class="ln">chart(data, {</span><span class="ln">  axes: { x: { ticks: { count: choose([10, 8, 6, 5, 4, 3, 2]) } } },</span><span class="ln">});</span><span class="ln">stack({ by: "species", dir: "x", wrap: { cols: 10 } });</span><span class="ln">stack({</span><span class="ln">  dir: "x",</span><span class="ln">  wrap: { cols: choose({ from: 4, to: 24 }, { cost: Cost.waste() }) },</span><span class="ln">});</span><span class="ln">spread({ by: "panel", dir: "x", wrap: { cols: 3 } });</span><span class="ln">spread({ dir: "x", w: 260, wrap: true });</span><span class="ln">spread({ dir: "x", w: 260, wrap: { cost: Cost.badness() } }); // or { break: Break.optimal() }</span><span class="ln">text({ text: para, w: 260, wrap: { cost: Cost.badness() } });</span></code></pre>
+        ><code data-lang="javascript"><span class="ln">firstFit([a, b, c]);</span><span class="ln">bestFit([a, b], { cost: [Cost.overflow(), Cost.lines()] });</span><span class="ln">chart(data, { axes: { x: { label: { angle: firstFit([0, 45, 90]) } } } });</span><span class="ln">chart(data, {</span><span class="ln">  axes: {</span><span class="ln">    x: { label: firstFit([{ angle: 0 }, { angle: 45 }, { hidden: true }]) },</span><span class="ln">  },</span><span class="ln">});</span><span class="ln">chart(data, { axes: { x: { label: { angle: firstFit({ from: 0, to: 90 }) } } } });</span><span class="ln">chart(data, {</span><span class="ln">  axes: { x: { ticks: { count: firstFit([10, 8, 6, 5, 4, 3, 2]) } } },</span><span class="ln">});</span><span class="ln">stack({ by: "species", dir: "x", wrap: { cols: 10 } });</span><span class="ln">stack({</span><span class="ln">  dir: "x",</span><span class="ln">  wrap: { cols: bestFit({ from: 4, to: 24 }, { cost: Cost.waste() }) },</span><span class="ln">});</span><span class="ln">spread({ by: "panel", dir: "x", wrap: { cols: 3 } });</span><span class="ln">spread({ dir: "x", w: 260, wrap: true });</span><span class="ln">spread({ dir: "x", w: 260, wrap: { cost: Cost.badness() } }); // or { break: Break.optimal() }</span><span class="ln">text({ text: para, w: 260, wrap: { cost: Cost.badness() } });</span></code></pre>
       </div>
+
+      <section class="prose-w">
+        <h2 id="orthogonal">
+          Are <code>cases</code> and the fit operators orthogonal?
+          <span class="tag add">Added 2026-12-04</span>
+        </h2>
+        <p>Josh's worry, in his words:</p>
+        <blockquote>
+          <p>
+            it seems like choose is more tightly integrated with layout than
+            cases... but the name <code>choose</code> suggests something more
+            generic than that! On the other hand, cases makes a lot of sense for
+            generic branching everywhere eg just picking colors based on some
+            data, but then if we give it access to bounds all of a sudden it
+            starts to have something to do with layout as well
+          </p>
+        </blockquote>
+        <p>
+          They are orthogonal if the line between them is who supplies the test.
+        </p>
+        <ul>
+          <li>
+            <b><code>cases</code></b
+            >: the author writes the test, as an expression over inputs. The
+            inputs are the data, the pointer, time, and now the bounds.
+          </li>
+          <li>
+            <b><code>firstFit</code> and <code>bestFit</code></b
+            >: the engine supplies the test. It lays out an alternative and
+            judges the result, by fit or by a cost. The author gives the
+            alternatives and at most names the cost.
+          </li>
+        </ul>
+        <p>
+          What each one selects is a separate question, and both can select any
+          value. So there are two independent axes, and all four combinations
+          exist.
+        </p>
+        <div class="tw">
+          <table>
+            <thead>
+              <tr>
+                <th></th>
+                <th>The author's condition decides</th>
+                <th>The engine's test decides</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Selects a value</th>
+                <td>
+                  <code
+                    >fill: cases([field("count").gt(cut),
+                    "red"]).otherwise("blue")</code
+                  >
+                </td>
+                <td><code>angle: firstFit([0, 45, 90])</code></td>
+              </tr>
+              <tr>
+                <th scope="row">Selects a layout</th>
+                <td>
+                  <code
+                    >cases([bounds.w.gtEq(400), row]).otherwise(column)</code
+                  >
+                </td>
+                <td><code>firstFit([beside, below])</code></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p>On the two halves of the worry:</p>
+        <p>
+          <b><code>cases</code> does not become a layout operator.</b>
+          <code>bounds</code> is an input, as the pointer and the clock are
+          inputs. A fill whose condition reads the pointer has to do with
+          interaction, and nobody would call <code>cases</code> an interaction
+          operator for it. What an expression has to do with comes from the
+          leaves it reads. At the root, the bounds are the size passed to
+          <code>render</code>, which is an input in the plainest sense.
+        </p>
+        <p>
+          A leaf does bring one rule with it, which is when it can be read. A
+          field can be read once there is a datum. The pointer can be read on
+          each frame. The bounds can be read only during layout. So an
+          expression that reads <code>bounds</code> cannot set something that
+          layout itself depends on from the outside, e.g., a bar's data height,
+          and that is an error. The prototype's measured lengths already have a
+          rule of this kind.
+        </p>
+        <p>
+          <b
+            >The fit operators are tied to layout by their test, and that is
+            where they should be.</b
+          >
+          The only thing an engine can judge without the author's help is the
+          result of laying something out. That is why its tests are "fits" and
+          the <code>Cost</code> family. What they select is generic: an angle, a
+          column count, a label placement, or a whole layout.
+        </p>
+        <p>
+          To keep the two from overlapping, this page drops one thing from its
+          earlier draft. <code>fits(alternative)</code> is not a leaf of the
+          expression language. With it,
+          <code>cases([fits(a), a]).otherwise(b)</code> and
+          <code>firstFit([a, b])</code> would be two spellings of one thing.
+          Without it, a <code>cases</code> condition never mentions the
+          alternative it guards, and a <code>firstFit</code> or
+          <code>bestFit</code> never takes a condition from the author. To use
+          both, nest them.
+        </p>
+        <p>
+          Underneath, both are one kind of node, as the next section shows. That
+          is shared machinery, and it is not an overlap an author sees.
+        </p>
+        <p>
+          Josh agreed with this line on 2026-12-04, and said that
+          <code>fits</code> inside <code>cases</code> makes it much blurrier. He
+          also asked for other names for <code>choose</code>, because the two
+          names are too similar to tell which one to use. The next section lists
+          them.
+        </p>
+      </section>
+
+      <section class="prose-w">
+        <h2 id="names">
+          The names <code>firstFit</code> and <code>bestFit</code>
+          <span class="tag add">Added 2026-12-04</span>
+        </h2>
+        <p><b>Decided on 2026-12-04: two names.</b></p>
+        <ul>
+          <li>
+            <b><code>firstFit(alternatives)</code></b> takes the first
+            alternative, in the author's order, that fits. It takes no cost. The
+            order is the preference.
+          </li>
+          <li>
+            <b><code>bestFit(alternatives, { cost })</code></b> ignores the
+            order and takes the alternative with the lowest cost. With no cost
+            given, the cost is the least overflow and then the least unused
+            space, which is the tightest fit.
+          </li>
+        </ul>
+        <p>
+          The difference is whether the author's order decides or a cost does.
+          Both names mean what they mean in bin packing.
+        </p>
+        <div class="syntax">
+          <pre
+            class="code"
+          ><code data-lang="javascript"><span class="ln">firstFit([beside, below]);                                            // legend</span><span class="ln">placement: firstFit(["inset-right", "outset-right"])                 // bar label</span><span class="ln">label: { angle: firstFit([0, 45, 90]) }                               // axis labels</span><span class="ln">wrap: { cols: bestFit({ from: 4, to: 24 }, { cost: Cost.waste() }) }  // columns</span></code></pre>
+        </div>
+        <p>
+          They are two presets of one node, and one is sugar for the other.
+          <code>Cost.order()</code> is the position in the list. It is new, and
+          it is there so the sugar can be written out in full.
+        </p>
+        <div class="syntax">
+          <pre
+            class="code"
+          ><code data-lang="javascript"><span class="ln">firstFit(xs);</span><span class="ln">// is the same as</span><span class="ln">bestFit(xs, { cost: [Cost.overflow(), Cost.order()] });</span></code></pre>
+        </div>
+        <p>
+          In Python they are <code>first_fit</code> and <code>best_fit</code>.
+        </p>
+        <p>The names that were considered:</p>
+        <div class="tw">
+          <table>
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Why not</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>choose</code></td>
+                <td>
+                  An author also chooses with <code>cases</code>. It has nothing
+                  to do with layout.
+                </td>
+              </tr>
+              <tr>
+                <td><code>auto</code></td>
+                <td>
+                  It says the engine decides. It has nothing to do with layout.
+                </td>
+              </tr>
+              <tr>
+                <td><code>fits</code></td>
+                <td><code>fits(x)</code> reads as a yes or no question.</td>
+              </tr>
+              <tr>
+                <td><code>fit</code></td>
+                <td>
+                  It can be taken as "scale these to fit", as in CSS
+                  <code>object-fit</code>.
+                </td>
+              </tr>
+              <tr>
+                <td><code>thatFits</code></td>
+                <td>
+                  SwiftUI's <code>ViewThatFits</code> without the "View". It is
+                  weak with a cost.
+                </td>
+              </tr>
+              <tr>
+                <td><code>tryFit</code></td>
+                <td>"Try" suggests the call may give nothing back.</td>
+              </tr>
+              <tr>
+                <td><code>fitOne</code></td>
+                <td>
+                  It leads with the verb "fit", and it is odd over a range.
+                </td>
+              </tr>
+              <tr>
+                <td><code>fallback</code>, <code>prefer</code></td>
+                <td>
+                  They suit an ordered list and do not suit a range or a cost.
+                </td>
+              </tr>
+              <tr>
+                <td><code>responsive</code>, <code>adaptive</code></td>
+                <td>A <code>cases</code> on the bounds is responsive too.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="prose-w">
+        <h2 id="cost-extend">
+          Does this extend to a choice with a cost?
+          <span class="tag add">Added 2026-12-04</span>
+        </h2>
+        <p>
+          Josh asked whether this extends to the general <code>bestFit</code>,
+          the one that picks by dynamic programming. It does, with one
+          correction to how the spellings relate.
+        </p>
+        <p>
+          The general node is a set of alternatives, a condition on each, and a
+          cost. The rule is to take the allowed alternative with the lowest
+          cost, and list order breaks a tie. The spellings are cases of it.
+        </p>
+        <div class="tw">
+          <table>
+            <thead>
+              <tr>
+                <th>Spelling</th>
+                <th>Which alternatives are allowed</th>
+                <th>Cost</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>cases([c1, a], [c2, b]).otherwise(d)</code></td>
+                <td>those whose condition holds</td>
+                <td>list order</td>
+              </tr>
+              <tr>
+                <td><code>firstFit([a, b, c])</code></td>
+                <td>those that fit</td>
+                <td>list order</td>
+              </tr>
+              <tr>
+                <td>
+                  <code
+                    >bestFit([a, b, c], { cost: [Cost.overflow(), Cost.lines()]
+                    })</code
+                  >
+                </td>
+                <td>all</td>
+                <td>the cost given</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          So the engine needs one kind of node for both. "The first whose
+          condition holds" is "the lowest cost" when the cost is the position in
+          the list. The author still sees separate operators, because
+          <code>cases</code> takes conditions, <code>firstFit</code> takes an
+          order, and <code>bestFit</code> takes a cost.
+        </p>
+        <p>
+          The rule on this page picks one node at a time. Dynamic programming
+          changes that step and nothing an author writes. Each alternative
+          reports its size as a set of candidates, a parent combines the sets
+          and drops a candidate that another one beats on every count, and the
+          pick happens once for the whole group that shares a scale. This is the
+          method of the pretty printers of Bernardy and of Porncharoenwase,
+          Pombrio and Torlak, and the choice and cost proposal covers it.
+        </p>
+        <p>What dynamic programming needs from a condition:</p>
+        <ul>
+          <li>
+            <b><code>fits</code> is safe.</b> If a larger candidate fits, a
+            smaller one fits too. That is the property that lets the engine drop
+            a beaten candidate without losing the best answer.
+          </li>
+          <li>
+            <b
+              >A condition on the bounds is safe where the bounds come from
+              outside the group being optimized.</b
+            >
+            The root, a treemap cell and a panel with a stated size are such
+            places. There the condition only removes alternatives before the
+            search starts.
+          </li>
+          <li>
+            <b
+              >A condition on the bounds is not always safe inside the group.</b
+            >
+            "Only when narrower than 300" can hold for a larger candidate and
+            fail for a smaller one, so the engine could not drop beaten
+            candidates across it. I have not worked out what the engine should
+            do there. It could search without dropping, or it could report an
+            error.
+          </li>
+        </ul>
+        <p>
+          A cost goes on <code>bestFit</code>. <code>cases</code> and
+          <code>firstFit</code> have none, because an author who writes a
+          conditional or an ordered list means the first that holds. To use
+          both, nest them, e.g.,
+          <code
+            >bestFit([cases([bounds.w.gtEq(400), a]).otherwise(b), c], { cost
+            })</code
+          >.
+        </p>
+      </section>
+
+      <section class="prose-w">
+        <h2 id="a-choice-is-a-value">
+          A choice is a value <span class="tag add">Added 2026-12-04</span>
+        </h2>
+        <p>
+          <code>cases</code> already picks a value for a channel, and the
+          operator that the choice and cost proposal calls <code>choose</code>
+          picks a value for an option, e.g.,
+          <code>angle: firstFit([0, 45, 90])</code>. A layout is one more kind
+          of value. So the same two forms work in three places.
+        </p>
+        <ul>
+          <li>As a node, where the values are layouts.</li>
+          <li>
+            As the value of an option, e.g.,
+            <code>placement: firstFit([...])</code> or
+            <code>cols: cases([bounds.w.gtEq(400), 3]).otherwise(2)</code>.
+          </li>
+          <li>
+            As the value of a channel, e.g.,
+            <code>fill: cases([...]).otherwise("blue")</code>.
+          </li>
+        </ul>
+        <p>
+          Use the option form when the alternatives differ in one option of one
+          mark. Use the node form when they differ in structure.
+        </p>
+
+        <h3>
+          Treemap names that show only when they fit
+          <span class="tag add">Added 2026-12-04</span>
+        </h3>
+        <p>
+          A label is an option of the mark, so the choice goes on the option's
+          value, as the choice and cost proposal has it. The cell is one mark,
+          and its label is either centered or hidden.
+        </p>
+        <div class="natural">
+          <figure>
+            <div class="plate">
+              <a href="img/lb-treemap-labels-that-fit.png"
+                ><img
+                  src="img/lb-treemap-labels-that-fit.png"
+                  alt="A squarified treemap of the catch where most cells show the species name"
+              /></a>
+            </div>
+          </figure>
+        </div>
+        <p>The proposed code:</p>
+        <div class="syntax">
+          <pre
+            class="code"
+          ><code data-lang="javascript"><span class="ln">rect({ fill: "lake" }).label(</span><span class="ln">  "species",</span><span class="ln">  firstFit([{ placement: "center" }, { hidden: true }])</span><span class="ln">);</span></code></pre>
+        </div>
+        <p>
+          The picture was rendered with one choice node for each cell, which
+          gives the same result. Two cells have no name. Some names touch the
+          edge of their cell, because the prototype's fit test has no padding.
+        </p>
+
+        <h3>
+          Bar labels inside the bar or outside it
+          <span class="tag add">Added 2026-12-04</span>
+        </h3>
+        <p>
+          The count sits inside the bar when it fits there and outside when it
+          does not. This is also a choice on an option's value.
+        </p>
+        <div class="natural">
+          <figure>
+            <div class="plate">
+              <a href="img/lb-bar-labels-inside-or-outside.png"
+                ><img
+                  src="img/lb-bar-labels-inside-or-outside.png"
+                  alt="Horizontal bars with the count inside long bars and beside short ones"
+              /></a>
+            </div>
+            <figcaption>
+              Made by hand. The story picks inside or outside for each bar from
+              a guessed scale.
+            </figcaption>
+          </figure>
+        </div>
+        <p>The proposed code:</p>
+        <div class="syntax">
+          <pre
+            class="code"
+          ><code data-lang="javascript"><span class="ln">chart(lakeTotals)</span><span class="ln">  .flow(spread({ by: "lake", dir: "y" }))</span><span class="ln">  .mark(</span><span class="ln">    rect({ w: "count" }).label("count", {</span><span class="ln">      placement: firstFit(["inset-right", "outset-right"]),</span><span class="ln">    })</span><span class="ln">  );</span></code></pre>
+        </div>
+        <p>
+          <code>firstFit</code> as the value of an option is not built. An
+          earlier draft of this page wrote this example as one choice node for
+          each bar. Josh pointed out that a label alternative belongs on the
+          option.
+        </p>
+      </section>
+
+      <section class="prose-w">
+        <h2 id="prototype">
+          What the prototype showed
+          <span class="tag add">Added 2026-12-04</span>
+        </h2>
+        <p>
+          The prototype's <code>cases</code> is a thin helper. It passes every
+          alternative to one <code>withBounds</code> as a child, and the
+          function returns the one to draw. So every alternative exists before
+          layout, and the node is a boundary.
+        </p>
+        <p>
+          <b>1. Alternatives as values work.</b> The split, the transposed
+          chart, the row or column of panels and the sparkline all ran with no
+          change to the prototype. There is no children argument and no callback
+          in the author's code.
+        </p>
+        <p>
+          <b
+            >2. An alternative that exists before layout gets its labels. A
+            layout built during layout gets none.</b
+          >
+          The three pictures below are the same stacked columns.
+        </p>
+        <div class="natural">
+          <figure>
+            <div class="plate">
+              <a href="img/lb-axes-no-branch.png"
+                ><img
+                  src="img/lb-axes-no-branch.png"
+                  alt="Columns with a count axis and lake names"
+              /></a>
+            </div>
+            <figcaption>
+              No branch. The count axis and the lake names are drawn.
+            </figcaption>
+          </figure>
+          <figure>
+            <div class="plate">
+              <a href="img/lb-axes-on-alternative.png"
+                ><img
+                  src="img/lb-axes-on-alternative.png"
+                  alt="Columns with lake names and no count axis"
+              /></a>
+            </div>
+            <figcaption>
+              An alternative of <code>cases</code>. The lake names are drawn.
+              The count axis is not.
+            </figcaption>
+          </figure>
+          <figure>
+            <div class="plate">
+              <a href="img/lb-axes-on-late-operator.png"
+                ><img
+                  src="img/lb-axes-on-late-operator.png"
+                  alt="Columns with no axis and no names"
+              /></a>
+            </div>
+            <figcaption>
+              Built inside a callback during layout. Nothing is drawn.
+            </figcaption>
+          </figure>
+        </div>
+        <p>
+          The count axis is missing in the middle picture because the node is a
+          boundary. It has a scale of its own, so the root has no count scale to
+          draw an axis for.
+        </p>
+        <p>
+          <b>3. The legend lists every alternative.</b> It was built before one
+          was picked.
+        </p>
+        <div class="natural">
+          <figure>
+            <div class="plate">
+              <a href="img/lb-legend-on-alternative.png"
+                ><img
+                  src="img/lb-legend-on-alternative.png"
+                  alt="Stacked columns with a legend that lists both species and lakes"
+              /></a>
+            </div>
+            <figcaption>
+              One alternative is drawn. The legend lists the entries of both.
+            </figcaption>
+          </figure>
+        </div>
+        <p>
+          <b
+            >4. A choice node inside a row of bars fails when the node is a
+            boundary.</b
+          >
+          The story put one choice node on each bar. Labels are better written
+          as an option value, as above, but the picture still shows what a
+          boundary does inside a layout that shares a scale.
+        </p>
+        <div class="natural">
+          <figure>
+            <div class="plate">
+              <a href="img/lb-bar-labels-choose-fit.png"
+                ><img
+                  src="img/lb-bar-labels-choose-fit.png"
+                  alt="Bars squashed to no height, each as wide as the chart"
+              /></a>
+            </div>
+            <figcaption>
+              One choice for each bar, on a boundary node.
+            </figcaption>
+          </figure>
+        </div>
+        <p>
+          Each bar's node got a slot with no height, because a boundary reports
+          no size of its own. Each bar is as wide as the chart, because each
+          node has its own scale. The treemap names work only because a treemap
+          cell's size is given from outside.
+        </p>
+        <p>
+          Points 2, 3 and 4 have one cause. A boundary cuts the choice off from
+          the layout around it. So the choice has to be a node kind of its own
+          that sizes itself to the alternative it draws and shares its parent's
+          scale. That is the full <code>firstFit</code> and
+          <code>bestFit</code> Josh asked for, and "Layouts in User Space" has a
+          sketch of how to build it.
+        </p>
+      </section>
 
       <h2 id="gallery">Example gallery</h2>
       <p class="small">
@@ -693,12 +1309,12 @@
             <h4><span class="tag add">Proposed</span></h4>
             <pre
               class="code"
-            ><code data-lang="javascript"><span class="ln">chart(seafood, { axes: { x: { side: "end" } } })</span><span class="ln">  .flow(</span><span class="ln">    spread({ by: "lake", spacing: 8, dir: "x", axes: false, alignment: "end" }),</span><span class="ln add">    stack({</span><span class="ln add">      by: "species",</span><span class="ln add">      dir: "x",</span><span class="ln add">      spacing: 2,</span><span class="ln add">      reverse: "rows",</span><span class="ln add">      wrap: { cols: choose({ from: 4, to: 24 }, { cost: Cost.waste() }) },</span><span class="ln add">    }),</span><span class="ln add">    derive((d) =&gt; repeat(d, "count")),</span><span class="ln add">    stack({ dir: "x" })</span><span class="ln">  )</span><span class="ln add">  .mark(rect({ fill: "species" }))</span><span class="ln add">  .render(container, { w: 600, h: 200 });</span></code></pre>
+            ><code data-lang="javascript"><span class="ln">chart(seafood, { axes: { x: { side: "end" } } })</span><span class="ln">  .flow(</span><span class="ln">    spread({ by: "lake", spacing: 8, dir: "x", axes: false, alignment: "end" }),</span><span class="ln add">    stack({</span><span class="ln add">      by: "species",</span><span class="ln add">      dir: "x",</span><span class="ln add">      spacing: 2,</span><span class="ln add">      reverse: "rows",</span><span class="ln add">      wrap: { cols: bestFit({ from: 4, to: 24 }, { cost: Cost.waste() }) },</span><span class="ln add">    }),</span><span class="ln add">    derive((d) =&gt; repeat(d, "count")),</span><span class="ln add">    stack({ dir: "x" })</span><span class="ln">  )</span><span class="ln add">  .mark(rect({ fill: "species" }))</span><span class="ln add">  .render(container, { w: 600, h: 200 });</span></code></pre>
             <details class="py">
               <summary>Python</summary>
               <pre
                 class="code"
-              ><code data-lang="python"><span class="ln add">(</span><span class="ln add">    chart(seafood, axes={"x": {"side": "end"}})</span><span class="ln add">    .flow(</span><span class="ln add">        spread(by="lake", spacing=8, dir="x", axes=False, alignment="end"),</span><span class="ln add">        stack(</span><span class="ln add">            by="species",</span><span class="ln add">            dir="x",</span><span class="ln add">            spacing=2,</span><span class="ln add">            reverse="rows",</span><span class="ln add">            wrap={"cols": choose(start=4, stop=24, cost=Cost.waste())},</span><span class="ln add">        ),</span><span class="ln add">        derive(lambda d: repeat(d, "count")),</span><span class="ln add">        stack(dir="x"),</span><span class="ln add">    )</span><span class="ln add">    .mark(rect(fill="species"))</span><span class="ln add">)</span></code></pre>
+              ><code data-lang="python"><span class="ln add">(</span><span class="ln add">    chart(seafood, axes={"x": {"side": "end"}})</span><span class="ln add">    .flow(</span><span class="ln add">        spread(by="lake", spacing=8, dir="x", axes=False, alignment="end"),</span><span class="ln add">        stack(</span><span class="ln add">            by="species",</span><span class="ln add">            dir="x",</span><span class="ln add">            spacing=2,</span><span class="ln add">            reverse="rows",</span><span class="ln add">            wrap={"cols": best_fit(start=4, stop=24, cost=Cost.waste())},</span><span class="ln add">        ),</span><span class="ln add">        derive(lambda d: repeat(d, "count")),</span><span class="ln add">        stack(dir="x"),</span><span class="ln add">    )</span><span class="ln add">    .mark(rect(fill="species"))</span><span class="ln add">)</span></code></pre>
             </details>
           </div>
           <div>
@@ -843,12 +1459,12 @@
             <h4><span class="tag add">Proposed</span></h4>
             <pre
               class="code"
-            ><code data-lang="javascript"><span class="ln add">const row = (items) =&gt;</span><span class="ln add">  spread({ dir: "x", spacing: "1ch", alignment: "start" }, items);</span><span class="ln add">const column = (items) =&gt; spread({ dir: "y", alignment: "start" }, items);</span><span class="ln add">const glued = (items) =&gt; stack({ dir: "x", alignment: "start" }, items);</span><span class="ln add">const word = (s) =&gt; text({ text: s, font: "mono" });</span><span class="ln"></span><span class="ln add">const sexp = (e) =&gt; {</span><span class="ln add">  if (typeof e === "string") return word(e);</span><span class="ln add">  const [head, ...args] = e.map(sexp);</span><span class="ln">  // "(" sticks to the head, and ")" sticks to the last argument</span><span class="ln add">  const open = glued([word("("), head]);</span><span class="ln add">  const rest = [...args.slice(0, -1), glued([args.at(-1), word(")")])];</span><span class="ln add">  return choose(</span><span class="ln add">    [</span><span class="ln">      // flat: everything on one row</span><span class="ln add">      row([open, ...rest]),</span><span class="ln">      // hang: the head, then the arguments in a column that starts after it</span><span class="ln add">      row([open, column(rest)]),</span><span class="ln">      // indent: the head alone, then the arguments indented by two columns</span><span class="ln add">      column([open, offset({ x: "2ch" }, column(rest))]),</span><span class="ln add">    ],</span><span class="ln add">    { cost: [Cost.overflow(), Cost.lines()] }</span><span class="ln add">  );</span><span class="ln add">};</span><span class="ln"></span><span class="ln add">sexp(program).render(container, { w: 40 * CH });</span></code></pre>
+            ><code data-lang="javascript"><span class="ln add">const row = (items) =&gt;</span><span class="ln add">  spread({ dir: "x", spacing: "1ch", alignment: "start" }, items);</span><span class="ln add">const column = (items) =&gt; spread({ dir: "y", alignment: "start" }, items);</span><span class="ln add">const glued = (items) =&gt; stack({ dir: "x", alignment: "start" }, items);</span><span class="ln add">const word = (s) =&gt; text({ text: s, font: "mono" });</span><span class="ln"></span><span class="ln add">const sexp = (e) =&gt; {</span><span class="ln add">  if (typeof e === "string") return word(e);</span><span class="ln add">  const [head, ...args] = e.map(sexp);</span><span class="ln">  // "(" sticks to the head, and ")" sticks to the last argument</span><span class="ln add">  const open = glued([word("("), head]);</span><span class="ln add">  const rest = [...args.slice(0, -1), glued([args.at(-1), word(")")])];</span><span class="ln add">  return bestFit(</span><span class="ln add">    [</span><span class="ln">      // flat: everything on one row</span><span class="ln add">      row([open, ...rest]),</span><span class="ln">      // hang: the head, then the arguments in a column that starts after it</span><span class="ln add">      row([open, column(rest)]),</span><span class="ln">      // indent: the head alone, then the arguments indented by two columns</span><span class="ln add">      column([open, offset({ x: "2ch" }, column(rest))]),</span><span class="ln add">    ],</span><span class="ln add">    { cost: [Cost.overflow(), Cost.lines()] }</span><span class="ln add">  );</span><span class="ln add">};</span><span class="ln"></span><span class="ln add">sexp(program).render(container, { w: 40 * CH });</span></code></pre>
             <details class="py">
               <summary>Python</summary>
               <pre
                 class="code"
-              ><code data-lang="python"><span class="ln add">def row(items):</span><span class="ln add">    return spread(items, dir="x", spacing="1ch", alignment="start")</span><span class="ln"></span><span class="ln"></span><span class="ln add">def column(items):</span><span class="ln add">    return spread(items, dir="y", alignment="start")</span><span class="ln"></span><span class="ln"></span><span class="ln add">def glued(items):</span><span class="ln add">    return stack(items, dir="x", alignment="start")</span><span class="ln"></span><span class="ln"></span><span class="ln add">def word(s):</span><span class="ln add">    return text(text=s, font="mono")</span><span class="ln"></span><span class="ln"></span><span class="ln add">def sexp(e):</span><span class="ln add">    if isinstance(e, str):</span><span class="ln add">        return word(e)</span><span class="ln add">    head, *args = [sexp(x) for x in e]</span><span class="ln add">    open_ = glued([word("("), head])</span><span class="ln add">    rest = [*args[:-1], glued([args[-1], word(")")])]</span><span class="ln add">    return choose(</span><span class="ln add">        [</span><span class="ln add">            row([open_, *rest]),</span><span class="ln add">            row([open_, column(rest)]),</span><span class="ln add">            column([open_, offset(column(rest), x="2ch")]),</span><span class="ln add">        ],</span><span class="ln add">        cost=[Cost.overflow(), Cost.lines()],</span><span class="ln add">    )</span></code></pre>
+              ><code data-lang="python"><span class="ln add">def row(items):</span><span class="ln add">    return spread(items, dir="x", spacing="1ch", alignment="start")</span><span class="ln"></span><span class="ln"></span><span class="ln add">def column(items):</span><span class="ln add">    return spread(items, dir="y", alignment="start")</span><span class="ln"></span><span class="ln"></span><span class="ln add">def glued(items):</span><span class="ln add">    return stack(items, dir="x", alignment="start")</span><span class="ln"></span><span class="ln"></span><span class="ln add">def word(s):</span><span class="ln add">    return text(text=s, font="mono")</span><span class="ln"></span><span class="ln"></span><span class="ln add">def sexp(e):</span><span class="ln add">    if isinstance(e, str):</span><span class="ln add">        return word(e)</span><span class="ln add">    head, *args = [sexp(x) for x in e]</span><span class="ln add">    open_ = glued([word("("), head])</span><span class="ln add">    rest = [*args[:-1], glued([args[-1], word(")")])]</span><span class="ln add">    return best_fit(</span><span class="ln add">        [</span><span class="ln add">            row([open_, *rest]),</span><span class="ln add">            row([open_, column(rest)]),</span><span class="ln add">            column([open_, offset(column(rest), x="2ch")]),</span><span class="ln add">        ],</span><span class="ln add">        cost=[Cost.overflow(), Cost.lines()],</span><span class="ln add">    )</span></code></pre>
             </details>
           </div>
           <div>
@@ -908,11 +1524,11 @@
                 </tr>
                 <tr>
                   <td><code>a &lt;|&gt; b</code></td>
-                  <td><code>choose([a, b])</code></td>
+                  <td><code>firstFit([a, b])</code></td>
                 </tr>
                 <tr>
                   <td><code>group d</code></td>
-                  <td><code>choose([row(items), column(items)])</code></td>
+                  <td><code>firstFit([row(items), column(items)])</code></td>
                 </tr>
                 <tr>
                   <td>cost factory</td>
@@ -967,12 +1583,12 @@
             <h4><span class="tag add">Proposed</span></h4>
             <pre
               class="code"
-            ><code data-lang="javascript"><span class="ln add">chart(regionProduct, {</span><span class="ln add">  axes: {</span><span class="ln add">    x: {</span><span class="ln add">      label: choose([</span><span class="ln add">        { angle: 0 },</span><span class="ln add">        { angle: 45 },</span><span class="ln add">        { angle: 90 },</span><span class="ln add">        { hidden: true },</span><span class="ln add">      ]),</span><span class="ln add">    },</span><span class="ln add">  },</span><span class="ln">});</span><span class="ln"></span><span class="ln add">// or a continuous angle: the smallest angle from 0 to 90 that clears</span><span class="ln add">chart(regionProduct, {</span><span class="ln add">  axes: { x: { label: { angle: choose({ from: 0, to: 90 }) } } },</span><span class="ln">});</span></code></pre>
+            ><code data-lang="javascript"><span class="ln add">chart(regionProduct, {</span><span class="ln add">  axes: {</span><span class="ln add">    x: {</span><span class="ln add">      label: firstFit([</span><span class="ln add">        { angle: 0 },</span><span class="ln add">        { angle: 45 },</span><span class="ln add">        { angle: 90 },</span><span class="ln add">        { hidden: true },</span><span class="ln add">      ]),</span><span class="ln add">    },</span><span class="ln add">  },</span><span class="ln">});</span><span class="ln"></span><span class="ln add">// or a continuous angle: the smallest angle from 0 to 90 that clears</span><span class="ln add">chart(regionProduct, {</span><span class="ln add">  axes: { x: { label: { angle: firstFit({ from: 0, to: 90 }) } } },</span><span class="ln">});</span></code></pre>
             <details class="py">
               <summary>Python</summary>
               <pre
                 class="code"
-              ><code data-lang="python"><span class="ln add">chart(</span><span class="ln add">    region_product,</span><span class="ln add">    axes={</span><span class="ln add">        "x": {</span><span class="ln add">            "label": choose(</span><span class="ln add">                [{"angle": 0}, {"angle": 45}, {"angle": 90}, {"hidden": True}]</span><span class="ln add">            )</span><span class="ln add">        }</span><span class="ln add">    },</span><span class="ln add">)</span></code></pre>
+              ><code data-lang="python"><span class="ln add">chart(</span><span class="ln add">    region_product,</span><span class="ln add">    axes={</span><span class="ln add">        "x": {</span><span class="ln add">            "label": first_fit(</span><span class="ln add">                [{"angle": 0}, {"angle": 45}, {"angle": 90}, {"hidden": True}]</span><span class="ln add">            )</span><span class="ln add">        }</span><span class="ln add">    },</span><span class="ln add">)</span></code></pre>
             </details>
           </div>
           <div>
@@ -1021,12 +1637,12 @@
             <h4><span class="tag add">Proposed</span></h4>
             <pre
               class="code"
-            ><code data-lang="javascript"><span class="ln">// the most ticks whose labels do not overlap</span><span class="ln add">chart(data, {</span><span class="ln add">  axes: { x: { ticks: { count: choose([10, 8, 6, 5, 4, 3, 2]) } } },</span><span class="ln add">});</span><span class="ln"></span><span class="ln">// tick count and angle as one choice, which #1194 asks for</span><span class="ln add">chart(data, {</span><span class="ln add">  axes: {</span><span class="ln add">    x: choose([</span><span class="ln add">      { ticks: { count: 10 } },</span><span class="ln add">      { ticks: { count: 5 } },</span><span class="ln add">      { ticks: { count: 10 }, label: { angle: 45 } },</span><span class="ln add">      { ticks: { count: 3 } },</span><span class="ln add">    ]),</span><span class="ln add">  },</span><span class="ln add">});</span><span class="ln"></span><span class="ln">// Talbot style, with weights</span><span class="ln add">chart(data, {</span><span class="ln add">  axes: {</span><span class="ln add">    x: {</span><span class="ln add">      ticks: {</span><span class="ln add">        count: choose(</span><span class="ln add">          { from: 2, to: 12 },</span><span class="ln add">          {</span><span class="ln add">            cost: Cost.weighted({</span><span class="ln add">              overlap: Infinity,</span><span class="ln add">              density: 0.5,</span><span class="ln add">              simplicity: 0.2,</span><span class="ln add">            }),</span><span class="ln add">          }</span><span class="ln add">        ),</span><span class="ln add">      },</span><span class="ln add">    },</span><span class="ln add">  },</span><span class="ln add">});</span></code></pre>
+            ><code data-lang="javascript"><span class="ln">// the most ticks whose labels do not overlap</span><span class="ln add">chart(data, {</span><span class="ln add">  axes: { x: { ticks: { count: firstFit([10, 8, 6, 5, 4, 3, 2]) } } },</span><span class="ln add">});</span><span class="ln"></span><span class="ln">// tick count and angle as one choice, which #1194 asks for</span><span class="ln add">chart(data, {</span><span class="ln add">  axes: {</span><span class="ln add">    x: firstFit([</span><span class="ln add">      { ticks: { count: 10 } },</span><span class="ln add">      { ticks: { count: 5 } },</span><span class="ln add">      { ticks: { count: 10 }, label: { angle: 45 } },</span><span class="ln add">      { ticks: { count: 3 } },</span><span class="ln add">    ]),</span><span class="ln add">  },</span><span class="ln add">});</span><span class="ln"></span><span class="ln">// Talbot style, with weights</span><span class="ln add">chart(data, {</span><span class="ln add">  axes: {</span><span class="ln add">    x: {</span><span class="ln add">      ticks: {</span><span class="ln add">        count: bestFit(</span><span class="ln add">          { from: 2, to: 12 },</span><span class="ln add">          {</span><span class="ln add">            cost: Cost.weighted({</span><span class="ln add">              overlap: Infinity,</span><span class="ln add">              density: 0.5,</span><span class="ln add">              simplicity: 0.2,</span><span class="ln add">            }),</span><span class="ln add">          }</span><span class="ln add">        ),</span><span class="ln add">      },</span><span class="ln add">    },</span><span class="ln add">  },</span><span class="ln add">});</span></code></pre>
             <details class="py">
               <summary>Python, first form</summary>
               <pre
                 class="code"
-              ><code data-lang="python"><span class="ln"># the most ticks whose labels do not overlap</span><span class="ln add">chart(data, axes={"x": {"ticks": {"count": choose([10, 8, 6, 5, 4, 3, 2])}}})</span></code></pre>
+              ><code data-lang="python"><span class="ln"># the most ticks whose labels do not overlap</span><span class="ln add">chart(data, axes={"x": {"ticks": {"count": first_fit([10, 8, 6, 5, 4, 3, 2])}}})</span></code></pre>
             </details>
           </div>
           <div>
@@ -1050,13 +1666,119 @@
           </p>
         </div>
       </article>
+      <article class="ex" id="ex-transpose">
+        <header>
+          <h3>Transposing a bar chart</h3>
+          <span class="tag add">Added 2026-12-04</span>
+        </header>
+        <div class="caption">
+          <p>
+            Vertical bars when the bounds are at least 400 wide, horizontal bars
+            when they are narrower. Both alternatives are whole charts with
+            their own axes.
+          </p>
+        </div>
+        <div class="natural">
+          <figure>
+            <div class="plate">
+              <a href="img/lb-transpose-wide.png"
+                ><img
+                  src="img/lb-transpose-wide.png"
+                  alt="Vertical bars of the catch per lake, with axes"
+              /></a>
+            </div>
+          </figure>
+          <figure>
+            <div class="plate">
+              <a href="img/lb-transpose-narrow.png"
+                ><img
+                  src="img/lb-transpose-narrow.png"
+                  alt="Horizontal bars of the catch per lake, with axes"
+              /></a>
+            </div>
+          </figure>
+        </div>
+        <pre
+          class="code"
+        ><code data-lang="javascript"><span class="ln">cases([</span><span class="ln">  bounds.w.gtEq(400),</span><span class="ln">  chart(totals, { axes: true })</span><span class="ln">    .flow(spread({ by: "lake", dir: "x", spacing: 8 }))</span><span class="ln">    .mark(rect({ h: "count", fill: "#4e79a7" })),</span><span class="ln">]).otherwise(</span><span class="ln">  chart(totals, { axes: true })</span><span class="ln">    .flow(spread({ by: "lake", dir: "y", spacing: 6 }))</span><span class="ln">    .mark(rect({ w: "count", fill: "#4e79a7" }))</span><span class="ln">);</span></code></pre>
+        <div class="note">
+          <p>
+            In the narrow picture the count labels overlap. The axis has no
+            option for the number of ticks, which is issue #1063.
+          </p>
+        </div>
+      </article>
+      <article class="ex" id="ex-facet">
+        <header>
+          <h3>Small multiples in a row or a column</h3>
+          <span class="tag add">Added 2026-12-04</span>
+        </header>
+        <div class="caption">
+          <p>
+            The alternatives are bare <code>spread</code> operators over the
+            same panels.
+          </p>
+        </div>
+        <div class="natural">
+          <figure>
+            <div class="plate">
+              <a href="img/lb-facet-wide.png"
+                ><img
+                  src="img/lb-facet-wide.png"
+                  alt="Three bar chart panels in a row"
+              /></a>
+            </div>
+          </figure>
+          <figure>
+            <div class="plate">
+              <a href="img/lb-facet-tall.png"
+                ><img
+                  src="img/lb-facet-tall.png"
+                  alt="The same three panels in a column"
+              /></a>
+            </div>
+          </figure>
+        </div>
+        <pre
+          class="code"
+        ><code data-lang="javascript"><span class="ln">// One lake's catch by species, the species cut to three letters so the</span><span class="ln">// labels fit a narrow panel.</span><span class="ln">const panel = (lake) =&gt;</span><span class="ln">  chart(</span><span class="ln">    seafood</span><span class="ln">      .filter((d) =&gt; d.lake === lake)</span><span class="ln">      .map((d) =&gt; ({ ...d, species: d.species.slice(0, 3) })),</span><span class="ln">    { axes: true }</span><span class="ln">  )</span><span class="ln">    .flow(spread({ by: "species", dir: "x", spacing: 4 }))</span><span class="ln">    .mark(rect({ h: "count", fill: lakeColor(lake) }));</span><span class="ln">const panels = () =&gt; lakeNames.slice(0, 3).map(panel);</span><span class="ln"></span><span class="ln">cases([</span><span class="ln">  bounds.w.gtEq(bounds.h),</span><span class="ln">  spread({ dir: "x", spacing: 24 }, panels()),</span><span class="ln">]).otherwise(spread({ dir: "y", spacing: 24 }, panels()));</span></code></pre>
+      </article>
+      <article class="ex" id="ex-sparkline">
+        <header>
+          <h3>A full chart or a sparkline</h3>
+          <span class="tag add">Added 2026-12-04</span>
+        </header>
+        <div class="natural">
+          <figure>
+            <div class="plate">
+              <a href="img/lb-sparkline-wide.png"
+                ><img
+                  src="img/lb-sparkline-wide.png"
+                  alt="Stacked bars of the catch per lake and species, with axes"
+              /></a>
+            </div>
+          </figure>
+          <figure>
+            <div class="plate">
+              <a href="img/lb-sparkline-narrow.png"
+                ><img
+                  src="img/lb-sparkline-narrow.png"
+                  alt="A sparkline of the total catch per lake"
+              /></a>
+            </div>
+          </figure>
+        </div>
+        <pre
+          class="code"
+        ><code data-lang="javascript"><span class="ln">cases([</span><span class="ln">  bounds.w.gtEq(400),</span><span class="ln">  chart(seafood, { axes: true })</span><span class="ln">    .flow(</span><span class="ln">      spread({ by: "lake", dir: "x", spacing: 8 }),</span><span class="ln">      stack({ by: "species", dir: "y" })</span><span class="ln">    )</span><span class="ln">    .mark(rect({ h: "count", fill: "species" })),</span><span class="ln">]).otherwise(</span><span class="ln">  chart(ordered, { axes: false })</span><span class="ln">    .mark(line({ x: "i", y: "count", stroke: "#4e79a7", strokeWidth: 2 }))</span><span class="ln">);</span></code></pre>
+      </article>
 
       <h2 id="break-or-no-break">Break or no Break</h2>
       <p class="prose">
         Wrapping can name its rule in two ways. With a
         <code>Break</code> family, each rule has a name. Without it,
         <code>wrap</code> takes the same <code>cost</code> option as
-        <code>choose</code>, and the rule is the cost.
+        <code>bestFit</code>, and the rule is the cost.
       </p>
       <div class="cmp" role="table">
         <div class="hd" role="columnheader">Rule</div>
@@ -1142,13 +1864,13 @@
           <span class="lbl">With Break</span>
           <pre
             class="code"
-          ><code data-lang="javascript"><span class="ln">wrap: {</span><span class="ln">  cols: choose(</span><span class="ln">    { from: 4, to: 24 },</span><span class="ln">    { cost: Cost.waste() }</span><span class="ln">  ),</span><span class="ln">}</span></code></pre>
+          ><code data-lang="javascript"><span class="ln">wrap: {</span><span class="ln">  cols: bestFit(</span><span class="ln">    { from: 4, to: 24 },</span><span class="ln">    { cost: Cost.waste() }</span><span class="ln">  ),</span><span class="ln">}</span></code></pre>
         </div>
         <div class="cell same" role="cell">
           <span class="lbl">Without Break (cost)</span>
           <pre
             class="code"
-          ><code data-lang="javascript"><span class="ln">wrap: {</span><span class="ln">  cols: choose(</span><span class="ln">    { from: 4, to: 24 },</span><span class="ln">    { cost: Cost.waste() }</span><span class="ln">  ),</span><span class="ln">}</span></code></pre>
+          ><code data-lang="javascript"><span class="ln">wrap: {</span><span class="ln">  cols: bestFit(</span><span class="ln">    { from: 4, to: 24 },</span><span class="ln">    { cost: Cost.waste() }</span><span class="ln">  ),</span><span class="ln">}</span></code></pre>
         </div>
         <div class="rule same" role="rowheader">
           one row, or one item per row <span class="tag same">same</span>
@@ -1157,13 +1879,13 @@
           <span class="lbl">With Break</span>
           <pre
             class="code"
-          ><code data-lang="javascript"><span class="ln">choose([</span><span class="ln">  spread(items),</span><span class="ln">  spread({ dir: "y" }, items),</span><span class="ln">])</span></code></pre>
+          ><code data-lang="javascript"><span class="ln">firstFit([</span><span class="ln">  spread(items),</span><span class="ln">  spread({ dir: "y" }, items),</span><span class="ln">])</span></code></pre>
         </div>
         <div class="cell same" role="cell">
           <span class="lbl">Without Break (cost)</span>
           <pre
             class="code"
-          ><code data-lang="javascript"><span class="ln">choose([</span><span class="ln">  spread(items),</span><span class="ln">  spread({ dir: "y" }, items),</span><span class="ln">])</span></code></pre>
+          ><code data-lang="javascript"><span class="ln">firstFit([</span><span class="ln">  spread(items),</span><span class="ln">  spread({ dir: "y" }, items),</span><span class="ln">])</span></code></pre>
         </div>
         <div class="rule same" role="rowheader">
           never break <span class="tag same">same</span>
@@ -1183,7 +1905,7 @@
       </div>
       <p class="small">
         The two spellings differ in three rows only. Everything else is the
-        same, because <code>choose</code> over columns, all-or-nothing, and
+        same, because <code>bestFit</code> over columns, all-or-nothing, and
         never breaking are not break rules.
       </p>
 
@@ -1250,14 +1972,15 @@
               <code>wrap: { break: Break.optimal() }</code> and
               <code>wrap: { cost: Cost.badness() }</code> would both have to
               work, or <code>wrap</code> would rank alternatives differently
-              from <code>choose</code>.
+              from <code>bestFit</code>.
             </li>
             <li>
               With only <code>cost</code>, there is one ranking rule for every
-              choice in GoFish. A user who learns <code>cost</code> for the
-              pretty printer can use the same word for paragraphs, and a cost
-              list such as <code>[Cost.overflow(), Cost.badness()]</code> works
-              without a new spelling.
+              <code>bestFit</code> in GoFish. A user who learns
+              <code>cost</code> for the pretty printer can use the same word for
+              paragraphs, and a cost list such as
+              <code>[Cost.overflow(), Cost.badness()]</code> works without a new
+              spelling.
             </li>
             <li>
               Every <code>Break</code> strategy would be a one-line alias, and
@@ -1275,8 +1998,8 @@
       </p>
       <details class="rat">
         <summary>
-          Each <code>Break</code> rule desugars to a <code>choose</code> at
-          every seam plus a ranking
+          Each <code>Break</code> rule desugars to a <code>firstFit</code> or
+          <code>bestFit</code> at every seam plus a ranking
         </summary>
         <ul>
           <li>
@@ -1307,21 +2030,24 @@
       <h3>Axis 1. Where the choice appears</h3>
       <div class="apgrid">
         <div class="ap">
-          <h4>A. <code>choose</code> is a node over subtrees</h4>
+          <h4>
+            A. <code>firstFit</code> and <code>bestFit</code> are a node over
+            subtrees
+          </h4>
           <p class="d">
-            <code>choose</code> takes a list of child subtrees, like
-            <code>layer</code>. It is the pretty printer's
+            <code>firstFit</code> and <code>bestFit</code> take a list of child
+            subtrees, like <code>layer</code>. It is the pretty printer's
             <code>&lt;|&gt;</code>. To choose an option value, you write the
             subtree once per value.
           </p>
           <pre
             class="code"
-          ><code data-lang="javascript"><span class="ln">// waffle</span><span class="ln">choose(</span><span class="ln">  [4, 8, 12, 16, 24].map((cols) =&gt; stack({ dir: "x", wrap: { cols } }, cells)),</span><span class="ln">  { cost: Cost.waste() }</span><span class="ln">);</span><span class="ln"></span><span class="ln">// axis label angle: the axis is chrome, so the choice has to repeat the whole chart</span><span class="ln">choose(</span><span class="ln">  [0, 45, 90].map((angle) =&gt;</span><span class="ln">    chart(data, { axes: { x: { label: { angle } } } })</span><span class="ln">      .flow(spread({ by: "product", dir: "x" }))</span><span class="ln">      .mark(rect({ h: "sales" }))</span><span class="ln">  )</span><span class="ln">);</span></code></pre>
+          ><code data-lang="javascript"><span class="ln">// waffle</span><span class="ln">bestFit(</span><span class="ln">  [4, 8, 12, 16, 24].map((cols) =&gt; stack({ dir: "x", wrap: { cols } }, cells)),</span><span class="ln">  { cost: Cost.waste() }</span><span class="ln">);</span><span class="ln"></span><span class="ln">// axis label angle: the axis is chrome, so the choice has to repeat the whole chart</span><span class="ln">firstFit(</span><span class="ln">  [0, 45, 90].map((angle) =&gt;</span><span class="ln">    chart(data, { axes: { x: { label: { angle } } } })</span><span class="ln">      .flow(spread({ by: "product", dir: "x" }))</span><span class="ln">      .mark(rect({ h: "sales" }))</span><span class="ln">  )</span><span class="ln">);</span></code></pre>
           <details class="py">
             <summary>Python</summary>
             <pre
               class="code"
-            ><code data-lang="python"><span class="ln">choose(</span><span class="ln">    [stack(cells, dir="x", wrap={"cols": c}) for c in [4, 8, 12, 16, 24]],</span><span class="ln">    cost=Cost.waste(),</span><span class="ln">)</span></code></pre>
+            ><code data-lang="python"><span class="ln">best_fit(</span><span class="ln">    [stack(cells, dir="x", wrap={"cols": c}) for c in [4, 8, 12, 16, 24]],</span><span class="ln">    cost=Cost.waste(),</span><span class="ln">)</span></code></pre>
           </details>
           <ul>
             <li class="pro">
@@ -1341,24 +2067,25 @@
         </div>
         <div class="ap rec">
           <h4>
-            B. <code>choose</code> is a node, and also an option value
+            B. <code>firstFit</code> and <code>bestFit</code> are a node, and
+            also an option value
             <span class="tag rec">recommended</span>
           </h4>
           <p class="d">
-            The same <code>choose</code> works in two places. As a node it takes
-            subtrees. As an option value it takes values, and the option takes
-            the chosen value. The value form is sugar. It means "build this node
-            once per value, then choose among those nodes", so it desugars to
-            Approach A.
+            The same <code>firstFit</code> and <code>bestFit</code> work in two
+            places. As a node it takes subtrees. As an option value it takes
+            values, and the option takes the chosen value. The value form is
+            sugar. It means "build this node once per value, then choose among
+            those nodes", so it desugars to Approach A.
           </p>
           <pre
             class="code"
-          ><code data-lang="javascript"><span class="ln">// option value, discrete</span><span class="ln">chart(data, { axes: { x: { label: { angle: choose([0, 45, 90]) } } } });</span><span class="ln"></span><span class="ln">// option value, a whole record per alternative (today's "auto" written out)</span><span class="ln">chart(data, {</span><span class="ln">  axes: {</span><span class="ln">    x: {</span><span class="ln">      label: choose([</span><span class="ln">        { angle: 0 },</span><span class="ln">        { angle: 45 },</span><span class="ln">        { angle: 90 },</span><span class="ln">        { hidden: true },</span><span class="ln">      ]),</span><span class="ln">    },</span><span class="ln">  },</span><span class="ln">});</span><span class="ln"></span><span class="ln">// option value, an integer range with a cost</span><span class="ln">stack({</span><span class="ln">  dir: "x",</span><span class="ln">  wrap: { cols: choose({ from: 4, to: 24 }, { cost: Cost.waste() }) },</span><span class="ln">});</span><span class="ln"></span><span class="ln">// option value, a continuous interval: the smallest angle that clears</span><span class="ln">chart(data, { axes: { x: { label: { angle: choose({ from: 0, to: 90 }) } } } });</span><span class="ln"></span><span class="ln">// node form, for structurally different layouts</span><span class="ln">choose([flatIf, brokenIf]);</span></code></pre>
+          ><code data-lang="javascript"><span class="ln">// option value, discrete</span><span class="ln">chart(data, { axes: { x: { label: { angle: firstFit([0, 45, 90]) } } } });</span><span class="ln"></span><span class="ln">// option value, a whole record per alternative (today's "auto" written out)</span><span class="ln">chart(data, {</span><span class="ln">  axes: {</span><span class="ln">    x: {</span><span class="ln">      label: firstFit([</span><span class="ln">        { angle: 0 },</span><span class="ln">        { angle: 45 },</span><span class="ln">        { angle: 90 },</span><span class="ln">        { hidden: true },</span><span class="ln">      ]),</span><span class="ln">    },</span><span class="ln">  },</span><span class="ln">});</span><span class="ln"></span><span class="ln">// option value, an integer range with a cost</span><span class="ln">stack({</span><span class="ln">  dir: "x",</span><span class="ln">  wrap: { cols: bestFit({ from: 4, to: 24 }, { cost: Cost.waste() }) },</span><span class="ln">});</span><span class="ln"></span><span class="ln">// option value, a continuous interval: the smallest angle that clears</span><span class="ln">chart(data, { axes: { x: { label: { angle: firstFit({ from: 0, to: 90 }) } } } });</span><span class="ln"></span><span class="ln">// node form, for structurally different layouts</span><span class="ln">firstFit([flatIf, brokenIf]);</span></code></pre>
           <details class="py">
             <summary>Python</summary>
             <pre
               class="code"
-            ><code data-lang="python"><span class="ln">chart(data, axes={"x": {"label": {"angle": choose([0, 45, 90])}}})</span><span class="ln">stack(dir="x", wrap={"cols": choose(start=4, stop=24, cost=Cost.waste())})</span><span class="ln">choose([flat_if, broken_if])</span></code></pre>
+            ><code data-lang="python"><span class="ln">chart(data, axes={"x": {"label": {"angle": first_fit([0, 45, 90])}}})</span><span class="ln">stack(dir="x", wrap={"cols": best_fit(start=4, stop=24, cost=Cost.waste())})</span><span class="ln">first_fit([flat_if, broken_if])</span></code></pre>
           </details>
           <ul>
             <li class="pro">
@@ -1379,15 +2106,16 @@
               <code>"auto"</code> stays as named sugar.
               <code>angle: "auto"</code> is the same as
               <code
-                >label: choose([{ angle: 0 }, { angle: 45 }, { angle: 90 }, {
+                >label: firstFit([{ angle: 0 }, { angle: 45 }, { angle: 90 }, {
                 hidden: true }])</code
               >. The docs show the expansion, so the user can copy it and change
               the list.
             </li>
             <li class="con">
-              The user must learn which options accept <code>choose(...)</code>,
-              and each such option says so in its type. We would start with a
-              small set: <code>wrap.cols</code>, <code>label.angle</code>,
+              The user must learn which options accept
+              <code>firstFit(...)</code> and <code>bestFit(...)</code>, and each
+              such option says so in its type. We would start with a small set:
+              <code>wrap.cols</code>, <code>label.angle</code>,
               <code>label</code> as a whole, <code>ticks.count</code>, and
               <code>axes.x</code> as a whole.
             </li>
@@ -1412,7 +2140,8 @@
             <li class="pro">
               It is the runner-up, and it is also the first shipping step of
               Approach B. Every <code>"auto"</code> in this list is sugar for a
-              <code>choose</code> that B makes writable.
+              <code>firstFit</code> or <code>bestFit</code> that B makes
+              writable.
             </li>
             <li class="con">
               The pretty printer cannot be written, because its alternatives are
@@ -1460,12 +2189,15 @@
         <div class="ap rec">
           <h4>
             1. Preference order with a fit test
-            <span class="tag rec">default</span>
+            <span class="tag rec"><code>firstFit</code></span>
           </h4>
           <p class="d">
-            <code>choose</code> takes the first alternative that fits. If none
-            fits, it takes the one that overflows least. This is
-            <code>ViewThatFits</code>, Plotly and today's
+            <span class="tag rec">Decided 2026-12-04</span>
+            <code>firstFit(alternatives)</code> takes the first alternative, in
+            the author's order, that fits. It takes no cost.
+            <code>firstFit(xs)</code> is
+            <code>bestFit(xs, { cost: [Cost.overflow(), Cost.order()] })</code>.
+            This is <code>ViewThatFits</code>, Plotly and today's
             <code>chooseFirstFit</code>.
           </p>
           <p class="d">The fit test has two parts:</p>
@@ -1483,15 +2215,21 @@
         </div>
         <div class="ap rec">
           <h4>
-            2. A <code>Cost</code> list <span class="tag rec">when given</span>
+            2. A <code>Cost</code> list
+            <span class="tag rec"><code>bestFit</code></span>
           </h4>
           <p class="d">
             <code>cost</code> replaces preference order with a list of named
-            terms compared in order. Preference order is the last tie breaker.
+            terms compared in order.
+            <span class="tag rec">Decided 2026-12-04</span>
+            <code>bestFit(alternatives, { cost })</code> takes the alternative
+            with the lowest cost. With no cost given, the cost is the least
+            overflow and then the least unused space. <code>Cost.order()</code>
+            is the position in the list.
           </p>
           <pre
             class="code"
-          ><code data-lang="javascript"><span class="ln">choose(alternatives, { cost: [Cost.overflow(), Cost.lines()] }); // the pretty printer default</span><span class="ln">stack({</span><span class="ln">  dir: "x",</span><span class="ln">  wrap: { cols: choose({ from: 4, to: 24 }, { cost: Cost.waste() }) },</span><span class="ln">});</span><span class="ln">spread({ dir: "x", wrap: { cost: Cost.badness() } }); // Knuth-Plass</span></code></pre>
+          ><code data-lang="javascript"><span class="ln">bestFit(alternatives, { cost: [Cost.overflow(), Cost.lines()] }); // the pretty printer default</span><span class="ln">stack({</span><span class="ln">  dir: "x",</span><span class="ln">  wrap: { cols: bestFit({ from: 4, to: 24 }, { cost: Cost.waste() }) },</span><span class="ln">});</span><span class="ln">spread({ dir: "x", wrap: { cost: Cost.badness() } }); // Knuth-Plass</span></code></pre>
         </div>
         <div class="ap">
           <h4>3. Penalties on alternatives</h4>
@@ -1499,7 +2237,7 @@
             Knuth-Plass penalties and the pretty printer's
             <code>cost n d</code> attach a cost to one alternative. In GoFish
             this could be a method, e.g. <code>brokenIf.cost(2)</code>, or a
-            weight per alternative in <code>choose</code>. We do not propose it
+            weight per alternative in <code>bestFit</code>. We do not propose it
             now, because preference order covers the cases above. It is listed
             as a decision.
           </p>
@@ -1556,6 +2294,18 @@
                 row
               </td>
               <td>titles, short labels</td>
+            </tr>
+            <tr>
+              <td>
+                <code>Cost.order()</code>
+                <span class="tag add">Added 2026-12-04</span>
+              </td>
+              <td>
+                The position in the list. It is there so
+                <code>firstFit</code> can be written out as a
+                <code>bestFit</code>.
+              </td>
+              <td><code>firstFit</code></td>
             </tr>
             <tr>
               <td><code>Cost.weighted({ ... })</code></td>
@@ -1736,8 +2486,9 @@
         <summary>Terms</summary>
         <ul>
           <li>
-            <b>Alternative.</b> One of the layouts a <code>choose</code> node
-            can pick. An alternative is a subtree, or a value for an option.
+            <b>Alternative.</b> One of the layouts a <code>firstFit</code> or
+            <code>bestFit</code> node can pick. An alternative is a subtree, or
+            a value for an option.
           </li>
           <li>
             <b>Fit.</b> An alternative fits when its layout stays inside the
@@ -1846,12 +2597,12 @@
           </li>
         </ol>
         <p>
-          A <code>choose</code> node works the same way over whole alternatives.
-          Before the parent gives room, <code>choose</code> reports the smallest
-          size among its alternatives, which is the <code>min</code> in #630. A
-          wrapped flow whose width comes from the room needs its height as a
-          function of its width, <code>h(w)</code>. That is stage 3 of the
-          shipping order.
+          A <code>firstFit</code> or <code>bestFit</code> node works the same
+          way over whole alternatives.
+          <span class="tag rec">Decided 2026-12-04</span> A choice sizes itself
+          to the alternative it draws and shares its parent's scale. A wrapped
+          flow whose width comes from the room needs its height as a function of
+          its width, <code>h(w)</code>. That is stage 3 of the shipping order.
         </p>
       </div>
 
@@ -1962,7 +2713,7 @@
               <td>
                 The nested-flow rule along y. A nested <code>spread</code> in
                 the same direction with no options of its own continues its
-                parent. Whether to collapse is a <code>choose</code>, because
+                parent. Whether to collapse is a <code>firstFit</code>, because
                 authors sometimes keep negative stacks apart on purpose.
               </td>
             </tr>
@@ -1971,9 +2722,7 @@
                 Local wrapping: take the first wrap, in order of preference,
                 whose min-content width fits
               </td>
-              <td>
-                First fit over an ordered <code>choose</code>, the default.
-              </td>
+              <td><code>firstFit</code> over an ordered list.</td>
             </tr>
             <tr>
               <td>
@@ -2002,9 +2751,10 @@
             <tr>
               <td>min-content and max-content widths</td>
               <td>
-                <code>choose</code> reporting its smallest size (#630), and the
-                <code>h(w)</code> that stage 3 of the shipping order already
-                needs.
+                <span class="tag rec">Decided 2026-12-04</span> A choice sizes
+                itself to the alternative it draws and shares its parent's
+                scale. Also the <code>h(w)</code> that stage 3 of the shipping
+                order already needs.
               </td>
             </tr>
             <tr>
@@ -2089,7 +2839,7 @@
       <div class="syntax">
         <pre
           class="code"
-        ><code data-lang="javascript"><span class="ln">// (a | b | c) written as two binary choices. The inner spread has the same</span><span class="ln">// direction and no options of its own, so it continues the outer tracks and</span><span class="ln">// draws as one three-way choice. choose decides whether to keep it separate.</span><span class="ln">const tracks = (branches) =&gt; spread({ dir: "y", spacing: 8 }, branches);</span><span class="ln">choose([</span><span class="ln">  rails(tracks([a, tracks([b, c])])), // collapsed: one set of brackets</span><span class="ln">  rails(tracks([a, rails(tracks([b, c]))])), // nested: two sets of brackets</span><span class="ln">]);</span></code></pre>
+        ><code data-lang="javascript"><span class="ln">// (a | b | c) written as two binary choices. The inner spread has the same</span><span class="ln">// direction and no options of its own, so it continues the outer tracks and</span><span class="ln">// draws as one three-way choice. firstFit decides whether to keep it separate.</span><span class="ln">const tracks = (branches) =&gt; spread({ dir: "y", spacing: 8 }, branches);</span><span class="ln">firstFit([</span><span class="ln">  rails(tracks([a, tracks([b, c])])), // collapsed: one set of brackets</span><span class="ln">  rails(tracks([a, rails(tracks([b, c]))])), // nested: two sets of brackets</span><span class="ln">]);</span></code></pre>
       </div>
 
       <h3>How it relates to the sankey proposal</h3>
@@ -2592,19 +3342,19 @@
               <td><code>angle: "auto"</code>, <code>chooseFirstFit</code></td>
               <td>
                 <code>"auto"</code> becomes named sugar for a written-out
-                <code>choose</code>
+                <code>firstFit</code>
               </td>
               <td>exact rewrite, and the special loop is deleted</td>
             </tr>
             <tr>
               <td><code>.label({ position: Place.around })</code></td>
               <td>
-                each label's first free position is a <code>choose</code> over
+                each label's first free position is a <code>firstFit</code> over
                 <code>Place.along</code> candidates, with an overlap fit test
               </td>
               <td>
                 exact rewrite, and the placer becomes a client of
-                <code>choose</code>
+                <code>firstFit</code>
               </td>
             </tr>
             <tr>
@@ -2649,28 +3399,27 @@
       <div class="prose">
         <ol class="dec">
           <li>
-            Is the operator called <code>choose</code>? Other options are
-            <code>choice</code>, <code>alt</code>, <code>oneOf</code> and
-            <code>firstOf</code>. Parsec's <code>choice</code> tries
-            alternatives in order, which is the best argument for
-            <code>choice</code>.
+            <span class="tag rec">Decided 2026-12-04</span> the operator is
+            named <code>firstFit</code> and <code>bestFit</code>.
           </li>
           <li>
-            Should <code>choose</code> also be an option value (B), or only a
-            node (A)?
+            <span class="tag rec">Decided 2026-12-04</span> label alternatives
+            are a fit operator on the option's value, not a node per mark.
           </li>
           <li>
-            Is first fit in list order the default, with <code>cost</code> as
-            the override? The other option is to always minimize a default cost.
+            <span class="tag rec">Decided 2026-12-04</span>
+            <code>firstFit</code> takes the first alternative, in the author's
+            order, that fits, and <code>bestFit</code> takes the alternative
+            with the lowest cost.
           </li>
           <li>
             Is <code>cost</code> a lexicographic list of
             <code>Cost</code> terms, with <code>Cost.weighted</code> for sums?
           </li>
           <li>
-            Is the range spelled <code>choose({ from: 4, to: 24 })</code>, with
-            an integer step when both ends are integers? Python would use
-            <code>choose(start=4, stop=24)</code>.
+            Is the range spelled <code>firstFit({ from: 4, to: 24 })</code>,
+            with an integer step when both ends are integers? Python would use
+            <code>first_fit(start=4, stop=24)</code>.
           </li>
           <li>
             Is wrapping an option on <code>stack</code> and
@@ -2742,14 +3491,14 @@
             <code>spacing</code>.
           </li>
           <li>
-            <code>choose</code> with first fit as a node and as an option value.
-            Port <code>angle: "auto"</code> and the label placer to it, and
-            delete <code>chooseFirstFit</code>'s whole-chart loop.
+            <code>firstFit</code> as a node and as an option value. Port
+            <code>angle: "auto"</code> and the label placer to it, and delete
+            <code>chooseFirstFit</code>'s whole-chart loop.
           </li>
           <li>
             <code>Cost</code> with a frontier inside wrapped flows and
-            <code>choose</code>. This brings <code>Cost.badness</code>,
-            <code>cols: choose(...)</code> with <code>Cost.waste()</code>, and
+            <code>bestFit</code>. This brings <code>Cost.badness</code>,
+            <code>cols: bestFit(...)</code> with <code>Cost.waste()</code>, and
             pretty printing. This step needs the cross-axis claim
             <code>h(w)</code> for a wrapped flow whose width comes from the room
             (silhouette note §6).
@@ -2777,8 +3526,9 @@
             Talbot et al.
           </li>
           <li>
-            <b>#630</b> Add <code>min</code> to the claim algebra, which is how
-            a choice reports its size.
+            <b>#630</b> Add <code>min</code> to the claim algebra.
+            <span class="tag rec">Decided 2026-12-04</span> A choice sizes
+            itself to the alternative it draws and shares its parent's scale.
           </li>
           <li>
             <b>#961</b> <code>labelAngle: "auto"</code>, the first choice client
@@ -2821,17 +3571,18 @@
         <summary>How it composes</summary>
         <ul>
           <li>
-            <b>Layout engine.</b> A <code>choose</code> node lays out each
-            alternative in the room its parent gives, and keeps the chosen one.
-            When the parent asks for its size before giving room,
-            <code>choose</code> reports the smallest size among its alternatives
-            (#630). Monotone piecewise-linear claims stay invertible under
-            <code>min</code>.
+            <b>Layout engine.</b> A <code>firstFit</code> or
+            <code>bestFit</code> node lays out each alternative in the room its
+            parent gives, and keeps the chosen one.
+            <span class="tag rec">Decided 2026-12-04</span> A choice sizes
+            itself to the alternative it draws and shares its parent's scale.
           </li>
           <li>
             <b>Scale scopes.</b> A choice must not change a scale domain (#486).
-            Alternatives that would give different domains are an error. The
-            search is bounded to the scope that holds the <code>choose</code>.
+            <span class="tag rec">Decided 2026-12-04</span> A choice shares its
+            parent's scale, so its alternatives are drawn on one domain. The
+            search is bounded to the scope that holds the
+            <code>firstFit</code> or <code>bestFit</code>.
           </li>
           <li>
             <b>Spaces.</b> A wrapped <code>stack</code> keeps one glued space,
@@ -2853,14 +3604,15 @@
           </li>
           <li>
             <b>Data types.</b> Nothing new. Ranges in
-            <code>choose({ from, to })</code> are plain numbers.
+            <code>firstFit({ from, to })</code> and
+            <code>bestFit({ from, to })</code> are plain numbers.
           </li>
           <li>
-            <b>Python.</b> <code>choose</code> is a builtin construct with a
-            list of children or values. Costs are strategies such as
-            <code>Cost.overflow()</code> in the <code>STRATEGIES</code> table. A
-            cost function crosses through the callback runner once #1101 decides
-            its spelling.
+            <b>Python.</b> <code>first_fit</code> and <code>best_fit</code> are
+            a builtin construct with a list of children or values. Costs are
+            strategies such as <code>Cost.overflow()</code> in the
+            <code>STRATEGIES</code> table. A cost function crosses through the
+            callback runner once #1101 decides its spelling.
           </li>
         </ul>
       </details>
@@ -2875,15 +3627,15 @@
           </li>
           <li>
             <b>Awkward.</b> Options have to declare that they accept
-            <code>choose</code>. A cost over several terms is lexicographic, and
-            users may expect a weighted sum. The nested-flow rule is one more
-            thing to learn, though it changes nothing for charts that do not
-            wrap.
+            <code>firstFit</code> and <code>bestFit</code>. A cost over several
+            terms is lexicographic, and users may expect a weighted sum. The
+            nested-flow rule is one more thing to learn, though it changes
+            nothing for charts that do not wrap.
           </li>
           <li>
-            <b>New terms.</b> <code>choose</code>, <code>Cost</code> and the
-            <code>wrap</code> option, and <code>Break</code> if you want it.
-            "Silhouette" stays internal.
+            <b>New terms.</b> <code>firstFit</code>, <code>bestFit</code>,
+            <code>Cost</code> and the <code>wrap</code> option, and
+            <code>Break</code> if you want it. "Silhouette" stays internal.
           </li>
           <li>
             <b>Extension cost.</b> New cost terms are new entries in the
@@ -2894,25 +3646,28 @@
       <details class="rat">
         <summary>Recommendation</summary>
         <p>
-          Approach B with first fit by default and a <code>Cost</code> list when
-          given, <code>wrap</code> as an option on <code>stack</code> and
+          <span class="tag rec">Decided 2026-12-04</span> Approach B with two
+          names. <code>firstFit</code> takes the first alternative, in the
+          author's order, that fits, and <code>bestFit</code> takes the
+          alternative with the lowest cost, given as a <code>Cost</code> list.
+          Also <code>wrap</code> as an option on <code>stack</code> and
           <code>spread</code>, and no <code>Break</code> family.
         </p>
         <ul>
           <li>
             <b>It desugars into the core.</b> The value form of
-            <code>choose</code> desugars to the node form. Wrapping desugars to
-            a <code>choose</code> at each seam plus a ranking.
-            <code>"auto"</code> desugars to a written-out <code>choose</code>.
+            <code>firstFit</code> and <code>bestFit</code> desugars to the node
+            form. Wrapping desugars to a <code>firstFit</code> or
+            <code>bestFit</code> at each seam plus a ranking.
+            <code>"auto"</code> desugars to a written-out <code>firstFit</code>.
             The core grows by one operator, one option and one internal summary
             (<code>principles.md</code>, "Why keep the core small").
           </li>
           <li>
             <b>One concept is one operator.</b> Label angle, tick count, label
             placement, waffle columns, line breaks and pretty printing all use
-            <code>choose</code>. Two existing first-fit loops (<code
-              >chooseFirstFit</code
-            >
+            <code>firstFit</code> and <code>bestFit</code>. Two existing
+            first-fit loops (<code>chooseFirstFit</code>
             and the label placer) become clients of it
             (<code>api-design.md</code>, "One concept is one operator").
           </li>
@@ -2924,11 +3679,9 @@
           </li>
           <li>
             <b>Names match precedent.</b> <code>wrap</code> is the CSS and
-            Flutter word. <code>choose</code> is a plain verb, like most GoFish
-            operators (<code>spread</code>, <code>stack</code>,
-            <code>derive</code>, <code>filter</code>, <code>resolve</code>). It
-            avoids the pretty printer's <code>group</code>, which already means
-            something else in GoFish, and <code>alt</code>, which is jargon.
+            Flutter word. <span class="tag rec">Decided 2026-12-04</span> the
+            names are <code>firstFit</code> and <code>bestFit</code>, which are
+            the names of the two bin packing rules.
           </li>
           <li>
             <b>Closed kinds plus a function.</b> <code>Cost</code> is a closed
@@ -2937,16 +3690,18 @@
           </li>
           <li>
             <b>Same shape in JS and Python.</b>
-            <code>choose([...], cost=[Cost.overflow()])</code> in both.
+            <span class="tag rec">Decided 2026-12-04</span>
+            <code>bestFit([...], { cost: [Cost.overflow()] })</code> in JS and
+            <code>best_fit([...], cost=[Cost.overflow()])</code> in Python.
           </li>
         </ul>
         <p>
           The runner-up is Approach C. It is a subset of B, with the same engine
-          and no user-facing <code>choose</code>. If you want to ship waffles
-          and paragraphs before deciding on the value form, ship
-          <code>wrap: { cols: "auto" }</code> and the cost first. Each
-          <code>"auto"</code> is then a named <code>choose</code> that B makes
-          writable later.
+          and no user-facing <code>firstFit</code> or <code>bestFit</code>. If
+          you want to ship waffles and paragraphs before deciding on the value
+          form, ship <code>wrap: { cols: "auto" }</code> and the cost first.
+          Each <code>"auto"</code> is then a named <code>firstFit</code> or
+          <code>bestFit</code> that B makes writable later.
         </p>
       </details>
 
