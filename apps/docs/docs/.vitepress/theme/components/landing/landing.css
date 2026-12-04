@@ -1064,9 +1064,11 @@ html.landing-page .DocSearch-Button {
   align-items: center;
 }
 
-/* mobile navbar: the hamburger only holds the social links — show the links
-   themselves instead, and shrink Internals to its book icon when space is tight */
-html.landing-page .VPNavBarHamburger {
+/* navbar: the social links stay in the bar at every width, so the hamburger
+   and the "more" flyout, which would repeat them, are hidden. Internals
+   shrinks to its book icon when space is tight */
+html.landing-page .VPNavBarHamburger,
+html.landing-page .VPNavBarExtra {
   display: none !important;
 }
 html.landing-page .VPNavBarSocialLinks {
@@ -1086,11 +1088,16 @@ html.landing-page .VPNavBarSocialLinks {
     display: none;
   }
 }
-/* the smallest phones: the row needs 360px with the title text, so only the
-   logo stays */
-@media (max-width: 359px) {
+/* small phones: the row needs 360px with the title text, so only the logo
+   stays. The text is clipped, not removed, so the home link keeps its name. */
+@media (max-width: 379px) {
   html.landing-page .VPNavBarTitle .title > span {
-    display: none;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }
 
@@ -1235,7 +1242,7 @@ html.landing-page .VPNavBarSocialLinks {
     z-index: 30;
   }
 
-  /* RIGHT card: search + Internals + JS/Python toggle + GitHub, stacked.
+  /* RIGHT card: search + Internals + JS/Python toggle + social links, stacked.
      position/inset use !important to beat VitePress's own more-specific
      `.content-body { position: relative }` rule. */
   html.landing-page .VPNavBar .content-body {
