@@ -1064,33 +1064,30 @@ html.landing-page .DocSearch-Button {
   align-items: center;
 }
 
-/* navbar: the social links stay in the bar at every width, so the hamburger
-   and the "more" flyout, which would repeat them, are hidden. Internals
-   shrinks to its book icon when space is tight */
-html.landing-page .VPNavBarHamburger,
+/* navbar: the "more" flyout only repeats the social links, so it is hidden. */
 html.landing-page .VPNavBarExtra {
-  display: none !important;
+  display: none;
 }
-html.landing-page .VPNavBarSocialLinks {
-  display: flex !important;
-}
-@media (max-width: 768px) {
-  html.landing-page .internals-link span {
+/* From 360px up the social links stay in the bar instead of the phone menu.
+   Narrower than that they do not fit, and VitePress's default applies: they
+   are in the menu. */
+@media (min-width: 360px) {
+  html.landing-page .VPNavBarSocialLinks {
+    display: flex;
+  }
+  html.landing-page .VPNavScreen .social-links {
     display: none;
   }
-  html.landing-page .internals-link {
-    padding: 0 8px;
-  }
 }
-/* phones: the title shrinks to "GoFish" so the icons after it fit */
+/* 412px to 480px: the title shrinks to "GoFish" so the icons after it fit */
 @media (max-width: 480px) {
   html.landing-page .VPNavBarTitle .title-rest {
     display: none;
   }
 }
-/* small phones: the row needs 360px with the title text, so only the logo
+/* below 412px: the row needs 412px with the title text, so only the logo
    stays. The text is clipped, not removed, so the home link keeps its name. */
-@media (max-width: 379px) {
+@media (max-width: 411px) {
   html.landing-page .VPNavBarTitle .title > span {
     position: absolute;
     width: 1px;
