@@ -199,6 +199,8 @@ export const Pack = createNodeOperator(
         args: { key },
         key,
         resolveSharing: withScaleSharing(shareAll, sharing),
+        // The σ in its claim is its children's data sizes.
+        claimsDataSizes: true,
         // Its type says nothing of its children's data: it places none of
         // it. Its claim carries their sizes, in σ.
         resolveUnderlyingSpace: (): Size<UnderlyingSpace> => [

@@ -455,6 +455,8 @@ export function createOperator<
     const node = new GoFishNode(
       {
         type: "createOperator",
+        // The σ in its claim is its size channel's data, or its children's.
+        claimsDataSizes: true,
         args: {},
         // Each child in a room of its own (`nestEach`). A child whose type
         // says nothing of its data (an `enclose`, a `pack`) is no scope of

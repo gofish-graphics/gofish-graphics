@@ -246,8 +246,8 @@ type SizeKind = "length" | "glyph" | "follows";
  *  its claims. */
 type ClaimMemo = {
   /** PROTOTYPE (scale scopes): per axis, whether its own claim grows with
-   *  σ (a size it draws from data that its type does not show: a user
-   *  operator's size channel); set with its claim. */
+   *  σ as a data size (`GoFishNode.claimsDataSizes`): a size it draws from
+   *  data that its type does not show; set with its claim. */
   ownScales?: [boolean, boolean];
   /** Per axis, {@link GoFishNode.carriesData}. */
   carriesData: [boolean | undefined, boolean | undefined];
@@ -1120,6 +1120,12 @@ export class GoFishNode {
    *  offsets change along u hands each part its offset this way, and a part
    *  that draws none is an error there. */
   public shearAxis?: 0 | 1;
+  /** PROTOTYPE (scale scopes): whether the σ in its own claim is a size it
+   *  draws from data that its type does not show (a `pack` of data sizes, a
+   *  user operator's size channel), so a claim of its own that grows with σ
+   *  makes it carry data (`carriesData`). Elsewhere σ enters a claim as a
+   *  flexible weight (an `fr` gap, a share), which is no data. */
+  public readonly claimsDataSizes: boolean;
   /** Whether it draws its content only inside its box (a `mask`, a
    *  composite clipped to its first child): what its content would draw
    *  past its box, an outline included, is not drawn. */
@@ -1209,6 +1215,7 @@ export class GoFishNode {
       strokeOverhang,
       labelPlacement,
       shearAxis,
+      claimsDataSizes,
     }: {
       key?: string;
       type: string;
@@ -1234,6 +1241,8 @@ export class GoFishNode {
       labelPlacement?: LabelPlacement | "outline";
       /** See {@link GoFishNode.shearAxis}. */
       shearAxis?: 0 | 1;
+      /** See {@link GoFishNode.claimsDataSizes}. */
+      claimsDataSizes?: boolean;
     },
     children: GoFishAST[]
   ) {
@@ -1258,6 +1267,7 @@ export class GoFishNode {
     this.strokeOverhang = strokeOverhang ?? 0;
     this.labelPlacement = labelPlacement;
     this.shearAxis = shearAxis;
+    this.claimsDataSizes = claimsDataSizes ?? false;
   }
 
   /** This node's sharing plan: its rule ({@link ResolveSharing}) applied to
@@ -1755,10 +1765,12 @@ export class GoFishNode {
       this.children,
       this.constraints
     );
-    // σ enters its claim here: none of its children's claims grows with σ
-    // (a share does, so a spread of shares is no source of data).
+    // σ enters its claim here as a data size (`claimsDataSizes`): none of
+    // its children's claims grows with σ. σ an `fr` gap or a share brings
+    // in is a flexible weight, no data.
     this._claimMemo.ownScales = ([0, 1] as const).map(
       (d) =>
+        this.claimsDataSizes &&
         scalesWithSigma(own[d]) &&
         !childExtents.some((e) => scalesWithSigma(e[d]))
     ) as [boolean, boolean];
