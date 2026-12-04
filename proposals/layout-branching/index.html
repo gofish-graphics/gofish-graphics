@@ -565,6 +565,14 @@
   .pgrid pre {
     font-size: 12px;
   }
+  .pgrid ul {
+    margin: 0;
+    padding-left: 18px;
+    font-size: 0.88rem;
+  }
+  .pgrid li {
+    margin: 2px 0;
+  }
   .tablewrap {
     max-width: 900px;
     margin: 12px 0;
@@ -601,6 +609,9 @@
         <a href="#orthogonal"
           >Are <code>cases</code> and <code>choose</code> orthogonal?</a
         >
+      </li>
+      <li>
+        <a href="#names">Names for <code>choose</code></a>
       </li>
       <li>
         <a href="#cost">Does this extend to <code>choose</code> with a cost?</a>
@@ -1722,6 +1733,150 @@ cases([bounds.w.gtEq(400), a]).otherwise(b);         // the first whose conditio
     Underneath, both are one kind of node, as the next section shows. That is
     shared machinery, and it is not an overlap an author sees.
   </p>
+  <p>
+    Josh agreed with this line on 2026-12-04, and said that
+    <code>fits</code> inside <code>cases</code> makes it much blurrier. He also
+    asked for other names for <code>choose</code>, because the two names are too
+    similar to tell which one to use. The next section lists them.
+  </p>
+
+  <h2 id="names">Names for <code>choose</code></h2>
+  <p>
+    The name should tell an author when to use it and not <code>cases</code>.
+    The difference is that the engine supplies the test, and the test is about
+    how the result lays out. Each candidate below is shown in the four places
+    the operator appears. The names from other systems are from memory and were
+    not checked again for this section.
+  </p>
+  <div class="pgrid">
+    <div class="pc">
+      <h4><code>fits</code></h4>
+      <pre><code class="language-javascript">fits([beside, below]);
+label: { angle: fits([0, 45, 90]) }
+wrap: { cols: fits({ from: 4, to: 24 }) }
+fits([a, b, c], { cost: [Cost.overflow(), Cost.lines()] });</code></pre>
+      <ul>
+        <li>
+          Josh's suggestion. It names the test, so the contrast with
+          <code>cases</code> is plain: a condition I write, or whichever fits.
+        </li>
+        <li>SwiftUI's operator for this is <code>ViewThatFits</code>.</li>
+        <li>With a cost it reads as "best fit", which is still a fit.</li>
+        <li>
+          <code>fits(x)</code> also reads as a question with a yes or no answer.
+          The low-level callback has a tool of that name that returns a boolean,
+          and it would need another name.
+        </li>
+      </ul>
+    </div>
+    <div class="pc">
+      <h4><code>fit</code></h4>
+      <pre><code class="language-javascript">fit([beside, below]);
+label: { angle: fit([0, 45, 90]) }
+wrap: { cols: fit({ from: 4, to: 24 }) }
+fit([a, b, c], { cost: [Cost.overflow(), Cost.lines()] });</code></pre>
+      <ul>
+        <li>A verb, as <code>spread</code> and <code>stack</code> are.</li>
+        <li>It does not read as a yes or no question.</li>
+        <li>
+          "Fit" also means scaling something to its box, as in CSS
+          <code>object-fit</code> and Flutter's <code>FittedBox</code>. A reader
+          could take <code>fit([a, b])</code> to mean "scale these to fit".
+        </li>
+      </ul>
+    </div>
+    <div class="pc">
+      <h4><code>firstFit</code> and <code>bestFit</code></h4>
+      <pre><code class="language-javascript">firstFit([beside, below]);
+label: { angle: firstFit([0, 45, 90]) }
+wrap: { cols: bestFit({ from: 4, to: 24 }, { cost: Cost.waste() }) }
+bestFit([a, b, c], { cost: [Cost.overflow(), Cost.lines()] });</code></pre>
+      <ul>
+        <li>
+          Both are the standard names of two bin packing rules, and they say
+          exactly what each does.
+        </li>
+        <li>
+          The engine's internal helper is already called
+          <code>chooseFirstFit</code>.
+        </li>
+        <li>
+          They are two names for one operator. <code>firstFit(xs)</code> is
+          <code>bestFit(xs)</code> with list order as the cost, so one of them
+          is sugar.
+        </li>
+      </ul>
+    </div>
+    <div class="pc">
+      <h4><code>auto</code></h4>
+      <pre><code class="language-javascript">auto([beside, below]);
+label: { angle: auto([0, 45, 90]) }
+wrap: { cols: auto({ from: 4, to: 24 }) }
+auto([a, b, c], { cost: [Cost.overflow(), Cost.lines()] });</code></pre>
+      <ul>
+        <li>
+          It names who decides, which is the line between the two operators: in
+          <code>cases</code> the author decides, and in <code>auto</code> the
+          engine does.
+        </li>
+        <li>
+          GoFish already has <code>angle: "auto"</code>, and in CSS
+          <code>auto</code> means that the layout engine decides. The string
+          becomes sugar for a list.
+        </li>
+        <li>It does not say what the engine tests.</li>
+      </ul>
+    </div>
+    <div class="pc">
+      <h4>Keep <code>choose</code></h4>
+      <pre><code class="language-javascript">choose([beside, below]);
+label: { angle: choose([0, 45, 90]) }
+wrap: { cols: choose({ from: 4, to: 24 }) }
+choose([a, b, c], { cost: [Cost.overflow(), Cost.lines()] });</code></pre>
+      <ul>
+        <li>
+          It is the name in the choice and cost proposal and in the pretty
+          printer papers, where the operator is called choice.
+        </li>
+        <li>
+          An author also chooses with <code>cases</code>, so the name does not
+          say which one to use. This is Josh's objection.
+        </li>
+      </ul>
+    </div>
+  </div>
+  <h3>Names set aside</h3>
+  <ul>
+    <li>
+      <code>fallback</code>, as in a CSS font list and
+      <code>position-try-fallbacks</code>. It suits an ordered list and does not
+      suit a range of column counts or a cost.
+    </li>
+    <li>
+      <code>prefer</code>. It says the list is in order of preference and does
+      not say what is tested.
+    </li>
+    <li>
+      <code>oneOf</code>, as in Elm's parser. In JSON Schema it means "exactly
+      one of", and it has the same problem as <code>choose</code>.
+    </li>
+    <li>
+      <code>coalesce</code>, as in SQL and polars. It means the first value that
+      is not null.
+    </li>
+  </ul>
+  <h3>The recommendation</h3>
+  <p>
+    <code>fits</code>. It is the only candidate that names the test, and the
+    test is what separates this operator from <code>cases</code>. It reads well
+    in every position, including with a cost. The boolean tool in the low-level
+    callback gets another name, and the <code>"auto"</code> strings stay as
+    sugar for a <code>fits</code> list. The second choice is <code>auto</code>.
+  </p>
+  <p>
+    This would also rename the operator in the choice and cost proposal, which
+    is not signed off.
+  </p>
 
   <h2 id="cost">Does this extend to <code>choose</code> with a cost?</h2>
   <p>
@@ -1874,16 +2029,13 @@ choose([beside, below])</code></pre>
 
   <h2 id="decisions">Decisions</h2>
   <ol class="decisions">
-    <li>
-      Is the line between the two "who supplies the test", with
-      <code>fits</code> kept out of the expression language so that
-      <code>cases</code> and <code>choose</code> do not overlap?
-    </li>
+    <li>What is <code>choose</code> called?</li>
   </ol>
   <p>
     Decided on 2026-12-04: a choice sizes itself to the alternative it draws and
     shares its parent's scale, and the leaves are <code>bounds.w</code> and
-    <code>bounds.h</code>.
+    <code>bounds.h</code>. The line between the two operators is who supplies
+    the test, and <code>fits</code> is not a leaf of the expression language.
   </p>
 </main>
 

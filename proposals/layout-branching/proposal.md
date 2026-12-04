@@ -633,6 +633,110 @@ To keep the two from overlapping, this page drops one thing from its earlier dra
 
 Underneath, both are one kind of node, as the next section shows. That is shared machinery, and it is not an overlap an author sees.
 
+Josh agreed with this line on 2026-12-04, and said that `fits` inside `cases` makes it much blurrier. He also asked for other names for `choose`, because the two names are too similar to tell which one to use. The next section lists them.
+
+## Names for `choose`
+
+The name should tell an author when to use it and not `cases`. The difference is that the engine supplies the test, and the test is about how the result lays out. Each candidate below is shown in the four places the operator appears. The names from other systems are from memory and were not checked again for this section.
+
+#### `fits`
+
+```js
+fits([beside, below]);
+label: {
+  angle: fits([0, 45, 90]);
+}
+wrap: {
+  cols: fits({ from: 4, to: 24 });
+}
+fits([a, b, c], { cost: [Cost.overflow(), Cost.lines()] });
+```
+
+- Josh's suggestion. It names the test, so the contrast with `cases` is plain: a condition I write, or whichever fits.
+- SwiftUI's operator for this is `ViewThatFits`.
+- With a cost it reads as "best fit", which is still a fit.
+- `fits(x)` also reads as a question with a yes or no answer. The low-level callback has a tool of that name that returns a boolean, and it would need another name.
+
+#### `fit`
+
+```js
+fit([beside, below]);
+label: {
+  angle: fit([0, 45, 90]);
+}
+wrap: {
+  cols: fit({ from: 4, to: 24 });
+}
+fit([a, b, c], { cost: [Cost.overflow(), Cost.lines()] });
+```
+
+- A verb, as `spread` and `stack` are.
+- It does not read as a yes or no question.
+- "Fit" also means scaling something to its box, as in CSS `object-fit` and Flutter's `FittedBox`. A reader could take `fit([a, b])` to mean "scale these to fit".
+
+#### `firstFit` and `bestFit`
+
+```js
+firstFit([beside, below]);
+label: {
+  angle: firstFit([0, 45, 90]);
+}
+wrap: {
+  cols: bestFit({ from: 4, to: 24 }, { cost: Cost.waste() });
+}
+bestFit([a, b, c], { cost: [Cost.overflow(), Cost.lines()] });
+```
+
+- Both are the standard names of two bin packing rules, and they say exactly what each does.
+- The engine's internal helper is already called `chooseFirstFit`.
+- They are two names for one operator. `firstFit(xs)` is `bestFit(xs)` with list order as the cost, so one of them is sugar.
+
+#### `auto`
+
+```js
+auto([beside, below]);
+label: {
+  angle: auto([0, 45, 90]);
+}
+wrap: {
+  cols: auto({ from: 4, to: 24 });
+}
+auto([a, b, c], { cost: [Cost.overflow(), Cost.lines()] });
+```
+
+- It names who decides, which is the line between the two operators: in `cases` the author decides, and in `auto` the engine does.
+- GoFish already has `angle: "auto"`, and in CSS `auto` means that the layout engine decides. The string becomes sugar for a list.
+- It does not say what the engine tests.
+
+#### Keep `choose`
+
+```js
+choose([beside, below]);
+label: {
+  angle: choose([0, 45, 90]);
+}
+wrap: {
+  cols: choose({ from: 4, to: 24 });
+}
+choose([a, b, c], { cost: [Cost.overflow(), Cost.lines()] });
+```
+
+- It is the name in the choice and cost proposal and in the pretty printer papers, where the operator is called choice.
+- An author also chooses with `cases`, so the name does not say which one to use. This is Josh's objection.
+
+### Names set aside
+
+- `fallback`, as in a CSS font list and `position-try-fallbacks`. It suits an ordered list and does not suit a range of column counts or a cost.
+- `prefer`. It says the list is in order of preference and does not say what is tested.
+- `oneOf`, as in Elm's parser. In JSON Schema it means "exactly one of", and it has the same problem as `choose`.
+- `coalesce`, as in SQL and polars. It means the first value that is not null.
+
+### The recommendation
+
+`fits`. It is the only candidate that names the test, and the test is what separates this operator from `cases`. It reads well in every position, including with a cost. The boolean tool in the low-level callback gets another name, and the `"auto"` strings stay as sugar for a `fits` list. The second choice is `auto`.
+
+This would also rename the operator in the choice and cost proposal, which is not signed off.
+
 ## Does this extend to `choose` with a cost?
 
 Josh asked whether this extends to the general `choose`, the one that picks by dynamic programming. It does, with one correction to how the two spellings relate.
@@ -685,6 +789,6 @@ Stories that pick by hand today and would use this are `FacetedScatterDriving` a
 
 ## Decisions
 
-1.  Is the line between the two "who supplies the test", with `fits` kept out of the expression language so that `cases` and `choose` do not overlap?
+1.  What is `choose` called?
 
-Decided on 2026-12-04: a choice sizes itself to the alternative it draws and shares its parent's scale, and the leaves are `bounds.w` and `bounds.h`.
+Decided on 2026-12-04: a choice sizes itself to the alternative it draws and shares its parent's scale, and the leaves are `bounds.w` and `bounds.h`. The line between the two operators is who supplies the test, and `fits` is not a leaf of the expression language.

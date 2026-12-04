@@ -228,4 +228,49 @@ cases((bounds.w >= 400, full_chart)).otherwise(sparkline)
 choose([beside, below])
 ```
 
+<!-- id: name-fits -->
+
+```js
+fits([beside, below]);
+label: { angle: fits([0, 45, 90]) }
+wrap: { cols: fits({ from: 4, to: 24 }) }
+fits([a, b, c], { cost: [Cost.overflow(), Cost.lines()] });
+```
+
+<!-- id: name-fit -->
+
+```js
+fit([beside, below]);
+label: { angle: fit([0, 45, 90]) }
+wrap: { cols: fit({ from: 4, to: 24 }) }
+fit([a, b, c], { cost: [Cost.overflow(), Cost.lines()] });
+```
+
+<!-- id: name-firstfit -->
+
+```js
+firstFit([beside, below]);
+label: { angle: firstFit([0, 45, 90]) }
+wrap: { cols: bestFit({ from: 4, to: 24 }, { cost: Cost.waste() }) }
+bestFit([a, b, c], { cost: [Cost.overflow(), Cost.lines()] });
+```
+
+<!-- id: name-auto -->
+
+```js
+auto([beside, below]);
+label: { angle: auto([0, 45, 90]) }
+wrap: { cols: auto({ from: 4, to: 24 }) }
+auto([a, b, c], { cost: [Cost.overflow(), Cost.lines()] });
+```
+
+<!-- id: name-choose -->
+
+```js
+choose([beside, below]);
+label: { angle: choose([0, 45, 90]) }
+wrap: { cols: choose({ from: 4, to: 24 }) }
+choose([a, b, c], { cost: [Cost.overflow(), Cost.lines()] });
+```
+
 <!-- prettier-ignore-end -->

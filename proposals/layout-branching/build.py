@@ -128,6 +128,8 @@ blockquote {
 .pgrid p { margin: 0; font-size: 0.88rem; }
 .pgrid p.src { margin-top: auto; }
 .pgrid pre { font-size: 12px; }
+.pgrid ul { margin: 0; padding-left: 18px; font-size: 0.88rem; }
+.pgrid li { margin: 2px 0; }
 .tablewrap { max-width: 900px; margin: 12px 0; }
 table th { text-transform: none; letter-spacing: 0; font-size: 0.85rem; }
 table.spell td.y { background: var(--add); }
