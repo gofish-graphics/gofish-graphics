@@ -571,7 +571,7 @@ choose([a, b, c]); // the first that fits
 cases([bounds.w.gtEq(400), a]).otherwise(b); // the first whose condition holds
 ```
 
-`choose` is sugar. It is `cases` with "fits" as each condition.
+With no cost, `choose` is `cases` with "fits" as each condition.
 
 ```js
 choose([a, b, c]);
@@ -582,6 +582,8 @@ cases([fits(a), a], [fits(b), b]).otherwise(c);
 So there are three new leaves for a condition, `bounds.w`, `bounds.h` and `fits(alternative)`, and they combine with the operations the expression language already has, e.g., `bounds.w.gtEq(400).and(fits(a))`.
 
 **One rule for picking.** The engine takes the alternatives in order. For each one, it lays out with that alternative and tests its condition. It keeps the first alternative whose condition holds. This is the same rule for a condition on the bounds and for "fits", so an author has one thing to learn.
+
+Josh chose this sizing rule on 2026-12-04, and the leaf names `bounds.w` and `bounds.h`.
 
 **The same forms as option values.** Where the alternatives differ in one option, `choose` and `cases` go on that option. Labels are the main case.
 
@@ -606,6 +608,30 @@ What would change the pick:
 - **Bounds under a coordinate transform.** Inside `Coord.polar()` the bounds are an angle and a radius. With the dimension names from \#838, the leaves there would be `bounds.theta` and `bounds.r`, and comparing them would be a type error. That belongs to the coordinate work (\#1238).
 - **Cost.** The rule lays out once for each alternative it tests. Several choices in one layout are picked one at a time, in order. Picking the best combination is the pretty printer problem, and the choice and cost proposal covers it.
 - **Padding in the fit test.** The treemap names touch their cells' edges.
+
+## Does this extend to `choose` with a cost?
+
+Josh asked whether this extends to the general `choose`, the one that picks by dynamic programming. It does, with one correction to how the two spellings relate.
+
+The general node is a set of alternatives, a condition on each, and a cost. The rule is to take the allowed alternative with the lowest cost, and list order breaks a tie. The spellings are cases of it.
+
+| Spelling                                                       | Which alternatives are allowed | Cost           |
+| -------------------------------------------------------------- | ------------------------------ | -------------- |
+| `cases([c1, a], [c2, b]).otherwise(d)`                         | those whose condition holds    | list order     |
+| `choose([a, b, c])`                                            | those that fit                 | list order     |
+| `choose([a, b, c], { cost: [Cost.overflow(), Cost.lines()] })` | all                            | the cost given |
+
+So `choose` is not sugar for `cases` in general. Both are sugar for the one node, and they agree when the cost is list order. "The first whose condition holds" is "the lowest cost" when the cost is the position in the list.
+
+The rule on this page picks one node at a time. Dynamic programming changes that step and nothing an author writes. Each alternative reports its size as a set of candidates, a parent combines the sets and drops a candidate that another one beats on every count, and the pick happens once for the whole group that shares a scale. This is the method of the pretty printers of Bernardy and of Porncharoenwase, Pombrio and Torlak, and the choice and cost proposal covers it.
+
+What dynamic programming needs from a condition:
+
+- **`fits` is safe.** If a larger candidate fits, a smaller one fits too. That is the property that lets the engine drop a beaten candidate without losing the best answer.
+- **A condition on the bounds is safe where the bounds come from outside the group being optimized.** The root, a treemap cell and a panel with a stated size are such places. There the condition only removes alternatives before the search starts.
+- **A condition on the bounds is not always safe inside the group.** "Only when narrower than 300" can hold for a larger candidate and fail for a smaller one, so the engine could not drop beaten candidates across it. I have not worked out what the engine should do there. It could search without dropping, or it could report an error.
+
+A cost goes on `choose`. `cases` has no cost, because an author who writes a conditional means the first branch that holds. To use both, nest them, e.g., `choose([cases([bounds.w.gtEq(400), a]).otherwise(b), c], { cost })`.
 
 ## Python
 
@@ -635,6 +661,6 @@ Stories that pick by hand today and would use this are `FacetedScatterDriving` a
 
 ## Decisions
 
-1.  Is the main form conditions as data with `cases`, with `choose` as sugar and the callback as the low-level tool?
-2.  Does a choice size itself to the alternative it draws, with one rule for picking, or is a condition on the bounds a boundary as in CSS?
-3.  Are the leaves named `bounds.w` and `bounds.h`, or `width` and `height`?
+1.  Are the forms `cases` for a conditional and `choose` for a fit or a cost, both over one node whose rule is "the allowed alternative with the lowest cost"?
+
+Decided on 2026-12-04: a choice sizes itself to the alternative it draws and shares its parent's scale, and the leaves are `bounds.w` and `bounds.h`.

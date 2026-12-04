@@ -11,6 +11,9 @@
       <li><a href="#examples">The examples</a></li>
       <li><a href="#prototype">What the prototype showed</a></li>
       <li><a href="#recommendation">The recommendation</a></li>
+      <li>
+        <a href="#cost">Does this extend to <code>choose</code> with a cost?</a>
+      </li>
       <li><a href="#python">Python</a></li>
       <li><a href="#related">Related issues</a></li>
       <li><a href="#decisions">Decisions</a></li>
@@ -860,7 +863,7 @@
   <p><strong>Two spellings for it.</strong></p>
   {{code:rec-spellings}}
   <p>
-    <code>choose</code> is sugar. It is <code>cases</code> with "fits" as each
+    With no cost, <code>choose</code> is <code>cases</code> with "fits" as each
     condition.
   </p>
   {{code:rec-sugar}}
@@ -876,6 +879,10 @@
     condition. It keeps the first alternative whose condition holds. This is the
     same rule for a condition on the bounds and for "fits", so an author has one
     thing to learn.
+  </p>
+  <p>
+    Josh chose this sizing rule on 2026-12-04, and the leaf names
+    <code>bounds.w</code> and <code>bounds.h</code>.
   </p>
   <p>
     <strong>The same forms as option values.</strong> Where the alternatives
@@ -957,6 +964,99 @@
     </li>
   </ul>
 
+  <h2 id="cost">Does this extend to <code>choose</code> with a cost?</h2>
+  <p>
+    Josh asked whether this extends to the general <code>choose</code>, the one
+    that picks by dynamic programming. It does, with one correction to how the
+    two spellings relate.
+  </p>
+  <p>
+    The general node is a set of alternatives, a condition on each, and a cost.
+    The rule is to take the allowed alternative with the lowest cost, and list
+    order breaks a tie. The spellings are cases of it.
+  </p>
+  <div class="tablewrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Spelling</th>
+          <th>Which alternatives are allowed</th>
+          <th>Cost</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>cases([c1, a], [c2, b]).otherwise(d)</code></td>
+          <td>those whose condition holds</td>
+          <td>list order</td>
+        </tr>
+        <tr>
+          <td><code>choose([a, b, c])</code></td>
+          <td>those that fit</td>
+          <td>list order</td>
+        </tr>
+        <tr>
+          <td>
+            <code
+              >choose([a, b, c], { cost: [Cost.overflow(), Cost.lines()]
+              })</code
+            >
+          </td>
+          <td>all</td>
+          <td>the cost given</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    So <code>choose</code> is not sugar for <code>cases</code> in general. Both
+    are sugar for the one node, and they agree when the cost is list order. "The
+    first whose condition holds" is "the lowest cost" when the cost is the
+    position in the list.
+  </p>
+  <p>
+    The rule on this page picks one node at a time. Dynamic programming changes
+    that step and nothing an author writes. Each alternative reports its size as
+    a set of candidates, a parent combines the sets and drops a candidate that
+    another one beats on every count, and the pick happens once for the whole
+    group that shares a scale. This is the method of the pretty printers of
+    Bernardy and of Porncharoenwase, Pombrio and Torlak, and the choice and cost
+    proposal covers it.
+  </p>
+  <p>What dynamic programming needs from a condition:</p>
+  <ul>
+    <li>
+      <strong><code>fits</code> is safe.</strong> If a larger candidate fits, a
+      smaller one fits too. That is the property that lets the engine drop a
+      beaten candidate without losing the best answer.
+    </li>
+    <li>
+      <strong
+        >A condition on the bounds is safe where the bounds come from outside
+        the group being optimized.</strong
+      >
+      The root, a treemap cell and a panel with a stated size are such places.
+      There the condition only removes alternatives before the search starts.
+    </li>
+    <li>
+      <strong
+        >A condition on the bounds is not always safe inside the group.</strong
+      >
+      "Only when narrower than 300" can hold for a larger candidate and fail for
+      a smaller one, so the engine could not drop beaten candidates across it. I
+      have not worked out what the engine should do there. It could search
+      without dropping, or it could report an error.
+    </li>
+  </ul>
+  <p>
+    A cost goes on <code>choose</code>. <code>cases</code> has no cost, because
+    an author who writes a conditional means the first branch that holds. To use
+    both, nest them, e.g.,
+    <code
+      >choose([cases([bounds.w.gtEq(400), a]).otherwise(b), c], { cost })</code
+    >.
+  </p>
+
   <h2 id="python">Python</h2>
   <p>
     Python's comparison operators stand in for the methods, as they do in the
@@ -1014,16 +1114,14 @@
   <h2 id="decisions">Decisions</h2>
   <ol class="decisions">
     <li>
-      Is the main form conditions as data with <code>cases</code>, with
-      <code>choose</code> as sugar and the callback as the low-level tool?
-    </li>
-    <li>
-      Does a choice size itself to the alternative it draws, with one rule for
-      picking, or is a condition on the bounds a boundary as in CSS?
-    </li>
-    <li>
-      Are the leaves named <code>bounds.w</code> and <code>bounds.h</code>, or
-      <code>width</code> and <code>height</code>?
+      Are the forms <code>cases</code> for a conditional and <code>choose</code>
+      for a fit or a cost, both over one node whose rule is "the allowed
+      alternative with the lowest cost"?
     </li>
   </ol>
+  <p>
+    Decided on 2026-12-04: a choice sizes itself to the alternative it draws and
+    shares its parent's scale, and the leaves are <code>bounds.w</code> and
+    <code>bounds.h</code>.
+  </p>
 </main>
