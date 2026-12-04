@@ -3664,6 +3664,7 @@ const myTile = createOperator({
   measure: ({ children, options }) => ({ w, h }), // optional
   place: ({ bounds, children, options, scales, measured }) => boxes, // one box for each child
   geometry: ({ bounds, children, options, measured }) => ({ circle, outline }), // optional
+  circleIn: ({ bounds, children, options, measured }) => r, // optional
 });
 
 // in a flow
@@ -3753,48 +3754,39 @@ chart(catches, { w: 460, h: 300 })
 ```js
 const GAP = 3;
 
-// packAt, 7 lines: the pack of the radii at scale k, each k * r + gap / 2,
-//   and its enclosing circle
-// fitPack, 10 lines: the largest k whose pack fits a circle of diameter
+// packAt, 10 lines: the pack of the radii at scale k, each k * r + gap / 2,
+//   and the circle around it
+// fitScale, 20 lines: the largest k whose pack fits a circle of diameter
 //   side, by bisection
-// scalePack, 4 lines: a pack made at k = 1, scaled by s
 // discBoxes, 14 lines: a box 2 * k * r wide for each disc, with the pack
 //   in the middle of the bounds
+// packGeometry, 12 lines: the circle around the children's circles, and
+//   their outlines as its own
 
-// A child's radius is its `r` channel, or else its own circle's.
-const radiusOf = (c) => c.r ?? c.circle.r;
+// A child's box at k = 1 is 2 * halfOf(c) on a side. Each child says what
+// its circle is in the box it would get at scale k.
+const halfOf = (c) => c.r ?? c.box.w / 2;
+const circlesAt = (children, k) =>
+  children.map((c) => {
+    const s = 2 * k * halfOf(c);
+    return c.circleIn({ w: s, h: s });
+  });
 
 const packLayout = createOperator({
   channels: { r: "size" },
   measure: ({ children, options: { gap = GAP } }) => {
-    const pack = packAt(children.map(radiusOf), 1, gap);
-    return { w: 2 * pack.e.r, h: 2 * pack.e.r, pack };
+    const { e } = packAt(circlesAt(children, 1), 1, gap);
+    return { w: 2 * e.r, h: 2 * e.r };
   },
-  // `place` gets the pack `measure` made. At that size it is the answer,
-  // and with no gap every size is that pack scaled; else search.
-  place: ({ bounds: { w, h }, children, options: { gap = GAP }, measured }) => {
-    const rs = children.map(radiusOf);
-    const side = Math.min(w, h);
-    const { k, cs, e } =
-      measured && (gap === 0 || Math.abs(side - measured.w) < 1e-6)
-        ? scalePack(measured.pack, side / measured.w)
-        : fitPack(rs, side, gap);
-    return discBoxes(cs, e, rs, k, w, h);
+  place: ({ bounds: { w, h }, children, options: { gap = GAP } }) => {
+    const { k, cs, e } = fitScale(Math.min(w, h), (k) =>
+      packAt(circlesAt(children, k), 1, gap)
+    );
+    return discBoxes(cs, e, children.map(halfOf), k, w, h);
   },
+  circleIn: ({ bounds: { w, h } }) => Math.min(w, h) / 2,
   geometry: ({ children }) => packGeometry(children),
 });
-
-// What a pack reports: the smallest circle around its children's, and
-// their outlines as its own.
-function packGeometry(children) {
-  const e = packEnclose(
-    children.map(({ circle: c }) => ({ x: c.cx, y: c.cy, r: c.r }))
-  );
-  return {
-    circle: { cx: e.x, cy: e.y, r: e.r },
-    outline: (tolerance) => children.flatMap((c) => c.outline(tolerance)),
-  };
-}
 
 const seafoodR = seafood.map((d) => ({ ...d, r: Math.sqrt(d.count) }));
 
@@ -3878,42 +3870,18 @@ chart(hauls, { w: 360, h: 360 })
   .mark((d) => circle({ fill: speciesColor(d[0].species) }));
 ```
 
-<!-- id: cl-pack-affine -->
+<!-- id: cl-builtin-three -->
 
 ```js
-// fitScale, 10 lines: the largest k whose pack fits a circle of diameter
-//   side, by bisection
-
-// packLayoutAffine's place. A child's circle at scale k is k * a + b:
-// a is half its own box, b its stroke, both read at its own size.
-place: ({ bounds: { w, h }, children, options: { gap = GAP } }) => {
-  const a = children.map((c) => c.r ?? c.box.w / 2);
-  const b = children.map((c, i) => (c.r === undefined ? c.circle.r - a[i] : 0));
-  const side = Math.min(w, h);
-  const { k, cs, e } = fitScale(side / 2 / Math.max(...a), side, (k) =>
-    packAt(a.map((ai, i) => k * ai + b[i]), 1, gap)
-  );
-  return discBoxes(cs, e, a, k, w, h);
-},
-```
-
-<!-- id: cl-pack-at -->
-
-```js
-// packLayoutAt: at scale k, each child's real circle in a box 2 * k * r
-const at = (k) => {
-  const shapes = children.map((c, i) =>
-    c.at({ w: 2 * k * rs[i], h: 2 * k * rs[i] })
-  );
-  return {
-    shapes,
-    ...packAt(
-      shapes.map((s) => s.circle.r),
-      1,
-      gap
-    ),
-  };
-};
+const builtinThree = chart(hauls, { w: 360, h: 360 })
+  .flow(
+    pack({ by: "lake", spacing: GAP }),
+    circleLake,
+    pack({ by: "species", spacing: 2 }),
+    circleSpecies,
+    pack({ spacing: 1 })
+  )
+  .mark((d) => circle({ r: "r", fill: speciesColor(d[0].species) })(d));
 ```
 
 <!-- id: cl-force -->
