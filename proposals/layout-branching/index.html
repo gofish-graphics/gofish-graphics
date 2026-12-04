@@ -1212,8 +1212,9 @@ cases([
 
   <h3>Treemap names that show only when they fit</h3>
   <p>
-    Each cell is a choice between the cell with its name and the cell alone.
-    This one uses "fits" and no condition on the bounds.
+    A label is an option of the mark, so the choice goes on the option's value,
+    as the choice and cost proposal has it. The cell is one mark, and its label
+    is either centered or hidden.
   </p>
   <div class="natural">
     <figure>
@@ -1223,35 +1224,21 @@ cases([
       />
     </figure>
   </div>
-  <pre><code class="language-javascript">const tileCell = (d, withLabel) =&gt;
-  withLabel
-    ? layer([
-        rect({ fill: lakeColor(d.lake), stroke: &quot;white&quot;, strokeWidth: 1 }).name(
-          &quot;box&quot;
-        ),
-        text({ text: d.name, fontSize: 11, fill: &quot;white&quot; }).name(&quot;label&quot;),
-      ]).relate(({ box, label }) =&gt; [
-        Constraint.align({ x: &quot;middle&quot;, y: &quot;middle&quot; }, [box, label]),
-      ])
-    : rect({ fill: lakeColor(d.lake), stroke: &quot;white&quot;, strokeWidth: 1 });
-
-chart(catchItems, { w: 460, h: 300 })
-  .flow(
-    tile({ size: &quot;count&quot;, tiling: Tiling.squarify(), spacing: 0, round: false })
-  )
-  .mark((rows) =&gt; {
-    const d = Array.isArray(rows) ? rows[0] : rows;
-    return choose([tileCell(d, true), tileCell(d, false)]);
-  });</code></pre>
+  <p>The proposed code:</p>
+  <pre><code class="language-javascript">rect({ fill: &quot;lake&quot; }).label(
+  &quot;species&quot;,
+  choose([{ placement: &quot;center&quot; }, { hidden: true }])
+);</code></pre>
   <p>
-    Two cells have no name. Some names touch the edge of their cell, because the
-    prototype's fit test has no padding.
+    The picture was rendered with one choice node for each cell, which gives the
+    same result. Two cells have no name. Some names touch the edge of their
+    cell, because the prototype's fit test has no padding.
   </p>
 
   <h3>Bar labels inside the bar or outside it</h3>
   <p>
     The count sits inside the bar when it fits there and outside when it does
-    not. This is the hard one.
+    not. This is also a choice on an option's value.
   </p>
   <div class="natural">
     <figure>
@@ -1265,11 +1252,42 @@ chart(catchItems, { w: 460, h: 300 })
       </figcaption>
     </figure>
   </div>
-  <p>The proposed code is one choice for each bar.</p>
+  <p>The proposed code:</p>
   <pre><code class="language-javascript">chart(lakeTotals)
   .flow(spread({ by: &quot;lake&quot;, dir: &quot;y&quot; }))
-  .mark((d) =&gt; choose([barWithLabelInside(d), barWithLabelOutside(d)]));</code></pre>
-  <p>This does not run on the prototype. See point 4 in the next section.</p>
+  .mark(
+    rect({ w: &quot;count&quot; }).label(&quot;count&quot;, {
+      placement: choose([&quot;inset-right&quot;, &quot;outset-right&quot;]),
+    })
+  );</code></pre>
+  <p>
+    <code>choose</code> as the value of an option is not built. An earlier draft
+    of this page wrote this example as one choice node for each bar. Josh
+    pointed out that a label alternative belongs on the option.
+  </p>
+
+  <h3>A choice is a value</h3>
+  <p>
+    <code>cases</code> already picks a value for a channel, and
+    <code>choose</code> in the choice and cost proposal picks a value for an
+    option, e.g., <code>angle: choose([0, 45, 90])</code>. A layout is one more
+    kind of value. So the same two forms work in three places.
+  </p>
+  <ul>
+    <li>As a node, where the values are layouts.</li>
+    <li>
+      As the value of an option, e.g., <code>placement: choose([...])</code> or
+      <code>cols: cases([bounds.w.gtEq(400), 3]).otherwise(2)</code>.
+    </li>
+    <li>
+      As the value of a channel, e.g.,
+      <code>fill: cases([...]).otherwise("blue")</code>.
+    </li>
+  </ul>
+  <p>
+    Use the option form when the alternatives differ in one option of one mark.
+    Use the node form when they differ in structure.
+  </p>
 
   <h3>
     Small multiples in as many columns as fit, and a legend beside or below
@@ -1359,9 +1377,9 @@ chart(catchItems, { w: 460, h: 300 })
         </tr>
         <tr>
           <td>Names that fit, labels inside or outside</td>
-          <td class="n">only through a <code>fits</code> tool</td>
-          <td class="n">only with <code>fits</code> as a condition</td>
-          <td class="y">yes</td>
+          <td class="y" colspan="3">
+            an option value, <code>placement: choose([...])</code>, not a node
+          </td>
         </tr>
         <tr>
           <td>Squarify, force layout</td>
@@ -1374,7 +1392,8 @@ chart(catchItems, { w: 460, h: 300 })
   </div>
   <p>
     No one spelling covers the table. Spellings 2 and 3 together cover every row
-    but the last, and the last row is the callback's.
+    but the last, and the last row is the callback's. The label row is covered
+    by <code>choose</code> as an option value.
   </p>
 
   <h2 id="prototype">What the prototype showed</h2>
@@ -1449,10 +1468,12 @@ chart(catchItems, { w: 460, h: 300 })
   </div>
   <p>
     <strong
-      >4. A choice inside a row of bars fails when the node is a
+      >4. A choice node inside a row of bars fails when the node is a
       boundary.</strong
     >
-    This is the bar labels example, with one choice for each bar.
+    The story put one choice node on each bar. Labels are better written as an
+    option value, as above, but the picture still shows what a boundary does
+    inside a layout that shares a scale.
   </p>
   <div class="natural">
     <figure>
@@ -1506,6 +1527,11 @@ cases([fits(a), a], [fits(b), b]).otherwise(c);</code></pre>
     condition. It keeps the first alternative whose condition holds. This is the
     same rule for a condition on the bounds and for "fits", so an author has one
     thing to learn.
+  </p>
+  <p>
+    <strong>The same forms as option values.</strong> Where the alternatives
+    differ in one option, <code>choose</code> and <code>cases</code> go on that
+    option. Labels are the main case.
   </p>
   <p>
     <strong>The callback stays, as a low-level tool.</strong>

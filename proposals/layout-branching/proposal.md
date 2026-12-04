@@ -380,52 +380,52 @@ cases([
 
 ### Treemap names that show only when they fit
 
-Each cell is a choice between the cell with its name and the cell alone. This one uses "fits" and no condition on the bounds.
+A label is an option of the mark, so the choice goes on the option's value, as the choice and cost proposal has it. The cell is one mark, and its label is either centered or hidden.
 
 ![A squarified treemap of the catch where most cells show the species name](img/lb-treemap-labels-that-fit.png)
 
-```js
-const tileCell = (d, withLabel) =>
-  withLabel
-    ? layer([
-        rect({ fill: lakeColor(d.lake), stroke: "white", strokeWidth: 1 }).name(
-          "box"
-        ),
-        text({ text: d.name, fontSize: 11, fill: "white" }).name("label"),
-      ]).relate(({ box, label }) => [
-        Constraint.align({ x: "middle", y: "middle" }, [box, label]),
-      ])
-    : rect({ fill: lakeColor(d.lake), stroke: "white", strokeWidth: 1 });
+The proposed code:
 
-chart(catchItems, { w: 460, h: 300 })
-  .flow(
-    tile({ size: "count", tiling: Tiling.squarify(), spacing: 0, round: false })
-  )
-  .mark((rows) => {
-    const d = Array.isArray(rows) ? rows[0] : rows;
-    return choose([tileCell(d, true), tileCell(d, false)]);
-  });
+```js
+rect({ fill: "lake" }).label(
+  "species",
+  choose([{ placement: "center" }, { hidden: true }])
+);
 ```
 
-Two cells have no name. Some names touch the edge of their cell, because the prototype's fit test has no padding.
+The picture was rendered with one choice node for each cell, which gives the same result. Two cells have no name. Some names touch the edge of their cell, because the prototype's fit test has no padding.
 
 ### Bar labels inside the bar or outside it
 
-The count sits inside the bar when it fits there and outside when it does not. This is the hard one.
+The count sits inside the bar when it fits there and outside when it does not. This is also a choice on an option's value.
 
 ![Horizontal bars with the count inside long bars and beside short ones](img/lb-bar-labels-inside-or-outside.png)
 
 _Made by hand. The story picks inside or outside for each bar from a guessed scale._
 
-The proposed code is one choice for each bar.
+The proposed code:
 
 ```js
 chart(lakeTotals)
   .flow(spread({ by: "lake", dir: "y" }))
-  .mark((d) => choose([barWithLabelInside(d), barWithLabelOutside(d)]));
+  .mark(
+    rect({ w: "count" }).label("count", {
+      placement: choose(["inset-right", "outset-right"]),
+    })
+  );
 ```
 
-This does not run on the prototype. See point 4 in the next section.
+`choose` as the value of an option is not built. An earlier draft of this page wrote this example as one choice node for each bar. Josh pointed out that a label alternative belongs on the option.
+
+### A choice is a value
+
+`cases` already picks a value for a channel, and `choose` in the choice and cost proposal picks a value for an option, e.g., `angle: choose([0, 45, 90])`. A layout is one more kind of value. So the same two forms work in three places.
+
+- As a node, where the values are layouts.
+- As the value of an option, e.g., `placement: choose([...])` or `cols: cases([bounds.w.gtEq(400), 3]).otherwise(2)`.
+- As the value of a channel, e.g., `fill: cases([...]).otherwise("blue")`.
+
+Use the option form when the alternatives differ in one option of one mark. Use the node form when they differ in structure.
 
 ### Small multiples in as many columns as fit, and a legend beside or below
 
@@ -452,18 +452,75 @@ choose([
 
 ### Which spelling can say which example
 
-| Example                                  | 1\. Callback               | 2\. Conditions as data          | 3\. Alternatives only                           |
-| ---------------------------------------- | -------------------------- | ------------------------------- | ----------------------------------------------- |
-| Split by `w >= h`                        | yes                        | yes                             | no, both always fit                             |
-| Transpose at 400 wide                    | yes                        | yes                             | only with a smallest width on the chart (\#630) |
-| Row or column of panels                  | yes                        | yes                             | yes                                             |
-| Full chart or sparkline                  | yes                        | yes                             | only with a smallest width on the chart (\#630) |
-| As many columns as fit                   | yes, with `floor(w / 165)` | a chain of thresholds           | yes, and it is the shortest                     |
-| Legend beside or below                   | only through a `fits` tool | only with `fits` as a condition | yes                                             |
-| Names that fit, labels inside or outside | only through a `fits` tool | only with `fits` as a condition | yes                                             |
-| Squarify, force layout                   | yes                        | no                              | no                                              |
+Example
 
-No one spelling covers the table. Spellings 2 and 3 together cover every row but the last, and the last row is the callback's.
+1\. Callback
+
+2\. Conditions as data
+
+3\. Alternatives only
+
+Split by `w >= h`
+
+yes
+
+yes
+
+no, both always fit
+
+Transpose at 400 wide
+
+yes
+
+yes
+
+only with a smallest width on the chart (\#630)
+
+Row or column of panels
+
+yes
+
+yes
+
+yes
+
+Full chart or sparkline
+
+yes
+
+yes
+
+only with a smallest width on the chart (\#630)
+
+As many columns as fit
+
+yes, with `floor(w / 165)`
+
+a chain of thresholds
+
+yes, and it is the shortest
+
+Legend beside or below
+
+only through a `fits` tool
+
+only with `fits` as a condition
+
+yes
+
+Names that fit, labels inside or outside
+
+an option value, `placement: choose([...])`, not a node
+
+Squarify, force layout
+
+yes
+
+no
+
+no
+
+No one spelling covers the table. Spellings 2 and 3 together cover every row but the last, and the last row is the callback's. The label row is covered by `choose` as an option value.
 
 ## What the prototype showed
 
@@ -493,7 +550,7 @@ The count axis is missing in the middle picture because the node is a boundary. 
 
 _One alternative is drawn. The legend lists the entries of both._
 
-**4. A choice inside a row of bars fails when the node is a boundary.** This is the bar labels example, with one choice for each bar.
+**4. A choice node inside a row of bars fails when the node is a boundary.** The story put one choice node on each bar. Labels are better written as an option value, as above, but the picture still shows what a boundary does inside a layout that shares a scale.
 
 ![Bars squashed to no height, each as wide as the chart](img/lb-bar-labels-choose-fit.png)
 
@@ -525,6 +582,8 @@ cases([fits(a), a], [fits(b), b]).otherwise(c);
 So there are three new leaves for a condition, `bounds.w`, `bounds.h` and `fits(alternative)`, and they combine with the operations the expression language already has, e.g., `bounds.w.gtEq(400).and(fits(a))`.
 
 **One rule for picking.** The engine takes the alternatives in order. For each one, it lays out with that alternative and tests its condition. It keeps the first alternative whose condition holds. This is the same rule for a condition on the bounds and for "fits", so an author has one thing to learn.
+
+**The same forms as option values.** Where the alternatives differ in one option, `choose` and `cases` go on that option. Labels are the main case.
 
 **The callback stays, as a low-level tool.** `withBounds` is for a layout that computes positions from the width and height as numbers. Squarify and the force layout are the two in the examples. It is a boundary, it does not serialize, and a chart author should not need it.
 

@@ -180,26 +180,10 @@ cases([
 <!-- id: story-treemap -->
 
 ```js
-const tileCell = (d, withLabel) =>
-  withLabel
-    ? layer([
-        rect({ fill: lakeColor(d.lake), stroke: "white", strokeWidth: 1 }).name(
-          "box"
-        ),
-        text({ text: d.name, fontSize: 11, fill: "white" }).name("label"),
-      ]).relate(({ box, label }) => [
-        Constraint.align({ x: "middle", y: "middle" }, [box, label]),
-      ])
-    : rect({ fill: lakeColor(d.lake), stroke: "white", strokeWidth: 1 });
-
-chart(catchItems, { w: 460, h: 300 })
-  .flow(
-    tile({ size: "count", tiling: Tiling.squarify(), spacing: 0, round: false })
-  )
-  .mark((rows) => {
-    const d = Array.isArray(rows) ? rows[0] : rows;
-    return choose([tileCell(d, true), tileCell(d, false)]);
-  });
+rect({ fill: "lake" }).label(
+  "species",
+  choose([{ placement: "center" }, { hidden: true }])
+);
 ```
 
 <!-- id: bar-labels -->
@@ -207,7 +191,11 @@ chart(catchItems, { w: 460, h: 300 })
 ```js
 chart(lakeTotals)
   .flow(spread({ by: "lake", dir: "y" }))
-  .mark((d) => choose([barWithLabelInside(d), barWithLabelOutside(d)]));
+  .mark(
+    rect({ w: "count" }).label("count", {
+      placement: choose(["inset-right", "outset-right"]),
+    })
+  );
 ```
 
 <!-- id: multiples -->
