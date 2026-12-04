@@ -3869,13 +3869,51 @@ const circleSpecies = enclose({
 
 chart(hauls, { w: 360, h: 360 })
   .flow(
-    packMarks({ by: "lake" }),
+    packLayout({ by: "lake" }),
     circleLake,
-    packMarks({ by: "species", gap: 2 }),
+    packLayout({ by: "species", gap: 2 }),
     circleSpecies,
-    packMarks({ gap: 1 })
+    packLayout({ r: "r", gap: 1 })
   )
-  .mark((d) => circle({ r: 2.4 * d[0].r, fill: speciesColor(d[0].species) }));
+  .mark((d) => circle({ fill: speciesColor(d[0].species) }));
+```
+
+<!-- id: cl-pack-affine -->
+
+```js
+// fitScale, 10 lines: the largest k whose pack fits a circle of diameter
+//   side, by bisection
+
+// packLayoutAffine's place. A child's circle at scale k is k * a + b:
+// a is half its own box, b its stroke, both read at its own size.
+place: ({ bounds: { w, h }, children, options: { gap = GAP } }) => {
+  const a = children.map((c) => c.r ?? c.box.w / 2);
+  const b = children.map((c, i) => (c.r === undefined ? c.circle.r - a[i] : 0));
+  const side = Math.min(w, h);
+  const { k, cs, e } = fitScale(side / 2 / Math.max(...a), side, (k) =>
+    packAt(a.map((ai, i) => k * ai + b[i]), 1, gap)
+  );
+  return discBoxes(cs, e, a, k, w, h);
+},
+```
+
+<!-- id: cl-pack-at -->
+
+```js
+// packLayoutAt: at scale k, each child's real circle in a box 2 * k * r
+const at = (k) => {
+  const shapes = children.map((c, i) =>
+    c.at({ w: 2 * k * rs[i], h: 2 * k * rs[i] })
+  );
+  return {
+    shapes,
+    ...packAt(
+      shapes.map((s) => s.circle.r),
+      1,
+      gap
+    ),
+  };
+};
 ```
 
 <!-- id: cl-force -->

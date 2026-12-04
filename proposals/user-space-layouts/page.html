@@ -128,7 +128,8 @@
       <code>measure</code>. Its name is <code>createOperator</code>, and it
       replaces the engine's internal function of that name.
       <code>place</code> takes one object with named fields. A user operator
-      reads and reports the same geometry the built-in operators do.
+      reads and reports the same geometry the built-in operators do. The
+      circular shape for <code>enclose</code> is <code>Shape.disc()</code>.
     </p>
 
     <h2>Terms</h2>
@@ -198,6 +199,13 @@
           <tr>
             <td><code>child.outline</code></td>
             <td>the child's outline, as the engine's own outline type</td>
+          </tr>
+          <tr>
+            <td><code>child.at({ w, h })</code></td>
+            <td>
+              the child's box, circle and outline as they would be if it were
+              given that box. It costs one trial layout for each size asked
+            </td>
           </tr>
           <tr>
             <td><code>child.datum</code>, <code>child.key</code></td>
@@ -311,11 +319,26 @@
       <code>pack</code> does.
     </p>
     <p>
-      One kind is missing for both. A pack that fits its bounds needs a child's
-      circle at the size the pack is about to give it, before layout. A node can
-      only report its geometry after it is laid out. This is the same gap as
-      #967 (the built-in pack does not fit the size it is given), and one
-      example below shows what it costs.
+      A pack that fits its bounds needs a child's circle at the size the pack is
+      about to give it. Two things now provide that.
+    </p>
+    <ul>
+      <li>
+        <b>A node handed a box draws inside it.</b> A <code>rect</code> already
+        did. An <code>enclose</code> did not: it laid its members out in the
+        whole box and drew its padding outside. It now lays its members out in
+        the box less the padding. So a child that is given a box has a circle of
+        half that box, plus its stroke.
+      </li>
+      <li>
+        <b><code>child.at({ w, h })</code></b> answers the question for any
+        child, by a trial layout at that size.
+      </li>
+    </ul>
+    <p>
+      The first is a change to <code>enclose</code>. No existing story moved,
+      because today an <code>enclose</code> is handed a box its members read
+      only under a user pack.
     </p>
 
     <h2>The examples</h2>
@@ -479,40 +502,97 @@
         <div class="natural">
           <figure>
             <img
-              src="img/pl-pack-nested-enclose-circle.png"
+              src="img/pl-place-pack-nested-enclose-circle-v3.png"
               alt="Six pale lake circles, each holding a pack of species discs"
             />
             <figcaption>
               The user pack at both levels with <b>enclose</b> between them.
-              Each lake circle is exactly 2 px, the padding, from its species.
-              The gaps between lake circles are 2.0 px where 3 were asked.
+              Each lake circle is exactly 2 px, the padding, from its species,
+              and the lake circles are exactly 3 px apart.
             </figcaption>
           </figure>
         </div>
         {{code:cl-pack-nested}}
         <p>
-          The gap is wrong by 1 px because of the missing kind above. The outer
-          pack scales each lake by one factor. A lake is its discs times that
-          factor plus a fixed padding and stroke, and the pack cannot ask for
-          the lake's circle at the size it will give it.
-        </p>
-        <p>
-          When each pack keeps its children at their own size, as the built-in
-          does, every number is exact, and the form nests to three levels.
+          An earlier version of this picture had 2 px gaps where 3 were asked.
+          There were two causes. The <code>enclose</code> drew its padding
+          outside the box it was given, and the pack in this example added half
+          a gap inside its own box. With both fixed, the same
+          <code>packLayout</code> is exact at two levels and at three.
         </p>
         <div class="natural">
           <figure>
             <img
-              src="img/pl-pack-three-levels.png"
+              src="img/pl-place-pack-three-levels-fitted-v3.png"
               alt="Lake circles holding species circles, each holding a pack of small haul discs"
             />
             <figcaption>
-              Lakes, species and hauls of at most 8 fish. The clearance is the
-              padding at every level, and the gaps are 3 px plus 1 px of stroke.
+              Lakes, species and hauls of at most 8 fish, each level fitted to
+              its bounds. Gaps are 3, 2 and 1 px as asked, and each clearance is
+              its padding.
             </figcaption>
           </figure>
         </div>
         {{code:cl-pack-three-levels}}
+        <h4>
+          Three ways to fit a pack around children that are not plain discs
+        </h4>
+        <p>
+          The numbers above are measured between the center lines of the
+          strokes. A stroke reaches half its width into the gap, as a rect's
+          stroke does. A pack that wants the gap between the ink has to know
+          each child's circle with its stroke, at the size it will be given. The
+          prototype has three versions.
+        </p>
+        <div class="tablewrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Version</th>
+                <th>How it knows a child's circle</th>
+                <th>Trial layouts, two levels</th>
+                <th>Trial layouts, three levels</th>
+                <th>Gap</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>packLayout</code></td>
+                <td>half the box it gives</td>
+                <td>6, about 6 ms</td>
+                <td>36, about 20 ms</td>
+                <td>exact between center lines</td>
+              </tr>
+              <tr>
+                <td><code>packLayoutAt</code></td>
+                <td><code>child.at(size)</code> at each step of the search</td>
+                <td>464, about 7 ms</td>
+                <td>5136, about 65 ms</td>
+                <td>exact between ink</td>
+              </tr>
+              <tr>
+                <td><code>packLayoutAffine</code></td>
+                <td>
+                  half the box, plus the stroke read once at the child's own
+                  size
+                </td>
+                <td>6, about 3 ms</td>
+                <td>36, about 15 ms</td>
+                <td>exact between ink</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          The third works because a child that draws inside its box has a circle
+          that grows in a straight line with the scale:
+          <code>k * a + b</code>, where <code>a</code> is half its own box and
+          <code>b</code> is its stroke. This is the form issue #967 proposes for
+          the built-in pack. <code>child.at</code> is the general tool, and its
+          cost grows fast with depth, so it is for children whose size does not
+          grow in a straight line.
+        </p>
+        {{code:cl-pack-affine}} {{code:cl-pack-at}}
         <p>
           With <code>Shape.oval()</code> the outline follows the discs, now that
           the user pack reports their outlines.
@@ -520,7 +600,7 @@
         <div class="natural small">
           <figure>
             <img
-              src="img/pl-pack-nested-enclose-v2.png"
+              src="img/pl-place-pack-nested-enclose-v3.png"
               alt="Lake outlines that follow the species discs inside them"
             />
             <figcaption>The same flow with <b>Shape.oval()</b>.</figcaption>
@@ -820,10 +900,12 @@
     <h2>Open questions</h2>
     <ol>
       <li>
-        <b>Geometry before layout.</b> A pack that fits its bounds cannot ask
-        for a child's circle at the size it is about to give it. The nested pack
-        above is 1 px off because of it. This is the gap that #967 names for the
-        built-in pack.
+        <b>Whether a child should report the straight line itself.</b>
+        <code>packLayoutAffine</code> works <code>a</code> and <code>b</code>
+        out by hand from two fields. A child could report them, e.g., as
+        <code>child.circleAt(k)</code>, and then the built-in <code>pack</code>
+        could fit its bounds in about 10 lines. That still leaves data radii on
+        a scale shared with other marks, which #967 also needs.
       </li>
       <li>
         <b>A size on a shared scale.</b> A position channel works. A size in
@@ -854,12 +936,13 @@
         written this way is JavaScript only.
       </li>
       <li>
-        <b>A new engine hook.</b> <code>enclose</code> treated the user pack as
-        something that fills its bounds, and drew an oval in its box. The
-        prototype adds a hook, <code>fillsOn</code>, by which a node whose size
-        comes from <code>measure</code> says that it does not fill. It is one
-        more thing a node kind can declare, and it may be better derived from
-        whether the operator has a <code>measure</code>.
+        <b>How the engine now decides that a node fills its bounds.</b> The hook
+        from the last round is gone. A node that gives each child a room of its
+        own fills exactly where its own claim gives no size, as a mark does. For
+        a user operator the claim comes from <code>measure</code> and from any
+        position channel. One earlier prototype story moved because of it: bar
+        labels written as one <code>withBounds</code> for each bar now share
+        their column equally, where each got 0 px before.
       </li>
       <li>
         <b>The name of the circle shape.</b> <code>Shape.circle()</code> or
@@ -873,7 +956,11 @@
         #1101: one way to extend every strategy family, with a user function as
         the escape hatch.
       </li>
-      <li>#967: the built-in pack does not fit the size it is given.</li>
+      <li>
+        #967: the built-in pack does not fit the size it is given. The
+        straight-line form above is the fix it proposes, and this branch shows
+        it working in user code.
+      </li>
       <li>
         #1417: a circle with a data position and a data size was measured as a
         point. Fixed on this branch.
