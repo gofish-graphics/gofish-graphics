@@ -26,7 +26,12 @@
  * (`pack`) lays out the outline, and an outer `enclose` hugs it.
  */
 import type { WithEffect } from "../drawEffect";
-import { GoFishNode, outlineOverhang, placeUnplacedChild } from "../_node";
+import {
+  GoFishNode,
+  circleIn,
+  outlineOverhang,
+  placeUnplacedChild,
+} from "../_node";
 
 import { Frontend, type DisplayList } from "gofish-ir";
 import {
@@ -283,6 +288,19 @@ function Enclose(
           // the frame `local` maps from in `lower`.
           renderData: { loops, box: [minX, minY, maxX, maxY], disc },
         };
+      },
+      // PROTOTYPE (#967): its circle in a box, before layout, for
+      // `Shape.disc()` uncut around one fresh member: the disc in the box
+      // when the member fills it, else the member's circle in the box less
+      // the padding, plus the padding; and its stroke past either. Any
+      // other outline: a trial says.
+      circleIn: (room, sigma, children) => {
+        if (shape.kind !== "disc" || children.length !== 1) return undefined;
+        const overhang = outlineOverhang(stroke, strokeWidth);
+        if (fillsItsSpace(members))
+          return Math.min(room[0], room[1]) / 2 + overhang;
+        const inner = room.map((s) => Math.max(0, s - 2 * padding)) as Size;
+        return circleIn(children[0], inner, sigma) + padding + overhang;
       },
       // The outline is the node's geometry: a `pack` that holds it packs the
       // outline's own smallest circle, stroke included (not its members'),

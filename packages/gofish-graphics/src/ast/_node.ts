@@ -481,6 +481,57 @@ export type GeometryFn = (
   node: GoFishNode
 ) => Omit<Geometry, "outline"> & Partial<Pick<Geometry, "outline">>;
 
+/**
+ * PROTOTYPE (#967, user-space layouts): the sizing-time form of a node's
+ * enclosing circle. The radius of the circle `geometry().enclosingCircle`
+ * would report if the node were laid out in a box of `room` pixels, with
+ * the sizes it draws from data at `sigma` pixels per data unit (undefined:
+ * no σ is handed down), worked out before layout from the node's options
+ * and its children's answers. Undefined when the node cannot say in closed
+ * form; {@link GoFishNode.circleIn} then lays it out there (a trial). The
+ * circle's center is the middle of the box the node takes there.
+ */
+export type CircleIn = (
+  room: Size,
+  sigma: number | undefined,
+  children: readonly GoFishAST[],
+  node: GoFishNode
+) => number | undefined;
+
+/** PROTOTYPE: how many trial layouts the sizing-time queries
+ *  ({@link GoFishNode.circleIn}, `createOperator`'s `child.at`) have run,
+ *  and how long they took, for a story to report. */
+export const trialLayouts = { count: 0, ms: 0 };
+
+/** Scales that hand down `sigma` pixels per data unit on both axes (no
+ *  position map), or none. */
+export const sigmaScales = (
+  sigma: number | undefined
+): Size<AxisScale | undefined> =>
+  sigma === undefined ? [undefined, undefined] : [{ sigma }, { sigma }];
+
+/** `child`'s sizing-time circle radius ({@link CircleIn}); a ref, or a node
+ *  that cannot say, is laid out in `room` to read it (a trial). */
+export const circleIn = (
+  child: GoFishAST,
+  room: Size,
+  sigma?: number
+): number =>
+  (child instanceof GoFishNode ? child.circleIn(room, sigma) : undefined) ??
+  trialCircle(child, room, sigma);
+
+const trialCircle = (
+  node: GoFishAST,
+  room: Size,
+  sigma: number | undefined
+): number => {
+  const t0 = performance.now();
+  const g = node.layout(room, sigmaScales(sigma)).geometry();
+  trialLayouts.count++;
+  trialLayouts.ms += performance.now() - t0;
+  return enclosingCircle(g).r;
+};
+
 /** Where `child` sits in `node`'s frame: its translate, read when a geometry
  *  query moves the child's shape into the node's frame. A child not placed
  *  yet has no position there, so that is a loud error. */
@@ -793,6 +844,7 @@ export class GoFishNode {
   private readonly _ownLower?: Lower;
   /** Shape queries (see {@link GeometryFn}); absent means the default. */
   private readonly _geometryFn?: GeometryFn;
+  private readonly _circleIn?: CircleIn;
   /** Memo for {@link geometry}; cleared by every `layout()`. */
   private _geometry?: Geometry;
   private _children!: readonly GoFishAST[];
@@ -1119,6 +1171,7 @@ export class GoFishNode {
       layout,
       lower,
       geometry,
+      circleIn,
       color,
       strokeOverhang,
       labelPlacement,
@@ -1133,6 +1186,8 @@ export class GoFishNode {
       layout: Layout;
       lower?: Lower;
       geometry?: GeometryFn;
+      /** See {@link CircleIn}. */
+      circleIn?: CircleIn;
       color?: MaybeValue<string>;
       /** See {@link GoFishNode.strokeOverhang}. */
       strokeOverhang?: number;
@@ -1158,6 +1213,7 @@ export class GoFishNode {
     this._lower = lower;
     this._ownLower = lower;
     this._geometryFn = geometry;
+    this._circleIn = circleIn;
     this.children = children;
     children.forEach((child) => {
       child.parent = this;
@@ -2772,6 +2828,16 @@ export class GoFishNode {
       this._clearTranslateIfSolved(dir);
     }
     return orientView(this, parentDirection);
+  }
+
+  /**
+   * PROTOTYPE (#967): the radius of this node's enclosing circle if it were
+   * laid out in `room` with data sizes at `sigma` pixels per unit, before
+   * layout ({@link CircleIn}), when its definition gives a closed form;
+   * else undefined (the helper `circleIn` then runs a trial layout).
+   */
+  public circleIn(room: Size, sigma?: number): number | undefined {
+    return this._circleIn?.(room, sigma, this.children, this);
   }
 
   /**

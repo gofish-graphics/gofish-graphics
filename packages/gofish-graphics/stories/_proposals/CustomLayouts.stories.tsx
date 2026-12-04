@@ -361,40 +361,47 @@ export function packAt(radii: number[], k: number, gap: number) {
   const cs = packSiblings(
     radii.map((r) => ({ r: k * r + gap / 2, x: 0, y: 0 }))
   );
-  const e = packEnclose(cs.map((c, i) => ({ x: c.x, y: c.y, r: k * radii[i] })))!;
+  const e = packEnclose(
+    cs.map((c, i) => ({ x: c.x, y: c.y, r: k * radii[i] }))
+  )!;
   return { cs, e };
 }
 
 /** The largest scale `k` whose pack fits a circle of diameter `side`; at
  *  most 32 packs, by bisection. */
 export function fitPack(radii: number[], side: number, gap: number) {
-  return fitScale(side / 2 / Math.max(...radii), side, (k) =>
-    packAt(radii, k, gap)
-  );
+  return fitScale(side, (k) => packAt(radii, k, gap));
 }
 
-/** The largest scale in `[0, hi]` whose pack (`at`) fits a circle of
- *  diameter `side`, by bisection. */
-function fitScale(
-  hi: number,
-  side: number,
-  at: (k: number) => ReturnType<typeof packAt>
-) {
-  let lo = 0;
-  for (let i = 0; i < 32 && hi - lo > 1e-4 * hi; i++) {
+/** The largest scale `k` whose pack (`at`) fits a circle of diameter
+ *  `side`, as #967 searches it: from the linear guess, double until the
+ *  pack no longer fits, then halve the bracket (its lower end `k = 0`,
+ *  which fits whenever anything does) until the pack is within 0.01 px of
+ *  `side`; at most 32 packs in all. The result is the lower end, which
+ *  fits. (#967 stops at 0.5 px. Here each level fits its own box, so a
+ *  level drawn short widens every gap around it, and that compounds down
+ *  the levels: 0.5 px left the lakes' gaps 0.4 px wide at three levels.) Children that do not grow fit at any `k` that fits. When nothing
+ *  tried fits, warn and draw them at `k = 0`. */
+function fitScale(side: number, at: (k: number) => ReturnType<typeof packAt>) {
+  const size = (k: number) => 2 * at(k).e.r;
+  let [lo, loSize, hi, packs] = [0, -Infinity, side / size(1), 1];
+  for (let s = size(hi); s <= side && packs < 32; s = size(hi)) {
+    if (s === loSize) return { k: hi, ...at(hi) };
+    [lo, loSize, hi, packs] = [hi, s, 2 * hi, packs + 1];
+  }
+  for (; packs < 32 && !(side - loSize <= 0.01); packs++) {
     const mid = (lo + hi) / 2;
-    if (2 * at(mid).e.r <= side) lo = mid;
+    const s = size(mid);
+    if (s <= side) [lo, loSize] = [mid, s];
     else hi = mid;
   }
+  if (lo === 0)
+    console.warn(
+      `[custom-layouts] a pack does not fit in ${side} px at any scale ` +
+        `tried; it draws its children at their least (k = 0).`
+    );
   return { k: lo, ...at(lo) };
 }
-
-/** A pack made at `k = 1`, scaled by `s`: the pack at `k = s` when it has
- *  no gap, and itself at `s = 1`. */
-const scalePack = (pack: { cs: Disc[]; e: Disc }, s: number) => {
-  const by = (c: Disc) => ({ x: s * c.x, y: s * c.y, r: s * c.r });
-  return { k: s, cs: pack.cs.map(by), e: by(pack.e) };
-};
 
 // The user code: the children have data radii, so the engine sizes them;
 // the function places their centers in pixels.
@@ -797,6 +804,28 @@ export const PlaceTileSpacing: StoryObj = {
   ),
 };
 
+/** Render `node`, and log how many trial layouts the render ran and how
+ *  long they took. */
+const showCounted =
+  (name: string, node: any, size: object = { w: P, h: P }) =>
+  () => {
+    const container = initializeContainer();
+    const [n0, t0] = [trialLayouts.count, trialLayouts.ms];
+    const p0 = packsRun;
+    const start = performance.now();
+    void Promise.resolve(
+      node.render(container, { ...size, axes: false, legend: false })
+    ).then(() =>
+      console.log(
+        `[custom-layouts] ${name}: ${trialLayouts.count - n0} trial layouts, ` +
+          `${(trialLayouts.ms - t0).toFixed(1)} ms in them, ` +
+          `${packsRun - p0} packs, render ` +
+          `${(performance.now() - start).toFixed(1)} ms`
+      )
+    );
+    return container;
+  };
+
 // ─── Place 2. Circle packing ─────────────────────────────────────────────
 
 /** A box per packed disc, `2 k r` on a side, the pack centered in w × h. */
@@ -816,32 +845,33 @@ const discBoxes = (
   }));
 
 // The user code: find the scale `k` whose pack, with a 3 px gap, fits the
-// bounds, and make each disc `2 k r` pixels. A child's radius is its `r`
-// channel, or else its own circle's. Its own size, when a parent asks, is
-// its pack at `k = 1`. It reports what the built-in `pack` reports: the
-// circle around its children, and their outlines as its own.
-const radiusOf = (c: LayoutChild<"r">) => c.r ?? c.circle.r;
-const measurePack = ({
-  children,
-  options: { gap = GAP },
-}: MeasureArgs<{ gap?: number }, "r">) => {
-  const pack = packAt(children.map(radiusOf), 1, gap);
-  return { w: 2 * pack.e.r, h: 2 * pack.e.r, pack };
-};
+// bounds. Each child's box is `k` times its reference box: `2 r` on a side
+// for a child with an `r`, else its own box. Each child says what its
+// circle is in that box (`circleIn`), so the pack needs no rule of its own
+// for how a circle grows. Its own size, when a parent asks, is its pack at
+// `k = 1`, and handed a box it fills it, so its circle is half the box.
+const halfOf = (c: LayoutChild<"r">) => c.r ?? c.box.w! / 2;
+const circlesAt = (children: LayoutChild<"r">[], k: number) =>
+  children.map((c) => {
+    const s = 2 * k * halfOf(c);
+    return c.circleIn({ w: s, h: s });
+  });
 export const packLayout = createOperator({
   channels: { r: "size" },
-  measure: measurePack,
-  // `place` gets the pack `measure` made. At that size it is the answer,
-  // and with no gap every size is that pack scaled; else search.
-  place: ({ bounds: { w, h }, children, options: { gap = GAP }, measured }) => {
-    const rs = children.map(radiusOf);
-    const side = Math.min(w, h);
-    const { k, cs, e } =
-      measured && (gap === 0 || Math.abs(side - measured.w) < 1e-6)
-        ? scalePack(measured.pack, side / measured.w)
-        : fitPack(rs, side, gap);
-    return discBoxes(cs, e, rs, k, w, h);
+  measure: ({
+    children,
+    options: { gap = GAP },
+  }: MeasureArgs<{ gap?: number }, "r">) => {
+    const { e } = packAt(circlesAt(children, 1), 1, gap);
+    return { w: 2 * e.r, h: 2 * e.r };
   },
+  place: ({ bounds: { w, h }, children, options: { gap = GAP } }) => {
+    const { k, cs, e } = fitScale(Math.min(w, h), (k) =>
+      packAt(circlesAt(children, k), 1, gap)
+    );
+    return discBoxes(cs, e, children.map(halfOf), k, w, h);
+  },
+  circleIn: ({ bounds: { w, h } }) => Math.min(w, h) / 2,
   geometry: ({ children }) => packGeometry(children),
 });
 
@@ -904,18 +934,18 @@ export const PlacePackOfMarks: StoryObj = {
 // Two levels: the lakes packed by their own circles, each lake a pack of
 // its species: the same `packLayout` twice in one flow.
 export const PlacePackNested: StoryObj = {
-  render: show(
+  render: showCounted(
+    "PlacePackNested",
     chart(seafoodR, { w: P, h: P })
       .flow(packLayout({ by: "lake" }), packLayout({ by: "species", r: "r" }))
-      .mark((d: any): any => circle({ fill: speciesColor(d[0].species) })),
-    P,
-    P
+      .mark((d: any): any => circle({ fill: speciesColor(d[0].species) }))
   ),
 };
 
 // The same, each lake a layer of its circle and its pack of species.
 export const PlacePackNestedCircle: StoryObj = {
-  render: show(
+  render: showCounted(
+    "PlacePackNestedCircle",
     chart(seafoodR, { w: P, h: P })
       .flow(packLayout({ by: "lake" }))
       .mark((rows: any): any =>
@@ -926,9 +956,7 @@ export const PlacePackNestedCircle: StoryObj = {
             rows.map((d: any) => circle({ fill: speciesColor(d.species) }))
           ),
         ])
-      ),
-    P,
-    P
+      )
   ),
 };
 
@@ -960,16 +988,15 @@ export const PackEncloseBuiltin: StoryObj = {
 
 // The user-space pack in the built-in's place.
 export const PlacePackNestedEnclose: StoryObj = {
-  render: show(
+  render: showCounted(
+    "PlacePackNestedEnclose",
     chart(seafoodR, { w: P, h: P })
       .flow(
         packLayout({ by: "lake" }),
         encloseLake,
         packLayout({ by: "species", r: "r" })
       )
-      .mark((d: any): any => circle({ fill: speciesColor(d[0].species) })),
-    P,
-    P
+      .mark((d: any): any => circle({ fill: speciesColor(d[0].species) }))
   ),
 };
 
@@ -997,16 +1024,15 @@ export const PackEncloseBuiltinCircle: StoryObj = {
   ),
 };
 export const PlacePackNestedEncloseCircle: StoryObj = {
-  render: show(
+  render: showCounted(
+    "PlacePackNestedEncloseCircle",
     chart(seafoodR, { w: P, h: P })
       .flow(
         packLayout({ by: "lake" }),
         circleLake,
         packLayout({ by: "species", r: "r" })
       )
-      .mark((d: any): any => circle({ fill: speciesColor(d[0].species) })),
-    P,
-    P
+      .mark((d: any): any => circle({ fill: speciesColor(d[0].species) }))
   ),
 };
 
@@ -1044,12 +1070,13 @@ export const PlacePackThreeLevels: StoryObj = {
 };
 
 // The same with `packLayout`, which fits each level to the box its parent
-// hands it by scaling its children's boxes by one `k`. An `enclose` handed
-// a box draws its circle in it, so each child's circle is half its box,
-// and the gaps between the circles' centerlines are the ones asked (their
-// strokes reach half a stroke into each gap).
+// hands it by scaling its children's boxes by one `k`. Each child says
+// what its circle is in a box (`circleIn`: an `enclose` around a pack that
+// fits its box is half the box, plus its stroke), so the gaps between the
+// circles' ink are the ones asked, with no trial layouts.
 export const PlacePackThreeLevelsFitted: StoryObj = {
-  render: show(
+  render: showCounted(
+    "PlacePackThreeLevelsFitted",
     chart(hauls, { w: P, h: P })
       .flow(
         packLayout({ by: "lake" }),
@@ -1057,142 +1084,6 @@ export const PlacePackThreeLevelsFitted: StoryObj = {
         packLayout({ by: "species", gap: 2 }),
         circleSpecies,
         packLayout({ r: "r", gap: 1 })
-      )
-      .mark((d: any): any => circle({ fill: speciesColor(d[0].species) })),
-    P,
-    P
-  ),
-};
-
-// The same pack, asking each child for its real circle at each trial
-// scale (`child.at({ w, h })`, a trial layout of the child in that box),
-// so it needs no rule for how a child's circle grows with its box. The
-// scale is found by the secant method: a pack's radius is close to affine
-// in the scale, so a few trials find it.
-export const packLayoutAt = createOperator({
-  channels: { r: "size" },
-  measure: measurePack,
-  place: ({ bounds: { w, h }, children, options: { gap = GAP } }) => {
-    const rs = children.map(radiusOf);
-    const side = Math.min(w, h);
-    // At scale k: each child in a box 2 k r, packed by its circle there.
-    const at = (k: number) => {
-      const shapes = children.map((c, i) =>
-        c.at({ w: 2 * k * rs[i], h: 2 * k * rs[i] })
-      );
-      return { shapes, ...packAt(shapes.map((s) => s.circle.r), 1, gap) };
-    };
-    const over = (k: number) => 2 * at(k).e.r - side;
-    let [k0, k1] = [0.5, 1].map((f) => (f * side) / 2 / Math.max(...rs));
-    let [f0, f1] = [over(k0), over(k1)];
-    for (let i = 0; i < 12 && Math.abs(f1) > 1e-6 * side && f1 !== f0; i++) {
-      [k0, f0, k1] = [k1, f1, k1 - (f1 * (k1 - k0)) / (f1 - f0)];
-      f1 = over(k1);
-    }
-    // Each child in its box 2 k r, which the engine centers its own box
-    // in: put its circle's center on its packed center.
-    const { shapes, cs, e } = at(k1);
-    return shapes.map(({ circle: c, box }, i) => {
-      const s = 2 * k1 * rs[i];
-      return {
-        x: w / 2 + cs[i].x - e.x - c.cx + (box.w - s) / 2,
-        y: h / 2 + cs[i].y - e.y - c.cy + (box.h - s) / 2,
-        w: s,
-        h: s,
-      };
-    });
-  },
-  geometry: ({ children }) => packGeometry(children),
-});
-
-// The same pack with no trial layouts: handed a box `2 k a`, a child that
-// draws inside its box (a circle, an `enclose`) has the circle `k a + b`,
-// where `a` is half its own box and `b` its ink past the box (its stroke),
-// both read at its own size. Its circle is affine in the scale.
-export const packLayoutAffine = createOperator({
-  channels: { r: "size" },
-  measure: measurePack,
-  place: ({ bounds: { w, h }, children, options: { gap = GAP } }) => {
-    const a = children.map((c) => c.r ?? c.box.w! / 2);
-    const b = children.map((c, i) => (c.r === undefined ? c.circle.r - a[i] : 0));
-    const side = Math.min(w, h);
-    const { k, cs, e } = fitScale(side / 2 / Math.max(...a), side, (k) =>
-      packAt(a.map((ai, i) => k * ai + b[i]), 1, gap)
-    );
-    return discBoxes(cs, e, a, k, w, h);
-  },
-  geometry: ({ children }) => packGeometry(children),
-});
-
-/** Render `node`, and log how many trial layouts the render ran and how
- *  long they took. */
-const showCounted = (name: string, node: any) => () => {
-  const container = initializeContainer();
-  const [n0, t0] = [trialLayouts.count, trialLayouts.ms];
-  const start = performance.now();
-  void Promise.resolve(
-    node.render(container, { w: P, h: P, axes: false, legend: false })
-  ).then(() =>
-    console.log(
-      `[custom-layouts] ${name}: ${trialLayouts.count - n0} trial layouts, ` +
-        `${(trialLayouts.ms - t0).toFixed(1)} ms in them, render ` +
-        `${(performance.now() - start).toFixed(1)} ms`
-    )
-  );
-  return container;
-};
-
-export const PlacePackNestedEncloseCircleAt: StoryObj = {
-  render: showCounted(
-    "PlacePackNestedEncloseCircleAt",
-    chart(seafoodR, { w: P, h: P })
-      .flow(
-        packLayoutAt({ by: "lake" }),
-        circleLake,
-        packLayoutAt({ by: "species", r: "r" })
-      )
-      .mark((d: any): any => circle({ fill: speciesColor(d[0].species) }))
-  ),
-};
-
-export const PlacePackThreeLevelsFittedAt: StoryObj = {
-  render: showCounted(
-    "PlacePackThreeLevelsFittedAt",
-    chart(hauls, { w: P, h: P })
-      .flow(
-        packLayoutAt({ by: "lake" }),
-        circleLake,
-        packLayoutAt({ by: "species", gap: 2 }),
-        circleSpecies,
-        packLayoutAt({ r: "r", gap: 1 })
-      )
-      .mark((d: any): any => circle({ fill: speciesColor(d[0].species) }))
-  ),
-};
-
-export const PlacePackNestedEncloseCircleAffine: StoryObj = {
-  render: showCounted(
-    "PlacePackNestedEncloseCircleAffine",
-    chart(seafoodR, { w: P, h: P })
-      .flow(
-        packLayoutAffine({ by: "lake" }),
-        circleLake,
-        packLayoutAffine({ by: "species", r: "r" })
-      )
-      .mark((d: any): any => circle({ fill: speciesColor(d[0].species) }))
-  ),
-};
-
-export const PlacePackThreeLevelsFittedAffine: StoryObj = {
-  render: showCounted(
-    "PlacePackThreeLevelsFittedAffine",
-    chart(hauls, { w: P, h: P })
-      .flow(
-        packLayoutAffine({ by: "lake" }),
-        circleLake,
-        packLayoutAffine({ by: "species", gap: 2 }),
-        circleSpecies,
-        packLayoutAffine({ r: "r", gap: 1 })
       )
       .mark((d: any): any => circle({ fill: speciesColor(d[0].species) }))
   ),
@@ -1243,7 +1134,9 @@ export const PlaceForceTall: StoryObj = {
 // room it is given.
 export const swarm = createOperator({
   channels: { x: { position: "x" } },
-  measure: ({ options: { height } }: MeasureArgs<{ height?: number }, "x">) => ({
+  measure: ({
+    options: { height },
+  }: MeasureArgs<{ height?: number }, "x">) => ({
     h: height,
   }),
   place: ({ bounds: { h }, children, scales }) => {

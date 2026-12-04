@@ -22,6 +22,12 @@
  * reads them. `child.at({ w, h })` is the same three as the child would be
  * if handed a box of that size, by a trial layout there (one per size).
  * Its channels are fields of their own (`child.weight`).
+ * `child.circleIn({ w, h })` is the radius of that circle with no trial
+ * layout when the child can say how its circle grows with its box (the
+ * engine's sizing-time query, `GoFishNode.circleIn`): a node reports it
+ * from its options and its children's answers, and a user operator through
+ * its own `circleIn({ bounds, ... })`. A child that cannot say is laid out
+ * there, as by `at`.
  *
  * The node reports its own geometry the same way: `geometry({ bounds,
  * children, options, measured })`, called after `place` (lazily, when a
@@ -42,6 +48,7 @@ import {
   defaultGeometry,
   nestEach,
   placedTranslate,
+  trialLayouts,
   type GeometryFn,
 } from "../_node";
 import type { GoFishAST } from "../_ast";
@@ -100,6 +107,12 @@ export type Child<C extends string = never> = Fields<C> &
   Shape & {
     readonly box: { w: number | undefined; h: number | undefined };
     at: (size: Bounds) => ShapeAt;
+    /** The radius of its circle if handed a box of `w × h`, before layout:
+     *  what the child reports of how its circle grows with its box (a
+     *  constant for a pixel size, half the box plus its stroke for a mark
+     *  that takes its box, ...), or a trial layout there when it cannot
+     *  say. The circle's center is the middle of the box it takes. */
+    circleIn: (size: Bounds) => number;
   };
 /** What `geometry` reads about a child: where it was placed, and its circle
  *  and outline, all in the node's frame. */
@@ -141,6 +154,13 @@ export type GeometryArgs<O, C extends string = never, M = unknown> = {
   options: O;
   measured: M | undefined;
 };
+/** What `circleIn` is handed: the box, as `place` would be. */
+export type CircleInArgs<O, C extends string = never, M = unknown> = {
+  bounds: Bounds;
+  children: Child<C>[];
+  options: O;
+  measured: M | undefined;
+};
 /** What `geometry` reports: the engine's queries it answers. */
 export type ReportedGeometry = {
   circle?: Circle;
@@ -159,6 +179,11 @@ export type LayoutDefinition<O, C extends string, M extends Partial<Bounds>> = {
    *  `bounds`): its enclosing circle, its outlines, or both. A query it
    *  leaves out is the engine's default. */
   geometry?: (args: GeometryArgs<O, C, M>) => ReportedGeometry;
+  /** The radius of the circle it reports (`geometry`'s) if handed
+   *  `bounds`, before layout, centered in the box it takes: how its circle
+   *  grows with its box, read by a parent that fits its children by their
+   *  circles. Without it, a parent that asks lays it out there (a trial). */
+  circleIn?: (args: CircleInArgs<O, C, M>) => number;
 };
 
 const AXES = { x: 0, y: 1 } as const;
@@ -212,9 +237,9 @@ const addShape = (
       .map((o) => translateOutline(o, by()));
 };
 
-/** PROTOTYPE: how many trial layouts `at` has run, and how long they took
- *  in all, for a story to report. */
-export const trialLayouts = { count: 0, ms: 0 };
+/** PROTOTYPE: how many trial layouts `at` and `circleIn` have run, and how
+ *  long they took in all, for a story to report. */
+export { trialLayouts };
 
 /** The size each node was last laid out at by a trial, so a trial's
  *  outline, read lazily, lays it out again if a later layout moved it. */
@@ -273,6 +298,11 @@ const childrenOf = (
       return shape;
     };
     child.at = at;
+    // Its closed form when it has one, else a trial there, as `at`.
+    child.circleIn = (size: Bounds) =>
+      (node instanceof GoFishNode
+        ? node.circleIn([size.w, size.h])
+        : undefined) ?? at(size).circle.r;
     const own = (): ShapeAt => {
       if (w === undefined || h === undefined)
         throw new Error(
@@ -468,6 +498,17 @@ export function createOperator<
           };
         },
         geometry,
+        circleIn:
+          def.circleIn &&
+          ((room) => {
+            node.resolveExtent();
+            return def.circleIn!({
+              bounds: { w: room[0], h: room[1] },
+              children: kids(),
+              options: opts,
+              measured,
+            });
+          }),
       },
       children
     );
