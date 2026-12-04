@@ -728,7 +728,8 @@
       circular shape for <code>enclose</code> is <code>Shape.disc()</code>. An
       <code>enclose</code> that is handed a box draws inside it. A child reports
       how its circle grows with the size it is given, and the built-in
-      <code>pack</code> uses that to fit its bounds.
+      <code>pack</code> uses that to fit its bounds. A circle's geometry is its
+      ink, the fill and the stroke.
     </p>
 
     <h2>Terms</h2>
@@ -754,7 +755,7 @@
     <h2>The API</h2>
     <pre><code class="language-javascript">const myTile = createOperator({
   channels: { weight: &quot;size&quot; },
-  measure: ({ children, options }) =&gt; ({ w, h }), // optional
+  measure: ({ children, options, scales }) =&gt; ({ w, h }), // optional
   place: ({ bounds, children, options, scales, measured }) =&gt; boxes, // one box for each child
   geometry: ({ bounds, children, options, measured }) =&gt; ({ circle, outline }), // optional
   circleIn: ({ bounds, children, options, measured }) =&gt; r, // optional
@@ -767,6 +768,11 @@ chart(seafood)
 
 // over a list of children
 myTile({ weight: [3, 2, 1] }, [a, b, c]);</code></pre>
+    <pre><code class="language-javascript">channels: {
+  weight: &quot;size&quot;,            // a plain number for each child
+  x: { position: &quot;x&quot; },      // a position on the x scale: scales.x(value) is a pixel position
+  r: { size: &quot;r&quot; },          // a size on a scale: scales.r(value) is a length in pixels
+}</code></pre>
     <ul>
       <li>
         <b><code>place</code></b> is called once the layout's bounds are known.
@@ -853,6 +859,20 @@ myTile({ weight: [3, 2, 1] }, [a, b, c]);</code></pre>
         layers line up with it, and <code>place</code> receives
         <code>scales.x</code>, the function from a value to a pixel. This is the
         mechanism a mark at a data position already uses.
+      </li>
+      <li>
+        <b>A size channel.</b> A channel declared as
+        <code>{ size: "r" }</code> is a size in data units, as a mark's
+        <code>r</code>, <code>w</code> or <code>h</code> is.
+        <code>place</code> and <code>measure</code> receive
+        <code>scales.r</code>, the function from a value to a length in pixels.
+        The scale is found by the engine's own solve, at whichever node owns it,
+        and passed down. So a nested operator draws at the scale of the operator
+        around it, unless an author says otherwise.
+      </li>
+      <li>
+        <b>Position and size are one scale read two ways.</b> A position is the
+        scale applied to a value. A size is the same scale with no origin.
       </li>
       <li>
         <b>Other scales.</b> On an axis with no position channel the layout
@@ -978,6 +998,148 @@ myTile({ weight: [3, 2, 1] }, [a, b, c]);</code></pre>
       their ink. Before this, an ellipse's own geometry left the stroke out and
       <code>enclose</code> put it in.
     </p>
+
+    <h2>Whose scale is it</h2>
+    <p>
+      The last round found that the built-in nested pack and the user one drew
+      different pictures. The built-in used one scale for every level, and the
+      user operator fitted each group to its own box. Josh's note:
+    </p>
+    <div class="callout">
+      seems like this is a bigger issue about how to treat scale scopes... not
+      limited to just this. either behavior might be what you want I think? well
+      maybe having the fish being the same size is always correct? I'm not sure.
+      I could believe there are counterexamples
+    </div>
+    <p>
+      It is a bigger issue, and both behaviors are wanted. So the rule here is
+      not about packs. A size on a scale follows the rules a position on a scale
+      already follows, and the built-in <code>pack</code> and a user operator
+      follow them alike.
+    </p>
+    <p>How GoFish decides today, from reading the engine:</p>
+    <ul>
+      <li>
+        A node solves a scale when it owns a size, is given a room of its own,
+        or is the root. Every other node takes the scale from above. So sharing
+        is the default.
+      </li>
+      <li>
+        An operator such as <code>tile</code> gives each child a room, and with
+        it a scale of its own.
+      </li>
+      <li>
+        There is no option by which an author asks for a shared or an
+        independent scale. The <code>resolve</code> operator is about references
+        between charts, not scales. Issue #1056 (is the chart the only root of a
+        continuous space?) is the open design question, and it leans to nesting
+        a chart to get an independent scale.
+      </li>
+    </ul>
+    <p>What this branch does:</p>
+    <ul>
+      <li>
+        The fitted built-in <code>pack</code> used to find its scale by its own
+        search during layout, outside the engine's solve. It now claims its size
+        as a function of the scale, and the engine's solve finds the scale, as
+        it does for a layer. A nested pack takes that scale from above.
+      </li>
+      <li>A user operator's size channel works the same way.</li>
+      <li>
+        To show the other behavior, the prototype has a stand-in option,
+        <code>scales: "independent"</code>, on <code>pack</code>,
+        <code>spread</code> and any user operator. It gives each child its own
+        scale. It is a stand-in. The real control belongs to #1056, and this
+        proposal does not ask for the option.
+      </li>
+    </ul>
+    <div class="gallery">
+      <div class="card">
+        <h3>
+          One scale, or one for each group
+          <span class="tag today">today, prototype branch</span>
+        </h3>
+        <div class="natural">
+          <figure>
+            <img
+              src="img/pl-scope-shared-v5.png"
+              alt="Two three-level packs of lakes, species and hauls, side by side, with fish the same size in every lake"
+            />
+            <figcaption>
+              One scale. A fish is the same size in every lake. Left: the user
+              operator. Right: the built-in. The largest difference in a radius
+              is 0.0000 px.
+            </figcaption>
+          </figure>
+        </div>
+        <div class="natural">
+          <figure>
+            <img
+              src="img/pl-scope-independent-v5.png"
+              alt="Two three-level packs in which every lake circle is the same size and full"
+            />
+            <figcaption>
+              A scale for each lake. Every lake circle is full, and sizes
+              compare only inside a lake.
+            </figcaption>
+          </figure>
+        </div>
+        <pre><code class="language-javascript">// Without scales: &quot;independent&quot;, this is the first picture.
+chart(hauls, { w: 360, h: 360 })
+  .flow(
+    packLayout({ by: &quot;lake&quot;, scales: &quot;independent&quot; }),
+    circleLake,
+    packLayout({ by: &quot;species&quot;, gap: 2 }),
+    circleSpecies,
+    packLayout({ r: &quot;r&quot;, gap: 1 })
+  )
+  .mark((d) =&gt; circle({ fill: speciesColor(d[0].species) }));</code></pre>
+      </div>
+
+      <div class="card">
+        <h3>
+          When independent is what you want
+          <span class="tag today">today, prototype branch</span>
+        </h3>
+        <p>
+          Here Lake B's catch is 20 times larger. On one scale the other lakes
+          shrink to dots. With a scale for each lake, each is readable, and
+          sizes no longer compare across lakes.
+        </p>
+        <div class="natural">
+          <figure>
+            <img
+              src="img/pl-scope-row-shared-v5.png"
+              alt="Two rows of six lake packs, in which one lake is large and the others are dots"
+            />
+            <figcaption>
+              One scale. Top: the user operator. Bottom: the built-in.
+            </figcaption>
+          </figure>
+        </div>
+        <div class="natural">
+          <figure>
+            <img
+              src="img/pl-scope-row-independent-v5.png"
+              alt="Two rows of six lake packs, each lake filling its own slot"
+            />
+            <figcaption>A scale for each lake.</figcaption>
+          </figure>
+        </div>
+        <pre><code class="language-javascript">// Lake B&#x27;s counts times 20
+const unevenCatch = seafood.map((d) =&gt; {
+  const count = d.lake === &quot;Lake B&quot; ? 20 * d.count : d.count;
+  return { ...d, count, r: Math.sqrt(count) };
+});
+
+chart(unevenCatch, { w: 640, h: 150 })
+  .flow(
+    spread({ by: &quot;lake&quot;, dir: &quot;x&quot;, spacing: 12, scales: &quot;independent&quot; }),
+    packLayout({ r: &quot;r&quot;, gap: 2 })
+  )
+  .mark((d) =&gt; circle({ fill: speciesColor(d[0].species) }));</code></pre>
+      </div>
+    </div>
 
     <h2>The examples</h2>
     <div class="gallery">
@@ -1135,28 +1297,31 @@ chart(catches, { w: 460, h: 300 })
 // packGeometry, 12 lines: the circle around the children&#x27;s circles, and
 //   their outlines as its own
 
-// A child&#x27;s box at k = 1 is 2 * halfOf(c) on a side. Each child says what
-// its circle is in the box it would get at scale k.
-const halfOf = (c) =&gt; c.r ?? c.box.w / 2;
-const circlesAt = (children, k) =&gt;
-  children.map((c) =&gt; {
-    const s = 2 * k * halfOf(c);
-    return c.circleIn({ w: s, h: s });
-  });
+// r is a size channel: scales.r(value) is its radius in pixels. A child
+// with no r (a lake: an enclose around a pack of its own) says what its
+// circle is at the same scale.
+const radiiOn = (children, scales) =&gt;
+  children.map((c) =&gt;
+    c.r !== undefined &amp;&amp; scales.r ? scales.r(c.r) : c.circleIn({ w: 2, h: 2 })
+  );
 
 const packLayout = createOperator({
-  channels: { r: &quot;size&quot; },
-  measure: ({ children, options: { gap = GAP } }) =&gt; {
-    const { e } = packAt(circlesAt(children, 1), 1, gap);
+  channels: { r: { size: &quot;r&quot; } },
+  // the pack&#x27;s size at the scale it is handed
+  measure: ({ children, scales, options: { gap = GAP } }) =&gt; {
+    const { e } = packAt(radiiOn(children, scales), 1, gap);
     return { w: 2 * e.r, h: 2 * e.r };
   },
-  place: ({ bounds: { w, h }, children, options: { gap = GAP } }) =&gt; {
-    const { k, cs, e } = fitScale(Math.min(w, h), (k) =&gt;
-      packAt(circlesAt(children, k), 1, gap)
-    );
-    return discBoxes(cs, e, children.map(halfOf), k, w, h);
+  place: ({ bounds: { w, h }, children, scales, options: { gap = GAP } }) =&gt; {
+    const rs = radiiOn(children, scales);
+    // With a scale from above, pack at it. With none, find the k that fits.
+    const { k, cs, e } = scales.r
+      ? { k: 1, ...packAt(rs, 1, gap) }
+      : fitScale(Math.min(w, h), (k) =&gt; packAt(rs, k, gap));
+    return discBoxes(cs, e, rs, k, w, h);
   },
-  circleIn: ({ bounds: { w, h } }) =&gt; Math.min(w, h) / 2,
+  circleIn: ({ children, scales, options: { gap = GAP } }) =&gt;
+    packAt(radiiOn(children, scales), 1, gap).e.r,
   geometry: ({ children }) =&gt; packGeometry(children),
 });
 
@@ -1250,7 +1415,7 @@ packMarks({}, lakeNames.map(lakePanel));</code></pre>
         <div class="natural">
           <figure>
             <img
-              src="img/pl-place-pack-nested-enclose-circle-v4.png"
+              src="img/pl-place-pack-nested-enclose-circle-v5.png"
               alt="Six pale lake circles, each holding a pack of species discs"
             />
             <figcaption>
@@ -1345,13 +1510,10 @@ chart(hauls, { w: 360, h: 360 })
   )
   .mark((d) =&gt; circle({ r: &quot;r&quot;, fill: speciesColor(d[0].species) })(d));</code></pre>
         <p>
-          The two pictures differ by up to 4.4 px, and the difference is a real
-          one. The built-in passes one scale down through every level, so a fish
-          is the same size in every lake. The user operator fits each level to
-          the box it is given, so each lake has its own scale. For a chart that
-          compares sizes across groups, the built-in is right and the user
-          operator is wrong. A user operator cannot yet share a size scale
-          across levels. That is the first open question below.
+          The two pictures were different in the last round, because the user
+          operator gave each lake its own scale. Both now take one scale from
+          above, and they agree. The section "Whose scale is it" has the other
+          behavior.
         </p>
         <div class="tablewrap">
           <table>
@@ -1381,12 +1543,12 @@ chart(hauls, { w: 360, h: 360 })
               <tr>
                 <td>One scale across levels</td>
                 <td>yes</td>
-                <td>no</td>
+                <td>yes</td>
               </tr>
               <tr>
                 <td>Sizes from</td>
                 <td>the mark, as data</td>
-                <td>a channel</td>
+                <td>a size channel</td>
               </tr>
             </tbody>
           </table>
@@ -1589,6 +1751,23 @@ chart(seafood, { w: 460, h: 160 })
   )
   .mark(dot)
   .render(container, { axes: true });</code></pre>
+        <p>
+          A dot's radius can be a size channel too. The scale comes from above,
+          and the end dots stay inside the axis.
+        </p>
+        <div class="natural">
+          <figure>
+            <img
+              src="img/pl-place-beeswarm-sized-v5.png"
+              alt="A beeswarm whose dots are sized by their counts, over an x axis"
+            />
+          </figure>
+        </div>
+        <pre><code class="language-javascript">// swarm is the operator above, unchanged
+chart(seafoodR, { w: 460, h: 200 })
+  .flow(swarm({ x: &quot;count&quot; }))
+  .mark((d) =&gt; circle({ r: &quot;r&quot;, fill: lakeColor(d[0].lake) })(d))
+  .render(container, { axes: true });</code></pre>
       </div>
     </div>
 
@@ -1759,18 +1938,11 @@ chart(seafood, { w: 460, h: 160 })
     <h2>Open questions</h2>
     <ol>
       <li>
-        <b>A size scale shared across levels.</b> The built-in
-        <code>pack</code> passes one scale to nested packs, so sizes compare
-        across groups. A user operator has a position channel on a shared scale,
-        and no size channel on one. Until it does, a nested user pack gives each
-        group its own scale.
-      </li>
-      <li>
-        <b>A size on a shared scale.</b> A position channel works. A size in
-        data units on the same scale does not yet, e.g., a dot whose radius is a
-        count. The layout would have to claim the span from the value minus the
-        radius to the value plus the radius. This is also what #967 needs for
-        the built-in pack. The item above is the same need.
+        <b>The control for a scale's scope.</b>
+        <code>scales: "independent"</code> is a stand-in. Issue #1056 should
+        decide what an author writes. Whatever it is, a custom layout follows it
+        with no extra work, because its sizes and positions are on the engine's
+        own scales.
       </li>
       <li>
         <b><code>measure</code> on a shared axis.</b> <code>measure</code> is
@@ -1811,6 +1983,21 @@ chart(seafood, { w: 460, h: 160 })
         <b>An existing story moved.</b> Measuring circles around their ink moves
         the hyperedges story under Enclose by 0.75 px, and its canvas by 1.5 px.
       </li>
+      <li>
+        <b>The size claim is sampled.</b> A pack's diameter is not a straight
+        line in the scale when the spacing is in pixels. The prototype samples
+        it into a piecewise line for the solve. An exact version needs the
+        solver to accept any function that only grows.
+      </li>
+      <li>
+        <b>No size legend.</b> Neither a shared nor an independent size scale
+        draws a legend yet.
+      </li>
+      <li>
+        <b>A change in the core.</b> For a size channel to count as data, the
+        rule for whether a node carries data now also looks at whether the scale
+        enters the node's own claim.
+      </li>
     </ol>
 
     <h2>Related issues</h2>
@@ -1827,6 +2014,11 @@ chart(seafood, { w: 460, h: 160 })
       <li>
         #1417: a circle with a data position and a data size was measured as a
         point. Fixed on this branch.
+      </li>
+      <li>
+        #1056: whether the chart is the only root of a continuous space, and how
+        a nested one shares or does not share a scale. It is open, and it owns
+        the control that the prototype stands in for.
       </li>
     </ul>
   </section>

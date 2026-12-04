@@ -3661,7 +3661,7 @@ arrange: (
 ```js
 const myTile = createOperator({
   channels: { weight: "size" },
-  measure: ({ children, options }) => ({ w, h }), // optional
+  measure: ({ children, options, scales }) => ({ w, h }), // optional
   place: ({ bounds, children, options, scales, measured }) => boxes, // one box for each child
   geometry: ({ bounds, children, options, measured }) => ({ circle, outline }), // optional
   circleIn: ({ bounds, children, options, measured }) => r, // optional
@@ -3674,6 +3674,16 @@ chart(seafood)
 
 // over a list of children
 myTile({ weight: [3, 2, 1] }, [a, b, c]);
+```
+
+<!-- id: cl-channels -->
+
+```js
+channels: {
+  weight: "size",            // a plain number for each child
+  x: { position: "x" },      // a position on the x scale: scales.x(value) is a pixel position
+  r: { size: "r" },          // a size on a scale: scales.r(value) is a length in pixels
+}
 ```
 
 <!-- id: cl-treemap -->
@@ -3763,28 +3773,31 @@ const GAP = 3;
 // packGeometry, 12 lines: the circle around the children's circles, and
 //   their outlines as its own
 
-// A child's box at k = 1 is 2 * halfOf(c) on a side. Each child says what
-// its circle is in the box it would get at scale k.
-const halfOf = (c) => c.r ?? c.box.w / 2;
-const circlesAt = (children, k) =>
-  children.map((c) => {
-    const s = 2 * k * halfOf(c);
-    return c.circleIn({ w: s, h: s });
-  });
+// r is a size channel: scales.r(value) is its radius in pixels. A child
+// with no r (a lake: an enclose around a pack of its own) says what its
+// circle is at the same scale.
+const radiiOn = (children, scales) =>
+  children.map((c) =>
+    c.r !== undefined && scales.r ? scales.r(c.r) : c.circleIn({ w: 2, h: 2 })
+  );
 
 const packLayout = createOperator({
-  channels: { r: "size" },
-  measure: ({ children, options: { gap = GAP } }) => {
-    const { e } = packAt(circlesAt(children, 1), 1, gap);
+  channels: { r: { size: "r" } },
+  // the pack's size at the scale it is handed
+  measure: ({ children, scales, options: { gap = GAP } }) => {
+    const { e } = packAt(radiiOn(children, scales), 1, gap);
     return { w: 2 * e.r, h: 2 * e.r };
   },
-  place: ({ bounds: { w, h }, children, options: { gap = GAP } }) => {
-    const { k, cs, e } = fitScale(Math.min(w, h), (k) =>
-      packAt(circlesAt(children, k), 1, gap)
-    );
-    return discBoxes(cs, e, children.map(halfOf), k, w, h);
+  place: ({ bounds: { w, h }, children, scales, options: { gap = GAP } }) => {
+    const rs = radiiOn(children, scales);
+    // With a scale from above, pack at it. With none, find the k that fits.
+    const { k, cs, e } = scales.r
+      ? { k: 1, ...packAt(rs, 1, gap) }
+      : fitScale(Math.min(w, h), (k) => packAt(rs, k, gap));
+    return discBoxes(cs, e, rs, k, w, h);
   },
-  circleIn: ({ bounds: { w, h } }) => Math.min(w, h) / 2,
+  circleIn: ({ children, scales, options: { gap = GAP } }) =>
+    packAt(radiiOn(children, scales), 1, gap).e.r,
   geometry: ({ children }) => packGeometry(children),
 });
 
@@ -3974,6 +3987,48 @@ chart(seafood, { w: 460, h: 352 })
 chart(catches)
   .flow(tile({ by: "label", size: "count", tiling: mySquarify }))
   .mark((rows) => cell(rows[0]));
+```
+
+<!-- id: cl-scope-independent -->
+
+```js
+// Without scales: "independent", this is the first picture.
+chart(hauls, { w: 360, h: 360 })
+  .flow(
+    packLayout({ by: "lake", scales: "independent" }),
+    circleLake,
+    packLayout({ by: "species", gap: 2 }),
+    circleSpecies,
+    packLayout({ r: "r", gap: 1 })
+  )
+  .mark((d) => circle({ fill: speciesColor(d[0].species) }));
+```
+
+<!-- id: cl-scope-row-independent -->
+
+```js
+// Lake B's counts times 20
+const unevenCatch = seafood.map((d) => {
+  const count = d.lake === "Lake B" ? 20 * d.count : d.count;
+  return { ...d, count, r: Math.sqrt(count) };
+});
+
+chart(unevenCatch, { w: 640, h: 150 })
+  .flow(
+    spread({ by: "lake", dir: "x", spacing: 12, scales: "independent" }),
+    packLayout({ r: "r", gap: 2 })
+  )
+  .mark((d) => circle({ fill: speciesColor(d[0].species) }));
+```
+
+<!-- id: cl-swarm-sized -->
+
+```js
+// swarm is the operator above, unchanged
+chart(seafoodR, { w: 460, h: 200 })
+  .flow(swarm({ x: "count" }))
+  .mark((d) => circle({ r: "r", fill: lakeColor(d[0].lake) })(d))
+  .render(container, { axes: true });
 ```
 
 <!-- custom layouts (createOperator): end -->
