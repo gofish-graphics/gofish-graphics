@@ -607,14 +607,14 @@
       <li><a href="#recommendation">The recommendation</a></li>
       <li>
         <a href="#orthogonal"
-          >Are <code>cases</code> and <code>choose</code> orthogonal?</a
+          >Are <code>cases</code> and the fit operators orthogonal?</a
         >
       </li>
       <li>
         <a href="#names">Names for <code>choose</code></a>
       </li>
       <li>
-        <a href="#cost">Does this extend to <code>choose</code> with a cost?</a>
+        <a href="#cost">Does this extend to a choice with a cost?</a>
       </li>
       <li><a href="#python">Python</a></li>
       <li><a href="#related">Related issues</a></li>
@@ -631,7 +631,8 @@
     <li>
       This proposal recommends one new kind of node, a choice, which holds its
       alternatives as values. An author writes it as
-      <code>choose([a, b])</code> for "the first that fits", or as
+      <code>firstFit([a, b])</code> for "the first that fits", as
+      <code>bestFit([a, b], { cost })</code> for "the best by a cost", or as
       <code>cases([condition, a]).otherwise(b)</code> with a condition on the
       size.
     </li>
@@ -687,7 +688,7 @@
       ways to write the branch".
     </li>
     <li>
-      Is <code>choose</code> different from a conditional? It is a conditional
+      Is <code>firstFit</code> different from a conditional? It is a conditional
       whose condition is "fits". See "The recommendation".
     </li>
     <li>
@@ -695,10 +696,16 @@
       when the alternatives are values. See "What the prototype showed".
     </li>
     <li>
-      Is <code>choose</code> its own kind of node? Yes, and the prototype shows
-      why it has to be. See "What the prototype showed", point 4.
+      Are <code>firstFit</code> and <code>bestFit</code> their own kind of node?
+      Yes, and the prototype shows why it has to be. See "What the prototype
+      showed", point 4.
     </li>
   </ul>
+  <p>
+    This page first called the operator <code>choose</code>, as Josh's notes do.
+    He renamed it on 2026-12-04, and the page now uses the new names everywhere
+    but in his quotes.
+  </p>
 
   <h2 id="terms">Terms</h2>
   <ul>
@@ -752,8 +759,8 @@
   </div>
 
   <h3>1. A callback that receives the bounds</h3>
-  <pre><code class="language-javascript">choose(({ w, h }) =&gt; (w &gt;= h ? split(&quot;x&quot;, weights, [a, b]) : split(&quot;y&quot;, weights, [a, b])));</code></pre>
-  <pre><code class="language-python">choose(lambda b: split(&quot;x&quot;, weights, [a, b_]) if b.w &gt;= b.h else split(&quot;y&quot;, weights, [a, b_]))</code></pre>
+  <pre><code class="language-javascript">withBounds(({ w, h }) =&gt; (w &gt;= h ? split(&quot;x&quot;, weights, [a, b]) : split(&quot;y&quot;, weights, [a, b])));</code></pre>
+  <pre><code class="language-python">with_bounds(lambda b: split(&quot;x&quot;, weights, [a, b_]) if b.w &gt;= b.h else split(&quot;y&quot;, weights, [a, b_]))</code></pre>
   <p>
     The condition is plain JavaScript, so it can say anything. The engine cannot
     see the alternatives until it calls the function, which happens during
@@ -775,13 +782,13 @@
   </p>
 
   <h3>3. No condition, only alternatives</h3>
-  <pre><code class="language-javascript">choose([split(&quot;x&quot;, weights, [a, b]), split(&quot;y&quot;, weights, [a, b])]);</code></pre>
-  <pre><code class="language-python">choose([split(&quot;x&quot;, weights, [a, b]), split(&quot;y&quot;, weights, [a, b])])</code></pre>
+  <pre><code class="language-javascript">firstFit([split(&quot;x&quot;, weights, [a, b]), split(&quot;y&quot;, weights, [a, b])]);</code></pre>
+  <pre><code class="language-python">first_fit([split(&quot;x&quot;, weights, [a, b]), split(&quot;y&quot;, weights, [a, b])])</code></pre>
   <p>
-    This is the <code>choose</code> of the choice and cost proposal. It takes
-    the first alternative that fits. It cannot say this example, because both
-    splits fit at every size. It can say an example where the wide layout stops
-    fitting, e.g., a legend beside the plot.
+    This is the operator that the choice and cost proposal calls
+    <code>choose</code>. It takes the first alternative that fits. It cannot say
+    this example, because both splits fit at every size. It can say an example
+    where the wide layout stops fitting, e.g., a legend beside the plot.
   </p>
 
   <h2 id="precedent">Precedent</h2>
@@ -1082,8 +1089,9 @@
 
   <h3>The same split in Haskell</h3>
   <p>
-    Josh asked whether <code>choose</code> is to a callback what an applicative
-    is to a monad. It is close, and <code>choose</code> sits between the two.
+    Josh asked whether <code>firstFit</code> and <code>bestFit</code> are to a
+    callback what an applicative is to a monad. It is close, and
+    <code>firstFit</code> and <code>bestFit</code> sit between the two.
   </p>
   <div class="tablewrap">
     <table>
@@ -1102,7 +1110,7 @@
         </tr>
         <tr>
           <td>
-            <code>choose([a, b])</code>,
+            <code>firstFit([a, b])</code>,
             <code>cases([c, a]).otherwise(b)</code>
           </td>
           <td>
@@ -1246,7 +1254,7 @@ cases([
   <p>The proposed code:</p>
   <pre><code class="language-javascript">rect({ fill: &quot;lake&quot; }).label(
   &quot;species&quot;,
-  choose([{ placement: &quot;center&quot; }, { hidden: true }])
+  firstFit([{ placement: &quot;center&quot; }, { hidden: true }])
 );</code></pre>
   <p>
     The picture was rendered with one choice node for each cell, which gives the
@@ -1276,26 +1284,27 @@ cases([
   .flow(spread({ by: &quot;lake&quot;, dir: &quot;y&quot; }))
   .mark(
     rect({ w: &quot;count&quot; }).label(&quot;count&quot;, {
-      placement: choose([&quot;inset-right&quot;, &quot;outset-right&quot;]),
+      placement: firstFit([&quot;inset-right&quot;, &quot;outset-right&quot;]),
     })
   );</code></pre>
   <p>
-    <code>choose</code> as the value of an option is not built. An earlier draft
-    of this page wrote this example as one choice node for each bar. Josh
+    <code>firstFit</code> as the value of an option is not built. An earlier
+    draft of this page wrote this example as one choice node for each bar. Josh
     pointed out that a label alternative belongs on the option.
   </p>
 
   <h3>A choice is a value</h3>
   <p>
-    <code>cases</code> already picks a value for a channel, and
-    <code>choose</code> in the choice and cost proposal picks a value for an
-    option, e.g., <code>angle: choose([0, 45, 90])</code>. A layout is one more
-    kind of value. So the same two forms work in three places.
+    <code>cases</code> already picks a value for a channel, and the operator
+    that the choice and cost proposal calls <code>choose</code> picks a value
+    for an option, e.g., <code>angle: firstFit([0, 45, 90])</code>. A layout is
+    one more kind of value. So the same two forms work in three places.
   </p>
   <ul>
     <li>As a node, where the values are layouts.</li>
     <li>
-      As the value of an option, e.g., <code>placement: choose([...])</code> or
+      As the value of an option, e.g.,
+      <code>placement: firstFit([...])</code> or
       <code>cols: cases([bounds.w.gtEq(400), 3]).otherwise(2)</code>.
     </li>
     <li>
@@ -1326,7 +1335,7 @@ cases([
       />
     </figure>
   </div>
-  <pre><code class="language-javascript">choose([3, 2, 1].map((cols) =&gt; grid(cols, panels)));</code></pre>
+  <pre><code class="language-javascript">firstFit([3, 2, 1].map((cols) =&gt; grid(cols, panels)));</code></pre>
   <div class="natural">
     <figure>
       <img
@@ -1341,7 +1350,7 @@ cases([
       />
     </figure>
   </div>
-  <pre><code class="language-javascript">choose([
+  <pre><code class="language-javascript">firstFit([
   spread({ dir: &quot;x&quot;, spacing: 16 }, [plot, legend]),
   spread({ dir: &quot;y&quot;, spacing: 12 }, [plot, legend]),
 ]);</code></pre>
@@ -1397,7 +1406,7 @@ cases([
         <tr>
           <td>Names that fit, labels inside or outside</td>
           <td class="y" colspan="3">
-            an option value, <code>placement: choose([...])</code>, not a node
+            an option value, <code>placement: firstFit([...])</code>, not a node
           </td>
         </tr>
         <tr>
@@ -1412,7 +1421,7 @@ cases([
   <p>
     No one spelling covers the table. Spellings 2 and 3 together cover every row
     but the last, and the last row is the callback's. The label row is covered
-    by <code>choose</code> as an option value.
+    by <code>firstFit</code> as an option value.
   </p>
 
   <h2 id="prototype">What the prototype showed</h2>
@@ -1513,8 +1522,8 @@ cases([
     Points 2, 3 and 4 have one cause. A boundary cuts the choice off from the
     layout around it. So the choice has to be a node kind of its own that sizes
     itself to the alternative it draws and shares its parent's scale. That is
-    the full <code>choose</code> Josh asked for, and "Layouts in User Space" has
-    a sketch of how to build it.
+    the full <code>firstFit</code> and <code>bestFit</code> Josh asked for, and
+    "Layouts in User Space" has a sketch of how to build it.
   </p>
 
   <h2 id="recommendation">The recommendation</h2>
@@ -1524,13 +1533,14 @@ cases([
     parent's scale. The legend and the axes are built from the alternative that
     is drawn.
   </p>
-  <p><strong>Two spellings for it.</strong></p>
-  <pre><code class="language-javascript">choose([a, b, c]);                                   // the first that fits
-cases([bounds.w.gtEq(400), a]).otherwise(b);         // the first whose condition holds</code></pre>
+  <p><strong>Three spellings for it.</strong></p>
+  <pre><code class="language-javascript">firstFit([a, b, c]);                             // the first that fits
+bestFit([a, b, c], { cost });                    // the best by a cost
+cases([bounds.w.gtEq(400), a]).otherwise(b);     // the first whose condition holds</code></pre>
   <p>
     The two differ in who supplies the test. In <code>cases</code> the author
-    writes the test. In <code>choose</code> the engine supplies it. The next
-    section says why they do not overlap.
+    writes the test. In <code>firstFit</code> and <code>bestFit</code> the
+    engine supplies it. The next section says why they do not overlap.
   </p>
   <p>
     There are two new leaves for a condition, <code>bounds.w</code> and
@@ -1551,8 +1561,8 @@ cases([bounds.w.gtEq(400), a]).otherwise(b);         // the first whose conditio
   </p>
   <p>
     <strong>The same forms as option values.</strong> Where the alternatives
-    differ in one option, <code>choose</code> and <code>cases</code> go on that
-    option. Labels are the main case.
+    differ in one option, <code>firstFit</code>, <code>bestFit</code> and
+    <code>cases</code> go on that option. Labels are the main case.
   </p>
   <p>
     <strong>The callback stays, as a low-level tool.</strong>
@@ -1572,17 +1582,18 @@ cases([bounds.w.gtEq(400), a]).otherwise(b);         // the first whose conditio
     <li>
       <strong>It crosses to Python.</strong> A Python function that is read
       during layout raises today, because layout is synchronous and the bridge
-      is not. <code>cases</code> and <code>choose</code> are data.
+      is not. <code>cases</code>, <code>firstFit</code> and
+      <code>bestFit</code> are data.
     </li>
     <li>
       <strong>One concept is one operator.</strong> A conditional on data and a
-      conditional on size are the same <code>cases</code>. <code>choose</code>
-      is a different concept, and the two share no case.
+      conditional on size are the same <code>cases</code>.
+      <code>firstFit</code> and <code>bestFit</code> are a different concept,
+      and the two share no case.
     </li>
     <li>
-      <strong>A default is sugar.</strong> "The first that fits" is
-      <code>choose</code> with its default cost, and an author can write that
-      cost out.
+      <strong>A default is sugar.</strong> <code>firstFit</code> is
+      <code>bestFit</code> with a cost an author can write out.
     </li>
     <li>
       <strong>It is the combination the survey did not find.</strong> CSS has
@@ -1608,7 +1619,7 @@ cases([bounds.w.gtEq(400), a]).otherwise(b);         // the first whose conditio
     <li>
       <strong>A smallest size (#630).</strong> A chart with a data scale always
       fits, because the scale shrinks. "Full chart or sparkline" with
-      <code>choose</code> alone needs a way to say the full chart is at least
+      <code>firstFit</code> alone needs a way to say the full chart is at least
       400 wide.
     </li>
     <li>
@@ -1631,7 +1642,7 @@ cases([bounds.w.gtEq(400), a]).otherwise(b);         // the first whose conditio
   </ul>
 
   <h2 id="orthogonal">
-    Are <code>cases</code> and <code>choose</code> orthogonal?
+    Are <code>cases</code> and the fit operators orthogonal?
   </h2>
   <p>Josh's worry, in his words:</p>
   <blockquote>
@@ -1652,7 +1663,7 @@ cases([bounds.w.gtEq(400), a]).otherwise(b);         // the first whose conditio
       are the data, the pointer, time, and now the bounds.
     </li>
     <li>
-      <strong><code>choose</code></strong
+      <strong><code>firstFit</code> and <code>bestFit</code></strong
       >: the engine supplies the test. It lays out an alternative and judges the
       result, by fit or by a cost. The author gives the alternatives and at most
       names the cost.
@@ -1680,14 +1691,14 @@ cases([bounds.w.gtEq(400), a]).otherwise(b);         // the first whose conditio
               "red"]).otherwise("blue")</code
             >
           </td>
-          <td><code>angle: choose([0, 45, 90])</code></td>
+          <td><code>angle: firstFit([0, 45, 90])</code></td>
         </tr>
         <tr>
           <th scope="row">Selects a layout</th>
           <td>
             <code>cases([bounds.w.gtEq(400), row]).otherwise(column)</code>
           </td>
-          <td><code>choose([beside, below])</code></td>
+          <td><code>firstFit([beside, below])</code></td>
         </tr>
       </tbody>
     </table>
@@ -1712,22 +1723,22 @@ cases([bounds.w.gtEq(400), a]).otherwise(b);         // the first whose conditio
   </p>
   <p>
     <strong
-      ><code>choose</code> is tied to layout by its test, and that is where it
-      should be.</strong
+      >The fit operators are tied to layout by their test, and that is where
+      they should be.</strong
     >
     The only thing an engine can judge without the author's help is the result
     of laying something out. That is why its tests are "fits" and the
-    <code>Cost</code> family. What it selects is as generic as its name says: an
-    angle, a column count, a label placement, or a whole layout.
+    <code>Cost</code> family. What they select is generic: an angle, a column
+    count, a label placement, or a whole layout.
   </p>
   <p>
     To keep the two from overlapping, this page drops one thing from its earlier
     draft. <code>fits(alternative)</code> is not a leaf of the expression
     language. With it, <code>cases([fits(a), a]).otherwise(b)</code> and
-    <code>choose([a, b])</code> would be two spellings of one thing. Without it,
-    a <code>cases</code> condition never mentions the alternative it guards, and
-    a <code>choose</code> never takes a condition from the author. To use both,
-    nest them.
+    <code>firstFit([a, b])</code> would be two spellings of one thing. Without
+    it, a <code>cases</code> condition never mentions the alternative it guards,
+    and a <code>firstFit</code> or <code>bestFit</code> never takes a condition
+    from the author. To use both, nest them.
   </p>
   <p>
     Underneath, both are one kind of node, as the next section shows. That is
@@ -1742,150 +1753,108 @@ cases([bounds.w.gtEq(400), a]).otherwise(b);         // the first whose conditio
 
   <h2 id="names">Names for <code>choose</code></h2>
   <p>
-    The name should tell an author when to use it and not <code>cases</code>.
-    The difference is that the engine supplies the test, and the test is about
-    how the result lays out. Each candidate below is shown in the four places
-    the operator appears. The names from other systems are from memory and were
-    not checked again for this section.
+    Josh asked for another name, because <code>choose</code> and
+    <code>cases</code> are too similar to tell which one to use. He ruled out
+    <code>choose</code> and <code>auto</code> because they have nothing to do
+    with layout, and picked from the names built on "fit".
   </p>
-  <div class="pgrid">
-    <div class="pc">
-      <h4><code>fits</code></h4>
-      <pre><code class="language-javascript">fits([beside, below]);
-label: { angle: fits([0, 45, 90]) }
-wrap: { cols: fits({ from: 4, to: 24 }) }
-fits([a, b, c], { cost: [Cost.overflow(), Cost.lines()] });</code></pre>
-      <ul>
-        <li>
-          Josh's suggestion. It names the test, so the contrast with
-          <code>cases</code> is plain: a condition I write, or whichever fits.
-        </li>
-        <li>SwiftUI's operator for this is <code>ViewThatFits</code>.</li>
-        <li>With a cost it reads as "best fit", which is still a fit.</li>
-        <li>
-          <code>fits(x)</code> also reads as a question with a yes or no answer.
-          The low-level callback has a tool of that name that returns a boolean,
-          and it would need another name.
-        </li>
-      </ul>
-    </div>
-    <div class="pc">
-      <h4><code>fit</code></h4>
-      <pre><code class="language-javascript">fit([beside, below]);
-label: { angle: fit([0, 45, 90]) }
-wrap: { cols: fit({ from: 4, to: 24 }) }
-fit([a, b, c], { cost: [Cost.overflow(), Cost.lines()] });</code></pre>
-      <ul>
-        <li>A verb, as <code>spread</code> and <code>stack</code> are.</li>
-        <li>It does not read as a yes or no question.</li>
-        <li>
-          "Fit" also means scaling something to its box, as in CSS
-          <code>object-fit</code> and Flutter's <code>FittedBox</code>. A reader
-          could take <code>fit([a, b])</code> to mean "scale these to fit".
-        </li>
-      </ul>
-    </div>
-    <div class="pc">
-      <h4><code>firstFit</code> and <code>bestFit</code></h4>
-      <pre><code class="language-javascript">firstFit([beside, below]);
-label: { angle: firstFit([0, 45, 90]) }
-wrap: { cols: bestFit({ from: 4, to: 24 }, { cost: Cost.waste() }) }
-bestFit([a, b, c], { cost: [Cost.overflow(), Cost.lines()] });</code></pre>
-      <ul>
-        <li>
-          Both are the standard names of two bin packing rules, and they say
-          exactly what each does.
-        </li>
-        <li>
-          The engine's internal helper is already called
-          <code>chooseFirstFit</code>.
-        </li>
-        <li>
-          They are two names for one operator. <code>firstFit(xs)</code> is
-          <code>bestFit(xs)</code> with list order as the cost, so one of them
-          is sugar.
-        </li>
-      </ul>
-    </div>
-    <div class="pc">
-      <h4><code>auto</code></h4>
-      <pre><code class="language-javascript">auto([beside, below]);
-label: { angle: auto([0, 45, 90]) }
-wrap: { cols: auto({ from: 4, to: 24 }) }
-auto([a, b, c], { cost: [Cost.overflow(), Cost.lines()] });</code></pre>
-      <ul>
-        <li>
-          It names who decides, which is the line between the two operators: in
-          <code>cases</code> the author decides, and in <code>auto</code> the
-          engine does.
-        </li>
-        <li>
-          GoFish already has <code>angle: "auto"</code>, and in CSS
-          <code>auto</code> means that the layout engine decides. The string
-          becomes sugar for a list.
-        </li>
-        <li>It does not say what the engine tests.</li>
-      </ul>
-    </div>
-    <div class="pc">
-      <h4>Keep <code>choose</code></h4>
-      <pre><code class="language-javascript">choose([beside, below]);
-label: { angle: choose([0, 45, 90]) }
-wrap: { cols: choose({ from: 4, to: 24 }) }
-choose([a, b, c], { cost: [Cost.overflow(), Cost.lines()] });</code></pre>
-      <ul>
-        <li>
-          It is the name in the choice and cost proposal and in the pretty
-          printer papers, where the operator is called choice.
-        </li>
-        <li>
-          An author also chooses with <code>cases</code>, so the name does not
-          say which one to use. This is Josh's objection.
-        </li>
-      </ul>
-    </div>
-  </div>
-  <h3>Names set aside</h3>
+  <p><strong>Decided on 2026-12-04: two names.</strong></p>
   <ul>
     <li>
-      <code>fallback</code>, as in a CSS font list and
-      <code>position-try-fallbacks</code>. It suits an ordered list and does not
-      suit a range of column counts or a cost.
+      <strong><code>firstFit(alternatives)</code></strong> takes the first
+      alternative, in the author's order, that fits. It takes no cost. The order
+      is the preference.
     </li>
     <li>
-      <code>prefer</code>. It says the list is in order of preference and does
-      not say what is tested.
-    </li>
-    <li>
-      <code>oneOf</code>, as in Elm's parser. In JSON Schema it means "exactly
-      one of", and it has the same problem as <code>choose</code>.
-    </li>
-    <li>
-      <code>coalesce</code>, as in SQL and polars. It means the first value that
-      is not null.
+      <strong><code>bestFit(alternatives, { cost })</code></strong> ignores the
+      order and takes the alternative with the lowest cost. With no cost given,
+      the cost is the least overflow and then the least unused space, which is
+      the tightest fit.
     </li>
   </ul>
-  <h3>The recommendation</h3>
   <p>
-    Josh narrowed the list to <code>fits</code>, <code>fit</code> and
-    <code>bestFit</code> on 2026-12-04, because <code>auto</code> and
-    <code>choose</code> have nothing to do with layout. Of those three,
-    <code>bestFit</code> used alone, with no <code>firstFit</code> beside it.
-    The list is in order of preference, so the best of the alternatives that fit
-    is the first one that fits, and with a cost it is the best by that cost. One
-    name covers both. It is a noun phrase for one thing, so it does not read as
-    a yes or no question as <code>fits(x)</code> does, and it does not read as
-    "scale these to fit" as <code>fit</code> can. An earlier draft of this
-    section recommended <code>fits</code>.
+    The difference is whether the author's order decides or a cost does. Both
+    names mean what they mean in bin packing.
   </p>
+  <pre><code class="language-javascript">firstFit([beside, below]);                                            // legend
+placement: firstFit([&quot;inset-right&quot;, &quot;outset-right&quot;])                 // bar label
+label: { angle: firstFit([0, 45, 90]) }                               // axis labels
+wrap: { cols: bestFit({ from: 4, to: 24 }, { cost: Cost.waste() }) }  // columns</code></pre>
   <p>
-    This would also rename the operator in the choice and cost proposal, which
-    is not signed off.
+    They are two presets of one node, and one is sugar for the other.
+    <code>Cost.order()</code> is the position in the list. It is new, and it is
+    there so the sugar can be written out in full.
+  </p>
+  <pre><code class="language-javascript">firstFit(xs);
+// is the same as
+bestFit(xs, { cost: [Cost.overflow(), Cost.order()] });</code></pre>
+  <p>In Python they are <code>first_fit</code> and <code>best_fit</code>.</p>
+  <p>The names that were considered:</p>
+  <div class="tablewrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Why not</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>choose</code></td>
+          <td>
+            An author also chooses with <code>cases</code>. It has nothing to do
+            with layout.
+          </td>
+        </tr>
+        <tr>
+          <td><code>auto</code></td>
+          <td>It says the engine decides. It has nothing to do with layout.</td>
+        </tr>
+        <tr>
+          <td><code>fits</code></td>
+          <td><code>fits(x)</code> reads as a yes or no question.</td>
+        </tr>
+        <tr>
+          <td><code>fit</code></td>
+          <td>
+            It can be taken as "scale these to fit", as in CSS
+            <code>object-fit</code>.
+          </td>
+        </tr>
+        <tr>
+          <td><code>thatFits</code></td>
+          <td>
+            SwiftUI's <code>ViewThatFits</code> without the "View". It is weak
+            with a cost.
+          </td>
+        </tr>
+        <tr>
+          <td><code>tryFit</code></td>
+          <td>"Try" suggests the call may give nothing back.</td>
+        </tr>
+        <tr>
+          <td><code>fitOne</code></td>
+          <td>It leads with the verb "fit", and it is odd over a range.</td>
+        </tr>
+        <tr>
+          <td><code>fallback</code>, <code>prefer</code></td>
+          <td>They suit an ordered list and do not suit a range or a cost.</td>
+        </tr>
+        <tr>
+          <td><code>responsive</code>, <code>adaptive</code></td>
+          <td>A <code>cases</code> on the bounds is responsive too.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    This also renames the operator in the choice and cost proposal, which is not
+    signed off. That page has not been changed.
   </p>
 
-  <h2 id="cost">Does this extend to <code>choose</code> with a cost?</h2>
+  <h2 id="cost">Does this extend to a choice with a cost?</h2>
   <p>
-    Josh asked whether this extends to the general <code>choose</code>, the one
+    Josh asked whether this extends to the general <code>bestFit</code>, the one
     that picks by dynamic programming. It does, with one correction to how the
     two spellings relate.
   </p>
@@ -1910,14 +1879,14 @@ choose([a, b, c], { cost: [Cost.overflow(), Cost.lines()] });</code></pre>
           <td>list order</td>
         </tr>
         <tr>
-          <td><code>choose([a, b, c])</code></td>
+          <td><code>firstFit([a, b, c])</code></td>
           <td>those that fit</td>
           <td>list order</td>
         </tr>
         <tr>
           <td>
             <code
-              >choose([a, b, c], { cost: [Cost.overflow(), Cost.lines()]
+              >bestFit([a, b, c], { cost: [Cost.overflow(), Cost.lines()]
               })</code
             >
           </td>
@@ -1968,11 +1937,11 @@ choose([a, b, c], { cost: [Cost.overflow(), Cost.lines()] });</code></pre>
     </li>
   </ul>
   <p>
-    A cost goes on <code>choose</code>. <code>cases</code> has no cost, because
-    an author who writes a conditional means the first branch that holds. To use
-    both, nest them, e.g.,
+    A cost goes on <code>bestFit</code>. <code>cases</code> and
+    <code>firstFit</code> have none, because an author who writes a conditional
+    or an ordered list means the first that holds. To use both, nest them, e.g.,
     <code
-      >choose([cases([bounds.w.gtEq(400), a]).otherwise(b), c], { cost })</code
+      >bestFit([cases([bounds.w.gtEq(400), a]).otherwise(b), c], { cost })</code
     >.
   </p>
 
@@ -1983,7 +1952,7 @@ choose([a, b, c], { cost: [Cost.overflow(), Cost.lines()] });</code></pre>
   </p>
   <pre><code class="language-python">cases((bounds.w &gt;= bounds.h, row)).otherwise(column)
 cases((bounds.w &gt;= 400, full_chart)).otherwise(sparkline)
-choose([beside, below])</code></pre>
+first_fit([beside, below])</code></pre>
 
   <h2 id="related">Related issues</h2>
   <ul>
@@ -1996,7 +1965,7 @@ choose([beside, below])</code></pre>
     </li>
     <li>
       #1194, layout choices for axis labels and ticks as one mechanism. A client
-      of <code>choose</code>.
+      of <code>firstFit</code> and <code>bestFit</code>.
     </li>
     <li>
       #1017 and #746, automatic label angle. Today's only first fit choice, and
@@ -2010,7 +1979,7 @@ choose([beside, below])</code></pre>
     <li>#1205, label placement. Its chooser takes the first free spot.</li>
     <li>
       #1322, legend defaults. A legend beside or below is a
-      <code>choose</code>.
+      <code>firstFit</code>.
     </li>
     <li>
       #1238 and #1176, the units of the bounds under a coordinate transform.
@@ -2033,14 +2002,13 @@ choose([beside, below])</code></pre>
   </p>
 
   <h2 id="decisions">Decisions</h2>
-  <ol class="decisions">
-    <li>What is <code>choose</code> called?</li>
-  </ol>
   <p>
-    Decided on 2026-12-04: a choice sizes itself to the alternative it draws and
-    shares its parent's scale, and the leaves are <code>bounds.w</code> and
-    <code>bounds.h</code>. The line between the two operators is who supplies
-    the test, and <code>fits</code> is not a leaf of the expression language.
+    Nothing is open. Decided on 2026-12-04: a choice sizes itself to the
+    alternative it draws and shares its parent's scale. The leaves are
+    <code>bounds.w</code> and <code>bounds.h</code>. The line between
+    <code>cases</code> and the fit operators is who supplies the test, and
+    <code>fits</code> is not a leaf of the expression language. The operator is
+    named <code>firstFit</code> and <code>bestFit</code>.
   </p>
 </main>
 

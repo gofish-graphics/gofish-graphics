@@ -3,7 +3,7 @@
 ## Summary
 
 - An author often wants a layout to change with the size it is given, e.g., a row when wide and a column when narrow.
-- This proposal recommends one new kind of node, a choice, which holds its alternatives as values. An author writes it as `choose([a, b])` for "the first that fits", or as `cases([condition, a]).otherwise(b)` with a condition on the size.
+- This proposal recommends one new kind of node, a choice, which holds its alternatives as values. An author writes it as `firstFit([a, b])` for "the first that fits", as `bestFit([a, b], { cost })` for "the best by a cost", or as `cases([condition, a]).otherwise(b)` with a condition on the size.
 - A callback that receives the width and height stays as a low-level tool for the few layouts that compute positions from the numbers, e.g., a squarified treemap.
 
 Nothing here is built into the library. The pictures come from prototype stories on the branch `withbounds-prototype`, and each one says how it was made.
@@ -23,9 +23,11 @@ Earlier in the same effort he said:
 His notes raise four questions, and this page answers each.
 
 - Is the branch a callback, or something the engine can read? See "Three ways to write the branch".
-- Is `choose` different from a conditional? It is a conditional whose condition is "fits". See "The recommendation".
+- Is `firstFit` different from a conditional? It is a conditional whose condition is "fits". See "The recommendation".
 - Does this remove the children argument of `withBounds`? Yes, when the alternatives are values. See "What the prototype showed".
-- Is `choose` its own kind of node? Yes, and the prototype shows why it has to be. See "What the prototype showed", point 4.
+- Are `firstFit` and `bestFit` their own kind of node? Yes, and the prototype shows why it has to be. See "What the prototype showed", point 4.
+
+This page first called the operator `choose`, as Josh's notes do. He renamed it on 2026-12-04, and the page now uses the new names everywhere but in his quotes.
 
 ## Terms
 
@@ -51,13 +53,13 @@ _220 by 420_
 ### 1\. A callback that receives the bounds
 
 ```js
-choose(({ w, h }) =>
+withBounds(({ w, h }) =>
   w >= h ? split("x", weights, [a, b]) : split("y", weights, [a, b])
 );
 ```
 
 ```python
-choose(lambda b: split("x", weights, [a, b_]) if b.w >= b.h else split("y", weights, [a, b_]))
+with_bounds(lambda b: split("x", weights, [a, b_]) if b.w >= b.h else split("y", weights, [a, b_]))
 ```
 
 The condition is plain JavaScript, so it can say anything. The engine cannot see the alternatives until it calls the function, which happens during layout.
@@ -79,14 +81,14 @@ cases((bounds.w >= bounds.h, split("x", weights, [a, b]))).otherwise(split("y", 
 ### 3\. No condition, only alternatives
 
 ```js
-choose([split("x", weights, [a, b]), split("y", weights, [a, b])]);
+firstFit([split("x", weights, [a, b]), split("y", weights, [a, b])]);
 ```
 
 ```python
-choose([split("x", weights, [a, b]), split("y", weights, [a, b])])
+first_fit([split("x", weights, [a, b]), split("y", weights, [a, b])])
 ```
 
-This is the `choose` of the choice and cost proposal. It takes the first alternative that fits. It cannot say this example, because both splits fit at every size. It can say an example where the wide layout stops fitting, e.g., a legend beside the plot.
+This is the operator that the choice and cost proposal calls `choose`. It takes the first alternative that fits. It cannot say this example, because both splits fit at every size. It can say an example where the wide layout stops fitting, e.g., a legend beside the plot.
 
 ## Precedent
 
@@ -291,13 +293,13 @@ CSS `clamp()` and Auto Layout inequalities change values inside one structure. T
 
 ### The same split in Haskell
 
-Josh asked whether `choose` is to a callback what an applicative is to a monad. It is close, and `choose` sits between the two.
+Josh asked whether `firstFit` and `bestFit` are to a callback what an applicative is to a monad. It is close, and `firstFit` and `bestFit` sit between the two.
 
-| Layout form                                    | Haskell counterpart                            | What the engine can see before layout |
-| ---------------------------------------------- | ---------------------------------------------- | ------------------------------------- |
-| plain operators                                | applicative                                    | the one tree                          |
-| `choose([a, b])`, `cases([c, a]).otherwise(b)` | `Alternative` (`a <\|> b`), selective functors | every alternative                     |
-| a callback on the bounds                       | monadic bind                                   | nothing inside the function           |
+| Layout form                                      | Haskell counterpart                            | What the engine can see before layout |
+| ------------------------------------------------ | ---------------------------------------------- | ------------------------------------- |
+| plain operators                                  | applicative                                    | the one tree                          |
+| `firstFit([a, b])`, `cases([c, a]).otherwise(b)` | `Alternative` (`a <\|> b`), selective functors | every alternative                     |
+| a callback on the bounds                         | monadic bind                                   | nothing inside the function           |
 
 Selective applicative functors (Mokhov, Lukyanov, Marlow and Dimino, ICFP 2019) are the general form of the middle row. The subtitle of their paper is "Declare Your Effects Statically, Select Which to Execute Dynamically". I read that and the type of `select` in the authors' repository, and I could not open the paper itself.
 
@@ -389,7 +391,7 @@ The proposed code:
 ```js
 rect({ fill: "lake" }).label(
   "species",
-  choose([{ placement: "center" }, { hidden: true }])
+  firstFit([{ placement: "center" }, { hidden: true }])
 );
 ```
 
@@ -410,19 +412,19 @@ chart(lakeTotals)
   .flow(spread({ by: "lake", dir: "y" }))
   .mark(
     rect({ w: "count" }).label("count", {
-      placement: choose(["inset-right", "outset-right"]),
+      placement: firstFit(["inset-right", "outset-right"]),
     })
   );
 ```
 
-`choose` as the value of an option is not built. An earlier draft of this page wrote this example as one choice node for each bar. Josh pointed out that a label alternative belongs on the option.
+`firstFit` as the value of an option is not built. An earlier draft of this page wrote this example as one choice node for each bar. Josh pointed out that a label alternative belongs on the option.
 
 ### A choice is a value
 
-`cases` already picks a value for a channel, and `choose` in the choice and cost proposal picks a value for an option, e.g., `angle: choose([0, 45, 90])`. A layout is one more kind of value. So the same two forms work in three places.
+`cases` already picks a value for a channel, and the operator that the choice and cost proposal calls `choose` picks a value for an option, e.g., `angle: firstFit([0, 45, 90])`. A layout is one more kind of value. So the same two forms work in three places.
 
 - As a node, where the values are layouts.
-- As the value of an option, e.g., `placement: choose([...])` or `cols: cases([bounds.w.gtEq(400), 3]).otherwise(2)`.
+- As the value of an option, e.g., `placement: firstFit([...])` or `cols: cases([bounds.w.gtEq(400), 3]).otherwise(2)`.
 - As the value of a channel, e.g., `fill: cases([...]).otherwise("blue")`.
 
 Use the option form when the alternatives differ in one option of one mark. Use the node form when they differ in structure.
@@ -436,7 +438,7 @@ These two are from the earlier tab and use "fits" only.
 ![The same small multiples in fewer columns](img/wb-multiples-narrow.png)
 
 ```js
-choose([3, 2, 1].map((cols) => grid(cols, panels)));
+firstFit([3, 2, 1].map((cols) => grid(cols, panels)));
 ```
 
 ![A chart with its legend beside it](img/wb-legend-beside.png)
@@ -444,7 +446,7 @@ choose([3, 2, 1].map((cols) => grid(cols, panels)));
 ![The same chart with its legend below it](img/wb-legend-below.png)
 
 ```js
-choose([
+firstFit([
   spread({ dir: "x", spacing: 16 }, [plot, legend]),
   spread({ dir: "y", spacing: 12 }, [plot, legend]),
 ]);
@@ -510,7 +512,7 @@ yes
 
 Names that fit, labels inside or outside
 
-an option value, `placement: choose([...])`, not a node
+an option value, `placement: firstFit([...])`, not a node
 
 Squarify, force layout
 
@@ -520,7 +522,7 @@ no
 
 no
 
-No one spelling covers the table. Spellings 2 and 3 together cover every row but the last, and the last row is the callback's. The label row is covered by `choose` as an option value.
+No one spelling covers the table. Spellings 2 and 3 together cover every row but the last, and the last row is the callback's. The label row is covered by `firstFit` as an option value.
 
 ## What the prototype showed
 
@@ -558,20 +560,21 @@ _One choice for each bar, on a boundary node._
 
 Each bar's node got a slot with no height, because a boundary reports no size of its own. Each bar is as wide as the chart, because each node has its own scale. The treemap names work only because a treemap cell's size is given from outside.
 
-Points 2, 3 and 4 have one cause. A boundary cuts the choice off from the layout around it. So the choice has to be a node kind of its own that sizes itself to the alternative it draws and shares its parent's scale. That is the full `choose` Josh asked for, and "Layouts in User Space" has a sketch of how to build it.
+Points 2, 3 and 4 have one cause. A boundary cuts the choice off from the layout around it. So the choice has to be a node kind of its own that sizes itself to the alternative it draws and shares its parent's scale. That is the full `firstFit` and `bestFit` Josh asked for, and "Layouts in User Space" has a sketch of how to build it.
 
 ## The recommendation
 
 **One node kind, the choice.** It holds its alternatives as values. It sizes itself to the alternative it draws, and it shares its parent's scale. The legend and the axes are built from the alternative that is drawn.
 
-**Two spellings for it.**
+**Three spellings for it.**
 
 ```js
-choose([a, b, c]); // the first that fits
+firstFit([a, b, c]); // the first that fits
+bestFit([a, b, c], { cost }); // the best by a cost
 cases([bounds.w.gtEq(400), a]).otherwise(b); // the first whose condition holds
 ```
 
-The two differ in who supplies the test. In `cases` the author writes the test. In `choose` the engine supplies it. The next section says why they do not overlap.
+The two differ in who supplies the test. In `cases` the author writes the test. In `firstFit` and `bestFit` the engine supplies it. The next section says why they do not overlap.
 
 There are two new leaves for a condition, `bounds.w` and `bounds.h`. They combine with the operations the expression language already has, e.g., `bounds.w.gtEq(400).and(bounds.h.gtEq(200))`.
 
@@ -579,16 +582,16 @@ There are two new leaves for a condition, `bounds.w` and `bounds.h`. They combin
 
 Josh chose this sizing rule on 2026-12-04, and the leaf names `bounds.w` and `bounds.h`.
 
-**The same forms as option values.** Where the alternatives differ in one option, `choose` and `cases` go on that option. Labels are the main case.
+**The same forms as option values.** Where the alternatives differ in one option, `firstFit`, `bestFit` and `cases` go on that option. Labels are the main case.
 
 **The callback stays, as a low-level tool.** `withBounds` is for a layout that computes positions from the width and height as numbers. Squarify and the force layout are the two in the examples. It is a boundary, it does not serialize, and a chart author should not need it.
 
 Why this and not the others:
 
 - **The engine can read it.** The parity branch's API rules say "Inspectable by default; closures degrade gracefully". Points 2 and 3 above are what that rule buys: labels, axes and a legend for the alternative that is drawn.
-- **It crosses to Python.** A Python function that is read during layout raises today, because layout is synchronous and the bridge is not. `cases` and `choose` are data.
-- **One concept is one operator.** A conditional on data and a conditional on size are the same `cases`. `choose` is a different concept, and the two share no case.
-- **A default is sugar.** "The first that fits" is `choose` with its default cost, and an author can write that cost out.
+- **It crosses to Python.** A Python function that is read during layout raises today, because layout is synchronous and the bridge is not. `cases`, `firstFit` and `bestFit` are data.
+- **One concept is one operator.** A conditional on data and a conditional on size are the same `cases`. `firstFit` and `bestFit` are a different concept, and the two share no case.
+- **A default is sugar.** `firstFit` is `bestFit` with a cost an author can write out.
 - **It is the combination the survey did not find.** CSS has the condition and SwiftUI has the first fit. Neither has both.
 
 What would change the pick:
@@ -598,12 +601,12 @@ What would change the pick:
 
 ### What is still open
 
-- **A smallest size (\#630).** A chart with a data scale always fits, because the scale shrinks. "Full chart or sparkline" with `choose` alone needs a way to say the full chart is at least 400 wide.
+- **A smallest size (\#630).** A chart with a data scale always fits, because the scale shrinks. "Full chart or sparkline" with `firstFit` alone needs a way to say the full chart is at least 400 wide.
 - **Bounds under a coordinate transform.** Inside `Coord.polar()` the bounds are an angle and a radius. With the dimension names from \#838, the leaves there would be `bounds.theta` and `bounds.r`, and comparing them would be a type error. That belongs to the coordinate work (\#1238).
 - **Cost.** The rule lays out once for each alternative it tests. Several choices in one layout are picked one at a time, in order. Picking the best combination is the pretty printer problem, and the choice and cost proposal covers it.
 - **Padding in the fit test.** The treemap names touch their cells' edges.
 
-## Are `cases` and `choose` orthogonal?
+## Are `cases` and the fit operators orthogonal?
 
 Josh's worry, in his words:
 
@@ -612,14 +615,14 @@ Josh's worry, in his words:
 They are orthogonal if the line between them is who supplies the test.
 
 - **`cases`**: the author writes the test, as an expression over inputs. The inputs are the data, the pointer, time, and now the bounds.
-- **`choose`**: the engine supplies the test. It lays out an alternative and judges the result, by fit or by a cost. The author gives the alternatives and at most names the cost.
+- **`firstFit` and `bestFit`**: the engine supplies the test. It lays out an alternative and judges the result, by fit or by a cost. The author gives the alternatives and at most names the cost.
 
 What each one selects is a separate question, and both can select any value. So there are two independent axes, and all four combinations exist.
 
-|                  | The author's condition decides                                   | The engine's test decides    |
-| ---------------- | ---------------------------------------------------------------- | ---------------------------- |
-| Selects a value  | `fill: cases([field("count").gt(cut), "red"]).otherwise("blue")` | `angle: choose([0, 45, 90])` |
-| Selects a layout | `cases([bounds.w.gtEq(400), row]).otherwise(column)`             | `choose([beside, below])`    |
+|                  | The author's condition decides                                   | The engine's test decides      |
+| ---------------- | ---------------------------------------------------------------- | ------------------------------ |
+| Selects a value  | `fill: cases([field("count").gt(cut), "red"]).otherwise("blue")` | `angle: firstFit([0, 45, 90])` |
+| Selects a layout | `cases([bounds.w.gtEq(400), row]).otherwise(column)`             | `firstFit([beside, below])`    |
 
 On the two halves of the worry:
 
@@ -627,9 +630,9 @@ On the two halves of the worry:
 
 A leaf does bring one rule with it, which is when it can be read. A field can be read once there is a datum. The pointer can be read on each frame. The bounds can be read only during layout. So an expression that reads `bounds` cannot set something that layout itself depends on from the outside, e.g., a bar's data height, and that is an error. The prototype's measured lengths already have a rule of this kind.
 
-**`choose` is tied to layout by its test, and that is where it should be.** The only thing an engine can judge without the author's help is the result of laying something out. That is why its tests are "fits" and the `Cost` family. What it selects is as generic as its name says: an angle, a column count, a label placement, or a whole layout.
+**The fit operators are tied to layout by their test, and that is where they should be.** The only thing an engine can judge without the author's help is the result of laying something out. That is why its tests are "fits" and the `Cost` family. What they select is generic: an angle, a column count, a label placement, or a whole layout.
 
-To keep the two from overlapping, this page drops one thing from its earlier draft. `fits(alternative)` is not a leaf of the expression language. With it, `cases([fits(a), a]).otherwise(b)` and `choose([a, b])` would be two spellings of one thing. Without it, a `cases` condition never mentions the alternative it guards, and a `choose` never takes a condition from the author. To use both, nest them.
+To keep the two from overlapping, this page drops one thing from its earlier draft. `fits(alternative)` is not a leaf of the expression language. With it, `cases([fits(a), a]).otherwise(b)` and `firstFit([a, b])` would be two spellings of one thing. Without it, a `cases` condition never mentions the alternative it guards, and a `firstFit` or `bestFit` never takes a condition from the author. To use both, nest them.
 
 Underneath, both are one kind of node, as the next section shows. That is shared machinery, and it is not an overlap an author sees.
 
@@ -637,117 +640,63 @@ Josh agreed with this line on 2026-12-04, and said that `fits` inside `cases` ma
 
 ## Names for `choose`
 
-The name should tell an author when to use it and not `cases`. The difference is that the engine supplies the test, and the test is about how the result lays out. Each candidate below is shown in the four places the operator appears. The names from other systems are from memory and were not checked again for this section.
+Josh asked for another name, because `choose` and `cases` are too similar to tell which one to use. He ruled out `choose` and `auto` because they have nothing to do with layout, and picked from the names built on "fit".
 
-#### `fits`
+**Decided on 2026-12-04: two names.**
 
-```js
-fits([beside, below]);
-label: {
-  angle: fits([0, 45, 90]);
-}
-wrap: {
-  cols: fits({ from: 4, to: 24 });
-}
-fits([a, b, c], { cost: [Cost.overflow(), Cost.lines()] });
-```
+- **`firstFit(alternatives)`** takes the first alternative, in the author's order, that fits. It takes no cost. The order is the preference.
+- **`bestFit(alternatives, { cost })`** ignores the order and takes the alternative with the lowest cost. With no cost given, the cost is the least overflow and then the least unused space, which is the tightest fit.
 
-- Josh's suggestion. It names the test, so the contrast with `cases` is plain: a condition I write, or whichever fits.
-- SwiftUI's operator for this is `ViewThatFits`.
-- With a cost it reads as "best fit", which is still a fit.
-- `fits(x)` also reads as a question with a yes or no answer. The low-level callback has a tool of that name that returns a boolean, and it would need another name.
-
-#### `fit`
+The difference is whether the author's order decides or a cost does. Both names mean what they mean in bin packing.
 
 ```js
-fit([beside, below]);
-label: {
-  angle: fit([0, 45, 90]);
-}
-wrap: {
-  cols: fit({ from: 4, to: 24 });
-}
-fit([a, b, c], { cost: [Cost.overflow(), Cost.lines()] });
-```
-
-- A verb, as `spread` and `stack` are.
-- It does not read as a yes or no question.
-- "Fit" also means scaling something to its box, as in CSS `object-fit` and Flutter's `FittedBox`. A reader could take `fit([a, b])` to mean "scale these to fit".
-
-#### `firstFit` and `bestFit`
-
-```js
-firstFit([beside, below]);
+firstFit([beside, below]); // legend
+placement: firstFit(["inset-right", "outset-right"]); // bar label
 label: {
   angle: firstFit([0, 45, 90]);
-}
+} // axis labels
 wrap: {
   cols: bestFit({ from: 4, to: 24 }, { cost: Cost.waste() });
-}
-bestFit([a, b, c], { cost: [Cost.overflow(), Cost.lines()] });
+} // columns
 ```
 
-- Both are the standard names of two bin packing rules, and they say exactly what each does.
-- The engine's internal helper is already called `chooseFirstFit`.
-- They are two names for one operator. `firstFit(xs)` is `bestFit(xs)` with list order as the cost, so one of them is sugar.
-
-#### `auto`
+They are two presets of one node, and one is sugar for the other. `Cost.order()` is the position in the list. It is new, and it is there so the sugar can be written out in full.
 
 ```js
-auto([beside, below]);
-label: {
-  angle: auto([0, 45, 90]);
-}
-wrap: {
-  cols: auto({ from: 4, to: 24 });
-}
-auto([a, b, c], { cost: [Cost.overflow(), Cost.lines()] });
+firstFit(xs);
+// is the same as
+bestFit(xs, { cost: [Cost.overflow(), Cost.order()] });
 ```
 
-- It names who decides, which is the line between the two operators: in `cases` the author decides, and in `auto` the engine does.
-- GoFish already has `angle: "auto"`, and in CSS `auto` means that the layout engine decides. The string becomes sugar for a list.
-- It does not say what the engine tests.
+In Python they are `first_fit` and `best_fit`.
 
-#### Keep `choose`
+The names that were considered:
 
-```js
-choose([beside, below]);
-label: {
-  angle: choose([0, 45, 90]);
-}
-wrap: {
-  cols: choose({ from: 4, to: 24 });
-}
-choose([a, b, c], { cost: [Cost.overflow(), Cost.lines()] });
-```
+| Name                     | Why not                                                                |
+| ------------------------ | ---------------------------------------------------------------------- |
+| `choose`                 | An author also chooses with `cases`. It has nothing to do with layout. |
+| `auto`                   | It says the engine decides. It has nothing to do with layout.          |
+| `fits`                   | `fits(x)` reads as a yes or no question.                               |
+| `fit`                    | It can be taken as "scale these to fit", as in CSS `object-fit`.       |
+| `thatFits`               | SwiftUI's `ViewThatFits` without the "View". It is weak with a cost.   |
+| `tryFit`                 | "Try" suggests the call may give nothing back.                         |
+| `fitOne`                 | It leads with the verb "fit", and it is odd over a range.              |
+| `fallback`, `prefer`     | They suit an ordered list and do not suit a range or a cost.           |
+| `responsive`, `adaptive` | A `cases` on the bounds is responsive too.                             |
 
-- It is the name in the choice and cost proposal and in the pretty printer papers, where the operator is called choice.
-- An author also chooses with `cases`, so the name does not say which one to use. This is Josh's objection.
+This also renames the operator in the choice and cost proposal, which is not signed off. That page has not been changed.
 
-### Names set aside
+## Does this extend to a choice with a cost?
 
-- `fallback`, as in a CSS font list and `position-try-fallbacks`. It suits an ordered list and does not suit a range of column counts or a cost.
-- `prefer`. It says the list is in order of preference and does not say what is tested.
-- `oneOf`, as in Elm's parser. In JSON Schema it means "exactly one of", and it has the same problem as `choose`.
-- `coalesce`, as in SQL and polars. It means the first value that is not null.
-
-### The recommendation
-
-Josh narrowed the list to `fits`, `fit` and `bestFit` on 2026-12-04, because `auto` and `choose` have nothing to do with layout. Of those three, `bestFit` used alone, with no `firstFit` beside it. The list is in order of preference, so the best of the alternatives that fit is the first one that fits, and with a cost it is the best by that cost. One name covers both. It is a noun phrase for one thing, so it does not read as a yes or no question as `fits(x)` does, and it does not read as "scale these to fit" as `fit` can. An earlier draft of this section recommended `fits`.
-
-This would also rename the operator in the choice and cost proposal, which is not signed off.
-
-## Does this extend to `choose` with a cost?
-
-Josh asked whether this extends to the general `choose`, the one that picks by dynamic programming. It does, with one correction to how the two spellings relate.
+Josh asked whether this extends to the general `bestFit`, the one that picks by dynamic programming. It does, with one correction to how the two spellings relate.
 
 The general node is a set of alternatives, a condition on each, and a cost. The rule is to take the allowed alternative with the lowest cost, and list order breaks a tie. The spellings are cases of it.
 
-| Spelling                                                       | Which alternatives are allowed | Cost           |
-| -------------------------------------------------------------- | ------------------------------ | -------------- |
-| `cases([c1, a], [c2, b]).otherwise(d)`                         | those whose condition holds    | list order     |
-| `choose([a, b, c])`                                            | those that fit                 | list order     |
-| `choose([a, b, c], { cost: [Cost.overflow(), Cost.lines()] })` | all                            | the cost given |
+| Spelling                                                        | Which alternatives are allowed | Cost           |
+| --------------------------------------------------------------- | ------------------------------ | -------------- |
+| `cases([c1, a], [c2, b]).otherwise(d)`                          | those whose condition holds    | list order     |
+| `firstFit([a, b, c])`                                           | those that fit                 | list order     |
+| `bestFit([a, b, c], { cost: [Cost.overflow(), Cost.lines()] })` | all                            | the cost given |
 
 So the engine needs one kind of node for both. "The first whose condition holds" is "the lowest cost" when the cost is the position in the list. The author still sees two operators, because one takes conditions and the other takes a cost.
 
@@ -759,7 +708,7 @@ What dynamic programming needs from a condition:
 - **A condition on the bounds is safe where the bounds come from outside the group being optimized.** The root, a treemap cell and a panel with a stated size are such places. There the condition only removes alternatives before the search starts.
 - **A condition on the bounds is not always safe inside the group.** "Only when narrower than 300" can hold for a larger candidate and fail for a smaller one, so the engine could not drop beaten candidates across it. I have not worked out what the engine should do there. It could search without dropping, or it could report an error.
 
-A cost goes on `choose`. `cases` has no cost, because an author who writes a conditional means the first branch that holds. To use both, nest them, e.g., `choose([cases([bounds.w.gtEq(400), a]).otherwise(b), c], { cost })`.
+A cost goes on `bestFit`. `cases` and `firstFit` have none, because an author who writes a conditional or an ordered list means the first that holds. To use both, nest them, e.g., `bestFit([cases([bounds.w.gtEq(400), a]).otherwise(b), c], { cost })`.
 
 ## Python
 
@@ -768,19 +717,19 @@ Python's comparison operators stand in for the methods, as they do in the expres
 ```python
 cases((bounds.w >= bounds.h, row)).otherwise(column)
 cases((bounds.w >= 400, full_chart)).otherwise(sparkline)
-choose([beside, below])
+first_fit([beside, below])
 ```
 
 ## Related issues
 
 - \#486, a choice operator with cost. The earlier exploration this builds on.
 - \#630, `min` in the size algebra. How a choice reports its smallest size.
-- \#1194, layout choices for axis labels and ticks as one mechanism. A client of `choose`.
+- \#1194, layout choices for axis labels and ticks as one mechanism. A client of `firstFit` and `bestFit`.
 - \#1017 and \#746, automatic label angle. Today's only first fit choice, and it reruns the whole chart for each candidate.
 - \#1063, ticks that account for their labels. The overlap in the transposed chart.
 - \#122, a wrap operator. Small multiples in as many columns as fit.
 - \#1205, label placement. Its chooser takes the first free spot.
-- \#1322, legend defaults. A legend beside or below is a `choose`.
+- \#1322, legend defaults. A legend beside or below is a `firstFit`.
 - \#1238 and \#1176, the units of the bounds under a coordinate transform.
 - \#1101, one model for extending strategy families. The callback as an escape hatch follows it.
 - \#1417, a circle with a data position and size is measured as a point. Found in the same prototype.
@@ -789,6 +738,4 @@ Stories that pick by hand today and would use this are `FacetedScatterDriving` a
 
 ## Decisions
 
-1.  What is `choose` called?
-
-Decided on 2026-12-04: a choice sizes itself to the alternative it draws and shares its parent's scale, and the leaves are `bounds.w` and `bounds.h`. The line between the two operators is who supplies the test, and `fits` is not a leaf of the expression language.
+Nothing is open. Decided on 2026-12-04: a choice sizes itself to the alternative it draws and shares its parent's scale. The leaves are `bounds.w` and `bounds.h`. The line between `cases` and the fit operators is who supplies the test, and `fits` is not a leaf of the expression language. The operator is named `firstFit` and `bestFit`.

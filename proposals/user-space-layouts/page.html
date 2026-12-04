@@ -476,6 +476,15 @@
       <span class="tag sketch">proposed, not built</span>
     </h2>
     <p>
+      A separate proposal,
+      <a href="https://claude.ai/artifact/QXp1zBztMG1DXpoSLZj4zQ"
+        >Branching a Layout on Its Size</a
+      >, took this further. It spells the conditional
+      <code>cases([condition, a]).otherwise(b)</code> with the leaves
+      <code>bounds.w</code> and <code>bounds.h</code>, and it renames
+      <code>choose</code> to <code>firstFit</code> and <code>bestFit</code>.
+    </p>
+    <p>
       The maintainer read the examples above and said most of them only branch
       on width and height, so they would be more declarative as a choice, and
       that would also remove the children argument. This section rewrites them

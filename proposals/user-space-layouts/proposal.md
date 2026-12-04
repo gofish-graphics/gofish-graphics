@@ -368,6 +368,8 @@ There is no `withBounds` and no `measure` here. A treemap's cells are amounts of
 
 ### The same examples with `when` and `choose` (proposed, not built)
 
+A separate proposal, [Branching a Layout on Its Size](https://claude.ai/artifact/QXp1zBztMG1DXpoSLZj4zQ), took this further. It spells the conditional `cases([condition, a]).otherwise(b)` with the leaves `bounds.w` and `bounds.h`, and it renames `choose` to `firstFit` and `bestFit`.
+
 The maintainer read the examples above and said most of them only branch on width and height, so they would be more declarative as a choice, and that would also remove the children argument. This section rewrites them that way. None of this code runs yet.
 
 The proposal has two forms, and both hold their alternatives as values that are listed up front.

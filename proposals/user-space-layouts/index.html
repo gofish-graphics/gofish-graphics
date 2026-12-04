@@ -958,8 +958,9 @@ const split = (dir, weights, children) =&gt;
           stack({ by: &quot;species&quot;, dir: &quot;y&quot; })
         )
         .mark(rect({ h: &quot;count&quot;, fill: &quot;species&quot; })),
-      chart(ordered, { axes: false })
-        .mark(line({ x: &quot;i&quot;, y: &quot;count&quot;, stroke: &quot;#4e79a7&quot;, strokeWidth: 2 })),
+      chart(ordered, { axes: false }).mark(
+        line({ x: &quot;i&quot;, y: &quot;count&quot;, stroke: &quot;#4e79a7&quot;, strokeWidth: 2 })
+      ),
     ],
     ({ w }, [full, sparkline]) =&gt; (w &gt;= 400 ? full : sparkline)
   );</code></pre>
@@ -1247,6 +1248,15 @@ const sliceDice = () =&gt;
       The same examples with <code>when</code> and <code>choose</code>
       <span class="tag sketch">proposed, not built</span>
     </h2>
+    <p>
+      A separate proposal,
+      <a href="https://claude.ai/artifact/QXp1zBztMG1DXpoSLZj4zQ"
+        >Branching a Layout on Its Size</a
+      >, took this further. It spells the conditional
+      <code>cases([condition, a]).otherwise(b)</code> with the leaves
+      <code>bounds.w</code> and <code>bounds.h</code>, and it renames
+      <code>choose</code> to <code>firstFit</code> and <code>bestFit</code>.
+    </p>
     <p>
       The maintainer read the examples above and said most of them only branch
       on width and height, so they would be more declarative as a choice, and

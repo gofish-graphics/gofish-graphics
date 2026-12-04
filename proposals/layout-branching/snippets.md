@@ -7,13 +7,13 @@ Each block is named by the comment above it. `page.html` places a block with `{{
 <!-- id: split-callback-js -->
 
 ```js
-choose(({ w, h }) => (w >= h ? split("x", weights, [a, b]) : split("y", weights, [a, b])));
+withBounds(({ w, h }) => (w >= h ? split("x", weights, [a, b]) : split("y", weights, [a, b])));
 ```
 
 <!-- id: split-callback-py -->
 
 ```python
-choose(lambda b: split("x", weights, [a, b_]) if b.w >= b.h else split("y", weights, [a, b_]))
+with_bounds(lambda b: split("x", weights, [a, b_]) if b.w >= b.h else split("y", weights, [a, b_]))
 ```
 
 <!-- id: split-cases-js -->
@@ -28,16 +28,16 @@ cases([bounds.w.gtEq(bounds.h), split("x", weights, [a, b])]).otherwise(split("y
 cases((bounds.w >= bounds.h, split("x", weights, [a, b]))).otherwise(split("y", weights, [a, b]))
 ```
 
-<!-- id: split-choose-js -->
+<!-- id: split-firstfit-js -->
 
 ```js
-choose([split("x", weights, [a, b]), split("y", weights, [a, b])]);
+firstFit([split("x", weights, [a, b]), split("y", weights, [a, b])]);
 ```
 
-<!-- id: split-choose-py -->
+<!-- id: split-firstfit-py -->
 
 ```python
-choose([split("x", weights, [a, b]), split("y", weights, [a, b])])
+first_fit([split("x", weights, [a, b]), split("y", weights, [a, b])])
 ```
 
 <!-- id: p-geometryreader -->
@@ -182,7 +182,7 @@ cases([
 ```js
 rect({ fill: "lake" }).label(
   "species",
-  choose([{ placement: "center" }, { hidden: true }])
+  firstFit([{ placement: "center" }, { hidden: true }])
 );
 ```
 
@@ -193,7 +193,7 @@ chart(lakeTotals)
   .flow(spread({ by: "lake", dir: "y" }))
   .mark(
     rect({ w: "count" }).label("count", {
-      placement: choose(["inset-right", "outset-right"]),
+      placement: firstFit(["inset-right", "outset-right"]),
     })
   );
 ```
@@ -201,13 +201,13 @@ chart(lakeTotals)
 <!-- id: multiples -->
 
 ```js
-choose([3, 2, 1].map((cols) => grid(cols, panels)));
+firstFit([3, 2, 1].map((cols) => grid(cols, panels)));
 ```
 
 <!-- id: legend -->
 
 ```js
-choose([
+firstFit([
   spread({ dir: "x", spacing: 16 }, [plot, legend]),
   spread({ dir: "y", spacing: 12 }, [plot, legend]),
 ]);
@@ -216,8 +216,9 @@ choose([
 <!-- id: rec-spellings -->
 
 ```js
-choose([a, b, c]);                                   // the first that fits
-cases([bounds.w.gtEq(400), a]).otherwise(b);         // the first whose condition holds
+firstFit([a, b, c]);                             // the first that fits
+bestFit([a, b, c], { cost });                    // the best by a cost
+cases([bounds.w.gtEq(400), a]).otherwise(b);     // the first whose condition holds
 ```
 
 <!-- id: python -->
@@ -225,52 +226,24 @@ cases([bounds.w.gtEq(400), a]).otherwise(b);         // the first whose conditio
 ```python
 cases((bounds.w >= bounds.h, row)).otherwise(column)
 cases((bounds.w >= 400, full_chart)).otherwise(sparkline)
-choose([beside, below])
+first_fit([beside, below])
 ```
 
-<!-- id: name-fits -->
+<!-- id: names-decided -->
 
 ```js
-fits([beside, below]);
-label: { angle: fits([0, 45, 90]) }
-wrap: { cols: fits({ from: 4, to: 24 }) }
-fits([a, b, c], { cost: [Cost.overflow(), Cost.lines()] });
+firstFit([beside, below]);                                            // legend
+placement: firstFit(["inset-right", "outset-right"])                 // bar label
+label: { angle: firstFit([0, 45, 90]) }                               // axis labels
+wrap: { cols: bestFit({ from: 4, to: 24 }, { cost: Cost.waste() }) }  // columns
 ```
 
-<!-- id: name-fit -->
+<!-- id: names-sugar -->
 
 ```js
-fit([beside, below]);
-label: { angle: fit([0, 45, 90]) }
-wrap: { cols: fit({ from: 4, to: 24 }) }
-fit([a, b, c], { cost: [Cost.overflow(), Cost.lines()] });
-```
-
-<!-- id: name-firstfit -->
-
-```js
-firstFit([beside, below]);
-label: { angle: firstFit([0, 45, 90]) }
-wrap: { cols: bestFit({ from: 4, to: 24 }, { cost: Cost.waste() }) }
-bestFit([a, b, c], { cost: [Cost.overflow(), Cost.lines()] });
-```
-
-<!-- id: name-auto -->
-
-```js
-auto([beside, below]);
-label: { angle: auto([0, 45, 90]) }
-wrap: { cols: auto({ from: 4, to: 24 }) }
-auto([a, b, c], { cost: [Cost.overflow(), Cost.lines()] });
-```
-
-<!-- id: name-choose -->
-
-```js
-choose([beside, below]);
-label: { angle: choose([0, 45, 90]) }
-wrap: { cols: choose({ from: 4, to: 24 }) }
-choose([a, b, c], { cost: [Cost.overflow(), Cost.lines()] });
+firstFit(xs);
+// is the same as
+bestFit(xs, { cost: [Cost.overflow(), Cost.order()] });
 ```
 
 <!-- prettier-ignore-end -->
