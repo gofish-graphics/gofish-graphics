@@ -3663,7 +3663,9 @@ const op = createOperator({
   // optional: each channel, by the mark channel it behaves like
   channels: { weight: "area" },
   // optional: the operator's own size in pixels, and anything place reuses
-  measure: ({ children, options, scales }) => ({ w, h }),
+  // (prototype, not decided: it also gets bounds, see "Measure with the
+  // space on offer")
+  measure: ({ bounds, children, options, scales }) => ({ w, h }),
   // required: one box for each child, in the operator's own pixels
   place: ({ bounds, children, options, scales, measured }) => boxes,
   // optional: the circle and outline it reports to what is around it
@@ -4155,6 +4157,66 @@ Plot.dot(data, {
     channels: { y: { value: yInPixels } },
   }),
 });
+```
+
+<!-- id: co-mb-op -->
+
+```js
+// swarmStack, 18 lines: moves each dot up or down from 0 until it
+//   overlaps no dot placed before, and returns { h, top, dots }
+const swarm = createOperator({
+  channels: { x: "x" },
+  // the first call has no x scale yet, so it claims no height;
+  // the second call has the x scale, so it returns the stack's height
+  measure: ({ children, scales }) =>
+    scales.x === undefined ? {} : swarmStack(children, scales.x),
+  place: ({ measured: { top, dots } }) =>
+    dots.map(({ x, y, r }) => ({ x: x - r, y: y - top - r })),
+});
+```
+
+<!-- id: co-mb-rows -->
+
+```js
+chart(seafood, { w: 460 })
+  .flow(
+    spread({ by: "lake", dir: "y", spacing: 8 }),
+    swarm({ x: "count" }) // no height option
+  )
+  .mark(dot)
+  .render(container, { axes: true });
+```
+
+<!-- id: co-mb-narrow -->
+
+```js
+chart(seafood, { w: 240 }) // the same, narrower
+  .flow(spread({ by: "lake", dir: "y", spacing: 8 }), swarm({ x: "count" }))
+  .mark(dot)
+  .render(container, { axes: true });
+```
+
+<!-- id: co-mb-columns -->
+
+```js
+// each lake in a column of its own, with its own x scale
+chart(seafood, { w: 460 })
+  .flow(spread({ by: "lake", dir: "x", spacing: 12 }))
+  .mark((d) =>
+    chart(d)
+      .flow(swarm({ x: "count" }))
+      .mark(dot)
+  )
+  .render(container, { axes: true });
+```
+
+<!-- id: co-mb-given -->
+
+```js
+chart(seafood, { w: 460, h: 352 }) // a height for the whole chart
+  .flow(spread({ by: "lake", dir: "y", spacing: 8 }), swarm({ x: "count" }))
+  .mark(dot)
+  .render(container, { axes: true });
 ```
 
 <!-- custom layouts (createOperator): end -->

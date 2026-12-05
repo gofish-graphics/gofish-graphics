@@ -57,6 +57,8 @@ Decided by Josh:
 - (2026-12-04) A channel is declared by the name of the mark channel it behaves like: `"x"`, `"y"`, `"w"`, `"h"`, `"r"` or `"area"`.
 - (2026-12-04) A tile's area stays off the shared scale for now, and issue \#1421 tracks it.
 - (2026-12-04) `withBounds` is not a public operator.
+- (2026-12-04) A custom operator is JavaScript only for now. Python users get the built-in operators and any operator someone publishes in JavaScript.
+- (2026-12-04) The engine changes that stand alone land first, as one pull request.
 
 ### Terms
 
@@ -82,7 +84,9 @@ const op = createOperator({
   // optional: each channel, by the mark channel it behaves like
   channels: { weight: "area" },
   // optional: the operator's own size in pixels, and anything place reuses
-  measure: ({ children, options, scales }) => ({ w, h }),
+  // (prototype, not decided: it also gets bounds, see "Measure with the
+  // space on offer")
+  measure: ({ bounds, children, options, scales }) => ({ w, h }),
   // required: one box for each child, in the operator's own pixels
   place: ({ bounds, children, options, scales, measured }) => boxes,
   // optional: the circle and outline it reports to what is around it
@@ -160,6 +164,7 @@ What the functions receive:
 - `bounds` is `{ w, h }` in pixels. `options` is everything else the caller passed, e.g., a gap or a list of links.
 - `scales` has one map for each channel, under the channel's own name. A size map is there only when the operator is on a size scale.
 - `measured` is what `measure` last returned, so work done there can be used again in `place`.
+- (prototype, not decided) `measure` also gets `bounds`. It is `undefined` on both axes in the first call and is the space on offer in the second, which also has the position scales. See "Measure with the space on offer".
 
 When each optional function is needed:
 
@@ -565,7 +570,7 @@ chart(seafoodR, { w: 460, h: 200 })
 
 _The radius is data on the mark. The operator is unchanged, every dot is on one size scale, and the end dots stay inside the axis._
 
-The `height` option is there because `measure` cannot see the width it will get, so it cannot work out how tall the swarm will be. The precedent section comes back to this.
+The `height` option is there because `measure` cannot see the width it will get, so it cannot work out how tall the swarm will be. The section "Measure with the space on offer" removes it.
 
 There is no built-in. The nearest is `scatter` with a strategy from the `Overlap` family, which was not compared.
 
@@ -720,6 +725,8 @@ chart(catches, { w: 460, h: 300 })
 
 From the commit log of `withbounds-prototype`. "Stands alone" means it could land before custom layouts.
 
+(2026-12-04) The changes that stand alone land first, as one pull request. A draft pull request is being prepared and has no number yet.
+
 | Change                                                                                                              | Why it was needed                                                                                        | Stands alone                       | Existing stories moved                                      |
 | ------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- | ---------------------------------- | ----------------------------------------------------------- |
 | A circle with a data position and a data size spans an interval, as a rect does (\#1417)                            | a circle pack drew past the canvas                                                                       | yes                                | none                                                        |
@@ -736,6 +743,7 @@ From the commit log of `withbounds-prototype`. "Stands alone" means it could lan
 | `scales: "independent"` on `pack`, `spread` and `createOperator`                                                    | a stand-in to show the second behavior                                                                   | no, the control is in Scale Scopes | none                                                        |
 | Operators built over built nodes resolve in the call, with no wait (\#1334)                                         | `withBounds` built a layout during placement. I have not checked whether `createOperator` still needs it | yes                                | none                                                        |
 | `.relate` also hands its callback the children by position                                                          | a `withBounds` round                                                                                     | yes                                | none                                                        |
+| `createOperator` asks `measure` again in the layout pass, with the bounds on offer (prototype, not decided)         | a beeswarm in rows with no `height` option                                                               | no                                 | none                                                        |
 
 Declared shortcuts, each with what the right version needs:
 
@@ -923,7 +931,7 @@ Plot.dot(data, {
 
 #### What the precedent says
 
-1.  **Every UI system hands measure the space on offer, and ours does not.** SwiftUI passes a proposed size, Compose and Flutter pass constraints, the CSS Layout API passes the available size, Android passes measure specs and Yoga passes the available space. `measure` here gets the children, the options and the scales only. The beeswarm shows the cost. Its height depends on its width, so it has to be told its height with an option. This suggests a change to the API, so it is a question below.
+1.  **Every UI system hands measure the space on offer, and ours does not.** SwiftUI passes a proposed size, Compose and Flutter pass constraints, the CSS Layout API passes the available size, Android passes measure specs and Yoga passes the available space. `measure` here gets the children, the options and the scales only. The beeswarm shows the cost. Its height depends on its width, so it has to be told its height with an option. The section "Measure with the space on offer" tries the change.
 2.  **Returning boxes agrees with the CSS Layout API and d3.** SwiftUI, Compose, Flutter and Android place a child by calling a method on it. The CSS Layout API sets offsets on fragments and returns them, and d3 writes numbers on the data. `place` returning boxes is the second kind, so it has no effects and the engine does the placing.
 3.  **Sharing work between the two passes is common, and ours is the light form.** SwiftUI has a cache that both functions receive. Compose and Flutter measure and place in one function. The CSS Layout API shares nothing. Here `measure` returns the shared value and `place` receives it as `measured`, with no third function.
 4.  **Only Plot passes scales to a layout.** In the UI systems a child carries a raw value, e.g., a `LayoutValueKey`, `LayoutParams` or a CSS property. Plot's initializer gets the scales after they are made, and `dodge` is a beeswarm written that way. Channels that come with a scale are the part of this API that is about visualization, and Plot is its precedent.
@@ -933,11 +941,9 @@ Plot.dot(data, {
 
 #### Python
 
-(open) A layout function is JavaScript, and it runs during layout, which is synchronous. The Python bridge is not, so the function cannot be a Python callback as `derive`'s is. The choices are these.
+(2026-12-04) JavaScript only for now. Python users get the built-in operators and any operator someone publishes in JavaScript.
 
-- A callback bridge, which would need a synchronous call into Python.
-- A small expression form for `place` that serializes. It covers simple cases only, e.g., not a force simulation.
-- JavaScript only for now. Python users get the built-in operators and any operator someone publishes in JavaScript.
+The reason is that a layout function runs during layout, which is synchronous. The Python bridge is not, so the function cannot be a Python callback as `derive`'s is. A callback bridge, which would need a synchronous call into Python, and a small expression form for `place` that serializes were the other choices.
 
 #### What nodes tell each other
 
@@ -960,11 +966,132 @@ Plot.dot(data, {
 - The axis title for a position channel. The code sets one, but the beeswarm pictures show none on x.
 - Labels, tooltips and transitions on the children.
 
+### Measure with the space on offer (built)
+
+SwiftUI, the CSS Layout API, Flutter and Compose all hand `measure` the space on offer (see the cards in "Precedent"). Here `measure` got no size, so a beeswarm in rows had to be told `height: 52`.
+
+#### What the engine knows, and when
+
+A claim is the size a node asks for before layout. It is a number of pixels, or a function of the size scale on the same axis, or nothing, which means the node fills what it is given. The engine works in two passes.
+
+- **The size pass.** The engine collects every node's claim, from the leaves up, before it finds any scale. This is where `measure` ran. The width on offer is not known yet, and neither is `scales.x`, because the engine finds the x scale from these claims afterwards (`ScopeRegistry.fit`).
+- **The layout pass.** From the root down, each node is handed its bounds and its scales. In a `spread` on y, every row gets the whole plot width and the same x scale. In a `spread` on x, each column gets its share of the width.
+- **A second moment already exists.** A layer lays out its children first, and then places them by the boxes they were laid out at, not by their claims. So a child may settle its height in the layout pass and its parent stacks it at that height. Nothing used this before. No text wraps to a width today.
+
+The swarm's height depends on the x scale. A claim on y can only be a function of the size scale on y, so the size pass has no way to say "this tall at that x scale". That rules out returning a function of the offered size from `measure`. What fits is to ask `measure` again once the bounds and the x scale are known.
+
+#### The API tried
+
+(prototype, not decided) `measure` receives `bounds` and is called twice.
+
+- In the size pass, `bounds.w` and `bounds.h` are `undefined`, and `scales` has no position scales.
+- In the layout pass, `bounds` is what the parent offers and `scales` has the position scales. On an axis where the first answer gave no size, and that has no position channel, the size the second answer gives is the operator's size there.
+
+<!-- end list -->
+
+```js
+// swarmStack, 18 lines: moves each dot up or down from 0 until it
+//   overlaps no dot placed before, and returns { h, top, dots }
+const swarm = createOperator({
+  channels: { x: "x" },
+  // the first call has no x scale yet, so it claims no height;
+  // the second call has the x scale, so it returns the stack's height
+  measure: ({ children, scales }) =>
+    scales.x === undefined ? {} : swarmStack(children, scales.x),
+  place: ({ measured: { top, dots } }) =>
+    dots.map(({ x, y, r }) => ({ x: x - r, y: y - top - r })),
+});
+```
+
+#### Rows that size themselves
+
+```js
+chart(seafood, { w: 460 })
+  .flow(
+    spread({ by: "lake", dir: "y", spacing: 8 }),
+    swarm({ x: "count" }) // no height option
+  )
+  .mark(dot)
+  .render(container, { axes: true });
+```
+
+![Six rows of beeswarms over one x axis; the rows for Lake C and Lake D are taller because two dots stack](img/pl-place-beeswarm-self-sized-rows-v8.png)
+
+_Lake C and Lake D have two dots that would overlap, so their rows are two dots tall. The others are one dot tall. The chart is 150 px tall._
+
+#### The same, narrower
+
+```js
+chart(seafood, { w: 240 }) // the same, narrower
+  .flow(spread({ by: "lake", dir: "y", spacing: 8 }), swarm({ x: "count" }))
+  .mark(dot)
+  .render(container, { axes: true });
+```
+
+![The same six rows at 240 px wide; more rows have stacked dots](img/pl-place-beeswarm-self-sized-rows-narrow-v8.png)
+
+_At 240 px the dots are closer together, so Lake A, Lake E and Lake F stack too. The chart is 167 px tall._
+
+#### Side by side
+
+```js
+// each lake in a column of its own, with its own x scale
+chart(seafood, { w: 460 })
+  .flow(spread({ by: "lake", dir: "x", spacing: 12 }))
+  .mark((d) =>
+    chart(d)
+      .flow(swarm({ x: "count" }))
+      .mark(dot)
+  )
+  .render(container, { axes: true });
+```
+
+![Six small beeswarms side by side, one for each lake, some three dots tall](img/pl-place-beeswarm-self-sized-columns-v8.png)
+
+_Each column is a sixth of the width, so the dots stack higher, up to three in Lake D and Lake F._
+
+Each lake is a chart of its own here. A position channel directly inside a `spread` on the same axis gets no x scale from the spread, and that is an error today, with or without this change.
+
+#### With a height for the chart
+
+```js
+chart(seafood, { w: 460, h: 352 }) // a height for the whole chart
+  .flow(spread({ by: "lake", dir: "y", spacing: 8 }), swarm({ x: "count" }))
+  .mark(dot)
+  .render(container, { axes: true });
+```
+
+![The same rows as without a height: the chart is 150 px tall, not 352](img/pl-place-beeswarm-self-sized-rows-given-height-v8.png)
+
+_The chart was asked to be 352 px tall and is 150 px tall, with no warning._
+
+The spread planned its rows in the size pass, when each row claimed nothing and so would fill a share of 352 px. In the layout pass each row took its own height instead, and the spread stacked them at those heights.
+
+#### What it costs
+
+- `measure` runs once more each time the operator is laid out. A pack that is not on a size scale now runs its packing once more. No existing story changed: the 19 `Place` stories and the built-in pack and scope stories give the same output before and after.
+- An author has to know one rule. The first call has no bounds and no position scales. To size an axis from the bounds, return no size on that axis in the first call. A size given in the first call is kept, and the second answer then only reaches `place` as `measured`.
+- The parent's plan does not see the new size. Anything that reads claims before layout sees an operator that fills: the root's canvas, a chart's own height as the last render shows, and a choice such as `firstFit` that tests whether its content fits.
+
+The right fix is for the size pass to find the x scale before it asks for heights, as CSS works out a block's width before its height. That means claims on y are made after the x scales are solved. It is an engine change to the order of the passes, and a scale that a node finds only during layout (a chart with its own size) makes it harder.
+
+#### How it relates to `circleIn` and `child.at`
+
+- `circleIn` is a parent asking a child, before layout, the radius it would have in a box of any size. A parent may ask many sizes.
+- `child.at` is a trial layout of a child in a box of any size.
+- `measure` with `bounds` is the operator answering once, during its own layout, for the bounds it was given. No parent can ask it.
+
+They overlap in part. All three answer "how big, given this box". They are two different things today because they run at different moments and for different callers. A parent that wants a child's height for a width before layout, as `firstFit` would, needs the box form of `circleIn`. If that query were built, `measure` with `bounds` could be how a user operator answers it, and `circleIn` would be the same query asking for a circle.
+
+#### What did not work
+
+- A function of the offered size, returned from the size pass. A claim on y cannot depend on the x scale.
+- A chart's own height, which the self-sized rows override with no warning.
+- A swarm inside `firstFit` is not tested. `firstFit` is not in the library on this branch, and it would see the swarm as filling.
+
 ### Questions for Josh
 
-1.  For Python, should a custom operator be JavaScript only for now, or should it get a small expression form or a callback bridge? Recommended: JavaScript only for now.
-2.  Should `measure` receive the space on offer, as every UI system checked does, so the beeswarm needs no `height`? Recommended: yes, prototyped on the beeswarm.
-3.  Should the engine changes that stand alone land first as one pull request, before `createOperator`? Recommended: yes.
+1.  The swarm now sizes its rows during layout, but its parent's plan and a chart's own height do not see that size. Should this ship as a declared shortcut, with an issue for the right fix (find the x scale before asking for heights)? Recommended: yes.
 
 ### Related issues
 

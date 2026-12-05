@@ -10,7 +10,17 @@
  * `x, y`. `measure({ children, options })` is the size the node claims, in
  * pixels; without it the node claims nothing and fills the room it is
  * given, as `tile` does. Either way `place` gets the room the parent hands
- * it (`bounds`). One definition makes both surfaces (`createFlowOperator`):
+ * it (`bounds`).
+ *
+ * PROTOTYPE, not decided: `measure` is asked twice. In the size pass (the
+ * claim walk, before any scale is solved) its `bounds` are undefined and it
+ * has no position maps. In the layout pass it is asked again with the
+ * bounds on offer and its position maps; on an axis where its first answer
+ * gave no size (it fills) and that is no position, the size it gives now is
+ * its own (height for width, as CSS sizes a block's height after its
+ * width). The parent places it by that size, since a layer places its
+ * children by their laid boxes; but the parent's own claim was made before,
+ * without it. One definition makes both surfaces (`createFlowOperator`):
  * `op({ by })` in a flow, and `op({ ... }, [a, b])` over a child list. Each
  * child is a scope of its own (`nestEach`), as a tile is.
  *
@@ -161,6 +171,10 @@ export type Scales<C extends string = string> = {
  *  On a scale, `measure` is called at trial scales, and its children's
  *  `circleIn` reads them at the same scale. */
 export type MeasureArgs<O, C extends string = never> = {
+  /** PROTOTYPE, not decided: the space on offer. Undefined on both axes
+   *  when the engine first asks (the size pass, before any scale is
+   *  solved); set when it asks again in the layout pass. */
+  bounds: { w: number | undefined; h: number | undefined };
   children: Child<C>[];
   options: O;
   scales: Scales<C>;
@@ -455,12 +469,23 @@ export function createOperator<
       );
     const kids = (sigma?: number) =>
       childrenOf(children, opts, channelNames, sigma) as Child<C>[];
-    const measureAt = (sigma: number | undefined) =>
+    // `measure` at σ. In the size pass nothing is on offer yet; in the
+    // layout pass it is asked again with its bounds and its position maps.
+    const measureAt = (
+      sigma: number | undefined,
+      offered: MeasureArgs<O, C>["bounds"] = { w: undefined, h: undefined },
+      positionScales: Scales = {}
+    ) =>
       def.measure?.({
+        bounds: offered,
         children: kids(sigma),
         options: opts,
-        scales: sizeScales(sigma),
+        scales: { ...positionScales, ...sizeScales(sigma) } as Scales<C>,
       });
+    // The axes its first answer gave a size on (the size pass). On any
+    // other axis it fills what it is given, and its answer in the layout
+    // pass, with the space on offer, is its size there (height for width).
+    let claimed: [boolean, boolean] = [false, false];
     // Its size at each σ on `axis`: the claim it reports, and the one it
     // solves as the root of its scope (a scope reports outward only the
     // share it takes, so it solves its content's claim, as a layer does).
@@ -546,6 +571,10 @@ export function createOperator<
         resolveExtent: (_ce, _cs, spaces) => {
           const scaled = onScale();
           const own = scaled ? undefined : (measured = measureAt(undefined));
+          claimed = [
+            scaled || own?.w !== undefined,
+            scaled || own?.h !== undefined,
+          ];
           return ([0, 1] as const).map((axis) => {
             if (positionOn[axis] === undefined && scaled) {
               if (def.measure === undefined)
@@ -594,9 +623,26 @@ export function createOperator<
           if (onScale()) {
             const axis = positionOn[0] === undefined ? 0 : 1;
             sigma = sigmaFor(node, contentClaim(axis), size, scales).sigma;
-            measured = measureAt(sigma);
             childScales = withSigma(scales, sigma);
           } else if (independent) childScales = withSigma(scales, undefined);
+          // Asked again, with the space on offer and the position maps. On
+          // an axis it claimed no size on (and that is no position), the
+          // size it gives now is its own.
+          const offered = {
+            w: Number.isFinite(size[0]) ? size[0] : undefined,
+            h: Number.isFinite(size[1]) ? size[1] : undefined,
+          };
+          if (def.measure !== undefined)
+            measured = measureAt(sigma, offered, positionScales);
+          for (const axis of [0, 1] as const) {
+            const got = measured?.[axis ? "h" : "w"];
+            if (
+              !claimed[axis] &&
+              positionOn[axis] === undefined &&
+              got !== undefined
+            )
+              bounds = axis ? { ...bounds, h: got } : { ...bounds, w: got };
+          }
           const boxes = def.place({
             bounds,
             children: kids(sigma),

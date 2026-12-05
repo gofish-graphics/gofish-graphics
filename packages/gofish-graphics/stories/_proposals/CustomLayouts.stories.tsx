@@ -1463,3 +1463,86 @@ export const PlaceBeeswarmFacets: StoryObj = {
       .mark(dot)
   ),
 };
+
+// ─── Place 5. A beeswarm that sizes itself (prototype) ──────────────────
+//
+// PROTOTYPE, not decided: `measure` gets the space on offer (`bounds`).
+// The engine asks `measure` twice. In the size pass nothing is known yet:
+// `bounds.w` and `bounds.h` are undefined and `scales.x` is missing, so the
+// swarm claims no height and fills. In the layout pass it is asked again
+// with its bounds and the parent's x map, and the height it gives there is
+// its own (height for width).
+
+type Dot = { x: number; y: number; r: number };
+/** Each dot's center, up or down from 0, moved until it overlaps no dot
+ *  placed before, and the top and height of the whole stack. */
+const swarmStack = (
+  children: { x: number; circle: { r: number } }[],
+  x: (v: number) => number
+): { h: number; top: number; dots: Dot[] } => {
+  const dots: Dot[] = [];
+  for (const c of children) {
+    const { r } = c.circle;
+    const cx = x(c.x);
+    let y = 0;
+    const hits = () =>
+      dots.some((d) => Math.hypot(d.x - cx, d.y - y) < d.r + r + 1);
+    for (let n = 1; hits(); n++) y = (n % 2 ? 1 : -1) * Math.ceil(n / 2) * 2;
+    dots.push({ x: cx, y, r });
+  }
+  const top = Math.min(...dots.map((d) => d.y - d.r));
+  const bottom = Math.max(...dots.map((d) => d.y + d.r));
+  return { h: bottom - top, top, dots };
+};
+
+export const swarmSelfSized = createOperator({
+  channels: { x: "x" },
+  // No x map yet (the size pass): claim no height. With one (the layout
+  // pass): the height the dots stack to at this width.
+  measure: ({ children, scales }) =>
+    scales.x === undefined ? {} : swarmStack(children, scales.x),
+  // `measured` is the second call's answer: place runs in the layout pass.
+  place: ({ measured }) => {
+    const { top, dots } = measured as ReturnType<typeof swarmStack>;
+    return dots.map(({ x, y, r }) => ({ x: x - r, y: y - top - r }));
+  },
+});
+
+const rows = (w: number) =>
+  withAxes(
+    chart(seafood, { w })
+      .flow(
+        spread({ by: "lake", dir: "y", spacing: 8 }),
+        swarmSelfSized({ x: "count" })
+      )
+      .mark(dot)
+  );
+export const PlaceBeeswarmSelfSizedRows: StoryObj = { render: rows(460) };
+export const PlaceBeeswarmSelfSizedRowsNarrow: StoryObj = {
+  render: rows(240),
+};
+
+// The same rows in a chart with a height of its own: the spread hands each
+// row a share of 352 px, and each row is as tall as its dots.
+export const PlaceBeeswarmSelfSizedRowsGivenHeight: StoryObj = {
+  render: withAxes(
+    chart(seafood, { w: 460, h: 352 })
+      .flow(
+        spread({ by: "lake", dir: "y", spacing: 8 }),
+        swarmSelfSized({ x: "count" })
+      )
+      .mark(dot)
+  ),
+};
+
+// Side by side: a spread in x hands each lake a share of the width, so
+// each swarm has its own x map, and a narrower one stacks higher.
+export const PlaceBeeswarmSelfSizedColumns: StoryObj = {
+  render: withAxes(
+    chart(seafood, { w: 460 })
+      .flow(spread({ by: "lake", dir: "x", spacing: 12 }))
+      .mark((d: any): any =>
+        chart(d).flow(swarmSelfSized({ x: "count" })).mark(dot)
+      )
+  ),
+};
