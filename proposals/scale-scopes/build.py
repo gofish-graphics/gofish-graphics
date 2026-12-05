@@ -185,6 +185,14 @@ table.spell td.n { background: var(--del); }
 .trio img { display: block; width: 100%; height: auto; }
 .trio figcaption { font-size: 0.8rem; color: #444; padding: 4px 2px 0; }
 .trio pre { margin: 6px 0 0; font-size: 11px; }
+.trio > div > figure { margin-top: 6px; }
+.ex { max-width: 680px; margin: 12px 0 18px; }
+.ex pre { margin: 12px 0 6px; font-size: 12px; }
+.ex figure { margin: 0 0 8px; background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 6px; }
+.ex img { display: block; max-width: 100%; height: auto; }
+.ex figcaption { font-size: 0.8rem; color: #444; padding: 4px 2px 0; }
+.ex p.same { margin: 10px 0 4px; font-size: 0.88rem; color: #444; }
+.pair figure pre { margin: 0 0 6px; }
 """
 
 # The same shape as the other proposal pages: the artifact host supplies the

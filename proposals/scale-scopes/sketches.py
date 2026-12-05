@@ -464,7 +464,49 @@ def range_c():
     return svg(w, h, "".join(body))
 
 
+# Approval in percent by month, the data of the PercentBars story.
+APPROVAL = [52, 48, 44, 41, 46, 55]
+
+
+def percent_declared():
+    """The approval bars on a declared domain of 0 to 100."""
+    w, h = 300, 200
+    x0, y0, pw, ph = 52, 24, 230, 140
+    top = 100
+    body = [sketch_tag(w)]
+    step = pw / len(APPROVAL)
+    for i, v in enumerate(APPROVAL):
+        bh = ph * v / top
+        bx = x0 + i * step + 3
+        body.append(
+            f"<rect x='{bx:.1f}' y='{y0 + ph - bh:.1f}' width='{step - 6:.1f}' "
+            f"height='{bh:.1f}' fill='#4e93c9'/>"
+        )
+        body.append(
+            f"<text x='{bx + (step - 6) / 2:.1f}' y='{y0 + ph + 14}' "
+            f"font-size='10' text-anchor='middle' fill='{INK}'>{i + 1}</text>"
+        )
+    body.append(
+        f"<line x1='{x0 - 4}' x2='{x0 - 4}' y1='{y0}' y2='{y0 + ph}' stroke='{INK}'/>"
+    )
+    for t in range(0, 101, 20):
+        ty = y0 + ph - ph * t / top
+        body.append(
+            f"<line x1='{x0 - 8}' x2='{x0 - 4}' y1='{ty:.1f}' y2='{ty:.1f}' stroke='{INK}'/>"
+            f"<text x='{x0 - 10}' y='{ty + 3.5:.1f}' font-size='10' "
+            f"text-anchor='end' fill='{INK}'>{t}</text>"
+        )
+    body.append(
+        f"<text x='14' y='{y0 + ph / 2}' font-size='11' fill='{INK}' "
+        f"transform='rotate(-90 14 {y0 + ph / 2})' text-anchor='middle'>pct</text>"
+        f"<text x='{x0 + pw / 2}' y='{y0 + ph + 32}' font-size='11' "
+        f"text-anchor='middle' fill='{INK}'>month</text>"
+    )
+    return svg(w, h, "".join(body))
+
+
 for name, content in {
+    "sketch-percent-declared": percent_declared(),
     "sketch-range-a-own": range_a_own(),
     "sketch-range-a-half": range_a_half(),
     "sketch-range-b-own": range_b_own(),

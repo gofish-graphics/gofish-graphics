@@ -1,6 +1,18 @@
 import type { Meta, StoryObj } from "@storybook/html";
 import { initializeContainer } from "../helper";
-import { chart, Color, Domain, field, rect, spread, Unit } from "../../src/lib";
+import {
+  Binning,
+  chart,
+  circle,
+  Color,
+  Domain,
+  field,
+  rect,
+  scatter,
+  spread,
+  stack,
+  Unit,
+} from "../../src/lib";
 
 // PROTOTYPE stories for the scale scopes proposal (proposals/scale-scopes/):
 // a grouped bar chart where some groups are missing some keys, in today's
@@ -236,6 +248,95 @@ export const RangeStatedOnce: StoryObj = {
           .flow(spread({ by: "quarter", dir: "x", spacing: 2 }))
           .mark(rect({ h: "rain", fill: "quarter" }))
       )
+      .render(container);
+    return container;
+  },
+};
+
+/** (e) A palette at the top, a different one in panel C's chart. */
+export const RangeOverride: StoryObj = {
+  render: () => {
+    const container = initializeContainer();
+    chart(rain, { w: 440, h: 140, color })
+      .flow(spread({ by: "station", dir: "x", spacing: 40 }))
+      .mark((d: Rain[]) =>
+        chart(d, d[0].station === "C" ? { color: greys } : {})
+          .flow(spread({ by: "quarter", dir: "x", spacing: 2 }))
+          .mark(rect({ h: "rain", fill: "quarter" }))
+      )
+      .render(container);
+    return container;
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Domains and types (round 3).
+
+// The same rows with the key as a number, 0 to 3, for a binned key.
+const KEY_INDEX: Record<string, number> = { a: 0, b: 1, c: 2, d: 3 };
+const salesN = sales.map((r) => ({ ...r, k: KEY_INDEX[r.key] }));
+
+/** A binned key's cells come from the column's type, so every group has
+ *  every cell, empty ones included. The gaps fall out today. */
+export const BinnedKeyGaps: StoryObj = {
+  render: () => {
+    const container = initializeContainer();
+    chart(salesN, { w: W, h: H, color })
+      .flow(
+        spread({ by: "group", dir: "x", spacing: 24 }),
+        spread({ by: field("k").bin(Binning.step(1)), dir: "x", spacing: 0 })
+      )
+      .mark(rect({ h: "value", fill: "key" }))
+      .render(container);
+    return container;
+  },
+};
+
+/** The y domain of a stack is the sum of its parts, which no column holds. */
+export const StackedDomain: StoryObj = {
+  render: () => {
+    const container = initializeContainer();
+    chart(sales, { w: 300, h: H, color })
+      .flow(
+        spread({ by: "group", dir: "x", spacing: 24 }),
+        stack({ by: "key", dir: "y" })
+      )
+      .mark(rect({ h: "value", fill: "key" }))
+      .render(container);
+    return container;
+  },
+};
+
+// Approval in percent by month. The column is the same in both stories;
+// only the mark differs.
+const approval = [
+  { month: 1, pct: 52 },
+  { month: 2, pct: 48 },
+  { month: 3, pct: 44 },
+  { month: 4, pct: 41 },
+  { month: 5, pct: 46 },
+  { month: 6, pct: 55 },
+];
+
+/** Bars: the y domain includes 0, because a bar is a length from 0. */
+export const PercentBars: StoryObj = {
+  render: () => {
+    const container = initializeContainer();
+    chart(approval, { w: 260, h: 160 })
+      .flow(spread({ by: "month", dir: "x", spacing: 6 }))
+      .mark(rect({ h: "pct" }))
+      .render(container);
+    return container;
+  },
+};
+
+/** Dots: the same column, and the y domain is only the data's extent. */
+export const PercentDots: StoryObj = {
+  render: () => {
+    const container = initializeContainer();
+    chart(approval, { w: 260, h: 160 })
+      .flow(scatter({ by: "month", x: "month", y: "pct" }))
+      .mark(circle({ r: 4 }))
       .render(container);
     return container;
   },

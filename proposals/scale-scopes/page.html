@@ -20,6 +20,7 @@
       <li><a href="#keys">A unit or a channel</a></li>
       <li><a href="#tensions">Josh's two questions</a></li>
       <li><a href="#grouped">Grouped bars with missing keys</a></li>
+      <li><a href="#types">Domains and types</a></li>
       <li><a href="#ordinal">Ordinal scales and the two halves</a></li>
       <li><a href="#unitfork">A fork for unit keys</a></li>
       <li><a href="#ranges">Does a range own the scale?</a></li>
@@ -54,25 +55,38 @@
       for the fit.
     </li>
     <li>
-      <span class="new">Added 2026-12-04, after Josh's note</span> Ordinal
-      domains, the lists of keys, should be shared by unit as continuous ones
-      are. Today each spread keeps its own keys.
+      <span class="decided">Decided 2026-12-04</span> Grouped bars with missing
+      keys leave gaps by default, a slot for every key. Today each spread keeps
+      only its own keys.
+    </li>
+    <li>
+      <span class="new">Added 2026-12-04, round 3</span> The gaps come from one
+      rule that binned keys already follow. A key's list of levels is on its
+      column's type, declared or inferred where the data is typed, and every
+      split lists them all. Dense groups are a choice on the split,
+      <code>by: field("key").dropEmpty()</code>, so there is no "key scale" and
+      no fork for a column read by position and color.
+    </li>
+    <li>
+      <span class="new">Added 2026-12-04, round 3</span> Types cannot give every
+      domain. The type gives what values are possible and what shares, the data
+      in a scope gives the extent when the type declares none, and the view
+      gives the fit and any override. <code>scales</code> speaks only to the
+      last two, so it stays for continuous units.
     </li>
     <li>
       <span class="decided">Decided 2026-12-04</span> The keys of
       <code>scales</code> are units, and the split by a data key waits for a
-      real example. Unit keys fail on one case on this page, a column that
-      drives both position and color, and "A fork for unit keys" shows the
-      failure and two ways to fix it.
+      real example.
     </li>
   </ul>
   <p>
     The runner-up is a scale split by a data key, written once at the top, e.g.,
     <code>scales: { rain: { per: "station" } }</code>. It is the only approach
     here that handles a scope that is not a subtree. The recommendation says
-    what would make it the pick. Nothing here is built. The pack pictures are
-    real renders from the prototype branch, and every other picture is a
-    hand-made sketch, labeled as one.
+    what would make it the pick. Nothing here is built. A picture captioned
+    "Render" is a real render of today's API or of the prototype branch, and
+    every other picture is a hand-made sketch, labeled as one.
   </p>
 
   <h2 id="asked">What Josh asked</h2>
@@ -125,6 +139,44 @@
   <p>
     "Grouped bars where some groups lack keys" and "Does stating a range make a
     chart own the scale?" answer these two notes.
+  </p>
+  <p>
+    <span class="new">Added 2026-12-04, round 3</span> He decided that grouped
+    bars with missing keys leave gaps by default.
+  </p>
+  <blockquote>
+    <p>this sounds good b/c it increases internal consistency</p>
+  </blockquote>
+  <blockquote>
+    <p>
+      for Q3 I think it would be great if that behavior falls out naturally
+      rather than special-casing
+    </p>
+  </blockquote>
+  <p>On "scales owns the domain, here the list of keys", he wrote this.</p>
+  <blockquote>
+    <p>
+      hmm... if we're going to start talking about domains we also have to
+      consider the type system which intersects with domains a bit (although I
+      think there was some evidence that types can't completely drive domains)
+    </p>
+  </blockquote>
+  <p>On the fork for a column read by position and by color, he wrote this.</p>
+  <blockquote>
+    <p>
+      does it make sense to have key scale? would it be more natural to specify
+      the key's domain elsewhere? (eg in the type idk)
+    </p>
+  </blockquote>
+  <p>On whether a stated palette or size sets only the fit, he wrote this.</p>
+  <blockquote>
+    <p>I need to see code and output examples first to judge this</p>
+  </blockquote>
+  <p>
+    He also asked that this round look at the type system proposal. "Domains and
+    types" answers the first two notes, "Ordinal scales" shows the one rule that
+    makes the gaps, and every example in "Does stating a range make a chart own
+    the scale?" now has its code directly above its picture.
   </p>
   <p>His first notes raise these questions, and this page answers each.</p>
   <ul>
@@ -1247,12 +1299,13 @@
             <span class="new">Added 2026-12-04, after Josh's note</span>
           </td>
           <td>
-            No, not with one word. <code>scales: { key: "independent" }</code>
-            splits the fill too. See the fork.
+            Yes, with no scope.
+            <code>field("key").dropEmpty()</code> on the split, as in "Domains
+            and types". <span class="new">Revised 2026-12-04, round 3</span>
           </td>
-          <td>No, for the same reason. The stand-in throws today.</td>
-          <td>Yes. A band scale value per group, and fill never reads it.</td>
-          <td>No, for the same reason as A.</td>
+          <td>Yes, the same way.</td>
+          <td>Yes, the same way, or a band scale value per group.</td>
+          <td>Yes, the same way.</td>
         </tr>
         <tr>
           <td>Panels 1 and 3 share, panel 2 is an inset</td>
@@ -1426,9 +1479,12 @@
 
   <h3>Each approach on the three pictures</h3>
   <p>
-    The code below assumes the change "Ordinal scales and the two halves"
-    proposes, that a list of keys is shared by unit like a continuous domain.
-    Without it, picture 1 needs the filled rows under every approach.
+    <span class="new">Revised 2026-12-04, round 3</span> The code below assumes
+    the rule "Domains and types" proposes, that a key's list of levels is on its
+    column's type, so every group lists every level. Without it, picture 1 needs
+    the filled rows under every approach. With it, the four approaches write the
+    same code for all three pictures, because dense groups are a choice on the
+    split and not a scale scope.
   </p>
   <div class="tablewrap">
     <table>
@@ -1452,25 +1508,21 @@
         <tr>
           <td>2a, keys per group, one bar width</td>
           <td>
-            <code>chart({ scales: { key: "independent" } })</code>, but the fill
-            splits too.
+            <code>by: field("key").dropEmpty()</code> on the inner spread.
           </td>
+          <td>The same.</td>
           <td>
-            <code>scales: { key: "independent" }</code> on the outer spread, and
-            the fill splits too.
+            The same, or a band scale value made per group. Color is untouched
+            either way.
           </td>
-          <td>A band scale value made per group. Color is untouched.</td>
-          <td>
-            <code>scales: { key: { per: "group" } }</code>, and the fill splits
-            too.
-          </td>
+          <td>The same.</td>
         </tr>
         <tr>
           <td>2b, keys per group, one group width</td>
-          <td>The same, plus <code>w: 80</code> on the nested chart.</td>
           <td>The same, plus <code>w: 80</code> on the inner spread.</td>
-          <td>The same, plus <code>w: 80</code>.</td>
-          <td>The same, plus <code>w: 80</code> on the inner spread.</td>
+          <td>The same.</td>
+          <td>The same.</td>
+          <td>The same.</td>
         </tr>
       </tbody>
     </table>
@@ -1489,9 +1541,8 @@
     <figure>
       <img src="img/gb-today.png" alt="Picture 2a" />
       <figcaption>
-        Picture 2a, the picture the author wants here. The render is today's
-        default. Under the unit rule as written, West's b and c would take the
-        first two colors instead.
+        Picture 2a. The render is today's default, which draws this picture.
+        <code>dropEmpty()</code> is proposed and not built.
       </figcaption>
     </figure>
   </div>
@@ -1504,12 +1555,14 @@
       </figcaption>
     </figure>
   </div>
-  {{code:gb-b}} {{code:gb-c}} {{code:gb-d}}
+  {{code:gb-c}}
   <p>
-    C is the only approach that draws picture 2a as asked, because it names a
-    scale and not a unit. A, B and D all name the unit "key", and the position
-    and the fill both read it. B also has nowhere to put the size, because its
-    option is on the outer spread and the size is on the inner one.
+    Round 2 found that A, B and D fail on picture 2a when it is written as
+    <code>scales: { key: "independent" }</code>, because the position and the
+    fill both read the unit "key", and freeing it frees both. Only C, which
+    names a scale and not a unit, drew 2a as asked. Round 3 moves the dense list
+    of keys out of <code>scales</code> and onto the split, so no approach has
+    that failure. "A fork for unit keys" keeps the record.
   </p>
 
   <h3>Precedent for this example</h3>
@@ -1617,9 +1670,456 @@
     name the domain and the fit with two options.
   </p>
 
+  <h2 id="types">
+    Domains and types
+    <span class="new">Added 2026-12-04, round 3</span>
+  </h2>
+  <p>
+    A domain is the data half of a scale, and GoFish already puts some domains
+    on column types. So the key's domain may belong on the key's type and not in
+    <code>scales</code>. This section asks which part of a domain the type can
+    give, which part it cannot, and what that does to the grouped bars. It
+    builds on the
+    <a href="https://claude.ai/artifact/AofV4dWnFyeZiFunfxKjKs"
+      >type system proposal</a
+    >, which is not signed off.
+  </p>
+
+  <h3>What the type system already says</h3>
+  <ul>
+    <li>
+      A key is a unit with a domain, and this form is on main.
+      <code>apps/docs/docs/internals/design/api-design.md:135</code> states the
+      rule "A unit is a domain plus traits", and
+      <code>Unit({ domain: Domain.discrete(levels) })</code> declares one.
+    </li>
+    <li>
+      The type system proposal, section "A domain set outside the unit", says
+      that "the intention is that this domain replaces scale domains", and that
+      it is "unclear yet if that fully covers typical chart semantics". It
+      suggests, unsigned, a narrowed unit,
+      <code>USD.domain(Domain.continuous(0, 5000))</code>, which is still USD
+      and so shares an axis with any USD column. <code>Domain.continuous</code>
+      is not built.
+    </li>
+    <li>
+      Units decide what shares an axis. Units compare by normal form, with
+      conversion on a shared axis (decided 2026-11-22), and a narrowed domain
+      does not make a new unit.
+    </li>
+    <li>
+      Choice 11 of the proposal's archive
+      (<code>proposal-archive-2026-11-23.md:1265</code>) reads "Declared levels
+      keep empty groups, as cells do. A declared level is part of the domain
+      whether or not a row has it. Alternative: drop the levels with no rows."
+      That is the gaps default for a declared key. It was unsigned there, and it
+      is decided here.
+    </li>
+  </ul>
+
+  <h3>The evidence that types cannot drive every domain</h3>
+  <p>
+    Josh remembered "some evidence that types can't completely drive domains".
+    The clearest statement of it is the caution in the same section of the type
+    system proposal (<code>proposal.md:481</code> in the type system worktree).
+  </p>
+  <blockquote>
+    <p>
+      A caution: a fact about the data, such as a percent running from 0 to 100,
+      differs from one view's extent. A zoom, nice ticks, or one extent shared
+      across small multiples are about the view. So a view may still need its
+      own override even when the unit has a domain.
+    </p>
+  </blockquote>
+  <p>
+    His own design note on #997 (2026-10-03) drew the same line earlier. "A
+    per-encoding scale override (showing a subset, reversing) stays a scale's
+    job. Continuous domains (<code>domain: [0, 100]</code>) stay on the scale
+    for now." #1001 says the same, "A scale's local domain may narrow or reverse
+    the schema's domain for one encoding." The engine adds harder cases, where
+    the drawn domain is not any column's domain at all.
+  </p>
+  <ul>
+    <li>
+      <strong>A stack adds its parts.</strong> The drawn domain is the union of
+      the intervals at the top of each sharing set
+      (<code>measure-keyed-domains.md:287</code>,
+      <code>keyedDomains.ts:133</code>). In the stacked bars below the value
+      column runs from 3 to 9, and the y axis runs from 0 to 24.
+    </li>
+    <li>
+      <strong>A bar is a length from 0.</strong> The same percent column draws 0
+      to 55 as bars and 41 to 55 as dots. The mark decides, not the type. The
+      type system proposal says the same about a log axis (<code
+        >proposal.md:233</code
+      >
+      on the type system branch). Its domain must be above 0, which is a fact of
+      the type, and no mark on it may be a length from 0, which is a fact a
+      stack or a bar makes.
+    </li>
+    <li>
+      <strong>Nice ticks depend on the view.</strong> "A keyed domain is niced
+      if and only if some chart draws an axis for that key"
+      (<code>measure-keyed-domains.md:297</code>, <code>recordDemand</code> at
+      <code>keyedDomains.ts:165</code>). #1301 asks to turn the rounding off.
+    </li>
+    <li>
+      <strong>Separate charts join by unit.</strong> Since #1129, "separate
+      charts that plot the same column share a domain wherever they sit". Each
+      chart types its own rows, so no one column type holds the joined domain.
+      The keyed domain table makes it.
+    </li>
+    <li>
+      <strong>A filter splits the two today.</strong> A split leaf and a
+      filter's result keep the column's domain over the whole data
+      (<code>underlying-space.md:2781</code>), so bins after a filter keep their
+      empty cells. A continuous axis after the same filter shows only the rows
+      that are left, because the keyed table reads the marks.
+    </li>
+  </ul>
+  <div class="pair">
+    <div>{{code:dt-stacked}}</div>
+    <figure>
+      <img
+        src="img/dt-stacked-domain.png"
+        alt="Stacked bars on a y axis from 0 to 24"
+      />
+      <figcaption>
+        Render. The value column runs from 3 to 9, and the axis from 0 to 24.
+      </figcaption>
+    </figure>
+  </div>
+  <div class="pair">
+    <div>{{code:dt-pct-bars}}</div>
+    <figure>
+      <img src="img/dt-percent-bars.png" alt="Bars on an axis from 0 to 55" />
+      <figcaption>Render. Bars, 0 to 55.</figcaption>
+    </figure>
+  </div>
+  <div class="pair">
+    <div>{{code:dt-pct-dots}}</div>
+    <figure>
+      <img src="img/dt-percent-dots.png" alt="Dots on an axis from 41 to 55" />
+      <figcaption>Render. Dots, the same column, 41 to 55.</figcaption>
+    </figure>
+  </div>
+  <div class="pair">
+    <div>{{code:dt-pct-declared}}</div>
+    <figure>
+      <img
+        src="img/sketch-percent-declared.png"
+        alt="Bars on an axis from 0 to 100"
+      />
+      <figcaption>Sketch. A declared domain, 0 to 100. Not built.</figcaption>
+    </figure>
+  </div>
+  <p>
+    So the type can give a domain in full only where nothing the marks compute
+    is added to it. That holds for a list of keys, because a spread's slots are
+    exactly the levels. It does not hold for a continuous position, where
+    stacks, bars, nice ticks and joins across charts all change the drawn
+    domain.
+  </p>
+
+  <h3>Three parts of a domain</h3>
+  <p>The evidence supports a rule in three parts.</p>
+  <ul>
+    <li>
+      <strong>The type</strong> gives what values are possible and what shares.
+      That is the unit, a declared domain, and an order.
+    </li>
+    <li>
+      <strong>The data in a scope</strong> gives the extent when the type
+      declares none. That is the union of what the marks under the scope need.
+    </li>
+    <li>
+      <strong>The view</strong> gives the fit and any override. That is a size
+      or a palette, a zoom, nice ticks, a panel's own extent, or dense groups.
+    </li>
+  </ul>
+  <p>
+    Then <code>scales: { rain: "independent" }</code> is a statement about the
+    second and third parts only. It never changes the unit or what shares an
+    axis. It says that this subtree's extent is the data under it.
+  </p>
+  <div class="tablewrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Column</th>
+          <th>A fact about the type</th>
+          <th>A fact about the data in a scope</th>
+          <th>A choice about the picture</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>An ordinal key, e.g., <code>key</code> a to d</td>
+          <td>
+            The levels and their order, e.g., a to d, or Lake A to Lake F in
+            river order.
+          </td>
+          <td>
+            Which levels occur under a subtree, e.g., West has only b and c.
+          </td>
+          <td>
+            Every level with gaps, the default, or only those present,
+            <code>dropEmpty()</code>.
+          </td>
+        </tr>
+        <tr>
+          <td>A continuous measure, e.g., <code>rain</code> in mm</td>
+          <td>
+            The unit, its zero, and bounds when declared, e.g., a percent runs
+            from 0 to 100.
+          </td>
+          <td>
+            The extent the marks need, e.g., 0 to 24 for the stacked groups, or
+            0 to 8 under Station C.
+          </td>
+          <td>
+            Shared or a panel's own extent (<code>scales</code>), nice ticks
+            (#1301), a zoom, and the size.
+          </td>
+        </tr>
+        <tr>
+          <td>A time column</td>
+          <td>
+            The instant unit, the zone, and a cycle for a part such as the month
+            of the year (<code>HasCycle</code>).
+          </td>
+          <td>
+            The instants that occur, e.g., a station that started in 2019
+            (#1056).
+          </td>
+          <td>
+            Which rows of levels the axis draws (<code>levels</code>), nicing to
+            a cell, shared or not.
+          </td>
+        </tr>
+        <tr>
+          <td>A color</td>
+          <td>
+            For a key, its levels, so a level's place in the list picks its
+            color. For a measure, its unit and its midpoint
+            (<code>HasMidpoint</code>).
+          </td>
+          <td>
+            The values that occur in the scope. Today that is the values seen in
+            the whole render, in first-seen order.
+          </td>
+          <td>
+            The palette, which is the fit, and one legend or one per scope.
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    Every example on the page fits the three parts, with one exception, which is
+    the wall in "Ordinal scales" below.
+  </p>
+  <ul>
+    <li>
+      The rain panels, the lakes and the zoomed inset are the view part. Each
+      states a scope's own extent with <code>scales</code>.
+    </li>
+    <li>
+      The row of lakes where Lake B is 20 times larger is the type part. A
+      different unit never shares, with no scope.
+    </li>
+    <li>
+      The grouped bars are the type part for gaps and the view part for dense
+      groups.
+    </li>
+    <li>The range examples (a) to (e) are the view part, the fit.</li>
+  </ul>
+
+  <h3>The grouped bars with the key's domain on its type</h3>
+  <p>
+    Today the type already drives the key list in one case. A binned key's cells
+    come from the column's type, empty ones included (<code>binEntries</code>,
+    <code>datumProjection.ts:571</code>), so a grouped bar chart over a binned
+    key draws gaps with nothing written. Declared levels do not do the same.
+    They only reorder the keys a group has
+    (<code>datumProjection.ts:758</code>). That is the gap between the type
+    system's choice 11 and the engine.
+  </p>
+  <div class="pair">
+    <figure>
+      {{code:dt-binned}}
+      <img
+        src="img/dt-binned-key-gaps.png"
+        alt="Grouped bars over a binned key, with gaps"
+      />
+      <figcaption>
+        Render of today. Every group has every cell, and the missing keys leave
+        gaps.
+      </figcaption>
+    </figure>
+    <figure>
+      {{code:gb-declared}}
+      <img
+        src="img/gb-declared-levels.png"
+        alt="Grouped bars with declared levels and no gaps"
+      />
+      <figcaption>
+        Render of today. Declared levels reorder each group's keys and add no
+        slot.
+      </figcaption>
+    </figure>
+  </div>
+
+  <h4>T1. The type declares the levels</h4>
+  <p>
+    The key is a unit with a domain. Every group's split lists every declared
+    level, so a missing key leaves a gap, as a cell does. The fill colors each
+    level by its place in the list, so a key has one color everywhere with no
+    scope at all. This is what Fork 2 of round 2 asked for, made the default.
+  </p>
+  <div class="pair">
+    <div>{{code:dt-t1}} {{code:dt-t1-typed}}</div>
+    <figure>
+      <img src="img/gb-filled-rows.png" alt="Grouped bars with gaps" />
+      <figcaption>
+        The picture T1 draws. The render is today's spec with the missing rows
+        filled in with 0, which draws the same bars.
+      </figcaption>
+    </figure>
+  </div>
+  <p>
+    Dense groups are then not a question of scale scopes. They are a choice on
+    the split, which drops the levels its own rows lack. The name follows
+    <code>dropNulls()</code>, the one domain operation on a <code>by</code>
+    today that removes keys, and it would work the same on a binned key, e.g., a
+    histogram without its empty bins. Precedent names the same choice, as listed
+    here.
+  </p>
+  <ul>
+    <li>
+      ggplot2 has <code>drop</code> on discrete scales and on
+      <code>facet_wrap</code>, and R has <code>droplevels()</code> (from
+      memory).
+    </li>
+    <li>
+      pandas has <code>observed</code> on a group-by of a categorical (from
+      memory).
+    </li>
+    <li>
+      Vega-Lite and Plot take an explicit <code>domain</code> list on the scale
+      instead (from memory).
+    </li>
+  </ul>
+  <div class="pair">
+    <div>{{code:dt-t1-dense}} {{code:dt-t1-dense-py}}</div>
+    <figure>
+      <img src="img/gb-today.png" alt="Grouped bars with no gaps" />
+      <figcaption>
+        The picture <code>dropEmpty()</code> draws, picture 2a. The render is
+        today's default, which draws the same bars. b is orange in every group.
+      </figcaption>
+    </figure>
+  </div>
+  <div class="pair">
+    <div>{{code:dt-t1-dense-2b}}</div>
+    <figure>
+      <img
+        src="img/gb-fixed-group-width.png"
+        alt="Grouped bars, one width each"
+      />
+      <figcaption>
+        Picture 2b. Render with today's <code>w: 80</code>.
+      </figcaption>
+    </figure>
+  </div>
+  <p>
+    So T1 needs no "key scale" for the grouped bars. The case that decides it is
+    picture 2a. The position must narrow and the color must not, and both read
+    one unit. <code>dropEmpty()</code> narrows at the one place that reads the
+    key as slots, so <code>scales</code> never has to choose a channel.
+  </p>
+  <p>
+    A <code>scales</code> entry on an ordinal unit still has one job, and it is
+    the same job it has for a continuous one. It makes a subtree's levels the
+    data under it, for every channel that reads it. The case is a pie per region
+    of that region's own top products, where each pie colors its own products
+    from the start of the palette and draws its own legend. That needs no new
+    kind of entry and no fork.
+  </p>
+  {{code:dt-own-legend}}
+
+  <h4>T2. No declared levels</h4>
+  <p>
+    A plain text column gets its levels where the data is typed, every value in
+    first-seen order, as a number column gets its domain there today
+    (<code>columnDomains</code>, <code>schema.ts:991</code>). Then T2 is T1 with
+    inferred levels, and #1147 proposes exactly this. The plain spec draws gaps,
+    and dense groups are written with the same <code>dropEmpty()</code>.
+  </p>
+  <div class="pair">
+    <div>{{code:dt-t2}}</div>
+    <figure>
+      <img src="img/gb-filled-rows.png" alt="Grouped bars with gaps" />
+      <figcaption>
+        The picture T2 draws. The render fills in the missing rows with 0.
+      </figcaption>
+    </figure>
+  </div>
+  <p>
+    One consequence follows from the type rule and is not a special case. A
+    filter keeps the column's type, so a level it removes keeps its slot, as an
+    empty bin does after a filter today.
+  </p>
+  {{code:dt-filter}}
+
+  <h4>T3. The round 2 forks</h4>
+  <p>
+    Round 2 kept the key's list in <code>scales</code> and so needed a way to
+    free the position and not the color.
+  </p>
+  <div class="pair">
+    <div>{{code:gb-fix-kind}}</div>
+    <div>{{code:gb-fix-levels}}</div>
+  </div>
+  <p>
+    T1 makes both forks unnecessary. Fork 1 frees the position, which T1 does
+    with <code>dropEmpty()</code> on the split. Fork 2 colors a level by its
+    place in the declared list, which T1 does by default, with one legend
+    instead of one per group. The recommendation is T1 with T2, and no fork.
+  </p>
+
+  <h3>The continuous examples under the type rule</h3>
+  <p>
+    The type rule does not remove <code>scales</code> for a continuous unit.
+    Station C's short axis is not a fact about rain. It is the extent of the
+    rows under one panel, which is the view part. A declared domain on rain,
+    e.g., 0 to 120, says what rain can be and is the extent every panel shows by
+    default. <code>scales: { rain: "independent" }</code> still means something
+    with it. It says that this panel's extent is the data under it, as
+    <code>dropEmpty()</code> says for a list of keys.
+  </p>
+  <div class="pair">
+    <div>{{code:dt-rain-declared}}</div>
+    <figure>
+      <img
+        src="img/sketch-bars-independent.png"
+        alt="Three bar panels, each with its own y axis"
+      />
+      <figcaption>
+        Sketch. Each panel shows its own extent, and C runs to 10.
+      </figcaption>
+    </figure>
+  </div>
+  <p>
+    The lakes work the same way. A haul's count has a unit and a zero, and a
+    size scale for each lake is the view part. The type can say that the counts
+    run from 0 to 8, and only <code>scales: { r: "independent" }</code>
+    can say that each lake fills its own circle.
+  </p>
+
   <h2 id="ordinal">
     Ordinal scales, and the two halves of a scale
-    <span class="new">Added 2026-12-04, after Josh's note</span>
+    <span class="new">Revised 2026-12-04, round 3</span>
   </h2>
   <p>
     #1056's question 4 asks this. "Ordinal spaces are created by each spread
@@ -1636,70 +2136,154 @@
     </li>
     <li>
       <strong>The domain does not.</strong> A continuous domain is shared by
-      unit across the render. An ordinal domain is made by each spread from its
-      own rows and never shared. So today the defaults are opposite for the two
-      kinds, shared for a continuous domain and independent for a list of keys.
+      unit across the render. A list of keys is made by each spread from its own
+      rows and never shared. So today the defaults are opposite for the two
+      kinds.
     </li>
   </ul>
   <p>
-    The proposal's answer is that the rule applies to ordinal spaces too. A list
-    of keys joins the keyed domain table, keyed by the unit of the
-    <code>by</code> column, and is shared by default. Then the plain spec draws
-    picture 1, as Plot, Vega-Lite and Plotly do, and picture 2a is written. This
-    changes today's default, so every story whose groups lack some keys would
-    draw gaps. I did not check which stories those are.
+    <span class="decided">Decided 2026-12-04</span> Grouped bars with missing
+    keys leave gaps by default, a slot for every key. Josh's reason was that "it
+    increases internal consistency", and he asked that it "falls out naturally
+    rather than special-casing".
   </p>
+
+  <h3>The one rule that makes the gaps</h3>
   <p>
-    It also answers whether one word must cover both halves. It does not.
-    <code>scales</code> owns the domain, and a stated size owns the fit, as
-    ggplot2 splits them into <code>scales</code> and <code>space</code>. Picture
-    2a is the domain alone, and 2b is the domain plus a size. A shared list of
-    keys with a band width per group is a size alone, and it looks like picture
-    1 when the groups have the same number of keys. The next sections test the
-    same split on colors and sizes.
+    <strong
+      >A split's groups are its key's domain, and a key's domain is on its
+      column's type, declared or inferred where the data is typed.</strong
+    >
+    This is the "Domains are types" rule of the underlying space essay
+    (<code>underlying-space.md:2796</code>), and a binned key follows it today.
+    Every group of a binned key computes the same cells from the column's type,
+    empty ones included, so the gaps in the binned render above are not special
+    code. A plain key breaks the rule today in these places.
+  </p>
+  <ol>
+    <li>
+      <strong>No inferred levels.</strong> <code>applySchema</code> infers a
+      domain only for a column whose values are all numbers
+      (<code>columnDomains</code>, <code>schema.ts:991</code> to
+      <code>:1010</code>). A text column gets <code>HasLevels</code> only when
+      the schema declares a domain (<code>schema.ts:483</code>).
+    </li>
+    <li>
+      <strong>The split lists only the keys its rows have.</strong> A plain key
+      groups its rows (<code>Map.groupBy</code>,
+      <code>datumProjection.ts:757</code>), and declared levels only reorder
+      those keys (<code>orderByLevels</code>, <code>schema.ts:1097</code>). A
+      binned key lists every cell (<code>binEntries</code>,
+      <code>datumProjection.ts:571</code>).
+    </li>
+    <li>
+      <strong>A palette counts only the keys seen.</strong> A key's color is its
+      place among the values seen in the render, ordered by the levels (<code
+        >_node.ts:1430</code
+      >
+      to <code>:1446</code>), not its place in the levels. So a level no row has
+      moves every later color.
+    </li>
+    <li>
+      <strong>The keyed domain table skips lists of keys.</strong> It adds only
+      continuous spaces (<code>keyedDomains.ts:135</code>, and
+      <code>:173</code> for nice ticks). The design note gives the reason, "An
+      ordinal axis's measure is the grouping field. It is a title, not a unit"
+      (<code>measure-keyed-domains.md:266</code>).
+    </li>
+    <li>
+      <strong>A spread's ordinal space is over its children's keys</strong>
+      (<code>constraints/distribute.ts:598</code>).
+    </li>
+  </ol>
+  <p>
+    Changing 1 to 3 is the whole change for one chart. Every group of one chart
+    carries the same column type, so every group lists the same levels and makes
+    an empty group for a missing one, as a bin does. Point 5 needs no change,
+    because the children now include the empty groups. Point 4 needs none for
+    one chart either, because the groups already agree before any union. An
+    empty group draws nothing, by the rule that a mark with no value is not
+    drawn, and it keeps its slot as an empty cell does today.
+  </p>
+  <p>Two cases look like special cases and are not.</p>
+  <ul>
+    <li>
+      A function <code>by</code> has no column, so its key is typed at the split
+      over the rows the split sees, and each group lists its own keys. That is
+      the type rule applied where the key is defined. A <code>derive</code> at
+      the top types it over all the rows and gives gaps.
+    </li>
+    <li>
+      A raw number used as a key has an interval as its domain, not levels, so
+      the split groups by the values present, as today. The type system proposal
+      makes this a lint that suggests a bin or <code>Domain.discrete</code>, and
+      both give gaps.
+    </li>
+  </ul>
+
+  <h3>The wall: charts typed apart</h3>
+  <p>
+    One case does not fall out. Two charts that type their own rows each infer
+    their own levels, e.g., the range examples, where each panel is
+    <code>chart(at(s))</code>. Station C's list is Q2 to Q4 and A's is Q1 to Q4.
+    A continuous unit joins across such charts in the keyed domain table, after
+    the tree is built. A split makes its groups when the tree is built, before
+    that table exists, so a list of levels made at the split cannot read the
+    join. Making it read the join here would be a second path for ordinal
+    domains, which is the special case Josh asked to avoid.
+  </p>
+  {{code:dt-wall}}
+  <p>The design that removes the wall is one of these two.</p>
+  <ul>
+    <li>
+      <strong>Join at typing time.</strong> A combinator over charts joins its
+      children's column types before any of them splits, the smallest list of
+      levels that covers them all, as the essay says groups that meet on a
+      shared axis do. This needs every child chart's data typed before the tree
+      is built, and an order for the join of two first-seen lists.
+    </li>
+    <li>
+      <strong>Place a slot by its key.</strong> A spread places each child at
+      its key's place in the scope's list of keys, as a band scale does, and a
+      key with no child is an empty slot. Then lists of keys join in the keyed
+      domain table like continuous domains, and the split keeps only the groups
+      its rows have. This changes how a spread lays out its children.
+    </li>
+  </ul>
+  <p>
+    Both open design questions, so this page proposes a declared shortcut.
+    Charts typed apart share a list of levels only when the levels are declared,
+    since they then have one type. Inferred levels stay per chart until one of
+    the two designs is chosen.
+  </p>
+
+  <h3>The two halves</h3>
+  <p>
+    One word need not cover both halves. The type and <code>scales</code> own
+    the domain, and a stated size owns the fit, as ggplot2 splits them into
+    <code>scales</code> and <code>space</code>. Picture 2a is a narrower list of
+    keys alone, and 2b is that list plus a size. The range examples below test
+    the same split on colors and sizes.
   </p>
 
   <h2 id="unitfork">
     A fork for unit keys
-    <span class="new">Added 2026-12-04, after Josh's note</span>
+    <span class="new">Revised 2026-12-04, round 3</span>
   </h2>
   <p>
-    The decided rule fails on picture 2a. The column "key" is read by the inner
-    position and by the fill. The author wants the position's list of keys per
-    group and the color shared, so that b is orange in every group.
-    <code>scales: { key: "independent" }</code> names the unit, so it frees
-    both. Each group then colors its own keys from the start of the palette, and
-    West's b takes the color North gives a. Writing a channel,
-    <code>scales: { x: "independent" }</code>, would work here, but the keys are
-    decided as units, so this page does not switch.
+    Round 2 found that the decided rule fails on picture 2a when the dense list
+    is written in <code>scales</code>. The column "key" is read by the inner
+    position and by the fill. <code>scales: { key: "independent" }</code>
+    names the unit, so it frees both, and each group colors its own keys from
+    the start of the palette. Round 2 offered two forks to fix it, a kind under
+    the unit (Fork 1) and a palette by declared level (Fork 2).
   </p>
-  <p>Two small designs fix it and keep unit keys.</p>
-  <div class="pair">
-    <div>
-      <p>
-        <strong>Fork 1. Name the kind under the unit.</strong> A unit has one
-        scale for each kind of channel that reads it, position, size and color.
-        The value under the unit may name one of them. A bare
-        <code>"independent"</code> stays every kind. This is a unit key with a
-        channel family nested in it, and it adds one level to the option.
-      </p>
-      {{code:gb-fix-kind}}
-    </div>
-    <div>
-      <p>
-        <strong>Fork 2. A palette maps a level by the level.</strong> With
-        declared levels, a palette gives each level the color of its place in
-        the declared list, in every scope. A group that owns "key" then still
-        colors b as b, so nothing new is written. The cost is that each group
-        owns its color scale and draws a legend of its own, and the fix works
-        only where the levels are declared.
-      </p>
-      {{code:gb-fix-levels}}
-    </div>
-  </div>
   <p>
-    C draws this picture with no fork, because it names a scale and not a unit.
-    Fork 1 is the part of C this case needs, written under a unit.
+    Round 3 removes the need for either. The dense list is
+    <code>field("key").dropEmpty()</code> on the split, which narrows only the
+    split, and a palette colors a level by its place in the type's list by
+    default. "T3" in "Domains and types" shows both forks beside T1. The keys of
+    <code>scales</code> stay units with no nested kind.
   </p>
 
   <h2 id="ranges">
@@ -1735,8 +2319,8 @@
   {{code:rng-data}}
 
   <h3>(a) One panel states a different palette for the same unit</h3>
-  {{code:rng-a}}
-  <div class="trio">
+  <div class="ex">
+    {{code:rng-a}}
     <figure>
       <img
         src="img/range-other-palette.png"
@@ -1747,24 +2331,26 @@
         palette is ignored and nothing says so.
       </figcaption>
     </figure>
+    <p class="same">The same code, read under rule (i).</p>
     <figure>
       <img
         src="img/sketch-range-a-own.png"
         alt="C in greys from the start of the palette, with its own legend"
       />
       <figcaption>
-        Sketch of rule (i). C owns its color scale. Its Q2 is the first grey,
-        and it has a legend of its own.
+        Sketch. C owns its color scale. Its Q2 is the first grey, and it has a
+        legend of its own.
       </figcaption>
     </figure>
+    <p class="same">The same code, read as the fit only.</p>
     <figure>
       <img
         src="img/sketch-range-a-half.png"
         alt="C in greys by the shared quarters, with its own legend"
       />
       <figcaption>
-        Sketch of the fit only. C's palette maps the shared list of quarters, so
-        Q2 is the second grey in C as it is the second color in A.
+        Sketch. C's palette maps the shared list of quarters, so Q2 is the
+        second grey in C as it is the second color in A.
       </figcaption>
     </figure>
   </div>
@@ -1779,8 +2365,8 @@
   </p>
 
   <h3>(b) Every panel restates the same palette</h3>
-  {{code:rng-b}} {{code:rng-b-once}}
-  <div class="trio">
+  <div class="ex">
+    {{code:rng-b}}
     <figure>
       <img
         src="img/range-same-palette.png"
@@ -1793,16 +2379,18 @@
         today.
       </figcaption>
     </figure>
+    <p class="same">The same code, read under rule (i).</p>
     <figure>
       <img
         src="img/sketch-range-b-own.png"
         alt="C's Q2 is blue and A's Q1 is blue, with two legends"
       />
       <figcaption>
-        Sketch of rule (i). Each panel owns its list of keys, so C's Q2 has the
-        color of A's Q1, and there are two legends.
+        Sketch. Each panel owns its list of keys, so C's Q2 has the color of A's
+        Q1, and there are two legends.
       </figcaption>
     </figure>
+    {{code:rng-b-once}}
     <figure>
       <img
         src="img/range-stated-once.png"
@@ -1819,34 +2407,40 @@
     makes each panel, means one palette. Rule (i) silently splits the domain, so
     a color means different quarters in different panels. Restating the fit
     changes nothing, so both halves stay shared.
+    <span class="new">Added 2026-12-04, round 3</span> Under the type rule the
+    bug goes away where the quarters are declared, because a color is then a
+    level's place in the declared list. With inferred levels it stays until the
+    wall in "Ordinal scales" is removed, because each panel here types its own
+    rows.
   </p>
 
   <h3>(c) A size range on one panel</h3>
-  {{code:rng-c}}
-  <figure>
-    <img
-      src="img/sketch-range-c.png"
-      alt="Two rows of three dot panels. Top: the inset's dots are tiny. Bottom: the inset's dots are as large as the others."
-      style="max-width: 640px; width: 100%"
-    />
-    <figcaption>
-      Sketch. The top row keeps the shared counts and gives the inset smaller
-      dots. The bottom row is rule (i), where 8 in the inset is as large as 40
-      in Lake A.
-    </figcaption>
-  </figure>
+  <div class="ex">
+    {{code:rng-c}}
+    <figure>
+      <img
+        src="img/sketch-range-c.png"
+        alt="Two rows of three dot panels. Top: the inset's dots are tiny. Bottom: the inset's dots are as large as the others."
+      />
+      <figcaption>
+        Sketch. The top row keeps the shared counts and gives the inset smaller
+        dots. The bottom row is rule (i), where 8 in the inset is as large as 40
+        in Lake A. Neither row can be rendered today, because the size family is
+        open.
+      </figcaption>
+    </figure>
+  </div>
   <p>
     Rule (ii) makes this an error, since only one size range can hold for one
     scale. A small inset that asks for small dots most likely wants smaller dots
     for the same counts, the top row. The bottom row is what
     <code>scales: { count: "independent" }</code> should draw, and the author
-    should say so. So again the fit changes and the domain stays shared. Neither
-    size row can be rendered today, because the size family is open.
+    should say so. So again the fit changes and the domain stays shared.
   </p>
 
   <h3>(d) A position range: one panel states its own height</h3>
-  {{code:rng-d}}
-  <div class="pair">
+  <div class="ex">
+    {{code:rng-d}}
     <figure>
       <img
         src="img/range-panel-height.png"
@@ -1857,14 +2451,13 @@
         to 100.
       </figcaption>
     </figure>
+    <p class="same">The same code, read under rule (i).</p>
     <figure>
       <img
         src="img/sketch-range-d-own.png"
         alt="C is 60 px tall with an axis from 0 to 8"
       />
-      <figcaption>
-        Sketch of rule (i) for position. C owns its domain too, 0 to 8.
-      </figcaption>
+      <figcaption>Sketch. C owns its domain too, 0 to 8.</figcaption>
     </figure>
   </div>
   <p>
@@ -1877,9 +2470,19 @@
   </p>
 
   <h3>(e) A default at the top, overridden in one panel</h3>
-  {{code:rng-e}}
-  <div class="pair">
-    <div>{{code:rng-e-typst}} {{code:rng-e-css}}</div>
+  <div class="ex">
+    {{code:rng-e-today}}
+    <figure>
+      <img
+        src="img/range-override.png"
+        alt="C's grey palette is ignored, and C has no Q1 slot"
+      />
+      <figcaption>
+        Render of today. C's greys are ignored, as in (a), because the first
+        palette to color a key wins.
+      </figcaption>
+    </figure>
+    <p class="same">The same code, read as the fit only.</p>
     <figure>
       <img
         src="img/sketch-range-a-half.png"
@@ -1890,6 +2493,10 @@
         rule.
       </figcaption>
     </figure>
+  </div>
+  <div class="pair">
+    <div>{{code:rng-e-typst}}</div>
+    <div>{{code:rng-e-css}}</div>
   </div>
   <p>
     This is a theme. In Typst, a <code>set</code> rule that restates the value
@@ -1958,10 +2565,21 @@
       <span class="decided">Decided 2026-12-04</span>
     </li>
     <li>
-      <span class="new">Added 2026-12-04, after Josh's note</span> Lists of keys
-      are shared by unit too. They join the keyed domain table, so the plain
-      grouped bar chart draws gaps for missing keys, as Plot, Vega-Lite and
-      Plotly do.
+      <span class="decided">Decided 2026-12-04</span> The plain grouped bar
+      chart draws gaps for missing keys, as Plot, Vega-Lite and Plotly do.
+      <span class="new">Revised 2026-12-04, round 3</span> The gaps come from
+      the type, not from <code>scales</code>. A key's levels are on its column's
+      type, declared or inferred where the data is typed, and every split lists
+      them all, as a binned key does today (#1147). Dense groups are
+      <code>by: field("key").dropEmpty()</code>. Charts typed apart share
+      inferred levels only after the wall in "Ordinal scales" is removed, a
+      declared shortcut.
+    </li>
+    <li>
+      <span class="new">Added 2026-12-04, round 3</span> The type gives what is
+      possible and what shares, the data in a scope gives the extent, and the
+      view gives the fit and any override. <code>scales</code> is about the last
+      two, so it keeps its job for continuous units and needs no kind for keys.
     </li>
     <li>
       <span class="new">Added 2026-12-04, after Josh's note</span> Ownership
@@ -1982,10 +2600,11 @@
     one page, is better served by declaring the domain on the column's type.
   </p>
   <p>
-    <span class="new">Added 2026-12-04, after Josh's note</span> The grouped
-    bars with missing keys are a second case only C reaches today, one column
-    whose position is per group and whose color is shared. C stays rejected, and
-    Fork 1 takes the one part of it this case needs.
+    <span class="new">Revised 2026-12-04, round 3</span> Round 2 found the
+    grouped bars with missing keys to be a second case only C reached, one
+    column whose position is per group and whose color is shared. Under the type
+    rule every approach draws it with <code>dropEmpty()</code> on the split, so
+    C stays rejected and no fork is needed.
   </p>
 
   <h2 id="related">Related issues</h2>
@@ -2018,6 +2637,21 @@
       that look like scopes.
     </li>
     <li>
+      <strong>#1147.</strong> Categorical levels are part of the schema, so
+      every group keeps every level. This is T2, and the decided gaps default.
+      <span class="new">Added 2026-12-04, round 3</span>
+    </li>
+    <li>
+      <strong>#997 and #1001.</strong> The column's type gives a scale's default
+      domain, and a scale may still narrow or reverse it for one encoding.
+      <span class="new">Added 2026-12-04, round 3</span>
+    </li>
+    <li>
+      <strong>#1301.</strong> Turning nice ticks off, or setting a domain by
+      hand, which are the view part of a domain.
+      <span class="new">Added 2026-12-04, round 3</span>
+    </li>
+    <li>
       <strong>#972 and #967.</strong> Area circles and fitting a pack to its
       bounds, where the size scale question came up.
     </li>
@@ -2042,8 +2676,10 @@
     example.
   </p>
   <p>
-    <span class="new">Added 2026-12-04, after Josh's note</span> These are open.
+    <span class="decided">Decided 2026-12-04</span> Grouped bars with missing
+    keys leave gaps by default, a slot for every key.
   </p>
+  <p><span class="new">Revised 2026-12-04, round 3</span> These are open.</p>
   <ol class="decisions">
     <li>
       Should a stated range own only the fit, as "Does stating a range make a
@@ -2051,21 +2687,27 @@
       changes how its subtree draws the scale over the shared domain, as a size
       does for position today, and only <code>scales</code> splits the domain.
       This replaces the in-spirit sign-off that a chart keying a unit owns the
-      scale. Examples (a) to (e) are the evidence.
+      scale. Examples (a) to (e) are the evidence, each with its code above its
+      picture.
     </li>
     <li>
-      When one column is read by position and by color, as in the grouped bars,
-      how does an author free one of them? Fork 1 names the kind under the unit,
-      <code>scales: { key: { position: "independent" } }</code>. Fork 2 adds
-      nothing and colors declared levels the same in every scope.
+      Should a key's list of levels live on its column's type (T1 and T2 in
+      "Domains and types"), with dense groups written
+      <code>by: field("key").dropEmpty()</code> on the split? Then there is no
+      "key scale", round 2's two forks go away, and <code>scales</code> on a key
+      means only what it means on any unit. The alternative is round 2's Fork 1,
+      <code>scales: { key: { position: "independent" } }</code>.
     </li>
     <li>
-      Should lists of keys be shared by unit by default, so the plain grouped
-      bar chart with missing keys draws gaps (picture 1) instead of today's
-      picture 2a?
+      For charts typed apart, which design removes the wall in "Ordinal scales"?
+      One joins the charts' types before they split. The other places each slot
+      by its key in the scope's list, as a band scale does, so lists of keys
+      join in the keyed domain table like continuous domains. Until then the
+      shortcut is that such charts share levels only when the levels are
+      declared.
     </li>
   </ol>
   <p>The syntax to review:</p>
-  {{code:a-bars-independent}} {{code:gb-a-2a}} {{code:gb-fix-kind}}
-  {{code:rng-rec}}
+  {{code:a-bars-independent}} {{code:dt-t1}} {{code:dt-t1-dense}}
+  {{code:dt-rain-declared}} {{code:rng-rec}}
 </main>

@@ -507,8 +507,8 @@ spread({ by: "group", dir: "x", spacing: 24, scales: "independent" });
 <!-- id: gb-a-1 -->
 
 ```js
-// A, picture 1. Nothing written: the key's domain is shared
-// by unit, so every group has a slot for every key.
+// Picture 1, under every approach. Nothing written: the key's
+// levels are on its type, so every group has a slot for each.
 chart(sales, { w: 420, h: 220 })
   .flow(spread({ by: "group", dir: "x", spacing: 24 }))
   .mark(chart().flow(spread({ by: "key", dir: "x", spacing: 0 })).mark(rect({ h: "value", fill: "key" })));
@@ -517,23 +517,23 @@ chart(sales, { w: 420, h: 220 })
 <!-- id: gb-a-2a -->
 
 ```js
-// A, picture 2a, as the unit rule reads it. The group owns
-// the unit "key", and fill reads "key" too, so each group
-// also gets its own color domain: West's b takes the first
-// color. This is the failure.
+// Picture 2a, under every approach. The inner split drops
+// the levels its rows lack. No scales entry, so the fill
+// keeps one color per key.
 chart(sales, { w: 420, h: 220 })
-  .flow(spread({ by: "group", dir: "x", spacing: 24 }))
-  .mark(chart({ scales: { key: "independent" } }).flow(spread({ by: "key", dir: "x", spacing: 0 })).mark(rect({ h: "value", fill: "key" })));
+  .flow(
+    spread({ by: "group", dir: "x", spacing: 24 }),
+    spread({ by: field("key").dropEmpty(), dir: "x", spacing: 0 })
+  )
+  .mark(rect({ h: "value", fill: "key" }));
 ```
 
 <!-- id: gb-a-2b -->
 
 ```js
-// A, picture 2b. The domain as in 2a, and a size on the
-// group, so it fits its own band width.
-chart({ w: 80, scales: { key: "independent" } })
-  .flow(spread({ by: "key", dir: "x", spacing: 0 }))
-  .mark(rect({ h: "value", fill: "key" }));
+// Picture 2b, under every approach. The keys as in 2a, and a
+// size on the group, so it fits its own band width.
+spread({ by: field("key").dropEmpty(), dir: "x", spacing: 0, w: 80 });
 ```
 
 <!-- id: gb-fix-kind -->
@@ -735,6 +735,203 @@ chart(rain, { color: Color.palette("tableau10") })
 // the scope around it. Owning the domain is written in scales.
 chart(at("C"), { color: Color.palette(["#222", "#555", "#888", "#bbb"]) }); // fit only
 chart(at("C"), { scales: { quarter: "independent" } }); // domain and fit
+```
+
+<!-- id: dt-binned -->
+
+```js
+// Today. The key is the same column as a number, 0 to 3, binned.
+// A binned key's cells come from the column's type, so every
+// group has every cell, and the empty ones leave gaps.
+chart(salesN, { w: 420, h: 220, color: Color.palette("tableau10") })
+  .flow(
+    spread({ by: "group", dir: "x", spacing: 24 }),
+    spread({ by: field("k").bin(Binning.step(1)), dir: "x", spacing: 0 })
+  )
+  .mark(rect({ h: "value", fill: "key" }));
+```
+
+<!-- id: dt-stacked -->
+
+```js
+// Today. The value column runs from 3 to 9. The y domain is
+// 0 to 24, around the tallest stack, which no column holds.
+chart(sales, { w: 300, h: 220, color: Color.palette("tableau10") })
+  .flow(spread({ by: "group", dir: "x", spacing: 24 }), stack({ by: "key", dir: "y" }))
+  .mark(rect({ h: "value", fill: "key" }));
+```
+
+<!-- id: dt-pct-bars -->
+
+```js
+// Today. Bars: the y domain is 0 to 55, because a bar is a
+// length from 0.
+chart(approval, { w: 260, h: 160 })
+  .flow(spread({ by: "month", dir: "x", spacing: 6 }))
+  .mark(rect({ h: "pct" }));
+```
+
+<!-- id: dt-pct-dots -->
+
+```js
+// Today. Dots: the same column, and the y domain is 41 to 55.
+chart(approval, { w: 260, h: 160 })
+  .flow(scatter({ by: "month", x: "month", y: "pct" }))
+  .mark(circle({ r: 4 }));
+```
+
+<!-- id: dt-pct-declared -->
+
+```js
+// Proposed in the type system, not built: Domain.continuous.
+// A percent runs from 0 to 100, whatever the data covers.
+const Percent = Unit({ domain: Domain.continuous(0, 100) });
+chart(approval, { w: 260, h: 160, schema: { pct: Percent } })
+  .flow(spread({ by: "month", dir: "x", spacing: 6 }))
+  .mark(rect({ h: "pct" }));
+```
+
+<!-- id: dt-t1 -->
+
+```js
+// T1. The key is a unit with a domain, the form on main today.
+// Every group's split lists every level, so a missing key
+// leaves a gap. The fill colors each level by its place in the
+// list, so b has one color everywhere. No scales entry.
+const Key = Unit({ domain: Domain.discrete(["a", "b", "c", "d"]) });
+chart(sales, { w: 420, h: 220, schema: { key: Key } })
+  .flow(spread({ by: "group", dir: "x", spacing: 24 }), spread({ by: "key", dir: "x", spacing: 0 }))
+  .mark(rect({ h: "value", fill: "key" }));
+```
+
+<!-- id: dt-t1-typed -->
+
+```js
+// T1 in the type system proposal's form. The names typed,
+// keys and values are not signed off.
+const typedSales = typed(sales, {
+  keys: { group: {}, key: Key },
+  values: { value: {} },
+});
+chart(typedSales, { w: 420, h: 220 })
+  .flow(spread({ by: "group", dir: "x", spacing: 24 }), spread({ by: "key", dir: "x", spacing: 0 }))
+  .mark(rect({ h: "value", fill: "key" }));
+```
+
+<!-- id: dt-t1-dense -->
+
+```js
+// T1, dense groups. The split drops the levels its own rows
+// lack. Only this spread's list narrows. fill still reads the
+// column's type, so b keeps one color everywhere.
+chart(sales, { w: 420, h: 220, schema: { key: Key } })
+  .flow(
+    spread({ by: "group", dir: "x", spacing: 24 }),
+    spread({ by: field("key").dropEmpty(), dir: "x", spacing: 0 })
+  )
+  .mark(rect({ h: "value", fill: "key" }));
+```
+
+<!-- id: dt-t1-dense-py -->
+
+```python
+chart(sales, w=420, h=220, schema={"key": Key}).flow(
+    spread(by="group", dir="x", spacing=24),
+    spread(by=field("key").drop_empty(), dir="x", spacing=0),
+).mark(rect(h="value", fill="key"))
+```
+
+<!-- id: dt-t1-dense-2b -->
+
+```js
+// T1, dense groups of one width. The same, plus a size on the
+// inner spread, which owns its fit as a sized node does today.
+spread({ by: field("key").dropEmpty(), dir: "x", spacing: 0, w: 80 });
+```
+
+<!-- id: dt-t2 -->
+
+```js
+// T2. No declared levels. The key's levels are inferred where
+// the data is typed, every value in first-seen order, as a
+// number column's domain is inferred today. The plain spec
+// draws gaps, and dense groups are the same dropEmpty().
+chart(sales, { w: 420, h: 220 })
+  .flow(spread({ by: "group", dir: "x", spacing: 24 }), spread({ by: "key", dir: "x", spacing: 0 }))
+  .mark(rect({ h: "value", fill: "key" }));
+```
+
+<!-- id: dt-filter -->
+
+```js
+// A filter keeps the column's type, so a level it removes
+// keeps its slot, as an empty bin does today. dropEmpty(), or
+// a derive that types the rows again, removes the slot.
+chart(sales)
+  .flow(
+    filter((d) => d.key !== "c"),
+    spread({ by: "group", dir: "x", spacing: 24 }),
+    spread({ by: "key", dir: "x", spacing: 0 })
+  )
+  .mark(rect({ h: "value", fill: "key" }));
+```
+
+<!-- id: dt-wall -->
+
+```js
+// The wall. Each chart types its own rows, so C's inferred
+// levels are Q2 to Q4 and A's are Q1 to Q4. A continuous unit
+// joins across the two in the keyed domain table. A list of
+// levels made at the split would not.
+spread({ dir: "x", spacing: 40 }, [
+  chart(at("A")).flow(spread({ by: "quarter", dir: "x" })).mark(rect({ h: "rain", fill: "quarter" })),
+  chart(at("C")).flow(spread({ by: "quarter", dir: "x" })).mark(rect({ h: "rain", fill: "quarter" })),
+]);
+```
+
+<!-- id: dt-rain-declared -->
+
+```js
+// A declared domain on rain (not built), and one panel's own
+// extent. The type says what rain can be. scales says that
+// these panels show only the extent of the rows under each.
+const Rain = Unit({ domain: Domain.continuous(0, 120) });
+chart(rain, { w: 520, h: 160, schema: { rain: Rain } })
+  .flow(spread({ by: "station", dir: "x", spacing: 40 }))
+  .mark(
+    chart({ scales: { rain: "independent" } })
+      .flow(spread({ by: "quarter", dir: "x" }))
+      .mark(rect({ h: "rain" }))
+  );
+```
+
+<!-- id: dt-own-legend -->
+
+```js
+// Where a scales entry on a key still has a job: a pie per
+// region of that region's own top products, each with its own
+// legend from the start of the palette. Position and color
+// both narrow, so the unit rule needs no fork.
+chart(top5)
+  .flow(spread({ by: "region", dir: "x", spacing: 40 }))
+  .mark(
+    chart({ coord: Coord.clock(), scales: { product: "independent" } })
+      .flow(stack({ by: "product", dir: "x" }))
+      .mark(rect({ w: "sales", fill: "product" }))
+  );
+```
+
+<!-- id: rng-e-today -->
+
+```js
+// (e) Today. The story RangeOverride renders this.
+chart(rain, { w: 440, h: 140, color: Color.palette("tableau10") })
+  .flow(spread({ by: "station", dir: "x", spacing: 40 }))
+  .mark((d) =>
+    chart(d, d[0].station === "C" ? { color: Color.palette(["#222", "#555", "#888", "#bbb"]) } : {})
+      .flow(spread({ by: "quarter", dir: "x", spacing: 2 }))
+      .mark(rect({ h: "rain", fill: "quarter" }))
+  );
 ```
 
 <!-- prettier-ignore-end -->
