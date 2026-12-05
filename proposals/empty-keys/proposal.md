@@ -6,7 +6,7 @@ This page splits one question out of [Scale Scopes](https://claude.ai/artifact/A
 
 - A key with no rows in a group still gets a slot, and the slot's child is the author's mark called with no rows. This is what main already does for an empty bin, so it needs no second mechanism and no change to `spread`.
 - The mark over no rows gives the size an author wants in every case tried, because a size summed over no rows is 0. The one bad case is a string channel that turns into literal text with no rows, which is a bug in the channel.
-- For an author who wants a placeholder in the empty slot, the recommendation is a mark method, `.ifEmpty(mark)`, which is sugar for the mark function that checks for no rows. The runner-up is to add nothing and keep that mark function.
+- For an author who wants a placeholder in the empty slot, there is a mark method, `.ifEmpty(mark)`. It is sugar for the mark function that checks for no rows, and that function stays as the other way to write it. All three points were decided on 2026-12-04, and none is built.
 
 ## What Josh wrote
 
@@ -708,11 +708,17 @@ chart(rain)
   );
 ```
 
-## Open decisions
+## Decisions
 
-1.  Is an empty level's child the author's mark called with no rows, as for an empty bin on main?
-2.  Should GoFish add a modifier for the empty case, and if so, is it `.ifEmpty(mark)` on the mark, or should the mark function stay the only way?
-3.  Should I open an issue for the string channel that turns into literal text with no rows?
+All three were decided by Josh on 2026-12-04. Nothing is open.
+
+1.  An empty level's child is the author's mark called with no rows, as for an empty bin on main.
+2.  GoFish adds a modifier for the empty case, spelled `.ifEmpty(mark)` on the mark. It is sugar. The mark function that checks for no rows stays, and an author may write either.
+3.  The string channel that turns into literal text with no rows is filed as issue \#1423.
+
+> yeah I really like this being just sugar since it seems to capture a common idiom but shouldn't be the only way kinda like for vs while
+
+Nothing on this page is built.
 
 ## Related issues
 

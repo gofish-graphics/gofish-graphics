@@ -19,7 +19,7 @@
       <li><a href="#child">The empty slot's child</a></li>
       <li><a href="#modifier">A modifier for the empty case</a></li>
       <li><a href="#left">What is left</a></li>
-      <li><a href="#decisions">Open decisions</a></li>
+      <li><a href="#decisions">Decisions</a></li>
       <li><a href="#related">Related issues</a></li>
     </ol>
   </nav>
@@ -39,10 +39,10 @@
       channel.
     </li>
     <li>
-      For an author who wants a placeholder in the empty slot, the
-      recommendation is a mark method, <code>.ifEmpty(mark)</code>, which is
-      sugar for the mark function that checks for no rows. The runner-up is to
-      add nothing and keep that mark function.
+      For an author who wants a placeholder in the empty slot, there is a mark
+      method, <code>.ifEmpty(mark)</code>. It is sugar for the mark function
+      that checks for no rows, and that function stays as the other way to write
+      it. All three points were decided on 2026-12-04, and none is built.
     </li>
   </ul>
 
@@ -941,22 +941,28 @@
   </p>
   {{code:wall-fix}}
 
-  <h2 id="decisions">Open decisions</h2>
+  <h2 id="decisions">Decisions</h2>
+  <p>All three were decided by Josh on 2026-12-04. Nothing is open.</p>
   <ol class="decisions">
     <li>
-      Is an empty level's child the author's mark called with no rows, as for an
-      empty bin on main?
+      An empty level's child is the author's mark called with no rows, as for an
+      empty bin on main.
     </li>
     <li>
-      Should GoFish add a modifier for the empty case, and if so, is it
-      <code>.ifEmpty(mark)</code> on the mark, or should the mark function stay
-      the only way?
+      GoFish adds a modifier for the empty case, spelled
+      <code>.ifEmpty(mark)</code> on the mark. It is sugar. The mark function
+      that checks for no rows stays, and an author may write either.
     </li>
     <li>
-      Should I open an issue for the string channel that turns into literal text
-      with no rows?
+      The string channel that turns into literal text with no rows is filed as
+      issue #1423.
     </li>
   </ol>
+  <blockquote>
+    yeah I really like this being just sugar since it seems to capture a common
+    idiom but shouldn't be the only way kinda like for vs while
+  </blockquote>
+  <p>Nothing on this page is built.</p>
 
   <h2 id="related">Related issues</h2>
   <ul>
