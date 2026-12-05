@@ -1,0 +1,2280 @@
+<title>Scale Scopes</title>
+<meta name="claude:viewport-fit-sides" content="cover" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link
+  href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,500;8..60,600&display=swap"
+  rel="stylesheet"
+/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/python.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/r.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/dart.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/haskell.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/r.min.js"></script>
+<style>
+  /* Layout idea: tabs over one reading column; the proposal tab is a gallery of cards (image, proposed code, current code). */
+  :root {
+    --bg: #f6f7f9;
+    --surface: #ffffff;
+    --ink: #1d2430;
+    --muted: #5b6575;
+    --line: #dde2ea;
+    --accent: #2f6fa8;
+    --accent-soft: #e6eef7;
+    --warn: #9a5b00;
+    --warn-soft: #fbf1e1;
+    --add: #e3f4e6;
+    --del: #fbe7e7;
+    --code-bg: #f1f3f7;
+    --tok-key: #8a3ab9;
+    --tok-str: #2c7a3f;
+    --tok-num: #b0521b;
+    --tok-com: #7d8695;
+    --tok-fn: #2f6fa8;
+    --display: "Source Serif 4", Georgia, serif;
+    --body: "IBM Plex Sans", system-ui, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #12161d;
+      --surface: #1a1f28;
+      --ink: #e5e9f0;
+      --muted: #9aa4b4;
+      --line: #2c3340;
+      --accent: #7fb2e5;
+      --accent-soft: #1f2d3d;
+      --warn: #f0b860;
+      --warn-soft: #2e2516;
+      --add: #1d3324;
+      --del: #3a1f22;
+      --code-bg: #151a22;
+      --tok-key: #c99be6;
+      --tok-str: #8fd19e;
+      --tok-num: #f0a46e;
+      --tok-com: #7d8695;
+      --tok-fn: #7fb2e5;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #12161d;
+    --surface: #1a1f28;
+    --ink: #e5e9f0;
+    --muted: #9aa4b4;
+    --line: #2c3340;
+    --accent: #7fb2e5;
+    --accent-soft: #1f2d3d;
+    --warn: #f0b860;
+    --warn-soft: #2e2516;
+    --add: #1d3324;
+    --del: #3a1f22;
+    --code-bg: #151a22;
+    --tok-key: #c99be6;
+    --tok-str: #8fd19e;
+    --tok-num: #f0a46e;
+    --tok-com: #7d8695;
+    --tok-fn: #7fb2e5;
+    color-scheme: dark;
+  }
+  * {
+    box-sizing: border-box;
+  }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 16px/1.6 var(--body);
+  }
+  main {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 32px 16px 80px;
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--display);
+    line-height: 1.25;
+    text-wrap: balance;
+  }
+  h1 {
+    font-size: 2.1rem;
+    margin: 0 0 8px;
+  }
+  h2 {
+    font-size: 1.5rem;
+    margin: 48px 0 12px;
+  }
+  h3 {
+    font-size: 1.15rem;
+    margin: 28px 0 8px;
+  }
+  p,
+  li {
+    max-width: 72ch;
+  }
+  a {
+    color: var(--accent);
+  }
+  code {
+    font-family: var(--mono);
+    font-size: 0.88em;
+    background: var(--code-bg);
+    padding: 1px 4px;
+    border-radius: 3px;
+  }
+  pre {
+    margin: 0;
+    background: var(--code-bg);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 10px 0;
+    overflow-x: auto;
+    font-size: 12.5px;
+    line-height: 1.5;
+  }
+  pre code {
+    background: none;
+    padding: 0;
+    font-size: inherit;
+    display: block;
+  }
+  pre code .ln {
+    display: block;
+    padding: 0 12px;
+  }
+  pre code .ln.add {
+    background: var(--add);
+  }
+  pre code .ln.del {
+    background: var(--del);
+  }
+  .hljs-keyword,
+  .hljs-built_in {
+    color: var(--tok-key);
+  }
+  .hljs-string {
+    color: var(--tok-str);
+  }
+  .hljs-number,
+  .hljs-literal {
+    color: var(--tok-num);
+  }
+  .hljs-comment {
+    color: var(--tok-com);
+    font-style: italic;
+  }
+  .hljs-title,
+  .hljs-title.function_ {
+    color: var(--tok-fn);
+  }
+  .lede {
+    font-size: 1.05rem;
+    color: var(--muted);
+    max-width: 72ch;
+    margin: 0;
+  }
+  .tabs {
+    display: flex;
+    gap: 4px;
+    border-bottom: 1px solid var(--line);
+    margin: 24px 0 0;
+    flex-wrap: wrap;
+  }
+  .tabs button {
+    font: 500 0.95rem var(--body);
+    color: var(--muted);
+    background: none;
+    border: 1px solid transparent;
+    border-bottom: none;
+    padding: 9px 16px;
+    border-radius: 6px 6px 0 0;
+    cursor: pointer;
+    margin-bottom: -1px;
+  }
+  .tabs button[aria-selected="true"] {
+    color: var(--ink);
+    background: var(--surface);
+    border-color: var(--line);
+  }
+  .tabs button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .panel[hidden] {
+    display: none;
+  }
+  .rules {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-top: none;
+    border-radius: 0 0 8px 8px;
+    padding: 16px 22px;
+    margin: 0 0 8px;
+  }
+  .rules ul {
+    margin: 0;
+    padding-left: 20px;
+  }
+  .rules li {
+    margin: 4px 0;
+  }
+  .gallery {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    margin-top: 20px;
+    max-width: 820px;
+  }
+  .card .imgwrap img {
+    max-width: min(100%, 520px);
+  }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+  }
+  .card h3 {
+    margin: 0;
+    font-size: 1.05rem;
+  }
+  .card .note {
+    font-size: 0.88rem;
+    color: var(--muted);
+    margin: 0;
+  }
+  .card img {
+    max-width: 100%;
+    height: auto;
+    display: block;
+    margin: 0 auto;
+    border-radius: 4px;
+    background: #fff;
+  }
+  .card .imgwrap {
+    background: #fff;
+    border-radius: 6px;
+    border: 1px solid var(--line);
+    padding: 6px;
+  }
+  .label {
+    font: 600 0.72rem/1 var(--body);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+    margin: 2px 0 -4px;
+  }
+  .label.prop {
+    color: var(--accent);
+  }
+  .tag {
+    display: inline-block;
+    font: 500 0.7rem/1 var(--body);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    padding: 4px 7px;
+    border-radius: 3px;
+    margin-left: 6px;
+    vertical-align: 2px;
+  }
+  .tag.today {
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+  .tag.proto {
+    background: var(--warn-soft);
+    color: var(--warn);
+  }
+  .tag.sketch {
+    background: var(--code-bg);
+    color: var(--muted);
+  }
+  .none {
+    font-size: 0.88rem;
+    color: var(--muted);
+    background: var(--code-bg);
+    border: 1px dashed var(--line);
+    border-radius: 6px;
+    padding: 8px 12px;
+    margin: 0;
+  }
+  details {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    margin: 12px 0;
+  }
+  details > summary {
+    cursor: pointer;
+    padding: 12px 16px;
+    font-weight: 600;
+  }
+  details > .inner {
+    padding: 0 18px 16px;
+  }
+  details.code > summary {
+    font-weight: 500;
+    font-size: 0.88rem;
+    padding: 6px 10px;
+    color: var(--muted);
+  }
+  details.code {
+    border: none;
+    background: none;
+    margin: 0;
+  }
+  details.code > .inner {
+    padding: 0;
+  }
+  .strip {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr));
+    gap: 10px;
+  }
+  .strip figure {
+    margin: 0;
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 6px;
+  }
+  .strip figcaption {
+    font-size: 0.8rem;
+    color: #444;
+    padding: 4px 2px 0;
+  }
+  .strip figcaption b {
+    font-family: var(--mono);
+    font-weight: 500;
+    color: #1d2430;
+  }
+  .strip img {
+    width: 100%;
+    height: auto;
+    display: block;
+  }
+  .decisions {
+    counter-reset: d;
+    list-style: none;
+    padding: 0;
+  }
+  .decisions li {
+    counter-increment: d;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 10px 14px 10px 46px;
+    margin: 8px 0;
+    position: relative;
+    max-width: none;
+  }
+  .decisions li::before {
+    content: counter(d);
+    position: absolute;
+    left: 16px;
+    top: 10px;
+    font: 600 1rem var(--display);
+    color: var(--accent);
+  }
+  .callout {
+    background: var(--accent-soft);
+    border-radius: 6px;
+    padding: 12px 16px;
+    margin: 16px 0;
+    max-width: 72ch;
+  }
+  .prec {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+    gap: 12px;
+    margin: 12px 0;
+  }
+  .prec .pc {
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .prec h4 {
+    margin: 0;
+    font: 600 0.98rem var(--body);
+  }
+  .prec p {
+    margin: 0;
+    font-size: 0.88rem;
+    color: var(--muted);
+  }
+  .prec img {
+    max-width: 200px;
+    height: auto;
+    display: block;
+    border-radius: 4px;
+  }
+  table {
+    border-collapse: collapse;
+    width: 100%;
+    font-size: 0.9rem;
+  }
+  th,
+  td {
+    text-align: left;
+    vertical-align: top;
+    border-bottom: 1px solid var(--line);
+    padding: 7px 10px;
+  }
+  th {
+    font-weight: 600;
+    color: var(--muted);
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .tablewrap {
+    overflow-x: auto;
+  }
+  .foot {
+    color: var(--muted);
+    font-size: 0.88rem;
+    margin-top: 32px;
+  }
+  @media (max-width: 600px) {
+    h1 {
+      font-size: 1.7rem;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * {
+      scroll-behavior: auto;
+    }
+  }
+
+  main {
+    padding: 0;
+    padding-block: 32px 80px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    max-width: 1040px;
+  }
+  main > pre {
+    max-width: 820px;
+    margin: 12px 0;
+  }
+  .toc {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 12px 18px;
+    margin: 20px 0 8px;
+    max-width: 72ch;
+  }
+  .toc ol {
+    margin: 0;
+    padding-left: 22px;
+    columns: 2;
+    column-gap: 32px;
+  }
+  .toc li {
+    margin: 2px 0;
+  }
+  @media (max-width: 600px) {
+    .toc ol {
+      columns: 1;
+    }
+  }
+  blockquote {
+    margin: 12px 0;
+    padding: 2px 16px;
+    max-width: 72ch;
+    background: var(--accent-soft);
+    border-left: 3px solid var(--accent);
+    border-radius: 0 6px 6px 0;
+  }
+  .natural {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: flex-start;
+    margin: 12px 0;
+  }
+  .natural figure {
+    margin: 0;
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 6px;
+    max-width: 100%;
+  }
+  .natural img {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    margin: 0;
+  }
+  .natural figcaption {
+    font-size: 0.8rem;
+    color: #444;
+    padding: 4px 2px 0;
+    width: 0;
+    min-width: 100%;
+    box-sizing: border-box;
+  }
+  .natural figcaption code {
+    background: #f1f3f7;
+    color: #1d2430;
+  }
+  .pgrid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin: 12px 0 8px;
+  }
+  @media (max-width: 760px) {
+    .pgrid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  .pgrid .pc {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 12px 14px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .pgrid h4 {
+    margin: 0;
+    font: 600 0.98rem var(--body);
+  }
+  .pgrid p {
+    margin: 0;
+    font-size: 0.88rem;
+  }
+  .pgrid p.src {
+    margin-top: auto;
+  }
+  .pgrid pre {
+    font-size: 12px;
+  }
+  .pgrid ul {
+    margin: 0;
+    padding-left: 18px;
+    font-size: 0.88rem;
+  }
+  .pgrid li {
+    margin: 2px 0;
+  }
+  .tablewrap {
+    max-width: 900px;
+    margin: 12px 0;
+  }
+  table th {
+    text-transform: none;
+    letter-spacing: 0;
+    font-size: 0.85rem;
+  }
+  table.spell td.y {
+    background: var(--add);
+  }
+  table.spell td.n {
+    background: var(--del);
+  }
+  .decisions li {
+    max-width: 72ch;
+  }
+  .pair {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 14px;
+    align-items: start;
+    margin: 12px 0 18px;
+  }
+  @media (max-width: 860px) {
+    .pair {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  .pair figure {
+    margin: 0;
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 6px;
+  }
+  .pair img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  .pair figcaption {
+    font-size: 0.8rem;
+    color: #444;
+    padding: 4px 2px 0;
+  }
+  .pair pre {
+    margin: 0 0 8px;
+    font-size: 12px;
+  }
+  .terms dt {
+    font-weight: 600;
+    margin-top: 8px;
+  }
+  .terms dd {
+    margin: 2px 0 0 0;
+    max-width: 72ch;
+  }
+  .origin {
+    font-size: 0.92rem;
+    color: #444;
+  }
+</style>
+<main>
+  <h1>Scale scopes</h1>
+  <p class="origin">
+    This proposal came out of
+    <a href="https://claude.ai/artifact/JDLfHPePJ1GkP6GuVjXDHg"
+      >Layouts in User Space</a
+    >, where a nested pack showed that the engine has no way to say which parts
+    of a visualization share a scale.
+  </p>
+
+  <nav class="toc" aria-label="Contents">
+    <ol>
+      <li><a href="#summary">Summary</a></li>
+      <li><a href="#asked">What Josh asked</a></li>
+      <li><a href="#terms">Terms</a></li>
+      <li><a href="#problem">The problem in pictures</a></li>
+      <li><a href="#today">Today's rule in the engine</a></li>
+      <li><a href="#precedent">Precedent</a></li>
+      <li><a href="#approaches">Four approaches</a></li>
+      <li><a href="#keys">A unit or a channel</a></li>
+      <li><a href="#tensions">Josh's two questions</a></li>
+      <li><a href="#recommendation">The recommendation</a></li>
+      <li><a href="#related">Related issues</a></li>
+      <li><a href="#decisions">Decisions</a></li>
+    </ol>
+  </nav>
+
+  <h2 id="summary">Summary</h2>
+  <ul>
+    <li>
+      Every part of a visualization shares one scale per unit by default, for
+      position, size and color alike, because the same size should mean the same
+      amount everywhere.
+    </li>
+    <li>
+      A nested <code>chart</code> starts a scope of its own for the units it
+      names, e.g., <code>chart({ scales: { rain: "independent" } })</code>. It
+      solves those scales from its own data and draws their axes and legends.
+    </li>
+    <li>
+      This replaces the stand-in <code>scales: "independent"</code> on
+      <code>pack</code>, <code>spread</code> and <code>createOperator</code>,
+      and the <code>frame({ coord: Coord.linear() })</code> workaround on main.
+    </li>
+  </ul>
+  <p>
+    The runner-up is a scale split by a data key, written once at the top, e.g.,
+    <code>scales: { rain: { per: "station" } }</code>. It is the only approach
+    here that handles a scope that is not a subtree. The recommendation says
+    what would make it the pick. Nothing here is built. The pack pictures are
+    real renders from the prototype branch, and every other picture is a
+    hand-made sketch, labeled as one.
+  </p>
+
+  <h2 id="asked">What Josh asked</h2>
+  <p>
+    He wrote this after the prototype showed that the built-in nested pack put
+    every level on one size scale, while a user operator fit each group to its
+    own box.
+  </p>
+  <blockquote>
+    <p>
+      seems like this is a bigger issue about how to treat scale scopes... not
+      limited to just this. either behavior might be what you want I think? well
+      maybe having the fish being the same size is always correct? I'm not sure.
+      I could believe there are counterexamples
+    </p>
+  </blockquote>
+  <p>
+    He also wrote this about the stand-in option
+    <code>scales: "independent"</code>.
+  </p>
+  <blockquote>
+    <p>
+      we should do an api-proposal on this and try to separate it out from the
+      main problem we're focused on here. I'm particularly interested in any
+      precedent there is around scopes or theming in typst and ui component
+      frameworks. My prior is to be skeptical of the vega-lite way of specifying
+      it b/c from a gofish perspective it seems to be more tightly connected to
+      the tree hierarchy (scales are scoped to subtrees) than is expressible in
+      vega-lite
+    </p>
+  </blockquote>
+  <p>His notes raise these questions, and this page answers each.</p>
+  <ul>
+    <li>
+      Is one size everywhere always right? See "Josh's two questions". The
+      answer is that it is the right default, and there are real
+      counterexamples.
+    </li>
+    <li>
+      Is a scale scope tied to the tree? Mostly yes. The hardest example where
+      it is not is in "Josh's two questions".
+    </li>
+    <li>
+      What do Typst and UI frameworks do? See "Precedent". They all scope a
+      value to a subtree, with the nearest ancestor winning.
+    </li>
+    <li>
+      What exactly can Vega-Lite not say? See the Vega-Lite card. Its
+      <code>resolve</code> is per subtree too, but only at a composition node
+      and only for all of a node's children at once.
+    </li>
+  </ul>
+
+  <h2 id="terms">Terms</h2>
+  <dl class="terms">
+    <dt>Scale</dt>
+    <dd>
+      The map from data values to a visual value. Position and size map to
+      pixels, and color maps to colors. A scale has two halves, its domain and
+      its fit.
+    </dd>
+    <dt>Domain</dt>
+    <dd>
+      The data half of a scale, which is the range of values it covers. A domain
+      is the union of what the marks under it need, so it is computed from the
+      leaves up.
+    </dd>
+    <dt>Fit</dt>
+    <dd>
+      The visual half of a scale. For position and size it is the pixels per
+      data unit, which the engine calls σ. For color it is the colors a domain
+      maps to. It is computed where the room is known and then handed down.
+    </dd>
+    <dt>Unit</dt>
+    <dd>
+      What a value measures, e.g., millimeters of rain or a count of fish. In
+      GoFish a unit is a type, and a column with no declared unit has its own
+      name as its unit.
+    </dd>
+    <dt>Scope</dt>
+    <dd>
+      The part of the tree that shares one scale for a unit. A scope has one
+      domain and one fit.
+    </dd>
+    <dt>Shared and independent</dt>
+    <dd>
+      A part that is shared uses the scale of the scope around it. A part that
+      is independent starts a scope of its own.
+    </dd>
+    <dt>Panel</dt>
+    <dd>
+      One of the small charts in a row or grid of small charts (small
+      multiples).
+    </dd>
+    <dt>Guide</dt>
+    <dd>An axis or a legend, which is the drawing of a scale.</dd>
+  </dl>
+
+  <h2 id="problem">The problem in pictures</h2>
+  <figure>
+    <img
+      src="img/sketch-up-down.png"
+      alt="A tree with a chart, three panels and their bars. The domain flows up to the chart as a union, and the scale flows down."
+      style="max-width: 560px; width: 100%"
+    />
+    <figcaption>
+      Sketch. A domain flows up from the marks to the node that owns the scale,
+      and the fitted scale flows down. A scope says where the union stops.
+    </figcaption>
+  </figure>
+
+  <h3>Fish in lakes, one scale or one per lake</h3>
+  <p>
+    Each picture has the user operator <code>packLayout</code> on the left and
+    the built-in <code>pack</code> on the right. The lakes are packed, each lake
+    holds its species, and each species holds its hauls of up to 8 fish.
+  </p>
+  <div class="pair">
+    <figure>
+      <img
+        src="img/pl-scope-shared-v5.png"
+        alt="Six lakes packed, every haul on one size scale"
+      />
+      <figcaption>
+        One scale. A haul of 8 fish is the same size in every lake, so a lake
+        with more fish is a bigger circle.
+      </figcaption>
+    </figure>
+    <figure>
+      <img
+        src="img/pl-scope-independent-v5.png"
+        alt="Six lakes packed, each lake filling an equal circle"
+      />
+      <figcaption>
+        A scale for each lake. Every lake fills an equal circle, and sizes
+        compare only inside one lake.
+      </figcaption>
+    </figure>
+  </div>
+
+  <h3>A row of lakes where Lake B is 20 times larger</h3>
+  <p>
+    Lake B's counts are multiplied by 20. The top row of each picture is the
+    user operator and the bottom row is the built-in.
+  </p>
+  <div class="pair">
+    <figure>
+      <img
+        src="img/pl-scope-row-shared-v5.png"
+        alt="A row of lakes on one scale: Lake B is large and the rest are small dots"
+      />
+      <figcaption>
+        One scale. Lake B fills its slot and every other lake is a few dots. The
+        slots are as wide as their packs, so the row is proportional.
+      </figcaption>
+    </figure>
+    <figure>
+      <img
+        src="img/pl-scope-row-independent-v5.png"
+        alt="A row of lakes, each on its own scale, all similar in size"
+      />
+      <figcaption>
+        A scale for each lake. Each lake is readable, and a circle in Lake B no
+        longer means the same count as one in Lake A.
+      </figcaption>
+    </figure>
+  </div>
+
+  <h3>Small multiples of bar charts</h3>
+  <p>
+    Rain by quarter at three stations. Station C is a desert station, about ten
+    times drier than the others.
+  </p>
+  <div class="pair">
+    <figure>
+      <img
+        src="img/sketch-bars-shared.png"
+        alt="Three bar chart panels on one y scale from 0 to 100; Station C's bars are tiny"
+      />
+      <figcaption>
+        Sketch. One y scale and one axis. Station C is visibly dry, and its
+        seasons cannot be read.
+      </figcaption>
+    </figure>
+    <figure>
+      <img
+        src="img/sketch-bars-independent.png"
+        alt="Three bar chart panels each with its own y axis; Station C goes to 10"
+      />
+      <figcaption>
+        Sketch. A y scale for each panel, each with its own axis. The seasons
+        read in every panel, and the heights no longer compare across panels.
+      </figcaption>
+    </figure>
+  </div>
+
+  <h3>A color scale shared or one for each panel</h3>
+  <div class="natural">
+    <figure>
+      <img
+        src="img/sketch-colors.png"
+        alt="Two heat strips on one color scale with one legend, then on a color scale each with two legends"
+        style="max-width: 560px"
+      />
+      <figcaption>
+        Sketch. One color scale needs one legend. A color scale for each panel
+        needs a legend for each panel, and the same color then means different
+        values.
+      </figcaption>
+    </figure>
+  </div>
+
+  <h3>Position, size and color are all scales</h3>
+  <p>
+    Each of the three has a domain that is a union from below and a fit from
+    above. Position and size are fit to pixels, and both are fit by the same σ
+    in the engine, so a circle's radius in a pack is on the same scale as its
+    position. Color is fit to a list of colors and needs no room. So one
+    mechanism can say where each scope starts for all three, and only the fit
+    differs. Every approach below treats the three alike, and the recommendation
+    depends on it.
+  </p>
+
+  <h2 id="today">Today's rule in the engine</h2>
+  <p>
+    Line numbers are on the branch <code>withbounds-prototype</code>, under
+    <code>packages/gofish-graphics/src/ast/</code>.
+  </p>
+  <h3>Domains are shared by unit inside a space</h3>
+  <ul>
+    <li>
+      Each node has a sharing rule, a <code>SharingPlan</code>
+      (<code>constraints/compose.ts:370</code>), that says which children share
+      each axis. A layer shares every child (<code>shareAll</code>,
+      <code>_node.ts:606</code>). A spread gives each child a slot
+      (<code>childRole</code>, <code>compose.ts:408</code>). A
+      <code>tile</code> gives each child a room (<code>nestEach</code>,
+      <code>_node.ts:613</code>).
+    </li>
+    <li>
+      One pass builds the keyed domain table (<code>KeyedDomains</code>,
+      <code>keyedDomains.ts:177</code>). For each space root and each unit, the
+      domain is the union of every part with that unit. A space root is the
+      render root or a coordinate transform (<code>keyedDomains.ts:187</code>).
+      A child placed at a datum keys its domain in a frame of its own
+      (<code>keyedDomains.ts:226</code>).
+    </li>
+    <li>
+      So two panels that plot one column share one domain wherever they sit, and
+      a column in another unit keeps its own. Slots, sizes and nesting a
+      <code>chart</code> do not split a domain (#1114).
+    </li>
+  </ul>
+  <h3>The fit is solved by a sized node</h3>
+  <ul>
+    <li>
+      σ is solved once per scope by the <code>ScopeRegistry</code>
+      (<code>solver/scopes.ts:271</code>). A node solves when its room is given
+      to it. That is the render root, a coordinate transform, a node with a
+      literal or data size, a node in a room its parent gives it, or pinned data
+      in a slot, which is a panel (<code>isScope</code>,
+      <code>_node.ts:1957</code>). Every other node inherits.
+    </li>
+    <li>
+      A panel solves its own σ, but over the shared domain. Panels of equal size
+      therefore get equal σ, which is why small multiples line up today.
+    </li>
+  </ul>
+  <h3>Color is one scale per render</h3>
+  <ul>
+    <li>
+      <code>resolveColorScale</code> (<code>_node.ts:1327</code>) writes one
+      color map on the render's <code>scaleContext</code>. A gradient's domain
+      is set by the first node to resolve it, the root, over every value
+      (<code>_node.ts:1397</code>). A nested chart's palette only colors keys
+      that have no color yet. No part of a render can have a color scale of its
+      own.
+    </li>
+  </ul>
+  <h3>Where the outcome is accidental</h3>
+  <ul>
+    <li>
+      <strong>The only opt-out is a workaround.</strong> On main, a part gets
+      its own domain only inside <code>frame({ coord: Coord.linear() })</code>,
+      an identity coordinate transform that starts a new space. The design note
+      for #1129 asked whether that is the opt-out or whether a named one is
+      needed (question 1), and the Gapminder rows use it for now.
+    </li>
+    <li>
+      <strong>#954.</strong> Under <code>alignment: "middle"</code>, a spread's
+      rows have no shared zero, and the issue found that each row built a scale
+      of its own and drew garbage axis labels. Whether rows share was decided as
+      a side effect of alignment. The keyed domain table now keeps a separate
+      domain of widths for such rows (<code>keyedDomains.ts</code>,
+      <code>domainId</code>). I did not render the issue's repro again, so I do
+      not know whether it is fixed.
+    </li>
+    <li>
+      <strong>The stand-in.</strong> The prototype added
+      <code>scales: "shared" | "independent"</code> on <code>pack</code>,
+      <code>spread</code> and
+      <code>createOperator</code> (<code>withScaleSharing</code>,
+      <code>_node.ts:636</code>). It marks every child as a space of its own
+      (<code>SharingPlan.spaces</code>, <code>compose.ts:386</code>), and
+      <code>isScope</code> then solves σ there (<code>_node.ts:1963</code>). It
+      was added to draw the pictures above, not proposed.
+    </li>
+    <li>
+      <strong>The deleted option.</strong> <code>sharedScale</code> on
+      <code>spread</code> and <code>stack</code> marked a node as the root of a
+      scale scope. #581 proposed renaming it to <code>scaleRoot</code>. #1129
+      deleted it when every sized node began to solve and domains became keyed
+      by unit, and #581 is still open.
+    </li>
+  </ul>
+  <pre><code class="language-javascript">// The only opt-out on main: a frame with an identity
+// coordinate transform starts a new space, so its
+// content keys its domains apart (#1129, question 1).
+frame({ coord: Coord.linear() }, [panel]);</code></pre>
+
+  <h2 id="precedent">Precedent</h2>
+  <p>
+    Each card says what the author writes, what the system decides, how a
+    subtree starts a new scope, how a part below reads the value, and whether a
+    value can flow up from the children. A scale needs both directions, since
+    its domain flows up and its fit flows down. Claims marked "from memory" were
+    not checked against a page in this session.
+  </p>
+
+  <h3>Typst</h3>
+  <div class="pgrid">
+    <div class="pc">
+      <h4>Typst <code>set</code> and <code>show</code> rules</h4>
+      <pre><code class="language-plaintext">// to the end of the file
+#set text(size: 11pt)
+#block[
+  // to the end of this block only
+  #set text(size: 9pt)
+  #context text.size  // 9pt here
+]</code></pre>
+      <p>
+        <strong>Model:</strong> "A top level set rule stays in effect until the
+        end of the file. When nested inside of a code or content block, it is
+        only in effect until the end of that block." Show rules are scoped the
+        same way. A function body is a block, so a rule inside a function stays
+        in it.
+      </p>
+      <p>
+        <strong>New scope:</strong> open a block and write a rule in it. The
+        nearest rule wins. <strong>Read:</strong> <code>context</code> reads the
+        current value, e.g., <code>context text.lang</code>.
+        <strong>Up:</strong> no.
+      </p>
+      <p class="src">
+        <a href="https://typst.app/docs/reference/styling/">source</a>,
+        <a href="https://typst.app/docs/reference/context/">context</a>
+      </p>
+    </div>
+    <div class="pc">
+      <h4>Typst <code>counter</code> and <code>state</code></h4>
+      <pre><code class="language-plaintext">#let fig = counter(&quot;fig&quot;)
+#fig.step()
+// the value at the end of the document
+#context fig.final()</code></pre>
+      <p>
+        <strong>Model:</strong> a counter has a key that "identifies the counter
+        globally", and "counter updates are always applied in layout order". It
+        is not scoped to a block.
+      </p>
+      <p>
+        <strong>Up:</strong> yes, in a sense. <code>final()</code> "retrieves
+        the value of the counter at the end of the document", so a part early in
+        the document can read what later parts did. It is ordered by position in
+        the document, not by the tree.
+      </p>
+      <p class="src">
+        <a href="https://typst.app/docs/reference/introspection/counter/"
+          >source</a
+        >
+      </p>
+    </div>
+  </div>
+
+  <h3>UI component frameworks</h3>
+  <div class="pgrid">
+    <div class="pc">
+      <h4>React Context</h4>
+      <pre><code class="language-javascript">&lt;ThemeContext value=&quot;dark&quot;&gt;
+  &lt;ThemeContext value=&quot;light&quot;&gt;
+    &lt;Footer /&gt; {/* useContext(ThemeContext) is &quot;light&quot; */}
+  &lt;/ThemeContext&gt;
+&lt;/ThemeContext&gt;</code></pre>
+      <p>
+        <strong>Model:</strong> the value is "the value passed to the closest
+        SomeContext above the calling component in the tree". "You can override
+        the context for a part of the tree by wrapping that part in a provider
+        with a different value." With no provider, the default from
+        <code>createContext</code> is used.
+      </p>
+      <p><strong>Up:</strong> no.</p>
+      <p class="src">
+        <a href="https://react.dev/reference/react/useContext">source</a>
+      </p>
+    </div>
+    <div class="pc">
+      <h4>Solid context</h4>
+      <pre><code class="language-javascript">const Theme = createContext(&quot;dark&quot;);
+&lt;Theme.Provider value=&quot;light&quot;&gt;
+  &lt;Footer /&gt; {/* useContext(Theme) is &quot;light&quot; */}
+&lt;/Theme.Provider&gt;</code></pre>
+      <p>
+        <strong>Model:</strong> the same as React. A provider sets a value for a
+        subtree, the nearest provider wins, and a default is used without one
+        (from memory).
+      </p>
+      <p><strong>Up:</strong> no.</p>
+      <p class="src">
+        <a
+          href="https://docs.solidjs.com/reference/component-apis/create-context"
+          >source</a
+        >
+      </p>
+    </div>
+    <div class="pc">
+      <h4>SwiftUI environment and preferences</h4>
+      <pre><code class="language-swift">// down
+VStack { Footer() }
+  .environment(\.colorScheme, .light)
+// up, combined by WidthKey.reduce
+Text(&quot;x&quot;)
+  .preference(key: WidthKey.self, value: 40)</code></pre>
+      <p>
+        <strong>Model:</strong> <code>.environment</code> sets a value of
+        <code>EnvironmentValues</code> for a view and everything inside it, and
+        the nearest setting wins. A <code>PreferenceKey</code> sends a value up.
+        Children set it, a static <code>reduce(value:nextValue:)</code>
+        combines the children's values, and an ancestor reads the result. (From
+        memory. Apple's pages did not load for the fetch tool.)
+      </p>
+      <p>
+        <strong>Up:</strong> yes, and this is the one framework here with both
+        directions as named features. A preference works like a domain, with a
+        value from each child and a rule that combines them.
+      </p>
+      <p class="src">
+        <a
+          href="https://developer.apple.com/documentation/swiftui/environmentvalues"
+          >environment</a
+        >,
+        <a
+          href="https://developer.apple.com/documentation/swiftui/preferencekey"
+          >preferences</a
+        >
+      </p>
+    </div>
+    <div class="pc">
+      <h4>Flutter <code>InheritedWidget</code> and <code>Theme.of</code></h4>
+      <pre><code class="language-dart">Theme(
+  data: ThemeData(brightness: Brightness.light),
+  // Theme.of(context) below is light
+  child: Footer(),
+)</code></pre>
+      <p>
+        <strong>Model:</strong> a <code>Theme</code> widget provides theme data
+        to its subtree, and <code>Theme.of(context)</code> finds the nearest one
+        above. Wrapping a subtree in another <code>Theme</code> overrides it
+        there (from memory).
+      </p>
+      <p>
+        <strong>Up:</strong> not for values. Notifications bubble events up
+        (from memory).
+      </p>
+      <p class="src">
+        <a
+          href="https://api.flutter.dev/flutter/widgets/InheritedWidget-class.html"
+          >source</a
+        >
+      </p>
+    </div>
+    <div class="pc">
+      <h4>Jetpack Compose <code>CompositionLocal</code></h4>
+      <pre><code class="language-kotlin">CompositionLocalProvider(
+  LocalContentColor provides Color.Red
+) {
+  Footer()  // LocalContentColor.current is red
+}</code></pre>
+      <p>
+        <strong>Model:</strong> "tree-scoped named objects". The
+        <code>current</code> value "corresponds to the closest value provided by
+        an ancestor". <code>MaterialTheme</code> is built from three of them.
+      </p>
+      <p>
+        <strong>Cost:</strong> the guide warns that it "makes a composable's
+        behavior harder to reason about" and asks for "a good default value".
+        <strong>Up:</strong> no.
+      </p>
+      <p class="src">
+        <a
+          href="https://developer.android.com/develop/ui/compose/compositionlocal"
+          >source</a
+        >
+      </p>
+    </div>
+    <div class="pc">
+      <h4>CSS custom properties and the cascade</h4>
+      <pre><code class="language-css">.chart  { --accent: navy; }
+.inset  { --accent: crimson; }   /* this subtree only */
+.bar    { fill: var(--accent); }</code></pre>
+      <p>
+        <strong>Model:</strong> a custom property is inherited by every
+        descendant, and setting it on an element overrides it for that subtree
+        (from memory).
+      </p>
+      <p><strong>Up:</strong> no.</p>
+      <p class="src">
+        <a
+          href="https://developer.mozilla.org/en-US/docs/Web/CSS/Using_CSS_custom_properties"
+          >source</a
+        >
+      </p>
+    </div>
+    <div class="pc">
+      <h4>CSS <code>@scope</code> and container queries</h4>
+      <pre><code class="language-css">/* panels, but not inside an inset */
+@scope (.panel) to (.inset) {
+  .bar { fill: navy; }
+}
+.panel { container-type: inline-size; }
+@container (width &lt; 200px) {
+  .label { display: none; }
+}</code></pre>
+      <p>
+        <strong>Model:</strong> <code>@scope</code> applies rules to a subtree
+        with an optional lower bound where the scope stops. A container query
+        lets a part read the size of the nearest ancestor marked as a container
+        (from memory).
+      </p>
+      <p>
+        <strong>Up:</strong> a container's size comes from layout, so a part
+        reads something its parent computed. No value from the children is
+        combined.
+      </p>
+      <p class="src">
+        <a href="https://developer.mozilla.org/en-US/docs/Web/CSS/@scope"
+          >@scope</a
+        >,
+        <a
+          href="https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_containment/Container_queries"
+          >containers</a
+        >
+      </p>
+    </div>
+    <div class="pc">
+      <h4>CSS counters</h4>
+      <pre><code class="language-css">/* each list starts a new counter */
+ol { counter-reset: item; }
+li::before {
+  counter-increment: item;
+  content: counters(item, &quot;.&quot;) &quot; &quot;;
+}</code></pre>
+      <p>
+        <strong>Model:</strong> "The counter-reset property always creates a new
+        counter." A new counter "is nested inside the counter with the same name
+        received from the parent", and <code>counters()</code> reads the whole
+        chain from outermost to innermost.
+      </p>
+      <p>
+        <strong>New scope:</strong> the element that resets starts a new counter
+        for itself and what follows inside it. This is the closest precedent to
+        "this subtree starts its own scale". The statement sits on the subtree,
+        not on its parent. <strong>Up:</strong> no.
+      </p>
+      <p class="src">
+        <a
+          href="https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_counter_styles/Using_CSS_counters"
+          >source</a
+        >
+      </p>
+    </div>
+  </div>
+
+  <h3>Visualization libraries</h3>
+  <div class="pgrid">
+    <div class="pc">
+      <h4>ggplot2 <code>facet_wrap(scales)</code></h4>
+      <pre><code class="language-r">ggplot(rain, aes(quarter, rain)) + geom_col() +
+  facet_wrap(~station, scales = &quot;free_y&quot;)</code></pre>
+      <p>
+        <strong>Model:</strong> "Should scales be fixed (fixed, the default),
+        free (free), or free in one dimension (free_x, free_y)?" The
+        <code>axes</code> argument draws axes on inner panels even when the
+        scale is fixed. <code>facet_grid(space = "free")</code> sizes panels in
+        proportion to their range (from memory), which is what GoFish's shared
+        row of lakes does.
+      </p>
+      <p>
+        <strong>New scope:</strong> each panel, all or none.
+        <strong>Up:</strong>
+        the panels' data is unioned for a fixed scale.
+      </p>
+      <p class="src">
+        <a href="https://ggplot2.tidyverse.org/reference/facet_wrap.html"
+          >source</a
+        >
+      </p>
+    </div>
+    <div class="pc">
+      <h4>Vega-Lite <code>resolve</code> (the foil)</h4>
+      <pre><code class="language-json">{
+  &quot;facet&quot;: { &quot;column&quot;: { &quot;field&quot;: &quot;station&quot; } },
+  &quot;spec&quot;: {
+    &quot;mark&quot;: &quot;bar&quot;,
+    &quot;encoding&quot;: {
+      &quot;x&quot;: { &quot;field&quot;: &quot;quarter&quot; },
+      &quot;y&quot;: { &quot;field&quot;: &quot;rain&quot; }
+    }
+  },
+  &quot;resolve&quot;: { &quot;scale&quot;: { &quot;y&quot;: &quot;independent&quot; } }
+}</code></pre>
+      <p>
+        <strong>Model:</strong> <code>resolve</code> sits on each composite
+        view, which is a layer, concat, facet or repeat. Its default depends on
+        the kind. In the compiler's <code>defaultScaleResolve</code>, a facet
+        and a layer share, and a concat makes x and y independent and shares the
+        rest. "Independent scales imply independent axes and legends."
+      </p>
+      <p>
+        <strong>Fair:</strong> it is per subtree. A concat of
+        <code>[concat(a, b), c]</code> with a shared inner and an independent
+        outer gives a and b one scale and c another (from memory, not run).
+        <strong>What it cannot say:</strong>
+      </p>
+      <ul>
+        <li>
+          one child of a composition independent and its siblings shared,
+          without a composition level added only for the scale,
+        </li>
+        <li>
+          a scope below a single view, e.g., each pie of a scatter of pies,
+          since marks do not nest,
+        </li>
+        <li>a scope by a data key across the layout.</li>
+      </ul>
+      <p class="src">
+        <a href="https://vega.github.io/vega-lite/docs/resolve.html">source</a>,
+        <a
+          href="https://cdn.jsdelivr.net/npm/vega-lite@6.4.2/src/compile/resolve.ts"
+          >defaults in code</a
+        >
+      </p>
+    </div>
+    <div class="pc">
+      <h4>Observable Plot <code>fx</code> and <code>fy</code></h4>
+      <pre><code class="language-javascript">Plot.barY(rain, {
+  fx: &quot;station&quot;,
+  x: &quot;quarter&quot;,
+  y: &quot;rain&quot;,
+}).plot();</code></pre>
+      <p>
+        <strong>Model:</strong> facets are channels on a mark, and every facet
+        shares the plot's scales. There is no option for a scale per facet (from
+        memory, the facets page does not mention one).
+      </p>
+      <p><strong>Up:</strong> one union over all facets.</p>
+      <p class="src">
+        <a href="https://observablehq.com/plot/features/facets">source</a>
+      </p>
+    </div>
+    <div class="pc">
+      <h4>D3 scales</h4>
+      <pre><code class="language-javascript">const y = d3
+  .scaleLinear()
+  .domain([0, d3.max(rows, (d) =&gt; d.rain)])
+  .range([h, 0]);
+panels.forEach((p) =&gt;
+  p.selectAll(&quot;rect&quot;).attr(&quot;y&quot;, (d) =&gt; y(d.rain))
+);</code></pre>
+      <p>
+        <strong>Model:</strong> a scale is a plain function the author makes and
+        passes around. Two parts share a scale when the author hands both the
+        same one. Scope is the scope of a JavaScript variable (from memory).
+      </p>
+      <p>
+        <strong>Up:</strong> the author computes the domain by hand, e.g., with
+        <code>d3.max</code>.
+      </p>
+      <p class="src"><a href="https://d3js.org/d3-scale">source</a></p>
+    </div>
+    <div class="pc">
+      <h4>Plotly <code>matches</code></h4>
+      <pre><code class="language-python">fig = make_subplots(rows=1, cols=3)
+# panel 3 shares panel 1&#x27;s y, panel 2 does not
+fig.update_layout(yaxis3=dict(matches=&quot;y&quot;))</code></pre>
+      <p>
+        <strong>Model:</strong> any axis can name another axis it matches, so
+        groups need not follow the grid. Zooming one zooms the others.
+      </p>
+      <p>
+        <strong>New scope:</strong> by name, not by tree. This is the one
+        library here that can join panels 1 and 3 and leave out panel 2.
+      </p>
+      <p class="src">
+        <a href="https://plotly.com/python/axes/">source</a>
+      </p>
+    </div>
+    <div class="pc">
+      <h4>matplotlib <code>sharex</code> and <code>sharey</code></h4>
+      <pre><code class="language-python">fig, axes = plt.subplots(2, 3, sharey=&quot;row&quot;)
+# any two axes can be joined after the fact
+axes[0, 0].sharey(axes[1, 2])</code></pre>
+      <p>
+        <strong>Model:</strong> <code>subplots</code> takes <code>True</code>,
+        <code>False</code>, <code>"row"</code> or <code>"col"</code>, and
+        <code>Axes.sharey</code> joins any two axes later. Like Plotly, the
+        groups are by name (the value strings are from memory, because the page
+        did not load in full).
+      </p>
+      <p class="src">
+        <a
+          href="https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.subplots.html"
+          >source</a
+        >
+      </p>
+    </div>
+    <div class="pc">
+      <h4>Glyph-maps (Wickham and others, 2012)</h4>
+      <p>
+        <strong>Model:</strong> a small time series glyph at each map location.
+        The paper compares global scaling, one scale for every glyph, with local
+        scaling, a scale for each glyph, and shows that local scaling is needed
+        to see the shape of a series whose level is small (from memory).
+      </p>
+      <p>
+        This is the clearest published counterexample to "one size everywhere is
+        always right".
+      </p>
+      <p class="src">
+        <a href="https://vita.had.co.nz/papers/glyph-maps.html">source</a>
+      </p>
+    </div>
+    <div class="pc">
+      <h4>Bluefish and GoTree</h4>
+      <p>
+        Bluefish has no data scales, and its relations work in pixels. GoTree
+        lays out a tree with node sizes from its own options and has no
+        scale-sharing option (both from memory). Neither has precedent here.
+      </p>
+      <p class="src">
+        <a href="https://github.com/BIT-VIS/gotree">GoTree</a>
+      </p>
+    </div>
+  </div>
+
+  <h3>Typed precedent</h3>
+  <div class="pgrid">
+    <div class="pc">
+      <h4>Attribute grammars</h4>
+      <pre><code class="language-plaintext">-- synthesized, up
+Chart.domain = union of Panel.domain
+-- inherited, down
+Panel.scale  = Chart.scale
+-- when the panel owns its scale
+Panel.scale  = fit(Panel.domain, Panel.size)</code></pre>
+      <p>
+        <strong>Model:</strong> each tree node has inherited attributes, which
+        come down from the parent, and synthesized attributes, which are
+        computed from the children and go up (Knuth, 1968, from memory).
+      </p>
+      <p>
+        A scale is one of each. The domain is synthesized and the fit is
+        inherited. A scope is a node where the inherited fit is recomputed from
+        that node's own synthesized domain instead of copied from above.
+      </p>
+      <p class="src">
+        <a href="https://en.wikipedia.org/wiki/Attribute_grammar">source</a>
+      </p>
+    </div>
+    <div class="pc">
+      <h4>
+        <code>Reader</code>, <code>local</code>, <code>Writer</code>, implicit
+        parameters
+      </h4>
+      <pre><code class="language-haskell">panel :: Reader Scale Picture
+-- the subtree reads ownScale
+local (const ownScale) panel
+-- a Writer combines what the children
+-- report: domain = mconcat childDomains</code></pre>
+      <p>
+        <strong>Model:</strong> in Haskell, <code>Reader</code> gives every part
+        a value to read, and <code>local</code> runs a part with a changed
+        value, which is a scope that starts at a subtree. A
+        <code>Writer</code> collects a value from each part with a monoid, which
+        is the upward union. GHC's implicit parameters bind <code>?x</code> for
+        an expression and the nearest binding wins (from memory).
+      </p>
+      <p>
+        These are dynamic scoping, the same as context in UI frameworks. D3's
+        scale variables are lexical scoping.
+      </p>
+      <p class="src">
+        <a
+          href="https://hackage.haskell.org/package/mtl/docs/Control-Monad-Reader.html"
+          >mtl</a
+        >,
+        <a
+          href="https://downloads.haskell.org/ghc/latest/docs/users_guide/exts/implicit_parameters.html"
+          >implicit parameters</a
+        >
+      </p>
+    </div>
+  </div>
+
+  <h3>What the precedent says</h3>
+  <ul>
+    <li>
+      Every UI framework and Typst scope a value to a subtree, and the nearest
+      ancestor that sets it wins. The statement sits on the subtree that starts
+      the scope, not on its parent. CSS counters are the closest case, because
+      <code>counter-reset</code> creates a new counter for the subtree.
+    </li>
+    <li>
+      Only SwiftUI preferences and attribute grammars name both directions. A
+      scale needs both, so GoFish's scope rule is a rule about where an upward
+      union stops and a downward fit restarts.
+    </li>
+    <li>
+      Visualization libraries put the statement on the composition (ggplot2,
+      Vega-Lite) or on named scales (D3, Plotly, matplotlib). The composition
+      form is all children or none. The named form is the only one that reaches
+      groups that are not subtrees.
+    </li>
+  </ul>
+
+  <h2 id="approaches">Four approaches</h2>
+  <p>
+    The approaches differ in where the statement lives. Each is shown on the
+    lake pictures, the bar panels and the colors. A second, separate choice is
+    what the statement names, a unit or a channel, and it comes after the four.
+    The examples key by unit.
+  </p>
+
+  <h3 id="a">A. A scope is a chart</h3>
+  <p>
+    A nested <code>chart</code> states which scales it owns. Everything not
+    named is shared with the chart around it. This is the shape of CSS counters
+    and React providers, where the subtree says that it starts a scope.
+  </p>
+  <div class="pair">
+    <div>
+      <pre><code class="language-javascript">// Each lake is a chart that owns its size scale.
+const lake = chart({ scales: { r: &quot;independent&quot; } })
+  .flow(
+    circleLake,
+    pack({ by: &quot;species&quot;, spacing: 2 }),
+    circleSpecies,
+    pack({ spacing: 1 })
+  )
+  .mark(circle({ r: &quot;r&quot;, fill: &quot;species&quot; }));
+
+chart(hauls, { w: 360, h: 360 })
+  .flow(pack({ by: &quot;lake&quot;, spacing: 3 }))
+  .mark(lake);</code></pre>
+      <pre><code class="language-python">lake = (
+    chart(scales={&quot;r&quot;: &quot;independent&quot;})
+    .flow(
+        circle_lake,
+        pack(by=&quot;species&quot;, spacing=2),
+        circle_species,
+        pack(spacing=1),
+    )
+    .mark(circle(r=&quot;r&quot;, fill=&quot;species&quot;))
+)
+chart(hauls, w=360, h=360).flow(
+    pack(by=&quot;lake&quot;, spacing=3)
+).mark(lake)</code></pre>
+    </div>
+    <figure>
+      <img
+        src="img/pl-scope-independent-v5.png"
+        alt="Each lake on its own scale"
+      />
+      <figcaption>
+        Render of the stand-in on the prototype, which draws the same picture.
+      </figcaption>
+    </figure>
+  </div>
+  <div class="pair">
+    <div>
+      <pre><code class="language-javascript">chart(unevenCatch, { w: 640, h: 150 })
+  .flow(spread({ by: &quot;lake&quot;, dir: &quot;x&quot;, spacing: 12 }))
+  .mark(
+    chart({ scales: &quot;independent&quot; })
+      .flow(pack({ spacing: 2 }))
+      .mark(circle({ r: &quot;r&quot;, fill: &quot;species&quot; }))
+  );</code></pre>
+    </div>
+    <figure>
+      <img
+        src="img/pl-scope-row-independent-v5.png"
+        alt="Row of lakes each on its own scale"
+      />
+      <figcaption>Render of the stand-in on the prototype.</figcaption>
+    </figure>
+  </div>
+  <div class="pair">
+    <div>
+      <pre><code class="language-javascript">// Shared, the default. Every panel&#x27;s rain is one
+// unit, so one domain.
+chart(rain, { w: 520, h: 160 })
+  .flow(spread({ by: &quot;station&quot;, dir: &quot;x&quot;, spacing: 40 }))
+  .mark(
+    chart()
+      .flow(spread({ by: &quot;quarter&quot;, dir: &quot;x&quot; }))
+      .mark(rect({ h: &quot;rain&quot; }))
+  );</code></pre>
+    </div>
+    <figure>
+      <img src="img/sketch-bars-shared.png" alt="Bar panels on one scale" />
+      <figcaption>Sketch.</figcaption>
+    </figure>
+  </div>
+  <div class="pair">
+    <div>
+      <pre><code class="language-javascript">chart(rain, { w: 520, h: 160 })
+  .flow(spread({ by: &quot;station&quot;, dir: &quot;x&quot;, spacing: 40 }))
+  .mark(
+    chart({ scales: { rain: &quot;independent&quot; } })
+      .flow(spread({ by: &quot;quarter&quot;, dir: &quot;x&quot; }))
+      .mark(rect({ h: &quot;rain&quot; }))
+  );</code></pre>
+      <pre><code class="language-python">chart(rain, w=520, h=160).flow(
+    spread(by=&quot;station&quot;, dir=&quot;x&quot;, spacing=40)
+).mark(
+    chart(scales={&quot;rain&quot;: &quot;independent&quot;})
+    .flow(spread(by=&quot;quarter&quot;, dir=&quot;x&quot;))
+    .mark(rect(h=&quot;rain&quot;))
+)</code></pre>
+    </div>
+    <figure>
+      <img
+        src="img/sketch-bars-independent.png"
+        alt="Bar panels each with its own y"
+      />
+      <figcaption>Sketch.</figcaption>
+    </figure>
+  </div>
+  <div class="pair">
+    <div>
+      <pre><code class="language-javascript">chart(readings)
+  .flow(spread({ by: &quot;panel&quot;, dir: &quot;x&quot;, spacing: 40 }))
+  .mark(
+    chart({ scales: { temp: &quot;independent&quot; } })
+      .flow(spread({ by: &quot;cell&quot;, dir: &quot;x&quot; }))
+      .mark(rect({ w: 32, h: 32, fill: &quot;temp&quot; }))
+  );</code></pre>
+    </div>
+    <figure>
+      <img
+        src="img/sketch-colors.png"
+        alt="Color strips, shared and per panel"
+      />
+      <figcaption>Sketch. The lower half is this code.</figcaption>
+    </figure>
+  </div>
+  <p>
+    The default is written out as below. The render root has no chart around it,
+    so it owns every scale.
+  </p>
+  <pre><code class="language-javascript">// What an omitted option means. Every nested chart
+// shares with the chart around it.
+chart({ scales: &quot;shared&quot; });</code></pre>
+  <pre><code class="language-python">chart(scales=&quot;shared&quot;)</code></pre>
+  <p>A chart can own a scale while its siblings share, e.g., a zoomed inset.</p>
+  <pre><code class="language-javascript">// One panel of three owns its x scale, a zoomed
+// inset beside two panels that compare.
+spread({ dir: &quot;x&quot;, spacing: 24 }, [
+  chart(before)
+    .flow(scatter({ x: &quot;t&quot;, y: &quot;v&quot; }))
+    .mark(circle()),
+  chart(detail, { scales: { t: &quot;independent&quot; } })
+    .flow(scatter({ x: &quot;t&quot;, y: &quot;v&quot; }))
+    .mark(circle()),
+  chart(after)
+    .flow(scatter({ x: &quot;t&quot;, y: &quot;v&quot; }))
+    .mark(circle()),
+]);</code></pre>
+  <ul>
+    <li>
+      <strong>Desugars to:</strong> the chart node becomes a space root for the
+      units it names, in the keyed domain table, the way a coordinate transform
+      is one today for every unit. Where its content carries data it solves σ
+      (<code>isScope</code>). The prototype's <code>SharingPlan.spaces</code> is
+      this rule set on a parent for all its children, and under A it is set on
+      the child. One change is needed. The table keys a space root per axis
+      today, and A keys it per unit.
+    </li>
+    <li>
+      <strong>Position, size and color:</strong> alike. The same chart option
+      names a position unit, a size unit or a color unit. Color moves from the
+      one map per render into the keyed table, which is the one engine change A
+      needs beyond the per-unit key.
+    </li>
+    <li>
+      <strong><code>createOperator</code>:</strong> nothing to do. The scope is
+      the chart above the operator, so a user operator's <code>place</code> gets
+      <code>scales.r</code> from the nearest scope, as it does now.
+    </li>
+    <li>
+      <strong>Axes and legends:</strong> the chart that owns a scale draws its
+      guide. This is the rule the <code>axes</code> option already states, "a
+      chart nested in another reads its own option and draws only the axes of
+      the domains it owns". A shared scale's guide is drawn by its owner, and a
+      panel may draw a copy of it (#1056 splits the owner of a scale from the
+      node that draws an axis).
+    </li>
+    <li>
+      <strong>Overlap:</strong> <code>frame({ coord: Coord.linear() })</code> is
+      exactly <code>chart({ scales: "independent" })</code>, so the frame form
+      is defined by that rewrite and its use as an opt-out goes away. A
+      <code>coord</code> on a chart already starts a space for both axes, which
+      is a chart owning its position scales. <code>normalize</code>
+      overlaps in a small, degenerate case. A pie per lake fills its circle
+      either way, but normalizing changes the unit to a fraction of the total,
+      so the axis says so.
+    </li>
+    <li>
+      <strong>Trade-offs:</strong> it follows #1056 ("nest a chart to start a
+      new continuous space") and the rule that a coordinate transform lives only
+      on a chart. One new option on one construct and no new term. In the flow
+      form, the steps under the scope move into a nested chart in
+      <code>.mark()</code>, which is longer than an option on the split. It
+      cannot say a scope that is not a subtree.
+    </li>
+  </ul>
+
+  <h3 id="b">B. An option on the operator that splits</h3>
+  <p>
+    The stand-in. The operator that makes the children says whether they share,
+    as ggplot2's <code>scales</code> and Vega-Lite's <code>resolve</code> do.
+  </p>
+  <div class="pair">
+    <div>
+      <pre><code class="language-javascript">chart(hauls, { w: 360, h: 360 })
+  .flow(
+    pack({
+      by: &quot;lake&quot;,
+      spacing: 3,
+      scales: { r: &quot;independent&quot; },
+    }),
+    circleLake,
+    pack({ by: &quot;species&quot;, spacing: 2 }),
+    circleSpecies,
+    pack({ spacing: 1 })
+  )
+  .mark(circle({ r: &quot;r&quot;, fill: &quot;species&quot; }));</code></pre>
+      <pre><code class="language-python">chart(hauls, w=360, h=360).flow(
+    pack(by=&quot;lake&quot;, spacing=3, scales={&quot;r&quot;: &quot;independent&quot;}),
+    circle_lake,
+    pack(by=&quot;species&quot;, spacing=2),
+    circle_species,
+    pack(spacing=1),
+).mark(circle(r=&quot;r&quot;, fill=&quot;species&quot;))</code></pre>
+    </div>
+    <figure>
+      <img
+        src="img/pl-scope-independent-v5.png"
+        alt="Each lake on its own scale"
+      />
+      <figcaption>Render. This is the stand-in itself.</figcaption>
+    </figure>
+  </div>
+  <div class="pair">
+    <div>
+      <pre><code class="language-javascript">chart(rain, { w: 520, h: 160 })
+  .flow(
+    spread({
+      by: &quot;station&quot;,
+      dir: &quot;x&quot;,
+      spacing: 40,
+      scales: { rain: &quot;independent&quot; },
+    }),
+    spread({ by: &quot;quarter&quot;, dir: &quot;x&quot; })
+  )
+  .mark(rect({ h: &quot;rain&quot; }));</code></pre>
+      <pre><code class="language-javascript">// What an omitted option means, on every operator
+// that has children.
+spread({ by: &quot;station&quot;, dir: &quot;x&quot;, scales: &quot;shared&quot; });</code></pre>
+    </div>
+    <figure>
+      <img
+        src="img/sketch-bars-independent.png"
+        alt="Bar panels each with its own y"
+      />
+      <figcaption>Sketch.</figcaption>
+    </figure>
+  </div>
+  <ul>
+    <li>
+      <strong>Desugars to:</strong> <code>SharingPlan.spaces</code> for every
+      child (<code>withScaleSharing</code>), as built.
+    </li>
+    <li><strong>Position, size and color:</strong> alike, as in A.</li>
+    <li>
+      <strong><code>createOperator</code>:</strong> the factory adds the option
+      to every operator, as the prototype does.
+    </li>
+    <li>
+      <strong>Axes and legends:</strong> each child owns its scales but is not a
+      chart, so which node draws its axis needs a new rule.
+    </li>
+    <li>
+      <strong>Overlap:</strong> B on a parent is exactly A on each of its
+      children, so it is sugar for A. Every operator with children takes the
+      option, which is the spread of scope options across operators that the
+      coordinate rule asked to avoid ("giving group() a bunch of options cuts
+      against that").
+    </li>
+    <li>
+      <strong>Trade-offs:</strong> short in the flow form. All children or none,
+      so the inset cannot be said. It is the Vega-Lite shape Josh is skeptical
+      of.
+    </li>
+  </ul>
+
+  <h3 id="c">C. Scales are values the author names</h3>
+  <p>
+    The D3 shape. The author makes a scale value and passes it to the channels
+    that use it. Parts that get the same value share.
+  </p>
+  <div class="pair">
+    <div>
+      <pre><code class="language-javascript">// One scale value per station, made in the mark
+// function, so each panel has its own.
+chart(rain, { w: 520, h: 160 })
+  .flow(spread({ by: &quot;station&quot;, dir: &quot;x&quot;, spacing: 40 }))
+  .mark((d) =&gt; {
+    const y = Scale.linear();
+    return chart(d)
+      .flow(spread({ by: &quot;quarter&quot;, dir: &quot;x&quot; }))
+      .mark(rect({ h: field(&quot;rain&quot;).scale(y) }));
+  });</code></pre>
+      <pre><code class="language-python">def panel(d):
+    y = Scale.linear()
+    return (
+        chart(d)
+        .flow(spread(by=&quot;quarter&quot;, dir=&quot;x&quot;))
+        .mark(rect(h=field(&quot;rain&quot;).scale(y)))
+    )
+
+
+chart(rain, w=520, h=160).flow(
+    spread(by=&quot;station&quot;, dir=&quot;x&quot;, spacing=40)
+).mark(panel)</code></pre>
+    </div>
+    <figure>
+      <img
+        src="img/sketch-bars-independent.png"
+        alt="Bar panels each with its own y"
+      />
+      <figcaption>Sketch.</figcaption>
+    </figure>
+  </div>
+  <pre><code class="language-javascript">// What an omitted scale means, the one scale of
+// the unit in this render.
+rect({ h: field(&quot;rain&quot;).scale(Scale.of(&quot;rain&quot;)) });</code></pre>
+  <pre><code class="language-javascript">// Two renders on one page that share a y scale,
+// the one case only values reach.
+const y = Scale.linear();
+chart(north)
+  .flow(spread({ by: &quot;month&quot;, dir: &quot;x&quot; }))
+  .mark(rect({ h: field(&quot;rain&quot;).scale(y) }))
+  .render(left);
+chart(south)
+  .flow(spread({ by: &quot;month&quot;, dir: &quot;x&quot; }))
+  .mark(rect({ h: field(&quot;rain&quot;).scale(y) }))
+  .render(right);</code></pre>
+  <ul>
+    <li>
+      <strong>Desugars to:</strong> a scale value becomes one more key in the
+      keyed domain table, next to the unit, and its scope is every part that
+      uses it. Its fit is solved at the lowest node that holds every use.
+    </li>
+    <li>
+      <strong>Position, size and color:</strong> alike, by passing a value to
+      any channel.
+    </li>
+    <li>
+      <strong><code>createOperator</code>:</strong> a size channel needs a way
+      to take a scale value.
+    </li>
+    <li>
+      <strong>Axes and legends:</strong> drawn by the lowest node that holds
+      every use, which can be far from where the author made the value.
+    </li>
+    <li>
+      <strong>Overlap:</strong> it overlaps units in a large, partial way. A
+      unit already names which values share a domain, and a scale value would
+      name it a second way. That is the overlap the API rules warn against.
+    </li>
+    <li>
+      <strong>Trade-offs:</strong> it reaches any grouping and two renders on
+      one page. It puts the scale back in the author's hands, which GoFish moved
+      onto the data type. A declared domain in the schema reaches two renders in
+      the type's way (domains are types), once a continuous domain can be
+      declared.
+    </li>
+  </ul>
+
+  <h3 id="d">D. A scale split by a data key, declared at the top</h3>
+  <p>
+    An environment form. The top chart states, for a unit, which data key splits
+    its scale. Every part whose rows carry that key reads the scale for its
+    value of the key, wherever the layout puts it. This is the essay's
+    "independence is narrowing" (a group re-types its rows to a narrower domain)
+    made into an option.
+  </p>
+  <div class="pair">
+    <div>
+      <pre><code class="language-javascript">// Declared once at the top, one rain scale per
+// station, wherever its rows are drawn.
+chart(rain, {
+  w: 520,
+  h: 160,
+  scales: { rain: { per: &quot;station&quot; } },
+})
+  .flow(
+    spread({ by: &quot;station&quot;, dir: &quot;x&quot;, spacing: 40 }),
+    spread({ by: &quot;quarter&quot;, dir: &quot;x&quot; })
+  )
+  .mark(rect({ h: &quot;rain&quot; }));</code></pre>
+      <pre><code class="language-python">chart(
+    rain, w=520, h=160, scales={&quot;rain&quot;: {&quot;per&quot;: &quot;station&quot;}}
+).flow(
+    spread(by=&quot;station&quot;, dir=&quot;x&quot;, spacing=40),
+    spread(by=&quot;quarter&quot;, dir=&quot;x&quot;),
+).mark(
+    rect(h=&quot;rain&quot;)
+)</code></pre>
+    </div>
+    <figure>
+      <img
+        src="img/sketch-bars-independent.png"
+        alt="Bar panels each with its own y"
+      />
+      <figcaption>Sketch.</figcaption>
+    </figure>
+  </div>
+  <div class="pair">
+    <div>
+      <pre><code class="language-javascript">chart(hauls, {
+  w: 360,
+  h: 360,
+  scales: { r: { per: &quot;lake&quot; } },
+})
+  .flow(
+    pack({ by: &quot;lake&quot;, spacing: 3 }),
+    circleLake,
+    pack({ by: &quot;species&quot;, spacing: 2 }),
+    circleSpecies,
+    pack({ spacing: 1 })
+  )
+  .mark(circle({ r: &quot;r&quot;, fill: &quot;species&quot; }));</code></pre>
+      <pre><code class="language-javascript">// What an omitted option means, one scale per
+// unit, split by nothing.
+chart(rain, { scales: { rain: { per: [] } } });</code></pre>
+    </div>
+    <figure>
+      <img
+        src="img/pl-scope-independent-v5.png"
+        alt="Each lake on its own scale"
+      />
+      <figcaption>Render of the stand-in, the same picture.</figcaption>
+    </figure>
+  </div>
+  <ul>
+    <li>
+      <strong>Desugars to:</strong> the domain key becomes the unit plus the
+      value of the split key. The fit is solved at the lowest sized node that
+      holds every row of one group.
+    </li>
+    <li><strong>Position, size and color:</strong> alike.</li>
+    <li>
+      <strong><code>createOperator</code>:</strong> nothing to do.
+    </li>
+    <li>
+      <strong>Axes and legends:</strong> each panel draws a copy of the scale of
+      its group. When one panel holds two groups, it needs two axes, a dual
+      axis.
+    </li>
+    <li>
+      <strong>Overlap:</strong> where each group is a subtree, D is A written at
+      the top. Where it is not, D says something A cannot. A zoomed inset has no
+      key that sets it apart, so D cannot say it and A can.
+    </li>
+    <li>
+      <strong>Trade-offs:</strong> no nesting in the flow form and it reaches
+      groups that are not subtrees. The scope is no longer visible in the tree,
+      which is the cost Compose's guide names for <code>CompositionLocal</code>,
+      since a part's behavior depends on a statement far above it.
+    </li>
+  </ul>
+
+  <h2 id="keys">Does the statement name a unit or a channel?</h2>
+  <p>
+    This choice is separate from where the statement lives.
+    <code>scales: { y: "independent" }</code> names a channel, as ggplot2 and
+    Vega-Lite do. <code>scales: { rain: "independent" }</code> names a unit.
+  </p>
+  <ul>
+    <li>
+      The engine keys domains by unit, and the signed-off color ranges are keyed
+      by unit too (<code>color: { Region: Color.palette(...) }</code>). Naming a
+      unit matches both, so <code>scales: "independent"</code> is every unit and
+      <code>scales: { rain: "independent" }</code> is one, the same shape as
+      <code>color</code>.
+    </li>
+    <li>
+      A unit separates a dual axis, with two units on y, one owned and one
+      shared. A channel cannot.
+    </li>
+    <li>
+      In a pack, the radius is on the x and y scale, so naming a channel would
+      mean writing <code>x</code> and <code>y</code> to free a size. A unit
+      names <code>r</code> directly.
+    </li>
+    <li>
+      A channel is the name an author from ggplot2 or Vega-Lite expects, e.g.,
+      "free y".
+    </li>
+  </ul>
+
+  <h2 id="tensions">Josh's two questions</h2>
+  <h3>Is the same size everywhere always right?</h3>
+  <p>
+    It is the right default and not always right. One size everywhere means the
+    same amount looks the same everywhere, which is the expressiveness principle
+    the data type work follows. A scale for each part breaks that without
+    warning. #1056's example is a weather station that started in 2019, whose
+    panel silently starts its x axis there. ggplot2, Vega-Lite's facets and Plot
+    all share by default.
+  </p>
+  <p>The counterexamples are of three kinds, and only one needs a scope.</p>
+  <ul>
+    <li>
+      <strong>A scope.</strong> The question is the shape inside each part, and
+      the parts differ in level by a large factor, e.g., the desert station's
+      seasons. Here an author wants an independent scale and says so.
+    </li>
+    <li>
+      <strong>A unit.</strong> The row where Lake B's counts are 20 times larger
+      is, as built, a different unit. Two units never share a domain in the
+      keyed table, so stating the unit separates them with no scope.
+    </li>
+    <li>
+      <strong>A fraction.</strong> "What share of each lake is each species" is
+      a question about fractions. <code>normalize</code> answers it, and its
+      unit says so on the axis.
+    </li>
+  </ul>
+  <p>
+    So the default is shared for position, size and color, and independence is
+    something an author writes.
+  </p>
+
+  <h3>Is a scope tied to the tree?</h3>
+  <p>
+    Almost always. Every precedent from Typst and the UI frameworks is a
+    subtree, and so is every example above. The hardest case found is a scale
+    grouped by one key while the layout groups by another.
+  </p>
+  <figure>
+    <img
+      src="img/sketch-hard-by-city.png"
+      alt="A grid with rows by year and a scale per city across the rows"
+      style="max-width: 560px; width: 100%"
+    />
+    <figcaption>
+      Sketch. Rows by year, and a scale for each city across the rows.
+    </figcaption>
+  </figure>
+  <div class="pair">
+    <div>
+      <pre><code class="language-javascript">// A. The layout must group by city first, so that
+// the chart for a city is a subtree.
+chart(population)
+  .flow(spread({ by: &quot;city&quot;, dir: &quot;x&quot;, spacing: 40 }))
+  .mark(
+    chart({ scales: { people: &quot;independent&quot; } })
+      .flow(spread({ by: &quot;year&quot;, dir: &quot;y&quot; }))
+      .mark(rect({ w: &quot;people&quot;, h: 30 }))
+  );</code></pre>
+    </div>
+    <div>
+      <pre><code class="language-javascript">// D. The layout groups by year, and the scale
+// still groups by city.
+chart(population, { scales: { people: { per: &quot;city&quot; } } })
+  .flow(
+    spread({ by: &quot;year&quot;, dir: &quot;y&quot;, spacing: 40 }),
+    spread({ by: &quot;city&quot;, dir: &quot;x&quot;, spacing: 40 })
+  )
+  .mark(rect({ w: &quot;people&quot;, h: 30 }));</code></pre>
+    </div>
+  </div>
+  <div class="tablewrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Case</th>
+          <th>A, a chart</th>
+          <th>B, on the split</th>
+          <th>C, values</th>
+          <th>D, a key</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>The grid above</td>
+          <td>Yes, by nesting city first. The picture is the same.</td>
+          <td>Yes, the same way.</td>
+          <td>Yes.</td>
+          <td>Yes, as drawn.</td>
+        </tr>
+        <tr>
+          <td>
+            Grouped bars, with a group per year, a bar per city inside, and a
+            scale per city
+          </td>
+          <td>No. The cities are not a subtree.</td>
+          <td>No.</td>
+          <td>Yes.</td>
+          <td>Yes, with two y axes.</td>
+        </tr>
+        <tr>
+          <td>Panels 1 and 3 share, panel 2 is an inset</td>
+          <td>Yes, panel 2 owns its scale.</td>
+          <td>No.</td>
+          <td>Yes.</td>
+          <td>No key sets panel 2 apart.</td>
+        </tr>
+        <tr>
+          <td>Two renders on one page share a scale</td>
+          <td>No. Render them as one graphic, or declare the domain.</td>
+          <td>No.</td>
+          <td>Yes.</td>
+          <td>No.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    The grouped bar chart with a scale per city is a dual axis chart, which the
+    principles page names as a chart that falls out of <code>layer</code>. A
+    grouping by a key column is also what #1122 asks for, where a column names
+    the quantity each row measures, and a unit from a key column would give it a
+    unit per city with no scope at all.
+  </p>
+
+  <h2 id="recommendation">The recommendation</h2>
+  <p>
+    <strong>A, keyed by unit.</strong> A nested chart starts a scope for the
+    units it names, shared is the default and is written
+    <code>scales: "shared"</code>, and the stand-in and the
+    <code>frame</code> opt-out are deleted.
+  </p>
+  <ul>
+    <li>
+      It desugars into what exists. A space root per unit in the keyed table and
+      <code>isScope</code> are the whole rule, and a coordinate transform is
+      already the case where a node owns every unit (principles, "Why keep the
+      core small").
+    </li>
+    <li>
+      One construct holds it, the one that already holds the coordinate
+      transform, the axes option and the color range. It is #1056's lean, and it
+      answers #1129's open question 1 with a named opt-out.
+    </li>
+    <li>
+      The statement sits on the subtree, as in every Typst and UI framework
+      precedent, and the scope is visible in the tree. This matches Josh's prior
+      that scales are scoped to subtrees.
+    </li>
+    <li>
+      Position, size and color follow one rule, and a user operator gets it with
+      no work.
+    </li>
+    <li>
+      Keys are units, the same shape as the signed-off <code>color</code>
+      option, with the same form in JS and Python.
+    </li>
+  </ul>
+  <p>
+    <strong>The runner-up is D.</strong> It would become the pick if real
+    gallery examples need a scale grouped by a key that is not a subtree, such
+    as the grouped bars above. If it comes, <code>per</code> is a value of the
+    same <code>scales</code> option on the top chart, and A's form stays as the
+    subtree case. B is sugar for A and is not needed. C is rejected, because a
+    unit already names what shares, and the case only C reaches, two renders on
+    one page, is better served by declaring the domain on the column's type.
+  </p>
+
+  <h2 id="related">Related issues</h2>
+  <ul>
+    <li>
+      <strong>#1056.</strong> Is the chart the only root of a continuous space?
+      It splits the owner of a scale from the node that draws its axis. This
+      proposal is its answer for scales.
+    </li>
+    <li>
+      <strong>#954.</strong> Under middle alignment, each row got a scale of its
+      own as a side effect, and the fix waits for this choice.
+    </li>
+    <li>
+      <strong>#581.</strong> Renaming the deleted
+      <code>sharedScale</code> option to <code>scaleRoot</code>. Still open, and
+      it closes with this.
+    </li>
+    <li>
+      <strong>#1129.</strong> Deleted <code>sharedScale</code>, keyed domains by
+      unit, and left open which opt-out to name.
+    </li>
+    <li>
+      <strong>#1114.</strong> A size never splits a domain, and every sized node
+      solves.
+    </li>
+    <li>
+      <strong>#1122.</strong> A unit from a key column, which covers some cases
+      that look like scopes.
+    </li>
+    <li>
+      <strong>#972 and #967.</strong> Area circles and fitting a pack to its
+      bounds, where the size scale question came up.
+    </li>
+    <li>
+      <strong>#1324 and #1322.</strong> Ranges for color and size scales, and
+      legends. A size legend does not exist yet.
+    </li>
+    <li>
+      <strong>#1396.</strong> Themes, where the same "nearest ancestor wins"
+      shape is proposed for styling.
+    </li>
+    <li>
+      <strong>#616.</strong> <code>.layer()</code> and <code>resolve</code>,
+      which treat a nested chart as a unit.
+    </li>
+  </ul>
+
+  <h2 id="decisions">Decisions</h2>
+  <ol class="decisions">
+    <li>
+      Should the keys of <code>scales</code> be units (<code>rain</code>), as
+      recommended, or channels (<code>y</code>)?
+    </li>
+    <li>
+      Should a range stated on a nested chart, e.g.,
+      <code>color: { Region: Color.palette(...) }</code>, also make that chart
+      own the scale, as the scale ranges sign-off suggested, or must ownership
+      always be written in <code>scales</code>?
+    </li>
+    <li>
+      Should D's <code>per</code> wait for a real example, as recommended, or be
+      added now beside A?
+    </li>
+  </ol>
+  <p>The syntax to review:</p>
+  <pre><code class="language-javascript">chart(rain, { w: 520, h: 160 })
+  .flow(spread({ by: &quot;station&quot;, dir: &quot;x&quot;, spacing: 40 }))
+  .mark(
+    chart({ scales: { rain: &quot;independent&quot; } })
+      .flow(spread({ by: &quot;quarter&quot;, dir: &quot;x&quot; }))
+      .mark(rect({ h: &quot;rain&quot; }))
+  );</code></pre>
+</main>
+
+<script>
+  (function () {
+    document.querySelectorAll("pre code").forEach(function (el) {
+      try {
+        if (window.hljs) hljs.highlightElement(el);
+      } catch (e) {}
+      el.innerHTML = el.innerHTML
+        .split("\n")
+        .map(function (line) {
+          return '<span class="ln">' + (line || " ") + "</span>";
+        })
+        .join("");
+    });
+  })();
+</script>
