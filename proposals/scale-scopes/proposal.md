@@ -58,7 +58,7 @@ He also asked that this round look at the type system proposal. "Domains and typ
 
 <span class="new">Added 2026-12-04, round 4</span> He decided that a key's list of levels lives on its column's type, and that dense groups are written `by: field("key").dropEmpty()` on the split. On the question of which design should remove the wall for panels that each work out their own levels, he wrote this.
 
-> I don't know what \[a phrase this page used, now removed\] means. I don't think we should change how spread's layout works. Is it possible to desugar into the full spread by adding blank marks for empty keys?
+> I don't know what "typed apart" means. I don't think we should change how spread's layout works. Is it possible to desugar into the full spread by adding blank marks for empty keys?
 
 On `spread({ by: field("key").dropEmpty(), dir: "x", spacing: 0 })`, he wrote this.
 
