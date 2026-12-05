@@ -15,6 +15,7 @@ import {
   text,
   Unit,
 } from "../../src/lib";
+import { createGradientScale } from "../../src/ast/colorSchemes";
 
 // PROTOTYPE stories for the scale scopes proposal (proposals/scale-scopes/):
 // a grouped bar chart where some groups are missing some keys, in today's
@@ -265,6 +266,192 @@ export const RangeOverride: StoryObj = {
         chart(d, d[0].station === "C" ? { color: greys } : {})
           .flow(spread({ by: "quarter", dir: "x", spacing: 2 }))
           .mark(rect({ h: "rain", fill: "quarter" }))
+      )
+      .render(container);
+    return container;
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Round 5. The range examples again, with the quarters declared on the type.
+const Quarter = Unit({ domain: Domain.discrete(["Q1", "Q2", "Q3", "Q4"]) });
+const panelQ = (s: string, opts: Record<string, unknown>) =>
+  chart(at(s), { w: 120, h: 140, schema: { quarter: Quarter }, ...opts })
+    .flow(spread({ by: "quarter", dir: "x", spacing: 2 }))
+    .mark(rect({ h: "rain", fill: "quarter" }));
+
+/** (a) with declared quarters: panel C states a grey palette. */
+export const RangeOtherPaletteDeclared: StoryObj = {
+  render: () => {
+    const container = initializeContainer();
+    spread({ dir: "x", spacing: 40 }, [
+      panelQ("A", { color }),
+      panelQ("B", { color }),
+      panelQ("C", { color: greys }),
+    ]).render(container, { w: 720, h: 200 });
+    return container;
+  },
+};
+
+/** (b) with declared quarters: every panel restates the palette; C first. */
+export const RangeSamePaletteDeclared: StoryObj = {
+  render: () => {
+    const container = initializeContainer();
+    spread({ dir: "x", spacing: 40 }, [
+      panelQ("C", { color }),
+      panelQ("A", { color }),
+      panelQ("B", { color }),
+    ]).render(container, { w: 720, h: 200 });
+    return container;
+  },
+};
+
+/** (e) with declared quarters: a palette at the top, greys in C's chart. */
+export const RangeOverrideDeclared: StoryObj = {
+  render: () => {
+    const container = initializeContainer();
+    chart(rain, { w: 440, h: 140, color, schema: { quarter: Quarter } })
+      .flow(spread({ by: "station", dir: "x", spacing: 40 }))
+      .mark((d: Rain[]) =>
+        chart(d, d[0].station === "C" ? { color: greys } : {})
+          .flow(spread({ by: "quarter", dir: "x", spacing: 2 }))
+          .mark(rect({ h: "rain", fill: "quarter" }))
+      )
+      .render(container);
+    return container;
+  },
+};
+
+/** A stand-in for what the recommended rule draws for (b) with declared
+ *  quarters: one palette, and C keeps an empty Q1. C's Q1 is a row of 0. */
+export const RangeDeclaredFilled: StoryObj = {
+  render: () => {
+    const container = initializeContainer();
+    const withGap = [
+      { station: "C", quarter: "Q1", rain: 0 },
+      ...at("C"),
+      ...at("A"),
+      ...at("B"),
+    ];
+    chart(withGap, { w: 440, h: 140, color, schema: { quarter: Quarter } })
+      .flow(spread({ by: "station", dir: "x", spacing: 40 }))
+      .mark(
+        chart()
+          .flow(spread({ by: "quarter", dir: "x", spacing: 2 }))
+          .mark(rect({ h: "rain", fill: "quarter" }))
+      )
+      .render(container);
+    return container;
+  },
+};
+
+// A continuous color: each bar is filled by its rain, a number.
+const blues = Color.gradient(["#deebf7", "#08519c"]);
+const greyRamp = Color.gradient(["#eeeeee", "#222222"]);
+
+/** (f) The gradient stated once, at the top. */
+export const GradientStatedOnce: StoryObj = {
+  render: () => {
+    const container = initializeContainer();
+    chart(rain, { w: 440, h: 140, color: blues })
+      .flow(spread({ by: "station", dir: "x", spacing: 40 }))
+      .mark(
+        chart()
+          .flow(spread({ by: "quarter", dir: "x", spacing: 2 }))
+          .mark(rect({ h: "rain", fill: "rain" }))
+      )
+      .render(container);
+    return container;
+  },
+};
+
+/** (f) A gradient at the top, a grey gradient in C's chart. */
+export const GradientOverride: StoryObj = {
+  render: () => {
+    const container = initializeContainer();
+    chart(rain, { w: 440, h: 140, color: blues })
+      .flow(spread({ by: "station", dir: "x", spacing: 40 }))
+      .mark((d: Rain[]) =>
+        chart(d, d[0].station === "C" ? { color: greyRamp } : {})
+          .flow(spread({ by: "quarter", dir: "x", spacing: 2 }))
+          .mark(rect({ h: "rain", fill: "rain" }))
+      )
+      .render(container);
+    return container;
+  },
+};
+
+/** (f) Every panel restates the gradient; C first. */
+export const GradientRestated: StoryObj = {
+  render: () => {
+    const container = initializeContainer();
+    const panelG = (s: string) =>
+      chart(at(s), { w: 120, h: 140, color: blues })
+        .flow(spread({ by: "quarter", dir: "x", spacing: 2 }))
+        .mark(rect({ h: "rain", fill: "rain" }));
+    spread({ dir: "x", spacing: 40 }, [
+      panelG("C"),
+      panelG("A"),
+      panelG("B"),
+    ]).render(container, { w: 720, h: 200 });
+    return container;
+  },
+};
+
+// Stand-ins for what each rule would draw for GradientOverride. The colors
+// are computed here, with the engine's own gradient function, and given to
+// each bar as a literal fill, so no legend is drawn.
+const literalFill = (fillOf: (r: Rain) => string) => (d: Rain[]) =>
+  chart(d)
+    .flow(spread({ by: "quarter", dir: "x", spacing: 2 }))
+    .mark((rows: Rain[]) => rect({ h: "rain", fill: fillOf(rows[0]) })(rows));
+const extent = (rows: Rain[]): [number, number] => [
+  Math.min(...rows.map((r) => r.rain)),
+  Math.max(...rows.map((r) => r.rain)),
+];
+
+/** Rule (i): C's grey gradient spans C's own extent, 2 to 7. */
+export const GradientOverrideOwn: StoryObj = {
+  render: () => {
+    const container = initializeContainer();
+    const shared = createGradientScale(blues, extent(rain));
+    const own = createGradientScale(greyRamp, extent(at("C")));
+    chart(rain, { w: 440, h: 140 })
+      .flow(spread({ by: "station", dir: "x", spacing: 40 }))
+      .mark((d: Rain[]) =>
+        literalFill((r) => (r.station === "C" ? own : shared)(r.rain))(d)
+      )
+      .render(container);
+    return container;
+  },
+};
+
+/** Fit only: C's grey gradient spans the shared extent, 2 to 95. */
+export const GradientOverrideFit: StoryObj = {
+  render: () => {
+    const container = initializeContainer();
+    const shared = createGradientScale(blues, extent(rain));
+    const greysShared = createGradientScale(greyRamp, extent(rain));
+    chart(rain, { w: 440, h: 140 })
+      .flow(spread({ by: "station", dir: "x", spacing: 40 }))
+      .mark((d: Rain[]) =>
+        literalFill((r) => (r.station === "C" ? greysShared : shared)(r.rain))(
+          d
+        )
+      )
+      .render(container);
+    return container;
+  },
+};
+
+/** Rule (i) for the restated gradient: each panel spans its own extent. */
+export const GradientRestatedOwn: StoryObj = {
+  render: () => {
+    const container = initializeContainer();
+    chart([...at("C"), ...at("A"), ...at("B")], { w: 440, h: 140 })
+      .flow(spread({ by: "station", dir: "x", spacing: 40 }))
+      .mark((d: Rain[]) =>
+        literalFill((r) => createGradientScale(blues, extent(d))(r.rain))(d)
       )
       .render(container);
     return container;
@@ -638,4 +825,68 @@ export const NestedChart: StoryObj = {
       .render(container);
     return container;
   },
+};
+
+// ---------------------------------------------------------------------------
+// Empty keys proposal (proposals/empty-keys/): a modifier for the empty case.
+// Every candidate spelling desugars to the mark function form, so these
+// renders use it: the empty group draws a chosen placeholder.
+
+/** The empty case given its own mark: bars, labels and a stack. */
+export const EmptyModifier: StoryObj = {
+  render: () =>
+    candidates(
+      (m, el) => (m as any)(el),
+      [
+        [
+          'bars: rect({ w: 20, h: "value" }), empty: rect({ w: 20, h: 3, fill: "#bbb" })',
+          ((el: HTMLElement) =>
+            chart(full, { w: SW, h: SH, color })
+              .flow(
+                spread({ by: "group", dir: "x", spacing: 24 }),
+                spread({ by: "key", dir: "x", spacing: 0 })
+              )
+              .mark(
+                orEmpty(
+                  rect({ w: 20, h: "value", fill: "key" }) as AnyMark,
+                  rect({ w: 20, h: 3, fill: "#bbb" }) as AnyMark
+                ) as any
+              )
+              .render(el)) as any,
+        ],
+        [
+          'labels: text({ text: field("label") }), empty: (rows, key) => text({ text: `no ${key}`, fill: "#999" })',
+          ((el: HTMLElement) =>
+            chart(full, { w: 560, h: 40, color })
+              .flow(
+                spread({ by: "group", dir: "x", spacing: 24 }),
+                spread({ by: "key", dir: "x", spacing: 4 })
+              )
+              .mark(
+                orEmpty(
+                  text({ text: field("label"), fill: field("key") }) as AnyMark,
+                  ((_rows: unknown, key: unknown) =>
+                    text({ text: `no ${key}`, fill: "#999" })) as AnyMark
+                ) as any
+              )
+              .render(el)) as any,
+        ],
+        [
+          'stack: rect({ h: "value" }), empty: rect({ h: 3, fill: "#bbb" })',
+          ((el: HTMLElement) =>
+            chart(full, { w: 300, h: SH, color })
+              .flow(
+                spread({ by: "group", dir: "x", spacing: 24 }),
+                stack({ by: "key", dir: "y" })
+              )
+              .mark(
+                orEmpty(
+                  rect({ h: "value", fill: "key" }) as AnyMark,
+                  rect({ h: 3, fill: "#bbb" }) as AnyMark
+                ) as any
+              )
+              .render(el)) as any,
+        ],
+      ]
+    ),
 };

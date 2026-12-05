@@ -66,6 +66,8 @@ On `spread({ by: field("key").dropEmpty(), dir: "x", spacing: 0 })`, he wrote th
 
 "Empty keys are blank marks" answers both notes. "The wall" in "Ordinal scales" now says in plain words which panels still cannot get gaps.
 
+<span class="new">Added 2026-12-04, round 5</span> After seeing examples (a), (b) and (d), he chose to judge the range rule once the domains and types work was in. "Does stating a range make a chart own the scale?" now draws (a), (b) and (e) again with the quarters declared, adds a continuous color as (f), and says which part of the question is left.
+
 His first notes raise these questions, and this page answers each.
 
 - Is one size everywhere always right? See "Josh's two questions". The answer is that it is the right default, and there are real counterexamples.
@@ -2086,9 +2088,13 @@ Round 3 removes the need for either. The dense list is `field("key").dropEmpty()
 The scale ranges sign-off (\#1324) made `color: Color.palette(...)` the range for every color mapping and `color: { Region: Color.palette(...) }` the range for one unit. It also signed off, in spirit, that "a nested chart that keys a unit owns an independent scale". That is rule (i) below. Josh was unsure when independence is needed and asked for cases. Size ranges are still open. The two rules are these.
 
 - **Rule (i).** A range stated on a nested chart makes that chart own the scale, its domain and its fit, and draw its guide.
-- **Rule (ii).** Ownership is only ever written in `scales`. A range stated on a chart that does not own the scale is an error when it differs from the owner's range, and nothing when it is the same.
+- **The fit-only rule**, which this page recommends. A range stated on a nested chart sets only how the scale is drawn below that chart, over the domain of the scope around it. Only `scales` gives a chart a domain of its own.
 
-Each example below is rain by quarter at three stations, where Station C has no Q1, unless it says otherwise. Renders are today's API, and sketches are labeled.
+An earlier round also listed a rule (ii), where a range that differs from the owner's range is an error. It is dropped, because it turns (a) and (c) into errors that have a plain meaning.
+
+<span class="new">Revised 2026-12-04, round 5</span> Josh chose to judge this after the domains and types work was in. It is in, and a key's levels now live on its column's type. So (a), (b) and (e) below are drawn again with the quarters declared, each with today's render first and then what each rule would draw. A new example, (f), uses a continuous color, because that is where the two rules still differ. "What the type decision settles" after (f) says what is left of the question.
+
+Each example below is rain by quarter at three stations, where Station C has no Q1, unless it says otherwise. A picture captioned "Render" is a real render of today's API. A "stand-in" is a real render of a spec written by hand to draw what a rule would draw. Sketches are labeled.
 
 ```js
 // Rain by quarter at three stations. Station C has no Q1.
@@ -2127,7 +2133,56 @@ The same code, read as the fit only.
 
 _Sketch. C's palette maps the shared list of quarters, so Q2 is the second grey in C as it is the second color in A._
 
-Rule (ii) makes this an error that tells the author to write `scales: { quarter: "independent" }`. Two palettes for one unit mean two legends whichever rule holds. The author most likely wants C to look different and still mean the same quarters, which is the third picture. Rule (i) draws something close, but a key's place in C's palette depends on which keys C has. So the answer differs by half. The author wants the fit to change and the domain to stay shared.
+Two palettes for one unit mean two legends whichever rule holds. The author most likely wants C to look different and still mean the same quarters, which is the third picture. Rule (i) draws something close, but a key's place in C's palette depends on which keys C has. So the answer differs by half. The author wants the fit to change and the domain to stay shared.
+
+<span class="new">Revised 2026-12-04, round 5</span> The same panels with the quarters declared on the type. Every example from here on uses this `panel`.
+
+```js
+// Round 5. The same panels, with the quarters declared on the
+// column's type in the form on main today. Station C still has
+// no Q1 row.
+const Quarter = Unit({
+  domain: Domain.discrete(["Q1", "Q2", "Q3", "Q4"]),
+});
+const panel = (s, opts) =>
+  chart(at(s), {
+    w: 120,
+    h: 140,
+    schema: { quarter: Quarter },
+    ...opts,
+  })
+    .flow(spread({ by: "quarter", dir: "x", spacing: 2 }))
+    .mark(rect({ h: "rain", fill: "quarter" }));
+```
+
+```js
+// (a) with the quarters declared. Panel C states a grey palette.
+spread({ dir: "x", spacing: 40 }, [
+  panel("A", { color: Color.palette("tableau10") }),
+  panel("B", { color: Color.palette("tableau10") }),
+  panel("C", {
+    color: Color.palette(["#222", "#555", "#888", "#bbb"]),
+  }),
+]);
+```
+
+![C's grey palette is still ignored, and C has no Q1 slot](img/range2-other-palette-declared.png)
+
+_Render of today, the story RangeOtherPaletteDeclared. Declaring the levels changes nothing. C's grey palette is still ignored with no warning, and C still has no slot for Q1, so its Q2 sits where A has Q1._
+
+The same code, read under rule (i).
+
+![C in greys from the start of the palette, with no Q1 slot](img/sketch-range-a-own.png)
+
+_Sketch. C owns quarter, so its levels are the ones in its rows, as `scales` makes them for the pie per region. C drops its Q1 slot, and its Q2 takes the first grey._
+
+The same code, read under the fit-only rule.
+
+![C in greys by the declared quarters, with an empty Q1](img/sketch-range2-a-fit.png)
+
+_Sketch. C keeps the declared list, so it has an empty Q1 slot, and its greys go by the list, so Q2 is the second grey._
+
+Rule (i) gives C the levels in its rows, so C loses the Q1 slot that the type declared and the decided gaps would draw. The fit-only rule keeps the declared list for both position and color, and changes only the colors.
 
 ### (b) Every panel restates the same palette
 
@@ -2163,9 +2218,65 @@ chart(rain, { color: Color.palette("tableau10") })
 
 ![One color per quarter in every panel](img/range-stated-once.png)
 
-_Render of the palette stated once. This is what rule (ii) draws for the restated spec._
+_Render of the palette stated once. Each quarter has one color in every panel. The fit-only rule draws these colors for the restated spec._
 
-Rule (ii) wins. An author who repeats a palette, e.g., in a helper that makes each panel, means one palette. Rule (i) silently splits the domain, so a color means different quarters in different panels. Restating the fit changes nothing, so both halves stay shared. <span class="new">Added 2026-12-04, round 3</span> Under the type rule the bug goes away where the quarters are declared, because a color is then a level's place in the declared list. With inferred levels it stays until the wall in "Ordinal scales" is removed, because each panel here types its own rows.
+The palette stated once draws what the author means. An author who repeats a palette, e.g., in a helper that makes each panel, means one palette. Rule (i) silently splits the domain, so a color means different quarters in different panels. Under the fit-only rule, restating the fit changes nothing, so both halves stay shared.
+
+<span class="new">Revised 2026-12-04, round 5</span> The same with the quarters declared.
+
+```js
+// (b) with the quarters declared. Every panel restates the same
+// palette, and C comes first.
+spread({ dir: "x", spacing: 40 }, [
+  panel("C", { color: Color.palette("tableau10") }),
+  panel("A", { color: Color.palette("tableau10") }),
+  panel("B", { color: Color.palette("tableau10") }),
+]);
+```
+
+![Q1 and Q2 are still both blue, and the legend lists Q2, Q3, Q4, Q1](img/range2-same-palette-declared.png)
+
+_Render of today, the story RangeSamePaletteDeclared. Declaring the levels does not fix the bug on main. Q1 and Q2 are still both blue, C still has no Q1 slot, and the legend lists Q2, Q3, Q4, Q1. Main gives a key the color at its place among the keys a chart has seen, sorted by the levels (`_node.ts:1438`), not its place in the levels. C has seen only Q2 to Q4, so its Q2 takes the first color, and then A's Q1 takes the first color too._
+
+The same code, read under rule (i).
+
+![C's Q2 is blue and A's Q1 is blue, with two legends](img/sketch-range-b-own.png)
+
+_Sketch. Each panel owns quarter, so each colors the levels in its own rows. C's Q2 has the color of A's Q1, C has no Q1 slot, and there are two legends. This is today's bug made the rule._
+
+The same code, read under the fit-only rule.
+
+```js
+// A stand-in for the fit-only picture, drawn today. One chart
+// and one palette, with C's Q1 written as a row of 0, so C has
+// the empty Q1 slot that the decided gaps would give it.
+chart(
+  [
+    { station: "C", quarter: "Q1", rain: 0 },
+    ...at("C"),
+    ...at("A"),
+    ...at("B"),
+  ],
+  {
+    w: 440,
+    h: 140,
+    color: Color.palette("tableau10"),
+    schema: { quarter: Quarter },
+  }
+)
+  .flow(spread({ by: "station", dir: "x", spacing: 40 }))
+  .mark(
+    chart()
+      .flow(spread({ by: "quarter", dir: "x", spacing: 2 }))
+      .mark(rect({ h: "rain", fill: "quarter" }))
+  );
+```
+
+![One color per quarter in every panel, and C has an empty Q1](img/range2-declared-filled.png)
+
+_Render of a stand-in, the story RangeDeclaredFilled. Every quarter has one color in every panel, and C has an empty Q1 slot._
+
+The decided type rule already fixes this bug under the fit-only rule. Change 3 in "The one rule that makes the gaps" gives a level the color at its place in the declared list, so Q2 is orange in every panel whichever chart is drawn first. Rule (i) brings the bug back as the intended behavior. With inferred levels, each panel here types its own rows, so the fix needs the declared shortcut from "The wall".
 
 ### (c) A size range on one panel
 
@@ -2189,7 +2300,9 @@ spread({ dir: "x", spacing: 40 }, [
 
 _Sketch. The top row keeps the shared counts and gives the inset smaller dots. The bottom row is rule (i), where 8 in the inset is as large as 40 in Lake A. Neither row can be rendered today, because the size family is open._
 
-Rule (ii) makes this an error, since only one size range can hold for one scale. A small inset that asks for small dots most likely wants smaller dots for the same counts, the top row. The bottom row is what `scales: { count: "independent" }` should draw, and the author should say so. So again the fit changes and the domain stays shared.
+A small inset that asks for small dots most likely wants smaller dots for the same counts, the top row. The bottom row is what `scales: { count: "independent" }` should draw, and the author should say so. So again the fit changes and the domain stays shared.
+
+<span class="new">Revised 2026-12-04, round 5</span> The type decision does not touch this example. A count has no list of levels, and a declared domain for a count, e.g., 0 to 100, is not built. So the two rows still differ, and this is still a real choice. Rule (i) draws the bottom row, and the fit-only rule draws the top row.
 
 ### (d) A position range: one panel states its own height
 
@@ -2214,6 +2327,8 @@ The same code, read under rule (i).
 _Sketch. C owns its domain too, 0 to 8._
 
 A size is the range of a position scale, and today it is already half of rule (i). A node with a size of its own solves its own σ, so it owns the fit, and its domain stays the shared one. This is the "fit only" rule, built and in use, and it is what makes small multiples of different sizes line up on their values. Full rule (i) would make every sized panel own its domain too, which no one would want from a size.
+
+<span class="new">Revised 2026-12-04, round 5</span> The type decision does not touch this example either. Rain has no declared domain, so C's axis runs over the extent of all the rows. Rule (i) draws C from 0 to 8, and the fit-only rule, which is what main does, draws C from 0 to 100.
 
 ### (e) A default at the top, overridden in one panel
 
@@ -2249,6 +2364,48 @@ The same code, read as the fit only.
 
 _Sketch. The override draws the same picture as (a) under the fit-only rule._
 
+<span class="new">Revised 2026-12-04, round 5</span> The same with the quarters declared at the top.
+
+```js
+// (e) with the quarters declared. A palette at the top, and
+// greys in C's chart.
+chart(rain, {
+  w: 440,
+  h: 140,
+  color: Color.palette("tableau10"),
+  schema: { quarter: Quarter },
+})
+  .flow(spread({ by: "station", dir: "x", spacing: 40 }))
+  .mark((d) =>
+    chart(
+      d,
+      d[0].station === "C"
+        ? {
+            color: Color.palette(["#222", "#555", "#888", "#bbb"]),
+          }
+        : {}
+    )
+      .flow(spread({ by: "quarter", dir: "x", spacing: 2 }))
+      .mark(rect({ h: "rain", fill: "quarter" }))
+  );
+```
+
+![C's greys are still ignored, and C has no Q1 slot](img/range2-override-declared.png)
+
+_Render of today, the story RangeOverrideDeclared. Nothing changes. C's greys are still ignored with no warning, and C has no Q1 slot. Here the colors agree across panels, because the top chart colors every quarter first, over all the rows._
+
+The same code, read under rule (i).
+
+![C in greys from the start of the palette, with no Q1 slot](img/sketch-range-a-own.png)
+
+_Sketch. The same picture as (a) under rule (i). C drops its Q1 slot, and its Q2 takes the first grey._
+
+The same code, read under the fit-only rule.
+
+![C in greys by the declared quarters, with an empty Q1](img/sketch-range2-a-fit.png)
+
+_Sketch. The same picture as (a) under the fit-only rule. C keeps an empty Q1, and Q2 is the second grey._
+
 ```typ
 #set text(fill: blue)
 #block[
@@ -2271,15 +2428,122 @@ _Sketch. The override draws the same picture as (a) under the fit-only rule._
 
 This is a theme. In Typst, a `set` rule that restates the value in effect changes nothing, and one that differs applies to its block only. CSS custom properties work the same way for a subtree. Neither has a domain, so both only ever restate a fit. Read as a theme, a palette on a nested chart is a fit for its subtree, which is the third picture of (a) and the restated case of (b) together. Rule (i) is not how either system treats a restated value.
 
+### (f) A continuous color <span class="new">Added 2026-12-04, round 5</span>
+
+Each bar is now filled by its rain, a number, through a gradient. Rain has no declared domain, so its extent, the lowest and the highest value, comes from the data. A and B run from 40 to 95, and C runs from 2 to 7. The question is whether a panel that states its own gradient also gets its own extent.
+
+```js
+// (f) A continuous color. Each bar is filled by its rain, a
+// number. The gradient is stated once, at the top.
+const blues = Color.gradient(["#deebf7", "#08519c"]);
+chart(rain, { w: 440, h: 140, color: blues })
+  .flow(spread({ by: "station", dir: "x", spacing: 40 }))
+  .mark(
+    chart()
+      .flow(spread({ by: "quarter", dir: "x", spacing: 2 }))
+      .mark(rect({ h: "rain", fill: "rain" }))
+  );
+```
+
+![One blue gradient over 2 to 95. C's bars are nearly white.](img/range2-gradient-once.png)
+
+_Render of today, the story GradientStatedOnce. One gradient over 2 to 95, so C's bars are nearly white. Both rules draw this, because no nested chart states a range._
+
+```js
+// (f) Panel C states a grey gradient.
+const greys = Color.gradient(["#eeeeee", "#222222"]);
+chart(rain, { w: 440, h: 140, color: blues })
+  .flow(spread({ by: "station", dir: "x", spacing: 40 }))
+  .mark((d) =>
+    chart(d, d[0].station === "C" ? { color: greys } : {})
+      .flow(spread({ by: "quarter", dir: "x", spacing: 2 }))
+      .mark(rect({ h: "rain", fill: "rain" }))
+  );
+```
+
+![C's grey gradient is ignored, and C is drawn in pale blue](img/range2-gradient-override.png)
+
+_Render of today, the story GradientOverride. C's grey gradient is ignored with no warning, and the picture is the same as the gradient stated once. The first chart to resolve a gradient sets it for the whole render (`_node.ts:1397`)._
+
+The same code, read under rule (i).
+
+![C's bars in greys from nearly white to nearly black](img/range2-gradient-override-own.png)
+
+_Render of a stand-in, the story GradientOverrideOwn. C's greys run over C's own extent, 2 to 7, so Q4 is nearly black and Q3 nearly white. The story computes each color with the engine's gradient function and gives it to the bar as a fixed fill, so no legend is drawn. Rule (i) would also draw a legend for C from 2 to 7._
+
+The same code, read under the fit-only rule.
+
+![C's bars in greys, all nearly white](img/range2-gradient-override-fit.png)
+
+_Render of a stand-in, the story GradientOverrideFit. C's greys run over the shared extent, 2 to 95, so all of C's bars are nearly white. C's legend would run from 2 to 95._
+
+Here the two rules draw two pictures that an author could each want. Rule (i) shows how C's quarters differ from each other, and a grey in C no longer means the same rain as a blue in A. The fit-only rule keeps one meaning for every color, so C reads as dry, and C's own differences are hard to see. Under the fit-only rule, an author who wants rule (i)'s picture writes it in `scales`.
+
+```js
+// Under the fit-only rule, C takes its own extent only when it
+// says so (proposed). The keys of scales are units, and rain is
+// both the height and the fill here, so this frees C's y too.
+chart(d, {
+  color: greys,
+  scales: { rain: "independent" },
+});
+```
+
+Rain is both the height and the fill in this example, and the keys of `scales` are units, so this also gives C its own y axis, 0 to 8. The fit-only rule has no way to write rule (i)'s exact picture, C's own color extent over the shared y axis. Rule (i) writes it, if it owns only the color scale. Round 2 met the same case on the grouped bars, one unit read by two channels where only one should change. There a `dropEmpty()` on the split answered it, and a continuous color has no split to put it on.
+
+```js
+// (f) Every panel restates the same gradient, and C comes first.
+const panelG = (s) =>
+  chart(at(s), { w: 120, h: 140, color: blues })
+    .flow(spread({ by: "quarter", dir: "x", spacing: 2 }))
+    .mark(rect({ h: "rain", fill: "rain" }));
+spread({ dir: "x", spacing: 40 }, [panelG("C"), panelG("A"), panelG("B")]);
+```
+
+![A's and B's bars are all the darkest blue, and the legend runs from 2 to 7](img/range2-gradient-restated.png)
+
+_Render of today, the story GradientRestated. This is a bug. C is drawn first, so C's own extent, 2 to 7, becomes the gradient for the whole render. Every bar in A and B is above 7 and draws the darkest blue, and the one legend runs from 2 to 7._
+
+The same code, read under rule (i).
+
+![Each panel runs from pale to dark blue over its own extent](img/range2-gradient-restated-own.png)
+
+_Render of a stand-in, the story GradientRestatedOwn. Each panel's gradient runs over its own extent, so C's Q4 at 7 mm is as dark as B's Q1 at 95 mm. Rule (i) would also draw three legends._
+
+The same code, read under the fit-only rule.
+
+![One blue gradient over 2 to 95. C's bars are nearly white.](img/range2-gradient-once.png)
+
+_Render of today, the gradient stated once. Restating the same gradient changes nothing, so the fit-only rule draws this._
+
+The restated gradient is the same case as (b). An author who repeats a gradient in a helper means one gradient, and rule (i) silently gives every panel a different meaning for each blue.
+
+### What the type decision settles <span class="new">Added 2026-12-04, round 5</span>
+
+For a key with declared levels, the list of values is on the type, so a palette has no list of its own to take. Under the fit-only rule, a palette maps the declared list in order. Rule (i) can differ from that in only one way. It can make the palette narrow the list to the levels in the chart's rows, which is the job of `dropEmpty()` on a split and of `scales`. In (a), (b) and (e) that drops C's declared Q1 slot and moves C's colors, and in (b) it makes today's bug the rule. If rule (i) narrowed only the color and kept the Q1 slot, C's Q2 would still take the first color. If rule (i) kept the declared list instead, it would draw the same picture as the fit-only rule. So for a declared key, rule (i) either undoes the declaration or draws nothing different.
+
+The same holds for inferred levels in one chart, because the split hands each panel the column's type over all the rows. Only separate charts, each given its own rows, still differ, and that is "The wall" with its declared shortcut.
+
+These are still a real choice.
+
+- A continuous color, (f).
+- A size range, (c).
+- A position range, (d). Main already does the fit only here, and no one has asked for a sized panel to own its domain.
+
+A declared continuous domain would not settle these. If rain were declared from 0 to 120, that would be the shared extent, and rule (i) would still give C the extent of its own rows, as `scales` does in "The continuous examples under the type rule".
+
+So the question is smaller. It is now this. When a nested chart states a range for a continuous scale, e.g., a color gradient or a size range, does the chart draw that range over the extent shared with the charts around it, or over the extent of its own rows? The fit-only rule says the shared extent, and a chart gets the extent of its own rows only from `scales`. The cost is the one in (f). With `scales` keyed by unit, a chart cannot take its own extent for the color of a unit and keep the shared extent for its position.
+
 ### What the examples say
 
-- (a) A different palette. The fit changes, the domain stays shared.
-- (b) The same palette restated. Rule (ii), both halves shared.
-- (c) A size range on an inset. The fit changes, the domain stays shared.
-- (d) A panel's own height. Today already the fit only, and correct.
-- (e) A theme override. The fit only, as in Typst and CSS.
+- (a) A different palette for a declared key. The fit changes and the declared list stays. Rule (i) drops C's Q1.
+- (b) The same palette restated. The fit-only rule keeps both halves shared. Rule (i) makes today's bug the rule.
+- (c) A size range on an inset. Still a real choice. The fit-only rule draws smaller dots for the same counts.
+- (d) A panel's own height. Main already does the fit only.
+- (e) A theme override. The same as (a), as in Typst and CSS.
+- (f) A continuous color. A real choice for an override, and the fit-only rule for a restated gradient.
 
-Rule (i) is never the picture an author most likely wants, and rule (ii) turns (a) and (c) into errors that have a reasonable meaning. The rule the examples point to is a third one. Ownership follows the half. A stated range restates the fit for the chart's subtree and never splits the domain, and the domain splits only in `scales`. This narrows the in-spirit sign-off. Keying a unit in `color` sets how that unit is drawn below the chart, and owning the unit's values is written in `scales`. It is the same split as size and `scales` on the grouped bars.
+Rule (i) is never the picture an author most likely wants for a key, and for a continuous scale it is one of two reasonable pictures. The rule the examples point to is the fit-only rule. Ownership follows the half. A stated range restates the fit for the chart's subtree and never splits the domain, and the domain splits only in `scales`. This narrows the in-spirit sign-off. Keying a unit in `color` sets how that unit is drawn below the chart, and owning the unit's values is written in `scales`. It is the same split as size and `scales` on the grouped bars.
 
 ```js
 // The rule this page recommends. A stated palette or size
@@ -2304,7 +2568,7 @@ chart(at("C"), { scales: { quarter: "independent" } }); // domain and fit
 - <span class="new">Added 2026-12-04, round 4</span> An empty level's child is the author's mark called with no rows, as for an empty bin on main. `spread` does not change. The override is the mark written as a function of its rows. The string channel that turns into literal text with no rows is a bug to fix with it.
 - <span class="new">Revised 2026-12-04, round 4</span> Panels that are separate `chart(...)` calls, each given its own rows, each work out their own list of levels. They line up only when the levels are declared or all the rows go to one chart. This is a declared shortcut with no engine change, and a lint could warn when the lists differ.
 - <span class="new">Added 2026-12-04, round 3</span> The type gives what is possible and what shares, the data in a scope gives the extent, and the view gives the fit and any override. `scales` is about the last two, so it keeps its job for continuous units and needs no kind for keys.
-- <span class="new">Added 2026-12-04, after Josh's note</span> Ownership follows the half. `scales` owns the domain. A stated size or range owns only the fit, for the chart's subtree. Today's sized nodes already work this way for position.
+- <span class="new">Added 2026-12-04, after Josh's note</span> Ownership follows the half. `scales` owns the domain. A stated size or range owns only the fit, for the chart's subtree. Today's sized nodes already work this way for position. <span class="new">Revised 2026-12-04, round 5</span> For a key the type decision settles this, and the open part is a continuous scale, e.g., a gradient or a size range.
 
 **The runner-up is D.** <span class="decided">Decided 2026-12-04</span> It waits for a real example. It would become the pick if real gallery examples need a scale grouped by a key that is not a subtree, such as the grouped bars with a scale per city above. If it comes, `per` is a value of the same `scales` option on the top chart, and A's form stays as the subtree case. B is sugar for A and is not needed. C is rejected, because a unit already names what shares, and the case only C reaches, two renders on one page, is better served by declaring the domain on the column's type.
 
@@ -2336,7 +2600,7 @@ chart(at("C"), { scales: { quarter: "independent" } }); // domain and fit
 
 <span class="new">Revised 2026-12-04, round 4</span> These are open.
 
-1.  Should a stated range own only the fit, as "Does stating a range make a chart own the scale?" recommends? A palette or size on a nested chart then changes how its subtree draws the scale over the shared domain, as a size does for position today, and only `scales` splits the domain. This replaces the in-spirit sign-off that a chart keying a unit owns the scale. Examples (a) to (e) are the evidence, each with its code above its picture.
+1.  <span class="new">Revised 2026-12-04, round 5</span> When a nested chart states a range for a continuous scale, e.g., a color gradient or a size range, does it draw that range over the extent shared with the charts around it, or over the extent of its own rows? The page recommends the shared extent, so a stated range sets only how the scale is drawn below that chart, and only `scales` gives a chart its own extent, as a size already does for position on main. For a key, the decision that levels live on the type has settled the rest. A palette maps the declared or inferred list in order and never changes it, because rule (i) there either drops declared levels or draws the same picture. Examples (c), (d) and (f) are the evidence that is left. The cost is that a chart cannot take its own color extent for a unit and keep the shared position extent for the same unit.
 2.  Should an empty level's child be the author's mark called with no rows, as "Empty keys are blank marks" recommends? It is what main does for an empty bin. A bar that fills its slot leaves a slot, a 20 px bar leaves 20 px, a size from the data leaves no room, and in a stack it adds nothing. The override is the mark written as a function of its rows, and `dropEmpty()` removes the slot. The alternative is a blank sized from its siblings, which an author would have to work out case by case. The string channel that turns into literal text with no rows would be fixed in the same change.
 3.  For panels that are separate `chart(...)` calls, each given its own rows and so each with its own list of levels, is the declared shortcut enough? The author declares the levels or passes all the rows to one chart, with no engine change. The open part is whether to build the lint that warns when such panels list different levels of one column.
 

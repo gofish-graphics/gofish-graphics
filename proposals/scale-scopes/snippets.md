@@ -737,6 +737,127 @@ chart(at("C"), { color: Color.palette(["#222", "#555", "#888", "#bbb"]) }); // f
 chart(at("C"), { scales: { quarter: "independent" } }); // domain and fit
 ```
 
+<!-- id: rng2-data -->
+
+```js
+// Round 5. The same panels, with the quarters declared on the
+// column's type in the form on main today. Station C still has
+// no Q1 row.
+const Quarter = Unit({
+  domain: Domain.discrete(["Q1", "Q2", "Q3", "Q4"]),
+});
+const panel = (s, opts) =>
+  chart(at(s), { w: 120, h: 140, schema: { quarter: Quarter }, ...opts })
+    .flow(spread({ by: "quarter", dir: "x", spacing: 2 }))
+    .mark(rect({ h: "rain", fill: "quarter" }));
+```
+
+<!-- id: rng2-a -->
+
+```js
+// (a) with the quarters declared. Panel C states a grey palette.
+spread({ dir: "x", spacing: 40 }, [
+  panel("A", { color: Color.palette("tableau10") }),
+  panel("B", { color: Color.palette("tableau10") }),
+  panel("C", { color: Color.palette(["#222", "#555", "#888", "#bbb"]) }),
+]);
+```
+
+<!-- id: rng2-b -->
+
+```js
+// (b) with the quarters declared. Every panel restates the same
+// palette, and C comes first.
+spread({ dir: "x", spacing: 40 }, [
+  panel("C", { color: Color.palette("tableau10") }),
+  panel("A", { color: Color.palette("tableau10") }),
+  panel("B", { color: Color.palette("tableau10") }),
+]);
+```
+
+<!-- id: rng2-b-standin -->
+
+```js
+// A stand-in for the fit-only picture, drawn today. One chart
+// and one palette, with C's Q1 written as a row of 0, so C has
+// the empty Q1 slot that the decided gaps would give it.
+chart([{ station: "C", quarter: "Q1", rain: 0 }, ...at("C"), ...at("A"), ...at("B")], {
+  w: 440,
+  h: 140,
+  color: Color.palette("tableau10"),
+  schema: { quarter: Quarter },
+})
+  .flow(spread({ by: "station", dir: "x", spacing: 40 }))
+  .mark(chart().flow(spread({ by: "quarter", dir: "x", spacing: 2 })).mark(rect({ h: "rain", fill: "quarter" })));
+```
+
+<!-- id: rng2-e -->
+
+```js
+// (e) with the quarters declared. A palette at the top, and
+// greys in C's chart.
+chart(rain, {
+  w: 440,
+  h: 140,
+  color: Color.palette("tableau10"),
+  schema: { quarter: Quarter },
+})
+  .flow(spread({ by: "station", dir: "x", spacing: 40 }))
+  .mark((d) =>
+    chart(d, d[0].station === "C" ? { color: Color.palette(["#222", "#555", "#888", "#bbb"]) } : {})
+      .flow(spread({ by: "quarter", dir: "x", spacing: 2 }))
+      .mark(rect({ h: "rain", fill: "quarter" }))
+  );
+```
+
+<!-- id: rng2-f-once -->
+
+```js
+// (f) A continuous color. Each bar is filled by its rain, a
+// number. The gradient is stated once, at the top.
+const blues = Color.gradient(["#deebf7", "#08519c"]);
+chart(rain, { w: 440, h: 140, color: blues })
+  .flow(spread({ by: "station", dir: "x", spacing: 40 }))
+  .mark(chart().flow(spread({ by: "quarter", dir: "x", spacing: 2 })).mark(rect({ h: "rain", fill: "rain" })));
+```
+
+<!-- id: rng2-f-override -->
+
+```js
+// (f) Panel C states a grey gradient.
+const greys = Color.gradient(["#eeeeee", "#222222"]);
+chart(rain, { w: 440, h: 140, color: blues })
+  .flow(spread({ by: "station", dir: "x", spacing: 40 }))
+  .mark((d) =>
+    chart(d, d[0].station === "C" ? { color: greys } : {})
+      .flow(spread({ by: "quarter", dir: "x", spacing: 2 }))
+      .mark(rect({ h: "rain", fill: "rain" }))
+  );
+```
+
+<!-- id: rng2-f-restated -->
+
+```js
+// (f) Every panel restates the same gradient, and C comes first.
+const panelG = (s) =>
+  chart(at(s), { w: 120, h: 140, color: blues })
+    .flow(spread({ by: "quarter", dir: "x", spacing: 2 }))
+    .mark(rect({ h: "rain", fill: "rain" }));
+spread({ dir: "x", spacing: 40 }, [panelG("C"), panelG("A"), panelG("B")]);
+```
+
+<!-- id: rng2-f-scales -->
+
+```js
+// Under the fit-only rule, C takes its own extent only when it
+// says so (proposed). The keys of scales are units, and rain is
+// both the height and the fill here, so this frees C's y too.
+chart(d, {
+  color: greys,
+  scales: { rain: "independent" },
+});
+```
+
 <!-- id: dt-binned -->
 
 ```js

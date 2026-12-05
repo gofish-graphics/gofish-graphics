@@ -425,6 +425,37 @@ def range_d_own():
     )
 
 
+def rows_gaps(s):
+    """Every declared quarter, with 0 for one the station lacks."""
+    return [(q, RAIN[s].get(q, 0)) for q in QUARTERS]
+
+
+def gap_panels(title, specs, legends):
+    """Like range_panels, but every panel has a slot for every quarter."""
+    w, h = 640, 240
+    body = [sketch_tag(w)]
+    body.append(
+        f"<text x='14' y='20' font-size='12' font-weight='bold' fill='{INK}'>{title}</text>"
+    )
+    for k, (s, m) in enumerate(specs):
+        body.append(
+            cpanel(40 + k * 150, 50, 110, 140, s, rows_gaps(s),
+                   [m[q] for q in QUARTERS], 100)
+        )
+    for x, t, pairs in legends:
+        body.append(clegend(x, 60, pairs, t))
+    return svg(w, h, "".join(body))
+
+
+def range2_a_fit():
+    greys = by_order(QUARTERS, GREYS)
+    return gap_panels(
+        "Fit only: C's greys follow the declared quarters, and Q1 is empty",
+        [("A", SHARED), ("B", SHARED), ("C", greys)],
+        [(490, "A and B", list(SHARED.items())), (566, "C", list(greys.items()))],
+    )
+
+
 # A size range on one panel. Dots sized by a count; panel 3 is a small inset
 # that states radii of 2 to 10 px.
 DOTS = {"Lake A": [10, 40, 80], "Lake B": [20, 50, 100], "Inset": [2, 4, 8]}
@@ -512,6 +543,7 @@ for name, content in {
     "sketch-range-b-own": range_b_own(),
     "sketch-range-c": range_c(),
     "sketch-range-d-own": range_d_own(),
+    "sketch-range2-a-fit": range2_a_fit(),
 }.items():
     path = img / f"{name}.svg"
     path.write_text(content)
