@@ -36,12 +36,15 @@
  * query it leaves out is the engine's default (`defaultGeometry`): the box,
  * and the smallest circle around the children's circles.
  *
- * A channel declared `{ position: "x" }` is a position on the parent's x
- * axis: the node's type there is the interval of its values, pinned, as a
- * mark with a data `x` reports, so the parent's scale spans it and draws its
- * axis, and `place` gets that scale's map (`scales.x`). `place` and
- * `geometry` also get what `measure` returned, which may carry more than
- * the size.
+ * A channel is declared by the name of the mark channel it behaves like
+ * (`ChannelKind`): `channels: { x: "x" }` is a position on the parent's x
+ * axis, `{ r: "r" }` a radius, `{ weight: "area" }` an area. `place`,
+ * `measure` and `circleIn` get each channel's scale under the channel's own
+ * name (`channels: { size: "r" }` gives `scales.size`). A position channel's
+ * node has as its type there the interval of its values, pinned, as a mark
+ * with a data `x` reports, so the parent's scale spans it and draws its
+ * axis, and its scale is that axis's map. `place` and `geometry` also get
+ * what `measure` returned, which may carry more than the size.
  */
 import {
   GoFishNode,
@@ -124,29 +127,34 @@ export type PlacedChild<C extends string = never> = Fields<C> &
   Shape & {
     readonly box: { x: number; y: number; w: number; h: number };
   };
-/** A channel that is a position on the parent's x or y axis: the node's
- *  type on that axis is the interval of the channel's values, as a mark's
- *  with a data `x` is, so the parent's scale spans them, draws its axis, and
- *  is shared with siblings. */
-export type PositionChannel = { position: "x" | "y" };
-/** PROTOTYPE (scale scopes): a channel that is a data size on a scale,
- *  named as a mark names its data sizes: `w` on x, `h` on y, `r` a radius
- *  on both (`circle({ r: "count" })`). The node's size then grows with σ,
- *  so it claims it as a function of σ (`measure` at a trial scale), the
- *  scope it is in solves σ, and `place` gets the scale (`scales.r`). */
-export type SizeChannel = { size: "w" | "h" | "r" };
-type ChannelType = "size" | "pos" | PositionChannel | SizeChannel;
-/** The parent's map from a data value to a pixel, on each axis a position
- *  channel names, in the node's own frame; and on each size a size channel
- *  names, the pixels of a data size at the scope's σ (`r(v) = σ·v`). A
- *  size map is there only where the node is on its scope's scale: not in
- *  a child of an operator with `scales: "independent"` above it. */
-export type Scales = {
-  x?: (value: number) => number;
-  y?: (value: number) => number;
-  w?: (value: number) => number;
-  h?: (value: number) => number;
-  r?: (value: number) => number;
+/**
+ * The mark channel a channel behaves like, by its name:
+ * - `"x"`, `"y"`: a position on that axis, as a mark's `x` is. The node's
+ *   type on that axis is the interval of the channel's values, so the
+ *   parent's scale spans them, draws its axis, and is shared with siblings;
+ *   its scale is that axis's map from a value to a pixel.
+ * - `"w"`, `"h"`, `"r"`: a data size, as a mark's `w`, `h`, or a circle's
+ *   `r` is: a length on the scope's size scale (`σ·v` pixels). The node's
+ *   size then grows with σ, so it claims it as a function of σ (`measure` at
+ *   a trial scale), and the scope it is in solves σ.
+ * - `"area"`: an area, as a circle's `area` is (#972): `σ²·v` square pixels,
+ *   the area a `circle({ area: v })` has on the same scale. On a node with a
+ *   `measure`, σ is its scope's, as for a length. PROTOTYPE (declared
+ *   shortcut): a node with no `measure` fills its room, and its area scale
+ *   is the one at which its children's values fill that room exactly
+ *   (`v · w·h / Σv`), its own, not its scope's. The scope solve claims
+ *   lengths on each axis, and a node that fills a room of any shape claims
+ *   only an area, so it cannot share σ with siblings or a parent.
+ */
+export type ChannelKind = "x" | "y" | "w" | "h" | "r" | "area";
+const KINDS: readonly ChannelKind[] = ["x", "y", "w", "h", "r", "area"];
+/** Each channel's map from a data value to pixels (square pixels for an
+ *  area), under the channel's name: a position channel's is the parent's
+ *  map on its axis, in the node's own frame; a size's is at the scope's σ.
+ *  A size map is there only where the node is on a scale: not in a child
+ *  of an operator with `scales: "independent"` above it. */
+export type Scales<C extends string = string> = {
+  [K in C]?: (value: number) => number;
 };
 /** What `measure` is handed. (Exported so a definition can name its
  *  options' type on one function: `MeasureArgs<{ gap?: number }, "r">`.)
@@ -155,14 +163,14 @@ export type Scales = {
 export type MeasureArgs<O, C extends string = never> = {
   children: Child<C>[];
   options: O;
-  scales: Scales;
+  scales: Scales<C>;
 };
 /** What `place` is handed. */
 export type PlaceArgs<O, C extends string = never, M = unknown> = {
   bounds: Bounds;
   children: Child<C>[];
   options: O;
-  scales: Scales;
+  scales: Scales<C>;
   /** What `measure` last returned for this node, if it has one. */
   measured: M | undefined;
 };
@@ -179,7 +187,7 @@ export type CircleInArgs<O, C extends string = never, M = unknown> = {
   children: Child<C>[];
   options: O;
   measured: M | undefined;
-  scales: Scales;
+  scales: Scales<C>;
 };
 /** What `geometry` reports: the engine's queries it answers. */
 export type ReportedGeometry = {
@@ -187,8 +195,9 @@ export type ReportedGeometry = {
   outline?: (tolerance: number) => Outline[];
 };
 export type LayoutDefinition<O, C extends string, M extends Partial<Bounds>> = {
-  /** Per-child values: a field name in a flow, a list over a child list. */
-  channels?: Record<C, ChannelType>;
+  /** Per-child values: a field name in a flow, a list over a child list.
+   *  Each is declared by the mark channel it behaves like (`ChannelKind`). */
+  channels?: Record<C, ChannelKind>;
   /** The size it claims, in pixels, on each axis it gives one; on an axis
    *  it gives none it fills what it is given. On a position axis it claims
    *  its children about their values, and `measure` is not read there. It
@@ -382,34 +391,68 @@ export function createOperator<
         `[gofish] createOperator: a channel cannot be named "${name}", ` +
           `which a child already has (${[...RESERVED].join(", ")}).`
       );
-  // The channel that is a position on each axis, if one is.
+  const channelKinds: Record<string, ChannelKind> = def.channels ?? {};
+  // The channel that is a position on each axis, if one is; the channels
+  // that are a length on the size scale; the channels that are an area.
   const positionOn: Size<string | undefined> = [undefined, undefined];
-  const channelTypes: Record<string, ChannelType> = def.channels ?? {};
-  // The channels that are a size on a scale.
-  const sizeChannels: string[] = [];
-  for (const [name, type] of Object.entries(channelTypes)) {
-    if (typeof type !== "object") continue;
-    if ("position" in type) positionOn[AXES[type.position]] = name;
-    else sizeChannels.push(name);
+  const lengthChannels: string[] = [];
+  const areaChannels: string[] = [];
+  for (const [name, kind] of Object.entries(channelKinds)) {
+    if (!KINDS.includes(kind))
+      throw new Error(
+        `[gofish] createOperator: the channel "${name}" is declared ` +
+          `${JSON.stringify(kind)}; a channel is declared by the mark ` +
+          `channel it behaves like: ${KINDS.map((k) => `"${k}"`).join(", ")}.`
+      );
+    if (kind === "x" || kind === "y") {
+      const axis = AXES[kind];
+      if (positionOn[axis] !== undefined)
+        throw new Error(
+          `[gofish] createOperator: the channels "${positionOn[axis]}" and ` +
+            `"${name}" are both a position on ${kind}; a node has one.`
+        );
+      positionOn[axis] = name;
+    } else if (kind === "area") areaChannels.push(name);
+    else lengthChannels.push(name);
   }
+  // A node with a `measure` claims its size, so its areas are on its
+  // scope's σ as its lengths are; one with none fills its room, and its
+  // areas are on its room's scale.
+  const sizeChannels =
+    def.measure === undefined
+      ? lengthChannels
+      : [...lengthChannels, ...areaChannels];
+  const roomAreaChannels = def.measure === undefined ? areaChannels : [];
   const layoutNode = (opts: any, children: GoFishAST[]): GoFishNode => {
     const sharing: ScaleSharing | undefined = opts.scales;
     const independent = sharing === "independent";
+    const valuesOf = (c: string): number[] =>
+      ((opts[c] as unknown[] | undefined) ?? []).map(num);
     // Its values on its size channels: a node given none (a `by` level
     // above the one with the data) has no size of its own from data.
-    const sizeValues = sizeChannels.flatMap(
-      (c) => (opts[c] as unknown[] | undefined) ?? []
-    );
-    const hasSize = sizeValues.length > 0;
+    const hasSize = sizeChannels.some((c) => valuesOf(c).length > 0);
     // On a scale: it has a size channel, or a child draws a size from
     // data, and it does not give each child a scale of its own. Its size
     // then grows with σ, and its scope solves σ.
     const onScale = () => !independent && (hasSize || children.some(dataSized));
-    // The size maps at σ (none without one).
+    // The size maps at σ, each under its channel's name (none without σ):
+    // a length is σ·v pixels, an area σ²·v square pixels.
     const sizeScales = (sigma: number | undefined): Scales =>
       sigma === undefined
         ? {}
-        : { w: (v) => sigma * v, h: (v) => sigma * v, r: (v) => sigma * v };
+        : Object.fromEntries([
+            ...lengthChannels.map((c) => [c, (v: number) => sigma * v]),
+            ...areaChannels.map((c) => [c, (v: number) => sigma * sigma * v]),
+          ]);
+    // The area maps of a node that fills its room: its children's values
+    // fill the room exactly.
+    const roomScales = ({ w, h }: Bounds): Scales =>
+      Object.fromEntries(
+        roomAreaChannels.flatMap((c) => {
+          const total = valuesOf(c).reduce((a, b) => a + b, 0);
+          return total > 0 ? [[c, (v: number) => (v * w * h) / total]] : [];
+        })
+      );
     const kids = (sigma?: number) =>
       childrenOf(children, opts, channelNames, sigma) as Child<C>[];
     const measureAt = (sigma: number | undefined) =>
@@ -428,8 +471,7 @@ export function createOperator<
     // options change, so they live as long as those do.
     let measured: M | undefined;
     let bounds: Bounds = { w: 0, h: 0 };
-    const valuesOn = (axis: 0 | 1): number[] =>
-      (opts[positionOn[axis]!] as unknown[]).map(num);
+    const valuesOn = (axis: 0 | 1): number[] => valuesOf(positionOn[axis]!);
     // The engine's default, with what the user's `geometry` reports over it.
     const geometry: GeometryFn | undefined =
       def.geometry &&
@@ -528,21 +570,22 @@ export function createOperator<
         },
         layout: (size, scales, childAsts) => {
           bounds = { w: size[0], h: size[1] };
-          // The parent's map on each position axis. The node sits at its
-          // parent's origin there (translate 0), so a pixel of the map is a
-          // pixel of the node's own frame.
-          const toPx = (axis: 0 | 1) => {
-            if (positionOn[axis] === undefined) return undefined;
+          // The parent's map on each position axis, under its channel's
+          // name. The node sits at its parent's origin there (translate 0),
+          // so a pixel of the map is a pixel of the node's own frame.
+          const positionScales: Scales = {};
+          for (const axis of [0, 1] as const) {
+            const name = positionOn[axis];
+            if (name === undefined) continue;
             const map = scales[axis]?.map;
             if (map === undefined)
               throw new Error(
-                `[gofish] createOperator: the channel "${positionOn[axis]}" ` +
-                  `is a position on ${axis === 0 ? "x" : "y"}, but the ` +
-                  `parent hands down no scale on that axis.`
+                `[gofish] createOperator: the channel "${name}" is a ` +
+                  `position on ${axis === 0 ? "x" : "y"}, but the parent ` +
+                  `hands down no scale on that axis.`
               );
-            return (v: number) => pxOf(map, v);
-          };
-          const [sx, sy] = [toPx(0), toPx(1)];
+            positionScales[name] = (v: number) => pxOf(map, v);
+          }
           // On a scale, the σ its scope solved (or it solves its own, the
           // root of its scope), handed to its children; with scales of
           // their own, none.
@@ -559,10 +602,10 @@ export function createOperator<
             children: kids(sigma),
             options: opts,
             scales: {
-              ...(sx && { x: sx }),
-              ...(sy && { y: sy }),
+              ...positionScales,
               ...sizeScales(sigma),
-            },
+              ...roomScales(bounds),
+            } as Scales<C>,
             measured,
           });
           if (boxes.length !== childAsts.length)
@@ -635,9 +678,12 @@ export function createOperator<
   return createFlowOperator<any, Options>(layoutNode as any, {
     split: ({ by }, d) => splitEntries(by, d),
     channels: Object.fromEntries(
-      Object.entries(def.channels ?? {}).map(([k, type]) => [
+      // A position averages its rows, as a mark's `x` does; a length or
+      // an area sums them, as a mark's `w` and a circle's `area` do (the
+      // operator reads the area itself, not the root a mark is handed).
+      Object.entries(channelKinds).map(([k, kind]) => [
         k,
-        { type: typeof type === "object" ? "pos" : type, entry: true },
+        { type: kind === "x" || kind === "y" ? "pos" : "size", entry: true },
       ])
     ) as any,
     // A position channel's field titles its axis, as `scatter`'s `x` does.

@@ -169,6 +169,22 @@ table.spell td.n { background: var(--del); }
 .terms dt { font-weight: 600; margin-top: 8px; }
 .terms dd { margin: 2px 0 0 0; max-width: 72ch; }
 .origin { font-size: 0.92rem; color: #444; }
+.new {
+  display: inline-block; font: 600 0.72rem var(--body); color: #8a4b00;
+  background: #fff4e0; border: 1px solid #f0c987; border-radius: 4px;
+  padding: 1px 6px; margin-left: 6px; vertical-align: middle;
+}
+.decided {
+  display: inline-block; font: 600 0.72rem var(--body); color: #1f6b35;
+  background: #e6f5ea; border: 1px solid #9fd3ad; border-radius: 4px;
+  padding: 1px 6px; margin-left: 6px; vertical-align: middle;
+}
+.trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 12px 0 18px; }
+@media (max-width: 860px) { .trio { grid-template-columns: minmax(0, 1fr); } }
+.trio figure { margin: 0; background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 6px; }
+.trio img { display: block; width: 100%; height: auto; }
+.trio figcaption { font-size: 0.8rem; color: #444; padding: 4px 2px 0; }
+.trio pre { margin: 6px 0 0; font-size: 11px; }
 """
 
 # The same shape as the other proposal pages: the artifact host supplies the

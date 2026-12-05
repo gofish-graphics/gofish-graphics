@@ -442,4 +442,299 @@ Panel.scale  = Chart.scale
 Panel.scale  = fit(Panel.domain, Panel.size)
 ```
 
+<!-- id: gb-data -->
+
+```js
+// Four groups, keys a to d. South has no c, and West has only b and c.
+const sales = [
+  { group: "North", key: "a", value: 5 }, { group: "North", key: "b", value: 8 },
+  { group: "North", key: "c", value: 6 }, { group: "North", key: "d", value: 3 },
+  { group: "South", key: "a", value: 7 }, { group: "South", key: "b", value: 4 },
+  { group: "South", key: "d", value: 6 },
+  { group: "East", key: "a", value: 3 }, { group: "East", key: "b", value: 6 },
+  { group: "East", key: "c", value: 9 }, { group: "East", key: "d", value: 5 },
+  { group: "West", key: "b", value: 7 }, { group: "West", key: "c", value: 4 },
+];
+```
+
+<!-- id: gb-today -->
+
+```js
+// Today. Picture 2a.
+chart(sales, { w: 420, h: 220, color: Color.palette("tableau10") })
+  .flow(spread({ by: "group", dir: "x", spacing: 24 }), spread({ by: "key", dir: "x", spacing: 0 }))
+  .mark(rect({ h: "value", fill: "key" }));
+```
+
+<!-- id: gb-filled -->
+
+```js
+// Today, picture 1: fill in a 0 for every missing key in the data.
+const filled = groups.flatMap((group) =>
+  keys.map((key) => sales.find((r) => r.group === group && r.key === key) ?? { group, key, value: 0 })
+);
+chart(filled, { w: 420, h: 220, color: Color.palette("tableau10") })
+  .flow(spread({ by: "group", dir: "x", spacing: 24 }), spread({ by: "key", dir: "x", spacing: 0 }))
+  .mark(rect({ h: "value", fill: "key" }));
+```
+
+<!-- id: gb-fixed-group -->
+
+```js
+// Today, picture 2b: a literal width on the inner spread.
+chart(sales, { w: 420, h: 220, color: Color.palette("tableau10") })
+  .flow(spread({ by: "group", dir: "x", spacing: 24 }), spread({ by: "key", dir: "x", spacing: 0, w: 80 }))
+  .mark(rect({ h: "value", fill: "key" }));
+```
+
+<!-- id: gb-declared -->
+
+```js
+// Declared levels reorder the keys a group has. They add no slot.
+chart(sales, { w: 420, h: 220, schema: { key: Unit({ domain: Domain.discrete(["a", "b", "c", "d"]) }) } })
+  .flow(spread({ by: "group", dir: "x", spacing: 24 }), spread({ by: "key", dir: "x", spacing: 0 }))
+  .mark(rect({ h: "value", fill: "key" }));
+```
+
+<!-- id: gb-standin -->
+
+```js
+// The prototype's stand-in on the outer spread throws:
+// "layer: axis 1 has a continuous type but no size claim."
+spread({ by: "group", dir: "x", spacing: 24, scales: "independent" });
+```
+
+<!-- id: gb-a-1 -->
+
+```js
+// A, picture 1. Nothing written: the key's domain is shared
+// by unit, so every group has a slot for every key.
+chart(sales, { w: 420, h: 220 })
+  .flow(spread({ by: "group", dir: "x", spacing: 24 }))
+  .mark(chart().flow(spread({ by: "key", dir: "x", spacing: 0 })).mark(rect({ h: "value", fill: "key" })));
+```
+
+<!-- id: gb-a-2a -->
+
+```js
+// A, picture 2a, as the unit rule reads it. The group owns
+// the unit "key", and fill reads "key" too, so each group
+// also gets its own color domain: West's b takes the first
+// color. This is the failure.
+chart(sales, { w: 420, h: 220 })
+  .flow(spread({ by: "group", dir: "x", spacing: 24 }))
+  .mark(chart({ scales: { key: "independent" } }).flow(spread({ by: "key", dir: "x", spacing: 0 })).mark(rect({ h: "value", fill: "key" })));
+```
+
+<!-- id: gb-a-2b -->
+
+```js
+// A, picture 2b. The domain as in 2a, and a size on the
+// group, so it fits its own band width.
+chart({ w: 80, scales: { key: "independent" } })
+  .flow(spread({ by: "key", dir: "x", spacing: 0 }))
+  .mark(rect({ h: "value", fill: "key" }));
+```
+
+<!-- id: gb-fix-kind -->
+
+```js
+// Fork 1. A unit has a position scale and a color scale,
+// and the option can name one of them under the unit.
+chart({ scales: { key: { position: "independent" } } })
+  .flow(spread({ by: "key", dir: "x", spacing: 0 }))
+  .mark(rect({ h: "value", fill: "key" }));
+```
+
+<!-- id: gb-fix-levels -->
+
+```js
+// Fork 2. A palette maps a level to a color by the level,
+// not by its place in a scope's domain. Declared levels fix
+// that place for every scope, so a group that owns "key"
+// still colors b as b. It still draws a legend of its own.
+chart(sales, { schema: { key: Unit({ domain: Domain.discrete(["a", "b", "c", "d"]) }) } })
+  .flow(spread({ by: "group", dir: "x", spacing: 24 }))
+  .mark(chart({ scales: { key: "independent" } }).flow(spread({ by: "key", dir: "x", spacing: 0 })).mark(rect({ h: "value", fill: "key" })));
+```
+
+<!-- id: gb-b -->
+
+```js
+// B, picture 2a. The same failure as A: the option names
+// the unit, and fill reads the same unit.
+chart(sales, { w: 420, h: 220 })
+  .flow(spread({ by: "group", dir: "x", spacing: 24, scales: { key: "independent" } }), spread({ by: "key", dir: "x", spacing: 0 }))
+  .mark(rect({ h: "value", fill: "key" }));
+```
+
+<!-- id: gb-c -->
+
+```js
+// C. A band scale is a value. One value for every group is
+// picture 1.
+const slots = Scale.band();
+spread({ by: "key", dir: "x", spacing: 0, scale: slots });
+// A value made in the mark function, one per group, is
+// picture 2a. fill never reads it, so color stays shared.
+chart(sales, { w: 420, h: 220 })
+  .flow(spread({ by: "group", dir: "x", spacing: 24 }))
+  .mark((d) => chart(d).flow(spread({ by: "key", dir: "x", spacing: 0, scale: Scale.band() })).mark(rect({ h: "value", fill: "key" })));
+```
+
+<!-- id: gb-d -->
+
+```js
+// D, picture 2a. The same failure as A: per names the unit.
+chart(sales, { w: 420, h: 220, scales: { key: { per: "group" } } })
+  .flow(spread({ by: "group", dir: "x", spacing: 24 }), spread({ by: "key", dir: "x", spacing: 0 }))
+  .mark(rect({ h: "value", fill: "key" }));
+```
+
+<!-- id: p-dodge -->
+
+```r
+ggplot(sales, aes(group, value, fill = key)) +
+  geom_col(position = position_dodge2(preserve = "single"))
+```
+
+<!-- id: p-facet-grid -->
+
+```r
+ggplot(sales, aes(key, value, fill = key)) + geom_col() +
+  facet_grid(cols = vars(group), scales = "free_x", space = "free_x")
+```
+
+<!-- id: p-vl-offset -->
+
+```json
+{
+  "mark": "bar",
+  "encoding": {
+    "x": { "field": "group" },
+    "xOffset": { "field": "key" },
+    "y": { "field": "value", "type": "quantitative" },
+    "color": { "field": "key" }
+  }
+}
+```
+
+<!-- id: p-plot-fx -->
+
+```js
+Plot.barY(sales, { fx: "group", x: "key", y: "value", fill: "key" }).plot();
+```
+
+<!-- id: p-plotly-group -->
+
+```python
+fig = px.bar(sales, x="group", y="value", color="key", barmode="group")
+```
+
+<!-- id: rng-data -->
+
+```js
+// Rain by quarter at three stations. Station C has no Q1.
+const panel = (s, opts) =>
+  chart(at(s), { w: 120, h: 140, ...opts })
+    .flow(spread({ by: "quarter", dir: "x", spacing: 2 }))
+    .mark(rect({ h: "rain", fill: "quarter" }));
+```
+
+<!-- id: rng-a -->
+
+```js
+// (a) Panel C states a different palette for "quarter".
+spread({ dir: "x", spacing: 40 }, [
+  panel("A", { color: Color.palette("tableau10") }),
+  panel("B", { color: Color.palette("tableau10") }),
+  panel("C", { color: Color.palette(["#222", "#555", "#888", "#bbb"]) }),
+]);
+```
+
+<!-- id: rng-b -->
+
+```js
+// (b) Every panel restates the same palette. C comes first.
+spread({ dir: "x", spacing: 40 }, [
+  panel("C", { color: Color.palette("tableau10") }),
+  panel("A", { color: Color.palette("tableau10") }),
+  panel("B", { color: Color.palette("tableau10") }),
+]);
+```
+
+<!-- id: rng-b-once -->
+
+```js
+// (b) The palette stated once, on the chart around the panels.
+chart(rain, { color: Color.palette("tableau10") })
+  .flow(spread({ by: "station", dir: "x", spacing: 40 }))
+  .mark(chart().flow(spread({ by: "quarter", dir: "x", spacing: 2 })).mark(rect({ h: "rain", fill: "quarter" })));
+```
+
+<!-- id: rng-c -->
+
+```js
+// (c) A small inset states radii of 2 to 10 px for "count".
+// Size.range is a placeholder: the size family is open (#1324).
+spread({ dir: "x", spacing: 40 }, [
+  chart(lakeA).flow(scatter({ by: "id", x: "x" })).mark(circle({ area: "count" })),
+  chart(lakeB).flow(scatter({ by: "id", x: "x" })).mark(circle({ area: "count" })),
+  chart(inset, { size: { count: Size.range(2, 10) } }).flow(scatter({ by: "id", x: "x" })).mark(circle({ area: "count" })),
+]);
+```
+
+<!-- id: rng-d -->
+
+```js
+// (d) Panel C states a smaller height. Today this is a node
+// with a size of its own, so it solves its own σ.
+spread({ dir: "x", spacing: 40, alignment: "end" }, [
+  panel("A", { color: Color.palette("tableau10") }),
+  panel("B", { color: Color.palette("tableau10") }),
+  panel("C", { color: Color.palette("tableau10"), h: 60 }),
+]);
+```
+
+<!-- id: rng-e -->
+
+```js
+// (e) A default at the top, overridden in one panel.
+chart(rain, { color: Color.palette("tableau10") })
+  .flow(spread({ by: "station", dir: "x", spacing: 40 }))
+  .mark((d) =>
+    chart(d, d[0].station === "C" ? { color: Color.palette(["#222", "#555", "#888", "#bbb"]) } : {})
+      .flow(spread({ by: "quarter", dir: "x", spacing: 2 }))
+      .mark(rect({ h: "rain", fill: "quarter" }))
+  );
+```
+
+<!-- id: rng-e-typst -->
+
+```typ
+#set text(fill: blue)
+#block[
+  #set text(fill: blue)  // restated: nothing changes
+  #set text(fill: gray)  // overridden: this block only
+]
+```
+
+<!-- id: rng-e-css -->
+
+```css
+.chart { --bar: steelblue; }
+.panel { --bar: steelblue; }  /* restated: no change */
+.panel.c { --bar: gray; }     /* overridden: this subtree */
+```
+
+<!-- id: rng-rec -->
+
+```js
+// The rule this page recommends. A stated palette or size
+// sets the fit for the chart's subtree, over the domain of
+// the scope around it. Owning the domain is written in scales.
+chart(at("C"), { color: Color.palette(["#222", "#555", "#888", "#bbb"]) }); // fit only
+chart(at("C"), { scales: { quarter: "independent" } }); // domain and fit
+```
+
 <!-- prettier-ignore-end -->

@@ -291,6 +291,194 @@ def flow():
     return svg(w, h, "".join(body))
 
 
+# ------------------------------------------------- Does a range own a scale?
+# Rain by quarter at three stations. Station C has no Q1 reading.
+T10 = ["#4e79a7", "#f28e2b", "#e15759", "#76b7b2"]
+GREYS = ["#222", "#555", "#888", "#bbb"]
+QUARTERS = ["Q1", "Q2", "Q3", "Q4"]
+RAIN = {
+    "A": {"Q1": 82, "Q2": 64, "Q3": 40, "Q4": 71},
+    "B": {"Q1": 95, "Q2": 88, "Q3": 52, "Q4": 60},
+    "C": {"Q2": 5, "Q3": 2, "Q4": 7},
+}
+
+
+def cpanel(x0, y0, pw, ph, name, values, colors, top):
+    """A bar panel with a color per bar and a y axis from 0 to `top`.
+    `values` and `colors` are lists of (label, value) and colors."""
+    out = []
+    n = len(values)
+    step = pw / n
+    for i, ((label, v), c) in enumerate(zip(values, colors)):
+        bh = ph * v / top
+        bx = x0 + i * step + 1
+        out.append(
+            f"<rect x='{bx:.1f}' y='{y0 + ph - bh:.1f}' width='{step - 2:.1f}' "
+            f"height='{bh:.1f}' fill='{c}'/>"
+        )
+        out.append(
+            f"<text x='{bx + step / 2 - 1:.1f}' y='{y0 + ph + 13}' "
+            f"font-size='10' text-anchor='middle' fill='{INK}'>{label}</text>"
+        )
+    out.append(
+        f"<line x1='{x0}' x2='{x0 + pw}' y1='{y0 + ph}' y2='{y0 + ph}' stroke='{INK}'/>"
+        f"<line x1='{x0 - 4}' x2='{x0 - 4}' y1='{y0}' y2='{y0 + ph}' stroke='{INK}'/>"
+        f"<text x='{x0 + pw / 2}' y='{y0 - 8}' font-size='12' "
+        f"text-anchor='middle' fill='{INK}'>Station {name}</text>"
+    )
+    for t in nice_ticks(top):
+        if t > top:
+            continue
+        ty = y0 + ph - ph * t / top
+        out.append(
+            f"<text x='{x0 - 8}' y='{ty + 3.5:.1f}' font-size='9' "
+            f"text-anchor='end' fill='{INK}'>{t}</text>"
+        )
+    return "".join(out)
+
+
+def clegend(x0, y0, pairs, title=""):
+    out = []
+    if title:
+        out.append(
+            f"<text x='{x0}' y='{y0 - 6}' font-size='10' fill='#666'>{title}</text>"
+        )
+    for i, (label, c) in enumerate(pairs):
+        y = y0 + i * 15
+        out.append(
+            f"<rect x='{x0}' y='{y}' width='10' height='10' fill='{c}'/>"
+            f"<text x='{x0 + 15}' y='{y + 9}' font-size='10' fill='{INK}'>{label}</text>"
+        )
+    return "".join(out)
+
+
+def rows(s):
+    return [(q, RAIN[s][q]) for q in QUARTERS if q in RAIN[s]]
+
+
+def range_panels(title, specs, legends, tops=None, heights=None):
+    """Three panels in a row. `specs` maps a station to its colors; `legends`
+    is a list of (x, title, pairs)."""
+    w, h = 640, 240
+    body = [sketch_tag(w)]
+    body.append(
+        f"<text x='14' y='20' font-size='12' font-weight='bold' fill='{INK}'>{title}</text>"
+    )
+    for k, (s, colors) in enumerate(specs):
+        x0 = 40 + k * 150
+        top = (tops or {}).get(s, 100)
+        ph = (heights or {}).get(s, 140)
+        body.append(cpanel(x0, 50 + 140 - ph, 110, ph, s, rows(s), colors, top))
+    for x, t, pairs in legends:
+        body.append(clegend(x, 60, pairs, t))
+    return svg(w, h, "".join(body))
+
+
+def by_order(keys, palette):
+    return {k: palette[i] for i, k in enumerate(keys)}
+
+
+SHARED = by_order(QUARTERS, T10)
+
+
+def colors_for(s, m):
+    return [m[q] for q, _ in rows(s)]
+
+
+def range_a_own():
+    own = by_order(["Q2", "Q3", "Q4"], GREYS)
+    return range_panels(
+        "Rule (i): C owns its color scale, domain and palette",
+        [("A", colors_for("A", SHARED)), ("B", colors_for("B", SHARED)),
+         ("C", colors_for("C", own))],
+        [(490, "A and B", list(SHARED.items())), (566, "C", list(own.items()))],
+    )
+
+
+def range_a_half():
+    greys = by_order(QUARTERS, GREYS)
+    return range_panels(
+        "C restates the fit only: its palette over the shared quarters",
+        [("A", colors_for("A", SHARED)), ("B", colors_for("B", SHARED)),
+         ("C", colors_for("C", greys))],
+        [(490, "A and B", list(SHARED.items())), (566, "C", list(greys.items()))],
+    )
+
+
+def range_b_own():
+    c = by_order(["Q2", "Q3", "Q4"], T10)
+    return range_panels(
+        "Rule (i): each panel owns its domain, so C's Q2 is A's Q1 color",
+        [("C", colors_for("C", c)), ("A", colors_for("A", SHARED)),
+         ("B", colors_for("B", SHARED))],
+        [(490, "C", list(c.items())), (566, "A and B", list(SHARED.items()))],
+    )
+
+
+def range_d_own():
+    return range_panels(
+        "Rule (i) for position: C owns its y domain, 0 to 8",
+        [(s, colors_for(s, SHARED)) for s in "ABC"],
+        [(510, "", list(SHARED.items()))],
+        tops={"C": 8},
+        heights={"C": 60},
+    )
+
+
+# A size range on one panel. Dots sized by a count; panel 3 is a small inset
+# that states radii of 2 to 10 px.
+DOTS = {"Lake A": [10, 40, 80], "Lake B": [20, 50, 100], "Inset": [2, 4, 8]}
+
+
+def dot_row(y0, label, r_of):
+    out = [f"<text x='14' y='{y0 - 26}' font-size='12' font-weight='bold' fill='{INK}'>{label}</text>"]
+    for k, (name, vals) in enumerate(DOTS.items()):
+        x0 = 30 + k * 200
+        out.append(
+            f"<text x='{x0}' y='{y0 - 8}' font-size='11' fill='{INK}'>{name}</text>"
+        )
+        for i, v in enumerate(vals):
+            r = r_of(name, v)
+            cx = x0 + 22 + i * 56
+            out.append(
+                f"<circle cx='{cx}' cy='{y0 + 26}' r='{r:.1f}' fill='#4e79a7' fill-opacity='0.8'/>"
+                f"<text x='{cx}' y='{y0 + 66}' font-size='9' text-anchor='middle' fill='{INK}'>{v}</text>"
+            )
+    return "".join(out)
+
+
+def sqrt_r(v, lo, hi, r0, r1):
+    t = ((v - lo) / (hi - lo)) ** 0.5 if hi > lo else 0
+    return r0 + (r1 - r0) * t
+
+
+def range_c():
+    w, h = 640, 250
+    body = [sketch_tag(w)]
+    shared = lambda name, v: sqrt_r(v, 0, 100, 2, 10 if name == "Inset" else 20)
+    own = lambda name, v: (
+        sqrt_r(v, 0, 8, 2, 10) if name == "Inset" else sqrt_r(v, 0, 100, 2, 20)
+    )
+    body.append(dot_row(50, "The inset restates the fit: 2 to 10 px over the shared counts 0 to 100", shared))
+    body.append(dot_row(170, "Rule (i): the inset owns its counts too, 0 to 8 maps to 2 to 10 px", own))
+    return svg(w, h, "".join(body))
+
+
+for name, content in {
+    "sketch-range-a-own": range_a_own(),
+    "sketch-range-a-half": range_a_half(),
+    "sketch-range-b-own": range_b_own(),
+    "sketch-range-c": range_c(),
+    "sketch-range-d-own": range_d_own(),
+}.items():
+    path = img / f"{name}.svg"
+    path.write_text(content)
+    subprocess.run(
+        ["rsvg-convert", "-z", "2", str(path), "-o", str(img / f"{name}.png")],
+        check=True,
+    )
+    print("wrote", name)
+
 for name, content in {
     "sketch-bars-shared": bars(False),
     "sketch-bars-independent": bars(True),

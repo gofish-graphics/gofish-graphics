@@ -746,16 +746,20 @@ export function squarifyBoxes(ws: number[], w: number, h: number) {
   return boxes;
 }
 
-// The user code: squarify the children by weight, largest first, and move
+// The user code: squarify the children by area, largest first, and move
 // each box in by half the gap from every edge it shares with a sibling.
+// `weight` is an area, as a circle's `area` is: `scales.weight(v)` is its
+// square pixels. (A tile has no `measure`, so it fills its room, and its
+// area scale is the one at which the weights fill the room exactly.)
 export const myTile = createOperator({
-  channels: { weight: "size" },
+  channels: { weight: "area" },
   place: ({
     bounds: { w, h },
     children,
+    scales,
     options: { gap = 0 },
   }: PlaceArgs<{ gap?: number }, "weight">) => {
-    const ws = children.map((c) => c.weight);
+    const ws = children.map((c) => scales.weight!(c.weight));
     const order = byWeight(ws);
     const boxes = squarifyBoxes(
       order.map((i) => ws[i]),
@@ -805,6 +809,38 @@ export const PlaceTileSpacing: StoryObj = {
   render: beside(
     placeTile({ gap: 4 }),
     builtinTreemap(catches, { spacing: 4 })
+  ),
+};
+
+// Two levels with 8 px between the lakes: the user tile (left) and the
+// built-in (right). Each tile's area scale is its own room's, so a unit of
+// catch is a little smaller in a small lake, whose gaps take a larger share
+// of its room; the built-in does the same.
+export const PlaceTileNestedGap: StoryObj = {
+  render: beside(
+    chart(seafood, { w: W, h: H })
+      .flow(
+        myTile({ by: "lake", weight: "count", gap: 8 }),
+        myTile({ by: "species", weight: "count" })
+      )
+      .mark(rect({ fill: "species", stroke: "white", strokeWidth: 1 })),
+    chart(seafood, { w: W, h: H })
+      .flow(
+        tile({
+          by: "lake",
+          size: "count",
+          tiling: Tiling.squarify(),
+          spacing: 8,
+          round: false,
+        }),
+        tile({
+          by: "species",
+          size: "count",
+          tiling: Tiling.squarify(),
+          round: false,
+        })
+      )
+      .mark(rect({ fill: "species", stroke: "white", strokeWidth: 1 }))
   ),
 };
 
@@ -865,7 +901,7 @@ const radiiOn = (children: LayoutChild<"r">[], scales: Scales) =>
       : c.circleIn({ w: 2, h: 2 })
   );
 export const packLayout = createOperator({
-  channels: { r: { size: "r" } },
+  channels: { r: "r" },
   measure: ({
     children,
     scales,
@@ -908,6 +944,47 @@ export const PlacePack: StoryObj = {
         circle({ fill: lakeColor(d[0].lake), opacity: 0.85 })
       ),
     builtinPack(seafood)
+  ),
+};
+
+// The user code: a pack whose discs are sized by area. `size` is an area,
+// as a circle's `area` is: `scales.size(v)` is its square pixels on the
+// scope's scale, so a disc's radius is √(area / π). The scope solves the
+// scale from `measure`, as for `packLayout`.
+const areaRadii = (children: LayoutChild<"size">[], scales: Scales<"size">) =>
+  children.map((c) => Math.sqrt(scales.size!(c.size) / Math.PI));
+export const packByArea = createOperator({
+  channels: { size: "area" },
+  measure: ({
+    children,
+    scales,
+    options: { gap = GAP },
+  }: MeasureArgs<{ gap?: number }, "size">) => {
+    const { e } = packAt(areaRadii(children, scales), 1, gap);
+    return { w: 2 * e.r, h: 2 * e.r };
+  },
+  place: ({ bounds: { w, h }, children, scales, options: { gap = GAP } }) => {
+    const rs = areaRadii(children, scales);
+    const { cs, e } = packAt(rs, 1, gap);
+    return discBoxes(cs, e, rs, 1, w, h);
+  },
+  geometry: ({ children }) => packGeometry(children),
+});
+
+// The user pack by area (left) beside the built-in `pack` of circles with
+// a data `area` (right): one scale, the same discs.
+export const PlacePackByArea: StoryObj = {
+  render: beside(
+    chart(seafood, { w: P, h: P })
+      .flow(packByArea({ size: "count" }))
+      .mark((d: any): any =>
+        circle({ fill: lakeColor(d[0].lake), opacity: 0.85 })
+      ),
+    chart(seafood, { w: P, h: P })
+      .flow(pack({ spacing: GAP }))
+      .mark((d: any): any =>
+        circle({ area: "count", fill: lakeColor(d[0].lake), opacity: 0.85 })(d)
+      )
   ),
 };
 
@@ -1310,7 +1387,7 @@ export const PlaceForceTall: StoryObj = {
 // height is `height` when given (a row of a spread needs one), else the
 // room it is given.
 export const swarm = createOperator({
-  channels: { x: { position: "x" } },
+  channels: { x: "x" },
   measure: ({
     options: { height },
   }: MeasureArgs<{ height?: number }, "x">) => ({

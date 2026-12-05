@@ -19,6 +19,10 @@
       <li><a href="#approaches">Four approaches</a></li>
       <li><a href="#keys">A unit or a channel</a></li>
       <li><a href="#tensions">Josh's two questions</a></li>
+      <li><a href="#grouped">Grouped bars with missing keys</a></li>
+      <li><a href="#ordinal">Ordinal scales and the two halves</a></li>
+      <li><a href="#unitfork">A fork for unit keys</a></li>
+      <li><a href="#ranges">Does a range own the scale?</a></li>
       <li><a href="#recommendation">The recommendation</a></li>
       <li><a href="#related">Related issues</a></li>
       <li><a href="#decisions">Decisions</a></li>
@@ -41,6 +45,25 @@
       This replaces the stand-in <code>scales: "independent"</code> on
       <code>pack</code>, <code>spread</code> and <code>createOperator</code>,
       and the <code>frame({ coord: Coord.linear() })</code> workaround on main.
+    </li>
+    <li>
+      <span class="new">Added 2026-12-04, after Josh's note</span> A scale has
+      two halves, and each half has its own owner. <code>scales</code> owns the
+      domain. A stated size or range owns the fit. The grouped bar chart with
+      missing keys needs this split, and today's engine already works this way
+      for the fit.
+    </li>
+    <li>
+      <span class="new">Added 2026-12-04, after Josh's note</span> Ordinal
+      domains, the lists of keys, should be shared by unit as continuous ones
+      are. Today each spread keeps its own keys.
+    </li>
+    <li>
+      <span class="decided">Decided 2026-12-04</span> The keys of
+      <code>scales</code> are units, and the split by a data key waits for a
+      real example. Unit keys fail on one case on this page, a column that
+      drives both position and color, and "A fork for unit keys" shows the
+      failure and two ways to fix it.
     </li>
   </ul>
   <p>
@@ -81,7 +104,29 @@
       vega-lite
     </p>
   </blockquote>
-  <p>His notes raise these questions, and this page answers each.</p>
+  <p>
+    <span class="new">Added 2026-12-04, after Josh's note</span> After the first
+    version of this page he wrote this.
+  </p>
+  <blockquote>
+    <p>
+      another example I'd like you to consider is a grouped bar chart where some
+      of the bars are missing keys and others aren't
+    </p>
+  </blockquote>
+  <p>
+    He also answered the three decisions. The keys of <code>scales</code> are
+    units, and <code>per</code> waits for a real example. On whether a range
+    stated on a nested chart makes that chart own the scale, he wrote this.
+  </p>
+  <blockquote>
+    <p>good question worth closer inspection. I want to see some examples</p>
+  </blockquote>
+  <p>
+    "Grouped bars where some groups lack keys" and "Does stating a range make a
+    chart own the scale?" answer these two notes.
+  </p>
+  <p>His first notes raise these questions, and this page answers each.</p>
   <ul>
     <li>
       Is one size everywhere always right? See "Josh's two questions". The
@@ -1081,6 +1126,11 @@
 
   <h2 id="keys">Does the statement name a unit or a channel?</h2>
   <p>
+    <span class="decided">Decided 2026-12-04</span> Units. The reasons below are
+    the ones the decision rests on. "A fork for unit keys" tests the rule on the
+    grouped bars, where it fails for one column on two channels.
+  </p>
+  <p>
     This choice is separate from where the statement lives.
     <code>scales: { y: "independent" }</code> names a channel, as ggplot2 and
     Vega-Lite do. <code>scales: { rain: "independent" }</code> names a unit.
@@ -1191,6 +1241,20 @@
           <td>Yes, with two y axes.</td>
         </tr>
         <tr>
+          <td>
+            Grouped bars where some groups lack keys, each group with only its
+            own keys, and one color per key everywhere
+            <span class="new">Added 2026-12-04, after Josh's note</span>
+          </td>
+          <td>
+            No, not with one word. <code>scales: { key: "independent" }</code>
+            splits the fill too. See the fork.
+          </td>
+          <td>No, for the same reason. The stand-in throws today.</td>
+          <td>Yes. A band scale value per group, and fill never reads it.</td>
+          <td>No, for the same reason as A.</td>
+        </tr>
+        <tr>
           <td>Panels 1 and 3 share, panel 2 is an inset</td>
           <td>Yes, panel 2 owns its scale.</td>
           <td>No.</td>
@@ -1214,6 +1278,651 @@
     the quantity each row measures, and a unit from a key column would give it a
     unit per city with no scope at all.
   </p>
+
+  <h2 id="grouped">
+    Grouped bars where some groups lack keys
+    <span class="new">Added 2026-12-04, after Josh's note</span>
+  </h2>
+  <p>
+    A grouped bar chart has an outer spread by group and an inner spread by key.
+    Here there are four groups and four keys, a to d. South has no c, and West
+    has only b and c. The height is a value and the fill is the key.
+  </p>
+  {{code:gb-data}}
+  <p>An author may want one of three pictures.</p>
+  <ul>
+    <li>
+      <strong>Picture 1, a shared list of keys.</strong> Every group has a slot
+      for every key. A missing bar leaves a gap, a key sits at the same place in
+      every group, and every bar has one width.
+    </li>
+    <li>
+      <strong>Picture 2a, a list of keys for each group, one bar width.</strong>
+      Each group lays out only its own keys, with no gaps. Every bar has one
+      width, so a group with fewer keys is narrower.
+    </li>
+    <li>
+      <strong
+        >Picture 2b, a list of keys for each group, one group width.</strong
+      >
+      Each group lays out only its own keys and every group has one width, so a
+      group with fewer keys has wider bars.
+    </li>
+  </ul>
+  <p>
+    In every picture the fill is the same color for the same key in every group,
+    so the color scale stays shared. Only the inner position changes.
+  </p>
+
+  <h3>What GoFish draws today</h3>
+  <p>
+    These are real renders of today's API, from
+    <code>stories/_proposals/ScaleScopes.stories.tsx</code>. Today's GoFish can
+    draw all three pictures, but each takes a different trick.
+  </p>
+  <div class="trio">
+    <figure>
+      <img
+        src="img/gb-filled-rows.png"
+        alt="Grouped bars with a gap where each missing key would be"
+      />
+      <figcaption>
+        Picture 1. Render, with a 0 filled in for every missing row. The axis
+        lists c under South with no bar.
+      </figcaption>
+    </figure>
+    <figure>
+      <img
+        src="img/gb-today.png"
+        alt="Grouped bars with no gaps, every bar one width, West narrower"
+      />
+      <figcaption>
+        Picture 2a. Render of the plain spec, which is what GoFish draws by
+        default.
+      </figcaption>
+    </figure>
+    <figure>
+      <img
+        src="img/gb-fixed-group-width.png"
+        alt="Grouped bars with no gaps, every group one width, West's bars wide"
+      />
+      <figcaption>
+        Picture 2b. Render, with <code>w: 80</code> on the inner spread.
+      </figcaption>
+    </figure>
+  </div>
+  {{code:gb-today}} {{code:gb-filled}} {{code:gb-fixed-group}}
+  <p>The default is picture 2a, and its two halves come from two places.</p>
+  <ul>
+    <li>
+      <strong>The list of keys is per group.</strong> The inner spread's split
+      groups only the rows it is given, which are one group's rows (<code
+        >Map.groupBy(rows, ...)</code
+      >, <code>datumProjection.ts:757</code>). The spread folds an ordinal space
+      over those keys only (<code>distributeSpaceFold</code>,
+      <code>constraints/distribute.ts:598</code> and <code>:675</code>). The
+      keyed domain table skips any space that is not continuous
+      (<code>keyedDomains.ts:135</code>), so no union of keys across groups is
+      ever made.
+    </li>
+    <li>
+      <strong>The bar width is shared.</strong> A bar with no width fills its
+      slot, and a node that fills a share claims one σ of the scope around it
+      (<code>_node.ts:1825</code>). Every bar is in the root's scope, so the
+      root solves one σ for all 13 bars, (420 − 3 × 24) / 13 = 26.8 px
+      (<code>solveScope</code>, <code>solver/scopes.ts:569</code>). A literal
+      <code>w</code> makes the inner spread a sized node, which solves its own σ
+      (<code>isScope</code>, <code>_node.ts:1957</code>). That is picture 2b.
+    </li>
+  </ul>
+  <p>Other things an author would try today, and what they draw.</p>
+  <ul>
+    <li>
+      Declaring the key's levels in the schema draws picture 2a again. The
+      levels reorder the keys a group has and add no slot
+      (<code>datumProjection.ts:758</code>).
+    </li>
+    <li>
+      A nested chart around the inner spread draws picture 2a again, with a
+      "key" axis title under each group. Nesting a chart does not split or join
+      anything here.
+    </li>
+    <li>
+      A literal bar width, <code>rect({ w: 20 })</code>, draws picture 2a with
+      20 px bars and leaves the rest of the width empty.
+    </li>
+    <li>
+      <code>size: field("key").count()</code> on the outer spread draws picture
+      2a, the same as the default, because the default already sizes a group by
+      its count of bars.
+    </li>
+    <li>
+      The prototype's stand-in, <code>scales: "independent"</code> on the outer
+      spread, throws. It frees every unit, so each group also gets its own value
+      scale on y, and the group has no claim for it.
+    </li>
+    <li>
+      <code>frame({ coord: Coord.linear() })</code> is not in the public API on
+      this branch (<code>Coord</code> has no <code>linear</code>), so I did not
+      try it.
+    </li>
+  </ul>
+  <div class="pair">
+    <div>{{code:gb-declared}} {{code:gb-standin}}</div>
+    <figure>
+      <img
+        src="img/gb-declared-levels.png"
+        alt="The same as the default: no gaps"
+      />
+      <figcaption>
+        Render with declared levels. It is the same as the default.
+      </figcaption>
+    </figure>
+  </div>
+  <p>
+    The fill stays one color per key in all of these, because color is one map
+    per render.
+  </p>
+
+  <h3>Each approach on the three pictures</h3>
+  <p>
+    The code below assumes the change "Ordinal scales and the two halves"
+    proposes, that a list of keys is shared by unit like a continuous domain.
+    Without it, picture 1 needs the filled rows under every approach.
+  </p>
+  <div class="tablewrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Picture</th>
+          <th>A, a chart</th>
+          <th>B, on the split</th>
+          <th>C, values</th>
+          <th>D, a key</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>1, shared keys</td>
+          <td>Nothing written.</td>
+          <td>Nothing written.</td>
+          <td>One band scale value for every group.</td>
+          <td>Nothing written.</td>
+        </tr>
+        <tr>
+          <td>2a, keys per group, one bar width</td>
+          <td>
+            <code>chart({ scales: { key: "independent" } })</code>, but the fill
+            splits too.
+          </td>
+          <td>
+            <code>scales: { key: "independent" }</code> on the outer spread, and
+            the fill splits too.
+          </td>
+          <td>A band scale value made per group. Color is untouched.</td>
+          <td>
+            <code>scales: { key: { per: "group" } }</code>, and the fill splits
+            too.
+          </td>
+        </tr>
+        <tr>
+          <td>2b, keys per group, one group width</td>
+          <td>The same, plus <code>w: 80</code> on the nested chart.</td>
+          <td>The same, plus <code>w: 80</code> on the inner spread.</td>
+          <td>The same, plus <code>w: 80</code>.</td>
+          <td>The same, plus <code>w: 80</code> on the inner spread.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="pair">
+    <div>{{code:gb-a-1}}</div>
+    <figure>
+      <img src="img/gb-filled-rows.png" alt="Picture 1" />
+      <figcaption>
+        Picture 1. The render with filled rows draws the same picture.
+      </figcaption>
+    </figure>
+  </div>
+  <div class="pair">
+    <div>{{code:gb-a-2a}}</div>
+    <figure>
+      <img src="img/gb-today.png" alt="Picture 2a" />
+      <figcaption>
+        Picture 2a, the picture the author wants here. The render is today's
+        default. Under the unit rule as written, West's b and c would take the
+        first two colors instead.
+      </figcaption>
+    </figure>
+  </div>
+  <div class="pair">
+    <div>{{code:gb-a-2b}}</div>
+    <figure>
+      <img src="img/gb-fixed-group-width.png" alt="Picture 2b" />
+      <figcaption>
+        Picture 2b. The render uses today's <code>w: 80</code>.
+      </figcaption>
+    </figure>
+  </div>
+  {{code:gb-b}} {{code:gb-c}} {{code:gb-d}}
+  <p>
+    C is the only approach that draws picture 2a as asked, because it names a
+    scale and not a unit. A, B and D all name the unit "key", and the position
+    and the fill both read it. B also has nowhere to put the size, because its
+    option is on the outer spread and the size is on the inner one.
+  </p>
+
+  <h3>Precedent for this example</h3>
+  <div class="pgrid">
+    <div class="pc">
+      <h4>
+        ggplot2 <code>position_dodge</code> and <code>position_dodge2</code>
+      </h4>
+      {{code:p-dodge}}
+      <p>
+        <strong>Default:</strong> picture 2b. The <code>preserve</code> option
+        asks "Should dodging preserve the "total" width of all elements at a
+        position, or the width of a "single" element?" The default is total, so
+        a group with fewer bars has wider ones.
+      </p>
+      <p>
+        <strong>The others:</strong> <code>preserve = "single"</code> draws one
+        bar width, which is picture 2a. <code>position_dodge2</code> centers the
+        narrower group, and <code>position_dodge</code> does not (from memory).
+        Neither leaves a gap at a missing key, so picture 1 needs the missing
+        rows filled in, e.g., with <code>tidyr::complete</code> (from memory).
+      </p>
+      <p class="src">
+        <a href="https://ggplot2.tidyverse.org/reference/position_dodge.html"
+          >source</a
+        >
+      </p>
+    </div>
+    <div class="pc">
+      <h4>ggplot2 <code>facet_grid(scales, space)</code></h4>
+      {{code:p-facet-grid}}
+      <p>
+        <strong>Default:</strong> picture 1. With a panel per group and the key
+        on x, <code>scales = "fixed"</code> gives every panel every key.
+      </p>
+      <p>
+        <strong>The others:</strong> <code>scales = "free_x"</code> gives each
+        panel only its keys in panels of one size, which is picture 2b. Adding
+        <code>space = "free_x"</code> makes "their width ... proportional to the
+        length of the x scale", which is picture 2a. The page says the space
+        option "has no effect unless the appropriate scales also vary". This is
+        the one precedent that names both halves, the domain in
+        <code>scales</code> and the fit in <code>space</code>.
+      </p>
+      <p class="src">
+        <a href="https://ggplot2.tidyverse.org/reference/facet_grid.html"
+          >source</a
+        >
+      </p>
+    </div>
+    <div class="pc">
+      <h4>Vega-Lite <code>xOffset</code></h4>
+      {{code:p-vl-offset}}
+      <p>
+        <strong>Default:</strong> picture 1. The offset is a band scale over
+        every key in the view, so a missing key leaves a gap (from memory). The
+        scale docs confirm that <code>xOffset</code> has a band scale of its
+        own, with its own padding defaults.
+      </p>
+      <p>
+        <strong>The others:</strong> <code>resolve</code> works only between
+        views, so in one view there is no list of keys per group. A facet by
+        group with x by key and
+        <code>resolve: { scale: { x: "independent" } }</code>
+        draws picture 2b (from memory). I found no spelling of 2a.
+      </p>
+      <p class="src">
+        <a href="https://vega.github.io/vega-lite/docs/scale.html">source</a>
+      </p>
+    </div>
+    <div class="pc">
+      <h4>Observable Plot <code>fx</code></h4>
+      {{code:p-plot-fx}}
+      <p>
+        <strong>Default:</strong> picture 1. The x scale is shared across
+        facets, so each facet has a band for every key (from memory; the facets
+        page did not load).
+      </p>
+      <p>
+        <strong>The others:</strong> none, since there is no scale per facet
+        (from memory).
+      </p>
+      <p class="src">
+        <a href="https://observablehq.com/plot/features/facets">source</a>
+      </p>
+    </div>
+    <div class="pc">
+      <h4>Plotly <code>barmode="group"</code></h4>
+      {{code:p-plotly-group}}
+      <p>
+        <strong>Default:</strong> picture 1. Each key is a trace with a fixed
+        offset in every group, so a missing value leaves a gap (from memory; the
+        bar chart page does not say). "Bars that have the same
+        <code>offsetgroup</code> will share the same position on the axis."
+      </p>
+      <p><strong>The others:</strong> none built in (from memory).</p>
+      <p class="src">
+        <a href="https://plotly.com/python/bar-charts/">source</a>
+      </p>
+    </div>
+  </div>
+  <p>
+    Plot, Vega-Lite and Plotly draw picture 1 by default, ggplot2's dodge draws
+    2b, and GoFish today draws 2a. Only ggplot2 draws all three, and its facets
+    name the domain and the fit with two options.
+  </p>
+
+  <h2 id="ordinal">
+    Ordinal scales, and the two halves of a scale
+    <span class="new">Added 2026-12-04, after Josh's note</span>
+  </h2>
+  <p>
+    #1056's question 4 asks this. "Ordinal spaces are created by each spread
+    today. Does the rule apply only to continuous spaces, or to ordinal spaces
+    too?" The grouped bars answer it half by half.
+  </p>
+  <ul>
+    <li>
+      <strong>The fit already follows the rule.</strong> An ordinal scale's fit
+      is its band width, and the engine solves it as one σ per scope, the same σ
+      it solves for a continuous axis. A sized node owns its band width as it
+      owns a continuous fit. So pictures 2a and 2b differ only in the fit, and a
+      size already says which one.
+    </li>
+    <li>
+      <strong>The domain does not.</strong> A continuous domain is shared by
+      unit across the render. An ordinal domain is made by each spread from its
+      own rows and never shared. So today the defaults are opposite for the two
+      kinds, shared for a continuous domain and independent for a list of keys.
+    </li>
+  </ul>
+  <p>
+    The proposal's answer is that the rule applies to ordinal spaces too. A list
+    of keys joins the keyed domain table, keyed by the unit of the
+    <code>by</code> column, and is shared by default. Then the plain spec draws
+    picture 1, as Plot, Vega-Lite and Plotly do, and picture 2a is written. This
+    changes today's default, so every story whose groups lack some keys would
+    draw gaps. I did not check which stories those are.
+  </p>
+  <p>
+    It also answers whether one word must cover both halves. It does not.
+    <code>scales</code> owns the domain, and a stated size owns the fit, as
+    ggplot2 splits them into <code>scales</code> and <code>space</code>. Picture
+    2a is the domain alone, and 2b is the domain plus a size. A shared list of
+    keys with a band width per group is a size alone, and it looks like picture
+    1 when the groups have the same number of keys. The next sections test the
+    same split on colors and sizes.
+  </p>
+
+  <h2 id="unitfork">
+    A fork for unit keys
+    <span class="new">Added 2026-12-04, after Josh's note</span>
+  </h2>
+  <p>
+    The decided rule fails on picture 2a. The column "key" is read by the inner
+    position and by the fill. The author wants the position's list of keys per
+    group and the color shared, so that b is orange in every group.
+    <code>scales: { key: "independent" }</code> names the unit, so it frees
+    both. Each group then colors its own keys from the start of the palette, and
+    West's b takes the color North gives a. Writing a channel,
+    <code>scales: { x: "independent" }</code>, would work here, but the keys are
+    decided as units, so this page does not switch.
+  </p>
+  <p>Two small designs fix it and keep unit keys.</p>
+  <div class="pair">
+    <div>
+      <p>
+        <strong>Fork 1. Name the kind under the unit.</strong> A unit has one
+        scale for each kind of channel that reads it, position, size and color.
+        The value under the unit may name one of them. A bare
+        <code>"independent"</code> stays every kind. This is a unit key with a
+        channel family nested in it, and it adds one level to the option.
+      </p>
+      {{code:gb-fix-kind}}
+    </div>
+    <div>
+      <p>
+        <strong>Fork 2. A palette maps a level by the level.</strong> With
+        declared levels, a palette gives each level the color of its place in
+        the declared list, in every scope. A group that owns "key" then still
+        colors b as b, so nothing new is written. The cost is that each group
+        owns its color scale and draws a legend of its own, and the fix works
+        only where the levels are declared.
+      </p>
+      {{code:gb-fix-levels}}
+    </div>
+  </div>
+  <p>
+    C draws this picture with no fork, because it names a scale and not a unit.
+    Fork 1 is the part of C this case needs, written under a unit.
+  </p>
+
+  <h2 id="ranges">
+    Does stating a range make a chart own the scale?
+    <span class="new">Added 2026-12-04, after Josh's note</span>
+  </h2>
+  <p>
+    The scale ranges sign-off (#1324) made
+    <code>color: Color.palette(...)</code> the range for every color mapping and
+    <code>color: { Region: Color.palette(...) }</code> the range for one unit.
+    It also signed off, in spirit, that "a nested chart that keys a unit owns an
+    independent scale". That is rule (i) below. Josh was unsure when
+    independence is needed and asked for cases. Size ranges are still open. The
+    two rules are these.
+  </p>
+  <ul>
+    <li>
+      <strong>Rule (i).</strong> A range stated on a nested chart makes that
+      chart own the scale, its domain and its fit, and draw its guide.
+    </li>
+    <li>
+      <strong>Rule (ii).</strong> Ownership is only ever written in
+      <code>scales</code>. A range stated on a chart that does not own the scale
+      is an error when it differs from the owner's range, and nothing when it is
+      the same.
+    </li>
+  </ul>
+  <p>
+    Each example below is rain by quarter at three stations, where Station C has
+    no Q1, unless it says otherwise. Renders are today's API, and sketches are
+    labeled.
+  </p>
+  {{code:rng-data}}
+
+  <h3>(a) One panel states a different palette for the same unit</h3>
+  {{code:rng-a}}
+  <div class="trio">
+    <figure>
+      <img
+        src="img/range-other-palette.png"
+        alt="C's grey palette is ignored"
+      />
+      <figcaption>
+        Render of today. The first palette to color a key wins, so C's grey
+        palette is ignored and nothing says so.
+      </figcaption>
+    </figure>
+    <figure>
+      <img
+        src="img/sketch-range-a-own.png"
+        alt="C in greys from the start of the palette, with its own legend"
+      />
+      <figcaption>
+        Sketch of rule (i). C owns its color scale. Its Q2 is the first grey,
+        and it has a legend of its own.
+      </figcaption>
+    </figure>
+    <figure>
+      <img
+        src="img/sketch-range-a-half.png"
+        alt="C in greys by the shared quarters, with its own legend"
+      />
+      <figcaption>
+        Sketch of the fit only. C's palette maps the shared list of quarters, so
+        Q2 is the second grey in C as it is the second color in A.
+      </figcaption>
+    </figure>
+  </div>
+  <p>
+    Rule (ii) makes this an error that tells the author to write
+    <code>scales: { quarter: "independent" }</code>. Two palettes for one unit
+    mean two legends whichever rule holds. The author most likely wants C to
+    look different and still mean the same quarters, which is the third picture.
+    Rule (i) draws something close, but a key's place in C's palette depends on
+    which keys C has. So the answer differs by half. The author wants the fit to
+    change and the domain to stay shared.
+  </p>
+
+  <h3>(b) Every panel restates the same palette</h3>
+  {{code:rng-b}} {{code:rng-b-once}}
+  <div class="trio">
+    <figure>
+      <img
+        src="img/range-same-palette.png"
+        alt="Q1 and Q2 share a color, and the legend lists both"
+      />
+      <figcaption>
+        Render of today. Each chart assigns colors by its own list of keys, into
+        one shared map. C gives Q2 the first color, then A gives Q1 the first
+        color too, so Q1 and Q2 are both blue in one legend. This is a bug
+        today.
+      </figcaption>
+    </figure>
+    <figure>
+      <img
+        src="img/sketch-range-b-own.png"
+        alt="C's Q2 is blue and A's Q1 is blue, with two legends"
+      />
+      <figcaption>
+        Sketch of rule (i). Each panel owns its list of keys, so C's Q2 has the
+        color of A's Q1, and there are two legends.
+      </figcaption>
+    </figure>
+    <figure>
+      <img
+        src="img/range-stated-once.png"
+        alt="One color per quarter in every panel"
+      />
+      <figcaption>
+        Render of the palette stated once. This is what rule (ii) draws for the
+        restated spec.
+      </figcaption>
+    </figure>
+  </div>
+  <p>
+    Rule (ii) wins. An author who repeats a palette, e.g., in a helper that
+    makes each panel, means one palette. Rule (i) silently splits the domain, so
+    a color means different quarters in different panels. Restating the fit
+    changes nothing, so both halves stay shared.
+  </p>
+
+  <h3>(c) A size range on one panel</h3>
+  {{code:rng-c}}
+  <figure>
+    <img
+      src="img/sketch-range-c.png"
+      alt="Two rows of three dot panels. Top: the inset's dots are tiny. Bottom: the inset's dots are as large as the others."
+      style="max-width: 640px; width: 100%"
+    />
+    <figcaption>
+      Sketch. The top row keeps the shared counts and gives the inset smaller
+      dots. The bottom row is rule (i), where 8 in the inset is as large as 40
+      in Lake A.
+    </figcaption>
+  </figure>
+  <p>
+    Rule (ii) makes this an error, since only one size range can hold for one
+    scale. A small inset that asks for small dots most likely wants smaller dots
+    for the same counts, the top row. The bottom row is what
+    <code>scales: { count: "independent" }</code> should draw, and the author
+    should say so. So again the fit changes and the domain stays shared. Neither
+    size row can be rendered today, because the size family is open.
+  </p>
+
+  <h3>(d) A position range: one panel states its own height</h3>
+  {{code:rng-d}}
+  <div class="pair">
+    <figure>
+      <img
+        src="img/range-panel-height.png"
+        alt="C is 60 px tall with an axis from 0 to 100"
+      />
+      <figcaption>
+        Render of today. C solves its own σ for 60 px over the shared domain, 0
+        to 100.
+      </figcaption>
+    </figure>
+    <figure>
+      <img
+        src="img/sketch-range-d-own.png"
+        alt="C is 60 px tall with an axis from 0 to 8"
+      />
+      <figcaption>
+        Sketch of rule (i) for position. C owns its domain too, 0 to 8.
+      </figcaption>
+    </figure>
+  </div>
+  <p>
+    A size is the range of a position scale, and today it is already half of
+    rule (i). A node with a size of its own solves its own σ, so it owns the
+    fit, and its domain stays the shared one. This is the "fit only" rule, built
+    and in use, and it is what makes small multiples of different sizes line up
+    on their values. Full rule (i) would make every sized panel own its domain
+    too, which no one would want from a size.
+  </p>
+
+  <h3>(e) A default at the top, overridden in one panel</h3>
+  {{code:rng-e}}
+  <div class="pair">
+    <div>{{code:rng-e-typst}} {{code:rng-e-css}}</div>
+    <figure>
+      <img
+        src="img/sketch-range-a-half.png"
+        alt="C in greys by the shared quarters"
+      />
+      <figcaption>
+        Sketch. The override draws the same picture as (a) under the fit-only
+        rule.
+      </figcaption>
+    </figure>
+  </div>
+  <p>
+    This is a theme. In Typst, a <code>set</code> rule that restates the value
+    in effect changes nothing, and one that differs applies to its block only.
+    CSS custom properties work the same way for a subtree. Neither has a domain,
+    so both only ever restate a fit. Read as a theme, a palette on a nested
+    chart is a fit for its subtree, which is the third picture of (a) and the
+    restated case of (b) together. Rule (i) is not how either system treats a
+    restated value.
+  </p>
+
+  <h3>What the examples say</h3>
+  <ul>
+    <li>(a) A different palette. The fit changes, the domain stays shared.</li>
+    <li>(b) The same palette restated. Rule (ii), both halves shared.</li>
+    <li>
+      (c) A size range on an inset. The fit changes, the domain stays shared.
+    </li>
+    <li>(d) A panel's own height. Today already the fit only, and correct.</li>
+    <li>(e) A theme override. The fit only, as in Typst and CSS.</li>
+  </ul>
+  <p>
+    Rule (i) is never the picture an author most likely wants, and rule (ii)
+    turns (a) and (c) into errors that have a reasonable meaning. The rule the
+    examples point to is a third one. Ownership follows the half. A stated range
+    restates the fit for the chart's subtree and never splits the domain, and
+    the domain splits only in <code>scales</code>. This narrows the in-spirit
+    sign-off. Keying a unit in <code>color</code> sets how that unit is drawn
+    below the chart, and owning the unit's values is written in
+    <code>scales</code>. It is the same split as size and <code>scales</code> on
+    the grouped bars.
+  </p>
+  {{code:rng-rec}}
 
   <h2 id="recommendation">The recommendation</h2>
   <p>
@@ -1246,16 +1955,37 @@
     <li>
       Keys are units, the same shape as the signed-off <code>color</code>
       option, with the same form in JS and Python.
+      <span class="decided">Decided 2026-12-04</span>
+    </li>
+    <li>
+      <span class="new">Added 2026-12-04, after Josh's note</span> Lists of keys
+      are shared by unit too. They join the keyed domain table, so the plain
+      grouped bar chart draws gaps for missing keys, as Plot, Vega-Lite and
+      Plotly do.
+    </li>
+    <li>
+      <span class="new">Added 2026-12-04, after Josh's note</span> Ownership
+      follows the half. <code>scales</code> owns the domain. A stated size or
+      range owns only the fit, for the chart's subtree. Today's sized nodes
+      already work this way for position.
     </li>
   </ul>
   <p>
-    <strong>The runner-up is D.</strong> It would become the pick if real
-    gallery examples need a scale grouped by a key that is not a subtree, such
-    as the grouped bars above. If it comes, <code>per</code> is a value of the
-    same <code>scales</code> option on the top chart, and A's form stays as the
+    <strong>The runner-up is D.</strong>
+    <span class="decided">Decided 2026-12-04</span> It waits for a real example.
+    It would become the pick if real gallery examples need a scale grouped by a
+    key that is not a subtree, such as the grouped bars with a scale per city
+    above. If it comes, <code>per</code> is a value of the same
+    <code>scales</code> option on the top chart, and A's form stays as the
     subtree case. B is sugar for A and is not needed. C is rejected, because a
     unit already names what shares, and the case only C reaches, two renders on
     one page, is better served by declaring the domain on the column's type.
+  </p>
+  <p>
+    <span class="new">Added 2026-12-04, after Josh's note</span> The grouped
+    bars with missing keys are a second case only C reaches today, one column
+    whose position is per group and whose color is shared. C stays rejected, and
+    Fork 1 takes the one part of it this case needs.
   </p>
 
   <h2 id="related">Related issues</h2>
@@ -1263,7 +1993,8 @@
     <li>
       <strong>#1056.</strong> Is the chart the only root of a continuous space?
       It splits the owner of a scale from the node that draws its axis. This
-      proposal is its answer for scales.
+      proposal is its answer for scales, and "Ordinal scales, and the two halves
+      of a scale" answers its question 4.
     </li>
     <li>
       <strong>#954.</strong> Under middle alignment, each row got a scale of its
@@ -1305,22 +2036,36 @@
   </ul>
 
   <h2 id="decisions">Decisions</h2>
+  <p>
+    <span class="decided">Decided 2026-12-04</span> The keys of
+    <code>scales</code> are units, and D's <code>per</code> waits for a real
+    example.
+  </p>
+  <p>
+    <span class="new">Added 2026-12-04, after Josh's note</span> These are open.
+  </p>
   <ol class="decisions">
     <li>
-      Should the keys of <code>scales</code> be units (<code>rain</code>), as
-      recommended, or channels (<code>y</code>)?
+      Should a stated range own only the fit, as "Does stating a range make a
+      chart own the scale?" recommends? A palette or size on a nested chart then
+      changes how its subtree draws the scale over the shared domain, as a size
+      does for position today, and only <code>scales</code> splits the domain.
+      This replaces the in-spirit sign-off that a chart keying a unit owns the
+      scale. Examples (a) to (e) are the evidence.
     </li>
     <li>
-      Should a range stated on a nested chart, e.g.,
-      <code>color: { Region: Color.palette(...) }</code>, also make that chart
-      own the scale, as the scale ranges sign-off suggested, or must ownership
-      always be written in <code>scales</code>?
+      When one column is read by position and by color, as in the grouped bars,
+      how does an author free one of them? Fork 1 names the kind under the unit,
+      <code>scales: { key: { position: "independent" } }</code>. Fork 2 adds
+      nothing and colors declared levels the same in every scope.
     </li>
     <li>
-      Should D's <code>per</code> wait for a real example, as recommended, or be
-      added now beside A?
+      Should lists of keys be shared by unit by default, so the plain grouped
+      bar chart with missing keys draws gaps (picture 1) instead of today's
+      picture 2a?
     </li>
   </ol>
   <p>The syntax to review:</p>
-  {{code:a-bars-independent}}
+  {{code:a-bars-independent}} {{code:gb-a-2a}} {{code:gb-fix-kind}}
+  {{code:rng-rec}}
 </main>
