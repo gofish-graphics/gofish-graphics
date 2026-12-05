@@ -88,7 +88,7 @@ Josh's note that led here:
 
 Position and size are one scale read two ways. A position is the scale applied to a value. A length is the same scale with no origin. An area is the square of the length scale, as it is for a circle's `area`.
 
-No example needs a plain number. Every channel in the examples is one of the kinds above, and `gap`, `links` and `sort` are options.
+No example needs a plain number. Every channel in the examples is one of the kinds above, and `gap` and `links` are options.
 
 - **Other scales.** On an axis with no channel of these kinds the layout shares nothing with its parent, and each child has a scale of its own, as a cell of the built-in `tile` does.
 - **`measured`.** Whatever `measure` returned is passed to `place`. `measure` may return more than a width and a height, so work done once can be used in both. The tile and force examples do not need it.
