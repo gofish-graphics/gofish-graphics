@@ -570,7 +570,7 @@ chart(seafoodR, { w: 460, h: 200 })
 
 _The radius is data on the mark. The operator is unchanged, every dot is on one size scale, and the end dots stay inside the axis._
 
-The `height` option is there because `measure` cannot see the width it will get, so it cannot work out how tall the swarm will be. The section "Measure with the space on offer" removes it.
+The `height` option is there because `measure` cannot see the width it will get, so it cannot work out how tall the swarm will be. The section "Measure with the space on offer" tries to remove it, and issue \#1424 tracks the fix.
 
 There is no built-in. The nearest is `scatter` with a strategy from the `Overlap` family, which was not compared.
 
@@ -968,6 +968,8 @@ The reason is that a layout function runs during layout, which is synchronous. T
 
 ### Measure with the space on offer (built)
 
+**Decided by Josh on 2026-12-04.** `measure` stays without a size. The form tried below is not the API. It stays on the branch as evidence for issue \#1424, which asks the engine to solve one axis before it asks for sizes on the other.
+
 SwiftUI, the CSS Layout API, Flutter and Compose all hand `measure` the space on offer (see the cards in "Precedent"). Here `measure` got no size, so a beeswarm in rows had to be told `height: 52`.
 
 #### What the engine knows, and when
@@ -1091,7 +1093,11 @@ They overlap in part. All three answer "how big, given this box". They are two d
 
 ### Questions for Josh
 
-1.  The swarm now sizes its rows during layout, but its parent's plan and a chart's own height do not see that size, and `measure` is called twice with a rule the author must know. Should `measure` stay without a size for now, with an issue for the right fix (the engine solves one axis before it asks for sizes on the other)? Recommended: yes. The prototype stays on the branch as evidence and is not proposed as the API.
+Nothing is open. The last three were decided on 2026-12-04.
+
+- For Python, a custom operator is JavaScript only for now.
+- The engine fixes that stand alone land first as one pull request.
+- `measure` stays without a size, and issue \#1424 tracks solving one axis before the other.
 
 ### Related issues
 
@@ -1103,6 +1109,7 @@ They overlap in part. All three answer "how big, given this box". They are two d
 - \#1417: a circle with a data position and a data size counts only its position. Fixed on this branch.
 - \#1056: whether the chart is the only root of a continuous space. It owns the question of shared and independent scales with Scale Scopes.
 - \#1421: a nested tile with gaps does not keep one area scale.
+- \#1424: a node cannot ask for a height that depends on its width, so the engine should solve one axis before the other.
 
 ### How this got here
 

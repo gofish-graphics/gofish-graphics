@@ -743,8 +743,8 @@
         <p>
           The <code>height</code> option is there because <code>measure</code>
           cannot see the width it will get, so it cannot work out how tall the
-          swarm will be. The section "Measure with the space on offer" removes
-          it.
+          swarm will be. The section "Measure with the space on offer" tries to
+          remove it, and issue #1424 tracks the fix.
         </p>
         <p class="note">
           There is no built-in. The nearest is <code>scatter</code> with a
@@ -1654,6 +1654,12 @@
       Measure with the space on offer <span class="tag today">built</span>
     </h2>
     <p>
+      <b>Decided by Josh on 2026-12-04.</b> <code>measure</code> stays without a
+      size. The form tried below is not the API. It stays on the branch as
+      evidence for issue #1424, which asks the engine to solve one axis before
+      it asks for sizes on the other.
+    </p>
+    <p>
       SwiftUI, the CSS Layout API, Flutter and Compose all hand
       <code>measure</code> the space on offer (see the cards in "Precedent").
       Here <code>measure</code> got no size, so a beeswarm in rows had to be
@@ -1862,17 +1868,15 @@
     </ul>
 
     <h2>Questions for Josh</h2>
-    <ol>
+    <p>Nothing is open. The last three were decided on 2026-12-04.</p>
+    <ul>
+      <li>For Python, a custom operator is JavaScript only for now.</li>
+      <li>The engine fixes that stand alone land first as one pull request.</li>
       <li>
-        The swarm now sizes its rows during layout, but its parent's plan and a
-        chart's own height do not see that size, and <code>measure</code> is
-        called twice with a rule the author must know. Should
-        <code>measure</code> stay without a size for now, with an issue for the
-        right fix (the engine solves one axis before it asks for sizes on the
-        other)? Recommended: yes. The prototype stays on the branch as evidence
-        and is not proposed as the API.
+        <code>measure</code> stays without a size, and issue #1424 tracks
+        solving one axis before the other.
       </li>
-    </ol>
+    </ul>
 
     <h2>Related issues</h2>
     <ul>
@@ -1899,6 +1903,10 @@
         the question of shared and independent scales with Scale Scopes.
       </li>
       <li>#1421: a nested tile with gaps does not keep one area scale.</li>
+      <li>
+        #1424: a node cannot ask for a height that depends on its width, so the
+        engine should solve one axis before the other.
+      </li>
     </ul>
 
     <h2>How this got here</h2>
