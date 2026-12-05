@@ -19,11 +19,9 @@
       <li><a href="#approaches">Four approaches</a></li>
       <li><a href="#keys">A unit or a channel</a></li>
       <li><a href="#tensions">Josh's two questions</a></li>
-      <li><a href="#grouped">Grouped bars with missing keys</a></li>
+      <li><a href="#emptykeys">Empty keys</a></li>
       <li><a href="#types">Domains and types</a></li>
       <li><a href="#ordinal">Ordinal scales and the two halves</a></li>
-      <li><a href="#emptykeys">Empty keys are blank marks</a></li>
-      <li><a href="#unitfork">A fork for unit keys</a></li>
       <li><a href="#ranges">Does a range own the scale?</a></li>
       <li><a href="#recommendation">The recommendation</a></li>
       <li><a href="#related">Related issues</a></li>
@@ -49,46 +47,34 @@
       and the <code>frame({ coord: Coord.linear() })</code> workaround on main.
     </li>
     <li>
-      <span class="new">Added 2026-12-04, after Josh's note</span> A scale has
-      two halves, and each half has its own owner. <code>scales</code> owns the
-      domain. A stated size or range owns the fit. The grouped bar chart with
-      missing keys needs this split, and today's engine already works this way
-      for the fit.
+      A scale has two halves, and each half has its own owner.
+      <code>scales</code> owns the domain, and a stated size or range owns the
+      fit. Today's engine already works this way for a size.
     </li>
     <li>
-      <span class="decided">Decided 2026-12-04</span> Grouped bars with missing
-      keys leave gaps by default, a slot for every key. Today each spread keeps
-      only its own keys.
-    </li>
-    <li>
-      <span class="decided">Decided 2026-12-04</span> The gaps come from one
-      rule that binned keys already follow. A key's list of levels is on its
-      column's type, declared or inferred where the data is typed, and every
-      split lists them all. Dense groups are a choice on the split,
-      <code>by: field("key").dropEmpty()</code>, so there is no "key scale" and
-      no fork for a column read by position and color.
-    </li>
-    <li>
-      <span class="new">Added 2026-12-04, round 4</span> The gaps are sugar, and
-      <code>spread</code> does not change. A level with no rows still gets a
-      group, and the group calls the author's mark with no rows. That draws
-      nothing and has the size the mark has with no data, so a bar that fills
-      its slot leaves a slot, a 20 px bar leaves 20 px, and a bar whose width
-      comes from the data leaves no room. Main already does exactly this for an
-      empty bin. An author who wants another size writes the mark as a function
-      of its rows.
-    </li>
-    <li>
-      <span class="new">Added 2026-12-04, round 3</span> Types cannot give every
-      domain. The type gives what values are possible and what shares, the data
-      in a scope gives the extent when the type declares none, and the view
-      gives the fit and any override. <code>scales</code> speaks only to the
-      last two, so it stays for continuous units.
+      Types cannot give every domain. The type gives what values are possible
+      and what shares, the data in a scope gives the extent when the type
+      declares none, and the view gives the fit and any override.
+      <code>scales</code> speaks only to the last two, so it stays for
+      continuous units.
     </li>
     <li>
       <span class="decided">Decided 2026-12-04</span> The keys of
       <code>scales</code> are units, and the split by a data key waits for a
       real example.
+    </li>
+    <li>
+      <span class="decided">Decided 2026-12-04</span> A chart that states a
+      range for a continuous scale, e.g., a color gradient or a size range,
+      draws it over the extent shared with the charts around it. Only
+      <code>scales</code> splits who shares values.
+    </li>
+    <li>
+      <span class="decided">Decided 2026-12-04</span> A key's list of levels
+      lives on its column's type, so grouped bars with missing keys leave gaps.
+      The
+      <a href="https://claude.ai/artifact/XzhYspy4xH7kT5PznDxtnm">Empty keys</a>
+      page has the rest of that question.
     </li>
   </ul>
   <p>
@@ -129,42 +115,20 @@
       vega-lite
     </p>
   </blockquote>
+  <p></p>
   <p>
-    <span class="new">Added 2026-12-04, after Josh's note</span> After the first
-    version of this page he wrote this.
-  </p>
-  <blockquote>
-    <p>
-      another example I'd like you to consider is a grouped bar chart where some
-      of the bars are missing keys and others aren't
-    </p>
-  </blockquote>
-  <p>
-    He also answered the three decisions. The keys of <code>scales</code> are
-    units, and <code>per</code> waits for a real example. On whether a range
-    stated on a nested chart makes that chart own the scale, he wrote this.
+    After the first version of this page he answered its decisions. The keys of
+    <code>scales</code> are units, and <code>per</code> waits for a real
+    example. On whether a range stated on a nested chart makes that chart own
+    the scale, he wrote this.
   </p>
   <blockquote>
     <p>good question worth closer inspection. I want to see some examples</p>
   </blockquote>
-  <p>
-    "Grouped bars where some groups lack keys" and "Does stating a range make a
-    chart own the scale?" answer these two notes.
-  </p>
-  <p>
-    <span class="new">Added 2026-12-04, round 3</span> He decided that grouped
-    bars with missing keys leave gaps by default.
-  </p>
   <blockquote>
-    <p>this sounds good b/c it increases internal consistency</p>
+    <p>I need to see code and output examples first to judge this</p>
   </blockquote>
-  <blockquote>
-    <p>
-      for Q3 I think it would be great if that behavior falls out naturally
-      rather than special-casing
-    </p>
-  </blockquote>
-  <p>On "scales owns the domain, here the list of keys", he wrote this.</p>
+  <p>On "scales owns the domain", he wrote this.</p>
   <blockquote>
     <p>
       hmm... if we're going to start talking about domains we also have to
@@ -172,60 +136,29 @@
       think there was some evidence that types can't completely drive domains)
     </p>
   </blockquote>
-  <p>On the fork for a column read by position and by color, he wrote this.</p>
-  <blockquote>
-    <p>
-      does it make sense to have key scale? would it be more natural to specify
-      the key's domain elsewhere? (eg in the type idk)
-    </p>
-  </blockquote>
-  <p>On whether a stated palette or size sets only the fit, he wrote this.</p>
-  <blockquote>
-    <p>I need to see code and output examples first to judge this</p>
-  </blockquote>
   <p>
-    He also asked that this round look at the type system proposal. "Domains and
-    types" answers the first two notes, "Ordinal scales" shows the one rule that
-    makes the gaps, and every example in "Does stating a range make a chart own
-    the scale?" now has its code directly above its picture.
+    "Domains and types" answers that note, and every example in "Does stating a
+    range make a chart own the scale?" has its code directly above its picture.
+    After seeing the examples drawn again with declared levels, he chose the
+    shared extent for a stated range.
+    <span class="decided">Decided 2026-12-04</span>
   </p>
   <p>
-    <span class="new">Added 2026-12-04, round 4</span> He decided that a key's
-    list of levels lives on its column's type, and that dense groups are written
-    <code>by: field("key").dropEmpty()</code> on the split. On the question of
-    which design should remove the wall for panels that each work out their own
-    levels, he wrote this.
+    <span class="new">Added 2026-12-04</span> Grouped bars with missing keys
+    came up as an example here and grew into a question of its own. He asked for
+    the split with this note.
   </p>
   <blockquote>
     <p>
-      I don't know what "typed apart" means. I don't think we should change how
-      spread's layout works. Is it possible to desugar into the full spread by
-      adding blank marks for empty keys?
+      We're getting sidetracked again. This is a cool issue but also deserves
+      its own artifact.
     </p>
   </blockquote>
   <p>
-    On
-    <code>spread({ by: field("key").dropEmpty(), dir: "x", spacing: 0 })</code>,
-    he wrote this.
-  </p>
-  <blockquote>
-    <p>
-      this seems pretty good! how does this approach generalize to unevenly
-      sized marks instead of equally sized as we have here? dropEmpty seems fine
-      but I'm not sure what size the empty things should be and if that's a
-      default we should be able to override or what
-    </p>
-  </blockquote>
-  <p>
-    "Empty keys are blank marks" answers both notes. "The wall" in "Ordinal
-    scales" now says in plain words which panels still cannot get gaps.
-  </p>
-  <p>
-    <span class="new">Added 2026-12-04, round 5</span> After seeing examples
-    (a), (b) and (d), he chose to judge the range rule once the domains and
-    types work was in. "Does stating a range make a chart own the scale?" now
-    draws (a), (b) and (e) again with the quarters declared, adds a continuous
-    color as (f), and says which part of the question is left.
+    It is now the
+    <a href="https://claude.ai/artifact/XzhYspy4xH7kT5PznDxtnm">Empty keys</a>
+    page, which has his notes on it. "Empty keys" below keeps only what was
+    decided.
   </p>
   <p>His first notes raise these questions, and this page answers each.</p>
   <ul>
@@ -1228,8 +1161,7 @@
   <h2 id="keys">Does the statement name a unit or a channel?</h2>
   <p>
     <span class="decided">Decided 2026-12-04</span> Units. The reasons below are
-    the ones the decision rests on. "A fork for unit keys" tests the rule on the
-    grouped bars, where it fails for one column on two channels.
+    the ones the decision rests on.
   </p>
   <p>
     This choice is separate from where the statement lives.
@@ -1345,12 +1277,11 @@
           <td>
             Grouped bars where some groups lack keys, each group with only its
             own keys, and one color per key everywhere
-            <span class="new">Added 2026-12-04, after Josh's note</span>
           </td>
           <td>
             Yes, with no scope.
-            <code>field("key").dropEmpty()</code> on the split, as in "Domains
-            and types". <span class="new">Revised 2026-12-04, round 3</span>
+            <code>field("key").dropEmpty()</code> on the split, as in "Empty
+            keys".
           </td>
           <td>Yes, the same way.</td>
           <td>Yes, the same way, or a band scale value per group.</td>
@@ -1381,342 +1312,44 @@
     unit per city with no scope at all.
   </p>
 
-  <h2 id="grouped">
-    Grouped bars where some groups lack keys
-    <span class="new">Added 2026-12-04, after Josh's note</span>
-  </h2>
+  <h2 id="emptykeys">Empty keys</h2>
   <p>
-    A grouped bar chart has an outer spread by group and an inner spread by key.
-    Here there are four groups and four keys, a to d. South has no c, and West
-    has only b and c. The height is a value and the fill is the key.
+    Josh asked about grouped bars where some groups lack keys, e.g., South has
+    no c and West has only b and c.
+    <span class="decided">Decided 2026-12-04</span> He decided these.
   </p>
-  {{code:gb-data}}
-  <p>An author may want one of three pictures.</p>
   <ul>
     <li>
-      <strong>Picture 1, a shared list of keys.</strong> Every group has a slot
-      for every key. A missing bar leaves a gap, a key sits at the same place in
-      every group, and every bar has one width.
+      Grouped bars with missing keys leave gaps by default, with a slot for
+      every key.
     </li>
     <li>
-      <strong>Picture 2a, a list of keys for each group, one bar width.</strong>
-      Each group lays out only its own keys, with no gaps. Every bar has one
-      width, so a group with fewer keys is narrower.
+      A key's list of levels lives on its column's type, declared or inferred
+      where the data is typed.
     </li>
     <li>
-      <strong
-        >Picture 2b, a list of keys for each group, one group width.</strong
-      >
-      Each group lays out only its own keys and every group has one width, so a
-      group with fewer keys has wider bars.
+      Dense groups are written <code>by: field("key").dropEmpty()</code> on the
+      split.
     </li>
   </ul>
-  <p>
-    In every picture the fill is the same color for the same key in every group,
-    so the color scale stays shared. Only the inner position changes.
-  </p>
-
-  <h3>What GoFish draws today</h3>
-  <p>
-    These are real renders of today's API, from
-    <code>stories/_proposals/ScaleScopes.stories.tsx</code>. Today's GoFish can
-    draw all three pictures, but each takes a different trick.
-  </p>
-  <div class="trio">
+  <div class="ex">
+    {{code:ek-decided}}
     <figure>
       <img
         src="img/gb-filled-rows.png"
         alt="Grouped bars with a gap where each missing key would be"
       />
       <figcaption>
-        Picture 1. Render, with a 0 filled in for every missing row. The axis
-        lists c under South with no bar.
-      </figcaption>
-    </figure>
-    <figure>
-      <img
-        src="img/gb-today.png"
-        alt="Grouped bars with no gaps, every bar one width, West narrower"
-      />
-      <figcaption>
-        Picture 2a. Render of the plain spec, which is what GoFish draws by
-        default.
-      </figcaption>
-    </figure>
-    <figure>
-      <img
-        src="img/gb-fixed-group-width.png"
-        alt="Grouped bars with no gaps, every group one width, West's bars wide"
-      />
-      <figcaption>
-        Picture 2b. Render, with <code>w: 80</code> on the inner spread.
-      </figcaption>
-    </figure>
-  </div>
-  {{code:gb-today}} {{code:gb-filled}} {{code:gb-fixed-group}}
-  <p>The default is picture 2a, and its two halves come from two places.</p>
-  <ul>
-    <li>
-      <strong>The list of keys is per group.</strong> The inner spread's split
-      groups only the rows it is given, which are one group's rows (<code
-        >Map.groupBy(rows, ...)</code
-      >, <code>datumProjection.ts:757</code>). The spread folds an ordinal space
-      over those keys only (<code>distributeSpaceFold</code>,
-      <code>constraints/distribute.ts:598</code> and <code>:675</code>). The
-      keyed domain table skips any space that is not continuous
-      (<code>keyedDomains.ts:135</code>), so no union of keys across groups is
-      ever made.
-    </li>
-    <li>
-      <strong>The bar width is shared.</strong> A bar with no width fills its
-      slot, and a node that fills a share claims one σ of the scope around it
-      (<code>_node.ts:1825</code>). Every bar is in the root's scope, so the
-      root solves one σ for all 13 bars, (420 − 3 × 24) / 13 = 26.8 px
-      (<code>solveScope</code>, <code>solver/scopes.ts:569</code>). A literal
-      <code>w</code> makes the inner spread a sized node, which solves its own σ
-      (<code>isScope</code>, <code>_node.ts:1957</code>). That is picture 2b.
-    </li>
-  </ul>
-  <p>Other things an author would try today, and what they draw.</p>
-  <ul>
-    <li>
-      Declaring the key's levels in the schema draws picture 2a again. The
-      levels reorder the keys a group has and add no slot
-      (<code>datumProjection.ts:758</code>).
-    </li>
-    <li>
-      A nested chart around the inner spread draws picture 2a again, with a
-      "key" axis title under each group. Nesting a chart does not split or join
-      anything here.
-    </li>
-    <li>
-      A literal bar width, <code>rect({ w: 20 })</code>, draws picture 2a with
-      20 px bars and leaves the rest of the width empty.
-    </li>
-    <li>
-      <code>size: field("key").count()</code> on the outer spread draws picture
-      2a, the same as the default, because the default already sizes a group by
-      its count of bars.
-    </li>
-    <li>
-      The prototype's stand-in, <code>scales: "independent"</code> on the outer
-      spread, throws. It frees every unit, so each group also gets its own value
-      scale on y, and the group has no claim for it.
-    </li>
-    <li>
-      <code>frame({ coord: Coord.linear() })</code> is not in the public API on
-      this branch (<code>Coord</code> has no <code>linear</code>), so I did not
-      try it.
-    </li>
-  </ul>
-  <div class="pair">
-    <div>{{code:gb-declared}} {{code:gb-standin}}</div>
-    <figure>
-      <img
-        src="img/gb-declared-levels.png"
-        alt="The same as the default: no gaps"
-      />
-      <figcaption>
-        Render with declared levels. It is the same as the default.
+        The picture the decided rule draws. The render is main with a 0 filled
+        in for each missing row.
       </figcaption>
     </figure>
   </div>
   <p>
-    The fill stays one color per key in all of these, because color is one map
-    per render.
-  </p>
-
-  <h3>Each approach on the three pictures</h3>
-  <p>
-    <span class="new">Revised 2026-12-04, round 3</span> The code below assumes
-    the rule "Domains and types" proposes, that a key's list of levels is on its
-    column's type, so every group lists every level. Without it, picture 1 needs
-    the filled rows under every approach. With it, the four approaches write the
-    same code for all three pictures, because dense groups are a choice on the
-    split and not a scale scope.
-  </p>
-  <div class="tablewrap">
-    <table>
-      <thead>
-        <tr>
-          <th>Picture</th>
-          <th>A, a chart</th>
-          <th>B, on the split</th>
-          <th>C, values</th>
-          <th>D, a key</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td>1, shared keys</td>
-          <td>Nothing written.</td>
-          <td>Nothing written.</td>
-          <td>One band scale value for every group.</td>
-          <td>Nothing written.</td>
-        </tr>
-        <tr>
-          <td>2a, keys per group, one bar width</td>
-          <td>
-            <code>by: field("key").dropEmpty()</code> on the inner spread.
-          </td>
-          <td>The same.</td>
-          <td>
-            The same, or a band scale value made per group. Color is untouched
-            either way.
-          </td>
-          <td>The same.</td>
-        </tr>
-        <tr>
-          <td>2b, keys per group, one group width</td>
-          <td>The same, plus <code>w: 80</code> on the inner spread.</td>
-          <td>The same.</td>
-          <td>The same.</td>
-          <td>The same.</td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
-  <div class="pair">
-    <div>{{code:gb-a-1}}</div>
-    <figure>
-      <img src="img/gb-filled-rows.png" alt="Picture 1" />
-      <figcaption>
-        Picture 1. The render with filled rows draws the same picture.
-      </figcaption>
-    </figure>
-  </div>
-  <div class="pair">
-    <div>{{code:gb-a-2a}}</div>
-    <figure>
-      <img src="img/gb-today.png" alt="Picture 2a" />
-      <figcaption>
-        Picture 2a. The render is today's default, which draws this picture.
-        <code>dropEmpty()</code> is proposed and not built.
-      </figcaption>
-    </figure>
-  </div>
-  <div class="pair">
-    <div>{{code:gb-a-2b}}</div>
-    <figure>
-      <img src="img/gb-fixed-group-width.png" alt="Picture 2b" />
-      <figcaption>
-        Picture 2b. The render uses today's <code>w: 80</code>.
-      </figcaption>
-    </figure>
-  </div>
-  {{code:gb-c}}
-  <p>
-    Round 2 found that A, B and D fail on picture 2a when it is written as
-    <code>scales: { key: "independent" }</code>, because the position and the
-    fill both read the unit "key", and freeing it frees both. Only C, which
-    names a scale and not a unit, drew 2a as asked. Round 3 moves the dense list
-    of keys out of <code>scales</code> and onto the split, so no approach has
-    that failure. "A fork for unit keys" keeps the record.
-  </p>
-
-  <h3>Precedent for this example</h3>
-  <div class="pgrid">
-    <div class="pc">
-      <h4>
-        ggplot2 <code>position_dodge</code> and <code>position_dodge2</code>
-      </h4>
-      {{code:p-dodge}}
-      <p>
-        <strong>Default:</strong> picture 2b. The <code>preserve</code> option
-        asks "Should dodging preserve the "total" width of all elements at a
-        position, or the width of a "single" element?" The default is total, so
-        a group with fewer bars has wider ones.
-      </p>
-      <p>
-        <strong>The others:</strong> <code>preserve = "single"</code> draws one
-        bar width, which is picture 2a. <code>position_dodge2</code> centers the
-        narrower group, and <code>position_dodge</code> does not (from memory).
-        Neither leaves a gap at a missing key, so picture 1 needs the missing
-        rows filled in, e.g., with <code>tidyr::complete</code> (from memory).
-      </p>
-      <p class="src">
-        <a href="https://ggplot2.tidyverse.org/reference/position_dodge.html"
-          >source</a
-        >
-      </p>
-    </div>
-    <div class="pc">
-      <h4>ggplot2 <code>facet_grid(scales, space)</code></h4>
-      {{code:p-facet-grid}}
-      <p>
-        <strong>Default:</strong> picture 1. With a panel per group and the key
-        on x, <code>scales = "fixed"</code> gives every panel every key.
-      </p>
-      <p>
-        <strong>The others:</strong> <code>scales = "free_x"</code> gives each
-        panel only its keys in panels of one size, which is picture 2b. Adding
-        <code>space = "free_x"</code> makes "their width ... proportional to the
-        length of the x scale", which is picture 2a. The page says the space
-        option "has no effect unless the appropriate scales also vary". This is
-        the one precedent that names both halves, the domain in
-        <code>scales</code> and the fit in <code>space</code>.
-      </p>
-      <p class="src">
-        <a href="https://ggplot2.tidyverse.org/reference/facet_grid.html"
-          >source</a
-        >
-      </p>
-    </div>
-    <div class="pc">
-      <h4>Vega-Lite <code>xOffset</code></h4>
-      {{code:p-vl-offset}}
-      <p>
-        <strong>Default:</strong> picture 1. The offset is a band scale over
-        every key in the view, so a missing key leaves a gap (from memory). The
-        scale docs confirm that <code>xOffset</code> has a band scale of its
-        own, with its own padding defaults.
-      </p>
-      <p>
-        <strong>The others:</strong> <code>resolve</code> works only between
-        views, so in one view there is no list of keys per group. A facet by
-        group with x by key and
-        <code>resolve: { scale: { x: "independent" } }</code>
-        draws picture 2b (from memory). I found no spelling of 2a.
-      </p>
-      <p class="src">
-        <a href="https://vega.github.io/vega-lite/docs/scale.html">source</a>
-      </p>
-    </div>
-    <div class="pc">
-      <h4>Observable Plot <code>fx</code></h4>
-      {{code:p-plot-fx}}
-      <p>
-        <strong>Default:</strong> picture 1. The x scale is shared across
-        facets, so each facet has a band for every key (from memory; the facets
-        page did not load).
-      </p>
-      <p>
-        <strong>The others:</strong> none, since there is no scale per facet
-        (from memory).
-      </p>
-      <p class="src">
-        <a href="https://observablehq.com/plot/features/facets">source</a>
-      </p>
-    </div>
-    <div class="pc">
-      <h4>Plotly <code>barmode="group"</code></h4>
-      {{code:p-plotly-group}}
-      <p>
-        <strong>Default:</strong> picture 1. Each key is a trace with a fixed
-        offset in every group, so a missing value leaves a gap (from memory; the
-        bar chart page does not say). "Bars that have the same
-        <code>offsetgroup</code> will share the same position on the axis."
-      </p>
-      <p><strong>The others:</strong> none built in (from memory).</p>
-      <p class="src">
-        <a href="https://plotly.com/python/bar-charts/">source</a>
-      </p>
-    </div>
-  </div>
-  <p>
-    Plot, Vega-Lite and Plotly draw picture 1 by default, ggplot2's dodge draws
-    2b, and GoFish today draws 2a. Only ggplot2 draws all three, and its facets
-    name the domain and the fit with two options.
+    So the gaps come from the type, not from <code>scales</code>. The
+    <a href="https://claude.ai/artifact/XzhYspy4xH7kT5PznDxtnm">Empty keys</a>
+    page has the rest. It covers what an empty slot draws, what changes in the
+    engine, and panels that are separate charts.
   </p>
 
   <h2 id="types">
@@ -1725,10 +1358,9 @@
   </h2>
   <p>
     A domain is the data half of a scale, and GoFish already puts some domains
-    on column types. So the key's domain may belong on the key's type and not in
-    <code>scales</code>. This section asks which part of a domain the type can
-    give, which part it cannot, and what that does to the grouped bars. It
-    builds on the
+    on column types. This section asks which part of a domain the type can give,
+    which part it cannot, and what is left for <code>scales</code>. It builds on
+    the
     <a href="https://claude.ai/artifact/AofV4dWnFyeZiFunfxKjKs"
       >type system proposal</a
     >, which is not signed off.
@@ -1762,7 +1394,7 @@
       keep empty groups, as cells do. A declared level is part of the domain
       whether or not a row has it. Alternative: drop the levels with no rows."
       That is the gaps default for a declared key. It was unsigned there, and it
-      is decided here.
+      is now decided (see "Empty keys").
     </li>
   </ul>
 
@@ -1964,10 +1596,7 @@
       </tbody>
     </table>
   </div>
-  <p>
-    Every example on the page fits the three parts, with one exception, which is
-    the wall in "Ordinal scales" below.
-  </p>
+  <p>Every example on the page fits the three parts.</p>
   <ul>
     <li>
       The rain panels, the lakes and the zoomed inset are the view part. Each
@@ -1979,164 +1608,19 @@
       for each lake is a choice about the picture.
     </li>
     <li>
-      The grouped bars are the type part for gaps and the view part for dense
-      groups.
+      The grouped bars in "Empty keys" are the type part for gaps and the view
+      part for dense groups.
     </li>
-    <li>The range examples (a) to (e) are the view part, the fit.</li>
+    <li>The range examples (a) to (f) are the view part, the fit.</li>
   </ul>
-
-  <h3>The grouped bars with the key's domain on its type</h3>
   <p>
-    Today the type already drives the key list in one case. A binned key's cells
-    come from the column's type, empty ones included (<code>binEntries</code>,
-    <code>datumProjection.ts:571</code>), so a grouped bar chart over a binned
-    key draws gaps with nothing written. Declared levels do not do the same.
-    They only reorder the keys a group has
-    (<code>datumProjection.ts:758</code>). That is the gap between the type
-    system's choice 11 and the engine.
-  </p>
-  <div class="pair">
-    <figure>
-      {{code:dt-binned}}
-      <img
-        src="img/dt-binned-key-gaps.png"
-        alt="Grouped bars over a binned key, with gaps"
-      />
-      <figcaption>
-        Render of today. Every group has every cell, and the missing keys leave
-        gaps.
-      </figcaption>
-    </figure>
-    <figure>
-      {{code:gb-declared}}
-      <img
-        src="img/gb-declared-levels.png"
-        alt="Grouped bars with declared levels and no gaps"
-      />
-      <figcaption>
-        Render of today. Declared levels reorder each group's keys and add no
-        slot.
-      </figcaption>
-    </figure>
-  </div>
-
-  <h4>T1. The type declares the levels</h4>
-  <p>
-    The key is a unit with a domain. Every group's split lists every declared
-    level, so a missing key leaves a gap, as a cell does. The fill colors each
-    level by its place in the list, so a key has one color everywhere with no
-    scope at all. This is what Fork 2 of round 2 asked for, made the default.
-  </p>
-  <div class="pair">
-    <div>{{code:dt-t1}} {{code:dt-t1-typed}}</div>
-    <figure>
-      <img src="img/gb-filled-rows.png" alt="Grouped bars with gaps" />
-      <figcaption>
-        The picture T1 draws. The render is today's spec with the missing rows
-        filled in with 0, which draws the same bars.
-      </figcaption>
-    </figure>
-  </div>
-  <p>
-    Dense groups are then not a question of scale scopes. They are a choice on
-    the split, which drops the levels its own rows lack. The name follows
-    <code>dropNulls()</code>, the one domain operation on a <code>by</code>
-    today that removes keys, and it would work the same on a binned key, e.g., a
-    histogram without its empty bins. Precedent names the same choice, as listed
-    here.
-  </p>
-  <ul>
-    <li>
-      ggplot2 has <code>drop</code> on discrete scales and on
-      <code>facet_wrap</code>, and R has <code>droplevels()</code> (from
-      memory).
-    </li>
-    <li>
-      pandas has <code>observed</code> on a group-by of a categorical (from
-      memory).
-    </li>
-    <li>
-      Vega-Lite and Plot take an explicit <code>domain</code> list on the scale
-      instead (from memory).
-    </li>
-  </ul>
-  <div class="pair">
-    <div>{{code:dt-t1-dense}} {{code:dt-t1-dense-py}}</div>
-    <figure>
-      <img src="img/gb-today.png" alt="Grouped bars with no gaps" />
-      <figcaption>
-        The picture <code>dropEmpty()</code> draws, picture 2a. The render is
-        today's default, which draws the same bars. b is orange in every group.
-      </figcaption>
-    </figure>
-  </div>
-  <div class="pair">
-    <div>{{code:dt-t1-dense-2b}}</div>
-    <figure>
-      <img
-        src="img/gb-fixed-group-width.png"
-        alt="Grouped bars, one width each"
-      />
-      <figcaption>
-        Picture 2b. Render with today's <code>w: 80</code>.
-      </figcaption>
-    </figure>
-  </div>
-  <p>
-    So T1 needs no "key scale" for the grouped bars. The case that decides it is
-    picture 2a. The position must narrow and the color must not, and both read
-    one unit. <code>dropEmpty()</code> narrows at the one place that reads the
-    key as slots, so <code>scales</code> never has to choose a channel.
-  </p>
-  <p>
-    A <code>scales</code> entry on an ordinal unit still has one job, and it is
-    the same job it has for a continuous one. It makes a subtree's levels the
-    data under it, for every channel that reads it. The case is a pie per region
-    of that region's own top products, where each pie colors its own products
-    from the start of the palette and draws its own legend. That needs no new
-    kind of entry and no fork.
+    A <code>scales</code> entry on a key still has one job, and it is the same
+    job it has for a continuous unit. It makes a subtree's levels the data under
+    it, for every channel that reads the key. The case is a pie per region of
+    that region's own top products, where each pie colors its own products from
+    the start of the palette and draws its own legend.
   </p>
   {{code:dt-own-legend}}
-
-  <h4>T2. No declared levels</h4>
-  <p>
-    A plain text column gets its levels where the data is typed, every value in
-    first-seen order, as a number column gets its domain there today
-    (<code>columnDomains</code>, <code>schema.ts:991</code>). Then T2 is T1 with
-    inferred levels, and #1147 proposes exactly this. The plain spec draws gaps,
-    and dense groups are written with the same <code>dropEmpty()</code>.
-  </p>
-  <div class="pair">
-    <div>{{code:dt-t2}}</div>
-    <figure>
-      <img src="img/gb-filled-rows.png" alt="Grouped bars with gaps" />
-      <figcaption>
-        The picture T2 draws. The render fills in the missing rows with 0.
-      </figcaption>
-    </figure>
-  </div>
-  <p>
-    One consequence follows from the type rule and is not a special case. A
-    filter keeps the column's type, so a level it removes keeps its slot, as an
-    empty bin does after a filter today.
-  </p>
-  {{code:dt-filter}}
-
-  <h4>T3. The round 2 forks</h4>
-  <p>
-    Round 2 kept the key's list in <code>scales</code> and so needed a way to
-    free the position and not the color.
-  </p>
-  <div class="pair">
-    <div>{{code:gb-fix-kind}}</div>
-    <div>{{code:gb-fix-levels}}</div>
-  </div>
-  <p>
-    T1 makes both forks unnecessary. Fork 1 frees the position, which T1 does
-    with <code>dropEmpty()</code> on the split. Fork 2 colors a level by its
-    place in the declared list, which T1 does by default, with one legend
-    instead of one per group. The recommendation is T1 with T2, and no fork.
-  </p>
 
   <h3>The continuous examples under the type rule</h3>
   <p>
@@ -2167,599 +1651,33 @@
     can say that each lake fills its own circle.
   </p>
 
-  <h2 id="ordinal">
-    Ordinal scales, and the two halves of a scale
-    <span class="new">Revised 2026-12-04, round 4</span>
-  </h2>
+  <h2 id="ordinal">Ordinal scales, and the two halves of a scale</h2>
   <p>
     #1056's question 4 asks this. "Ordinal spaces are created by each spread
     today. Does the rule apply only to continuous spaces, or to ordinal spaces
-    too?" The grouped bars answer it half by half.
+    too?" The answer is different for each half of the scale.
   </p>
   <ul>
     <li>
       <strong>The fit already follows the rule.</strong> An ordinal scale's fit
       is its band width, and the engine solves it as one σ per scope, the same σ
       it solves for a continuous axis. A sized node owns its band width as it
-      owns a continuous fit. So pictures 2a and 2b differ only in the fit, and a
-      size already says which one.
+      owns a continuous fit. So dense groups with one bar width and dense groups
+      with one group width (<code>w: 80</code> on the inner spread) differ only
+      in the fit, and a size already says which one.
     </li>
     <li>
-      <strong>The domain does not.</strong> A continuous domain is shared by
-      unit across the render. A list of keys is made by each spread from its own
-      rows and never shared. So today the defaults are opposite for the two
-      kinds.
+      <strong>The domain comes from the type.</strong> A list of keys is the
+      levels on the key column's type, as decided in "Empty keys", and a
+      <code>scales</code> entry makes a subtree's levels the data under it.
     </li>
   </ul>
   <p>
-    <span class="decided">Decided 2026-12-04</span> Grouped bars with missing
-    keys leave gaps by default, a slot for every key. Josh's reason was that "it
-    increases internal consistency", and he asked that it "falls out naturally
-    rather than special-casing".
-  </p>
-
-  <h3>The one rule that makes the gaps</h3>
-  <p>
-    <strong
-      >A split's groups are its key's domain, and a key's domain is on its
-      column's type, declared or inferred where the data is typed.</strong
-    >
-    This is the "Domains are types" rule of the underlying space essay
-    (<code>underlying-space.md:2796</code>), and a binned key follows it today.
-    Every group of a binned key computes the same cells from the column's type,
-    empty ones included, so the gaps in the binned render above are not special
-    code. A plain key breaks the rule today in these places.
-  </p>
-  <ol>
-    <li>
-      <strong>No inferred levels.</strong> <code>applySchema</code> infers a
-      domain only for a column whose values are all numbers
-      (<code>columnDomains</code>, <code>schema.ts:991</code> to
-      <code>:1010</code>). A text column gets <code>HasLevels</code> only when
-      the schema declares a domain (<code>schema.ts:483</code>).
-    </li>
-    <li>
-      <strong>The split lists only the keys its rows have.</strong> A plain key
-      groups its rows (<code>Map.groupBy</code>,
-      <code>datumProjection.ts:757</code>), and declared levels only reorder
-      those keys (<code>orderByLevels</code>, <code>schema.ts:1097</code>). A
-      binned key lists every cell (<code>binEntries</code>,
-      <code>datumProjection.ts:571</code>).
-    </li>
-    <li>
-      <strong>A palette counts only the keys seen.</strong> A key's color is its
-      place among the values seen in the render, ordered by the levels (<code
-        >_node.ts:1430</code
-      >
-      to <code>:1446</code>), not its place in the levels. So a level no row has
-      moves every later color.
-    </li>
-    <li>
-      <strong>The keyed domain table skips lists of keys.</strong> It adds only
-      continuous spaces (<code>keyedDomains.ts:135</code>, and
-      <code>:173</code> for nice ticks). The design note gives the reason, "An
-      ordinal axis's measure is the grouping field. It is a title, not a unit"
-      (<code>measure-keyed-domains.md:266</code>).
-    </li>
-    <li>
-      <strong>A spread's ordinal space is over its children's keys</strong>
-      (<code>constraints/distribute.ts:598</code>).
-    </li>
-  </ol>
-  <p>
-    Changing 1 to 3 is the whole change for one chart. Every group of one chart
-    carries the same column type, so every group lists the same levels and makes
-    an empty group for a missing one, as a bin does. Point 5 needs no change,
-    because the children now include the empty groups. Point 4 needs none for
-    one chart either, because the groups already agree before any union. An
-    empty group calls the author's mark with no rows, as an empty cell does
-    today. "Empty keys are blank marks" below shows what that draws and what
-    size it has.
-  </p>
-  <p>Two cases look like special cases and are not.</p>
-  <ul>
-    <li>
-      A function <code>by</code> has no column, so its key is typed at the split
-      over the rows the split sees, and each group lists its own keys. That is
-      the type rule applied where the key is defined. A <code>derive</code> at
-      the top types it over all the rows and gives gaps.
-    </li>
-    <li>
-      A raw number used as a key has an interval as its domain, not levels, so
-      the split groups by the values present, as today. The type system proposal
-      makes this a lint that suggests a bin or <code>Domain.discrete</code>, and
-      both give gaps.
-    </li>
-  </ul>
-
-  <h3>The wall: panels that each work out their own levels</h3>
-  <p>
-    <span class="new">Revised 2026-12-04, round 4</span> The gaps need the full
-    list of levels at the split. A split makes one group for every level it
-    knows, and "Empty keys are blank marks" below says what an empty group
-    draws. The split knows the full list in two cases.
-  </p>
-  <ul>
-    <li>The levels are declared on the column's type.</li>
-    <li>
-      One chart is given all the rows. Its column types are worked out over all
-      of them, and a split hands each group its rows with those types, so a
-      nested chart under the split still knows every level.
-    </li>
-  </ul>
-  <p>
-    One case is left. The levels are not declared, and the panels are separate
-    <code>chart(...)</code> calls, each given its own rows, so each works out
-    its own list of levels. The range examples are this case, where each panel
-    is <code>chart(at(s))</code> and <code>at</code> is a plain JavaScript
-    filter. Station C has no Q1 row, so C's list is Q2 to Q4 and A's is Q1 to
-    Q4.
-  </p>
-  <div class="ex">
-    {{code:rng-data}} {{code:rng-b}}
-    <figure>
-      <img
-        src="img/range-same-palette.png"
-        alt="Three rain panels. C has three bars, Q2 to Q4, where A and B have four"
-      />
-      <figcaption>
-        Render of today, the story RangeSamePalette. This is what the author
-        sees in this case. C has three slots and A and B have four, so C's Q2
-        sits where the others have Q1. The colors are off too, because C is
-        drawn first, its Q2 takes the first color, and Q1 and Q2 both draw blue.
-      </figcaption>
-    </figure>
-  </div>
-  <p>
-    The answer for this case is a declared shortcut with no engine change.
-    Declare the levels, or pass all the rows to one chart. Both draw C with an
-    empty Q1 under the proposed rule.
-  </p>
-  <div class="pair">
-    <div>{{code:ek-wall-declare}}</div>
-    <div>{{code:ek-wall-one-chart}}</div>
-  </div>
-  <p>
-    A lint could tell the author. All the charts in one render are built before
-    layout, so the engine could compare the lists of levels that separate charts
-    work out for the same column and warn when they differ, e.g., "Panels list
-    different levels of quarter. C has no Q1. Declare the levels, or chart all
-    the rows together." It is not built. It cannot see panels drawn by separate
-    renders.
-  </p>
-  <p>Two designs were considered and are no longer proposed.</p>
-  <ul>
-    <li>
-      Joining the panels' column types before any of them splits. It would need
-      every panel's rows typed before the tree is built, and an order for
-      joining two lists in first-seen order, and the shortcut above gives the
-      same picture with no engine change.
-    </li>
-    <li>
-      Placing each child of a <code>spread</code> at its key's place in a shared
-      list of keys, as a band scale does. Josh's reason rules it out: "I don't
-      think we should change how spread's layout works."
-    </li>
-  </ul>
-
-  <h3>The two halves</h3>
-  <p>
-    One word need not cover both halves. The type and <code>scales</code> own
-    the domain, and a stated size owns the fit, as ggplot2 splits them into
-    <code>scales</code> and <code>space</code>. Picture 2a is a narrower list of
-    keys alone, and 2b is that list plus a size. The range examples below test
-    the same split on colors and sizes.
-  </p>
-
-  <h2 id="emptykeys">
-    Empty keys are blank marks
-    <span class="new">Added 2026-12-04, round 4</span>
-  </h2>
-  <p>
-    Josh asked whether the gaps default can be sugar for the full spread, with a
-    blank mark for each empty key, and with no change to how
-    <code>spread</code> lays out its children. It can. A split over a key whose
-    levels are on its type makes one group for every level. A level with no rows
-    still gets a child, and the child draws nothing. Then
-    <code>spread</code> lays out the full list as it does today. What is left is
-    what that child is and what size it has.
-  </p>
-
-  <h3>The desugaring written by hand</h3>
-  <p>
-    Everything in this section can be written in today's API. The data is the
-    grouped bars from "Grouped bars where some groups lack keys", where South
-    has no c and West has only b and c. A placeholder row fills in each missing
-    key, and a small function draws a chosen child for a group with no real
-    rows. Every picture below is a real render of a story in
-    <code>ScaleScopes.stories.tsx</code>, with its code directly above it.
-  </p>
-  <div class="ex">{{code:ek-desugar}} {{code:ek-candidates}}</div>
-  <p>The three candidates for the empty child are these.</p>
-  <ul>
-    <li>
-      <strong>E1.</strong> <code>blank()</code> with no size. Its
-      <code>w</code> and <code>h</code> default to 0. This differs from
-      <code>rect()</code>, where a missing <code>w</code> fills the slot.
-    </li>
-    <li>
-      <strong>E2.</strong> The author's mark called with no rows. A channel read
-      from a column has no rows to read, so a size from the data is 0 and a size
-      in pixels or from the slot stays as written.
-    </li>
-    <li>
-      <strong>E3.</strong> <code>blank()</code> given a size, here
-      <code>w: 20</code>, or <code>h: 20</code> when the split is along y.
-    </li>
-  </ul>
-
-  <h3>What main puts in an empty bin</h3>
-  <p>
-    A binned key already keeps its empty cells on main, so it is the precedent
-    inside GoFish. An empty cell is a group with no rows
-    (<code>binEntries</code>, <code>datumProjection.ts:571</code>), and the
-    split calls the author's mark with that empty list. So main's rule is E2.
-    There is no blank and no second mechanism. The empty cell gets whatever size
-    the mark has with no data.
-  </p>
-  <div class="ex">
-    {{code:ek-vii}}
-    <figure>
-      <img
-        src="img/ek-binned.png"
-        alt="Six charts over a binned key, each with empty cells"
-      />
-      <figcaption>
-        Render of main, the story EmptyBinned. Each chart is one mark over the
-        binned key, with no placeholder rows.
-      </figcaption>
-    </figure>
-  </div>
-  <p>Here is what main draws in an empty cell, and its size, mark by mark.</p>
-  <ul>
-    <li>
-      A bar that fills its slot draws a bar of height 0 in a full slot, so the
-      key leaves a gap of one bar width.
-    </li>
-    <li>
-      A bar with <code>w: 20</code> draws a bar of height 0 and keeps its 20 px,
-      so the key leaves a 20 px gap.
-    </li>
-    <li>
-      A bar with <code>w: "n"</code> has no width datum, so its width is 0 and
-      the key leaves no room.
-    </li>
-    <li>
-      <code>text({ text: "label" })</code> draws the word "label" in black. This
-      is the bad case. A string names a column only when the first row has that
-      column (<code>firstRowValue</code>, <code>channels.ts:409</code>), so with
-      no rows the string is the literal text. The fill is the literal string
-      "key" for the same reason. It is not a valid color, and it does not show
-      on the bars only because their height is 0.
-    </li>
-    <li>
-      <code>circle({ r: "value" })</code> draws a circle of radius 0, so the
-      slot is 0 wide and the spacing on both sides of it stays.
-    </li>
-    <li>In a stack, the bar of height 0 adds nothing, as it should.</li>
-  </ul>
-  <p>
-    So main's rule answers the size question already, and it has one bad case,
-    the string that turns into literal text. The cases below test the three
-    candidates against it.
-  </p>
-
-  <h3>Each candidate on each case</h3>
-
-  <h4>(i) Bars that fill their slot</h4>
-  <div class="ex">
-    {{code:ek-i}}
-    <figure>
-      <img src="img/ek-fill.png" alt="E1 has no gaps; E2 and E3 have gaps" />
-      <figcaption>Render, the story EmptyFill.</figcaption>
-    </figure>
-  </div>
-  <p>
-    An author most likely wants a gap of one bar width. E2 gives it with nothing
-    written. E1 gives no gap at all, because its slot is 0 wide, so it draws
-    picture 2a. E3 gives a 20 px gap next to bars that are about 22 px, and the
-    author cannot know the bar width ahead of time, because the engine solves it
-    from the room.
-  </p>
-
-  <h4>(ii) Bars with a pixel width</h4>
-  <div class="ex">
-    {{code:ek-ii}}
-    <figure>
-      <img
-        src="img/ek-pixel-width.png"
-        alt="E1 has no gaps; E2 and E3 leave 20 px gaps"
-      />
-      <figcaption>Render, the story EmptyPixelWidth.</figcaption>
-    </figure>
-  </div>
-  <p>
-    An author most likely wants a 20 px gap. E2 gives it, because the mark keeps
-    its own <code>w: 20</code> with no rows. E3 gives it only because the author
-    wrote 20 twice. E1 gives no gap.
-  </p>
-
-  <h4>(iii) Bars with a width from the data</h4>
-  <div class="ex">
-    {{code:ek-iii}}
-    <figure>
-      <img
-        src="img/ek-data-width.png"
-        alt="E1 and E2 leave no room; E3 leaves 20 px"
-      />
-      <figcaption>Render, the story EmptyDataWidth.</figcaption>
-    </figure>
-  </div>
-  <p>
-    An author most likely wants no room, because a key with no rows has no
-    share. E1 and E2 both give it. E3 leaves 20 px that stand for nothing in the
-    data.
-  </p>
-
-  <h4>(iv) Marks of different sizes: text and circles</h4>
-  <div class="ex">
-    {{code:ek-iv-text}}
-    <figure>
-      <img
-        src="img/ek-text.png"
-        alt="E2 draws the word label in black for each missing key"
-      />
-      <figcaption>Render, the story EmptyText.</figcaption>
-    </figure>
-  </div>
-  <div class="ex">
-    {{code:ek-iv-field}}
-    <figure>
-      <img
-        src="img/ek-text-field.png"
-        alt="With field accessors, nothing is drawn for a missing key"
-      />
-      <figcaption>Render, the story EmptyTextField.</figcaption>
-    </figure>
-  </div>
-  <div class="ex">
-    {{code:ek-iv-circles}}
-    <figure>
-      <img
-        src="img/ek-circles.png"
-        alt="E1 and E2 leave no room; E3 leaves 20 px"
-      />
-      <figcaption>Render, the story EmptyCircles.</figcaption>
-    </figure>
-  </div>
-  <p>
-    Labels and circles have no common slot width, because each one's size comes
-    from its own content or data. An author most likely wants nothing drawn and
-    no extra room. E1 gives that. E2 gives it for circles, and for text only
-    once the string bug is fixed. With <code>field("label")</code>
-    it already gives it. E3 adds 20 px that match no sibling. In all three, the
-    empty child still has the spacing on both sides, so a missing key shows as
-    two spacings with nothing between them.
-  </p>
-
-  <h4>(v) A spread with spacing</h4>
-  <div class="ex">
-    {{code:ek-v}}
-    <figure>
-      <img
-        src="img/ek-spacing.png"
-        alt="E1 leaves two spacings around nothing; E2 leaves one slot"
-      />
-      <figcaption>Render, the story EmptySpacing.</figcaption>
-    </figure>
-  </div>
-  <p>
-    An empty child takes the spacing on both sides, whatever its size, because
-    <code>spread</code> is unchanged. With E1 the missing key shows as two
-    spacings, 16 px, with nothing between them, which is narrower than a bar and
-    reads as a mistake. With E2 the missing key's slot is one bar plus its
-    spacing, so every key keeps its place. An author most likely wants E2.
-  </p>
-
-  <h4>(vi) The same along y, and inside a stack</h4>
-  <div class="ex">
-    {{code:ek-vi-y}}
-    <figure>
-      <img
-        src="img/ek-dir-y.png"
-        alt="Along y, E1 has no gaps; E2 and E3 have gaps"
-      />
-      <figcaption>Render, the story EmptyDirY.</figcaption>
-    </figure>
-  </div>
-  <div class="ex">
-    {{code:ek-vi-stack}}
-    <figure>
-      <img
-        src="img/ek-stack.png"
-        alt="In a stack, E1 and E3 throw, and E2 draws the stacked bars"
-      />
-      <figcaption>
-        Render, the story EmptyStack. E1 and E3 throw, and the error is printed
-        in place of the chart.
-      </figcaption>
-    </figure>
-  </div>
-  <p>
-    Along y the result is (i) turned on its side. In a stack an author wants the
-    empty child to add nothing. E2 does, because a bar of height 0 adds 0. E1
-    and E3 throw. A stack adds data amounts, and a blank with a size in pixels
-    has no data amount to add, even when that size is 0.
-  </p>
-
-  <h3>The cases side by side</h3>
-  <div class="tablewrap">
-    <table>
-      <thead>
-        <tr>
-          <th>Case</th>
-          <th>What an author most likely wants</th>
-          <th>E1, <code>blank()</code></th>
-          <th>E2, the mark over no rows</th>
-          <th>E3, <code>blank({ w: 20 })</code></th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td>(i) bars fill the slot</td>
-          <td>A gap of one bar width</td>
-          <td>No gap</td>
-          <td>Yes</td>
-          <td>A 20 px gap, near but not equal</td>
-        </tr>
-        <tr>
-          <td>(ii) <code>w: 20</code></td>
-          <td>A 20 px gap</td>
-          <td>No gap</td>
-          <td>Yes</td>
-          <td>Yes, written twice</td>
-        </tr>
-        <tr>
-          <td>(iii) <code>w: "n"</code></td>
-          <td>No room</td>
-          <td>Yes</td>
-          <td>Yes</td>
-          <td>20 px for nothing</td>
-        </tr>
-        <tr>
-          <td>(iv) text</td>
-          <td>Nothing drawn, no room</td>
-          <td>Yes</td>
-          <td>
-            Draws "label" with a string channel, a bug. Yes with
-            <code>field(...)</code>.
-          </td>
-          <td>20 px for nothing</td>
-        </tr>
-        <tr>
-          <td>(iv) circles</td>
-          <td>Nothing drawn, no room</td>
-          <td>Yes</td>
-          <td>Yes</td>
-          <td>20 px for nothing</td>
-        </tr>
-        <tr>
-          <td>(v) spacing</td>
-          <td>One slot, every key in place</td>
-          <td>Two spacings around nothing</td>
-          <td>Yes</td>
-          <td>Near, as in (i)</td>
-        </tr>
-        <tr>
-          <td>(vi) along y</td>
-          <td>As (i)</td>
-          <td>No gap</td>
-          <td>Yes</td>
-          <td>Near, as in (i)</td>
-        </tr>
-        <tr>
-          <td>(vi) stack</td>
-          <td>Adds nothing</td>
-          <td>Throws</td>
-          <td>Yes</td>
-          <td>Throws</td>
-        </tr>
-        <tr>
-          <td>(vii) main, binned</td>
-          <td colspan="4">
-            Main draws E2 in every case above, with the same bug.
-          </td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
-
-  <h3>The rule and the override</h3>
-  <p>
-    <strong
-      >An empty level's child is the author's mark called with no rows.</strong
-    >
-    That is the whole rule. It is the rule main already follows for an empty
-    bin, so the gaps default for a plain key adds no second mechanism. The
-    child's size is whatever the mark's own options give it with no data, and an
-    author reads that off the mark. A size from the slot stays the slot, a size
-    in pixels stays in pixels, and a size from the data is 0. The default is
-    sugar for code an author can write, which the code below shows, and so an
-    author can also write something else.
-  </p>
-  {{code:ek-rule}}
-  <p>Two other rules were sketched, and neither is recommended.</p>
-  <ul>
-    <li>
-      <strong
-        >A blank that takes the slot size its siblings share, and no size when
-        siblings have their own.</strong
-      >
-      The author would have to know how the engine sizes the siblings to predict
-      the gap, and siblings can mix kinds, e.g., some with a size from the data
-      and some without. The author would have to work out the gap case by case,
-      and Josh has rejected rules like that (#1126). It also has no spelling an
-      author could write.
-    </li>
-    <li>
-      <strong>A fixed blank, E3.</strong> The author must know the slot width,
-      which the engine solves from the room, and the blank throws in a stack.
-    </li>
-  </ul>
-  <p>The recommended rule has these failure cases.</p>
-  <ul>
-    <li>
-      A string channel turns into literal text with no rows, so
-      <code>text({ text: "label" })</code> draws "label" in every empty slot.
-      The fix is in the channel, not in the rule. A string should name a column
-      when the rows' column type has that column, not when the first row has it.
-      An empty group would then carry the column types, as a split leaf over a
-      distribution already does (<code>copyColumnTypes</code> in
-      <code>distEntries</code>). Until then, <code>field("label")</code> works.
-    </li>
-    <li>
-      A mark with a constant part draws it in every empty slot, e.g.,
-      <code>text({ text: "n/a" })</code> or a bar with a stroke. That is what
-      the author wrote, and the override below changes it.
-    </li>
-    <li>
-      A mark function that reads <code>rows[0]</code> throws on an empty group.
-      It throws on an empty bin today too.
-    </li>
-    <li>
-      A mark whose size comes from its own data, such as a circle, leaves two
-      spacings around nothing.
-    </li>
-  </ul>
-  <p>
-    The override needs no new option. <code>dropEmpty()</code>, which is
-    decided, removes the empty slot. The mark is already a function of its
-    group's rows, so an author who wants another size or a placeholder mark
-    writes the mark as a function and checks for no rows.
-  </p>
-  <div class="pair">
-    <div>{{code:ek-override}}</div>
-    <div>{{code:ek-override-py}}</div>
-  </div>
-
-  <h2 id="unitfork">
-    A fork for unit keys
-    <span class="new">Revised 2026-12-04, round 3</span>
-  </h2>
-  <p>
-    Round 2 found that the decided rule fails on picture 2a when the dense list
-    is written in <code>scales</code>. The column "key" is read by the inner
-    position and by the fill. <code>scales: { key: "independent" }</code>
-    names the unit, so it frees both, and each group colors its own keys from
-    the start of the palette. Round 2 offered two forks to fix it, a kind under
-    the unit (Fork 1) and a palette by declared level (Fork 2).
-  </p>
-  <p>
-    Round 3 removes the need for either. The dense list is
-    <code>field("key").dropEmpty()</code> on the split, which narrows only the
-    split, and a palette colors a level by its place in the type's list by
-    default. "T3" in "Domains and types" shows both forks beside T1. The keys of
-    <code>scales</code> stay units with no nested kind.
+    So one word need not cover both halves. The type and <code>scales</code> own
+    the domain, and a stated size owns the fit, as ggplot2's
+    <code>facet_grid</code> splits them into <code>scales</code> and
+    <code>space</code>. The range examples below test the same split on colors
+    and sizes.
   </p>
 
   <h2 id="ranges">
@@ -2781,10 +1699,11 @@
       chart own the scale, its domain and its fit, and draw its guide.
     </li>
     <li>
-      <strong>The fit-only rule</strong>, which this page recommends. A range
-      stated on a nested chart sets only how the scale is drawn below that
-      chart, over the domain of the scope around it. Only
-      <code>scales</code> gives a chart a domain of its own.
+      <strong>The fit-only rule</strong>, which Josh chose.
+      <span class="decided">Decided 2026-12-04</span> A range stated on a nested
+      chart sets only how the scale is drawn below that chart, over the domain
+      of the scope around it. Only <code>scales</code> gives a chart a domain of
+      its own.
     </li>
   </ul>
   <p>
@@ -2993,12 +1912,13 @@
     </figure>
   </div>
   <p>
-    The decided type rule already fixes this bug under the fit-only rule. Change
-    3 in "The one rule that makes the gaps" gives a level the color at its place
-    in the declared list, so Q2 is orange in every panel whichever chart is
-    drawn first. Rule (i) brings the bug back as the intended behavior. With
-    inferred levels, each panel here types its own rows, so the fix needs the
-    declared shortcut from "The wall".
+    The decided type rule already fixes this bug under the fit-only rule. A
+    level gets the color at its place in the declared list, so Q2 is orange in
+    every panel whichever chart is drawn first. Rule (i) brings the bug back as
+    the intended behavior. With inferred levels, each panel here types its own
+    rows, so the fix needs the levels declared, as the
+    <a href="https://claude.ai/artifact/XzhYspy4xH7kT5PznDxtnm">Empty keys</a>
+    page explains for panels that are separate charts.
   </p>
 
   <h3>(c) A size range on one panel</h3>
@@ -3228,10 +2148,9 @@
     <code>scales</code> are units, so this also gives C its own y axis, 0 to 8.
     The fit-only rule has no way to write rule (i)'s exact picture, C's own
     color extent over the shared y axis. Rule (i) writes it, if it owns only the
-    color scale. Round 2 met the same case on the grouped bars, one unit read by
-    two channels where only one should change. There a
-    <code>dropEmpty()</code> on the split answered it, and a continuous color
-    has no split to put it on.
+    color scale. A list of keys can narrow on one channel with
+    <code>dropEmpty()</code> on its split, and a continuous color has no split
+    to put such a choice on.
   </p>
   <div class="ex">
     {{code:rng2-f-restated}}
@@ -3244,7 +2163,8 @@
         Render of today, the story GradientRestated. This is a bug. C is drawn
         first, so C's own extent, 2 to 7, becomes the gradient for the whole
         render. Every bar in A and B is above 7 and draws the darkest blue, and
-        the one legend runs from 2 to 7.
+        the one legend runs from 2 to 7. Filed as an issue, #1422 (A color
+        gradient's extent is set by the first chart drawn).
       </figcaption>
     </figure>
     <p class="same">The same code, read under rule (i).</p>
@@ -3297,10 +2217,11 @@
   <p>
     The same holds for inferred levels in one chart, because the split hands
     each panel the column's type over all the rows. Only separate charts, each
-    given its own rows, still differ, and that is "The wall" with its declared
-    shortcut.
+    given its own rows, still differ, and the
+    <a href="https://claude.ai/artifact/XzhYspy4xH7kT5PznDxtnm">Empty keys</a>
+    page covers that case.
   </p>
-  <p>These are still a real choice.</p>
+  <p>These were still a real choice before the decision below.</p>
   <ul>
     <li>A continuous color, (f).</li>
     <li>A size range, (c).</li>
@@ -3316,14 +2237,19 @@
     continuous examples under the type rule".
   </p>
   <p>
-    So the question is smaller. It is now this. When a nested chart states a
-    range for a continuous scale, e.g., a color gradient or a size range, does
-    the chart draw that range over the extent shared with the charts around it,
-    or over the extent of its own rows? The fit-only rule says the shared
-    extent, and a chart gets the extent of its own rows only from
-    <code>scales</code>. The cost is the one in (f). With
+    So the question was smaller. When a nested chart states a range for a
+    continuous scale, e.g., a color gradient or a size range, does the chart
+    draw that range over the extent shared with the charts around it, or over
+    the extent of its own rows?
+    <span class="decided">Decided 2026-12-04</span> Josh chose the shared
+    extent. A chart gets the extent of its own rows only from
+    <code>scales</code>.
+  </p>
+  <p>
+    This has a known limit, which is the cost in (f). With
     <code>scales</code> keyed by unit, a chart cannot take its own extent for
-    the color of a unit and keep the shared extent for its position.
+    the color of a unit and keep the shared extent for its position. The color
+    and the height of one unit cannot be split apart yet.
   </p>
 
   <h3>What the examples say</h3>
@@ -3350,13 +2276,14 @@
   <p>
     Rule (i) is never the picture an author most likely wants for a key, and for
     a continuous scale it is one of two reasonable pictures. The rule the
-    examples point to is the fit-only rule. Ownership follows the half. A stated
-    range restates the fit for the chart's subtree and never splits the domain,
-    and the domain splits only in <code>scales</code>. This narrows the
-    in-spirit sign-off. Keying a unit in <code>color</code> sets how that unit
-    is drawn below the chart, and owning the unit's values is written in
-    <code>scales</code>. It is the same split as size and <code>scales</code> on
-    the grouped bars.
+    examples point to is the fit-only rule, and it is the decided rule.
+    Ownership follows the half. A stated range restates the fit for the chart's
+    subtree and never splits the domain, and the domain splits only in
+    <code>scales</code>. This narrows the in-spirit sign-off. Keying a unit in
+    <code>color</code> sets how that unit is drawn below the chart, and owning
+    the unit's values is written in <code>scales</code>. It is the same split as
+    size and <code>scales</code> in "Ordinal scales, and the two halves of a
+    scale".
   </p>
   {{code:rng-rec}}
 
@@ -3394,42 +2321,25 @@
       <span class="decided">Decided 2026-12-04</span>
     </li>
     <li>
-      <span class="decided">Decided 2026-12-04</span> The plain grouped bar
-      chart draws gaps for missing keys, as Plot, Vega-Lite and Plotly do.
-      <span class="decided">Decided 2026-12-04</span> The gaps come from the
-      type, not from <code>scales</code>. A key's levels are on its column's
-      type, declared or inferred where the data is typed, and every split lists
-      them all, as a binned key does today (#1147). Dense groups are
-      <code>by: field("key").dropEmpty()</code>.
+      <span class="decided">Decided 2026-12-04</span> A key's levels are on its
+      column's type, so grouped bars with missing keys leave gaps, and the gaps
+      come from the type, not from <code>scales</code>. The
+      <a href="https://claude.ai/artifact/XzhYspy4xH7kT5PznDxtnm">Empty keys</a>
+      page has the rest.
     </li>
     <li>
-      <span class="new">Added 2026-12-04, round 4</span> An empty level's child
-      is the author's mark called with no rows, as for an empty bin on main.
-      <code>spread</code> does not change. The override is the mark written as a
-      function of its rows. The string channel that turns into literal text with
-      no rows is a bug to fix with it.
+      The type gives what is possible and what shares, the data in a scope gives
+      the extent, and the view gives the fit and any override.
+      <code>scales</code> is about the last two, so it keeps its job for
+      continuous units and needs no kind for keys.
     </li>
     <li>
-      <span class="new">Revised 2026-12-04, round 4</span> Panels that are
-      separate <code>chart(...)</code> calls, each given its own rows, each work
-      out their own list of levels. They line up only when the levels are
-      declared or all the rows go to one chart. This is a declared shortcut with
-      no engine change, and a lint could warn when the lists differ.
-    </li>
-    <li>
-      <span class="new">Added 2026-12-04, round 3</span> The type gives what is
-      possible and what shares, the data in a scope gives the extent, and the
-      view gives the fit and any override. <code>scales</code> is about the last
-      two, so it keeps its job for continuous units and needs no kind for keys.
-    </li>
-    <li>
-      <span class="new">Added 2026-12-04, after Josh's note</span> Ownership
-      follows the half. <code>scales</code> owns the domain. A stated size or
-      range owns only the fit, for the chart's subtree. Today's sized nodes
-      already work this way for position.
-      <span class="new">Revised 2026-12-04, round 5</span> For a key the type
-      decision settles this, and the open part is a continuous scale, e.g., a
-      gradient or a size range.
+      Ownership follows the half. <code>scales</code> owns the domain. A stated
+      size or range owns only the fit, for the chart's subtree. Today's sized
+      nodes already work this way for position.
+      <span class="decided">Decided 2026-12-04</span> For a continuous scale,
+      e.g., a gradient or a size range, a stated range draws over the shared
+      extent.
     </li>
   </ul>
   <p>
@@ -3442,13 +2352,6 @@
     subtree case. B is sugar for A and is not needed. C is rejected, because a
     unit already names what shares, and the case only C reaches, two renders on
     one page, is better served by declaring the domain on the column's type.
-  </p>
-  <p>
-    <span class="new">Revised 2026-12-04, round 3</span> Round 2 found the
-    grouped bars with missing keys to be a second case only C reached, one
-    column whose position is per group and whose color is shared. Under the type
-    rule every approach draws it with <code>dropEmpty()</code> on the split, so
-    C stays rejected and no fork is needed.
   </p>
 
   <h2 id="related">Related issues</h2>
@@ -3482,7 +2385,7 @@
     </li>
     <li>
       <strong>#1147.</strong> Categorical levels are part of the schema, so
-      every group keeps every level. This is T2, and the decided gaps default.
+      every group keeps every level. This is the decided gaps default.
       <span class="new">Added 2026-12-04, round 3</span>
     </li>
     <li>
@@ -3511,61 +2414,45 @@
       <strong>#616.</strong> <code>.layer()</code> and <code>resolve</code>,
       which treat a nested chart as a unit.
     </li>
+    <li>
+      <strong>#1422.</strong> A color gradient's extent is set by the first
+      chart drawn. This is the bug in (f).
+      <span class="new">Added 2026-12-04</span>
+    </li>
   </ul>
 
   <h2 id="decisions">Decisions</h2>
-  <p>
-    <span class="decided">Decided 2026-12-04</span> The keys of
-    <code>scales</code> are units, and D's <code>per</code> waits for a real
-    example.
-  </p>
-  <p>
-    <span class="decided">Decided 2026-12-04</span> Grouped bars with missing
-    keys leave gaps by default, a slot for every key.
-  </p>
-  <p>
-    <span class="decided">Decided 2026-12-04</span> A key's list of levels lives
-    on its column's type (T1 and T2 in "Domains and types"), and dense groups
-    are written <code>by: field("key").dropEmpty()</code> on the split. There is
-    no "key scale", and round 2's two forks go away.
-  </p>
-  <p><span class="new">Revised 2026-12-04, round 4</span> These are open.</p>
-  <ol class="decisions">
+  <p>Nothing is open. These are decided.</p>
+  <ul>
     <li>
-      <span class="new">Revised 2026-12-04, round 5</span> When a nested chart
-      states a range for a continuous scale, e.g., a color gradient or a size
-      range, does it draw that range over the extent shared with the charts
-      around it, or over the extent of its own rows? The page recommends the
-      shared extent, so a stated range sets only how the scale is drawn below
-      that chart, and only <code>scales</code> gives a chart its own extent, as
-      a size already does for position on main. For a key, the decision that
-      levels live on the type has settled the rest. A palette maps the declared
-      or inferred list in order and never changes it, because rule (i) there
-      either drops declared levels or draws the same picture. Examples (c), (d)
-      and (f) are the evidence that is left. The cost is that a chart cannot
-      take its own color extent for a unit and keep the shared position extent
-      for the same unit.
+      <span class="decided">Decided 2026-12-04</span> The keys of
+      <code>scales</code> are units, and D's <code>per</code> waits for a real
+      example.
     </li>
     <li>
-      Should an empty level's child be the author's mark called with no rows, as
-      "Empty keys are blank marks" recommends? It is what main does for an empty
-      bin. A bar that fills its slot leaves a slot, a 20 px bar leaves 20 px, a
-      size from the data leaves no room, and in a stack it adds nothing. The
-      override is the mark written as a function of its rows, and
-      <code>dropEmpty()</code> removes the slot. The alternative is a blank
-      sized from its siblings, which an author would have to work out case by
-      case. The string channel that turns into literal text with no rows would
-      be fixed in the same change.
+      <span class="decided">Decided 2026-12-04</span> A chart that states a
+      range for a continuous scale, e.g., a color gradient or a size range,
+      draws it over the extent shared with the charts around it. Only
+      <code>scales</code> splits who shares values. For a key, a palette maps
+      the declared or inferred list of levels in order and never changes it.
     </li>
     <li>
-      For panels that are separate <code>chart(...)</code> calls, each given its
-      own rows and so each with its own list of levels, is the declared shortcut
-      enough? The author declares the levels or passes all the rows to one
-      chart, with no engine change. The open part is whether to build the lint
-      that warns when such panels list different levels of one column.
+      <span class="decided">Decided 2026-12-04</span> Grouped bars with missing
+      keys leave gaps by default. A key's list of levels lives on its column's
+      type, and dense groups are written
+      <code>by: field("key").dropEmpty()</code> on the split. The open questions
+      about empty keys are on the
+      <a href="https://claude.ai/artifact/XzhYspy4xH7kT5PznDxtnm">Empty keys</a>
+      page.
     </li>
-  </ol>
+  </ul>
+  <p>
+    One limit is known. With <code>scales</code> keyed by unit, a chart cannot
+    take its own color extent for a unit and keep the shared position extent for
+    the same unit, so the color and the height of one unit cannot be split apart
+    yet. Example (f) shows it.
+  </p>
   <p>The syntax to review:</p>
-  {{code:a-bars-independent}} {{code:dt-t1}} {{code:dt-t1-dense}}
-  {{code:dt-rain-declared}} {{code:rng-rec}} {{code:ek-override}}
+  {{code:a-bars-independent}} {{code:ek-decided}} {{code:dt-rain-declared}}
+  {{code:rng-rec}}
 </main>

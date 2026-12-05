@@ -730,7 +730,7 @@ chart(rain, { color: Color.palette("tableau10") })
 <!-- id: rng-rec -->
 
 ```js
-// The rule this page recommends. A stated palette or size
+// The decided rule. A stated palette or size
 // sets the fit for the chart's subtree, over the domain of
 // the scope around it. Owning the domain is written in scales.
 chart(at("C"), { color: Color.palette(["#222", "#555", "#888", "#bbb"]) }); // fit only
@@ -1311,6 +1311,20 @@ chart(rain)
       .flow(spread({ by: "quarter", dir: "x", spacing: 2 }))
       .mark(rect({ h: "rain", fill: "quarter" }))
   );
+```
+
+<!-- id: ek-decided -->
+
+```js
+// Decided. The key's levels are on its column's type, so every
+// group's split lists a to d, and a missing key leaves a gap.
+const Key = Unit({ domain: Domain.discrete(["a", "b", "c", "d"]) });
+chart(sales, { w: 420, h: 220, schema: { key: Key } })
+  .flow(spread({ by: "group", dir: "x", spacing: 24 }), spread({ by: "key", dir: "x", spacing: 0 }))
+  .mark(rect({ h: "value", fill: "key" }));
+
+// Dense groups: the split drops the levels its rows lack.
+spread({ by: field("key").dropEmpty(), dir: "x", spacing: 0 });
 ```
 
 <!-- prettier-ignore-end -->
