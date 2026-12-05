@@ -1865,9 +1865,12 @@
     <ol>
       <li>
         The swarm now sizes its rows during layout, but its parent's plan and a
-        chart's own height do not see that size. Should this ship as a declared
-        shortcut, with an issue for the right fix (find the x scale before
-        asking for heights)? Recommended: yes.
+        chart's own height do not see that size, and <code>measure</code> is
+        called twice with a rule the author must know. Should
+        <code>measure</code> stay without a size for now, with an issue for the
+        right fix (the engine solves one axis before it asks for sizes on the
+        other)? Recommended: yes. The prototype stays on the branch as evidence
+        and is not proposed as the API.
       </li>
     </ol>
 

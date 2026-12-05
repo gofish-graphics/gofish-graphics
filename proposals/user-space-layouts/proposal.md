@@ -1091,7 +1091,7 @@ They overlap in part. All three answer "how big, given this box". They are two d
 
 ### Questions for Josh
 
-1.  The swarm now sizes its rows during layout, but its parent's plan and a chart's own height do not see that size. Should this ship as a declared shortcut, with an issue for the right fix (find the x scale before asking for heights)? Recommended: yes.
+1.  The swarm now sizes its rows during layout, but its parent's plan and a chart's own height do not see that size, and `measure` is called twice with a rule the author must know. Should `measure` stay without a size for now, with an issue for the right fix (the engine solves one axis before it asks for sizes on the other)? Recommended: yes. The prototype stays on the branch as evidence and is not proposed as the API.
 
 ### Related issues
 

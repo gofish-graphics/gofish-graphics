@@ -2734,10 +2734,7 @@ const swarm = createOperator({
       <div class="card">
         <h3>The same, narrower</h3>
         <pre><code class="language-javascript">chart(seafood, { w: 240 }) // the same, narrower
-  .flow(
-    spread({ by: &quot;lake&quot;, dir: &quot;y&quot;, spacing: 8 }),
-    swarm({ x: &quot;count&quot; })
-  )
+  .flow(spread({ by: &quot;lake&quot;, dir: &quot;y&quot;, spacing: 8 }), swarm({ x: &quot;count&quot; }))
   .mark(dot)
   .render(container, { axes: true });</code></pre>
         <div class="natural">
@@ -2758,7 +2755,11 @@ const swarm = createOperator({
         <pre><code class="language-javascript">// each lake in a column of its own, with its own x scale
 chart(seafood, { w: 460 })
   .flow(spread({ by: &quot;lake&quot;, dir: &quot;x&quot;, spacing: 12 }))
-  .mark((d) =&gt; chart(d).flow(swarm({ x: &quot;count&quot; })).mark(dot))
+  .mark((d) =&gt;
+    chart(d)
+      .flow(swarm({ x: &quot;count&quot; }))
+      .mark(dot)
+  )
   .render(container, { axes: true });</code></pre>
         <div class="natural">
           <figure>
@@ -2781,10 +2782,7 @@ chart(seafood, { w: 460 })
       <div class="card">
         <h3>With a height for the chart</h3>
         <pre><code class="language-javascript">chart(seafood, { w: 460, h: 352 }) // a height for the whole chart
-  .flow(
-    spread({ by: &quot;lake&quot;, dir: &quot;y&quot;, spacing: 8 }),
-    swarm({ x: &quot;count&quot; })
-  )
+  .flow(spread({ by: &quot;lake&quot;, dir: &quot;y&quot;, spacing: 8 }), swarm({ x: &quot;count&quot; }))
   .mark(dot)
   .render(container, { axes: true });</code></pre>
         <div class="natural">
@@ -2881,9 +2879,12 @@ chart(seafood, { w: 460 })
     <ol>
       <li>
         The swarm now sizes its rows during layout, but its parent's plan and a
-        chart's own height do not see that size. Should this ship as a declared
-        shortcut, with an issue for the right fix (find the x scale before
-        asking for heights)? Recommended: yes.
+        chart's own height do not see that size, and <code>measure</code> is
+        called twice with a rule the author must know. Should
+        <code>measure</code> stay without a size for now, with an issue for the
+        right fix (the engine solves one axis before it asks for sizes on the
+        other)? Recommended: yes. The prototype stays on the branch as evidence
+        and is not proposed as the API.
       </li>
     </ol>
 
