@@ -729,7 +729,8 @@
       <code>enclose</code> that is handed a box draws inside it. A child reports
       how its circle grows with the size it is given, and the built-in
       <code>pack</code> uses that to fit its bounds. A circle's geometry is its
-      ink, the fill and the stroke.
+      ink, the fill and the stroke. A channel is declared by the name of the
+      mark channel it behaves like.
     </p>
 
     <h2>Terms</h2>
@@ -754,7 +755,7 @@
 
     <h2>The API</h2>
     <pre><code class="language-javascript">const myTile = createOperator({
-  channels: { weight: &quot;size&quot; },
+  channels: { weight: &quot;area&quot; },
   measure: ({ children, options, scales }) =&gt; ({ w, h }), // optional
   place: ({ bounds, children, options, scales, measured }) =&gt; boxes, // one box for each child
   geometry: ({ bounds, children, options, measured }) =&gt; ({ circle, outline }), // optional
@@ -768,11 +769,6 @@ chart(seafood)
 
 // over a list of children
 myTile({ weight: [3, 2, 1] }, [a, b, c]);</code></pre>
-    <pre><code class="language-javascript">channels: {
-  weight: &quot;size&quot;,            // a plain number for each child
-  x: { position: &quot;x&quot; },      // a position on the x scale: scales.x(value) is a pixel position
-  r: { size: &quot;r&quot; },          // a size on a scale: scales.r(value) is a length in pixels
-}</code></pre>
     <ul>
       <li>
         <b><code>place</code></b> is called once the layout's bounds are known.
@@ -852,32 +848,71 @@ myTile({ weight: [3, 2, 1] }, [a, b, c]);</code></pre>
         <b><code>options</code></b> is everything else the caller passed, e.g.,
         a gap or a list of links.
       </li>
+    </ul>
+    <pre><code class="language-javascript">channels: {
+  x: &quot;x&quot;,          // a position on x, as a mark&#x27;s x is
+  r: &quot;r&quot;,          // a radius, as a circle&#x27;s r is
+  weight: &quot;area&quot;,  // an area, as a circle&#x27;s area is
+}</code></pre>
+    <p>
+      A channel is declared by the name of the mark channel it behaves like.
+      <code>place</code>, <code>measure</code> and <code>circleIn</code> receive
+      a scale for each channel, under the channel's own name.
+    </p>
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Declared as</th>
+            <th>
+              <code style="text-transform: none">scales.&lt;name&gt;(v)</code>
+              gives
+            </th>
+            <th>Rows in a group are combined by</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>"x"</code>, <code>"y"</code></td>
+            <td>a pixel position on that axis</td>
+            <td>their mean</td>
+          </tr>
+          <tr>
+            <td><code>"w"</code>, <code>"h"</code>, <code>"r"</code></td>
+            <td>a length in pixels</td>
+            <td>their sum</td>
+          </tr>
+          <tr>
+            <td><code>"area"</code></td>
+            <td>an area in square pixels</td>
+            <td>their sum</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Josh's note that led here:</p>
+    <div class="callout">
+      Why do we need { position: "x" } instead of just "x"? But yes weight seems
+      to be weird here. I think maybe it's area in this case? Like treemaps use
+      area as the encoding (which is why it was called size but size is
+      ambiguous b/c it could refer to 1D or 2D)
+    </div>
+    <p>
+      Position and size are one scale read two ways. A position is the scale
+      applied to a value. A length is the same scale with no origin. An area is
+      the square of the length scale, as it is for a circle's
+      <code>area</code>.
+    </p>
+    <p>
+      No example needs a plain number. Every channel in the examples is one of
+      the kinds above, and <code>gap</code>, <code>links</code> and
+      <code>sort</code> are options.
+    </p>
+    <ul>
       <li>
-        <b>A position channel.</b> A channel declared as
-        <code>{ position: "x" }</code> is a position on the x axis that the
-        layout shares with its parent. The chart draws the axis for it, other
-        layers line up with it, and <code>place</code> receives
-        <code>scales.x</code>, the function from a value to a pixel. This is the
-        mechanism a mark at a data position already uses.
-      </li>
-      <li>
-        <b>A size channel.</b> A channel declared as
-        <code>{ size: "r" }</code> is a size in data units, as a mark's
-        <code>r</code>, <code>w</code> or <code>h</code> is.
-        <code>place</code> and <code>measure</code> receive
-        <code>scales.r</code>, the function from a value to a length in pixels.
-        The scale is found by the engine's own solve, at whichever node owns it,
-        and passed down. So a nested operator draws at the scale of the operator
-        around it, unless an author says otherwise.
-      </li>
-      <li>
-        <b>Position and size are one scale read two ways.</b> A position is the
-        scale applied to a value. A size is the same scale with no origin.
-      </li>
-      <li>
-        <b>Other scales.</b> On an axis with no position channel and no size
-        channel the layout shares nothing with its parent, and each child has a
-        scale of its own, as a cell of the built-in <code>tile</code> does.
+        <b>Other scales.</b> On an axis with no channel of these kinds the
+        layout shares nothing with its parent, and each child has a scale of its
+        own, as a cell of the built-in <code>tile</code> does.
       </li>
       <li>
         <b><code>measured</code>.</b> Whatever <code>measure</code> returned is
@@ -1012,6 +1047,12 @@ myTile({ weight: [3, 2, 1] }, [a, b, c]);</code></pre>
       I could believe there are counterexamples
     </div>
     <p>
+      The control an author writes for this is now its own proposal,
+      <a href="https://claude.ai/artifact/ATwLwN4SibWUXt6orQEfNr"
+        >Scale Scopes</a
+      >.
+    </p>
+    <p>
       It is a bigger issue, and both behaviors are wanted. So the rule here is
       not about packs. A size on a scale follows the rules a position on a scale
       already follows, and the built-in <code>pack</code> and a user operator
@@ -1044,7 +1085,7 @@ myTile({ weight: [3, 2, 1] }, [a, b, c]);</code></pre>
         as a function of the scale, and the engine's solve finds the scale, as
         it does for a layer. A nested pack takes that scale from above.
       </li>
-      <li>A user operator's size channel works the same way.</li>
+      <li>A user operator's <code>r</code> channel works the same way.</li>
       <li>
         To show the other behavior, the prototype has a stand-in option,
         <code>scales: "independent"</code>, on <code>pack</code>,
@@ -1158,7 +1199,7 @@ chart(unevenCatch, { w: 640, h: 150 })
         <div class="natural">
           <figure>
             <img
-              src="img/pl-tile.png"
+              src="img/pl-place-tile-v6.png"
               alt="Two squarified treemaps of the fourteen largest catches, side by side and the same"
             />
             <figcaption>
@@ -1168,10 +1209,11 @@ chart(unevenCatch, { w: 640, h: 150 })
             </figcaption>
           </figure>
         </div>
-        <pre><code class="language-javascript">const myTile = createOperator({
-  channels: { weight: &quot;size&quot; },
-  place: ({ bounds: { w, h }, children }) =&gt; {
-    const ws = children.map((c) =&gt; c.weight);
+        <pre><code class="language-javascript">// weight is an area: scales.weight(v) is its square pixels
+const myTile = createOperator({
+  channels: { weight: &quot;area&quot; },
+  place: ({ bounds: { w, h }, children, scales }) =&gt; {
+    const ws = children.map((c) =&gt; scales.weight(c.weight));
     const order = byWeight(ws);
     // squarifyBoxes, 34 lines: the algorithm of Bruls et al.
     const boxes = squarifyBoxes(
@@ -1190,13 +1232,18 @@ chart(catches, { w: 460, h: 300 })
   .flow(myTile({ by: &quot;label&quot;, weight: &quot;count&quot; }))
   .mark(cellOf);</code></pre>
         <p>
+          <code>weight</code> is an area. For a tile the area scale is the one
+          at which the weights fill the box, so <code>scales.weight(v)</code> is
+          the cell's area in square pixels.
+        </p>
+        <p>
           The same operator twice in one flow is a nested treemap, with no more
           code.
         </p>
         <div class="natural">
           <figure>
             <img
-              src="img/pl-tile-nested.png"
+              src="img/pl-place-tile-nested-v6.png"
               alt="Two nested treemaps of the catch by lake and then species, side by side"
             />
             <figcaption>
@@ -1220,7 +1267,7 @@ chart(catches, { w: 460, h: 300 })
         <div class="natural">
           <figure>
             <img
-              src="img/pl-tile-spacing.png"
+              src="img/pl-place-tile-spacing-v6.png"
               alt="Two treemaps with white gaps between the cells, side by side"
             />
             <figcaption>
@@ -1231,9 +1278,9 @@ chart(catches, { w: 460, h: 300 })
           </figure>
         </div>
         <pre><code class="language-javascript">const myTile = createOperator({
-  channels: { weight: &quot;size&quot; },
-  place: ({ bounds: { w, h }, children, options: { gap = 0 } }) =&gt; {
-    const ws = children.map((c) =&gt; c.weight);
+  channels: { weight: &quot;area&quot; },
+  place: ({ bounds: { w, h }, children, scales, options: { gap = 0 } }) =&gt; {
+    const ws = children.map((c) =&gt; scales.weight(c.weight));
     const order = byWeight(ws);
     const boxes = squarifyBoxes(
       order.map((i) =&gt; ws[i]),
@@ -1261,6 +1308,54 @@ chart(catches, { w: 460, h: 300 })
 chart(catches, { w: 460, h: 300 })
   .flow(myTile({ by: &quot;label&quot;, weight: &quot;count&quot;, gap: 4 }))
   .mark(cellOf);</code></pre>
+        <div class="natural">
+          <figure>
+            <img
+              src="img/pl-place-tile-nested-gap-v6.png"
+              alt="Two nested treemaps of the catch by lake and then species, with white gaps between the lakes, side by side"
+            />
+            <figcaption>Nested with an 8 px gap between lakes.</figcaption>
+          </figure>
+        </div>
+        <h4>Is a tile's area on a shared scale?</h4>
+        <p>
+          Not yet, and the reason is a real limit. A pack reports its size as a
+          function of the scale, and the engine finds the scale. A tile fills a
+          box of any shape, so it has an area to report and no length on either
+          axis, and the engine's solve works on one length for each axis. So a
+          tile's area scale is its own box's. This is a declared shortcut.
+        </p>
+        <div class="tablewrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Nested tile</th>
+                <th>Square pixels for one unit of weight</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>User <code>myTile</code>, no gap</td>
+                <td>210.05 in every lake</td>
+              </tr>
+              <tr>
+                <td>User <code>myTile</code>, 8 px gap between lakes</td>
+                <td>192 to 200</td>
+              </tr>
+              <tr>
+                <td>Built-in <code>tile</code>, 8 px gap</td>
+                <td>195 to 200</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          With no gap the shares happen to give one scale. With a gap each lake
+          loses a different share of its box, and neither the user tile nor the
+          built-in keeps one scale. A unit of catch is then a slightly different
+          area in each lake. The right fix is an area claim in the engine's
+          solve, solved together with the gaps.
+        </p>
       </div>
 
       <div class="card">
@@ -1270,9 +1365,9 @@ chart(catches, { w: 460, h: 300 })
         </h3>
         <p>
           The discs must scale to fit the bounds, and the gap must stay 3 px. So
-          the radius is a size channel. <code>measure</code> reports the size of
-          the pack at a given scale, the engine finds the scale at which that
-          size fits, and <code>place</code> packs the discs at it.
+          the radius is an <code>r</code> channel. <code>measure</code> reports
+          the size of the pack at a given scale, the engine finds the scale at
+          which that size fits, and <code>place</code> packs the discs at it.
         </p>
         <div class="natural">
           <figure>
@@ -1298,7 +1393,7 @@ chart(catches, { w: 460, h: 300 })
 // packGeometry, 12 lines: the circle around the children&#x27;s circles, and
 //   their outlines as its own
 
-// r is a size channel: scales.r(value) is its radius in pixels. A child
+// r is a radius: scales.r(value) is its radius in pixels. A child
 // with no r (a lake: an enclose around a pack of its own) says what its
 // circle is at the same scale.
 const radiiOn = (children, scales) =&gt;
@@ -1307,7 +1402,7 @@ const radiiOn = (children, scales) =&gt;
   );
 
 const packLayout = createOperator({
-  channels: { r: { size: &quot;r&quot; } },
+  channels: { r: &quot;r&quot; },
   // the pack&#x27;s size at the scale it is handed
   measure: ({ children, scales, options: { gap = GAP } }) =&gt; {
     const { e } = packAt(radiiOn(children, scales), 1, gap);
@@ -1357,6 +1452,53 @@ chart(seafoodR, { w: 360, h: 360 })
             </figcaption>
           </figure>
         </div>
+        <p>
+          A pack sized by area declares <code>size: "area"</code> and takes the
+          radius from it.
+        </p>
+        <div class="natural">
+          <figure>
+            <img
+              src="img/pl-place-pack-by-area-v6.png"
+              alt="Two circle packs of the catch sized by area, side by side and the same"
+            />
+            <figcaption>
+              Left: the user operator. Right: the built-in <b>pack</b> of
+              <b>circle({ area: "count" })</b>. Centers differ by at most 0.0011
+              px.
+            </figcaption>
+          </figure>
+        </div>
+        <pre><code class="language-javascript">// size is an area: scales.size(v) is its square pixels on the scope&#x27;s
+// scale, so a disc&#x27;s radius is the square root of area / pi
+const areaRadii = (children, scales) =&gt;
+  children.map((c) =&gt; Math.sqrt(scales.size(c.size) / Math.PI));
+
+const packByArea = createOperator({
+  channels: { size: &quot;area&quot; },
+  measure: ({ children, scales, options: { gap = GAP } }) =&gt; {
+    const { e } = packAt(areaRadii(children, scales), 1, gap);
+    return { w: 2 * e.r, h: 2 * e.r };
+  },
+  place: ({ bounds: { w, h }, children, scales, options: { gap = GAP } }) =&gt; {
+    const rs = areaRadii(children, scales);
+    const { cs, e } = packAt(rs, 1, gap);
+    return discBoxes(cs, e, rs, 1, w, h);
+  },
+  geometry: ({ children }) =&gt; packGeometry(children),
+});
+
+// left: the user operator
+chart(seafood, { w: 360, h: 360 })
+  .flow(packByArea({ size: &quot;count&quot; }))
+  .mark((d) =&gt; circle({ fill: lakeColor(d[0].lake), opacity: 0.85 }));
+
+// right: the built-in
+chart(seafood, { w: 360, h: 360 })
+  .flow(pack({ spacing: GAP }))
+  .mark((d) =&gt;
+    circle({ area: &quot;count&quot;, fill: lakeColor(d[0].lake), opacity: 0.85 })(d)
+  );</code></pre>
       </div>
 
       <div class="card">
@@ -1550,7 +1692,7 @@ chart(hauls, { w: 360, h: 360 })
               <tr>
                 <td>Sizes from</td>
                 <td>the mark, as data</td>
-                <td>a size channel</td>
+                <td>an <code>r</code> channel</td>
               </tr>
             </tbody>
           </table>
@@ -1687,7 +1829,7 @@ const placeForce = () =&gt;
           </figure>
         </div>
         <pre><code class="language-javascript">const swarm = createOperator({
-  channels: { x: { position: &quot;x&quot; } },
+  channels: { x: &quot;x&quot; },
   measure: ({ options: { height } }) =&gt; ({ h: height }),
   place: ({ bounds: { h }, children, scales }) =&gt; {
     const done = [];
@@ -1941,11 +2083,19 @@ chart(seafoodR, { w: 460, h: 200 })
     <h2>Open questions</h2>
     <ol>
       <li>
-        <b>The control for a scale's scope.</b>
-        <code>scales: "independent"</code> is a stand-in. Issue #1056 should
-        decide what an author writes. Whatever it is, a custom layout follows it
-        with no extra work, because its sizes and positions are on the engine's
-        own scales.
+        <b>The control for a scale's scope</b> is in the Scale Scopes proposal.
+        <code>scales: "independent"</code> here is a stand-in for it.
+      </li>
+      <li>
+        <b>A tile's area on a shared scale.</b> See the tile example. It needs
+        an area claim in the engine's solve.
+      </li>
+      <li>
+        <b
+          ><code>w</code> and <code>h</code> on an axis that also has a position
+          channel</b
+        >
+        are untested.
       </li>
       <li>
         <b><code>measure</code> on a shared axis.</b> <code>measure</code> is
@@ -2001,9 +2151,9 @@ chart(seafoodR, { w: 460, h: 200 })
         at the top.
       </li>
       <li>
-        <b>A change in the core.</b> For a size channel to count as data, the
-        rule for whether a node carries data now also looks at whether the scale
-        enters the node's own claim.
+        <b>A change in the core.</b> For a length or area channel to count as
+        data, the rule for whether a node carries data now also looks at whether
+        the scale enters the node's own claim.
       </li>
     </ol>
 

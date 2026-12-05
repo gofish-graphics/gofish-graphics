@@ -3660,7 +3660,7 @@ arrange: (
 
 ```js
 const myTile = createOperator({
-  channels: { weight: "size" },
+  channels: { weight: "area" },
   measure: ({ children, options, scales }) => ({ w, h }), // optional
   place: ({ bounds, children, options, scales, measured }) => boxes, // one box for each child
   geometry: ({ bounds, children, options, measured }) => ({ circle, outline }), // optional
@@ -3680,19 +3680,20 @@ myTile({ weight: [3, 2, 1] }, [a, b, c]);
 
 ```js
 channels: {
-  weight: "size",            // a plain number for each child
-  x: { position: "x" },      // a position on the x scale: scales.x(value) is a pixel position
-  r: { size: "r" },          // a size on a scale: scales.r(value) is a length in pixels
+  x: "x",          // a position on x, as a mark's x is
+  r: "r",          // a radius, as a circle's r is
+  weight: "area",  // an area, as a circle's area is
 }
 ```
 
 <!-- id: cl-treemap -->
 
 ```js
+// weight is an area: scales.weight(v) is its square pixels
 const myTile = createOperator({
-  channels: { weight: "size" },
-  place: ({ bounds: { w, h }, children }) => {
-    const ws = children.map((c) => c.weight);
+  channels: { weight: "area" },
+  place: ({ bounds: { w, h }, children, scales }) => {
+    const ws = children.map((c) => scales.weight(c.weight));
     const order = byWeight(ws);
     // squarifyBoxes, 34 lines: the algorithm of Bruls et al.
     const boxes = squarifyBoxes(
@@ -3727,9 +3728,9 @@ chart(seafood, { w: 460, h: 300 })
 
 ```js
 const myTile = createOperator({
-  channels: { weight: "size" },
-  place: ({ bounds: { w, h }, children, options: { gap = 0 } }) => {
-    const ws = children.map((c) => c.weight);
+  channels: { weight: "area" },
+  place: ({ bounds: { w, h }, children, scales, options: { gap = 0 } }) => {
+    const ws = children.map((c) => scales.weight(c.weight));
     const order = byWeight(ws);
     const boxes = squarifyBoxes(
       order.map((i) => ws[i]),
@@ -3773,7 +3774,7 @@ const GAP = 3;
 // packGeometry, 12 lines: the circle around the children's circles, and
 //   their outlines as its own
 
-// r is a size channel: scales.r(value) is its radius in pixels. A child
+// r is a radius: scales.r(value) is its radius in pixels. A child
 // with no r (a lake: an enclose around a pack of its own) says what its
 // circle is at the same scale.
 const radiiOn = (children, scales) =>
@@ -3782,7 +3783,7 @@ const radiiOn = (children, scales) =>
   );
 
 const packLayout = createOperator({
-  channels: { r: { size: "r" } },
+  channels: { r: "r" },
   // the pack's size at the scale it is handed
   measure: ({ children, scales, options: { gap = GAP } }) => {
     const { e } = packAt(radiiOn(children, scales), 1, gap);
@@ -3806,6 +3807,41 @@ const seafoodR = seafood.map((d) => ({ ...d, r: Math.sqrt(d.count) }));
 chart(seafoodR, { w: 360, h: 360 })
   .flow(packLayout({ r: "r" }))
   .mark((d) => circle({ fill: lakeColor(d[0].lake), opacity: 0.85 }));
+```
+
+<!-- id: cl-pack-by-area -->
+
+```js
+// size is an area: scales.size(v) is its square pixels on the scope's
+// scale, so a disc's radius is the square root of area / pi
+const areaRadii = (children, scales) =>
+  children.map((c) => Math.sqrt(scales.size(c.size) / Math.PI));
+
+const packByArea = createOperator({
+  channels: { size: "area" },
+  measure: ({ children, scales, options: { gap = GAP } }) => {
+    const { e } = packAt(areaRadii(children, scales), 1, gap);
+    return { w: 2 * e.r, h: 2 * e.r };
+  },
+  place: ({ bounds: { w, h }, children, scales, options: { gap = GAP } }) => {
+    const rs = areaRadii(children, scales);
+    const { cs, e } = packAt(rs, 1, gap);
+    return discBoxes(cs, e, rs, 1, w, h);
+  },
+  geometry: ({ children }) => packGeometry(children),
+});
+
+// left: the user operator
+chart(seafood, { w: 360, h: 360 })
+  .flow(packByArea({ size: "count" }))
+  .mark((d) => circle({ fill: lakeColor(d[0].lake), opacity: 0.85 }));
+
+// right: the built-in
+chart(seafood, { w: 360, h: 360 })
+  .flow(pack({ spacing: GAP }))
+  .mark((d) =>
+    circle({ area: "count", fill: lakeColor(d[0].lake), opacity: 0.85 })(d)
+  );
 ```
 
 <!-- id: cl-pack-of-marks -->
@@ -3931,7 +3967,7 @@ const placeForce = () =>
 
 ```js
 const swarm = createOperator({
-  channels: { x: { position: "x" } },
+  channels: { x: "x" },
   measure: ({ options: { height } }) => ({ h: height }),
   place: ({ bounds: { h }, children, scales }) => {
     const done = [];
