@@ -1258,8 +1258,9 @@ helper, which falls back to the box when the node does not answer, except
   row's box beside its point (`tooltipPlace`). It has no fallback.
 
 - A node definition may pass a `geometry` function next to `lower`. `ellipse`
-  answers with the circle of its larger radius and its sampled outline,
-  which gives the ellipse exactly, and `polygon` with the smallest circle
+  answers with the circle of its larger radius grown by half its stroke
+  (a circle is around the ink), and its sampled outline, which gives the
+  ellipse exactly, and `polygon` with the smallest circle
   through its ring and the ring itself. A `rect` answers with its box as
   the fallback reads it, painted as it is drawn. A `line` connector's
   outline is the open path it draws, one per run, a `ribbon`'s is its closed
@@ -1272,8 +1273,8 @@ helper, which falls back to the box when the node does not answer, except
   and paths that a node keeps in its axis order are turned into pixel
   outlines by `ringOutline` and `pathOutline` (through `orderToPixel`).
 - `enclose` reads its members through `outline` (`enclose/members.ts`),
-  taking the exact forms where an outline gives them: an ellipse is a disc,
-  a box a box, an open outline or an unfilled closed one its pieces as wide
+  taking the exact forms where an outline gives them: an ellipse is a disc
+  grown by half its stroke, so it is its ink, a box a box, an open outline or an unfilled closed one its pieces as wide
   as its stroke, and any other filled closed outline its bounding box for
   now (#1207; see
   [Enclose](/internals/frontend/enclose)).
@@ -1302,10 +1303,34 @@ inner packs' circles. A group with children answers only `enclosingCircle`
 in general, and its outline is still its box (#1233): labels and enclose
 members read outlines, so the general rule would move existing renders, and
 only `pack` answers its outline so far.
-Geometry exists only after layout, so a parent cannot yet read it while sizing.
-That is why `pack` keeps its children at their pixel size and does not fit
-itself to the space it is given (#967). The design note is
-`internals/design/shape-geometry.md` on the geometry-representations branch.
+
+Geometry exists only after layout, so a pack that sizes itself asks its
+children for their circles before layout: `GoFishNode.circleIn(room, σ)`
+gives the radius `enclosingCircle` would report if the node were laid out in
+`room` with data sizes at σ pixels per unit (`CircleIn` in `_node.ts`). An
+`ellipse` answers from its box: a pixel size, a data size times σ, or the
+room, plus its stroke. A `pack` answers with the pack of its children's
+circles. A node that has no closed form (an `enclose`, a `rect`) is laid out
+in the room at σ to read it, a trial layout (the helper `circleIn`), and the
+real layout replaces it: `layout()` clears the node's ledger first.
+
+A pack of pixel sizes keeps them, and its size follows from them. When a
+child draws a size from data (`dataSized`: its claim, or one below it, grows
+with σ), the pack's diameter is a claim in σ on both axes: the pack of its
+children's circles at each σ, with `spacing` in pixels (#967). That is not a
+line in σ, so the claim is sampled into straight pieces (`Pwl.sampled`, see
+[Piecewise-Linear Values](/internals/core/pwl)), at 0 and then doubling from
+a quarter pixel to 16384 pixels; past that it runs on as a line. The scope the
+pack is in solves σ from that claim, as it solves a bar chart's, and hands it
+down, so a pack inside it draws at the same σ. A pack handed no σ, or a scope
+of its own, solves its claim in its own room on the shorter side
+(`ScopeRegistry.fit`) and fills the room, its circle in the middle. Its type
+says nothing of its children's data, so it sets `claimsDataSizes`: a claim of
+its own that grows with σ then makes it carry data (`carriesData`), where an
+`fr` gap or a share that brings σ into a claim does not. Both are declared
+shortcuts. The right claim is any function that only grows, which the solve
+inverts by search, and the right `carriesData` sees where the σ in a claim
+comes from, so no node has to say it (#1425).
 
 The second consumer is `scatter`'s `overlap` option, `Overlap.separate()` (#969) or
 `Overlap.noise()` (#970, #1014). `Overlap.sina()` and `Overlap.jitter()` are `Overlap.noise()` with other

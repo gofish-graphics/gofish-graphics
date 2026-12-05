@@ -55,8 +55,8 @@ is no other way yet.
 
 Each child is packed by its enclosing circle, which depends on its shape.
 
-- A circle is its own enclosing circle.
-- An ellipse uses the circle of its larger radius.
+- A circle is its own enclosing circle, stroke included.
+- An ellipse uses the circle of its larger radius, stroke included.
 - A polygon uses the smallest circle through its vertices.
 - A rect or text uses the circle through the corners of its box.
 - A nested `pack` uses the smallest circle around its own children.
@@ -66,10 +66,12 @@ Each child is packed by its enclosing circle, which depends on its shape.
 `spacing` adds half of itself to each child's circle before packing, so it is
 the gap in pixels between two touching siblings.
 
-## Limits
+## Sizes
 
-- Children keep the pixel size they are laid out at. The pack does not scale
-  itself to fit the space it is given, and it cannot yet size a child from data.
-  So give each child a size in pixels, e.g., `circle(r=12)`, not
-  `circle(r="count")`. See
-  [#967](https://github.com/gofish-graphics/gofish-graphics/issues/967).
+- Children with a size in pixels, e.g., `circle(r=12)`, keep it. The pack is as
+  large as its children pack into.
+- Children with a size from data, e.g., `circle(r="count")`, are drawn on one size
+  scale. The pack finds the scale at which it fits the space it is given, and
+  it fills that space, its circle in the middle. A `pack` nested inside it
+  draws its children on the same scale, so the sizes compare across groups.
+  `spacing` stays in pixels at any scale.

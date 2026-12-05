@@ -15,9 +15,9 @@ const meta: Meta = {
 };
 export default meta;
 
-// TODO(#967): `pack` cannot scale a data-driven size yet, so the radius is
-// computed in pixels (area proportional to population) instead of
-// `circle({ r: "pop" })`.
+// The radius is computed in pixels (area proportional to population). A
+// size from data, `circle({ area: "pop" })`, would make the pack fit its box
+// instead (#967).
 const country = (d: CountryPopulation[]) =>
   circle({ r: 1.6 * Math.sqrt(d[0].pop), fill: "continent" })(d);
 

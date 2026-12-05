@@ -877,7 +877,7 @@ def _tile_opts(*, x: Optional[int | float | str] = None, y: Optional[int | float
     return opts
 
 def _pack_opts(*, by: Optional[str | FieldAccessor | ChunkKey] = None, spacing: Optional[float] = None, debug: Optional[bool] = None) -> Dict[str, Any]:
-    """Circle packing: place the flow's groups (or rows) so their enclosing circles touch without overlapping, with d3's front-chain algorithm. Children keep their pixel size; the pack does not fit itself to the available space yet (#967).
+    """Circle packing: place the flow's groups (or rows) so their enclosing circles touch without overlapping, with d3's front-chain algorithm. Children with a pixel size keep it. Children with a size from data are drawn on one size scale, which the pack fits to the space it is given; a nested pack draws on the same scale.
 
     Args:
         by: Field to partition rows by (like spread/scatter); also accepts a field(...) accessor carrying domain ops (sort/reverse/bin/dropNulls), or chunk(size) to group consecutive rows. Without `by`, each row is its own group.

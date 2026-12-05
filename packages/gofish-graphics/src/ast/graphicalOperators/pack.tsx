@@ -60,7 +60,7 @@ const packCircles = (radii: number[], pad: number) => {
  * runs on as a line, which a pack nearly is when its circles are large
  * beside its pixel gaps.
  *
- * SHORTCUT (TODO #967): see {@link Pwl.sampled}. The samples stop at 16384
+ * SHORTCUT (TODO #1425): see {@link Pwl.sampled}. The samples stop at 16384
  * pixels because a child that answers its circle by a trial layout is laid
  * out at each one, and an `enclose` drawn millions of pixels wide runs out
  * of memory.

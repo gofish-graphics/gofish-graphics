@@ -338,7 +338,7 @@ export function envelope(vs: readonly Value[]): Value {
  * is exact at the samples and wherever `f` is a line, and its error between
  * them is the chord's.
  *
- * SHORTCUT (TODO #967): a claim is a closed form the scope solve inverts
+ * SHORTCUT (TODO #1425): a claim is a closed form the scope solve inverts
  * exactly, and this is a closed form near one. The right version lets a
  * claim carry any function that only grows, which the solve inverts by
  * search; that is a change to the claim algebra itself.

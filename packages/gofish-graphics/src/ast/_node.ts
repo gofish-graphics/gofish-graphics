@@ -1071,7 +1071,7 @@ export class GoFishNode {
    *  Elsewhere σ enters a claim as a flexible weight (an `fr` gap, a
    *  share), which is no data.
    *
-   *  SHORTCUT (TODO #967): the node says this of itself. The right version
+   *  SHORTCUT (TODO #1425): the node says this of itself. The right version
    *  has the claim walk see where the σ in a claim comes from, so no node
    *  has to say it. */
   public readonly claimsDataSizes: boolean;

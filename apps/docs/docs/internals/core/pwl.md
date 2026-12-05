@@ -94,6 +94,14 @@ wholly above its baseline.
 content's σ, and the share is the content's plot. Below `g(0)` it is `f(0)`, where `g`
 is flat it jumps as `solve` does, and past a `g` that ends flat it stays constant.
 
+`sampled(f, xs)` is a function of σ that is not piecewise linear, as the
+piecewise-linear value through its samples at `xs` (ascending, from 0), run on
+past the last by the last chord's slope. It is exact at the samples and
+wherever `f` is a line. A circle `pack` of data sizes claims its diameter this
+way (#967), since circles that grow with σ and gaps in pixels do not pack into
+a line in σ. It is a declared shortcut: the right claim is any function that
+only grows, which the solve inverts by search (#1425).
+
 `print` renders a value as its equation: `40σ + 16`, or `max(σ + 30, 2σ)` for a value
 that bends upward, matching the forms in the
 [layout synthesis essay](/internals/design/layout-synthesis).

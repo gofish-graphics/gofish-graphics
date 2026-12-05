@@ -81,8 +81,13 @@ nothing; it is a child only so that it is resolved and laid out like any ref,
 which gives its box in the enclosure's frame. Only the members count toward
 the enclosure's own box.
 
-Layout places a fresh member the way `layer` places a child
-(`placeUnplacedChild`), and leaves a ref where its target is. The box shape
+Layout lays the members out in the box the enclosure is handed less
+`padding` on each side, and the nodes in `avoiding` in the whole box. So,
+as a rect does, the enclosure draws inside the box it is handed: around a
+member that fills that room on one axis, the padded outline is the box (its
+stroke reaches past it, as a rect's does). Layout places a fresh member the
+way `layer` places a child (`placeUnplacedChild`), and leaves a ref where its
+target is. The box shape
 uses the union of the members' boxes grown by `padding`. An oval, a fillet
 or a blob computes its outline in the same pass, in the frame the children's boxes
 were read in, and the node's box is the outline's box. The outline is also
@@ -154,9 +159,11 @@ through its outlines
 back, so the geometry and the child's `dims` are both in the enclosure's
 frame, and it reads each outline by its exact form where it has one:
 
-- An outline that gives an `ellipse` (an `ellipse` node) is a disc. An
+- An outline that gives an `ellipse` (an `ellipse` node) is a disc, grown
+  by half the stroke `width` the outline carries, so the disc is the ink, as
+  an open outline's pieces are as wide as their stroke. An
   ellipse that is not a circle is the disc of its larger radius, carrying its
-  two semi-axes as well. The fillet and the blob read only the disc, so they
+  two semi-axes as well, each grown the same way. The fillet and the blob read only the disc, so they
   pad the ellipse
   a little more along its short axis (a declared shortcut, below). The oval
   reads the semi-axes and samples the ellipse itself.
