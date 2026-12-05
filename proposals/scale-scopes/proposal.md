@@ -1327,7 +1327,7 @@ Then `scales: { rain: "independent" }` is a statement about the second and third
 Every example on the page fits the three parts, with one exception, which is the wall in "Ordinal scales" below.
 
 - The rain panels, the lakes and the zoomed inset are the view part. Each states a scope's own extent with `scales`.
-- The row of lakes where Lake B is 20 times larger is the type part. A different unit never shares, with no scope.
+- The row of lakes where Lake B is 20 times larger is the view part too. Every lake counts fish in one unit, so the type shares them, and a scale for each lake is a choice about the picture.
 - The grouped bars are the type part for gaps and the view part for dense groups.
 - The range examples (a) to (e) are the view part, the fit.
 
