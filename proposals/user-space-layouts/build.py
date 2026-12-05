@@ -102,6 +102,19 @@ h2.first { margin-top: 28px; }
 .flow3 .step span { display: block; color: var(--muted); font-size: 0.88rem; margin-top: 4px; }
 .flow3 .step em { display: block; font-style: normal; font-size: 0.85rem; margin-top: 8px; }
 @media (max-width: 700px) { .flow3 { grid-template-columns: minmax(0, 1fr); } }
+.tag.decided { background: var(--add); color: var(--ink); margin-left: 0; margin-right: 4px; }
+li > .tag:first-child { margin-left: 0; margin-right: 4px; }
+p > .tag:first-child { margin-left: 0; margin-right: 4px; }
+.pgrid {
+  display: grid; gap: 12px; margin: 16px 0;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
+}
+.pgrid .card h3 { font-size: 1.05rem; }
+.pgrid .card ul.tight { padding-left: 18px; }
+.pgrid .card pre { font-size: 11.5px; }
+.pgrid .card pre, .pgrid .card pre code { white-space: pre-wrap; overflow-wrap: anywhere; }
+p.note + .callout, .callout + p.note { margin-top: 2px; }
+.callout + p.note { margin-bottom: 14px; }
 .ev { display: inline-block; font: 500 0.72rem/1.2 var(--body); padding: 3px 6px; border-radius: 3px; }
 .ev.exact { background: var(--add); color: var(--ink); }
 .ev.close { background: var(--warn-soft); color: var(--warn); }

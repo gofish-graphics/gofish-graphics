@@ -3656,77 +3656,46 @@ arrange: (
 
 <!-- custom layouts (createOperator): start -->
 
-<!-- id: cl-api -->
+<!-- id: co-api -->
 
 ```js
-const myTile = createOperator({
+const op = createOperator({
+  // optional: each channel, by the mark channel it behaves like
   channels: { weight: "area" },
-  measure: ({ children, options, scales }) => ({ w, h }), // optional
-  place: ({ bounds, children, options, scales, measured }) => boxes, // one box for each child
-  geometry: ({ bounds, children, options, measured }) => ({ circle, outline }), // optional
-  circleIn: ({ bounds, children, options, measured }) => r, // optional
+  // optional: the operator's own size in pixels, and anything place reuses
+  measure: ({ children, options, scales }) => ({ w, h }),
+  // required: one box for each child, in the operator's own pixels
+  place: ({ bounds, children, options, scales, measured }) => boxes,
+  // optional: the circle and outline it reports to what is around it
+  geometry: ({ bounds, children, options, measured }) => ({ circle, outline }),
+  // optional: the radius of its circle in a given box, before layout
+  circleIn: ({ bounds, children, options, scales, measured }) => radius,
 });
 
-// in a flow
+// in a flow: a channel is a field name
 chart(seafood)
-  .flow(myTile({ by: "species", weight: "count" }))
+  .flow(op({ by: "species", weight: "count" }))
   .mark(rect({ fill: "species" }));
 
-// over a list of children
-myTile({ weight: [3, 2, 1] }, [a, b, c]);
+// over an explicit list of children: a channel is a list of numbers
+op({ weight: [3, 2, 1] }, [a, b, c]);
 ```
 
-<!-- id: cl-channels -->
+<!-- id: co-box -->
 
 ```js
-channels: {
-  x: "x",          // a position on x, as a mark's x is
-  r: "r",          // a radius, as a circle's r is
-  weight: "area",  // an area, as a circle's area is
-}
+// the child is laid out in a w by h box with its top left corner at x, y
+const inABox = { x, y, w, h };
+// the child is laid out at its own size with its top left corner at x, y
+const atItsOwnSize = { x, y };
 ```
 
-<!-- id: cl-treemap -->
+<!-- id: co-tile -->
 
 ```js
-// weight is an area: scales.weight(v) is its square pixels
-const myTile = createOperator({
-  channels: { weight: "area" },
-  place: ({ bounds: { w, h }, children, scales }) => {
-    const ws = children.map((c) => scales.weight(c.weight));
-    const order = byWeight(ws);
-    // squarifyBoxes, 34 lines: the algorithm of Bruls et al.
-    const boxes = squarifyBoxes(
-      order.map((i) => ws[i]),
-      w,
-      h
-    );
-    const out = [];
-    order.forEach((i, k) => (out[i] = boxes[k]));
-    return out;
-  },
-});
-
-// cellOf: a filled rect with its label in the middle
-chart(catches, { w: 460, h: 300 })
-  .flow(myTile({ by: "label", weight: "count" }))
-  .mark(cellOf);
-```
-
-<!-- id: cl-treemap-nested -->
-
-```js
-chart(seafood, { w: 460, h: 300 })
-  .flow(
-    myTile({ by: "lake", weight: "count" }),
-    myTile({ by: "species", weight: "count" })
-  )
-  .mark(rect({ fill: "species", stroke: "white", strokeWidth: 1 }));
-```
-
-<!-- id: cl-treemap-gap -->
-
-```js
+// squarifyBoxes, 34 lines: the squarify algorithm of Bruls et al., as d3
+//   runs it, returning one box for each weight
+// byWeight: the children's indices, largest weight first
 const myTile = createOperator({
   channels: { weight: "area" },
   place: ({ bounds: { w, h }, children, scales, options: { gap = 0 } }) => {
@@ -3755,28 +3724,58 @@ const myTile = createOperator({
   },
 });
 
+// cellOf: a filled rect with its label in the middle
+chart(catches, { w: 460, h: 300 })
+  .flow(myTile({ by: "label", weight: "count" }))
+  .mark(cellOf);
+```
+
+<!-- id: co-tile-nested -->
+
+```js
+chart(seafood, { w: 460, h: 300 })
+  .flow(
+    myTile({ by: "lake", weight: "count" }),
+    myTile({ by: "species", weight: "count" })
+  )
+  .mark(rect({ fill: "species", stroke: "white", strokeWidth: 1 }));
+```
+
+<!-- id: co-tile-gap -->
+
+```js
 chart(catches, { w: 460, h: 300 })
   .flow(myTile({ by: "label", weight: "count", gap: 4 }))
   .mark(cellOf);
 ```
 
-<!-- id: cl-pack -->
+<!-- id: co-tile-nested-gap -->
+
+```js
+chart(seafood, { w: 460, h: 300 })
+  .flow(
+    myTile({ by: "lake", weight: "count", gap: 8 }),
+    myTile({ by: "species", weight: "count" })
+  )
+  .mark(rect({ fill: "species", stroke: "white", strokeWidth: 1 }));
+```
+
+<!-- id: co-pack -->
 
 ```js
 const GAP = 3;
 
-// packAt, 10 lines: the pack of the radii at scale k, each k * r + gap / 2,
-//   and the circle around it
-// fitScale, 20 lines: the largest k whose pack fits a circle of diameter
-//   side, by bisection
-// discBoxes, 14 lines: a box 2 * k * r wide for each disc, with the pack
-//   in the middle of the bounds
-// packGeometry, 12 lines: the circle around the children's circles, and
+// packAt, 10 lines: d3's packSiblings of the radii at scale k, each grown
+//   by half the gap, and d3's packEnclose of the discs themselves
+// fitScale, 20 lines: the largest k whose pack fits a circle of a given
+//   diameter, by doubling and then bisection
+// discBoxes, 14 lines: a box 2 * k * r wide for each disc, with the pack in
+//   the middle of the bounds
+// packGeometry, 10 lines: the circle around the children's circles, and
 //   their outlines as its own
 
-// r is a radius: scales.r(value) is its radius in pixels. A child
-// with no r (a lake: an enclose around a pack of its own) says what its
-// circle is at the same scale.
+// A child with an r is a disc on the size scale. A child with none (a
+// lake: an enclose around a pack of its own) is asked for its circle.
 const radiiOn = (children, scales) =>
   children.map((c) =>
     c.r !== undefined && scales.r ? scales.r(c.r) : c.circleIn({ w: 2, h: 2 })
@@ -3784,14 +3783,12 @@ const radiiOn = (children, scales) =>
 
 const packLayout = createOperator({
   channels: { r: "r" },
-  // the pack's size at the scale it is handed
   measure: ({ children, scales, options: { gap = GAP } }) => {
     const { e } = packAt(radiiOn(children, scales), 1, gap);
     return { w: 2 * e.r, h: 2 * e.r };
   },
   place: ({ bounds: { w, h }, children, scales, options: { gap = GAP } }) => {
     const rs = radiiOn(children, scales);
-    // With a scale from above, pack at it. With none, find the k that fits.
     const { k, cs, e } = scales.r
       ? { k: 1, ...packAt(rs, 1, gap) }
       : fitScale(Math.min(w, h), (k) => packAt(rs, k, gap));
@@ -3809,11 +3806,10 @@ chart(seafoodR, { w: 360, h: 360 })
   .mark((d) => circle({ fill: lakeColor(d[0].lake), opacity: 0.85 }));
 ```
 
-<!-- id: cl-pack-by-area -->
+<!-- id: co-pack-by-area -->
 
 ```js
-// size is an area: scales.size(v) is its square pixels on the scope's
-// scale, so a disc's radius is the square root of area / pi
+// size is an area: scales.size(v) is square pixels on the size scale
 const areaRadii = (children, scales) =>
   children.map((c) => Math.sqrt(scales.size(c.size) / Math.PI));
 
@@ -3844,35 +3840,7 @@ chart(seafood, { w: 360, h: 360 })
   );
 ```
 
-<!-- id: cl-pack-of-marks -->
-
-```js
-const packMarks = createOperator({
-  measure: ({ children, options: { gap = GAP } }) => {
-    const cs = packSiblings(
-      children.map((c) => ({ r: c.circle.r + gap / 2, x: 0, y: 0 }))
-    );
-    const e = packEnclose(cs);
-    // The circle around the children themselves, not their grown circles.
-    const R = Math.max(
-      ...cs.map((c) => Math.hypot(c.x - e.x, c.y - e.y) + c.r - gap / 2)
-    );
-    return { w: 2 * R, h: 2 * R, cs, e };
-  },
-  place: ({ bounds: { w, h }, children, measured }) =>
-    children.map(({ circle: c }, i) => ({
-      x: w / 2 + measured.cs[i].x - measured.e.x - c.cx,
-      y: h / 2 + measured.cs[i].y - measured.e.y - c.cy,
-    })),
-  geometry: ({ children }) => packGeometry(children),
-});
-
-// lakePanel: a lake's name over a small bar chart of its species, as large
-// as the lake's catch
-packMarks({}, lakeNames.map(lakePanel));
-```
-
-<!-- id: cl-pack-nested -->
+<!-- id: co-pack-nested -->
 
 ```js
 const circleLake = enclose({
@@ -3891,7 +3859,7 @@ chart(seafoodR, { w: 360, h: 360 })
   .mark((d) => circle({ fill: speciesColor(d[0].species) }));
 ```
 
-<!-- id: cl-pack-three-levels -->
+<!-- id: co-pack-three -->
 
 ```js
 // each species' catch in hauls of at most 8 fish
@@ -3908,6 +3876,7 @@ const circleSpecies = enclose({
   stroke: "#c3ccd3",
 });
 
+// left: the user operator
 chart(hauls, { w: 360, h: 360 })
   .flow(
     packLayout({ by: "lake" }),
@@ -3917,12 +3886,9 @@ chart(hauls, { w: 360, h: 360 })
     packLayout({ r: "r", gap: 1 })
   )
   .mark((d) => circle({ fill: speciesColor(d[0].species) }));
-```
 
-<!-- id: cl-builtin-three -->
-
-```js
-const builtinThree = chart(hauls, { w: 360, h: 360 })
+// right: the built-in
+chart(hauls, { w: 360, h: 360 })
   .flow(
     pack({ by: "lake", spacing: GAP }),
     circleLake,
@@ -3933,13 +3899,41 @@ const builtinThree = chart(hauls, { w: 360, h: 360 })
   .mark((d) => circle({ r: "r", fill: speciesColor(d[0].species) })(d));
 ```
 
-<!-- id: cl-force -->
+<!-- id: co-pack-marks -->
 
 ```js
+const packMarks = createOperator({
+  measure: ({ children, options: { gap = GAP } }) => {
+    const cs = packSiblings(
+      children.map((c) => ({ r: c.circle.r + gap / 2, x: 0, y: 0 }))
+    );
+    const e = packEnclose(cs);
+    // the circle around the children themselves, not their grown circles
+    const R = Math.max(
+      ...cs.map((c) => Math.hypot(c.x - e.x, c.y - e.y) + c.r - gap / 2)
+    );
+    return { w: 2 * R, h: 2 * R, cs, e };
+  },
+  place: ({ bounds: { w, h }, children, measured }) =>
+    children.map(({ circle: c }, i) => ({
+      x: w / 2 + measured.cs[i].x - measured.e.x - c.cx,
+      y: h / 2 + measured.cs[i].y - measured.e.y - c.cy,
+    })),
+  geometry: ({ children }) => packGeometry(children),
+});
+
+// lakePanel: a lake's name over a small bar chart of its species, as large
+//   as the lake's catch
+packMarks({}, lakeNames.map(lakePanel));
+```
+
+<!-- id: co-force -->
+
+```js
+// simulate, 47 lines: link springs, repulsion between every pair, a pull
+//   to the middle and walls at the bounds, from a fixed seed
 const force = createOperator({
   place: ({ bounds: { w, h }, children, options: { links } }) => {
-    // simulate, 48 lines: link springs, repulsion, a pull to the center,
-    // and a clamp to the bounds
     const at = simulate(
       children.map((c) => c.circle.r),
       links ?? [],
@@ -3957,13 +3951,12 @@ const force = createOperator({
 const gEdge = ([a, b]) =>
   line({ stroke: "#9aa7b1", strokeWidth: 1.5 }, [ref(a), ref(b)]);
 
-const placeForce = () =>
-  layer([force({ links: linkIdx }, gNodes.map(gNode))]).relate(() =>
-    gLinks.map((l) => gEdge(l).zOrder(-1))
-  );
+layer([force({ links: linkIdx }, gNodes.map(gNode))])
+  .relate(() => gLinks.map((l) => gEdge(l).zOrder(-1)))
+  .render(container, { w: 520, h: 300 }); // and { w: 300, h: 420 }
 ```
 
-<!-- id: cl-swarm -->
+<!-- id: co-swarm -->
 
 ```js
 const swarm = createOperator({
@@ -3993,7 +3986,7 @@ chart(seafood, { w: 460, h: 160 })
   .render(container, { axes: true });
 ```
 
-<!-- id: cl-swarm-rule -->
+<!-- id: co-swarm-rule -->
 
 ```js
 const meanCount = sum(seafood.map((d) => d.count)) / seafood.length;
@@ -4005,7 +3998,7 @@ chart(seafood, { w: 460, h: 160 })
   .render(container, { axes: true });
 ```
 
-<!-- id: cl-swarm-facets -->
+<!-- id: co-swarm-facets -->
 
 ```js
 chart(seafood, { w: 460, h: 352 })
@@ -4017,18 +4010,20 @@ chart(seafood, { w: 460, h: 352 })
   .render(container, { axes: true });
 ```
 
-<!-- id: cl-tiling -->
+<!-- id: co-swarm-sized -->
 
 ```js
-chart(catches)
-  .flow(tile({ by: "label", size: "count", tiling: mySquarify }))
-  .mark((rows) => cell(rows[0]));
+// swarm is the operator above, unchanged
+chart(seafoodR, { w: 460, h: 200 })
+  .flow(swarm({ x: "count" }))
+  .mark((d) => circle({ r: "r", fill: lakeColor(d[0].lake) })(d))
+  .render(container, { axes: true });
 ```
 
-<!-- id: cl-scope-independent -->
+<!-- id: co-scope-independent -->
 
 ```js
-// Without scales: "independent", this is the first picture.
+// the three-level flow above, with a stand-in option on the outer pack
 chart(hauls, { w: 360, h: 360 })
   .flow(
     packLayout({ by: "lake", scales: "independent" }),
@@ -4038,33 +4033,128 @@ chart(hauls, { w: 360, h: 360 })
     packLayout({ r: "r", gap: 1 })
   )
   .mark((d) => circle({ fill: speciesColor(d[0].species) }));
+
+// the built-in takes the same option
+pack({ by: "lake", spacing: GAP, scales: "independent" });
 ```
 
-<!-- id: cl-scope-row-independent -->
+<!-- id: co-tiling -->
 
 ```js
-// Lake B's counts times 20
-const unevenCatch = seafood.map((d) => {
-  const count = d.lake === "Lake B" ? 20 * d.count : d.count;
-  return { ...d, count, r: Math.sqrt(count) };
+// mySquarify, 31 lines: the same squarify, returning one ring (a list of
+//   corner points) for each weight
+const mySquarify = (region, weights, { size }) => rings;
+
+chart(catches, { w: 460, h: 300 })
+  .flow(tile({ by: "label", size: "count", tiling: mySquarify }))
+  .mark(cellOf);
+```
+
+<!-- id: co-p-swiftui -->
+
+```swift
+struct MyLayout: Layout {
+  func sizeThatFits(proposal: ProposedViewSize,
+                    subviews: Subviews, cache: inout Cache) -> CGSize
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize,
+                     subviews: Subviews, cache: inout Cache)
+  // subview.place(at:anchor:proposal:), subview[MyKey.self]
+}
+```
+
+<!-- id: co-p-css -->
+
+```js
+registerLayout(
+  "my-layout",
+  class {
+    static inputProperties = ["--gap"];
+    static childInputProperties = ["--weight"];
+    async intrinsicSizes(children, edges, styleMap) {
+      /* min and max */
+    }
+    async layout(children, edges, constraints, styleMap) {
+      const fragments = [];
+      for (const child of children) {
+        const f = await child.layoutNextFragment({ availableInlineSize: 100 });
+        f.inlineOffset = 0;
+        f.blockOffset = 0; // the author places it
+        fragments.push(f);
+      }
+      return { autoBlockSize: 100, childFragments: fragments };
+    }
+  }
+);
+```
+
+<!-- id: co-p-flutter -->
+
+```text
+class MyDelegate extends MultiChildLayoutDelegate {
+  void performLayout(Size size) {
+    final s = layoutChild(id, BoxConstraints.loose(size)); // once per child
+    positionChild(id, Offset(x, y));
+  }
+  Size getSize(BoxConstraints constraints);  // cannot read the children
+}
+```
+
+<!-- id: co-p-compose -->
+
+```text
+Layout(content) { measurables, constraints ->
+  val placeables = measurables.map { it.measure(constraints) } // once each
+  layout(width, height) {
+    placeables.forEach { it.placeRelative(x, y) }
+  }
+}
+```
+
+<!-- id: co-p-android -->
+
+```text
+override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+  measureChildWithMargins(child, widthSpec, 0, heightSpec, 0)
+  setMeasuredDimension(w, h)
+}
+override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+  child.layout(left, top, right, bottom)
+}
+```
+
+<!-- id: co-p-yoga -->
+
+```js
+// only on a leaf node: the size of content another system lays out
+node.setMeasureFunction((width, widthMode, height, heightMode) => ({
+  width: textWidth,
+  height: textHeight,
+}));
+```
+
+<!-- id: co-p-d3 -->
+
+```js
+d3.treemap()
+  .size([w, h])
+  .tile((node, x0, y0, x1, y1) => {
+    // set x0, y0, x1, y1 on each of node.children
+  });
+d3.pack().size([w, h]).padding(3)(root); // sets node.x, node.y, node.r
+d3.forceSimulation(nodes).force("charge", d3.forceManyBody()).tick(300);
+```
+
+<!-- id: co-p-plot -->
+
+```js
+Plot.dot(data, {
+  x: "count",
+  initializer: (data, facets, channels, scales, dimensions) => ({
+    data,
+    facets,
+    channels: { y: { value: yInPixels } },
+  }),
 });
-
-chart(unevenCatch, { w: 640, h: 150 })
-  .flow(
-    spread({ by: "lake", dir: "x", spacing: 12, scales: "independent" }),
-    packLayout({ r: "r", gap: 2 })
-  )
-  .mark((d) => circle({ fill: speciesColor(d[0].species) }));
-```
-
-<!-- id: cl-swarm-sized -->
-
-```js
-// swarm is the operator above, unchanged
-chart(seafoodR, { w: 460, h: 200 })
-  .flow(swarm({ x: "count" }))
-  .mark((d) => circle({ r: "r", fill: lakeColor(d[0].lake) })(d))
-  .render(container, { axes: true });
 ```
 
 <!-- custom layouts (createOperator): end -->
