@@ -1,0 +1,996 @@
+<main>
+  <h1>Empty keys</h1>
+  <p class="origin">
+    This page splits one question out of
+    <a href="https://claude.ai/artifact/ATwLwN4SibWUXt6orQEfNr">Scale Scopes</a
+    >, where grouped bars with missing keys came up. It builds on the
+    <a href="https://claude.ai/artifact/AofV4dWnFyeZiFunfxKjKs"
+      >type system proposal</a
+    >, which is not signed off. Nothing here is built.
+  </p>
+
+  <nav class="toc" aria-label="Contents">
+    <ol>
+      <li><a href="#summary">Summary</a></li>
+      <li><a href="#asked">What Josh wrote</a></li>
+      <li><a href="#terms">Terms</a></li>
+      <li><a href="#problem">The problem in pictures</a></li>
+      <li><a href="#decided">What is decided</a></li>
+      <li><a href="#child">The empty slot's child</a></li>
+      <li><a href="#modifier">A modifier for the empty case</a></li>
+      <li><a href="#left">What is left</a></li>
+      <li><a href="#decisions">Open decisions</a></li>
+      <li><a href="#related">Related issues</a></li>
+    </ol>
+  </nav>
+
+  <h2 id="summary">Summary</h2>
+  <ul>
+    <li>
+      A key with no rows in a group still gets a slot, and the slot's child is
+      the author's mark called with no rows. This is what main already does for
+      an empty bin, so it needs no second mechanism and no change to
+      <code>spread</code>.
+    </li>
+    <li>
+      The mark over no rows gives the size an author wants in every case tried,
+      because a size summed over no rows is 0. The one bad case is a string
+      channel that turns into literal text with no rows, which is a bug in the
+      channel.
+    </li>
+    <li>
+      For an author who wants a placeholder in the empty slot, the
+      recommendation is a mark method, <code>.ifEmpty(mark)</code>, which is
+      sugar for the mark function that checks for no rows. The runner-up is to
+      add nothing and keep that mark function.
+    </li>
+  </ul>
+
+  <h2 id="asked">What Josh wrote</h2>
+  <blockquote>
+    <p>
+      another example I'd like you to consider is a grouped bar chart where some
+      of the bars are missing keys and others aren't
+    </p>
+  </blockquote>
+  <blockquote>
+    <p>this sounds good b/c it increases internal consistency</p>
+  </blockquote>
+  <blockquote>
+    <p>
+      for Q3 I think it would be great if that behavior falls out naturally
+      rather than special-casing
+    </p>
+  </blockquote>
+  <blockquote>
+    <p>
+      does it make sense to have key scale? would it be more natural to specify
+      the key's domain elsewhere? (eg in the type idk)
+    </p>
+  </blockquote>
+  <blockquote>
+    <p>
+      I don't think we should change how spread's layout works. Is it possible
+      to desugar into the full spread by adding blank marks for empty keys?
+    </p>
+  </blockquote>
+  <blockquote>
+    <p>
+      this seems pretty good! how does this approach generalize to unevenly
+      sized marks instead of equally sized as we have here? dropEmpty seems fine
+      but I'm not sure what size the empty things should be and if that's a
+      default we should be able to override or what
+    </p>
+  </blockquote>
+  <blockquote>
+    <p>
+      We're getting sidetracked again. This is a cool issue but also deserves
+      its own artifact. I would also be curious about a modifier for the empty
+      case
+    </p>
+  </blockquote>
+  <blockquote>
+    <p>
+      the .empty thing reminds me of nullish behavior in rust (though I'm not
+      super familiar with it) and similar things with like haskell maybe
+    </p>
+  </blockquote>
+
+  <h2 id="terms">Terms</h2>
+  <dl class="terms">
+    <dt>Level</dt>
+    <dd>
+      A level is one possible value of a key column, e.g., a, b, c and d for the
+      column <code>key</code>.
+    </dd>
+    <dt>Key</dt>
+    <dd>
+      A key is the column a split groups its rows by, e.g.,
+      <code>spread({ by: "key" })</code>.
+    </dd>
+    <dt>Slot</dt>
+    <dd>
+      A slot is the place a split gives one level, which holds the child drawn
+      for that level's rows.
+    </dd>
+    <dt>Empty slot</dt>
+    <dd>
+      An empty slot is the slot of a level that has no rows in this group, e.g.,
+      c in South.
+    </dd>
+    <dt>Dense group</dt>
+    <dd>
+      A dense group lists only the levels its own rows have, so it has no empty
+      slots.
+    </dd>
+  </dl>
+
+  <h2 id="problem">The problem in pictures</h2>
+  <p>
+    There are four groups and four keys, a to d. South has no c, and West has
+    only b and c.
+  </p>
+  {{code:data}}
+  <div class="ex">
+    {{code:today}}
+    <figure>
+      <img src="img/gb-today.png" alt="Grouped bars with no gaps" />
+      <figcaption>
+        Render of main. Each group is dense, so West is narrower and a key sits
+        at a different place in each group.
+      </figcaption>
+    </figure>
+  </div>
+  <div class="ex">
+    {{code:filled}}
+    <figure>
+      <img src="img/gb-filled-rows.png" alt="Grouped bars with gaps" />
+      <figcaption>
+        Render of main with a 0 filled in for each missing row. This is the
+        picture the decided default draws.
+      </figcaption>
+    </figure>
+  </div>
+  <div class="ex">
+    {{code:binned}}
+    <figure>
+      <img
+        src="img/dt-binned-key-gaps.png"
+        alt="Grouped bars over a binned key, with gaps"
+      />
+      <figcaption>
+        Render of main. A binned key already leaves gaps, with nothing written.
+      </figcaption>
+    </figure>
+  </div>
+
+  <h2 id="decided">What is decided</h2>
+  <p><span class="decided">Decided 2026-12-04</span></p>
+  <ul>
+    <li>
+      Grouped bars with missing keys leave gaps by default, with a slot for
+      every key.
+    </li>
+    <li>
+      A key's list of levels lives on its column's type. Dense groups are
+      written <code>by: field("key").dropEmpty()</code> on the split.
+    </li>
+    <li>The layout of <code>spread</code> does not change.</li>
+  </ul>
+  <div class="pair">
+    <div>{{code:decided}}</div>
+    <div>{{code:decided-py}}</div>
+  </div>
+  <p>
+    The gaps come from one rule.
+    <strong
+      >A split's groups are its key's levels, and the levels are on the column's
+      type, declared or inferred where the data is typed.</strong
+    >
+    A binned key follows this rule today, so its gaps are not special code. A
+    plain key breaks it in these places, which the scale scopes page cites in
+    full.
+  </p>
+  <ol>
+    <li>
+      A text column gets no inferred levels. Only a column of numbers gets a
+      domain when the data is typed (<code>columnDomains</code>,
+      <code>schema.ts:991</code>).
+    </li>
+    <li>
+      The split lists only the keys its rows have (<code>Map.groupBy</code>,
+      <code>datumProjection.ts:757</code>). Declared levels only reorder those
+      keys. A binned key lists every cell (<code>binEntries</code>,
+      <code>datumProjection.ts:571</code>).
+    </li>
+    <li>
+      A palette counts only the keys it has seen in the render, so a level with
+      no rows moves every later color (<code>_node.ts:1430</code>).
+    </li>
+  </ol>
+  <p>
+    Changing these three is the whole change for one chart. A spread's ordinal
+    space is over its children's keys, so it needs no change once the empty
+    groups are among the children.
+  </p>
+
+  <h2 id="child">The empty slot's child</h2>
+  <p>
+    A level with no rows still gets a group, so it still gets a child, and
+    <code>spread</code> lays out the full list as it does today. What is left is
+    what that child is and what size it has. Every picture in this section is a
+    real render of today's API. Placeholder rows stand in for the empty groups,
+    and a small function draws a chosen child for a group with no real rows.
+  </p>
+  {{code:desugar}}
+  <p>The three candidates are these.</p>
+  <ul>
+    <li>
+      <strong>E1.</strong> <code>blank()</code> with no size. Its
+      <code>w</code> and <code>h</code> default to 0.
+    </li>
+    <li>
+      <strong>E2.</strong> The author's mark called with no rows. A size from
+      the data is 0, and a size in pixels or from the slot stays as written.
+    </li>
+    <li>
+      <strong>E3.</strong> <code>blank()</code> with a size, here
+      <code>w: 20</code>, or <code>h: 20</code> in a stack.
+    </li>
+  </ul>
+
+  <h3>Main's precedent, the empty bin</h3>
+  <p>
+    A binned key keeps its empty cells on main. An empty cell is a group with no
+    rows, and the split calls the author's mark with that empty list. So main's
+    rule is E2.
+  </p>
+  <div class="ex">
+    {{code:case-binned}}
+    <figure>
+      <img
+        src="img/ek-binned.png"
+        alt="Six charts over a binned key, each with empty cells"
+      />
+      <figcaption>Render of main, the story EmptyBinned.</figcaption>
+    </figure>
+  </div>
+
+  <h3>Each candidate on each case</h3>
+  <div class="grid2">
+    <div>
+      {{code:case-i}}
+      <figure>
+        <img src="img/ek-fill.png" alt="E1 no gaps; E2 and E3 gaps" />
+        <figcaption>(i) Render, the story EmptyFill.</figcaption>
+      </figure>
+    </div>
+    <div>
+      {{code:case-ii}}
+      <figure>
+        <img src="img/ek-pixel-width.png" alt="E2 and E3 leave 20 px gaps" />
+        <figcaption>(ii) Render, the story EmptyPixelWidth.</figcaption>
+      </figure>
+    </div>
+    <div>
+      {{code:case-iii}}
+      <figure>
+        <img src="img/ek-data-width.png" alt="E1 and E2 leave no room" />
+        <figcaption>(iii) Render, the story EmptyDataWidth.</figcaption>
+      </figure>
+    </div>
+    <div>
+      {{code:case-spacing}}
+      <figure>
+        <img src="img/ek-spacing.png" alt="E1 leaves two spacings" />
+        <figcaption>(v) Render, the story EmptySpacing.</figcaption>
+      </figure>
+    </div>
+    <div>
+      {{code:case-text}}
+      <figure>
+        <img src="img/ek-text.png" alt="E2 draws the word label" />
+        <figcaption>
+          (iv) Render, the story EmptyText. E2 draws the word "label".
+        </figcaption>
+      </figure>
+    </div>
+    <div>
+      {{code:case-text-field}}
+      <figure>
+        <img
+          src="img/ek-text-field.png"
+          alt="Nothing drawn for a missing key"
+        />
+        <figcaption>(iv) Render, the story EmptyTextField.</figcaption>
+      </figure>
+    </div>
+    <div>
+      {{code:case-circles}}
+      <figure>
+        <img src="img/ek-circles.png" alt="E1 and E2 leave no room" />
+        <figcaption>(iv) Render, the story EmptyCircles.</figcaption>
+      </figure>
+    </div>
+    <div>
+      {{code:case-stack}}
+      <figure>
+        <img src="img/ek-stack.png" alt="E1 and E3 throw in a stack" />
+        <figcaption>
+          (vi) Render, the story EmptyStack. E1 and E3 throw.
+        </figcaption>
+      </figure>
+    </div>
+  </div>
+
+  <div class="tablewrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Case</th>
+          <th>What an author most likely wants</th>
+          <th>E1, <code>blank()</code></th>
+          <th>E2, the mark over no rows</th>
+          <th>E3, <code>blank({ w: 20 })</code></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>(i) bars fill the slot</td>
+          <td>A gap of one bar width</td>
+          <td>No gap</td>
+          <td class="y">Yes</td>
+          <td>A 20 px gap, near but not equal</td>
+        </tr>
+        <tr>
+          <td>(ii) <code>w: 20</code></td>
+          <td>A 20 px gap</td>
+          <td>No gap</td>
+          <td class="y">Yes</td>
+          <td>Yes, with 20 written twice</td>
+        </tr>
+        <tr>
+          <td>(iii) <code>w: "n"</code></td>
+          <td>No room</td>
+          <td class="y">Yes</td>
+          <td class="y">Yes</td>
+          <td>20 px for nothing</td>
+        </tr>
+        <tr>
+          <td>(iv) text</td>
+          <td>Nothing drawn, no room</td>
+          <td class="y">Yes</td>
+          <td>
+            Draws "label" with a string channel, a bug. Yes with
+            <code>field(...)</code>.
+          </td>
+          <td>20 px for nothing</td>
+        </tr>
+        <tr>
+          <td>(iv) circles</td>
+          <td>Nothing drawn, no room</td>
+          <td class="y">Yes</td>
+          <td class="y">Yes</td>
+          <td>20 px for nothing</td>
+        </tr>
+        <tr>
+          <td>(v) spacing</td>
+          <td>One slot, every key in place</td>
+          <td>Two spacings around nothing</td>
+          <td class="y">Yes</td>
+          <td>Near, as in (i)</td>
+        </tr>
+        <tr>
+          <td>(vi) stack</td>
+          <td>Adds nothing</td>
+          <td class="n">Throws</td>
+          <td class="y">Yes</td>
+          <td class="n">Throws</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>The recommended rule</h3>
+  <p>
+    <strong
+      >An empty level's child is the author's mark called with no rows.</strong
+    >
+    The child's size is whatever the mark's own options give it with no data. A
+    size from the slot stays the slot, a size in pixels stays in pixels, and a
+    size from the data is 0.
+  </p>
+  {{code:rule}}
+  <p>The rule has these failure cases.</p>
+  <ul>
+    <li>
+      A string channel turns into literal text with no rows, so
+      <code>text({ text: "label" })</code> draws "label" in every empty slot. A
+      string names a column only when the first row has that column
+      (<code>firstRowValue</code>, <code>channels.ts:409</code>). The fix is in
+      the channel. A string should name a column when the rows' column type has
+      that column, and an empty group would carry the column types. Until then,
+      <code>field("label")</code> works. This bug is on main today for empty
+      bins, and no issue tracks it yet.
+    </li>
+    <li>
+      A mark with a constant part draws it in every empty slot, e.g., a bar with
+      a stroke.
+    </li>
+    <li>
+      A mark function that reads <code>rows[0]</code> throws on an empty group,
+      as it does on an empty bin today.
+    </li>
+    <li>
+      A mark whose size comes from its own data, such as a circle, leaves two
+      spacings around nothing.
+    </li>
+  </ul>
+
+  <h2 id="modifier">A modifier for the empty case</h2>
+  <p>
+    The rule above gives the right size with nothing written. An author may
+    still want to draw something in the empty slot, e.g., a grey stub or the
+    words "no c". Today the author writes the mark as a function that checks for
+    no rows. This section asks whether a modifier should say it more plainly.
+  </p>
+
+  <h3>How GoFish marks take modifiers today</h3>
+  <p>
+    A mark takes modifiers as chained methods, listed under "Mark modifiers" in
+    <code>apps/docs/docs/js/api/core/mark.md</code> and typed as
+    <code>NameableMark</code> in <code>withGoFish.ts:376</code>.
+  </p>
+  <div class="tablewrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Method</th>
+          <th>What it does</th>
+          <th>Argument</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>.name(n)</code></td>
+          <td>
+            Registers the mark's nodes for <code>ref</code> and
+            <code>selectAll</code>.
+          </td>
+          <td>A string or a token</td>
+        </tr>
+        <tr>
+          <td><code>.label(accessor, opts?)</code></td>
+          <td>Adds a label next to the mark.</td>
+          <td>A field or a function</td>
+        </tr>
+        <tr>
+          <td><code>.hidden(value?)</code></td>
+          <td>Lays the mark out and paints nothing.</td>
+          <td>A boolean or a function of the datum</td>
+        </tr>
+        <tr>
+          <td><code>.zOrder(value)</code></td>
+          <td>Sets the paint order.</td>
+          <td>A number or a function of the datum</td>
+        </tr>
+        <tr>
+          <td><code>.transition({ enter, exit })</code></td>
+          <td>Says how the mark looks in each phase of an animation.</td>
+          <td>One slot per phase</td>
+        </tr>
+        <tr>
+          <td><code>.tooltip(fields?)</code></td>
+          <td>Shows a box that describes the mark under the pointer.</td>
+          <td>A list of fields</td>
+        </tr>
+        <tr>
+          <td><code>.translate({ x, y })</code></td>
+          <td>Moves the mark by a number of pixels.</td>
+          <td>Two numbers</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    The naming rules in <code>api-design.md</code> say that a method may read
+    the state of the thing it is called on, and that a method which sets a field
+    of the node has no function twin. They also say to prefer an existing word.
+    GoFish already uses "empty" for this case in <code>dropEmpty()</code>.
+    <code>.hidden(fn)</code> is near but different. It keeps the slot and paints
+    nothing, so it cannot draw a placeholder.
+  </p>
+
+  <h3>Precedent outside GoFish</h3>
+  <p>
+    Entries marked "docs" were checked against the official documentation on
+    2026-12-04. The others are from memory.
+  </p>
+  <div class="tablewrap">
+    <table>
+      <thead>
+        <tr>
+          <th>System</th>
+          <th>Spelling</th>
+          <th>What it does</th>
+          <th>Source</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Kotlin</td>
+          <td><code>list.ifEmpty { default }</code></td>
+          <td>
+            Returns the collection if it is not empty, and otherwise the result
+            of the function. This is the closest match for a collection of rows.
+          </td>
+          <td>docs</td>
+        </tr>
+        <tr>
+          <td>Kotlin</td>
+          <td><code>list.orEmpty()</code></td>
+          <td>
+            Turns a null list into an empty list. It goes the other way, so a
+            name like <code>orEmpty</code> would mislead here.
+          </td>
+          <td>memory</td>
+        </tr>
+        <tr>
+          <td>Solid</td>
+          <td><code>&lt;For each={items} fallback={...}&gt;</code></td>
+          <td>Draws the fallback when the list is empty.</td>
+          <td>memory</td>
+        </tr>
+        <tr>
+          <td>Svelte</td>
+          <td><code>{#each items as x}...{:else}...{/each}</code></td>
+          <td>Draws the else branch when the list is empty.</td>
+          <td>memory</td>
+        </tr>
+        <tr>
+          <td>Django, Jinja</td>
+          <td>
+            <code>{% for %}...{% empty %}</code>, Jinja <code>{% else %}</code>
+          </td>
+          <td>Draws the empty branch of a loop over no items.</td>
+          <td>memory</td>
+        </tr>
+        <tr>
+          <td>SwiftUI</td>
+          <td>
+            <code
+              >.overlay { if items.isEmpty { ContentUnavailableView(...) }
+              }</code
+            >
+          </td>
+          <td>
+            A view for "nothing here", which the author places with an ordinary
+            condition.
+          </td>
+          <td>memory</td>
+        </tr>
+        <tr>
+          <td>CSS</td>
+          <td><code>:empty</code></td>
+          <td>Selects an element with no children, so a rule can style it.</td>
+          <td>memory</td>
+        </tr>
+        <tr>
+          <td>D3</td>
+          <td><code>selection.join(enter, update, exit)</code></td>
+          <td>
+            Separate functions for data that gains or loses an element. It has
+            no case for a group with no rows.
+          </td>
+          <td>memory</td>
+        </tr>
+        <tr>
+          <td>ggplot2</td>
+          <td><code>scale_x_discrete(drop = FALSE)</code></td>
+          <td>
+            Keeps the levels with no rows on the axis. It draws nothing there,
+            which is E2 for a bar.
+          </td>
+          <td>memory</td>
+        </tr>
+        <tr>
+          <td>pandas, tidyr</td>
+          <td>
+            <code>fillna(value)</code>,
+            <code>complete(..., fill = list(...))</code>
+          </td>
+          <td>
+            Fills in made-up values or made-up rows in the data, before any
+            drawing.
+          </td>
+          <td>memory</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>The Rust and Haskell lens</h3>
+  <p>
+    Josh's note points at how Rust and Haskell handle a value that may be
+    missing. In both, a type says "a value, or nothing", and a small set of
+    functions gives a fallback for the nothing case. Rust's type is
+    <code>Option</code>, with the cases <code>Some(x)</code> and
+    <code>None</code>. Haskell's is <code>Maybe</code>, with
+    <code>Just x</code> and <code>Nothing</code>.
+  </p>
+  <div class="tablewrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Spelling</th>
+          <th>What it does</th>
+          <th>Source</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Rust <code>opt.unwrap_or(d)</code></td>
+          <td>The value inside, or the plain fallback <code>d</code>.</td>
+          <td>docs</td>
+        </tr>
+        <tr>
+          <td>Rust <code>opt.unwrap_or_else(f)</code></td>
+          <td>
+            The same, with the fallback computed by <code>f</code> only when
+            needed.
+          </td>
+          <td>docs</td>
+        </tr>
+        <tr>
+          <td>Rust <code>opt.unwrap_or_default()</code></td>
+          <td>The value inside, or the type's default value, e.g., 0.</td>
+          <td>docs</td>
+        </tr>
+        <tr>
+          <td>Rust <code>opt.or(other)</code>, <code>opt.or_else(f)</code></td>
+          <td>
+            This option if it has a value, and otherwise another option of the
+            same kind.
+          </td>
+          <td>docs</td>
+        </tr>
+        <tr>
+          <td>Rust <code>opt.map_or(d, f)</code></td>
+          <td>
+            <code>d</code> for nothing, and <code>f</code> applied to the value
+            otherwise.
+          </td>
+          <td>docs</td>
+        </tr>
+        <tr>
+          <td>
+            Rust <code>iter.max()</code>, <code>iter.reduce(f)</code>,
+            <code>iter.next()</code>
+          </td>
+          <td>
+            Return an <code>Option</code>, which is <code>None</code> for no
+            items. <code>iter.sum()</code> of no items is 0.
+          </td>
+          <td>memory</td>
+        </tr>
+        <tr>
+          <td>Haskell <code>fromMaybe d m</code></td>
+          <td>The value inside <code>m</code>, or <code>d</code>.</td>
+          <td>docs</td>
+        </tr>
+        <tr>
+          <td>Haskell <code>maybe d f m</code></td>
+          <td>
+            <code>d</code> for nothing, and <code>f</code> applied to the value
+            otherwise.
+          </td>
+          <td>docs</td>
+        </tr>
+        <tr>
+          <td>Haskell <code>a &lt;|&gt; b</code></td>
+          <td>
+            The first that is not empty. For lists,
+            <code>[] &lt;|&gt; xs</code> is <code>xs</code>.
+          </td>
+          <td>memory</td>
+        </tr>
+        <tr>
+          <td>Haskell <code>foldr f z []</code>, <code>mempty</code></td>
+          <td>
+            A fold over an empty list gives its starting value <code>z</code>. A
+            sum's starting value is 0.
+          </td>
+          <td>memory</td>
+        </tr>
+        <tr>
+          <td>Haskell <code>Data.List.NonEmpty</code></td>
+          <td>A list type that can never be empty.</td>
+          <td>memory</td>
+        </tr>
+        <tr>
+          <td>
+            JS <code>a ?? b</code>, Python <code>a or b</code>, SQL
+            <code>COALESCE(a, b)</code>, Swift <code>a ?? b</code>
+          </td>
+          <td>
+            The first value that is present, one line each in their languages.
+          </td>
+          <td>memory</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    In Rust's names, <code>or</code> means "another value of the same kind",
+    <code>unwrap_or</code> means "a plain fallback", and the suffix
+    <code>_else</code> means the fallback is computed by a function only when it
+    is needed. The lens says three things about GoFish.
+  </p>
+  <ol>
+    <li>
+      <strong>A modifier is a fallback.</strong> A mark is a function from a
+      group's rows to a picture, and a group with no rows is the "nothing here"
+      case. A modifier says "this mark, or that one when there are no rows",
+      which is what <code>unwrap_or</code>, <code>fromMaybe</code> and
+      <code>&lt;|&gt;</code> say. So a name from the "or" family, e.g.,
+      <code>.orElse(mark)</code>, fits as well as one from the "empty" family,
+      e.g., <code>.ifEmpty(mark)</code>. The "empty" family wins on two counts.
+      Kotlin's <code>ifEmpty</code> is the exact case of a collection with a
+      fallback, and GoFish already says "empty" in <code>dropEmpty()</code>. An
+      "or" name also says nothing about which case is the missing one.
+    </li>
+    <li>
+      <strong>The recommended rule is a fold.</strong> A fold over no items
+      gives its starting value. A sum over no rows is 0, so a bar's height is 0,
+      a width from the data is 0, and a stack adds nothing. That is why E2 gave
+      the wanted size in every case. Some channels have no starting value, and
+      the string bug is one of them. Those are the cases where an explicit
+      fallback is needed.
+    </li>
+    <li>
+      <strong>A value or a function.</strong> Rust splits
+      <code>unwrap_or(d)</code> from <code>unwrap_or_else(f)</code> because
+      computing <code>d</code> may cost something. GoFish needs no split. A mark
+      is already a function of its rows and its key, so a fallback that names
+      the missing key is a mark function, e.g.,
+      <code>(rows, key) =&gt; text({ text: `no ${key}` })</code>. The render
+      below shows the key arrives.
+    </li>
+  </ol>
+  <div class="tablewrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Channel or summary</th>
+          <th>Its value over no rows</th>
+          <th>What the empty slot draws</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>A size from a column, summed, e.g., <code>h: "value"</code></td>
+          <td>0</td>
+          <td>A bar of height 0 in a full slot</td>
+        </tr>
+        <tr>
+          <td>A count</td>
+          <td>0</td>
+          <td>Nothing, of size 0</td>
+        </tr>
+        <tr>
+          <td>A width from a column, <code>w: "n"</code></td>
+          <td>0</td>
+          <td>No room</td>
+        </tr>
+        <tr>
+          <td>A size in pixels, <code>w: 20</code></td>
+          <td>20, which reads no rows</td>
+          <td>A 20 px slot</td>
+        </tr>
+        <tr>
+          <td>No size, so the slot</td>
+          <td>The slot</td>
+          <td>One slot</td>
+        </tr>
+        <tr>
+          <td>A mean, a minimum or a maximum</td>
+          <td>No value</td>
+          <td>Should be nothing. Not checked on main.</td>
+        </tr>
+        <tr>
+          <td>Text from a column, <code>text: "label"</code></td>
+          <td>No value</td>
+          <td>
+            The literal word "label" today, a bug. Nothing with
+            <code>field("label")</code>.
+          </td>
+        </tr>
+        <tr>
+          <td>A color from a column, <code>fill: "key"</code></td>
+          <td>No value from the rows, though the group knows its key</td>
+          <td>
+            The literal string "key" today, the same bug. It does not show on a
+            bar of height 0.
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>Three candidate spellings</h3>
+  <p>
+    Each is shown on the same three cases: bars with <code>w: 20</code>, text
+    labels, and a stack. All three draw the same picture, because all three mean
+    the same function, written once below.
+  </p>
+  {{code:m-desugar}}
+  <div class="ex">
+    {{code:m-render}}
+    <figure>
+      <img
+        src="img/ek-modifier.png"
+        alt="Grey stubs in empty bar slots, no c labels, and a stack that throws"
+      />
+      <figcaption>
+        Render of today's API, the story EmptyModifier, written with the mark
+        function form. It draws what each spelling below would draw. The labels'
+        fallback names the missing key, so the key arrives. In the stack, a 3 px
+        stub throws, because a stack adds data amounts and a size in pixels has
+        none.
+      </figcaption>
+    </figure>
+  </div>
+
+  <h4>M1. A method on the mark, <code>.ifEmpty(mark)</code></h4>
+  <div class="pair">
+    <div>{{code:m1}}</div>
+    <div>{{code:m1-py}}</div>
+  </div>
+  <p>
+    It sits on the mark, which is where "what to draw for no rows" belongs,
+    because the mark is already the function of the rows. It works with anything
+    that calls a mark, so it works in a spread, a stack, a binned key and a
+    nested chart alike. It crosses to Python as data, a mark inside a mark, so
+    the engine never calls back into Python. It also sidesteps the string bug,
+    because the main mark is never called with no rows. Other names in the same
+    place are <code>.empty</code>, <code>.whenEmpty</code>,
+    <code>.orElse</code> and <code>.placeholder</code>. <code>.empty()</code>
+    reads like a question, "is it empty?".
+  </p>
+
+  <h4>M2. On the split, beside <code>dropEmpty()</code></h4>
+  <div class="pair">
+    <div>{{code:m2}}</div>
+    <div>{{code:m2-py}}</div>
+  </div>
+  <p>
+    An <code>empty</code> option on the operator puts a mark on the split, so
+    every operator that splits needs the option, and a nested chart under the
+    split has no single mark to replace. The data form,
+    <code>fillEmpty(...)</code>, mirrors <code>dropEmpty()</code> and
+    <code>dropNulls()</code> in name, and it is tidyr's <code>complete</code>.
+    It is a different thing, because it makes up a row. A made-up row enters
+    counts, means, tooltips and labels, so a count of an empty group would be 1.
+  </p>
+
+  <h4>M3. Nothing new</h4>
+  <div class="pair">
+    <div>{{code:m3}}</div>
+    <div>{{code:m3-py}}</div>
+  </div>
+  <p>
+    It needs no new name, and it is what M1 desugars to. In Python it is a
+    lambda, which the engine calls back into Python to run, once per group. An
+    author must also remember to pass the key on to the main mark.
+  </p>
+
+  <h3>Overlap check</h3>
+  <ul>
+    <li>
+      M1 is an exact composition of what exists, a mark function with one
+      condition, so it is defined by that rewrite.
+    </li>
+    <li>
+      M1 and <code>.hidden(fn)</code> share a small degenerate case.
+      <code>.ifEmpty(blank())</code> with a size and a hidden mark both leave a
+      slot that paints nothing.
+    </li>
+    <li>
+      M2's option overlaps M1 in full, in a second place, so having both would
+      be two ways to say one thing.
+    </li>
+    <li>
+      M2's data form overlaps <code>derive</code>, which can already add rows.
+    </li>
+  </ul>
+
+  <h3>Recommendation</h3>
+  <p>
+    <strong>M1, spelled <code>.ifEmpty(mark)</code>.</strong> The fallback is a
+    fact about the mark, the word "empty" is already in GoFish, Kotlin uses the
+    same name for the same case, and it serializes in Python with no callback.
+    The runner-up is M3, adding nothing, which is the right pick if placeholders
+    in empty slots turn out to be rare in the gallery.
+  </p>
+
+  <h2 id="left">What is left</h2>
+  <p>
+    One case does not get the gaps. The levels are not declared, and the panels
+    are separate <code>chart(...)</code> calls, each given its own rows, so each
+    works out its own list of levels.
+  </p>
+  <div class="ex">
+    {{code:wall}}
+    <figure>
+      <img
+        src="img/range-same-palette.png"
+        alt="Three panels; C has three bars where A and B have four"
+      />
+      <figcaption>
+        Render of main, the story RangeSamePalette. C has no Q1 slot, and its Q2
+        takes the first color.
+      </figcaption>
+    </figure>
+  </div>
+  <p>
+    The answer is to declare the levels, or to give one chart all the rows. Both
+    give C an empty Q1 under the proposed rule, with no engine change. A lint
+    could warn when separate charts in one render list different levels of one
+    column, e.g., "Panels list different levels of quarter. C has no Q1. Declare
+    the levels, or chart all the rows together." It is not built.
+  </p>
+  {{code:wall-fix}}
+
+  <h2 id="decisions">Open decisions</h2>
+  <ol class="decisions">
+    <li>
+      Is an empty level's child the author's mark called with no rows, as for an
+      empty bin on main?
+    </li>
+    <li>
+      Should GoFish add a modifier for the empty case, and if so, is it
+      <code>.ifEmpty(mark)</code> on the mark, or should the mark function stay
+      the only way?
+    </li>
+    <li>
+      Should I open an issue for the string channel that turns into literal text
+      with no rows?
+    </li>
+  </ol>
+
+  <h2 id="related">Related issues</h2>
+  <ul>
+    <li>
+      <strong>#1147</strong> (open). Categorical levels are part of the schema,
+      so every group keeps every level. This is the decided gaps default.
+    </li>
+    <li>
+      <strong>#1056</strong> (open). Whether the chart is the only root of a
+      continuous space. Its question 4 asks whether the rule applies to ordinal
+      spaces.
+    </li>
+    <li>
+      <strong>#763</strong> (closed). <code>bin()</code> must emit empty bins,
+      which made main's empty bin the precedent here.
+    </li>
+    <li>
+      <strong>#1260</strong> (open). Labels drop aggregate text for empty
+      groups, a near case of what a channel shows over no rows.
+    </li>
+    <li>
+      <strong>#997</strong> (open). A color scale's order comes from the schema,
+      which point 3 of the rule needs.
+    </li>
+    <li>
+      <strong>#1001</strong> (open). Schema types are the default scale domains.
+    </li>
+    <li>
+      <strong>#1126</strong> (merged PR). Quantity axis titles. The scale scopes
+      page cites it for a rule an author would have to work out case by case.
+    </li>
+    <li>
+      <strong>#742</strong> (merged PR). Where <code>dropNulls()</code> got its
+      name, from polars.
+    </li>
+  </ul>
+</main>
