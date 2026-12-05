@@ -330,6 +330,34 @@ export function envelope(vs: readonly Value[]): Value {
   return fromSegments(out);
 }
 
+/**
+ * A function of σ that is not piecewise linear (a circle pack's diameter:
+ * the pack of circles whose radii grow with σ, plus pixel gaps between
+ * them), as the piecewise-linear value through its samples at `xs`
+ * (ascending, from 0), extended past the last by the last chord's slope. It
+ * is exact at the samples and wherever `f` is a line, and its error between
+ * them is the chord's.
+ *
+ * SHORTCUT (TODO #967): a claim is a closed form the scope solve inverts
+ * exactly, and this is a closed form near one. The right version lets a
+ * claim carry any function that only grows, which the solve inverts by
+ * search; that is a change to the claim algebra itself.
+ */
+export function sampled(f: (x: number) => number, xs: readonly number[]): Pwl {
+  const ys = xs.map(f);
+  const segments: Segment[] = [];
+  for (let i = 0; i + 1 < xs.length; i++) {
+    const slope = (ys[i + 1] - ys[i]) / (xs[i + 1] - xs[i]);
+    segments.push({
+      from: xs[i],
+      to: i + 2 === xs.length ? Infinity : xs[i + 1],
+      slope,
+      intercept: ys[i] - slope * xs[i],
+    });
+  }
+  return fromSegments(segments);
+}
+
 /** The max of claims, ignoring zero claims: the {@link envelope} of the
  *  non-zero arguments, or the zero claim when none remain. */
 export const max = (...vs: Value[]): Value => {

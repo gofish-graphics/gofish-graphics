@@ -95,7 +95,7 @@ import {
   type CONTINUOUS_TYPE,
   unitKeyOf,
 } from "./underlyingSpace";
-import { impliedExtents, Extent, padExtent } from "./extent";
+import { impliedExtents, Extent, padExtent, scalesWithSigma } from "./extent";
 import * as Pwl from "./solver/pwl";
 import {
   DEFAULT_CANVAS_SIZE,
@@ -235,6 +235,10 @@ type SizeKind = "length" | "glyph" | "follows";
 /** The claim walk's memos of a node (`GoFishNode._claimMemo`), cleared with
  *  its claims. */
 type ClaimMemo = {
+  /** Per axis, whether its own claim grows with σ as a data size
+   *  (`GoFishNode.claimsDataSizes`): a size it draws from data that its
+   *  type does not show; set with its claim. */
+  ownScales?: [boolean, boolean];
   /** Per axis, {@link GoFishNode.carriesData}. */
   carriesData: [boolean | undefined, boolean | undefined];
   /** Per axis, {@link GoFishNode.sharesRoom}. */
@@ -470,6 +474,41 @@ export type GeometryFn = (
   children: readonly GoFishAST[],
   node: GoFishNode
 ) => Omit<Geometry, "outline"> & Partial<Pick<Geometry, "outline">>;
+
+/**
+ * The sizing-time form of a node's enclosing circle (#967): the radius of
+ * the circle `geometry().enclosingCircle` would report if the node were
+ * laid out in a box of `room` pixels, with the sizes it draws from data at
+ * `sigma` pixels per data unit (undefined: no σ is handed down), worked out
+ * before layout from the node's options and its children's answers.
+ * Undefined when the node cannot say in closed form; the helper
+ * {@link circleIn} then lays it out there (a trial layout). The circle's
+ * center is the middle of the box the node takes there.
+ */
+export type CircleIn = (
+  room: Size,
+  sigma: number | undefined,
+  children: readonly GoFishAST[],
+  node: GoFishNode
+) => number | undefined;
+
+/** Scales that hand down `sigma` pixels per data unit on both axes (no
+ *  position map), or none. */
+export const sigmaScales = (
+  sigma: number | undefined
+): Size<AxisScale | undefined> =>
+  sigma === undefined ? [undefined, undefined] : [{ sigma }, { sigma }];
+
+/** `child`'s sizing-time circle radius ({@link CircleIn}). A ref, or a node
+ *  that cannot say in closed form, is laid out in `room` to read it (a
+ *  trial layout, which the real layout replaces). */
+export const circleIn = (
+  child: GoFishAST,
+  room: Size,
+  sigma?: number
+): number =>
+  (child instanceof GoFishNode ? child.circleIn(room, sigma) : undefined) ??
+  enclosingCircle(child.layout(room, sigmaScales(sigma)).geometry()).r;
 
 /** Where `child` sits in `node`'s frame: its translate, read when a geometry
  *  query moves the child's shape into the node's frame. A child not placed
@@ -783,6 +822,7 @@ export class GoFishNode {
   private readonly _ownLower?: Lower;
   /** Shape queries (see {@link GeometryFn}); absent means the default. */
   private readonly _geometryFn?: GeometryFn;
+  private readonly _circleIn?: CircleIn;
   /** Memo for {@link geometry}; cleared by every `layout()`. */
   private _geometry?: Geometry;
   private _children!: readonly GoFishAST[];
@@ -1025,6 +1065,16 @@ export class GoFishNode {
    *  offsets change along u hands each part its offset this way, and a part
    *  that draws none is an error there. */
   public shearAxis?: 0 | 1;
+  /** Whether the σ in its own claim is a size it draws from data that its
+   *  type does not show (a `pack` of data sizes), so a claim of its own
+   *  that grows with σ makes it carry data ({@link carriesData}).
+   *  Elsewhere σ enters a claim as a flexible weight (an `fr` gap, a
+   *  share), which is no data.
+   *
+   *  SHORTCUT (TODO #967): the node says this of itself. The right version
+   *  has the claim walk see where the σ in a claim comes from, so no node
+   *  has to say it. */
+  public readonly claimsDataSizes: boolean;
   /** Whether it draws its content only inside its box (a `mask`, a
    *  composite clipped to its first child): what its content would draw
    *  past its box, an outline included, is not drawn. */
@@ -1090,10 +1140,12 @@ export class GoFishNode {
       layout,
       lower,
       geometry,
+      circleIn,
       color,
       strokeOverhang,
       labelPlacement,
       shearAxis,
+      claimsDataSizes,
     }: {
       key?: string;
       type: string;
@@ -1104,6 +1156,8 @@ export class GoFishNode {
       layout: Layout;
       lower?: Lower;
       geometry?: GeometryFn;
+      /** See {@link CircleIn}. */
+      circleIn?: CircleIn;
       color?: MaybeValue<string>;
       /** See {@link GoFishNode.strokeOverhang}. */
       strokeOverhang?: number;
@@ -1117,6 +1171,8 @@ export class GoFishNode {
       labelPlacement?: LabelPlacement | "outline";
       /** See {@link GoFishNode.shearAxis}. */
       shearAxis?: 0 | 1;
+      /** See {@link GoFishNode.claimsDataSizes}. */
+      claimsDataSizes?: boolean;
     },
     children: GoFishAST[]
   ) {
@@ -1129,6 +1185,7 @@ export class GoFishNode {
     this._lower = lower;
     this._ownLower = lower;
     this._geometryFn = geometry;
+    this._circleIn = circleIn;
     this.children = children;
     children.forEach((child) => {
       child.parent = this;
@@ -1140,6 +1197,7 @@ export class GoFishNode {
     this.strokeOverhang = strokeOverhang ?? 0;
     this.labelPlacement = labelPlacement;
     this.shearAxis = shearAxis;
+    this.claimsDataSizes = claimsDataSizes ?? false;
   }
 
   /** This node's sharing plan: its rule ({@link ResolveSharing}) applied to
@@ -1629,6 +1687,15 @@ export class GoFishNode {
       this.children,
       this.constraints
     );
+    // σ enters its claim here as a data size (`claimsDataSizes`): none of
+    // its children's claims grows with σ. σ an `fr` gap or a share brings
+    // in is a flexible weight, no data.
+    this._claimMemo.ownScales = ([0, 1] as const).map(
+      (d) =>
+        this.claimsDataSizes &&
+        scalesWithSigma(own[d]) &&
+        !childExtents.some((e) => scalesWithSigma(e[d]))
+    ) as [boolean, boolean];
     const extent = this.glyphClaim(own);
     if (this._plotExtent !== undefined)
       this._plotExtent =
@@ -2195,20 +2262,27 @@ export class GoFishNode {
 
   /**
    * Whether something data sizes or places on `axis` composes into this
-   * node's claim: its type there is continuous, or a child's is, short of a
-   * child that is a scope of its own ({@link isScope}), whose data is in its
-   * own σ. Read from the types alone, which the claim walk resolves first.
+   * node's claim: its type there is continuous, its own claim draws a data
+   * size its type does not show ({@link claimsDataSizes}), or a child's
+   * does, short of a child that is a scope of its own ({@link isScope}),
+   * whose data is in its own σ. Read from the types, which the claim walk
+   * resolves first, and from its own claim once it has made it.
    */
   public carriesData(axis: 0 | 1): boolean {
     const memo = this._claimMemo.carriesData;
     if (memo[axis] !== undefined) return memo[axis]!;
+    // Or its own claim grows with σ as a data size its type does not show
+    // (`claimsDataSizes`: a pack of data sizes). Known once it has claimed,
+    // so a false answer is not remembered before then.
+    const ownScales = this._claimMemo.ownScales?.[axis];
     const result =
       this._underlyingSpace?.[axis]?.kind === "continuous" ||
+      ownScales === true ||
       this.children.some(
         (c) =>
           c instanceof GoFishNode && !c.isScope(axis) && c.carriesData(axis)
       );
-    memo[axis] = result;
+    if (ownScales !== undefined || result) memo[axis] = result;
     return result;
   }
 
@@ -2638,6 +2712,10 @@ export class GoFishNode {
     const parentDirection = yDirection(this.parent);
     this._spans.plot.fill(undefined);
     this._spans.bare.fill(undefined);
+    // A layout replaces the one before it, so its ledger starts empty: a
+    // trial layout (`circleIn`) would otherwise fix the box the real layout
+    // writes after it.
+    this._bbox = undefined;
     if (this.strokeOverhang > 0) {
       const session = this.tryGetRenderSession();
       if (session !== undefined) session.outlined = true;
@@ -2682,9 +2760,19 @@ export class GoFishNode {
   }
 
   /**
+   * The radius of this node's enclosing circle if it were laid out in
+   * `room` with data sizes at `sigma` pixels per unit, before layout
+   * ({@link CircleIn}), when its definition gives a closed form; else
+   * undefined (the helper {@link circleIn} then runs a trial layout).
+   */
+  public circleIn(room: Size, sigma?: number): number | undefined {
+    return this._circleIn?.(room, sigma, this.children, this);
+  }
+
+  /**
    * This node's shape in its LOCAL layout frame (see {@link GeometryFn}),
    * computed on first call after layout and memoized until the next layout.
-   * Geometry exists only after layout; a sizing-time form is #967.
+   * Its circle before layout is {@link circleIn}.
    */
   public geometry(): Geometry {
     if (!this.intrinsicDims)
