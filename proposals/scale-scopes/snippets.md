@@ -934,4 +934,262 @@ chart(rain, { w: 440, h: 140, color: Color.palette("tableau10") })
   );
 ```
 
+<!-- id: ek-desugar -->
+
+```js
+// The gaps default written by hand in today's API. Every group
+// gets a row for every key, and a missing key's row is a
+// placeholder. orEmpty calls the mark with a group's real rows,
+// and calls `empty` for a group with none. The story file
+// ScaleScopes.stories.tsx has this code.
+const full = GROUPS.flatMap((group) =>
+  KEYS.map(
+    (key) =>
+      sales.find((r) => r.group === group && r.key === key) ??
+      { group, key, value: 0, empty: true }
+  )
+);
+const orEmpty = (mark, empty) => (rows, ...rest) => {
+  const real = rows.filter((r) => !r.empty);
+  return (real.length ? mark : empty)(real, ...rest);
+};
+```
+
+<!-- id: ek-candidates -->
+
+```js
+// The three candidates for EMPTY in every case below.
+// E1. blank() with no size. Its w and h default to 0.
+blank();
+// E2. The author's mark over no rows. EMPTY is the same mark,
+// so the empty group calls it with [].
+rect({ h: "value", fill: "key" });
+// E3. blank() with an explicit size.
+blank({ w: 20 });
+```
+
+<!-- id: ek-i -->
+
+```js
+// (i) Bars that fill their slot, the equal case.
+chart(full, { w: 420, h: 120, color })
+  .flow(
+    spread({ by: "group", dir: "x", spacing: 24 }),
+    spread({ by: "key", dir: "x", spacing: 0 })
+  )
+  .mark(orEmpty(rect({ h: "value", fill: "key" }), EMPTY));
+```
+
+<!-- id: ek-ii -->
+
+```js
+// (ii) Bars with a pixel width.
+chart(full, { w: 420, h: 120, color })
+  .flow(
+    spread({ by: "group", dir: "x", spacing: 24 }),
+    spread({ by: "key", dir: "x", spacing: 0 })
+  )
+  .mark(orEmpty(rect({ w: 20, h: "value", fill: "key" }), EMPTY));
+```
+
+<!-- id: ek-iii -->
+
+```js
+// (iii) Bars with a width from the data, as in a marimekko.
+// n is 2, 5, 3 and 1 for a to d. A missing key has no n.
+chart(full, { w: 420, h: 120, color })
+  .flow(
+    spread({ by: "group", dir: "x", spacing: 24 }),
+    spread({ by: "key", dir: "x", spacing: 0 })
+  )
+  .mark(orEmpty(rect({ w: "n", h: "value", fill: "key" }), EMPTY));
+```
+
+<!-- id: ek-iv-text -->
+
+```js
+// (iv) Text labels of different lengths: apple, fig, banana
+// and kiwi for a to d.
+chart(full, { w: 560, h: 40, color })
+  .flow(
+    spread({ by: "group", dir: "x", spacing: 24 }),
+    spread({ by: "key", dir: "x", spacing: 4 })
+  )
+  .mark(orEmpty(text({ text: "label", fill: "key" }), EMPTY));
+```
+
+<!-- id: ek-iv-field -->
+
+```js
+// (iv) E2 again, with the columns named by field(...). A string
+// names a column only when the first row has it, so with no
+// rows "label" is the literal text "label". field("label") with
+// no rows has no value, so nothing is drawn.
+const label = text({ text: field("label"), fill: field("key") });
+chart(full, { w: 560, h: 40, color })
+  .flow(
+    spread({ by: "group", dir: "x", spacing: 24 }),
+    spread({ by: "key", dir: "x", spacing: 4 })
+  )
+  .mark(orEmpty(label, label));
+```
+
+<!-- id: ek-iv-circles -->
+
+```js
+// (iv) Circles with a radius from the data.
+chart(full, { w: 420, h: 60, color })
+  .flow(
+    spread({ by: "group", dir: "x", spacing: 24 }),
+    spread({ by: "key", dir: "x", spacing: 2 })
+  )
+  .mark(orEmpty(circle({ r: "value", fill: "key" }), EMPTY));
+```
+
+<!-- id: ek-v -->
+
+```js
+// (v) The inner spread has spacing 8.
+chart(full, { w: 420, h: 120, color })
+  .flow(
+    spread({ by: "group", dir: "x", spacing: 24 }),
+    spread({ by: "key", dir: "x", spacing: 8 })
+  )
+  .mark(orEmpty(rect({ h: "value", fill: "key" }), EMPTY));
+```
+
+<!-- id: ek-vi-y -->
+
+```js
+// (vi) The same in dir: "y". E3 is blank({ h: 20 }).
+chart(full, { w: 300, h: 260, color })
+  .flow(
+    spread({ by: "group", dir: "y", spacing: 16 }),
+    spread({ by: "key", dir: "y", spacing: 0 })
+  )
+  .mark(orEmpty(rect({ w: "value", fill: "key" }), EMPTY));
+```
+
+<!-- id: ek-vi-stack -->
+
+```js
+// (vi) Inside a stack. E3 is blank({ h: 20 }).
+chart(full, { w: 300, h: 120, color })
+  .flow(
+    spread({ by: "group", dir: "x", spacing: 24 }),
+    stack({ by: "key", dir: "y" })
+  )
+  .mark(orEmpty(rect({ h: "value", fill: "key" }), EMPTY));
+```
+
+<!-- id: ek-vii -->
+
+```js
+// (vii) Main today, with no placeholder rows. The key is the
+// same column as a number, 0 to 3, binned, so every group has
+// every cell. Each picture below uses one of these marks.
+chart(salesN, { w: 420, h: 120, color })
+  .flow(
+    spread({ by: "group", dir: "x", spacing: 24 }),
+    spread({ by: field("k").bin(Binning.step(1)), dir: "x", spacing: 0 })
+  )
+  .mark(rect({ h: "value", fill: "key" }));
+// The others: rect({ w: 20, h: "value", fill: "key" }),
+// rect({ w: "n", h: "value", fill: "key" }),
+// text({ text: "label", fill: "key" }),
+// circle({ r: "value", fill: "key" }), and the stack
+// stack({ by: field("k").bin(Binning.step(1)), dir: "y" }).
+```
+
+<!-- id: ek-rule -->
+
+```js
+// What the author writes (proposed). The key's type lists the
+// levels a to d.
+chart(sales, { schema: { key: Key } })
+  .flow(
+    spread({ by: "group", dir: "x", spacing: 24 }),
+    spread({ by: "key", dir: "x", spacing: 0 })
+  )
+  .mark(rect({ h: "value", fill: "key" }));
+
+// What it means for South. The inner split makes one group for
+// every level, and each group calls the mark with its own rows.
+// South has no c, so South's c calls the mark with [], which
+// draws nothing and has the size the mark has with no data.
+spread({ dir: "x", spacing: 0 }, [
+  rect({ h: "value", fill: "key" })(rowsOf("South", "a")),
+  rect({ h: "value", fill: "key" })(rowsOf("South", "b")),
+  rect({ h: "value", fill: "key" })([]),
+  rect({ h: "value", fill: "key" })(rowsOf("South", "d")),
+]);
+```
+
+<!-- id: ek-override -->
+
+```js
+// Override 1. Remove the empty slot (decided).
+spread({ by: field("key").dropEmpty(), dir: "x", spacing: 0 });
+
+// Override 2. Give the empty slot its own size or its own mark.
+// The mark is a function of the group's rows, and the empty
+// group calls it with [].
+chart(sales, { schema: { key: Key } })
+  .flow(
+    spread({ by: "group", dir: "x", spacing: 24 }),
+    spread({ by: "key", dir: "x", spacing: 0 })
+  )
+  .mark((rows) =>
+    rows.length === 0
+      ? blank({ w: 20 })
+      : rect({ w: 20, h: "value", fill: "key" })(rows)
+  );
+```
+
+<!-- id: ek-override-py -->
+
+```python
+# Override 1. Remove the empty slot (decided).
+spread(by=field("key").drop_empty(), dir="x", spacing=0)
+
+# Override 2. Give the empty slot its own size or its own mark.
+chart(sales, schema={"key": Key}).flow(
+    spread(by="group", dir="x", spacing=24),
+    spread(by="key", dir="x", spacing=0),
+).mark(
+    lambda rows: blank(w=20)
+    if len(rows) == 0
+    else rect(w=20, h="value", fill="key")(rows)
+)
+```
+
+<!-- id: ek-wall-declare -->
+
+```js
+// The wall, fix 1. Declare the levels. Each panel is its own
+// chart with its own rows, and every panel's split lists the
+// declared levels, so C gets an empty Q1.
+const Quarter = Unit({ domain: Domain.discrete(["Q1", "Q2", "Q3", "Q4"]) });
+const panel = (s) =>
+  chart(at(s), { schema: { quarter: Quarter } })
+    .flow(spread({ by: "quarter", dir: "x", spacing: 2 }))
+    .mark(rect({ h: "rain", fill: "quarter" }));
+spread({ dir: "x", spacing: 40 }, [panel("A"), panel("B"), panel("C")]);
+```
+
+<!-- id: ek-wall-one-chart -->
+
+```js
+// The wall, fix 2. Pass all the rows to one chart. The outer
+// split hands each panel its rows with the column's type over
+// all the rows, so C's levels are Q1 to Q4.
+chart(rain)
+  .flow(spread({ by: "station", dir: "x", spacing: 40 }))
+  .mark(
+    chart()
+      .flow(spread({ by: "quarter", dir: "x", spacing: 2 }))
+      .mark(rect({ h: "rain", fill: "quarter" }))
+  );
+```
+
 <!-- prettier-ignore-end -->

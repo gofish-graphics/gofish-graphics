@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/html";
 import { initializeContainer } from "../helper";
 import {
   Binning,
+  blank,
   chart,
   circle,
   Color,
@@ -11,6 +12,7 @@ import {
   scatter,
   spread,
   stack,
+  text,
   Unit,
 } from "../../src/lib";
 
@@ -340,6 +342,286 @@ export const PercentDots: StoryObj = {
       .render(container);
     return container;
   },
+};
+
+// ---------------------------------------------------------------------------
+// Round 4: empty keys are blank marks. The gaps default written by hand in
+// today's API. Every group gets a row for every key; a missing key's row is a
+// placeholder, and `orEmpty` draws `empty` for a group with no real rows.
+
+type Full = Row & { n?: number; empty?: boolean };
+const N: Record<string, number> = { a: 2, b: 5, c: 3, d: 1 };
+const LABEL: Record<string, string> = {
+  a: "apple",
+  b: "fig",
+  c: "banana",
+  d: "kiwi",
+};
+const full: (Full & { label: string })[] = GROUPS.flatMap((group) =>
+  KEYS.map((key) => {
+    const row = sales.find((r) => r.group === group && r.key === key);
+    return row
+      ? { ...row, n: N[key], label: LABEL[key] }
+      : { group, key, value: 0, label: "", empty: true };
+  })
+);
+
+type AnyMark = (rows: any, ...rest: any[]) => any;
+const orEmpty =
+  (mark: AnyMark, empty: AnyMark): AnyMark =>
+  (rows: Full[], ...rest: any[]) => {
+    const real = rows.filter((r) => !r.empty);
+    return (real.length ? mark : empty)(real, ...rest);
+  };
+
+/** Render one chart per empty-child candidate, each under a caption. */
+const candidates = (
+  draw: (empty: AnyMark | null, el: HTMLElement) => void,
+  list: [string, AnyMark | null][]
+) => {
+  const container = initializeContainer();
+  container.style.fontFamily = "system-ui, sans-serif";
+  container.style.fontSize = "13px";
+  // A render that throws leaves "Loading..." behind; show its error instead.
+  const showError = (message: string) => {
+    for (const el of container.querySelectorAll<HTMLElement>(".chart"))
+      if (el.textContent === "Loading...") {
+        el.textContent = `Throws: ${message}`;
+        el.style.color = "#b00";
+        el.style.maxWidth = "640px";
+      }
+  };
+  window.addEventListener("error", (e) => showError(e.message));
+  window.addEventListener("unhandledrejection", (e) =>
+    showError(String(e.reason?.message ?? e.reason))
+  );
+  for (const [caption, empty] of list) {
+    const cap = document.createElement("div");
+    cap.textContent = caption;
+    cap.style.margin = "10px 0 2px";
+    const el = document.createElement("div");
+    el.className = "chart";
+    container.append(cap, el);
+    draw(empty, el);
+  }
+  return container;
+};
+
+const E = (w: Record<string, number>): [string, AnyMark | null][] => [
+  ["E1. blank()", blank() as AnyMark],
+  ["E2. the mark over no rows", null],
+  [
+    `E3. blank(${JSON.stringify(w).replace(/"/g, "")})`,
+    blank(w) as AnyMark,
+  ],
+];
+
+const SW = 420;
+const SH = 120;
+
+/** (i) Bars that fill their slot. */
+export const EmptyFill: StoryObj = {
+  render: () =>
+    candidates((empty, el) => {
+      const mark = rect({ h: "value", fill: "key" }) as AnyMark;
+      chart(full, { w: SW, h: SH, color })
+        .flow(
+          spread({ by: "group", dir: "x", spacing: 24 }),
+          spread({ by: "key", dir: "x", spacing: 0 })
+        )
+        .mark(orEmpty(mark, empty ?? mark) as any)
+        .render(el);
+    }, E({ w: 20 })),
+};
+
+/** (ii) Bars with a pixel width. */
+export const EmptyPixelWidth: StoryObj = {
+  render: () =>
+    candidates((empty, el) => {
+      const mark = rect({ w: 20, h: "value", fill: "key" }) as AnyMark;
+      chart(full, { w: SW, h: SH, color })
+        .flow(
+          spread({ by: "group", dir: "x", spacing: 24 }),
+          spread({ by: "key", dir: "x", spacing: 0 })
+        )
+        .mark(orEmpty(mark, empty ?? mark) as any)
+        .render(el);
+    }, E({ w: 20 })),
+};
+
+/** (iii) Bars with a data width, as in a marimekko. */
+export const EmptyDataWidth: StoryObj = {
+  render: () =>
+    candidates((empty, el) => {
+      const mark = rect({ w: "n", h: "value", fill: "key" }) as AnyMark;
+      chart(full, { w: SW, h: SH, color })
+        .flow(
+          spread({ by: "group", dir: "x", spacing: 24 }),
+          spread({ by: "key", dir: "x", spacing: 0 })
+        )
+        .mark(orEmpty(mark, empty ?? mark) as any)
+        .render(el);
+    }, E({ w: 20 })),
+};
+
+/** (iv) Text labels of different lengths. */
+export const EmptyText: StoryObj = {
+  render: () =>
+    candidates((empty, el) => {
+      const mark = text({ text: "label", fill: "key" }) as AnyMark;
+      chart(full, { w: 560, h: 40, color })
+        .flow(
+          spread({ by: "group", dir: "x", spacing: 24 }),
+          spread({ by: "key", dir: "x", spacing: 4 })
+        )
+        .mark(orEmpty(mark, empty ?? mark) as any)
+        .render(el);
+    }, E({ w: 20 })),
+};
+
+/** (iv) E2 again, with the columns named by field(...) and not by a string.
+ *  A string names a column only when the first row has it, so over no rows
+ *  "label" is the literal text; field("label") over no rows is no value. */
+export const EmptyTextField: StoryObj = {
+  render: () =>
+    candidates(
+      (_empty, el) => {
+        const mark = text({
+          text: field("label"),
+          fill: field("key"),
+        }) as AnyMark;
+        chart(full, { w: 560, h: 40, color })
+          .flow(
+            spread({ by: "group", dir: "x", spacing: 24 }),
+            spread({ by: "key", dir: "x", spacing: 4 })
+          )
+          .mark(orEmpty(mark, mark) as any)
+          .render(el);
+      },
+      [['E2 with field("label") and field("key")', null]]
+    ),
+};
+
+/** (iv) Circles sized by a column. */
+export const EmptyCircles: StoryObj = {
+  render: () =>
+    candidates((empty, el) => {
+      const mark = circle({ r: "value", fill: "key" }) as AnyMark;
+      chart(full, { w: SW, h: 60, color })
+        .flow(
+          spread({ by: "group", dir: "x", spacing: 24 }),
+          spread({ by: "key", dir: "x", spacing: 2 })
+        )
+        .mark(orEmpty(mark, empty ?? mark) as any)
+        .render(el);
+    }, E({ w: 20 })),
+};
+
+/** (v) An inner spread with spacing. */
+export const EmptySpacing: StoryObj = {
+  render: () =>
+    candidates((empty, el) => {
+      const mark = rect({ h: "value", fill: "key" }) as AnyMark;
+      chart(full, { w: SW, h: SH, color })
+        .flow(
+          spread({ by: "group", dir: "x", spacing: 24 }),
+          spread({ by: "key", dir: "x", spacing: 8 })
+        )
+        .mark(orEmpty(mark, empty ?? mark) as any)
+        .render(el);
+    }, E({ w: 20 })),
+};
+
+/** (vi) The same in dir: "y". */
+export const EmptyDirY: StoryObj = {
+  render: () =>
+    candidates((empty, el) => {
+      const mark = rect({ w: "value", fill: "key" }) as AnyMark;
+      chart(full, { w: 300, h: 260, color })
+        .flow(
+          spread({ by: "group", dir: "y", spacing: 16 }),
+          spread({ by: "key", dir: "y", spacing: 0 })
+        )
+        .mark(orEmpty(mark, empty ?? mark) as any)
+        .render(el);
+    }, E({ h: 20 })),
+};
+
+/** (vi) Inside a stack. */
+export const EmptyStack: StoryObj = {
+  render: () =>
+    candidates((empty, el) => {
+      const mark = rect({ h: "value", fill: "key" }) as AnyMark;
+      chart(full, { w: 300, h: SH, color })
+        .flow(
+          spread({ by: "group", dir: "x", spacing: 24 }),
+          stack({ by: "key", dir: "y" })
+        )
+        .mark(orEmpty(mark, empty ?? mark) as any)
+        .render(el);
+    }, E({ h: 20 })),
+};
+
+/** (vii) What main draws in an empty binned cell: the mark over no rows. */
+const binned = (
+  el: HTMLElement,
+  mark: AnyMark,
+  h: number,
+  inner: "spread" | "stack" = "spread"
+) => {
+  const fullN = full
+    .filter((r) => !r.empty)
+    .map((r) => ({ ...r, k: KEY_INDEX[r.key] }));
+  const by = field("k").bin(Binning.step(1));
+  chart(fullN, { w: h === 40 ? 560 : SW, h, color })
+    .flow(
+      spread({ by: "group", dir: "x", spacing: 24 }),
+      inner === "stack"
+        ? stack({ by, dir: "y" })
+        : spread({ by, dir: "x", spacing: h === SH ? 0 : 4 })
+    )
+    .mark(mark as any)
+    .render(el);
+};
+
+export const EmptyBinned: StoryObj = {
+  render: () =>
+    candidates(
+      (m, el) => {
+        const [mark, h, inner] = (m as any)() as [
+          AnyMark,
+          number,
+          "spread" | "stack",
+        ];
+        binned(el, mark, h, inner);
+      },
+      [
+        [
+          "rect({ h: \"value\", fill: \"key\" })",
+          (() => [rect({ h: "value", fill: "key" }), SH]) as any,
+        ],
+        [
+          "rect({ w: 20, h: \"value\", fill: \"key\" })",
+          (() => [rect({ w: 20, h: "value", fill: "key" }), SH]) as any,
+        ],
+        [
+          "rect({ w: \"n\", h: \"value\", fill: \"key\" })",
+          (() => [rect({ w: "n", h: "value", fill: "key" }), SH]) as any,
+        ],
+        [
+          "text({ text: \"label\", fill: \"key\" })",
+          (() => [text({ text: "label", fill: "key" }), 40]) as any,
+        ],
+        [
+          "circle({ r: \"value\", fill: \"key\" })",
+          (() => [circle({ r: "value", fill: "key" }), 60]) as any,
+        ],
+        [
+          "stack, rect({ h: \"value\", fill: \"key\" })",
+          (() => [rect({ h: "value", fill: "key" }), SH, "stack"]) as any,
+        ],
+      ]
+    ),
 };
 
 /** The inner spread in a nested chart. */

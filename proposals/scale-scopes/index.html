@@ -752,6 +752,7 @@
       <li><a href="#grouped">Grouped bars with missing keys</a></li>
       <li><a href="#types">Domains and types</a></li>
       <li><a href="#ordinal">Ordinal scales and the two halves</a></li>
+      <li><a href="#emptykeys">Empty keys are blank marks</a></li>
       <li><a href="#unitfork">A fork for unit keys</a></li>
       <li><a href="#ranges">Does a range own the scale?</a></li>
       <li><a href="#recommendation">The recommendation</a></li>
@@ -790,12 +791,22 @@
       only its own keys.
     </li>
     <li>
-      <span class="new">Added 2026-12-04, round 3</span> The gaps come from one
+      <span class="decided">Decided 2026-12-04</span> The gaps come from one
       rule that binned keys already follow. A key's list of levels is on its
       column's type, declared or inferred where the data is typed, and every
       split lists them all. Dense groups are a choice on the split,
       <code>by: field("key").dropEmpty()</code>, so there is no "key scale" and
       no fork for a column read by position and color.
+    </li>
+    <li>
+      <span class="new">Added 2026-12-04, round 4</span> The gaps are sugar, and
+      <code>spread</code> does not change. A level with no rows still gets a
+      group, and the group calls the author's mark with no rows. That draws
+      nothing and has the size the mark has with no data, so a bar that fills
+      its slot leaves a slot, a 20 px bar leaves 20 px, and a bar whose width
+      comes from the data leaves no room. Main already does exactly this for an
+      empty bin. An author who wants another size writes the mark as a function
+      of its rows.
     </li>
     <li>
       <span class="new">Added 2026-12-04, round 3</span> Types cannot give every
@@ -907,6 +918,37 @@
     types" answers the first two notes, "Ordinal scales" shows the one rule that
     makes the gaps, and every example in "Does stating a range make a chart own
     the scale?" now has its code directly above its picture.
+  </p>
+  <p>
+    <span class="new">Added 2026-12-04, round 4</span> He decided that a key's
+    list of levels lives on its column's type, and that dense groups are written
+    <code>by: field("key").dropEmpty()</code> on the split. On the question of
+    which design should remove the wall for panels that each work out their own
+    levels, he wrote this.
+  </p>
+  <blockquote>
+    <p>
+      I don't know what [a phrase this page used, now removed] means. I don't
+      think we should change how spread's layout works. Is it possible to
+      desugar into the full spread by adding blank marks for empty keys?
+    </p>
+  </blockquote>
+  <p>
+    On
+    <code>spread({ by: field("key").dropEmpty(), dir: "x", spacing: 0 })</code>,
+    he wrote this.
+  </p>
+  <blockquote>
+    <p>
+      this seems pretty good! how does this approach generalize to unevenly
+      sized marks instead of equally sized as we have here? dropEmpty seems fine
+      but I'm not sure what size the empty things should be and if that's a
+      default we should be able to override or what
+    </p>
+  </blockquote>
+  <p>
+    "Empty keys are blank marks" answers both notes. "The wall" in "Ordinal
+    scales" now says in plain words which panels still cannot get gaps.
   </p>
   <p>His first notes raise these questions, and this page answers each.</p>
   <ul>
@@ -3473,7 +3515,7 @@ chart(rain, { w: 520, h: 160, schema: { rain: Rain } })
 
   <h2 id="ordinal">
     Ordinal scales, and the two halves of a scale
-    <span class="new">Revised 2026-12-04, round 3</span>
+    <span class="new">Revised 2026-12-04, round 4</span>
   </h2>
   <p>
     #1056's question 4 asks this. "Ordinal spaces are created by each spread
@@ -3556,8 +3598,9 @@ chart(rain, { w: 520, h: 160, schema: { rain: Rain } })
     an empty group for a missing one, as a bin does. Point 5 needs no change,
     because the children now include the empty groups. Point 4 needs none for
     one chart either, because the groups already agree before any union. An
-    empty group draws nothing, by the rule that a mark with no value is not
-    drawn, and it keeps its slot as an empty cell does today.
+    empty group calls the author's mark with no rows, as an empty cell does
+    today. "Empty keys are blank marks" below shows what that draws and what
+    size it has.
   </p>
   <p>Two cases look like special cases and are not.</p>
   <ul>
@@ -3575,52 +3618,112 @@ chart(rain, { w: 520, h: 160, schema: { rain: Rain } })
     </li>
   </ul>
 
-  <h3>The wall: charts typed apart</h3>
+  <h3>The wall: panels that each work out their own levels</h3>
   <p>
-    One case does not fall out. Two charts that type their own rows each infer
-    their own levels, e.g., the range examples, where each panel is
-    <code>chart(at(s))</code>. Station C's list is Q2 to Q4 and A's is Q1 to Q4.
-    A continuous unit joins across such charts in the keyed domain table, after
-    the tree is built. A split makes its groups when the tree is built, before
-    that table exists, so a list of levels made at the split cannot read the
-    join. Making it read the join here would be a second path for ordinal
-    domains, which is the special case Josh asked to avoid.
+    <span class="new">Revised 2026-12-04, round 4</span> The gaps need the full
+    list of levels at the split. A split makes one group for every level it
+    knows, and "Empty keys are blank marks" below says what an empty group
+    draws. The split knows the full list in two cases.
   </p>
-  <pre><code class="language-javascript">// The wall. Each chart types its own rows, so C&#x27;s inferred
-// levels are Q2 to Q4 and A&#x27;s are Q1 to Q4. A continuous unit
-// joins across the two in the keyed domain table. A list of
-// levels made at the split would not.
-spread({ dir: &quot;x&quot;, spacing: 40 }, [
-  chart(at(&quot;A&quot;))
-    .flow(spread({ by: &quot;quarter&quot;, dir: &quot;x&quot; }))
-    .mark(rect({ h: &quot;rain&quot;, fill: &quot;quarter&quot; })),
-  chart(at(&quot;C&quot;))
-    .flow(spread({ by: &quot;quarter&quot;, dir: &quot;x&quot; }))
-    .mark(rect({ h: &quot;rain&quot;, fill: &quot;quarter&quot; })),
-]);</code></pre>
-  <p>The design that removes the wall is one of these two.</p>
   <ul>
+    <li>The levels are declared on the column's type.</li>
     <li>
-      <strong>Join at typing time.</strong> A combinator over charts joins its
-      children's column types before any of them splits, the smallest list of
-      levels that covers them all, as the essay says groups that meet on a
-      shared axis do. This needs every child chart's data typed before the tree
-      is built, and an order for the join of two first-seen lists.
-    </li>
-    <li>
-      <strong>Place a slot by its key.</strong> A spread places each child at
-      its key's place in the scope's list of keys, as a band scale does, and a
-      key with no child is an empty slot. Then lists of keys join in the keyed
-      domain table like continuous domains, and the split keeps only the groups
-      its rows have. This changes how a spread lays out its children.
+      One chart is given all the rows. Its column types are worked out over all
+      of them, and a split hands each group its rows with those types, so a
+      nested chart under the split still knows every level.
     </li>
   </ul>
   <p>
-    Both open design questions, so this page proposes a declared shortcut.
-    Charts typed apart share a list of levels only when the levels are declared,
-    since they then have one type. Inferred levels stay per chart until one of
-    the two designs is chosen.
+    One case is left. The levels are not declared, and the panels are separate
+    <code>chart(...)</code> calls, each given its own rows, so each works out
+    its own list of levels. The range examples are this case, where each panel
+    is <code>chart(at(s))</code> and <code>at</code> is a plain JavaScript
+    filter. Station C has no Q1 row, so C's list is Q2 to Q4 and A's is Q1 to
+    Q4.
   </p>
+  <div class="ex">
+    <pre><code class="language-javascript">// Rain by quarter at three stations. Station C has no Q1.
+const panel = (s, opts) =&gt;
+  chart(at(s), { w: 120, h: 140, ...opts })
+    .flow(spread({ by: &quot;quarter&quot;, dir: &quot;x&quot;, spacing: 2 }))
+    .mark(rect({ h: &quot;rain&quot;, fill: &quot;quarter&quot; }));</code></pre>
+    <pre><code class="language-javascript">// (b) Every panel restates the same palette. C comes first.
+spread({ dir: &quot;x&quot;, spacing: 40 }, [
+  panel(&quot;C&quot;, { color: Color.palette(&quot;tableau10&quot;) }),
+  panel(&quot;A&quot;, { color: Color.palette(&quot;tableau10&quot;) }),
+  panel(&quot;B&quot;, { color: Color.palette(&quot;tableau10&quot;) }),
+]);</code></pre>
+    <figure>
+      <img
+        src="img/range-same-palette.png"
+        alt="Three rain panels. C has three bars, Q2 to Q4, where A and B have four"
+      />
+      <figcaption>
+        Render of today, the story RangeSamePalette. This is what the author
+        sees in this case. C has three slots and A and B have four, so C's Q2
+        sits where the others have Q1. The colors are off too, because C is
+        drawn first, its Q2 takes the first color, and Q1 and Q2 both draw blue.
+      </figcaption>
+    </figure>
+  </div>
+  <p>
+    The answer for this case is a declared shortcut with no engine change.
+    Declare the levels, or pass all the rows to one chart. Both draw C with an
+    empty Q1 under the proposed rule.
+  </p>
+  <div class="pair">
+    <div>
+      <pre><code class="language-javascript">// The wall, fix 1. Declare the levels. Each panel is its own
+// chart with its own rows, and every panel&#x27;s split lists the
+// declared levels, so C gets an empty Q1.
+const Quarter = Unit({
+  domain: Domain.discrete([&quot;Q1&quot;, &quot;Q2&quot;, &quot;Q3&quot;, &quot;Q4&quot;]),
+});
+const panel = (s) =&gt;
+  chart(at(s), { schema: { quarter: Quarter } })
+    .flow(spread({ by: &quot;quarter&quot;, dir: &quot;x&quot;, spacing: 2 }))
+    .mark(rect({ h: &quot;rain&quot;, fill: &quot;quarter&quot; }));
+spread({ dir: &quot;x&quot;, spacing: 40 }, [
+  panel(&quot;A&quot;),
+  panel(&quot;B&quot;),
+  panel(&quot;C&quot;),
+]);</code></pre>
+    </div>
+    <div>
+      <pre><code class="language-javascript">// The wall, fix 2. Pass all the rows to one chart. The outer
+// split hands each panel its rows with the column&#x27;s type over
+// all the rows, so C&#x27;s levels are Q1 to Q4.
+chart(rain)
+  .flow(spread({ by: &quot;station&quot;, dir: &quot;x&quot;, spacing: 40 }))
+  .mark(
+    chart()
+      .flow(spread({ by: &quot;quarter&quot;, dir: &quot;x&quot;, spacing: 2 }))
+      .mark(rect({ h: &quot;rain&quot;, fill: &quot;quarter&quot; }))
+  );</code></pre>
+    </div>
+  </div>
+  <p>
+    A lint could tell the author. All the charts in one render are built before
+    layout, so the engine could compare the lists of levels that separate charts
+    work out for the same column and warn when they differ, e.g., "Panels list
+    different levels of quarter. C has no Q1. Declare the levels, or chart all
+    the rows together." It is not built. It cannot see panels drawn by separate
+    renders.
+  </p>
+  <p>Two designs were considered and are no longer proposed.</p>
+  <ul>
+    <li>
+      Joining the panels' column types before any of them splits. It would need
+      every panel's rows typed before the tree is built, and an order for
+      joining two lists in first-seen order, and the shortcut above gives the
+      same picture with no engine change.
+    </li>
+    <li>
+      Placing each child of a <code>spread</code> at its key's place in a shared
+      list of keys, as a band scale does. Josh's reason rules it out: "I don't
+      think we should change how spread's layout works."
+    </li>
+  </ul>
 
   <h3>The two halves</h3>
   <p>
@@ -3630,6 +3733,563 @@ spread({ dir: &quot;x&quot;, spacing: 40 }, [
     keys alone, and 2b is that list plus a size. The range examples below test
     the same split on colors and sizes.
   </p>
+
+  <h2 id="emptykeys">
+    Empty keys are blank marks
+    <span class="new">Added 2026-12-04, round 4</span>
+  </h2>
+  <p>
+    Josh asked whether the gaps default can be sugar for the full spread, with a
+    blank mark for each empty key, and with no change to how
+    <code>spread</code> lays out its children. It can. A split over a key whose
+    levels are on its type makes one group for every level. A level with no rows
+    still gets a child, and the child draws nothing. Then
+    <code>spread</code> lays out the full list as it does today. What is left is
+    what that child is and what size it has.
+  </p>
+
+  <h3>The desugaring written by hand</h3>
+  <p>
+    Everything in this section can be written in today's API. The data is the
+    grouped bars from "Grouped bars where some groups lack keys", where South
+    has no c and West has only b and c. A placeholder row fills in each missing
+    key, and a small function draws a chosen child for a group with no real
+    rows. Every picture below is a real render of a story in
+    <code>ScaleScopes.stories.tsx</code>, with its code directly above it.
+  </p>
+  <div class="ex">
+    <pre><code class="language-javascript">// The gaps default written by hand in today&#x27;s API. Every group
+// gets a row for every key, and a missing key&#x27;s row is a
+// placeholder. orEmpty calls the mark with a group&#x27;s real rows,
+// and calls `empty` for a group with none. The story file
+// ScaleScopes.stories.tsx has this code.
+const full = GROUPS.flatMap((group) =&gt;
+  KEYS.map(
+    (key) =&gt;
+      sales.find(
+        (r) =&gt; r.group === group &amp;&amp; r.key === key
+      ) ?? { group, key, value: 0, empty: true }
+  )
+);
+const orEmpty =
+  (mark, empty) =&gt;
+  (rows, ...rest) =&gt; {
+    const real = rows.filter((r) =&gt; !r.empty);
+    return (real.length ? mark : empty)(real, ...rest);
+  };</code></pre>
+    <pre><code class="language-javascript">// The three candidates for EMPTY in every case below.
+// E1. blank() with no size. Its w and h default to 0.
+blank();
+// E2. The author&#x27;s mark over no rows. EMPTY is the same mark,
+// so the empty group calls it with [].
+rect({ h: &quot;value&quot;, fill: &quot;key&quot; });
+// E3. blank() with an explicit size.
+blank({ w: 20 });</code></pre>
+  </div>
+  <p>The three candidates for the empty child are these.</p>
+  <ul>
+    <li>
+      <strong>E1.</strong> <code>blank()</code> with no size. Its
+      <code>w</code> and <code>h</code> default to 0. This differs from
+      <code>rect()</code>, where a missing <code>w</code> fills the slot.
+    </li>
+    <li>
+      <strong>E2.</strong> The author's mark called with no rows. A channel read
+      from a column has no rows to read, so a size from the data is 0 and a size
+      in pixels or from the slot stays as written.
+    </li>
+    <li>
+      <strong>E3.</strong> <code>blank()</code> given a size, here
+      <code>w: 20</code>, or <code>h: 20</code> when the split is along y.
+    </li>
+  </ul>
+
+  <h3>What main puts in an empty bin</h3>
+  <p>
+    A binned key already keeps its empty cells on main, so it is the precedent
+    inside GoFish. An empty cell is a group with no rows
+    (<code>binEntries</code>, <code>datumProjection.ts:571</code>), and the
+    split calls the author's mark with that empty list. So main's rule is E2.
+    There is no blank and no second mechanism. The empty cell gets whatever size
+    the mark has with no data.
+  </p>
+  <div class="ex">
+    <pre><code class="language-javascript">// (vii) Main today, with no placeholder rows. The key is the
+// same column as a number, 0 to 3, binned, so every group has
+// every cell. Each picture below uses one of these marks.
+chart(salesN, { w: 420, h: 120, color })
+  .flow(
+    spread({ by: &quot;group&quot;, dir: &quot;x&quot;, spacing: 24 }),
+    spread({
+      by: field(&quot;k&quot;).bin(Binning.step(1)),
+      dir: &quot;x&quot;,
+      spacing: 0,
+    })
+  )
+  .mark(rect({ h: &quot;value&quot;, fill: &quot;key&quot; }));
+// The others: rect({ w: 20, h: &quot;value&quot;, fill: &quot;key&quot; }),
+// rect({ w: &quot;n&quot;, h: &quot;value&quot;, fill: &quot;key&quot; }),
+// text({ text: &quot;label&quot;, fill: &quot;key&quot; }),
+// circle({ r: &quot;value&quot;, fill: &quot;key&quot; }), and the stack
+// stack({ by: field(&quot;k&quot;).bin(Binning.step(1)), dir: &quot;y&quot; }).</code></pre>
+    <figure>
+      <img
+        src="img/ek-binned.png"
+        alt="Six charts over a binned key, each with empty cells"
+      />
+      <figcaption>
+        Render of main, the story EmptyBinned. Each chart is one mark over the
+        binned key, with no placeholder rows.
+      </figcaption>
+    </figure>
+  </div>
+  <p>Here is what main draws in an empty cell, and its size, mark by mark.</p>
+  <ul>
+    <li>
+      A bar that fills its slot draws a bar of height 0 in a full slot, so the
+      key leaves a gap of one bar width.
+    </li>
+    <li>
+      A bar with <code>w: 20</code> draws a bar of height 0 and keeps its 20 px,
+      so the key leaves a 20 px gap.
+    </li>
+    <li>
+      A bar with <code>w: "n"</code> has no width datum, so its width is 0 and
+      the key leaves no room.
+    </li>
+    <li>
+      <code>text({ text: "label" })</code> draws the word "label" in black. This
+      is the bad case. A string names a column only when the first row has that
+      column (<code>firstRowValue</code>, <code>channels.ts:409</code>), so with
+      no rows the string is the literal text. The fill is the literal string
+      "key" for the same reason. It is not a valid color, and it does not show
+      on the bars only because their height is 0.
+    </li>
+    <li>
+      <code>circle({ r: "value" })</code> draws a circle of radius 0, so the
+      slot is 0 wide and the spacing on both sides of it stays.
+    </li>
+    <li>In a stack, the bar of height 0 adds nothing, as it should.</li>
+  </ul>
+  <p>
+    So main's rule answers the size question already, and it has one bad case,
+    the string that turns into literal text. The cases below test the three
+    candidates against it.
+  </p>
+
+  <h3>Each candidate on each case</h3>
+
+  <h4>(i) Bars that fill their slot</h4>
+  <div class="ex">
+    <pre><code class="language-javascript">// (i) Bars that fill their slot, the equal case.
+chart(full, { w: 420, h: 120, color })
+  .flow(
+    spread({ by: &quot;group&quot;, dir: &quot;x&quot;, spacing: 24 }),
+    spread({ by: &quot;key&quot;, dir: &quot;x&quot;, spacing: 0 })
+  )
+  .mark(orEmpty(rect({ h: &quot;value&quot;, fill: &quot;key&quot; }), EMPTY));</code></pre>
+    <figure>
+      <img src="img/ek-fill.png" alt="E1 has no gaps; E2 and E3 have gaps" />
+      <figcaption>Render, the story EmptyFill.</figcaption>
+    </figure>
+  </div>
+  <p>
+    An author most likely wants a gap of one bar width. E2 gives it with nothing
+    written. E1 gives no gap at all, because its slot is 0 wide, so it draws
+    picture 2a. E3 gives a 20 px gap next to bars that are about 22 px, and the
+    author cannot know the bar width ahead of time, because the engine solves it
+    from the room.
+  </p>
+
+  <h4>(ii) Bars with a pixel width</h4>
+  <div class="ex">
+    <pre><code class="language-javascript">// (ii) Bars with a pixel width.
+chart(full, { w: 420, h: 120, color })
+  .flow(
+    spread({ by: &quot;group&quot;, dir: &quot;x&quot;, spacing: 24 }),
+    spread({ by: &quot;key&quot;, dir: &quot;x&quot;, spacing: 0 })
+  )
+  .mark(
+    orEmpty(rect({ w: 20, h: &quot;value&quot;, fill: &quot;key&quot; }), EMPTY)
+  );</code></pre>
+    <figure>
+      <img
+        src="img/ek-pixel-width.png"
+        alt="E1 has no gaps; E2 and E3 leave 20 px gaps"
+      />
+      <figcaption>Render, the story EmptyPixelWidth.</figcaption>
+    </figure>
+  </div>
+  <p>
+    An author most likely wants a 20 px gap. E2 gives it, because the mark keeps
+    its own <code>w: 20</code> with no rows. E3 gives it only because the author
+    wrote 20 twice. E1 gives no gap.
+  </p>
+
+  <h4>(iii) Bars with a width from the data</h4>
+  <div class="ex">
+    <pre><code class="language-javascript">// (iii) Bars with a width from the data, as in a marimekko.
+// n is 2, 5, 3 and 1 for a to d. A missing key has no n.
+chart(full, { w: 420, h: 120, color })
+  .flow(
+    spread({ by: &quot;group&quot;, dir: &quot;x&quot;, spacing: 24 }),
+    spread({ by: &quot;key&quot;, dir: &quot;x&quot;, spacing: 0 })
+  )
+  .mark(
+    orEmpty(rect({ w: &quot;n&quot;, h: &quot;value&quot;, fill: &quot;key&quot; }), EMPTY)
+  );</code></pre>
+    <figure>
+      <img
+        src="img/ek-data-width.png"
+        alt="E1 and E2 leave no room; E3 leaves 20 px"
+      />
+      <figcaption>Render, the story EmptyDataWidth.</figcaption>
+    </figure>
+  </div>
+  <p>
+    An author most likely wants no room, because a key with no rows has no
+    share. E1 and E2 both give it. E3 leaves 20 px that stand for nothing in the
+    data.
+  </p>
+
+  <h4>(iv) Marks of different sizes: text and circles</h4>
+  <div class="ex">
+    <pre><code class="language-javascript">// (iv) Text labels of different lengths: apple, fig, banana
+// and kiwi for a to d.
+chart(full, { w: 560, h: 40, color })
+  .flow(
+    spread({ by: &quot;group&quot;, dir: &quot;x&quot;, spacing: 24 }),
+    spread({ by: &quot;key&quot;, dir: &quot;x&quot;, spacing: 4 })
+  )
+  .mark(orEmpty(text({ text: &quot;label&quot;, fill: &quot;key&quot; }), EMPTY));</code></pre>
+    <figure>
+      <img
+        src="img/ek-text.png"
+        alt="E2 draws the word label in black for each missing key"
+      />
+      <figcaption>Render, the story EmptyText.</figcaption>
+    </figure>
+  </div>
+  <div class="ex">
+    <pre><code class="language-javascript">// (iv) E2 again, with the columns named by field(...). A string
+// names a column only when the first row has it, so with no
+// rows &quot;label&quot; is the literal text &quot;label&quot;. field(&quot;label&quot;) with
+// no rows has no value, so nothing is drawn.
+const label = text({
+  text: field(&quot;label&quot;),
+  fill: field(&quot;key&quot;),
+});
+chart(full, { w: 560, h: 40, color })
+  .flow(
+    spread({ by: &quot;group&quot;, dir: &quot;x&quot;, spacing: 24 }),
+    spread({ by: &quot;key&quot;, dir: &quot;x&quot;, spacing: 4 })
+  )
+  .mark(orEmpty(label, label));</code></pre>
+    <figure>
+      <img
+        src="img/ek-text-field.png"
+        alt="With field accessors, nothing is drawn for a missing key"
+      />
+      <figcaption>Render, the story EmptyTextField.</figcaption>
+    </figure>
+  </div>
+  <div class="ex">
+    <pre><code class="language-javascript">// (iv) Circles with a radius from the data.
+chart(full, { w: 420, h: 60, color })
+  .flow(
+    spread({ by: &quot;group&quot;, dir: &quot;x&quot;, spacing: 24 }),
+    spread({ by: &quot;key&quot;, dir: &quot;x&quot;, spacing: 2 })
+  )
+  .mark(orEmpty(circle({ r: &quot;value&quot;, fill: &quot;key&quot; }), EMPTY));</code></pre>
+    <figure>
+      <img
+        src="img/ek-circles.png"
+        alt="E1 and E2 leave no room; E3 leaves 20 px"
+      />
+      <figcaption>Render, the story EmptyCircles.</figcaption>
+    </figure>
+  </div>
+  <p>
+    Labels and circles have no common slot width, because each one's size comes
+    from its own content or data. An author most likely wants nothing drawn and
+    no extra room. E1 gives that. E2 gives it for circles, and for text only
+    once the string bug is fixed. With <code>field("label")</code>
+    it already gives it. E3 adds 20 px that match no sibling. In all three, the
+    empty child still has the spacing on both sides, so a missing key shows as
+    two spacings with nothing between them.
+  </p>
+
+  <h4>(v) A spread with spacing</h4>
+  <div class="ex">
+    <pre><code class="language-javascript">// (v) The inner spread has spacing 8.
+chart(full, { w: 420, h: 120, color })
+  .flow(
+    spread({ by: &quot;group&quot;, dir: &quot;x&quot;, spacing: 24 }),
+    spread({ by: &quot;key&quot;, dir: &quot;x&quot;, spacing: 8 })
+  )
+  .mark(orEmpty(rect({ h: &quot;value&quot;, fill: &quot;key&quot; }), EMPTY));</code></pre>
+    <figure>
+      <img
+        src="img/ek-spacing.png"
+        alt="E1 leaves two spacings around nothing; E2 leaves one slot"
+      />
+      <figcaption>Render, the story EmptySpacing.</figcaption>
+    </figure>
+  </div>
+  <p>
+    An empty child takes the spacing on both sides, whatever its size, because
+    <code>spread</code> is unchanged. With E1 the missing key shows as two
+    spacings, 16 px, with nothing between them, which is narrower than a bar and
+    reads as a mistake. With E2 the missing key's slot is one bar plus its
+    spacing, so every key keeps its place. An author most likely wants E2.
+  </p>
+
+  <h4>(vi) The same along y, and inside a stack</h4>
+  <div class="ex">
+    <pre><code class="language-javascript">// (vi) The same in dir: &quot;y&quot;. E3 is blank({ h: 20 }).
+chart(full, { w: 300, h: 260, color })
+  .flow(
+    spread({ by: &quot;group&quot;, dir: &quot;y&quot;, spacing: 16 }),
+    spread({ by: &quot;key&quot;, dir: &quot;y&quot;, spacing: 0 })
+  )
+  .mark(orEmpty(rect({ w: &quot;value&quot;, fill: &quot;key&quot; }), EMPTY));</code></pre>
+    <figure>
+      <img
+        src="img/ek-dir-y.png"
+        alt="Along y, E1 has no gaps; E2 and E3 have gaps"
+      />
+      <figcaption>Render, the story EmptyDirY.</figcaption>
+    </figure>
+  </div>
+  <div class="ex">
+    <pre><code class="language-javascript">// (vi) Inside a stack. E3 is blank({ h: 20 }).
+chart(full, { w: 300, h: 120, color })
+  .flow(
+    spread({ by: &quot;group&quot;, dir: &quot;x&quot;, spacing: 24 }),
+    stack({ by: &quot;key&quot;, dir: &quot;y&quot; })
+  )
+  .mark(orEmpty(rect({ h: &quot;value&quot;, fill: &quot;key&quot; }), EMPTY));</code></pre>
+    <figure>
+      <img
+        src="img/ek-stack.png"
+        alt="In a stack, E1 and E3 throw, and E2 draws the stacked bars"
+      />
+      <figcaption>
+        Render, the story EmptyStack. E1 and E3 throw, and the error is printed
+        in place of the chart.
+      </figcaption>
+    </figure>
+  </div>
+  <p>
+    Along y the result is (i) turned on its side. In a stack an author wants the
+    empty child to add nothing. E2 does, because a bar of height 0 adds 0. E1
+    and E3 throw. A stack adds data amounts, and a blank with a size in pixels
+    has no data amount to add, even when that size is 0.
+  </p>
+
+  <h3>The cases side by side</h3>
+  <div class="tablewrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Case</th>
+          <th>What an author most likely wants</th>
+          <th>E1, <code>blank()</code></th>
+          <th>E2, the mark over no rows</th>
+          <th>E3, <code>blank({ w: 20 })</code></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>(i) bars fill the slot</td>
+          <td>A gap of one bar width</td>
+          <td>No gap</td>
+          <td>Yes</td>
+          <td>A 20 px gap, near but not equal</td>
+        </tr>
+        <tr>
+          <td>(ii) <code>w: 20</code></td>
+          <td>A 20 px gap</td>
+          <td>No gap</td>
+          <td>Yes</td>
+          <td>Yes, written twice</td>
+        </tr>
+        <tr>
+          <td>(iii) <code>w: "n"</code></td>
+          <td>No room</td>
+          <td>Yes</td>
+          <td>Yes</td>
+          <td>20 px for nothing</td>
+        </tr>
+        <tr>
+          <td>(iv) text</td>
+          <td>Nothing drawn, no room</td>
+          <td>Yes</td>
+          <td>
+            Draws "label" with a string channel, a bug. Yes with
+            <code>field(...)</code>.
+          </td>
+          <td>20 px for nothing</td>
+        </tr>
+        <tr>
+          <td>(iv) circles</td>
+          <td>Nothing drawn, no room</td>
+          <td>Yes</td>
+          <td>Yes</td>
+          <td>20 px for nothing</td>
+        </tr>
+        <tr>
+          <td>(v) spacing</td>
+          <td>One slot, every key in place</td>
+          <td>Two spacings around nothing</td>
+          <td>Yes</td>
+          <td>Near, as in (i)</td>
+        </tr>
+        <tr>
+          <td>(vi) along y</td>
+          <td>As (i)</td>
+          <td>No gap</td>
+          <td>Yes</td>
+          <td>Near, as in (i)</td>
+        </tr>
+        <tr>
+          <td>(vi) stack</td>
+          <td>Adds nothing</td>
+          <td>Throws</td>
+          <td>Yes</td>
+          <td>Throws</td>
+        </tr>
+        <tr>
+          <td>(vii) main, binned</td>
+          <td colspan="4">
+            Main draws E2 in every case above, with the same bug.
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>The rule and the override</h3>
+  <p>
+    <strong
+      >An empty level's child is the author's mark called with no rows.</strong
+    >
+    That is the whole rule. It is the rule main already follows for an empty
+    bin, so the gaps default for a plain key adds no second mechanism. The
+    child's size is whatever the mark's own options give it with no data, and an
+    author reads that off the mark. A size from the slot stays the slot, a size
+    in pixels stays in pixels, and a size from the data is 0. The default is
+    sugar for code an author can write, which the code below shows, and so an
+    author can also write something else.
+  </p>
+  <pre><code class="language-javascript">// What the author writes (proposed). The key&#x27;s type lists the
+// levels a to d.
+chart(sales, { schema: { key: Key } })
+  .flow(
+    spread({ by: &quot;group&quot;, dir: &quot;x&quot;, spacing: 24 }),
+    spread({ by: &quot;key&quot;, dir: &quot;x&quot;, spacing: 0 })
+  )
+  .mark(rect({ h: &quot;value&quot;, fill: &quot;key&quot; }));
+
+// What it means for South. The inner split makes one group for
+// every level, and each group calls the mark with its own rows.
+// South has no c, so South&#x27;s c calls the mark with [], which
+// draws nothing and has the size the mark has with no data.
+spread({ dir: &quot;x&quot;, spacing: 0 }, [
+  rect({ h: &quot;value&quot;, fill: &quot;key&quot; })(rowsOf(&quot;South&quot;, &quot;a&quot;)),
+  rect({ h: &quot;value&quot;, fill: &quot;key&quot; })(rowsOf(&quot;South&quot;, &quot;b&quot;)),
+  rect({ h: &quot;value&quot;, fill: &quot;key&quot; })([]),
+  rect({ h: &quot;value&quot;, fill: &quot;key&quot; })(rowsOf(&quot;South&quot;, &quot;d&quot;)),
+]);</code></pre>
+  <p>Two other rules were sketched, and neither is recommended.</p>
+  <ul>
+    <li>
+      <strong
+        >A blank that takes the slot size its siblings share, and no size when
+        siblings have their own.</strong
+      >
+      The author would have to know how the engine sizes the siblings to predict
+      the gap, and siblings can mix kinds, e.g., some with a size from the data
+      and some without. The author would have to work out the gap case by case,
+      and Josh has rejected rules like that (#1126). It also has no spelling an
+      author could write.
+    </li>
+    <li>
+      <strong>A fixed blank, E3.</strong> The author must know the slot width,
+      which the engine solves from the room, and the blank throws in a stack.
+    </li>
+  </ul>
+  <p>The recommended rule has these failure cases.</p>
+  <ul>
+    <li>
+      A string channel turns into literal text with no rows, so
+      <code>text({ text: "label" })</code> draws "label" in every empty slot.
+      The fix is in the channel, not in the rule. A string should name a column
+      when the rows' column type has that column, not when the first row has it.
+      An empty group would then carry the column types, as a split leaf over a
+      distribution already does (<code>copyColumnTypes</code> in
+      <code>distEntries</code>). Until then, <code>field("label")</code> works.
+    </li>
+    <li>
+      A mark with a constant part draws it in every empty slot, e.g.,
+      <code>text({ text: "n/a" })</code> or a bar with a stroke. That is what
+      the author wrote, and the override below changes it.
+    </li>
+    <li>
+      A mark function that reads <code>rows[0]</code> throws on an empty group.
+      It throws on an empty bin today too.
+    </li>
+    <li>
+      A mark whose size comes from its own data, such as a circle, leaves two
+      spacings around nothing.
+    </li>
+  </ul>
+  <p>
+    The override needs no new option. <code>dropEmpty()</code>, which is
+    decided, removes the empty slot. The mark is already a function of its
+    group's rows, so an author who wants another size or a placeholder mark
+    writes the mark as a function and checks for no rows.
+  </p>
+  <div class="pair">
+    <div>
+      <pre><code class="language-javascript">// Override 1. Remove the empty slot (decided).
+spread({
+  by: field(&quot;key&quot;).dropEmpty(),
+  dir: &quot;x&quot;,
+  spacing: 0,
+});
+
+// Override 2. Give the empty slot its own size or its own mark.
+// The mark is a function of the group&#x27;s rows, and the empty
+// group calls it with [].
+chart(sales, { schema: { key: Key } })
+  .flow(
+    spread({ by: &quot;group&quot;, dir: &quot;x&quot;, spacing: 24 }),
+    spread({ by: &quot;key&quot;, dir: &quot;x&quot;, spacing: 0 })
+  )
+  .mark((rows) =&gt;
+    rows.length === 0
+      ? blank({ w: 20 })
+      : rect({ w: 20, h: &quot;value&quot;, fill: &quot;key&quot; })(rows)
+  );</code></pre>
+    </div>
+    <div>
+      <pre><code class="language-python"># Override 1. Remove the empty slot (decided).
+spread(by=field(&quot;key&quot;).drop_empty(), dir=&quot;x&quot;, spacing=0)
+
+# Override 2. Give the empty slot its own size or its own mark.
+chart(sales, schema={&quot;key&quot;: Key}).flow(
+    spread(by=&quot;group&quot;, dir=&quot;x&quot;, spacing=24),
+    spread(by=&quot;key&quot;, dir=&quot;x&quot;, spacing=0),
+).mark(
+    lambda rows: (
+        blank(w=20)
+        if len(rows) == 0
+        else rect(w=20, h=&quot;value&quot;, fill=&quot;key&quot;)(rows)
+    )
+)</code></pre>
+    </div>
+  </div>
 
   <h2 id="unitfork">
     A fork for unit keys
@@ -4012,13 +4672,25 @@ chart(at(&quot;C&quot;), { scales: { quarter: &quot;independent&quot; } }); // d
     <li>
       <span class="decided">Decided 2026-12-04</span> The plain grouped bar
       chart draws gaps for missing keys, as Plot, Vega-Lite and Plotly do.
-      <span class="new">Revised 2026-12-04, round 3</span> The gaps come from
-      the type, not from <code>scales</code>. A key's levels are on its column's
+      <span class="decided">Decided 2026-12-04</span> The gaps come from the
+      type, not from <code>scales</code>. A key's levels are on its column's
       type, declared or inferred where the data is typed, and every split lists
       them all, as a binned key does today (#1147). Dense groups are
-      <code>by: field("key").dropEmpty()</code>. Charts typed apart share
-      inferred levels only after the wall in "Ordinal scales" is removed, a
-      declared shortcut.
+      <code>by: field("key").dropEmpty()</code>.
+    </li>
+    <li>
+      <span class="new">Added 2026-12-04, round 4</span> An empty level's child
+      is the author's mark called with no rows, as for an empty bin on main.
+      <code>spread</code> does not change. The override is the mark written as a
+      function of its rows. The string channel that turns into literal text with
+      no rows is a bug to fix with it.
+    </li>
+    <li>
+      <span class="new">Revised 2026-12-04, round 4</span> Panels that are
+      separate <code>chart(...)</code> calls, each given its own rows, each work
+      out their own list of levels. They line up only when the levels are
+      declared or all the rows go to one chart. This is a declared shortcut with
+      no engine change, and a lint could warn when the lists differ.
     </li>
     <li>
       <span class="new">Added 2026-12-04, round 3</span> The type gives what is
@@ -4124,7 +4796,13 @@ chart(at(&quot;C&quot;), { scales: { quarter: &quot;independent&quot; } }); // d
     <span class="decided">Decided 2026-12-04</span> Grouped bars with missing
     keys leave gaps by default, a slot for every key.
   </p>
-  <p><span class="new">Revised 2026-12-04, round 3</span> These are open.</p>
+  <p>
+    <span class="decided">Decided 2026-12-04</span> A key's list of levels lives
+    on its column's type (T1 and T2 in "Domains and types"), and dense groups
+    are written <code>by: field("key").dropEmpty()</code> on the split. There is
+    no "key scale", and round 2's two forks go away.
+  </p>
+  <p><span class="new">Revised 2026-12-04, round 4</span> These are open.</p>
   <ol class="decisions">
     <li>
       Should a stated range own only the fit, as "Does stating a range make a
@@ -4136,20 +4814,22 @@ chart(at(&quot;C&quot;), { scales: { quarter: &quot;independent&quot; } }); // d
       picture.
     </li>
     <li>
-      Should a key's list of levels live on its column's type (T1 and T2 in
-      "Domains and types"), with dense groups written
-      <code>by: field("key").dropEmpty()</code> on the split? Then there is no
-      "key scale", round 2's two forks go away, and <code>scales</code> on a key
-      means only what it means on any unit. The alternative is round 2's Fork 1,
-      <code>scales: { key: { position: "independent" } }</code>.
+      Should an empty level's child be the author's mark called with no rows, as
+      "Empty keys are blank marks" recommends? It is what main does for an empty
+      bin. A bar that fills its slot leaves a slot, a 20 px bar leaves 20 px, a
+      size from the data leaves no room, and in a stack it adds nothing. The
+      override is the mark written as a function of its rows, and
+      <code>dropEmpty()</code> removes the slot. The alternative is a blank
+      sized from its siblings, which an author would have to work out case by
+      case. The string channel that turns into literal text with no rows would
+      be fixed in the same change.
     </li>
     <li>
-      For charts typed apart, which design removes the wall in "Ordinal scales"?
-      One joins the charts' types before they split. The other places each slot
-      by its key in the scope's list, as a band scale does, so lists of keys
-      join in the keyed domain table like continuous domains. Until then the
-      shortcut is that such charts share levels only when the levels are
-      declared.
+      For panels that are separate <code>chart(...)</code> calls, each given its
+      own rows and so each with its own list of levels, is the declared shortcut
+      enough? The author declares the levels or passes all the rows to one
+      chart, with no engine change. The open part is whether to build the lint
+      that warns when such panels list different levels of one column.
     </li>
   </ol>
   <p>The syntax to review:</p>
@@ -4204,6 +4884,26 @@ chart(at(&quot;C&quot;), {
   color: Color.palette([&quot;#222&quot;, &quot;#555&quot;, &quot;#888&quot;, &quot;#bbb&quot;]),
 }); // fit only
 chart(at(&quot;C&quot;), { scales: { quarter: &quot;independent&quot; } }); // domain and fit</code></pre>
+  <pre><code class="language-javascript">// Override 1. Remove the empty slot (decided).
+spread({
+  by: field(&quot;key&quot;).dropEmpty(),
+  dir: &quot;x&quot;,
+  spacing: 0,
+});
+
+// Override 2. Give the empty slot its own size or its own mark.
+// The mark is a function of the group&#x27;s rows, and the empty
+// group calls it with [].
+chart(sales, { schema: { key: Key } })
+  .flow(
+    spread({ by: &quot;group&quot;, dir: &quot;x&quot;, spacing: 24 }),
+    spread({ by: &quot;key&quot;, dir: &quot;x&quot;, spacing: 0 })
+  )
+  .mark((rows) =&gt;
+    rows.length === 0
+      ? blank({ w: 20 })
+      : rect({ w: 20, h: &quot;value&quot;, fill: &quot;key&quot; })(rows)
+  );</code></pre>
 </main>
 
 <script>
