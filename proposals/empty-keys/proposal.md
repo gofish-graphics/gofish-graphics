@@ -172,7 +172,7 @@ chart(sales, w=420, h=220, schema={"key": Key}).flow(
 spread(by=field("key").drop_empty(), dir="x", spacing=0)
 ```
 
-The gaps come from one rule. **A split's groups are its key's levels, and the levels are on the column's type, declared or inferred where the data is typed.** A binned key follows this rule today, so its gaps are not special code. A plain key breaks it in these places, which the scale scopes page cites in full.
+The gaps come from one rule. **A split's groups are its key's levels, and the levels are on the column's type, declared or inferred where the data is typed.** A binned key follows this rule today, so its gaps are not special code. A plain key breaks it in these places.
 
 1.  A text column gets no inferred levels. Only a column of numbers gets a domain when the data is typed (`columnDomains`, `schema.ts:991`).
 2.  The split lists only the keys its rows have (`Map.groupBy`, `datumProjection.ts:757`). Declared levels only reorder those keys. A binned key lists every cell (`binEntries`, `datumProjection.ts:571`).
