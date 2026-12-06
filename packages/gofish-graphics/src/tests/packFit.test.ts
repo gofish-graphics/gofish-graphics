@@ -151,6 +151,49 @@ console.log("# nested packs share one size scale and fill the bounds");
   );
 }
 
+console.log("# large data values do not lay a child out large");
+{
+  // At σ = 1 these radii are millions of pixels: a pack that read its
+  // claim there would lay each fillet enclosure out that wide.
+  const big = rows.map((r) => ({ ...r, v: r.v * 1e6 }));
+  const start = performance.now();
+  const dl = await chart(big)
+    .flow(
+      pack({ by: "g", spacing: 6 }),
+      enclose({ shape: Shape.fillet({ radius: 8 }), padding: 3 }),
+      pack({ spacing: 2 })
+    )
+    .mark(circle({ r: "v" }))
+    .toDisplayList({ w: 240, h: 240 });
+  const ms = performance.now() - start;
+  const c = around(discsOf(dl));
+  check(
+    "it fits the 240 px it is given, in under 5 s",
+    c.d <= 240.5 && c.d > 150 && ms < 5000,
+    { d: c.d, ms }
+  );
+}
+
+console.log("# a child that fills its room has no size a pack can claim");
+{
+  let message = "";
+  try {
+    await chart(rows)
+      .flow(pack())
+      .mark((d: any) =>
+        d[0].v > 5 ? rect({ h: "v" })(d) : circle({ r: "v" })(d)
+      )
+      .toDisplayList({ w: 240, h: 240 });
+  } catch (e) {
+    message = String(e);
+  }
+  check(
+    "a pack of data sizes with a rect of no width throws, not draws at σ = 0",
+    message.includes("has no size"),
+    message
+  );
+}
+
 console.log("# a pack of pixel sizes keeps them");
 {
   const dl = await chart(rows)

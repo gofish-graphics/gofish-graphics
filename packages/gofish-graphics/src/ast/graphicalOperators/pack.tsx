@@ -58,7 +58,10 @@ const packCircles = (radii: number[], pad: number) => {
  * then doubling from the σ where the part that grows with σ is a quarter
  * pixel to the σ where it is 16384 pixels (17 samples). Past that the claim
  * runs on as a line, which a pack nearly is when its circles are large
- * beside its pixel gaps.
+ * beside its pixel gaps. The part that grows is first read at a σ too
+ * small to draw anything large, raised by 2^10 until it is above rounding,
+ * so no child is laid out large before the samples start (σ = 1 can be
+ * millions of pixels when the data values are large).
  *
  * SHORTCUT (TODO #1425): see {@link Pwl.sampled}. The samples stop at 16384
  * pixels because a child that answers its circle by a trial layout is laid
@@ -66,7 +69,15 @@ const packCircles = (radii: number[], pad: number) => {
  * of memory.
  */
 const sampledClaim = (f: (sigma: number) => number): Pwl.Value => {
-  const slope = f(1) - f(0);
+  const f0 = f(0);
+  const rounding = 1e-9 * Math.max(1, Math.abs(f0));
+  let probe = 2 ** -40;
+  let grown = f(probe) - f0;
+  while (grown <= rounding && probe < 2 ** 40) {
+    probe *= 2 ** 10;
+    grown = f(probe) - f0;
+  }
+  const slope = grown / probe;
   const s0 = 0.25 / (slope > 0 && Number.isFinite(slope) ? slope : 1);
   return Pwl.sampled(f, [
     0,
@@ -78,6 +89,12 @@ const sampledClaim = (f: (sigma: number) => number): Pwl.Value => {
  *  depend on the room, and a child that fills its room has no size a pack
  *  can claim. */
 const ANY_ROOM: Size = [1e9, 1e9];
+
+const noSize = () =>
+  new Error(
+    "[gofish] pack: a child has no size: no pixel size of its own and no " +
+      "size from data, so pack cannot tell how large to draw it."
+  );
 
 /**
  * The σ `node`, whose claim is `claim` on both axes, draws at when laid out
@@ -159,10 +176,16 @@ export const Pack = createNodeOperator(
     // Its diameter at each σ: the claim it reports, and the one it solves
     // when it is the root of its scope. Its children's circles at each σ
     // do not change, so it is worked out once.
+    // A child whose circle reaches `ANY_ROOM` fills its room: it has no
+    // size of its own, and none from data.
     let diameter: Extent | undefined;
     const contentClaim = () =>
       (diameter ??= Extent(
-        sampledClaim((s) => 2 * packAt(children, ANY_ROOM, s).R)
+        sampledClaim((s) => {
+          const radii = children.map((c) => circleIn(c, ANY_ROOM, s));
+          if (radii.some((r) => r >= ANY_ROOM[0] / 4)) throw noSize();
+          return 2 * packCircles(radii, pad).R;
+        })
       ));
     const node: GoFishNode = new GoFishNode(
       {
@@ -210,14 +233,8 @@ export const Pack = createNodeOperator(
             child.layout(size, childScales)
           );
           const local = placed.map((p) => enclosingCircle(p.geometry()));
-          for (const c of local) {
-            if (!Number.isFinite(c.r) || c.r < 0)
-              throw new Error(
-                "[gofish] pack: a child has no size: no pixel size of its " +
-                  "own and no size from data, so pack cannot tell how " +
-                  "large to draw it."
-              );
-          }
+          if (local.some((c) => !Number.isFinite(c.r) || c.r < 0))
+            throw noSize();
 
           // Circles in data order; packCircles writes their x, y.
           const { at, ex, ey, R } = packCircles(
@@ -252,11 +269,13 @@ export const Pack = createNodeOperator(
             renderData: { R },
           };
         },
-        // Before layout: a pack of data sizes handed no σ fills its room,
-        // so it has the circle of the room; any other, the circle its
+        // Before layout: a pack of data sizes that solves its own σ (handed
+        // none, or a scope of its own, as in `sigmaFor`) fills its room, so
+        // it has the circle of the room; any other, the circle its
         // children's circles pack into.
-        circleIn: (room, sigma, kids) =>
-          sigma === undefined && kids.some(dataSized)
+        circleIn: (room, sigma, kids, self) =>
+          (sigma === undefined || self.isScope(0) || self.isScope(1)) &&
+          kids.some(dataSized)
             ? Math.min(room[0], room[1]) / 2
             : packAt(kids, room, sigma).R,
         // The circle pack already found, in the middle of its box; the

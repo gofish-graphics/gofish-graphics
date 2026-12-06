@@ -1320,7 +1320,12 @@ with σ), the pack's diameter is a claim in σ on both axes: the pack of its
 children's circles at each σ, with `spacing` in pixels (#967). That is not a
 line in σ, so the claim is sampled into straight pieces (`Pwl.sampled`, see
 [Piecewise-Linear Values](/internals/core/pwl)), at 0 and then doubling from
-a quarter pixel to 16384 pixels; past that it runs on as a line. The scope the
+a quarter pixel to 16384 pixels; past that it runs on as a line. Where the
+quarter pixel is comes from a first read at a σ too small to draw anything
+large, raised by 2^10 until what grows is above rounding, so no child is laid
+out large before the samples start. A child whose circle is as large as the
+room it is handed fills its room, and the pack throws: it has no size the
+pack can claim. The scope the
 pack is in solves σ from that claim, as it solves a bar chart's, and hands it
 down, so a pack inside it draws at the same σ. A pack handed no σ, or a scope
 of its own, solves its claim in its own room on the shorter side
