@@ -21,6 +21,7 @@ from gofish import (
     line,
     position,
     pack,
+    rect,
     ref,
     scatter,
     select_all,
@@ -503,4 +504,27 @@ def story_fillet_neck_sweep():
             spacing=24,
         ),
         {},
+    )
+
+
+# ── An enclosure handed a box draws inside it ───────────────────────────────
+
+
+def story_inside_its_box():
+    return (
+        spread(
+            [
+                enclose(
+                    [rect(h=40, fill="#4c78a8")],
+                    shape=Shape.box(),
+                    padding=padding,
+                    fill="#eef3f8",
+                    stroke="#4c78a8",
+                )
+                for padding in (8, 16, 24)
+            ],
+            dir="x",
+            spacing=12,
+        ),
+        {"w": 564, "h": 120},
     )

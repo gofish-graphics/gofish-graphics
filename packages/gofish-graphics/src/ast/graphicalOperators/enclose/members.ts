@@ -50,9 +50,12 @@ const TOLERANCE = 0.1;
 /** An outline as members. */
 function membersOfOutline(o: Outline): Member[] {
   if (o.ellipse !== undefined) {
+    // Its ink, as an open outline's pieces are as wide as their stroke: a
+    // stroked ellipse reaches half its stroke past its line.
     const { cx, cy, rx, ry } = o.ellipse;
-    const disc: Member = { kind: "disc", cx, cy, r: Math.max(rx, ry) };
-    return [rx === ry ? disc : { ...disc, axes: [rx, ry] }];
+    const ink = (o.width ?? 0) / 2;
+    const disc: Member = { kind: "disc", cx, cy, r: Math.max(rx, ry) + ink };
+    return [rx === ry ? disc : { ...disc, axes: [rx + ink, ry + ink] }];
   }
   if (o.box !== undefined || (o.closed && o.filled)) {
     const e = ringExtent(o.box ? [o.box.min, o.box.max] : o.points);

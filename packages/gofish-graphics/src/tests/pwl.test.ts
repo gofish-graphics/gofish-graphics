@@ -261,5 +261,36 @@ console.log("# pwl: equality and printing");
   );
 }
 
+console.log("# sampled: a function of σ through its samples");
+{
+  // A circle of radius √σ plus a 3 px gap: not a line in σ.
+  const f = (s: number) => 2 * Math.sqrt(s) + 3;
+  const xs = [0, 1, 4, 16];
+  const v = Pwl.sampled(f, xs);
+  ok(
+    "it is exact at every sample",
+    xs.every((x) => Math.abs(at(v, x) - f(x)) < 1e-12)
+  );
+  ok(
+    "between two samples it is their chord",
+    Math.abs(at(v, 2.5) - (f(1) + f(4)) / 2) < 1e-12
+  );
+  ok(
+    "past the last sample it runs on at the last chord's slope",
+    Math.abs(at(v, 28) - (f(16) + 12 * ((f(16) - f(4)) / 12))) < 1e-12
+  );
+  ok(
+    "the solve inverts it at a sample",
+    Math.abs(Pwl.solve(v, f(4))! - 4) < 1e-9
+  );
+  ok(
+    "a line sampled is that line",
+    Pwl.approxEqual(
+      Pwl.sampled((s) => 2 * s + 1, xs),
+      affine(2, 1)
+    )
+  );
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

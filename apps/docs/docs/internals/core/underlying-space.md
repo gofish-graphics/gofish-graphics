@@ -653,7 +653,10 @@ each inherent to what the origin states are:
   spread with no spacing. A part with only a data width (origin `"none"`)
   is an amount, and lies from its start as a pinned part does.
 - **A share is a claim** (#493 piece 3): on an axis where nothing in a scope
-  is sized or placed by data (`GoFishNode.carriesData`), σ has no data unit,
+  is sized or placed by data (`GoFishNode.carriesData`: a continuous type,
+  or a claim of its own that grows with σ in a node that says the σ is a
+  data size, `claimsDataSizes`, as a `pack` of data sizes does), σ has no
+  data unit,
   and it is the room a node with no size of its own takes
   (`GoFishNode.sharesRoom`). Such a leaf in a slot, or inside a node in a
   slot, claims one σ, so a spread of `n`
@@ -1502,8 +1505,11 @@ layout time by `computeAesthetic`, not via the underlying-space tree. (The
 old anomaly where a literal-pixel `min` plus a data size made `DIFFERENCE`
 while an absent `min` made `SIZE` is gone: both are `CONTINUOUS`, differing
 only in their origin state — an off-scale pixel min is a difference, an
-absent min is a `free` magnitude.) A leaf writes no claim hook: its claim is
-the one its type implies.
+absent min is a `free` magnitude.) An ellipse with a data position and a
+data size on an axis (no center) spans `CONTINUOUS(interval(min, min +
+size), "pinned")` there, as a rect does, so its scale is fit to the box it is
+drawn in and not to the point at its corner (#1417). A leaf writes no claim
+hook: its claim is the one its type implies.
 
 **Compositional operators** (`spread`, `stack`, `layer`, `enclose`)
 combine children's spaces. `spread({ glue: false })` keeps the magnitude

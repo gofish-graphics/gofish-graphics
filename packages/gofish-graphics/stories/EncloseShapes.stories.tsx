@@ -11,6 +11,7 @@ import {
   pack,
   position,
   project,
+  rect,
   ref,
   scatter,
   selectAll,
@@ -632,6 +633,28 @@ export const FilletNeckSweep: StoryObj = {
     spread({ dir: "x", spacing: 24 }, [0, 0.25, 0.5, 1].map((neck, i) => neckPanel(neck, `n${i}-`))).render(
       container
     );
+    return container;
+  },
+};
+
+// ── An enclosure handed a box draws inside it ───────────────────────────────
+
+// Three enclosures with paddings of 8, 16 and 24 px, spread across 564 px.
+// Each member, a rect with a height of its own, fills the width it is handed
+// less the padding on each side, so each padded outline is the box its
+// enclosure is handed, as a rect's would be, and the 12 px gaps stay.
+export const InsideItsBox: StoryObj = {
+  render: () => {
+    const container = initializeContainer();
+    spread(
+      { dir: "x", spacing: 12 },
+      [8, 16, 24].map((padding) =>
+        enclose(
+          { shape: Shape.box(), padding, fill: "#eef3f8", stroke: "#4c78a8" },
+          [rect({ h: 40, fill: "#4c78a8" })]
+        )
+      )
+    ).render(container, { w: 564, h: 120 });
     return container;
   },
 };
