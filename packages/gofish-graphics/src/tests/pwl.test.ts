@@ -113,7 +113,8 @@ console.log("# pwl: envelopes agree with direct evaluation");
     "parallel, dominated and nearly parallel lines keep the right winner",
     [0, 1, 1e10, 2e10, 4e10].every(
       (x) =>
-        at(upper, x) === Math.max(...lines.map((l) => l.slope * x + l.intercept))
+        at(upper, x) ===
+        Math.max(...lines.map((l) => l.slope * x + l.intercept))
     )
   );
   const many = Array.from({ length: 200 }, (_, i) =>
@@ -206,7 +207,9 @@ console.log("# pwl: the cancellation rule decides whether a sum depends on σ");
   const bent = Pwl.envelope([affine(v, 0), affine(0, 1)]);
   ok(
     "piecewise σ parts that cancel sum to a constant",
-    Pwl.isConstant(Pwl.add(bent, Pwl.scale(-1, Pwl.envelope([affine(0.3, 0), affine(0, 1)])))),
+    Pwl.isConstant(
+      Pwl.add(bent, Pwl.scale(-1, Pwl.envelope([affine(0.3, 0), affine(0, 1)])))
+    )
   );
 }
 
@@ -261,34 +264,98 @@ console.log("# pwl: equality and printing");
   );
 }
 
-console.log("# sampled: a function of σ through its samples");
+console.log("# opaque: a function of σ with no closed form, solved by search");
 {
   // A circle of radius √σ plus a 3 px gap: not a line in σ.
-  const f = (s: number) => 2 * Math.sqrt(s) + 3;
-  const xs = [0, 1, 4, 16];
-  const v = Pwl.sampled(f, xs);
+  let reads = 0;
+  const f = (s: number) => {
+    reads++;
+    return 2 * Math.sqrt(s) + 3;
+  };
+  const v = Pwl.opaque(f, 1, "2√σ + 3");
+  ok("it reads its function", at(v, 4) === 7);
+  reads = 0;
+  const sigma = Pwl.solve(v, 23)!;
   ok(
-    "it is exact at every sample",
-    xs.every((x) => Math.abs(at(v, x) - f(x)) < 1e-12)
+    "the solve finds the largest σ that fits, to a double's precision",
+    f(sigma) <= 23 && Math.abs(sigma - 100) < 1e-9,
+    `${sigma}`
   );
   ok(
-    "between two samples it is their chord",
-    Math.abs(at(v, 2.5) - (f(1) + f(4)) / 2) < 1e-12
+    "it reads the function about SEARCH_STEPS times",
+    reads <= Pwl.SEARCH_STEPS + 12,
+    `${reads}`
   );
   ok(
-    "past the last sample it runs on at the last chord's slope",
-    Math.abs(at(v, 28) - (f(16) + 12 * ((f(16) - f(4)) / 12))) < 1e-12
+    "nothing fits a target below its value at 0",
+    Pwl.solve(v, 2) === undefined
   );
   ok(
-    "the solve inverts it at a sample",
-    Math.abs(Pwl.solve(v, f(4))! - 4) < 1e-9
+    "a value that stops growing does not solve a target it never reaches",
+    Pwl.solve(
+      Pwl.opaque((s) => Math.min(s, 10), 1, "min(σ, 10)"),
+      20
+    ) === undefined
+  );
+  // A value that dips: the search finds a σ that fits, maybe not the largest.
+  const dip = Pwl.opaque((s) => (s > 5 && s < 6 ? s - 2 : s), 1, "dip");
+  const d = Pwl.solve(dip, 5.5)!;
+  ok(
+    "a value that dips still solves to a σ that fits",
+    at(dip, d) <= 5.5,
+    `${d}`
+  );
+  const sum = Pwl.add(v, affine(1, 10));
+  ok(
+    "a sum with a line is opaque and reads both",
+    sum.kind === "opaque" && at(sum, 4) === 7 + 14
+  );
+  const top = Pwl.max(v, affine(0, 9));
+  ok(
+    "a max with a line is opaque and reads the larger",
+    top.kind === "opaque" && at(top, 1) === 9 && at(top, 16) === 11
   );
   ok(
-    "a line sampled is that line",
-    Pwl.approxEqual(
-      Pwl.sampled((s) => 2 * s + 1, xs),
-      affine(2, 1)
-    )
+    "a scaling is opaque, and 0 times it is 0",
+    at(Pwl.scale(3, v), 4) === 21 && Pwl.isZero(Pwl.scale(0, v))
+  );
+  ok(
+    "a shift is opaque and reads shifted",
+    at(Pwl.addConstant(v, -3), 4) === 4
+  );
+  ok("it is never constant", !Pwl.isConstant(v));
+  const grows = Pwl.rising(v)!;
+  ok(
+    "what grows of it is it less its value at 0",
+    at(grows, 4) === 4 && Math.abs(Pwl.solve(grows, 20)! - 100) < 1e-9
+  );
+  ok(
+    "the fill rule takes it: σ = 0 where its fixed part fills the slot",
+    Pwl.fill(v, 3) === 0
+  );
+  ok(
+    "it equals only itself",
+    Pwl.approxEqual(v, v) &&
+      !Pwl.approxEqual(v, Pwl.opaque(f, 1, "2√σ + 3")) &&
+      !Pwl.approxEqual(v, affine(1, 3))
+  );
+  ok(
+    "it prints its label, and what is made of it prints its parts",
+    Pwl.print(v) === "2√σ + 3" &&
+      Pwl.print(Pwl.add(v, affine(1, 10))) === "2√σ + 3 + 1σ + 10",
+    Pwl.print(Pwl.add(v, affine(1, 10)))
+  );
+  // Read through a line that doubles σ: h(t) = f(t / 2).
+  const h = Pwl.through(v, affine(2, 0));
+  ok(
+    "read through a line, it reads f at the σ the line solves",
+    h.kind === "opaque" && Math.abs(at(h, 8) - f(4)) < 1e-12
+  );
+  // f a line read through an opaque g: h(t) = f(the σ at which g fits t).
+  const hg = Pwl.through(affine(1, 0), v);
+  ok(
+    "a line read through it reads the line at the σ it solves",
+    Math.abs(at(hg, 23) - 100) < 1e-9 && at(hg, 2) === 0
   );
 }
 

@@ -33,6 +33,13 @@ that σ. If the claims were opaque `number => number` functions, the solve would
 search, and nothing could tell whether a subtree depends on the data at all. With
 closed forms, both questions are answered by looking at slopes.
 
+One kind is the exception: an **opaque** value, a function of σ with no closed form,
+solved by search. It is allowed only for a claim that no piecewise-linear value can say.
+Today that is one claim, the diameter of a `pack` of sizes from data (#967): circles
+that grow with σ and gaps in pixels do not pack into a line, and d3's arrangement has no
+formula in σ. A pack of pixel sizes, and every claim with a closed form, stays piecewise
+linear.
+
 ## The values
 
 ```ts twoslash
@@ -46,7 +53,15 @@ type Segment = { from: number; to: number; slope: number; intercept: number };
 // order, start at 0, meet end to end, and run to ∞.
 type Piecewise = { kind: "piecewise"; segments: Segment[] };
 
-type Value = Affine | Piecewise;
+// The exception: a function of σ with no closed form, solved by search.
+type Opaque = {
+  kind: "opaque";
+  at: (sigma: number) => number;
+  rate: number;
+  label: string;
+};
+
+type Value = Affine | Piecewise | Opaque;
 ```
 
 Values are plain data, and the operations are free functions: `at(v, σ)` evaluates,
@@ -94,13 +109,27 @@ wholly above its baseline.
 content's σ, and the share is the content's plot. Below `g(0)` it is `f(0)`, where `g`
 is flat it jumps as `solve` does, and past a `g` that ends flat it stays constant.
 
-`sampled(f, xs)` is a function of σ that is not piecewise linear, as the
-piecewise-linear value through its samples at `xs` (ascending, from 0), run on
-past the last by the last chord's slope. It is exact at the samples and
-wherever `f` is a line. A circle `pack` of data sizes claims its diameter this
-way (#967), since circles that grow with σ and gaps in pixels do not pack into
-a line in σ. It is a declared shortcut: the right claim is any function that
-only grows, which the solve inverts by search (#1425).
+`opaque(at, rate, label)` is the exception (`kind: "opaque"`). It is read at each σ
+where it is needed (`at`), and it is expected to only grow with σ. `rate` is a slope it
+never falls below, `v(σ) ≥ rate·σ`, which bounds the search. `label` is what `print`
+shows. The operations stay closed over it, each by a rule of its own:
+
+- `add`, `addConstant`, `scale` and `envelope` (so `max` and `abs`) with an opaque value
+  give an opaque value that reads its parts at σ. The rate is summed, scaled, or the
+  largest of a max, which is a bound for sums, positive scalings and maxes of bounded
+  values and a guess otherwise. `scale(0, v)` is `ZERO`.
+- `through(f, g)` with an opaque `f` or `g` is opaque. At `t` it reads `f` at the σ
+  that `g` solves to for `t`: 0 below `g(0)`, and where a piecewise `g` ends flat below
+  `t`, the σ where it stops rising.
+- `isConstant` is false: an opaque value is made only for a size that grows with σ, and
+  reading it to check would lay out what it measures at sizes no layout asked for.
+- `rising` is the value less its value at σ = 0, itself opaque, since it has no last
+  segment.
+- `approxEqual` holds only for the same value: there is no form to compare.
+- `print` is its label, and a value made from it prints its parts around the label.
+
+There is no flag saying whether an opaque value only grows. The search would do the same
+with or without one, so nothing would read it.
 
 `print` renders a value as its equation: `40σ + 16`, or `max(σ + 30, 2σ)` for a value
 that bends upward, matching the forms in the
@@ -113,6 +142,18 @@ where `v` equals the target**, or undefined when there is none or the solutions 
 to ∞ (a value flat at the target leaves σ undetermined). For a value that rises, that is
 its one solution. For the max of claims that dips and then rises, it is where the value
 rises through the target, which is the σ that fills the box.
+
+An opaque value is solved by search (`searchFit`). It returns a σ at which the value
+**fits** the target, not one at which it equals it: undefined when the value at σ = 0 is
+already more, and 0 when that is the target up to rounding. The search starts at
+`target / rate`, where a value that never falls below its rate does not fit, doubles
+while it still fits (a rate that is only a guess), and halves the interval between 0 and
+there 52 times (`SEARCH_STEPS`), to a double's precision. When the value only grows,
+that is the largest σ that fits. When it does not, as a pack's diameter does not (d3
+rearranges its circles in jumps as σ changes, #1430), it is a σ that fits, which may not
+be the largest. With a rate that is a bound, it reads no σ past `target / rate`, so a
+pack lays out no child wider than its room. That is the reason the rate is a bound and
+not a best guess.
 
 Because σ ≥ 0, a claim whose fixed parts are already larger than the target has no
 solution, rather than a negative σ. `fill(v, target)` is the one rule for a claim in its

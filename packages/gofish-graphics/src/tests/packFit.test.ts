@@ -15,8 +15,11 @@
  */
 // @ts-ignore -- dist may not exist at typecheck time; the test script builds first.
 import * as GoFish from "../../dist/index.js";
-import { packEnclose } from "d3-hierarchy";
+import { packEnclose, packSiblings } from "d3-hierarchy";
 import { check, items, report } from "./testHelpers";
+// The source, for the checks that count a pack's trial layouts.
+import * as Src from "../lib";
+import { GoFishNode } from "../ast/_node";
 
 const { chart, circle, ellipse, enclose, pack, rect, layer, ref, v, Shape } =
   GoFish as any;
@@ -204,6 +207,183 @@ console.log("# huge data values are sizes, not a child that fills its room");
       ds.length === 2 && near(around(ds).d, 200, 0.5),
       message || ds
     );
+  }
+}
+
+console.log("# a pack of data sizes never draws past its room");
+{
+  // The pack's diameter has no closed form in σ, and d3 rearranges its
+  // circles as σ changes, so it is not even monotone. The scope searches
+  // it for a σ that fits. Over 867 packs that can fit, none draws past its
+  // room beyond rounding (1e-9 of the room); some draw short of it, where
+  // d3's arrangement jumps past the room. The counts are the ones the
+  // design measured (#1425): 64 short by more than 1 px, worst 12.7%.
+  const sets = [
+    [1, 1.3, 2, 5, 8, 0.5, 3],
+    Array(12).fill(1),
+    [10, 0.1, 0.1, 0.1, 0.1, 0.1],
+    Array.from({ length: 16 }, (_, i) => i + 1),
+  ];
+  const gaps = [0, 1, 2, 5, 10, 30, 60];
+  // The pack of the gaps alone: what it draws at σ = 0.
+  const gapsAlone = (r: number[], g: number) => {
+    const cs = r.map(() => ({ r: g / 2, x: 0, y: 0 }));
+    packSiblings(cs);
+    return 2 * Math.max(...cs.map((c) => Math.hypot(c.x, c.y)));
+  };
+  let n = 0;
+  let past = 0;
+  let short = 0;
+  let worst = 0;
+  for (const r of sets)
+    for (const g of gaps)
+      for (let room = 40; room <= 1200; room += 37) {
+        if (gapsAlone(r, g) > room) continue;
+        n++;
+        const d = around(
+          discsOf(
+            await pack(
+              { spacing: g },
+              r.map((x) => circle({ r: v(x) }))
+            ).toDisplayList({ w: room, h: room })
+          )
+        ).d;
+        if (d > room * (1 + 1e-9)) past++;
+        if (room - d > 1) short++;
+        worst = Math.max(worst, (room - d) / room);
+      }
+  check("none of 867 packs draws past its room", n === 867 && past === 0, {
+    n,
+    past,
+  });
+  check(
+    "at most 64 are short by more than 1 px, by at most 12.7%",
+    short <= 64 && worst <= 0.127,
+    { short, worst }
+  );
+}
+
+console.log("# twelve circles with 30 px gaps fit 1076 px");
+{
+  // Sampled at doubling σs, the claim's chord missed a jump here and drew
+  // 79 px past the room.
+  const ds = discsOf(
+    await pack(
+      { spacing: 30 },
+      Array.from({ length: 12 }, () => circle({ r: v(1) }))
+    ).toDisplayList({ w: 1076, h: 1076 })
+  );
+  const d = around(ds).d;
+  check("they fit, within rounding", d <= 1076 + 1e-6 && d > 1070, d);
+}
+
+console.log("# with no spacing, a pack fills its room");
+{
+  const ds = discsOf(
+    await pack(
+      {},
+      Array.from({ length: 12 }, () => circle({ r: v(1) }))
+    ).toDisplayList({ w: 500, h: 500 })
+  );
+  const d = around(ds).d;
+  check("twelve equal circles fit 500 px", d <= 500 + 1e-6 && d > 470, d);
+}
+
+console.log("# packs in a spread share one scale");
+{
+  const radii = [
+    [1, 2, 3],
+    [4, 1],
+    [2, 2, 2, 2],
+  ];
+  const ds = discsOf(
+    await Src.spread(
+      { dir: "x", spacing: 10 },
+      radii.map((rs) =>
+        Src.pack(
+          { spacing: 3 },
+          rs.map((x) => Src.circle({ r: Src.v(x) }))
+        )
+      )
+    ).toDisplayList({ w: 600, h: 300 })
+  );
+  const scales = ds.map((d, i) => d.r / radii.flat()[i]);
+  const right = Math.max(...ds.map((d) => d.cx + d.r));
+  const left = Math.min(...ds.map((d) => d.cx - d.r));
+  check(
+    "every circle is drawn at one scale, and the spread fits its 600 px",
+    Math.max(...scales) - Math.min(...scales) < 1e-9 &&
+      left >= -1e-6 &&
+      right <= 600 + 1e-6,
+    { scales, left, right }
+  );
+}
+
+console.log("# the search lays out no child much wider than the room");
+{
+  // Count the trial layouts of each enclose, the σs they are read at, and
+  // the widest one drawn. A child that answers its circle by a trial
+  // layout is laid out at each σ the search reads, so the widest must stay
+  // near the room even for data of 1e21.
+  let layouts = 0;
+  let widest = 0;
+  const sigmas = new Set<number | undefined>();
+  const layout = GoFishNode.prototype.layout;
+  GoFishNode.prototype.layout = function (this: GoFishNode, ...args) {
+    const out = layout.apply(this, args);
+    if (this.type === "enclose") {
+      layouts++;
+      sigmas.add(args[1]?.[0]?.sigma);
+      const box = this.geometry().box;
+      widest = Math.max(
+        widest,
+        box.max[0] - box.min[0],
+        box.max[1] - box.min[1]
+      );
+    }
+    return out;
+  } as typeof layout;
+  try {
+    for (const [label, big] of [
+      ["one level", 1],
+      ["nested, data of 1e21", 1e21],
+    ] as const) {
+      layouts = 0;
+      widest = 0;
+      sigmas.clear();
+      const fillet = (kids: unknown[]) =>
+        Src.enclose(
+          { shape: Src.Shape.fillet({ radius: 4 }), padding: 3 },
+          kids as never
+        );
+      const node =
+        big === 1
+          ? Src.pack(
+              { spacing: 4 },
+              [1, 2, 3, 4, 5, 6].map((x) =>
+                fillet([Src.circle({ r: Src.v(x) })])
+              )
+            )
+          : Src.pack(
+              { spacing: 6 },
+              [1, 2, 3].map((k) =>
+                fillet([
+                  Src.pack(
+                    { spacing: 2 },
+                    [1, 2, 3].map((x) => Src.circle({ r: Src.v(x * k * big) }))
+                  ),
+                ])
+              )
+            );
+      const ds = discsOf(await node.toDisplayList({ w: 400, h: 400 }));
+      check(
+        `${label}: it fits 400 px, reads about 54 σs, and lays out nothing wider than 2 rooms`,
+        around(ds).d <= 400 + 1e-6 && sigmas.size <= 60 && widest <= 800,
+        { d: around(ds).d, layouts, sigmas: sigmas.size, widest }
+      );
+    }
+  } finally {
+    GoFishNode.prototype.layout = layout;
   }
 }
 

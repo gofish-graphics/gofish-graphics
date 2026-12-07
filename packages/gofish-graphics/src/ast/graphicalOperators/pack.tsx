@@ -53,38 +53,33 @@ const packCircles = (radii: number[], pad: number) => {
 };
 
 /**
- * `f`, a size in pixels at each σ that is not piecewise linear in it, as the
- * claim the scope solve inverts ({@link Pwl.sampled}). The samples are 0,
- * then doubling from the σ where the part that grows with σ is a quarter
- * pixel to the σ where it is 16384 pixels (17 samples). Past that the claim
- * runs on as a line, which a pack nearly is when its circles are large
- * beside its pixel gaps. The part that grows is first read at a σ too
- * small to draw anything large, raised by 2^10 until it is above rounding,
- * so no child is laid out large before the samples start (σ = 1 can be
- * millions of pixels when the data values are large).
- *
- * SHORTCUT (TODO #1425): see {@link Pwl.sampled}. The samples stop at 16384
- * pixels because a child that answers its circle by a trial layout is laid
- * out at each one, and an `enclose` drawn millions of pixels wide runs out
- * of memory. The diameter jumps between samples where d3's front chain
- * changes its arrangement, so the straight pieces can be off by several
- * percent there (see #1425).
+ * The diameter of a pack of `children` at each σ: `f`, with no closed form in
+ * σ, as the claim the scope solve searches ({@link Pwl.opaque}), each σ read
+ * once. Its rate, a slope it never falls below, is its widest child's: a
+ * pack is at least as wide as each child, and a child's circle at least as
+ * wide as its claim, which grows at least at its claim's rate. It is read
+ * off the claims, not off a layout, and the search reads no σ past the one
+ * at which that child alone would fill the room, so no child is laid out
+ * wider than the room (a layout at σ = 1 could draw a child millions of
+ * pixels wide when the data values are large).
  */
-const sampledClaim = (f: (sigma: number) => number): Pwl.Value => {
-  const f0 = f(0);
-  const rounding = 1e-9 * Math.max(1, Math.abs(f0));
-  let probe = 2 ** -40;
-  let grown = f(probe) - f0;
-  while (grown <= rounding && probe < 2 ** 40) {
-    probe *= 2 ** 10;
-    grown = f(probe) - f0;
-  }
-  const slope = grown / probe;
-  const s0 = 0.25 / (slope > 0 && Number.isFinite(slope) ? slope : 1);
-  return Pwl.sampled(f, [
-    0,
-    ...Array.from({ length: 17 }, (_, k) => s0 * 2 ** k),
-  ]);
+const searchedClaim = (
+  children: readonly GoFishAST[],
+  f: (sigma: number) => number
+): Pwl.Value => {
+  const read = new Map<number, number>();
+  const at = (sigma: number) => {
+    let v = read.get(sigma);
+    if (v === undefined) read.set(sigma, (v = f(sigma)));
+    return v;
+  };
+  const rates = children.map((c) =>
+    Math.max(
+      0,
+      ...c.resolveExtent().map((e) => (e === undefined ? 0 : Pwl.rate(e.width)))
+    )
+  );
+  return Pwl.opaque(at, Math.max(...rates), `pack(${children.length})(σ)`);
 };
 
 /** The room a pack of data sizes reads its children's circles in. A data
@@ -193,7 +188,7 @@ export const Pack = createNodeOperator(
       if (diameter !== undefined) return diameter;
       if (children.some(fillsRoom)) throw noSize();
       return (diameter = Extent(
-        sampledClaim((s) => 2 * packAt(children, ANY_ROOM, s).R)
+        searchedClaim(children, (s) => 2 * packAt(children, ANY_ROOM, s).R)
       ));
     };
     const node: GoFishNode = new GoFishNode(
