@@ -8,7 +8,7 @@ Each block is named by the comment above it. `page.html` places a block with
 
 ```js
 // Shared by the renders below. The stroke is 10 px and half
-// transparent, so the path is where the darker inner half
+// transparent, so the fill edge is where the darker inner half
 // meets the lighter outer half.
 const ink = {
   fill: "#cfe0f1",
@@ -131,4 +131,205 @@ chart(sales)
 chart(sales).flow(spread(by="region", dir="x")).mark(
     rect(h="value", stroke="black", stroke_width=3, stroke_align="inside")
 )
+```
+
+<!-- id: histogram -->
+
+```js
+// Case 1a, today. A histogram: partition places the bins
+// on a continuous rating scale.
+chart(ratings, { axes: true })
+  .flow(partition({ by: field("rating").bin(Binning.step(1)), dir: "x" }))
+  .mark(rect({ h: field("rating").count(), ...ink }))
+  .render(container, { w: 240, h: 140 });
+```
+
+<!-- id: grouped -->
+
+```js
+// Case 1b, today. Grouped bars, the series spread with
+// spacing 0 inside each group.
+chart(sales)
+  .flow(
+    spread({ by: "g", dir: "x", spacing: 24 }),
+    spread({ by: "s", dir: "x", spacing: 0 })
+  )
+  .mark(rect({ w: 30, h: "v", ...ink }))
+  .render(container, { w: 220, h: 170 });
+```
+
+<!-- id: grouped-standin -->
+
+```js
+// Case 1b, stand-in: the spacing of 0 is kept between
+// stroke edges.
+chart(sales)
+  .flow(
+    spread({ by: "g", dir: "x", spacing: 24 }),
+    spread({ by: "s", dir: "x", spacing: 10 })
+  )
+  .mark(rect({ w: 30, h: "v", ...ink }))
+  .render(container, { w: 220, h: 170 });
+```
+
+<!-- id: toggle -->
+
+```js
+// Proposed, not built. The highlighted bar of case 4 with
+// its neighbors kept still: 16 px between fill edges.
+spread(
+  { dir: "x", spacing: Spacing.box(16, { stroke: false }), alignment: "end" },
+  [
+    rect({ w: 40, h: 80, fill: "#cfe0f1" }),
+    rect({ w: 40, h: 80, ...ink }),
+    rect({ w: 40, h: 80, fill: "#cfe0f1" }),
+  ]
+);
+// The default, 16 px between stroke edges. All three
+// are the same.
+spread({ dir: "x", spacing: 16 }, bars);
+spread({ dir: "x", spacing: Spacing.box(16) }, bars);
+spread({ dir: "x", spacing: Spacing.box(16, { stroke: true }) }, bars);
+```
+
+<!-- id: toggle-py -->
+
+```python
+# Proposed, not built.
+spread(bars, dir="x", spacing=Spacing.box(16, stroke=False), alignment="end")
+```
+
+<!-- id: stack -->
+
+```js
+// Case 2, today. A stack of stroked bars.
+chart(
+  [
+    { k: "a", v: 30 },
+    { k: "b", v: 40 },
+    { k: "c", v: 20 },
+  ],
+  { axes: true }
+)
+  .flow(stack({ by: "k", dir: "y" }))
+  .mark(rect({ w: 40, h: "v", ...ink }))
+  .render(container, { w: 120, h: 180 });
+```
+
+<!-- id: touching-standin -->
+
+```js
+// Case 3, stand-in: the spread's circles touch at their
+// stroke edges,
+// as the packed circles do on this branch.
+spread({ dir: "x", spacing: 48, alignment: "middle" }, [
+  pack({ spacing: 0 }, [
+    circle({ r: 30, ...ink }),
+    circle({ r: 22, ...ink }),
+    circle({ r: 16, ...ink }),
+  ]),
+  spread({ dir: "x", spacing: 10, alignment: "middle" }, [
+    circle({ r: 22, ...ink }),
+    circle({ r: 22, ...ink }),
+    circle({ r: 22, ...ink }),
+  ]),
+]).render(container, { w: 420, h: 130 });
+```
+
+<!-- id: highlight-standin -->
+
+```js
+// Case 4, stand-in: the spacing of 16 is kept
+// between stroke edges, so the highlighted bar takes 10 px
+// more room.
+spread({ dir: "x", spacing: 21, alignment: "end" }, [
+  rect({ w: 40, h: 80, fill: "#cfe0f1" }),
+  rect({ w: 40, h: 80, ...ink }),
+  rect({ w: 40, h: 80, fill: "#cfe0f1" }),
+]).render(container, { w: 200, h: 120 });
+```
+
+<!-- id: enclose-standin -->
+
+```js
+// Case 5, stand-in: every outline is 6 px from the
+// stroke edge.
+// 11 = 6 + half the 10 px stroke.
+spread({ dir: "x", spacing: 36, alignment: "middle" }, [
+  enclose({ shape: Shape.box(), ...outline, padding: 11 }, [
+    rect({ w: 50, h: 50, ...ink }),
+  ]),
+  enclose({ shape: Shape.blob(), ...outline, padding: 11 }, [
+    rect({ w: 50, h: 50, ...ink }),
+  ]),
+  enclose({ shape: Shape.box(), ...outline, padding: 11 }, [
+    circle({ r: 25, ...ink }),
+  ]),
+  enclose({ shape: Shape.spine(), ...outline }, [circle({ r: 25, ...ink })]),
+]).render(container, { w: 440, h: 120 });
+```
+
+<!-- id: scatter -->
+
+```js
+// Case 6, today. Stroked dots at positions on a scale.
+chart(
+  [
+    { id: "a", x: 10, y: 10 },
+    { id: "b", x: 20, y: 30 },
+    { id: "c", x: 30, y: 20 },
+  ],
+  { axes: true }
+)
+  .flow(scatter({ by: "id", x: "x", y: "y" }))
+  .mark(circle({ r: 14, ...ink }))
+  .render(container, { w: 260, h: 180 });
+```
+
+<!-- id: fills-standin -->
+
+```js
+// Case 7, stand-in for the rule: each stroke edge fills
+// its room, and the 12 px are between stroke edges.
+spread(
+  { dir: "x", spacing: 22 },
+  [1, 2, 3].map(() => rect({ w: 102, h: 40, ...ink }))
+).render(container, { w: 360, h: 70 });
+```
+
+<!-- id: tile-today -->
+
+```js
+// Case 8, today. A treemap with spacing 8.
+chart([
+  { k: "a", v: 6 },
+  { k: "b", v: 3 },
+  { k: "c", v: 2 },
+  { k: "d", v: 1 },
+])
+  .flow(
+    tile({
+      by: "k",
+      size: "v",
+      tiling: Tiling.squarify(),
+      spacing: 8,
+      round: false,
+    })
+  )
+  .mark(rect({ ...ink }))
+  .render(container, { w: 240, h: 150 });
+```
+
+<!-- id: tile-standin -->
+
+```js
+// Case 8, stand-in for a gap between stroke edges: the same
+// treemap with spacing 18, so 8 px are between stroke edges.
+tile({
+  by: "k",
+  size: "v",
+  tiling: Tiling.squarify(),
+  spacing: 18,
+  round: false,
+});
 ```
