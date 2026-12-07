@@ -19,6 +19,7 @@ import type { GoFishAST } from "./_ast";
 import { resolveReferences } from "./_ref";
 import { axisScale, pxOf, type AxisMap, type AxisScale } from "./domain";
 import { lowerToDisplayList } from "./displayList/lower";
+import { layoutPalettePatterns, layoutPatterns } from "./patternUnits";
 import type { ScalePaint, ScalePatterns } from "./paint";
 import { paintDocument } from "./displayList/paintSVG";
 import type { InteractionRuntime } from "../interaction/runtime";
@@ -483,7 +484,6 @@ export async function layout(
   // Every pattern the render paints with is laid out once the color scale is
   // final: its unit by this same pipeline, in a session that shares the
   // scale, and lowered into one tile (`ast/paint.ts`).
-  const { layoutPatterns } = await import("./patternUnits");
   await layoutPatterns(child, contexts.session, layOutUnit);
   // Resolve axis names (polar theta/r, geo lon/lat, …) BEFORE space inference
   // reads the dims: run each node's deferred axis-scope work (a mark's `dims`,
@@ -596,7 +596,6 @@ export async function layout(
   // owns the scale draws its legend (a unit's layout has none), so the
   // layout of a unit never reaches them.
   if (hasLegend && isCategoricalScale(unitScale)) {
-    const { layoutPalettePatterns } = await import("./patternUnits");
     await layoutPalettePatterns(contexts.session, layOutUnit);
   }
   child._chromeRequest = {
@@ -1333,7 +1332,6 @@ async function layoutOnce(
     // This render owns the color scale, so it lays out the scale's palette
     // patterns, now that the scale is complete and before anything lowers
     // (its legend, when it draws one, has laid them out already).
-    const { layoutPalettePatterns } = await import("./patternUnits");
     await layoutPalettePatterns(session, layOutUnit);
     return laidOut;
   } finally {
