@@ -1311,7 +1311,8 @@ gives the radius `enclosingCircle` would report if the node were laid out in
 data size of 0, which is 0 px at every σ, so a pack whose data sizes are
 all 0 needs none), or the room. A `pack` answers with the pack of its
 children's circles, and a pack that solves its own σ answers its room's
-circle, which bounds the circle it draws. A node that has no closed form (an `enclose`, a `rect`) is laid out
+circle: it draws short of it, or past it when its gaps alone are wider than
+the room. A node that has no closed form (an `enclose`, a `rect`) is laid out
 in the room at σ to read it, a trial layout (the helper `circleIn`), and the
 real layout replaces it: `layout()` clears the node's ledger first. A `ref`
 has no circle before layout, because its target is laid out where it is, so

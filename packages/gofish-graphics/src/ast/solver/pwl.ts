@@ -94,6 +94,12 @@ export const opaque = (
 type Combination = { leaves: Map<Opaque, number>; rest: Pwl };
 const combinationOf = new WeakMap<Opaque, Combination>();
 
+/** The parts of an opaque max ({@link envelope}) and of an opaque read
+ *  through ({@link through}), so {@link approxEqual} compares two built
+ *  apart by their parts. */
+const maxOf = new WeakMap<Opaque, readonly Value[]>();
+const throughOf = new WeakMap<Opaque, readonly [Value, Value]>();
+
 /** `v` as a {@link Combination}: its own, or itself once. */
 const formOf = (v: Opaque): Combination =>
   combinationOf.get(v) ?? { leaves: new Map([[v, 1]]), rest: ZERO };
@@ -349,11 +355,17 @@ function combine(leaves: Map<Opaque, number>, rest: Pwl): Value {
     ]),
     () =>
       [
-        ...terms.map(([leaf, k]) =>
-          k === 1 ? leaf.label() : `${k}·(${leaf.label()})`
-        ),
-        ...(isZero(rest) ? [] : [print(rest)]),
-      ].join(" + ")
+        ...terms.map(([leaf, k]) => [k, leaf.label()] as const),
+        ...(isZero(rest) ? [] : [[1, print(rest)] as const]),
+      ]
+        .map(([k, label], i) => {
+          const sign = k < 0 ? (i === 0 ? "-" : " - ") : i === 0 ? "" : " + ";
+          const m = Math.abs(k);
+          // A label may be a sum, so one taken away is in parentheses.
+          if (m === 1) return sign + (k < 0 ? `(${label})` : label);
+          return `${sign}${m}·(${label})`;
+        })
+        .join("")
   );
   combinationOf.set(v, { leaves: new Map(terms), rest });
   return v;
@@ -410,11 +422,13 @@ export function through(f: Value, g: Value): Value {
             fl.intercept - (fl.slope * gl.intercept) / gl.slope
           )
         : undefined;
-    return opaque(
+    const read = opaque(
       (t) => at(f, sigmaAt(t)),
       line,
       () => `(${print(f)}) through (${print(g)})`
     );
+    throughOf.set(read, [f, g]);
+    return read;
   }
   const out: Segment[] = [];
   const push = (from: number, to: number, slope: number, intercept: number) => {
@@ -503,8 +517,8 @@ function hull(lines: readonly Segment[], lo: number, hi: number): Segment[] {
 export function envelope(vs: readonly Value[]): Value {
   if (vs.length === 1) return vs[0];
   if (vs.length === 0) return constant(-Infinity);
-  if (vs.some(isOpaque))
-    return opaque(
+  if (vs.some(isOpaque)) {
+    const top = opaque(
       (x) => Math.max(...vs.map((v) => at(v, x))),
       // max ≥ each, so any one's line is below it: the steepest.
       vs
@@ -521,6 +535,9 @@ export function envelope(vs: readonly Value[]): Value {
         ),
       () => `max(${vs.map(print).join(", ")})`
     );
+    maxOf.set(top, vs);
+    return top;
+  }
   const inputs = (vs as Pwl[]).map(segmentsOf);
   if (vs.every(isAffine))
     return fromSegments(
@@ -726,12 +743,31 @@ export const approxEqual = (a: Value, b: Value, tolerance = 1e-6): boolean => {
   if (a === b) return true;
   if (a.kind === "opaque" || b.kind === "opaque") {
     if (a.kind !== "opaque" || b.kind !== "opaque") return false;
+    // Leaves are the same when they are one value, or a max or a read
+    // through of parts that are.
+    const same = (x: Opaque, y: Opaque): boolean => {
+      if (x === y) return true;
+      const [mx, my] = [maxOf.get(x), maxOf.get(y)];
+      if (mx && my)
+        return (
+          mx.every((u) => my.some((w) => approxEqual(u, w, tolerance))) &&
+          my.every((w) => mx.some((u) => approxEqual(u, w, tolerance)))
+        );
+      const [tx, ty] = [throughOf.get(x), throughOf.get(y)];
+      return (
+        tx !== undefined &&
+        ty !== undefined &&
+        approxEqual(tx[0], ty[0], tolerance) &&
+        approxEqual(tx[1], ty[1], tolerance)
+      );
+    };
     const [fa, fb] = [formOf(a), formOf(b)];
     return (
       fa.leaves.size === fb.leaves.size &&
-      [...fa.leaves].every(
-        ([leaf, k]) =>
-          fb.leaves.has(leaf) && Math.abs(fb.leaves.get(leaf)! - k) <= tolerance
+      [...fa.leaves].every(([leaf, k]) =>
+        [...fb.leaves].some(
+          ([other, m]) => Math.abs(m - k) <= tolerance && same(leaf, other)
+        )
       ) &&
       approxEqual(fa.rest, fb.rest, tolerance)
     );

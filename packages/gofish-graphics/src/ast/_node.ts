@@ -477,8 +477,9 @@ export type GeometryFn = (
  * laid out in a box of `room` pixels, with the sizes it draws from data at
  * `sigma` pixels per data unit (undefined: no σ is handed down), worked out
  * before layout from the node's options and its children's answers. A node
- * that fills its room answers the room's circle, which bounds what it
- * draws: a pack that solves its own σ may draw a circle short of it.
+ * that fills its room answers the room's circle: a pack that solves its
+ * own σ draws a circle short of it, or, when its gaps alone are wider than
+ * the room, past it.
  * Undefined when the node cannot say in closed form; the helper
  * {@link circleIn} then lays it out there (a trial layout). The circle's
  * center is the middle of the box the node takes there.

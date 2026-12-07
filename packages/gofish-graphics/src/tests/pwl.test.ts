@@ -371,6 +371,23 @@ console.log("# opaque: a function of σ with no closed form, solved by search");
       Pwl.add(affine(1, 5), v)
     ) && !Pwl.approxEqual(Pwl.add(v, affine(1, 0)), Pwl.add(v, affine(2, 0)))
   );
+  ok(
+    "maxes and reads through built apart are equal when their parts are",
+    Pwl.approxEqual(
+      Pwl.add(Pwl.max(v, affine(0, 10)), affine(1, 0)),
+      Pwl.add(affine(1, 0), Pwl.max(affine(0, 10), v))
+    ) &&
+      Pwl.approxEqual(
+        Pwl.through(v, affine(2, 0)),
+        Pwl.through(v, affine(2, 0))
+      ) &&
+      !Pwl.approxEqual(Pwl.max(v, affine(0, 10)), Pwl.max(v, affine(0, 11)))
+  );
+  ok(
+    "a difference prints with a minus sign",
+    Pwl.print(Pwl.add(affine(0, 5), Pwl.negate(v))) === "-(2σ + √σ + 3) + 5",
+    Pwl.print(Pwl.add(affine(0, 5), Pwl.negate(v)))
+  );
   ok("it is never constant", !Pwl.isConstant(v));
   const grows = Pwl.rising(v)!;
   ok(

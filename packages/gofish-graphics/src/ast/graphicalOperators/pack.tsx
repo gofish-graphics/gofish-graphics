@@ -52,6 +52,14 @@ const packCircles = (radii: number[], pad: number) => {
   return { at, ex, ey, R };
 };
 
+/** How far the outlines in `node` can reach past its paths, summed down its
+ *  subtree: what its claim may exceed its path by on each side. */
+const outlinesIn = (node: GoFishAST): number =>
+  node instanceof GoFishNode
+    ? node.claimedOverhang +
+      node.children.reduce((sum, c) => sum + outlinesIn(c), 0)
+    : 0;
+
 /**
  * The diameter of a pack of `children` at each σ: `f`, with no closed form in
  * σ, as the claim the scope solve searches ({@link Pwl.opaque}), each σ read
@@ -63,14 +71,6 @@ const packCircles = (radii: number[], pad: number) => {
  * wider than the room (a layout at σ = 1 could draw a child millions of
  * pixels wide when the data values are large).
  */
-/** How far the outlines in `node` can reach past its paths, summed down its
- *  subtree: what its claim may exceed its path by on each side. */
-const outlinesIn = (node: GoFishAST): number =>
-  node instanceof GoFishNode
-    ? node.claimedOverhang +
-      node.children.reduce((sum, c) => sum + outlinesIn(c), 0)
-    : 0;
-
 const searchedClaim = (
   children: readonly GoFishAST[],
   f: (sigma: number) => number
@@ -104,13 +104,15 @@ const searchedClaim = (
 const ANY_ROOM: Size = [1e9, 1e9];
 
 /** Whether `child` fills the room it is handed: its circle at σ = 0, where
- *  every data size is 0, changes with the room. Such a child has no size of
+ *  every data size is 0, grows with the room. Such a child has no size of
  *  its own and none from data, so a pack cannot claim one for it. Reading
  *  it at σ = 0 lays no data size out large, however large its values. */
 const fillsRoom = (child: GoFishAST): boolean => {
   const r = circleIn(child, ANY_ROOM, 0);
   const wider = circleIn(child, [2 * ANY_ROOM[0], 2 * ANY_ROOM[1]], 0);
-  return Math.abs(wider - r) > 1e-9 * Math.max(1, r);
+  // A child that fills its room grows with it, by about half the room;
+  // one that does not differs only by rounding at coordinates this large.
+  return wider - r > 1e-6 * ANY_ROOM[0];
 };
 
 const noSize = () =>
@@ -265,8 +267,6 @@ export const Pack = createNodeOperator(
             local.map((c) => c.r),
             pad
           );
-          // A pack that solves its own scale fills its room, its circle in
-          // the middle.
           // A pack that solves its own σ takes its room, or its circle where
           // that is larger (its gaps alone overflow the room).
           const [w, h] = fills
