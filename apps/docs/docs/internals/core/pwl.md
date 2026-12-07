@@ -135,7 +135,9 @@ each by a rule of its own:
   reading it to check would lay out what it measures at sizes no layout asked for.
 - `rising` is the value less its value at σ = 0, itself opaque, since it has no last
   segment. Its line is the value's, shifted.
-- `approxEqual` holds only for the same value: there is no form to compare.
+- `approxEqual` compares forms, not reads: two opaque values are equal when they have
+  the same leaves times the same numbers and remainders that agree. Each leaf's number
+  follows the cancellation rule, so `0.1v + 0.2v − 0.3v` is 0.
 - `print` is its label, and a value made from it prints its parts around the label.
 
 There is no flag saying whether an opaque value only grows. The search would do the same

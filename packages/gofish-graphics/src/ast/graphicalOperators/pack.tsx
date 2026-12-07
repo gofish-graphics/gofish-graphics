@@ -63,6 +63,14 @@ const packCircles = (radii: number[], pad: number) => {
  * wider than the room (a layout at σ = 1 could draw a child millions of
  * pixels wide when the data values are large).
  */
+/** How far the outlines in `node` can reach past its paths, summed down its
+ *  subtree: what its claim may exceed its path by on each side. */
+const outlinesIn = (node: GoFishAST): number =>
+  node instanceof GoFishNode
+    ? node.claimedOverhang +
+      node.children.reduce((sum, c) => sum + outlinesIn(c), 0)
+    : 0;
+
 const searchedClaim = (
   children: readonly GoFishAST[],
   f: (sigma: number) => number
@@ -74,12 +82,15 @@ const searchedClaim = (
     return v;
   };
   // A pack is at least as wide as its widest child: the steepest of the
-  // lines below its children's claims.
+  // lines below its children's claims. A claim reaches past the child's
+  // path by the outlines in it, and the pack reads paths, so each line is
+  // lowered by all of them.
   const lines = children.flatMap((c) =>
     c
       .resolveExtent()
       .flatMap((e) => (e === undefined ? [] : [Pwl.below(e.width)]))
       .filter((l): l is Pwl.Affine => l !== undefined)
+      .map((l) => Pwl.affine(l.slope, l.intercept - 2 * outlinesIn(c)))
   );
   const widest = lines.reduce<Pwl.Affine | undefined>(
     (best, l) => (best === undefined || l.slope > best.slope ? l : best),
@@ -256,8 +267,10 @@ export const Pack = createNodeOperator(
           );
           // A pack that solves its own scale fills its room, its circle in
           // the middle.
+          // A pack that solves its own σ takes its room, or its circle where
+          // that is larger (its gaps alone overflow the room).
           const [w, h] = fills
-            ? size
+            ? [Math.max(size[0], 2 * R), Math.max(size[1], 2 * R)]
             : [
                 Math.max(2 * R, claimed[0] ?? 0),
                 Math.max(2 * R, claimed[1] ?? 0),

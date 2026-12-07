@@ -94,6 +94,10 @@ export const opaque = (
 type Combination = { leaves: Map<Opaque, number>; rest: Pwl };
 const combinationOf = new WeakMap<Opaque, Combination>();
 
+/** `v` as a {@link Combination}: its own, or itself once. */
+const formOf = (v: Opaque): Combination =>
+  combinationOf.get(v) ?? { leaves: new Map([[v, 1]]), rest: ZERO };
+
 const isOpaque = (v: Value): v is Opaque => v.kind === "opaque";
 
 /** A line `v` never falls below, `v(σ) ≥ line(σ)` for every σ ≥ 0, or
@@ -265,20 +269,23 @@ export function add(...vs: Value[]): Value {
   }
   if (vs.some(isOpaque)) {
     const leaves = new Map<Opaque, number>();
+    const magnitudes = new Map<Opaque, number>();
     let rest: Pwl = ZERO;
     for (const v of vs) {
       if (!isOpaque(v)) {
         rest = sum2(rest, v);
         continue;
       }
-      const c = combinationOf.get(v);
-      if (c === undefined) leaves.set(v, (leaves.get(v) ?? 0) + 1);
-      else {
-        rest = sum2(rest, c.rest);
-        for (const [leaf, k] of c.leaves)
-          leaves.set(leaf, (leaves.get(leaf) ?? 0) + k);
+      const c = formOf(v);
+      rest = sum2(rest, c.rest);
+      for (const [leaf, k] of c.leaves) {
+        leaves.set(leaf, (leaves.get(leaf) ?? 0) + k);
+        magnitudes.set(leaf, (magnitudes.get(leaf) ?? 0) + Math.abs(k));
       }
     }
+    // Each leaf's number follows the cancellation rule, as σ's does.
+    for (const [leaf, k] of leaves)
+      leaves.set(leaf, cancel(k, magnitudes.get(leaf)!));
     return combine(leaves, rest);
   }
   return (vs as Pwl[]).reduce<Pwl>(sum2, ZERO);
@@ -312,10 +319,7 @@ export function scale(k: number, v: Value): Value {
         }))
       );
     case "opaque": {
-      const c = combinationOf.get(v) ?? {
-        leaves: new Map([[v, 1]]),
-        rest: ZERO,
-      };
+      const c = formOf(v);
       return combine(
         new Map([...c.leaves].map(([leaf, m]) => [leaf, k * m])),
         scale(k, c.rest) as Pwl
@@ -381,9 +385,12 @@ export function through(f: Value, g: Value): Value {
       : rising(g)
         ? Infinity
         : segmentsOf(g).at(-1)!.from;
+    // Each t is solved once: with an opaque g, a solve is a search.
+    const solved = new Map<number, number | undefined>();
     const sigmaAt = (t: number): number => {
       if (t <= g0) return 0;
-      const sigma = solve(g, t) ?? flatFrom;
+      if (!solved.has(t)) solved.set(t, solve(g, t));
+      const sigma = solved.get(t) ?? flatFrom;
       if (sigma === undefined)
         throw new Error(
           `[gofish] a claim read through ${print(g)} at ${t}, which it ` +
@@ -710,12 +717,25 @@ export const fill = (v: Value, target: number): number | undefined => {
  * `tolerance`. Two lines agree everywhere when they agree at σ = 0 and 1.
  * Their difference is a line between breakpoints, so two piecewise values
  * agree everywhere when they agree at 0, 1, every breakpoint of either, and
- * once past the last. An opaque value equals only itself: it has no form
- * to compare, and reading it at σs of our choosing would lay out what it
- * measures at sizes no layout asked for.
+ * once past the last. Opaque values are compared by their forms (the same
+ * leaves times the same numbers, plus remainders that agree), not read:
+ * reading them at σs of our choosing would lay out what they measure at
+ * sizes no layout asked for.
  */
 export const approxEqual = (a: Value, b: Value, tolerance = 1e-6): boolean => {
-  if (a.kind === "opaque" || b.kind === "opaque") return a === b;
+  if (a === b) return true;
+  if (a.kind === "opaque" || b.kind === "opaque") {
+    if (a.kind !== "opaque" || b.kind !== "opaque") return false;
+    const [fa, fb] = [formOf(a), formOf(b)];
+    return (
+      fa.leaves.size === fb.leaves.size &&
+      [...fa.leaves].every(
+        ([leaf, k]) =>
+          fb.leaves.has(leaf) && Math.abs(fb.leaves.get(leaf)! - k) <= tolerance
+      ) &&
+      approxEqual(fa.rest, fb.rest, tolerance)
+    );
+  }
   const close = (x: number): boolean =>
     Math.abs(at(a, x) - at(b, x)) <= tolerance;
   if (a.kind === "affine" && b.kind === "affine") return close(0) && close(1);

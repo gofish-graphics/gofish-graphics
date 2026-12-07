@@ -354,6 +354,23 @@ console.log("# opaque: a function of σ with no closed form, solved by search");
       Pwl.constant(5)
     )
   );
+  ok(
+    "numbers that cancel up to rounding cancel: 0.1v + 0.2v − 0.3v is 0",
+    Pwl.isZero(
+      Pwl.add(
+        Pwl.scale(0.1, v),
+        Pwl.scale(0.2, v),
+        Pwl.negate(Pwl.scale(0.3, v))
+      )
+    )
+  );
+  ok(
+    "two sums built apart are equal when their forms are",
+    Pwl.approxEqual(
+      Pwl.addConstant(Pwl.add(v, affine(1, 0)), 5),
+      Pwl.add(affine(1, 5), v)
+    ) && !Pwl.approxEqual(Pwl.add(v, affine(1, 0)), Pwl.add(v, affine(2, 0)))
+  );
   ok("it is never constant", !Pwl.isConstant(v));
   const grows = Pwl.rising(v)!;
   ok(

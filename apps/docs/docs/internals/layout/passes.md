@@ -1327,7 +1327,9 @@ closed form in σ, so the claim is an opaque value, read at each σ the solve
 needs and each σ read once (`Pwl.opaque`, see
 [Piecewise-Linear Values](/internals/core/pwl)). It is the one opaque claim.
 The line it never falls below is its widest child's, read off the children's
-claims and not off a layout: a pack is at least as wide as each child. The
+claims and not off a layout: a pack is at least as wide as each child. A
+claim reaches past the child's path by the outlines in it, and the pack reads
+paths, so the line is lowered by all of them. The
 search reads no σ past the one at which that child alone would fill the
 room, so no child is laid out much wider than the room, even for data values
 of 1e21. A claim made from the pack's by sums, shifts and scalings is a sum
@@ -1350,7 +1352,8 @@ fits, so a pack whose gaps alone fit its room never draws past it, but it can
 draw short of it, by up to about 12% of the room where the diameter jumps
 from below the room to above it. A pack whose gaps alone are wider than its
 room draws past it, with a warning, at the σ where what grows fills the room
-(`Pwl.fill`). An arrangement that changes smoothly with σ is #1430.
+(`Pwl.fill`), and its box is its circle, not the room, so what is placed
+beside it does not overlap it. An arrangement that changes smoothly with σ is #1430.
 
 The second consumer is `scatter`'s `overlap` option, `Overlap.separate()` (#969) or
 `Overlap.noise()` (#970, #1014). `Overlap.sina()` and `Overlap.jitter()` are `Overlap.noise()` with other
