@@ -28,11 +28,12 @@ type PackProps = {
   spacing?: number;
 };
 
-/** Whether `node` draws a size from data: its claim, or one below it, has
- *  σ in it (the claim walk's `scalesWithSigma`). */
+/** Whether `node` draws a size from data: its claim has σ in it (the
+ *  claim walk's `scalesWithSigma`). A size from data below it reaches its
+ *  claim unless it has a pixel size of its own, and then it is a pixel
+ *  size to a pack. */
 const dataSized = (node: GoFishAST): boolean =>
-  node instanceof GoFishNode &&
-  (node.resolveExtent().some(scalesWithSigma) || node.children.some(dataSized));
+  node instanceof GoFishNode && node.resolveExtent().some(scalesWithSigma);
 
 /** Circles of radius `radii` packed in data order, each grown by `pad`, so
  *  neighbors keep `2 pad` apart (d3's front chain, `packSiblings`), and the
@@ -52,12 +53,12 @@ const packCircles = (radii: number[], pad: number) => {
   return { at, ex, ey, R };
 };
 
-/** How far the outlines in `node` can reach past its paths, summed down its
- *  subtree: what its claim may exceed its path by on each side. */
+/** How far the outlines in `node` can reach past its paths on each side:
+ *  its own, and the furthest a chain of them below it reaches (siblings sit
+ *  side by side, so their outlines do not add up). */
 const outlinesIn = (node: GoFishAST): number =>
   node instanceof GoFishNode
-    ? node.claimedOverhang +
-      node.children.reduce((sum, c) => sum + outlinesIn(c), 0)
+    ? node.claimedOverhang + Math.max(0, ...node.children.map(outlinesIn))
     : 0;
 
 /**
@@ -138,8 +139,20 @@ const sigmaFor = (
   const handed = [scales[0]?.sigma, scales[1]?.sigma].filter(
     (s): s is number => s !== undefined
   );
-  if (handed.length > 0 && !node.isScope(0) && !node.isScope(1))
+  if (handed.length > 0 && !node.isScope(0) && !node.isScope(1)) {
+    // SHORTCUT (TODO #1433): a scope that is a data space places things by
+    // data positions or lengths, in a unit its σ is pixels of, which the
+    // pack's sizes may not share (a scatter of lon and lat). The right
+    // version gives the pack a size scale of its own, as #972 does a circle.
+    for (const axis of [0, 1] as const)
+      if (node.scopeOf(axis)._underlyingSpace?.[axis]?.kind === "continuous")
+        throw new Error(
+          "[gofish] pack: a pack of sizes from data cannot yet share a size " +
+            "scale with data positions or lengths (a scatter, a bar), whose " +
+            "unit may differ (#1433)."
+        );
     return { sigma: Math.min(...handed), solved: false };
+  }
   const axis = size[0] <= size[1] ? 0 : 1;
   const fitted = getScopeRegistry(node.tryGetRenderSession()).fit(
     { kind: "sized", rootKey: node.key ?? node.type, axis },

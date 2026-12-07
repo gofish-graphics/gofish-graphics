@@ -433,11 +433,11 @@ console.log("# the search lays out no child much wider than the room");
             { spacing: 4 },
             [1, 2, 3, 4].map((x) => fillet([Src.circle({ r: Src.v(x) })]))
           ),
-          Src.rect({ w: 20, h: Src.v(0.01) }),
+          Src.rect({ w: 20, h: 20 }),
         ]),
       ],
       // Middle alignment subtracts a max of the pack's claim
-      // (`d/2 − max(0, d/2 − cσ)`), which no line bounds below, so the
+      // (`d/2 − max(0, d/2 − 10)`), which no line bounds below, so the
       // search doubles up from the least σ: many more reads, none past twice
       // one that fits.
       [
@@ -447,7 +447,7 @@ console.log("# the search lays out no child much wider than the room");
             { spacing: 4 },
             [1, 2, 3, 4].map((x) => fillet([Src.circle({ r: Src.v(x) })]))
           ),
-          Src.rect({ w: 20, h: Src.v(0.01) }),
+          Src.rect({ w: 20, h: 20 }),
         ]),
       ],
     ];
@@ -568,6 +568,58 @@ console.log("# a pack of pixel sizes keeps them");
     "every circle has its 10 px radius",
     ds.every((d) => near(d.r, 10, 1e-9)),
     ds.map((d) => d.r)
+  );
+}
+{
+  // A child with a pixel size of its own is a pixel size, whatever σ is
+  // inside it (here a spread's band σ for rects with no width).
+  let layouts = 0;
+  const layout = GoFishNode.prototype.layout;
+  GoFishNode.prototype.layout = function (this: GoFishNode, ...args) {
+    layouts++;
+    return layout.apply(this, args);
+  } as typeof layout;
+  try {
+    await Src.pack(
+      { spacing: 2 },
+      [1, 2, 3].map(() =>
+        Src.spread({ dir: "x", w: 50, h: 50 }, [
+          Src.rect({ h: 30 }),
+          Src.rect({ h: 50 }),
+        ])
+      )
+    ).toDisplayList({ w: 400, h: 400 });
+  } finally {
+    GoFishNode.prototype.layout = layout;
+  }
+  check(
+    "children of a fixed size with a σ inside them are laid out once, not searched",
+    layouts < 100,
+    layouts
+  );
+}
+
+console.log("# a pack of data sizes in a scatter throws (#1433)");
+{
+  let message = "";
+  try {
+    await chart([
+      { g: "a", lon: 0, lat: 0, c: 4000 },
+      { g: "b", lon: 1, lat: 1, c: 2000 },
+    ])
+      .flow(
+        GoFish.scatter({ by: "g", x: "lon", y: "lat" }),
+        pack({ spacing: 1 })
+      )
+      .mark(circle({ r: "c" }))
+      .toDisplayList({ w: 400, h: 300 });
+  } catch (e) {
+    message = String(e);
+  }
+  check(
+    "it throws an error that names #1433, as main threw for every pack of data sizes",
+    message.includes("#1433"),
+    message
   );
 }
 

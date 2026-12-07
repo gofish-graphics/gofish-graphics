@@ -1321,8 +1321,8 @@ out (#1429). A pack works out its diameter claim once a render: it keeps it
 with the node's other claims (`_claimMemo`), which each render starts fresh.
 
 A pack of pixel sizes keeps them, and its size follows from them. When a
-child draws a size from data (`dataSized`: its claim, or one below it, grows
-with σ), the pack's diameter is a claim in σ on both axes: the pack of its
+child draws a size from data (`dataSized`: its claim grows with σ; a child
+with a pixel size of its own is a pixel size, whatever is inside it), the pack's diameter is a claim in σ on both axes: the pack of its
 children's circles at each σ, with `spacing` in pixels (#967). That has no
 closed form in σ, so the claim is an opaque value, read at each σ the solve
 needs and each σ read once (`Pwl.opaque`, see
@@ -1330,7 +1330,7 @@ needs and each σ read once (`Pwl.opaque`, see
 The line it never falls below is its widest child's, read off the children's
 claims and not off a layout: a pack is at least as wide as each child. A
 claim reaches past the child's path by the outlines in it, and the pack reads
-paths, so the line is lowered by all of them. The
+paths, so the line is lowered by the furthest chain of them. The
 search reads no σ past the one at which that child alone would fill the
 room, so no child is laid out much wider than the room, even for data values
 of 1e21. A claim made from the pack's by sums, shifts and scalings is a sum
@@ -1354,7 +1354,13 @@ draw short of it, by up to about 12% of the room where the diameter jumps
 from below the room to above it. A pack whose gaps alone are wider than its
 room draws past it, with a warning, at the σ where what grows fills the room
 (`Pwl.fill`), and its box is its circle, not the room, so what is placed
-beside it does not overlap it. An arrangement that changes smoothly with σ is #1430.
+beside it does not overlap it.
+
+A pack of data sizes shares σ with its scope. When that scope is a data
+space (a scatter's positions, a bar's lengths), σ is pixels of the scope's
+unit, which the pack's sizes may not share, so the pack throws, as main threw
+for every pack of data sizes. This is a declared shortcut (#1433): the right
+version gives such a pack a size scale of its own, as #972 gives a circle. An arrangement that changes smoothly with σ is #1430.
 
 The second consumer is `scatter`'s `overlap` option, `Overlap.separate()` (#969) or
 `Overlap.noise()` (#970, #1014). `Overlap.sina()` and `Overlap.jitter()` are `Overlap.noise()` with other
