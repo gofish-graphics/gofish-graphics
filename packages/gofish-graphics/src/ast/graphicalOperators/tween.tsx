@@ -346,6 +346,7 @@ export const tween = createNodeOperator(
         // Data-driven paint is registered for the shared color scale the same
         // way a leaf mark's is — see `connect`'s identical note.
         color: paintSeed(fill, undefined),
+        paints: [fill, stroke],
         resolveUnderlyingSpace: (
           _children: Size<UnderlyingSpace>[],
           _childNodes: readonly GoFishAST[]

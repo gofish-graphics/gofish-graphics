@@ -19,7 +19,7 @@ import type { GoFishAST } from "./_ast";
 import { resolveReferences } from "./_ref";
 import { axisScale, pxOf, type AxisMap, type AxisScale } from "./domain";
 import { lowerToDisplayList } from "./displayList/lower";
-import type { ScalePaint } from "./paint";
+import type { ScalePaint, ScalePatterns } from "./paint";
 import { paintDocument } from "./displayList/paintSVG";
 import type { InteractionRuntime } from "../interaction/runtime";
 import { renderWithInteraction } from "../interaction/renderTerminal";
@@ -74,7 +74,7 @@ import {
   type LevelOptions,
   type PerLevel,
 } from "./axes/levels";
-import { Frontend } from "gofish-ir";
+import { Frontend, type DisplayList } from "gofish-ir";
 import {
   getScopeRegistry,
   seatInBand,
@@ -103,6 +103,9 @@ export type CategoricalScale = {
    *  map several fields. Empty or absent when every color came from a
    *  function accessor or a hand-made value. */
   fields?: Set<string>;
+  /** The patterns built from the palette's patterns, laid out by the render
+   *  that owns the scale (`layoutPalettePatterns`). */
+  patterns?: ScalePatterns;
 };
 
 export type ContinuousScale = {
@@ -405,6 +408,18 @@ export const axesEnabled = (
   return enabled;
 };
 
+/** A pattern's unit, laid out by this same pipeline in `session` (which
+ *  shares the render's color scale) and lowered (`ast/patternUnits.ts`). */
+const layOutUnit = async (
+  unit: GoFishNode,
+  session: RenderSession
+): Promise<DisplayList.DisplayItem[]> => {
+  const laidOut = await layout({ axes: false, legend: false }, unit, {
+    session,
+  });
+  return lowerToDisplayList(laidOut.child);
+};
+
 export async function layout(
   {
     w,
@@ -469,12 +484,7 @@ export async function layout(
   // final: its unit by this same pipeline, in a session that shares the
   // scale, and lowered into one tile (`ast/paint.ts`).
   const { layoutPatterns } = await import("./patternUnits");
-  await layoutPatterns(child, contexts.session, async (unit, session) => {
-    const laidOut = await layout({ axes: false, legend: false }, unit, {
-      session,
-    });
-    return lowerToDisplayList(laidOut.child);
-  });
+  await layoutPatterns(child, contexts.session, layOutUnit);
   // Resolve axis names (polar theta/r, geo lon/lat, …) BEFORE space inference
   // reads the dims: run each node's deferred axis-scope work (a mark's `dims`,
   // spread's `dir`, scatter's `dims`). Top-down + scope-bounded (see resolveAliases).
@@ -581,6 +591,14 @@ export async function layout(
       };
     });
   });
+  // A pattern swatch is sized from its pattern's tile, so the palette's
+  // patterns are laid out before the legend is built. Only the render that
+  // owns the scale draws its legend (a unit's layout has none), so the
+  // layout of a unit never reaches them.
+  if (hasLegend && isCategoricalScale(unitScale)) {
+    const { layoutPalettePatterns } = await import("./patternUnits");
+    await layoutPalettePatterns(contexts.session, layOutUnit);
+  }
   child._chromeRequest = {
     legend: await legendRing(
       {
@@ -1296,7 +1314,7 @@ async function layoutOnce(
       perfAdd("fonts", perfNow() - __tFonts);
     }
 
-    return await layout(
+    const laidOut = await layout(
       {
         w,
         h,
@@ -1312,6 +1330,12 @@ async function layoutOnce(
       child,
       contexts
     );
+    // This render owns the color scale, so it lays out the scale's palette
+    // patterns, now that the scale is complete and before anything lowers
+    // (its legend, when it draws one, has laid them out already).
+    const { layoutPalettePatterns } = await import("./patternUnits");
+    await layoutPalettePatterns(session, layOutUnit);
+    return laidOut;
   } finally {
     if (debug) {
       console.log("scaleContext", session.scaleContext);

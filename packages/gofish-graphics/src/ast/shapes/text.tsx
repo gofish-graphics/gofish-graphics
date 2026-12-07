@@ -233,6 +233,7 @@ export const Text = ({
         dims,
       },
       color: fill,
+      paints: [fill, stroke],
       strokeOverhang: outlineOverhang(stroke ?? "none", strokeWidth),
       resolveUnderlyingSpace: () => {
         const xPos = dims[0].center ?? dims[0].min;

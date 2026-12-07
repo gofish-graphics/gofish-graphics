@@ -70,6 +70,7 @@ export const Ellipse = ({
       args: { dims },
       // Used to seed the unit color scale. Prefer whichever channel is data-driven.
       color: paintSeed(fill, stroke),
+      paints: [fill, stroke],
       strokeOverhang: outlineOverhang(stroke, strokeWidth),
       resolveUnderlyingSpace: (
         _children: Size<UnderlyingSpace>[],

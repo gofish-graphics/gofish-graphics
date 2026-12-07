@@ -288,6 +288,7 @@ export const connect = createNodeOperator(
         // resolved to `Value`s by `resolveGroupFill` (chart.ts), so
         // `isValue` distinguishes data-driven from a literal color.
         color: paintSeed(fill, stroke),
+        paints: [fill, stroke],
         // Its outline is drawn in the stroke, or else in its fill color
         // (`lower`).
         strokeOverhang: outlineOverhang(stroke ?? fill ?? "black", strokeWidth),

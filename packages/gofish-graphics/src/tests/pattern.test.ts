@@ -24,6 +24,10 @@ const {
   Color,
   Coord,
   Serialize,
+  group,
+  scatter,
+  selectAll,
+  time,
 } = GoFish as any;
 
 const rows = [
@@ -187,6 +191,48 @@ console.log("\n# a palette may hold patterns");
   );
 }
 
+console.log("\n# a legend swatch is sized from its paint");
+{
+  const dl = await chart(rows, {
+    w: 200,
+    h: 200,
+    axes: false,
+    color: Color.palette({ f: Pattern.lines({ gap: 8 }), m: "steelblue" }),
+  })
+    .flow(spread({ by: "cat", dir: "x" }), stack({ by: "sex", dir: "y" }))
+    .mark(rect({ h: "count", fill: "sex" }))
+    .toDisplayList();
+  const all = items(dl);
+  const label = (s: string) =>
+    all.find((i: any) => i.kind === "text" && i.text === s);
+  const swatches = rectsOf(dl).filter((r: any) => r.x > 200);
+  const patterned = swatches.find((r: any) => isPattern(r.style.fill));
+  const colored = swatches.find((r: any) => typeof r.style.fill === "string");
+  check(
+    "a pattern swatch shows at least two tiles each way",
+    patterned !== undefined &&
+      patterned.w >= 2 * patterned.style.fill.w - 1e-6 &&
+      patterned.h >= 2 * patterned.style.fill.h - 1e-6 &&
+      patterned.w > 10,
+    patterned
+  );
+  check(
+    "a color swatch stays 10 by 10",
+    colored?.w === 10 && colored?.h === 10,
+    colored
+  );
+  const f = label("f");
+  const m = label("m");
+  check(
+    "the labels line up past the widest swatch",
+    f !== undefined &&
+      m !== undefined &&
+      Math.abs(f.x - m.x) < 1e-6 &&
+      f.x > patterned.x + patterned.w,
+    { f, m, patterned }
+  );
+}
+
 console.log("\n# a label on a patterned mark reads the pattern's background");
 {
   const bars = await chart(rows.slice(0, 1), { w: 100, h: 100, axes: false })
@@ -239,6 +285,176 @@ console.log("\n# a pattern is not bent by a coordinate transform");
           isPattern(p.style.fill) && p.style.fill.unit[0]?.kind !== "path"
       ),
     paths
+  );
+}
+
+console.log("\n# a node lays out every pattern it paints with, fill or stroke");
+{
+  const dl = await chart(rows, { w: 200, h: 200, axes: false, legend: false })
+    .flow(spread({ by: "cat", dir: "x" }), stack({ by: "sex", dir: "y" }))
+    .mark(
+      rect({
+        h: "count",
+        fill: "sex",
+        stroke: Pattern.lines({ gap: 3 }),
+        strokeWidth: 6,
+      })
+    )
+    .toDisplayList();
+  const bars = rectsOf(dl);
+  check(
+    "a data fill and a pattern stroke: the fill is a color, the stroke a pattern",
+    bars.length === 4 &&
+      bars.every(
+        (b: any) =>
+          typeof b.style.fill === "string" &&
+          isPattern(b.style.stroke) &&
+          b.style.stroke.w === 3
+      ),
+    bars.map((b: any) => b.style)
+  );
+}
+{
+  const dl = await chart(rows.slice(0, 1), { w: 100, h: 100, axes: false })
+    .mark(
+      rect({
+        w: 60,
+        h: "count",
+        fill: Pattern.dots,
+        stroke: Pattern.lines({ gap: 4 }),
+        strokeWidth: 8,
+      })
+    )
+    .toDisplayList();
+  const { fill, stroke } = rectsOf(dl)[0]?.style ?? {};
+  check(
+    "a pattern fill and another pattern stroke: each is its own pattern",
+    isPattern(fill) &&
+      isPattern(stroke) &&
+      fill.w === 6 &&
+      stroke.w === 4 &&
+      JSON.stringify(fill.unit) !== JSON.stringify(stroke.unit),
+    { fill, stroke }
+  );
+}
+{
+  const dl = await chart(rows.slice(0, 1), { w: 200, h: 100, axes: false })
+    .mark(
+      text({
+        text: "GoFish",
+        fontSize: 48,
+        fill: Pattern.lines({ gap: 3 }),
+      })
+    )
+    .toDisplayList();
+  const t = items(dl).find((i: any) => i.kind === "text");
+  check(
+    "a pattern fills text",
+    isPattern(t?.style?.fill) && t.style.fill.w === 3,
+    t?.style
+  );
+}
+
+console.log("\n# marks that share a pattern value share one laid-out unit");
+{
+  const shared = Pattern.lines({ gap: 5 });
+  const dl = await chart(rows, { w: 200, h: 200, axes: false })
+    .flow(spread({ by: "cat", dir: "x" }), stack({ by: "sex", dir: "y" }))
+    .mark(rect({ h: "count", fill: shared }))
+    .toDisplayList();
+  const fills = rectsOf(dl).map((r: any) => r.style.fill);
+  check(
+    "four bars, one tile: the same unit items",
+    fills.length === 4 &&
+      fills.every((f: any) => isPattern(f) && f.unit === fills[0].unit),
+    fills
+  );
+  const byField = await chart(rows, { w: 200, h: 200, axes: false })
+    .flow(spread({ by: "cat", dir: "x" }), stack({ by: "sex", dir: "y" }))
+    .mark(rect({ h: "count", fill: Pattern.lines({ color: "sex" }) }))
+    .toDisplayList();
+  const colors = new Set(
+    rectsOf(byField)
+      .map((r: any) => r.style.fill)
+      .filter(isPattern)
+      .map((f: any) => JSON.stringify(f.unit))
+  );
+  check(
+    "a pattern whose color reads a field is laid out per mark",
+    colors.size === 2,
+    [...colors]
+  );
+}
+
+console.log("\n# a tween between patterned keyframes");
+{
+  // A tween does not interpolate paint: the moving mark wears the paint of
+  // the keyframe nearest the playhead, as it does a color (`sampleRun`).
+  const frames = [
+    { id: "a", year: 1, phase: "early", x: 10, y: 10 },
+    { id: "a", year: 2, phase: "late", x: 90, y: 90 },
+  ];
+  const tweenAt = async (fill: any, color: any, at: number) => {
+    const dl = await chart(frames, {
+      w: 200,
+      h: 200,
+      axes: false,
+      legend: false,
+      ...(color ? { color } : {}),
+    })
+      .flow(group({ by: "year" }), scatter({ by: "id", x: "x", y: "y" }))
+      .mark(rect({ w: 40, h: 40, fill }).name("kf"))
+      .layer(
+        chart(selectAll("kf"))
+          .flow(group({ by: "id" }))
+          .mark(time.transition({ along: "year", at }))
+      )
+      .toDisplayList();
+    return rectsOf(dl).map((r: any) => r.style.fill);
+  };
+  const cases: [string, any, any][] = [
+    ["a pattern per keyframe", Pattern.lines({ color: "phase" }), undefined],
+    [
+      "a palette of patterns",
+      "phase",
+      Color.palette({ early: Pattern.lines, late: Pattern.dots }),
+    ],
+  ];
+  for (const [name, fill, color] of cases) {
+    const early = await tweenAt(fill, color, 1.25);
+    const late = await tweenAt(fill, color, 1.75);
+    check(
+      `${name}: the paint switches to the nearest keyframe's, uninterpolated`,
+      early.length === 1 &&
+        late.length === 1 &&
+        isPattern(early[0]) &&
+        isPattern(late[0]) &&
+        JSON.stringify(early[0].unit) !== JSON.stringify(late[0].unit),
+      { early, late }
+    );
+  }
+  // The tween's own `fill` and `stroke` are colors: a pattern there is an
+  // error that says so.
+  let error: unknown;
+  try {
+    await chart(frames, { w: 200, h: 200, axes: false, legend: false })
+      .flow(group({ by: "year" }), scatter({ by: "id", x: "x", y: "y" }))
+      .mark(rect({ w: 40, h: 40 }).name("kf"))
+      .layer(
+        chart(selectAll("kf"))
+          .flow(group({ by: "id" }))
+          .mark(
+            time.transition({ along: "year", at: 1.5, fill: Pattern.lines })
+          )
+      )
+      .toDisplayList();
+  } catch (e) {
+    error = e;
+  }
+  check(
+    "a pattern as the tween's own fill is a clear error",
+    /takes colors only/.test(String(error)),
+    String(error)
   );
 }
 

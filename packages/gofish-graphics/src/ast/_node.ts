@@ -847,6 +847,11 @@ export class GoFishNode {
   public renderData?: any;
   public coordinateTransform?: CoordinateTransform;
   public color?: MaybeValue<string> | ResolvedPattern;
+  /** The patterns this node paints with (its `fill`, its `stroke`), each
+   *  built over its rows where its mark read its channels. Their units are
+   *  part of its drawing: their colors join the color scale with its own
+   *  (`colorChildren`), and `layoutPatterns` lays them out. */
+  public paints: readonly ResolvedPattern[];
   /** The style of the first item this node painted itself that puts down
    *  paint (a fill or a stroke), at rest, before any paint-time animation.
    *  Cleared by every `layout()` and set by the node's first lowering after
@@ -1096,6 +1101,7 @@ export class GoFishNode {
       lower,
       geometry,
       color,
+      paints,
       strokeOverhang,
       labelPlacement,
       shearAxis,
@@ -1110,6 +1116,9 @@ export class GoFishNode {
       lower?: Lower;
       geometry?: GeometryFn;
       color?: MaybeValue<string> | ResolvedPattern;
+      /** The paints the node draws with, its `fill` and `stroke` as given:
+       *  the patterns among them are its {@link GoFishNode.paints}. */
+      paints?: readonly unknown[];
       /** See {@link GoFishNode.strokeOverhang}. */
       strokeOverhang?: number;
       /** Where a `.label()` with no `placement` goes on this node: a
@@ -1142,6 +1151,7 @@ export class GoFishNode {
     this.type = type;
     this.args = args;
     this.color = color;
+    this.paints = (paints ?? []).filter(isResolvedPattern);
     this.strokeOverhang = strokeOverhang ?? 0;
     this.labelPlacement = labelPlacement;
     this.shearAxis = shearAxis;
@@ -1193,13 +1203,15 @@ export class GoFishNode {
   }
 
   /** The nodes whose colors join this node's in the color scale: its
-   *  children, and the unit of a pattern it paints with, which is part of
-   *  its drawing (`ast/paint.ts`). */
+   *  children, and the units of the patterns it paints with, which are part
+   *  of its drawing (`ast/paint.ts`). */
   private colorChildren(): GoFishNode[] {
     const nodes = this.children.filter(
       (c): c is GoFishNode => c instanceof GoFishNode
     );
-    return isResolvedPattern(this.color) ? [...nodes, this.color.unit] : nodes;
+    return this.paints.length === 0
+      ? nodes
+      : [...nodes, ...this.paints.map((p) => p.unit)];
   }
 
   public resolveColorScale(): void {
@@ -3498,8 +3510,7 @@ export class GoFishNode {
   public setRenderSession(session: RenderSession): void {
     this.renderSession = session;
     // A pattern's unit resolves its colors in this render's scale.
-    if (isResolvedPattern(this.color))
-      this.color.unit.setRenderSession(session);
+    for (const p of this.paints) p.unit.setRenderSession(session);
     this.children.forEach((child) => {
       if (
         "setRenderSession" in child &&

@@ -115,6 +115,7 @@ export const Region = ({
       // Used to seed the unit color scale. Prefer whichever channel is
       // data-driven, as `rect` does.
       color: paintSeed(fill, stroke),
+      paints: [fill, stroke],
       strokeOverhang: outlineOverhang(stroke, strokeWidth),
       resolveUnderlyingSpace: () => {
         cell = enclosingCell(node);

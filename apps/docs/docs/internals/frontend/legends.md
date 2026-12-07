@@ -67,16 +67,21 @@ root = Layer([ titled, legend ])
 ```
 
 `legendColumn` is a `Spread({ dir: "y" })` of one row per color-map entry. Each
-`legendRow` is a `Spread({ dir: "x" })` of a 10×10 `Rect` swatch and a 10px gray
-`Text` label. The column's y is ordinal, so the spread reads top-down (see
+`legendRow` is a `Spread({ dir: "x" })` of a `Rect` swatch and a 10px gray
+`Text` label, centered on each other, so a row is as tall as its swatch or its
+label. Every label starts past the widest swatch of the column. The column's y is ordinal, so the spread reads top-down (see
 [Axis direction](/internals/layout/passes#axis-direction)): the entries are listed
 top to bottom in the order they are given.
 
-A swatch's fill is the entry's paint as the scale holds it, so a palette of
-patterns draws each swatch with its pattern, laid out by the same
-`layoutPatterns` step as the marks' (see
-[Rendering: Pattern paints](/internals/core/rendering#pattern-paints)). At
-10×10 px a swatch shows only one or two tiles of a coarse pattern.
+A swatch's fill is the entry's key as a data value (`datum(key)`), so it
+resolves through the color scale as a mark's fill does, and a palette of
+patterns draws each swatch with the pattern the scale built for it (see
+[Rendering: Pattern paints](/internals/core/rendering#pattern-paints)). A
+swatch is sized from its paint (`swatchSize`): a color's swatch is 10×10 px,
+and a pattern's grows to show at least two of the pattern's tiles each way, so
+a coarse pattern still reads as a pattern. The tile is known only once the
+pattern is laid out, so the render that owns the scale lays out the palette's
+patterns (`layoutPalettePatterns`) before it builds the legend.
 
 The order is the one the plot lays its color series out in down the screen,
 when it lays them out along y, and the color scale's own otherwise. The legend

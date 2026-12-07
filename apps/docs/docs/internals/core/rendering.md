@@ -375,17 +375,28 @@ Both painters turn each distinct `PatternPaint` into one `<pattern>` def with
 unit's items are painted inside the def by the same item painter, so a unit can
 hold any primitive.
 
-The paint is built before lowering. `layout()` calls `layoutPatterns`
-(`ast/patternUnits.ts`) once the color scale is resolved: every pattern in the
-tree, and every pattern a palette holds, has its unit laid out by `layout()`
-itself in a session that shares the scale, and lowered with
-`lowerToDisplayList`. `tileOf` (`ast/paint.ts`) cuts the tile from the unit's
+The paint is built before lowering. A shape records the patterns it paints
+with, its `fill` and `stroke`, in its node's `paints` list. `layout()` calls
+`layoutPatterns` (`ast/patternUnits.ts`) once the color scale is resolved: each
+pattern in a `paints` list has its unit laid out by `layout()` itself in a
+session that shares the scale, and lowered with `lowerToDisplayList`. A named
+member whose `color` and `background` read no field is `shared` by its value,
+so marks that use the same value draw one tile laid out once. A palette's
+patterns are kept apart from the scale's `color` map, in its `patterns` map,
+and only the render that owns the scale lays them out
+(`layoutPalettePatterns`: in `layout()` just before it builds the legend, whose
+pattern swatches are sized from the tiles, and in `layoutOnce` after `layout()`
+when there is no legend). A unit's layout draws no legend and is not
+`layoutOnce`, so it never reaches them. `tileOf` (`ast/paint.ts`) cuts the tile from the unit's
 ink, half of each stroke included, plus the pattern's spacing, and shifts it so
 the ink starts on a whole pixel. A shape's `lower` then calls `resolvePaint`,
-which returns the color, or the tile with its origin: `[0, 0]` for
+which returns the color, or the tile with its origin (a palette's pattern
+through the scale's `patterns` map): `[0, 0]` for
 `anchor: "page"`, the corner of the shape's box for `anchor: "box"`. Since
 `origin` and `angle` are page pixels, a coordinate transform bends the shape and
-leaves the pattern straight.
+leaves the pattern straight. A tween does not interpolate a pattern, as it does not
+interpolate a color: the moving mark wears the paint of the keyframe nearest
+the playhead (`sampleRun` in `graphicalOperators/tween.tsx`).
 
 ## How the live `render()` wires it together
 

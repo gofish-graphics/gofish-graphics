@@ -37,6 +37,7 @@ import { isValue, type MaybeValue } from "./data";
 import { displayDims, type Dimensions, type Transform } from "./dims";
 import type { CoordinateTransform } from "./coordinateTransforms/coord";
 import type { GoFishNode, ToPixel } from "./_node";
+import type { Scale } from "./gofish";
 
 const RESOLVED = Symbol("gofish.resolvedPattern");
 
@@ -65,6 +66,10 @@ export type ResolvedPattern = {
   background?: MaybeValue<string>;
   /** The unit's display items, in tile pixels, and the tile's size. */
   tile?: { unit: DisplayList.DisplayItem[]; w: number; h: number };
+  /** The pattern value it was built from, when its unit reads no rows: every
+   *  mark painted with that value draws the same tile, so one render lays
+   *  the unit out once (`layoutPatterns`). */
+  shared?: Pattern;
 };
 
 export const isResolvedPattern = (v: unknown): v is ResolvedPattern =>
@@ -75,8 +80,14 @@ export const isResolvedPattern = (v: unknown): v is ResolvedPattern =>
 export type PaintValue = MaybeValue<string> | ResolvedPattern;
 
 /** What a categorical color scale maps a value to: a color, or a pattern
- *  from a palette of patterns (resolved by `layoutPatterns`). */
-export type ScalePaint = string | Pattern | ResolvedPattern;
+ *  from a palette of patterns. The scale keeps the patterns built from them
+ *  apart, in {@link ScalePatterns}. */
+export type ScalePaint = string | Pattern;
+
+/** A categorical color scale's palette patterns, each built with no rows and
+ *  laid out once by the render that owns the scale
+ *  (`layoutPalettePatterns`), by the pattern value the scale maps to. */
+export type ScalePatterns = Map<Pattern, ResolvedPattern>;
 
 /** Whether a channel spec is a color channel, the channels a pattern may
  *  sit in (`fill`, `stroke`). */
@@ -273,10 +284,21 @@ export function resolvePaint(
   node: GoFishNode,
   place: PaintPlace
 ): DisplayList.Paint | undefined {
-  const unitScale = node.getRenderSession().scaleContext?.unit;
-  const paint: unknown = isResolvedPattern(value)
+  const unitScale = node.getRenderSession().scaleContext?.unit as
+    | (Scale & { patterns?: ScalePatterns })
+    | undefined;
+  const given: unknown = isResolvedPattern(value)
     ? value
     : resolveColorChannel(value, unitScale);
+  // A palette's pattern, as the scale maps a value to it or a legend swatch
+  // holds it, is drawn with the pattern the scale built from it.
+  const paint = isPattern(given) ? unitScale?.patterns?.get(given) : given;
+  if (isPattern(given) && paint === undefined)
+    throw new Error(
+      "[gofish] a pattern reached a paint that takes colors only: a pattern " +
+        "is a mark's fill or stroke, or a palette's value " +
+        "(time.transition's fill and stroke are colors)"
+    );
   if (!isResolvedPattern(paint)) return paint as string | undefined;
   if (paint.tile === undefined)
     throw new Error(

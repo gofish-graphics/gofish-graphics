@@ -128,10 +128,13 @@ This pass traverses the tree and:
 **Patterns.** Right after it, `layout()` calls `layoutPatterns`
 (`src/ast/patternUnits.ts`). A pattern `fill` or `stroke` was already built over
 the mark's rows when the mark read its channels; its unit is an ordinary node,
-and its colors joined the scale through `colorChildren()` in `_node.ts`. This
-step lays out each unit, and each pattern a palette holds, with `layout()`
+the shape recorded it in its node's `paints` list, and its colors joined the
+scale through `colorChildren()` in `_node.ts`. This step lays out the unit of
+each pattern in a `paints` list, once per `shared` value, with `layout()`
 itself in a session that shares the scale, lowers it, and stores the tile on
-the pattern for the shapes' `lower` to read (see
+the pattern for the shapes' `lower` to read. The patterns a palette holds are
+laid out later, by `layoutPalettePatterns`, which only the render that owns
+the scale calls (see
 [Rendering: Pattern paints](/internals/core/rendering#pattern-paints)).
 
 ### Pass 3: Reference Resolution

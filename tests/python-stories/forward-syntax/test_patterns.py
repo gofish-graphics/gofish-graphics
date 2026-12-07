@@ -203,6 +203,36 @@ def story_stroke():
     )
 
 
+def story_fill_and_stroke():
+    return (
+        chart(COUNTS, w=320, h=220)
+        .flow(spread(by="cat", dir="x", spacing=16))
+        .mark(
+            lambda d: rect(
+                h="count",
+                fill="cat" if d[0]["count"] < 60 else Pattern.dots,
+                stroke=Pattern.lines(gap=4),
+                stroke_width=8,
+            )(d)
+        ),
+        {},
+    )
+
+
+def story_pattern_text():
+    return (
+        chart(COUNTS[:1], w=320, h=100, axes=False).mark(
+            text(
+                text="GoFish",
+                font_size=72,
+                font_weight="bold",
+                fill=Pattern.lines(gap=3, width=1.5),
+            )
+        ),
+        {},
+    )
+
+
 def story_labeled():
     return (
         chart(COUNTS, w=320, h=220)

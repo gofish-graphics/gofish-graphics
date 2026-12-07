@@ -346,6 +346,7 @@ export const Band = ({
       // Labeled by its outline: a line at its end, a band inside itself.
       labelPlacement: "outline",
       color: paintSeed(fill, strokeColor),
+      paints: [fill, strokeColor],
       strokeOverhang: outlineOverhang(strokeColor, strokeWidth),
       // A band of amounts can be moved by an offset that changes along its
       // parameter (a stack of bands), and draws it.

@@ -90,11 +90,13 @@ Color.gradient(stops); // constructor
 
 A color value may be a pattern (`Pattern.lines({ color: "sex" })`, see
 [Rendering: Pattern paints](/internals/core/rendering#pattern-paints)).
-`colorChildren()` hands the walk the pattern's unit, so the unit's own colors
-join the scale like any mark's. A palette may also hold patterns
-(`Color.palette([Pattern.lines, Pattern.dots])`): `assignPaletteColor` returns
-the pattern as the key's paint, the `color` map holds it (`ScalePaint`), and
-`layoutPatterns` lays out its unit. Its unit is built with no rows, so a field
+`colorChildren()` hands the walk the unit of each pattern in the node's
+`paints` list, so the unit's own colors join the scale like any mark's. A
+palette may also hold patterns (`Color.palette([Pattern.lines, Pattern.dots])`):
+`assignPaletteColor` returns the pattern as the key's paint, and the `color`
+map holds it (`ScalePaint`). The pattern built from it lives in the scale's own
+`patterns` map, which `layoutPalettePatterns` fills and lays out in the render
+that owns the scale, and `resolvePaint` reads. Its unit is built with no rows, so a field
 name inside a palette pattern does not read a field; that needs a scale per
 field (#1324).
 

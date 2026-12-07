@@ -27,14 +27,15 @@ import { markContext, NO_ROWS, resolveMarkResult } from "./marks/markResult";
 import { inferColor } from "./channels";
 import type { GoFishNode, RenderSession } from "./_node";
 import type { DisplayList } from "gofish-ir";
+import { isValue } from "./data";
 import {
   isPattern,
-  isResolvedPattern,
   resolvedPattern,
   strip,
   tileOf,
   type ResolvedPattern,
   type ScalePaint,
+  type ScalePatterns,
 } from "./paint";
 
 /** A color option of a pattern, as a mark's `fill` takes it. */
@@ -117,7 +118,9 @@ function asRepeat(p: Pattern): RepeatPattern {
 }
 
 /** Build a pattern's unit over `rows`, the rows of the mark it paints, as
- *  any mark is built over them. */
+ *  any mark is built over them. A named member whose `color` and
+ *  `background` read no field draws the same tile over any rows, so it is
+ *  `shared` by its value and a render lays its unit out once. */
 export async function resolvePattern(
   p: Pattern,
   rows: readonly unknown[] = NO_ROWS
@@ -128,68 +131,95 @@ export async function resolvePattern(
     markContext(undefined),
     rows
   );
-  const background =
-    pattern.background === undefined
+  const read = (c: unknown) =>
+    c === undefined
       ? undefined
-      : inferColor(pattern.background, rows as Record<string, unknown>[]);
-  return resolvedPattern({ pattern, unit, background });
+      : inferColor(c as Color, rows as Record<string, unknown>[]);
+  const background = read(pattern.background);
+  const readsRows =
+    p.kind === "repeat" || isValue(read(p.color)) || isValue(background);
+  return resolvedPattern({
+    pattern,
+    unit,
+    background,
+    ...(readsRows ? {} : { shared: p }),
+  });
 }
 
-/** The patterns a subtree paints with, from each node's color seed. */
-function patternsIn(node: GoFishNode, out: Set<ResolvedPattern>): void {
-  if (isResolvedPattern(node.color)) out.add(node.color);
+/** The patterns a subtree paints with: each node's `paints`. */
+function patternsIn(node: GoFishNode, out: ResolvedPattern[]): void {
+  out.push(...node.paints);
   for (const c of node.children)
     if ("children" in c) patternsIn(c as GoFishNode, out);
 }
 
+/** Lay out a unit in a render session that shares the color scale, and
+ *  lower it: `layout()` itself, which the caller passes. */
+export type LayOutUnit = (
+  unit: GoFishNode,
+  session: RenderSession
+) => Promise<DisplayList.DisplayItem[]>;
+
+/** Lay out one pattern's unit, and cut its items into one tile. */
+async function layOutPattern(
+  p: ResolvedPattern,
+  session: RenderSession,
+  layOut: LayOutUnit
+): Promise<void> {
+  const items = await layOut(p.unit, {
+    tokenContext: new Map(),
+    scaleContext: session.scaleContext,
+  });
+  p.tile = tileOf(items.map(strip), p.pattern.spacing);
+}
+
 /**
- * Lay out every pattern a render paints with: those of the tree, and those
- * of a palette of patterns in the color scale, which are built here with no
- * rows. Each unit is laid out by `layOut` (the render's own `layout()`, in a
- * render session that shares the color scale) and lowered, and its items
- * are cut into one tile (`tileOf`). Runs once the color scale is resolved,
- * before anything is lowered.
+ * Lay out every pattern the tree paints with (each node's `paints`), once
+ * the color scale is resolved and before anything is lowered. Patterns
+ * `shared` by one value are laid out once and draw one tile. A unit's own
+ * layout runs this pass over the unit, so a pattern that paints a unit is
+ * laid out there.
  */
 export async function layoutPatterns(
   root: GoFishNode,
   session: RenderSession,
-  layOut: (
-    unit: GoFishNode,
-    session: RenderSession
-  ) => Promise<DisplayList.DisplayItem[]>
+  layOut: LayOutUnit
 ): Promise<void> {
-  const found = new Set<ResolvedPattern>();
+  const found: ResolvedPattern[] = [];
   patternsIn(root, found);
-  const scale = session.scaleContext.unit as {
-    color?: Map<unknown, ScalePaint>;
-  };
-  if (scale?.color instanceof Map) {
-    for (const [key, value] of scale.color) {
-      if (isResolvedPattern(value)) found.add(value);
-      else if (isPattern(value)) {
-        const built = await resolvePattern(value);
-        scale.color.set(key, built);
-        found.add(built);
-      }
-    }
-  }
+  const byValue = new Map<Pattern, ResolvedPattern>();
   for (const p of found) {
-    // A unit's own layout reaches this pass again, and sees the scale's
-    // patterns, this one among them, still being laid out: they are left
-    // to the call that started them.
-    if (p.tile !== undefined || layingOut.has(p)) continue;
-    layingOut.add(p);
-    try {
-      const items = await layOut(p.unit, {
-        tokenContext: new Map(),
-        scaleContext: session.scaleContext,
-      });
-      p.tile = tileOf(items.map(strip), p.pattern.spacing);
-    } finally {
-      layingOut.delete(p);
+    if (p.tile !== undefined) continue;
+    const same = p.shared && byValue.get(p.shared);
+    if (same) {
+      p.tile = same.tile;
+      continue;
     }
+    await layOutPattern(p, session, layOut);
+    if (p.shared) byValue.set(p.shared, p);
   }
 }
 
-/** The patterns whose units are being laid out. */
-const layingOut = new WeakSet<ResolvedPattern>();
+/**
+ * Build the patterns of the palettes in the color scale, each with no rows,
+ * into the scale's own `patterns` map, which `resolvePaint` reads for a
+ * value the scale maps to a pattern, and lay them out. Only the render that
+ * owns the scale runs it, after its layout: the scale is complete then, and
+ * the layouts of the units, which share the scale, never run it.
+ */
+export async function layoutPalettePatterns(
+  session: RenderSession,
+  layOut: LayOutUnit
+): Promise<void> {
+  const scale = session.scaleContext.unit as {
+    color?: Map<unknown, ScalePaint>;
+    patterns?: ScalePatterns;
+  };
+  if (!(scale?.color instanceof Map)) return;
+  for (const value of scale.color.values()) {
+    if (!isPattern(value) || scale.patterns?.has(value)) continue;
+    const built = await resolvePattern(value);
+    (scale.patterns ??= new Map()).set(value, built);
+    await layOutPattern(built, session, layOut);
+  }
+}

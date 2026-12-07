@@ -236,6 +236,44 @@ export const Stroke: StoryObj = {
   },
 };
 
+// A pattern stroke beside any fill: a data color (a, b), or another
+// pattern (c, d).
+export const FillAndStroke: StoryObj = {
+  render: () => {
+    const container = initializeContainer();
+    chart(counts, { w: 320, h: 220 })
+      .flow(spread({ by: "cat", dir: "x", spacing: 16 }))
+      .mark((d: any, k?: any, ctx?: any) =>
+        rect({
+          h: "count",
+          fill: d[0].count < 60 ? "cat" : Pattern.dots,
+          stroke: Pattern.lines({ gap: 4 }),
+          strokeWidth: 8,
+        })(d, k, ctx)
+      )
+      .render(container);
+    return container;
+  },
+};
+
+// A pattern fills text as it fills a shape.
+export const PatternText: StoryObj = {
+  render: () => {
+    const container = initializeContainer();
+    chart(counts.slice(0, 1), { w: 320, h: 100, axes: false })
+      .mark(
+        text({
+          text: "GoFish",
+          fontSize: 72,
+          fontWeight: "bold",
+          fill: Pattern.lines({ gap: 3, width: 1.5 }),
+        })
+      )
+      .render(container);
+    return container;
+  },
+};
+
 // A label on a patterned bar picks its color against the pattern's
 // background: white on black, black on the paper.
 export const Labeled: StoryObj = {

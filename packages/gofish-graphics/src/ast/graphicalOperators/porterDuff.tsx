@@ -318,6 +318,7 @@ function compositeNode(
       type: operator,
       ...(painted && {
         color: paintSeed(paint.fill, paint.stroke),
+        paints: [paint.fill, paint.stroke],
       }),
       // A painted result strokes its own outline, which reaches past its
       // box as a shape's does, so it takes room the same way (#1372).
