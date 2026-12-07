@@ -333,3 +333,51 @@ tile({
   round: false,
 });
 ```
+
+<!-- id: stroke-only -->
+
+```js
+// Case 9: marks that are only a stroke, 2, 8 and 16 px wide.
+const only = (strokeWidth) => ({
+  fill: "none",
+  stroke: "rgba(31, 60, 110, 0.55)",
+  strokeWidth,
+});
+const widths = [2, 8, 16];
+spread({ dir: "x", spacing: 40, alignment: "end" }, [
+  spread(
+    { dir: "x", spacing: 10, alignment: "end" },
+    widths.map((s) => rect({ w: 40, h: 60, ...only(s) }))
+  ),
+  stack(
+    { dir: "y" },
+    widths.map((s) => rect({ w: 40, h: v(30), ...only(s) }))
+  ),
+]);
+```
+
+<!-- id: polar -->
+
+```js
+// The embedding test: a 10 px stroke in a polar space.
+// Left: wedges stacked along the angle.
+chart(
+  [
+    { k: "a", v: 3 },
+    { k: "b", v: 2 },
+    { k: "c", v: 1 },
+  ],
+  { coord: Coord.clock(), w: 180, h: 180 }
+)
+  .flow(stack({ by: "k", dir: "x" }))
+  .mark(rect({ w: "v", ...ink }));
+
+// Right: bars spread apart along the angle. The spread fixes both
+// edges of each bar, so a width of 1.2 and a spacing of 0.2 are angles.
+layer({ coord: Coord.clock(), w: 180, h: 180 }, [
+  spread(
+    { dir: "x", spacing: 0.2, alignment: "start" },
+    [5, 8, 3, 6].map((h) => rect({ w: 1.2, h: v(h), ...ink }))
+  ),
+]);
+```
