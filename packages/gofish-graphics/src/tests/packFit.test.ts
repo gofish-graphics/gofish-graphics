@@ -371,17 +371,43 @@ console.log("# the search lays out no child much wider than the room");
           )
         ),
       ],
+      // Composed with a bar, the pack's claim is summed and negated on its
+      // way to the scope (`d + 0 − (d + 0)`), and it must keep its line.
+      [
+        "in a layer with a bar",
+        Src.layer([
+          Src.pack(
+            { spacing: 4 },
+            [1, 2, 3, 4].map((x) => fillet([Src.circle({ r: Src.v(x) })]))
+          ),
+          Src.rect({ w: 20, h: Src.v(0.01) }),
+        ]),
+      ],
+      // Middle alignment subtracts a max of the pack's claim
+      // (`d/2 − max(0, d/2 − cσ)`), which no line bounds below, so the
+      // search doubles up from the least σ: many more reads, none past twice
+      // one that fits.
+      [
+        "in a middle-aligned spread",
+        Src.spread({ dir: "x", alignment: "middle" }, [
+          Src.pack(
+            { spacing: 4 },
+            [1, 2, 3, 4].map((x) => fillet([Src.circle({ r: Src.v(x) })]))
+          ),
+          Src.rect({ w: 20, h: Src.v(0.01) }),
+        ]),
+      ],
     ];
     for (const [label, node] of cases) {
       layouts = 0;
       widest = 0;
       sigmas.clear();
+      const bounded = label !== "in a middle-aligned spread";
       const ds = discsOf(await node.toDisplayList({ w: 400, h: 400 }));
       check(
-        `${label}: it fits 400 px, reads about 54 σs with about 2 trial layouts of each child at each, and lays out nothing wider than 2 rooms`,
+        `${label}: it fits 400 px${bounded ? ", reads about 54 σs with about 2 trial layouts of each child at each," : ""} and lays out nothing wider than 2 rooms`,
         around(ds).d <= 400 + 1e-6 &&
-          sigmas.size <= 60 &&
-          layouts <= 3 * 60 * 6 &&
+          (!bounded || (sigmas.size <= 60 && layouts <= 3 * 60 * 6)) &&
           widest <= 800,
         { d: around(ds).d, layouts, sigmas: sigmas.size, widest }
       );
@@ -389,6 +415,29 @@ console.log("# the search lays out no child much wider than the room");
   } finally {
     GoFishNode.prototype.layout = layout;
   }
+}
+
+console.log("# a pack whose data sizes are all 0 draws them at 0 px");
+{
+  // 0 is 0 px at every σ, so the pack needs none; it used to throw "has no
+  // size".
+  let error = "";
+  let ds: Disc[] = [];
+  try {
+    ds = discsOf(
+      await pack({ spacing: 2 }, [
+        circle({ r: v(0) }),
+        circle({ r: v(0) }),
+      ]).toDisplayList({ w: 100, h: 100 })
+    );
+  } catch (e) {
+    error = String(e);
+  }
+  check(
+    "it draws two circles of radius 0",
+    error === "" && ds.length === 2 && ds.every((d) => d.r === 0),
+    error || ds
+  );
 }
 
 console.log("# a ref in a pack of data sizes has no size before layout");

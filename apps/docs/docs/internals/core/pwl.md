@@ -120,9 +120,11 @@ each by a rule of its own:
 - `add`, `addConstant`, `scale` and `envelope` (so `max` and `abs`) with an opaque value
   give an opaque value that reads its parts at σ. Its line follows from theirs: a sum
   adds them, a shift shifts it, a positive scaling scales it, a max takes the steepest,
-  and a negative scaling has none. `scale(0, v)` is `ZERO`. In a sum, `v` and `−v`
-  cancel exactly, as the cancellation rule cancels the slopes of lines, so an opaque
-  value less itself is 0, not an opaque value that is 0 at every σ.
+  and a negative scaling has none. `scale(0, v)` is `ZERO`. A sum, shift or scaling
+  is kept as a sum of opaque leaves times numbers plus a piecewise remainder, so it
+  flattens and its terms cancel however it was built, as the cancellation rule cancels
+  the slopes of lines: `(v + 0) + v − (v + 0)` is `v`, and an opaque value less itself
+  is 0, not an opaque value that is 0 at every σ.
 - `through(f, g)` with an opaque `f` or `g` is opaque, unless `f` is constant, when it is
   `f`. At `t` it reads `f` at the σ that `g` solves to for `t`: 0 below `g(0)`, and where
   a piecewise `g` ends flat below `t`, the σ where it stops rising. An opaque `g` is a
@@ -157,8 +159,12 @@ already more, and 0 when that is the target up to rounding. With a line below it
 rises, the search halves the interval between 0 and the σ where that line passes the
 target, where the value does not fit, 52 times (`SEARCH_STEPS`), to a double's
 precision. With none, it first doubles up from the least σ until the value does not fit,
-so no σ it reads is more than twice one that fits; that takes up to about 1100 reads, and
-a value with no line takes it (a negative scaling, a read through an opaque value). A
+so no σ it reads is more than twice one that fits; that takes about 1100 reads for a σ
+near 1, and about 2100 for a value that never passes the target. A value with no line
+takes it: a negative scaling, a read through an opaque value, or a claim that subtracts a
+max of opaque values, as a pack in a spread with `alignment: "middle"` does
+(`d/2 − max(0, d/2 − cσ)`). That last one is correct and lays nothing out wide, but
+slow: about 1200 σs and 0.5 s for four `enclose` children. A
 read that is not a finite number ends the search with no σ. When the value only grows,
 that is the largest σ that fits. When it does not, as a pack's diameter does not (d3
 rearranges its circles in jumps as σ changes, #1430), it is a σ that fits, which may not

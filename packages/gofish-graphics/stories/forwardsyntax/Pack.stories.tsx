@@ -47,6 +47,14 @@ export const NestedByCount: StoryObj = {
 // the size scale at which it, with a 2 px gap between circles, fills the
 // 400 by 300 px it is given (#967).
 export const FitsItsBox: StoryObj = {
+  tags: ["gallery"],
+  parameters: {
+    gallery: {
+      title: "Seafood Catch Bubbles",
+      description:
+        "Circles sized by catch count and colored by species, packed to fill a fixed 400 by 300 px box.",
+    },
+  },
   render: () => {
     const container = initializeContainer();
 

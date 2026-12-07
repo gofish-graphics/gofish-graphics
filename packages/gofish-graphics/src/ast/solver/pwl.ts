@@ -85,10 +85,14 @@ export const opaque = (
   label: typeof label === "string" ? () => label : label,
 });
 
-/** The opaque value each negation was made from, so a sum cancels `v`
- *  and `−v` exactly ({@link add}), as the cancellation rule cancels the
- *  slopes of lines. */
-const negationOf = new WeakMap<Opaque, Opaque>();
+/** A sum of opaque values times numbers, plus a piecewise remainder: what
+ *  {@link add}, {@link addConstant} and {@link scale} make of opaque
+ *  values. Each is read in this form, so a sum flattens and its terms
+ *  cancel however it was built (`d + 0 − (d + 0)` is `d − d`, which is 0),
+ *  as the cancellation rule cancels the slopes of lines. An opaque value
+ *  made any other way is its own leaf. */
+type Combination = { leaves: Map<Opaque, number>; rest: Pwl };
+const combinationOf = new WeakMap<Opaque, Combination>();
 
 const isOpaque = (v: Value): v is Opaque => v.kind === "opaque";
 
@@ -260,28 +264,22 @@ export function add(...vs: Value[]): Value {
     return affine(cancel(slope, magnitude), intercept);
   }
   if (vs.some(isOpaque)) {
-    // `v` and `−v` cancel exactly.
-    const terms = [...vs];
-    for (let i = 0; i < terms.length; i++) {
-      const t = terms[i];
-      if (t.kind !== "opaque") continue;
-      const j = terms.findIndex(
-        (u, k) =>
-          k !== i &&
-          u.kind === "opaque" &&
-          (negationOf.get(u) === t || negationOf.get(t) === u)
-      );
-      if (j < 0) continue;
-      terms.splice(Math.max(i, j), 1);
-      terms.splice(Math.min(i, j), 1);
-      i = -1;
+    const leaves = new Map<Opaque, number>();
+    let rest: Pwl = ZERO;
+    for (const v of vs) {
+      if (!isOpaque(v)) {
+        rest = sum2(rest, v);
+        continue;
+      }
+      const c = combinationOf.get(v);
+      if (c === undefined) leaves.set(v, (leaves.get(v) ?? 0) + 1);
+      else {
+        rest = sum2(rest, c.rest);
+        for (const [leaf, k] of c.leaves)
+          leaves.set(leaf, (leaves.get(leaf) ?? 0) + k);
+      }
     }
-    if (!terms.some(isOpaque)) return add(...terms);
-    return opaque(
-      (x) => terms.reduce((sum, v) => sum + at(v, x), 0),
-      sumOf(terms.map(below)),
-      () => terms.map(print).join(" + ")
-    );
+    return combine(leaves, rest);
   }
   return (vs as Pwl[]).reduce<Pwl>(sum2, ZERO);
 }
@@ -296,13 +294,7 @@ export function addConstant(v: Value, c: number): Value {
         v.segments.map((s) => ({ ...s, intercept: s.intercept + c }))
       );
     case "opaque":
-      return c === 0
-        ? v
-        : opaque(
-            (x) => v.at(x) + c,
-            v.below && affine(v.below.slope, v.below.intercept + c),
-            () => `${v.label()} + ${c}`
-          );
+      return c === 0 ? v : add(v, constant(c));
   }
 }
 
@@ -319,22 +311,48 @@ export function scale(k: number, v: Value): Value {
           intercept: k * s.intercept,
         }))
       );
-    case "opaque":
-      // 0 times anything is 0, a closed form.
-      if (k === 0) return ZERO;
-      if (k === 1) return v;
-      {
-        const scaled = opaque(
-          (x) => k * v.at(x),
-          k > 0 && v.below
-            ? affine(k * v.below.slope, k * v.below.intercept)
-            : undefined,
-          () => `${k}·(${v.label()})`
-        );
-        if (k === -1) negationOf.set(scaled, v);
-        return scaled;
-      }
+    case "opaque": {
+      const c = combinationOf.get(v) ?? {
+        leaves: new Map([[v, 1]]),
+        rest: ZERO,
+      };
+      return combine(
+        new Map([...c.leaves].map(([leaf, m]) => [leaf, k * m])),
+        scale(k, c.rest) as Pwl
+      );
+    }
   }
+}
+
+/** `Σ k·leaf + rest` as a value: leaves whose numbers are 0 dropped, the
+ *  remainder alone when none is left, and the leaf itself when it is all
+ *  there is. Its line is the sum of its terms' lines; a leaf times a
+ *  negative number has none, so neither does the sum. */
+function combine(leaves: Map<Opaque, number>, rest: Pwl): Value {
+  const terms = [...leaves].filter(([, k]) => k !== 0);
+  if (terms.length === 0) return rest;
+  if (terms.length === 1 && terms[0][1] === 1 && isZero(rest))
+    return terms[0][0];
+  const v = opaque(
+    (x) => terms.reduce((sum, [leaf, k]) => sum + k * leaf.at(x), at(rest, x)),
+    sumOf([
+      ...terms.map(([leaf, k]) =>
+        k > 0 && leaf.below
+          ? affine(k * leaf.below.slope, k * leaf.below.intercept)
+          : undefined
+      ),
+      below(rest),
+    ]),
+    () =>
+      [
+        ...terms.map(([leaf, k]) =>
+          k === 1 ? leaf.label() : `${k}·(${leaf.label()})`
+        ),
+        ...(isZero(rest) ? [] : [print(rest)]),
+      ].join(" + ")
+  );
+  combinationOf.set(v, { leaves: new Map(terms), rest });
+  return v;
 }
 
 /** `−v`. */
@@ -618,8 +636,9 @@ function searchFit(v: Opaque, target: number): number | undefined {
     hi = (target - line.intercept) / line.slope;
   } else {
     // No line: double up from the least σ until it does not fit, so no σ
-    // read is more than twice one that fits. Slow (up to about 1100
-    // reads), and taken only by a value with no line below it that rises.
+    // read is more than twice one that fits. Slow (about 1100 reads for a
+    // σ near 1, and about 2100 for a value that never passes the target),
+    // and taken only by a value with no line below it that rises.
     hi = Number.MIN_VALUE;
     while (fits(hi)) {
       lo = hi;

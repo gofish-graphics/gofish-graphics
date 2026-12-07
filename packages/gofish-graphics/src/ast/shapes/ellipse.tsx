@@ -69,8 +69,16 @@ export const Ellipse = ({
     sigma: Size<number | undefined>
   ): [number, number] => {
     const [wSize, hSize] = [node.fixedSize(0), node.fixedSize(1)];
-    let w = isValue(wSize) ? getValue(wSize)! * sigma[0]! : (wSize ?? size[0]);
-    let h = isValue(hSize) ? getValue(hSize)! * sigma[1]! : (hSize ?? size[1]);
+    // A data size of 0 is 0 px at every σ, so it needs none: a pack whose
+    // data sizes are all 0 has no σ to hand down.
+    const pixels = (value: number, s: number | undefined) =>
+      value === 0 ? 0 : value * s!;
+    let w = isValue(wSize)
+      ? pixels(getValue(wSize)!, sigma[0])
+      : (wSize ?? size[0]);
+    let h = isValue(hSize)
+      ? pixels(getValue(hSize)!, sigma[1])
+      : (hSize ?? size[1]);
 
     if (aspectRatio !== undefined && aspectRatio > 0) {
       const wIsData = isValue(dims[0].size);

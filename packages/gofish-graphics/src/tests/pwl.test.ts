@@ -340,6 +340,20 @@ console.log("# opaque: a function of σ with no closed form, solved by search");
       affine(2, 0)
     ) && Pwl.approxEqual(Pwl.below(affine(3, -1))!, affine(3, -1))
   );
+  ok(
+    "a sum flattens and cancels however it was built: (v + 0) + v − (v + 0) is v",
+    Pwl.add(Pwl.add(v, Pwl.ZERO), v, Pwl.negate(Pwl.add(v, Pwl.ZERO))) === v
+  );
+  ok(
+    "a shift of a sum less the sum is the shift",
+    Pwl.approxEqual(
+      Pwl.add(
+        Pwl.addConstant(Pwl.add(v, affine(1, 0)), 5),
+        Pwl.negate(Pwl.add(v, affine(1, 0)))
+      ) as Pwl.Pwl,
+      Pwl.constant(5)
+    )
+  );
   ok("it is never constant", !Pwl.isConstant(v));
   const grows = Pwl.rising(v)!;
   ok(

@@ -1307,9 +1307,11 @@ Geometry exists only after layout, so a pack that sizes itself asks its
 children for their circles before layout: `GoFishNode.circleIn(room, σ)`
 gives the radius `enclosingCircle` would report if the node were laid out in
 `room` with data sizes at σ pixels per unit (`CircleIn` in `_node.ts`). An
-`ellipse` answers from its box: a pixel size, a data size times σ, or the
-room. A `pack` answers with the pack of its children's
-circles. A node that has no closed form (an `enclose`, a `rect`) is laid out
+`ellipse` answers from its box: a pixel size, a data size times σ (0 for a
+data size of 0, which is 0 px at every σ, so a pack whose data sizes are
+all 0 needs none), or the room. A `pack` answers with the pack of its
+children's circles, and a pack that solves its own σ answers its room's
+circle, which bounds the circle it draws. A node that has no closed form (an `enclose`, a `rect`) is laid out
 in the room at σ to read it, a trial layout (the helper `circleIn`), and the
 real layout replaces it: `layout()` clears the node's ledger first. A `ref`
 has no circle before layout, because its target is laid out where it is, so
@@ -1326,7 +1328,12 @@ The line it never falls below is its widest child's, read off the children's
 claims and not off a layout: a pack is at least as wide as each child. The
 search reads no σ past the one at which that child alone would fill the
 room, so no child is laid out much wider than the room, even for data values
-of 1e21. A child whose circle at σ = 0 changes
+of 1e21. A claim made from the pack's by sums, shifts and scalings is a sum
+of opaque leaves times numbers, so its terms cancel however it was built (a
+`layer` with a bar makes `d + 0 − (d + 0)`), and it keeps the line. A claim
+that subtracts a max of the pack's, as a spread with `alignment: "middle"`
+makes, has no line, and the search doubles up from the least σ: correct, and
+no read is past twice a σ that fits, but slow. A child whose circle at σ = 0 changes
 with the room it is handed fills its room (`fillsRoom`), and the pack
 throws: it has no size the pack can claim. The scope the
 pack is in solves σ from that claim, as it solves a bar chart's, and hands it
