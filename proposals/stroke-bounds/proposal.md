@@ -225,6 +225,120 @@ Of the first eight systems, four are fetched (Figma, Sketch, SVG, CSS) and four 
 
 The pattern: systems that lay out boxes default to inside, so that a border never draws past its box (Figma's shapes, Flutter, CSS with `border-box`, SwiftUI's `strokeBorder`, Compose's `border`). Systems that draw paths center the pen on the path (SVG, Canvas, Qt, Illustrator, Inkscape, TikZ, every chart library), and every system centers it on an open path. GoFish draws with SVG paths but lays out boxes, so it sits between the two, and its layout argues for inside.
 
+## Across browsers <span class="new">new</span>
+
+Josh asked this.
+
+> can you ensure that this approach to strokes works across browsers? I seem to remember that at least chrome and firefox put strokes in different places
+
+And then added this.
+
+> oh maybe I was thinking about bbox measurements differing between browsers in terms of whether or not they incorporate the stroke, but that might not be so relevant to us. it was either that or whether the stroke was centered or on the inside/outside by default
+
+### What he may be remembering
+
+- **Bounding boxes, measured below.** Firefox's `getBoundingClientRect()` includes the stroke, and Chromium's and WebKit's do not. The spec does not say which box it is: w3c/svgwg\#339, "SVGElement.getBoundingClientRect(): which bounding box?", is still open, and Mozilla closed reports against its behavior as invalid (bugs 654145 and 1065023).
+- **Not where the pen sits.** Every browser centers an SVG stroke, because SVG 2 leaves no choice: the stroke's edges are "at a distance of stroke-width / 2 to the left and to the right" of the path. The alignment property is only in drafts that no browser ships (from memory; see the precedent table). The test below measures it: today's pen lands half outside to within 0.03 px in all three. Inside and outside by default is CSS `border` against `outline`, and design tools such as Figma, not browsers.
+- **Pixel snapping.** `shape-rendering: crispEdges` is a hint that "might adjust line positions and line widths to align edges with device pixels" (SVG 2), so engines snap differently: WebKit puts a 1 px crisp pen on a whole-pixel edge one pixel higher than the others (below). GoFish never sets it. Older Firefox did not snap the outer `<svg>` to pixels (Mozilla bug 608812, fixed in 2019); today an svg at a fractional page offset still lands one device pixel apart in Chromium and WebKit at scale 2, but that moves fills and strokes alike.
+
+### The test
+
+A standalone page draws 39 cases, each centered as today and inside by five methods: the stroke doubled and clipped to the shape's own outline (the stand-in), the same with a mask, the path inset by half the pen with the fill on it, the fill on the whole shape and then a stroke on the inset path, and two fills (the outer shape in the stroke color, the inset shape in the fill color). The cases are rects at whole and half pixels with pens of 0.5 to 10 px, a circle, a rounded rect, wedges with 40° and 9° tips, a ring, abutting rects and a pie, a stroke at 50% opacity, group transforms (translate, flip, scale, rotate), `crispEdges`, an svg at a fractional page offset, and four GoFish stories (the polar wedges and the white-seam stack, histogram and pie, from their rendered SVG). Each was screenshotted with Playwright in Chromium 156, Firefox 157 and WebKit 27.2 at device scales 1, 2 and 4.
+
+Fill is blue, stroke red and the page white, so every pixel splits into stroke, fill and background. "In" is the stroke inside the geometry and "out" is paint outside it, both in CSS px per unit of edge, measured at scale 4 against the geometry drawn alone in the same browser. Theory for a rect is a little under the pen inside, since corners count once. "bg" is the most background showing inside the shape, 1 meaning a hole. The worst difference is the number of pixels at scale 1 that differ by more than 32 of 255 between any two browsers, and the largest difference.
+
+| Case                                   | Method                          | Chromium 156               | Firefox 157                | WebKit 27.2                | Worst difference |
+| -------------------------------------- | ------------------------------- | -------------------------- | -------------------------- | -------------------------- | ---------------- |
+| rect at whole pixels, 1 px             | today, centered                 | 0.49 in, 0.51 out          | 0.49 in, 0.51 out          | 0.49 in, 0.51 out          | 8 px, max 64     |
+| rect at whole pixels, 1 px             | inside: doubled and clipped     | 0.97 in, 0.00 out          | 0.97 in, 0.00 out          | 0.97 in, 0.00 out          | none             |
+| rect at whole pixels, 1 px             | inside: fill, then inset stroke | 0.97 in, 0.00 out          | 0.97 in, 0.00 out          | 0.97 in, 0.00 out          | none             |
+| rect at half pixels, 0.5 px            | today, centered                 | 0.25 in, 0.25 out          | 0.25 in, 0.25 out          | 0.25 in, 0.25 out          | 2 px, max 66     |
+| rect at half pixels, 0.5 px            | inside: doubled and clipped     | 0.49 in, 0.00 out          | 0.49 in, 0.00 out          | 0.49 in, 0.00 out          | none             |
+| rect at half pixels, 0.5 px            | inside: fill, then inset stroke | 0.49 in, 0.00 out          | 0.49 in, 0.00 out          | 0.49 in, 0.00 out          | 62 px, max 40    |
+| circle, 1 px                           | today, centered                 | 0.48 in, 0.53 out          | 0.48 in, 0.54 out          | 0.49 in, 0.51 out          | 128 px, max 128  |
+| circle, 1 px                           | inside: doubled and clipped     | 0.95 in, 0.02 out          | 0.94 in, 0.02 out          | 0.97 in, 0.02 out          | 18 px, max 56    |
+| circle, 1 px                           | inside: fill, then inset stroke | 0.94 in, 0.05 out          | 0.94 in, 0.05 out          | 0.97 in, 0.04 out          | 120 px, max 112  |
+| circle, 1 px                           | inside: two fills               | 0.97 in, 0.00 out          | 0.97 in, 0.00 out          | 0.97 in, 0.00 out          | 25 px, max 55    |
+| circle, 1 px                           | inside: doubled and masked      | 0.95 in, 0.00 out          | 0.94 in, 0.00 out          | 0.97 in, 0.02 out          | 65 px, max 56    |
+| wedge with a 40° tip, 3 px             | today, centered                 | 1.44 in, 1.56 out          | 1.46 in, 1.56 out          | 1.45 in, 1.55 out          | 6 px, max 37     |
+| wedge with a 40° tip, 3 px             | inside: doubled and clipped     | 2.78 in, 0.02 out          | 2.78 in, 0.02 out          | 2.79 in, 0.02 out          | 15 px, max 60    |
+| wedge with a 40° tip, 3 px             | inside: fill, then inset stroke | 2.78 in, 0.05 out          | 2.79 in, 0.04 out          | 2.79 in, 0.04 out          | 4 px, max 60     |
+| wedge with a 9° tip, 3 px              | today, centered                 | 1.30 in, 1.53 out          | 1.30 in, 1.54 out          | 1.30 in, 1.53 out          | 4 px, max 55     |
+| wedge with a 9° tip, 3 px              | inside: doubled and clipped     | 2.19 in, 0.03 out          | 2.20 in, 0.02 out          | 2.20 in, 0.02 out          | 3 px, max 54     |
+| wedge with a 9° tip, 3 px              | inside: inset path, filled      | 2.02 in, 0.00 out, bg 1.00 | 2.03 in, 0.00 out, bg 1.00 | 2.02 in, 0.00 out, bg 1.00 | 4 px, max 61     |
+| wedge with a 9° tip, 3 px              | inside: fill, then inset stroke | 2.02 in, 0.03 out          | 2.03 in, 0.03 out          | 2.02 in, 0.03 out          | 8 px, max 52     |
+| pie seams, no stroke                   | today, centered                 | 0.00 in, 0.01 out, bg 0.26 | 0.00 in, 0.00 out, bg 0.27 | 0.00 in, 0.00 out, bg 0.25 | 31 px, max 89    |
+| pie seams, 1 px                        | today, centered                 | 0.49 in, 0.27 out          | 0.50 in, 0.26 out          | 0.50 in, 0.26 out          | 239 px, max 116  |
+| pie seams, 1 px                        | inside: doubled and clipped     | 0.96 in, 0.02 out, bg 0.15 | 0.97 in, 0.01 out, bg 0.15 | 0.97 in, 0.01 out, bg 0.14 | 66 px, max 96    |
+| pie seams, 1 px                        | inside: fill, then inset stroke | 0.96 in, 0.03 out, bg 0.07 | 0.96 in, 0.02 out, bg 0.07 | 0.97 in, 0.02 out, bg 0.06 | 183 px, max 108  |
+| pie seams, 1 px                        | inside: two fills               | 0.96 in, 0.01 out, bg 0.26 | 0.97 in, 0.01 out, bg 0.27 | 0.97 in, 0.00 out, bg 0.25 | 83 px, max 89    |
+| rect, 3 px at 50% opacity              | inside: doubled and clipped     | 1.36 in, 0.00 out          | 1.36 in, 0.00 out          | 1.36 in, 0.00 out          | none             |
+| rect, 3 px at 50% opacity              | inside: inset path, filled      | 1.36 in, 0.00 out, bg 0.50 | 1.36 in, 0.00 out, bg 0.50 | 1.36 in, 0.00 out, bg 0.50 | none             |
+| rect, 3 px at 50% opacity              | inside: fill, then inset stroke | 1.36 in, 0.00 out          | 1.36 in, 0.00 out          | 1.36 in, 0.00 out          | none             |
+| rect, 3 px at 50% opacity              | inside: two fills               | 1.36 in, 0.00 out, bg 0.50 | 1.36 in, 0.00 out, bg 0.50 | 1.36 in, 0.00 out, bg 0.50 | none             |
+| rect under translate(32.3, 32.3), 2 px | today, centered                 | 0.96 in, 1.04 out          | 0.96 in, 1.04 out          | 0.96 in, 1.04 out          | none             |
+| rect under translate(32.3, 32.3), 2 px | inside: doubled and clipped     | 1.83 in, 0.02 out          | 1.78 in, 0.00 out          | 1.83 in, 0.02 out          | 95 px, max 92    |
+| rect under translate(32.3, 32.3), 2 px | inside: fill, then inset stroke | 1.83 in, 0.04 out          | 1.83 in, 0.04 out          | 1.83 in, 0.04 out          | none             |
+| rect under translate(32.3, 32.3), 2 px | inside: doubled and masked      | 1.83 in, 0.00 out          | 1.83 in, 0.00 out          | 1.79 in, 0.00 out          | 95 px, max 65    |
+| rect under rotate(30), 2 px            | today, centered                 | 0.96 in, 1.05 out          | 0.96 in, 1.04 out          | 0.96 in, 1.04 out          | 0 px, max 12     |
+| rect under rotate(30), 2 px            | inside: doubled and clipped     | 1.82 in, 0.02 out          | 1.76 in, 0.00 out          | 1.83 in, 0.02 out          | 80 px, max 114   |
+| rect under rotate(30), 2 px            | inside: fill, then inset stroke | 1.81 in, 0.04 out          | 1.81 in, 0.04 out          | 1.83 in, 0.04 out          | 11 px, max 39    |
+| rect at whole pixels, crispEdges, 1 px | today, centered                 | 0.49 in, 0.51 out          | 0.49 in, 0.51 out          | 0.49 in, 0.51 out          | 128 px, max 255  |
+| rect at whole pixels, crispEdges, 1 px | inside: doubled and clipped     | 0.97 in, 0.00 out          | 0.97 in, 0.00 out          | 0.97 in, 0.00 out          | none             |
+| GoFish: the polar wedges story         | today, centered                 | 1076.4 px² out             | 1076.3 px² out             | 1076.5 px² out             | 0 px, max 21     |
+| GoFish: the polar wedges story         | inside: doubled and clipped     | 0.0 px² out                | 0.0 px² out                | 0.0 px² out                | 0 px, max 28     |
+| GoFish: the white-seam stack story     | today, centered                 | 0.0 px² out                | 0.0 px² out                | 0.6 px² out                | 181 px, max 123  |
+| GoFish: the white-seam stack story     | inside: doubled and clipped     | 0.0 px² out                | 0.0 px² out                | 0.6 px² out                | 177 px, max 123  |
+| GoFish: the white-seam pie story       | today, centered                 | 0.0 px² out                | 0.0 px² out                | 0.0 px² out                | 10 px, max 58    |
+| GoFish: the white-seam pie story       | inside: doubled and clipped     | 0.0 px² out                | 0.0 px² out                | 0.0 px² out                | 4 px, max 51     |
+
+Over all 32 synthetic cases, today's centered pen differs in 649 pixels across browsers, all on curves and diagonals. The clipped inside pen differs in 276 without transforms; the mask in 1168. In the GoFish stories the differences are the axis labels' text, the same today and inside.
+
+- **Doubled and clipped**: no paint past the geometry (at most 0.03 px, antialiasing), the pen where theory puts it in all three browsers, correct at 50% opacity, and immune to the miter limit, since the join is clipped away. Its one defect: under a group transform with a fractional translate or a rotation, Firefox's clip edge covers about 0.05 px less, which is 80 to 95 pixels on a small rect.
+- **Inset, filled**: wrong at 50% opacity (the fill stops at the inset path, so the outer half of the pen is over the page), and at a 9° tip the miter turns into a bevel and leaves a hole at the tip.
+- **Fill, then inset stroke**: right at 50% opacity and the best seams, but the fill's own edge shows 0.03 to 0.05 px past the pen on curves, and it differs more across browsers at sub-pixel pens.
+- **Two fills**: the most consistent, but wrong at 50% opacity and it needs an exact inset of every shape.
+- **Masked**: the least consistent of all.
+- **Seams**: no inside method makes a new one. Today's pie with no stroke already shows 0.26 of background at its seams, because each wedge is antialiased alone; the clipped pen shows 0.15.
+
+![A rect corner under a fractional translate, centered and clipped, in three browsers; Firefox's clipped edge row is lighter](img/sb-xb-transform.png)
+
+_The largest difference in the inside pen: under a fractional translate, Firefox's clipped edge is lighter. Scale 4, zoomed 10x._
+
+![A 1 px crispEdges pen in three browsers; WebKit's top pen is one pixel higher](img/sb-xb-crisp.png)
+
+_The largest difference overall, with `crispEdges`, which GoFish does not use. Scale 1, zoomed 30x._
+
+![The edge of a 1 px circle in three browsers, centered and clipped](img/sb-xb-circle.png)
+
+_A circle's edge: today's centered pen differs more across browsers (128 pixels) than the clipped one (18). Scale 1, zoomed 30x._
+
+### Bounding boxes
+
+A rect of 40 by 40 with a 10 px pen, and the clipped stand-in for a 10 px inside pen (a 20 px stroke clipped to the 40 by 40 rect). Each cell is the width reported.
+
+| Call                                                                                          | Chromium 156       | Firefox 157          | WebKit 27.2        |
+| --------------------------------------------------------------------------------------------- | ------------------ | -------------------- | ------------------ |
+| `getBBox()`, rect, circle, path, group                                                        | geometry           | geometry             | geometry           |
+| `getBBox({ stroke: true })`, rect                                                             | 40, option ignored | 50                   | 40, option ignored |
+| `getBoundingClientRect()`, rect                                                               | 40                 | 50                   | 40                 |
+| `getBoundingClientRect()`, triangle path                                                      | 40                 | 80 (miters, loosely) | 40                 |
+| `getBoundingClientRect()`, clipped stand-in                                                   | 40                 | 60, the clip ignored | 40                 |
+| `getBBox({ stroke: true, clipped: true })`, clipped stand-in, on the element and on its group | 40, 40             | 40, 60               | 40, 40             |
+| `getBoundingClientRect()`, the svg, overflow visible                                          | its box            | its box              | its box            |
+
+So in Firefox the clipped inside pen reports a box a whole pen past the shape, where today's centered pen reports half a pen. Nothing in GoFish reads a stroked shape's box: the library reads only the root svg's `getBoundingClientRect()`, to map the pointer when `getScreenCTM` is missing. In the test harness, the docs image capture reads the svg's `getBBox()`, which is geometry in every browser; the live story runner and the tooltip and interaction scripts read element boxes, and they run only in Chromium. Text is measured with a canvas, not the DOM.
+
+### What the painter should do
+
+- Draw every closed shape's inside pen one way: double the stroke and clip it to the shape's own outline. It is exact, needs no offset geometry, is right at any opacity and any miter, and is at least as consistent across browsers as today's centered pen.
+- Keep stroked marks out of transformed groups, as today: GoFish writes closed marks in pixel coordinates, and in the 117 captured stories the only transform is the rotation of axis titles, which are text. If a group transform ever wraps marks, bake it into the coordinates, which avoids Firefox's clip edge.
+- Do not set `crispEdges`.
+
+The CI visual tests run only in Chromium (`tests/playwright.config.ts` and the `setup-playwright` action). Pixel baselines in three browsers would mostly track text and antialiasing, so they are not worth it. A small check is: the test page above, run in all three browsers in the build's pull request, asserting the numbers (nothing past the geometry by more than 0.05 px, the pen within 0.05 px of theory, and the browsers within 0.05 px of each other).
+
+Not verified: Safari itself rather than Playwright's WebKit build, Windows and Linux rasterizers and GPU rendering, and browser zoom.
+
 ## What building it means
 
 This is from reading the code on this branch. Nothing has been changed.
@@ -266,6 +380,8 @@ No change is expected. The inside pen is plain SVG (a clip path or a smaller sha
 
 ### Open points
 
+- A closed mark under a group transform with a fractional translate or a rotation: Firefox's clip edge is about 0.05 px thinner there (see [Across browsers](#browsers)), so the painter should keep such marks out of transformed groups or bake the transform in.
+- In Firefox, `getBoundingClientRect()` of a clipped inside pen reports the whole doubled stroke, a pen past the shape. Nothing in GoFish reads it today; anything added later that reads a mark's box should use `getBBox()`.
 - A thick line in a polar spread: its pen is centered paint, so the gap reads its geometry and the pen can cover the gap.
 - An unfilled closed ring: by the rule its pen is inside (a ring of `r: 9` with a 2 px stroke is drawn from radius 7 to 9), so `enclose` has to read it as a disc, not as pieces.
 - A mark thinner than twice its pen is all stroke, e.g., a bar 1 px tall with a 1 px stroke, and a small dot with a thick stroke loses its fill.
