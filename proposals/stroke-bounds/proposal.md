@@ -6,9 +6,9 @@ This page splits one question out of the review of PR \#1426 (four engine fixes 
 
 - Almost every system surveyed keeps two shapes for a mark. One is its geometry, which sizes, places and aligns it. The other is the stroked shape, the geometry with its stroke, which decides what is visible. Each operation reads one of them. Where the stroke sits (inside, centered or outside the geometry's edge) is a separate setting.
 - GoFish already reads both. Layout reads the geometry, and the canvas, labels and some `enclose` shapes read the stroke edge. The problem is that the choice differs by shape, not by operation.
-- On 2026-12-07 Josh agreed that on straight axes a size or a position reads the geometry and a gap is measured between stroke edges, and that layout and embedding happen in underlying space, before the coordinate transform. <span class="decided">decided</span>
-- That leaves one question, the same under every coordinate space: is a stroke embedded, a band of underlying space around the geometry (A), or paint drawn after the transform (B)? Only A keeps a gap between stroke edges, because layout cannot see what has no extent in underlying space. In polar, A draws a stroke along the angle as a wedge that widens with the radius. I recommend A, derived from relations, so only a gap or a padding embeds a stroke and a pie's stroke stays paint. <span class="new">new</span>
-- A way to keep a stroke from taking room can wait for a real example. It would be an option on the spacing, e.g., `Spacing.box(8, { stroke: false })`. For \#1426, take the stroke change out so its other three fixes land, and make the rule uniform in its own change.
+- On 2026-12-07 Josh agreed that on straight axes a size or a position reads the geometry and a gap is measured between stroke edges, and that layout and embedding happen in underlying space, before the coordinate transform. He also agreed to the names geometry and the stroked shape. <span class="decided">decided</span>
+- Keeping a gap between stroke edges needs layout to see the stroke. Round 4's two ways both fail Josh's tests: an embedded stroke (A) widens with the radius in polar and is hard to predict, and centered paint (B) gives up the straight-axis rule. This page recommends a third, C: the pen draws inside a closed shape, so the stroked shape is the geometry under every coordinate space, with a pen of constant width and nothing embedded. Its costs are doubled seams where stroked marks abut and half a pen on every stroked closed mark. Open paths keep a centered pen. <span class="new">new</span>
+- Under C the override is on the mark, `strokeAlign: "center"`, for a shared border, and the spacing needs no toggle. For \#1426, take the stroke change out so its other three fixes land, and make the rule uniform in its own change.
 
 ## How it came up
 
@@ -377,7 +377,11 @@ On the treemap, he wrote this.
 
 > I think there is a legit question here that we have not considered which is that when we want to be able to read the sizes in a hierarchy precisely then we need no gaps ie stack or partition behavior but there are also times where we like gaps b/c it makes the levels easier to distinguish but it makes the composite area readings much harder
 
-### Naming the two shapes <span class="new">proposed</span>
+On round 4's fork he answered "Yes" to the names, and on embedded against paint he wrote this.
+
+> wow this is really subtle\! seems to exacerbate the issues with embedding and predictability and control of the output... I think often we think of a "stroke" as like a stroke width of a pen drawing an outline so "morally" it would have constant width, but idk how that intersects with the other heuristics or principles I've mentioned. This is pretty complex
+
+### Naming the two shapes <span class="decided">decided</span>
 
 Round 1 called them path and ink, which Josh did not like ("path is very ambiguous at least"). Round 3 used geometry, fill box and fill edge, which is three words for one thing, as he pointed out. The fill box is only the box of the geometry. So this page now has two terms, defined in the [Terms](#terms).
 
@@ -394,7 +398,7 @@ Round 1 called them path and ink, which Josh did not like ("path is very ambiguo
 
 ### The line on straight axes
 
-**A size or a position reads the mark's geometry. A gap reads what is painted.** On 2026-12-07 Josh agreed to this for straight axes. <span class="decided">decided</span> Polar is the subject of [Is the stroke embedded?](#embedding) below.
+**A size or a position reads the mark's geometry. A gap reads what is painted.** On 2026-12-07 Josh agreed to this for straight axes. <span class="decided">decided</span> Polar is the subject of [Where the pen draws](#embedding) below.
 
 - A size or a position is `w`, `h`, `r`, `x`, `y`, `cx`, `cy`, the amounts a `stack` adds up, the bins a `partition` places, alignment and baselines, and a tile's area. These read the geometry, whether they come from data or are typed in pixels.
 - A gap is the `spacing` of `spread`, `pack` and `tile`, `enclose` padding and clearance, a label's offset, an arrow's gap, and the canvas margin. A gap is about what a person sees, so it is measured between stroke edges.
@@ -624,7 +628,7 @@ spread(
 - `pitch` at a part's middle or baseline needs no option, because a centered stroke does not move those points. At a part's start or end it would take the same option as `box`, and so would `atLeast`.
 - It reaches `spread` and `Constraint.distribute`, which take a `Spacing`. `pack`'s `spacing` is a plain number today, so it would have to take a `Spacing` first. `tile` does not need it if its cells read the geometry (case 8). `enclose` padding and clearance and a label's offset are not a `Spacing`, and they do not need a toggle, because Josh's fixed point is that an enclosure goes around the stroke edge.
 
-I recommend the stroke edge as the default now, and adding the option when a real example needs it.
+Under C, recommended in [Where the pen draws](#embedding), this toggle is not needed: a closed shape's stroke edge is its geometry's edge, and the override moves to the mark as `strokeAlign`.
 
 ### 5\. enclose
 
@@ -789,23 +793,27 @@ _Today, here and on main. In the spread (left) the geometries are 10 px apart, s
 - The public API has no stroke width from data today. On every mark, `strokeWidth` is a plain number in pixels (`paint` in `descriptors.ts`), not a channel.
 - If it had one, as in Minard's map of the march on Moscow or a flow map, the width would be a size on its own scale (troops), drawn as paint on a path whose positions are on the map. A gap next to such a line would still be measured from what is painted, so the new line covers it, where the unit would have called the width data and read the geometry.
 
-### Is the stroke embedded? <span class="new">new</span>
+### Where the pen draws <span class="new">new</span>
 
-Layout happens in underlying space, before the coordinate transform (see [Terms](#terms)), so it can only see what has an extent there. A stroke that is painted after the transform has no extent in underlying space under any coordinate space. It only looks like a length of 10 on straight axes because there one unit of underlying space is one pixel. So "a gap is measured between stroke edges" makes sense only if the stroke is embedded, a band of underlying space around the geometry that the coordinate transform then bends with the mark. Round 3 said that a gap in angles reads the geometry and a gap in pixels reads the stroke edge. That branches on angles against pixels, which differ only after layout, so it is withdrawn.
+Layout happens in underlying space, before the coordinate transform, so it sees only what has an extent there (see [Terms](#terms)). Round 4 found two ways to keep a gap between stroke edges, and Josh found both lacking. A third one came from his note that a stroke is "morally" a pen of constant width.
 
-That leaves one question, the same under every coordinate space.
+- **A. The stroke is embedded**, a band of underlying space around the geometry. Gaps are between stroke edges everywhere, but in polar the band along the angle widens with the radius, and whether a stroke is embedded depends on its relations, which is hard to predict.
+- **B. The stroke is centered paint**, as today. Layout reads the geometry and cannot see the half of the stroke outside it, so on straight axes the gap is between geometries, which undoes what Josh agreed to.
+- **C. The pen draws inside the edge.** A stroke on a closed shape is a pen of constant pixel width drawn on the inside of the geometry's edge. The stroked shape is then the geometry itself, under every coordinate space, so layout reads the geometry and every gap is between stroke edges, with nothing embedded and no branch on the coordinate space. An open path (a line, a `connect`, an arrow) has no inside, so its pen stays centered.
 
-- **A. The stroke is embedded.** It has a width in underlying space, and gaps and paddings are between stroke edges everywhere. In polar a stroke along the angle widens with the radius, as the wedge does, and a gap of 0.2 between stroke edges is well defined.
-- **B. The stroke is paint.** It has no extent in underlying space. Layout reads the geometry everywhere, straight axes included, and keeping painted things apart is done in pixels after the transform.
+|                                          | A. embedded                    | B. centered paint (today)  | C. pen inside                              |
+| ---------------------------------------- | ------------------------------ | -------------------------- | ------------------------------------------ |
+| Pen width constant in polar?             | no, widens with the radius     | yes                        | yes                                        |
+| Gap between stroke edges?                | yes                            | no, between geometries     | yes, they are the same edge                |
+| Layout branches on the coordinate space? | no                             | no                         | no                                         |
+| Draws past its box?                      | no                             | yes, half the pen (\#1428) | no, except open paths                      |
+| A highlighted bar moves its neighbors?   | yes                            | no                         | no                                         |
+| Shared border in a stack                 | one pen, overlapping           | one pen, overlapping       | two pens side by side                      |
+| Pictures that move                       | every stroked part of a spread | none                       | every stroked closed mark, by half its pen |
 
-Today's engine is B, with readers of the stroke edge added per shape.
+#### The three in polar
 
-- `spread`, `stack` and `pack` (on main) place geometries. The claim adds half the stroke at the two outer ends during layout, as a length of underlying space, and adds nothing inside a coordinate space (`claimedOverhang` in `_node.ts`).
-- `enclose` reads its members in its own frame, the one its children's sizes are read in, during layout. For lines and unfilled rings it widens each piece by half its stroke, and it maps the finished outline to pixels only when it draws (`members.ts`, `enclose.tsx`). So for those shapes it already treats the stroke as embedded, as A would.
-- The canvas adds each node's overhang to its box in pixels (`drawnOverflow` in `gofish.tsx`), but it stops at a coordinate space, whose box stands for everything inside it.
-- A label is measured in pixels and placed at the pixel point of its box's center, so its halo and offset are after the transform.
-
-The renders below use today's engine. Each left render is B, today's painted stroke. Each right render is a stand-in for A: the border is drawn as geometry, a back row of bars of the stroke color and a front row of fills inset inside them, so every edge is a length of underlying space and the coordinate transform bends the border with the bar. The bars start at the center, so the stand-in has no border below them.
+The renders use today's engine. A and C are stand-ins: A draws the border as geometry (round 4), and C doubles each closed shape's stroke and clips it to the shape's own outline, which is how Figma draws an inside stroke.
 
 ```js
 const heights = [5, 8, 3, 6];
@@ -849,89 +857,210 @@ const embedded = (w, spacing, side, top) => {
 ```
 
 ```js
+// Stand-in for C. GoFish draws centered strokes, so after the render this
+// doubles each closed shape's stroke width and clips the shape to its own
+// outline (Figma draws inside strokes the same way). Open paths keep their
+// centered stroke.
+const inside = (render) => (container) => {
+  render(container);
+  for (const el of container.querySelectorAll("rect, circle, ellipse, path")) {
+    const width = Number(el.getAttribute("stroke-width") ?? 0);
+    if (!(width > 0) || isOpenPath(el)) continue;
+    el.setAttribute("stroke-width", width * 2);
+    el.setAttribute("clip-path", `url(#${clipPathOf(el)})`);
+  }
+};
+```
+
+```js
 const polar = (node) => layer({ coord: Coord.clock(), w: 180, h: 180 }, [node]);
 
 // Width 1.2 and spacing 0.2 are lengths of underlying space (radians here).
-polar(painted(1.2, 0.2, 10)); // B: a 10 px stroke
-polar(embedded(1.2, 0.2, 0.06, 0.4)); // A: a border of 0.06 a side
+polar(painted(1.2, 0.2, 10)); // B, today: a centered 10 px pen
+polar(embedded(1.2, 0.2, 0.06, 0.4)); // A, stand-in: a border of 0.06 a side
+inside(polar(painted(1.2, 0.2, 10))); // C, stand-in: a 10 px pen inside
 ```
 
-![Left, wedges with a 10 px painted stroke that overlap near the center. Right, wedges with a wedge-shaped border and an even gap between borders](img/sb-polar-pair.png)
+![Three polar spreads of wedges: B with centered strokes overlapping near the center, A with wedge-shaped borders, C with a constant pen inside each wedge](img/sb-polar-three.png)
 
-_Left, B: the 10 px stroke keeps its width, and the 0.2 gap between geometries is about 17 px at the rim and 0 at the center, so the strokes cover it near the center. Right, stand-in for A: the border along the angle is a wedge, thin at the center and about 5 px at the rim, and the 0.2 gap is between borders._
+_Left, B: the centered pen covers the gap near the center. Middle, A (stand-in): the border is a wedge, thin at the center. Right, C (stand-in): a constant 10 px pen inside each wedge, the 0.2 gap between stroke edges, and the smallest wedge almost all stroke._
 
 ```js
-polar(painted(1.2, 0.2, 1)); // B: a 1 px stroke
-polar(embedded(1.2, 0.2, 0.012, 0.06)); // A: a border of 0.012 a side
+polar(painted(1.2, 0.2, 1)); // B
+polar(embedded(1.2, 0.2, 0.012, 0.06)); // A, stand-in
+inside(polar(painted(1.2, 0.2, 1))); // C, stand-in
 ```
 
-![Left, wedges with a 1 px painted outline. Right, wedges whose thin embedded border fades out toward the center](img/sb-polar-thin.png)
+![The same three at 1 px: B and C both show an even hairline, A's border fades toward the center](img/sb-polar-three-thin.png)
 
-_Left, B: a 1 px hairline of the same width everywhere. Right, stand-in for A: the border along the angle is about 1 px at the rim and fades to nothing toward the center, while the border on the arc keeps its width._
+_At 1 px, B and C both draw an even hairline, and A's fades toward the center._
+
+#### Straight axes and abutting marks under C
 
 ```js
-// The same on straight axes, where one unit is one pixel.
-layer([painted(30, 12, 10)]); // B: a 10 px stroke, 12 px between geometries
-layer([embedded(30, 12, 5, 0.4)]); // A: a 5 px border, 12 px between borders
+// Grouped bars (inner spacing 0) and the highlighted bar, today and under C.
+grouped(0);
+inside(grouped(0));
+highlight;
+inside(highlight);
 ```
 
-![Left, bars with a 10 px painted stroke whose strokes nearly touch. Right, bars with a 5 px border and 12 px between borders](img/sb-straight-pair.png)
+![Grouped bars and the highlighted bar, today and under C](img/sb-inside-straight.png)
 
-_On straight axes the two look alike. Left, B: 12 px between geometries, so 2 px between strokes. Right, stand-in for A: 12 px between borders._
+_Grouped bars today, then under C: each bar's top is exactly its value, and where the bars touch the border is two pens wide. The highlighted bar today, then under C: nothing moves and nothing draws past the bar._
 
-Under A, embedding is still derived from relations, never set by users. A relation that keeps a gap or a padding from what is drawn embeds the stroke on its axis: the spacing of `spread` and `pack`, `enclose` padding and clearance, and the canvas margin. A relation that adds amounts or places a value does not: the amounts of `stack`, the bins of `partition`, a scatter position, and alignment. So one mark can have its stroke embedded on one axis and painted on the other, e.g., stacked bars spread along x. On straight axes that looks like any stroke. In polar the stroke would be a band along the angle and a pixel line along the radius, which is a new kind of drawing for the engine.
+```js
+// A stack, a histogram and a pie, each today and then under C, with the
+// thick stroke and with the white 1 px separator the stories use.
+const white = {
+  fill: "#4c78a8",
+  stroke: "white",
+  strokeWidth: 1,
+};
+const stackOf = (paint) =>
+  chart(parts)
+    .flow(stack({ by: "k", dir: "y" }))
+    .mark(rect({ w: 40, h: "v", ...paint }));
+const histogramOf = (paint) =>
+  chart(ratings)
+    .flow(
+      partition({
+        by: field("rating").bin(Binning.step(1)),
+        dir: "x",
+      })
+    )
+    .mark(rect({ h: field("rating").count(), ...paint }));
+const pieOf = (paint) =>
+  chart(parts, { coord: Coord.clock() })
+    .flow(stack({ by: "k", dir: "x" }))
+    .mark(rect({ w: "v", ...paint }));
+// Rendered as stackOf(ink), inside(stackOf(ink)), and so on, then the same
+// with white.
+```
 
-The earlier cases under A:
+![Stack, histogram and pie with a 10 px stroke, each today and under C](img/sb-abut-thick.png)
 
-- The highlighted bar (case 4) and grouped bars (case 1b) behave as Josh expects: the spread's gap embeds the stroke, so neighbors move.
-- Stacked bars (case 2) and the histogram with `partition` (case 1a) are unchanged: their amounts and bins do not embed the stroke, so it overhangs as today. A pie is a `stack` along the angle, so its stroke stays a painted hairline.
-- The scatter dot (case 6) is a point, so its stroke is paint.
-- `enclose` in polar pads in underlying space, so its distance from a wedge widens with the radius along the angle. It already does this today for lines and rings.
+_Thick stroke, each pair today then C. Under C the seams are 20 px, two pens, and the narrow bins are mostly stroke, but the stack ends exactly at 90._
 
-The cost of A is in the thin render: in a polar spread with gaps, such as a radial bar chart, a border along the angle is a wedge, not the hairline of constant width people expect, and its width is written in the space's units, radians there, as a bar's width already is. The cost of B is on straight axes: the gap is between geometries, so the stroke edges of grouped bars do not touch and a highlighted bar does not take more room, which undoes what Josh agreed to. B could only keep that by treating a pixel as a length of underlying space on straight axes alone, which is the branch he ruled out.
+![Stack, histogram and pie with a 1 px white separator, each today and under C](img/sb-abut-white.png)
+
+_The white 1 px separator, each pair today then C. Under C the seams are 2 px and the outer edge loses half a pixel. It is visible side by side, and `strokeWidth: 0.5` gives back today's seam._
+
+A scan of the stories and docs found 12 stroked marks on abutting layouts (stack, partition, tile, or spacing 0) in 11 files. Five are white separators of 1 or 2 px (the mosaic stories and the `spread` and `tile` docs), four are colored hairlines of 1 px (a treemap, a circle treemap, a 2D histogram, the Titanic dots), and three are thick, 3 px of dark gray (`Cut/RectFlushStack` and two in the planets story). No pie has a stroke.
+
+#### Thin marks
+
+```js
+// Dots of r 3 with a 2 px stroke, today and under C.
+chart(dots)
+  .flow(scatter({ by: "id", x: "x", y: "y" }))
+  .mark(
+    circle({
+      r: 3,
+      fill: "#4c78a8",
+      stroke: "#1f3c6e",
+      strokeWidth: 2,
+    })
+  );
+```
+
+![Dots of radius 3 with a 2 px stroke, today and under C, the C dots visibly smaller](img/sb-dots.png)
+
+_Today the dot reaches radius 4 with a fill of radius 2. Under C it reaches radius 3, exactly `r`, with a fill of radius 1, so its visible area drops by 44%._
+
+A mark thinner than two pens is all stroke under C, e.g., a bar 1 px tall with a 1 px stroke, which today shows as 2 px. For area reading C is the more honest one, since a dot's visible disc is exactly its `r`, but a small dot with a thick stroke loses its fill.
+
+#### Open paths
+
+A line, a `connect`, an arrow and an open curve have no inside, so under C their pen stays centered on the path. That is a special case of the domain, not a hole in the rule: Figma sets "Most shapes ... to inside by default, except for lines which are set to center", and Sketch says "For open paths, you can only use Center". What reads their width today still has to: `enclose` reads an open outline as pieces as wide as the stroke, and the canvas adds the overhang. On straight axes a gap next to a line can still add half its pen. In a polar spread a line's pen is paint, so the gap reads its geometry, which is the one case C leaves open. An unfilled closed shape, a ring, is closed, so its pen is inside: a ring of `r: 9` with a 2 px stroke is drawn from radius 7 to 9, and `enclose` pads from radius 9 as it does any circle.
+
+#### Can it be drawn?
+
+- SVG strokes are centered only. Its proposed alignment property is in an early draft (below), so GoFish has to draw C itself.
+- Doubling the stroke and clipping it to the shape's own path works for any closed path: a transformed polar wedge, rounded corners, dashes. It is plain SVG, so it exports, at the cost of one `clipPath` per stroked shape. Figma's plugin docs describe inside strokes the same way: the stroke weight is doubled and masked with the fill.
+- Insetting the path by half the pen is exact and cheap for a rect (a smaller rect) and a circle (a smaller radius), but not for a wedge: the inset is in pixels, after the transform, so it would mean offsetting the transformed path. So clipping is the general way, with the inset as a shortcut for rects and circles.
+
+#### Where other systems put the pen
+
+Each cell is fetched (with its source) or marked from memory. Sites that refused an automated fetch are marked so.
+
+| System                                              | Alignments                                                                                   | Default for a closed shape                                                                                                                                                                 | Stroke takes room in layout?                                                                                | Source                                                                                                                                                                                                     |
+| --------------------------------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Figma                                               | inside, center, outside                                                                      | inside: "Most shapes are set to inside by default, except for lines which are set to center"                                                                                               | only with `strokesIncludedInLayout`: "When true, auto-layout frames behave like css box-sizing: border-box" | fetched, help.figma.com 360049283914 and the plugin docs (`strokeAlign`, `strokesIncludedInLayout`)                                                                                                        |
+| Sketch                                              | inside, center, outside                                                                      | not stated; "For open paths, you can only use Center"                                                                                                                                      | from memory, no                                                                                             | fetched, sketch.com/docs/designing/styling/borders                                                                                                                                                         |
+| Illustrator                                         | center, inside, outside (closed paths only)                                                  | center                                                                                                                                                                                     | no                                                                                                          | from memory (helpx.adobe.com refused)                                                                                                                                                                      |
+| Adobe XD                                            | inside, center, outside                                                                      | inside                                                                                                                                                                                     | no                                                                                                          | from memory                                                                                                                                                                                                |
+| Affinity Designer                                   | center, inside, outside                                                                      | center                                                                                                                                                                                     | no                                                                                                          | from memory (affinity.help refused)                                                                                                                                                                        |
+| Inkscape                                            | center only                                                                                  | center                                                                                                                                                                                     | no                                                                                                          | from memory (manual page not found)                                                                                                                                                                        |
+| SVG 2                                               | center only                                                                                  | center: stroke edges "at a distance of stroke-width / 2 to the left and to the right"; "SVG 2 shall include a way to specify stroke position"                                              | no layout                                                                                                   | fetched, w3.org/TR/SVG2/painting.html                                                                                                                                                                      |
+| SVG Strokes, CSS Fill and Stroke 3 (drafts)         | `stroke-alignment: center \| inner \| outer`; `stroke-align: center \| inset \| outset`      | center (initial value of both)                                                                                                                                                             | no layout                                                                                                   | fetched: svgwg.org/specs/strokes, an Editor's Draft of 14 September 2025, "an early draft"; w3.org/TR/fill-stroke-3, a First Public Working Draft of 13 April 2017. No browser ships either (from memory). |
+| CSS `border`, `outline`                             | border inside the border box; outline outside it                                             | border outside the width by default (`content-box`: a 350 px box with a 10 px border "renders a box that is 370px wide"); with `border-box` "padding and border will be inside of the box" | border yes; outline no: "outlines don't take up space, so they don't affect the layout"                     | fetched, MDN box-sizing and outline                                                                                                                                                                        |
+| Canvas 2D                                           | center only                                                                                  | "the area that's drawn extends to half the line width on either side of the path"                                                                                                          | no layout                                                                                                   | fetched, MDN canvas tutorial                                                                                                                                                                               |
+| Flutter                                             | `BorderSide.strokeAlign`, a number: inside -1, center 0, outside 1, "Values are not bounded" | inside (`strokeAlignInside`)                                                                                                                                                               | yes, a border is part of the box                                                                            | fetched, api.flutter.dev BorderSide.strokeAlign                                                                                                                                                            |
+| Qt `QPainter`                                       | center only                                                                                  | center: "A stroked ellipse has a size of rectangle.size() plus the pen width"                                                                                                              | no layout                                                                                                   | fetched, doc.qt.io/qt-6/qpainter.html                                                                                                                                                                      |
+| SwiftUI                                             | `stroke` (center), `strokeBorder` (inside)                                                   | whichever is called                                                                                                                                                                        | no, a shape fills its frame either way                                                                      | from memory (developer.apple.com did not render)                                                                                                                                                           |
+| Jetpack Compose, Android                            | `Modifier.border`: "add border ... and clip it"; `Paint.Style.STROKE`, placement not stated  | border inside, canvas strokes centered (from memory)                                                                                                                                       | no                                                                                                          | fetched, developer.android.com, partly                                                                                                                                                                     |
+| tldraw, Excalidraw, TikZ                            | center only                                                                                  | center                                                                                                                                                                                     | no; TikZ anchors sit on the outside of the line                                                             | round 1, from their sources and manual                                                                                                                                                                     |
+| D3, Vega-Lite, Observable Plot, ggplot2, matplotlib | center only, from the SVG, Canvas or Cairo stroke underneath                                 | center                                                                                                                                                                                     | no                                                                                                          | from memory; the ggplot2 `geom_bar` page gives `linejoin = "mitre"` and nothing on placement                                                                                                               |
+
+Of the first eight systems, four are fetched (Figma, Sketch, SVG, CSS) and four are from memory because their sites refused the fetch (Illustrator, XD, Affinity, Inkscape). Figma's default is inside, as expected; the SwiftUI split (`stroke` centered, `strokeBorder` inside) is from memory only.
+
+The pattern: systems that lay out boxes default to inside, so that a border never draws past its box (Figma's shapes, Flutter, CSS with `border-box`, SwiftUI's `strokeBorder`, Compose's `border`). Systems that draw paths center the pen on the path (SVG, Canvas, Qt, Illustrator, Inkscape, TikZ, every chart library), and every system centers it on an open path. GoFish draws with SVG paths but lays out boxes, so it sits between the two, and its layout argues for inside.
+
+#### Against the principles
+
+- C is one rule with no condition an author must model: the pen draws inside a closed shape. The open path is the domain's own exception, as in Figma and Sketch.
+- The override lives on the mark's paint, as `strokeAlign: "center"` (or "inside", the default), as in Figma, Sketch and the CSS draft. With "center" the outer half is paint: layout reads the geometry and the half pen overhangs, as today. Flutter makes it a number from -1 to 1 with named presets, which fits the rule that a preset is an exact point on one continuous option.
+- The default is sugar for something the author can write: `strokeAlign: "inside"`.
+- C needs no toggle on `Spacing`: for a closed shape the geometry and the stroke edge are the same edge, so `Spacing.box` measures between both at once.
+- A text keeps its halo outside the glyphs, as a CSS outline does: text has no inside to draw a pen in, as an open path does not.
+
+#### What moves
+
+Under C every stroked closed mark draws half its pen smaller. The stories and docs have 87 of them in fewer than 50 files: 17 at 1 px, which move by half a pixel, and 70 thicker (44 at 3 px, 16 at 2 px, 10 at 1.25 or 1.5 px), which move by 0.6 to 1.5 px on each side. The 12 on abutting layouts get doubled seams. Nothing changes position, because layout reads the geometry today too.
 
 ### What the cases show
 
-- "A size or a position reads the geometry, a gap reads what is painted" holds in the nine cases on straight axes and matches Josh's expectations. It needs no exception for sizes in pixels and does not depend on where a stroke width comes from.
-- It needs the stroke to be embedded wherever a gap reads it. Derived from relations, that changes nothing for `stack`, `partition`, a pie or a scatter, and it makes a stroke along the angle of a polar spread a wedge.
-- Its costs on straight axes are a doubled border where stroked parts of a spread touch, which an author undoes with a negative spacing, and the highlighted bar, which moves its neighbors. About ten existing stories would move by a stroke width per gap.
-- The alternative line, that a stroke never moves a sibling, is B. It keeps the highlighted bar still and draws hairlines in polar, and it fails Josh's expectation for grouped bars and the highlighted bar. Making `strokeAlign: "inside"` the default instead would remove the question for closed shapes, but not for lines and text, which have no inside. A thin bar or a small dot would be all stroke, and it would change the pixels of about 58 stroked marks in 35 of the 150 story files.
+- On straight axes "a size or a position reads the geometry, a gap reads what is painted" holds in the nine cases. C gives it for free on closed shapes, since the stroke edge is the geometry's edge, and the gap is the stated spacing.
+- C keeps the pen constant in polar and needs no embedding. A widens the pen with the radius, and B gives up the straight-axis rule.
+- C costs doubled seams where stroked marks abut, smaller dots and thin marks that are all stroke, and half a pen on every stroked closed mark. A centered override restores the shared border.
+- Under C the highlighted bar does not move its neighbors, which reverses what Josh expected in round 2. The thicker pen eats into the bar instead.
 
 ## Recommendation
 
-**C, with the line drawn by what the option is, and A: a stroke is embedded wherever a gap or a padding reads it.** On 2026-12-07 Josh agreed that on straight axes a size or a position reads the geometry and a gap is measured between stroke edges, and that layout and embedding happen in underlying space, before the coordinate transform. <span class="decided">decided</span> What is left is whether the stroke is embedded, which decides polar and keeps straight axes as agreed.
+**C with a centered override. The pen draws inside a closed shape by default, and centered on an open path. A mark can ask for `strokeAlign: "center"`, whose outer half is paint that layout does not see.** On 2026-12-07 Josh agreed that on straight axes a size or a position reads the geometry and a gap is between stroke edges, that layout and embedding happen in underlying space, and that the names are geometry and the stroked shape. <span class="decided">decided</span>
 
-- The geometry side is a mark's size and position, from data or in pixels, `stack`, `partition`, a tile's area, alignment and axes. The stroke edge side is the spacing of `spread` and `pack`, `Overlap.separate()`, `enclose` padding and clearance, a label's offset, an arrow's end, a hit area, and the room or canvas that a graphic must fit in.
-- An author can state the rule in one sentence and predict every case from it, and it depends on the operator, not on the shape kind. Today's behavior depends on the shape kind, which is a hidden condition an author has to model.
-- Embedding the stroke follows from the same relations that embed a mark today, so nothing is set by hand, and it is the same rule under every coordinate space. Its cost is that in a polar spread with gaps a border along the angle is a wedge, thin at the center, with its width in the space's units.
-- Every default reads as sugar for something the author can write. A spread with `spacing: 0` of parts with a 10 px stroke places the geometries 10 px apart, which is the same as today's `spacing: 10`.
+- It is one rule under every coordinate space, with a pen of constant width, nothing embedded, and no branch on the coordinate space.
+- Layout reads only the geometry, as today, and nothing closed draws past its box, so \#1428, the canvas overhang and the per-shape readers in `enclose` go away for closed shapes. A bar's outer edge is exactly its value.
+- It is what the layout systems do (Figma's shapes, Flutter, CSS `border-box`), and Figma draws it the way the stand-in does.
+- Its cost: every stroked closed mark draws half its pen smaller (87 in the stories and docs, 17 of them at 1 px), stroked marks that abut get a seam of two pens, and a small dot with a thick stroke loses its fill. Open paths keep today's centered pen and today's readers.
 
-The runner-up is B, "a stroke never moves a sibling". It would be the better pick if a highlighted mark should never move its neighbors, which is also Figma's default, and if hairlines in polar matter more than the straight axis behavior Josh agreed to. A toggle can come later, as `Spacing.box(n, { stroke: false })`, when a real example needs it.
+The runner-up is B, today's centered paint with the gap between geometries, which moves no picture and gives up the straight-axis rule. A is not recommended: its pen widens with the radius in polar, and whether a stroke is embedded is hard to predict.
 
 **What this means for \#1426 now.**
 
 - Take the stroke change out of \#1426, so that its other three fixes (pack fits its box, enclose draws inside its box, and a circle with a data position and a data size spans an interval) land on their own.
-- Make the table uniform in one follow-up change. In it, the spacing of `spread` and `pack` and `enclose` padding read the stroke edge for every shape kind, arrows end at the stroke edge, and \#1428 is fixed by having a filling part's stroke edge fill its room. Polar follows once the fork is decided.
+- If C is chosen, build it in one follow-up change: draw closed strokes inside (clip, with an inset for rects and circles), add `strokeAlign` to the paint options, and drop the overhang for closed shapes from the claim, the canvas and `enclose`.
+
+Undecided: the option's name and values (`strokeAlign` with "inside" and "center", or Flutter's number), whether "outside" is offered, and a line's pen in a polar spread.
 
 ## Questions
 
-1.  In polar, and so everywhere, is a stroke that a gap reads embedded (A) or paint (B)?
+1.  Where should the pen draw on a closed shape by default?
 
-    <div class="grid2">
+    ![B, A and C in polar](img/sb-polar-three.png)
 
-    ![The polar pair: painted strokes on the left, embedded borders on the right](img/sb-polar-pair.png)
+    _B (left): centered paint, as today, with gaps between geometries. A (middle): an embedded band that widens with the radius. C (right): a pen of constant width inside the edge, with gaps between stroke edges._
 
-    _Left, B: the stroke is paint, keeps its pixel width, and gaps are between geometries everywhere, straight axes included. Right, A: the stroke is embedded, bends with the wedge, and gaps are between stroke edges everywhere._
+    Recommended: C.
 
-    ![The thin polar pair: a painted hairline on the left, a fading embedded border on the right](img/sb-polar-thin.png)
+2.  Under C, is a seam of two pens where marks abut the right default, with `strokeAlign: "center"` (or half the width) for the shared border look?
 
-    _The cost of A, at 1 px: the border along the angle fades toward the center. A pie is a stack, so its stroke stays paint under A too._
+    ![White separators today and under C](img/sb-abut-white.png)
 
-    </div>
+    _Each pair: today's 1 px white seam, then C's 2 px seam._
 
-    Recommended: A, because it is the only one that keeps the straight axis behavior you agreed to without branching on the coordinate space.
-
-2.  Are the names right: geometry for the shape the author describes, and the stroked shape (with its stroke edge) for the geometry widened by its stroke? Recommended: yes.
+    Recommended: yes.
 
 ## Related issues
 

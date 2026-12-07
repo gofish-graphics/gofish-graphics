@@ -286,3 +286,121 @@ export const StrokeOnly = draw((container) =>
     ),
   ]).render(container, { w: 420, h: 150 })
 );
+
+// Option C, the pen draws inside the edge. STAND-IN: GoFish draws centered
+// strokes, so after the render this doubles each closed shape's stroke width
+// and clips the shape to its own outline, which leaves a stroke of the
+// original width inside the edge. Figma draws inside strokes the same way.
+// Open paths (an unfilled path without a closing "z") keep their centered
+// stroke. A chart may draw after `render` returns, so it runs again on
+// every change to the container, once per element.
+let clipCount = 0;
+const SVG = "http://www.w3.org/2000/svg";
+const clipInside = (root: HTMLElement) => {
+  const shapes = root.querySelectorAll<SVGGraphicsElement>(
+    "rect, circle, ellipse, polygon, path"
+  );
+  shapes.forEach((el) => {
+    const stroke = el.getAttribute("stroke") ?? el.style.stroke;
+    const width = Number(
+      el.getAttribute("stroke-width") ?? el.style.strokeWidth ?? 0
+    );
+    if (!stroke || stroke === "none" || !(width > 0)) return;
+    if (el.dataset.inside) return;
+    const fill = el.getAttribute("fill") ?? el.style.fill;
+    const closed =
+      el.tagName !== "path" ||
+      (fill !== "none" && fill !== "") ||
+      /z\s*$/i.test(el.getAttribute("d") ?? "");
+    if (!closed) return;
+    el.dataset.inside = "1";
+    const svg = el.ownerSVGElement;
+    if (!svg) return;
+    let defs = svg.querySelector("defs");
+    if (!defs) {
+      defs = document.createElementNS(SVG, "defs");
+      svg.prepend(defs);
+    }
+    const id = `stroke-inside-${clipCount++}`;
+    const clip = document.createElementNS(SVG, "clipPath");
+    clip.setAttribute("id", id);
+    const copy = el.cloneNode(false) as SVGGraphicsElement;
+    copy.removeAttribute("transform");
+    copy.removeAttribute("clip-path");
+    clip.appendChild(copy);
+    defs.appendChild(clip);
+    el.setAttribute("stroke-width", String(width * 2));
+    el.style.strokeWidth = String(width * 2);
+    el.setAttribute("clip-path", `url(#${id})`);
+  });
+};
+const inside = (render: (c: HTMLElement) => unknown) => (container: HTMLElement) => {
+  render(container);
+  clipInside(container);
+  new MutationObserver(() => clipInside(container)).observe(container, {
+    childList: true,
+    subtree: true,
+  });
+};
+
+// The polar spread, thick and 1 px, under C.
+export const PolarInside = draw(inside(polar(painted(1.2, 0.2, 10))));
+export const PolarInsideThin = draw(inside(polar(painted(1.2, 0.2, 1))));
+
+// Grouped bars and the highlighted bar under C.
+export const GroupedInside = draw(inside(grouped(0)));
+export const HighlightInside = draw(
+  inside((container) =>
+    spread({ dir: "x", spacing: 16, alignment: "end" }, [
+      rect({ w: 40, h: 80, fill: "#cfe0f1" }),
+      rect({ w: 40, h: 80, ...ink }),
+      rect({ w: 40, h: 80, fill: "#cfe0f1" }),
+    ]).render(container, { w: 200, h: 120 })
+  )
+);
+
+// Abutting marks: a stack, a histogram and a pie, with the thick stroke and
+// with the white 1 px separator the stories use.
+type Paint = { fill: string; stroke: string; strokeWidth: number };
+const white: Paint = { fill: "#4c78a8", stroke: "white", strokeWidth: 1 };
+const stackOf = (paint: Paint) => (container: HTMLElement) =>
+  chart(parts)
+    .flow(stack({ by: "k", dir: "y" }))
+    .mark(rect({ w: 40, h: "v", ...paint }))
+    .render(container, { w: 120, h: 140 });
+const histogramOf = (paint: Paint) => (container: HTMLElement) =>
+  chart(ratings)
+    .flow(partition({ by: field("rating").bin(Binning.step(1)), dir: "x" }))
+    .mark(rect({ h: field("rating").count(), ...paint }))
+    .render(container, { w: 160, h: 140 });
+const pieOf = (paint: Paint) => (container: HTMLElement) =>
+  chart(parts, { coord: Coord.clock(), w: 140, h: 140 })
+    .flow(stack({ by: "k", dir: "x" }))
+    .mark(rect({ w: "v", ...paint }))
+    .render(container);
+export const AbutStack = draw(stackOf(ink));
+export const AbutStackInside = draw(inside(stackOf(ink)));
+export const AbutHistogram = draw(histogramOf(ink));
+export const AbutHistogramInside = draw(inside(histogramOf(ink)));
+export const AbutPie = draw(pieOf(ink));
+export const AbutPieInside = draw(inside(pieOf(ink)));
+export const WhiteStack = draw(stackOf(white));
+export const WhiteStackInside = draw(inside(stackOf(white)));
+export const WhiteHistogram = draw(histogramOf(white));
+export const WhiteHistogramInside = draw(inside(histogramOf(white)));
+export const WhitePie = draw(pieOf(white));
+export const WhitePieInside = draw(inside(pieOf(white)));
+
+// Scatter dots, r 3 with a 2 px stroke, today and under C.
+const dots = [
+  { id: "a", x: 1, y: 1 },
+  { id: "b", x: 2, y: 3 },
+  { id: "c", x: 3, y: 2 },
+];
+const dotsOf = (container: HTMLElement) =>
+  chart(dots)
+    .flow(scatter({ by: "id", x: "x", y: "y" }))
+    .mark(circle({ r: 3, fill: "#4c78a8", stroke: "#1f3c6e", strokeWidth: 2 }))
+    .render(container, { w: 140, h: 100 });
+export const Dots = draw(dotsOf);
+export const DotsInside = draw(inside(dotsOf));

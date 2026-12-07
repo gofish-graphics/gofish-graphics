@@ -401,21 +401,74 @@ const embedded = (w, spacing, side, top) => {
 const polar = (node) => layer({ coord: Coord.clock(), w: 180, h: 180 }, [node]);
 
 // Width 1.2 and spacing 0.2 are lengths of underlying space (radians here).
-polar(painted(1.2, 0.2, 10)); // B: a 10 px stroke
-polar(embedded(1.2, 0.2, 0.06, 0.4)); // A: a border of 0.06 a side
+polar(painted(1.2, 0.2, 10)); // B, today: a centered 10 px pen
+polar(embedded(1.2, 0.2, 0.06, 0.4)); // A, stand-in: a border of 0.06 a side
+inside(polar(painted(1.2, 0.2, 10))); // C, stand-in: a 10 px pen inside
 ```
 
 <!-- id: fork-thin -->
 
 ```js
-polar(painted(1.2, 0.2, 1)); // B: a 1 px stroke
-polar(embedded(1.2, 0.2, 0.012, 0.06)); // A: a border of 0.012 a side
+polar(painted(1.2, 0.2, 1)); // B
+polar(embedded(1.2, 0.2, 0.012, 0.06)); // A, stand-in
+inside(polar(painted(1.2, 0.2, 1))); // C, stand-in
 ```
 
-<!-- id: fork-straight -->
+<!-- id: inside -->
 
 ```js
-// The same on straight axes, where one unit is one pixel.
-layer([painted(30, 12, 10)]); // B: a 10 px stroke, 12 px between geometries
-layer([embedded(30, 12, 5, 0.4)]); // A: a 5 px border, 12 px between borders
+// Stand-in for C. GoFish draws centered strokes, so after the render this
+// doubles each closed shape's stroke width and clips the shape to its own
+// outline (Figma draws inside strokes the same way). Open paths keep their
+// centered stroke.
+const inside = (render) => (container) => {
+  render(container);
+  for (const el of container.querySelectorAll("rect, circle, ellipse, path")) {
+    const width = Number(el.getAttribute("stroke-width") ?? 0);
+    if (!(width > 0) || isOpenPath(el)) continue;
+    el.setAttribute("stroke-width", width * 2);
+    el.setAttribute("clip-path", `url(#${clipPathOf(el)})`);
+  }
+};
+```
+
+<!-- id: inside-straight -->
+
+```js
+// Grouped bars (inner spacing 0) and the highlighted bar, today and under C.
+grouped(0);
+inside(grouped(0));
+highlight;
+inside(highlight);
+```
+
+<!-- id: abut -->
+
+```js
+// A stack, a histogram and a pie, each today and then under C, with the
+// thick stroke and with the white 1 px separator the stories use.
+const white = { fill: "#4c78a8", stroke: "white", strokeWidth: 1 };
+const stackOf = (paint) =>
+  chart(parts)
+    .flow(stack({ by: "k", dir: "y" }))
+    .mark(rect({ w: 40, h: "v", ...paint }));
+const histogramOf = (paint) =>
+  chart(ratings)
+    .flow(partition({ by: field("rating").bin(Binning.step(1)), dir: "x" }))
+    .mark(rect({ h: field("rating").count(), ...paint }));
+const pieOf = (paint) =>
+  chart(parts, { coord: Coord.clock() })
+    .flow(stack({ by: "k", dir: "x" }))
+    .mark(rect({ w: "v", ...paint }));
+// Rendered as stackOf(ink), inside(stackOf(ink)), and so on, then the same
+// with white.
+```
+
+<!-- id: dots -->
+
+```js
+// Dots of r 3 with a 2 px stroke, today and under C.
+chart(dots)
+  .flow(scatter({ by: "id", x: "x", y: "y" }))
+  .mark(circle({ r: 3, fill: "#4c78a8", stroke: "#1f3c6e", strokeWidth: 2 }));
 ```
