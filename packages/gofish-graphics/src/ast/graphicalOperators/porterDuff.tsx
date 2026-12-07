@@ -106,7 +106,8 @@ function checkArity(operator: CompositeOperator, n: number): void {
  *  overlay of nothing. Read off the form, not at a σ: an opaque claim (a
  *  pack's) read at σ = 1 would lay out what it measures at that size. */
 const nowhere = (v: Pwl.Value): boolean =>
-  Pwl.isConstant(v) && Pwl.at(v, 0) === -Infinity;
+  v.kind !== "opaque" &&
+  Pwl.segmentsOf(v).every((s) => s.intercept === -Infinity);
 const claimsNothing = (e: Extent): boolean =>
   nowhere(e.ascent) && nowhere(e.descent);
 

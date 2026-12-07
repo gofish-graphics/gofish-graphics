@@ -599,6 +599,20 @@ console.log("# a pack of pixel sizes keeps them");
   );
 }
 
+console.log("# a pack of a negative data size throws, not draws at 0 px");
+{
+  let message = "";
+  try {
+    await pack({ spacing: 2 }, [
+      circle({ r: v(-3) }),
+      circle({ r: v(2) }),
+    ]).toDisplayList({ w: 200, h: 200 });
+  } catch (e) {
+    message = String(e);
+  }
+  check("it throws an error", message.includes("[gofish] pack"), message);
+}
+
 console.log("# a pack of data sizes in a scatter throws (#1433)");
 {
   let message = "";

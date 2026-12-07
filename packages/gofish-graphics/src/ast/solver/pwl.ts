@@ -779,13 +779,18 @@ export const approxEqual = (a: Value, b: Value, tolerance = 1e-6): boolean => {
       );
     };
     const [fa, fb] = [formOf(a), formOf(b)];
+    // Pair the leaves one to one: each of b's matches at most one of a's.
+    const unmatched = [...fb.leaves];
     return (
       fa.leaves.size === fb.leaves.size &&
-      [...fa.leaves].every(([leaf, k]) =>
-        [...fb.leaves].some(
+      [...fa.leaves].every(([leaf, k]) => {
+        const i = unmatched.findIndex(
           ([other, m]) => Math.abs(m - k) <= tolerance && same(leaf, other)
-        )
-      ) &&
+        );
+        if (i < 0) return false;
+        unmatched.splice(i, 1);
+        return true;
+      }) &&
       approxEqual(fa.rest, fb.rest, tolerance)
     );
   }

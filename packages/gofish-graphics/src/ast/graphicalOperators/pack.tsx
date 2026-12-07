@@ -161,7 +161,16 @@ const sigmaFor = (
     node.widenToDomain(axis, UNDEFINED, claim),
     { px: size[axis], limit: true }
   );
-  return { sigma: fitted?.scope?.sigma ?? 0, solved: true };
+  const sigma = fitted?.scope?.sigma;
+  // A claim that grows with σ always solves, or overflows at the σ of what
+  // grows: no σ means a size read as no finite number (a negative or
+  // non-finite data value), which would draw every circle at 0 px.
+  if (sigma === undefined)
+    throw new Error(
+      "[gofish] pack: no size scale fits its room: a size from data is not " +
+        "a finite, non-negative number."
+    );
+  return { sigma, solved: true };
 };
 
 /**

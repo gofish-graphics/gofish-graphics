@@ -384,6 +384,15 @@ console.log("# opaque: a function of σ with no closed form, solved by search");
       !Pwl.approxEqual(Pwl.max(v, affine(0, 10)), Pwl.max(v, affine(0, 11)))
   );
   ok(
+    "leaves pair one to one: two maxes of the same parts do not both match one",
+    (() => {
+      const other = Pwl.opaque((s) => s, affine(1, 0), "x");
+      const a = Pwl.add(Pwl.max(v, affine(0, 10)), Pwl.max(v, affine(0, 10)));
+      const b = Pwl.add(Pwl.max(v, affine(0, 10)), other);
+      return !Pwl.approxEqual(a, b) && !Pwl.approxEqual(b, a);
+    })()
+  );
+  ok(
     "a difference prints with a minus sign",
     Pwl.print(Pwl.add(affine(0, 5), Pwl.negate(v))) === "-(2σ + √σ + 3) + 5",
     Pwl.print(Pwl.add(affine(0, 5), Pwl.negate(v)))

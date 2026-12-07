@@ -1362,7 +1362,9 @@ A pack of data sizes shares σ with its scope. When that scope is a data
 space (a scatter's positions, a bar's lengths), σ is pixels of the scope's
 unit, which the pack's sizes may not share, so the pack throws, as main threw
 for every pack of data sizes. This is a declared shortcut (#1433): the right
-version gives such a pack a size scale of its own, as #972 gives a circle. An arrangement that changes smoothly with σ is #1430.
+version gives such a pack a size scale of its own, as #972 gives a circle. A
+pack that solves its own σ and finds none, because a size from data is not a
+finite, non-negative number, throws rather than draw every circle at 0 px. An arrangement that changes smoothly with σ is #1430.
 
 The second consumer is `scatter`'s `overlap` option, `Overlap.separate()` (#969) or
 `Overlap.noise()` (#970, #1014). `Overlap.sina()` and `Overlap.jitter()` are `Overlap.noise()` with other
