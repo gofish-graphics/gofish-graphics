@@ -125,7 +125,7 @@ export const Ellipse = ({
         return [axisSpace(0), axisSpace(1)];
       },
       // Its circle in a box, before layout (`CircleIn`): the circle of its
-      // larger radius and its stroke, as `geometry` reports, with its box a
+      // larger radius, as `geometry` reports, with its box a
       // pixel size, a data size at σ, or the room it is handed. A glyph is
       // sized at a σ of its own, which only its layout knows, and a data
       // size with no σ has no size yet: a trial layout says.
@@ -133,7 +133,7 @@ export const Ellipse = ({
         if (node.isGlyph(0) || node.isGlyph(1)) return undefined;
         const [w, h] = boxIn(room, [sigma, sigma]);
         return Number.isFinite(w) && Number.isFinite(h)
-          ? Math.max(w, h) / 2 + node.strokeOverhang
+          ? Math.max(w, h) / 2
           : undefined;
       },
       // A literal pixel size is the ellipse's own (#493), as a rect's is.
@@ -326,8 +326,7 @@ export const Ellipse = ({
         ];
       },
       // The smallest circle enclosing an ellipse is the circle of its larger
-      // radius, centered on it, grown by the stroke that reaches past it: a
-      // circle is around the ink, as an `enclose`'s is.
+      // radius, centered on it.
       // Its outline is the ellipse itself, sampled.
       geometry: ({ intrinsicDims }, _children, node) => {
         const box = boxOfDims(intrinsicDims, node.type);
@@ -337,11 +336,7 @@ export const Ellipse = ({
         const ry = (box.max[1] - box.min[1]) / 2;
         return {
           box,
-          enclosingCircle: () => ({
-            cx,
-            cy,
-            r: Math.max(rx, ry) + node.strokeOverhang,
-          }),
+          enclosingCircle: () => ({ cx, cy, r: Math.max(rx, ry) }),
           outline: (tolerance) => [
             ellipseOutline(cx, cy, rx, ry, tolerance, paint),
           ],

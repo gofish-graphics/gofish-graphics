@@ -159,11 +159,9 @@ through its outlines
 back, so the geometry and the child's `dims` are both in the enclosure's
 frame, and it reads each outline by its exact form where it has one:
 
-- An outline that gives an `ellipse` (an `ellipse` node) is a disc, grown
-  by half the stroke `width` the outline carries, so the disc is the ink, as
-  an open outline's pieces are as wide as their stroke. An
+- An outline that gives an `ellipse` (an `ellipse` node) is a disc. An
   ellipse that is not a circle is the disc of its larger radius, carrying its
-  two semi-axes as well, each grown the same way. The fillet and the blob read only the disc, so they
+  two semi-axes as well. The fillet and the blob read only the disc, so they
   pad the ellipse
   a little more along its short axis (a declared shortcut, below). The oval
   reads the semi-axes and samples the ellipse itself.

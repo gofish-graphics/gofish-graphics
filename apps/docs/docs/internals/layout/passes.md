@@ -1258,9 +1258,8 @@ helper, which falls back to the box when the node does not answer, except
   row's box beside its point (`tooltipPlace`). It has no fallback.
 
 - A node definition may pass a `geometry` function next to `lower`. `ellipse`
-  answers with the circle of its larger radius grown by half its stroke
-  (a circle is around the ink), and its sampled outline, which gives the
-  ellipse exactly, and `polygon` with the smallest circle
+  answers with the circle of its larger radius and its sampled outline,
+  which gives the ellipse exactly, and `polygon` with the smallest circle
   through its ring and the ring itself. A `rect` answers with its box as
   the fallback reads it, painted as it is drawn. A `line` connector's
   outline is the open path it draws, one per run, a `ribbon`'s is its closed
@@ -1273,8 +1272,8 @@ helper, which falls back to the box when the node does not answer, except
   and paths that a node keeps in its axis order are turned into pixel
   outlines by `ringOutline` and `pathOutline` (through `orderToPixel`).
 - `enclose` reads its members through `outline` (`enclose/members.ts`),
-  taking the exact forms where an outline gives them: an ellipse is a disc
-  grown by half its stroke, so it is its ink, a box a box, an open outline or an unfilled closed one its pieces as wide
+  taking the exact forms where an outline gives them: an ellipse is a disc,
+  a box a box, an open outline or an unfilled closed one its pieces as wide
   as its stroke, and any other filled closed outline its bounding box for
   now (#1207; see
   [Enclose](/internals/frontend/enclose)).
@@ -1309,7 +1308,7 @@ children for their circles before layout: `GoFishNode.circleIn(room, σ)`
 gives the radius `enclosingCircle` would report if the node were laid out in
 `room` with data sizes at σ pixels per unit (`CircleIn` in `_node.ts`). An
 `ellipse` answers from its box: a pixel size, a data size times σ, or the
-room, plus its stroke. A `pack` answers with the pack of its children's
+room. A `pack` answers with the pack of its children's
 circles. A node that has no closed form (an `enclose`, a `rect`) is laid out
 in the room at σ to read it, a trial layout (the helper `circleIn`), and the
 real layout replaces it: `layout()` clears the node's ledger first.

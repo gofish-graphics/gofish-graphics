@@ -7,8 +7,6 @@
  *   pack inside it draws on the same scale.
  * - `enclose`, handed a box, lays its members out in the box less its
  *   padding, so its outline is inside the box.
- * - A circle's geometry is its ink: its enclosing circle includes its
- *   stroke, so a pack keeps its gaps between the ink.
  * - A circle with a data position and a data size spans the interval from
  *   the position to the position plus the size, as a rect does (#1417).
  *
@@ -23,7 +21,7 @@ import { check, items, report } from "./testHelpers";
 const { chart, circle, ellipse, enclose, pack, rect, layer, v, Shape } =
   GoFish as any;
 
-type Disc = { cx: number; cy: number; r: number; stroke: number };
+type Disc = { cx: number; cy: number; r: number };
 
 /** The circles of a display list, in paint order, in the root's frame. */
 const discsOf = (dl: any): Disc[] => {
@@ -35,7 +33,6 @@ const discsOf = (dl: any): Disc[] => {
         cx: dx + tx + it.cx,
         cy: dy + ty + it.cy,
         r: it.rx ?? it.r,
-        stroke: it.style?.strokeWidth ?? 0,
       });
     for (const c of it.children ?? []) walk(c, dx + tx, dy + ty);
   };
@@ -50,15 +47,13 @@ const translateOf = (t: unknown): [number, number] => {
   return m ? [Number(m[1]), Number(m[2])] : [0, 0];
 };
 
-/** The smallest circle around the discs' ink. */
+/** The smallest circle around the discs. */
 const around = (ds: Disc[]) => {
-  const c = packEnclose(
-    ds.map((d) => ({ x: d.cx, y: d.cy, r: d.r + d.stroke / 2 }))
-  )!;
+  const c = packEnclose(ds.map((d) => ({ x: d.cx, y: d.cy, r: d.r })))!;
   return { cx: c.x, cy: c.y, d: 2 * c.r };
 };
 
-/** The smallest gap between two discs' ink. */
+/** The smallest gap between two discs. */
 const minGap = (ds: Disc[]) => {
   let m = Infinity;
   for (let i = 0; i < ds.length; i++)
@@ -66,11 +61,7 @@ const minGap = (ds: Disc[]) => {
       const [a, b] = [ds[i], ds[j]];
       m = Math.min(
         m,
-        Math.hypot(a.cx - b.cx, a.cy - b.cy) -
-          a.r -
-          b.r -
-          a.stroke / 2 -
-          b.stroke / 2
+        Math.hypot(a.cx - b.cx, a.cy - b.cy) - a.r - b.r
       );
     }
   return m;
@@ -130,7 +121,7 @@ console.log("# nested packs share one size scale and fill the bounds");
   // group's discs.
   const groups = ["a", "b", "c"].map((g) => {
     const inner = around(ds.filter((_, i) => rows[i].g === g));
-    return { cx: inner.cx, cy: inner.cy, r: inner.d / 2, stroke: 0 };
+    return { cx: inner.cx, cy: inner.cy, r: inner.d / 2 };
   });
   const c = around(groups);
   const sigmas = ds.map((d, i) => d.r / [1, 4, 9, 2, 5, 3, 7, 1][i]);
@@ -208,7 +199,7 @@ console.log("# a pack of pixel sizes keeps them");
   );
 }
 
-console.log("# a circle's geometry is its ink");
+console.log("# a pack spaces stroked circles by their paths");
 {
   const dl = await pack({ spacing: 4 }, [
     circle({ r: 10, stroke: "black", strokeWidth: 4, fill: "white" }),
@@ -216,7 +207,7 @@ console.log("# a circle's geometry is its ink");
   ]).toDisplayList({ w: 200, h: 200 });
   const ds = discsOf(dl);
   check(
-    "a pack's spacing of 4 px is between the strokes' outer edges",
+    "a pack's spacing of 4 px is between the circles' paths",
     near(minGap(ds), 4, 1e-6),
     minGap(ds)
   );

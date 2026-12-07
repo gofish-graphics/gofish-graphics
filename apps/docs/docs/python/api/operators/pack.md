@@ -55,8 +55,8 @@ is no other way yet.
 
 Each child is packed by its enclosing circle, which depends on its shape.
 
-- A circle is its own enclosing circle, stroke included.
-- An ellipse uses the circle of its larger radius, stroke included.
+- A circle is its own enclosing circle.
+- An ellipse uses the circle of its larger radius.
 - A polygon uses the smallest circle through its vertices.
 - A rect or text uses the circle through the corners of its box.
 - A nested `pack` uses the smallest circle around its own children.

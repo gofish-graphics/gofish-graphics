@@ -84,9 +84,9 @@ layer([a, b, c]).relate(lambda a, b, c: [
 ])
 ```
 
-A member is read by its shape: a circle is a disc, stroke included, a `line`
-is its segments at its stroke width, and any other node is its bounding box.
-The outline paints under the members.
+A member is read by its shape: a circle is a disc, a `line` is its segments at
+its stroke width, and any other node is its bounding box. The outline paints
+under the members.
 
 An `enclose` handed a size, e.g., by a `spread` or a chart's `w` and `h`,
 lays its members out in that size less `padding` on each side. A member that
