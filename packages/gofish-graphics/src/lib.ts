@@ -231,6 +231,7 @@ export type {
 } from "./ast/graphicalOperators/partition";
 export * as Overlap from "./families/overlap";
 export * as Effect from "./families/effect";
+export * as Pattern from "./families/pattern";
 export type { BlendMode } from "./ast/blendMode";
 export type { EncloseOptions } from "./ast/graphicalOperators/enclose";
 export type { Nodes } from "./ast/nodeSelection";

@@ -157,6 +157,11 @@ import {
   type LabelSpec,
 } from "./labels/labelPlacement";
 import type { HiddenLabels } from "./labels/placeStep";
+import {
+  isResolvedPattern,
+  type ResolvedPattern,
+  type ScalePaint,
+} from "./paint";
 import { withKindValues } from "./strategyKind";
 import { packEnclose } from "d3-hierarchy";
 import type { KeyCell } from "./cells";
@@ -841,7 +846,7 @@ export class GoFishNode {
   private _bbox?: [BBox<number>?, BBox<number>?];
   public renderData?: any;
   public coordinateTransform?: CoordinateTransform;
-  public color?: MaybeValue<string>;
+  public color?: MaybeValue<string> | ResolvedPattern;
   /** The style of the first item this node painted itself that puts down
    *  paint (a fill or a stroke), at rest, before any paint-time animation.
    *  Cleared by every `layout()` and set by the node's first lowering after
@@ -1104,7 +1109,7 @@ export class GoFishNode {
       layout: Layout;
       lower?: Lower;
       geometry?: GeometryFn;
-      color?: MaybeValue<string>;
+      color?: MaybeValue<string> | ResolvedPattern;
       /** See {@link GoFishNode.strokeOverhang}. */
       strokeOverhang?: number;
       /** Where a `.label()` with no `placement` goes on this node: a
@@ -1182,10 +1187,19 @@ export class GoFishNode {
       if (field !== undefined) fields?.add(field);
       orders?.add(getValueFieldType(this.color)?.HasLevels);
     }
-    this.children.forEach((child) => {
-      if (child instanceof GoFishNode)
-        child.collectColorValues(out, seen, fields, orders);
-    });
+    this.colorChildren().forEach((child) =>
+      child.collectColorValues(out, seen, fields, orders)
+    );
+  }
+
+  /** The nodes whose colors join this node's in the color scale: its
+   *  children, and the unit of a pattern it paints with, which is part of
+   *  its drawing (`ast/paint.ts`). */
+  private colorChildren(): GoFishNode[] {
+    const nodes = this.children.filter(
+      (c): c is GoFishNode => c instanceof GoFishNode
+    );
+    return isResolvedPattern(this.color) ? [...nodes, this.color.unit] : nodes;
   }
 
   public resolveColorScale(): void {
@@ -1195,7 +1209,7 @@ export class GoFishNode {
     // mutated in place here (shapes read the same `scaleContext.unit` object at
     // render time), so we keep a loose shape.
     const unit = scaleContext.unit as {
-      color?: Map<any, string>;
+      color?: Map<any, ScalePaint>;
       colorConfig?: ColorConfig;
       scaleFn?: (v: number) => string;
       domain?: [number, number];
@@ -1211,9 +1225,7 @@ export class GoFishNode {
       this._applyColorConfig(unit);
       unit.colorConfig = saved;
       // Recurse so children can override with their own configs
-      this.children.forEach((child) => {
-        if (child instanceof GoFishNode) child.resolveColorScale();
-      });
+      this.colorChildren().forEach((child) => child.resolveColorScale());
       return;
     }
 
@@ -1237,14 +1249,12 @@ export class GoFishNode {
         if (!isLiteralColor && field !== undefined)
           (unit.fields ??= new Set()).add(field);
       }
-      this.children.forEach((child) => {
-        if (child instanceof GoFishNode) child.resolveColorScale();
-      });
+      this.colorChildren().forEach((child) => child.resolveColorScale());
     }
   }
 
   private _applyColorConfig(unit: {
-    color?: Map<any, string>;
+    color?: Map<any, ScalePaint>;
     colorConfig?: ColorConfig;
     scaleFn?: (v: number) => string;
     domain?: [number, number];
@@ -3487,6 +3497,9 @@ export class GoFishNode {
 
   public setRenderSession(session: RenderSession): void {
     this.renderSession = session;
+    // A pattern's unit resolves its colors in this render's scale.
+    if (isResolvedPattern(this.color))
+      this.color.unit.setRenderSession(session);
     this.children.forEach((child) => {
       if (
         "setRenderSession" in child &&

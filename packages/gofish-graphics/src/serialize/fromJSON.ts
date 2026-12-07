@@ -93,7 +93,7 @@ export interface IRContext {
 
 /** The part of an {@link IRContext} that rebuilding a held node list or a
  *  ref needs: tokens, and the scopes of the enclosing `.relate()` calls. */
-type HeldNodesContext = Pick<IRContext, "resolveToken" | "relateScopes">;
+type HeldNodesContext = IRContext;
 
 /**
  * The operand a wire `(scope, name)` names: the one the `.relate()` call
@@ -309,7 +309,8 @@ export const refOfSelect = (spec: { layer: string; mode?: string }) =>
 /**
  * The options of a construct with each field whose declared type names nodes
  * (`Frontend.NodeSelectionIR`, `enclose`'s `avoiding`) rebuilt as
- * the refs it stands for: a list of `{ type: "ref", selection }` becomes a
+ * the refs it stands for, and each held mark (`Pattern.repeat`'s unit) as
+ * its mark: a list of `{ type: "ref", selection }` becomes a
  * list of `ref(selection)`, and a `{ type: "select", layer, mode: "all" }`
  * becomes `selectAll(layer)`. The walk follows the descriptor table
  * (`Frontend.mapHeldNodes`); other fields are as given.
@@ -341,8 +342,13 @@ function resolveHeldNodes(
   opts: Record<string, any>,
   ctx: HeldNodesContext
 ): Record<string, any> {
-  const nodes = (v: any): any =>
-    Array.isArray(v) ? v.map((r) => refFromIR(r, ctx)) : refOfSelect(v);
+  // A held mark (`Pattern.repeat`'s unit) is rebuilt as any mark is.
+  const nodes = (v: any, held: string): any =>
+    held === "MarkIR"
+      ? mapMark(v, ctx)
+      : Array.isArray(v)
+        ? v.map((r) => refFromIR(r, ctx))
+        : refOfSelect(v);
   const out: Record<string, any> = { ...opts };
   for (const [key, value] of Object.entries(opts)) {
     const field = accepted[key];

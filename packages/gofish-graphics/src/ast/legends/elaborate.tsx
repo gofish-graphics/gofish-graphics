@@ -15,6 +15,7 @@ import { datum } from "../data";
 import type { CategoricalScale, ContinuousColorScale } from "../gofish";
 import { orientSide, wrapperDirection } from "../axisDirection";
 import { keysDownTheScreen } from "../constraints/distribute";
+import type { PaintValue, ScalePaint } from "../paint";
 
 /**
  * Legend elaboration: turn the resolved color scale into ordinary GoFish shapes
@@ -40,12 +41,13 @@ const LABEL_FONT_SIZE = 10;
 const LABEL_COLOR = "gray";
 const LEGEND_CONTENT_GAP = 20; // gap between content and the legend column
 
-/** One legend row: a color swatch followed by its label, aligned on a row. */
-function legendRow(key: any, color: string): GoFishNode {
+/** One legend row: a swatch in its paint (a color, or a pattern of a
+ *  palette of patterns) followed by its label, aligned on a row. */
+function legendRow(key: any, paint: ScalePaint): GoFishNode {
   return (Spread as any)(
     { dir: "x", spacing: SWATCH_LABEL_GAP, alignment: "middle" },
     [
-      Rect({ w: SWATCH_SIZE, h: SWATCH_SIZE, fill: color }),
+      Rect({ w: SWATCH_SIZE, h: SWATCH_SIZE, fill: paint as PaintValue }),
       Text({ text: String(key), fontSize: LABEL_FONT_SIZE, fill: LABEL_COLOR }),
     ]
   ) as GoFishNode;
@@ -56,7 +58,7 @@ function legendRow(key: any, color: string): GoFishNode {
  * bottom (a `Spread({dir:"y"})` reads top-down).
  */
 export async function legendColumn(
-  colorMap: Map<any, string>
+  colorMap: Map<any, ScalePaint>
 ): Promise<GoFishNode> {
   const rows = [...colorMap.entries()].map(([key, color]) =>
     legendRow(key, color)
@@ -98,7 +100,7 @@ function seriesDownTheScreen(
 function legendEntries(
   scale: CategoricalScale,
   content: GoFishNode
-): Map<any, string> {
+): Map<any, ScalePaint> {
   const colorMap = scale.color;
   const order = seriesDownTheScreen(content, scale.fields ?? new Set());
   if (order === undefined) return colorMap;

@@ -3,7 +3,8 @@
 // </gofish-wiki>
 
 import type { DisplayList } from "gofish-ir";
-import { color6, resolveColorChannel } from "../../color";
+import { color6 } from "../../color";
+import { paintSeed, resolvePaint, type PaintValue } from "../paint";
 import { isValue, type MaybeValue } from "../data";
 import { displayTranslate, type Dimensions } from "../dims";
 import {
@@ -50,8 +51,8 @@ export type RegionProps = {
    *  partition's cell). Paint only: its box, which layout reads, stays the
    *  cell. A cell thinner than twice the inset draws nothing. */
   inset?: number;
-  fill?: MaybeValue<string>;
-  stroke?: MaybeValue<string>;
+  fill?: PaintValue;
+  stroke?: PaintValue;
   strokeWidth?: number;
   opacity?: number;
 };
@@ -114,7 +115,7 @@ export const Region = ({
       args: { key, fill, stroke, strokeWidth, opacity, inset },
       // Used to seed the unit color scale. Prefer whichever channel is
       // data-driven, as `rect` does.
-      color: isValue(fill) ? fill : stroke,
+      color: paintSeed(fill, stroke),
       strokeOverhang: outlineOverhang(stroke, strokeWidth),
       resolveUnderlyingSpace: () => {
         cell = enclosingCell(node);
@@ -198,10 +199,15 @@ export const Region = ({
         _children,
         node
       ): DisplayList.DisplayItem[] => {
-        const unitScale = node.getRenderSession().scaleContext?.unit;
-        const resolvedFill = resolveColorChannel(fill, unitScale);
+        const place = {
+          intrinsicDims,
+          transform,
+          coordinateTransform,
+          toPixel,
+        };
+        const resolvedFill = resolvePaint(fill, node, place);
         const resolvedStroke =
-          resolveColorChannel(stroke, unitScale) ?? resolvedFill ?? "black";
+          resolvePaint(stroke, node, place) ?? resolvedFill ?? "black";
         const style = lowerStyle({
           fill: resolvedFill,
           stroke: resolvedStroke,

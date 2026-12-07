@@ -1,4 +1,5 @@
-import { color6, resolveColorChannel } from "../../color";
+import { color6 } from "../../color";
+import { paintSeed, resolvePaint, type PaintValue } from "../paint";
 import { path, transformPath } from "../../path";
 import { GoFishNode, outlineOverhang } from "../_node";
 import { GoFishAST } from "../_ast";
@@ -43,8 +44,8 @@ export const Ellipse = ({
   aspectRatio,
   ...fancyDims
 }: {
-  fill?: MaybeValue<string>;
-  stroke?: MaybeValue<string>;
+  fill?: PaintValue;
+  stroke?: PaintValue;
   strokeWidth?: number;
   opacity?: number;
   /** Opacity of the fill alone, 0 to 1; the stroke keeps `opacity`. */
@@ -68,7 +69,7 @@ export const Ellipse = ({
       // (same array the closures below capture). See rect.tsx / _node passes.
       args: { dims },
       // Used to seed the unit color scale. Prefer whichever channel is data-driven.
-      color: isValue(fill) ? fill : stroke,
+      color: paintSeed(fill, stroke),
       strokeOverhang: outlineOverhang(stroke, strokeWidth),
       resolveUnderlyingSpace: (
         _children: Size<UnderlyingSpace>[],
@@ -151,10 +152,15 @@ export const Ellipse = ({
 
         const displayDims = displayDimsOf(intrinsicDims, transform);
 
-        const unitScale = node.getRenderSession().scaleContext?.unit;
-        const resolvedFill = resolveColorChannel(fill, unitScale);
+        const place = {
+          intrinsicDims,
+          transform,
+          coordinateTransform,
+          toPixel,
+        };
+        const resolvedFill = resolvePaint(fill, node, place);
         const resolvedStroke =
-          resolveColorChannel(stroke, unitScale) ?? resolvedFill ?? "black";
+          resolvePaint(stroke, node, place) ?? resolvedFill ?? "black";
 
         const elementStyle = lowerStyle({
           fill: resolvedFill,

@@ -7,12 +7,16 @@
  * assigned in `ast/colorSchemes.ts`. (The lowercase `color` export is a
  * different thing: an object of named colors, `color.red`, ...)
  */
+import type { Pattern } from "./pattern";
 
-/** A discrete scale: a scheme name, a list of colors cycled by index, or a
- *  map from each value to its color. */
+/** A paint a palette holds: a color, or a pattern (`Pattern.lines()`). */
+export type PalettePaint = string | Pattern;
+
+/** A discrete scale: a scheme name, a list of paints cycled by index, or a
+ *  map from each value to its paint. A paint is a color or a pattern. */
 export type PaletteScale = {
   _tag: "palette";
-  values: string | string[] | Record<string, string>;
+  values: string | PalettePaint[] | Record<string, PalettePaint>;
 };
 
 /** A continuous scale: a scheme name or a list of color stops. */
@@ -23,7 +27,7 @@ export type Color = PaletteScale | GradientScale;
 
 /** A discrete color scale. */
 export const palette = (
-  values: string | string[] | Record<string, string>
+  values: string | PalettePaint[] | Record<string, PalettePaint>
 ): PaletteScale => ({ _tag: "palette", values });
 
 /** A continuous color scale. */

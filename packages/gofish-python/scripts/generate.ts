@@ -960,6 +960,10 @@ function pyParamChecks(type: FieldType, v: string, label: string): string[] {
   // A param that holds marks (enclose's `avoiding`) is checked where JS
   // reads it: its marks have no Python type test.
   if (type.kind === "ref" && AUTHORED_REFS[type.name]?.holdsNodes) return [];
+  // A channel param (a pattern's `color`: a color, a field name, `field()`
+  // or a lambda) is read over the rows where JS reads it, as a mark's
+  // channel is.
+  if (type.kind === "channel") return [];
   const branches = type.kind === "union" ? [...type.options] : [type];
   const tests = branches.map((b) => pyTypeTest(b, v));
   if (new Set(tests).size !== tests.length)

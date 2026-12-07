@@ -45,7 +45,7 @@ import { UnderlyingSpace } from "../underlyingSpace";
 import { createNodeOperator } from "../withGoFish";
 import { unionChildExtents, unionChildSpaces } from "./alignment";
 import { assertNoPaintOrder } from "../paintOrder";
-import { resolveColorChannel } from "../../color";
+import { paintSeed, resolvePaint } from "../paint";
 import { isValue, type MaybeValue } from "../data";
 import {
   boxOfDims,
@@ -317,7 +317,7 @@ function compositeNode(
     {
       type: operator,
       ...(painted && {
-        color: isValue(paint.fill) ? paint.fill : paint.stroke,
+        color: paintSeed(paint.fill, paint.stroke),
       }),
       // A painted result strokes its own outline, which reaches past its
       // box as a shape's does, so it takes room the same way (#1372).
@@ -390,10 +390,15 @@ function compositeNode(
 
         // A new shape in the result's paint; the operands give shape only.
         const shapes = operands.map((o) => o.shape);
-        const unit = session.scaleContext?.unit;
+        const place = {
+          intrinsicDims,
+          transform,
+          coordinateTransform,
+          toPixel,
+        };
         const style = lowerStyle({
-          fill: resolveColorChannel(drawn.fill, unit) ?? "none",
-          stroke: resolveColorChannel(drawn.stroke, unit),
+          fill: resolvePaint(drawn.fill, node, place) ?? "none",
+          stroke: resolvePaint(drawn.stroke, node, place),
           strokeWidth: drawn.strokeWidth,
           ...opacity,
         });

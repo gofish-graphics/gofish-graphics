@@ -35,6 +35,7 @@ FAMILIES = {
     "Shape": ("shape", ["box", "oval", "fillet", "blob", "hull", "spine"]),
     "Placement": ("placement", ["around", "along", "start", "end", "interior"]),
     "Spacing": ("spacing", ["box", "pitch"]),
+    "Pattern": ("pattern", ["lines", "cross", "dots", "solid", "repeat"]),
     "Tiling": ("tiling", ["squarify", "slice", "dice", "binary", "voronoi"]),
     "Binning": ("binning", ["step", "thresholds", "quantiles", "hex", "voronoi"]),
     "Calendar": (
@@ -52,8 +53,10 @@ def test_namespace_is_the_family_module(namespace):
     assert namespace in gofish.__all__
     for member in members:
         assert getattr(module, member) is getattr(getattr(gofish, namespace), member)
-        # One home per strategy: no flat top-level copy.
-        assert member not in gofish.__all__
+        # One home per strategy: no flat top-level copy. By identity: a
+        # top-level name may be a different thing (the data helper `repeat`
+        # and `Pattern.repeat`).
+        assert getattr(gofish, member, None) is not getattr(module, member)
 
 
 def test_member_import_from_the_family_module():
@@ -460,3 +463,20 @@ def test_distribute_pitch_matches_the_js_wire_fixture():
     scope = doc["root"]["relate"]["scope"]
     text = json.dumps(doc).replace(scope, "relate-1")
     assert json.loads(text) == json.loads(fixture.read_text(encoding="utf-8"))
+
+
+def test_pattern_is_a_paint_on_the_wire():
+    from gofish import Pattern, rect
+
+    bar = ir(rect(h="count", fill=Pattern.lines(angle=-45, color="sex"), stroke=Pattern.dots))
+    assert bar["fill"] == {"kind": "lines", "angle": -45, "color": "sex"}
+    assert bar["stroke"] == {"kind": "dots"}
+
+
+def test_pattern_repeat_holds_its_unit_as_a_mark():
+    from gofish import Pattern, rect
+
+    bar = ir(rect(h="count", fill=Pattern.repeat(circle(r=2, fill="red"), spacing=[2, 4])))
+    assert bar["fill"]["kind"] == "repeat"
+    assert bar["fill"]["unit"] == {"type": "circle", "r": 2, "fill": "red"}
+    assert bar["fill"]["spacing"] == [2, 4]

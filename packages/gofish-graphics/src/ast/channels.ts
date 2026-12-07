@@ -4,6 +4,8 @@
 // </gofish-wiki>
 
 import { isLength } from "./length";
+import { isPatternChannel, isResolvedPattern } from "./paint";
+import type { Pattern } from "../families/pattern";
 import {
   MaybeValue,
   Value,
@@ -430,6 +432,10 @@ export const inferColor = <T extends Record<string, any>>(
 ): MaybeValue<string> | undefined => {
   if (accessor === undefined) return undefined;
   if (isValue(accessor)) return accessor as MaybeValue<string>;
+  // A pattern built over the rows (`resolveChannelAccessors`) is a paint as
+  // it is.
+  if (isResolvedPattern(accessor))
+    return accessor as unknown as MaybeValue<string>;
   const resolved = firstRowValue(accessor, data);
   if (resolved.kind === "none") return undefined;
   return resolved.kind === "literal"
@@ -565,19 +571,27 @@ export function resolveChannelAccessors<O extends Record<string, any>>(
   rowsOf: () => readonly unknown[],
   groupsOf?: () => readonly (readonly unknown[])[]
 ): O | Promise<O> {
-  const keys = Object.keys(channels ?? {}).filter((k) =>
-    holdsBatchAccessor(opts[k])
+  const keys = Object.keys(channels ?? {}).filter(
+    (k) =>
+      holdsBatchAccessor(opts[k]) || isPatternChannel(channels![k], opts[k])
   );
   if (keys.length === 0) return opts;
   const rows = rowsOf();
   const groups = groupsOf?.() ?? [rows];
-  return Promise.all(keys.map((k) => resolveValue(opts[k], rows, groups))).then(
-    (values) => {
-      const out: Record<string, any> = { ...opts };
-      keys.forEach((k, i) => (out[k] = values[i]));
-      return out as O;
-    }
-  );
+  return Promise.all(
+    keys.map(async (k) => {
+      const value = await resolveValue(opts[k], rows, groups);
+      if (!isPatternChannel(channels![k], value)) return value;
+      // A pattern's unit is a mark, built over the same rows
+      // (`ast/paint.ts`). Its module builds marks, so it is loaded here.
+      const { resolvePattern } = await import("./patternUnits");
+      return resolvePattern(value as Pattern, rows);
+    })
+  ).then((values) => {
+    const out: Record<string, any> = { ...opts };
+    keys.forEach((k, i) => (out[k] = values[i]));
+    return out as O;
+  });
 }
 
 /**

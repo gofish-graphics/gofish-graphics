@@ -47,6 +47,7 @@ import type {
   ShapeIR,
   PlacementIR,
   SpacingIR,
+  PatternIR,
   ConstraintIR,
   LabelSpecIR,
   OverlapIR,
@@ -363,6 +364,33 @@ const SCHEMA_STRATEGY_KEYS: Record<
     box: { gap: true },
     pitch: { distance: true, at: true },
   } satisfies StrategyKeys<SpacingIR>,
+  Pattern: {
+    lines: {
+      angle: true,
+      gap: true,
+      width: true,
+      color: true,
+      background: true,
+      anchor: true,
+    },
+    cross: {
+      angle: true,
+      gap: true,
+      width: true,
+      color: true,
+      background: true,
+      anchor: true,
+    },
+    dots: { gap: true, r: true, color: true, background: true, anchor: true },
+    solid: { color: true, background: true, anchor: true },
+    repeat: {
+      unit: true,
+      spacing: true,
+      angle: true,
+      background: true,
+      anchor: true,
+    },
+  } satisfies StrategyKeys<PatternIR>,
 };
 
 console.log(
@@ -482,6 +510,10 @@ function familiesOf(type: FieldType, seen = new Set<string>()): string[] {
       return familiesBuilding(named.type) ?? familiesOf(named.type, seen);
     }
     case "union":
+      // A family beside a channel is a value of that channel, as a
+      // `Pattern` is a paint beside a color in `fill` and `stroke`: the
+      // slot keeps the channel's name (api-design.md).
+      if (type.options.some((o) => o.kind === "channel")) return [];
       return type.options.flatMap((o) => familiesOf(o, seen));
     case "array":
       return familiesOf(type.items, seen);

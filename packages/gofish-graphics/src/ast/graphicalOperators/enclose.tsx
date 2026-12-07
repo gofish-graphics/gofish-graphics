@@ -37,7 +37,8 @@ import {
 } from "../displayList/lowerHelpers";
 import type { GoFishAST } from "../_ast";
 import { GoFishRef } from "../_ref";
-import { gray, resolveColorChannel } from "../../color";
+import { gray } from "../../color";
+import { paintSeed, resolvePaint, type PaintValue } from "../paint";
 import { isValue, type MaybeValue } from "../data";
 import { foldFinite } from "../../util";
 import { UNDEFINED, type UnderlyingSpace } from "../underlyingSpace";
@@ -92,8 +93,8 @@ export type EncloseOptions = WithEffect & {
    *  blob's separate pieces, between a piece's outline and the other
    *  pieces' padded members and links). Default: `padding`. */
   clearance?: number;
-  fill?: MaybeValue<string> | LiveValue;
-  stroke?: MaybeValue<string> | LiveValue;
+  fill?: PaintValue | LiveValue;
+  stroke?: PaintValue | LiveValue;
   strokeWidth?: number | LiveValue;
   strokeDasharray?: string;
   opacity?: number | LiveValue;
@@ -107,8 +108,8 @@ export type Resolved = {
   shape?: Shape;
   avoiding?: Nodes;
   clearance?: number;
-  fill?: MaybeValue<string>;
-  stroke?: MaybeValue<string>;
+  fill?: PaintValue;
+  stroke?: PaintValue;
   strokeWidth?: number;
   strokeDasharray?: string;
   opacity?: number;
@@ -165,7 +166,7 @@ function Enclose(
   const node = new GoFishNode(
     {
       type: "enclose",
-      color: isValue(fill) ? fill : stroke,
+      color: paintSeed(fill, stroke),
       strokeOverhang: outlineOverhang(stroke, strokeWidth),
       resolveUnderlyingSpace: (): [UnderlyingSpace, UnderlyingSpace] => [
         UNDEFINED,
@@ -300,10 +301,10 @@ function Enclose(
         // The outline is in the node's local frame and axis order (the frame
         // its children's boxes were read in); `local` places it.
         const pixel = (p: Pt) => toPixel(local(p));
-        const unit = node.getRenderSession().scaleContext?.unit;
+        const place = { transform, coordinateTransform, toPixel };
         const style = lowerStyle({
-          fill: resolveColorChannel(fill, unit),
-          stroke: resolveColorChannel(stroke, unit),
+          fill: resolvePaint(fill, node, place),
+          stroke: resolvePaint(stroke, node, place),
           strokeWidth,
           strokeDasharray,
           opacity,

@@ -22,7 +22,7 @@ import { layer as Layer } from "../graphicalOperators/layer";
 import { getValue, isValue, MaybeValue, value } from "../data";
 import { posFn } from "../domain";
 import { interval } from "../../util/interval";
-import { resolveColorChannel } from "../../color";
+import { paintSeed, resolvePaint, type PaintValue } from "../paint";
 import type { DisplayList } from "gofish-ir";
 import { lowerStyle, ringItem } from "../displayList/lowerHelpers";
 import { withWire } from "../wire";
@@ -31,8 +31,8 @@ import { MARK_CHANNELS } from "../markChannels.generated";
 export type Ring = [number, number][];
 
 export type PolygonProps = {
-  fill?: MaybeValue<string>;
-  stroke?: MaybeValue<string>;
+  fill?: PaintValue;
+  stroke?: PaintValue;
   strokeWidth?: number;
   opacity?: number;
   /**
@@ -91,7 +91,7 @@ export const Polygon = ({
       labelPlacement: "outline",
       // Used to seed the unit color scale. Prefer whichever channel is
       // data-driven — the same rule `rect` follows.
-      color: isValue(fill) ? fill : stroke,
+      color: paintSeed(fill, stroke),
       strokeOverhang: outlineOverhang(stroke, strokeWidth),
       resolveUnderlyingSpace: (
         _children: Size<UnderlyingSpace>[],
@@ -146,14 +146,19 @@ export const Polygon = ({
       // curve the projection makes of it — a country outline, not its
       // vertices joined.
       lower: (
-        { coordinateTransform, toPixel, local },
+        { intrinsicDims, transform, coordinateTransform, toPixel, local },
         _children,
         node
       ): DisplayList.DisplayItem[] => {
-        const unitScale = node.getRenderSession().scaleContext?.unit;
-        const resolvedFill = resolveColorChannel(fill, unitScale);
+        const place = {
+          intrinsicDims,
+          transform,
+          coordinateTransform,
+          toPixel,
+        };
+        const resolvedFill = resolvePaint(fill, node, place);
         const resolvedStroke =
-          resolveColorChannel(stroke, unitScale) ?? resolvedFill ?? "black";
+          resolvePaint(stroke, node, place) ?? resolvedFill ?? "black";
         return [
           ringItem(
             localRef.current.map((p) => local(p)),

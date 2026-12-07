@@ -13,7 +13,7 @@ import type { BlendMode } from "../blendMode";
 import { projectBy, type SplitBy } from "../datumProjection";
 import { GoFishNode, defaultGeometry, outlineOverhang } from "../_node";
 import { outlinePaint, pathOutline } from "../geometry";
-import { resolveColorChannel } from "../../color";
+import { paintSeed, resolvePaint, type PaintValue } from "../paint";
 import type { DisplayList } from "gofish-ir";
 import {
   lowerStyle,
@@ -208,7 +208,7 @@ export const connect = createNodeOperator(
     }: {
       // Optional in anchor mode (source/target), where it is ignored.
       direction?: FancyDirection;
-      fill?: MaybeValue<string>;
+      fill?: PaintValue;
       // The single screen-space path-shaping key: a call in the Curve family
       // (`Curve.linear()`, `Curve.bezier()`, `Curve.orthogonal()`,
       // `Curve.arc({ direction })`, `Curve.perfectArrows({ bow })`, …).
@@ -216,7 +216,7 @@ export const connect = createNodeOperator(
       // ("ribbon") mode only honors `linear` (linear band) vs `bezier`
       // (S-curve band). Omitted, it is chosen below.
       curve?: Curve;
-      stroke?: MaybeValue<string>;
+      stroke?: PaintValue;
       strokeWidth?: number;
       strokeDasharray?: string;
       opacity?: number;
@@ -287,7 +287,7 @@ export const connect = createNodeOperator(
         // time Connect sees them, field-valued paints have already been
         // resolved to `Value`s by `resolveGroupFill` (chart.ts), so
         // `isValue` distinguishes data-driven from a literal color.
-        color: isValue(fill) ? fill : stroke,
+        color: paintSeed(fill, stroke),
         // Its outline is drawn in the stroke, or else in its fill color
         // (`lower`).
         strokeOverhang: outlineOverhang(stroke ?? fill ?? "black", strokeWidth),
@@ -918,21 +918,27 @@ export const connect = createNodeOperator(
         // (connector beneath the marks) is the connect node's zOrder(-1),
         // resolved globally by the bake — not this method's concern.
         lower: (
-          { renderData, coordinateTransform, toPixel, local },
+          {
+            intrinsicDims,
+            transform,
+            renderData,
+            coordinateTransform,
+            toPixel,
+            local,
+          },
           _children,
           node
         ): DisplayList.DisplayItem[] => {
-          const scaleContext = node.getRenderSession().scaleContext;
+          const place = {
+            intrinsicDims,
+            transform,
+            coordinateTransform,
+            toPixel,
+          };
           const rawFill: MaybeValue<string> | undefined =
             fill ?? renderData.defaultColor;
-          const resolvedFill: string | undefined = resolveColorChannel(
-            rawFill as MaybeValue<string>,
-            scaleContext?.unit
-          );
-          const resolvedStroke: string | undefined = resolveColorChannel(
-            stroke,
-            scaleContext?.unit
-          );
+          const resolvedFill = resolvePaint(rawFill, node, place);
+          const resolvedStroke = resolvePaint(stroke, node, place);
 
           const style = lowerStyle({
             ...paintOf(resolvedFill, resolvedStroke),

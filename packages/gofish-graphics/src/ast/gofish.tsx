@@ -19,6 +19,7 @@ import type { GoFishAST } from "./_ast";
 import { resolveReferences } from "./_ref";
 import { axisScale, pxOf, type AxisMap, type AxisScale } from "./domain";
 import { lowerToDisplayList } from "./displayList/lower";
+import type { ScalePaint } from "./paint";
 import { paintDocument } from "./displayList/paintSVG";
 import type { InteractionRuntime } from "../interaction/runtime";
 import { renderWithInteraction } from "../interaction/renderTerminal";
@@ -94,7 +95,7 @@ import { reportHiddenLabels } from "./labels/placeStep";
 import { DEFAULT_CANVAS_SIZE, rejectLength } from "./length";
 
 export type CategoricalScale = {
-  color: Map<any, string>;
+  color: Map<any, ScalePaint>;
   colorConfig?: ColorConfig;
   /** The data fields the scale maps from: the `field` each mark's color value
    *  was read from, when its color channel named one (see
@@ -464,6 +465,16 @@ export async function layout(
 
   const __tResolve = perfNow();
   child.resolveColorScale();
+  // Every pattern the render paints with is laid out once the color scale is
+  // final: its unit by this same pipeline, in a session that shares the
+  // scale, and lowered into one tile (`ast/paint.ts`).
+  const { layoutPatterns } = await import("./patternUnits");
+  await layoutPatterns(child, contexts.session, async (unit, session) => {
+    const laidOut = await layout({ axes: false, legend: false }, unit, {
+      session,
+    });
+    return lowerToDisplayList(laidOut.child);
+  });
   // Resolve axis names (polar theta/r, geo lon/lat, …) BEFORE space inference
   // reads the dims: run each node's deferred axis-scope work (a mark's `dims`,
   // spread's `dir`, scatter's `dims`). Top-down + scope-bounded (see resolveAliases).

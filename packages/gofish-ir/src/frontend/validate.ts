@@ -633,6 +633,9 @@ function walkRefType(
     case "NodeSelectionIR":
       walkNodeSelection(value, path, ctx);
       return;
+    case "MarkIR":
+      walkMark(value, path, ctx);
+      return;
     case "BridgeLambdaSentinel":
       if (!isObject(value) || typeof value.__gofish_lambda !== "string") {
         ctx.errors.push({

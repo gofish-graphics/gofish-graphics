@@ -2,7 +2,7 @@
 // @wiki Labels — /internals/frontend/labels
 // </gofish-wiki>
 
-import type { DisplayList } from "gofish-ir";
+import { DisplayList } from "gofish-ir";
 import {
   apcaContrast,
   blend,
@@ -25,9 +25,17 @@ export type LabelBackdrop = { background?: string; halo?: string };
 /**
  * A CSS color as the paint it puts down, at `alpha` times its own alpha:
  * undefined when it puts down none (`none`, `transparent`, alpha 0) or is
- * not a parseable color (`currentColor`, `url(#…)`).
+ * not a parseable color (`currentColor`, `url(#…)`). A pattern is its
+ * background.
  */
-function visiblePaint(css: string | undefined, alpha = 1): Color | undefined {
+function visiblePaint(
+  css: DisplayList.Paint | undefined,
+  alpha = 1
+): Color | undefined {
+  // A pattern is read as its background, the color between its copies of
+  // the unit; with none, the shape adds nothing over the white page.
+  if (DisplayList.isPatternPaint(css))
+    return visiblePaint(css.background, alpha);
   if (!css || !inks(css)) return undefined;
   const parsed = parse(css);
   if (parsed === undefined) return undefined;
