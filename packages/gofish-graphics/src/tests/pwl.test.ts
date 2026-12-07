@@ -266,24 +266,24 @@ console.log("# pwl: equality and printing");
 
 console.log("# opaque: a function of σ with no closed form, solved by search");
 {
-  // A circle of radius √σ plus a 3 px gap: not a line in σ.
+  // 2σ + √σ + 3: not a line in σ, and never below 2σ, its rate.
   let reads = 0;
   const f = (s: number) => {
     reads++;
-    return 2 * Math.sqrt(s) + 3;
+    return 2 * s + Math.sqrt(s) + 3;
   };
-  const v = Pwl.opaque(f, 1, "2√σ + 3");
-  ok("it reads its function", at(v, 4) === 7);
+  const v = Pwl.opaque(f, 2, "2σ + √σ + 3");
+  ok("it reads its function", at(v, 4) === 13);
   reads = 0;
-  const sigma = Pwl.solve(v, 23)!;
+  const sigma = Pwl.solve(v, 213)!;
   ok(
     "the solve finds the largest σ that fits, to a double's precision",
-    f(sigma) <= 23 && Math.abs(sigma - 100) < 1e-9,
+    f(sigma) <= 213 && Math.abs(sigma - 100) < 1e-9,
     `${sigma}`
   );
   ok(
-    "it reads the function about SEARCH_STEPS times",
-    reads <= Pwl.SEARCH_STEPS + 12,
+    "with a rate, it reads the function SEARCH_STEPS times and twice more",
+    reads <= Pwl.SEARCH_STEPS + 2,
     `${reads}`
   );
   ok(
@@ -291,14 +291,14 @@ console.log("# opaque: a function of σ with no closed form, solved by search");
     Pwl.solve(v, 2) === undefined
   );
   ok(
-    "a value that stops growing does not solve a target it never reaches",
+    "with no rate, a value that stops growing does not solve a target it never reaches",
     Pwl.solve(
-      Pwl.opaque((s) => Math.min(s, 10), 1, "min(σ, 10)"),
+      Pwl.opaque((s) => Math.min(s, 10), 0, "min(σ, 10)"),
       20
     ) === undefined
   );
   // A value that dips: the search finds a σ that fits, maybe not the largest.
-  const dip = Pwl.opaque((s) => (s > 5 && s < 6 ? s - 2 : s), 1, "dip");
+  const dip = Pwl.opaque((s) => (s > 5 && s < 6 ? s - 2 : s), 0.5, "dip");
   const d = Pwl.solve(dip, 5.5)!;
   ok(
     "a value that dips still solves to a σ that fits",
@@ -307,27 +307,35 @@ console.log("# opaque: a function of σ with no closed form, solved by search");
   );
   const sum = Pwl.add(v, affine(1, 10));
   ok(
-    "a sum with a line is opaque and reads both",
-    sum.kind === "opaque" && at(sum, 4) === 7 + 14
+    "a sum with a line is opaque, reads both, and adds their bounds",
+    sum.kind === "opaque" && at(sum, 4) === 13 + 14 && Pwl.rate(sum) === 3
   );
-  const top = Pwl.max(v, affine(0, 9));
+  const top = Pwl.max(v, affine(0, 20));
   ok(
     "a max with a line is opaque and reads the larger",
-    top.kind === "opaque" && at(top, 1) === 9 && at(top, 16) === 11
+    top.kind === "opaque" && at(top, 1) === 20 && at(top, 16) === 39
   );
   ok(
     "a scaling is opaque, and 0 times it is 0",
-    at(Pwl.scale(3, v), 4) === 21 && Pwl.isZero(Pwl.scale(0, v))
+    at(Pwl.scale(3, v), 4) === 39 &&
+      Pwl.rate(Pwl.scale(3, v)) === 6 &&
+      Pwl.isZero(Pwl.scale(0, v))
   );
   ok(
-    "a shift is opaque and reads shifted",
-    at(Pwl.addConstant(v, -3), 4) === 4
+    "a shift down is opaque, reads shifted, and has no bound",
+    at(Pwl.addConstant(v, -3), 4) === 10 &&
+      Pwl.rate(Pwl.addConstant(v, -3)) === -Infinity
+  );
+  ok(
+    "a piecewise value's bound is the least of v(σ)/σ, none when it is negative at 0",
+    Pwl.rate(Pwl.envelope([affine(1, 30), affine(2, 0)])) === 2 &&
+      Pwl.rate(affine(3, -1)) === -Infinity
   );
   ok("it is never constant", !Pwl.isConstant(v));
   const grows = Pwl.rising(v)!;
   ok(
-    "what grows of it is it less its value at 0",
-    at(grows, 4) === 4 && Math.abs(Pwl.solve(grows, 20)! - 100) < 1e-9
+    "what grows of it is it less its value at 0, searched with no bound",
+    at(grows, 4) === 10 && Math.abs(Pwl.solve(grows, 210)! - 100) < 1e-9
   );
   ok(
     "the fill rule takes it: σ = 0 where its fixed part fills the slot",
@@ -336,13 +344,13 @@ console.log("# opaque: a function of σ with no closed form, solved by search");
   ok(
     "it equals only itself",
     Pwl.approxEqual(v, v) &&
-      !Pwl.approxEqual(v, Pwl.opaque(f, 1, "2√σ + 3")) &&
-      !Pwl.approxEqual(v, affine(1, 3))
+      !Pwl.approxEqual(v, Pwl.opaque(f, 2, "2σ + √σ + 3")) &&
+      !Pwl.approxEqual(v, affine(2, 3))
   );
   ok(
     "it prints its label, and what is made of it prints its parts",
-    Pwl.print(v) === "2√σ + 3" &&
-      Pwl.print(Pwl.add(v, affine(1, 10))) === "2√σ + 3 + 1σ + 10",
+    Pwl.print(v) === "2σ + √σ + 3" &&
+      Pwl.print(Pwl.add(v, affine(1, 10))) === "2σ + √σ + 3 + 1σ + 10",
     Pwl.print(Pwl.add(v, affine(1, 10)))
   );
   // Read through a line that doubles σ: h(t) = f(t / 2).
@@ -355,7 +363,7 @@ console.log("# opaque: a function of σ with no closed form, solved by search");
   const hg = Pwl.through(affine(1, 0), v);
   ok(
     "a line read through it reads the line at the σ it solves",
-    Math.abs(at(hg, 23) - 100) < 1e-9 && at(hg, 2) === 0
+    Math.abs(at(hg, 213) - 100) < 1e-9 && at(hg, 2) === 0
   );
 }
 

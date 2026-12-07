@@ -73,13 +73,13 @@ const searchedClaim = (
     if (v === undefined) read.set(sigma, (v = f(sigma)));
     return v;
   };
-  const rates = children.map((c) =>
-    Math.max(
-      0,
-      ...c.resolveExtent().map((e) => (e === undefined ? 0 : Pwl.rate(e.width)))
+  const widest = Math.max(
+    0,
+    ...children.flatMap((c) =>
+      c.resolveExtent().map((e) => (e === undefined ? 0 : Pwl.rate(e.width)))
     )
   );
-  return Pwl.opaque(at, Math.max(...rates), `pack(${children.length})(σ)`);
+  return Pwl.opaque(at, widest, `pack(${children.length})(σ)`);
 };
 
 /** The room a pack of data sizes reads its children's circles in. A data

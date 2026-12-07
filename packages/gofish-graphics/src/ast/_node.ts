@@ -95,7 +95,7 @@ import {
   type CONTINUOUS_TYPE,
   unitKeyOf,
 } from "./underlyingSpace";
-import { impliedExtents, Extent, padExtent, scalesWithSigma } from "./extent";
+import { impliedExtents, Extent, padExtent } from "./extent";
 import * as Pwl from "./solver/pwl";
 import {
   DEFAULT_CANVAS_SIZE,

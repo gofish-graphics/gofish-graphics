@@ -229,7 +229,7 @@ console.log("# a pack of data sizes never draws past its room");
   const gapsAlone = (r: number[], g: number) => {
     const cs = r.map(() => ({ r: g / 2, x: 0, y: 0 }));
     packSiblings(cs);
-    return 2 * Math.max(...cs.map((c) => Math.hypot(c.x, c.y)));
+    return around(cs.map((c) => ({ cx: c.x, cy: c.y, r: 0 }))).d;
   };
   let n = 0;
   let past = 0;
@@ -344,41 +344,45 @@ console.log("# the search lays out no child much wider than the room");
     return out;
   } as typeof layout;
   try {
-    for (const [label, big] of [
-      ["one level", 1],
-      ["nested, data of 1e21", 1e21],
-    ] as const) {
+    const fillet = (kids: unknown[]) =>
+      Src.enclose(
+        { shape: Src.Shape.fillet({ radius: 4 }), padding: 3 },
+        kids as never
+      );
+    const cases: [string, any][] = [
+      [
+        "one level",
+        Src.pack(
+          { spacing: 4 },
+          [1, 2, 3, 4, 5, 6].map((x) => fillet([Src.circle({ r: Src.v(x) })]))
+        ),
+      ],
+      [
+        "nested, data of 1e21",
+        Src.pack(
+          { spacing: 6 },
+          [1, 2, 3].map((k) =>
+            fillet([
+              Src.pack(
+                { spacing: 2 },
+                [1, 2, 3].map((x) => Src.circle({ r: Src.v(x * k * 1e21) }))
+              ),
+            ])
+          )
+        ),
+      ],
+    ];
+    for (const [label, node] of cases) {
       layouts = 0;
       widest = 0;
       sigmas.clear();
-      const fillet = (kids: unknown[]) =>
-        Src.enclose(
-          { shape: Src.Shape.fillet({ radius: 4 }), padding: 3 },
-          kids as never
-        );
-      const node =
-        big === 1
-          ? Src.pack(
-              { spacing: 4 },
-              [1, 2, 3, 4, 5, 6].map((x) =>
-                fillet([Src.circle({ r: Src.v(x) })])
-              )
-            )
-          : Src.pack(
-              { spacing: 6 },
-              [1, 2, 3].map((k) =>
-                fillet([
-                  Src.pack(
-                    { spacing: 2 },
-                    [1, 2, 3].map((x) => Src.circle({ r: Src.v(x * k * big) }))
-                  ),
-                ])
-              )
-            );
       const ds = discsOf(await node.toDisplayList({ w: 400, h: 400 }));
       check(
-        `${label}: it fits 400 px, reads about 54 σs, and lays out nothing wider than 2 rooms`,
-        around(ds).d <= 400 + 1e-6 && sigmas.size <= 60 && widest <= 800,
+        `${label}: it fits 400 px, reads about 54 σs with about 2 trial layouts of each child at each, and lays out nothing wider than 2 rooms`,
+        around(ds).d <= 400 + 1e-6 &&
+          sigmas.size <= 60 &&
+          layouts <= 3 * 60 * 6 &&
+          widest <= 800,
         { d: around(ds).d, layouts, sigmas: sigmas.size, widest }
       );
     }
