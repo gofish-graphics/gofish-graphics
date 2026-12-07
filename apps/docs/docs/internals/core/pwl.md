@@ -126,8 +126,9 @@ each by a rule of its own:
   the slopes of lines: `(v + 0) + v − (v + 0)` is `v`, and an opaque value less itself
   is 0, not an opaque value that is 0 at every σ.
 - `through(f, g)` with an opaque `f` or `g` is opaque, unless `f` is constant, when it is
-  `f`. At `t` it reads `f` at the σ that `g` solves to for `t`: 0 below `g(0)`, and where
-  a piecewise `g` ends flat below `t`, the σ where it stops rising. An opaque `g` is a
+  `f`. At `t` it reads `f` at the σ that `g` solves to for `t`: 0 below `g(0)`, where a
+  piecewise `g` jumps past `t`, the σ where it jumps, and where it ends flat below `t`,
+  the σ where it stops rising. An opaque `g` is a
   size that grows with σ, so one that never reaches `t` is an error. Its line follows
   from `f`'s line and the line a piecewise `g` never rises above; with an opaque `g` it
   has none.
@@ -158,15 +159,17 @@ rises through the target, which is the σ that fills the box.
 An opaque value is solved by search (`searchFit`). It returns a σ at which the value
 **fits** the target, not one at which it equals it: undefined when the value at σ = 0 is
 already more, and 0 when that is the target up to rounding. With a line below it that
-rises, the search halves the interval between 0 and the σ where that line passes the
-target, where the value does not fit, 52 times (`SEARCH_STEPS`), to a double's
-precision. With none, it first doubles up from the least σ until the value does not fit,
+rises, the search starts at the σ where that line passes the target, where the value
+does not fit. It halves that σ until the value fits there, which a close line does at
+once and a loose one (far below the value) in as many halvings as it is loose by, and
+then halves the interval between that σ and twice it 52 times (`SEARCH_STEPS`), to a
+double's precision. With none, it first doubles up from the least σ until the value does not fit,
 so no σ it reads is more than twice one that fits; that takes about 1100 reads for a σ
 near 1, and about 2100 for a value that never passes the target. A value with no line
 takes it: a negative scaling, a read through an opaque value, or a claim that subtracts a
 max of opaque values, as a pack in a spread with `alignment: "middle"` does
 (`d/2 − max(0, d/2 − cσ)`). That last one is correct and lays nothing out wide, but
-slow: about 1200 σs and 0.5 s for four `enclose` children. A
+slow: about 1200 σs and 0.5 s for four `enclose` children (#1435). A
 read that is not a finite number ends the search with no σ. When the value only grows,
 that is the largest σ that fits. When it does not, as a pack's diameter does not (d3
 rearranges its circles in jumps as σ changes, #1430), it is a σ that fits, which may not

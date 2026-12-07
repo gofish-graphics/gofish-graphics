@@ -115,10 +115,13 @@ export const below = (v: Value): Affine | undefined => {
   if (v.kind === "opaque") return v.below;
   const segments = segmentsOf(v);
   const slope = segments[segments.length - 1].slope;
+  // Each segment by its own line, so a jump down at a breakpoint counts.
   const ends = segments.flatMap((seg) =>
-    seg.to < Infinity ? [seg.from, seg.to] : [seg.from]
+    (seg.to < Infinity ? [seg.from, seg.to] : [seg.from]).map(
+      (x) => seg.slope * x + seg.intercept - slope * x
+    )
   );
-  return affine(slope, Math.min(...ends.map((x) => at(v, x) - slope * x)));
+  return affine(slope, Math.min(...ends));
 };
 
 /** A line `v` never rises above: the steepest slope of its segments and
@@ -392,17 +395,22 @@ export function through(f: Value, g: Value): Value {
     // Where a piecewise g ends flat below t, the σ where it stops rising.
     // An opaque g is a size that grows with σ, so it reaches every t; one
     // that does not is an error, not a value.
-    const flatFrom = isOpaque(g)
-      ? undefined
-      : rising(g)
-        ? Infinity
-        : segmentsOf(g).at(-1)!.from;
+    // Where a piecewise g jumps past t, the σ where it does; where it ends
+    // flat below t, the σ where it stops rising.
+    const passes = (t: number): number | undefined => {
+      if (isOpaque(g)) return undefined;
+      const segments = segmentsOf(g);
+      return (
+        segments.find((s) => s.slope * s.from + s.intercept >= t)?.from ??
+        segments[segments.length - 1].from
+      );
+    };
     // Each t is solved once: with an opaque g, a solve is a search.
     const solved = new Map<number, number | undefined>();
     const sigmaAt = (t: number): number => {
       if (t <= g0) return 0;
       if (!solved.has(t)) solved.set(t, solve(g, t));
-      const sigma = solved.get(t) ?? flatFrom;
+      const sigma = solved.get(t) ?? passes(t);
       if (sigma === undefined)
         throw new Error(
           `[gofish] a claim read through ${print(g)} at ${t}, which it ` +
@@ -673,6 +681,15 @@ function searchFit(v: Opaque, target: number): number | undefined {
       if (!Number.isFinite(hi)) return undefined;
     }
     if (broken) return undefined;
+  } else {
+    // A loose line puts the bound far past the answer, more than the
+    // bisection's steps can close: halve it down to a σ that fits, reading
+    // only σs below it.
+    while (!fits(hi / 2)) {
+      if (broken) return undefined;
+      hi /= 2;
+    }
+    lo = hi / 2;
   }
   for (let k = 0; k < SEARCH_STEPS; k++) {
     const mid = (lo + hi) / 2;

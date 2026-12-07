@@ -282,8 +282,8 @@ console.log("# opaque: a function of σ with no closed form, solved by search");
     `${sigma}`
   );
   ok(
-    "with a line below it, it reads the function SEARCH_STEPS times and twice more",
-    reads <= Pwl.SEARCH_STEPS + 2,
+    "with a line below it, it reads the function SEARCH_STEPS times and three more (σ = 0, one halving, the last)",
+    reads <= Pwl.SEARCH_STEPS + 3,
     `${reads}`
   );
   ok(
@@ -432,6 +432,41 @@ console.log("# opaque: a function of σ with no closed form, solved by search");
     "a line so shallow its bound is past the largest double still solves",
     Math.abs(far - 200) < 1e-9,
     `${far}`
+  );
+  // σ itself, with a line far below it: the bound is 1e290 times the
+  // answer, which 52 halvings of [0, bound] would not reach.
+  const loose = Pwl.opaque((s) => s, affine(1e-290, 0), "σ");
+  ok(
+    "a line far below it still solves to the largest σ that fits",
+    Math.abs(Pwl.solve(loose, 200)! - 200) < 1e-9,
+    `${Pwl.solve(loose, 200)}`
+  );
+  // g jumps from 10 to 20 at σ = 10: a t in the gap is reached there.
+  const jump = Pwl.max(affine(1, 0), {
+    kind: "piecewise",
+    segments: [
+      { from: 0, to: 10, slope: 0, intercept: 0 },
+      { from: 10, to: Infinity, slope: 2, intercept: 0 },
+    ],
+  } as Pwl.Pwl);
+  ok(
+    "read through a g that jumps, a t in the jump reads f where g jumps",
+    at(Pwl.through(v, jump), 15) === at(v, 10),
+    `${at(Pwl.through(v, jump), 15)}`
+  );
+  ok(
+    "a piecewise value's line below counts a jump down",
+    (() => {
+      const drop: Pwl.Pwl = {
+        kind: "piecewise",
+        segments: [
+          { from: 0, to: 5, slope: 1, intercept: 10 },
+          { from: 5, to: Infinity, slope: 1, intercept: 0 },
+        ],
+      };
+      const l = Pwl.below(drop)!;
+      return [0, 5, 5.0001, 10].every((x) => at(l, x) <= at(drop, x) + 1e-9);
+    })()
   );
   ok(
     "a read that is not a finite number solves to no σ",

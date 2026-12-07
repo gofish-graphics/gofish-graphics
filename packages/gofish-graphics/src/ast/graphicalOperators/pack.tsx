@@ -221,9 +221,12 @@ export const Pack = createNodeOperator(
       const memo = node._claimMemo;
       const known = diameters.get(memo);
       if (known !== undefined) return known;
-      if (children.some(fillsRoom)) throw noSize();
+      // Its children now: elaboration may have wrapped them since it was
+      // built.
+      const kids = node.children;
+      if (kids.some(fillsRoom)) throw noSize();
       const diameter = Extent(
-        searchedClaim(children, (s) => 2 * packAt(children, ANY_ROOM, s).R)
+        searchedClaim(kids, (s) => 2 * packAt(kids, ANY_ROOM, s).R)
       );
       diameters.set(memo, diameter);
       return diameter;
@@ -242,7 +245,7 @@ export const Pack = createNodeOperator(
         // A pack of data sizes claims its diameter on both axes. A pack of
         // pixel sizes claims nothing: it is its own size.
         resolveExtent: () => {
-          if (!children.some(dataSized)) return [undefined, undefined];
+          if (!node.children.some(dataSized)) return [undefined, undefined];
           const d = contentClaim();
           return [d, d];
         },

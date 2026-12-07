@@ -1318,7 +1318,9 @@ real layout replaces it: `layout()` clears the node's ledger first. A `ref`
 has no circle before layout, because its target is laid out where it is, so
 the helper throws for one, and for a child with one inside that it would lay
 out (#1429). A pack works out its diameter claim once a render: it keeps it
-with the node's other claims (`_claimMemo`), which each render starts fresh.
+with the node's other claims (`_claimMemo`), which each render starts fresh. It
+reads its children as they are then, since elaboration may have wrapped them
+since it was built.
 
 A pack of pixel sizes keeps them, and its size follows from them. When a
 child draws a size from data (`dataSized`: its claim grows with σ; a child
