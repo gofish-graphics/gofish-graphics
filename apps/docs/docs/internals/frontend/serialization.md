@@ -762,11 +762,17 @@ whose bin op is checked against `OPTION_TYPES.StructBinning`). `ChunkKey` is the
 consecutive rows; a split operator's `by` takes a field name, a
 `FieldAccessor`, or a `ChunkKey`. Such a value already carries its wire keys, so
 the Python generator passes it through. An authored ref may instead say that
-its value holds nodes (`holdsNodes`: `NodeSelectionIR`). The generator
+its value holds nodes (`holdsNodes`: `NodeSelectionIR`, and `MarkIR`, the unit of
+`Pattern.repeat`, a mark in JS and Python and its IR on the wire). The generator
 passes such a value through unchecked, and `Mark.to_dict` writes each mark in
 an option as its IR (`_marks_in_options` in `ast.py`: a `select_all(name)`
 becomes the `select` form, any other mark its `to_dict(payload)`, so the
-payload collects its callbacks too). One function, `pyType` in
+payload collects its callbacks too). In JS, `toJSON` writes a held mark as a
+placeholder while its walk over the options runs, then fills it with the
+mark's IR (`fillHeldMarks`, since `markToIR` is async), and `fromJSON`
+rebuilds a `MarkIR` with `mapMark`. A strategy param that is a channel (a
+pattern's `color`) has no Python check either: it is read over the rows
+where JS reads it, as a mark's channel is. One function, `pyType` in
 `descriptors.ts`, gives the Python type of a field: the generated factory
 signatures (the strategy modules' too) annotate with it and the Python docs
 tables print it, so the two agree. A ref prints as its `pyClass` when it has

@@ -88,6 +88,16 @@ Color.gradient(stops); // constructor
    - `"palette"` → assign `assignPaletteColor(config, key, index)` per value into the `color` map (`CategoricalScale`)
 3. Falls back to `color6` cycling when no `colorConfig` is set
 
+A color value may be a pattern (`Pattern.lines({ color: "sex" })`, see
+[Rendering: Pattern paints](/internals/core/rendering#pattern-paints)).
+`colorChildren()` hands the walk the pattern's unit, so the unit's own colors
+join the scale like any mark's. A palette may also hold patterns
+(`Color.palette([Pattern.lines, Pattern.dots])`): `assignPaletteColor` returns
+the pattern as the key's paint, the `color` map holds it (`ScalePaint`), and
+`layoutPatterns` lays out its unit. Its unit is built with no rows, so a field
+name inside a palette pattern does not read a field; that needs a scale per
+field (#1324).
+
 The scale also records which data fields it maps, not only which values: every
 branch reads the field off each colored node's color value (`getValueField`)
 into `unit.fields` (a set, since one scale can be shared by several layers).

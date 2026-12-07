@@ -458,6 +458,10 @@ The fill counts at the style's `opacity` times its `fillOpacity` times the fill'
 alpha, so a streamgraph's ribbons at `opacity: 0.8` are read at their lighter seen
 colors. Overlapping marks under a translucent one are not composited.
 
+A pattern fill counts as its `background` (`visiblePaint`), since that is the
+color over the whole tile; the unit's ink is not composited. A pattern with no
+background adds nothing, so the label is read against the page.
+
 The label is white or a dark color, whichever has the larger APCA contrast |Lc|
 against that backdrop. A tie goes to the dark color. Inside the shape, the dark color
 is a near-black tint of the fill's own hue (CIE LCh, D65; a gray fill has no hue, so

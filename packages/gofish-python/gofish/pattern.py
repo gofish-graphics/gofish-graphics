@@ -19,6 +19,7 @@ import math
 from typing import Any, Dict, Optional
 
 from ._strategy import bare_kind
+from .ast import Mark
 
 __all__ = ["lines", "cross", "dots", "solid", "repeat"]
 
@@ -191,7 +192,7 @@ def solid(*, color: Optional[str] = None, background: Optional[str] = None, anch
     return out
 
 
-def repeat(unit: Any, /, *, spacing: Optional[float | tuple] = None, angle: Optional[float] = None, background: Optional[str] = None, anchor: Optional[str] = None) -> Dict[str, Any]:
+def repeat(unit: Mark, /, *, spacing: Optional[float | tuple] = None, angle: Optional[float] = None, background: Optional[str] = None, anchor: Optional[str] = None) -> Dict[str, Any]:
     """Any mark, repeated. The unit is laid out once, in pixels; its ink, strokes included, is one tile, and `spacing` pixels are kept between neighboring copies.
 
     Args:

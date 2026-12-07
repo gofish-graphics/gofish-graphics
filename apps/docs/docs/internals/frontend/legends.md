@@ -72,6 +72,12 @@ root = Layer([ titled, legend ])
 [Axis direction](/internals/layout/passes#axis-direction)): the entries are listed
 top to bottom in the order they are given.
 
+A swatch's fill is the entry's paint as the scale holds it, so a palette of
+patterns draws each swatch with its pattern, laid out by the same
+`layoutPatterns` step as the marks' (see
+[Rendering: Pattern paints](/internals/core/rendering#pattern-paints)). At
+10×10 px a swatch shows only one or two tiles of a coarse pattern.
+
 The order is the one the plot lays its color series out in down the screen,
 when it lays them out along y, and the color scale's own otherwise. The legend
 does not work that out from the shape of the plot. Each operator that chains its parts

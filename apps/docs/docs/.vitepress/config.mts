@@ -621,6 +621,11 @@ export default defineConfig({
               items: [{ text: "Effect", link: "/js/api/effect" }],
             },
             {
+              text: "Pattern",
+              collapsed: true,
+              items: [{ text: "Pattern", link: "/js/api/pattern" }],
+            },
+            {
               text: "Reactivity",
               collapsed: true,
               items: [
@@ -770,6 +775,11 @@ export default defineConfig({
               text: "Effect",
               collapsed: true,
               items: [{ text: "Effect", link: "/python/api/effect" }],
+            },
+            {
+              text: "Pattern",
+              collapsed: true,
+              items: [{ text: "Pattern", link: "/python/api/pattern" }],
             },
             {
               text: "GoTree",

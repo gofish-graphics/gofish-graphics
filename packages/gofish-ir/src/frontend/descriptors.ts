@@ -1564,7 +1564,7 @@ export const AUTHORED_REFS: Readonly<
   NodeSelectionIR: { holdsNodes: true },
   // A mark held as an option's value (`Pattern.repeat`'s unit): in JS and
   // Python a mark, and on the wire its IR, the form of any mark position.
-  MarkIR: { holdsNodes: true },
+  MarkIR: { pyClass: "Mark", holdsNodes: true },
 };
 
 /** The Python class for a named type, if it has one. */

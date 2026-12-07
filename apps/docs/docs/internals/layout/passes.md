@@ -125,6 +125,15 @@ This pass traverses the tree and:
 
 **Example**: In a bar chart with `fill: "category"`, each unique category value gets assigned a color from the palette.
 
+**Patterns.** Right after it, `layout()` calls `layoutPatterns`
+(`src/ast/patternUnits.ts`). A pattern `fill` or `stroke` was already built over
+the mark's rows when the mark read its channels; its unit is an ordinary node,
+and its colors joined the scale through `colorChildren()` in `_node.ts`. This
+step lays out each unit, and each pattern a palette holds, with `layout()`
+itself in a session that shares the scale, lowers it, and stores the tile on
+the pattern for the shapes' `lower` to read (see
+[Rendering: Pattern paints](/internals/core/rendering#pattern-paints)).
+
 ### Pass 3: Reference Resolution
 
 **Location**: `src/ast/gofish.tsx` (after `resolveAliases`, Pass 5.5)

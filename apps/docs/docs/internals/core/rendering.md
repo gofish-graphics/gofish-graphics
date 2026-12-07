@@ -13,6 +13,9 @@ covers:
   - packages/gofish-ir/src/display-list/schema.ts
   - packages/gofish-ir/src/display-list/render.ts
   - packages/gofish-ir/src/display-list/composite.ts
+  - packages/gofish-ir/src/display-list/pattern.ts
+  - packages/gofish-graphics/src/ast/paint.ts
+  - packages/gofish-graphics/src/ast/patternUnits.ts
 ---
 
 # Rendering
@@ -355,6 +358,34 @@ Because items are already in final absolute pixels, painting is verbatim: a `rec
 item becomes `<rect x y width height …/>`, an `ellipse` becomes `<ellipse cx cy …/>`,
 and so on. The only painter-side cleverness is reconstructing the `composite`
 mask-and-blend-mode graphs and assigning their deterministic def ids.
+
+### Pattern paints
+
+A style's `fill` or `stroke` is a `Paint`: a color string, or a `PatternPaint`
+(`display-list/schema.ts`). A `PatternPaint` carries its tile size `w` × `h`, an
+`angle` (counterclockwise on the screen), an `origin` in page pixels, an
+optional `background`, and its `unit`: the display items of one copy of the
+picture, in the tile's own pixels. A patterned bar is still one `rect` item; only
+its paint differs.
+
+Both painters turn each distinct `PatternPaint` into one `<pattern>` def with
+`patternUnits="userSpaceOnUse"` and write `url(#…)` on the shape
+(`display-list/pattern.ts`: `collectPatterns`, `patternAttributes`,
+`patternContent`, keyed by `patternKey` so equal paints share one def). The
+unit's items are painted inside the def by the same item painter, so a unit can
+hold any primitive.
+
+The paint is built before lowering. `layout()` calls `layoutPatterns`
+(`ast/patternUnits.ts`) once the color scale is resolved: every pattern in the
+tree, and every pattern a palette holds, has its unit laid out by `layout()`
+itself in a session that shares the scale, and lowered with
+`lowerToDisplayList`. `tileOf` (`ast/paint.ts`) cuts the tile from the unit's
+ink, half of each stroke included, plus the pattern's spacing, and shifts it so
+the ink starts on a whole pixel. A shape's `lower` then calls `resolvePaint`,
+which returns the color, or the tile with its origin: `[0, 0]` for
+`anchor: "page"`, the corner of the shape's box for `anchor: "box"`. Since
+`origin` and `angle` are page pixels, a coordinate transform bends the shape and
+leaves the pattern straight.
 
 ## How the live `render()` wires it together
 

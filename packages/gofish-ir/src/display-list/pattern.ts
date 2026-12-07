@@ -1,3 +1,7 @@
+// <gofish-wiki> AUTO-GENERATED — see covers: in the essay; run `pnpm --filter docs sync-backlinks`
+// @wiki Rendering — /internals/core/rendering
+// </gofish-wiki>
+
 /**
  * The one place both SVG backends (`render.ts` here, and gofish-graphics'
  * `paintSVG.tsx`) read a pattern paint's `<pattern>` def from, as

@@ -1,3 +1,7 @@
+// <gofish-wiki> AUTO-GENERATED — see covers: in the essay; run `pnpm --filter docs sync-backlinks`
+// @wiki Rendering — /internals/core/rendering
+// </gofish-wiki>
+
 /**
  * Paints: what a shape's `fill` and `stroke` are drawn with. A paint is a
  * color or a pattern (`families/pattern.ts`). A color reaches the display

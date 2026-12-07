@@ -1,3 +1,7 @@
+// <gofish-wiki> AUTO-GENERATED — see covers: in the essay; run `pnpm --filter docs sync-backlinks`
+// @wiki Rendering — /internals/core/rendering
+// </gofish-wiki>
+
 /**
  * The marks of patterns (`families/pattern.ts`, `ast/paint.ts`): the named
  * members as the general member they are cases of, a pattern's unit built
