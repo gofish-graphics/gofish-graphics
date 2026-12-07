@@ -456,6 +456,28 @@ console.log("# a ref in a pack of data sizes has no size before layout");
     message
   );
 }
+{
+  // A ref inside a child with no closed-form circle: a trial layout would
+  // lay the ref out before its target is placed.
+  let message = "";
+  try {
+    await layer([circle({ r: 10 }).name("a")])
+      .relate(() => [
+        pack({ spacing: 2 }, [
+          enclose({ padding: 3 }, [ref("a"), circle({ r: v(2) })]),
+          circle({ r: v(3) }),
+        ]),
+      ])
+      .toDisplayList({ w: 200, h: 200 });
+  } catch (e) {
+    message = String(e);
+  }
+  check(
+    "a ref inside a child throws the same error",
+    message.includes("#1429"),
+    message
+  );
+}
 
 console.log("# a node rendered twice draws as a fresh one does");
 {

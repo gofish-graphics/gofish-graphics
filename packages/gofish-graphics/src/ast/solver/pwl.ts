@@ -629,12 +629,14 @@ function searchFit(v: Opaque, target: number): number | undefined {
     return y <= target;
   };
   let lo = 0;
-  let hi: number;
   const line = v.below;
-  if (line !== undefined && line.slope > 0) {
-    // Past where its line passes the target it does not fit.
-    hi = (target - line.intercept) / line.slope;
-  } else {
+  // Past where its line passes the target it does not fit. A line so
+  // shallow that this is past the largest double bounds nothing.
+  let hi =
+    line !== undefined && line.slope > 0
+      ? (target - line.intercept) / line.slope
+      : Infinity;
+  if (!Number.isFinite(hi)) {
     // No line: double up from the least σ until it does not fit, so no σ
     // read is more than twice one that fits. Slow (about 1100 reads for a
     // σ near 1, and about 2100 for a value that never passes the target),

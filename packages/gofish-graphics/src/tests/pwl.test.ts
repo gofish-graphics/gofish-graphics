@@ -390,6 +390,15 @@ console.log("# opaque: a function of σ with no closed form, solved by search");
     message.includes("never reaches"),
     message
   );
+  // σ itself, with a line far below it: target / slope is past the
+  // largest double.
+  const shallow = Pwl.opaque((s) => s, affine(1e-307, 0), "σ");
+  const far = Pwl.solve(shallow, 200)!;
+  ok(
+    "a line so shallow its bound is past the largest double still solves",
+    Math.abs(far - 200) < 1e-9,
+    `${far}`
+  );
   ok(
     "a read that is not a finite number solves to no σ",
     Pwl.solve(

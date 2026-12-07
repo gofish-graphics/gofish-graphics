@@ -186,16 +186,21 @@ export const Pack = createNodeOperator(
         pad
       );
     // Its diameter at each σ: the claim it reports, and the one it solves
-    // when it is the root of its scope. Its children's circles at each σ
-    // do not change, so it is worked out once. A child that fills its room
-    // has no size it can claim.
-    let diameter: Extent | undefined;
+    // when it is the root of its scope. It is worked out once a render,
+    // kept with the node's other claims (`_claimMemo`, fresh each render),
+    // so its reads do not pile up across renders. A child that fills its
+    // room has no size it can claim.
+    const diameters = new WeakMap<object, Extent>();
     const contentClaim = () => {
-      if (diameter !== undefined) return diameter;
+      const memo = node._claimMemo;
+      const known = diameters.get(memo);
+      if (known !== undefined) return known;
       if (children.some(fillsRoom)) throw noSize();
-      return (diameter = Extent(
+      const diameter = Extent(
         searchedClaim(children, (s) => 2 * packAt(children, ANY_ROOM, s).R)
-      ));
+      );
+      diameters.set(memo, diameter);
+      return diameter;
     };
     const node: GoFishNode = new GoFishNode(
       {

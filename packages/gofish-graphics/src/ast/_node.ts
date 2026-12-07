@@ -506,16 +506,22 @@ export const circleIn = (
   room: Size,
   sigma?: number
 ): number => {
-  if (child instanceof GoFishRef)
+  const closed =
+    child instanceof GoFishRef ? undefined : child.circleIn(room, sigma);
+  if (closed !== undefined) return closed;
+  // A trial layout would lay out a ref in it before its target is placed.
+  if (holdsRef(child))
     throw new Error(
       "[gofish] a ref has no size before layout: its target is laid out " +
         "where it is, so a pack of sizes from data cannot pack it (#1429)."
     );
-  return (
-    child.circleIn(room, sigma) ??
-    enclosingCircle(child.layout(room, sigmaScales(sigma)).geometry()).r
-  );
+  return enclosingCircle(child.layout(room, sigmaScales(sigma)).geometry()).r;
 };
+
+/** Whether `node` is a ref or has one below it. */
+const holdsRef = (node: GoFishAST): boolean =>
+  node instanceof GoFishRef ||
+  (node instanceof GoFishNode && node.children.some(holdsRef));
 
 /** Where `child` sits in `node`'s frame: its translate, read when a geometry
  *  query moves the child's shape into the node's frame. A child not placed

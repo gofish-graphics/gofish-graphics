@@ -1315,7 +1315,9 @@ circle, which bounds the circle it draws. A node that has no closed form (an `en
 in the room at σ to read it, a trial layout (the helper `circleIn`), and the
 real layout replaces it: `layout()` clears the node's ledger first. A `ref`
 has no circle before layout, because its target is laid out where it is, so
-the helper throws for one (#1429).
+the helper throws for one, and for a child with one inside that it would lay
+out (#1429). A pack works out its diameter claim once a render: it keeps it
+with the node's other claims (`_claimMemo`), which each render starts fresh.
 
 A pack of pixel sizes keeps them, and its size follows from them. When a
 child draws a size from data (`dataSized`: its claim, or one below it, grows
