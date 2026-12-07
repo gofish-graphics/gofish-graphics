@@ -1,0 +1,990 @@
+<main>
+  <h1>Does a shape's stroke count in its size?</h1>
+  <p class="origin">
+    This page splits one question out of the review of PR #1426 (four engine
+    fixes ported from the custom layouts prototype). It is a survey of what
+    other systems do and of the choices GoFish has, with one recommendation.
+    Nothing here is built. The renders are from the
+    <code>withbounds-prototype</code> branch, which has the stroke change from
+    #1426.
+  </p>
+
+  <nav class="toc" aria-label="Contents">
+    <ol>
+      <li><a href="#summary">Summary</a></li>
+      <li><a href="#asked">How it came up</a></li>
+      <li><a href="#terms">Terms</a></li>
+      <li><a href="#today">What GoFish does today</a></li>
+      <li><a href="#precedent">What other systems do</a></li>
+      <li><a href="#findings">What the precedent says</a></li>
+      <li><a href="#cases">Does it depend on how the stroke is used?</a></li>
+      <li><a href="#approaches">Approaches</a></li>
+      <li><a href="#recommend">Recommendation</a></li>
+      <li><a href="#questions">Questions</a></li>
+      <li><a href="#related">Related issues</a></li>
+    </ol>
+  </nav>
+
+  <h2 id="summary">Summary</h2>
+  <ul>
+    <li>
+      Almost every system surveyed keeps two boxes. One is the path box, which
+      sizes, places and aligns a shape. The other is the ink box, which adds the
+      stroke and decides what is visible. Each operation reads one of them.
+      Where the stroke sits (inside, centered or outside the path) is a separate
+      setting.
+    </li>
+    <li>
+      GoFish already has both boxes. Layout reads the path, and the canvas,
+      labels and some <code>enclose</code> shapes read the ink. The problem is
+      that the choice differs by shape, not by operation.
+    </li>
+    <li>
+      The recommendation is one rule. Layout reads the path, and a distance kept
+      from what is drawn (padding, an arrow's gap, a label, the canvas) reads
+      the ink. For #1426, take the stroke change out so its other three fixes
+      land, and make the rule uniform in its own change.
+    </li>
+  </ul>
+
+  <h2 id="asked">How it came up</h2>
+  <p>
+    PR #1426 made a circle report its stroke as part of its geometry. So an
+    <code>enclose</code> with <code>padding: 6</code> around a circle with
+    <code>r: 9, strokeWidth: 1.5</code> moved its outline out by 0.75 px.
+    Before, the outline was 6 px from the circle's path. After, it was 6 px from
+    its ink. Then it turned out that the shapes disagree, which the first render
+    below shows. Issue #1428 is a related bug, where stroked shapes that fill a
+    <code>spread</code> are drawn past the canvas.
+  </p>
+  <p>
+    Josh first decided (2026-12-04) "Yes, geometry is the ink" for circles, then
+    (2026-12-07) picked extending it to rects, and then wrote:
+  </p>
+  <blockquote>
+    <p>
+      hmm... I'm curious about the precedent for including the stroke in size or
+      not and whether it depends on how the stroke is being used. eg what does
+      tldraw or excalidraw do? b/c like maybe the stroke shouldn't matter for
+      some computations where the ink inside should be the same but the stroke
+      can differ but maybe not. I'm really unsure. it's possible this issue has
+      a bigger scope than I realize
+    </p>
+  </blockquote>
+
+  <h2 id="terms">Terms</h2>
+  <dl class="terms">
+    <dt>Path</dt>
+    <dd>
+      The path is the outline of a shape's geometry, e.g., the four sides of a
+      rect that is 40 by 80, or the circle of radius 25.
+    </dd>
+    <dt>Stroke</dt>
+    <dd>
+      The stroke is the line drawn along the path. In SVG and in GoFish today it
+      is centered on the path, so half its width is outside the path and half is
+      inside.
+    </dd>
+    <dt>Ink</dt>
+    <dd>
+      The ink is everything drawn, which is the fill plus the stroke. A rect
+      with a 40 px path and a 4 px centered stroke has 44 px of ink.
+    </dd>
+    <dt>Path box and ink box</dt>
+    <dd>
+      The path box is the smallest box around the path. The ink box is the
+      smallest box around the ink.
+    </dd>
+    <dt>Overhang</dt>
+    <dd>
+      The overhang is how far the ink reaches past the path, which is half the
+      stroke width for a centered stroke.
+    </dd>
+    <dt>Reported geometry</dt>
+    <dd>
+      The reported geometry is what a node tells other operations about its
+      shape: its box, its enclosing circle and its outline
+      (<code>GoFishNode.geometry()</code>).
+    </dd>
+  </dl>
+
+  <h2 id="today">What GoFish does today</h2>
+  <p>
+    Every render below uses a 10 px stroke that is half transparent, so you can
+    see the path where the darker inner half of the stroke meets the lighter
+    outer half. The images are shown at twice their size.
+  </p>
+  {{code:ink}}
+  <div class="ex">
+    {{code:enclose}}
+    <figure>
+      <img
+        src="img/sb-enclose-padding.png"
+        alt="Four enclosures with padding 6 around stroked shapes"
+      />
+      <figcaption>
+        The same <code>padding: 6</code> four times. From left to right,
+        <code>Shape.box()</code> around a rect, <code>Shape.blob()</code> around
+        a rect and <code>Shape.box()</code> around a circle all pad from the
+        path, so the red outline is 1 px from the ink.
+        <code>Shape.spine()</code> around a circle pads from the ink, so its
+        outline is 11 px from the path.
+      </figcaption>
+    </figure>
+  </div>
+  <div class="ex">
+    {{code:touching}}
+    <figure>
+      <img
+        src="img/sb-touching.png"
+        alt="Packed circles touching at their ink, and spread circles whose strokes overlap"
+      />
+      <figcaption>
+        Both have spacing 0. The <code>pack</code> on the left places the
+        circles so that their ink touches. The <code>spread</code> on the right
+        places them so that their paths touch, so their strokes overlap by 10 px
+        (the darker bands).
+      </figcaption>
+    </figure>
+  </div>
+  <div class="ex">
+    {{code:baseline}}
+    <figure>
+      <img
+        src="img/sb-baseline.png"
+        alt="Three bars of height 80, the middle one stroked"
+      />
+      <figcaption>
+        All three paths are 80 px tall and end on the same baseline. The stroked
+        bar's ink reaches 5 px below the baseline and 5 px above the value. A
+        thicker stroke does not change the value it shows.
+      </figcaption>
+    </figure>
+  </div>
+  <div class="ex">
+    {{code:fills}}
+    <figure>
+      <img
+        src="img/sb-fills-room.png"
+        alt="Three stroked rects, the last cut off at the canvas edge"
+      />
+      <figcaption>
+        Issue #1428. The spread counts the overhang at its two outer ends, then
+        hands each rect a room that includes its overhang. The rect fills that
+        room with its path, so its ink is one stroke wider than the room. The
+        render warns that it draws 5 px before the canvas and 25 px after it.
+      </figcaption>
+    </figure>
+  </div>
+  <p>
+    The table is from reading the code, on main unless the row says otherwise.
+    The pack, enclose and spread rows are also in the renders above. Petal,
+    region and band were read, not rendered.
+  </p>
+  <div class="tablewrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Operation</th>
+          <th>Reads</th>
+          <th>Where in the code</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Layout box, align, axes, other constraints</td>
+          <td>path</td>
+          <td>
+            <code>geometry().box</code> is
+            <code>boxOfDims(intrinsicDims)</code>, the same object layout places
+          </td>
+        </tr>
+        <tr>
+          <td>Claims in <code>spread</code> and <code>stack</code></td>
+          <td>ink at the two outer ends, path between parts</td>
+          <td><code>claimedOverhang</code>, <code>padExtent</code> (#1428)</td>
+        </tr>
+        <tr>
+          <td><code>pack</code>, <code>Overlap.separate()</code></td>
+          <td>
+            path on main for every shape; ink for a circle on this branch, and
+            ink for an enclosure's own circle
+          </td>
+          <td><code>enclosingCircle(p.geometry())</code></td>
+        </tr>
+        <tr>
+          <td><code>enclose</code> blob, fillet, spine, oval</td>
+          <td>
+            ink around lines and unfilled rings; path around rects, polygons,
+            bands and filled shapes; a circle is path on main and ink on this
+            branch
+          </td>
+          <td>member outlines, which carry their stroke <code>width</code></td>
+        </tr>
+        <tr>
+          <td><code>enclose</code> <code>Shape.box()</code></td>
+          <td>path</td>
+          <td>member <code>dims</code></td>
+        </tr>
+        <tr>
+          <td>Arrows, <code>connect</code></td>
+          <td>path</td>
+          <td>endpoint <code>dims</code></td>
+        </tr>
+        <tr>
+          <td>Labels avoiding marks</td>
+          <td>ink</td>
+          <td>fill area plus stroke bands (<code>labels/collide.ts</code>)</td>
+        </tr>
+        <tr>
+          <td>Tooltips</td>
+          <td>path</td>
+          <td>outline points or <code>dims</code></td>
+        </tr>
+        <tr>
+          <td><code>cut</code>, Porter-Duff operators</td>
+          <td>path</td>
+          <td>exact only when the operand has no stroke (#1297)</td>
+        </tr>
+        <tr>
+          <td>Root canvas size</td>
+          <td>ink</td>
+          <td><code>strokeOverhang</code> in <code>gofish.tsx</code></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    So GoFish already keeps two boxes. The path box is the layout box. The ink
+    is carried by each outline's stroke <code>width</code>, by
+    <code>strokeOverhang</code>, and by an enclosing circle where a shape adds
+    it. The three inconsistencies are these.
+  </p>
+  <ol>
+    <li>
+      <code>enclose</code> pads from the ink around some shapes and from the
+      path around others, depending on the shape kind of the member and of the
+      outline.
+    </li>
+    <li>
+      <code>pack</code> keeps circles' ink apart, and <code>spread</code> keeps
+      their paths apart, at the same spacing.
+    </li>
+    <li>
+      A <code>spread</code> counts ink at its ends but hands each part a room
+      that a part fills with its path (#1428).
+    </li>
+  </ol>
+
+  <h2 id="precedent">What other systems do</h2>
+  <p>
+    Each card says what the system's size means, whether the stroke counts,
+    where the stroke is drawn, and which operations use which box. A card marked
+    "from memory" has a claim I could not load from a source.
+  </p>
+  <div class="pgrid">
+    <div class="pc">
+      <h4>tldraw</h4>
+      <ul>
+        <li>
+          A shape's <code>w</code> and <code>h</code> are its path. The
+          rectangle and ellipse paths span exactly 0 to <code>w</code> and 0 to
+          <code>h</code>, and the stroke width does not enter them.
+        </li>
+        <li>
+          <code>getGeometry</code> is used "for hit testing, selection bounds,
+          snapping, and arrow bindings", so all of these read the path. Hit
+          testing adds a margin instead.
+        </li>
+        <li>
+          A bound arrow stops short of its target by a fixed offset plus half
+          the arrow's stroke plus half the target's stroke, so the gap is
+          measured between inks.
+        </li>
+      </ul>
+      <p class="src">
+        Source:
+        <a
+          href="https://github.com/tldraw/tldraw/blob/main/packages/tldraw/src/lib/shapes/geo/getGeoShapePath.ts"
+          >getGeoShapePath.ts</a
+        >,
+        <a
+          href="https://github.com/tldraw/tldraw/blob/main/packages/tldraw/src/lib/shapes/arrow/straight-arrow.ts"
+          >straight-arrow.ts</a
+        >, <a href="https://tldraw.dev/examples/shape-with-geometry">docs</a>.
+      </p>
+    </div>
+    <div class="pc">
+      <h4>Excalidraw</h4>
+      <ul>
+        <li>
+          An element's <code>width</code> and <code>height</code> are its path.
+          <code>getElementAbsoluteCoords</code> and
+          <code>getCommonBounds</code> have no stroke term, and alignment reads
+          <code>getCommonBoundingBox</code>, which is built on them.
+        </li>
+        <li>
+          An arrow's binding gap is 5 px plus half the target's stroke. The code
+          says "gaps exclude element strokeWidth", so the gap is from the ink.
+        </li>
+        <li>
+          Finding elements in a box takes <code>includeStroke = true</code>,
+          "whether elements extend by their stroke, as they render".
+        </li>
+      </ul>
+      <p class="src">
+        Source:
+        <a
+          href="https://github.com/excalidraw/excalidraw/blob/master/packages/element/src/bounds.ts"
+          >bounds.ts</a
+        >,
+        <a
+          href="https://github.com/excalidraw/excalidraw/blob/master/packages/element/src/binding.ts"
+          >binding.ts</a
+        >,
+        <a
+          href="https://github.com/excalidraw/excalidraw/blob/master/packages/element/src/align.ts"
+          >align.ts</a
+        >.
+      </p>
+    </div>
+    <div class="pc">
+      <h4>Figma</h4>
+      <ul>
+        <li>
+          Two named boxes. <code>absoluteBoundingBox</code> "does not include
+          rendered properties like drop shadows or strokes".
+          <code>absoluteRenderBounds</code> accounts for "thick strokes, and
+          anything else" outside it.
+        </li>
+        <li>
+          <code>strokeAlign</code> is <code>CENTER</code>,
+          <code>INSIDE</code> or <code>OUTSIDE</code>. Inside and outside are
+          drawn by doubling the stroke and masking it by the fill.
+        </li>
+        <li>
+          Auto layout has <code>strokesIncludedInLayout</code>, which
+          "determines whether strokes are included in layout calculations".
+        </li>
+      </ul>
+      <p class="src">
+        Source:
+        <a href="https://developers.figma.com/docs/plugins/api/node-properties"
+          >node properties</a
+        >,
+        <a
+          href="https://developers.figma.com/docs/plugins/api/properties/nodes-strokealign/"
+          >strokeAlign</a
+        >,
+        <a
+          href="https://developers.figma.com/docs/plugins/api/properties/nodes-strokesincludedinlayout/"
+          >strokesIncludedInLayout</a
+        >.
+      </p>
+    </div>
+    <div class="pc">
+      <h4>SVG</h4>
+      {{code:svg}}
+      <ul>
+        <li>
+          SVG 2's <code>getBBox</code> takes options whose defaults are
+          <code>fill = true</code> and <code>stroke = false</code>, so the
+          default box is the path.
+        </li>
+        <li>
+          Strokes are centered on the path, with no inside or outside option.
+          <code>paint-order</code> only says whether the fill or the stroke is
+          painted first (from memory).
+        </li>
+      </ul>
+      <p class="src">
+        Source:
+        <a href="https://www.w3.org/TR/SVG2/types.html">SVG 2, getBBox</a>.
+      </p>
+    </div>
+    <div class="pc">
+      <h4>CSS</h4>
+      {{code:css}}
+      <ul>
+        <li>
+          A border takes layout room. With <code>content-box</code> (the
+          default) it is added outside <code>width</code>, and with
+          <code>border-box</code> it is inside <code>width</code>.
+        </li>
+        <li>
+          "Outlines don't take up space, so they don't affect the layout of the
+          document in any way." The same holds for
+          <code>box-shadow</code>, which is ink overflow, not layout overflow
+          (from memory).
+        </li>
+      </ul>
+      <p class="src">
+        Source:
+        <a href="https://developer.mozilla.org/en-US/docs/Web/CSS/box-sizing"
+          >box-sizing</a
+        >,
+        <a href="https://developer.mozilla.org/en-US/docs/Web/CSS/outline"
+          >outline</a
+        >.
+      </p>
+    </div>
+    <div class="pc">
+      <h4>SwiftUI</h4>
+      {{code:swiftui}}
+      <ul>
+        <li>
+          <code>stroke</code> is centered, so half of it hangs outside the
+          view's frame. <code>strokeBorder</code> insets the shape by half the
+          line width and then strokes it, so all of it is inside the frame.
+        </li>
+        <li>The frame never grows for a stroke.</li>
+      </ul>
+      <p class="src">
+        Source:
+        <a
+          href="https://developer.apple.com/documentation/swiftui/insettableshape"
+          >InsettableShape</a
+        >,
+        <a
+          href="https://developer.apple.com/documentation/swiftui/strokebordershapeview"
+          >StrokeBorderShapeView</a
+        >.
+      </p>
+    </div>
+    <div class="pc">
+      <h4>Illustrator and Inkscape</h4>
+      <ul>
+        <li>
+          Illustrator's "Use Preview Bounds" setting switches the size, the
+          transform box and alignment from the path to the ink. Users who turn
+          it on are told to set the stroke to Inside so that both agree.
+        </li>
+        <li>
+          Inkscape has a "Bounding box to use" preference, visual (with the
+          stroke) or geometric (without it).
+        </li>
+        <li>Both have stroke alignment: inside, center and outside.</li>
+      </ul>
+      <p class="src">
+        Source: Adobe community answers, e.g.,
+        <a
+          href="https://community.adobe.com/t5/illustrator-discussions/include-stroke-weight-in-measurements/m-p/11837875"
+          >this thread</a
+        >; the
+        <a href="https://bugs.launchpad.net/inkscape/+bug/212768"
+          >Inkscape bug tracker</a
+        >. Neither is official documentation.
+      </p>
+    </div>
+    <div class="pc">
+      <h4>Charting libraries</h4>
+      <ul>
+        <li>
+          d3, Vega, Vega-Lite, ggplot2, Observable Plot and matplotlib all
+          center the stroke on the path and size the path from the data. A
+          thicker stroke never changes a bar's height (from memory).
+        </li>
+        <li>
+          Vega's scene bounds add half the stroke width (more for square caps
+          and miter joins). Vega reads these bounds to lay out axes, legends and
+          titles, and to size the view (the layout use is from memory).
+        </li>
+        <li>
+          Observable Plot's <code>inset</code> shrinks a rect's path inside its
+          band. It is spacing, not stroke alignment (from memory).
+        </li>
+      </ul>
+      <p class="src">
+        Source:
+        <a
+          href="https://github.com/vega/vega/blob/main/packages/vega-scenegraph/src/bound/boundStroke.js"
+          >vega-scenegraph boundStroke.js</a
+        >. The rest is from memory.
+      </p>
+    </div>
+    <div class="pc">
+      <h4>TikZ and Graphviz</h4>
+      {{code:tikz}}
+      <ul>
+        <li>
+          TikZ's <code>outer sep</code> defaults to half the line width, so "the
+          anchors will lie exactly on the 'outside border' of the path". An edge
+          drawn to a node stops at the ink.
+        </li>
+        <li>
+          Graphviz's <code>penwidth</code> is "the width of the pen ... used to
+          draw lines and curves". Node size and edge clipping use the node's
+          shape, not the pen (from memory).
+        </li>
+      </ul>
+      <p class="src">
+        Source:
+        <a href="https://tikz.dev/tikz-shapes">TikZ manual, shapes</a>,
+        <a href="https://graphviz.org/docs/attrs/penwidth/">penwidth</a>.
+      </p>
+    </div>
+  </div>
+
+  <h2 id="findings">What the precedent says</h2>
+  <ol>
+    <li>
+      Every system keeps the path as the size the author types. A stroke never
+      changes a shape's <code>w</code>, <code>h</code> or <code>r</code> in
+      tldraw, Excalidraw, Figma, SVG, SwiftUI or any charting library.
+    </li>
+    <li>
+      Most systems keep a second, ink box, and read it per operation. Figma, SVG
+      2, Vega and Excalidraw's selection all do. The ink box decides what is
+      visible and what gets cut off.
+    </li>
+    <li>
+      Gaps to something drawn are measured from the ink. The arrow gaps in
+      tldraw and Excalidraw and the anchors in TikZ all add half the target's
+      stroke.
+    </li>
+    <li>
+      Placement, alignment and snapping read the path in tldraw and Excalidraw.
+      The design tools let the author switch this to the ink (Illustrator's
+      preview bounds, Inkscape's visual box, Figma's
+      <code>strokesIncludedInLayout</code>), and they add stroke alignment so
+      that the two boxes can agree.
+    </li>
+    <li>
+      Where the stroke sits is a separate setting from which box an operation
+      reads. Figma, Illustrator, Inkscape and SwiftUI have both settings.
+    </li>
+  </ol>
+
+  <h2 id="cases">Does it depend on how the stroke is used?</h2>
+  <p>
+    Yes. Each operation below wants one box, and the reasons fall into two
+    groups. An operation that turns data into a size or a position, or lines
+    parts up, wants the path, because a style change must not move it. An
+    operation that keeps a distance from what is drawn, or decides what is
+    visible, wants the ink.
+  </p>
+  <div class="tablewrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Operation</th>
+          <th>Wants</th>
+          <th>Why, with a hard example</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>A bar's height and its baseline</td>
+          <td>path</td>
+          <td>
+            A bar of 80 must end at 80. A highlighted bar with a 3 px stroke
+            would otherwise show 77.
+          </td>
+        </tr>
+        <tr>
+          <td><code>stack</code> of stroked bars</td>
+          <td>path</td>
+          <td>
+            Stacked bars with a white 1 px stroke are the common style. With the
+            path the segments meet and the strokes overlap at the seam. With the
+            ink a gap of one stroke opens at every seam and the total no longer
+            matches the axis.
+          </td>
+        </tr>
+        <tr>
+          <td><code>spread</code> spacing</td>
+          <td>path</td>
+          <td>
+            Josh's case of a highlighted mark. Giving one bar a thicker stroke
+            must not push every bar after it to the right.
+          </td>
+        </tr>
+        <tr>
+          <td><code>pack</code> with spacing</td>
+          <td>path</td>
+          <td>
+            The same case in a bubble chart. Packing reads like spacing, and a
+            selected circle with a thick stroke must not move the others.
+          </td>
+        </tr>
+        <tr>
+          <td><code>Constraint.align</code></td>
+          <td>path</td>
+          <td>
+            Aligning a stroked box and a text by their left edges should line up
+            the edges you set, as a same-size rect and text do.
+          </td>
+        </tr>
+        <tr>
+          <td><code>enclose</code> padding and clearance</td>
+          <td>ink</td>
+          <td>
+            Padding is the white space you see between the outline and the
+            member. Around a 10 px stroke, 6 px of padding from the path leaves
+            1 px of white.
+          </td>
+        </tr>
+        <tr>
+          <td>A label's offset from a mark</td>
+          <td>ink</td>
+          <td>
+            A label 4 px from a thick-stroked dot should be 4 px from the dot
+            you see. Label placement already does this.
+          </td>
+        </tr>
+        <tr>
+          <td>An arrow's endpoint</td>
+          <td>ink</td>
+          <td>
+            The arrowhead should touch the node's border, not sink half a stroke
+            into it, as in tldraw, Excalidraw and TikZ.
+          </td>
+        </tr>
+        <tr>
+          <td><code>cut</code> and clipping</td>
+          <td>path</td>
+          <td>
+            The region a shape clips to is its area. A stroke drawn on the
+            result is drawn on that path.
+          </td>
+        </tr>
+        <tr>
+          <td>Hit area and tooltip</td>
+          <td>ink</td>
+          <td>
+            A pointer on a thick border is on the mark. A margin for thin marks
+            is a separate matter (#849).
+          </td>
+        </tr>
+        <tr>
+          <td>Root canvas size</td>
+          <td>ink</td>
+          <td>
+            Anything else cuts the ink off at the edge, as in #1428 and #1335.
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    Josh's thought that "the ink inside should be the same but the stroke can
+    differ" is the case of small multiples, or one highlighted mark with a
+    thicker stroke. Every operation in the path group keeps that case stable.
+    Every operation in the ink group moves by half the stroke, and only around
+    the highlighted mark, which is the point of those operations.
+  </p>
+
+  <h2 id="approaches">Approaches</h2>
+  <p>
+    The sketch shows one stroked bar of value 80 next to an unstroked one under
+    each choice. It is a hand-made sketch, not a render. The dashed red line is
+    the path.
+  </p>
+  <div class="trio">
+    <figure>
+      <svg
+        viewBox="0 0 120 125"
+        width="100%"
+        role="img"
+        aria-label="Centered stroke"
+      >
+        <line
+          x1="5"
+          y1="30"
+          x2="115"
+          y2="30"
+          stroke="#999"
+          stroke-dasharray="2 2"
+        />
+        <line x1="5" y1="110" x2="115" y2="110" stroke="#333" />
+        <rect x="15" y="30" width="30" height="80" fill="#cfe0f1" />
+        <rect
+          x="65"
+          y="30"
+          width="30"
+          height="80"
+          fill="#cfe0f1"
+          stroke="rgba(31,60,110,0.55)"
+          stroke-width="10"
+        />
+        <rect
+          x="65"
+          y="30"
+          width="30"
+          height="80"
+          fill="none"
+          stroke="#e15759"
+          stroke-dasharray="3 2"
+        />
+      </svg>
+      <figcaption>
+        A, C, and D with a centered stroke. The path is on the data, and the ink
+        hangs 5 px past it.
+      </figcaption>
+    </figure>
+    <figure>
+      <svg
+        viewBox="0 0 120 125"
+        width="100%"
+        role="img"
+        aria-label="Ink is the box"
+      >
+        <line
+          x1="5"
+          y1="30"
+          x2="115"
+          y2="30"
+          stroke="#999"
+          stroke-dasharray="2 2"
+        />
+        <line x1="5" y1="110" x2="115" y2="110" stroke="#333" />
+        <rect x="15" y="30" width="30" height="80" fill="#cfe0f1" />
+        <rect
+          x="70"
+          y="35"
+          width="20"
+          height="70"
+          fill="#cfe0f1"
+          stroke="rgba(31,60,110,0.55)"
+          stroke-width="10"
+        />
+        <rect
+          x="70"
+          y="35"
+          width="20"
+          height="70"
+          fill="none"
+          stroke="#e15759"
+          stroke-dasharray="3 2"
+        />
+      </svg>
+      <figcaption>
+        B. The ink is on the data, so the path shrinks by 5 px on each side.
+      </figcaption>
+    </figure>
+    <figure>
+      <svg
+        viewBox="0 0 120 125"
+        width="100%"
+        role="img"
+        aria-label="Inside stroke"
+      >
+        <line
+          x1="5"
+          y1="30"
+          x2="115"
+          y2="30"
+          stroke="#999"
+          stroke-dasharray="2 2"
+        />
+        <line x1="5" y1="110" x2="115" y2="110" stroke="#333" />
+        <rect x="15" y="30" width="30" height="80" fill="#cfe0f1" />
+        <rect
+          x="70"
+          y="35"
+          width="20"
+          height="70"
+          fill="#cfe0f1"
+          stroke="rgba(31,60,110,0.55)"
+          stroke-width="10"
+        />
+        <rect
+          x="65"
+          y="30"
+          width="30"
+          height="80"
+          fill="none"
+          stroke="#e15759"
+          stroke-dasharray="3 2"
+        />
+      </svg>
+      <figcaption>
+        D with <code>strokeAlign: "inside"</code>. The same pixels as B, but the
+        path stays on the data and the stroke is drawn inside it.
+      </figcaption>
+    </figure>
+  </div>
+
+  <h3>A. One box, the path</h3>
+  <p>
+    The stroke is paint only, as a CSS <code>outline</code> is. Every operation
+    reads the path, and only the canvas grows to show the ink. Authors write
+    nothing new. Enclosures around strokes and arrows into thick borders move
+    inward by half a stroke compared with today's ink cases. It fails where a
+    distance is meant to be seen. For example, 6 px of padding around a 10 px
+    stroke leaves 1 px of white, as in the first render, and labels would sit on
+    strokes.
+  </p>
+
+  <h3>B. One box, the ink</h3>
+  <p>
+    This is the rule #1426 started. Every operation reads the ink, so a shape's
+    data size is its ink size. Authors write nothing new. Every stroked bar
+    shrinks by one stroke, and its path moves off the data edge by half a
+    stroke. It fails in the bar chart above, where a highlighted bar with a
+    thicker stroke shows a smaller path and pushes its neighbors in a spread. A
+    line has a path of no width, so its ink box is the whole stroke, and an axis
+    line's position would move with its width.
+  </p>
+
+  <h3>C. Two boxes, chosen per operation by a fixed table</h3>
+  <p>
+    Layout and data read the path. Operations that keep a distance from what is
+    drawn read the ink: <code>enclose</code> padding and clearance, label
+    offsets, arrow ends, hit areas and the canvas. This is what tldraw,
+    Excalidraw, Figma, SVG 2 and Vega do. Authors write nothing new, and one
+    sentence states the table. What moves is the enclose outlines that pad from
+    the path today (they move out by half the member's stroke), arrow ends (they
+    stop at the ink), and a pack of stroked circles on this branch (strokes
+    overlap at spacing 0, as they do in a spread). It fails for an author who
+    wants a stroked chain to touch at the ink, who adds the stroke width to the
+    spacing.
+  </p>
+  <p>
+    GoFish already has most of C. The path box is the layout box, outlines carry
+    their stroke width, and the canvas and labels read the ink. C is finishing
+    that table so that it depends on the operation, not on the shape.
+  </p>
+
+  <h3>D. Stroke alignment as an option on the mark</h3>
+  <div class="pair">
+    <div>{{code:approach-d}}</div>
+    <div>{{code:approach-d-py}}</div>
+  </div>
+  <p>
+    The author picks where the stroke sits: <code>"inside"</code>,
+    <code>"center"</code> or <code>"outside"</code>. With inside, the ink is the
+    path, so both boxes agree and the question goes away for that mark. Figma,
+    Illustrator, Inkscape and SwiftUI's <code>strokeBorder</code> work this way.
+    It fails in three places.
+  </p>
+  <ul>
+    <li>
+      A line, an arc and text have no inside, so they keep a centered stroke and
+      the question comes back for them.
+    </li>
+    <li>
+      A thin mark loses its fill. A 3 px wide bar with a 2 px inside stroke is
+      all stroke, and a scatter dot of radius 3 with a 3 px stroke has no fill
+      left.
+    </li>
+    <li>
+      An inside default would differ from SVG and from every charting library
+      surveyed, so a GoFish chart would not match a d3 or Vega-Lite chart with
+      the same numbers.
+    </li>
+  </ul>
+
+  <h3>How C and D relate, and what fixes the known bugs</h3>
+  <p>
+    C and D compose. D decides where the ink sits relative to the path, and C
+    decides which of the two boxes an operation reads. With D's inside, the two
+    boxes are equal, so C's table gives the same answer for both groups. Neither
+    replaces the other, so D can be added later without changing C.
+  </p>
+  <p>
+    C removes all three inconsistencies. Pack and spread both read the path.
+    Enclose padding reads the ink for every member and every outline shape. For
+    #1428, a spread already claims the ink at its two ends and the path between
+    parts, which is C's rule. The fix is to hand a part that fills its room the
+    room less its overhang, so that its ink, not its path, fills the room. B
+    also removes both, but moves every stroked bar. A removes the enclose
+    inconsistency the other way and leaves #1428 for the same fix as C. D fixes
+    neither, because the default stays centered.
+  </p>
+
+  <h2 id="recommend">Recommendation</h2>
+  <p>
+    <strong
+      >C, stated as one rule: layout reads the path, and a distance kept from
+      what is drawn reads the ink.</strong
+    >
+    The runner-up is B.
+  </p>
+  <ul>
+    <li>
+      An author can state C's rule in one sentence and predict every case from
+      it, and it does not depend on the shape kind. Today's behavior depends on
+      the shape kind, which is a hidden condition an author has to model.
+    </li>
+    <li>
+      Every default reads as sugar for something the author can write. An
+      <code>enclose</code> with <code>padding: 6</code> around a member with a
+      10 px stroke is the same outline as 11 px of padding from the path.
+    </li>
+    <li>
+      A text with a halo behaves as a same-size rect with a stroke does. The
+      text box is placed, and the halo is ink. Labels already pad by the halo
+      this way.
+    </li>
+    <li>
+      Josh's case of a highlighted mark stays stable in every layout, and the
+      precedent from both diagram tools he named agrees.
+    </li>
+  </ul>
+  <p>
+    B would be the better pick if GoFish's main use were diagrams where the
+    author thinks in ink, e.g., boxes whose drawn borders must touch exactly. D
+    is worth adding later as an option, with center as its default.
+  </p>
+  <p><strong>What this means for #1426 now.</strong></p>
+  <ul>
+    <li>
+      Take the stroke change out of #1426, so that its other three fixes (pack
+      fits its box, enclose draws inside its box, and a circle with a data
+      position and a data size spans an interval) land on their own. Under C the
+      ellipse's enclosing circle is the path, because <code>pack</code> reads
+      it.
+    </li>
+    <li>
+      Make the table uniform in one follow-up change. In it, enclose pads from
+      each member's ink for every shape kind, arrows end at the ink, and #1428
+      is fixed by handing a filling part its room less its overhang.
+    </li>
+  </ul>
+
+  <h2 id="questions">Questions</h2>
+  <ol class="decisions">
+    <li>
+      Under C, a <code>pack</code> of stroked circles with spacing 0 overlaps
+      their strokes, as the spread in the second render does. Is that what you
+      want, or do you see <code>pack</code> as keeping things apart, as
+      <code>enclose</code> does?
+    </li>
+    <li>
+      Should <code>Shape.box()</code> around a stroked rect also pad from the
+      ink? This moves the outlines in the existing enclose stories by half their
+      members' stroke.
+    </li>
+  </ol>
+
+  <h2 id="related">Related issues</h2>
+  <ul>
+    <li>
+      #1426, the PR this came from, with four engine fixes. One of them makes a
+      circle's enclosing circle include its stroke.
+    </li>
+    <li>
+      #1428, a stroked shape that fills its room draws its stroke past the room.
+    </li>
+    <li>
+      #1173, stroke width is not counted in any shape's box. Its option 2, a
+      separate ink box, is approach C.
+    </li>
+    <li>
+      #1372, the overhang is one number for every side, and partition cells
+      leave their children's strokes out of the root's claim.
+    </li>
+    <li>#1335, the top of the croissant chart is clipped by its stroke.</li>
+    <li>
+      #1297, a painted <code>intersect</code> is exact only with no stroke.
+    </li>
+    <li>#1425, replacing the sampled claim behind pack's fitted size.</li>
+    <li>#967, pack fits the size it is given (which #1426 closes).</li>
+    <li>#849, hover on thin marks needs a hit radius.</li>
+    <li>
+      #1196, visual effects that keep the layout exact, which is ink that is
+      drawn but never laid out.
+    </li>
+  </ul>
+</main>
