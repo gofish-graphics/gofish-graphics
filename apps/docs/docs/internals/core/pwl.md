@@ -57,8 +57,8 @@ type Piecewise = { kind: "piecewise"; segments: Segment[] };
 type Opaque = {
   kind: "opaque";
   at: (sigma: number) => number;
-  rate: number;
-  label: string;
+  below: Affine | undefined; // a line it never falls below
+  label: () => string;
 };
 
 type Value = Affine | Piecewise | Opaque;
@@ -109,22 +109,30 @@ wholly above its baseline.
 content's σ, and the share is the content's plot. Below `g(0)` it is `f(0)`, where `g`
 is flat it jumps as `solve` does, and past a `g` that ends flat it stays constant.
 
-`opaque(at, rate, label)` is the exception (`kind: "opaque"`). It is read at each σ
-where it is needed (`at`), and it is expected to only grow with σ. `rate` is a slope it
-never falls below, `v(σ) ≥ rate·σ`, which bounds the search. `label` is what `print`
-shows. The operations stay closed over it, each by a rule of its own:
+`opaque(at, below, label)` is the exception (`kind: "opaque"`). It is read at each σ
+where it is needed (`at`), and it is expected to only grow with σ. `below` is a line it
+never falls below, `v(σ) ≥ below(σ)` for every σ ≥ 0, or undefined when none is known;
+it bounds the search. `below(v)` gives one for any value: a piecewise value's has its
+last slope and the least intercept that keeps it under every segment. `label` is what
+`print` shows, worked out only when it is printed. The operations stay closed over it,
+each by a rule of its own:
 
 - `add`, `addConstant`, `scale` and `envelope` (so `max` and `abs`) with an opaque value
-  give an opaque value that reads its parts at σ. The rate is summed, scaled, or the
-  largest of a max, which is a bound for sums, positive scalings and maxes of bounded
-  values and a guess otherwise. `scale(0, v)` is `ZERO`.
-- `through(f, g)` with an opaque `f` or `g` is opaque. At `t` it reads `f` at the σ
-  that `g` solves to for `t`: 0 below `g(0)`, and where a piecewise `g` ends flat below
-  `t`, the σ where it stops rising.
+  give an opaque value that reads its parts at σ. Its line follows from theirs: a sum
+  adds them, a shift shifts it, a positive scaling scales it, a max takes the steepest,
+  and a negative scaling has none. `scale(0, v)` is `ZERO`. In a sum, `v` and `−v`
+  cancel exactly, as the cancellation rule cancels the slopes of lines, so an opaque
+  value less itself is 0, not an opaque value that is 0 at every σ.
+- `through(f, g)` with an opaque `f` or `g` is opaque, unless `f` is constant, when it is
+  `f`. At `t` it reads `f` at the σ that `g` solves to for `t`: 0 below `g(0)`, and where
+  a piecewise `g` ends flat below `t`, the σ where it stops rising. An opaque `g` is a
+  size that grows with σ, so one that never reaches `t` is an error. Its line follows
+  from `f`'s line and the line a piecewise `g` never rises above; with an opaque `g` it
+  has none.
 - `isConstant` is false: an opaque value is made only for a size that grows with σ, and
   reading it to check would lay out what it measures at sizes no layout asked for.
 - `rising` is the value less its value at σ = 0, itself opaque, since it has no last
-  segment.
+  segment. Its line is the value's, shifted.
 - `approxEqual` holds only for the same value: there is no form to compare.
 - `print` is its label, and a value made from it prints its parts around the label.
 
@@ -145,15 +153,18 @@ rises through the target, which is the σ that fills the box.
 
 An opaque value is solved by search (`searchFit`). It returns a σ at which the value
 **fits** the target, not one at which it equals it: undefined when the value at σ = 0 is
-already more, and 0 when that is the target up to rounding. The search starts at
-`target / rate`, where a value that never falls below its rate does not fit, doubles
-while it still fits (a rate that is only a guess), and halves the interval between 0 and
-there 52 times (`SEARCH_STEPS`), to a double's precision. When the value only grows,
+already more, and 0 when that is the target up to rounding. With a line below it that
+rises, the search halves the interval between 0 and the σ where that line passes the
+target, where the value does not fit, 52 times (`SEARCH_STEPS`), to a double's
+precision. With none, it first doubles up from the least σ until the value does not fit,
+so no σ it reads is more than twice one that fits; that takes up to about 1100 reads, and
+a value with no line takes it (a negative scaling, a read through an opaque value). A
+read that is not a finite number ends the search with no σ. When the value only grows,
 that is the largest σ that fits. When it does not, as a pack's diameter does not (d3
 rearranges its circles in jumps as σ changes, #1430), it is a σ that fits, which may not
-be the largest. With a rate that is a bound, it reads no σ past `target / rate`, so a
-pack lays out no child wider than its room. That is the reason the rate is a bound and
-not a best guess.
+be the largest. With a line, it reads no σ past where the line passes the target, so a
+pack lays out no child much wider than its room. That is the reason the line is a bound
+and not a best guess.
 
 Because σ ≥ 0, a claim whose fixed parts are already larger than the target has no
 solution, rather than a negative σ. `fill(v, target)` is the one rule for a claim in its

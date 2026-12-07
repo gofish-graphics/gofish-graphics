@@ -1322,11 +1322,11 @@ children's circles at each σ, with `spacing` in pixels (#967). That has no
 closed form in σ, so the claim is an opaque value, read at each σ the solve
 needs and each σ read once (`Pwl.opaque`, see
 [Piecewise-Linear Values](/internals/core/pwl)). It is the one opaque claim.
-Its rate, a slope it never falls below, is its widest child's, read off the
-children's claims and not off a layout: a pack is at least as wide as each
-child. The search reads no σ past the one at which that child alone would
-fill the room, so no child is laid out much wider than the room, even for
-data values of 1e21. A child whose circle at σ = 0 changes
+The line it never falls below is its widest child's, read off the children's
+claims and not off a layout: a pack is at least as wide as each child. The
+search reads no σ past the one at which that child alone would fill the
+room, so no child is laid out much wider than the room, even for data values
+of 1e21. A child whose circle at σ = 0 changes
 with the room it is handed fills its room (`fillsRoom`), and the pack
 throws: it has no size the pack can claim. The scope the
 pack is in solves σ from that claim, as it solves a bar chart's, and hands it
@@ -1337,9 +1337,11 @@ type places no data, but its children's types are continuous, so it carries
 data (`carriesData`) through them, as any node does. The pack's diameter
 does not only grow: d3's front chain changes its arrangement in jumps as σ
 changes the ratio of the radii to the gaps. The search still finds a σ that
-fits, so a pack never draws past its room, but it can draw short of it, by up
-to about 12% of the room where the diameter jumps from below the room to
-above it. An arrangement that changes smoothly with σ is #1430.
+fits, so a pack whose gaps alone fit its room never draws past it, but it can
+draw short of it, by up to about 12% of the room where the diameter jumps
+from below the room to above it. A pack whose gaps alone are wider than its
+room draws past it, with a warning, at the σ where what grows fills the room
+(`Pwl.fill`). An arrangement that changes smoothly with σ is #1430.
 
 The second consumer is `scatter`'s `overlap` option, `Overlap.separate()` (#969) or
 `Overlap.noise()` (#970, #1014). `Overlap.sina()` and `Overlap.jitter()` are `Overlap.noise()` with other

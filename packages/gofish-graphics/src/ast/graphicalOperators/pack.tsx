@@ -55,9 +55,9 @@ const packCircles = (radii: number[], pad: number) => {
 /**
  * The diameter of a pack of `children` at each σ: `f`, with no closed form in
  * σ, as the claim the scope solve searches ({@link Pwl.opaque}), each σ read
- * once. Its rate, a slope it never falls below, is its widest child's: a
- * pack is at least as wide as each child, and a child's circle at least as
- * wide as its claim, which grows at least at its claim's rate. It is read
+ * once. The line it never falls below is its widest child's: a pack is at
+ * least as wide as each child, and a child's circle at least as wide as its
+ * claim, which never falls below its own line ({@link Pwl.below}). It is read
  * off the claims, not off a layout, and the search reads no σ past the one
  * at which that child alone would fill the room, so no child is laid out
  * wider than the room (a layout at σ = 1 could draw a child millions of
@@ -73,11 +73,17 @@ const searchedClaim = (
     if (v === undefined) read.set(sigma, (v = f(sigma)));
     return v;
   };
-  const widest = Math.max(
-    0,
-    ...children.flatMap((c) =>
-      c.resolveExtent().map((e) => (e === undefined ? 0 : Pwl.rate(e.width)))
-    )
+  // A pack is at least as wide as its widest child: the steepest of the
+  // lines below its children's claims.
+  const lines = children.flatMap((c) =>
+    c
+      .resolveExtent()
+      .flatMap((e) => (e === undefined ? [] : [Pwl.below(e.width)]))
+      .filter((l): l is Pwl.Affine => l !== undefined)
+  );
+  const widest = lines.reduce<Pwl.Affine | undefined>(
+    (best, l) => (best === undefined || l.slope > best.slope ? l : best),
+    undefined
   );
   return Pwl.opaque(at, widest, `pack(${children.length})(σ)`);
 };

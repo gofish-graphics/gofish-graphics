@@ -56,17 +56,17 @@ export type Pwl = Affine | Piecewise;
  *
  * It is expected to only grow with σ. One that does not (a pack's diameter
  * drops where d3 rearranges its circles) still solves to a σ that fits, but
- * the search cannot promise the largest one. `rate` is a slope it never
- * falls below, in pixels per unit of σ (`v(σ) ≥ rate·σ` for every σ ≥ 0),
- * or −∞ when none is known. With one, at σ = target / rate it does not fit,
- * and the search reads no σ past that one. A value made from opaque ones
- * carries the bound that follows from theirs ({@link rate}). `label` prints
+ * the search cannot promise the largest one. `below` is a line it never
+ * falls below (`v(σ) ≥ below(σ)` for every σ ≥ 0), or undefined when none
+ * is known. Past the σ where that line passes the target it does not fit,
+ * so the search reads no σ past that one. A value made from opaque ones
+ * carries the line that follows from theirs ({@link below}). `label` prints
  * it, worked out only when it is printed.
  */
 export type Opaque = {
   readonly kind: "opaque";
   readonly at: (sigma: number) => number;
-  readonly rate: number;
+  readonly below: Affine | undefined;
   readonly label: () => string;
 };
 
@@ -76,33 +76,56 @@ export type Value = Pwl | Opaque;
  *  no piecewise-linear value can say. */
 export const opaque = (
   at: (sigma: number) => number,
-  rate: number,
+  below: Affine | undefined,
   label: string | (() => string)
 ): Opaque => ({
   kind: "opaque",
   at,
-  rate,
+  below,
   label: typeof label === "string" ? () => label : label,
 });
 
+/** The opaque value each negation was made from, so a sum cancels `v`
+ *  and `−v` exactly ({@link add}), as the cancellation rule cancels the
+ *  slopes of lines. */
+const negationOf = new WeakMap<Opaque, Opaque>();
+
 const isOpaque = (v: Value): v is Opaque => v.kind === "opaque";
 
-/** A slope `v` never falls below, `v(σ) ≥ rate·σ` for every σ ≥ 0, or −∞
- *  when there is none. An opaque value's is its `rate`. A piecewise value
- *  that is negative at 0 has none; else `v(σ)/σ` is monotone on each
- *  segment, so the bound is the least of it at the breakpoints and the
- *  last slope, which it tends to. */
-export const rate = (v: Value): number => {
-  if (v.kind === "opaque") return v.rate;
-  if (at(v, 0) < 0) return -Infinity;
+/** A line `v` never falls below, `v(σ) ≥ line(σ)` for every σ ≥ 0, or
+ *  undefined when none is known. An opaque value's is its own. A
+ *  piecewise value's has its last slope, which it tends to, and the least
+ *  intercept that keeps it below every segment: `v − slope·σ` is a line on
+ *  each segment, so the least is at a segment's end. */
+export const below = (v: Value): Affine | undefined => {
+  if (v.kind === "opaque") return v.below;
   const segments = segmentsOf(v);
-  return Math.min(
-    segments[segments.length - 1].slope,
-    ...segments
-      .filter((seg) => seg.to < Infinity)
-      .map((seg) => at(v, seg.to) / seg.to)
+  const slope = segments[segments.length - 1].slope;
+  const ends = segments.flatMap((seg) =>
+    seg.to < Infinity ? [seg.from, seg.to] : [seg.from]
+  );
+  return affine(slope, Math.min(...ends.map((x) => at(v, x) - slope * x)));
+};
+
+/** A line `v` never rises above: the steepest slope of its segments and
+ *  the largest intercept, since each segment is a line of those or less
+ *  on σ ≥ 0. */
+const above = (v: Pwl): Affine => {
+  const segments = segmentsOf(v);
+  return affine(
+    Math.max(...segments.map((seg) => seg.slope)),
+    Math.max(...segments.map((seg) => seg.intercept))
   );
 };
+
+/** The lines' sum, or undefined when one is unknown. */
+const sumOf = (lines: (Affine | undefined)[]): Affine | undefined =>
+  lines.every((l): l is Affine => l !== undefined)
+    ? affine(
+        lines.reduce((a, l) => a + l.slope, 0),
+        lines.reduce((a, l) => a + l.intercept, 0)
+      )
+    : undefined;
 
 export const affine = (slope: number, intercept: number): Affine => ({
   kind: "affine",
@@ -236,12 +259,30 @@ export function add(...vs: Value[]): Value {
     }
     return affine(cancel(slope, magnitude), intercept);
   }
-  if (vs.some(isOpaque))
+  if (vs.some(isOpaque)) {
+    // `v` and `−v` cancel exactly.
+    const terms = [...vs];
+    for (let i = 0; i < terms.length; i++) {
+      const t = terms[i];
+      if (t.kind !== "opaque") continue;
+      const j = terms.findIndex(
+        (u, k) =>
+          k !== i &&
+          u.kind === "opaque" &&
+          (negationOf.get(u) === t || negationOf.get(t) === u)
+      );
+      if (j < 0) continue;
+      terms.splice(Math.max(i, j), 1);
+      terms.splice(Math.min(i, j), 1);
+      i = -1;
+    }
+    if (!terms.some(isOpaque)) return add(...terms);
     return opaque(
-      (x) => vs.reduce((sum, v) => sum + at(v, x), 0),
-      vs.reduce((sum, v) => sum + rate(v), 0),
-      () => vs.map(print).join(" + ")
+      (x) => terms.reduce((sum, v) => sum + at(v, x), 0),
+      sumOf(terms.map(below)),
+      () => terms.map(print).join(" + ")
     );
+  }
   return (vs as Pwl[]).reduce<Pwl>(sum2, ZERO);
 }
 
@@ -259,7 +300,7 @@ export function addConstant(v: Value, c: number): Value {
         ? v
         : opaque(
             (x) => v.at(x) + c,
-            c > 0 ? v.rate : -Infinity,
+            v.below && affine(v.below.slope, v.below.intercept + c),
             () => `${v.label()} + ${c}`
           );
   }
@@ -281,13 +322,18 @@ export function scale(k: number, v: Value): Value {
     case "opaque":
       // 0 times anything is 0, a closed form.
       if (k === 0) return ZERO;
-      return k === 1
-        ? v
-        : opaque(
-            (x) => k * v.at(x),
-            k > 0 ? k * v.rate : -Infinity,
-            () => `${k}·(${v.label()})`
-          );
+      if (k === 1) return v;
+      {
+        const scaled = opaque(
+          (x) => k * v.at(x),
+          k > 0 && v.below
+            ? affine(k * v.below.slope, k * v.below.intercept)
+            : undefined,
+          () => `${k}·(${v.label()})`
+        );
+        if (k === -1) negationOf.set(scaled, v);
+        return scaled;
+      }
   }
 }
 
@@ -306,16 +352,42 @@ export const negate = (v: Value): Value => scale(-1, v);
  */
 export function through(f: Value, g: Value): Value {
   if (isOpaque(f) || isOpaque(g)) {
+    // A constant read at any σ is itself.
+    if (isConstant(f)) return f;
     const g0 = at(g, 0);
     // Where a piecewise g ends flat below t, the σ where it stops rising.
-    const flatFrom =
-      isOpaque(g) || rising(g) ? Infinity : segmentsOf(g).at(-1)!.from;
-    const sigmaAt = (t: number): number =>
-      t <= g0 ? 0 : (solve(g, t) ?? flatFrom);
-    // No bound on f read at another σ follows from theirs.
+    // An opaque g is a size that grows with σ, so it reaches every t; one
+    // that does not is an error, not a value.
+    const flatFrom = isOpaque(g)
+      ? undefined
+      : rising(g)
+        ? Infinity
+        : segmentsOf(g).at(-1)!.from;
+    const sigmaAt = (t: number): number => {
+      if (t <= g0) return 0;
+      const sigma = solve(g, t) ?? flatFrom;
+      if (sigma === undefined)
+        throw new Error(
+          `[gofish] a claim read through ${print(g)} at ${t}, which it ` +
+            `never reaches.`
+        );
+      return sigma;
+    };
+    // g(σ) ≤ a·σ + b, so the σ g solves to for t is at least (t − b) / a,
+    // and f there is at least its line there. Only a piecewise g that
+    // keeps rising has such a line, and only an f whose line rises.
+    const fl = below(f);
+    const gl = isOpaque(g) || !rising(g) ? undefined : above(g);
+    const line =
+      fl && gl && fl.slope >= 0 && gl.slope > 0
+        ? affine(
+            fl.slope / gl.slope,
+            fl.intercept - (fl.slope * gl.intercept) / gl.slope
+          )
+        : undefined;
     return opaque(
       (t) => at(f, sigmaAt(t)),
-      -Infinity,
+      line,
       () => `(${print(f)}) through (${print(g)})`
     );
   }
@@ -409,7 +481,19 @@ export function envelope(vs: readonly Value[]): Value {
   if (vs.some(isOpaque))
     return opaque(
       (x) => Math.max(...vs.map((v) => at(v, x))),
-      Math.max(...vs.map(rate)),
+      // max ≥ each, so any one's line is below it: the steepest.
+      vs
+        .map(below)
+        .filter((l): l is Affine => l !== undefined)
+        .reduce<Affine | undefined>(
+          (best, l) =>
+            best === undefined ||
+            l.slope > best.slope ||
+            (l.slope === best.slope && l.intercept > best.intercept)
+              ? l
+              : best,
+          undefined
+        ),
       () => `max(${vs.map(print).join(", ")})`
     );
   const inputs = (vs as Pwl[]).map(segmentsOf);
@@ -505,13 +589,14 @@ export const SEARCH_STEPS = 52;
  * A σ ≥ 0 at which the opaque `v` is at most `target`: undefined when `v`
  * at σ = 0 is already more, or when it never passes the target (a value
  * that stops growing leaves σ undetermined, as a flat line does in
- * {@link solve}). With a `rate`, it bisects between 0 and target / rate,
- * where a value that never falls below its rate does not fit; with none,
- * it doubles up from the least σ until it does not fit and bisects there.
- * When `v` only grows, that is the largest σ that fits, to a double's
- * precision; when it does not, it is a σ that fits, which may not be the
- * largest. With a rate, it reads no σ past target / rate, so a pack lays
- * out no child wider than the room it is solved for.
+ * {@link solve}). With a line below it that rises, it bisects between 0
+ * and the σ where that line passes the target, where `v` does not fit;
+ * with none, it doubles up from the least σ until it does not fit and
+ * bisects there. When `v` only grows, that is the largest σ that fits, to
+ * a double's precision; when it does not, it is a σ that fits, which may
+ * not be the largest. With a line, it reads no σ past where the line
+ * passes the target, so a pack lays out no child wider than the room it
+ * is solved for. A read that is not a finite number ends it with no σ.
  */
 function searchFit(v: Opaque, target: number): number | undefined {
   const v0 = v.at(0);
@@ -519,16 +604,22 @@ function searchFit(v: Opaque, target: number): number | undefined {
   const room = cancel(target - v0, Math.abs(target) + Math.abs(v0));
   if (room < 0) return undefined;
   if (room === 0) return 0;
-  const fits = (x: number) => v.at(x) <= target;
+  let broken = false;
+  const fits = (x: number) => {
+    const y = v.at(x);
+    if (!Number.isFinite(y)) broken = true;
+    return y <= target;
+  };
   let lo = 0;
   let hi: number;
-  if (v.rate > 0) {
-    // Past target / rate it does not fit, so the bracket is [0, there].
-    hi = target / v.rate;
+  const line = v.below;
+  if (line !== undefined && line.slope > 0) {
+    // Past where its line passes the target it does not fit.
+    hi = (target - line.intercept) / line.slope;
   } else {
-    // No bound: double up from the least σ until it does not fit, so no
-    // σ read is more than twice one that fits. Slow (up to about 1100
-    // reads), and taken only by a value with no bound.
+    // No line: double up from the least σ until it does not fit, so no σ
+    // read is more than twice one that fits. Slow (up to about 1100
+    // reads), and taken only by a value with no line below it that rises.
     hi = Number.MIN_VALUE;
     while (fits(hi)) {
       lo = hi;
@@ -536,6 +627,7 @@ function searchFit(v: Opaque, target: number): number | undefined {
       // It has stopped growing.
       if (!Number.isFinite(hi)) return undefined;
     }
+    if (broken) return undefined;
   }
   for (let k = 0; k < SEARCH_STEPS; k++) {
     const mid = (lo + hi) / 2;
@@ -543,7 +635,7 @@ function searchFit(v: Opaque, target: number): number | undefined {
     if (fits(mid)) lo = mid;
     else hi = mid;
   }
-  return lo;
+  return broken ? undefined : lo;
 }
 
 /** The part of a claim that grows with σ, alone: `s·σ` for the slope `s`
