@@ -273,7 +273,7 @@ No change is expected. The inside pen is plain SVG (a clip path or a smaller sha
 
 ## Questions
 
-Nothing is open on the design. Whether and when to build it was the one open item, and it is decided: an issue now, and the build in its own pull request after \#1426 merges. <span class="decided">decided 2026-12-07</span>
+Nothing is open on the design. Whether and when to build it was the one open item, and it is decided: issue \#1431 now, and the build in its own pull request after \#1426 merges. <span class="decided">decided 2026-12-07</span>
 
 ## How we got here
 
@@ -959,6 +959,7 @@ Layout happens in underlying space, before the coordinate transform, so it sees 
 
 ## Related issues
 
+- \#1431, the issue for building the decided design, in its own pull request after \#1426 merges.
 - \#1426, the PR this came from, with four engine fixes. One of them makes a circle's enclosing circle include its stroke.
 - \#1428, a stroked shape that fills its room draws its stroke past the room.
 - \#1173, stroke width is not counted in any shape's box. Its option 2, a separate box for the stroked shape, is approach C.
