@@ -118,8 +118,10 @@ const fillsRoom = (child: GoFishAST): boolean => {
 
 const noSize = () =>
   new Error(
-    "[gofish] pack: a child has no size: no pixel size of its own and no " +
-      "size from data, so pack cannot tell how large to draw it."
+    "[gofish] pack: a child has no size: it fills the room it is given, " +
+      "with no pixel size of its own and no size from data on this pack's " +
+      "scale (a pack that is its own scope fits its room), so pack cannot " +
+      "tell how large to draw it."
   );
 
 /**

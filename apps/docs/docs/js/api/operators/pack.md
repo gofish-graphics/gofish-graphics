@@ -83,3 +83,7 @@ the gap in pixels between two touching siblings.
   it fills that space, its circle in the middle. A `pack` nested inside it
   draws its children on the same scale, so the sizes compare across groups.
   `spacing` stays in pixels at any scale.
+- A pack of sizes from data throws an error inside a chart that places things
+  by data positions or lengths, such as `scatter(...)` or a bar chart, because
+  the two may be in different units (#1433). It also throws an error when a
+  child is a `ref` (#1429).

@@ -1332,7 +1332,10 @@ needs and each σ read once (`Pwl.opaque`, see
 The line it never falls below is its widest child's, read off the children's
 claims and not off a layout: a pack is at least as wide as each child. A
 claim reaches past the child's path by the outlines in it, and the pack reads
-paths, so the line is lowered by the furthest chain of them. The
+paths, so the line is lowered by the furthest chain of them. This needs a
+claim no wider than what the child draws: a box with two data sizes and an
+`aspectRatio` draws in the box of that ratio that fits in both, so that box is
+its size on each axis (`dataSize` in `elaborateOwnDims`), not the size given. The
 search reads no σ past the one at which that child alone would fill the
 room, so no child is laid out much wider than the room, even for data values
 of 1e21. A claim made from the pack's by sums, shifts and scalings is a sum

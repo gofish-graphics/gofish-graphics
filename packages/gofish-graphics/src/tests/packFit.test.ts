@@ -166,6 +166,18 @@ console.log("# large data values do not lay a child out large");
   });
 }
 
+console.log("# a box of two data sizes and a ratio claims the box it draws");
+{
+  // It draws in the 2 x 2 box of ratio 1 inside 10 x 2: a claim of 10
+  // would put the search's bound at a σ where the pack is 160 px.
+  const dl = await pack({}, [
+    ellipse({ w: v(10), h: v(2), aspectRatio: 1 }),
+    circle({ r: v(1) }),
+  ]).toDisplayList({ w: 400, h: 400 });
+  const c = around(discsOf(dl));
+  check("it fills the 400 px it is given", c.d <= 400.5 && c.d > 399, c.d);
+}
+
 console.log("# a child that fills its room has no size a pack can claim");
 {
   let message = "";

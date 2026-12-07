@@ -1,5 +1,5 @@
 import { Frontend } from "gofish-ir";
-import { isValue, scaleValue, type MaybeValue } from "./data";
+import { getValue, isValue, scaleValue, type MaybeValue } from "./data";
 import { computeAesthetic } from "../util";
 import {
   heldLength,
@@ -270,7 +270,9 @@ export const elaborateOwnDims = <T>(
   dims: OwnDims<T>;
   /** Its size on an axis as its type reads it ({@link sizeForType}): a
    *  length is never data. An axis its aspect lock derives
-   *  ({@link AspectLock}) has the other axis's data size times the ratio.
+   *  ({@link AspectLock}) has the other axis's data size times the ratio;
+   *  with two data sizes and a ratio, each is the size of the box of that
+   *  ratio that fits in both, the box its layout draws.
    *  Read live, after the `dims` option is merged. */
   dataSize: (axis: 0 | 1) => T | undefined;
   bind: (node: {
@@ -295,6 +297,18 @@ export const elaborateOwnDims = <T>(
   return {
     dims,
     dataSize: (axis) => {
+      const other = (1 - axis) as 0 | 1;
+      const own = given(axis) as MaybeValue<number> | undefined;
+      const theirs = given(other) as MaybeValue<number> | undefined;
+      // Two data sizes and a ratio: it draws in the box of that ratio that
+      // fits in both, as its layout does, so the other axis's size times
+      // the ratio when that is the smaller.
+      if (lock && isValue(own) && isValue(theirs)) {
+        const k = axis === 0 ? aspectRatio! : 1 / aspectRatio!;
+        return (
+          getValue(theirs)! * k < getValue(own)! ? scaleValue(k, theirs) : own
+        ) as T;
+      }
       if (!lock?.derived(axis)) return given(axis);
       const k = axis === 0 ? aspectRatio! : 1 / aspectRatio!;
       return scaleValue(

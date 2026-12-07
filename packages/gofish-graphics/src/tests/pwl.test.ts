@@ -397,6 +397,11 @@ console.log("# opaque: a function of σ with no closed form, solved by search");
     Pwl.print(Pwl.add(affine(0, 5), Pwl.negate(v))) === "-(2σ + √σ + 3) + 5",
     Pwl.print(Pwl.add(affine(0, 5), Pwl.negate(v)))
   );
+  ok(
+    "a remainder taken away prints with a minus sign",
+    Pwl.print(Pwl.addConstant(v, -5)) === "2σ + √σ + 3 - 5",
+    Pwl.print(Pwl.addConstant(v, -5))
+  );
   ok("it is never constant", !Pwl.isConstant(v));
   const grows = Pwl.rising(v)!;
   ok(

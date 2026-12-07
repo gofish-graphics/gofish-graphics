@@ -358,14 +358,20 @@ function combine(leaves: Map<Opaque, number>, rest: Pwl): Value {
     ]),
     () =>
       [
-        ...terms.map(([leaf, k]) => [k, leaf.label()] as const),
-        ...(isZero(rest) ? [] : [[1, print(rest)] as const]),
+        ...terms.map(([leaf, k]) => [k, leaf.label(), true] as const),
+        ...(isZero(rest)
+          ? []
+          : // A remainder that prints with a minus sign is taken away.
+            print(rest).startsWith("-")
+            ? [[-1, print(negate(rest)), !isConstant(rest)] as const]
+            : [[1, print(rest), false] as const]),
       ]
-        .map(([k, label], i) => {
+        .map(([k, label, parens], i) => {
           const sign = k < 0 ? (i === 0 ? "-" : " - ") : i === 0 ? "" : " + ";
           const m = Math.abs(k);
-          // A label may be a sum, so one taken away is in parentheses.
-          if (m === 1) return sign + (k < 0 ? `(${label})` : label);
+          // A label may be a sum, so one taken away is in
+          // parentheses.
+          if (m === 1) return sign + (k < 0 && parens ? `(${label})` : label);
           return `${sign}${m}·(${label})`;
         })
         .join("")
