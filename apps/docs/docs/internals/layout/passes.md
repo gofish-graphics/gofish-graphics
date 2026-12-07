@@ -1330,14 +1330,12 @@ throws: it has no size the pack can claim. The scope the
 pack is in solves σ from that claim, as it solves a bar chart's, and hands it
 down, so a pack inside it draws at the same σ. A pack handed no σ, or a scope
 of its own, solves its claim in its own room on the shorter side
-(`ScopeRegistry.fit`) and fills the room, its circle in the middle. Its type
-says nothing of its children's data, so it sets `claimsDataSizes`: a claim of
-its own that grows with σ then makes it carry data (`carriesData`), where an
-`fr` gap or a share that brings σ into a claim does not. Both are declared
-shortcuts. The right claim is any function that only grows, which the solve
-inverts by search, and the right `carriesData` sees where the σ in a claim
-comes from, so no node has to say it (#1425). The pack's diameter is not
-quite such a function: d3's front chain changes its arrangement in jumps as
+(`ScopeRegistry.fit`) and fills the room, its circle in the middle. Its own
+type places no data, but its children's types are continuous, so it carries
+data (`carriesData`) through them, as any node does. The sampled claim is a
+declared shortcut. The right claim is any function that only grows, which
+the solve inverts by search (#1425). The pack's diameter is not quite such a
+function: d3's front chain changes its arrangement in jumps as
 σ changes the ratio of the radii to the gaps, so between two samples the
 claim can be off by several percent, and a pack that solves its own σ can
 draw up to about 7% past its room (with a warning) or short of it.

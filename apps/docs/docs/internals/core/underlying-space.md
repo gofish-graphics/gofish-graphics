@@ -653,10 +653,7 @@ each inherent to what the origin states are:
   spread with no spacing. A part with only a data width (origin `"none"`)
   is an amount, and lies from its start as a pinned part does.
 - **A share is a claim** (#493 piece 3): on an axis where nothing in a scope
-  is sized or placed by data (`GoFishNode.carriesData`: a continuous type,
-  or a claim of its own that grows with σ in a node that says the σ is a
-  data size, `claimsDataSizes`, as a `pack` of data sizes does), σ has no
-  data unit,
+  is sized or placed by data (`GoFishNode.carriesData`), σ has no data unit,
   and it is the room a node with no size of its own takes
   (`GoFishNode.sharesRoom`). Such a leaf in a slot, or inside a node in a
   slot, claims one σ, so a spread of `n`
