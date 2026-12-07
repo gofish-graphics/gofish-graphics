@@ -1680,16 +1680,18 @@ export const lengthBoxDims: FieldGroup = group({
   h: lengthSize("Height." + PERCENT_FR),
 });
 
+/** The docs of a mark's `fill` and `stroke`, as every mark states them. */
+const FILL_DOC =
+  "Fill paint: a color, a field name for the color scale, or a pattern (`Pattern.lines()`).";
+const STROKE_DOC =
+  "Stroke paint: a color, a field name for the color scale, or a pattern. Defaults to `fill`.";
+
 /** `rect`'s and `region`'s paint group. ellipse/petal/circle support a
  *  different set (ellipse and circle add fillOpacity) and declare their
  *  paint fields directly rather than including this group. */
 export const paint: FieldGroup = group({
-  fill: ch.paint(
-    "Fill paint: a color, a field name for the color scale, or a pattern (`Pattern.lines()`)."
-  ),
-  stroke: ch.paint(
-    "Stroke paint: a color, a field name for the color scale, or a pattern. Defaults to `fill`."
-  ),
+  fill: ch.paint(FILL_DOC),
+  stroke: ch.paint(STROKE_DOC),
   strokeWidth: { type: t.number, default: 0, doc: "Stroke width in pixels." },
   opacity: { type: t.number, default: 1, doc: "Opacity, 0 to 1." },
 });
@@ -2225,12 +2227,8 @@ export const LEAF_MARKS: Record<string, ConstructDescriptor> = {
       area: ch.area(
         "Area. A number is square pixels. A field name or an accessor is data, summed over the mark's rows, and the circle's area is proportional to it, so its radius grows with the square root. Pass at most one of r, area, w, and h."
       ),
-      fill: ch.paint(
-        "Fill paint: a color, a field name for the color scale, or a pattern (`Pattern.lines()`)."
-      ),
-      stroke: ch.paint(
-        "Stroke paint: a color, a field name for the color scale, or a pattern. Defaults to `fill`."
-      ),
+      fill: ch.paint(FILL_DOC),
+      stroke: ch.paint(STROKE_DOC),
       strokeWidth: {
         type: t.number,
         default: 0,
@@ -2258,12 +2256,8 @@ export const LEAF_MARKS: Record<string, ConstructDescriptor> = {
     doc: "An ellipse. Box geometry via the shared dims channels; paint is `paint` plus fillOpacity.",
     include: [lengthBoxDims, withEffect],
     fields: {
-      fill: ch.paint(
-        "Fill paint: a color, a field name for the color scale, or a pattern (`Pattern.lines()`)."
-      ),
-      stroke: ch.paint(
-        "Stroke paint: a color, a field name for the color scale, or a pattern. Defaults to `fill`."
-      ),
+      fill: ch.paint(FILL_DOC),
+      stroke: ch.paint(STROKE_DOC),
       strokeWidth: {
         type: t.number,
         default: 0,
@@ -2289,12 +2283,8 @@ export const LEAF_MARKS: Record<string, ConstructDescriptor> = {
     doc: "A polar-only wedge/petal shape (Petal.tsx). Box geometry via the shared dims channels.",
     include: [boxDims, withEffect],
     fields: {
-      fill: ch.paint(
-        "Fill paint: a color, a field name for the color scale, or a pattern (`Pattern.lines()`)."
-      ),
-      stroke: ch.paint(
-        "Stroke paint: a color, a field name for the color scale, or a pattern. Defaults to `fill`."
-      ),
+      fill: ch.paint(FILL_DOC),
+      stroke: ch.paint(STROKE_DOC),
       strokeWidth: {
         type: t.number,
         default: 0,
@@ -2318,9 +2308,7 @@ export const LEAF_MARKS: Record<string, ConstructDescriptor> = {
         doc: "Text content (raw channel — a literal, field name, or accessor).",
       },
       fill: {
-        ...ch.paint(
-          "Fill paint: a color, a field name for the color scale, or a pattern (`Pattern.lines()`)."
-        ),
+        ...ch.paint(FILL_DOC),
         default: "black",
       },
       stroke: ch.paint(
@@ -2392,14 +2380,10 @@ export const LEAF_MARKS: Record<string, ConstructDescriptor> = {
         doc: "Vertex list, at least 3 points — either a literal ring, or the name of a field holding one ring per row (which is how one mark draws a whole basemap).",
       },
       fill: {
-        ...ch.paint(
-          "Fill paint: a color, a field name for the color scale, or a pattern (`Pattern.lines()`)."
-        ),
+        ...ch.paint(FILL_DOC),
         default: "black",
       },
-      stroke: ch.paint(
-        "Stroke paint: a color, a field name for the color scale, or a pattern. Defaults to `fill`."
-      ),
+      stroke: ch.paint(STROKE_DOC),
       strokeWidth: {
         type: t.number,
         default: 0,

@@ -39,7 +39,6 @@ import type { GoFishAST } from "../_ast";
 import { GoFishRef } from "../_ref";
 import { gray } from "../../color";
 import { paintSeed, resolvePaint, type PaintValue } from "../paint";
-import { isValue, type MaybeValue } from "../data";
 import { foldFinite } from "../../util";
 import { UNDEFINED, type UnderlyingSpace } from "../underlyingSpace";
 import type { LiveValue } from "../../interaction/live";

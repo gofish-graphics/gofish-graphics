@@ -91,10 +91,6 @@ export interface IRContext {
   relateScopes?: Readonly<Record<string, RelateEnv>>;
 }
 
-/** The part of an {@link IRContext} that rebuilding a held node list or a
- *  ref needs: tokens, and the scopes of the enclosing `.relate()` calls. */
-type HeldNodesContext = IRContext;
-
 /**
  * The operand a wire `(scope, name)` names: the one the `.relate()` call
  * with that scope id bound to the name, for the instance being rebuilt (see
@@ -104,7 +100,7 @@ type HeldNodesContext = IRContext;
 function relateOperandFor(
   scope: string,
   name: string,
-  ctx: HeldNodesContext
+  ctx: IRContext
 ): RelateOperand {
   const env = ctx.relateScopes?.[scope];
   if (!env)
@@ -319,7 +315,7 @@ export function resolveNodeRefs(
   kind: Frontend.NodeKind,
   type: string,
   opts: Record<string, any>,
-  ctx: HeldNodesContext
+  ctx: IRContext
 ): Record<string, any> {
   const accepted = Frontend.acceptedFields(kind, type);
   if (accepted === undefined) return opts;
@@ -328,7 +324,7 @@ export function resolveNodeRefs(
 
 /** A `ref` from its IR. A `.relate()` operand (it carries `scope`) is the
  *  ref of the operand that `.relate()` call bound. */
-function refFromIR(r: Frontend.RefMarkIR, ctx: HeldNodesContext): GoFishRef {
+function refFromIR(r: Frontend.RefMarkIR, ctx: IRContext): GoFishRef {
   if (r.scope === undefined)
     return ref(resolveRefSelection(r.selection, ctx.resolveToken));
   return relateOperandFor(r.scope, r.selection as string, ctx).toRef();
@@ -340,7 +336,7 @@ function refFromIR(r: Frontend.RefMarkIR, ctx: HeldNodesContext): GoFishRef {
 function resolveHeldNodes(
   accepted: Readonly<Record<string, { type: Frontend.FieldType }>>,
   opts: Record<string, any>,
-  ctx: HeldNodesContext
+  ctx: IRContext
 ): Record<string, any> {
   // A held mark (`Pattern.repeat`'s unit) is rebuilt as any mark is.
   const nodes = (v: any, held: string): any =>

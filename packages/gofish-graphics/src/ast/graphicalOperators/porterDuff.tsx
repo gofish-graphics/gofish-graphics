@@ -46,7 +46,7 @@ import { createNodeOperator } from "../withGoFish";
 import { unionChildExtents, unionChildSpaces } from "./alignment";
 import { assertNoPaintOrder } from "../paintOrder";
 import { paintSeed, resolvePaint } from "../paint";
-import { isValue, type MaybeValue } from "../data";
+import { type MaybeValue } from "../data";
 import {
   boxOfDims,
   intersectRings,

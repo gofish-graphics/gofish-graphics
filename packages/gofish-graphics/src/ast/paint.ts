@@ -269,7 +269,7 @@ function boxCorner(place: PaintPlace): [number, number] {
  * its background through the scale.
  */
 export function resolvePaint(
-  value: MaybeValue<string> | ResolvedPattern | undefined,
+  value: PaintValue | undefined,
   node: GoFishNode,
   place: PaintPlace
 ): DisplayList.Paint | undefined {

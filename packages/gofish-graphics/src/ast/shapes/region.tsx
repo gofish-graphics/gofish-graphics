@@ -5,7 +5,6 @@
 import type { DisplayList } from "gofish-ir";
 import { color6 } from "../../color";
 import { paintSeed, resolvePaint, type PaintValue } from "../paint";
-import { isValue, type MaybeValue } from "../data";
 import { displayTranslate, type Dimensions } from "../dims";
 import {
   boxOfDims,

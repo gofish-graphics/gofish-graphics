@@ -73,7 +73,7 @@ import {
   roleFor,
 } from "../displayList/lowerHelpers";
 import { displayTranslate, type Transform } from "../dims";
-import { isValue, MaybeValue } from "../data";
+import { MaybeValue } from "../data";
 import { axisScale } from "../domain";
 import { UNDEFINED, UnderlyingSpace } from "../underlyingSpace";
 import { Size } from "../dims";
@@ -534,9 +534,7 @@ export const tween = createNodeOperator(
            *  computation. Each keyframe's style is the one its own drawing
            *  has, with what the transition's options say over it. */
           const declaredFill =
-            fill === undefined
-              ? undefined
-              : resolvePaint(fill as MaybeValue<string>, node, place);
+            fill === undefined ? undefined : resolvePaint(fill, node, place);
           // A declared fill outlines the mark in the same paint unless a
           // stroke is declared too, as a mark's own fill does.
           const declared = lowerStyle({

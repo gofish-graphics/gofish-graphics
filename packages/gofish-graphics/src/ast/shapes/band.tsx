@@ -40,7 +40,6 @@ import {
 import { GoFishNode, outlineOverhang } from "../_node";
 import type { GoFishAST } from "../_ast";
 import type { Size } from "../dims";
-import { isValue, type MaybeValue } from "../data";
 import { pxOf, type AxisScale } from "../domain";
 import {
   breakpoints,

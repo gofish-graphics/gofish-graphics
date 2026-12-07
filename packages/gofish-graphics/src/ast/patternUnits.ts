@@ -101,7 +101,7 @@ const solid = ({
   });
 
 /** A pattern as the general member it is a case of. */
-export function asRepeat(p: Pattern): RepeatPattern {
+function asRepeat(p: Pattern): RepeatPattern {
   switch (p.kind) {
     case "repeat":
       return p;
