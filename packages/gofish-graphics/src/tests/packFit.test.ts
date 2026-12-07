@@ -18,7 +18,7 @@ import * as GoFish from "../../dist/index.js";
 import { packEnclose } from "d3-hierarchy";
 import { check, items, report } from "./testHelpers";
 
-const { chart, circle, ellipse, enclose, pack, rect, layer, v, Shape } =
+const { chart, circle, ellipse, enclose, pack, rect, layer, ref, v, Shape } =
   GoFish as any;
 
 type Disc = { cx: number; cy: number; r: number };
@@ -59,10 +59,7 @@ const minGap = (ds: Disc[]) => {
   for (let i = 0; i < ds.length; i++)
     for (let j = i + 1; j < ds.length; j++) {
       const [a, b] = [ds[i], ds[j]];
-      m = Math.min(
-        m,
-        Math.hypot(a.cx - b.cx, a.cy - b.cy) - a.r - b.r
-      );
+      m = Math.min(m, Math.hypot(a.cx - b.cx, a.cy - b.cy) - a.r - b.r);
     }
   return m;
 };
@@ -183,6 +180,73 @@ console.log("# a child that fills its room has no size a pack can claim");
     message.includes("has no size"),
     message
   );
+}
+
+console.log("# huge data values are sizes, not a child that fills its room");
+{
+  // A fixed radius threshold read radii of 1e21 data units as a child that
+  // fills its room. Fills its room means its circle changes with the room.
+  for (const big of [1e21, 1e30]) {
+    let ds: Disc[] = [];
+    let message = "";
+    try {
+      ds = discsOf(
+        await pack({ spacing: 2 }, [
+          circle({ r: v(big) }),
+          circle({ r: v(2 * big) }),
+        ]).toDisplayList({ w: 200, h: 200 })
+      );
+    } catch (e) {
+      message = String(e);
+    }
+    check(
+      `a pack of radii ${big} and ${2 * big} fills the 200 px it is given`,
+      ds.length === 2 && near(around(ds).d, 200, 0.5),
+      message || ds
+    );
+  }
+}
+
+console.log("# a ref in a pack of data sizes has no size before layout");
+{
+  let message = "";
+  try {
+    await layer([circle({ r: 10 }).name("a")])
+      .relate(() => [pack({ spacing: 2 }, [ref("a"), circle({ r: v(3) })])])
+      .toDisplayList({ w: 200, h: 200 });
+  } catch (e) {
+    message = String(e);
+  }
+  check(
+    "it throws an error that names #1429",
+    message.includes("#1429"),
+    message
+  );
+}
+
+console.log("# a node rendered twice draws as a fresh one does");
+{
+  // The pack's claim is worked out once per node; a second render, at
+  // another size, reads it again and must draw as a fresh build does.
+  const build = () =>
+    pack({ spacing: 6 }, [
+      enclose({ shape: Shape.fillet({ radius: 8 }), padding: 3 }, [
+        pack({ spacing: 2 }, [circle({ r: v(1) }), circle({ r: v(4) })]),
+      ]),
+      enclose({ shape: Shape.fillet({ radius: 8 }), padding: 3 }, [
+        pack({ spacing: 2 }, [circle({ r: v(9) }), circle({ r: v(2) })]),
+      ]),
+    ]);
+  const node = build();
+  for (const s of [200, 400]) {
+    const again = discsOf(await node.toDisplayList({ w: s, h: s }));
+    const fresh = discsOf(await build().toDisplayList({ w: s, h: s }));
+    check(
+      `at ${s} px, a second render of one node is the fresh render`,
+      JSON.stringify(again) === JSON.stringify(fresh),
+      { again, fresh }
+    );
+  }
 }
 
 console.log("# a pack of pixel sizes keeps them");

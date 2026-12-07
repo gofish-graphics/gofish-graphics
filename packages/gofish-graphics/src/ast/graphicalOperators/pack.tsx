@@ -66,7 +66,9 @@ const packCircles = (radii: number[], pad: number) => {
  * SHORTCUT (TODO #1425): see {@link Pwl.sampled}. The samples stop at 16384
  * pixels because a child that answers its circle by a trial layout is laid
  * out at each one, and an `enclose` drawn millions of pixels wide runs out
- * of memory.
+ * of memory. The diameter jumps between samples where d3's front chain
+ * changes its arrangement, so the straight pieces can be off by several
+ * percent there (see #1425).
  */
 const sampledClaim = (f: (sigma: number) => number): Pwl.Value => {
   const f0 = f(0);
@@ -85,10 +87,19 @@ const sampledClaim = (f: (sigma: number) => number): Pwl.Value => {
   ]);
 };
 
-/** A room so large no data-sized child reads it: a data size does not
- *  depend on the room, and a child that fills its room has no size a pack
- *  can claim. */
+/** The room a pack of data sizes reads its children's circles in. A data
+ *  size does not depend on the room, so any room gives the same circle. */
 const ANY_ROOM: Size = [1e9, 1e9];
+
+/** Whether `child` fills the room it is handed: its circle at σ = 0, where
+ *  every data size is 0, changes with the room. Such a child has no size of
+ *  its own and none from data, so a pack cannot claim one for it. Reading
+ *  it at σ = 0 lays no data size out large, however large its values. */
+const fillsRoom = (child: GoFishAST): boolean => {
+  const r = circleIn(child, ANY_ROOM, 0);
+  const wider = circleIn(child, [2 * ANY_ROOM[0], 2 * ANY_ROOM[1]], 0);
+  return Math.abs(wider - r) > 1e-9 * Math.max(1, r);
+};
 
 const noSize = () =>
   new Error(
@@ -175,18 +186,16 @@ export const Pack = createNodeOperator(
       );
     // Its diameter at each σ: the claim it reports, and the one it solves
     // when it is the root of its scope. Its children's circles at each σ
-    // do not change, so it is worked out once.
-    // A child whose circle reaches `ANY_ROOM` fills its room: it has no
-    // size of its own, and none from data.
+    // do not change, so it is worked out once. A child that fills its room
+    // has no size it can claim.
     let diameter: Extent | undefined;
-    const contentClaim = () =>
-      (diameter ??= Extent(
-        sampledClaim((s) => {
-          const radii = children.map((c) => circleIn(c, ANY_ROOM, s));
-          if (radii.some((r) => r >= ANY_ROOM[0] / 4)) throw noSize();
-          return 2 * packCircles(radii, pad).R;
-        })
+    const contentClaim = () => {
+      if (diameter !== undefined) return diameter;
+      if (children.some(fillsRoom)) throw noSize();
+      return (diameter = Extent(
+        sampledClaim((s) => 2 * packAt(children, ANY_ROOM, s).R)
       ));
+    };
     const node: GoFishNode = new GoFishNode(
       {
         type: "pack",

@@ -499,16 +499,25 @@ export const sigmaScales = (
 ): Size<AxisScale | undefined> =>
   sigma === undefined ? [undefined, undefined] : [{ sigma }, { sigma }];
 
-/** `child`'s sizing-time circle radius ({@link CircleIn}). A ref, or a node
- *  that cannot say in closed form, is laid out in `room` to read it (a
- *  trial layout, which the real layout replaces). */
+/** `child`'s sizing-time circle radius ({@link CircleIn}). A node that
+ *  cannot say in closed form is laid out in `room` to read it (a trial
+ *  layout, which the real layout replaces). A ref has no circle before
+ *  layout: its target is laid out where it is (#1429). */
 export const circleIn = (
   child: GoFishAST,
   room: Size,
   sigma?: number
-): number =>
-  (child instanceof GoFishNode ? child.circleIn(room, sigma) : undefined) ??
-  enclosingCircle(child.layout(room, sigmaScales(sigma)).geometry()).r;
+): number => {
+  if (child instanceof GoFishRef)
+    throw new Error(
+      "[gofish] a ref has no size before layout: its target is laid out " +
+        "where it is, so a pack of sizes from data cannot pack it (#1429)."
+    );
+  return (
+    child.circleIn(room, sigma) ??
+    enclosingCircle(child.layout(room, sigmaScales(sigma)).geometry()).r
+  );
+};
 
 /** Where `child` sits in `node`'s frame: its translate, read when a geometry
  *  query moves the child's shape into the node's frame. A child not placed

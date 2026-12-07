@@ -1311,7 +1311,9 @@ gives the radius `enclosingCircle` would report if the node were laid out in
 room. A `pack` answers with the pack of its children's
 circles. A node that has no closed form (an `enclose`, a `rect`) is laid out
 in the room at σ to read it, a trial layout (the helper `circleIn`), and the
-real layout replaces it: `layout()` clears the node's ledger first.
+real layout replaces it: `layout()` clears the node's ledger first. A `ref`
+has no circle before layout, because its target is laid out where it is, so
+the helper throws for one (#1429).
 
 A pack of pixel sizes keeps them, and its size follows from them. When a
 child draws a size from data (`dataSized`: its claim, or one below it, grows
@@ -1322,9 +1324,9 @@ line in σ, so the claim is sampled into straight pieces (`Pwl.sampled`, see
 a quarter pixel to 16384 pixels; past that it runs on as a line. Where the
 quarter pixel is comes from a first read at a σ too small to draw anything
 large, raised by 2^10 until what grows is above rounding, so no child is laid
-out large before the samples start. A child whose circle is as large as the
-room it is handed fills its room, and the pack throws: it has no size the
-pack can claim. The scope the
+out large before the samples start. A child whose circle at σ = 0 changes
+with the room it is handed fills its room (`fillsRoom`), and the pack
+throws: it has no size the pack can claim. The scope the
 pack is in solves σ from that claim, as it solves a bar chart's, and hands it
 down, so a pack inside it draws at the same σ. A pack handed no σ, or a scope
 of its own, solves its claim in its own room on the shorter side
@@ -1334,7 +1336,11 @@ its own that grows with σ then makes it carry data (`carriesData`), where an
 `fr` gap or a share that brings σ into a claim does not. Both are declared
 shortcuts. The right claim is any function that only grows, which the solve
 inverts by search, and the right `carriesData` sees where the σ in a claim
-comes from, so no node has to say it (#1425).
+comes from, so no node has to say it (#1425). The pack's diameter is not
+quite such a function: d3's front chain changes its arrangement in jumps as
+σ changes the ratio of the radii to the gaps, so between two samples the
+claim can be off by several percent, and a pack that solves its own σ can
+draw up to about 7% past its room (with a warning) or short of it.
 
 The second consumer is `scatter`'s `overlap` option, `Overlap.separate()` (#969) or
 `Overlap.noise()` (#970, #1014). `Overlap.sina()` and `Overlap.jitter()` are `Overlap.noise()` with other
