@@ -157,7 +157,9 @@ blockquote {
 .pgrid li { margin: 2px 0; }
 .tablewrap { max-width: 900px; margin: 12px 0; }
 table th { text-transform: none; letter-spacing: 0; font-size: 0.85rem; }
-table.spell td.y { background: var(--add); }
+table.spell details.history { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 8px; }
+details.history > summary { cursor: pointer; font-weight: 600; margin: 6px 0 12px; }
+td.y { background: var(--add); }
 table.spell td.n { background: var(--del); }
 .decisions li { max-width: 72ch; }
 .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; margin: 12px 0 18px; }

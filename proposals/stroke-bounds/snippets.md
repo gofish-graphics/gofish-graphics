@@ -68,51 +68,6 @@ spread(
 ).render(container, { w: 360, h: 70 });
 ```
 
-<!-- id: svg -->
-
-```js
-// A rect with width 40 and stroke-width 4.
-const r = svg.querySelector("rect");
-// { width: 40 }, the fill area only
-r.getBBox();
-// { width: 44 }, SVG 2 only
-r.getBBox({ stroke: true });
-```
-
-<!-- id: swiftui -->
-
-```swift
-// Half the stroke is outside the frame.
-Circle().stroke(.blue, lineWidth: 10)
-// The whole stroke is inside the frame.
-Circle().strokeBorder(.blue, lineWidth: 10)
-```
-
-<!-- id: css -->
-
-```css
-/* 40 px of room, the border inside it */
-.a {
-  box-sizing: border-box;
-  width: 40px;
-  border: 4px solid;
-}
-/* 40 px of room, the outline takes none */
-.b {
-  width: 40px;
-  outline: 4px solid;
-}
-```
-
-<!-- id: tikz -->
-
-```text
-\node[draw, line width=4pt] (a) {A};
-% outer sep is half the line width by default,
-% so a.east is on the outer edge of the border,
-% and an edge drawn to (a) stops there.
-```
-
 <!-- id: approach-d -->
 
 ```js
