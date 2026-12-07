@@ -4,16 +4,15 @@ This page splits one question out of the review of PR \#1426 (four engine fixes 
 
 ## Summary
 
-- Almost every system surveyed keeps two boxes. One is the fill box, which sizes, places and aligns a shape. The other is the stroke box, which adds the stroke and decides what is visible. Each operation reads one of them. Where the stroke sits (inside, centered or outside the fill edge) is a separate setting.
-- GoFish already has both boxes. Layout reads the fill edge, and the canvas, labels and some `enclose` shapes read the stroke edge. The problem is that the choice differs by shape, not by operation.
-- On 2026-12-07 Josh agreed with the direction, that layout reads the fill edge and a distance kept from something drawn reads the stroke edge. He asked where the line between the two is. Nothing else is decided. <span class="decided">decided</span>
-- The line this page recommends is what the option is. A size or a position (`w`, `h`, `x`, the amounts of a `stack`, the bins of a `partition`, a tile's area) reads the mark's geometry, which is the fill edge. A gap (the spacing of `spread`, `pack` and `tile`, `enclose` padding, a label's offset, the canvas margin) is measured between what is painted, which is the stroke edge. It replaces round 2's "the unit decides", which needed an exception and would break with a stroke width from data. It holds in all nine cases. <span class="new">new</span>
-- Whether a stroke is embedded is not a second line. GoFish never embeds a stroke in pixels: in a polar space it bends with the edge but keeps its pixel width, so a gap measured in angles can only be between fill edges. The gap rule is about pixels on the screen, so it applies where a gap is in pixels, and a gap in the space's own units reads the fill edge. <span class="new">new</span>
+- Almost every system surveyed keeps two shapes for a mark. One is its geometry, which sizes, places and aligns it. The other is the stroked shape, the geometry with its stroke, which decides what is visible. Each operation reads one of them. Where the stroke sits (inside, centered or outside the geometry's edge) is a separate setting.
+- GoFish already reads both. Layout reads the geometry, and the canvas, labels and some `enclose` shapes read the stroke edge. The problem is that the choice differs by shape, not by operation.
+- On 2026-12-07 Josh agreed that on straight axes a size or a position reads the geometry and a gap is measured between stroke edges, and that layout and embedding happen in underlying space, before the coordinate transform. <span class="decided">decided</span>
+- That leaves one question, the same under every coordinate space: is a stroke embedded, a band of underlying space around the geometry (A), or paint drawn after the transform (B)? Only A keeps a gap between stroke edges, because layout cannot see what has no extent in underlying space. In polar, A draws a stroke along the angle as a wedge that widens with the radius. I recommend A, derived from relations, so only a gap or a padding embeds a stroke and a pie's stroke stays paint. <span class="new">new</span>
 - A way to keep a stroke from taking room can wait for a real example. It would be an option on the spacing, e.g., `Spacing.box(8, { stroke: false })`. For \#1426, take the stroke change out so its other three fixes land, and make the rule uniform in its own change.
 
 ## How it came up
 
-PR \#1426 made a circle report its stroke as part of its geometry. So an `enclose` with `padding: 6` around a circle with `r: 9, strokeWidth: 1.5` moved its outline out by 0.75 px. Before, the outline was 6 px from the circle's fill edge. After, it was 6 px from its stroke edge. Then it turned out that the shapes disagree, which the first render below shows. Issue \#1428 is a related bug, where stroked shapes that fill a `spread` are drawn past the canvas.
+PR \#1426 made a circle report its stroke as part of its geometry. So an `enclose` with `padding: 6` around a circle with `r: 9, strokeWidth: 1.5` moved its outline out by 0.75 px. Before, the outline was 6 px from the circle's geometry. After, it was 6 px from its stroke edge. Then it turned out that the shapes disagree, which the first render below shows. Issue \#1428 is a related bug, where stroked shapes that fill a `spread` are drawn past the canvas.
 
 Josh first decided (2026-12-04) "Yes, geometry is the ink" for circles, then (2026-12-07) picked extending it to rects, and then wrote:
 
@@ -22,27 +21,25 @@ Josh first decided (2026-12-04) "Yes, geometry is the ink" for circles, then (20
 ## Terms
 
 - Geometry  
-  A mark's geometry is the shape it describes, before any paint: a rect's four sides, a circle's center and radius, a line's points. It is what `GoFishNode.geometry()` reports, and what SVG 2 calls the "geometric shape". A line's geometry has no width. Round 3's brief called it the body; see [Naming the two edges](#naming).
-- Fill edge  
-  The fill edge is the outline of a shape's geometry, where its fill ends, e.g., the four sides of a rect that is 40 by 80, or the circle of radius 25. Round 1 of this page called it the path.
+  A mark's geometry is the shape the author describes, e.g., a rect that is 40 by 80, a circle of radius 25, or a line's center line. A line's geometry has no width. Its edge is where a fill ends. The box, the enclosing circle and the outline that a node reports to other operations (`GoFishNode.geometry()`) are all read from it. Round 1 called its edge the path, and round 2 called its box the fill box.
 - Stroke  
-  The stroke is the line drawn along the fill edge. In SVG and in GoFish today it is centered on the fill edge, so half its width is outside the fill edge and half is inside.
-- Stroke edge  
-  The stroke edge is the outer edge of the stroke, which is the edge of everything the shape draws. A rect whose fill edge is 40 px wide with a 4 px centered stroke has a stroke edge 44 px wide. Round 1 called it the ink.
-- Fill box and stroke box  
-  The fill box is the smallest box around the fill edge. The stroke box is the smallest box around the stroke edge. These names are proposed, not decided (see [Naming the two edges](#naming)).
+  The stroke is the line drawn along the geometry's edge. In SVG and in GoFish today it is centered on that edge, so half its width is outside and half is inside.
+- Stroked shape and stroke edge  
+  The stroked shape is the geometry widened by half the stroke on each side, which is everything the mark draws. Its edge is the stroke edge. A rect whose geometry is 40 px wide with a 4 px centered stroke has a stroked shape 44 px wide. Round 1 called it the ink.
 - Overhang  
-  The overhang is how far the stroke edge reaches past the fill edge, which is half the stroke width for a centered stroke.
-- Reported geometry  
-  The reported geometry is what a node tells other operations about its shape: its box, its enclosing circle and its outline (`GoFishNode.geometry()`).
+  The overhang is how far the stroke edge reaches past the geometry's edge, which is half the stroke width for a centered stroke.
+- Underlying space  
+  Underlying space is the space between the data and the pixels, where GoFish does its layout and decides embedding, before the coordinate transform. A width of 1.2 and a spacing of 0.2 are lengths of underlying space under any coordinate space. Under the identity transform one unit of it is one pixel, and under `Coord.clock()` one unit along the angle is one radian.
+- Embedded  
+  An axis of a mark is embedded when its extent is a length of underlying space, so it takes room there and bends with the coordinate transform: a bar in polar becomes a wedge. An axis that is not embedded is drawn at a point, at its size in pixels, as a scatter dot is. The engine derives it from relations that must still hold after the transform (`resolveEmbedding` in `_node.ts`). Users do not set it.
 
 ## What GoFish does today
 
-Every render below uses a 10 px stroke that is half transparent, so you can see the fill edge where the darker inner half of the stroke meets the lighter outer half. The images are shown at twice their size.
+Every render below uses a 10 px stroke that is half transparent, so you can see the geometry where the darker inner half of the stroke meets the lighter outer half. The images are shown at twice their size.
 
 ```js
 // Shared by the renders below. The stroke is 10 px and half
-// transparent, so the fill edge is where the darker inner half
+// transparent, so the geometry is where the darker inner half
 // meets the lighter outer half.
 const ink = {
   fill: "#cfe0f1",
@@ -69,7 +66,7 @@ spread({ dir: "x", spacing: 36, alignment: "middle" }, [
 
 ![Four enclosures with padding 6 around stroked shapes](img/sb-enclose-padding.png)
 
-_The same `padding: 6` four times. From left to right, `Shape.box()` around a rect, `Shape.blob()` around a rect and `Shape.box()` around a circle all pad from the fill edge, so the red outline is 1 px from the stroke edge. `Shape.spine()` around a circle pads from the stroke edge, so its outline is 11 px from the fill edge._
+_The same `padding: 6` four times. From left to right, `Shape.box()` around a rect, `Shape.blob()` around a rect and `Shape.box()` around a circle all pad from the geometry, so the red outline is 1 px from the stroke edge. `Shape.spine()` around a circle pads from the stroke edge, so its outline is 11 px from the geometry._
 
 ```js
 spread({ dir: "x", spacing: 48, alignment: "middle" }, [
@@ -88,7 +85,7 @@ spread({ dir: "x", spacing: 48, alignment: "middle" }, [
 
 ![Packed circles touching at their stroke edge, and spread circles whose strokes overlap](img/sb-touching.png)
 
-_Both have spacing 0. The `pack` on the left places the circles so that their stroke edges touch. The `spread` on the right places them so that their fill edges touch, so their strokes overlap by 10 px (the darker bands)._
+_Both have spacing 0. The `pack` on the left places the circles so that their stroke edges touch. The `spread` on the right places them so that their geometries touch, so their strokes overlap by 10 px (the darker bands)._
 
 ```js
 spread({ dir: "x", spacing: 16, alignment: "end" }, [
@@ -100,7 +97,7 @@ spread({ dir: "x", spacing: 16, alignment: "end" }, [
 
 ![Three bars of height 80, the middle one stroked](img/sb-baseline.png)
 
-_All three fill edges are 80 px tall and end on the same baseline. The stroked bar's stroke edge reaches 5 px below the baseline and 5 px above the value. A thicker stroke does not change the value it shows._
+_All three geometries are 80 px tall and end on the same baseline. The stroked bar's stroke edge reaches 5 px below the baseline and 5 px above the value. A thicker stroke does not change the value it shows._
 
 ```js
 // Issue #1428. Three stroked rects that fill a spread.
@@ -112,28 +109,28 @@ spread(
 
 ![Three stroked rects, the last cut off at the canvas edge](img/sb-fills-room.png)
 
-_Issue \#1428. The spread counts the overhang at its two outer ends, then hands each rect a room that includes its overhang. The rect fills that room with its fill edge, so its stroke edge is one stroke wider than the room. The render warns that it draws 5 px before the canvas and 25 px after it._
+_Issue \#1428. The spread counts the overhang at its two outer ends, then hands each rect a room that includes its overhang. The rect fills that room with its geometry, so its stroke edge is one stroke wider than the room. The render warns that it draws 5 px before the canvas and 25 px after it._
 
 The table is from reading the code, on main unless the row says otherwise. The pack, enclose and spread rows are also in the renders above. Petal, region and band were read, not rendered.
 
-| Operation                                  | Reads                                                                                                                                                                | Where in the code                                                             |
-| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| Layout box, align, axes, other constraints | fill edge                                                                                                                                                            | `geometry().box` is `boxOfDims(intrinsicDims)`, the same object layout places |
-| Claims in `spread` and `stack`             | stroke edge at the two outer ends, fill edge between parts                                                                                                           | `claimedOverhang`, `padExtent` (\#1428)                                       |
-| `pack`, `Overlap.separate()`               | fill edge on main for every shape; stroke edge for a circle on this branch, and stroke edge for an enclosure's own circle                                            | `enclosingCircle(p.geometry())`                                               |
-| `enclose` blob, fillet, spine, oval        | stroke edge around lines and unfilled rings; fill edge around rects, polygons, bands and filled shapes; a circle is fill edge on main and stroke edge on this branch | member outlines, which carry their stroke `width`                             |
-| `enclose` `Shape.box()`                    | fill edge                                                                                                                                                            | member `dims`                                                                 |
-| Arrows, `connect`                          | fill edge                                                                                                                                                            | endpoint `dims`                                                               |
-| Labels avoiding marks                      | stroke edge                                                                                                                                                          | fill area plus stroke bands (`labels/collide.ts`)                             |
-| Tooltips                                   | fill edge                                                                                                                                                            | outline points or `dims`                                                      |
-| `cut`, Porter-Duff operators               | fill edge                                                                                                                                                            | exact only when the operand has no stroke (\#1297)                            |
-| Root canvas size                           | stroke edge                                                                                                                                                          | `strokeOverhang` in `gofish.tsx`                                              |
+| Operation                                  | Reads                                                                                                                                                              | Where in the code                                                             |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------- |
+| Layout box, align, axes, other constraints | geometry                                                                                                                                                           | `geometry().box` is `boxOfDims(intrinsicDims)`, the same object layout places |
+| Claims in `spread` and `stack`             | stroke edge at the two outer ends, geometry between parts                                                                                                          | `claimedOverhang`, `padExtent` (\#1428)                                       |
+| `pack`, `Overlap.separate()`               | geometry on main for every shape; stroke edge for a circle on this branch, and stroke edge for an enclosure's own circle                                           | `enclosingCircle(p.geometry())`                                               |
+| `enclose` blob, fillet, spine, oval        | stroke edge around lines and unfilled rings; geometry around rects, polygons, bands and filled shapes; a circle is geometry on main and stroke edge on this branch | member outlines, which carry their stroke `width`                             |
+| `enclose` `Shape.box()`                    | geometry                                                                                                                                                           | member `dims`                                                                 |
+| Arrows, `connect`                          | geometry                                                                                                                                                           | endpoint `dims`                                                               |
+| Labels avoiding marks                      | stroke edge                                                                                                                                                        | fill area plus stroke bands (`labels/collide.ts`)                             |
+| Tooltips                                   | geometry                                                                                                                                                           | outline points or `dims`                                                      |
+| `cut`, Porter-Duff operators               | geometry                                                                                                                                                           | exact only when the operand has no stroke (\#1297)                            |
+| Root canvas size                           | stroke edge                                                                                                                                                        | `strokeOverhang` in `gofish.tsx`                                              |
 
-So GoFish already keeps two boxes. The fill box is the layout box. The stroke edge is carried by each outline's stroke `width`, by `strokeOverhang`, and by an enclosing circle where a shape adds it. The three inconsistencies are these.
+So GoFish already reads two shapes. The geometry is the layout box. The stroke edge is carried by each outline's stroke `width`, by `strokeOverhang`, and by an enclosing circle where a shape adds it. The three inconsistencies are these.
 
-1.  `enclose` pads from the stroke edge around some shapes and from the fill edge around others, depending on the shape kind of the member and of the outline.
-2.  `pack` keeps circles' stroke edges apart, and `spread` keeps their fill edges apart, at the same spacing.
-3.  A `spread` counts the stroke edge at its ends but hands each part a room that a part fills with its fill edge (\#1428).
+1.  `enclose` pads from the stroke edge around some shapes and from the geometry around others, depending on the shape kind of the member and of the outline.
+2.  `pack` keeps circles' stroke edges apart, and `spread` keeps their geometries apart, at the same spacing.
+3.  A `spread` counts the stroke edge at its ends but hands each part a room that a part fills with its geometry (\#1428).
 
 ## What other systems do
 
@@ -141,15 +138,15 @@ Each card says what the system's size means, whether the stroke counts, where th
 
 #### tldraw
 
-- A shape's `w` and `h` are its fill edge. The rectangle and ellipse fill edges span exactly 0 to `w` and 0 to `h`, and the stroke width does not enter them.
-- `getGeometry` is used "for hit testing, selection bounds, snapping, and arrow bindings", so all of these read the fill edge. Hit testing adds a margin instead.
+- A shape's `w` and `h` are its geometry. The rectangle and ellipse geometries span exactly 0 to `w` and 0 to `h`, and the stroke width does not enter them.
+- `getGeometry` is used "for hit testing, selection bounds, snapping, and arrow bindings", so all of these read the geometry. Hit testing adds a margin instead.
 - A bound arrow stops short of its target by a fixed offset plus half the arrow's stroke plus half the target's stroke, so the gap is measured between stroke edges.
 
 Source: [getGeoShapePath.ts](https://github.com/tldraw/tldraw/blob/main/packages/tldraw/src/lib/shapes/geo/getGeoShapePath.ts), [straight-arrow.ts](https://github.com/tldraw/tldraw/blob/main/packages/tldraw/src/lib/shapes/arrow/straight-arrow.ts), [docs](https://tldraw.dev/examples/shape-with-geometry).
 
 #### Excalidraw
 
-- An element's `width` and `height` are its fill edge. `getElementAbsoluteCoords` and `getCommonBounds` have no stroke term, and alignment reads `getCommonBoundingBox`, which is built on them.
+- An element's `width` and `height` are its geometry. `getElementAbsoluteCoords` and `getCommonBounds` have no stroke term, and alignment reads `getCommonBoundingBox`, which is built on them.
 - An arrow's binding gap is 5 px plus half the target's stroke. The code says "gaps exclude element strokeWidth", so the gap is from the stroke edge.
 - Finding elements in a box takes `includeStroke = true`, "whether elements extend by their stroke, as they render".
 
@@ -174,8 +171,8 @@ r.getBBox();
 r.getBBox({ stroke: true });
 ```
 
-- SVG 2's `getBBox` takes options whose defaults are `fill = true` and `stroke = false`, so the default box is the fill edge.
-- Strokes are centered on the fill edge, with no inside or outside option. `paint-order` only says whether the fill or the stroke is painted first (from memory).
+- SVG 2's `getBBox` takes options whose defaults are `fill = true` and `stroke = false`, so the default box is the geometry.
+- Strokes are centered on the geometry, with no inside or outside option. `paint-order` only says whether the fill or the stroke is painted first (from memory).
 
 Source: [SVG 2, getBBox](https://www.w3.org/TR/SVG2/types.html).
 
@@ -216,7 +213,7 @@ Source: [InsettableShape](https://developer.apple.com/documentation/swiftui/inse
 
 #### Illustrator and Inkscape
 
-- Illustrator's "Use Preview Bounds" setting switches the size, the transform box and alignment from the fill edge to the stroke edge. Users who turn it on are told to set the stroke to Inside so that both agree.
+- Illustrator's "Use Preview Bounds" setting switches the size, the transform box and alignment from the geometry to the stroke edge. Users who turn it on are told to set the stroke to Inside so that both agree.
 - Inkscape has a "Bounding box to use" preference, visual (with the stroke) or geometric (without it).
 - Both have stroke alignment: inside, center and outside.
 
@@ -224,9 +221,9 @@ Source: Adobe community answers, e.g., [this thread](https://community.adobe.com
 
 #### Charting libraries
 
-- d3, Vega, Vega-Lite, ggplot2, Observable Plot and matplotlib all center the stroke on the fill edge and size the fill edge from the data. A thicker stroke never changes a bar's height (from memory).
+- d3, Vega, Vega-Lite, ggplot2, Observable Plot and matplotlib all center the stroke on the geometry and size the geometry from the data. A thicker stroke never changes a bar's height (from memory).
 - Vega's scene bounds add half the stroke width (more for square caps and miter joins). Vega reads these bounds to lay out axes, legends and titles, and to size the view (the layout use is from memory).
-- Observable Plot's `inset` shrinks a rect's fill edge inside its band. It is spacing, not stroke alignment (from memory).
+- Observable Plot's `inset` shrinks a rect's geometry inside its band. It is spacing, not stroke alignment (from memory).
 
 Source: [vega-scenegraph boundStroke.js](https://github.com/vega/vega/blob/main/packages/vega-scenegraph/src/bound/boundStroke.js). The rest is from memory.
 
@@ -246,55 +243,55 @@ Source: [TikZ manual, shapes](https://tikz.dev/tikz-shapes), [penwidth](https://
 
 ## What the precedent says
 
-1.  Every system keeps the fill edge as the size the author types. A stroke never changes a shape's `w`, `h` or `r` in tldraw, Excalidraw, Figma, SVG, SwiftUI or any charting library.
-2.  Most systems keep a second, stroke box, and read it per operation. Figma, SVG 2, Vega and Excalidraw's selection all do. The stroke box decides what is visible and what gets cut off.
+1.  Every system keeps the geometry as the size the author types. A stroke never changes a shape's `w`, `h` or `r` in tldraw, Excalidraw, Figma, SVG, SwiftUI or any charting library.
+2.  Most systems keep a second box, around the stroked shape, and read it per operation. Figma, SVG 2, Vega and Excalidraw's selection all do. That box decides what is visible and what gets cut off.
 3.  Gaps to something drawn are measured from the stroke edge. The arrow gaps in tldraw and Excalidraw and the anchors in TikZ all add half the target's stroke.
-4.  Placement, alignment and snapping read the fill edge in tldraw and Excalidraw. The design tools let the author switch this to the stroke edge (Illustrator's preview bounds, Inkscape's visual box, Figma's `strokesIncludedInLayout`), and they add stroke alignment so that the two boxes can agree.
+4.  Placement, alignment and snapping read the geometry in tldraw and Excalidraw. The design tools let the author switch this to the stroke edge (Illustrator's preview bounds, Inkscape's visual box, Figma's `strokesIncludedInLayout`), and they add stroke alignment so that the two boxes can agree.
 5.  Where the stroke sits is a separate setting from which box an operation reads. Figma, Illustrator, Inkscape and SwiftUI have both settings.
 
 ## Does it depend on how the stroke is used?
 
-Yes. Each operation below wants one box, and the reasons fall into two groups. An operation that turns data into a size or a position, or lines parts up, wants the fill edge, because a style change must not move it. An operation that keeps a distance from what is drawn, or decides what is visible, wants the stroke edge.
+Yes. Each operation below wants one box, and the reasons fall into two groups. An operation that turns data into a size or a position, or lines parts up, wants the geometry, because a style change must not move it. An operation that keeps a distance from what is drawn, or decides what is visible, wants the stroke edge.
 
-| Operation                       | Wants       | Why, with a hard example                                                                                                                                                                                                                     |
-| ------------------------------- | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A bar's height and its baseline | fill edge   | A bar of 80 must end at 80. A highlighted bar with a 3 px stroke would otherwise show 77.                                                                                                                                                    |
-| `stack` of stroked bars         | fill edge   | Stacked bars with a white 1 px stroke are the common style. With the fill edge the segments meet and the strokes overlap at the seam. With the stroke edge a gap of one stroke opens at every seam and the total no longer matches the axis. |
-| `spread` spacing                | fill edge   | Josh's case of a highlighted mark. Giving one bar a thicker stroke must not push every bar after it to the right.                                                                                                                            |
-| `pack` with spacing             | fill edge   | The same case in a bubble chart. Packing reads like spacing, and a selected circle with a thick stroke must not move the others.                                                                                                             |
-| `Constraint.align`              | fill edge   | Aligning a stroked box and a text by their left edges should line up the edges you set, as a same-size rect and text do.                                                                                                                     |
-| `enclose` padding and clearance | stroke edge | Padding is the white space you see between the outline and the member. Around a 10 px stroke, 6 px of padding from the fill edge leaves 1 px of white.                                                                                       |
-| A label's offset from a mark    | stroke edge | A label 4 px from a thick-stroked dot should be 4 px from the dot you see. Label placement already does this.                                                                                                                                |
-| An arrow's endpoint             | stroke edge | The arrowhead should touch the node's border, not sink half a stroke into it, as in tldraw, Excalidraw and TikZ.                                                                                                                             |
-| `cut` and clipping              | fill edge   | The region a shape clips to is its area. A stroke drawn on the result is drawn on that fill edge.                                                                                                                                            |
-| Hit area and tooltip            | stroke edge | A pointer on a thick border is on the mark. A margin for thin marks is a separate matter (\#849).                                                                                                                                            |
-| Root canvas size                | stroke edge | Anything else cuts the stroke off at the edge, as in \#1428 and \#1335.                                                                                                                                                                      |
+| Operation                       | Wants       | Why, with a hard example                                                                                                                                                                                                                    |
+| ------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A bar's height and its baseline | geometry    | A bar of 80 must end at 80. A highlighted bar with a 3 px stroke would otherwise show 77.                                                                                                                                                   |
+| `stack` of stroked bars         | geometry    | Stacked bars with a white 1 px stroke are the common style. With the geometry the segments meet and the strokes overlap at the seam. With the stroke edge a gap of one stroke opens at every seam and the total no longer matches the axis. |
+| `spread` spacing                | geometry    | Josh's case of a highlighted mark. Giving one bar a thicker stroke must not push every bar after it to the right.                                                                                                                           |
+| `pack` with spacing             | geometry    | The same case in a bubble chart. Packing reads like spacing, and a selected circle with a thick stroke must not move the others.                                                                                                            |
+| `Constraint.align`              | geometry    | Aligning a stroked box and a text by their left edges should line up the edges you set, as a same-size rect and text do.                                                                                                                    |
+| `enclose` padding and clearance | stroke edge | Padding is the white space you see between the outline and the member. Around a 10 px stroke, 6 px of padding from the geometry leaves 1 px of white.                                                                                       |
+| A label's offset from a mark    | stroke edge | A label 4 px from a thick-stroked dot should be 4 px from the dot you see. Label placement already does this.                                                                                                                               |
+| An arrow's endpoint             | stroke edge | The arrowhead should touch the node's border, not sink half a stroke into it, as in tldraw, Excalidraw and TikZ.                                                                                                                            |
+| `cut` and clipping              | geometry    | The region a shape clips to is its area. A stroke drawn on the result is drawn on that geometry.                                                                                                                                            |
+| Hit area and tooltip            | stroke edge | A pointer on a thick border is on the mark. A margin for thin marks is a separate matter (\#849).                                                                                                                                           |
+| Root canvas size                | stroke edge | Anything else cuts the stroke off at the edge, as in \#1428 and \#1335.                                                                                                                                                                     |
 
-Josh's thought that "the ink inside should be the same but the stroke can differ" is the case of small multiples, or one highlighted mark with a thicker stroke. Every operation in the fill edge group keeps that case stable. Every operation in the stroke edge group moves by half the stroke, and only around the highlighted mark, which is the point of those operations.
+Josh's thought that "the ink inside should be the same but the stroke can differ" is the case of small multiples, or one highlighted mark with a thicker stroke. Every operation in the geometry group keeps that case stable. Every operation in the stroke edge group moves by half the stroke, and only around the highlighted mark, which is the point of those operations.
 
 ## Approaches
 
-The sketch shows one stroked bar of value 80 next to an unstroked one under each choice. It is a hand-made sketch, not a render. The dashed red line is the fill edge.
+The sketch shows one stroked bar of value 80 next to an unstroked one under each choice. It is a hand-made sketch, not a render. The dashed red line is the geometry.
 
-A, C, and D with a centered stroke. The fill edge is on the data, and the stroke edge hangs 5 px past it.
+A, C, and D with a centered stroke. The geometry is on the data, and the stroke edge hangs 5 px past it.
 
-B. The stroke edge is on the data, so the fill edge shrinks by 5 px on each side.
+B. The stroke edge is on the data, so the geometry shrinks by 5 px on each side.
 
-D with `strokeAlign: "inside"`. The same pixels as B, but the fill edge stays on the data and the stroke is drawn inside it.
+D with `strokeAlign: "inside"`. The same pixels as B, but the geometry stays on the data and the stroke is drawn inside it.
 
-### A. One box, the fill edge
+### A. One box, the geometry
 
-The stroke is paint only, as a CSS `outline` is. Every operation reads the fill edge, and only the canvas grows to show the stroke edge. Authors write nothing new. Enclosures around strokes and arrows into thick borders move inward by half a stroke compared with today's stroke edge cases. It fails where a distance is meant to be seen. For example, 6 px of padding around a 10 px stroke leaves 1 px of white, as in the first render, and labels would sit on strokes.
+The stroke is paint only, as a CSS `outline` is. Every operation reads the geometry, and only the canvas grows to show the stroke edge. Authors write nothing new. Enclosures around strokes and arrows into thick borders move inward by half a stroke compared with today's stroke edge cases. It fails where a distance is meant to be seen. For example, 6 px of padding around a 10 px stroke leaves 1 px of white, as in the first render, and labels would sit on strokes.
 
 ### B. One box, the stroke edge
 
-This is the rule \#1426 started. Every operation reads the stroke edge, so a shape's data size is its stroke edge size. Authors write nothing new. Every stroked bar shrinks by one stroke, and its fill edge moves off the data edge by half a stroke. It fails in the bar chart above, where a highlighted bar with a thicker stroke shows a smaller fill edge and pushes its neighbors in a spread. A line has a fill edge of no width, so its stroke box is the whole stroke, and an axis line's position would move with its width.
+This is the rule \#1426 started. Every operation reads the stroke edge, so a shape's data size is its stroke edge size. Authors write nothing new. Every stroked bar shrinks by one stroke, and its geometry moves off the data edge by half a stroke. It fails in the bar chart above, where a highlighted bar with a thicker stroke shows a smaller geometry and pushes its neighbors in a spread. A line has a geometry of no width, so its stroked shape is the whole stroke, and an axis line's position would move with its width.
 
 ### C. Two boxes, chosen per operation by a fixed table
 
-Layout and data read the fill edge. Operations that keep a distance from what is drawn read the stroke edge: `enclose` padding and clearance, label offsets, arrow ends, hit areas and the canvas. This is what tldraw, Excalidraw, Figma, SVG 2 and Vega do. Authors write nothing new, and one sentence states the table. What moves is the enclose outlines that pad from the fill edge today (they move out by half the member's stroke), arrow ends (they stop at the stroke edge), and a pack of stroked circles on this branch (strokes overlap at spacing 0, as they do in a spread). It fails for an author who wants a stroked chain to touch at the stroke edge, who adds the stroke width to the spacing.
+Layout and data read the geometry. Operations that keep a distance from what is drawn read the stroke edge: `enclose` padding and clearance, label offsets, arrow ends, hit areas and the canvas. This is what tldraw, Excalidraw, Figma, SVG 2 and Vega do. Authors write nothing new, and one sentence states the table. What moves is the enclose outlines that pad from the geometry today (they move out by half the member's stroke), arrow ends (they stop at the stroke edge), and a pack of stroked circles on this branch (strokes overlap at spacing 0, as they do in a spread). It fails for an author who wants a stroked chain to touch at the stroke edge, who adds the stroke width to the spacing.
 
-GoFish already has most of C. The fill box is the layout box, outlines carry their stroke width, and the canvas and labels read the stroke edge. C is finishing that table so that it depends on the operation, not on the shape.
+GoFish already has most of C. The geometry is the layout box, outlines carry their stroke width, and the canvas and labels read the stroke edge. C is finishing that table so that it depends on the operation, not on the shape.
 
 ### D. Stroke alignment as an option on the mark
 
@@ -324,7 +321,7 @@ chart(sales).flow(spread(by="region", dir="x")).mark(
 )
 ```
 
-The author picks where the stroke sits: `"inside"`, `"center"` or `"outside"`. With inside, the stroke edge is the fill edge, so both boxes agree and the question goes away for that mark. Figma, Illustrator, Inkscape and SwiftUI's `strokeBorder` work this way. It fails in three places.
+The author picks where the stroke sits: `"inside"`, `"center"` or `"outside"`. With inside, the stroke edge is the geometry's edge, so both shapes agree and the question goes away for that mark. Figma, Illustrator, Inkscape and SwiftUI's `strokeBorder` work this way. It fails in three places.
 
 - A line, an arc and text have no inside, so they keep a centered stroke and the question comes back for them.
 - A thin mark loses its fill. A 3 px wide bar with a 2 px inside stroke is all stroke, and a scatter dot of radius 3 with a 3 px stroke has no fill left.
@@ -332,9 +329,9 @@ The author picks where the stroke sits: `"inside"`, `"center"` or `"outside"`. W
 
 ### How C and D relate, and what fixes the known bugs
 
-C and D compose. D decides where the stroke edge sits relative to the fill edge, and C decides which of the two boxes an operation reads. With D's inside, the two boxes are equal, so C's table gives the same answer for both groups. Neither replaces the other, so D can be added later without changing C.
+C and D compose. D decides where the stroke edge sits relative to the geometry, and C decides which of the two shapes an operation reads. With D's inside, the two shapes are equal, so C's table gives the same answer for both groups. Neither replaces the other, so D can be added later without changing C.
 
-C removes all three inconsistencies. Pack and spread both read the fill edge. Enclose padding reads the stroke edge for every member and every outline shape. For \#1428, a spread already claims the stroke edge at its two ends and the fill edge between parts, which is C's rule. The fix is to hand a part that fills its room the room less its overhang, so that its stroke edge, not its fill edge, fills the room. B also removes both, but moves every stroked bar. A removes the enclose inconsistency the other way and leaves \#1428 for the same fix as C. D fixes neither, because the default stays centered.
+C removes all three inconsistencies. Pack and spread both read the geometry. Enclose padding reads the stroke edge for every member and every outline shape. For \#1428, a spread already claims the stroke edge at its two ends and the geometry between parts, which is C's rule. The fix is to hand a part that fills its room the room less its overhang, so that its stroke edge, not its geometry, fills the room. B also removes both, but moves every stroked bar. A removes the enclose inconsistency the other way and leaves \#1428 for the same fix as C. D fixes neither, because the default stays centered.
 
 ## Where the line is <span class="new">new</span>
 
@@ -359,7 +356,7 @@ So the wording "layout" against "a distance kept" does not draw a line he can ap
 - `enclose` goes around the stroke edge.
 - `stack` ignores the stroke, because a stroke adds no data.
 - `spread` behaves the same way as `pack`.
-- In a grouped bar chart the stroke edges touch, and in a histogram the fill edges touch.
+- In a grouped bar chart the stroke edges touch, and in a histogram the geometries touch.
 - A highlighted bar takes more room by default, perhaps with a way to turn that off.
 
 On round 2's line, that the unit decides, he wrote this.
@@ -368,64 +365,72 @@ On round 2's line, that the unit decides, he wrote this.
 >
 > but it seems like it could also be related to embedding b/c eg maybe you have a data-driven stroke width but the stroke is not embedded
 
-### Naming the two edges <span class="new">proposed</span>
+On round 3's line, which said a gap in angles reads the geometry, he answered "Yes for straight axes, and I want to think more about polar", with this note.
 
-Josh also wrote this about the names of round 1.
+> I believe the problem here (which has come up in previous work we've done as well) is that we need to agree on there being a space between data and pixels, which I have called underlying space in the codebase currently. And this space is where layout happens (before coordinate transformation\!) and also where embedding happens. Angle and pixels is the wrong question b/c they are the same in underlying space and different in pixel/coordinate space (but not in a way that we should be able to logically branch on b/c it's after layout\!)
 
-> yeah I'm not convinced that path and ink are good names. path is very ambiguous at least. ink is ok, but I'm not convinced by it yet either
+On the names, he wrote this.
 
-| Pair                 | Precedent                                                                                                                                                                                                                                                               | Already means something in GoFish?                                                                                            | As an option value                                                  |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| path, ink            | "ink" in Pango's ink rectangle and CSS "ink overflow" (from memory). No system names a box "path".                                                                                                                                                                      | `path` is a public export (the path helpers), the SVG `<path>`, and the route an arrow takes                                  | `{ between: "path" }` reads as a route                              |
-| fill box, stroke box | CSS `transform-box` and `clip-path` keywords `fill-box` and `stroke-box`. SVG 2 "object bounding box", "the bounding box that contains only an element's geometric shape", and "stroke bounding box", which adds "its stroke shape". SVG 2 `getBBox({ fill, stroke })`. | `fill` and `stroke` are the paint options on every mark, and the boxes are what that paint covers, so the meaning is the same | `{ stroke: false }` or `{ box: "fill" }`                            |
-| geometric, visual    | Inkscape's geometric and visual bounding box. Illustrator's `geometricBounds` and `visibleBounds` (from memory). Figma's bounding box and render bounds.                                                                                                                | free in the public API                                                                                                        | `{ box: "visual" }`, but "visual" also takes in shadows and markers |
-| shape, paint         | none for boxes                                                                                                                                                                                                                                                          | `Shape` is the family of enclosure outlines                                                                                   | unclear                                                             |
-| logical, ink         | Pango's logical and ink rectangles (from memory)                                                                                                                                                                                                                        | free                                                                                                                          | "logical" means a text advance, not a shape's geometry              |
+> how are fill and stroke boxes different from geometry? what does geometry mean?
 
-tldraw calls its extent the shape's geometry and Excalidraw its element bounds, with an `includeStroke` flag (from the source read in round 1). I recommend fill box and stroke box, with fill edge and stroke edge for the edges themselves, because two web standards use them for exactly this and they reuse the paint words a GoFish author already writes. The runner-up is geometric and visual, from the design tools. "Path" fails because it already names three other things. The rest of this page uses the recommended names, which are proposed, not decided.
+On the treemap, he wrote this.
 
-The line below needs one more word, for what a size or a position belongs to. Round 3's brief called it the body. "Body" already names what a `createMark` function returns, so it would mean two things. I recommend **geometry**, defined in the [Terms](#terms). GoFish uses it already (`GoFishNode.geometry()` reports a node's box, enclosing circle and outline), and so do SVG 2 ("geometric shape"), tldraw (a shape's geometry) and Illustrator (`geometricBounds`, from memory). The fill box is the box of a shape's geometry. The brief also said that for a mark that is only a stroke the stroke is the body. Case 9 shows that is not needed: an unfilled rect still has its four sides as its geometry, and a line has geometry with no width, so a gap next to either reads its stroke because the stroke is all that is painted there.
+> I think there is a legit question here that we have not considered which is that when we want to be able to read the sizes in a hierarchy precisely then we need no gaps ie stack or partition behavior but there are also times where we like gaps b/c it makes the levels easier to distinguish but it makes the composite area readings much harder
 
-### The line: what the option is
+### Naming the two shapes <span class="new">proposed</span>
 
-**A size or a position reads the mark's geometry. A gap reads what is painted.**
+Round 1 called them path and ink, which Josh did not like ("path is very ambiguous at least"). Round 3 used geometry, fill box and fill edge, which is three words for one thing, as he pointed out. The fill box is only the box of the geometry. So this page now has two terms, defined in the [Terms](#terms).
 
-- A size or a position is `w`, `h`, `r`, `x`, `y`, `cx`, `cy`, the amounts a `stack` adds up, the bins a `partition` places, alignment and baselines, and a tile's area. These read the fill edge, whether they come from data or are typed in pixels.
+- **Geometry** is the shape the author describes. Its box, its enclosing circle and its outline are all read from it. GoFish uses the word already (`GoFishNode.geometry()`), and so do SVG 2 ("geometric shape"), tldraw (a shape's geometry) and Illustrator (`geometricBounds`, from memory).
+- **The stroked shape** is the geometry widened by half the stroke on each side, and its edge is the stroke edge. SVG 2 calls the same thing the "stroke shape".
+
+| Other pairs          | Why not                                                                                                  |
+| -------------------- | -------------------------------------------------------------------------------------------------------- |
+| path, ink            | `path` already names the path helpers, the SVG `<path>` and an arrow's route                             |
+| fill box, stroke box | CSS's `fill-box` and `stroke-box`; boxes only, and a circle or an outline is read from the same geometry |
+| geometric, visual    | Inkscape's and Illustrator's bounds; "visual" also takes in shadows and markers                          |
+
+"Body", from round 3's brief, already names what a `createMark` function returns. A mark that is only a stroke needs no third term: an unfilled rect still has its four sides as its geometry, and a line has geometry with no width.
+
+### The line on straight axes
+
+**A size or a position reads the mark's geometry. A gap reads what is painted.** On 2026-12-07 Josh agreed to this for straight axes. <span class="decided">decided</span> Polar is the subject of [Is the stroke embedded?](#embedding) below.
+
+- A size or a position is `w`, `h`, `r`, `x`, `y`, `cx`, `cy`, the amounts a `stack` adds up, the bins a `partition` places, alignment and baselines, and a tile's area. These read the geometry, whether they come from data or are typed in pixels.
 - A gap is the `spacing` of `spread`, `pack` and `tile`, `enclose` padding and clearance, a label's offset, an arrow's gap, and the canvas margin. A gap is about what a person sees, so it is measured between stroke edges.
-- It works per axis, so bars in a spread along x keep their gap between stroke edges on x, and their heights on y read the fill edge.
+- It works per axis, so bars in a spread along x keep their gap between stroke edges on x, and their heights on y read the geometry.
 
-It replaces round 2's line, "a quantity on a data scale reads the fill edge, a distance in pixels reads the stroke edge". The unit was only a stand-in for what the option is, and it fails three ways.
+It replaces round 2's line, "a quantity on a data scale reads the geometry, a distance in pixels reads the stroke edge". The unit was only a stand-in for what the option is, and it fails two ways.
 
-- It needed an exception for sizes typed in pixels, e.g., `w: 20`, which are pixels and still read the fill edge.
+- It needed an exception for sizes typed in pixels, e.g., `w: 20`, which are pixels and still read the geometry.
 - A stroke width from data would make the stroke data, and the unit would then say nothing about where it goes. Josh named this case.
-- A spacing can be in the space's units, e.g., the spacing of 0.2 between wedges in the polar render below, which is an angle. The unit would call it data, but it is still a gap.
 
-In all nine cases below both wordings give the same picture except case 8, where the unit gave two answers and the new line gives one. In case 7 they give the same picture for different reasons.
+In the nine cases below both wordings give the same picture except case 8, where the unit gave two answers. In case 7 they give the same picture for different reasons.
 
-The engine tells sizes from gaps by the operator, not by looking at the data. A histogram made with `partition` places bins, which are positions, so its fill edges touch. A row of bins made with `spread` keeps a gap, so its stroke edges touch. The stories make histograms both ways, about 13 with `spread` over a binned key (e.g., the Vega-Lite histogram, with `spacing: 1`) and about 13 with `partition`. None of them has a stroke.
+The engine tells sizes from gaps by the operator, not by looking at the data. A histogram made with `partition` places bins, which are positions, so its geometries touch. A row of bins made with `spread` keeps a gap, so its stroke edges touch. The stories make histograms both ways, about 13 with `spread` over a binned key (e.g., the Vega-Lite histogram, with `spacing: 1`) and about 13 with `partition`. None of them has a stroke.
 
 | Josh's point                                                 | What the option is                                        |
 | ------------------------------------------------------------ | --------------------------------------------------------- |
 | `enclose` goes around the stroke edge                        | yes, padding is a gap                                     |
 | `stack` ignores the stroke                                   | yes, the amounts are sizes                                |
 | `spread` behaves like `pack`                                 | yes, both keep a gap between stroke edges                 |
-| grouped bars touch at stroke edge, a histogram at fill edges | yes, a `spread` keeps a gap and a `partition` places bins |
+| grouped bars touch at stroke edge, a histogram at geometries | yes, a `spread` keeps a gap and a `partition` places bins |
 | a highlighted bar takes more room                            | yes, along the spread; nothing moves along the data axis  |
 
-The cases below test the line. Each is a render of today's behavior with its code above it, and where the picture would change, a stand-in. A stand-in is a variant written on today's API that draws what the rule would draw, by adding the stroke width to a spacing or a padding. The renders are on the `withbounds-prototype` branch, where a circle's enclosing circle includes its stroke, so `pack` keeps circles' stroke edges apart and `Shape.spine()` pads from a circle's stroke edge. On `main` both read the fill edge. Every other render is the same on `main`.
+The cases below test the line. Each is a render of today's behavior with its code above it, and where the picture would change, a stand-in. A stand-in is a variant written on today's API that draws what the rule would draw, by adding the stroke width to a spacing or a padding. The renders are on the `withbounds-prototype` branch, where a circle's enclosing circle includes its stroke, so `pack` keeps circles' stroke edges apart and `Shape.spine()` pads from a circle's stroke edge. On `main` both read the geometry. Every other render is the same on `main`.
 
-| Case                                   | Operation             | What the option is (size, position, or gap)           | Reads                                             | Today                                                      | Changes?                        |
-| -------------------------------------- | --------------------- | ----------------------------------------------------- | ------------------------------------------------- | ---------------------------------------------------------- | ------------------------------- |
-| 1a. Histogram                          | `partition` over bins | position                                              | fill edge                                         | fill edge                                                  | no                              |
-| 1b. Grouped bars, spacing 0            | `spread`              | gap                                                   | stroke edge                                       | fill edge                                                  | yes, the stroke edges touch     |
-| 2\. Stacked bars                       | `stack`               | size                                                  | fill edge                                         | fill edge                                                  | no                              |
-| 3\. Circles, spacing 0                 | `pack`, `spread`      | gap                                                   | stroke edge                                       | pack stroke edge here, fill edge on main; spread fill edge | yes, the spread                 |
-| 4\. Highlighted bar                    | `spread`              | gap on x, size on y                                   | stroke edge on x, fill edge on y                  | fill edge                                                  | yes, the neighbors move on x    |
-| 5\. Enclosure                          | `enclose` padding     | gap                                                   | stroke edge                                       | depends on the shape                                       | yes, for rects and box outlines |
-| 6\. Scatter                            | positions on a scale  | position                                              | center                                            | center                                                     | no                              |
-| 7\. Child that fills its room (\#1428) | room in a `spread`    | gap between parts and at the canvas; the rest is size | stroke edge for the gaps                          | bug, drawn past the canvas                                 | yes, a fix                      |
-| 8\. Treemap with spacing               | `tile`                | size (area), gap (spacing)                            | fill edge for area, stroke edge for the gap       | fill edge, drawn past the canvas                           | yes, see below                  |
-| 9\. Marks that are only a stroke       | `spread`, `stack`     | gap in the spread, size in the stack                  | stroke edge in the spread, fill edge in the stack | fill edge in both                                          | yes, the spread                 |
+| Case                                   | Operation             | What the option is (size, position, or gap)           | Reads                                            | Today                                                    | Changes?                        |
+| -------------------------------------- | --------------------- | ----------------------------------------------------- | ------------------------------------------------ | -------------------------------------------------------- | ------------------------------- |
+| 1a. Histogram                          | `partition` over bins | position                                              | geometry                                         | geometry                                                 | no                              |
+| 1b. Grouped bars, spacing 0            | `spread`              | gap                                                   | stroke edge                                      | geometry                                                 | yes, the stroke edges touch     |
+| 2\. Stacked bars                       | `stack`               | size                                                  | geometry                                         | geometry                                                 | no                              |
+| 3\. Circles, spacing 0                 | `pack`, `spread`      | gap                                                   | stroke edge                                      | pack stroke edge here, geometry on main; spread geometry | yes, the spread                 |
+| 4\. Highlighted bar                    | `spread`              | gap on x, size on y                                   | stroke edge on x, geometry on y                  | geometry                                                 | yes, the neighbors move on x    |
+| 5\. Enclosure                          | `enclose` padding     | gap                                                   | stroke edge                                      | depends on the shape                                     | yes, for rects and box outlines |
+| 6\. Scatter                            | positions on a scale  | position                                              | center                                           | center                                                   | no                              |
+| 7\. Child that fills its room (\#1428) | room in a `spread`    | gap between parts and at the canvas; the rest is size | stroke edge for the gaps                         | bug, drawn past the canvas                               | yes, a fix                      |
+| 8\. Treemap with spacing               | `tile`                | size (area); spacing or inset, see \#1406             | geometry for area; the spacing is open           | geometry, drawn past the canvas                          | not decided here                |
+| 9\. Marks that are only a stroke       | `spread`, `stack`     | gap in the spread, size in the stack                  | stroke edge in the spread, geometry in the stack | geometry in both                                         | yes, the spread                 |
 
 ### 1\. Histogram and grouped bars
 
@@ -445,7 +450,7 @@ chart(ratings, { axes: true })
 
 ![A histogram whose neighboring bars share one stroke](img/sb-histogram-today.png)
 
-_1a. Today, here and on main, and the same under the rule. The bin edges are data, so the fill edges touch at 2, 3 and 4 and the two strokes on each edge lie on one line._
+_1a. Today, here and on main, and the same under the rule. The bin edges are data, so the geometries touch at 2, 3 and 4 and the two strokes on each edge lie on one line._
 
 ```js
 // Case 1b, today. Grouped bars, the series spread with
@@ -461,7 +466,7 @@ chart(sales)
 
 ![Grouped bars whose strokes overlap inside each group](img/sb-grouped-today.png)
 
-_1b. Today, here and on main. The fill edges of x and y touch, so their strokes overlap._
+_1b. Today, here and on main. The geometries of x and y touch, so their strokes overlap._
 
 ```js
 // Case 1b, stand-in: the spacing of 0 is kept between
@@ -498,7 +503,7 @@ chart(
   .render(container, { w: 120, h: 180 });
 ```
 
-![Today, here and on main, and the same under the rule. The fill edges meet at 30 and 70 and the top fill edge ends at 90 on the axis.](img/sb-stack-stroked.png)
+![Today, here and on main, and the same under the rule. The geometries meet at 30 and 70 and the top of the geometry ends at 90 on the axis.](img/sb-stack-stroked.png)
 
 ### 3\. Circles in pack and in spread with spacing 0
 
@@ -519,7 +524,7 @@ spread({ dir: "x", spacing: 48, alignment: "middle" }, [
 
 ![Packed circles touching at stroke edge, spread circles overlapping strokes](img/sb-touching.png)
 
-_Today on this branch. The pack touches at the stroke edge and the spread at the fill edge. On main both touch at the fill edge._
+_Today on this branch. The pack touches at the stroke edge and the spread at the geometry. On main both touch at the geometry._
 
 ```js
 // Case 3, stand-in: the spread's circles touch at their
@@ -553,9 +558,9 @@ spread({ dir: "x", spacing: 16, alignment: "end" }, [
 ]).render(container, { w: 200, h: 120 });
 ```
 
-![Three bars, the middle stroked, spaced by fill edge](img/sb-baseline.png)
+![Three bars, the middle stroked, spaced by geometry](img/sb-baseline.png)
 
-_Today, here and on main. The fill edges are 16 px apart, so the stroked bar's stroke edge comes 5 px closer to each neighbor._
+_Today, here and on main. The geometries are 16 px apart, so the stroked bar's stroke edge comes 5 px closer to each neighbor._
 
 ```js
 // Case 4, stand-in: the spacing of 16 is kept
@@ -580,11 +585,11 @@ Josh suggested where a toggle could live.
 
 > one possibility is that we put this option on the spacing parameter alongside pitch, contour, etc or inside like spacing.box() or something
 
-It fits there, because the `Spacing` family already says between what a spacing is measured. `Spacing.box(gap)` measures between the facing edges of the parts' boxes, and `Spacing.pitch(distance, { at })` measures between the same point on each part. Both exist today. `Spacing.contour`, between outlines, is only proposed (the optical spacing page). Between stroke edges or between fill edges is the same kind of choice, so it belongs on the spacing, not on the mark.
+It fits there, because the `Spacing` family already says between what a spacing is measured. `Spacing.box(gap)` measures between the facing edges of the parts' boxes, and `Spacing.pitch(distance, { at })` measures between the same point on each part. Both exist today. `Spacing.contour`, between outlines, is only proposed (the optical spacing page). Between stroke edges or between geometries is the same kind of choice, so it belongs on the spacing, not on the mark.
 
 ```js
 // Proposed, not built. The highlighted bar of case 4 with
-// its neighbors kept still: 16 px between fill edges.
+// its neighbors kept still: 16 px between geometries.
 spread(
   {
     dir: "x",
@@ -614,10 +619,10 @@ spread(
 )
 ```
 
-- A bare number stays sugar for `Spacing.box(n)`, which is `Spacing.box(n, { stroke: true })`, so the box is the stroke box. The name `stroke` is SVG 2's, whose `getBBox({ stroke: true })` adds the stroke to the box. CSS would spell the same choice `{ box: "fill" }`, after its `fill-box` keyword.
+- A bare number stays sugar for `Spacing.box(n)`, which is `Spacing.box(n, { stroke: true })`, so the box is the stroked shape. The name `stroke` is SVG 2's, whose `getBBox({ stroke: true })` adds the stroke to the box. CSS would spell the same choice `{ box: "fill" }`, after its `fill-box` keyword.
 - A separate member such as `Spacing.path(8)` would be a preset of `box` with one option fixed, which the preset rule allows, but `path` already names GoFish's path helpers and the SVG path, so the option is the better spelling.
 - `pitch` at a part's middle or baseline needs no option, because a centered stroke does not move those points. At a part's start or end it would take the same option as `box`, and so would `atLeast`.
-- It reaches `spread` and `Constraint.distribute`, which take a `Spacing`. `pack`'s `spacing` is a plain number today, so it would have to take a `Spacing` first. `tile` does not need it if its cells read the fill edge (case 8). `enclose` padding and clearance and a label's offset are not a `Spacing`, and they do not need a toggle, because Josh's fixed point is that an enclosure goes around the stroke edge.
+- It reaches `spread` and `Constraint.distribute`, which take a `Spacing`. `pack`'s `spacing` is a plain number today, so it would have to take a `Spacing` first. `tile` does not need it if its cells read the geometry (case 8). `enclose` padding and clearance and a label's offset are not a `Spacing`, and they do not need a toggle, because Josh's fixed point is that an enclosure goes around the stroke edge.
 
 I recommend the stroke edge as the default now, and adding the option when a real example needs it.
 
@@ -634,7 +639,7 @@ spread({ dir: "x", spacing: 36, alignment: "middle" }, [
 ]).render(container, { w: 420, h: 110 });
 ```
 
-![Four enclosures, three padded from the fill edge](img/sb-enclose-padding.png)
+![Four enclosures, three padded from the geometry](img/sb-enclose-padding.png)
 
 _Today on this branch. Three outlines are 1 px from the stroke edge and the spine is 6 px from it. On main the spine is also 1 px from the stroke edge._
 
@@ -706,7 +711,7 @@ spread(
 
 ![Three stroked rects 12 px apart by stroke edge, inside the canvas](img/sb-fills-room-stand-in.png)
 
-_Stand-in for the rule. Each stroke edge fills its room, so each fill edge is the room less one stroke, and the stroke edges are 12 px apart._
+_Stand-in for the rule. Each stroke edge fills its room, so each geometry is the room less one stroke, and the stroke edges are 12 px apart._
 
 ### 8\. tile with spacing
 
@@ -733,7 +738,7 @@ chart([
 
 ![A treemap whose strokes overlap across 8 px gaps](img/sb-tile-today.png)
 
-_Today, here and on main. The fill edges are 8 px apart, so the strokes overlap by 2 px in each gap. The stroke edge is drawn 5 px past the canvas on every side._
+_Today, here and on main. The geometries are 8 px apart, so the strokes overlap by 2 px in each gap. The stroke edge is drawn 5 px past the canvas on every side._
 
 ```js
 // Case 8, stand-in for a gap between stroke edges: the same
@@ -749,11 +754,9 @@ tile({
 
 ![The same treemap with 8 px between stroke edges, the smallest tile almost all stroke](img/sb-tile-stand-in.png)
 
-_Stand-in for a gap between stroke edges. Every fill edge shrinks by one stroke, so the smallest tile is almost all stroke._
+_Stand-in for a gap between stroke edges. Every geometry shrinks by one stroke, so the smallest tile is almost all stroke._
 
-Under round 2's line this case had two answers. Under the new line it has one: a tile's area is a size, so it reads the fill edge, and the spacing is a gap, so it is between stroke edges. The stand-in draws that, and the arithmetic says what it costs. The data shares are 50, 25, 16.7 and 8.3%. Today, with fill edges 8 px apart, the fill areas are 52.9, 25, 15.6 and 6.5% of the total, because d3 takes the gap out of each cell after it splits the canvas by value. With the stroke added to every gap the smallest fill is 3.8%, under half its share. So the fills can sit between gaps measured at the stroke edge, and they carry area as closely as d3 lets them today, which is worse for small cells. Exact areas would need the split to happen after the gaps come out. A row layout can do that, and a squarified one cannot exactly, because a gap removes area in proportion to a cell's other side. The stand-in also still draws 5 px past the canvas, because the canvas margin must move in by half a stroke as in case 7.
-
-Issue \#1406 offers the other reading: `tile` glues its parts into one space, as `stack` does, so its gap is an inset of each cell and the cells read the fill edge, as today. That reading keeps the areas closer and treats a tile's spacing as part of the size, not as a gap. The new line favors the gap, and \#1406 decides what a tile's spacing is.
+Josh raised a question this page does not decide. To read sizes in a hierarchy exactly, the cells need no gaps, as in `stack` or `partition`. Gaps help tell the levels apart, but they make the areas of the groups hard to read. With strokes the cost grows: today the fills cover 52.9, 25, 15.6 and 6.5% of the total for data shares of 50, 25, 16.7 and 8.3%, and with the gap measured between stroke edges the smallest is 3.8%. Whether a tile's spacing is a gap between separate spaces or an inset of cells glued into one space is the question of \#1406 (spacing versus inset), so it is decided there. The two renders above are evidence for it.
 
 ### 9\. Marks that are only a stroke
 
@@ -779,98 +782,162 @@ spread({ dir: "x", spacing: 40, alignment: "end" }, [
 
 ![Unfilled rects with strokes 2, 8 and 16 px wide, in a spread and in a stack, their strokes overlapping](img/sb-stroke-only.png)
 
-_Today, here and on main. In the spread (left) the fill edges are 10 px apart, so the 8 and 16 px strokes overlap. In the stack (right) the fill edges meet and the strokes overlap across them._
+_Today, here and on main. In the spread (left) the geometries are 10 px apart, so the 8 and 16 px strokes overlap. In the stack (right) the geometries meet and the strokes overlap across them._
 
-- Today `spread` and `stack` read the fill edge for an unfilled rect, as for a filled one. Round 1 found that `enclose` reads the stroke edge for lines and unfilled rings, so the same mark is measured two ways today. A line in a spread is the same: rects of height 0 with spacing 10 put their center lines 10 px apart, so a 16 px stroke covers its neighbor.
+- Today `spread` and `stack` read the geometry for an unfilled rect, as for a filled one. Round 1 found that `enclose` reads the stroke edge for lines and unfilled rings, so the same mark is measured two ways today. A line in a spread is the same: rects of height 0 with spacing 10 put their center lines 10 px apart, so a 16 px stroke covers its neighbor.
 - Under the new line the spread keeps 10 px between stroke edges, so the gaps there would grow by 5 and 12 px. The stack's amounts are sizes, so the stack is unchanged and the strokes overhang the cut, as in case 2.
 - The public API has no stroke width from data today. On every mark, `strokeWidth` is a plain number in pixels (`paint` in `descriptors.ts`), not a channel.
-- If it had one, as in Minard's map of the march on Moscow or a flow map, the width would be a size on its own scale (troops), drawn as paint on a path whose positions are on the map. A gap next to such a line would still be measured from what is painted, so the new line covers it, where the unit would have called the width data and read the fill edge.
+- If it had one, as in Minard's map of the march on Moscow or a flow map, the width would be a size on its own scale (troops), drawn as paint on a path whose positions are on the map. A gap next to such a line would still be measured from what is painted, so the new line covers it, where the unit would have called the width data and read the geometry.
 
-### Is this the embedding question? <span class="new">new</span>
+### Is the stroke embedded? <span class="new">new</span>
 
-In GoFish an axis of a mark is **embedded** when its extent is a length of the coordinate space: it takes room on the scale, and under a coordinate transform it bends, so a bar becomes a wedge. An axis that is not embedded is drawn at a point at its pixel size, as a scatter dot is, even when its size comes from data. Users do not set it. The engine derives it (`resolveEmbedding` in `_node.ts`) from relations that must still hold after the transform, e.g., a chain in a `spread` or `stack` fixes both edges of each part.
+Layout happens in underlying space, before the coordinate transform (see [Terms](#terms)), so it can only see what has an extent there. A stroke that is painted after the transform has no extent in underlying space under any coordinate space. It only looks like a length of 10 on straight axes because there one unit of underlying space is one pixel. So "a gap is measured between stroke edges" makes sense only if the stroke is embedded, a band of underlying space around the geometry that the coordinate transform then bends with the mark. Round 3 said that a gap in angles reads the geometry and a gap in pixels reads the stroke edge. That branches on angles against pixels, which differ only after layout, so it is withdrawn.
 
-The candidate is this: an embedded stroke is part of the mark's extent in the space, and a stroke that is not embedded is paint placed on the edge. Josh's example fits it: a stroke width from data need not be embedded, just as a dot's `r` from data is not. The test is a coordinate transform, where a pixel is no longer a fixed amount of the space.
+That leaves one question, the same under every coordinate space.
+
+- **A. The stroke is embedded.** It has a width in underlying space, and gaps and paddings are between stroke edges everywhere. In polar a stroke along the angle widens with the radius, as the wedge does, and a gap of 0.2 between stroke edges is well defined.
+- **B. The stroke is paint.** It has no extent in underlying space. Layout reads the geometry everywhere, straight axes included, and keeping painted things apart is done in pixels after the transform.
+
+Today's engine is B, with readers of the stroke edge added per shape.
+
+- `spread`, `stack` and `pack` (on main) place geometries. The claim adds half the stroke at the two outer ends during layout, as a length of underlying space, and adds nothing inside a coordinate space (`claimedOverhang` in `_node.ts`).
+- `enclose` reads its members in its own frame, the one its children's sizes are read in, during layout. For lines and unfilled rings it widens each piece by half its stroke, and it maps the finished outline to pixels only when it draws (`members.ts`, `enclose.tsx`). So for those shapes it already treats the stroke as embedded, as A would.
+- The canvas adds each node's overhang to its box in pixels (`drawnOverflow` in `gofish.tsx`), but it stops at a coordinate space, whose box stands for everything inside it.
+- A label is measured in pixels and placed at the pixel point of its box's center, so its halo and offset are after the transform.
+
+The renders below use today's engine. Each left render is B, today's painted stroke. Each right render is a stand-in for A: the border is drawn as geometry, a back row of bars of the stroke color and a front row of fills inset inside them, so every edge is a length of underlying space and the coordinate transform bends the border with the bar. The bars start at the center, so the stand-in has no border below them.
 
 ```js
-// The embedding test: a 10 px stroke in a polar space.
-// Left: wedges stacked along the angle.
-chart(
-  [
-    { k: "a", v: 3 },
-    { k: "b", v: 2 },
-    { k: "c", v: 1 },
-  ],
-  { coord: Coord.clock(), w: 180, h: 180 }
-)
-  .flow(stack({ by: "k", dir: "x" }))
-  .mark(rect({ w: "v", ...ink }));
+const heights = [5, 8, 3, 6];
 
-// Right: bars spread apart along the angle. The spread fixes both
-// edges of each bar, so a width of 1.2 and a spacing of 0.2 are angles.
-layer({ coord: Coord.clock(), w: 180, h: 180 }, [
+// B, today: a painted stroke, drawn in pixels after the transform.
+const painted = (w, spacing, strokeWidth) =>
   spread(
-    { dir: "x", spacing: 0.2, alignment: "start" },
-    [5, 8, 3, 6].map((h) => rect({ w: 1.2, h: v(h), ...ink }))
-  ),
-]);
+    { dir: "x", spacing, alignment: "start" },
+    heights.map((h) => rect({ w, h: v(h), ...ink, strokeWidth }))
+  );
+
+// Stand-in for A: the border is geometry. A back row of bars of the stroke
+// color, `side` wider on each side and `top` taller, with the spacing
+// between them, and a front row of fills inset by `side` (empty rects of
+// height 0) at the same spacing. Every edge is a length of underlying space.
+const embedded = (w, spacing, side, top) => {
+  const gap = (g) => rect({ w: g, h: v(0), fill: "none" });
+  return layer([
+    spread(
+      { dir: "x", spacing, alignment: "start" },
+      heights.map((h) =>
+        rect({
+          w: w + 2 * side,
+          h: v(h + top),
+          fill: ink.stroke,
+        })
+      )
+    ),
+    spread(
+      { dir: "x", spacing, alignment: "start" },
+      heights.map((h) =>
+        spread({ dir: "x", spacing: 0, alignment: "start" }, [
+          gap(side),
+          rect({ w, h: v(h), fill: ink.fill }),
+          gap(side),
+        ])
+      )
+    ),
+  ]);
+};
 ```
 
-![A pie of three wedges and four bars spread around the angle, each with a 10 px stroke that keeps its width and overlaps its neighbors near the center](img/sb-polar-stroke.png)
+```js
+const polar = (node) => layer({ coord: Coord.clock(), w: 180, h: 180 }, [node]);
 
-_Today, here and on main. The stroke follows each wedge's bent edge but keeps a 10 px width everywhere. In the pie the strokes of neighbors lie on one line, as in a histogram. In the spread the 0.2 radian gap between fill edges is about 17 px wide at the rim and 0 at the center, so the strokes cover it near the center._
+// Width 1.2 and spacing 0.2 are lengths of underlying space (radians here).
+polar(painted(1.2, 0.2, 10)); // B: a 10 px stroke
+polar(embedded(1.2, 0.2, 0.06, 0.4)); // A: a border of 0.06 a side
+```
 
-- The stroke is not embedded today, and a stroke in pixels cannot be. Half a 10 px stroke at radius _r_ is an angle of 5 / _r_, which changes along the edge, so the stroke edge of a wedge is not a wedge. To keep a gap in radians between stroke edges the engine would have to convert pixels to angles at each radius, and no single angle does it. This is the wall, and it shows which framing is basic.
-- Embedding decides what a size and a position are, which is the extent of the geometry, the fill edge. A stroke is never part of it, so the embedding question has one answer for strokes, "no", and does not draw the line on its own.
-- The gap rule is about pixels on the screen. It applies where a gap is in pixels, between marks drawn flat or on a linear axis, where a pixel is a fixed amount of the space and the overhang can be added to the gap. A gap in the space's own units, such as the spread's 0.2 radians, is embedded, and an embedded gap can only be between embedded edges, which are fill edges.
+![Left, wedges with a 10 px painted stroke that overlap near the center. Right, wedges with a wedge-shaped border and an even gap between borders](img/sb-polar-pair.png)
 
-| Case                              | Stroke embedded?                     | Gap embedded?                | Same as the gap rule?                  |
-| --------------------------------- | ------------------------------------ | ---------------------------- | -------------------------------------- |
-| 1a, 2. partition, stack           | no, it overhangs                     | no gap                       | yes                                    |
-| 1b, 3, 4. spread on a linear axis | no                                   | no, pixels                   | yes, a pixel gap reads the stroke edge |
-| 3\. pack                          | no, circles are points               | no, pixels                   | yes                                    |
-| 5\. enclose                       | no                                   | no, drawn around the picture | yes                                    |
-| 6\. scatter                       | no, a point                          | no gap                       | yes                                    |
-| 7, 8. room, tile                  | no                                   | no, pixels                   | yes                                    |
-| 9\. stroke only                   | no, a line has no width in the space | no, pixels                   | yes                                    |
-| polar spread                      | no                                   | yes, radians                 | the gap rule must give way: fill edges |
+_Left, B: the 10 px stroke keeps its width, and the 0.2 gap between geometries is about 17 px at the rim and 0 at the center, so the strokes cover it near the center. Right, stand-in for A: the border along the angle is a wedge, thin at the center and about 5 px at the rim, and the 0.2 gap is between borders._
 
-So they are two questions, and embedding is the more basic. It says the stroke is always paint and every size, position and embedded gap reads the fill edge. The gap rule adds one thing embedding does not say: a gap in pixels is measured from what is painted. That only makes sense where the gap is in pixels. This partly confirms the guess that the gap rule is what embedding gives on linear axes: embedding allows it there but does not derive it, since embedding alone would put every gap between fill edges. Undecided: whether a stroke width from data should ever be embedded (a Minard band whose width is on the map's own scale is a filled area, not a stroke), and what a spread whose spacing is in pixels does in a polar space, where today a plain number along the angle is an angle.
+```js
+polar(painted(1.2, 0.2, 1)); // B: a 1 px stroke
+polar(embedded(1.2, 0.2, 0.012, 0.06)); // A: a border of 0.012 a side
+```
+
+![Left, wedges with a 1 px painted outline. Right, wedges whose thin embedded border fades out toward the center](img/sb-polar-thin.png)
+
+_Left, B: a 1 px hairline of the same width everywhere. Right, stand-in for A: the border along the angle is about 1 px at the rim and fades to nothing toward the center, while the border on the arc keeps its width._
+
+```js
+// The same on straight axes, where one unit is one pixel.
+layer([painted(30, 12, 10)]); // B: a 10 px stroke, 12 px between geometries
+layer([embedded(30, 12, 5, 0.4)]); // A: a 5 px border, 12 px between borders
+```
+
+![Left, bars with a 10 px painted stroke whose strokes nearly touch. Right, bars with a 5 px border and 12 px between borders](img/sb-straight-pair.png)
+
+_On straight axes the two look alike. Left, B: 12 px between geometries, so 2 px between strokes. Right, stand-in for A: 12 px between borders._
+
+Under A, embedding is still derived from relations, never set by users. A relation that keeps a gap or a padding from what is drawn embeds the stroke on its axis: the spacing of `spread` and `pack`, `enclose` padding and clearance, and the canvas margin. A relation that adds amounts or places a value does not: the amounts of `stack`, the bins of `partition`, a scatter position, and alignment. So one mark can have its stroke embedded on one axis and painted on the other, e.g., stacked bars spread along x. On straight axes that looks like any stroke. In polar the stroke would be a band along the angle and a pixel line along the radius, which is a new kind of drawing for the engine.
+
+The earlier cases under A:
+
+- The highlighted bar (case 4) and grouped bars (case 1b) behave as Josh expects: the spread's gap embeds the stroke, so neighbors move.
+- Stacked bars (case 2) and the histogram with `partition` (case 1a) are unchanged: their amounts and bins do not embed the stroke, so it overhangs as today. A pie is a `stack` along the angle, so its stroke stays a painted hairline.
+- The scatter dot (case 6) is a point, so its stroke is paint.
+- `enclose` in polar pads in underlying space, so its distance from a wedge widens with the radius along the angle. It already does this today for lines and rings.
+
+The cost of A is in the thin render: in a polar spread with gaps, such as a radial bar chart, a border along the angle is a wedge, not the hairline of constant width people expect, and its width is written in the space's units, radians there, as a bar's width already is. The cost of B is on straight axes: the gap is between geometries, so the stroke edges of grouped bars do not touch and a highlighted bar does not take more room, which undoes what Josh agreed to. B could only keep that by treating a pixel as a length of underlying space on straight axes alone, which is the branch he ruled out.
 
 ### What the cases show
 
-- "A size or a position reads the geometry, a gap reads what is painted" holds in all nine cases and matches Josh's expectations for grouped bars, histograms and the highlighted bar. It needs no exception for pixel sizes and does not depend on where a stroke width comes from.
-- It is the rule for gaps in pixels. A gap in the space's units, which only an embedded spread has, reads the fill edge, because a stroke in pixels cannot be embedded.
-- Its costs are a doubled border where stroked parts of a spread touch, which an author undoes with a negative spacing, the highlighted bar, which moves its neighbors along the spread, and smaller fills in a stroked treemap. About ten existing stories would move by a stroke width per gap.
-- The alternative line, that a stroke never moves a sibling (spread and pack read the fill edge, only operations around one mark read the stroke edge), holds too, and keeps the highlighted bar still. It fails Josh's expectation for grouped bars and the highlighted bar. Making `strokeAlign: "inside"` the default instead would remove the question for closed shapes, but not for lines and text, which have no inside. A thin bar or a small dot would be all stroke, and it would change the pixels of about 58 stroked marks in 35 of the 150 story files.
+- "A size or a position reads the geometry, a gap reads what is painted" holds in the nine cases on straight axes and matches Josh's expectations. It needs no exception for sizes in pixels and does not depend on where a stroke width comes from.
+- It needs the stroke to be embedded wherever a gap reads it. Derived from relations, that changes nothing for `stack`, `partition`, a pie or a scatter, and it makes a stroke along the angle of a polar spread a wedge.
+- Its costs on straight axes are a doubled border where stroked parts of a spread touch, which an author undoes with a negative spacing, and the highlighted bar, which moves its neighbors. About ten existing stories would move by a stroke width per gap.
+- The alternative line, that a stroke never moves a sibling, is B. It keeps the highlighted bar still and draws hairlines in polar, and it fails Josh's expectation for grouped bars and the highlighted bar. Making `strokeAlign: "inside"` the default instead would remove the question for closed shapes, but not for lines and text, which have no inside. A thin bar or a small dot would be all stroke, and it would change the pixels of about 58 stroked marks in 35 of the 150 story files.
 
 ## Recommendation
 
-**C, with the line drawn by what the option is. A size or a position reads the mark's geometry (the fill edge), and a gap in pixels reads what is painted (the stroke edge).** A stroke in pixels is never embedded, so a gap in the space's own units (an angle in a polar spread) reads the fill edge. On 2026-12-07 Josh agreed with the direction (fill edge for layout, stroke edge for kept distances) <span class="decided">decided</span>. He then said that he expects the stroke edges of grouped bars to touch, the fill edges of a histogram to touch, and a highlighted bar to take more room. The rest goes back to him with this section.
+**C, with the line drawn by what the option is, and A: a stroke is embedded wherever a gap or a padding reads it.** On 2026-12-07 Josh agreed that on straight axes a size or a position reads the geometry and a gap is measured between stroke edges, and that layout and embedding happen in underlying space, before the coordinate transform. <span class="decided">decided</span> What is left is whether the stroke is embedded, which decides polar and keeps straight axes as agreed.
 
-- The fill edge side is a mark's size and position, from data or in pixels, `stack`, `partition`, a tile's area, alignment and axes. The stroke edge side is the spacing of `spread`, `pack` and `tile`, `Overlap.separate()`, `enclose` padding and clearance, a label's offset, an arrow's end, a hit area, and the room or canvas that a graphic must fit in.
+- The geometry side is a mark's size and position, from data or in pixels, `stack`, `partition`, a tile's area, alignment and axes. The stroke edge side is the spacing of `spread` and `pack`, `Overlap.separate()`, `enclose` padding and clearance, a label's offset, an arrow's end, a hit area, and the room or canvas that a graphic must fit in.
 - An author can state the rule in one sentence and predict every case from it, and it depends on the operator, not on the shape kind. Today's behavior depends on the shape kind, which is a hidden condition an author has to model.
-- Every default reads as sugar for something the author can write. A spread with `spacing: 0` of parts with a 10 px stroke places the fill edges 10 px apart, which is the same as today's `spacing: 10`.
-- A text with a halo behaves as a same-size rect with a stroke does. The text box is placed, and the halo is part of the stroke edge. Labels already pad by the halo this way.
+- Embedding the stroke follows from the same relations that embed a mark today, so nothing is set by hand, and it is the same rule under every coordinate space. Its cost is that in a polar spread with gaps a border along the angle is a wedge, thin at the center, with its width in the space's units.
+- Every default reads as sugar for something the author can write. A spread with `spacing: 0` of parts with a 10 px stroke places the geometries 10 px apart, which is the same as today's `spacing: 10`.
 
-The runner-up is "a stroke never moves a sibling". It would be the better pick if a highlighted mark should never move its neighbors, which is also Figma's default. A toggle can come later, as `Spacing.box(n, { stroke: false })`, when a real example needs it.
+The runner-up is B, "a stroke never moves a sibling". It would be the better pick if a highlighted mark should never move its neighbors, which is also Figma's default, and if hairlines in polar matter more than the straight axis behavior Josh agreed to. A toggle can come later, as `Spacing.box(n, { stroke: false })`, when a real example needs it.
 
 **What this means for \#1426 now.**
 
 - Take the stroke change out of \#1426, so that its other three fixes (pack fits its box, enclose draws inside its box, and a circle with a data position and a data size spans an interval) land on their own.
-- Make the table uniform in one follow-up change. In it, the spacing of `spread` and `pack` and `enclose` padding read the stroke edge for every shape kind, arrows end at the stroke edge, and \#1428 is fixed by having a filling part's stroke edge fill its room.
+- Make the table uniform in one follow-up change. In it, the spacing of `spread` and `pack` and `enclose` padding read the stroke edge for every shape kind, arrows end at the stroke edge, and \#1428 is fixed by having a filling part's stroke edge fill its room. Polar follows once the fork is decided.
 
 ## Questions
 
-1.  Is this the line you want: a size or a position reads the mark's geometry, and a gap in pixels reads what is painted, with a stroke in pixels never embedded, so a gap in the space's units (an angle in polar) reads the fill edge? Recommended: yes.
-2.  Should the names be geometry for what sizes and positions read, and fill box and stroke box (fill edge and stroke edge) for the two boxes of a filled shape? Recommended: yes.
-3.  In a treemap, is the spacing a gap between stroke edges, with the fills keeping their area as closely as d3 does today (the smallest cell falls from 6.5 to 3.8% in the test), or an inset of each cell that reads the fill edge, as \#1406 suggests? Recommended: a gap, decided together with \#1406.
+1.  In polar, and so everywhere, is a stroke that a gap reads embedded (A) or paint (B)?
+
+    <div class="grid2">
+
+    ![The polar pair: painted strokes on the left, embedded borders on the right](img/sb-polar-pair.png)
+
+    _Left, B: the stroke is paint, keeps its pixel width, and gaps are between geometries everywhere, straight axes included. Right, A: the stroke is embedded, bends with the wedge, and gaps are between stroke edges everywhere._
+
+    ![The thin polar pair: a painted hairline on the left, a fading embedded border on the right](img/sb-polar-thin.png)
+
+    _The cost of A, at 1 px: the border along the angle fades toward the center. A pie is a stack, so its stroke stays paint under A too._
+
+    </div>
+
+    Recommended: A, because it is the only one that keeps the straight axis behavior you agreed to without branching on the coordinate space.
+
+2.  Are the names right: geometry for the shape the author describes, and the stroked shape (with its stroke edge) for the geometry widened by its stroke? Recommended: yes.
 
 ## Related issues
 
 - \#1426, the PR this came from, with four engine fixes. One of them makes a circle's enclosing circle include its stroke.
 - \#1428, a stroked shape that fills its room draws its stroke past the room.
-- \#1173, stroke width is not counted in any shape's box. Its option 2, a separate stroke box, is approach C.
+- \#1173, stroke width is not counted in any shape's box. Its option 2, a separate box for the stroked shape, is approach C.
 - \#1372, the overhang is one number for every side, and partition cells leave their children's strokes out of the root's claim.
 - \#1335, the top of the croissant chart is clipped by its stroke.
 - \#1297, a painted `intersect` is exact only with no stroke.

@@ -210,30 +210,61 @@ const treemap = (spacing: number) => (container: HTMLElement) =>
 export const TileToday = draw(treemap(8));
 export const TileStandIn = draw(treemap(18));
 
-// The embedding test: thick strokes in a polar space. Wedges stacked along
-// the angle, and bars spread apart along the angle (a plain-number width and
-// spacing there are angles, because the spread relates both edges).
-export const PolarStack = draw((container) =>
-  chart(
-    [
-      { k: "a", v: 3 },
-      { k: "b", v: 2 },
-      { k: "c", v: 1 },
-    ],
-    { coord: Coord.clock(), w: 180, h: 180 }
-  )
-    .flow(stack({ by: "k", dir: "x" }))
-    .mark(rect({ w: "v", ...ink }))
-    .render(container)
-);
-export const PolarSpread = draw((container) =>
-  layer({ coord: Coord.clock(), w: 180, h: 180 }, [
+// The fork: is a stroke paint, drawn after the coordinate transform, or
+// embedded, a band of underlying space around the geometry? Bars spread
+// apart along the angle (a plain-number width and spacing there are lengths
+// of underlying space, which the clock turns into angles), and the same bars
+// on straight axes.
+const heights = [5, 8, 3, 6];
+
+// Painted: today's stroke, drawn in pixels after the transform.
+const painted = (w: number, spacing: number, strokeWidth: number) =>
+  spread(
+    { dir: "x", spacing, alignment: "start" },
+    heights.map((h) => rect({ w, h: v(h), ...ink, strokeWidth }))
+  );
+
+// Stand-in for an embedded stroke: the border is geometry. A back row of
+// bars of the stroke color, `side` wider on each side and `top` taller, with
+// the spacing between them, and a front row of fills inset by `side` with
+// empty rects of height 0, at the same spacing. Both rows are chains, so
+// every edge is a length of underlying space. The bars start at the center,
+// so there is no border below.
+const embedded = (w: number, spacing: number, side: number, top: number) => {
+  const gap = (g: number) => rect({ w: g, h: v(0), fill: "none" });
+  return layer([
     spread(
-      { dir: "x", spacing: 0.2, alignment: "start" },
-      [5, 8, 3, 6].map((h) => rect({ w: 1.2, h: v(h), ...ink }))
+      { dir: "x", spacing, alignment: "start" },
+      heights.map((h) =>
+        rect({ w: w + 2 * side, h: v(h + top), fill: ink.stroke })
+      )
     ),
-  ]).render(container, { axes: false })
-);
+    spread(
+      { dir: "x", spacing, alignment: "start" },
+      heights.map((h) =>
+        spread({ dir: "x", spacing: 0, alignment: "start" }, [
+          gap(side),
+          rect({ w, h: v(h), fill: ink.fill }),
+          gap(side),
+        ])
+      )
+    ),
+  ]);
+};
+
+const polar = (node: Parameters<typeof layer>[1][number]) => (container: HTMLElement) =>
+  layer({ coord: Coord.clock(), w: 180, h: 180 }, [node]).render(container, {
+    axes: false,
+  });
+export const PolarPainted = draw(polar(painted(1.2, 0.2, 10)));
+export const PolarEmbedded = draw(polar(embedded(1.2, 0.2, 0.06, 0.4)));
+export const PolarPaintedThin = draw(polar(painted(1.2, 0.2, 1)));
+export const PolarEmbeddedThin = draw(polar(embedded(1.2, 0.2, 0.012, 0.06)));
+
+const straight = (node: Parameters<typeof layer>[1][number]) => (container: HTMLElement) =>
+  layer([node]).render(container, { w: 200, h: 130 });
+export const StraightPainted = draw(straight(painted(30, 12, 10)));
+export const StraightEmbedded = draw(straight(embedded(30, 12, 5, 0.4)));
 
 // Case 9. Marks that are only a stroke, with stroke widths 2, 8 and 16:
 // unfilled rects in a spread and in a stack.

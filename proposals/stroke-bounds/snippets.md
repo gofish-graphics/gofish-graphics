@@ -8,7 +8,7 @@ Each block is named by the comment above it. `page.html` places a block with
 
 ```js
 // Shared by the renders below. The stroke is 10 px and half
-// transparent, so the fill edge is where the darker inner half
+// transparent, so the geometry is where the darker inner half
 // meets the lighter outer half.
 const ink = {
   fill: "#cfe0f1",
@@ -176,7 +176,7 @@ chart(sales)
 
 ```js
 // Proposed, not built. The highlighted bar of case 4 with
-// its neighbors kept still: 16 px between fill edges.
+// its neighbors kept still: 16 px between geometries.
 spread(
   { dir: "x", spacing: Spacing.box(16, { stroke: false }), alignment: "end" },
   [
@@ -356,28 +356,66 @@ spread({ dir: "x", spacing: 40, alignment: "end" }, [
 ]);
 ```
 
-<!-- id: polar -->
+<!-- id: fork-shared -->
 
 ```js
-// The embedding test: a 10 px stroke in a polar space.
-// Left: wedges stacked along the angle.
-chart(
-  [
-    { k: "a", v: 3 },
-    { k: "b", v: 2 },
-    { k: "c", v: 1 },
-  ],
-  { coord: Coord.clock(), w: 180, h: 180 }
-)
-  .flow(stack({ by: "k", dir: "x" }))
-  .mark(rect({ w: "v", ...ink }));
+const heights = [5, 8, 3, 6];
 
-// Right: bars spread apart along the angle. The spread fixes both
-// edges of each bar, so a width of 1.2 and a spacing of 0.2 are angles.
-layer({ coord: Coord.clock(), w: 180, h: 180 }, [
+// B, today: a painted stroke, drawn in pixels after the transform.
+const painted = (w, spacing, strokeWidth) =>
   spread(
-    { dir: "x", spacing: 0.2, alignment: "start" },
-    [5, 8, 3, 6].map((h) => rect({ w: 1.2, h: v(h), ...ink }))
-  ),
-]);
+    { dir: "x", spacing, alignment: "start" },
+    heights.map((h) => rect({ w, h: v(h), ...ink, strokeWidth }))
+  );
+
+// Stand-in for A: the border is geometry. A back row of bars of the stroke
+// color, `side` wider on each side and `top` taller, with the spacing
+// between them, and a front row of fills inset by `side` (empty rects of
+// height 0) at the same spacing. Every edge is a length of underlying space.
+const embedded = (w, spacing, side, top) => {
+  const gap = (g) => rect({ w: g, h: v(0), fill: "none" });
+  return layer([
+    spread(
+      { dir: "x", spacing, alignment: "start" },
+      heights.map((h) =>
+        rect({ w: w + 2 * side, h: v(h + top), fill: ink.stroke })
+      )
+    ),
+    spread(
+      { dir: "x", spacing, alignment: "start" },
+      heights.map((h) =>
+        spread({ dir: "x", spacing: 0, alignment: "start" }, [
+          gap(side),
+          rect({ w, h: v(h), fill: ink.fill }),
+          gap(side),
+        ])
+      )
+    ),
+  ]);
+};
+```
+
+<!-- id: fork-polar -->
+
+```js
+const polar = (node) => layer({ coord: Coord.clock(), w: 180, h: 180 }, [node]);
+
+// Width 1.2 and spacing 0.2 are lengths of underlying space (radians here).
+polar(painted(1.2, 0.2, 10)); // B: a 10 px stroke
+polar(embedded(1.2, 0.2, 0.06, 0.4)); // A: a border of 0.06 a side
+```
+
+<!-- id: fork-thin -->
+
+```js
+polar(painted(1.2, 0.2, 1)); // B: a 1 px stroke
+polar(embedded(1.2, 0.2, 0.012, 0.06)); // A: a border of 0.012 a side
+```
+
+<!-- id: fork-straight -->
+
+```js
+// The same on straight axes, where one unit is one pixel.
+layer([painted(30, 12, 10)]); // B: a 10 px stroke, 12 px between geometries
+layer([embedded(30, 12, 5, 0.4)]); // A: a 5 px border, 12 px between borders
 ```
