@@ -329,7 +329,7 @@ function compositeNode(
       resolveExtent: (childExtents, childSpaces, spaces) =>
         compositeClaim(sizing, childExtents, childSpaces, spaces),
       layout: (size, scales, layoutChildren) => {
-        placed = layoutComposite(size, scales, layoutChildren);
+        placed = layoutComposite(sizing, size, scales, layoutChildren);
         exact = undefined;
         const box = (axis: 0 | 1) => {
           const { min, max } = compositeBounds(sizing, placed, axis);
@@ -477,13 +477,37 @@ function compositeNode(
  * places each child that did not place itself at its origin.
  */
 function layoutComposite(
+  sizing: Sizing,
   size: Size,
   scales: Size<AxisScale | undefined>,
   children: readonly GoFishAST[]
 ): Placeable[] {
-  const placed = children.map((child) => child.layout(size, scales));
-  placed.forEach(placeUnplacedChild);
-  return placed;
+  if (sizing !== "first" || children.length === 0) {
+    const placed = children.map((child) => child.layout(size, scales));
+    placed.forEach(placeUnplacedChild);
+    return placed;
+  }
+  // A result that lies inside its first operand (`atop`, `subtract`) is
+  // laid out in the first operand's box, as the file header says: each
+  // later operand is offered that box, and one that does not place itself
+  // is put at its corner. Offered the composite's whole room instead, a
+  // later operand that fills the room it is given misses the first under a
+  // stack or a polar coord.
+  const first = children[0].layout(size, scales);
+  placeUnplacedChild(first);
+  const box: Size = [
+    first.dims[0].size ?? size[0],
+    first.dims[1].size ?? size[1],
+  ];
+  const rest = children.slice(1).map((child) => {
+    const p = child.layout(box, scales);
+    if (p.dims[0].min === undefined)
+      p.place("x", first.dims[0].min ?? 0, "min");
+    if (p.dims[1].min === undefined)
+      p.place("y", first.dims[1].min ?? 0, "min");
+    return p;
+  });
+  return [first, ...rest];
 }
 
 /** union: A ∪ B ∪ .... */
