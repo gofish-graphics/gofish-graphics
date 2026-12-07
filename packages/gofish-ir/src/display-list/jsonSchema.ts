@@ -10,8 +10,8 @@ const STYLE = {
   type: "object",
   additionalProperties: false,
   properties: {
-    fill: { type: "string" },
-    stroke: { type: "string" },
+    fill: { $ref: "#/$defs/Paint" },
+    stroke: { $ref: "#/$defs/Paint" },
     strokeWidth: { type: "number" },
     opacity: { type: "number" },
     fillOpacity: { type: "number" },
@@ -68,6 +68,28 @@ export const DISPLAY_LIST_JSON_SCHEMA = {
   },
   $defs: {
     Style: STYLE,
+    Paint: {
+      anyOf: [{ type: "string" }, { $ref: "#/$defs/PatternPaint" }],
+    },
+    PatternPaint: {
+      type: "object",
+      required: ["kind", "unit", "w", "h", "origin"],
+      additionalProperties: false,
+      properties: {
+        kind: { const: "pattern" },
+        unit: { type: "array", items: { $ref: "#/$defs/DisplayItem" } },
+        w: { type: "number", exclusiveMinimum: 0 },
+        h: { type: "number", exclusiveMinimum: 0 },
+        origin: {
+          type: "array",
+          items: { type: "number" },
+          minItems: 2,
+          maxItems: 2,
+        },
+        angle: { type: "number" },
+        background: { type: "string" },
+      },
+    },
     DisplayItem: {
       oneOf: [
         { $ref: "#/$defs/RectItem" },

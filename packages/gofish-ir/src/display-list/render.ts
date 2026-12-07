@@ -18,6 +18,7 @@ import type {
   CompositeItem,
   DisplayItem,
   DisplayListDocument,
+  Paint,
   Style,
 } from "./schema.js";
 import {
@@ -26,6 +27,12 @@ import {
   LUMINANCE_TO_ALPHA_FILTER,
   usesLuminanceToAlpha,
 } from "./composite.js";
+import {
+  collectPatterns,
+  patternAttributes,
+  patternContent,
+  patternKey,
+} from "./pattern.js";
 
 const esc = (s: string): string =>
   s
@@ -34,11 +41,19 @@ const esc = (s: string): string =>
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
 
+/** The ids of this document's pattern defs, by `patternKey`. Set by
+ *  `displayListToSVG`. */
+let patternIds = new Map<string, string>();
+const paintAttr = (p: Paint): string =>
+  typeof p === "string" ? p : `url(#${patternIds.get(patternKey(p))})`;
+
 const styleAttrs = (style: Style | undefined): string => {
   if (!style) return "";
   const parts: string[] = [];
-  if (style.fill !== undefined) parts.push(`fill="${esc(style.fill)}"`);
-  if (style.stroke !== undefined) parts.push(`stroke="${esc(style.stroke)}"`);
+  if (style.fill !== undefined)
+    parts.push(`fill="${esc(paintAttr(style.fill))}"`);
+  if (style.stroke !== undefined)
+    parts.push(`stroke="${esc(paintAttr(style.stroke))}"`);
   if (style.strokeWidth !== undefined)
     parts.push(`stroke-width="${style.strokeWidth}"`);
   if (style.strokeDasharray !== undefined)
@@ -192,9 +207,26 @@ export function displayListToSVG(doc: DisplayListDocument): string {
   compositeIdCounter = 0;
   const { w, h } = doc.viewport;
   const filterId = `gf-luminance-to-alpha-${compositeIdCounter++}`;
-  const defs = usesLuminanceToAlpha(doc.items)
-    ? `<defs>${luminanceToAlphaFilterSVG(filterId)}</defs>`
-    : "";
+  const patterns = collectPatterns(doc.items);
+  patternIds = new Map(
+    [...patterns.keys()].map((k) => [k, `gf-pattern-${compositeIdCounter++}`])
+  );
+  const patternDefs = [...patterns].map(([k, p]) => {
+    const a = patternAttributes(p);
+    const t = a.patternTransform
+      ? ` patternTransform="${a.patternTransform}"`
+      : "";
+    return `<pattern id="${patternIds.get(k)}" patternUnits="userSpaceOnUse" x="${a.x}" y="${a.y}" width="${a.width}" height="${a.height}"${t}>${patternContent(
+      p
+    )
+      .map((i) => itemToSVG(i, filterId))
+      .join("")}</pattern>`;
+  });
+  const defsInner =
+    (usesLuminanceToAlpha(doc.items)
+      ? luminanceToAlphaFilterSVG(filterId)
+      : "") + patternDefs.join("");
+  const defs = defsInner ? `<defs>${defsInner}</defs>` : "";
   const body = defs + doc.items.map((i) => itemToSVG(i, filterId)).join("");
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${body}</svg>`;
 }

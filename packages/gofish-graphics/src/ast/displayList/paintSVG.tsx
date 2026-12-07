@@ -73,21 +73,60 @@ export function paintDocument(
   interactive?: boolean
 ): JSX.Element[] {
   const filterId = `gf-luminance-to-alpha-${compositeIdCounter++}`;
+  // Each distinct pattern paint is one `<pattern>`
+  // def under an id of this render's own, so removing one chart from the
+  // page never breaks another's patterns.
+  const patterns = DisplayList.collectPatterns(items);
+  patternIds = new Map(
+    [...patterns.keys()].map((k) => [k, `gf-pattern-${compositeIdCounter++}`])
+  );
+  const ids = patternIds;
+  const patternDefs = [...patterns].map(([k, p]) => {
+    const a = DisplayList.patternAttributes(p);
+    return (
+      <pattern
+        id={ids.get(k)}
+        patternUnits="userSpaceOnUse"
+        x={a.x}
+        y={a.y}
+        width={a.width}
+        height={a.height}
+        patternTransform={a.patternTransform}
+      >
+        {DisplayList.patternContent(p).map((c) => paintSVG(c, filterId, false))}
+      </pattern>
+    );
+  });
   const painted = items.map((item) => paintSVG(item, filterId, interactive));
-  if (!DisplayList.usesLuminanceToAlpha(items)) return painted;
+  const usesFilter = DisplayList.usesLuminanceToAlpha(items);
+  if (!usesFilter && patternDefs.length === 0) return painted;
   const f = DisplayList.LUMINANCE_TO_ALPHA_FILTER;
   return [
     <defs>
-      <filter
-        id={filterId}
-        color-interpolation-filters={f.colorInterpolationFilters}
-      >
-        <feColorMatrix type={f.matrixType} />
-      </filter>
+      {usesFilter && (
+        <filter
+          id={filterId}
+          color-interpolation-filters={f.colorInterpolationFilters}
+        >
+          <feColorMatrix type={f.matrixType} />
+        </filter>
+      )}
+      {patternDefs}
     </defs>,
     ...painted,
   ];
 }
+
+/** The ids of the pattern defs of the render being painted, by
+ *  `patternKey`. Painting is synchronous, so the render that set it
+ *  is the one reading it. */
+let patternIds = new Map<string, string>();
+
+/** A paint as an SVG `fill` / `stroke` value. */
+const paintAttr = (p: DisplayList.Paint | undefined): string | undefined =>
+  p === undefined || typeof p === "string"
+    ? p
+    : `url(#${patternIds.get(DisplayList.patternKey(p))})`;
 
 /** SolidJS `style` prop for the CSS-only bits (mix-blend-mode). */
 const cssStyle = (style: Style): Record<string, string> | undefined =>
@@ -96,8 +135,8 @@ const cssStyle = (style: Style): Record<string, string> | undefined =>
 /** Presentation attributes shared by every primitive. */
 const styleProps = (style: Style) =>
   ({
-    fill: style?.fill,
-    stroke: style?.stroke,
+    fill: paintAttr(style?.fill),
+    stroke: paintAttr(style?.stroke),
     "stroke-width": style?.strokeWidth,
     "stroke-dasharray": style?.strokeDasharray,
     opacity: style?.opacity,

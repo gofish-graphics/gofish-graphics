@@ -18,3 +18,9 @@ export {
   type CompositeMask,
   type CompositePlan,
 } from "./composite.js";
+export {
+  patternAttributes,
+  patternContent,
+  patternKey,
+  collectPatterns,
+} from "./pattern.js";

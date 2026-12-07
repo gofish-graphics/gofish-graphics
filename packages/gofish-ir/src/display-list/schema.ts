@@ -188,9 +188,35 @@ export interface CompositeOperand {
   shape?: DisplayItem[];
 }
 
+/**
+ * A paint that repeats a picture, the unit, across whatever it fills: SVG's
+ * `<pattern>`. The unit is lowered once, in tile pixels ((0, 0) is the
+ * tile's top-left corner); the tile is `w` by `h` pixels, so the unit repeats
+ * with that period. `origin` is where a tile corner sits in page pixels, and
+ * `angle` turns the whole repeat about it, in degrees, counterclockwise on
+ * screen. `background` fills each tile under the unit; omitted, the tile is
+ * clear between copies of the unit. Two items with equal patterns draw one
+ * continuous repeat across both.
+ */
+export interface PatternPaint {
+  kind: "pattern";
+  unit: DisplayItem[];
+  w: number;
+  h: number;
+  origin: [number, number];
+  angle?: number;
+  background?: string;
+}
+
+/** What a shape is filled or stroked with: a CSS color, or a pattern. */
+export type Paint = string | PatternPaint;
+
+export const isPatternPaint = (p: unknown): p is PatternPaint =>
+  typeof p === "object" && p !== null && (p as any).kind === "pattern";
+
 export interface Style {
-  fill?: string;
-  stroke?: string;
+  fill?: Paint;
+  stroke?: Paint;
   strokeWidth?: number;
   opacity?: number;
   fillOpacity?: number;

@@ -40,10 +40,8 @@ function checkStyle(
     return;
   }
   const s = style as Record<keyof Style, unknown>;
-  for (const k of ["fill", "stroke"] as const) {
-    if (s[k] !== undefined && !isStr(s[k]))
-      errors.push({ path: `${path}.${k}`, message: `${k} must be a string` });
-  }
+  for (const k of ["fill", "stroke"] as const)
+    if (s[k] !== undefined) checkPaint(s[k], `${path}.${k}`, errors);
   for (const k of ["strokeWidth", "opacity", "fillOpacity"] as const) {
     if (s[k] !== undefined && !isNum(s[k]))
       errors.push({ path: `${path}.${k}`, message: `${k} must be a number` });
@@ -62,6 +60,57 @@ function checkStyle(
       path: `${path}.pointerEvents`,
       message: 'pointerEvents must be "none"',
     });
+}
+
+const PATTERN_KEYS = new Set([
+  "kind",
+  "unit",
+  "w",
+  "h",
+  "origin",
+  "angle",
+  "background",
+]);
+
+/** A paint: a CSS color string, or a `PatternPaint`. */
+function checkPaint(
+  paint: unknown,
+  path: string,
+  errors: ValidationError[]
+): void {
+  if (isStr(paint)) return;
+  if (!isObject(paint) || paint.kind !== "pattern") {
+    errors.push({
+      path,
+      message: 'a paint must be a string or a { kind: "pattern" } object',
+    });
+    return;
+  }
+  if (!Array.isArray(paint.unit))
+    errors.push({ path: `${path}.unit`, message: "unit must be an array" });
+  else paint.unit.forEach((c, i) => checkItem(c, `${path}.unit[${i}]`, errors));
+  for (const k of ["w", "h"] as const)
+    if (!isNum(paint[k]) || (paint[k] as number) <= 0)
+      errors.push({
+        path: `${path}.${k}`,
+        message: `${k} must be a number above 0`,
+      });
+  const o = paint.origin;
+  if (!Array.isArray(o) || o.length !== 2 || !o.every(isNum))
+    errors.push({
+      path: `${path}.origin`,
+      message: "origin must be [number, number]",
+    });
+  if (paint.angle !== undefined && !isNum(paint.angle))
+    errors.push({ path: `${path}.angle`, message: "angle must be a number" });
+  if (paint.background !== undefined && !isStr(paint.background))
+    errors.push({
+      path: `${path}.background`,
+      message: "background must be a string",
+    });
+  for (const k of Object.keys(paint))
+    if (!PATTERN_KEYS.has(k))
+      errors.push({ path: `${path}.${k}`, message: `unknown key ${k}` });
 }
 
 function checkBBox(
