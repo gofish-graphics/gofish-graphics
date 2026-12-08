@@ -4341,7 +4341,7 @@ for the API.
         },
         "scales": {
           "$ref": "#/$defs/Scales",
-          "description": "Which scales this chart owns apart from the chart around it: \"shared\" (every scale is the one around it), \"independent\" (it owns the scale of every unit its marks use), or one entry per unit, keyed by a column, a quantity or a declared unit's name ({ rain: \"independent\" }). A chart that owns a unit's scale fits that unit's domain over its own marks only, fills the room it is given with it, and draws its own axis for it. The render root owns every scale.",
+          "description": "Which scales this chart owns apart from the chart around it: \"shared\" (every scale is the one around it), \"independent\" (it owns the scale of every unit its marks use), or one entry per unit, keyed by a column, a quantity or a declared unit's name ({ rain: \"independent\" }). A chart that owns a unit's scale takes that unit's domain over its own marks only, maps it onto the room it is given, and draws its own axis and legend for it. The render root owns every scale; nothing else does, so a glyph at a datum, a mosaic column or a chart with a `coord` shares the domain around it.",
           "default": "shared"
         },
         "schema": {

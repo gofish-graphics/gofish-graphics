@@ -38,7 +38,10 @@ The maintainer approved each of these points. This note does not reopen them.
 2. **The constraints decide whether two children share an axis,** in the same
    way the rest of the underlying space type is inferred.
 3. **Axes are drawn only at `chart()` boundaries.**
-4. **A coordinate transform starts a new space.**
+4. **A coordinate transform starts a new space.** Reversed on 2026-12-08 (the
+   scale scopes proposal): a coordinate transform gives its content an origin
+   and a range, the full turn for an angle, over the domains of the scope
+   around it. Only the render root and a chart with `scales` start a scope.
 5. **Every node maps its keyed domain into its own size.** That size is its slot
    or its fixed `w`/`h`. A size never splits a domain.
 6. **Keyed domains are read through one accessor,** the space's merged unit. The
@@ -71,10 +74,18 @@ The maintainer approved each of these points. This note does not reopen them.
 - A **keyed domain** is the domain of one unit on one axis of one space. Its key
   is the axis and the unit after unification.
 - A **space root** is a node that starts a new space for a unit. The render
-  root is one for every unit, and so is every coordinate transform node
-  (`coord`, or a `frame` with a `coord` option). A chart or layer with
-  `scales` is one for the units it names. Keyed domains are collected per
+  root is one for every unit. A chart or layer with `scales` is one for the
+  units it names. Nothing else is: a coordinate transform, a size, a slot and
+  a child placed at a datum give their content an origin and a range over
+  the domain of the space root around them. Keyed domains are collected per
   space root.
+- A **local** value is one measured from an origin that is not the axis's: a
+  glyph's values from its datum, a mosaic column's content from the column's
+  edge, a coordinate transform's content from the transform's origin. The
+  local values of a unit share one domain in their space, kept apart from the
+  positions on the axis. Where the axis maps the same unit, a local value is
+  drawn on the axis's domain instead, so a space has one domain per unit on
+  an axis.
 - A **sized node** is a node whose size on an axis is given to it rather than
   computed from σ. Section 5 lists them.
 - **σ** (sigma) is the number of pixels per data unit, as in the underlying
@@ -173,7 +184,7 @@ The marginal histogram needs this order (section 6).
 | `ref`                                                | The target's type takes part where the ref sits.                                                                                                                                                                                |
 | relate drawing clauses (`arrow`, `background`)       | Nothing. They read positions and carry no data.                                                                                                                                                                                 |
 | Porter-Duff operators, `enclose`                     | Like a layer.                                                                                                                                                                                                                   |
-| `coord`, `layer({ coord })`                          | A space root. It reports nothing upward, as today, and each instance starts its own space, so repeated instances of one spec do not share.                                                                                      |
+| `coord`, `layer({ coord })`                          | Nests its content on both axes, which are local. It reports nothing upward, and its fit maps the content's keyed domain into its budget, so repeated instances of one spec share. It is a space root only with `scales`.        |
 | `chart()`                                            | Nothing. A chart is a frame with one child. A chart draws axes (section 5), and its `w`/`h` is a literal size.                                                                                                                  |
 | render root                                          | A space root, and a sized node on each axis the render sizes. On any other axis it maps its keyed domain at the σ the nodes with a literal size below solve it at (section 5).                                                  |
 
@@ -582,14 +593,13 @@ chart(stemData, { axes: false })
   );
 ```
 
-Each flower is a coordinate transform, so each flower is its own space, and its
-angle domain is that flower's total count. The stems are nested at their datum
-x and share y, so all stems use one `"count"` domain. The stems' `"count"` and
-the petals' `"count"` are one unit, but they are in different spaces, so they
-are different domains.
-
-Expected result: the render is unchanged, with one full circle per flower. On
-`main` the low-level version gives the same result for the same reason.
+Each flower is a coordinate transform. Before 2026-12-08 each flower was its own
+space, and its angle domain was that flower's total count. Now the flowers'
+petals are local values of `"count"` on the angle axis, which the outer x axis
+does not map, so they share one domain, the largest flower's total, and a
+smaller flower draws part of a turn. The story writes the petals as shares,
+`stack({ ..., size: field("count").normalize() })`, so every flower is a full
+turn again.
 
 ### Gapminder kinematics rows
 
@@ -621,13 +631,14 @@ bringing it back), so the story borrows the internal identity transform `linear`
 space too. Inside a row the two overlaid frames share both axes and read the
 same rows, so they get one domain.
 
-Expected result: unchanged. Without the `linear()` frame the decided rules
-would share the rows. The rows are a spread on y of charts with the same column,
+Expected result before 2026-12-08: unchanged. Without the `linear()` frame the
+decided rules would share the rows. The rows are a spread on y of charts with the same column,
 so their keys are equal, and the step column sits beside the others on the
 shared cross axis.
 
-The frame stays for now. It separates the rows by putting them in different
-spaces, not by saying that their units differ. A unit that comes from a key
+Since 2026-12-08 each row is a `layer({ scales: "independent" })` instead of
+the frame. It still separates the rows by giving each its own scales, not by
+saying that their units differ. A unit that comes from a key
 column, e.g. a `quantity` column that names what each `value` row measures, is
 [#1122](https://github.com/gofish-graphics/gofish-graphics/issues/1122).
 
@@ -689,10 +700,12 @@ under question 1. Each decision is marked **Decided**. The others stay open.
 
    `scales` on `chart` and `layer` is the named opt-out:
    `chart({ scales: { rain: "independent" } })` starts a space root for
-   `rain` only. The Gapminder rows still keep the identity transform:
-   `layer({ scales: "independent", axes: false })` draws them up to 2.5 px
-   apart from it (the rows' boxes differ by about a pixel each), so the
-   story was not migrated.
+   `rain` only. Since a coordinate transform no longer starts a space, the
+   Gapminder rows use it: `layer({ scales: "independent", axes: false })`.
+   Each row moves by 0.5 px more than the one above it, because the coord
+   frame's box held the half stroke of its line on each side and the layer's
+   box is its size; and the lines are drawn as straight segments, where the
+   coord frame resampled them into curves.
 
 2. **Which keyed domain an axis draws when a chart holds several.** Before #1115
    and #528, a chart's axis can show one key. For nested keys (the mosaic) this

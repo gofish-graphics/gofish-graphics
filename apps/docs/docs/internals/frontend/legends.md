@@ -176,10 +176,18 @@ stacks share the root's space share one entry.
 
 The entry is drawn at the root's σ, so two cases are not covered yet
 (TODO(#1322)). A length scale that a coordinate transform maps, such as a
-polar stream, is mapped in the coord's units, not in pixels of the page, so
-`lengthScales` skips a coord's space root. And where sized panels map one
-domain at different σs, there is no one σ to show: the root fits its own,
-and the entry is drawn at it.
+polar stream, is mapped in the coord's units, not in pixels of the page, and
+a local domain (a glyph's, a mosaic column's, a coord's content) is drawn at
+each part's own range, so `lengthScales` skips every local domain. And where
+sized panels map one domain at different σs, there is no one σ to show: the
+root fits its own, and the entry is drawn at it.
+
+A chart below the root that owns a color scale (`scales`) draws the color
+entry of that one scale beside itself: the render's legend pass gives its node
+a `legendRing` of its own (`ownColorScale`, in `gofish.tsx`), and its own
+`legend` option (`_chartLegend`) can turn it off. It has no length entries.
+Where such a legend goes, and whether panels that own the same scale share
+one, is the legends step (TODO(#1322)).
 
 ## Sizing: the legend takes room
 

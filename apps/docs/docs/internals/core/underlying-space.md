@@ -805,9 +805,11 @@ placedSpace`), so a free root renders an absolute axis, niced about its 0;
   the axis's frame seats the free content's baseline at its data 0 (the
   content is left unpinned and the frame's map places it).
 
-A coordinate space is a σ-scope root like any other, so it reports nothing
-upward on either axis: to its parent it is a pixel box. It keeps its own type
-for its own scope, solves that scope in `layout`, and draws its own axes and
+A coordinate space reports nothing upward on either axis: to its parent it is
+a pixel box. Its content is local on both axes, and its fit maps the domain of
+the scope around it (`KeyedDomains.scope`, widened and niced like an axis
+drawn over it) into its budget, so repeated coordinate spaces of one spec
+share their domains. It solves its own σ in `layout`, and draws its own axes and
 their titles in `lower` (see
 [Flattening the Scenegraph](/internals/layout/coord-flattening)). An UNDEFINED
 child carries no opinion in every fold, alignments included.
@@ -2001,18 +2003,26 @@ unification, the union of the
 intervals at the top of every sharing set with that unit. The top of a set is
 where it stops: a child its parent detaches or nests, or the space root. The
 space root is a function of the unit: the nearest scope around the set that
-owns the unit. The render root and each coordinate transform own every unit;
-a chart or a layer with `scales` (`scaleScopes.ts`) owns the units it names.
+owns the unit. The render root owns every unit; a chart or a layer with
+`scales` (`scaleScopes.ts`) owns the units it names. Nothing else starts a
+scope: a coordinate transform, a size, a slot and a child placed at a datum
+give their content an origin and a range over the scope's domains.
 Such a chart keeps its content's type on an owned axis (`_ownScale`) and
-reports nothing upward there, as a coordinate transform does; it is a σ scope
+reports nothing upward there; it is a σ scope
 on that axis (`isScope`), so with no size of its own it fills the room it is
 given (`undefined` claim), and with one it maps its own domain into it. Its
 axes, title and y direction read the owned type (`scopeSpace`, `yFrameIn`),
 and so does the ring of chrome around it. A
 child nested while it stays in its parent's set (placed at a datum, or the
 content of a data-valued box) measures its own extent from the datum or the
-box, so its domains are keyed in a frame of its own and never widen its
-parent's, even in the same unit.
+box, as does the content of a coordinate transform. Its values are **local**:
+measured from its own origin, so they never widen its parent's domain. The
+local values of a unit share one domain in the scope (the key's `/local`
+suffix), so the glyphs of a scatter or the columns of a mosaic are drawn to
+one domain, each at its own range. Where the scope's axis maps the same unit,
+a local value reads the axis's domain instead (`keyOf`), so a scope has one
+domain per unit on an axis. `/local` is orthogonal to `/width`: `/width` says
+the values are lengths with no origin, `/local` says where the origin is.
 
 Every reader of a plan asks the same question of it: what is this child's
 place in its parent on this axis? `childRole` (`constraints/compose.ts`, next

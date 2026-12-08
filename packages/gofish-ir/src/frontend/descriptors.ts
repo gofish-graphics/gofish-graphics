@@ -1279,7 +1279,7 @@ export const CHART_OPTIONS: FieldGroup = group({
   scales: {
     type: t.ref("Scales"),
     default: "shared",
-    doc: 'Which scales this chart owns apart from the chart around it: "shared" (every scale is the one around it), "independent" (it owns the scale of every unit its marks use), or one entry per unit, keyed by a column, a quantity or a declared unit\'s name ({ rain: "independent" }). A chart that owns a unit\'s scale fits that unit\'s domain over its own marks only, fills the room it is given with it, and draws its own axis for it. The render root owns every scale.',
+    doc: 'Which scales this chart owns apart from the chart around it: "shared" (every scale is the one around it), "independent" (it owns the scale of every unit its marks use), or one entry per unit, keyed by a column, a quantity or a declared unit\'s name ({ rain: "independent" }). A chart that owns a unit\'s scale takes that unit\'s domain over its own marks only, maps it onto the room it is given, and draws its own axis and legend for it. The render root owns every scale; nothing else does, so a glyph at a datum, a mosaic column or a chart with a `coord` shares the domain around it.',
   },
   schema: {
     type: t.record(t.any),
@@ -2535,7 +2535,7 @@ export const COMBINATOR_MARKS: Record<string, ConstructDescriptor> = {
       scales: {
         type: t.ref("Scales"),
         default: "shared",
-        doc: "Which scales this layer owns apart from what is around it, as a chart's `scales`: the layer then fits those units' domains over its own children, and draws their axes.",
+        doc: "Which scales this layer owns apart from what is around it, as a chart's `scales`: the layer then takes those units' domains over its own children only, maps them onto its room, and draws their axes.",
       },
       axes: {
         type: t.ref("AxesOptions"),
