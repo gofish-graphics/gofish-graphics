@@ -294,8 +294,9 @@ export function resolvePaint(
   const given: unknown = isResolvedPattern(value)
     ? value
     : resolveColorChannel(value, unitScale);
-  // A palette's pattern, as the scale maps a value to it or a legend swatch
-  // holds it, is drawn with the pattern the scale built from it.
+  // A palette's pattern, as the scale maps a value to it, is drawn with the
+  // pattern the scale built from it. (A legend swatch is handed that built
+  // pattern itself, anchored to its box: `swatchFill` in `legends/`.)
   const paint = isPattern(given) ? unitScale?.patterns?.get(given) : given;
   if (isPattern(given) && paint === undefined)
     throw new Error(

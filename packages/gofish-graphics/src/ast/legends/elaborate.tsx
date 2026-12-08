@@ -19,6 +19,7 @@ import {
   isPattern,
   resolvedPattern,
   type PaintValue,
+  type ResolvedPattern,
   type PalettePaint,
   type ScalePatterns,
 } from "../paint";
@@ -51,31 +52,38 @@ const SWATCH_TILES = 2; // a pattern swatch shows at least this many tiles each 
 
 type Size = { w: number; h: number };
 
-/** The size a swatch needs for its paint: a color's is `SWATCH_SIZE`
- *  square; a pattern's grows to show at least `SWATCH_TILES` of its tiles
- *  each way, so a coarse pattern reads as a pattern and not as a glyph. */
-function swatchSize(
+/** The pattern the scale built for a palette entry whose paint is a
+ *  pattern, or undefined for a color. The scale builds every pattern its
+ *  palette holds (`layoutPatterns`), so one it did not build fails here. */
+function builtPattern(
   paint: PalettePaint,
   patterns: ScalePatterns | undefined
-): Size {
-  const tile = isPattern(paint) ? patterns?.get(paint)?.tile : undefined;
+): ResolvedPattern | undefined {
+  if (!isPattern(paint)) return undefined;
+  const built = patterns?.get(paint);
+  if (built?.tile === undefined)
+    throw new Error(
+      "[gofish] a legend swatch's pattern was not built by the color scale"
+    );
+  return built;
+}
+
+/** The size a swatch needs: a color's (`built` undefined) is `SWATCH_SIZE`
+ *  square; a pattern's grows to show at least `SWATCH_TILES` of its tiles
+ *  each way, so a coarse pattern reads as a pattern and not as a glyph. */
+function swatchSize(built: ResolvedPattern | undefined): Size {
+  const tile = built?.tile;
   return {
     w: Math.max(SWATCH_SIZE, SWATCH_TILES * (tile?.w ?? 0)),
     h: Math.max(SWATCH_SIZE, SWATCH_TILES * (tile?.h ?? 0)),
   };
 }
 
-/** What a swatch is filled with: the value it explains, through the color
- *  scale as a mark's fill is. A palette's pattern is drawn with the pattern
- *  the scale built from it, anchored to the swatch's own box, as a mark's
- *  `anchor: "box"` pattern is, so every swatch starts with a whole tile at
- *  its corner. */
-function swatchFill(
-  key: any,
-  paint: PalettePaint,
-  patterns: ScalePatterns | undefined
-): PaintValue {
-  const built = isPattern(paint) ? patterns?.get(paint) : undefined;
+/** What a swatch is filled with: a color entry's key, through the color
+ *  scale as a mark's fill is; a pattern entry's built pattern, anchored to
+ *  the swatch's own box, as a mark's `anchor: "box"` pattern is, so every
+ *  swatch starts with a whole tile at its corner. */
+function swatchFill(key: any, built: ResolvedPattern | undefined): PaintValue {
   if (built === undefined) return datum(key);
   return resolvedPattern({
     ...built,
@@ -105,13 +113,18 @@ export async function legendColumn(
   colorMap: Map<any, PalettePaint>,
   patterns?: ScalePatterns
 ): Promise<GoFishNode> {
-  const sizes = [...colorMap.values()].map((p) => swatchSize(p, patterns));
+  const entries = [...colorMap].map(([key, paint]) => ({
+    key,
+    built: builtPattern(paint, patterns),
+  }));
+  const sizes = entries.map((e) => swatchSize(e.built));
+  // With SWATCH_SIZE in the max, an empty column is not -Infinity wide.
   const size = {
     w: Math.max(SWATCH_SIZE, ...sizes.map((s) => s.w)),
     h: Math.max(SWATCH_SIZE, ...sizes.map((s) => s.h)),
   };
-  const rows = [...colorMap].map(([key, paint]) =>
-    legendRow(key, swatchFill(key, paint, patterns), size)
+  const rows = entries.map(({ key, built }) =>
+    legendRow(key, swatchFill(key, built), size)
   );
   // `Spread` returns a PromiseWithRender — await the real node.
   const col = (await (Spread as any)(

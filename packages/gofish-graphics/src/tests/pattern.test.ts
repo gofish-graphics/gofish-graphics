@@ -44,6 +44,10 @@ const rows = [
 
 const rectsOf = (dl: any) => items(dl).filter((i: any) => i.kind === "rect");
 const isPattern = DisplayList.isPatternPaint;
+/** Whether a patterned rect's pattern starts at the rect's top-left. */
+const originAtCorner = (r: any) =>
+  Math.abs(r.style.fill.origin[0] - r.x) < 1e-6 &&
+  Math.abs(r.style.fill.origin[1] - r.y) < 1e-6;
 
 console.log("# a patterned bar is one rect whose fill is a PatternPaint");
 {
@@ -126,11 +130,7 @@ console.log("\n# a box anchor starts the tiles at the shape's corner");
   check(
     "each origin is its rect's top-left",
     bars.length === 2 &&
-      bars.every(
-        (b: any) =>
-          Math.abs(b.style.fill.origin[0] - b.x) < 1e-6 &&
-          Math.abs(b.style.fill.origin[1] - b.y) < 1e-6
-      ),
+      bars.every(originAtCorner),
     bars
   );
 }
@@ -236,11 +236,7 @@ console.log("\n# a legend's swatches are one size, each pattern from its corner"
   );
   check(
     "each swatch's pattern starts at the swatch's corner",
-    patterned.every(
-      (r: any) =>
-        Math.abs(r.style.fill.origin[0] - r.x) < 1e-6 &&
-        Math.abs(r.style.fill.origin[1] - r.y) < 1e-6
-    ),
+    patterned.every(originAtCorner),
     patterned.map((r: any) => ({ x: r.x, y: r.y, origin: r.style.fill.origin }))
   );
   const bars = rectsOf(dl).filter(

@@ -423,8 +423,9 @@ tiles come out equal share one def through `patternKey`. The same pass builds
 each pattern a palette holds (the scale's own config and the gathered ones),
 from the palette's entries rather than from the values mapped so far, with no
 rows, into the scale's `patterns` map, kept apart from its `color` map. So the
-legend, whose pattern swatches are sized from the tiles, and every lowering
-find them built. A unit's layout runs the same pass; a pattern it reaches
+legend, whose pattern swatches are sized from the tiles and filled with the
+built patterns anchored to each swatch's box, and every lowering find them
+built. A unit's layout runs the same pass; a pattern it reaches
 again already has its tile. `tileOf` (`ast/paint.ts`) cuts the tile from the
 unit's ink (`inkOf`, a `BoundingBox` from `util/bbox.ts`), half of each stroke
 included by the rule a mark's outline follows (`outlinePaint`), plus the

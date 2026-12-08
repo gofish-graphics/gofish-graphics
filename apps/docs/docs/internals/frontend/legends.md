@@ -84,9 +84,8 @@ on the page, while the marks keep the palette's own anchor.
 The column's swatches are one size (`legendColumn`): the largest any entry
 needs each way. An entry's need is its paint's (`swatchSize`): 10×10 px for a
 color, and for a pattern at least two of its tiles each way, so a coarse
-pattern still reads as a pattern. A column of colors is 10×10 throughout. A
-render has one color scale, so one swatch column; the length entries above it
-are drawn apart and do not join its size. The tile is known only once the
+pattern still reads as a pattern. A render has one color scale, so one swatch
+column; the length entries above it are drawn apart and do not join its size. The tile is known only once the
 pattern is laid out; `layoutPatterns` lays out every pattern a palette holds
 right after the color scale is resolved, before the legend is built.
 
