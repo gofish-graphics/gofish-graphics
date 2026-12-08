@@ -1671,6 +1671,11 @@ export async function elaborateChrome(
     return { node, changed, fold };
   }
 
+  // An effect on the node filters its chrome with it: a chart's effect
+  // covers its axes, titles and legend. (A mark's effect covers the mark
+  // alone, so the label pass leaves it on the mark.)
+  const filter = node._filter;
+  node._filter = undefined;
   const root = await wrapPreservingIdentity(node, async (content) => {
     let ring: GoFishNode = content;
     // The box its axes (continuous ones and category label rows) are
@@ -1720,6 +1725,7 @@ export async function elaborateChrome(
   // A chart is placed whole, its chrome with it (#1241): its outermost ring
   // is its box (`GoFishNode._chartRing`).
   if (node._chartBox !== undefined) root._chartRing = true;
+  root._filter = filter;
 
   return { node: root, changed: true, fold };
 }

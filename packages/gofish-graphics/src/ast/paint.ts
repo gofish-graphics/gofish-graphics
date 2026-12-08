@@ -190,8 +190,11 @@ function inkOf(items: DisplayList.DisplayItem[]): BoundingBox {
           add(x - s, y - s, x + s, y + s);
         break;
       case "text":
-        add(item.x, item.y, item.x, item.y);
-        break;
+        // TODO(#1437): a text item has no measured box in the display list.
+        throw new Error(
+          "[gofish] Pattern.repeat: text in a pattern's unit is not supported " +
+            "yet, since the display list does not measure text (#1437)"
+        );
       case "group": {
         const inner = inkOf(item.children);
         if (isEmptyInfinity(inner)) break;

@@ -45,9 +45,9 @@ So it has their forms for free:
   `padding` may name a field that is constant within the group.
 
 In every form, `fill` and `stroke` take a pattern as a shape's paint does
-([Rendering](/internals/core/rendering)). The outline's lowering is given no box
-of its own, so a pattern on it is anchored to the page even when it asks for
-`anchor: "box"`.
+([Rendering](/internals/core/rendering)). A pattern with `anchor: "box"` is
+anchored to the enclose's own box on the page (`pageBox`), the box its outline is
+drawn around.
 
 It has one form of its own, the flow step: `enclose(opts)` between two
 operators in `.flow(...)`, as in

@@ -5,6 +5,7 @@
  * `validate.ts` — the three must agree. This is the wire artifact consumed by
  * external tooling / language servers / cross-runtime hosts.
  */
+import { ATTRIBUTE_NAME, FILTER_PRIMITIVE_TAGS } from "./schema.js";
 
 const STYLE = {
   type: "object",
@@ -160,9 +161,10 @@ export const DISPLAY_LIST_JSON_SCHEMA = {
       required: ["tag"],
       additionalProperties: false,
       properties: {
-        tag: { type: "string", pattern: "^fe[A-Z]\\w*$" },
+        tag: { enum: [...FILTER_PRIMITIVE_TAGS] },
         attrs: {
           type: "object",
+          propertyNames: { pattern: ATTRIBUTE_NAME.source },
           additionalProperties: { type: ["string", "number"] },
         },
         children: {

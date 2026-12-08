@@ -7,7 +7,11 @@
  */
 
 import type { DisplayItem, DisplayListDocument, Style } from "./schema.js";
-import { DISPLAY_ITEM_KINDS } from "./schema.js";
+import {
+  ATTRIBUTE_NAME,
+  DISPLAY_ITEM_KINDS,
+  FILTER_PRIMITIVE_TAGS,
+} from "./schema.js";
 
 export interface ValidationError {
   /** JSON-pointer-ish path to the offending value. */
@@ -310,15 +314,18 @@ function checkItem(
   checkBase(item, path, errors);
 }
 
-/** One SVG filter primitive: an `fe…` element with string or number
- *  attributes and primitives inside it. */
+/** One SVG filter primitive: an element of `FILTER_PRIMITIVE_TAGS` with
+ *  attributes named as SVG names them, of string or number values, and
+ *  primitives inside it. */
 const isFilterPrimitive = (p: unknown): boolean =>
   isObject(p) &&
   isStr(p.tag) &&
-  /^fe[A-Z]\w*$/.test(p.tag) &&
+  (FILTER_PRIMITIVE_TAGS as readonly string[]).includes(p.tag) &&
   (p.attrs === undefined ||
     (isObject(p.attrs) &&
-      Object.values(p.attrs).every((v) => isStr(v) || isNum(v)))) &&
+      Object.entries(p.attrs).every(
+        ([k, v]) => ATTRIBUTE_NAME.test(k) && (isStr(v) || isNum(v))
+      ))) &&
   (p.children === undefined ||
     (Array.isArray(p.children) && p.children.every(isFilterPrimitive)));
 
@@ -334,7 +341,9 @@ function checkFilter(
     if (!Array.isArray(f.primitives) || !f.primitives.every(isFilterPrimitive))
       errors.push({
         path: `${path}.primitives`,
-        message: 'primitives must be [{ tag: "fe…", attrs?, children? }]',
+        message:
+          "primitives must be [{ tag, attrs?, children? }], each tag an SVG " +
+          "filter primitive and each attribute name an SVG name",
       });
     return;
   }

@@ -36,9 +36,8 @@ export type NodeFilter =
   | { kind: "css"; value: string }
   | { kind: "svg"; pad: number; primitives: DisplayList.FilterPrimitive[] };
 
-/** How far past its box a node's drawing may ink before any effect: half a
- *  stroke and a pixel of antialiasing. */
-const INK_PAD = 4;
+/** The pixel of antialiasing a drawing inks past its outlines. */
+const ANTIALIAS = 1;
 
 /** One strategy drawn: its primitives, and how far it reaches past what it
  *  reads. `stage` builds one reading `input` and writing `out`, its inner
@@ -46,7 +45,7 @@ const INK_PAD = 4;
 type Stage = { pad: number; primitives: DisplayList.FilterPrimitive[] };
 
 const fe = (
-  tag: string,
+  tag: DisplayList.FilterPrimitiveTag,
   attrs: Record<string, string | number>,
   children?: DisplayList.FilterPrimitive[]
 ): DisplayList.FilterPrimitive => ({
@@ -105,7 +104,7 @@ const fill = (color: string, mask: string, tmp: string, out: string) => [
 
 /** A stage of one primitive that reads `input` and writes `out`. */
 const single = (
-  tag: string,
+  tag: DisplayList.FilterPrimitiveTag,
   attrs: Record<string, string | number>,
   input: string,
   out: string,
@@ -264,7 +263,7 @@ export function displayFilter(
   if (effects.length === 0)
     throw new Error(`[gofish] ${where}: an effect list needs an effect`);
   let input = "SourceGraphic";
-  let pad = INK_PAD;
+  let pad = 0;
   const primitives: DisplayList.FilterPrimitive[] = [];
   effects.forEach((effect, i) => {
     Frontend.checkStrategy("Effect", effect, where);
@@ -278,13 +277,16 @@ export function displayFilter(
 }
 
 /** The display-list filter `filter` draws with over `box`, a node's box in
- *  page pixels: an `svg` chain runs over the box grown by its pad. */
+ *  page pixels, whose outlines are drawn `outline` pixels past it: an `svg`
+ *  chain runs over the box grown by the outline, a pixel of antialiasing
+ *  and the chain's own pad. */
 export function filterOver(
   filter: NodeFilter,
-  box: { x: number; y: number; w: number; h: number }
+  box: { x: number; y: number; w: number; h: number },
+  outline: number
 ): DisplayList.DisplayFilter {
   if (filter.kind === "css") return filter;
-  const { pad } = filter;
+  const pad = outline + ANTIALIAS + filter.pad;
   return {
     kind: "svg",
     region: {

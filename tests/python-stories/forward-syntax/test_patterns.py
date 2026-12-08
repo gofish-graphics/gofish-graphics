@@ -187,6 +187,28 @@ def story_repeat_custom_unit():
     )
 
 
+def story_palette_repeat():
+    return (
+        chart(
+            CATCHES,
+            w=360,
+            h=260,
+            color=Color.palette(
+                [
+                    Pattern.repeat(circle(r=2, fill="black"), spacing=3),
+                    Pattern.lines(gap=5),
+                ]
+            ),
+        )
+        .flow(
+            spread(by="lake", dir="x", spacing=8),
+            stack(by="kind", dir="y"),
+        )
+        .mark(rect(h="count", fill="kind", stroke="black", stroke_width=1)),
+        {},
+    )
+
+
 def story_stroke():
     return (
         chart(COUNTS, w=320, h=220)

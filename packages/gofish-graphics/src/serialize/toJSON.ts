@@ -35,6 +35,7 @@ import { flowStepMarkOf } from "../ast/marks/compose";
 import { nodeSelectionOf } from "../ast/nodeSelection";
 import { schemaToWire } from "../ast/schema";
 import { hasNoWireForm } from "../ast/groupExpr";
+import { mapPalettePaints } from "../ast/colorSchemes";
 
 // The widget IR uses these symbol-loose shapes; toJSON returns them as-is.
 // The validator in `gofish-ir` accepts these shapes in permissive mode.
@@ -110,12 +111,7 @@ function wireFields(
   held: HeldMarks
 ): AnyObject {
   const out: AnyObject = {};
-  const heldToIR = (value: unknown, ref: string): unknown => {
-    if (ref !== "MarkIR") return nodesToIR(value);
-    const ir: AnyObject = {};
-    held.push({ mark: value, ir });
-    return ir;
-  };
+  const heldToIR = holdInto(held);
   for (const [key, value] of Object.entries(opts)) {
     if (Object.hasOwn(accepted, key) && !hasNoWireForm(value))
       out[key] = Frontend.mapHeldNodes(accepted[key].type, value, heldToIR);
@@ -125,6 +121,27 @@ function wireFields(
 
 /** Marks held as option values, each with the object its IR goes in. */
 type HeldMarks = { mark: unknown; ir: AnyObject }[];
+
+/** The `Frontend.mapHeldNodes` callback that writes held nodes as they
+ *  cross the wire: refs at once, and a held mark as an empty object put in
+ *  `held` for {@link fillHeldMarks}. */
+const holdInto =
+  (held: HeldMarks) =>
+  (value: unknown, ref: string): unknown => {
+    if (ref !== "MarkIR") return nodesToIR(value);
+    const ir: AnyObject = {};
+    held.push({ mark: value, ir });
+    return ir;
+  };
+
+/** A chart's `color` option as the wire carries it: each paint a
+ *  `Color.palette` holds is read as a paint (`Frontend.paint`), so a
+ *  `Pattern.repeat`'s unit is a held mark. */
+function wireColorScale(color: unknown, held: HeldMarks): unknown {
+  return mapPalettePaints(color, (paint) =>
+    Frontend.mapHeldNodes(Frontend.paint.fill.type, paint, holdInto(held))
+  );
+}
 
 /** Write each held mark's IR into its place, in order. */
 async function fillHeldMarks(held: HeldMarks, tables: TableIds): Promise<void> {
@@ -361,12 +378,18 @@ async function chartBuilderToChartIR(
   }
   if (options && Object.keys(options).length > 0) {
     // A schema crosses the wire as its records of traits, as Python writes
-    // it (`schemaToWire`).
-    ir.options = (
-      options.schema === undefined
-        ? options
-        : { ...options, schema: schemaToWire(options.schema) }
-    ) as AnyObject;
+    // it (`schemaToWire`), and a palette's paints as paints do.
+    const held: HeldMarks = [];
+    ir.options = {
+      ...options,
+      ...(options.schema === undefined
+        ? {}
+        : { schema: schemaToWire(options.schema) }),
+      ...(options.color === undefined
+        ? {}
+        : { color: wireColorScale(options.color, held) }),
+    } as AnyObject;
+    await fillHeldMarks(held, tables);
   }
   if (nodeZOrder !== undefined) {
     ir.zOrder = nodeZOrder;

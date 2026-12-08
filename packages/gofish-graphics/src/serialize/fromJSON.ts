@@ -29,6 +29,7 @@ import type {
 } from "../ast/constraints/relate";
 import type { GoFishNode } from "../ast/_node";
 import { palette, gradient } from "../families/color";
+import { mapPalettePaints } from "../ast/colorSchemes";
 import { ref } from "../ast/shapes/ref";
 import { GoFishRef } from "../ast/_ref";
 import { sealComponent } from "../ast/withGoFish";
@@ -282,8 +283,18 @@ export function resolveRefSelection(
 // Options resolution (color, coord, …)
 // ---------------------------------------------------------------------------
 
-function resolveColorConfig(colorSpec: Record<string, any>): any {
-  if (colorSpec._tag === "palette") return palette(colorSpec.values);
+/** A color scale from its IR: each paint a palette holds is rebuilt as a
+ *  paint, so a `Pattern.repeat`'s unit is its mark again. */
+function resolveColorConfig(
+  colorSpec: Record<string, any>,
+  ctx: IRContext
+): any {
+  if (colorSpec._tag === "palette")
+    return mapPalettePaints(palette(colorSpec.values), (paint) =>
+      Frontend.mapHeldNodes(Frontend.paint.fill.type, paint, (v) =>
+        mapMark(v as MarkSpec, ctx)
+      )
+    );
   if (colorSpec._tag === "gradient") return gradient(colorSpec.stops);
   return colorSpec;
 }
@@ -354,14 +365,17 @@ function resolveHeldNodes(
   return out;
 }
 
-export function resolveOptions(raw: Record<string, any>): Record<string, any> {
+export function resolveOptions(
+  raw: Record<string, any>,
+  ctx: IRContext
+): Record<string, any> {
   const resolved: Record<string, any> = { ...raw };
   if (
     resolved.color &&
     typeof resolved.color === "object" &&
     "_tag" in resolved.color
   ) {
-    resolved.color = resolveColorConfig(resolved.color);
+    resolved.color = resolveColorConfig(resolved.color, ctx);
   }
   if (
     resolved.coord &&
@@ -700,7 +714,7 @@ function buildMark(markSpec: MarkSpec, ctx: IRContext): Mark<any> {
     const opts = resolveNodeRefs(
       "combinator-mark",
       spec.type,
-      resolveOptions(unwrapOpts(spec.options ?? {}, bridge)),
+      resolveOptions(unwrapOpts(spec.options ?? {}, bridge), ctx),
       ctx
     );
     let mark = rebuild("combinator-mark", spec.type, opts, {
@@ -831,7 +845,8 @@ function chartFromIR(chartSpec: ChartSpec, ctx: IRContext): ChartBuilder<any> {
   }
   const mark = mapMark(chartSpec.mark, ctx);
   const resolvedOptions = resolveOptions(
-    ((chartSpec as any).options ?? {}) as Record<string, any>
+    ((chartSpec as any).options ?? {}) as Record<string, any>,
+    ctx
   );
   const chartData = dataFromIR(chartSpec.data, ctx);
 

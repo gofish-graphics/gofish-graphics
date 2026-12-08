@@ -257,9 +257,11 @@ flat-absolute fold cannot express on its own:
   box on the page (`pageBoxOf` in `_node.ts`: `intrinsicDims` placed by its
   transform, bounded through its space's coordinate transform, then `toPixel`;
   `INTERNAL_lower` computes it at most once, on first read, and hands the same
-  box to the node's `lower` as `pageBox`) grown by the
+  box to the node's `lower` as `pageBox`) grown by the outlines drawn past it (the
+  most `strokeOverhang` of the node and the nodes under it, `outlineReach`), a pixel
+  of antialiasing, and the
   pixels its effects reach past it (`NodeFilter.pad`: a shadow's offset and blur, a
-  wobble's amount, half a stroke for every one), in `userSpaceOnUse`, so a flat line
+  wobble's amount), in `userSpaceOnUse`, so a flat line
   keeps a region and a whole figure's region follows its own box (`filterOver`,
   `GoFishNode.filtered`). Both backends collect the distinct SVG filters of a render
   (`documentDefs` in `defs.ts`, one walk with `walkItems` in `schema.ts` that
@@ -278,8 +280,10 @@ flat-absolute fold cannot express on its own:
   filters and patterns in one count. Both backends take the group's `filter` attribute from
   `filterAttribute` (`filter.ts`): the CSS value, or `url(#id)` of the def. The
   filter runs after layout, so an effect never moves a box. A `chart`'s `effect`
-  moves, with the chart's other identity fields, onto its outermost chrome ring
-  (`wrapPreservingIdentity`), so it filters the axes, titles and legend too. A
+  moves onto its outermost chrome ring when the axes pass builds it
+  (`axes/elaborate.tsx`), so it filters the axes, titles and legend too. A
+  mark's `effect` stays on the mark when the label pass wraps it with its
+  label, so it filters the mark alone. A
   filtered node is a bake boundary (`GoFishNode.isBakeBoundary()`): a filtered `layer`
   lowers its own subtree, so the filter sees it as one picture, and a filtered
   node with no lowering of its own (a `spread` a `createMark` returns) lowers its
@@ -418,7 +422,8 @@ find them built. A unit's layout runs the same pass; a pattern it reaches
 again already has its tile. `tileOf` (`ast/paint.ts`) cuts the tile from the
 unit's ink (`inkOf`, a `BoundingBox` from `util/bbox.ts`), half of each stroke
 included by the rule a mark's outline follows (`outlinePaint`), plus the
-pattern's spacing, and shifts it so the ink starts on a whole pixel. A shape's
+pattern's spacing, and shifts it so the ink starts on a whole pixel. Text in a
+unit is an error until the display list measures text (#1437). A shape's
 `lower` then calls `resolvePaint` with the `pageBox` its `lower` is given,
 which returns the color, or the tile with its origin (a palette's pattern
 through the scale's `patterns` map): `[0, 0]` for `anchor: "page"`, the corner

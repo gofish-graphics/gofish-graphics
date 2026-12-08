@@ -142,3 +142,22 @@ export function createGradientScale(
   return (value: number) =>
     interpolate(max === min ? 0 : (value - min) / (max - min));
 }
+
+/** `scale` with each paint its palette holds replaced by `fn(paint)`: a
+ *  list's items or a map's values. Any other scale is returned as it is.
+ *  The serializers read a palette's paints this way (`serialize/`). */
+export const mapPalettePaints = (
+  scale: unknown,
+  fn: (paint: unknown) => unknown
+): unknown => {
+  const s = scale as PaletteScale;
+  if (typeof s !== "object" || s === null || s._tag !== "palette") return scale;
+  const { values } = s;
+  if (typeof values === "string") return scale;
+  return {
+    ...s,
+    values: Array.isArray(values)
+      ? values.map(fn)
+      : Object.fromEntries(Object.entries(values).map(([k, v]) => [k, fn(v)])),
+  };
+};

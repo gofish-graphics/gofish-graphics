@@ -10,12 +10,15 @@
 // @ts-ignore -- dist may not exist at typecheck time; the test script builds first.
 import * as GoFish from "../../dist/index.js";
 import { DisplayList, Frontend } from "gofish-ir";
-import { check, items, report } from "./testHelpers";
+import { check, items, report, textsOf } from "./testHelpers";
 import { tileOf } from "../ast/paint";
 
 const {
   chart,
+  blank,
   circle,
+  line,
+  ribbon,
   rect,
   spread,
   stack,
@@ -489,6 +492,62 @@ console.log("\n# patterns round-trip through the IR");
   check("and renders back to a pattern", isPattern(fill) && fill.w === 6, fill);
 }
 
+console.log("\n# text in a pattern's unit is a clear error (#1437)");
+{
+  const errorOf = async (unit: any) => {
+    try {
+      await chart(rows.slice(0, 1), { w: 100, h: 100, axes: false })
+        .mark(rect({ w: 40, h: "count", fill: Pattern.repeat(unit) }))
+        .toDisplayList();
+      return "";
+    } catch (e) {
+      return String(e);
+    }
+  };
+  const alone = await errorOf(text({ text: "x" }));
+  check("a unit of text alone", /text in a pattern's unit.*#1437/.test(alone), alone);
+  const mixed = await errorOf(
+    layer([circle({ r: 2 }), text({ text: "x" })])
+  );
+  check("a unit of a circle and text", /text in a pattern's unit.*#1437/.test(mixed), mixed);
+}
+
+console.log("\n# a palette's repeated mark round-trips through the IR");
+{
+  const spec = chart(rows, {
+    w: 200,
+    h: 200,
+    axes: false,
+    color: Color.palette([
+      Pattern.repeat(circle({ r: 2, fill: "red" }), { spacing: 2 }),
+      Pattern.lines,
+    ]),
+  })
+    .flow(spread({ by: "cat", dir: "x" }))
+    .mark(rect({ h: "count", fill: "cat" }));
+  const ir = await Serialize.toJSON(spec);
+  const json = JSON.stringify(ir);
+  check(
+    "the IR holds the palette's unit mark",
+    /"kind":"repeat"/.test(json) && /"type":"circle"/.test(json),
+    ir
+  );
+  const errors = Frontend.validate(ir).errors ?? [];
+  check("the IR validates", errors.length === 0, errors);
+  // The def ids' prefix hashes the document, so it is left out.
+  const svgOf = async (s: any) =>
+    DisplayList.displayListToSVG(await s.toDisplayList()).replace(
+      /gf-\w+-/g,
+      "gf-"
+    );
+  const back = await svgOf(Serialize.buildIR(ir));
+  check(
+    "and renders back as the chart it came from",
+    back === (await svgOf(spec)),
+    back
+  );
+}
+
 console.log("\n# the SVG painter writes url(#…) on the mark's own shape");
 {
   const dl = await chart(rows.slice(0, 1), { w: 100, h: 100, axes: false })
@@ -625,6 +684,106 @@ console.log("\n# an enclosure anchors its pattern to its box");
     "the origin is the enclosure's top-left, not the page's",
     box !== undefined && (x !== 0 || y !== 0),
     box
+  );
+}
+
+console.log("\n# a line through points takes their paint as its stroke");
+{
+  // A connector's default paint is its first child's `color`: its first
+  // paint that is data, else its last paint that is set. A literal fill is
+  // not data, and a point with no fill still has the palette's first color.
+  const pts = [
+    { x: 0, y: 0 },
+    { x: 1, y: 2 },
+    { x: 2, y: 1 },
+  ];
+  const strokeOf = async (point: any) => {
+    const dl = await chart(pts, { w: 200, h: 200, axes: false })
+      .flow(scatter({ x: "x", y: "y" }))
+      .mark(point)
+      .layer(line())
+      .toDisplayList();
+    return items(dl).find((i: any) => i.kind === "path")?.style?.stroke;
+  };
+  const literal = await strokeOf(blank({ fill: "tomato" }));
+  check("a literal fill becomes the line's stroke", literal === "tomato", literal);
+  const plain = await strokeOf(blank());
+  check(
+    "no fill gives the default palette color, not black",
+    plain === "#4190c5",
+    plain
+  );
+}
+
+console.log("\n# literal paints stand for their mark");
+{
+  const bars = [
+    { k: "a", v: 3 },
+    { k: "b", v: 5 },
+  ];
+  const ribbonDl = await chart(bars, { w: 200, h: 200, axes: false })
+    .flow(spread({ by: "k", dir: "x" }))
+    .mark(
+      rect({ h: "v", fill: "white", stroke: "steelblue", strokeWidth: 2 }).name(
+        "bars"
+      )
+    )
+    .layer(chart(selectAll("bars")).mark(ribbon({ opacity: 0.5 })))
+    .toDisplayList();
+  const band = items(ribbonDl).find((i: any) => i.kind === "path");
+  check(
+    "a ribbon between bars with a literal stroke takes that stroke",
+    band?.style?.fill === "steelblue",
+    band?.style
+  );
+
+  const words = [
+    { x: 0, y: 0, t: "a" },
+    { x: 1, y: 1, t: "b" },
+  ];
+  const textDl = await chart(words, { w: 200, h: 200, axes: false })
+    .flow(scatter({ x: "x", y: "y" }))
+    .mark(text({ text: "t", fill: "crimson" }))
+    .layer(line())
+    .toDisplayList();
+  const textLine = items(textDl).find((i: any) => i.kind === "path");
+  check(
+    "a line between texts with a literal fill takes that fill",
+    textLine?.style?.stroke === "crimson",
+    textLine?.style
+  );
+}
+
+console.log("\n# a node seeds the color scale with one paint, its fill first");
+{
+  const dl = await chart(rows, { w: 200, h: 200, axes: false })
+    .flow(spread({ by: "cat", dir: "x" }), stack({ by: "sex", dir: "y" }))
+    .mark(
+      rect({
+        h: "count",
+        fill: "sex",
+        stroke: (_d: any) => "black",
+        strokeWidth: 1,
+      })
+    )
+    .toDisplayList();
+  const bars = rectsOf(dl).filter((r: any) => r.style?.strokeWidth === 1);
+  check(
+    "a data stroke beside a data fill is drawn as its value",
+    bars.length === 4 && bars.every((r: any) => r.style.stroke === "black"),
+    bars.map((r: any) => r.style)
+  );
+  const fills = new Set(bars.map((r: any) => r.style.fill));
+  check(
+    "the fills take the palette's first two colors",
+    fills.size === 2 && fills.has("#4190c5") && fills.has("#f2cf57"),
+    [...fills]
+  );
+  const legend = textsOf(dl);
+  check(
+    "the legend lists the fill's values only",
+    !legend.includes("black") && legend.includes("m") && legend.includes("f"),
+    legend
   );
 }
 

@@ -362,6 +362,47 @@ console.log("# the filter region covers the box and what the effect reaches");
   );
 }
 
+console.log("# the filter region holds the outline drawn past the box");
+{
+  const wide = (effect: any) =>
+    layer([
+      rect({
+        x: 50,
+        y: 50,
+        w: 40,
+        h: 40,
+        stroke: "blue",
+        strokeWidth: 20,
+        effect,
+      }),
+    ]).toDisplayList({ w: 200, h: 200 });
+  const holds = (dl: any) => {
+    const g = groups(dl)[0];
+    const r = g.filter.region;
+    const box = g.children[0];
+    return (
+      r.x <= box.x - 10 &&
+      r.y <= box.y - 10 &&
+      r.x + r.w >= box.x + box.w + 10 &&
+      r.y + r.h >= box.y + box.h + 10
+    );
+  };
+  check(
+    "a 20 px stroke under grayscale keeps its outer 10 px",
+    holds(await wide(Effect.grayscale)),
+    groups(await wide(Effect.grayscale))[0].filter.region
+  );
+  const outlined = await layer({ effect: Effect.grayscale }, [
+    rect({ x: 50, y: 50, w: 40, h: 40, stroke: "blue", strokeWidth: 20 }),
+  ]).toDisplayList({ w: 200, h: 200 });
+  const g = groups(outlined)[0];
+  check(
+    "a layer's region holds the outline of a node under it",
+    g.filter.region.w >= 40 + 20,
+    g.filter.region
+  );
+}
+
 console.log("# an effect never moves a box, an axis or a label");
 {
   const rows = [
@@ -394,6 +435,33 @@ console.log("# an effect never moves a box, an axis or a label");
     ["grain", Effect.grain()],
   ] as const)
     check(`${name}: every item is where it is with no effect`, geometry(await drawn(effect)) === plain);
+}
+
+console.log("# a mark's effect leaves its label unfiltered");
+{
+  const rows = [
+    { k: "a", v: 28 },
+    { k: "b", v: 55 },
+  ];
+  const labelFiltered = (dl: any) =>
+    all(dl.items)
+      .filter((i: any) => i.filter !== undefined)
+      .some((g: any) => all(g.children).some((i: any) => i.kind === "text"));
+  const mark = () => rect({ h: "v", effect: Effect.blur(2) }).label("v");
+  const split = await chart(rows, { w: 200, h: 120, axes: false })
+    .flow(spread({ by: "k", dir: "x", spacing: 10 }))
+    .mark(mark())
+    .toDisplayList();
+  check("under a spread, the label is outside the filter", !labelFiltered(split));
+  const whole = await chart(rows.slice(0, 1), { w: 200, h: 120, axes: false })
+    .mark(mark())
+    .toDisplayList();
+  check(
+    "on the mark itself, the label is outside the filter",
+    !labelFiltered(whole) &&
+      all(whole.items).some((i: any) => i.filter !== undefined),
+    whole.items
+  );
 }
 
 console.log("# a chart's effect filters the whole figure, chrome included");

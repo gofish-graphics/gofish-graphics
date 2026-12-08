@@ -881,8 +881,8 @@ export class GoFishNode {
   public renderData?: any;
   public coordinateTransform?: CoordinateTransform;
   /** The paints this node draws with, its `fill` and `stroke` as its mark
-   *  read them (`PaintValue`s, `ast/paint.ts`). The ones that are data seed
-   *  the color scale ({@link forEachColorSeed}). */
+   *  read them (`PaintValue`s, `ast/paint.ts`). The first that is data
+   *  seeds the color scale ({@link forEachColorSeed}). */
   private readonly _paints: readonly unknown[];
   /** The patterns among its paints, each built over its rows where its mark
    *  read its channels. Their units are part of its drawing: their colors
@@ -890,9 +890,19 @@ export class GoFishNode {
    *  ({@link forEachColorChild}), and `layoutPatterns` lays them out. */
   public readonly patterns: readonly ResolvedPattern[];
   /** The paint that stands for this node, for a reader that wants one (a
-   *  `ref`, a connector's default paint): its first paint that is data, the
-   *  fill before the stroke. */
+   *  `ref`, a connector's default paint): its data paint
+   *  ({@link dataPaint}); else its last paint that is set, the outline the
+   *  mark draws (a rect's stroke, which defaults to its fill; a text's fill
+   *  when it has no stroke). */
   public get color(): MaybeValue<string> | undefined {
+    return (this.dataPaint ?? this._paints.findLast((p) => p !== undefined)) as
+      | MaybeValue<string>
+      | undefined;
+  }
+  /** Its first paint that is data, the fill before the stroke: the one
+   *  paint of its own it puts in the color scale. A data stroke beside a
+   *  data fill is drawn as its value says, not through the scale. */
+  private get dataPaint(): MaybeValue<string> | undefined {
     return this._paints.find(isValue) as MaybeValue<string> | undefined;
   }
   /** The style of the first item this node painted itself that puts down
@@ -1247,13 +1257,13 @@ export class GoFishNode {
     );
   }
 
-  /** Visit the values this node itself puts in the color scale: its paints
-   *  that are data, then the background of each pattern it paints with,
-   *  when that is data. A pattern's unit adds its own
+  /** Visit the values this node itself puts in the color scale: its data
+   *  paint ({@link dataPaint}), then the background of each pattern it
+   *  paints with, when that is data. A pattern's unit adds its own
    *  ({@link forEachColorChild}). */
   private forEachColorSeed(visit: (seed: MaybeValue<string>) => void): void {
-    for (const paint of this._paints)
-      if (isValue(paint)) visit(paint as MaybeValue<string>);
+    const paint = this.dataPaint;
+    if (paint !== undefined) visit(paint);
     for (const p of this.patterns)
       if (isValue(p.background)) visit(p.background);
   }
@@ -3481,25 +3491,36 @@ export class GoFishNode {
 
   /** The node's drawing under its `effect` option, which filters the whole
    *  drawing as one picture, over the node's box on the page (`pageBox`,
-   *  `filterOver`). Both {@link INTERNAL_lower} and a lent
+   *  `filterOver`) grown by the outlines drawn past it
+   *  ({@link outlineReach}). Both {@link INTERNAL_lower} and a lent
    *  drawing ({@link INTERNAL_lendDrawing}) draw through it. */
   private filtered(
     items: DisplayList.DisplayItem[],
     pageBox: () => PageBox
   ): DisplayList.DisplayItem[] {
     if (items.length === 0 || this._filter === undefined) return items;
-    // TODO: the region is the node's layout box on the page, so ink past it
-    // by more than the pad (rotated tick labels, overflowing text) is
-    // clipped. The right region is the drawn items' own bounds, which needs
-    // text measured in the display list.
+    // TODO(#1437): the region is the node's layout box on the page grown by
+    // its outlines, so other ink past the box (rotated tick labels,
+    // overflowing text) is clipped. The right region is the drawn items' own
+    // bounds, which needs text measured in the display list.
     return [
       {
         kind: "group",
         transform: {},
-        filter: filterOver(this._filter, pageBox()),
+        filter: filterOver(this._filter, pageBox(), this.outlineReach()),
         children: items,
       },
     ];
+  }
+
+  /** How far the outlines of this node and the nodes under it are drawn
+   *  past their boxes, the most of any ({@link strokeOverhang}). */
+  private outlineReach(): number {
+    let reach = this.strokeOverhang;
+    for (const child of this.children)
+      if (child instanceof GoFishNode)
+        reach = Math.max(reach, child.outlineReach());
+    return reach;
   }
 
   /**

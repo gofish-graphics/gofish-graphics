@@ -1335,7 +1335,7 @@ export const STRATEGIES = {
     },
   },
   Pattern: {
-    doc: "A paint that repeats a picture, the unit, across the shape it fills or strokes: the value `fill` and `stroke` take beside a color, and a value a `Color.palette` may hold. `repeat` repeats any mark; `lines`, `cross`, `dots` and `solid` are named cases of it. A pattern is anchored to the page by default, so it runs unbroken across neighboring shapes that share it, and it is not bent by a coordinate transform.",
+    doc: "A paint that repeats a picture, the unit, across the shape it fills or strokes: the value `fill` and `stroke` take beside a color, and a value a `Color.palette` may hold. `repeat` repeats any mark but text; `lines`, `cross`, `dots` and `solid` are named cases of it. A pattern is anchored to the page by default, so it runs unbroken across neighboring shapes that share it, and it is not bent by a coordinate transform.",
     kinds: {
       lines: {
         doc: "Parallel lines.",
@@ -1368,7 +1368,7 @@ export const STRATEGIES = {
         },
       },
       repeat: {
-        doc: "Any mark, repeated. The unit is laid out once, in pixels; its ink, strokes included, is one tile, and `spacing` pixels are kept between neighboring copies.",
+        doc: "Any mark but text, repeated (text in a unit is an error until the display list measures text, #1437). The unit is laid out once, in pixels; its ink, strokes included, is one tile, and `spacing` pixels are kept between neighboring copies.",
         positional: ["unit"],
         params: {
           unit: {

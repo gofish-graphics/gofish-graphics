@@ -159,6 +159,68 @@ check(
 );
 
 // ---------------------------------------------------------------------------
+// A filter cannot write markup of its own
+// ---------------------------------------------------------------------------
+
+console.log("\n# filter primitives are only SVG filter elements and names");
+{
+  const filtered = (primitives: unknown): DisplayListDocument =>
+    ({
+      irVersion: 0,
+      ir: "gofish-display-list",
+      viewport: { w: 10, h: 10 },
+      items: [
+        {
+          kind: "group",
+          transform: {},
+          filter: {
+            kind: "svg",
+            region: { x: 0, y: 0, w: 10, h: 10 },
+            primitives,
+          },
+          children: [{ kind: "rect", x: 0, y: 0, w: 5, h: 5 }],
+        },
+      ],
+    }) as unknown as DisplayListDocument;
+  const badName = filtered([
+    {
+      tag: "feFlood",
+      attrs: { 'x="1"/><script>alert(1)</script><x y': "1" },
+    },
+  ]);
+  const badTag = filtered([
+    { tag: "feFlood/><script>alert(1)</script><feFlood", attrs: {} },
+  ]);
+  const notFilter = filtered([{ tag: "foreignObject" }]);
+  const refused = (doc: DisplayListDocument): string => {
+    try {
+      return displayListToSVG(doc);
+    } catch (e) {
+      return `refused: ${String(e)}`;
+    }
+  };
+  for (const [name, doc] of [
+    ["an attribute name with markup", badName],
+    ["a tag with markup", badTag],
+    ["an element that is no filter primitive", notFilter],
+  ] as const) {
+    check(`${name} is invalid`, !validate(doc).valid);
+    const out = refused(doc);
+    check(`${name} is refused by the writer`, out.startsWith("refused:"), out);
+  }
+  const ok = filtered([
+    { tag: "feGaussianBlur", attrs: { in: "SourceGraphic", stdDeviation: 2 } },
+  ]);
+  check("a plain blur validates", validate(ok).valid);
+  check(
+    "and is written",
+    refused(ok).includes(
+      '<feGaussianBlur in="SourceGraphic" stdDeviation="2"/>'
+    )
+  );
+}
+
+// ---------------------------------------------------------------------------
 
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

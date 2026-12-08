@@ -161,10 +161,46 @@ export type DisplayFilter =
  * `feComponentTransfer`).
  */
 export interface FilterPrimitive {
-  tag: string;
+  tag: FilterPrimitiveTag;
   attrs?: Record<string, string | number>;
   children?: FilterPrimitive[];
 }
+
+/** The elements a {@link FilterPrimitive} may be: SVG's filter primitives
+ *  and the elements they hold (light sources, transfer functions, merge
+ *  nodes). `feImage` is left out: it loads a picture from a URL. */
+export const FILTER_PRIMITIVE_TAGS = [
+  "feBlend",
+  "feColorMatrix",
+  "feComponentTransfer",
+  "feComposite",
+  "feConvolveMatrix",
+  "feDiffuseLighting",
+  "feDisplacementMap",
+  "feDistantLight",
+  "feDropShadow",
+  "feFlood",
+  "feFuncA",
+  "feFuncB",
+  "feFuncG",
+  "feFuncR",
+  "feGaussianBlur",
+  "feMerge",
+  "feMergeNode",
+  "feMorphology",
+  "feOffset",
+  "fePointLight",
+  "feSpecularLighting",
+  "feSpotLight",
+  "feTile",
+  "feTurbulence",
+] as const;
+
+export type FilterPrimitiveTag = (typeof FILTER_PRIMITIVE_TAGS)[number];
+
+/** What an attribute name a {@link FilterPrimitive} sets must look like: a
+ *  letter, then letters, digits, `_`, `:` or `-`. */
+export const ATTRIBUTE_NAME = /^[A-Za-z][\w:-]*$/;
 
 /**
  * A region composite: a set operation over its operands' regions (#1267).

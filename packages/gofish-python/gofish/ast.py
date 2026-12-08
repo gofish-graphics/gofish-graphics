@@ -1736,7 +1736,8 @@ class ChartBuilder(_Root):
             "data": data_ir,
             "operators": [op.to_dict(payload) for op in self.operators],
             "mark": mark_ir,
-            "options": self.options,
+            # A palette may hold a `Pattern.repeat`, whose unit is a mark.
+            "options": _marks_in_options(self.options, payload),
         }
         if self._z_order is not None:
             result["zOrder"] = self._z_order

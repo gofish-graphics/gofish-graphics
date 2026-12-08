@@ -217,6 +217,25 @@ export const RepeatCustomUnit: StoryObj = {
   },
 };
 
+// A palette that holds a repeated mark beside a named pattern.
+export const PaletteRepeat: StoryObj = {
+  render: () => {
+    const container = initializeContainer();
+    chart(catches, {
+      w: 360,
+      h: 260,
+      color: Color.palette([
+        Pattern.repeat(circle({ r: 2, fill: "black" }), { spacing: 3 }),
+        Pattern.lines({ gap: 5 }),
+      ]),
+    })
+      .flow(spread({ by: "lake", dir: "x", spacing: 8 }), stack({ by: "kind", dir: "y" }))
+      .mark(rect({ h: "count", fill: "kind", stroke: "black", strokeWidth: 1 }))
+      .render(container);
+    return container;
+  },
+};
+
 // A pattern on a stroke: a wide outline painted with hatching.
 export const Stroke: StoryObj = {
   render: () => {

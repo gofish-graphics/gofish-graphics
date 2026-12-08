@@ -480,3 +480,17 @@ def test_pattern_repeat_holds_its_unit_as_a_mark():
     assert bar["fill"]["kind"] == "repeat"
     assert bar["fill"]["unit"] == {"type": "circle", "r": 2, "fill": "red"}
     assert bar["fill"]["spacing"] == [2, 4]
+
+
+def test_a_palettes_repeated_mark_crosses_the_wire():
+    import json
+
+    from gofish import Color, Pattern, rect
+
+    spec = chart(
+        [{"cat": "a"}],
+        color=Color.palette([Pattern.repeat(circle(r=2, fill="red"))]),
+    ).mark(rect(w=10, h=10, fill="cat"))
+    doc = json.loads(json.dumps(spec.to_ir()))
+    color = doc["root"]["options"]["color"]
+    assert color["values"][0]["unit"] == {"type": "circle", "r": 2, "fill": "red"}

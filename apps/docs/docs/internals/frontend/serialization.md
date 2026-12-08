@@ -770,7 +770,12 @@ becomes the `select` form, any other mark its `to_dict(payload)`, so the
 payload collects its callbacks too). In JS, `toJSON` writes a held mark as a
 placeholder while its walk over the options runs, then fills it with the
 mark's IR (`fillHeldMarks`, since `markToIR` is async), and `fromJSON`
-rebuilds a `MarkIR` with `mapMark`. A strategy param that is a channel (a
+rebuilds a `MarkIR` with `mapMark`. A chart's `color` option is typed `any` in
+the table, so its palette's paints are walked by hand: `mapPalettePaints`
+(`colorSchemes.ts`) reads each one as a paint (`Frontend.paint.fill.type`), so
+a `Pattern.repeat` in a palette crosses as its unit's IR both ways
+(`wireColorScale` in `toJSON`, `resolveColorConfig` in `fromJSON`); Python's
+`_marks_in_options` walks the chart's options as it walks a mark's. A strategy param that is a channel (a
 pattern's `color`) has no Python check either: it is read over the rows
 where JS reads it, as a mark's channel is. One function, `pyType` in
 `descriptors.ts`, gives the Python type of a field: the generated factory

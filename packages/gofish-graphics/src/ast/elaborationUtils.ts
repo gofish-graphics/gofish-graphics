@@ -41,8 +41,6 @@ export async function wrapPreservingIdentity(
  *  wrapper, each with its unset value. */
 const MOVED_FIELDS = [
   ["__gfVisible", undefined],
-  // An effect filters the node's whole drawing, its chrome with it.
-  ["_filter", undefined],
   ["_zOrder", undefined],
   ["_hidden", false],
 ] as const satisfies readonly (readonly [keyof GoFishNode, unknown])[];

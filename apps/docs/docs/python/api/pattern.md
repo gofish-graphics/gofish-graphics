@@ -43,7 +43,9 @@ Pattern.dots  # or Pattern.dots(gap=None, r=None, color=None, background=None, a
 Pattern.solid  # or Pattern.solid(color=None, background=None, anchor=None)
 ```
 
-`Pattern.repeat` repeats any mark. `lines`, `cross`, `dots` and `solid` are
+`Pattern.repeat` repeats any mark but text, which is an error in a unit
+until the display list measures text
+([#1437](https://github.com/gofish-graphics/gofish-graphics/issues/1437)). `lines`, `cross`, `dots` and `solid` are
 named cases of it, and have no required option, so each is a pattern as it is,
 and calling it sets options. A pattern is a plain dict,
 `{"kind": ..., **params}`, for example `{"kind": "lines", "gap": 4}`. The unit
