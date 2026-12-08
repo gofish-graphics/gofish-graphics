@@ -1680,9 +1680,14 @@ export const OPTION_TYPES: Readonly<Record<string, FieldSpec>> = {
  *  authored by hand in schema.ts / jsonSchema.ts and walked by their own
  *  validator walkers. `pyClass` names the Python class that builds a value;
  *  `tag` is the value's `type` field, which tells it apart from the other
- *  branches of a union (validate.ts). */
+ *  branches of a union (validate.ts); `takesList` says a value may be a
+ *  list, which tells it apart from a list branch of an untagged union
+ *  (`hasShapeOf`). */
 export const AUTHORED_REFS: Readonly<
-  Record<string, { pyClass?: string; tag?: string; holdsNodes?: true }>
+  Record<
+    string,
+    { pyClass?: string; tag?: string; holdsNodes?: true; takesList?: true }
+  >
 > = {
   FieldAccessor: { pyClass: "FieldAccessor", tag: "field" },
   StructAccessor: { pyClass: "StructAccessor", tag: "struct" },
@@ -1699,7 +1704,7 @@ export const AUTHORED_REFS: Readonly<
   // a check of an authored value (`checkStrategy`) and the Python generator
   // pass it through; the code that reads the nodes checks them, and the
   // serializers write each node as its IR (`Mark.to_dict` in Python).
-  NodeSelectionIR: { holdsNodes: true },
+  NodeSelectionIR: { holdsNodes: true, takesList: true },
   // A mark held as an option's value (`Pattern.repeat`'s unit): in JS and
   // Python a mark, and on the wire its IR, the form of any mark position.
   MarkIR: { pyClass: "Mark", holdsNodes: true },
@@ -3405,17 +3410,22 @@ export function mapHeldNodes(
 }
 
 /** Whether `value` has the shape a value of `type` has: a list for a list
- *  or tuple, a plain object for an object or record, anything but a list
- *  for a hand-authored ref (a mark is never a list). Tells apart the
- *  branches of a union that are not tagged. */
+ *  or tuple, a plain object for an object or record, the shape of some
+ *  option of a union, and for a hand-authored ref anything but a list
+ *  unless its entry takes one (`AUTHORED_REFS`' `takesList`: a mark is
+ *  never a list, a node selection may be). Tells apart the branches of a
+ *  union that are not tagged. */
 export function hasShapeOf(type: FieldType, value: unknown): boolean {
   switch (type.kind) {
     case "ref": {
       const named = deref(type);
-      return named === undefined
-        ? !Array.isArray(value)
-        : hasShapeOf(named, value);
+      if (named !== undefined) return hasShapeOf(named, value);
+      return (
+        !Array.isArray(value) || AUTHORED_REFS[type.name]?.takesList === true
+      );
     }
+    case "union":
+      return type.options.some((o) => hasShapeOf(o, value));
     case "array":
     case "tuple":
       return Array.isArray(value);

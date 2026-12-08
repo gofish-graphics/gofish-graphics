@@ -776,8 +776,8 @@ a palette and a gradient told apart by `_tag`, whose palette `values` are a
 scheme name, a list of paints or a map of them, so a `Pattern.repeat` in a
 palette crosses as its unit's IR both ways (`wireFields` in `toJSON`,
 `resolveHeldNodes` in `fromJSON`; `mapHeldNodes` picks the list or the map
-by the value's shape, and two node-holding branches of one shape are an
-internal error). Python's `_marks_in_options` walks the chart's
+by the value's shape, and a test over the tables, in `descriptors.test.ts`,
+checks that no untagged union has two node-holding branches of one shape). Python's `_marks_in_options` walks the chart's
 options as it walks a mark's. A strategy param that is a channel (a
 pattern's `color`) has no Python check either: it is read over the rows
 where JS reads it, as a mark's channel is. One function, `pyType` in
@@ -1019,11 +1019,14 @@ through, and any other dict is an interval whose keys are checked
 (`dims={"theta": {"width": 2}}` is a `TypeError`). Two rules keep this
 honest. A union may have only one branch that a dict could match (a channel
 branch does not count, for the reason just given), and only one that a list
-could match, or generation fails, since `_to_wire` would have to guess. A
+could match, whether or not it has keys to rename, or generation fails,
+since `_to_wire` would have to guess. A
 union with both is an `("either", list_shape, dict_shape)` shape: a list
 takes the first, anything else the second, so a palette's paints are
 checked as a list (`Color.palette([...])`) and as a map, and so is an
-`effect` list. A union whose dict branches mix named
+`effect` list. A tuple of another length than its type declares (a
+`spacing` pair given three items) is a `TypeError` naming its path and the
+expected length. A union whose dict branches mix named
 types with a Python class and types without one is told apart by class: the
 generator emits `("class", ((py_class, shape), ...), rest)`, an instance of
 a class takes its type's shape, and any other value takes `rest`. So

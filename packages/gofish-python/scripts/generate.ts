@@ -273,18 +273,17 @@ function wireShape(type: FieldType, where: string): string | null {
     }
     case "union": {
       // A list value can only mean a list-shaped branch, and a dict value
-      // only a dict-shaped one, so each is shaped apart. As with dicts, only
-      // one list branch may have keys to rename.
-      const lists = type.options
-        .filter(acceptsList)
-        .map((b) => wireShape(b, where))
-        .filter((sh): sh is string => sh !== null);
+      // only a dict-shaped one, so each is shaped apart. Unlike dicts, which
+      // a tag or a class can tell apart, nothing tells two list branches
+      // apart, so a union may have only one: with two, one branch's shape
+      // would be applied to the other's values.
+      const lists = type.options.filter(acceptsList);
       if (lists.length > 1)
         throw new Error(
-          `${where}: a union with more than one list-shaped branch with ` +
-            `option keys; a Python list value could mean either.`
+          `${where}: a union with more than one list-shaped branch; a ` +
+            `Python list value could mean either.`
         );
-      const list = lists[0] ?? null;
+      const list = lists.length === 1 ? wireShape(lists[0], where) : null;
       const dict = dictShape(type.options, where);
       if (list === null) return dict;
       if (dict === null) return list;

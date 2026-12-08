@@ -753,10 +753,24 @@ for (const [kind, table] of Object.entries(DESCRIPTOR_TABLES)) {
         return;
     }
   };
+  // Everything `mapHeldNodes` can walk: each construct's accepted fields
+  // (its own and its kind's base group), the base groups themselves, the
+  // label options, and the named option types.
+  const groups: [string, FieldGroup][] = [
+    ["LABEL_OPTIONS", LABEL_OPTIONS],
+    ["MARK_BASE_FIELDS", MARK_BASE_FIELDS],
+    ["OPERATOR_BASE_FIELDS", OPERATOR_BASE_FIELDS],
+    ["COMBINATOR_OPTIONS_BASE_FIELDS", COMBINATOR_OPTIONS_BASE_FIELDS],
+  ];
   for (const [kind, table] of Object.entries(DESCRIPTOR_TABLES))
-    for (const [name, d] of Object.entries(table))
-      for (const [k, f] of Object.entries(resolveFields(d)))
-        visit(f.type, `${kind} ${name}.${k}`, new Set());
+    for (const name of Object.keys(table))
+      groups.push([
+        `${kind} ${name}`,
+        acceptedFields(kind as keyof typeof DESCRIPTOR_TABLES, name) ?? {},
+      ]);
+  for (const [where, group] of groups)
+    for (const [k, f] of Object.entries(group))
+      visit(f.type, `${where}.${k}`, new Set());
   for (const [name, spec] of Object.entries(OPTION_TYPES))
     visit(spec.type, `OPTION_TYPES.${name}`, new Set([name]));
   check(
@@ -772,6 +786,28 @@ for (const [kind, table] of Object.entries(DESCRIPTOR_TABLES)) {
     !hasShapeOf(mark, []) &&
       hasShapeOf(mark, {}) &&
       hasShapeOf(t.array(mark), [])
+  );
+  check(
+    "hasShapeOf: a node selection may be a list",
+    hasShapeOf(t.ref("NodeSelectionIR"), [{ type: "ref" }])
+  );
+  // A branch that is a named union (`Pattern`) is picked by the shape of
+  // its options: one pattern is an object, a list of them a list.
+  const unit = { type: "circle" };
+  const repeat = { kind: "repeat", unit };
+  const patterns = t.union(t.ref("Pattern"), t.array(t.ref("Pattern")));
+  const mapped = (v: unknown) =>
+    JSON.stringify(mapHeldNodes(patterns, v, (n) => (n === unit ? "UNIT" : n)));
+  check(
+    "mapHeldNodes: one Pattern.repeat in a union of a pattern and a list maps its unit",
+    mapped(repeat) === '{"kind":"repeat","unit":"UNIT"}',
+    mapped(repeat)
+  );
+  check(
+    "and a list of them maps each",
+    mapped([repeat, repeat]) ===
+      '[{"kind":"repeat","unit":"UNIT"},{"kind":"repeat","unit":"UNIT"}]',
+    mapped([repeat, repeat])
   );
   const palette = t.union(t.array(mark), t.record(mark));
   check(
