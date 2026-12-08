@@ -404,6 +404,10 @@ console.log("# opaque: a function of σ with no closed form, solved by search");
   );
   ok("a max of parts that agree is the part", Pwl.max(v, v) === v);
   ok(
+    "no finite target, no σ",
+    Pwl.solve(v, NaN) === undefined && Pwl.solve(v, Infinity) === undefined
+  );
+  ok(
     "a max keeps lines a rounding apart: the steepest of tiny slopes",
     Pwl.at(
       Pwl.max(v, affine(1e-8, 0), affine(2e-8, 0), affine(3e-8, 0)),

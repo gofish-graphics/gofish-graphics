@@ -84,8 +84,9 @@ the enclosure's own box.
 Layout lays the members out in the box the enclosure is handed less
 `padding` on each side, and the nodes in `avoiding` in the whole box. So,
 as a rect does, the enclosure draws inside the box it is handed: around a
-member that fills that room on one axis, the padded outline is the box (its
-stroke reaches past it, as a rect's does). Layout places a fresh member the
+member that fills that room on one axis, the padded box is the box it is
+handed. A box shape draws that box (its stroke reaches past it, as a rect's
+does), a blob lies inside it, and an oval may reach past it. Layout places a fresh member the
 way `layer` places a child (`placeUnplacedChild`), and leaves a ref where its
 target is. The box shape
 uses the union of the members' boxes grown by `padding`. An oval, a fillet

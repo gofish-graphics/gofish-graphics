@@ -165,7 +165,11 @@ const sigmaFor = (
         );
     return { sigma: Math.min(...handed), solved: false };
   }
-  const axis = size[0] <= size[1] ? 0 : 1;
+  // The shorter of its sides that have a size (a NaN side has no room);
+  // with neither, the search finds no σ and the pack throws.
+  const sized = ([0, 1] as const).filter((a) => Number.isFinite(size[a]));
+  const axis =
+    sized.length === 2 ? (size[0] <= size[1] ? 0 : 1) : (sized[0] ?? 0);
   const fitted = getScopeRegistry(node.tryGetRenderSession()).fit(
     { kind: "sized", rootKey: node.key ?? node.type, axis },
     node,

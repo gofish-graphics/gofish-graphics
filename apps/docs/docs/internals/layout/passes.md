@@ -1340,7 +1340,7 @@ search reads no σ past the one at which that child alone would fill the
 room, so no child is laid out much wider than the room, even for data values
 of 1e21. A claim made from the pack's by sums, shifts and scalings is a sum
 of opaque leaves times numbers, so its terms cancel however it was built (a
-`layer` with a bar makes `d + 0 − (d + 0)`), and it keeps the line. A claim
+`layer` makes `d + 0 − (d + 0)` of an ascent and a descent), and it keeps the line. A claim
 that subtracts a max of the pack's, as a spread with `alignment: "middle"`
 makes, has no line, and the search doubles up from the least σ: correct, and
 no read is past twice a σ that fits, but slow. A child whose circle at σ = 0 changes

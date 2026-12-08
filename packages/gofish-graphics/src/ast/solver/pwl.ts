@@ -668,7 +668,8 @@ function searchFit(v: Opaque, target: number): number | undefined {
   const v0 = v.at(0);
   // At σ = 0 up to rounding, as in `solve`: 0, not a σ just past it.
   const room = cancel(target - v0, Math.abs(target) + Math.abs(v0));
-  if (room < 0) return undefined;
+  // No finite target, or none it fits (a NaN room is neither): no σ.
+  if (!Number.isFinite(target) || !(room >= 0)) return undefined;
   if (room === 0) return 0;
   let broken = false;
   const fits = (x: number) => {
