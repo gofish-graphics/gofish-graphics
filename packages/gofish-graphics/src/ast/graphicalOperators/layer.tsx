@@ -788,7 +788,11 @@ export const layer = createNodeOperatorSequential(
           // keeps its content's type for its own scope and reports nothing
           // upward, as a coordinate space does: its parent maps none of its
           // values, and to its parent it is a box (`scaleScopes.ts`).
-          checkScaleKeys(node._chartBox ? "chart" : "layer", node);
+          checkScaleKeys(
+            node._chartBox ? "chart" : "layer",
+            node._scales,
+            node
+          );
           const owned = ([0, 1] as const).map((axis) =>
             !isValue(dataSize(axis)) &&
             ownsSpace(node._scales, layerTypes!.resolved[axis])

@@ -120,6 +120,33 @@ async function main() {
     );
   }
 
+  // The root's `scales` is checked like a nested chart's: an unknown key is
+  // an error, and "independent" owns nothing the root does not own already.
+  {
+    const root = (scales: any) =>
+      chart(rain, { w: 300, h: 140, scales })
+        .flow(spread({ by: "station", dir: "x" }))
+        .mark(rect({ h: "rain" }))
+        .toDisplayList({ axes: false });
+    let message = "";
+    try {
+      await root({ snow: "independent" });
+    } catch (e: any) {
+      message = String(e.message);
+    }
+    check(
+      "root: an unknown key is an error",
+      message.includes('"snow"') && message.includes('"rain"'),
+      message
+    );
+    const drawn = async (scales: any) =>
+      JSON.stringify(items(await root(scales)), (k, v) =>
+        k === "id" ? undefined : v
+      );
+    const same = (await drawn("independent")) === (await drawn(undefined));
+    check('root: "independent" draws what the default draws', same);
+  }
+
   // #1422: sibling charts that each state one gradient share one extent,
   // whatever order they are drawn in.
   {

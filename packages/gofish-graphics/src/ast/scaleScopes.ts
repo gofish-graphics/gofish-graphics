@@ -154,13 +154,16 @@ export const ownedUnitKeys = (node: ScopedNode): Set<string> => {
 };
 
 /**
- * Check that every key of a chart's `scales` names a unit under it: a unit
- * of a continuous space in its subtree, or a mark's color value
- * (`colorNames`). Throws, naming the key and the units there are, when one
- * names none.
+ * Check that every key of a chart's `scales` names a unit under it (the
+ * chart at `node`): a unit of a continuous space in its subtree, or a mark's
+ * color value (`colorNames`). Throws, naming the key and the units there
+ * are, when one names none.
  */
-export const checkScaleKeys = (where: string, node: ScopedNode): void => {
-  const scales = node._scales;
+export const checkScaleKeys = (
+  where: string,
+  scales: Scales | undefined,
+  node: ScopedNode
+): void => {
   if (scales === undefined || typeof scales !== "object") return;
   const named: string[][] = [];
   for (const n of subtree(node)) {

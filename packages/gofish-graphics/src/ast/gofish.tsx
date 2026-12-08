@@ -4,6 +4,7 @@
 // @wiki Architecture Overview — /internals/overview/architecture
 // </gofish-wiki>
 
+import { checkScaleKeys } from "./scaleScopes";
 import { createResource, Show, Suspense, type JSX } from "solid-js";
 import { type ColorConfig, type GradientScale } from "./colorSchemes";
 import { render as solidRender } from "solid-js/web";
@@ -472,7 +473,10 @@ export async function layout(
 
   // The render root owns every scale: no chart is around it to share with,
   // so a `scales` on it owns nothing it does not own already. Read as a
-  // scope, it would report its content upward to nothing and fit it twice.
+  // scope, it would report its content upward to nothing and fit it twice,
+  // so it is taken off the root, and its keys are checked after the type
+  // walk as a nested chart's are.
+  const rootScaleOption = child._scales;
   child._scales = undefined;
 
   const __tResolve = perfNow();
@@ -485,6 +489,7 @@ export async function layout(
   // installed included (one round of the fixed point; see `reresolve`).
   resolveReferences(child);
   child.resolveUnderlyingSpace();
+  checkScaleKeys("chart", rootScaleOption, child);
   perfAdd("resolve", perfNow() - __tResolve);
 
   // Re-resolve after an elaboration pass rewrote `child`. The inserted nodes
