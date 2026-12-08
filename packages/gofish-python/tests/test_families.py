@@ -511,6 +511,16 @@ def test_a_palettes_bare_kinds_cross_as_values():
         chart([{"cat": "a"}], color={"_tag": "rainbow"})
 
 
+def test_a_spacing_pair_of_the_wrong_length_is_an_error():
+    from gofish import table
+
+    by = {"x": "a", "y": "b"}
+    for spacing, n in [((4, 8, 9), 3), ((4,), 1)]:
+        with pytest.raises(TypeError, match=rf"spacing got {n} items; expected 2"):
+            table(by=by, spacing=spacing)
+    assert table(by=by, spacing=(4, 8)).kwargs["spacing"] == [4, 8]
+
+
 def test_a_palettes_paints_are_checked_as_a_list_and_as_a_map():
     from gofish import Color
 

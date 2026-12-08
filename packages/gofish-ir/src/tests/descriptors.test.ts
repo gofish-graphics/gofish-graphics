@@ -33,6 +33,9 @@ import {
   STRATEGIES,
   resolveFields,
   mapHeldNodes,
+  carriesNodes,
+  hasShapeOf,
+  taggedBranches,
   t,
   type FieldGroup,
   type FieldType,
@@ -706,21 +709,69 @@ for (const [kind, table] of Object.entries(DESCRIPTOR_TABLES)) {
   }
 }
 
-// An untagged union whose node-holding branches share a value's shape would
-// leave the walk guessing: it is an internal error, not a silent first pick.
+// No untagged union in the tables has two node-holding branches that a
+// value's shape cannot tell apart: `mapHeldNodes` picks by shape, so two
+// alike would leave it guessing.
 {
-  const mark = t.ref("MarkIR");
-  const ambiguous = t.union(t.array(mark), t.array(t.union(t.string, mark)));
-  let message = "";
-  try {
-    mapHeldNodes(ambiguous, [{ type: "rect" }], (v) => v);
-  } catch (e) {
-    message = String(e);
-  }
+  const shapes: unknown[] = [[], {}, "x"];
+  const ambiguous: string[] = [];
+  const visit = (type: FieldType, where: string, seen: Set<string>): void => {
+    switch (type.kind) {
+      case "ref":
+        if (type.name in OPTION_TYPES && !seen.has(type.name))
+          visit(
+            OPTION_TYPES[type.name].type,
+            type.name,
+            new Set([...seen, type.name])
+          );
+        return;
+      case "union": {
+        if (taggedBranches(type.options) === null) {
+          const holding = type.options.filter(carriesNodes);
+          if (
+            holding.length > 1 &&
+            shapes.some(
+              (v) => holding.filter((b) => hasShapeOf(b, v)).length > 1
+            )
+          )
+            ambiguous.push(where);
+        }
+        type.options.forEach((o) => visit(o, where, seen));
+        return;
+      }
+      case "array":
+        return visit(type.items, `${where}[]`, seen);
+      case "tuple":
+        return type.items.forEach((i, k) => visit(i, `${where}[${k}]`, seen));
+      case "record":
+        return visit(type.valueType, `${where}[*]`, seen);
+      case "object":
+        for (const [k, f] of Object.entries(type.fields))
+          visit(f.type, `${where}.${k}`, seen);
+        return;
+      default:
+        return;
+    }
+  };
+  for (const [kind, table] of Object.entries(DESCRIPTOR_TABLES))
+    for (const [name, d] of Object.entries(table))
+      for (const [k, f] of Object.entries(resolveFields(d)))
+        visit(f.type, `${kind} ${name}.${k}`, new Set());
+  for (const [name, spec] of Object.entries(OPTION_TYPES))
+    visit(spec.type, `OPTION_TYPES.${name}`, new Set([name]));
   check(
-    "mapHeldNodes: two node-holding branches of one shape is an error",
-    message.includes("[gofish] internal") && message.includes("2 branches"),
-    message
+    "no untagged union has two node-holding branches of one shape",
+    ambiguous.length === 0,
+    ambiguous.join(", ")
+  );
+  // The rule the loop reads: a mark is never a list, so a mark and a list
+  // of marks are told apart, and two lists of marks are not.
+  const mark = t.ref("MarkIR");
+  check(
+    "hasShapeOf: a mark ref is not a list, a list of marks is",
+    !hasShapeOf(mark, []) &&
+      hasShapeOf(mark, {}) &&
+      hasShapeOf(t.array(mark), [])
   );
   const palette = t.union(t.array(mark), t.record(mark));
   check(

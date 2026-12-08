@@ -23,8 +23,10 @@ import type { GoFishAST } from "./_ast";
  * With `carryEffect`, the node's effect (`_filter`) moves to the wrapper
  * too, so it filters what the wrapper adds: the chart chrome pass sets it,
  * since a chart's effect covers its chrome. The label and tooltip pass does
- * not: labels and tooltips are drawn in a tier of their own, outside any
- * mark's or layer's effect. */
+ * not: a chart's labels are drawn in a tier of their own inside the chart,
+ * so the effect of a mark, or of a layer inside the chart, leaves them out
+ * (a layer around the whole chart still covers them), and a tooltip is an
+ * overlay that is never filtered. */
 export async function wrapPreservingIdentity(
   node: GoFishNode,
   build: (node: GoFishNode) => GoFishNode | Promise<GoFishNode>,

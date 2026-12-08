@@ -134,6 +134,8 @@ def _to_wire(shape: Any, value: Any, path: str) -> Any:
     if kind == "tuple":
         if not isinstance(value, (list, tuple)):
             return value
+        if len(value) != len(shape[1]):
+            raise TypeError(f"{path} got {len(value)} items; expected {len(shape[1])}")
         return [
             _to_wire(sub, item, f"{path}[{i}]")
             for i, (sub, item) in enumerate(zip(shape[1], value))

@@ -2775,7 +2775,7 @@ export const COMBINATOR_MARKS: Record<string, ConstructDescriptor> = {
       // A real `layer` option, not a chart-only one: `layer({ coord }, children)`
       // makes the layer the `coord` transform's box (layer.tsx's
       // `options.coord !== undefined` branch), and the deserializer resolves a
-      // coord config out of the combinator options (`resolveOptions` in
+      // coord config out of the combinator options (`resolveCoordOption` in
       // serialize/fromJSON.ts). `axes` and `padding` go to that space, so they
       // are options of the coord-bearing form only (a plain layer ignores them).
       coord: {
@@ -3367,22 +3367,14 @@ export function mapHeldNodes(
         );
       else {
         // The one branch that holds nodes, or of several, the one whose
-        // shape the value has (a palette's list or map of paints). Two
-        // with that shape would leave the walk guessing, so the table may
-        // not declare them.
+        // shape the value has (a palette's list or map of paints). The
+        // table never declares two a shape cannot tell apart
+        // (descriptors.test.ts).
         const holding = type.options.filter(carriesNodes);
-        if (holding.length === 1) branch = holding[0];
-        else {
-          const shaped = holding.filter((b) => hasShapeOf(b, value));
-          if (shaped.length > 1)
-            throw new Error(
-              `[gofish] internal: ${shaped.length} branches of an untagged ` +
-                `union hold nodes and have the shape of this value, so it ` +
-                `could mean any of them. Tag the branches (\`kind\`) or give ` +
-                `them different shapes in descriptors.ts.`
-            );
-          branch = shaped[0];
-        }
+        branch =
+          holding.length === 1
+            ? holding[0]
+            : holding.find((b) => hasShapeOf(b, value));
       }
       return branch === undefined ? value : mapHeldNodes(branch, value, fn);
     }
@@ -3413,13 +3405,16 @@ export function mapHeldNodes(
 }
 
 /** Whether `value` has the shape a value of `type` has: a list for a list
- *  or tuple, a plain object for an object or record. Tells apart the
+ *  or tuple, a plain object for an object or record, anything but a list
+ *  for a hand-authored ref (a mark is never a list). Tells apart the
  *  branches of a union that are not tagged. */
-function hasShapeOf(type: FieldType, value: unknown): boolean {
+export function hasShapeOf(type: FieldType, value: unknown): boolean {
   switch (type.kind) {
     case "ref": {
       const named = deref(type);
-      return named === undefined || hasShapeOf(named, value);
+      return named === undefined
+        ? !Array.isArray(value)
+        : hasShapeOf(named, value);
     }
     case "array":
     case "tuple":

@@ -281,8 +281,10 @@ flat-absolute fold cannot express on its own:
   filters and patterns in one count. Both backends take the group's `filter` attribute from
   `filterAttribute` (`filter.ts`): `url(#id)` of the def. The
   filter runs after layout, so an effect never moves a box. An effect covers
-  the drawing of the node it is set on. Labels and tooltips are drawn in a
-  tier of their own, so a mark's or a layer's effect does not filter them.
+  the drawing of the node it is set on. A chart's labels are drawn in a
+  tier of their own inside the chart, so the effect of a mark, or of a layer
+  inside the chart, does not filter them, and a layer around a whole chart
+  filters everything in it, labels included.
   A `chart`'s `effect` covers the chart with its chrome: the axes pass moves
   it onto the outermost chrome ring (`wrapPreservingIdentity`'s
   `carryEffect`, in `axes/elaborate.tsx`), and the label tier, which sits

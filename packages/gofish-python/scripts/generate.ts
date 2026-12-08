@@ -237,10 +237,12 @@ function acceptsList(type: FieldType): boolean {
  *  other dict branches (spread's `spacing` routes a `LengthValue` as a
  *  `Length` and a plain dict as a `Spacing`). Several
  *  dict-shaped branches are allowed only as a
- *  tagged union: each branch an object whose `kind` field (a literal or enum)
- *  takes values no other branch takes, so `_to_wire` picks the branch by the
- *  dict's `kind`. Any other union with several dict-shaped branches would
- *  leave `_to_wire` guessing, so it fails generation. A record's keys are data
+ *  tagged union, as gofish-ir's `taggedBranches` reads one: each branch an
+ *  object with a required string-literal `kind` (or each `_tag`) that no
+ *  other branch takes, so `_to_wire` picks the branch by the dict's tag.
+ *  Any other union with several dict-shaped branches would leave
+ *  `_to_wire` guessing, so it fails generation. A list-shaped branch beside
+ *  them makes an `("either", list, dict)` shape. A record's keys are data
  *  (column names, axis names), so only its values are walked. */
 function wireShape(type: FieldType, where: string): string | null {
   switch (type.kind) {
@@ -270,15 +272,19 @@ function wireShape(type: FieldType, where: string): string | null {
       );
     }
     case "union": {
-      // A list value can only mean the list-shaped branch, and a dict value
-      // only a dict-shaped one, so each is shaped apart.
-      const lists = type.options.filter(acceptsList);
+      // A list value can only mean a list-shaped branch, and a dict value
+      // only a dict-shaped one, so each is shaped apart. As with dicts, only
+      // one list branch may have keys to rename.
+      const lists = type.options
+        .filter(acceptsList)
+        .map((b) => wireShape(b, where))
+        .filter((sh): sh is string => sh !== null);
       if (lists.length > 1)
         throw new Error(
-          `${where}: a union with more than one list-shaped branch; a ` +
-            `Python list value could mean either.`
+          `${where}: a union with more than one list-shaped branch with ` +
+            `option keys; a Python list value could mean either.`
         );
-      const list = lists.length === 1 ? wireShape(lists[0], where) : null;
+      const list = lists[0] ?? null;
       const dict = dictShape(type.options, where);
       if (list === null) return dict;
       if (dict === null) return list;
@@ -575,6 +581,8 @@ parts.push(
       `    if kind == "tuple":`,
       `        if not isinstance(value, (list, tuple)):`,
       `            return value`,
+      `        if len(value) != len(shape[1]):`,
+      `            raise TypeError(f"{path} got {len(value)} items; expected {len(shape[1])}")`,
       `        return [`,
       `            _to_wire(sub, item, f"{path}[{i}]")`,
       `            for i, (sub, item) in enumerate(zip(shape[1], value))`,

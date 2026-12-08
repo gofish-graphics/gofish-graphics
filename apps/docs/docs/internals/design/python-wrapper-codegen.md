@@ -445,8 +445,9 @@ gofish-python gen`, CI-checked for freshness). Net about -450 lines in
   `schema` column names, `dims` axis names, a palette's map keyed by
   category) and a field typed `any` (a `coord` config) pass through
   unchanged. A union with several dict branches is allowed only when it is
-  tagged: each branch is an object with a `kind` literal or enum (or each
-  a `_tag` one, as a `Color` scale is), the tag values do not overlap, and
+  tagged (gofish-ir's `taggedBranches`): each branch is an object with a
+  required `kind` string literal (or each a `_tag` one, as a `Color` scale
+  is), not a ref to a named option type, the tag values do not overlap, and
   `_to_wire` picks the branch by the dict's tag (`tile`'s `tiling`
   strategies). A union whose dict branches
   mix a type with a Python class (`Length`, built by `percent(n)`) and

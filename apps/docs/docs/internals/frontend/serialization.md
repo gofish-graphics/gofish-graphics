@@ -1031,14 +1031,15 @@ spread's `spacing`, a number, a length or a `Spacing`, walks a
 `LengthValue` (from `percent(n)` or `fr(k)`) as a `Length` and a plain dict
 as a `Spacing`; a length written by hand as a plain dict, or a `chunk(5)`,
 is a `TypeError` there. The other exception is a tagged union: when every dict branch is an
-object whose `kind` field is a literal or enum, and no two branches share a
-`kind` value (a strategy family: `tile`'s `tiling`, `{kind: "squarify",
+object whose required `kind` field is a string literal, and no two branches
+share a `kind` value (a strategy family: `tile`'s `tiling`, `{kind: "squarify",
 ratio?}` or `{kind: "slice"}` or ...; scatter's `overlap`; a `curve`), the generator emits a
 `("tagged", "kind", {kind_value: branch_shape})` shape, and `_to_wire` picks
 the branch by the dict's `kind`. A union tagged by `_tag` instead (a chart's
 `color`, a `Color.palette` or a `Color.gradient`) is a `("tagged", "_tag",
 ...)` shape the same way. The generator reads the tags with gofish-ir's
-`taggedBranches`, the rule validation and `mapHeldNodes` use. A bare strategy kind (`Pattern.lines`) is
+`taggedBranches`, the rule validation and `mapHeldNodes` use; it does not
+look through a named option type's ref. A bare strategy kind (`Pattern.lines`) is
 callable but is a value, not a function, so a channel walk never makes it
 an accessor (`_is_function` in `ast.py`). A missing or unknown `kind`, or a key that
 branch does not declare (`ratio` on `slice`), is a `TypeError`. And a `t.ref` must name either an `OPTION_TYPES` entry or one of the

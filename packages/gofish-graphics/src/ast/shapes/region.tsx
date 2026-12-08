@@ -112,7 +112,6 @@ export const Region = ({
       key,
       type: "region",
       args: { key, fill, stroke, strokeWidth, opacity, inset },
-      // The color that stands for it: its data fill, else its stroke.
       color: shapeColor(fill, stroke),
       paints: [fill, stroke],
       strokeOverhang: outlineOverhang(stroke, strokeWidth),

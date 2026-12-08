@@ -283,7 +283,6 @@ export const connect = createNodeOperator(
         // By the time Connect sees them, field-valued paints have already
         // been resolved to `Value`s by `resolveGroupFill` (chart.ts), so the
         // color scale tells data-driven paint from a literal color.
-        // The color that stands for it: its data fill, else its stroke.
         color: shapeColor(fill, stroke),
         paints: [fill, stroke],
         // Its outline is drawn in the stroke, or else in its fill color
