@@ -515,16 +515,30 @@ console.log("\n# text in a pattern's unit is a clear error (#1437)");
   check("a unit of a circle and text", /text in a pattern's unit.*#1437/.test(mixed), mixed);
 }
 
-console.log("\n# a unit with no finite size is a clear error");
+console.log("\n# a unit with a position or size that is not finite is a clear error");
 {
-  const message = await unitErrorOf(ellipse({}));
-  check(
-    "an ellipse with no size",
-    /\[gofish\] Pattern\.repeat: the unit's size is NaN by NaN pixels, so it has no finite size/.test(
-      message
-    ),
-    message
-  );
+  const notFinite = (message: string, ink: string) =>
+    new RegExp(
+      `\\[gofish\\] Pattern\\.repeat: the unit's ink is ${ink} pixels, since a position or size in the unit is not a finite number`
+    ).test(message);
+  const sizeless = await unitErrorOf(ellipse({}));
+  check("an ellipse with no size", notFinite(sizeless, "NaN by NaN"), sizeless);
+  // A mark's layout replaces a NaN position or an infinite size before the
+  // unit is lowered (`circle({ cx: NaN })` draws at 0, `rect({ w: Infinity })`
+  // at the default width), so these reach `tileOf` only as display items.
+  const tileError = (item: DisplayList.DisplayItem) => {
+    try {
+      tileOf([item]);
+      return "";
+    } catch (e) {
+      return String(e);
+    }
+  };
+  const style = { fill: "black" };
+  const nanPosition = tileError({ kind: "ellipse", cx: NaN, cy: 2, rx: 2, ry: 2, style });
+  check("an ellipse at a NaN position", notFinite(nanPosition, "NaN by 4"), nanPosition);
+  const infinite = tileError({ kind: "rect", x: 0, y: 0, w: Infinity, h: 4, style });
+  check("a rect of infinite width", notFinite(infinite, "Infinity by 4"), infinite);
 }
 
 console.log("\n# a palette's repeated mark round-trips through the IR");

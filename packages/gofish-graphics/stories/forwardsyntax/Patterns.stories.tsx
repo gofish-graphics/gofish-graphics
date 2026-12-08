@@ -370,8 +370,8 @@ const strata = [
 
 /** Pebbles: two rounded stones of different size. */
 const pebbles = layer([
-  circle({ cx: 4, cy: 4, r: 3.5, fill: "white", stroke: "black", strokeWidth: 0.8 }),
-  circle({ cx: 12, cy: 9, r: 2, fill: "white", stroke: "black", strokeWidth: 0.8 }),
+  circle({ cx: 4, cy: 4, r: 3.5, fill: "white", stroke: "black", strokeWidth: 1 }),
+  circle({ cx: 12, cy: 9, r: 2.5, fill: "white", stroke: "black", strokeWidth: 1 }),
 ]);
 /** Shale: short dashes in staggered rows. */
 const dashes = layer([
@@ -470,8 +470,9 @@ export const ActualVersusProjected: StoryObj = {
 };
 
 // Pictogram bars, in the Isotype manner: each bar is a row of little fish,
-// so its length reads as a count of things. The pattern starts at each bar's
-// corner, so every row begins with a whole fish.
+// as long as the lake's catch. The pattern starts at each bar's corner, so
+// every row begins with a whole fish; a row ends wherever its catch does,
+// often partway through a fish.
 const fish = layer([
   ellipse({ x: 0, y: 0, w: 22, h: 13, fill: "#1d4e89" }),
   polygon({ points: [[19, 6.5], [29, 0], [29, 13]], fill: "#1d4e89" }),
@@ -484,7 +485,7 @@ export const Pictogram: StoryObj = {
     gallery: {
       title: "Fish Pictogram Bars",
       description:
-        "Fish caught in six lakes as rows of little fish, in the manner of Isotype, so each row's length reads as a count.",
+        "Fish caught in six lakes as bars drawn as rows of little fish, in the manner of Isotype, each row as long as the lake's catch.",
     },
   },
   render: () => {
@@ -495,7 +496,7 @@ export const Pictogram: StoryObj = {
         rect({
           w: "count",
           h: 13,
-          fill: Pattern.repeat(fish, { spacing: 4, anchor: "box" }),
+          fill: Pattern.repeat(fish, { spacing: [4, 0], anchor: "box" }),
         })
       )
       .render(container);

@@ -430,7 +430,8 @@ unit's ink (`inkOf`, a `BoundingBox` from `util/bbox.ts`), half of each stroke
 included by the rule a mark's outline follows (`outlinePaint`), plus the
 pattern's spacing, and shifts it so the ink starts on a whole pixel. Text in a
 unit is an error until the display list measures text (#1437), and so is a unit
-whose ink has no finite size, such as a mark with no size to measure. A shape's
+whose ink is not finite, because a position or size in it is not a finite
+number. A shape's
 `lower` then calls `resolvePaint` with the `pageBox` its `lower` is given,
 which returns the color, or the tile with its origin (a palette's pattern
 through the scale's `patterns` map): `[0, 0]` for `anchor: "page"`, the corner

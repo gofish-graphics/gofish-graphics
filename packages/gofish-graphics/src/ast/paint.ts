@@ -254,8 +254,8 @@ export function tileOf(
     );
   if (!(Number.isFinite(inkW) && Number.isFinite(inkH)))
     throw new Error(
-      `[gofish] Pattern.repeat: the unit's size is ${inkW} by ${inkH} pixels, ` +
-        "so it has no finite size: give each mark of the unit a size it can measure"
+      `[gofish] Pattern.repeat: the unit's ink is ${inkW} by ${inkH} pixels, ` +
+        "since a position or size in the unit is not a finite number"
     );
   const [sx, sy] = typeof spacing === "number" ? [spacing, spacing] : spacing;
   const dx = Math.round(sx / 2) - ink.minX;

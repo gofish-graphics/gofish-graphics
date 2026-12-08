@@ -333,8 +333,8 @@ STRATA = [
 
 PEBBLES = layer(
     [
-        circle(cx=4, cy=4, r=3.5, fill="white", stroke="black", stroke_width=0.8),
-        circle(cx=12, cy=9, r=2, fill="white", stroke="black", stroke_width=0.8),
+        circle(cx=4, cy=4, r=3.5, fill="white", stroke="black", stroke_width=1),
+        circle(cx=12, cy=9, r=2.5, fill="white", stroke="black", stroke_width=1),
     ]
 )
 DASHES = layer(
@@ -435,7 +435,7 @@ def story_pictogram():
             rect(
                 w="count",
                 h=13,
-                fill=Pattern.repeat(FISH, spacing=4, anchor="box"),
+                fill=Pattern.repeat(FISH, spacing=[4, 0], anchor="box"),
             )
         ),
         {},
