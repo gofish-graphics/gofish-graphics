@@ -54,7 +54,7 @@ This is a documentation site for the GoFish Graphics library built with VitePres
 #### Data Management
 
 - **Dataset modules**: Located in `components/data/` - TypeScript modules exporting chart datasets (titanic, penguins, streamgraph data, etc.)
-- **Example data layer**: `docs/.vitepress/data/storyExamples.ts` scans gallery-tagged stories and synthesizes a standalone snippet (+ dataset) for each. The dataset comes in two forms: `datasetCode` is the whole module and goes only to the Sandpack playground, which has to run the example; `datasetPreview` cuts every array to its first `PREVIEW_ROWS` rows and is what every page shows. Inlining whole datasets is what pushed the docs build out of memory. The legacy `examples.data.js` registry is gone; only `internal-*` wiki diagrams (`.vitepress/examples/internal-*.ts`) are still loaded directly by the markdown plugin.
+- **Example data layer**: `docs/.vitepress/data/storyExamples.ts` scans gallery-tagged stories and synthesizes a standalone snippet (+ dataset) for each. The dataset comes in two forms: `datasetCode` is the whole module and goes only to the Sandpack playground, which has to run the example; `datasetPreview` cuts every array to its first `PREVIEW_ROWS` rows and is what every page shows. Inlining whole datasets is what pushed the docs build out of memory. Only `internal-*` wiki diagrams (`.vitepress/examples/internal-*.ts`) are loaded directly by the markdown plugin.
 - **Python example data layer**: `docs/.vitepress/data/pythonExamples.ts` resolves each gallery example's matching `tests/python-stories/**/test_*.py` parity port (via `mapJsToPython`, imported from `tests/scripts/path-mapping.ts`, so the docs and the parity checks share one title→path convention) and synthesizes a standalone Python snippet (+ `dataset.py`) from the `story_*` function's body. Examples with no port yet get `pythonCode: null` (the page still renders, with a "not ported" note and a link to the JS version); a port whose shape the transform can't standalone-ify falls back to showing the function verbatim. `tests/.python-sync-exempt` entries mark `renderDiverges` (the port intentionally uses a different algorithm — the live render is always the JS engine, since JS/Python serialize to the same IR).
 
 ### Key Architecture Patterns
@@ -63,7 +63,7 @@ This is a documentation site for the GoFish Graphics library built with VitePres
 
 The documentation uses two approaches for interactive examples:
 
-1. **Server-side execution**: `GoFishVue` component executes code during page load
+1. **Inline execution**: `GoFishVue` component executes code in the browser when the page mounts
 2. **Client-side sandbox**: `GoFishLive` provides editable code playgrounds via Sandpack
 
 #### Example Code Reuse
@@ -80,8 +80,7 @@ The `::: gofish` container has four modes:
 
 - `example:<id>` — gallery story example. Renders the chart via `GoFishExample`
   plus a code fence of the synthesized snippet (and the dataset in a `<details>`
-  when the story uses one). **An unknown `<id>` is a build-time error** — this is
-  what replaced the registry as the source of truth. Add `hidden` to render the
+  when the story uses one). **An unknown `<id>` is a build-time error.** Add `hidden` to render the
   chart only (used by Python pages, which show hand-written `python` separately).
 - `example:internal-<id>` — wiki diagram. `GoFishVue` executes the code from
   `.vitepress/examples/internal-<id>.ts` (any such file is embeddable, no
@@ -113,7 +112,7 @@ Two flags go after the mode, and each does one thing:
 
 #### Coordinate System Integration
 
-The GoFish library supports multiple coordinate systems (cartesian, polar, wavy) through the `coord` parameter in Frame components.
+The GoFish library supports several coordinate systems (`Coord.polar`, `Coord.clock`, `Coord.wavy`, `Coord.geo`) through the `coord` option of `chart()`: `chart(data, { coord: Coord.polar() })`.
 
 #### API reference options tables come from the descriptor table
 
@@ -156,7 +155,7 @@ single source the generated Python factory layer
   descriptor construct has a `gofish-ref` block under both `docs/js/api/` and
   `docs/python/api/`, and that every name used is a real construct. It reads the
   built table, so `pnpm --filter gofish-ir build` runs first in CI. Constructs
-  with no user-facing factory (`mark-fn`, `over`) are allowlisted in the script.
+  with no user-facing factory (`mark-fn`) are allowlisted in the script.
 - A descriptor field marked `wireOnly: true` (a Python bridge handle, such as
   `derive`'s `lambdaId`) is on the wire but is not an option a
   user passes, so the generated table leaves it out. A positional argument the
@@ -173,7 +172,7 @@ single source the generated Python factory layer
 
 The site documents both the JavaScript and Python APIs, one folder per language:
 
-- `docs/js/` - JavaScript documentation (the original docs)
+- `docs/js/` - JavaScript documentation
 - `docs/python/` - Python documentation
 - `docs/index.md` - shared landing page at `/`
 
@@ -228,22 +227,24 @@ language toggle (`LanguageToggle.vue` hides itself on `/internals/` routes). See
 - `.vitepress/config.mts` - VitePress configuration (per-language + internals sidebars)
 - `.vitepress/theme/` - Custom theme components (incl. `LanguageToggle.vue`, `EssayMeta.vue`)
 - `.vitepress/examples/` - `.ts` source for `internal-*.ts` wiki diagrams (the only live examples still sourced from files; chart examples come from stories)
-- `.vitepress/data/` - build-time data loaders (`storyExamples.ts` + `storyExamples.data.js` for gallery examples, `pythonExamples.ts` for the Python parity ports of those same examples, `routes.data.ts`)
+- `.vitepress/data/` - build-time data loaders (`storyExamples.ts` + `storyExamples.data.js` for gallery examples, `pythonExamples.ts` for the Python parity ports of those same examples)
 
 ### Scripts (`scripts/`)
 
 - `sync-backlinks.mjs` - projects internals essays' `covers:` into `@wiki` comments
   (`pnpm sync-backlinks` / `pnpm check-backlinks`)
+- `sync-ir-schema.mjs` - regenerates `docs/internals/frontend/schema-json.md` from the built IR
+  JSON Schema (`pnpm sync-ir-schema`; CI runs `pnpm check-ir-schema`)
 
 ### Components (`components/`)
 
 - Vue components for rendering live examples
 - `data/` - Chart datasets used in examples
-- Gallery components for homepage
+- Cheat sheets, comparison embeds and the example playground (the gallery and landing
+  components live in `docs/.vitepress/theme/components/`)
 
 ### Dependencies
 
 - **Core**: `gofish-graphics` - The graphics library being documented
 - **Documentation**: `vitepress`, `vitepress-plugin-sandpack`
-- **Interactive features**: `sandpack-vue3`, `monaco-editor`
 - **Data processing**: `lodash`, `fast-kde`
