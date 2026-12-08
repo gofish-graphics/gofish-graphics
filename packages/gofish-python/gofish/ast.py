@@ -4004,8 +4004,8 @@ def enclose(children: Optional[List["Mark"]] = None, **options: Any) -> Mark:
 
     Three forms: combinator form ``enclose([a, c], ...)`` (fresh children are
     laid out in the box it is handed less ``padding`` on each side and placed
-    one ``padding`` in from its origin, so the outline's corner is the
-    origin, as a rect's is; ``ref(...)`` children and
+    so that their padded box starts at the enclosure's origin, as a rect's
+    box does; ``ref(...)`` children and
     ``.relate()`` operands are enclosed where they are); bag form
     ``chart(select_all("points")).flow(group(by="species"))
     .mark(enclose(...))``, one outline per group; and flow-step form

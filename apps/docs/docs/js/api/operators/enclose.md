@@ -53,11 +53,12 @@ chart(data).flow(op1, enclose(options), op2).mark(mark);
 ```
 
 In the combinator form, a fresh child (a mark or an operator) is laid out in
-the box the enclosure is handed less `padding` on each side and placed one
-`padding` in from the enclosure's origin, so the outline's corner is the
-origin, as a rect's is: a [`layer`](/js/api/operators/layer) that places
-the enclosure at a point places the outline's corner there. The outline is
-drawn around it. A `ref(...)` child, or an operand of a
+the box the enclosure is handed less `padding` on each side, and placed so
+that their padded box starts at the enclosure's origin, as a rect's box does:
+a [`layer`](/js/api/operators/layer) places the padded box's corner where
+it places a rect's. The outline is drawn around them: a box or a fillet starts
+at that corner, and an oval, blob, hull or spine may reach a little past it,
+as it reaches past a box it is handed. A `ref(...)` child, or an operand of a
 [`.relate()`](/js/api/constraints/relate) callback, is enclosed where it
 already is, without being moved.
 

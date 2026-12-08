@@ -368,8 +368,8 @@ export type Placeable = {
   spaceOn?: (dir: Direction) => UnderlyingSpace | undefined;
 };
 
-/** Place a child's baseline at `(at, at)` (by default the origin) on whichever axes it hasn't already
- *  resolved a position for — the "fresh vs. already-placed" child rule of an
+/** Place a child's baseline at `at` (by default the origin) on whichever
+ *  axes it hasn't already resolved a position for — the "fresh vs. already-placed" child rule of an
  *  operator that lays out already-placed operands (e.g. a `ref` whose
  *  translate was reconciled against its LCA during its own `layout()`)
  *  alongside fresh ones, with no frame to seat them in (`enclose`,
@@ -384,10 +384,10 @@ export type Placeable = {
  *  when it seats the children its constraints left unplaced (`seatChild`). */
 export function placeUnplacedChild(
   child: Placeable,
-  { at = 0 }: { at?: number } = {}
+  { at = [0, 0] }: { at?: readonly [number, number] } = {}
 ): void {
-  if (child.dims[0].min === undefined) child.place("x", at, "baseline");
-  if (child.dims[1].min === undefined) child.place("y", at, "baseline");
+  if (child.dims[0].min === undefined) child.place("x", at[0], "baseline");
+  if (child.dims[1].min === undefined) child.place("y", at[1], "baseline");
 }
 
 // `scales` is the per-axis data→pixel affine scale handed down (the single

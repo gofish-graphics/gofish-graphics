@@ -623,60 +623,82 @@ const at = (a: number, b: number) => Math.abs(a - b) < 0.05;
 
 console.log("\n# an enclose's origin is its outline's corner, as a rect's is");
 {
-  const o = { shape: Shape.box(), padding: 12, fill: "#ddd", stroke: "none" };
-  const rects = (dl: any) => {
-    const rs = items(dl).filter((it) => it.kind === "rect");
-    const by = (fill: string) => rs.find((r) => r.style?.fill === fill)!;
+  const p = 12;
+  const o = { shape: Shape.box(), padding: p, fill: "#ddd", stroke: "none" };
+  const rects = async (node: any, size: { w: number; h: number }) => {
+    const rs = items(await node.toDisplayList(size)).filter(
+      (it) => it.kind === "rect"
+    );
+    const by = (fill: string): any => rs.find((r) => r.style?.fill === fill);
     return { gray: by("#bbb"), outline: by("#ddd"), member: by("#4c78a8") };
   };
-  const inside = (name: string, dl: any, more = true, sameY = true) => {
-    const { gray, outline, member } = rects(dl);
-    check(
-      name,
-      at(outline.x!, gray.x!) &&
-        (!sameY || at(outline.y!, gray.y!)) &&
-        at(member.x!, outline.x! + 12) &&
-        at(member.x! + member.w!, outline.x! + outline.w! - 12) &&
-        more,
-      JSON.stringify([gray, outline, member])
-    );
-  };
+  /** The member sits one padding in from the outline on x. */
+  const inset = ({ outline, member }: any) =>
+    at(member.x, outline.x + p) &&
+    at(member.x + member.w, outline.x + outline.w - p);
+  const sibling = () => rect({ w: 60, h: 40, fill: "#bbb" });
+  const member = () => rect({ w: 60, h: 40, fill: "#4c78a8" });
+
   // Sized by its member, in a layer: the outline starts where the sibling
   // rect does, and the member one padding in.
-  inside(
+  let r = await rects(layer([sibling(), enclose(o, [member()])]), {
+    w: 120,
+    h: 80,
+  });
+  check(
     "in a layer, a self-sized enclose's outline starts at the layer's origin",
-    await layer([
-      rect({ w: 60, h: 40, fill: "#bbb" }),
-      enclose(o, [rect({ w: 60, h: 40, fill: "#4c78a8" })]),
-    ]).toDisplayList({ w: 120, h: 80 })
+    at(r.outline.x, r.gray.x) && at(r.outline.y, r.gray.y) && inset(r),
+    JSON.stringify(r)
   );
+
   // Handed the layer's box: the outline is that box, as the full-width
   // sibling is, and neither reaches past the canvas.
-  {
-    const dl = await layer([
+  r = await rects(
+    layer([
       rect({ h: 10, fill: "#bbb" }),
       enclose(o, [rect({ h: 40, fill: "#4c78a8" })]),
-    ]).toDisplayList({ w: 200, h: 80 });
-    const { gray, outline, member } = rects(dl);
-    inside(
-      "in a layer, an enclose handed the box fills it as its sibling does",
-      dl,
-      at(gray.x!, 0) &&
-        at(gray.w!, 200) &&
-        at(outline.w!, 200) &&
-        at(member.w!, 176)
-    );
-  }
+    ]),
+    { w: 200, h: 80 }
+  );
+  check(
+    "in a layer, an enclose handed the box fills it as its sibling does",
+    at(r.gray.x, 0) &&
+      at(r.gray.w, 200) &&
+      at(r.outline.x, 0) &&
+      at(r.outline.w, 200) &&
+      at(r.member.w, 200 - 2 * p) &&
+      inset(r),
+    JSON.stringify(r)
+  );
+
   // A spread places by box, so the outline starts where the rect above it
   // does (this held before the origin moved too).
-  inside(
+  r = await rects(
+    spread({ dir: "y", spacing: 8, alignment: "start" }, [
+      sibling(),
+      enclose(o, [member()]),
+    ]),
+    { w: 120, h: 140 }
+  );
+  check(
     "in a spread with alignment start, the outline lines up with its sibling",
-    await spread({ dir: "y", spacing: 8, alignment: "start" }, [
-      rect({ w: 60, h: 40, fill: "#bbb" }),
-      enclose(o, [rect({ w: 60, h: 40, fill: "#4c78a8" })]),
-    ]).toDisplayList({ w: 120, h: 140 }),
-    true,
-    false
+    at(r.outline.x, r.gray.x) && inset(r),
+    JSON.stringify(r)
+  );
+
+  // A negative bar's baseline is its box's end, not its start, and the
+  // outline still starts at the origin.
+  r = await rects(
+    layer([
+      sibling(),
+      enclose(o, [rect({ w: 60, h: -40, fill: "#4c78a8" })]),
+    ]),
+    { w: 120, h: 80 }
+  );
+  check(
+    "around a negative bar, the outline starts at the layer's origin",
+    at(r.outline.x, r.gray.x) && at(r.outline.y, r.gray.y),
+    JSON.stringify(r)
   );
 }
 

@@ -1,7 +1,7 @@
 """Equivalent of bluefish/InsertionSort.stories.tsx — Bluefish/Insertion Sort.
 
 Each stage is a `layer` of an `enclose`d row of `array_entry` cells, an
-optional dashed `enclose` around refs to the sorted prefix's ends, and a conditional
+optional dashed `enclose` around the sorted prefix, and a conditional
 `arrow` for the cell being moved. Stages are `spread` vertically with a
 label `spread` to the left of each, referencing the row by name — mirrors
 the cross-tier `layer` + `ref` pattern used in test_pulley.py.
