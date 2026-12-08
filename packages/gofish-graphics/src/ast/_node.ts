@@ -8,7 +8,7 @@
 
 // Type-only (erased) so no runtime cycle with solver/scopes.ts, which imports
 // RenderSession from here.
-import { ownsColor, type Scales } from "./scaleScopes";
+import { ownsColor, scopeSpaceOf, type Scales } from "./scaleScopes";
 import type { ScopeRegistry } from "./solver/scopes";
 import type { LocalSpan } from "./constraints/placementProgramLowerer";
 import { LayerContext } from "./marks/markResult";
@@ -1706,7 +1706,18 @@ export class GoFishNode {
    *  content's scale ({@link ownsScaleOn}), its content's, which it does not
    *  report. */
   public scopeSpace(axis: 0 | 1): UnderlyingSpace | undefined {
-    return this._ownScale?.[axis] ?? this._underlyingSpace?.[axis];
+    return scopeSpaceOf(this, axis);
+  }
+
+  /** {@link scopeSpace} on both axes, once its types are resolved. */
+  public scopeSpaces(): Size<UnderlyingSpace> | undefined {
+    const reported = this._underlyingSpace;
+    return (
+      reported && [
+        this._ownScale?.[0] ?? reported[0],
+        this._ownScale?.[1] ?? reported[1],
+      ]
+    );
   }
 
   /**
@@ -2614,10 +2625,7 @@ export class GoFishNode {
     };
     // The types it draws axes over: on an axis whose scale it owns, its
     // content's (`scopeSpace`).
-    const space =
-      this._ownScale === undefined
-        ? this._underlyingSpace
-        : ([this.scopeSpace(0), this.scopeSpace(1)] as Size<UnderlyingSpace>);
+    const space = this.scopeSpaces();
     const ticksOf = (dim: 0 | 1): AxisTicks =>
       enabled.get(dim) || DEFAULT_AXIS_TICKS;
     // A continuous axis is named by the keyed domain it is drawn over.

@@ -799,10 +799,7 @@ export const layer = createNodeOperatorSequential(
               ? layerTypes!.resolved[axis]
               : undefined
           ) as [UnderlyingSpace | undefined, UnderlyingSpace | undefined];
-          node._ownScale =
-            owned[0] === undefined && owned[1] === undefined
-              ? undefined
-              : owned;
+          node._ownScale = owned;
           return ([0, 1] as const).map((axis) => {
             const dsize = dataSize(axis);
             if (owned[axis] !== undefined) return UNDEFINED;
@@ -1113,14 +1110,9 @@ export const layer = createNodeOperatorSequential(
           // domain it shares even when it carries no unit (literals).
           const viaSet = (axis: 0 | 1) => !isValue(dataSize(axis));
           const scopes = getScopeRegistry(node.tryGetRenderSession());
-          // A layer that owns its content's scale on an axis (`scales`) maps
-          // its own domain into its box there, whatever map its parent
-          // hands it: its parent maps none of its values.
           const layerScales = solveLayerScales(
-            ([0, 1] as const).map(
-              (axis) =>
-                node.fixedSize(axis) !== undefined || node.ownsScaleOn(axis)
-            ) as [boolean, boolean],
+            [node.fixedSize(0) !== undefined, node.fixedSize(1) !== undefined],
+            [node.ownsScaleOn(0), node.ownsScaleOn(1)],
             layerTypes?.resolved,
             contentExtents,
             node._underlyingSpace,

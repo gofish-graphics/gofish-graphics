@@ -291,6 +291,9 @@ export type LayerScales = {
  *   - it has a size of its own (`ownSize`): a literal `w`/`h`, or a
  *     data-valued one, whose box its parent's σ sizes and whose content it
  *     maps into that box;
+ *   - or it owns its content's scale there (`ownsScale`, from `scales`):
+ *     its parent maps none of its values, so it maps its own domain into
+ *     its box whatever map its parent hands it;
  *   - or its room is given to it from outside its content (`isScope`: a
  *     region's cell, a `tile` cell, pinned data in a slot, a facet panel).
  *     Its box is that room;
@@ -313,6 +316,7 @@ export type LayerScales = {
  */
 export function solveLayerScales(
   ownSize: Size<boolean>,
+  ownsScale: Size<boolean>,
   // The layer's content: the types its children compose to and their claim.
   // For a data-valued size this is the content inside the box, not the
   // magnitude the layer reports.
@@ -352,6 +356,7 @@ export function solveLayerScales(
     const content = contentSpaces?.[axis];
     const sized =
       ownSize[axis] ||
+      ownsScale[axis] ||
       (handedMaps[axis] === undefined &&
         (handedSigmas[axis] === undefined || isScope(axis)));
     const claim = contentExtents[axis];

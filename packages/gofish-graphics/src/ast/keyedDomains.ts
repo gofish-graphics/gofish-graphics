@@ -30,7 +30,7 @@ import {
   type UnderlyingSpace,
 } from "./underlyingSpace";
 import type { Size } from "./dims";
-import { ownedUnitKeys, type Scales } from "./scaleScopes";
+import { ownedUnitKeys, scopeSpaceOf, type Scales } from "./scaleScopes";
 import { mapsDomain, niceScope, widenScope, type Extent } from "./extent";
 
 /** The part of a node the table reads (duck-typed: `_node.ts` imports this
@@ -220,7 +220,7 @@ export class KeyedDomains {
    *  before any solve reads the demand. */
   recordDemand(node: KeyedNode, axis: 0 | 1): void {
     const ticks = node.axisDemand[axis];
-    const space = node._ownScale?.[axis] ?? node._underlyingSpace?.[axis];
+    const space = scopeSpaceOf(node, axis);
     if (ticks === undefined || space === undefined || !isCONTINUOUS(space))
       return;
     const key = this.keyOf(node, axis, space, true);

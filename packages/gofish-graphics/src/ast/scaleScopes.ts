@@ -55,6 +55,27 @@ export type ScopedNode = {
   color?: unknown;
 };
 
+/** The part of a node whose scope type {@link scopeSpaceOf} reads. */
+export type ScopeSpaced = {
+  _underlyingSpace?: readonly [
+    UnderlyingSpace | undefined,
+    UnderlyingSpace | undefined,
+  ];
+  _ownScale?: readonly [
+    UnderlyingSpace | undefined,
+    UnderlyingSpace | undefined,
+  ];
+};
+
+/** The type a node draws on `axis` in its own scope, which its axis is
+ *  drawn over: the type it reports upward, or, where it owns its content's
+ *  scale (`_ownScale`), its content's, which it does not report. */
+export const scopeSpaceOf = (
+  node: ScopeSpaced,
+  axis: 0 | 1
+): UnderlyingSpace | undefined =>
+  node._ownScale?.[axis] ?? node._underlyingSpace?.[axis];
+
 /** Whether `scales` starts a scope at all: anything but `"shared"` and a
  *  record that names no unit as independent. */
 export const startsScope = (scales: Scales | undefined): boolean =>

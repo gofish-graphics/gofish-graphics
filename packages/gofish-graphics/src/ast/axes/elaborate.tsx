@@ -1297,9 +1297,7 @@ function elaborationsFor(
   };
   // The types its axes are over: on an axis whose scale it owns, its
   // content's (`GoFishNode.scopeSpace`).
-  const space =
-    node._underlyingSpace &&
-    ([node.scopeSpace(0), node.scopeSpace(1)] as Size<UnderlyingSpace>);
+  const space = node.scopeSpaces();
   const owns = (dim: 0 | 1) => (dim === 0 ? node.axis.x : node.axis.y) === true;
   // A node that draws no axis elaborates nothing.
   if (!space || (!owns(0) && !owns(1)))
