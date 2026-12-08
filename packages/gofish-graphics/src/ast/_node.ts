@@ -1020,6 +1020,10 @@ export class GoFishNode {
    * graphic leaves room for it at its edges.
    */
   public strokeOverhang = 0;
+  /** Pixels its children's room lies inside its own on each side (an
+   *  `enclose`'s padding): a length in a child is laid out in its room
+   *  less twice this ({@link roomFor}), as layout lays the child out. */
+  public inset = 0;
   /** The axis it draws a data offset along that changes along the other
    *  axis (`AxisScale.shear`): a band's value axis. A stack whose parts'
    *  offsets change along u hands each part its offset this way, and a part
@@ -1092,6 +1096,7 @@ export class GoFishNode {
       geometry,
       color,
       strokeOverhang,
+      inset,
       labelPlacement,
       shearAxis,
     }: {
@@ -1107,6 +1112,8 @@ export class GoFishNode {
       color?: MaybeValue<string>;
       /** See {@link GoFishNode.strokeOverhang}. */
       strokeOverhang?: number;
+      /** See {@link GoFishNode.inset}. */
+      inset?: number;
       /** Where a `.label()` with no `placement` goes on this node: a
        *  position or a `Placement` strategy by convention (a dot is labeled
        *  around itself, an arrow at its end), or `"outline"`, read from the
@@ -1138,6 +1145,7 @@ export class GoFishNode {
     this.args = args;
     this.color = color;
     this.strokeOverhang = strokeOverhang ?? 0;
+    this.inset = inset ?? 0;
     this.labelPlacement = labelPlacement;
     this.shearAxis = shearAxis;
   }
@@ -1977,6 +1985,9 @@ export class GoFishNode {
    * the canvas. A node that hugs its content has no room of its own, so it
    * passes the question to its parent (the Typst rule): no length is ever a
    * share of a box its own content sizes, so no fixed point is solved.
+   * Each node on the way that lays its children out inside its own box (an
+   * `enclose`'s padding, {@link inset}) takes its inset off the room, but a
+   * band's own: its `σ` is the share its parts fill, inside its inset.
    *
    * A room that is given only at layout, from outside a scope whose content
    * is in a σ of its own (a share-sized node, a facet panel, a region cell,
@@ -1986,11 +1997,14 @@ export class GoFishNode {
    * outer σ, inside the inner scope's claim.
    */
   public roomFor(axis: 0 | 1, what: string): Pwl.Value {
+    let less = 0;
+    const within = (room: Pwl.Value) => Pwl.addConstant(room, -less);
     for (let n: GoFishNode = this; ; n = n.parent!) {
+      less += 2 * n.inset;
       const len = n.lengthOn(axis);
       if (len !== undefined) {
         const px = n.lengthPx(axis);
-        if (px !== undefined) return Pwl.constant(px);
+        if (px !== undefined) return within(Pwl.constant(px));
         throw new Error(
           `${what}: its room is ${n.type}'s ${printLength(len)}, a share of ` +
             `the scope around it, which a percent inside it cannot be laid ` +
@@ -1998,7 +2012,7 @@ export class GoFishNode {
         );
       }
       const own = n.claimWalk?.ownSize(axis);
-      if (typeof own === "number") return Pwl.constant(own);
+      if (typeof own === "number") return within(Pwl.constant(own));
       // A node that owns its scope with no size of its own is a coordinate
       // space.
       const given =
@@ -2015,8 +2029,8 @@ export class GoFishNode {
           `${what}: its room is ${given}, which a percent cannot be laid ` +
             `out in yet. Use pixels or fr there.`
         );
-      if (n.parent === undefined) return n.canvasRoom(axis);
-      if (n.isBand(axis)) return Pwl.SIGMA;
+      if (n.parent === undefined) return within(n.canvasRoom(axis));
+      if (n.isBand(axis)) return Pwl.addConstant(Pwl.SIGMA, 2 * n.inset - less);
     }
   }
 

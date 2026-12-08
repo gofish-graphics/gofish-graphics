@@ -52,8 +52,9 @@ chart(selectAll(name)).mark(enclose(options));
 chart(data).flow(op1, enclose(options), op2).mark(mark);
 ```
 
-In the combinator form, a fresh child (a mark or an operator) is laid out the
-way [`layer`](/js/api/operators/layer) lays out its children, and the outline is
+In the combinator form, a fresh child (a mark or an operator) is laid out in
+the box the enclosure is handed less `padding` on each side, placed the way
+[`layer`](/js/api/operators/layer) places its children, and the outline is
 drawn around it. A `ref(...)` child, or an operand of a
 [`.relate()`](/js/api/constraints/relate) callback, is enclosed where it
 already is, without being moved.
@@ -116,8 +117,9 @@ under the members.
 An `enclose` handed a size, e.g., by a `spread` or a chart's `w` and `h`,
 lays its members out in that size less `padding` on each side. A member that
 fills the width it is given leaves the padded box exactly that size, as a
-rect would be. `Shape.box()` draws that box, and a blob lies inside it; an
-oval may reach past it. A member placed by data positions spans the pixels its
+rect would be. `Shape.box()` and `Shape.fillet()` stay inside that box. A
+blob, hull or spine can reach past it by up to about 3.5 px (less with a
+larger padding), and an oval may reach past it further. A member placed by data positions spans the pixels its
 positions map to, and the outline goes around that. A room narrower than
 twice the padding leaves the member no size, so the outline is wider than
 the room.

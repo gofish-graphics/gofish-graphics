@@ -86,7 +86,9 @@ Layout lays the children out in the box the enclosure is handed less
 handed). So, as a rect does, the enclosure draws inside the box it is
 handed: on an axis that a member fills, the padded box spans the box it is
 handed. A box shape draws that box (its stroke reaches past it, as a
-rect's does), a blob lies inside it, and an oval may reach past it. Layout
+rect's does), and a fillet stays inside it. A blob, hull or spine reaches
+up to about 3.5 px past it, since the smoothing rounds a corner by pushing
+the outline out (#1161), and an oval may reach further. Layout
 places a fresh member the way `layer` places a child
 (`placeUnplacedChild`), and leaves a ref where its target is. The box shape
 uses the union of the members' boxes grown by `padding`. An oval, a fillet
@@ -116,8 +118,8 @@ its members' boxes, each where `planPlacement` lands it there, grown by
 (`GoFishNode.strokeOverhang`). It takes that room and is dressing: it is no part of the plot, so a
 chart with a size of its own keeps its plot that size and the outline adds
 around it, and its members never move for it. The box is exact for
-`Shape.box()`, and a blob lies inside it. An oval can reach past it, and that
-reach is ink. Where the claim walk cannot place a member (it is in a
+`Shape.box()` and `Shape.fillet()`. A blob, hull or spine reaches up to
+about 3.5 px past it, and an oval can reach further. That reach is ink. Where the claim walk cannot place a member (it is in a
 coordinate space, or under a node with a size of its own), the whole outline
 is ink. An outline over fresh children, each laid at the outline's origin,
 claims their union grown by `padding`, as a part of the plot.

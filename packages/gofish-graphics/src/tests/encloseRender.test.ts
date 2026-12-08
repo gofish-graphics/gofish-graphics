@@ -22,9 +22,11 @@ const {
   enclose,
   ellipse,
   filter,
+  fr,
   layer,
   live,
   pack,
+  percent,
   project,
   rect,
   ref,
@@ -579,6 +581,55 @@ const at = (a: number, b: number) => Math.abs(a - b) < 0.05;
       at(ends[2][0] - ends[1][1], 12) &&
       at(ends[2][1], 564),
     JSON.stringify(ends)
+  );
+}
+
+{
+  // A member sized by a length reads the box less the padding as its room,
+  // however the length is given: a percent of a known room, an fr weight,
+  // or a percent of a band (a share of a spread).
+  const outlineAndMember = (dl: any) => {
+    const [outline, member] = items(dl).filter((it) => it.kind === "rect");
+    return { outline, member };
+  };
+  const boxed = (w: any) =>
+    enclose(
+      { shape: Shape.box(), padding: 10, stroke: "none", fill: "#ddd" },
+      [rect({ w, h: 50, fill: "red" })]
+    );
+  for (const [name, w] of [
+    ["percent(100)", percent(100)],
+    ["fr(1)", fr(1)],
+  ] as const) {
+    const { outline, member } = outlineAndMember(
+      await boxed(w).toDisplayList({ w: 200, h: 200 })
+    );
+    check(
+      `a ${name} member fills the box less the padding`,
+      at(outline.x!, 0) &&
+        at(outline.w!, 200) &&
+        at(member.x!, 10) &&
+        at(member.w!, 180),
+      JSON.stringify([outline, member])
+    );
+  }
+  // Two enclosures in a spread, each a band (its first member fills its
+  // share): the percent(50) member is half of the 200 px band less 20 px.
+  const banded = () =>
+    enclose(
+      { shape: Shape.box(), padding: 10, stroke: "none", fill: "#ddd" },
+      [rect({ h: 50, fill: "red" }), rect({ w: percent(50), h: 20, fill: "blue" })]
+    );
+  const dl = await spread({ dir: "x", spacing: 0 }, [banded(), banded()]).toDisplayList({
+    w: 400,
+    h: 200,
+  });
+  const blue = items(dl).filter((it) => it.kind === "rect" && it.style?.fill === "blue");
+  const rects = items(dl).filter((it) => it.kind === "rect");
+  check(
+    "a percent of a band reads the band less the padding",
+    blue.length === 2 && blue.every((r) => at(r.w!, 90)),
+    JSON.stringify(rects.map((r) => [r.x, r.w]))
   );
 }
 

@@ -265,11 +265,9 @@ def _edge_name(e):
 
 def story_hyperedges():
     graph = layer([
-        position(
-            [circle(r=9, fill="white", stroke="#333", stroke_width=1.5).name(node)],
-            x=x - 9,
-            y=y - 9,
-        )
+        circle(
+            cx=x, cy=y, r=9, fill="white", stroke="#333", stroke_width=1.5
+        ).name(node)
         for node, (x, y) in NODES.items()
     ]).relate(lambda **n: [
         line([n[p], n[q]], stroke="#555", stroke_width=1.5).name(_edge_name((p, q)))
