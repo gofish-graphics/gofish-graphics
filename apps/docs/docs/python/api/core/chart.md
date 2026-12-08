@@ -270,10 +270,13 @@ A chart that owns a unit's scale is that scale's scope:
 
 - **Domain.** The domain is every value of the unit under the chart, and
   only those. The chart around it does not see them.
-- **Range.** The chart maps that domain onto its size. A chart with no size
-  of its own fills the room its parent gives it: the whole room in a `layer`,
-  its share along a `spread` or `stack`. Given no room, it maps the domain
-  onto the default canvas, as the render does with no size.
+- **Range.** The chart maps that domain onto its plot box: its size, where
+  it has one. With no size of its own, on an axis that runs across siblings
+  that share the unit (beside them in a `spread`, over them in a `layer`), its
+  plot box is theirs; anywhere else (its share along a `spread` or `stack`,
+  the room among charts that all own the unit) it fills the room its parent
+  gives it. Its axes and labels sit outside the plot box. Given no room, it
+  maps the domain onto the default canvas, as the render does with no size.
 - **Guides.** The chart draws its own axis for the unit, even under a chart
   that draws one for the same unit. A color the chart owns maps the chart's
   own extent, and the chart draws its own legend for it, unless its `legend`
@@ -283,9 +286,7 @@ Only the render root and a chart with `scales` own a scale. Any other part,
 such as a glyph placed at a datum, a column of a mosaic, or a chart with a
 `coord`, gives its content an origin and a range, and shares the domain of
 the scope around it. So the glyphs of a scatter draw their values to one
-domain, and pies of raw counts are parts of one turn. To draw each part on a
-domain of its own, give it `scales`, or draw shares with
-`field(...).normalize()`.
+domain, and pies of raw counts are parts of one turn.
 
 Within a scope, each unit a color reads has a scale of its own: the unit
 the column's schema declares, else the column. So a domain never mixes
