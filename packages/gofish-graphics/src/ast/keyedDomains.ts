@@ -64,8 +64,7 @@ const isKeyedNode = (n: unknown): n is KeyedNode =>
  * unit. A unit's domain in a scope is keyed under the nearest scope that
  * owns the unit ({@link rootFor}), its space root for that unit.
  *
- * The render root owns every unit. So does a coordinate transform (its
- * children are in its own coordinates).
+ * The render root owns every unit.
  */
 type Scope = {
   root: KeyedNode;
@@ -83,13 +82,6 @@ const rootFor = (scope: Scope, unit: string | undefined): KeyedNode => {
   // The outermost scope is the render root's, which owns every unit.
   throw new Error("keyed domains: a scope chain with no root");
 };
-
-/** A scope that owns every unit, at `root`, inside `outer`. */
-const ownsAll = (root: KeyedNode, outer?: Scope): Scope => ({
-  root,
-  owns: "all",
-  outer,
-});
 
 /** Where a node sits on one axis: the scope its domains are keyed in, the
  *  top of the sharing set it belongs to (itself, when its parent detaches or
@@ -167,7 +159,7 @@ export class KeyedDomains {
     table.walk(
       root,
       ([0, 1] as const).map((axis) => ({
-        scope: ownsAll(root),
+        scope: { root, owns: "all" },
         top: root,
         topType: root._underlyingSpace?.[axis],
       })) as [Seat, Seat]
@@ -245,10 +237,12 @@ export class KeyedDomains {
     }
 
     if (node._space !== undefined) {
-      // A coordinate transform starts a new space: a scope that owns every
-      // unit. Its children share both axes (the coord overlays them), so
-      // the coord is the top of its own set there, over the union of its
-      // children's types.
+      // A coordinate transform gives its content an origin and a range (for
+      // an angle, the full turn) over the domains of the scope around it, as
+      // a child placed at a datum has: its content is measured from the
+      // transform's own origin (`local`). Its children share both axes (the
+      // coord overlays them), so the coord is the top of their set, over the
+      // union of their types.
       const children = node.children.filter(isKeyedNode);
       const childTypes = children.map(
         (c) => c._underlyingSpace ?? ([undefined, undefined] as any)
@@ -256,9 +250,10 @@ export class KeyedDomains {
       const inner = ([0, 1] as const).map((axis) => {
         const type = unionChildSpaces(childTypes, axis);
         const seat: Seat = {
-          scope: ownsAll(node, seats[axis].scope),
+          scope: seats[axis].scope,
           top: node,
           topType: type,
+          local: true,
         };
         this.addTop(seat, axis, type);
         return seat;
@@ -347,11 +342,11 @@ export class KeyedDomains {
     spaceRoot: KeyedNode,
     axis: 0 | 1
   ): { interval: Interval.Interval; space: UnderlyingSpace }[] {
-    // TODO(#1322): a coordinate transform maps its domains into its own
-    // coordinates (a polar stream's thickness runs along the radius), not
-    // into pixels of the page, so a bracket in the legend cannot show one.
-    // Until an entry can be drawn in a coord's units, a coord has none.
-    if (spaceRoot._space !== undefined) return [];
+    // A local domain is drawn at each part's own range, not at the space
+    // root's, so a bracket in the legend cannot show it. TODO(#1322): a
+    // coordinate transform's content (a polar stream's thickness along the
+    // radius) is such a domain, and has no entry until one can be drawn in
+    // the transform's units.
     const domains = this.domains.get(spaceRoot)?.[axis];
     return [...(domains?.values() ?? [])]
       .filter((d) => d.kind === "width" && !d.local)
@@ -501,8 +496,9 @@ export class KeyedDomains {
   ): { spaceRoot: KeyedNode; key: string } | undefined {
     const at = this.seatOf(node, axis);
     if (at === undefined) return undefined;
-    // A data-valued box's content (`viaSet` off) is nested in it, so it is
-    // measured from the box's edge.
+    // The content of a data-valued box or of a coordinate transform
+    // (`viaSet` off) is nested in it, so it is measured from the node's own
+    // origin.
     const seat: Seat = viaSet ? at : { ...at, local: true };
     const keyIn = (type: UnderlyingSpace | undefined) => {
       const { key, unit, local } = domainId(type, seat);

@@ -238,13 +238,20 @@ export const layer = createNodeOperatorSequential(
     // `effect` filters the layer's whole drawing (`drawEffect.ts`), with a
     // coord or without. It is checked once, here.
     const filter = displayFilter(options.effect, "layer({ effect })");
+    // The scales it owns apart from what is around it (`scaleScopes.ts`).
+    // `"shared"`, what an omitted option means, owns nothing. A record is
+    // kept even when it owns nothing, so its keys are checked.
+    const scales = options.scales;
+    if (scales !== undefined) Frontend.checkOption("Scales", scales, "scales");
+    const owned =
+      scales !== undefined && scales !== "shared" ? scales : undefined;
 
     // With a coord, the layer is the coordinate space's box: the space takes
     // the layer's dims (`w`, `h`, `dims`, ...), key, axes and padding (#535).
     // `transform` (a pixel scale) and `box` have no counterpart in a space.
     if (options.coord !== undefined) {
-      // A coordinate space owns every scale already, so `scales` adds
-      // nothing to it.
+      // A coordinate space shares its scales like any other chart, and owns
+      // the ones it names in `scales`.
       const {
         coord: coordTransform,
         transform: _transform,
@@ -256,13 +263,12 @@ export const layer = createNodeOperatorSequential(
       // A coordinate space lays out nodes. A `ref` stand-in's place is its
       // target's, which only a layer plans (`planPlacement`), so the space
       // gets the nodes alone.
-      return applyFilter(
-        await coord(
-          { ...rest, transform: coordTransform },
-          children.filter((c): c is GoFishNode => c instanceof GoFishNode)
-        ),
-        filter
+      const space = await coord(
+        { ...rest, transform: coordTransform },
+        children.filter((c): c is GoFishNode => c instanceof GoFishNode)
       );
+      space._scales = owned;
+      return applyFilter(space, filter);
     }
 
     // A length for its own size (`w: percent(30)`, `w: fr(2)`, #1176 step
@@ -1823,17 +1829,10 @@ export const layer = createNodeOperatorSequential(
     own.bind(node);
     // A size of its own makes it a scope of its own there.
     node.ownsScopeOn = (axis) => node.fixedSize(axis) !== undefined;
-    // The scales it owns apart from what is around it (`scaleScopes.ts`).
-    // Like a chart, it then draws the axes of those scales, by its own
+    // Like a chart, a layer that owns scales draws their axes, by its own
     // `axes` option.
-    // `"shared"`, what an omitted option means, owns nothing. A record is
-    // kept even when it owns nothing, so its keys are checked.
-    const scales = options.scales;
-    if (scales !== undefined) Frontend.checkOption("Scales", scales, "scales");
-    if (scales !== undefined && scales !== "shared") {
-      node._scales = scales;
-      if (startsScope(scales)) node._chartAxes = options.axes ?? true;
-    }
+    node._scales = owned;
+    if (startsScope(owned)) node._chartAxes = options.axes ?? true;
     // Default zBelow(connector, operand) for relational marks (line/ribbon/…)
     // found anywhere in this layer's subtree, kept apart so a later
     // `.relate()` keeps them (see `applyRelationalZBelowDefaults`).

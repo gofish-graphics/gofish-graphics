@@ -3,7 +3,10 @@ import { initializeContainer } from "../helper";
 import {
   chart,
   blank,
+  field,
   join,
+  stack,
+  Coord,
   spread,
   scatter,
   rect,
@@ -242,6 +245,64 @@ export const GlyphsIndependent: StoryObj = {
           spread({ by: "quarter", dir: "x", spacing: 2 })
         )
         .mark(rect({ h: "rain", fill: "quarter" }))
+    ).render(container, { axes: true });
+    return container;
+  },
+};
+
+// A pie at each station, each quarter its share of the station's total
+// rain, so every pie's values run from 0 to 1 and every pie is a full
+// circle. The pies share that domain, as any charts do.
+export const PiesOfShares: StoryObj = {
+  render: () => {
+    const container = initializeContainer();
+    glyphMap(
+      chart({ coord: Coord.clock() })
+        .flow(
+          join(rain, { on: "station" }),
+          stack({
+            by: "quarter",
+            dir: "x",
+            h: 24,
+            size: field("rain").normalize(),
+          })
+        )
+        .mark(rect({ fill: "quarter" }))
+    ).render(container, { axes: true });
+    return container;
+  },
+};
+
+// The same pies with raw rain: they share one domain of rain, from 0 to
+// the wettest station's total, so a drier station's pie is part of a
+// circle and C's is a sliver.
+export const PiesOfRawValues: StoryObj = {
+  render: () => {
+    const container = initializeContainer();
+    glyphMap(
+      chart({ coord: Coord.clock() })
+        .flow(
+          join(rain, { on: "station" }),
+          stack({ by: "quarter", dir: "x", h: 24 })
+        )
+        .mark(rect({ w: "rain", fill: "quarter" }))
+    ).render(container, { axes: true });
+    return container;
+  },
+};
+
+// The same pies, each owning its rain: each pie is a full circle of its
+// own total.
+export const PiesOfRawValuesIndependent: StoryObj = {
+  render: () => {
+    const container = initializeContainer();
+    glyphMap(
+      chart({ coord: Coord.clock(), scales: { rain: "independent" } })
+        .flow(
+          join(rain, { on: "station" }),
+          stack({ by: "quarter", dir: "x", h: 24 })
+        )
+        .mark(rect({ w: "rain", fill: "quarter" }))
     ).render(container, { axes: true });
     return container;
   },

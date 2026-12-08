@@ -10,6 +10,7 @@ import {
   petal,
   Constraint,
   Coord,
+  field,
 } from "../../src/lib";
 import { color } from "../../src/color";
 
@@ -48,12 +49,20 @@ export const Default: StoryObj<Args> = {
     const container = initializeContainer();
 
     // One flower head: a polar fan of petals, one per species, each as wide
-    // as that species' count. It has no data of its own, so as a nested mark
-    // it inherits each lake's rows.
+    // as that species' share of the lake's catch, so every flower is a full
+    // turn. It has no data of its own, so as a nested mark it inherits each
+    // lake's rows.
     const flower = chart({ coord: Coord.polar(), axes: false })
-      .flow(stack({ by: "species", dir: "x", h: FLOWER_RADIUS }))
+      .flow(
+        stack({
+          by: "species",
+          dir: "x",
+          h: FLOWER_RADIUS,
+          size: field("count").normalize(),
+        })
+      )
       // TODO(#1111): lighten the petals, as the low-level version did.
-      .mark(petal({ w: "count", fill: "species" }));
+      .mark(petal({ fill: "species" }));
 
     // One plant per lake, planted at the lake's x location: a thin green stem
     // as tall as the lake's total catch, with the flower centered on its top.

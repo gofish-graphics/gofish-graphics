@@ -48,6 +48,7 @@ import { createNodeOperator } from "../withGoFish";
 import { computeTransformedBoundingBox } from "./coordUtils";
 import { empty, union } from "../../util/bbox";
 import type { AxesOptions } from "../gofish";
+import { checkScaleKeys } from "../scaleScopes";
 
 /**
  * The traits one axis of a coordinate space's domain has: a record keyed by
@@ -241,6 +242,23 @@ export const coord = createNodeOperator(
       return largest;
     };
 
+    // The content's domain on `axis`, with its claim: the domain of its unit
+    // in the scope around the coord, widened and niced as every sized node's
+    // is (`KeyedDomains.scope`), so coords that share a unit draw one domain
+    // across their own ranges. A declared window (geo's lon/lat box) is the
+    // domain the author asked for, and stays.
+    const sharedDomain = (
+      axis: 0 | 1,
+      space: UnderlyingSpace | undefined,
+      claim: Extent | undefined
+    ): [UnderlyingSpace | undefined, Extent | undefined] => {
+      const keyed = coordNode.tryGetRenderSession()?.keyedDomains;
+      return keyed === undefined ||
+        coordTransform.dataWindow?.[axis] !== undefined
+        ? [space, claim]
+        : keyed.scope(coordNode, axis, space, claim, false);
+    };
+
     const coordNode = new GoFishNode(
       {
         type: "coord",
@@ -249,6 +267,7 @@ export const coord = createNodeOperator(
           children: Size<UnderlyingSpace>[],
           _childNodes: readonly GoFishAST[]
         ) => {
+          checkScaleKeys(coordNode._chartBox ? "chart" : "layer", coordNode);
           // A space may DECLARE its own data window per axis (geo's lon/lat
           // box), in which case it replaces the children's union — the window
           // is the frame the user asked for, not a summary of what is in it.
@@ -267,11 +286,11 @@ export const coord = createNodeOperator(
               : { ...union, coordinateTransform: coordTransform };
           };
           // The coord roots its own σ-scope on both axes, resolved against
-          // the budget it is given (`layout`): its children's data lives in
-          // the coordinate space, not in its parent's. Like every σ-scope
-          // root it keeps its type for its own scope (its axes and their
-          // titles are drawn here, in `lower`) and reports nothing upward:
-          // to its parent it is a pixel box.
+          // the budget it is given (`layout`): its children's positions are
+          // in the coordinate space, not in its parent's. Their domains are
+          // the scope's around it (`keyedDomains.ts`). It keeps its type for
+          // its axes and their titles, drawn here, in `lower`, and reports
+          // nothing upward: to its parent it is a pixel box.
           spaceRef.current = [axisSpace(0), axisSpace(1)];
           return [UNDEFINED, UNDEFINED];
         },
@@ -294,7 +313,7 @@ export const coord = createNodeOperator(
           const claim = (axis: 0 | 1) =>
             unionChildExtents(childExtents, childSpaces, axis, resolved[axis]);
           const r = claim(1);
-          const theta = claim(0);
+          const theta = sharedDomain(0, resolved[0], claim(0))[1];
           if (r === undefined || !Pwl.isConstant(r.width) || !theta)
             return [undefined, undefined];
           // The angle fills the angular budget, as `layout` fits it.
@@ -425,18 +444,21 @@ export const coord = createNodeOperator(
             // The coord's own claim: its children's claims overlaid as its
             // type overlays their data, or, on an axis pinned to a declared
             // window, the window's own data width.
-            const resolved = spaceRef.current?.[axis];
-            const content =
-              resolved === undefined
+            const own = spaceRef.current?.[axis];
+            const [resolved, content] = sharedDomain(
+              axis,
+              own,
+              own === undefined
                 ? undefined
                 : coordTransform.dataWindow?.[axis] !== undefined
-                  ? impliedExtent(resolved)
+                  ? impliedExtent(own)
                   : unionChildExtents(
                       children.map((c) => c.resolveExtent()),
                       children.map((c) => c.resolveUnderlyingSpace()),
                       axis,
-                      resolved
-                    );
+                      own
+                    )
+            );
             // The axis's traits decide the fit (`AxisTraits`). An axis
             // with none fits the content's claim alone. One with `HasZero`
             // fits the hull of that claim and the point where the content's

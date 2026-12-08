@@ -7,7 +7,16 @@ import {
 } from "../../src/data/catch";
 import { drivingShifts } from "../../src/data/drivingShifts";
 import { penguins } from "../../src/data/penguins";
-import { chart, derive, line, rect, stack, join, Curve } from "../../src/lib";
+import {
+  chart,
+  derive,
+  field,
+  line,
+  rect,
+  stack,
+  join,
+  Curve,
+} from "../../src/lib";
 import { circle, scatter, Coord } from "../../src/lib";
 
 const meta: Meta = {
@@ -136,13 +145,20 @@ export const WithPieGlyphs: StoryObj<Args> = {
       // The glyph chart leaves off its data: as a nested mark it inherits its
       // parent partition (the lake's row), joins in that lake's catch rows, and
       // draws them as a polar pie — no `(data) => chart(data, ...)` callback.
+      // Each species is its share of the lake's catch, so every pie is a
+      // full circle.
       .mark(
         chart({ coord: Coord.clock() })
           .flow(
             join(seafood, { on: "lake" }),
-            stack({ by: "species",  dir: "x", /* h: "count" */ h: 20 })
+            stack({
+              by: "species",
+              dir: "x",
+              h: 20,
+              size: field("count").normalize(),
+            })
           )
-          .mark(rect({ w: "count", fill: "species" }))
+          .mark(rect({ fill: "species" }))
       )
       .render(container);
 
@@ -162,8 +178,15 @@ export const WithPieGlyphsDenormalized: StoryObj<Args> = {
       .flow(scatter({ by: "lake", x: "x", y: "y" }))
       .mark(
         chart({ coord: Coord.clock() })
-          .flow(stack({ by: "species", dir: "x", h: 20 }))
-          .mark(rect({ w: "count", fill: "species" }))
+          .flow(
+            stack({
+              by: "species",
+              dir: "x",
+              h: 20,
+              size: field("count").normalize(),
+            })
+          )
+          .mark(rect({ fill: "species" }))
       )
       .render(container);
 
