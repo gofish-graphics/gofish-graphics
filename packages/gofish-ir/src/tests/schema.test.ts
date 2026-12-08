@@ -561,6 +561,19 @@ check(
 
 check("chart options must be an object", !validate(chartWithOptions(5)).valid);
 
+// `effect` takes an `Effect` strategy or a list of them; a CSS string, as
+// Python can send one, is not an effect.
+check(
+  "an effect is an Effect strategy or a list of them",
+  validate(chartWithOptions({ effect: { kind: "blur", radius: 2 } })).valid &&
+    validate(chart([], { type: "rect", effect: [{ kind: "grayscale" }] })).valid
+);
+check(
+  "a string effect is rejected on a chart and on a mark",
+  !validate(chartWithOptions({ effect: "blur(2px)" })).valid &&
+    !validate(chart([], { type: "rect", effect: "blur(2px)" })).valid
+);
+
 check(
   "JSON Schema ChartIR.options refers to the generated ChartOptions $def",
   (FRONTEND_IR_JSON_SCHEMA as any).$defs.ChartIR.properties.options.$ref ===

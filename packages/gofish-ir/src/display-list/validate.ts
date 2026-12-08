@@ -329,14 +329,13 @@ const isFilterPrimitive = (p: unknown): boolean =>
   (p.children === undefined ||
     (Array.isArray(p.children) && p.children.every(isFilterPrimitive)));
 
-/** A `css` filter, or an `svg` one with a region and primitives. */
+/** An SVG filter: a region and primitives. */
 function checkFilter(
   f: unknown,
   path: string,
   errors: ValidationError[]
 ): void {
-  if (isObject(f) && f.kind === "css" && isStr(f.value)) return;
-  if (isObject(f) && f.kind === "svg") {
+  if (isObject(f)) {
     checkBBox(f.region, `${path}.region`, errors);
     if (!Array.isArray(f.primitives) || !f.primitives.every(isFilterPrimitive))
       errors.push({
@@ -347,11 +346,7 @@ function checkFilter(
       });
     return;
   }
-  errors.push({
-    path,
-    message:
-      'filter must be { kind: "css", value: string } or { kind: "svg", region, primitives }',
-  });
+  errors.push({ path, message: "filter must be { region, primitives }" });
 }
 
 export function validate(doc: unknown): ValidationResult {

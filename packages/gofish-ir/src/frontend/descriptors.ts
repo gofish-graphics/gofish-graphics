@@ -715,7 +715,7 @@ const lineParams = {
  */
 export const STRATEGIES = {
   Effect: {
-    doc: "How a mark's or a layer's drawing is filtered as one picture, after layout, so no box moves: the value of its `effect` option, alone or in a list applied in order, beside a raw CSS filter string. Each is drawn as an SVG `<filter>`. `luminanceToAlpha` turns a drawing into a mask shape.",
+    doc: "How a mark's or a layer's drawing is filtered as one picture, after layout, so no box moves: the value of its `effect` option, alone or in a list applied in order. Each is drawn as an SVG `<filter>`. `luminanceToAlpha` turns a drawing into a mask shape.",
     kinds: {
       shadow: {
         doc: "A drop shadow that follows the drawing's shape: the drawing's coverage, blurred, moved and filled with `color`, under the drawing.",
@@ -1439,12 +1439,11 @@ function strategyType(
   return t.union(...kindBranches(family, only));
 }
 
-/** What an `effect` option takes: an `Effect` strategy, a list of them
- *  applied in order, or a raw CSS filter string. */
+/** What an `effect` option takes: an `Effect` strategy or a list of them
+ *  applied in order. */
 const EFFECT_TYPE = t.union(
   t.ref("Effect"),
-  t.array(t.ref("Effect"), { minItems: 1 }),
-  t.string
+  t.array(t.ref("Effect"), { minItems: 1 })
 );
 
 /** Chart-level options: `chart(data, {...})` in JS, `chart(data, **options)`
@@ -1490,7 +1489,7 @@ export const CHART_OPTIONS: FieldGroup = group({
   },
   effect: {
     type: EFFECT_TYPE,
-    doc: "A filter over the whole figure, its axes, titles and legend included, drawn after layout so no box moves: an `Effect` strategy, a list of them applied in order (`[Effect.roughen(), Effect.threshold()]`), or a raw CSS filter string.",
+    doc: "A filter over the whole figure, its axes, titles and legend included, drawn after layout so no box moves: an `Effect` strategy, or a list of them applied in order (`[Effect.roughen(), Effect.threshold()]`).",
   },
   schema: {
     type: t.record(t.any),
@@ -1804,7 +1803,7 @@ export const paint: FieldGroup = group({
 export const withEffect: FieldGroup = group({
   effect: {
     type: EFFECT_TYPE,
-    doc: 'A filter over this whole drawing, drawn after layout so no box moves: an `Effect` strategy (`Effect.shadow()`), a list of them applied in order (`[Effect.roughen(), Effect.shadow()]`), or a raw CSS filter string (`"url(#shadow)"`), which WebKit ignores unless it is a `url(#…)`.',
+    doc: "A filter over this whole drawing, drawn after layout so no box moves: an `Effect` strategy (`Effect.shadow()`), or a list of them applied in order (`[Effect.roughen(), Effect.shadow()]`).",
   },
 });
 

@@ -1,9 +1,8 @@
 /**
  * The `Effect` family: the strategies of the `effect` option every mark and
  * `layer` take (#1267). The option filters the node's whole drawing as one
- * picture, after layout, so no box moves. It takes one strategy, a list of
- * them applied in order (`[Effect.roughen(), Effect.shadow()]`), or a raw
- * CSS filter string (`"url(#shadow)"`).
+ * picture, after layout, so no box moves. It takes one strategy or a list
+ * of them applied in order (`[Effect.roughen(), Effect.shadow()]`).
  *
  * `lib.ts` binds this module as `Effect` (`Effect.shadow()`), and
  * `gofish-graphics/effect` exports the same module. A strategy with no

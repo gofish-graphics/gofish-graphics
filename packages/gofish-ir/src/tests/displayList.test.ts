@@ -174,7 +174,6 @@ console.log("\n# filter primitives are only SVG filter elements and names");
           kind: "group",
           transform: {},
           filter: {
-            kind: "svg",
             region: { x: 0, y: 0, w: 10, h: 10 },
             primitives,
           },

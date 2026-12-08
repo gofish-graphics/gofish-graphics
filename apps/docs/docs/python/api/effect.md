@@ -6,9 +6,8 @@ title: Effect
 
 The `Effect` family holds the effects GoFish knows. An effect is a value of the
 `effect` option of every mark, of [`layer`](/python/api/core/layer) and of
-[`chart`](/python/api/core/chart). The option takes one effect, a list of
-effects applied in order, or a raw CSS filter string (`"url(#shadow)"`). The
-effect applies to the node's whole drawing, as one picture, after layout: no
+[`chart`](/python/api/core/chart). The option takes one effect or a list of
+effects applied in order. The effect applies to the node's whole drawing, as one picture, after layout: no
 box, axis or label moves.
 
 ```python
@@ -41,7 +40,6 @@ Effect.luminance_to_alpha
 
 effect=Effect.shadow
 effect=[Effect.roughen(), Effect.threshold()]
-effect="url(#shadow)"
 ```
 
 A member with no required option is an effect as it is, and calling it sets
@@ -56,9 +54,8 @@ reads the result of the one before it. The filter covers the node's box and
 what the effects reach past it (a shadow's offset and blur, a wobble). On a
 `chart`, the box is the whole figure, its axes, titles and legend included.
 
-A CSS filter string is not a member of the family: it is passed to the
-`effect` option as it is. WebKit ignores a CSS filter function on SVG, so only
-a `url(#…)` string draws there.
+The `effect` option takes members of the family only. Any other value, a
+string included, is an error when the chart renders.
 
 The family is also a module of its own:
 

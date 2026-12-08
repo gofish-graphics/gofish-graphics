@@ -2383,12 +2383,9 @@ for the API.
                 "$ref": "#/$defs/Effect"
               },
               "minItems": 1
-            },
-            {
-              "type": "string"
             }
           ],
-          "description": "A filter over this whole drawing, drawn after layout so no box moves: an `Effect` strategy (`Effect.shadow()`), a list of them applied in order (`[Effect.roughen(), Effect.shadow()]`), or a raw CSS filter string (`\"url(#shadow)\"`), which WebKit ignores unless it is a `url(#…)`."
+          "description": "A filter over this whole drawing, drawn after layout so no box moves: an `Effect` strategy (`Effect.shadow()`), or a list of them applied in order (`[Effect.roughen(), Effect.shadow()]`)."
         },
         "key": {
           "type": "string",
@@ -2535,12 +2532,9 @@ for the API.
                 "$ref": "#/$defs/Effect"
               },
               "minItems": 1
-            },
-            {
-              "type": "string"
             }
           ],
-          "description": "A filter over this whole drawing, drawn after layout so no box moves: an `Effect` strategy (`Effect.shadow()`), a list of them applied in order (`[Effect.roughen(), Effect.shadow()]`), or a raw CSS filter string (`\"url(#shadow)\"`), which WebKit ignores unless it is a `url(#…)`."
+          "description": "A filter over this whole drawing, drawn after layout so no box moves: an `Effect` strategy (`Effect.shadow()`), or a list of them applied in order (`[Effect.roughen(), Effect.shadow()]`)."
         },
         "r": {
           "$ref": "#/$defs/ChannelValue",
@@ -2717,12 +2711,9 @@ for the API.
                 "$ref": "#/$defs/Effect"
               },
               "minItems": 1
-            },
-            {
-              "type": "string"
             }
           ],
-          "description": "A filter over this whole drawing, drawn after layout so no box moves: an `Effect` strategy (`Effect.shadow()`), a list of them applied in order (`[Effect.roughen(), Effect.shadow()]`), or a raw CSS filter string (`\"url(#shadow)\"`), which WebKit ignores unless it is a `url(#…)`."
+          "description": "A filter over this whole drawing, drawn after layout so no box moves: an `Effect` strategy (`Effect.shadow()`), or a list of them applied in order (`[Effect.roughen(), Effect.shadow()]`)."
         },
         "fill": {
           "anyOf": [
@@ -2881,12 +2872,9 @@ for the API.
                 "$ref": "#/$defs/Effect"
               },
               "minItems": 1
-            },
-            {
-              "type": "string"
             }
           ],
-          "description": "A filter over this whole drawing, drawn after layout so no box moves: an `Effect` strategy (`Effect.shadow()`), a list of them applied in order (`[Effect.roughen(), Effect.shadow()]`), or a raw CSS filter string (`\"url(#shadow)\"`), which WebKit ignores unless it is a `url(#…)`."
+          "description": "A filter over this whole drawing, drawn after layout so no box moves: an `Effect` strategy (`Effect.shadow()`), or a list of them applied in order (`[Effect.roughen(), Effect.shadow()]`)."
         },
         "fill": {
           "anyOf": [
@@ -3032,12 +3020,9 @@ for the API.
                 "$ref": "#/$defs/Effect"
               },
               "minItems": 1
-            },
-            {
-              "type": "string"
             }
           ],
-          "description": "A filter over this whole drawing, drawn after layout so no box moves: an `Effect` strategy (`Effect.shadow()`), a list of them applied in order (`[Effect.roughen(), Effect.shadow()]`), or a raw CSS filter string (`\"url(#shadow)\"`), which WebKit ignores unless it is a `url(#…)`."
+          "description": "A filter over this whole drawing, drawn after layout so no box moves: an `Effect` strategy (`Effect.shadow()`), or a list of them applied in order (`[Effect.roughen(), Effect.shadow()]`)."
         },
         "key": {
           "type": "string",
@@ -3246,12 +3231,9 @@ for the API.
                 "$ref": "#/$defs/Effect"
               },
               "minItems": 1
-            },
-            {
-              "type": "string"
             }
           ],
-          "description": "A filter over this whole drawing, drawn after layout so no box moves: an `Effect` strategy (`Effect.shadow()`), a list of them applied in order (`[Effect.roughen(), Effect.shadow()]`), or a raw CSS filter string (`\"url(#shadow)\"`), which WebKit ignores unless it is a `url(#…)`."
+          "description": "A filter over this whole drawing, drawn after layout so no box moves: an `Effect` strategy (`Effect.shadow()`), or a list of them applied in order (`[Effect.roughen(), Effect.shadow()]`)."
         },
         "key": {
           "type": "string",
@@ -3340,12 +3322,9 @@ for the API.
                 "$ref": "#/$defs/Effect"
               },
               "minItems": 1
-            },
-            {
-              "type": "string"
             }
           ],
-          "description": "A filter over this whole drawing, drawn after layout so no box moves: an `Effect` strategy (`Effect.shadow()`), a list of them applied in order (`[Effect.roughen(), Effect.shadow()]`), or a raw CSS filter string (`\"url(#shadow)\"`), which WebKit ignores unless it is a `url(#…)`."
+          "description": "A filter over this whole drawing, drawn after layout so no box moves: an `Effect` strategy (`Effect.shadow()`), or a list of them applied in order (`[Effect.roughen(), Effect.shadow()]`)."
         },
         "points": {
           "anyOf": [
@@ -3601,12 +3580,9 @@ for the API.
                 "$ref": "#/$defs/Effect"
               },
               "minItems": 1
-            },
-            {
-              "type": "string"
             }
           ],
-          "description": "A filter over this whole drawing, drawn after layout so no box moves: an `Effect` strategy (`Effect.shadow()`), a list of them applied in order (`[Effect.roughen(), Effect.shadow()]`), or a raw CSS filter string (`\"url(#shadow)\"`), which WebKit ignores unless it is a `url(#…)`."
+          "description": "A filter over this whole drawing, drawn after layout so no box moves: an `Effect` strategy (`Effect.shadow()`), or a list of them applied in order (`[Effect.roughen(), Effect.shadow()]`)."
         },
         "inset": {
           "$ref": "#/$defs/Number",
@@ -3683,12 +3659,9 @@ for the API.
                 "$ref": "#/$defs/Effect"
               },
               "minItems": 1
-            },
-            {
-              "type": "string"
             }
           ],
-          "description": "A filter over this whole drawing, drawn after layout so no box moves: an `Effect` strategy (`Effect.shadow()`), a list of them applied in order (`[Effect.roughen(), Effect.shadow()]`), or a raw CSS filter string (`\"url(#shadow)\"`), which WebKit ignores unless it is a `url(#…)`."
+          "description": "A filter over this whole drawing, drawn after layout so no box moves: an `Effect` strategy (`Effect.shadow()`), or a list of them applied in order (`[Effect.roughen(), Effect.shadow()]`)."
         },
         "fill": {
           "anyOf": [
@@ -3857,12 +3830,9 @@ for the API.
                 "$ref": "#/$defs/Effect"
               },
               "minItems": 1
-            },
-            {
-              "type": "string"
             }
           ],
-          "description": "A filter over this whole drawing, drawn after layout so no box moves: an `Effect` strategy (`Effect.shadow()`), a list of them applied in order (`[Effect.roughen(), Effect.shadow()]`), or a raw CSS filter string (`\"url(#shadow)\"`), which WebKit ignores unless it is a `url(#…)`."
+          "description": "A filter over this whole drawing, drawn after layout so no box moves: an `Effect` strategy (`Effect.shadow()`), or a list of them applied in order (`[Effect.roughen(), Effect.shadow()]`)."
         },
         "fill": {
           "anyOf": [
@@ -4023,12 +3993,9 @@ for the API.
                 "$ref": "#/$defs/Effect"
               },
               "minItems": 1
-            },
-            {
-              "type": "string"
             }
           ],
-          "description": "A filter over this whole drawing, drawn after layout so no box moves: an `Effect` strategy (`Effect.shadow()`), a list of them applied in order (`[Effect.roughen(), Effect.shadow()]`), or a raw CSS filter string (`\"url(#shadow)\"`), which WebKit ignores unless it is a `url(#…)`."
+          "description": "A filter over this whole drawing, drawn after layout so no box moves: an `Effect` strategy (`Effect.shadow()`), or a list of them applied in order (`[Effect.roughen(), Effect.shadow()]`)."
         },
         "padding": {
           "$ref": "#/$defs/ChannelValue",
@@ -4553,12 +4520,9 @@ for the API.
                 "$ref": "#/$defs/Effect"
               },
               "minItems": 1
-            },
-            {
-              "type": "string"
             }
           ],
-          "description": "A filter over the whole figure, its axes, titles and legend included, drawn after layout so no box moves: an `Effect` strategy, a list of them applied in order (`[Effect.roughen(), Effect.threshold()]`), or a raw CSS filter string."
+          "description": "A filter over the whole figure, its axes, titles and legend included, drawn after layout so no box moves: an `Effect` strategy, or a list of them applied in order (`[Effect.roughen(), Effect.threshold()]`)."
         },
         "schema": {
           "type": "object",
@@ -5000,7 +4964,7 @@ for the API.
           "required": ["kind"]
         }
       ],
-      "description": "How a mark's or a layer's drawing is filtered as one picture, after layout, so no box moves: the value of its `effect` option, alone or in a list applied in order, beside a raw CSS filter string. Each is drawn as an SVG `<filter>`. `luminanceToAlpha` turns a drawing into a mask shape."
+      "description": "How a mark's or a layer's drawing is filtered as one picture, after layout, so no box moves: the value of its `effect` option, alone or in a list applied in order. Each is drawn as an SVG `<filter>`. `luminanceToAlpha` turns a drawing into a mask shape."
     },
     "Tiling": {
       "anyOf": [
@@ -6103,7 +6067,7 @@ for the API.
           "required": ["kind", "unit"]
         }
       ],
-      "description": "A paint that repeats a picture, the unit, across the shape it fills or strokes: the value `fill` and `stroke` take beside a color, and a value a `Color.palette` may hold. `repeat` repeats any mark; `lines`, `cross`, `dots` and `solid` are named cases of it. A pattern is anchored to the page by default, so it runs unbroken across neighboring shapes that share it, and it is not bent by a coordinate transform."
+      "description": "A paint that repeats a picture, the unit, across the shape it fills or strokes: the value `fill` and `stroke` take beside a color, and a value a `Color.palette` may hold. `repeat` repeats any mark but text; `lines`, `cross`, `dots` and `solid` are named cases of it. A pattern is anchored to the page by default, so it runs unbroken across neighboring shapes that share it, and it is not bent by a coordinate transform."
     }
   }
 }

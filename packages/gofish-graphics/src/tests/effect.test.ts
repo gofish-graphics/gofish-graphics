@@ -56,7 +56,6 @@ console.log("# a mark's filter wraps its drawing");
   check(
     "one filtered group, grayscale as one feColorMatrix",
     g.length === 1 &&
-      g[0].filter.kind === "svg" &&
       tags(g[0].filter).join() === "feColorMatrix" &&
       g[0].filter.primitives[0].attrs.values.startsWith("0.2126 0.7152 0.0722 0 0") &&
       g[0].children[0].kind === "rect",
@@ -64,20 +63,46 @@ console.log("# a mark's filter wraps its drawing");
   );
 }
 
-console.log("# a raw CSS string and an amount");
+console.log("# an amount, and a string is no effect");
 {
   const dl = await layer([
-    rect({ w: 10, h: 10, fill: "red", effect: "blur(2px)" }),
     rect({ w: 10, h: 10, fill: "red", effect: Effect.grayscale({ amount: 0.5 }) }),
   ]).toDisplayList({ w: 100, h: 100 });
-  const [css, half] = groups(dl).map((g: any) => g.filter);
+  const [half] = groups(dl).map((g: any) => g.filter);
   check(
-    "blur(2px) stays CSS, and grayscale(0.5) is the spec's matrix",
-    css.kind === "css" &&
-      css.value === "blur(2px)" &&
-      half.primitives[0].attrs.values.startsWith("0.6063 0.3576 0.0361 0 0"),
-    [css, half]
+    "grayscale(0.5) is the spec's matrix",
+    half.primitives[0].attrs.values.startsWith("0.6063 0.3576 0.0361 0 0"),
+    half
   );
+  const errorOf = async (f: () => unknown) => {
+    try {
+      await f();
+      return "";
+    } catch (e) {
+      return String(e);
+    }
+  };
+  const mark = await errorOf(() => rect({ w: 10, h: 10, effect: "blur(2px)" }));
+  check("a string as a mark's effect is an error naming Effect", /Effect/.test(mark), mark);
+  const group = await errorOf(() =>
+    layer({ effect: "blur(2px)" }, [rect({ w: 10, h: 10 })]).toDisplayList({
+      w: 100,
+      h: 100,
+    })
+  );
+  check("and as a layer's", /Effect/.test(group), group);
+  // Python sends a string as it is (`rect(effect="blur(2px)")`); its IR
+  // fails where JS builds the document back into marks.
+  const ir = {
+    irVersion: 0,
+    ir: "gofish-frontend",
+    root: { type: "rect", w: 10, h: 10, effect: "blur(2px)" },
+    tables: {},
+  };
+  const wire = await errorOf(() =>
+    Serialize.buildIR(ir).toDisplayList({ w: 100, h: 100 })
+  );
+  check("and in an IR document, as Python sends it", /Effect/.test(wire), wire);
 }
 
 console.log("# a layer's filter wraps its whole subtree");
@@ -125,7 +150,7 @@ console.log("# the DOM backend draws the same filter attribute");
     layer({ effect: Effect.luminanceToAlpha }, [
       rect({ w: 10, h: 10, fill: "white" }),
     ]),
-    rect({ x: 20, w: 10, h: 10, fill: "red", effect: "blur(2px)" }),
+    rect({ x: 20, w: 10, h: 10, fill: "red", effect: Effect.blur(2) }),
   ]).render(container, { w: 100, h: 100 });
   await settle();
   const id = container.querySelector("filter")?.getAttribute("id");
@@ -138,8 +163,8 @@ console.log("# the DOM backend draws the same filter attribute");
     container.innerHTML
   );
   check(
-    "the CSS string is the blur group's filter",
-    filters.includes("blur(2px)"),
+    "each filtered group names a def",
+    filters.length === 2 && filters.every((f) => /^url\(#.+\)$/.test(f ?? "")),
     filters
   );
   check(
@@ -160,7 +185,7 @@ console.log("# a mark built from an operator takes a filter");
       rect({ w: 10, h: 10, fill: "blue" }),
     ])
   );
-  const dl = await layer([pair({ effect: "blur(2px)" })]).toDisplayList({
+  const dl = await layer([pair({ effect: Effect.blur(2) })]).toDisplayList({
     w: 100,
     h: 100,
   });
@@ -169,7 +194,7 @@ console.log("# a mark built from an operator takes a filter");
   check(
     "one blur group holding both rects, side by side",
     g.length === 1 &&
-      g[0].filter.value === "blur(2px)" &&
+      tags(g[0].filter).join() === "feGaussianBlur" &&
       g[0].children.length === 2 &&
       xs[1] - xs[0] === 10,
     dl.items
@@ -182,7 +207,7 @@ console.log("# a filter inside a coordinate space");
   // filtered node, which filters its subtree as one picture.
   const dl = await chart([{ v: 1 }], { coord: Coord.polar() })
     .mark(() =>
-      layer({ effect: "blur(2px)" }, [
+      layer({ effect: Effect.blur(2) }, [
         rect({ w: 10, h: 10, fill: "red" }),
         rect({ x: 20, w: 10, h: 10, fill: "blue" }),
       ])
@@ -191,7 +216,9 @@ console.log("# a filter inside a coordinate space");
   const g = all(dl.items).filter((i: any) => i.filter !== undefined);
   check(
     "one blur group holding both shapes, under polar",
-    g.length === 1 && g[0].filter.value === "blur(2px)" && g[0].children.length === 2,
+    g.length === 1 &&
+      tags(g[0].filter).join() === "feGaussianBlur" &&
+      g[0].children.length === 2,
     dl.items
   );
 }
@@ -208,7 +235,7 @@ console.log("# a filter region inside a coordinate space holds what it filters")
     .flow(spread({ by: "k", dir: "x" }))
     .mark(rect({ h: "v", fill: "steelblue", effect: Effect.grayscale }))
     .toDisplayList({ w: 300, h: 300 });
-  const filtered = all(dl.items).filter((i: any) => i.filter?.kind === "svg");
+  const filtered = all(dl.items).filter((i: any) => i.filter !== undefined);
   // Each wedge's path points, all inside its group's region.
   const inside = filtered.every((g: any) => {
     const { x, y, w, h } = g.filter.region;
@@ -266,7 +293,9 @@ console.log("# each member is a chain of SVG primitives, never CSS");
   );
   check(
     "all five are svg filters",
-    [shadow, blur, roughen, grain, threshold].every((f) => f?.kind === "svg"),
+    [shadow, blur, roughen, grain, threshold].every(
+      (f) => Array.isArray(f?.primitives) && f.region !== undefined
+    ),
     groups(dl)
   );
   check(

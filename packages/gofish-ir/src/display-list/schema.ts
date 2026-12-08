@@ -137,22 +137,18 @@ export interface GroupItem extends BaseDisplayItem {
 }
 
 /**
- * A filter over a group's drawing. `css` is a CSS `filter` value
- * (`url(#shadow)`, `blur(2px)`), which SVG takes as the `filter` attribute.
- * `svg` is an SVG `<filter>`: its `primitives` in order, each reading the
- * results of the ones before it, run in sRGB over `region`, a box in the
- * page's pixels (`filterUnits="userSpaceOnUse"`). A backend draws it as a
- * `<filter>` def (`display-list/filter.ts`), never as a CSS function, which
- * WebKit ignores on SVG elements (#1330). The display list knows SVG
- * primitives only, not the `Effect` strategies they come from.
+ * A filter over a group's drawing: an SVG `<filter>`, its `primitives` in
+ * order, each reading the results of the ones before it, run in sRGB over
+ * `region`, a box in the page's pixels (`filterUnits="userSpaceOnUse"`). A
+ * backend draws it as a `<filter>` def (`display-list/filter.ts`), never as
+ * a CSS function, which WebKit ignores on SVG elements (#1330). The display
+ * list knows SVG primitives only, not the `Effect` strategies they come
+ * from.
  */
-export type DisplayFilter =
-  | { kind: "css"; value: string }
-  | {
-      kind: "svg";
-      region: { x: number; y: number; w: number; h: number };
-      primitives: FilterPrimitive[];
-    };
+export type DisplayFilter = {
+  region: { x: number; y: number; w: number; h: number };
+  primitives: FilterPrimitive[];
+};
 
 /**
  * One SVG filter primitive: its element (`feGaussianBlur`), its attributes

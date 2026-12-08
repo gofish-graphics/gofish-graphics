@@ -117,40 +117,26 @@ export const DISPLAY_LIST_JSON_SCHEMA = {
           },
         },
         filter: {
-          oneOf: [
-            {
+          type: "object",
+          required: ["region", "primitives"],
+          additionalProperties: false,
+          properties: {
+            region: {
               type: "object",
-              required: ["kind", "value"],
+              required: ["x", "y", "w", "h"],
               additionalProperties: false,
               properties: {
-                kind: { const: "css" },
-                value: { type: "string" },
+                x: { type: "number" },
+                y: { type: "number" },
+                w: { type: "number" },
+                h: { type: "number" },
               },
             },
-            {
-              type: "object",
-              required: ["kind", "region", "primitives"],
-              additionalProperties: false,
-              properties: {
-                kind: { const: "svg" },
-                region: {
-                  type: "object",
-                  required: ["x", "y", "w", "h"],
-                  additionalProperties: false,
-                  properties: {
-                    x: { type: "number" },
-                    y: { type: "number" },
-                    w: { type: "number" },
-                    h: { type: "number" },
-                  },
-                },
-                primitives: {
-                  type: "array",
-                  items: { $ref: "#/$defs/FilterPrimitive" },
-                },
-              },
+            primitives: {
+              type: "array",
+              items: { $ref: "#/$defs/FilterPrimitive" },
             },
-          ],
+          },
         },
         children: { type: "array", items: { $ref: "#/$defs/DisplayItem" } },
         ...BASE_PROPS,

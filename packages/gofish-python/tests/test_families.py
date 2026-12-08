@@ -494,3 +494,18 @@ def test_a_palettes_repeated_mark_crosses_the_wire():
     doc = json.loads(json.dumps(spec.to_ir()))
     color = doc["root"]["options"]["color"]
     assert color["values"][0]["unit"] == {"type": "circle", "r": 2, "fill": "red"}
+
+
+def test_effect_takes_the_effect_family_only():
+    # `effect` takes an Effect member or a list of them, not a CSS string.
+    # A string crosses as it is, like any other bad strategy value: JS
+    # rejects it where it builds the document, naming the Effect family
+    # (effect.test.ts, "as Python sends it").
+    import inspect
+
+    from gofish import Effect, rect
+
+    for factory in (rect, circle):
+        hint = inspect.signature(factory).parameters["effect"].annotation
+        assert "str" not in str(hint), (factory.__name__, hint)
+    assert ir(rect(effect=Effect.blur(2)))["effect"] == {"kind": "blur", "radius": 2}

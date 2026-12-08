@@ -1,7 +1,7 @@
 /**
  * The `effect` option every mark and `layer` take (#1267): an `Effect`
- * strategy (`families/effect.ts`), a list of them applied in order, or a raw
- * CSS filter string. The node keeps it as the filter it draws with
+ * strategy (`families/effect.ts`) or a list of them applied in order. The
+ * node keeps it as the filter it draws with
  * (`GoFishNode._filter`), and `INTERNAL_lower` draws the node's whole
  * drawing in one group under it. A node with an effect is a bake boundary
  * (`coordinateTransforms/bake.ts`), so a `layer` with an effect is lowered
@@ -21,20 +21,20 @@ import { kindValue, withDefaults } from "./strategyKind";
 import type { GoFishNode } from "./_node";
 
 /** What the `effect` option takes. */
-export type EffectValue = Effect | readonly Effect[] | string;
+export type EffectValue = Effect | readonly Effect[];
 
 /** The `effect` option, as every mark's and `layer`'s options hold it. */
 export type WithEffect = { effect?: EffectValue };
 
 /**
- * The filter a node draws with: a raw CSS value, or a chain of SVG
- * primitives with the pixels (`pad`) it reaches past the node's box. The
- * node's lowering makes it a display-list filter over its box
- * (`GoFishNode.filtered`).
+ * The filter a node draws with: a chain of SVG primitives with the pixels
+ * (`pad`) it reaches past the node's box. The node's lowering makes it a
+ * display-list filter over its box (`GoFishNode.filtered`).
  */
-export type NodeFilter =
-  | { kind: "css"; value: string }
-  | { kind: "svg"; pad: number; primitives: DisplayList.FilterPrimitive[] };
+export type NodeFilter = {
+  pad: number;
+  primitives: DisplayList.FilterPrimitive[];
+};
 
 /** The pixel of antialiasing a drawing inks past its outlines. */
 const ANTIALIAS = 1;
@@ -249,14 +249,14 @@ function stage(value: Effect, input: string, out: string): Stage {
 }
 
 /** The filter an `effect` option draws with, checked once per spec:
- *  undefined when none is given. A raw string stays CSS; a strategy, or a
- *  list of them, is one chain of SVG primitives. */
+ *  undefined when none is given. A strategy, or a list of them, is one
+ *  chain of SVG primitives; anything else fails the `Effect` family's
+ *  check. */
 export function displayFilter(
   value: EffectValue | undefined,
   where: string
 ): NodeFilter | undefined {
   if (value === undefined) return undefined;
-  if (typeof value === "string") return { kind: "css", value };
   const effects = (Array.isArray(value) ? value : [value]).map(
     (v) => kindValue(v) as Effect
   );
@@ -273,11 +273,11 @@ export function displayFilter(
     primitives.push(...s.primitives);
     input = out;
   });
-  return { kind: "svg", pad, primitives };
+  return { pad, primitives };
 }
 
 /** The display-list filter `filter` draws with over `box`, a node's box in
- *  page pixels, whose outlines are drawn `outline` pixels past it: an `svg`
+ *  page pixels, whose outlines are drawn `outline` pixels past it: the
  *  chain runs over the box grown by the outline, a pixel of antialiasing
  *  and the chain's own pad. */
 export function filterOver(
@@ -285,10 +285,8 @@ export function filterOver(
   box: { x: number; y: number; w: number; h: number },
   outline: number
 ): DisplayList.DisplayFilter {
-  if (filter.kind === "css") return filter;
   const pad = outline + ANTIALIAS + filter.pad;
   return {
-    kind: "svg",
     region: {
       x: box.x - pad,
       y: box.y - pad,

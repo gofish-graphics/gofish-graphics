@@ -234,7 +234,7 @@ const paint = group({
   stroke:      ch.color("Stroke color. Defaults to `fill`."),
   strokeWidth: { type: t.number, default: 0 },
   opacity:     { type: t.number, default: 1 },
-  effect:      { type: t.union(t.ref("Effect"), t.string),
+  effect:      { type: t.union(t.ref("Effect"), t.array(t.ref("Effect"))),
                  doc: "A filter over this whole drawing." },
 });
 
@@ -299,7 +299,7 @@ def rect(*, debug: Optional[bool] = None,
          dims: Optional[dict] = None,
          fill: Optional[str] = None, stroke: Optional[str] = None,
          stroke_width: Optional[float] = None, opacity: Optional[float] = None,
-         effect: Optional[dict | str] = None, key: Optional[str] = None,
+         effect: Optional[dict | list] = None, key: Optional[str] = None,
          rx: Optional[float] = None, ry: Optional[float] = None,
          aspect_ratio: Optional[float] = None,
          inset: Optional[float | LengthValue] = None) -> Mark:

@@ -4,7 +4,7 @@
 
 /**
  * The one place both SVG backends (`render.ts` here, and gofish-graphics'
- * `paintSVG.tsx`) read an `svg` display filter's `<filter>` def from, as
+ * `paintSVG.tsx`) read a display filter's `<filter>` def from, as
  * `pattern.ts` is for pattern paints: its attributes, its primitives as
  * markup, its key, and the `filter` attribute of a group drawn under one.
  */
@@ -12,13 +12,10 @@ import type { DisplayFilter, FilterPrimitive } from "./schema.js";
 import { FILTER_PRIMITIVE_TAGS } from "./schema.js";
 import { attrMarkup, memoKey } from "./markup.js";
 
-/** An `svg` {@link DisplayFilter}. */
-export type SvgFilter = Extract<DisplayFilter, { kind: "svg" }>;
-
 /** The `<filter>` attributes of `f`, less its id: its region in the page's
  *  pixels, run in sRGB, as CSS filters are. */
 export const filterAttributes = (
-  f: SvgFilter
+  f: DisplayFilter
 ): Record<string, string | number> => ({
   filterUnits: "userSpaceOnUse",
   x: f.region.x,
@@ -50,20 +47,18 @@ export const filterMarkup = (primitives: readonly FilterPrimitive[]): string =>
     .join("");
 
 /** `f`'s whole `<filter>` def, under `id`. */
-export const filterDef = (id: string, f: SvgFilter): string =>
+export const filterDef = (id: string, f: DisplayFilter): string =>
   `<filter id="${id}"${attrMarkup(filterAttributes(f))}>${filterMarkup(f.primitives)}</filter>`;
 
 /** A key equal for equal filters, so a document writes each once. */
-export const filterKey = memoKey((f: SvgFilter) => JSON.stringify(f));
+export const filterKey = memoKey((f: DisplayFilter) => JSON.stringify(f));
 
-/** The SVG `filter` attribute of a group drawn under `filter`: a `css`
- *  filter's value, or a reference to an `svg` filter's def, whose id `ids`
- *  holds by {@link filterKey}. */
+/** The SVG `filter` attribute of a group drawn under `filter`: a
+ *  reference to its def, whose id `ids` holds by {@link filterKey}. */
 export function filterAttribute(
   filter: DisplayFilter | undefined,
   ids: ReadonlyMap<string, string>
 ): string | undefined {
   if (filter === undefined) return undefined;
-  if (filter.kind === "css") return filter.value;
   return `url(#${ids.get(filterKey(filter))})`;
 }

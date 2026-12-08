@@ -245,9 +245,8 @@ flat-absolute fold cannot express on its own:
 
 - **`group`** — an affine transform group, for the rare `box`/`frame` `scale` a flat
   list can't fold away, and the group a node with an `effect` option draws its whole
-  drawing in (`drawEffect.ts`). Its `filter` is a raw CSS value the user wrote
-  (`{ kind: "css", value: "url(#shadow)" }`) or an SVG filter,
-  `{ kind: "svg", region, primitives }`: a chain of filter primitives (`feGaussianBlur`,
+  drawing in (`drawEffect.ts`). Its `filter` is an SVG filter,
+  `{ region, primitives }`: a chain of filter primitives (`feGaussianBlur`,
   `feTurbulence`, ...) as `{ tag, attrs, children }`, and the region they run over,
   in page pixels. Every `Effect` member lowers to one: a list of effects is one
   chain, each effect reading the result of the one before it (the first reads
@@ -278,7 +277,7 @@ flat-absolute fold cannot express on its own:
   counter down the writing, and hashes the document only when it names a first
   def, so a document with none is never hashed. Both number composites,
   filters and patterns in one count. Both backends take the group's `filter` attribute from
-  `filterAttribute` (`filter.ts`): the CSS value, or `url(#id)` of the def. The
+  `filterAttribute` (`filter.ts`): `url(#id)` of the def. The
   filter runs after layout, so an effect never moves a box. A `chart`'s `effect`
   moves onto its outermost chrome ring when the axes pass builds it
   (`axes/elaborate.tsx`), so it filters the axes, titles and legend too. A
