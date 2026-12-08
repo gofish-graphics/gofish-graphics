@@ -205,8 +205,8 @@ function Enclose(
         // Handed a box, the outline draws inside it, as a rect does: the
         // members are laid out in the box less the padding on each side, so
         // the padded outline around members that fill that room is the box
-        // (its stroke reaches past it, as a rect's does). Avoided nodes are
-        // laid out in the whole box.
+        // (its stroke reaches past it, as a rect's does). An avoided node is
+        // a ref, which keeps its target's box whatever size it is handed.
         const inner = size.map((s) => Math.max(0, s - 2 * padding)) as Size;
         // Child placement (`placeUnplacedChild`): a FRESH child reports an
         // undefined translate until placed, so its baseline is placed at the
@@ -214,8 +214,8 @@ function Enclose(
         // (a `ref(...)`, which reconciles its own translate against its LCA
         // in `GoFishRef.layout`) must not be re-placed: `GoFishRef.place()`
         // has no ledger to make that a no-op.
-        const placed = children.map((child, i) => {
-          const p = child.layout(i < memberCount ? inner : size, scales);
+        const placed = children.map((child) => {
+          const p = child.layout(inner, scales);
           placeUnplacedChild(p);
           return p;
         });
