@@ -29,12 +29,7 @@ import * as Pwl from "../solver/pwl";
 import type { KeyedDomains } from "../keyedDomains";
 import { isValue } from "../data";
 import { Frontend } from "gofish-ir";
-import {
-  checkScaleKeys,
-  ownsSpace,
-  startsScope,
-  type Scales,
-} from "../scaleScopes";
+import { ownsSpace, startsScope, type Scales } from "../scaleScopes";
 import { computeSize, foldFinite, room } from "../../util";
 import { axisScale, type AxisMap } from "../domain";
 import { CoordinateTransform } from "../coordinateTransforms/coord";
@@ -793,11 +788,6 @@ export const layer = createNodeOperatorSequential(
           // keeps its content's type for its own scope and reports nothing
           // upward, as a coordinate space does: its parent maps none of its
           // values, and to its parent it is a box (`scaleScopes.ts`).
-          checkScaleKeys(
-            node._chartBox ? "chart" : "layer",
-            node._scales,
-            node
-          );
           const owned = ([0, 1] as const).map((axis) =>
             !isValue(dataSize(axis)) &&
             ownsSpace(node._scales, layerTypes!.resolved[axis])

@@ -51,8 +51,10 @@ export type ScopedNode = {
     UnderlyingSpace | undefined,
   ];
   _scales?: Scales;
-  /** A mark's color value, whose quantity a key can name. */
-  color?: unknown;
+  /** Whether it is a chart's box (else a `layer`), for an error's word. */
+  _chartBox?: boolean;
+  /** A node's paints, whose data values' columns a key can name. */
+  paints?: readonly unknown[];
 };
 
 /** The part of a node whose scope type {@link scopeSpaceOf} reads. */
@@ -174,43 +176,75 @@ export const ownedUnitKeys = (node: ScopedNode): Set<string> => {
   return keys;
 };
 
-/**
- * Check that every key of a chart's `scales` names a scale under it (the
- * chart at `node`): the unit of a continuous space in its subtree, or a
- * mark's color value (`colorNames`). A categorical position (a spread's
- * keys) has no scale a chart can own. Throws, naming the key and the units
- * there are, when one names none.
- */
-export const checkScaleKeys = (
-  where: string,
-  scales: Scales | undefined,
-  node: ScopedNode
-): void => {
-  if (scales === undefined || typeof scales !== "object") return;
-  const named: string[][] = [];
+/** The names of the scales under `node`: the unit of each continuous
+ *  space in its subtree, and each data-valued paint (`colorNames`). */
+const scaleNamesUnder = (node: ScopedNode, named: string[][]): void => {
   for (const n of subtree(node)) {
     for (const s of spacesOf(n)) {
       const v = unitVarOf(s);
       if (v !== undefined) named.push(unitVarNames(v));
     }
-    const names = colorNames(n.color);
-    if (names.length > 0) named.push(names);
+    for (const paint of n.paints ?? []) {
+      const names = colorNames(paint);
+      if (names.length > 0) named.push(names);
+    }
   }
-  for (const key of Object.keys(scales)) {
-    if (named.some((names) => names.includes(key))) continue;
-    const units = [...new Set(named.map((names) => names[0]))].filter(
-      (u) => u !== undefined
-    );
-    throw new Error(
-      `${where}: scales names "${key}", which is no scale under it. A ` +
-        `chart owns two kinds of scale: a continuous position or size ` +
-        `(a key names its column, quantity or declared unit) and a color ` +
-        `(a key names the column a color reads). A column used only to ` +
-        `split or place marks into categories (a spread's or scatter's ` +
-        `"by") has no scale to own. ` +
-        (units.length === 0
-          ? "No mark under it reads a scale."
-          : `The scales there are ${units.map((u) => `"${u}"`).join(", ")}.`)
-    );
-  }
+};
+
+/**
+ * Check that every key of every `scales` record in the render names a
+ * scale (read after the type walk, when every unit is bound). `root` is
+ * the render root and `rootScales` its own option, which the render takes
+ * off it.
+ *
+ * A key is checked against the spec, not one instance of it: the instances
+ * of a chart spec drawn once per group (a glyph per station, a panel per
+ * facet) share its one `scales` record, and a key must name a scale under
+ * at least one of them, the unit of a continuous space or the column a
+ * data-valued paint reads (`colorNames`). So an instance with no rows,
+ * which has no marks, is not an error, and a key no instance reads (a
+ * typo, or a spec whose every instance is empty) is. A chart a mark
+ * function makes per group has its own record per call, so each is
+ * checked alone. A categorical position (a spread's keys) has no scale a
+ * chart can own. Throws, naming the key and the scales there are, when
+ * one names none.
+ */
+export const checkScaleKeys = (
+  root: ScopedNode,
+  rootScales: Scales | undefined
+): void => {
+  const specs = new Map<
+    Record<string, ScaleSharing>,
+    { where: string; named: string[][] }
+  >();
+  const add = (node: ScopedNode, scales: Scales | undefined) => {
+    if (scales === undefined || typeof scales !== "object") return;
+    let spec = specs.get(scales);
+    if (spec === undefined)
+      specs.set(
+        scales,
+        (spec = { where: node._chartBox ? "chart" : "layer", named: [] })
+      );
+    scaleNamesUnder(node, spec.named);
+  };
+  add(root, rootScales);
+  for (const n of subtree(root)) if (n !== root) add(n, n._scales);
+  for (const [scales, { where, named }] of specs)
+    for (const key of Object.keys(scales)) {
+      if (named.some((names) => names.includes(key))) continue;
+      const units = [...new Set(named.map((names) => names[0]))].filter(
+        (u) => u !== undefined
+      );
+      throw new Error(
+        `${where}: scales names "${key}", which is no scale under it. A ` +
+          `chart owns two kinds of scale: a continuous position or size ` +
+          `(a key names its column, quantity or declared unit) and a color ` +
+          `(a key names the column a color reads). A column used only to ` +
+          `split or place marks into categories (a spread's or scatter's ` +
+          `"by") has no scale to own. ` +
+          (units.length === 0
+            ? "No mark under it reads a scale."
+            : `The scales there are ${units.map((u) => `"${u}"`).join(", ")}.`)
+      );
+    }
 };

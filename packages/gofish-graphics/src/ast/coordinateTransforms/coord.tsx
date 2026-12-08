@@ -48,7 +48,6 @@ import { createNodeOperator } from "../withGoFish";
 import { computeTransformedBoundingBox } from "./coordUtils";
 import { empty, union } from "../../util/bbox";
 import type { AxesOptions } from "../gofish";
-import { checkScaleKeys } from "../scaleScopes";
 
 /**
  * The traits one axis of a coordinate space's domain has: a record keyed by
@@ -267,11 +266,6 @@ export const coord = createNodeOperator(
           children: Size<UnderlyingSpace>[],
           _childNodes: readonly GoFishAST[]
         ) => {
-          checkScaleKeys(
-            coordNode._chartBox ? "chart" : "layer",
-            coordNode._scales,
-            coordNode
-          );
           // A space may DECLARE its own data window per axis (geo's lon/lat
           // box), in which case it replaces the children's union — the window
           // is the frame the user asked for, not a summary of what is in it.

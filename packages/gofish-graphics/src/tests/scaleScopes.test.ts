@@ -15,6 +15,8 @@ import {
   Color,
   join,
   layer,
+  line,
+  selectAll,
 } from "../lib";
 import { check, items, report } from "./testHelpers";
 
@@ -474,6 +476,208 @@ async function main() {
       JSON.stringify(fills) ===
         JSON.stringify(["#eeeeff", "#0000ff", "#ffeeee", "#ff0000"]),
       fills
+    );
+  }
+
+  // The keys of `scales` are checked once per spec, over every instance
+  // of it: a glyph drawn at a station with no rows has no mark, and the
+  // spec's other instances read the scale it names. A key no instance
+  // reads is still an error.
+  {
+    const places = [
+      { station: "A", east: 10, north: 10 },
+      { station: "C", east: 50, north: 50 },
+      { station: "D", east: 90, north: 90 },
+    ];
+    const glyphs = (scales: object) =>
+      chart(places, { w: 300, h: 200 })
+        .flow(scatter({ by: "station", x: "east", y: "north" }))
+        .mark(
+          chart({ w: 40, h: 40, axes: false, scales })
+            .flow(
+              join(rain, { on: "station" }),
+              spread({ by: "quarter", dir: "x" })
+            )
+            .mark(rect({ h: "rain" }))
+        )
+        .toDisplayList();
+    let message = "";
+    let bars = 0;
+    try {
+      bars = items(await glyphs({ rain: "independent" })).filter(
+        (i) => i.kind === "rect" && i.datum?.[0]?.rain !== undefined
+      ).length;
+    } catch (e: any) {
+      message = String(e.message);
+    }
+    check(
+      "an instance with no rows: the spec's key is checked over every instance",
+      message === "" && bars === 4,
+      { message, bars }
+    );
+    let typo = "";
+    try {
+      await glyphs({ snow: "independent" });
+    } catch (e: any) {
+      typo = String(e.message);
+    }
+    check(
+      "an instance with no rows: a key no instance reads is still an error",
+      typo.includes('"snow"') && typo.includes('"rain"'),
+      typo
+    );
+    // Every instance empty: the key names no scale under the spec.
+    let empty = "";
+    try {
+      await chart(places, { w: 300, h: 200 })
+        .flow(scatter({ by: "station", x: "east", y: "north" }))
+        .mark(
+          chart({ w: 40, h: 40, axes: false, scales: { rain: "independent" } })
+            .flow(
+              join(
+                rain.filter(() => false),
+                { on: "station" }
+              ),
+              spread({ by: "quarter", dir: "x" })
+            )
+            .mark(rect({ h: "rain" }))
+        )
+        .toDisplayList();
+    } catch (e: any) {
+      empty = String(e.message);
+    }
+    check(
+      "every instance empty: the key is an error",
+      empty.includes('"rain"') && empty.includes("no scale under it"),
+      empty
+    );
+  }
+
+  // A root `layer`'s unknown key is reported as a layer's.
+  {
+    let message = "";
+    try {
+      await layer({ scales: { snow: "independent" } }, [
+        chart(rain)
+          .flow(spread({ by: "quarter", dir: "x" }))
+          .mark(rect({ h: "rain" })),
+      ]).toDisplayList({ w: 100, h: 100 });
+    } catch (e: any) {
+      message = String(e.message);
+    }
+    check(
+      "a root layer's unknown key names the layer",
+      message.startsWith("layer:"),
+      message
+    );
+  }
+
+  // A connector that takes its color from marks inside a chart that owns
+  // their color scale draws in the color those marks are drawn in: a
+  // value is mapped by the scale it was bound to where it was read.
+  {
+    const dl = await chart(rain, { w: 300, h: 160 })
+      .flow(spread({ by: "station", dir: "x" }))
+      .mark(
+        chart({ scales: "independent", axes: false })
+          .flow(spread({ by: "quarter", dir: "x" }))
+          .mark(rect({ h: "rain", fill: "quarter" }).name("bars"))
+      )
+      .layer(chart(selectAll("bars")).mark(line()))
+      .toDisplayList({ axes: false, legend: false });
+    const strokes = (items(dl) as any[])
+      .filter((i) => i.kind === "path")
+      .map((i) => i.style?.stroke);
+    const q1 = (items(dl) as any[]).find(
+      (i) => i.kind === "rect" && i.datum?.[0]?.quarter === "Q1"
+    )?.style?.fill;
+    check(
+      "a connector borrows the color its first mark is drawn in",
+      strokes.length > 0 && strokes.every((s) => s === q1),
+      { strokes, q1 }
+    );
+  }
+
+  // Every data-valued paint takes part in the color pass: a stroke on
+  // another column than the fill is mapped by a scale of its own column.
+  {
+    const dl = await chart(rain, {
+      w: 200,
+      h: 100,
+      color: Color.gradient(["#ffffff", "#0000ff"]),
+    })
+      .flow(spread({ by: "quarter", dir: "x" }))
+      .mark(rect({ h: "rain", fill: "temp", stroke: "rain" }))
+      .toDisplayList({ legend: false });
+    // One bar per quarter: Q1 is the wetter, Q2 the drier.
+    const strokeOf = (q: string) =>
+      (items(dl) as any[]).find(
+        (i) => i.kind === "rect" && i.datum?.[0]?.quarter === q
+      )?.style?.stroke;
+    check(
+      "a stroke on another column is mapped by its column's gradient",
+      strokeOf("Q1") === "#0000ff" && strokeOf("Q2") === "#ffffff",
+      ["Q1", "Q2"].map(strokeOf)
+    );
+  }
+
+  // A gradient maps numbers: a color scale with no numeric value under it
+  // stays categorical, and draws no 0 to 1 colorbar.
+  {
+    const dl = await chart(rain, {
+      w: 200,
+      h: 100,
+      color: Color.gradient(["#ffffff", "#0000ff"]),
+    })
+      .flow(spread({ by: "quarter", dir: "x" }))
+      .mark(rect({ h: "rain", fill: "temp" }))
+      .layer(
+        chart(rain)
+          .flow(scatter({ by: "quarter", x: "temp", y: "rain" }))
+          .mark(circle({ r: 3, fill: "quarter" }))
+      )
+      .toDisplayList({ axes: false });
+    const texts = (items(dl) as any[])
+      .filter((i) => i.kind === "text")
+      .map((i) => i.text);
+    check(
+      "a gradient over a categorical column adds no 0 to 1 colorbar",
+      !texts.includes("0.2") && texts.includes("12"),
+      texts
+    );
+  }
+
+  // Sibling charts that each state one palette share one assignment: a
+  // key's color is its place among every key of the scale, so two keys
+  // never take one color.
+  {
+    const p = (d: { k: string; v: number }[]) =>
+      chart(d, { w: 60, h: 60, color: Color.palette("tableau10") })
+        .flow(spread({ by: "k", dir: "x" }))
+        .mark(rect({ h: "v", fill: "k" }));
+    const dl = await spread({ dir: "x", spacing: 10 }, [
+      p([
+        { k: "a", v: 1 },
+        { k: "b", v: 2 },
+      ]),
+      p([
+        { k: "c", v: 1 },
+        { k: "a", v: 2 },
+      ]),
+    ]).toDisplayList({ w: 200, h: 100, legend: false });
+    const fillOf = new Map<string, Set<string>>();
+    for (const i of items(dl) as any[])
+      if (i.kind === "rect" && i.datum?.[0]?.k !== undefined) {
+        const k = i.datum[0].k;
+        if (!fillOf.has(k)) fillOf.set(k, new Set());
+        fillOf.get(k)!.add(i.style?.fill);
+      }
+    const colors = [...fillOf.values()].map((s) => [...s]);
+    check(
+      "sibling palettes: each key has one color, and no two keys share one",
+      colors.every((c) => c.length === 1) &&
+        new Set(colors.map((c) => c[0])).size === colors.length,
+      [...fillOf].map(([k, s]) => [k, [...s]])
     );
   }
 

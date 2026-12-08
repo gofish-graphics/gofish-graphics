@@ -488,7 +488,7 @@ export async function layout(
   // installed included (one round of the fixed point; see `reresolve`).
   resolveReferences(child);
   child.resolveUnderlyingSpace();
-  checkScaleKeys("chart", rootScaleOption, child);
+  checkScaleKeys(child, rootScaleOption);
   perfAdd("resolve", perfNow() - __tResolve);
 
   // Re-resolve after an elaboration pass rewrote `child`. The inserted nodes
@@ -596,6 +596,9 @@ export async function layout(
   // beside itself, unless its own `legend`, or the render's, turns color
   // off.
   // TODO(#1322): where such a legend goes is designed in the legends step.
+  // Every color scale a drawn legend shows, the root's and each nested
+  // owner's.
+  const drawnColorScales = [...colorScales];
   for (const n of breadthFirst(child)) {
     if (n === child || !legendRead.color) continue;
     if (!readLegendOptions(n._chartLegend, [false, false]).color) continue;
@@ -603,6 +606,7 @@ export async function layout(
       .ownColorScales()
       .filter((s) => drawsLegend(s as Scale)) as ColorScale[];
     if (own.length === 0) continue;
+    drawnColorScales.push(...own);
     n._chromeRequest = {
       legend: await legendRing({ colors: own, lengths: [] }, n),
     };
@@ -1053,9 +1057,12 @@ export async function layout(
     child: root,
     width: svgDim(0, w),
     height: svgDim(1, h),
-    // The fields a rendered legend shows: the color scale's fields when the
-    // legend was drawn, none when it was suppressed or had nothing to show.
-    legendFields: new Set(colorScales.flatMap((s) => [...(s.fields ?? [])])),
+    // The fields a rendered legend shows, the root's or a nested owner's:
+    // the fields of the color scales whose legends were drawn, none where
+    // a legend was suppressed or had nothing to show.
+    legendFields: new Set(
+      drawnColorScales.flatMap((s) => [...(s.fields ?? [])])
+    ),
     warnings: contexts.session.warnings ?? [],
   };
 }
