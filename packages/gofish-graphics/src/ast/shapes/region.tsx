@@ -3,7 +3,7 @@
 // </gofish-wiki>
 
 import type { DisplayList } from "gofish-ir";
-import { color6, resolveColorChannel } from "../../color";
+import { color6 } from "../../color";
 import { isValue, type MaybeValue } from "../data";
 import { displayTranslate, type Dimensions } from "../dims";
 import {
@@ -198,14 +198,9 @@ export const Region = ({
         _children,
         node
       ): DisplayList.DisplayItem[] => {
-        const resolvedFill = resolveColorChannel(
-          fill,
-          node.colorScaleFor(fill)
-        );
+        const resolvedFill = node.resolveColor(fill);
         const resolvedStroke =
-          resolveColorChannel(stroke, node.colorScaleFor(stroke)) ??
-          resolvedFill ??
-          "black";
+          node.resolveColor(stroke) ?? resolvedFill ?? "black";
         const style = lowerStyle({
           fill: resolvedFill,
           stroke: resolvedStroke,

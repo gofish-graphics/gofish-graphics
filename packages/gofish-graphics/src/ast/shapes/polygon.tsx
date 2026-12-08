@@ -22,7 +22,6 @@ import { layer as Layer } from "../graphicalOperators/layer";
 import { getValue, isValue, MaybeValue, value } from "../data";
 import { posFn } from "../domain";
 import { interval } from "../../util/interval";
-import { resolveColorChannel } from "../../color";
 import type { DisplayList } from "gofish-ir";
 import { lowerStyle, ringItem } from "../displayList/lowerHelpers";
 import { withWire } from "../wire";
@@ -150,14 +149,9 @@ export const Polygon = ({
         _children,
         node
       ): DisplayList.DisplayItem[] => {
-        const resolvedFill = resolveColorChannel(
-          fill,
-          node.colorScaleFor(fill)
-        );
+        const resolvedFill = node.resolveColor(fill);
         const resolvedStroke =
-          resolveColorChannel(stroke, node.colorScaleFor(stroke)) ??
-          resolvedFill ??
-          "black";
+          node.resolveColor(stroke) ?? resolvedFill ?? "black";
         return [
           ringItem(
             localRef.current.map((p) => local(p)),

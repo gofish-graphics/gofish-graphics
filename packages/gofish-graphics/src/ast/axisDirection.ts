@@ -148,7 +148,7 @@ export const wrapperDirection = (
     {
       type: "layer",
       _underlyingSpace: node._underlyingSpace,
-      dressedBox: () => node.dressedBox?.() ?? node,
+      _ownScale: (node.dressedBox?.() ?? node)._ownScale,
     },
     node.parent?.yFrame ?? CANVAS_FRAME
   ).direction;

@@ -92,9 +92,9 @@ A statement (a chart's `color`, its node's `colorConfig`) is applied where it
 is made, to the values under it. Each value is mapped by the color scale of
 the chart that owns its scale: the nearest chart around it whose `scales`
 names the value's column or quantity, else the render root, whose scale is
-`scaleContext.unit` (`GoFishNode.colorScaleFor`, `scaleScopes.ts`). The pass
+`scaleContext.unit` (`GoFishNode.colorUnitFor`, `scaleScopes.ts`). The pass
 makes every such chart's scale before it applies any statement. Shapes read
-their scale with `node.colorScaleFor(fill)`, not from the session. The legend
+their color with `node.resolveColor(fill)`, not from the session. The legend
 draws the root's scale, and a gradient that maps no value (every value is
 owned by a chart's own scale) has no entry. A chart that owns a color has no
 legend entry of its own yet.

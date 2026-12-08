@@ -26,7 +26,7 @@
  *   gives each row's point (`rowPoints`), which lowering records where it
  *   draws it (`drawnRowPoints`), so a tooltip can focus one row of it.
  */
-import { color6, resolveColorChannel } from "../../color";
+import { color6 } from "../../color";
 import {
   curve as bezierCurve,
   mapPathPoints,
@@ -459,14 +459,9 @@ export const Band = ({
         node
       ): DisplayList.DisplayItem[] => {
         const { path, points } = renderData as LaidOutBand;
-        const resolvedFill = resolveColorChannel(
-          fill,
-          node.colorScaleFor(fill)
-        );
+        const resolvedFill = node.resolveColor(fill);
         const resolvedStroke =
-          resolveColorChannel(stroke, node.colorScaleFor(stroke)) ??
-          resolvedFill ??
-          "black";
+          node.resolveColor(stroke) ?? resolvedFill ?? "black";
         const placed = mapPathPoints(path, local);
         // Under a coordinate transform the exact path is resampled through
         // it, adaptively, to half a pixel; with none it is drawn as it is.

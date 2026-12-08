@@ -1,4 +1,3 @@
-import { resolveColorChannel } from "../../color";
 import { GoFishNode, outlineOverhang } from "../_node";
 import { GoFishAST } from "../_ast";
 import type { DisplayList } from "gofish-ir";
@@ -119,13 +118,8 @@ export const Petal = ({
         const isYEmbedded = dims[1].embedded;
         const displayDims = displayDimsOf(intrinsicDims, transform);
 
-        const resolvedFill = resolveColorChannel(
-          fill,
-          node.colorScaleFor(fill)
-        );
-        const resolvedStroke =
-          resolveColorChannel(stroke, node.colorScaleFor(stroke)) ??
-          resolvedFill;
+        const resolvedFill = node.resolveColor(fill);
+        const resolvedStroke = node.resolveColor(stroke) ?? resolvedFill;
 
         // Both aesthetic — transformed point rect.
         if (!isXEmbedded && !isYEmbedded) {

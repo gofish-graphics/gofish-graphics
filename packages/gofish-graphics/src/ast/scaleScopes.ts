@@ -98,7 +98,7 @@ const quantityNames = (q: Quantity): string[] =>
 
 /** The names a mark's color value answers to as a key of `scales`: its
  *  column, and its quantity's names. None for a literal color. */
-export const colorNames = (value: unknown): string[] => {
+const colorNames = (value: unknown): string[] => {
   if (!isValue(value)) return [];
   const q = getQuantity(value);
   const field = getValueField(value);
@@ -168,12 +168,7 @@ export const checkScaleKeys = (where: string, node: ScopedNode): void => {
     const names = colorNames(n.color);
     if (names.length > 0) named.push(names);
   }
-  for (const [key, sharing] of Object.entries(scales)) {
-    if (sharing !== "shared" && sharing !== "independent")
-      throw new Error(
-        `${where}: scales.${key} is ${JSON.stringify(sharing)}. A unit's ` +
-          `scale is "shared" or "independent".`
-      );
+  for (const key of Object.keys(scales)) {
     if (named.some((names) => names.includes(key))) continue;
     const units = [...new Set(named.map((names) => names[0]))].filter(
       (u) => u !== undefined

@@ -65,7 +65,6 @@ import type { DisplayList } from "gofish-ir";
 import { GoFishAST } from "../_ast";
 import { GoFishNode, type Placeable, type ToPixel } from "../_node";
 import { GoFishRef } from "../_ref";
-import { resolveColorChannel } from "../../color";
 import {
   fadeItem,
   lowerStyle,
@@ -517,10 +516,7 @@ export const tween = createNodeOperator(
           node
         ): DisplayList.DisplayItem[] => {
           const { run } = renderData as { run: Run };
-          const declaredStroke = resolveColorChannel(
-            stroke,
-            node.colorScaleFor(stroke)
-          );
+          const declaredStroke = node.resolveColor(stroke);
 
           // The run was measured in this node's local frame and axis order;
           // `local` places it, so the interpolated point lands where the
@@ -538,10 +534,7 @@ export const tween = createNodeOperator(
           const declaredFill =
             fill === undefined
               ? undefined
-              : resolveColorChannel(
-                  fill as MaybeValue<string>,
-                  node.colorScaleFor(fill)
-                );
+              : node.resolveColor(fill as MaybeValue<string>);
           // A declared fill outlines the mark in the same paint unless a
           // stroke is declared too, as a mark's own fill does.
           const declared = lowerStyle({

@@ -1,4 +1,3 @@
-import { resolveColorChannel } from "../../color";
 import { posFn } from "../domain";
 import { GoFishNode, outlineOverhang } from "../_node";
 import { orientDims } from "../axisDirection";
@@ -341,14 +340,8 @@ export const Text = ({
         const [px, originPy] = toPixel([anchorX, anchorY]);
         const py = originPy + glyphDy;
 
-        const resolvedFill = resolveColorChannel(
-          fill,
-          node.colorScaleFor(fill)
-        );
-        const resolvedStroke = resolveColorChannel(
-          stroke,
-          node.colorScaleFor(stroke)
-        );
+        const resolvedFill = node.resolveColor(fill);
+        const resolvedStroke = node.resolveColor(stroke);
 
         const items: DisplayList.DisplayItem[] = [];
 

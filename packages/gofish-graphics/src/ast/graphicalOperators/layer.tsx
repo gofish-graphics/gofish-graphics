@@ -28,6 +28,7 @@ import { Extent, impliedExtent, padExtent, shiftExtent } from "../extent";
 import * as Pwl from "../solver/pwl";
 import type { KeyedDomains } from "../keyedDomains";
 import { isValue } from "../data";
+import { Frontend } from "gofish-ir";
 import {
   checkScaleKeys,
   ownsSpace,
@@ -1828,14 +1829,11 @@ export const layer = createNodeOperatorSequential(
     // `"shared"`, what an omitted option means, owns nothing. A record is
     // kept even when it owns nothing, so its keys are checked.
     const scales = options.scales;
-    if (scales === "independent" || (typeof scales === "object" && scales)) {
+    if (scales !== undefined) Frontend.checkOption("Scales", scales, "scales");
+    if (scales !== undefined && scales !== "shared") {
       node._scales = scales;
       if (startsScope(scales)) node._chartAxes = options.axes ?? true;
-    } else if (scales !== undefined && scales !== "shared")
-      throw new Error(
-        `scales is ${JSON.stringify(scales)}. It is "shared", ` +
-          `"independent", or one of those per unit.`
-      );
+    }
     // Default zBelow(connector, operand) for relational marks (line/ribbon/…)
     // found anywhere in this layer's subtree, kept apart so a later
     // `.relate()` keeps them (see `applyRelationalZBelowDefaults`).

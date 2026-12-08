@@ -76,7 +76,7 @@ import {
   baseEmbedded,
   valueUnitKey,
 } from "./data";
-import { color6 } from "../color";
+import { color6, resolveColorChannel } from "../color";
 import { hasUnits, tieUnit, Units, withUnits } from "./measure";
 import { orderByLevels, type HasLevels } from "./schema";
 import {
@@ -1185,7 +1185,7 @@ export class GoFishNode {
   }
 
   /** Collect the distinct color values in this subtree that are drawn
-   *  with `scale` ({@link colorScaleFor}), in first-seen order. `seen` is
+   *  with `scale` ({@link colorUnitFor}), in first-seen order. `seen` is
    *  the membership index for `out` (which keeps the order). `orders`
    *  collects the levels of the column each value was read from
    *  (`HasLevels`, from the chart's `schema`), or `undefined` for a value
@@ -1200,7 +1200,7 @@ export class GoFishNode {
     if (
       this.color !== undefined &&
       isValue(this.color) &&
-      this.colorUnitFor(this.color) === scale
+      this._colorUnit === scale
     ) {
       const val = getValue(this.color);
       if (!seen.has(val)) {
@@ -1218,24 +1218,37 @@ export class GoFishNode {
   }
 
   /** On a chart or layer that owns scales (`scales`): the color scale of
-   *  the color values it owns ({@link colorScaleFor}). Made by
+   *  the color values it owns ({@link resolveColor}). Made by
    *  {@link resolveColorScale}. */
   private _colorScale?: ColorUnit;
+  /** Set by {@link resolveColorScale}: the nearest node around this one,
+   *  itself included, that has a {@link _colorScale}, or null for none. */
+  private _colorScopeNode?: GoFishNode | null;
+  /** Set by {@link resolveColorScale}: the scale this node's own color
+   *  value is drawn with. */
+  private _colorUnit?: ColorUnit;
+
+  /** A color channel of this node, resolved through the color scale it is
+   *  drawn with ({@link colorUnitFor}). */
+  public resolveColor(
+    value: MaybeValue<string> | undefined
+  ): string | undefined {
+    return resolveColorChannel(value, this.colorUnitFor(value) as Scale);
+  }
 
   /**
    * The color scale a color value of this node is drawn with: the one of
    * the nearest node around it that owns the value's scale (`scales`,
    * `scaleScopes.ts`), else the render root's, which owns every scale. A
-   * literal color is owned by no chart and needs no scale.
+   * literal color is owned by no chart and needs no scale. It follows the
+   * scopes {@link resolveColorScale} recorded, from the nearest node it
+   * visited (a node made later, such as chrome, has none of its own).
    */
-  public colorScaleFor(value: unknown): Scale {
-    return this.colorUnitFor(value) as Scale;
-  }
-
   private colorUnitFor(value: unknown): ColorUnit {
-    for (let n: GoFishNode | undefined = this; n; n = n.parent)
-      if (n._colorScale !== undefined && ownsColor(n._scales, value))
-        return n._colorScale;
+    let n: GoFishNode | undefined = this;
+    while (n !== undefined && n._colorScopeNode === undefined) n = n.parent;
+    for (let s = n?._colorScopeNode; s; s = s.parent?._colorScopeNode)
+      if (ownsColor(s._scales, value)) return s._colorScale!;
     return this.getRenderSession().scaleContext.unit as ColorUnit;
   }
 
@@ -1261,34 +1274,39 @@ export class GoFishNode {
   public resolveColorScale(): void {
     // Every scope's scale exists before any statement is applied, so a
     // statement maps each value it reaches into the scale that owns it.
-    const makeScopes = (n: GoFishNode) => {
+    for (const n of breadthFirst(this)) {
       n._colorScale =
         n._scales === undefined ? undefined : { color: new Map() };
-      for (const c of n.children) if (c instanceof GoFishNode) makeScopes(c);
-    };
-    makeScopes(this);
+      n._colorScopeNode =
+        n._colorScale !== undefined
+          ? n
+          : n === this
+            ? null
+            : n.parent!._colorScopeNode;
+      n._colorUnit =
+        n.color !== undefined && isValue(n.color)
+          ? n.colorUnitFor(n.color)
+          : undefined;
+    }
     const root = this.getRenderSession().scaleContext.unit as ColorUnit;
-    this.resolveColorScaleUnder(root.colorConfig, true);
+    // The render's own statement is applied at the root, unless the root
+    // states one of its own.
+    if (this.colorConfig === undefined && root.colorConfig !== undefined)
+      this._applyColorConfig(root.colorConfig);
+    this.resolveColorScaleUnder(root.colorConfig);
   }
 
   /** {@link resolveColorScale} under the statement `config` around this
-   *  node; `top` on the node the pass starts at, which applies it. */
-  private resolveColorScaleUnder(
-    config: ColorConfig | undefined,
-    top = false
-  ): void {
+   *  node. */
+  private resolveColorScaleUnder(config: ColorConfig | undefined): void {
     const stated = this.colorConfig ?? config;
     // A statement is applied where it is made; below it, every value it
     // reaches is already in its scale's domain.
-    if (this.colorConfig !== undefined || (top && stated !== undefined))
-      this._applyColorConfig(stated!);
-    else if (
-      stated === undefined &&
-      this.color !== undefined &&
-      isValue(this.color)
-    ) {
+    if (this.colorConfig !== undefined)
+      this._applyColorConfig(this.colorConfig);
+    else if (stated === undefined && this._colorUnit !== undefined) {
       // No statement: cycle color6, skip literal CSS colors.
-      const unit = this.colorUnitFor(this.color);
+      const unit = this._colorUnit;
       const color = getValue(this.color);
       const isLiteralColor =
         typeof color === "string" &&
@@ -1309,15 +1327,11 @@ export class GoFishNode {
     });
   }
 
-  /** The color scales of the values in this subtree, each one in turn. */
+  /** The color scales of the values in this subtree. */
   private colorScalesUnder(): Set<ColorUnit> {
     const out = new Set<ColorUnit>();
-    const walk = (n: GoFishNode) => {
-      if (n.color !== undefined && isValue(n.color))
-        out.add(n.colorUnitFor(n.color));
-      for (const c of n.children) if (c instanceof GoFishNode) walk(c);
-    };
-    walk(this);
+    for (const n of breadthFirst(this))
+      if (n._colorUnit !== undefined) out.add(n._colorUnit);
     return out;
   }
 

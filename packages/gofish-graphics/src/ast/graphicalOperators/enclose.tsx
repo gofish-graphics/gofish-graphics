@@ -37,7 +37,7 @@ import {
 } from "../displayList/lowerHelpers";
 import type { GoFishAST } from "../_ast";
 import { GoFishRef } from "../_ref";
-import { gray, resolveColorChannel } from "../../color";
+import { gray } from "../../color";
 import { isValue, type MaybeValue } from "../data";
 import { foldFinite } from "../../util";
 import { UNDEFINED, type UnderlyingSpace } from "../underlyingSpace";
@@ -301,8 +301,8 @@ function Enclose(
         // its children's boxes were read in); `local` places it.
         const pixel = (p: Pt) => toPixel(local(p));
         const style = lowerStyle({
-          fill: resolveColorChannel(fill, node.colorScaleFor(fill)),
-          stroke: resolveColorChannel(stroke, node.colorScaleFor(stroke)),
+          fill: node.resolveColor(fill),
+          stroke: node.resolveColor(stroke),
           strokeWidth,
           strokeDasharray,
           opacity,

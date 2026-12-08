@@ -45,7 +45,6 @@ import { UnderlyingSpace } from "../underlyingSpace";
 import { createNodeOperator } from "../withGoFish";
 import { unionChildExtents, unionChildSpaces } from "./alignment";
 import { assertNoPaintOrder } from "../paintOrder";
-import { resolveColorChannel } from "../../color";
 import { isValue, type MaybeValue } from "../data";
 import {
   boxOfDims,
@@ -391,13 +390,8 @@ function compositeNode(
         // A new shape in the result's paint; the operands give shape only.
         const shapes = operands.map((o) => o.shape);
         const style = lowerStyle({
-          fill:
-            resolveColorChannel(drawn.fill, node.colorScaleFor(drawn.fill)) ??
-            "none",
-          stroke: resolveColorChannel(
-            drawn.stroke,
-            node.colorScaleFor(drawn.stroke)
-          ),
+          fill: node.resolveColor(drawn.fill) ?? "none",
+          stroke: node.resolveColor(drawn.stroke),
           strokeWidth: drawn.strokeWidth,
           ...opacity,
         });

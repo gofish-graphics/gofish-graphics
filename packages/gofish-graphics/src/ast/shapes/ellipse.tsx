@@ -1,4 +1,4 @@
-import { color6, resolveColorChannel } from "../../color";
+import { color6 } from "../../color";
 import { path, transformPath } from "../../path";
 import { GoFishNode, outlineOverhang } from "../_node";
 import { GoFishAST } from "../_ast";
@@ -151,14 +151,9 @@ export const Ellipse = ({
 
         const displayDims = displayDimsOf(intrinsicDims, transform);
 
-        const resolvedFill = resolveColorChannel(
-          fill,
-          node.colorScaleFor(fill)
-        );
+        const resolvedFill = node.resolveColor(fill);
         const resolvedStroke =
-          resolveColorChannel(stroke, node.colorScaleFor(stroke)) ??
-          resolvedFill ??
-          "black";
+          node.resolveColor(stroke) ?? resolvedFill ?? "black";
 
         const elementStyle = lowerStyle({
           fill: resolvedFill,

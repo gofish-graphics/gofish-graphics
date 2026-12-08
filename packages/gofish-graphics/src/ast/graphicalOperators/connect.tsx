@@ -13,7 +13,6 @@ import type { BlendMode } from "../blendMode";
 import { projectBy, type SplitBy } from "../datumProjection";
 import { GoFishNode, defaultGeometry, outlineOverhang } from "../_node";
 import { outlinePaint, pathOutline } from "../geometry";
-import { resolveColorChannel } from "../../color";
 import type { DisplayList } from "gofish-ir";
 import {
   lowerStyle,
@@ -924,14 +923,10 @@ export const connect = createNodeOperator(
         ): DisplayList.DisplayItem[] => {
           const rawFill: MaybeValue<string> | undefined =
             fill ?? renderData.defaultColor;
-          const resolvedFill: string | undefined = resolveColorChannel(
-            rawFill as MaybeValue<string>,
-            node.colorScaleFor(rawFill)
+          const resolvedFill: string | undefined = node.resolveColor(
+            rawFill as MaybeValue<string>
           );
-          const resolvedStroke: string | undefined = resolveColorChannel(
-            stroke,
-            node.colorScaleFor(stroke)
-          );
+          const resolvedStroke: string | undefined = node.resolveColor(stroke);
 
           const style = lowerStyle({
             ...paintOf(resolvedFill, resolvedStroke),
