@@ -8,7 +8,12 @@
 
 // Type-only (erased) so no runtime cycle with solver/scopes.ts, which imports
 // RenderSession from here.
-import { ownsColor, scopeSpaceOf, type Scales } from "./scaleScopes";
+import {
+  ownsColor,
+  scopeSpaceOf,
+  startsScope,
+  type Scales,
+} from "./scaleScopes";
 import type { ScopeRegistry } from "./solver/scopes";
 import type { LocalSpan } from "./constraints/placementProgramLowerer";
 import { LayerContext } from "./marks/markResult";
@@ -114,13 +119,7 @@ import { aroundShare, plotForms } from "./solver/plotForms";
 import { toJSON, width as intervalWidth } from "../util/interval";
 import type { AxisMap, AxisScale } from "./domain";
 import { envFlag } from "../util";
-import type {
-  AxesOptions,
-  AxisOptions,
-  LegendOptions,
-  Scale,
-  ScaleContext,
-} from "./gofish";
+import type { AxesOptions, AxisOptions, LegendOptions, Scale } from "./gofish";
 import type { LabelRow } from "./axes/elaborate";
 import type { Ring } from "./geometry/ring";
 import type { ChromeRing } from "./elaborationUtils";
@@ -189,9 +188,20 @@ export type ColorUnit = {
   fields?: Set<string>;
 };
 
+/** The unit a color value comes from, which keys its scale within a scope
+ *  (`GoFishNode.resolveColorScale`): its column, since a bare column is its
+ *  own unit (#1114) and a color value carries no declared unit. Values
+ *  with no column (a function accessor, a hand-made `datum`) share the
+ *  key "". */
+const colorKey = (value: unknown): string =>
+  (isValue(value) ? getValueField(value) : undefined) ?? "";
+
 export type RenderSession = {
   tokenContext: TokenContext;
-  scaleContext: ScaleContext;
+  /** The render's own color statement (its `colorConfig`), applied at the
+   *  render root unless the root states one of its own. The color scales
+   *  live on the scopes that own them (`GoFishNode.ownColorScales`). */
+  colorConfig?: ColorConfig;
   /** The render's union-find of unknown units (measure.ts): the unit
    *  variable of each quantity and what it is bound to, for the whole
    *  figure. Created on first use by the type walk
@@ -1227,18 +1237,23 @@ export class GoFishNode {
     });
   }
 
-  /** On a chart or layer that owns scales (`scales`): the color scale of
-   *  the color values it owns ({@link resolveColor}). Made by
+  /** On a color scope (the render root, and a chart or layer that owns
+   *  scales, `scales`): its color scales, one per unit its values come
+   *  from ({@link colorKey}), in first-seen order. Made by
    *  {@link resolveColorScale}. */
-  private _colorScale?: ColorUnit;
-  /** The color scale this node owns (`scales`), once the color pass made
-   *  it: what its own legend draws. */
-  public ownColorScale(): ColorUnit | undefined {
-    return this._colorScale;
+  private _colorScales?: Map<string, ColorUnit>;
+  /** The color scales this node owns (the render root's, or those its
+   *  `scales` names), once the color pass made them: what its legend
+   *  draws. */
+  public ownColorScales(): ColorUnit[] {
+    return [...(this._colorScales?.values() ?? [])];
   }
-  /** Set by {@link resolveColorScale}: the nearest node around this one,
-   *  itself included, that has a {@link _colorScale}, or null for none. */
-  private _colorScopeNode?: GoFishNode | null;
+  /** Set by {@link resolveColorScale} on every node it visits: the color
+   *  scopes around this node, nearest first, itself included, out to the
+   *  render root. Recorded once, so a node made later (a chrome ring
+   *  between a scope and its parent) does not change which scope a value
+   *  is mapped by. */
+  private _colorScopes?: readonly GoFishNode[];
   /** Set by {@link resolveColorScale}: the scale this node's own color
    *  value is drawn with. */
   private _colorUnit?: ColorUnit;
@@ -1251,64 +1266,61 @@ export class GoFishNode {
     return resolveColorChannel(value, this.colorUnitFor(value) as Scale);
   }
 
-  /**
-   * The color scale a color value of this node is drawn with: the one of
-   * the nearest node around it that owns the value's scale (`scales`,
-   * `scaleScopes.ts`), else the render root's, which owns every scale. A
-   * literal color is owned by no chart and needs no scale. It follows the
-   * scopes {@link resolveColorScale} recorded, from the nearest node it
-   * visited (a node made later, such as chrome, has none of its own).
-   */
-  private colorUnitFor(value: unknown): ColorUnit {
+  /** The color scope a color value of this node is mapped in: the nearest
+   *  scope around it that owns the value's scale (`scales`,
+   *  `scaleScopes.ts`), else the render root, which owns every scale. It
+   *  reads the scopes {@link resolveColorScale} recorded on the nearest
+   *  node it visited (a node made later, such as chrome, has none of its
+   *  own). Undefined outside a resolved render. */
+  private colorScopeOf(value: unknown): GoFishNode | undefined {
     let n: GoFishNode | undefined = this;
-    while (n !== undefined && n._colorScopeNode === undefined) n = n.parent;
-    for (let s = n?._colorScopeNode; s; s = s.parent?._colorScopeNode)
-      if (ownsColor(s._scales, value)) return s._colorScale!;
-    return this.getRenderSession().scaleContext.unit as ColorUnit;
-  }
-
-  /** The node whose subtree holds every value a color scale maps: the
-   *  scope that made it, or the render root for the root's scale. */
-  private colorScope(scale: ColorUnit): GoFishNode {
-    let top: GoFishNode = this;
-    for (let n: GoFishNode | undefined = this; n; n = n.parent) {
-      if (n._colorScale === scale) return n;
-      top = n;
-    }
-    return top;
+    while (n !== undefined && n._colorScopes === undefined) n = n.parent;
+    const scopes = n?._colorScopes ?? [];
+    return scopes.find((s) => ownsColor(s._scales, value)) ?? scopes.at(-1);
   }
 
   /**
-   * Resolve the color scales of this subtree. A color statement (a chart's
-   * `color`, `colorConfig`) gives the range of the values under it, and
-   * each value is mapped by the scale of the chart that owns it (the render
-   * root, or a chart whose `scales` names it): its domain is every value
-   * under that chart that it owns, wherever the statement is, so sibling
-   * charts that state one gradient share one extent (#1422).
+   * The color scale a color value of this node is drawn with: in the
+   * scope it is mapped in ({@link colorScopeOf}), the scale of the unit
+   * it comes from ({@link colorKey}). Undefined for a value no scale maps
+   * (a literal color, or a stroke of a unit no fill reads).
+   */
+  private colorUnitFor(value: unknown): ColorUnit | undefined {
+    return this.colorScopeOf(value)?._colorScales?.get(colorKey(value));
+  }
+
+  /**
+   * Resolve the color scales of this subtree. A color scale belongs to a
+   * scope (the render root, or a chart whose `scales` names the values'
+   * column) and to a unit: within a scope, the values of each column have
+   * a scale of their own ({@link colorKey}), so a domain never mixes
+   * columns. A color statement (a chart's `color`, `colorConfig`) gives
+   * the range of the scales of the values under it; the domain is every
+   * value of that unit in its scope, wherever the statement is, so sibling
+   * charts that state one gradient on one column share one extent (#1422).
    */
   public resolveColorScale(): void {
-    // Every scope's scale exists before any statement is applied, so a
-    // statement maps each value it reaches into the scale that owns it.
+    // Every scale exists before any statement is applied, so a statement
+    // maps each value it reaches into the scale that owns it.
     for (const n of breadthFirst(this)) {
-      n._colorScale =
-        n._scales === undefined ? undefined : { color: new Map() };
-      n._colorScopeNode =
-        n._colorScale !== undefined
-          ? n
-          : n === this
-            ? null
-            : n.parent!._colorScopeNode;
-      n._colorUnit =
-        n.color !== undefined && isValue(n.color)
-          ? n.colorUnitFor(n.color)
-          : undefined;
+      const outer = n === this ? [] : n.parent!._colorScopes!;
+      const isScope = n === this || startsScope(n._scales);
+      n._colorScales = isScope ? new Map() : undefined;
+      n._colorScopes = isScope ? [n, ...outer] : outer;
+      n._colorUnit = undefined;
+      if (n.color === undefined || !isValue(n.color)) continue;
+      const scales = n.colorScopeOf(n.color)!._colorScales!;
+      const key = colorKey(n.color);
+      let unit = scales.get(key);
+      if (unit === undefined) scales.set(key, (unit = { color: new Map() }));
+      n._colorUnit = unit;
     }
-    const root = this.getRenderSession().scaleContext.unit as ColorUnit;
+    const config = this.getRenderSession().colorConfig;
     // The render's own statement is applied at the root, unless the root
     // states one of its own.
-    if (this.colorConfig === undefined && root.colorConfig !== undefined)
-      this._applyColorConfig(root.colorConfig);
-    this.resolveColorScaleUnder(root.colorConfig);
+    if (this.colorConfig === undefined && config !== undefined)
+      this._applyColorConfig(config);
+    this.resolveColorScaleUnder(config);
   }
 
   /** {@link resolveColorScale} under the statement `config` around this
@@ -1355,12 +1367,13 @@ export class GoFishNode {
   private _applyColorConfig(colorConfig: ColorConfig): void {
     for (const unit of this.colorScalesUnder()) {
       if (colorConfig._tag === "gradient") {
-        // A gradient's domain is every value its scale maps, collected
-        // once over the scale's scope; the first statement to reach a
-        // scale gives its range.
+        // A gradient's domain is every value its scale maps, wherever it
+        // is in the scale's scope, so it is collected once from the render
+        // root (the last of the scopes around this node); the first
+        // statement to reach a scale gives its range.
         if (unit.resolved) continue;
         const orderedKeys: any[] = [];
-        this.colorScope(unit).collectColorValues(
+        this._colorScopes!.at(-1)!.collectColorValues(
           unit,
           orderedKeys,
           new Set(),
@@ -1689,7 +1702,7 @@ export class GoFishNode {
   private isAxisBoundary(): boolean {
     return (
       this._chartBox !== undefined ||
-      this._scales !== undefined ||
+      startsScope(this._scales) ||
       this.parent === undefined
     );
   }

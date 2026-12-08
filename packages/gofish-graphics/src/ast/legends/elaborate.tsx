@@ -291,8 +291,9 @@ async function lengthEntryNode(e: LengthEntry): Promise<GoFishNode> {
  * axes/elaborate.tsx): one column of entries, one per scale that has no
  * place in the plot, seated just right of the box inside the ring (the
  * owner with its axes and titles) and top-aligned with it. Length entries
- * head the column (`lengthEntryNode`), and the color scale's swatch column,
- * or its colorbar for a continuous (gradient) scale, hangs below them.
+ * head the column (`lengthEntryNode`), and each color scale's swatch
+ * column, or its colorbar for a continuous (gradient) scale, hangs below
+ * them, in the order the scales were first seen.
  *
  * `owner` is the node the legend describes, without its chrome: a
  * categorical legend lists its entries in the order `owner` lays them down
@@ -301,22 +302,20 @@ async function lengthEntryNode(e: LengthEntry): Promise<GoFishNode> {
  */
 export async function legendRing(
   scales: {
-    color?: CategoricalScale | ContinuousColorScale;
+    colors: (CategoricalScale | ContinuousColorScale)[];
     lengths: LengthEntry[];
   },
   owner: GoFishNode
 ): Promise<ChromeRing | undefined> {
-  const { color, lengths } = scales;
-  const entries = [
-    ...(await Promise.all(lengths.map(lengthEntryNode))),
-    ...(color === undefined
-      ? []
-      : [
-          "scaleFn" in color
-            ? await legendColorbar(color.scaleFn, color.domain)
-            : await legendColumn(legendEntries(color, owner)),
-        ]),
-  ];
+  const { colors, lengths } = scales;
+  const entries = await Promise.all(lengths.map(lengthEntryNode));
+  // One entry per color scale: a scope keys a scale per unit.
+  for (const color of colors)
+    entries.push(
+      "scaleFn" in color
+        ? await legendColorbar(color.scaleFn, color.domain)
+        : await legendColumn(legendEntries(color, owner))
+    );
   if (entries.length === 0) return undefined;
   // The legend tops out with the content.
   const top = orientSide<"start" | "end">("start", wrapperDirection(owner));

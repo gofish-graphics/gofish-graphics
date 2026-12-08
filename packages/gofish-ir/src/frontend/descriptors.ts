@@ -2541,6 +2541,10 @@ export const COMBINATOR_MARKS: Record<string, ConstructDescriptor> = {
         type: t.ref("AxesOptions"),
         doc: "Draw the axes of this layer's `coord`, or of the scales it owns (`scales`). Ignored on a layer with neither.",
       },
+      legend: {
+        type: t.ref("LegendOptions"),
+        doc: "Draw the legend of the color scales this layer owns (`scales`), as a chart's `legend`. Ignored on a layer that owns none.",
+      },
       padding: {
         type: t.number,
         default: 30,

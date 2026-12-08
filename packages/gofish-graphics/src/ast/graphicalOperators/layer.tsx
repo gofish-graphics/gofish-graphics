@@ -43,7 +43,7 @@ import { bakeChildren } from "../coordinateTransforms/bake";
 import { applyFilter, displayFilter, type WithEffect } from "../drawEffect";
 import { createNodeOperatorSequential } from "../withGoFish";
 import { GoFishAST } from "../_ast";
-import type { AxesOptions } from "../gofish";
+import type { AxesOptions, LegendOptions } from "../gofish";
 import { NestedOperand, nestedGap } from "../constraints/nestedOperand";
 import { fromFrameStart, orientView, rawPlaceable } from "../axisDirection";
 import {
@@ -218,6 +218,9 @@ export type LayerOptions = {
    *  (`scaleScopes.ts`); a chart's `scales` reaches its frame here. */
   scales?: Scales;
   axes?: AxesOptions;
+  /** The legend of the color scales the layer owns (`scales`), as a
+   *  chart's `legend`. */
+  legend?: LegendOptions;
   padding?: number;
   transform?: { scale?: { x?: number; y?: number } };
   box?: boolean;
@@ -258,6 +261,7 @@ export const layer = createNodeOperatorSequential(
         box: _box,
         effect: _effect,
         scales: _scales,
+        legend,
         ...rest
       } = options;
       // A coordinate space lays out nodes. A `ref` stand-in's place is its
@@ -268,6 +272,7 @@ export const layer = createNodeOperatorSequential(
         children.filter((c): c is GoFishNode => c instanceof GoFishNode)
       );
       space._scales = owned;
+      space._chartLegend = legend;
       return applyFilter(space, filter);
     }
 
@@ -1825,10 +1830,13 @@ export const layer = createNodeOperatorSequential(
     own.bind(node);
     // A size of its own makes it a scope of its own there.
     node.ownsScopeOn = (axis) => node.fixedSize(axis) !== undefined;
-    // Like a chart, a layer that owns scales draws their axes, by its own
-    // `axes` option.
+    // Like a chart, a layer that owns scales draws their axes and its color
+    // legend, by its own `axes` and `legend` options.
     node._scales = owned;
-    if (startsScope(owned)) node._chartAxes = options.axes ?? true;
+    if (startsScope(owned)) {
+      node._chartAxes = options.axes ?? true;
+      node._chartLegend = options.legend;
+    }
     // Default zBelow(connector, operand) for relational marks (line/ribbon/…)
     // found anywhere in this layer's subtree, kept apart so a later
     // `.relate()` keeps them (see `applyRelationalZBelowDefaults`).

@@ -133,9 +133,8 @@ export type ContinuousColorScale = {
 
 export type Scale = CategoricalScale | ContinuousScale | ContinuousColorScale;
 
-export type ScaleContext = {
-  [measure: string]: Scale;
-};
+/** A color scale, as a legend entry draws it. */
+export type ColorScale = CategoricalScale | ContinuousColorScale;
 
 export const isCategoricalScale = (
   s: Scale | undefined
@@ -569,8 +568,13 @@ export async function layout(
     Boolean(enabled.get(0)),
     Boolean(enabled.get(1)),
   ]);
-  const unitScale = contexts.session.scaleContext.unit;
-  const hasLegend = legendRead.color && drawsLegend(unitScale);
+  // The root's color scales, one per unit its values come from, each with
+  // its own entry.
+  const colorScales = legendRead.color
+    ? (child
+        .ownColorScales()
+        .filter((s) => drawsLegend(s as Scale)) as ColorScale[])
+    : [];
   const lengths = ([0, 1] as const).flatMap((dim) => {
     const opt = legendRead.lengths[dim];
     if (opt === false) return [];
@@ -586,35 +590,21 @@ export async function layout(
     });
   });
   child._chromeRequest = {
-    legend: await legendRing(
-      {
-        color: hasLegend
-          ? (unitScale as CategoricalScale | ContinuousColorScale)
-          : undefined,
-        lengths,
-      },
-      child
-    ),
+    legend: await legendRing({ colors: colorScales, lengths }, child),
   };
-  // A nested chart that owns a color scale (`scales`) draws its legend
-  // beside itself, unless its own `legend` turns color off.
+  // A nested chart that owns color scales (`scales`) draws their legend
+  // beside itself, unless its own `legend`, or the render's, turns color
+  // off.
   // TODO(#1322): where such a legend goes is designed in the legends step.
   for (const n of breadthFirst(child)) {
-    const own = n === child ? undefined : n.ownColorScale();
-    if (
-      own === undefined ||
-      !drawsLegend(own as Scale) ||
-      !readLegendOptions(n._chartLegend, [false, false]).color
-    )
-      continue;
+    if (n === child || !legendRead.color) continue;
+    if (!readLegendOptions(n._chartLegend, [false, false]).color) continue;
+    const own = n
+      .ownColorScales()
+      .filter((s) => drawsLegend(s as Scale)) as ColorScale[];
+    if (own.length === 0) continue;
     n._chromeRequest = {
-      legend: await legendRing(
-        {
-          color: own as CategoricalScale | ContinuousColorScale,
-          lengths: [],
-        },
-        n
-      ),
+      legend: await legendRing({ colors: own, lengths: [] }, n),
     };
   }
   // Each node titles only the axes it draws.
@@ -1065,11 +1055,7 @@ export async function layout(
     height: svgDim(1, h),
     // The fields a rendered legend shows: the color scale's fields when the
     // legend was drawn, none when it was suppressed or had nothing to show.
-    legendFields: hasLegend
-      ? new Set(
-          (unitScale as { fields?: Set<string> } | undefined)?.fields ?? []
-        )
-      : new Set<string>(),
+    legendFields: new Set(colorScales.flatMap((s) => [...(s.fields ?? [])])),
     warnings: contexts.session.warnings ?? [],
   };
 }
@@ -1281,23 +1267,9 @@ async function layoutOnce(
     legend,
     colorConfig,
   } = options;
-  // Seed the unit color scale by config kind. A gradient is a continuous
-  // color scale (its `scaleFn`/`domain` are finalized in resolveColorScale
-  // once the data domain is known); anything else is categorical. A
-  // node-local gradient `colorConfig` (set by ChartBuilder) upgrades the
-  // categorical seed in place during resolveColorScale.
   const session: RenderSession = {
     tokenContext: new Map(),
-    scaleContext: {
-      unit:
-        colorConfig?._tag === "gradient"
-          ? {
-              scaleFn: () => "#cccccc",
-              domain: [0, 1] as [number, number],
-              colorConfig,
-            }
-          : { color: new Map(), colorConfig },
-    },
+    colorConfig,
   };
   // Reset the per-pass accumulator at the start of every render so the bench
   // harness reads a clean slate (the `lower`/`paint` passes land later, during
@@ -1339,7 +1311,6 @@ async function layoutOnce(
     );
   } finally {
     if (debug) {
-      console.log("scaleContext", session.scaleContext);
       console.log("tokenContext", session.tokenContext);
     }
   }

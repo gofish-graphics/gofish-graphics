@@ -6,7 +6,16 @@
  * Run: `tsx src/tests/scaleScopes.test.ts` (wired as
  * `pnpm test:scale-scopes`).
  */
-import { chart, spread, scatter, rect, circle, Color, join } from "../lib";
+import {
+  chart,
+  spread,
+  scatter,
+  rect,
+  circle,
+  Color,
+  join,
+  layer,
+} from "../lib";
 import { check, items, report } from "./testHelpers";
 
 declare const process: { exit(code: number): never };
@@ -279,6 +288,112 @@ async function main() {
       "legend: false on the nested chart turns it off",
       (await legends(false)) === 0,
       await legends(false)
+    );
+    // The render's `legend: false` turns off every legend under it.
+    const q1s = (dl: any) =>
+      (items(dl) as any[]).filter((i) => i.kind === "text" && i.text === "Q1")
+        .length;
+    const offAtRoot = await chart(rain, { w: 300, h: 140 })
+      .flow(spread({ by: "station", dir: "x" }))
+      .mark(
+        chart({ scales: { quarter: "independent" }, axes: false })
+          .flow(spread({ by: "quarter", dir: "x" }))
+          .mark(rect({ h: "rain", fill: "quarter" }))
+      )
+      .toDisplayList({ axes: false, legend: false });
+    check(
+      "legend: false on the render turns off a nested owner's legend",
+      q1s(offAtRoot) === 0,
+      q1s(offAtRoot)
+    );
+    // A layer that owns a color scale has a `legend` option, as a chart has.
+    const layers = (legend?: boolean) =>
+      spread(
+        { dir: "x", spacing: 20 },
+        ["A", "C"].map((s) =>
+          layer(
+            {
+              scales: "independent",
+              axes: false,
+              ...(legend === undefined ? {} : { legend }),
+            },
+            [
+              chart(rain.filter((d) => d.station === s))
+                .flow(spread({ by: "quarter", dir: "x" }))
+                .mark(rect({ h: "rain", fill: "quarter" })),
+            ]
+          )
+        )
+      ).toDisplayList({ w: 300, h: 140, axes: false });
+    check(
+      "a layer that owns a color scale draws its legend",
+      q1s(await layers()) === 2,
+      q1s(await layers())
+    );
+    check(
+      "legend: false on the layer turns it off",
+      q1s(await layers(false)) === 0,
+      q1s(await layers(false))
+    );
+  }
+
+  // Two levels of owners: a mark's color is mapped by the scale of the
+  // nearest chart around it that owns its column, past a chart between
+  // them that owns another unit.
+  {
+    const dl = await chart(rain, { w: 300, h: 160 })
+      .flow(spread({ by: "station", dir: "x" }))
+      .mark(
+        chart({
+          scales: { temp: "independent" },
+          color: Color.gradient(["#ffffff", "#0000ff"]),
+        })
+          .flow(spread({ by: "quarter", dir: "x" }))
+          .mark(
+            chart({ scales: { rain: "independent" } }).mark(
+              rect({ h: "rain", fill: "temp" })
+            )
+          )
+      )
+      .toDisplayList();
+    const fillOf = (temp: number) =>
+      (items(dl) as any[]).find(
+        (i) => i.kind === "rect" && i.datum?.[0]?.temp === temp
+      )?.style?.fill;
+    check(
+      "two levels of owners: the outer owner's gradient colors the marks",
+      fillOf(10) === "#ffffff" &&
+        fillOf(20) === "#0000ff" &&
+        fillOf(12) === "#ffffff" &&
+        fillOf(24) === "#0000ff",
+      [10, 20, 12, 24].map(fillOf)
+    );
+  }
+
+  // Sibling charts that state different gradients on different columns:
+  // each gradient maps only the values of the column it reaches, over that
+  // column's extent.
+  {
+    const d = [
+      { quarter: "Q1", rain: 4, pop: 1e6 },
+      { quarter: "Q2", rain: 80, pop: 9e6 },
+    ];
+    const dl = await spread({ dir: "x", spacing: 10 }, [
+      chart(d, { w: 60, h: 60, color: Color.gradient(["#eeeeff", "#0000ff"]) })
+        .flow(spread({ by: "quarter", dir: "x" }))
+        .mark(rect({ h: 20, fill: "rain" })),
+      chart(d, { w: 60, h: 60, color: Color.gradient(["#ffeeee", "#ff0000"]) })
+        .flow(spread({ by: "quarter", dir: "x" }))
+        .mark(rect({ h: 20, fill: "pop" })),
+    ]).toDisplayList({ w: 200, h: 100 });
+    const fills = (items(dl) as any[])
+      .filter((i) => i.kind === "rect" && i.datum?.[0]?.quarter !== undefined)
+      .map((i) => i.style?.fill);
+    check(
+      "sibling gradients on different columns: each maps its own column",
+      JSON.stringify(fills) ===
+        JSON.stringify(["#eeeeff", "#0000ff", "#ffeeee", "#ff0000"]),
+      fills
     );
   }
 

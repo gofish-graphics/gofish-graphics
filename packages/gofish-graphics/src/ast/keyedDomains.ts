@@ -30,7 +30,12 @@ import {
   type UnderlyingSpace,
 } from "./underlyingSpace";
 import type { Size } from "./dims";
-import { ownedUnitKeys, scopeSpaceOf, type Scales } from "./scaleScopes";
+import {
+  ownedUnitKeys,
+  scopeSpaceOf,
+  startsScope,
+  type Scales,
+} from "./scaleScopes";
 import { mapsDomain, niceScope, widenScope, type Extent } from "./extent";
 
 /** The part of a node the table reads (duck-typed: `_node.ts` imports this
@@ -304,7 +309,7 @@ export class KeyedDomains {
    * the set it sits in. Any other node keeps the seats it is given.
    */
   private scaleScope(node: KeyedNode, seats: [Seat, Seat]): [Seat, Seat] {
-    if (node._scales === undefined) return seats;
+    if (!startsScope(node._scales)) return seats;
     const owns = ownedUnitKeys(node);
     return ([0, 1] as const).map((axis): Seat => {
       const scope: Scope = { root: node, owns, outer: seats[axis].scope };
