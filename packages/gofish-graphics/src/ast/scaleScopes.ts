@@ -175,10 +175,11 @@ export const ownedUnitKeys = (node: ScopedNode): Set<string> => {
 };
 
 /**
- * Check that every key of a chart's `scales` names a unit under it (the
- * chart at `node`): a unit of a continuous space in its subtree, or a mark's
- * color value (`colorNames`). Throws, naming the key and the units there
- * are, when one names none.
+ * Check that every key of a chart's `scales` names a scale under it (the
+ * chart at `node`): the unit of a continuous space in its subtree, or a
+ * mark's color value (`colorNames`). A categorical position (a spread's
+ * keys) has no scale a chart can own. Throws, naming the key and the units
+ * there are, when one names none.
  */
 export const checkScaleKeys = (
   where: string,
@@ -188,7 +189,10 @@ export const checkScaleKeys = (
   if (scales === undefined || typeof scales !== "object") return;
   const named: string[][] = [];
   for (const n of subtree(node)) {
-    for (const s of spacesOf(n)) named.push(unitVarNames(unitVarOf(s)!));
+    for (const s of spacesOf(n)) {
+      const v = unitVarOf(s);
+      if (v !== undefined) named.push(unitVarNames(v));
+    }
     const names = colorNames(n.color);
     if (names.length > 0) named.push(names);
   }
@@ -198,12 +202,15 @@ export const checkScaleKeys = (
       (u) => u !== undefined
     );
     throw new Error(
-      `${where}: scales names "${key}", which is no unit under it. A key ` +
-        `of scales is a column, a quantity or a declared unit of the ` +
-        `marks under it. ` +
+      `${where}: scales names "${key}", which is no scale under it. A ` +
+        `chart owns two kinds of scale: a continuous position or size ` +
+        `(a key names its column, quantity or declared unit) and a color ` +
+        `(a key names the column a color reads). A column used only to ` +
+        `split or place marks into categories (a spread's or scatter's ` +
+        `"by") has no scale to own. ` +
         (units.length === 0
-          ? "No mark under it reads a unit."
-          : `The units there are ${units.map((u) => `"${u}"`).join(", ")}.`)
+          ? "No mark under it reads a scale."
+          : `The scales there are ${units.map((u) => `"${u}"`).join(", ")}.`)
     );
   }
 };

@@ -127,6 +127,28 @@ async function main() {
       message.includes('"snow"') && message.includes('"rain"'),
       message
     );
+    // A column the panels only split by has no scale to own, and the error
+    // says what can be owned.
+    let ordinal = "";
+    try {
+      await chart(rain, { w: 300, h: 140 })
+        .flow(spread({ by: "station", dir: "x" }))
+        .mark(
+          chart({ scales: { quarter: "independent" } })
+            .flow(spread({ by: "quarter", dir: "x" }))
+            .mark(rect({ h: "rain" }))
+        )
+        .toDisplayList();
+    } catch (e: any) {
+      ordinal = String(e.message);
+    }
+    check(
+      "a key that names only a split column: the error says what can be owned",
+      ordinal.includes('"quarter"') &&
+        ordinal.includes("continuous position or size") &&
+        ordinal.includes("color"),
+      ordinal
+    );
   }
 
   // The root's `scales` is checked like a nested chart's: an unknown key is
