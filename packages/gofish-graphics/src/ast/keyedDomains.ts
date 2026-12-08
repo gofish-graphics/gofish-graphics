@@ -7,7 +7,8 @@
 // After the type walk, one pass per render builds the keyed domain table:
 // for each space root, each axis and each unit (after unification), the
 // domain is the union of the intervals at the top of every sharing set with
-// that unit in the space. A sized node maps its keyed domain into its own size
+// that unit in the space. The space root of a unit is a function of the
+// unit: the nearest scale scope around a set that owns it (`Scope`). A sized node maps its keyed domain into its own size
 // (`layer.tsx`, the render root in `gofish.tsx`), so values of one unit land on
 // one domain wherever they sit, and values of different units never merge.
 // See apps/docs/docs/internals/design/measure-keyed-domains.md, section 5.
@@ -50,11 +51,45 @@ const isKeyedNode = (n: unknown): n is KeyedNode =>
   typeof (n as KeyedNode).sharing === "function" &&
   Array.isArray((n as KeyedNode).children);
 
-/** Where a node sits on one axis: the frame its domains are keyed in (a
- *  space root, or a child nested in its parent's set, whose extent is in a
- *  frame of its own), and the top of the sharing set it belongs to (itself,
- *  when its parent detaches or nests it). */
-type Seat = { spaceRoot: KeyedNode; top: KeyedNode; topType?: UnderlyingSpace };
+/**
+ * A scale scope on one axis: a node whose own domains are keyed under it,
+ * the units it owns there, and the scope around it, which owns every other
+ * unit. A unit's domain in a scope is keyed under the nearest scope that
+ * owns the unit ({@link rootFor}), its space root for that unit.
+ *
+ * The render root owns every unit. So does a coordinate transform (its
+ * children are in its own coordinates) and a child nested in its parent's
+ * set (its extent is in a frame of its own, measured from its datum or its
+ * box).
+ */
+type Scope = {
+  root: KeyedNode;
+  owns: "all" | ReadonlySet<string>;
+  outer?: Scope;
+};
+
+/** The space root of unit `unit` (a `unitKeyOf` key, or undefined for
+ *  values with no unit) seen from `scope`: the nearest scope that owns it.
+ *  Values with no unit are in the nearest scope that owns every unit. */
+const rootFor = (scope: Scope, unit: string | undefined): KeyedNode => {
+  for (let s: Scope | undefined = scope; s !== undefined; s = s.outer)
+    if (s.owns === "all" || (unit !== undefined && s.owns.has(unit)))
+      return s.root;
+  // The outermost scope is the render root's, which owns every unit.
+  throw new Error("keyed domains: a scope chain with no root");
+};
+
+/** A scope that owns every unit, at `root`, inside `outer`. */
+const ownsAll = (root: KeyedNode, outer?: Scope): Scope => ({
+  root,
+  owns: "all",
+  outer,
+});
+
+/** Where a node sits on one axis: the scope its domains are keyed in, and
+ *  the top of the sharing set it belongs to (itself, when its parent
+ *  detaches or nests it). */
+type Seat = { scope: Scope; top: KeyedNode; topType?: UnderlyingSpace };
 
 /** What a domain is: the unit it is in (`unitKeyOf`), when its values have
  *  one, and whether it holds data positions or only widths. */
@@ -111,7 +146,7 @@ export class KeyedDomains {
     table.walk(
       root,
       ([0, 1] as const).map((axis) => ({
-        spaceRoot: root,
+        scope: ownsAll(root),
         top: root,
         topType: root._underlyingSpace?.[axis],
       })) as [Seat, Seat]
@@ -136,7 +171,10 @@ export class KeyedDomains {
     const iv = space.dataInterval;
     if (!Interval.isFinite(iv)) return;
     const { key, ...id } = domainId(space, seat.top);
-    const domains = KeyedDomains.entry(this.domains, seat.spaceRoot);
+    const domains = KeyedDomains.entry(
+      this.domains,
+      rootFor(seat.scope, id.unit)
+    );
     const prior = domains[axis].get(key);
     const tied =
       space.measure?.unit !== undefined && isTiedUnit(space.measure.unit);
@@ -185,16 +223,21 @@ export class KeyedDomains {
     }
 
     if (node._space !== undefined) {
-      // A coordinate transform starts a new space. Its children share both
-      // axes (the coord overlays them), so the coord is the top of its own
-      // set there, over the union of its children's types.
+      // A coordinate transform starts a new space: a scope that owns every
+      // unit. Its children share both axes (the coord overlays them), so
+      // the coord is the top of its own set there, over the union of its
+      // children's types.
       const children = node.children.filter(isKeyedNode);
       const childTypes = children.map(
         (c) => c._underlyingSpace ?? ([undefined, undefined] as any)
       );
       const inner = ([0, 1] as const).map((axis) => {
         const type = unionChildSpaces(childTypes, axis);
-        const seat: Seat = { spaceRoot: node, top: node, topType: type };
+        const seat: Seat = {
+          scope: ownsAll(node, seats[axis].scope),
+          top: node,
+          topType: type,
+        };
         this.addTop(seat, axis, type);
         return seat;
       }) as [Seat, Seat];
@@ -213,8 +256,9 @@ export class KeyedDomains {
       // A child nested while it stays in its parent's set (placed at a
       // datum, or the content of a data-valued box) has its own extent in a
       // frame of its own, measured from the datum or the box, not in its
-      // parent's frame. So it keys its domains in that frame: its interval
-      // never joins its parent's domain, even when the two share a unit. A
+      // parent's frame. So it is a scope that owns every unit, and keys its
+      // domains in that frame: its interval never joins its parent's
+      // domain, even when the two share a unit. A
       // child in a set of its own (a detached child, a spread slot) is
       // measured in the space's frame, so its domains join the space's.
       const childSeats = ([0, 1] as const).map(
@@ -222,8 +266,10 @@ export class KeyedDomains {
           role(axis) === "shared"
             ? seats[axis]
             : {
-                spaceRoot:
-                  role(axis) === "nested" ? child : seats[axis].spaceRoot,
+                scope:
+                  role(axis) === "nested"
+                    ? ownsAll(child, seats[axis].scope)
+                    : seats[axis].scope,
                 top: child,
                 topType: child._underlyingSpace?.[axis],
               }
@@ -281,14 +327,24 @@ export class KeyedDomains {
   tiedUnitOf(node: KeyedNode, axis: 0 | 1): string | undefined {
     if (!this.anyTied) return undefined;
     const seat = this.seatOf(node, axis);
-    const domains = seat && this.domains.get(seat.spaceRoot)?.[axis];
     let one: KeyedDomain | undefined;
-    for (const d of domains?.values() ?? []) {
+    for (const d of seat ? this.domainsSeen(seat.scope, axis) : []) {
       if (d.unit === undefined) continue;
       if (one !== undefined && one.unit !== d.unit) return undefined;
       one = d;
     }
     return one?.tied === true ? one.unit : undefined;
+  }
+
+  /** The keyed domains a node in `scope` maps on `axis`: each scope's own,
+   *  out to the nearest that owns every unit, each where `scope` reads it
+   *  ({@link rootFor}). */
+  private *domainsSeen(scope: Scope, axis: 0 | 1): Iterable<KeyedDomain> {
+    for (let s: Scope | undefined = scope; s !== undefined; s = s.outer) {
+      for (const d of this.domains.get(s.root)?.[axis].values() ?? [])
+        if (rootFor(scope, d.unit) === s.root) yield d;
+      if (s.owns === "all") return;
+    }
   }
 
   /** The width of the widest keyed domain of `unit` (`unitKey`), in any
@@ -400,13 +456,13 @@ export class KeyedDomains {
   ): { spaceRoot: KeyedNode; key: string } | undefined {
     const seat = this.seatOf(node, axis);
     if (seat === undefined) return undefined;
-    if (spaceUnit(space)?.unit !== undefined)
-      return { spaceRoot: seat.spaceRoot, key: domainId(space, seat.top).key };
-    if (!viaSet) return undefined;
-    return {
-      spaceRoot: seat.spaceRoot,
-      key: domainId(seat.topType, seat.top).key,
+    const keyIn = (type: UnderlyingSpace | undefined) => {
+      const { key, unit } = domainId(type, seat.top);
+      return { spaceRoot: rootFor(seat.scope, unit), key };
     };
+    if (spaceUnit(space)?.unit !== undefined) return keyIn(space);
+    if (!viaSet) return undefined;
+    return keyIn(seat.topType);
   }
 
   /** Each keyed domain: its space root, axis, key and domain, and whether an
