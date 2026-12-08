@@ -1166,7 +1166,8 @@ export function chart<T>(
     : options;
   // A strategy kind used bare is read as its value from here on.
   const opts = withKindValues(resolvedOptions);
-  if (opts?.color !== undefined)
+  // A null or undefined color is no color option.
+  if (opts?.color != null)
     Frontend.checkOption("Color", opts.color, "chart({ color })");
   return new ChartBuilder<any, any>({
     data: resolvedData,

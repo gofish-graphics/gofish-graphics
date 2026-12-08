@@ -281,14 +281,13 @@ flat-absolute fold cannot express on its own:
   filters and patterns in one count. Both backends take the group's `filter` attribute from
   `filterAttribute` (`filter.ts`): `url(#id)` of the def. The
   filter runs after layout, so an effect never moves a box. An effect covers
-  the node it is set on and everything inside it; the one thing outside is
-  a mark's own label. A wrapper that draws more of a node carries the
-  node's effect (`wrapPreservingIdentity`'s `carry`): the axes pass moves a
-  `chart`'s `effect` onto its outermost chrome ring (`axes/elaborate.tsx`),
-  so it filters the axes, titles and legend too, and the label pass gives
-  the labels of marks under a filtered node that node as their home and
-  moves its effect onto the ring that adds them (`selectionLayer.ts`). A
-  mark's own `effect` stays on the mark, so it filters the mark alone. A
+  the drawing of the node it is set on. Labels and tooltips are drawn in a
+  tier of their own, so a mark's or a layer's effect does not filter them.
+  A `chart`'s `effect` covers the chart with its chrome: the axes pass moves
+  it onto the outermost chrome ring (`wrapPreservingIdentity`'s
+  `carryEffect`, in `axes/elaborate.tsx`), and the label tier, which sits
+  inside the chart, is filtered with it. A tooltip is an overlay over the
+  render root and is never filtered. A
   filtered node is a bake boundary (`GoFishNode.isBakeBoundary()`): a filtered `layer`
   lowers its own subtree, so the filter sees it as one picture, and a filtered
   node with no lowering of its own (a `spread` a `createMark` returns) lowers its

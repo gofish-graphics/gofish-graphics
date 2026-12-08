@@ -1721,7 +1721,7 @@ export async function elaborateChrome(
       if (legend !== undefined) ring = await wrapChromeRing(ring, legend);
       return ring;
     },
-    { carry: ["_filter"] }
+    { carryEffect: true }
   );
   // A chart is placed whole, its chrome with it (#1241): its outermost ring
   // is its box (`GoFishNode._chartRing`).

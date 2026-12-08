@@ -452,8 +452,10 @@ gofish-python gen`, CI-checked for freshness). Net about -450 lines in
   mix a type with a Python class (`Length`, built by `percent(n)`) and
   types without one is told apart by class: a `LengthValue` takes the
   `Length` branch and a plain dict the other (spread's `spacing` routes a
-  dict as a `Spacing`). Any other such union fails
-  generation. The JSON Schema and the validator read the same `OPTION_TYPES`
+  dict as a `Spacing`). A union with one list branch beside its dict
+  branch routes a list to the list branch (`("either", ...)`), so a
+  palette's paints are checked as a list and as a map. Any other such union
+  fails generation. The JSON Schema and the validator read the same `OPTION_TYPES`
   entries, which replaced their hand-written axes shapes; those had fallen
   behind the JS type and lacked `side` and `labelAngle`. See
   [§ Generating the Python factory layer](/internals/frontend/serialization#generating-the-python-factory-layer).

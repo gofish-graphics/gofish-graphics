@@ -38,8 +38,7 @@ import {
 import type { GoFishAST } from "../_ast";
 import { GoFishRef } from "../_ref";
 import { gray } from "../../color";
-import { colorOf, resolvePaint, type PaintValue } from "../paint";
-import { isValue } from "../data";
+import { shapeColor, resolvePaint, type PaintValue } from "../paint";
 import { foldFinite } from "../../util";
 import { UNDEFINED, type UnderlyingSpace } from "../underlyingSpace";
 import type { LiveValue } from "../../interaction/live";
@@ -167,7 +166,7 @@ function Enclose(
     {
       type: "enclose",
       // The color that stands for it: its data fill, else its stroke.
-      color: colorOf(isValue(fill) ? fill : stroke),
+      color: shapeColor(fill, stroke),
       paints: [fill, stroke],
       strokeOverhang: outlineOverhang(stroke, strokeWidth),
       resolveUnderlyingSpace: (): [UnderlyingSpace, UnderlyingSpace] => [

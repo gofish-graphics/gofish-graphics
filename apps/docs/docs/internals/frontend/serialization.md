@@ -776,7 +776,8 @@ a palette and a gradient told apart by `_tag`, whose palette `values` are a
 scheme name, a list of paints or a map of them, so a `Pattern.repeat` in a
 palette crosses as its unit's IR both ways (`wireFields` in `toJSON`,
 `resolveHeldNodes` in `fromJSON`; `mapHeldNodes` picks the list or the map
-by the value's shape). Python's `_marks_in_options` walks the chart's
+by the value's shape, and two node-holding branches of one shape are an
+internal error). Python's `_marks_in_options` walks the chart's
 options as it walks a mark's. A strategy param that is a channel (a
 pattern's `color`) has no Python check either: it is read over the rows
 where JS reads it, as a mark's channel is. One function, `pyType` in
@@ -1009,16 +1010,20 @@ as in `chart()`.
 
 The conversion is driven by the declared type, never by the dict itself, so
 dicts whose keys are data keep them: a `record` type's keys (a `schema` keyed
-by column name, the axis names of `dims`) are never renamed, and a field
-typed `any` (`color=Color.palette({...})` keyed by category, `coord`) passes
+by column name, the axis names of `dims`, a palette's map keyed by
+category) are never renamed, and a field typed `any` (`coord`) passes
 through whole. A channel value built by `field(...)` or `datum(...)` is a
 dict already in wire form, so `_to_wire` passes it through by its class
 wherever it appears. That is how a `dims` entry works: `field("x")` passes
 through, and any other dict is an interval whose keys are checked
 (`dims={"theta": {"width": 2}}` is a `TypeError`). Two rules keep this
 honest. A union may have only one branch that a dict could match (a channel
-branch does not count, for the reason just given), or generation fails,
-since `_to_wire` would have to guess. A union whose dict branches mix named
+branch does not count, for the reason just given), and only one that a list
+could match, or generation fails, since `_to_wire` would have to guess. A
+union with both is an `("either", list_shape, dict_shape)` shape: a list
+takes the first, anything else the second, so a palette's paints are
+checked as a list (`Color.palette([...])`) and as a map, and so is an
+`effect` list. A union whose dict branches mix named
 types with a Python class and types without one is told apart by class: the
 generator emits `("class", ((py_class, shape), ...), rest)`, an instance of
 a class takes its type's shape, and any other value takes `rest`. So
@@ -1032,7 +1037,8 @@ ratio?}` or `{kind: "slice"}` or ...; scatter's `overlap`; a `curve`), the gener
 `("tagged", "kind", {kind_value: branch_shape})` shape, and `_to_wire` picks
 the branch by the dict's `kind`. A union tagged by `_tag` instead (a chart's
 `color`, a `Color.palette` or a `Color.gradient`) is a `("tagged", "_tag",
-...)` shape the same way. A bare strategy kind (`Pattern.lines`) is
+...)` shape the same way. The generator reads the tags with gofish-ir's
+`taggedBranches`, the rule validation and `mapHeldNodes` use. A bare strategy kind (`Pattern.lines`) is
 callable but is a value, not a function, so a channel walk never makes it
 an accessor (`_is_function` in `ast.py`). A missing or unknown `kind`, or a key that
 branch does not declare (`ratio` on `slice`), is a `TypeError`. And a `t.ref` must name either an `OPTION_TYPES` entry or one of the

@@ -75,6 +75,7 @@ import {
   refPyClass,
   AUTHORED_REFS,
   DESCRIPTOR_TABLES,
+  taggedBranches,
 } from "gofish-ir/frontend";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -159,52 +160,70 @@ function acceptsDict(type: FieldType): boolean {
   }
 }
 
-/** The fields that tell the branches of a tagged union apart: a dict
- *  value's `kind` names the branch it means, as the strategy objects
- *  (`tile`'s `tiling`, scatter `overlap`) are tagged, or its `_tag`, as a
- *  Color scale is. */
-const DISCRIMINATORS = ["kind", "_tag"] as const;
-const DISCRIMINATOR = DISCRIMINATORS.join("` or `");
-
-/** The tag field and the values that select an object branch of a tagged
- *  union, or null when the branch is not an object with a tag field that is
- *  a string literal or an enum (named option types are looked through). */
-function branchTags(
-  type: FieldType
-): { key: string; values: readonly string[] } | null {
-  if (type.kind === "ref" && type.name in OPTION_TYPES) {
-    return branchTags(OPTION_TYPES[type.name].type);
-  }
-  if (type.kind !== "object") return null;
-  for (const key of DISCRIMINATORS) {
-    const tag = type.fields[key]?.type;
-    if (tag?.kind === "enum") return { key, values: tag.values };
-    if (tag?.kind === "literal" && typeof tag.value === "string")
-      return { key, values: [tag.value] };
-  }
-  return null;
+/** The tagged shape of a union's dict-shaped branches,
+ *  `("tagged", tag_key, {tag_value: branch_shape})`, or null when the
+ *  branches are not a tagged union as gofish-ir reads one
+ *  (`taggedBranches`: each an object tagged by the same field, `kind` or
+ *  `_tag`, no two alike), the rule validation uses too. */
+function taggedShape(branches: FieldType[], where: string): string | null {
+  const tagged = taggedBranches(branches);
+  if (tagged === null) return null;
+  const entries = [...tagged.byTag].map(
+    ([tag, branch]) => `${pyStr(tag)}: ${wireShape(branch, where) ?? "None"}`
+  );
+  return `("tagged", ${pyStr(tagged.key)}, {${entries.join(", ")}})`;
 }
 
-/** The tagged shape of a union's dict-shaped branches,
- *  `("tagged", tag_key, {tag_value: branch_shape})`, or null when some
- *  branch has no tag, two branches are tagged by different fields, or two
- *  share a tag value. */
-function taggedShape(branches: FieldType[], where: string): string | null {
-  const byTag = new Map<string, string>();
-  let key: string | undefined;
-  for (const branch of branches) {
-    const tags = branchTags(branch);
-    if (tags === null || (key !== undefined && tags.key !== key)) return null;
-    key = tags.key;
-    const shape = wireShape(branch, where) ?? "None";
-    for (const tag of tags.values) {
-      if (byTag.has(tag)) return null;
-      byTag.set(tag, shape);
-    }
+/** The shape a dict value of a union takes: its one dict-shaped branch's,
+ *  a ("class", ...) shape, or a tagged one (see {@link wireShape}). */
+function dictShape(
+  options: readonly FieldType[],
+  where: string
+): string | null {
+  const dictBranches = options.filter(acceptsDict);
+  const shapes = dictBranches.map((b) => wireShape(b, where));
+  if (shapes.every((sh) => sh === null)) return null;
+  if (dictBranches.length === 1) return shapes[0];
+  // A branch whose named type has a Python class (`Length`: `percent(n)`
+  // builds a `LengthValue`) takes an instance of that class; a plain
+  // dict means one of the other branches.
+  const classed = dictBranches.filter(
+    (b) => b.kind === "ref" && refPyClass(b.name) !== undefined
+  );
+  const plain = dictBranches.filter((b) => !classed.includes(b));
+  if (classed.length > 0 && plain.length > 0) {
+    const byClass = classed.map(
+      (b) =>
+        `(${pyStr(refPyClass((b as { name: string }).name)!)}, ${wireShape(b, where) ?? "None"})`
+    );
+    const rest = wireShape({ kind: "union", options: plain }, where) ?? "None";
+    return `("class", (${byClass.join(", ")},), ${rest})`;
   }
-  if (key === undefined) return null;
-  const entries = [...byTag].map(([tag, shape]) => `${pyStr(tag)}: ${shape}`);
-  return `("tagged", ${pyStr(key)}, {${entries.join(", ")}})`;
+  const tagged = taggedShape(dictBranches, where);
+  if (tagged !== null) return tagged;
+  throw new Error(
+    `${where}: a union with more than one dict-shaped branch, one of ` +
+      `them with option keys, and the branches are not told apart by ` +
+      `distinct \`kind\` or \`_tag\` values; a Python dict value could ` +
+      `mean either.`
+  );
+}
+
+/** Whether a value of `type` may be a list. */
+function acceptsList(type: FieldType): boolean {
+  switch (type.kind) {
+    case "array":
+    case "tuple":
+      return true;
+    case "ref":
+      return (
+        type.name in OPTION_TYPES && acceptsList(OPTION_TYPES[type.name].type)
+      );
+    case "union":
+      return type.options.some(acceptsList);
+    default:
+      return false;
+  }
 }
 
 /** The key structure of a field type, as the Python literal `_to_wire` reads,
@@ -251,34 +270,19 @@ function wireShape(type: FieldType, where: string): string | null {
       );
     }
     case "union": {
-      const dictBranches = type.options.filter(acceptsDict);
-      const shapes = dictBranches.map((b) => wireShape(b, where));
-      if (shapes.every((sh) => sh === null)) return null;
-      if (dictBranches.length === 1) return shapes[0];
-      // A branch whose named type has a Python class (`Length`: `percent(n)`
-      // builds a `LengthValue`) takes an instance of that class; a plain
-      // dict means one of the other branches.
-      const classed = dictBranches.filter(
-        (b) => b.kind === "ref" && refPyClass(b.name) !== undefined
-      );
-      const plain = dictBranches.filter((b) => !classed.includes(b));
-      if (classed.length > 0 && plain.length > 0) {
-        const byClass = classed.map(
-          (b) =>
-            `(${pyStr(refPyClass((b as { name: string }).name)!)}, ${wireShape(b, where) ?? "None"})`
+      // A list value can only mean the list-shaped branch, and a dict value
+      // only a dict-shaped one, so each is shaped apart.
+      const lists = type.options.filter(acceptsList);
+      if (lists.length > 1)
+        throw new Error(
+          `${where}: a union with more than one list-shaped branch; a ` +
+            `Python list value could mean either.`
         );
-        const rest =
-          wireShape({ kind: "union", options: plain }, where) ?? "None";
-        return `("class", (${byClass.join(", ")},), ${rest})`;
-      }
-      const tagged = taggedShape(dictBranches, where);
-      if (tagged !== null) return tagged;
-      throw new Error(
-        `${where}: a union with more than one dict-shaped branch, one of ` +
-          `them with option keys, and the branches are not told apart by ` +
-          `distinct \`${DISCRIMINATOR}\` values; a Python dict value could ` +
-          `mean either.`
-      );
+      const list = lists.length === 1 ? wireShape(lists[0], where) : null;
+      const dict = dictShape(type.options, where);
+      if (list === null) return dict;
+      if (dict === null) return list;
+      return `("either", ${list}, ${dict})`;
     }
     case "array": {
       const sub = wireShape(type.items, `${where}[]`);
@@ -488,7 +492,8 @@ parts.push(
       `# ("object", {py_key: (wire_key, shape)}), ("ref", name), ("array", shape),`,
       `# ("tuple", (shape, ...)), ("record", value_shape),`,
       `# ("tagged", tag_key, {tag_value: shape}),`,
-      `# ("class", ((py_class, shape), ...), rest_shape); None passes a value through.`,
+      `# ("class", ((py_class, shape), ...), rest_shape),`,
+      `# ("either", list_shape, dict_shape); None passes a value through.`,
       `_OPTION_TYPES: Dict[str, Any] = {`,
       ...optionTypes,
       `}`,
@@ -509,7 +514,8 @@ parts.push(
       `    that is how a \`dims\` entry tells a channel value from an interval.`,
       `    A ("class", ...) shape routes an instance of a named type's class (a`,
       `    LengthValue from percent(n)) to that type's shape, and any other value`,
-      `    to the rest.`,
+      `    to the rest. An ("either", ...) shape routes a list to its list shape`,
+      `    and any other value to its dict shape.`,
       `    """`,
       `    if shape is None or value is None:`,
       `        return value`,
@@ -523,6 +529,8 @@ parts.push(
       `            if isinstance(value, getattr(_ast, cls)):`,
       `                return _to_wire(sub, value, path)`,
       `        return _to_wire(shape[2], value, path)`,
+      `    if kind == "either":`,
+      `        return _to_wire(shape[1] if isinstance(value, (list, tuple)) else shape[2], value, path)`,
       `    if kind == "object":`,
       `        if not isinstance(value, dict):`,
       `            return value`,

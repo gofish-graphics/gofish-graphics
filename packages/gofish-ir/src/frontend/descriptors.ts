@@ -3367,12 +3367,22 @@ export function mapHeldNodes(
         );
       else {
         // The one branch that holds nodes, or of several, the one whose
-        // shape the value has (a palette's list or map of paints).
+        // shape the value has (a palette's list or map of paints). Two
+        // with that shape would leave the walk guessing, so the table may
+        // not declare them.
         const holding = type.options.filter(carriesNodes);
-        branch =
-          holding.length === 1
-            ? holding[0]
-            : holding.find((b) => hasShapeOf(b, value));
+        if (holding.length === 1) branch = holding[0];
+        else {
+          const shaped = holding.filter((b) => hasShapeOf(b, value));
+          if (shaped.length > 1)
+            throw new Error(
+              `[gofish] internal: ${shaped.length} branches of an untagged ` +
+                `union hold nodes and have the shape of this value, so it ` +
+                `could mean any of them. Tag the branches (\`kind\`) or give ` +
+                `them different shapes in descriptors.ts.`
+            );
+          branch = shaped[0];
+        }
       }
       return branch === undefined ? value : mapHeldNodes(branch, value, fn);
     }

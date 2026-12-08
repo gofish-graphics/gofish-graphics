@@ -350,7 +350,9 @@ function resolveHeldNodes(
 
 /** Options with a `coord` read back as the coordinate transform it
  *  names. */
-export function resolveOptions(raw: Record<string, any>): Record<string, any> {
+export function resolveCoordOption(
+  raw: Record<string, any>
+): Record<string, any> {
   const resolved: Record<string, any> = { ...raw };
   if (
     resolved.coord &&
@@ -689,7 +691,7 @@ function buildMark(markSpec: MarkSpec, ctx: IRContext): Mark<any> {
     const opts = resolveNodeRefs(
       "combinator-mark",
       spec.type,
-      resolveOptions(unwrapOpts(spec.options ?? {}, bridge)),
+      resolveCoordOption(unwrapOpts(spec.options ?? {}, bridge)),
       ctx
     );
     let mark = rebuild("combinator-mark", spec.type, opts, {
@@ -824,7 +826,9 @@ function chartFromIR(chartSpec: ChartSpec, ctx: IRContext): ChartBuilder<any> {
   // its mark again.
   const resolvedOptions = resolveHeldNodes(
     Frontend.CHART_OPTIONS,
-    resolveOptions(((chartSpec as any).options ?? {}) as Record<string, any>),
+    resolveCoordOption(
+      ((chartSpec as any).options ?? {}) as Record<string, any>
+    ),
     ctx
   );
   const chartData = dataFromIR(chartSpec.data, ctx);

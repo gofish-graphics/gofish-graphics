@@ -889,11 +889,10 @@ export class GoFishNode {
    *  and data backgrounds join the color scale with its own
    *  ({@link forEachColorChild}), and `layoutPatterns` lays them out. */
   public readonly patterns: readonly ResolvedPattern[];
-  /** The color that stands for this node, for a reader that wants one (a
-   *  `ref`, a connector's default paint, a tooltip's swatch), as its mark
-   *  declares it: a shape's data fill, else its stroke; a text's fill. A
-   *  color, never a pattern: a mark whose paint there is a pattern has
-   *  none (`colorOf`). */
+  /** The color that stands for this node, read by a `ref` and by a
+   *  connector's default paint, as its mark declares it: a shape's data
+   *  fill, else its stroke (`shapeColor`); a text's fill. A color, never a
+   *  pattern: a mark whose paint there is a pattern has none (`colorOf`). */
   public color?: MaybeValue<string>;
   /** Its first paint that is data, the fill before the stroke: the one
    *  paint of its own it puts in the color scale. A data stroke beside a

@@ -103,12 +103,13 @@ patterns and the applied `colorConfig`s into `PaintsFound` for
 config, the walk only gathers (`covered`). A palette may also hold patterns
 (`Color.palette([Pattern.lines, Pattern.dots])`): `assignPaletteColor` returns
 the pattern as the key's paint, and the `color` map holds it (`PalettePaint`).
-A node's `color`, the one color that stands for it for a `ref`, a
-connector's default paint or a tooltip swatch, is not read from its paints:
-each mark declares it, as a color and never a pattern (`colorOf` in
-`paint.ts`). A shape declares its data fill, else its stroke; a text its
-fill; a tween its data fill. A mark whose declared paint is a pattern has no
-color, so a line over it falls back to black.
+A node's `color`, the one color that stands for it for a `ref` and for a
+connector's default paint, is not read from its paints: each mark declares
+it, as a color and never a pattern (`colorOf` in `paint.ts`). A shape
+declares its data fill, else its stroke (`shapeColor`); a text its fill; a
+tween its data fill. A mark whose declared paint is a pattern has no color,
+so a line over it falls back to black. A tooltip's swatch does not read it:
+it takes the drawn item's stroke (`interaction/tooltipFocus.ts`).
 The pattern built from it lives in the scale's own `patterns` map, which
 `layoutPatterns` fills from the palette's entries, right after the walk, and
 `resolvePaint` reads. Its unit is built with no rows, so a field

@@ -1,5 +1,5 @@
 import { color6 } from "../../color";
-import { colorOf, resolvePaint, type PaintValue } from "../paint";
+import { shapeColor, resolvePaint, type PaintValue } from "../paint";
 import { path, transformPath } from "../../path";
 import { GoFishNode, outlineOverhang } from "../_node";
 import { GoFishAST } from "../_ast";
@@ -69,7 +69,7 @@ export const Ellipse = ({
       // (same array the closures below capture). See rect.tsx / _node passes.
       args: { dims },
       // The color that stands for it: its data fill, else its stroke.
-      color: colorOf(isValue(fill) ? fill : stroke),
+      color: shapeColor(fill, stroke),
       paints: [fill, stroke],
       strokeOverhang: outlineOverhang(stroke, strokeWidth),
       resolveUnderlyingSpace: (

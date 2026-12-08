@@ -28,7 +28,8 @@ if TYPE_CHECKING:
 # ("object", {py_key: (wire_key, shape)}), ("ref", name), ("array", shape),
 # ("tuple", (shape, ...)), ("record", value_shape),
 # ("tagged", tag_key, {tag_value: shape}),
-# ("class", ((py_class, shape), ...), rest_shape); None passes a value through.
+# ("class", ((py_class, shape), ...), rest_shape),
+# ("either", list_shape, dict_shape); None passes a value through.
 _OPTION_TYPES: Dict[str, Any] = {
     "AxisOptions": ("object", {"title": ("title", None), "side": ("side", None), "label": ("label", ("ref", "AxisLabelOptions")), "levels": ("levels", ("array", ("ref", "Calendar"))), "divider": ("divider", None)}),
     "AxisLabelOptions": ("object", {"angle": ("angle", None), "align": ("align", None)}),
@@ -38,8 +39,8 @@ _OPTION_TYPES: Dict[str, Any] = {
     "AxisInterval": ("object", {"min": ("min", None), "center": ("center", None), "max": ("max", None), "size": ("size", None), "embedded": ("embedded", None)}),
     "FieldPredicate": ("object", {"field": ("field", None), "between": ("between", None), "closed": ("closed", None)}),
     "Length": ("object", {"type": ("type", None), "percent": ("percent", None), "px": ("px", None), "fr": ("fr", None)}),
-    "Color": ("tagged", "_tag", {"palette": ("object", {"_tag": ("_tag", None), "values": ("values", ("record", ("ref", "Pattern")))}), "gradient": ("object", {"_tag": ("_tag", None), "stops": ("stops", None)})}),
-    "ChartOptions": ("object", {"w": ("w", ("ref", "Length")), "h": ("h", ("ref", "Length")), "coord": ("coord", None), "color": ("color", ("ref", "Color")), "axes": ("axes", ("ref", "AxesOptions")), "legend": ("legend", ("ref", "LegendOptions")), "padding": ("padding", None), "effect": ("effect", ("ref", "Effect")), "schema": ("schema", None)}),
+    "Color": ("tagged", "_tag", {"palette": ("object", {"_tag": ("_tag", None), "values": ("values", ("either", ("array", ("ref", "Pattern")), ("record", ("ref", "Pattern"))))}), "gradient": ("object", {"_tag": ("_tag", None), "stops": ("stops", None)})}),
+    "ChartOptions": ("object", {"w": ("w", ("ref", "Length")), "h": ("h", ("ref", "Length")), "coord": ("coord", None), "color": ("color", ("ref", "Color")), "axes": ("axes", ("ref", "AxesOptions")), "legend": ("legend", ("ref", "LegendOptions")), "padding": ("padding", None), "effect": ("effect", ("either", ("array", ("ref", "Effect")), ("ref", "Effect"))), "schema": ("schema", None)}),
     "AxisDimsValue": ("ref", "AxisInterval"),
     "Partition": ("tagged", "kind", {"second": ("object", {"kind": ("kind", None), "every": ("every", None)}), "minute": ("object", {"kind": ("kind", None), "every": ("every", None)}), "hour": ("object", {"kind": ("kind", None), "every": ("every", None)}), "day": ("object", {"kind": ("kind", None), "every": ("every", None)}), "weekday": ("object", {"kind": ("kind", None), "start": ("start", None)}), "week": ("object", {"kind": ("kind", None), "every": ("every", None), "start": ("start", None)}), "month": ("object", {"kind": ("kind", None), "every": ("every", None)}), "quarter": ("object", {"kind": ("kind", None), "every": ("every", None)}), "year": ("object", {"kind": ("kind", None), "every": ("every", None)}), "step": ("object", {"kind": ("kind", None), "size": ("size", None)}), "thresholds": ("object", {"kind": ("kind", None), "thresholds": ("thresholds", None)}), "quantiles": ("object", {"kind": ("kind", None), "quantiles": ("quantiles", None)})}),
     "StructBinning": ("tagged", "kind", {"hex": ("object", {"kind": ("kind", None), "radius": ("radius", ("object", {"x": ("x", None), "y": ("y", None)}))}), "voronoi": ("object", {"kind": ("kind", None), "seeds": ("seeds", None)})}),
@@ -72,7 +73,8 @@ def _to_wire(shape: Any, value: Any, path: str) -> Any:
     that is how a `dims` entry tells a channel value from an interval.
     A ("class", ...) shape routes an instance of a named type's class (a
     LengthValue from percent(n)) to that type's shape, and any other value
-    to the rest.
+    to the rest. An ("either", ...) shape routes a list to its list shape
+    and any other value to its dict shape.
     """
     if shape is None or value is None:
         return value
@@ -86,6 +88,8 @@ def _to_wire(shape: Any, value: Any, path: str) -> Any:
             if isinstance(value, getattr(_ast, cls)):
                 return _to_wire(sub, value, path)
         return _to_wire(shape[2], value, path)
+    if kind == "either":
+        return _to_wire(shape[1] if isinstance(value, (list, tuple)) else shape[2], value, path)
     if kind == "object":
         if not isinstance(value, dict):
             return value
@@ -184,7 +188,7 @@ def rect(*, debug: Optional[bool] = None, x: Optional[int | float | str] = None,
         ("stroke", _channel(_to_wire(("ref", "Pattern"), stroke, "stroke"))),
         ("strokeWidth", stroke_width),
         ("opacity", opacity),
-        ("effect", _to_wire(("ref", "Effect"), effect, "effect")),
+        ("effect", _to_wire(("either", ("array", ("ref", "Effect")), ("ref", "Effect")), effect, "effect")),
         ("key", key),
         ("rx", rx),
         ("ry", ry),
@@ -234,7 +238,7 @@ def circle(*, debug: Optional[bool] = None, x: Optional[int | float | str] = Non
         ("h", _channel(h)),
         ("emY", em_y),
         ("dims", _channel(_to_wire(("record", ("ref", "AxisDimsValue")), dims, "dims"))),
-        ("effect", _to_wire(("ref", "Effect"), effect, "effect")),
+        ("effect", _to_wire(("either", ("array", ("ref", "Effect")), ("ref", "Effect")), effect, "effect")),
         ("r", _channel(r)),
         ("area", _channel(area)),
         ("fill", _channel(_to_wire(("ref", "Pattern"), fill, "fill"))),
@@ -285,7 +289,7 @@ def ellipse(*, debug: Optional[bool] = None, x: Optional[int | float | str] = No
         ("h", _channel(_to_wire(("ref", "Length"), h, "h"))),
         ("emY", em_y),
         ("dims", _channel(_to_wire(("record", ("ref", "AxisDimsValue")), dims, "dims"))),
-        ("effect", _to_wire(("ref", "Effect"), effect, "effect")),
+        ("effect", _to_wire(("either", ("array", ("ref", "Effect")), ("ref", "Effect")), effect, "effect")),
         ("fill", _channel(_to_wire(("ref", "Pattern"), fill, "fill"))),
         ("stroke", _channel(_to_wire(("ref", "Pattern"), stroke, "stroke"))),
         ("strokeWidth", stroke_width),
@@ -332,7 +336,7 @@ def petal(*, debug: Optional[bool] = None, x: Optional[int | float | str] = None
         ("h", _channel(h)),
         ("emY", em_y),
         ("dims", _channel(_to_wire(("record", ("ref", "AxisDimsValue")), dims, "dims"))),
-        ("effect", _to_wire(("ref", "Effect"), effect, "effect")),
+        ("effect", _to_wire(("either", ("array", ("ref", "Effect")), ("ref", "Effect")), effect, "effect")),
         ("fill", _channel(_to_wire(("ref", "Pattern"), fill, "fill"))),
         ("stroke", _channel(_to_wire(("ref", "Pattern"), stroke, "stroke"))),
         ("strokeWidth", stroke_width),
@@ -385,7 +389,7 @@ def text(*, debug: Optional[bool] = None, x: Optional[int | float | str] = None,
         ("h", _channel(h)),
         ("emY", em_y),
         ("dims", _channel(_to_wire(("record", ("ref", "AxisDimsValue")), dims, "dims"))),
-        ("effect", _to_wire(("ref", "Effect"), effect, "effect")),
+        ("effect", _to_wire(("either", ("array", ("ref", "Effect")), ("ref", "Effect")), effect, "effect")),
         ("key", key),
         ("text", _channel(text)),
         ("fill", _channel(_to_wire(("ref", "Pattern"), fill, "fill"))),
@@ -439,7 +443,7 @@ def image(*, debug: Optional[bool] = None, x: Optional[int | float | str] = None
         ("h", _channel(_to_wire(("ref", "Length"), h, "h"))),
         ("emY", em_y),
         ("dims", _channel(_to_wire(("record", ("ref", "AxisDimsValue")), dims, "dims"))),
-        ("effect", _to_wire(("ref", "Effect"), effect, "effect")),
+        ("effect", _to_wire(("either", ("array", ("ref", "Effect")), ("ref", "Effect")), effect, "effect")),
         ("key", key),
         ("href", href),
         ("opacity", opacity),
@@ -464,7 +468,7 @@ def polygon(*, debug: Optional[bool] = None, effect: Optional[dict | list] = Non
     _kw: Dict[str, Any] = {}
     for _k, _v in [
         ("debug", debug),
-        ("effect", _to_wire(("ref", "Effect"), effect, "effect")),
+        ("effect", _to_wire(("either", ("array", ("ref", "Effect")), ("ref", "Effect")), effect, "effect")),
         ("points", points),
         ("fill", _channel(_to_wire(("ref", "Pattern"), fill, "fill"))),
         ("stroke", _channel(_to_wire(("ref", "Pattern"), stroke, "stroke"))),
@@ -518,7 +522,7 @@ def region(*, debug: Optional[bool] = None, fill: Optional[str | dict] = None, s
         ("stroke", _channel(_to_wire(("ref", "Pattern"), stroke, "stroke"))),
         ("strokeWidth", stroke_width),
         ("opacity", opacity),
-        ("effect", _to_wire(("ref", "Effect"), effect, "effect")),
+        ("effect", _to_wire(("either", ("array", ("ref", "Effect")), ("ref", "Effect")), effect, "effect")),
         ("inset", inset),
     ]:
         if _v is not None:
@@ -832,7 +836,7 @@ def _table_opts(*, by: dict, spacing: Optional[float | LengthValue | tuple] = No
     opts: Dict[str, Any] = {}
     for _k, _v in [
         ("by", _to_wire(("object", {"x": ("x", None), "y": ("y", None)}), by, "by")),
-        ("spacing", _to_wire(("ref", "Length"), spacing, "spacing")),
+        ("spacing", _to_wire(("either", ("tuple", (("ref", "Length"), ("ref", "Length"),)), ("ref", "Length")), spacing, "spacing")),
         ("numCols", num_cols),
         ("debug", debug),
     ]:
@@ -1279,7 +1283,7 @@ def _layer_opts(*, x: Optional[int | float | str] = None, cx: Optional[int | flo
         ("h", _channel(_to_wire(("ref", "Length"), h, "h"))),
         ("emY", em_y),
         ("dims", _channel(_to_wire(("record", ("ref", "AxisDimsValue")), dims, "dims"))),
-        ("effect", _to_wire(("ref", "Effect"), effect, "effect")),
+        ("effect", _to_wire(("either", ("array", ("ref", "Effect")), ("ref", "Effect")), effect, "effect")),
         ("key", key),
         ("coord", coord),
         ("axes", _to_wire(("ref", "AxesOptions"), axes, "axes")),
@@ -1390,7 +1394,7 @@ def _chart_opts(*, w: Optional[float | LengthValue] = None, h: Optional[float | 
         ("axes", _to_wire(("ref", "AxesOptions"), axes, "axes")),
         ("legend", _to_wire(("ref", "LegendOptions"), legend, "legend")),
         ("padding", padding),
-        ("effect", _to_wire(("ref", "Effect"), effect, "effect")),
+        ("effect", _to_wire(("either", ("array", ("ref", "Effect")), ("ref", "Effect")), effect, "effect")),
         ("schema", schema),
     ]:
         if _v is not None:

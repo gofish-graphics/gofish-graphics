@@ -104,12 +104,10 @@ drawn over (`target`), and the tier to draw over one chart's selection
    holds it. `chartBuilder.ts` sets `_chartContent` on the node a chart's
    mark resolves to and on the layer its frame holds, so in a `.layer()`
    chain the home is the target's own tier, and the transitions a tier
-   draws over its marks (`time.transition()`) are outside it. A node with
-   an `effect` between the target and that chart, the target excluded, is
-   the home instead: an effect covers everything inside its node, the
-   labels of the marks inside it included, and the wrapper carries the
-   home's effect (`wrapPreservingIdentity`'s `carry`), except when the home
-   is the target itself, whose own effect leaves its label out. Each home is
+   draws over its marks (`time.transition()`) are outside it. A label is an
+   annotation in this tier, not part of any mark's drawing, so the effect
+   of a mark or a layer inside the chart does not filter it; a chart's
+   effect does, since the tier is inside the chart. Each home is
    wrapped once in a `Layer` holding its original
    content plus one ref + `label` pair per (target × spec), drawn by
    `drawLabels`, and the
@@ -138,8 +136,8 @@ they occupy space in the **chart's** content (which its chrome rings — axes,
 titles, legends — and the canvas size inference see and reserve room for)
 without ever perturbing the marks' placement.
 
-The home depends only on the charts and effects around a mark, not on how
-its marks are grouped: wrapping a labeled mark in a one-child `layer` draws the same
+The home depends only on the charts around a mark, not on how its marks are
+grouped: wrapping a labeled mark in a one-child `layer` draws the same
 picture (asserted in `labelPlacement.test.ts`). A chart's labels paint above
 all of its marks, and every chooser label of a chart is placed in one run.
 

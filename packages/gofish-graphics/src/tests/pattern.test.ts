@@ -582,6 +582,10 @@ console.log("\n# a palette with no values is a named error");
     js.includes("[gofish] chart({ color })") && js.includes("values"),
     js
   );
+  check(
+    "a null color is no color option",
+    errorOf(() => chart(rows, { color: null })) === ""
+  );
 }
 
 console.log("\n# the SVG painter writes url(#…) on the mark's own shape");

@@ -61,7 +61,9 @@ A list of effects crosses as a list of these objects.
 Every member is drawn as one SVG `<filter>`. A list is one filter: each effect
 reads the result of the one before it. The filter covers the node's box and
 what the effects reach past it (a shadow's offset and blur, a wobble). On a
-`chart`, the box is the whole figure, its axes, titles and legend included.
+`chart`, the box is the whole figure, its axes, titles, legend and labels
+included. Labels are drawn apart from the marks, so the effect of a mark or
+a `layer` does not filter them. A tooltip is never filtered.
 
 The `effect` option takes members of the family only. Any other value, a
 string included, is an error.

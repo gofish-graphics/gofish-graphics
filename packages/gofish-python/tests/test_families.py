@@ -511,6 +511,15 @@ def test_a_palettes_bare_kinds_cross_as_values():
         chart([{"cat": "a"}], color={"_tag": "rainbow"})
 
 
+def test_a_palettes_paints_are_checked_as_a_list_and_as_a_map():
+    from gofish import Color
+
+    with pytest.raises(TypeError, match=r"color\['values'\]\[0\]\['kind'\].*'nope'"):
+        chart([{"cat": "a"}], color=Color.palette([{"kind": "nope"}]))
+    with pytest.raises(TypeError, match=r"color\['values'\]\['a'\]\['kind'\].*'nope'"):
+        chart([{"cat": "a"}], color=Color.palette({"a": {"kind": "nope"}}))
+
+
 def test_effect_takes_the_effect_family_only():
     # `effect` takes an Effect member or a list of them, not a CSS string.
     # A string crosses as it is, like any other bad strategy value: JS

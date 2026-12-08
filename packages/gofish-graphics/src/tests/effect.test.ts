@@ -490,42 +490,96 @@ console.log("# a mark's effect leaves its label unfiltered");
   );
 }
 
-console.log("# an effect covers the labels of the marks inside its node");
+console.log("# labels and tooltips are drawn in a tier of their own");
 {
   const rows = [
     { k: "a", v: 28 },
     { k: "b", v: 55 },
+    { k: "c", v: 43 },
   ];
   const filteredText = (dl: any) =>
     all(dl.items)
       .filter((i: any) => i.filter !== undefined)
       .flatMap((g: any) => all(g.children))
       .filter((i: any) => i.kind === "text");
-  // A layer with an effect around a labeled mark, inside a chart.
-  const inner = await chart(rows, { w: 200, h: 120, axes: false })
-    .flow(spread({ by: "k", dir: "x", spacing: 10 }))
-    .mark((d: any, k: any, c: any) =>
-      layer({ effect: Effect.grayscale }, [
-        rect({ w: 40, h: 40, fill: "red" }).label("v"),
-      ])(d, k, c)
-    )
-    .toDisplayList();
+  // A layer with an effect around a labeled mark, inside a chart's mark: the
+  // label is in the chart's label tier, outside the layer's effect, and the
+  // marks stay where they are with no effect.
+  const warnings: string[] = [];
+  const warn = console.warn;
+  console.warn = (...a: any[]) => warnings.push(a.join(" "));
+  const bars = async (effect: boolean) =>
+    chart(rows, { w: 200, h: 120, axes: false })
+      .flow(spread({ by: "k", dir: "y", spacing: 10 }))
+      .mark(
+        layer(effect ? { effect: Effect.grayscale } : {}, [
+          rect({ w: "v", h: 20 }).label("k"),
+        ])
+      )
+      .toDisplayList();
+  const plain = await bars(false);
+  const grey = await bars(true);
+  console.warn = warn;
+  const ys = (dl: any) =>
+    all(dl.items)
+      .filter((i: any) => i.kind === "rect")
+      .map((r: any) => r.y)
+      .join();
   check(
-    "a layer's effect filters the label of a mark inside it",
-    filteredText(inner).length === 2,
-    inner.items
+    "a layer's effect moves no mark",
+    ys(grey) === ys(plain) && warnings.length === 0,
+    { plain: ys(plain), grey: ys(grey), warnings }
   );
-  // The same layer around a nested chart filters its labels too.
+  check(
+    "and leaves the label of a mark inside it unfiltered",
+    filteredText(grey).length === 0 &&
+      all(grey.items).filter((i: any) => i.filter !== undefined).length === 3,
+    grey.items
+  );
+  // A layer around a whole chart filters that chart's labels: the chart's
+  // label tier is inside the chart.
   const nested = await layer({ effect: Effect.grayscale }, [
     chart(rows, { w: 200, h: 120, axes: false })
       .flow(spread({ by: "k", dir: "x", spacing: 10 }))
-      .mark(rect({ w: 40, h: 40, fill: "red" }).label("v")),
+      .mark(rect({ h: "v" }).label("v")),
   ]).toDisplayList({ w: 200, h: 120 });
   check(
-    "and of a mark in a chart inside it",
-    filteredText(nested).length === 2,
+    "a layer around a chart filters the chart's labels",
+    filteredText(nested).length === 3,
     nested.items
   );
+  // A tooltip is an overlay over the chart, never filtered.
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  await chart(rows, { w: 200, h: 120, effect: Effect.blur(2) })
+    .flow(spread({ by: "k", dir: "x", spacing: 10 }))
+    .mark(rect({ h: "v" }).tooltip())
+    .render(container, {});
+  await settle();
+  const svg = container.querySelector("svg")!;
+  const bar = [...container.querySelectorAll("rect")].find(
+    (r) => Number(r.getAttribute("height")) > 0
+  )!;
+  const box = (bar as any).getBoundingClientRect?.();
+  for (const type of ["pointermove"])
+    svg.dispatchEvent(
+      new (globalThis as any).PointerEvent(type, {
+        clientX: (box?.x ?? 0) + Number(bar.getAttribute("x") ?? 0) + 5,
+        clientY: (box?.y ?? 0) + Number(bar.getAttribute("y") ?? 0) + 5,
+        bubbles: true,
+        pointerType: "mouse",
+      })
+    );
+  await settle();
+  const tip = [...container.querySelectorAll("rect")].find(
+    (r) => r.getAttribute("stroke") === "#c9ced6"
+  );
+  check(
+    "a chart's effect leaves its tooltip unfiltered",
+    tip !== undefined && tip.closest("g[filter]") === null,
+    container.innerHTML.slice(0, 2000)
+  );
+  container.remove();
 }
 
 console.log("# a chart's effect filters the whole figure, chrome included");
@@ -553,6 +607,28 @@ console.log("# a chart's effect filters the whole figure, chrome included");
     (i: any) => i.kind !== "group" && !inside.includes(i)
   );
   check("nothing is drawn outside it", ink.length === 0, ink);
+  const labeled = await chart(
+    [
+      { k: "a", v: 2 },
+      { k: "b", v: 5 },
+    ],
+    { w: 100, h: 80, effect: Effect.blur(2) }
+  )
+    .flow(spread({ by: "k", dir: "x" }))
+    .mark(rect({ h: "v" }).label("v"))
+    .toDisplayList({ w: 200, h: 200 });
+  const lg = all(labeled.items).filter((i: any) => i.filter !== undefined);
+  const texts = (items: any[]) =>
+    all(items)
+      .filter((i: any) => i.kind === "text")
+      .map((t: any) => t.text);
+  check(
+    "its labels and axes are inside it with the bars",
+    lg.length === 1 &&
+      ["2", "5"].every((v) => texts(lg[0].children).includes(v)) &&
+      texts(labeled.items).length === texts(lg[0].children).length,
+    labeled.items
+  );
   const one = await chart({ w: 100, h: 80, effect: Effect.blur(2) })
     .mark(rect({ w: 10, h: 10 }))
     .toDisplayList({ w: 200, h: 200 });

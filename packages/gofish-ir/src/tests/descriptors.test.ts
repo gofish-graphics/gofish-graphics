@@ -32,6 +32,8 @@ import {
   OPTION_TYPES,
   STRATEGIES,
   resolveFields,
+  mapHeldNodes,
+  t,
   type FieldGroup,
   type FieldType,
 } from "../frontend/descriptors.js";
@@ -702,6 +704,31 @@ for (const [kind, table] of Object.entries(DESCRIPTOR_TABLES)) {
         kind === "constraint"
       );
   }
+}
+
+// An untagged union whose node-holding branches share a value's shape would
+// leave the walk guessing: it is an internal error, not a silent first pick.
+{
+  const mark = t.ref("MarkIR");
+  const ambiguous = t.union(t.array(mark), t.array(t.union(t.string, mark)));
+  let message = "";
+  try {
+    mapHeldNodes(ambiguous, [{ type: "rect" }], (v) => v);
+  } catch (e) {
+    message = String(e);
+  }
+  check(
+    "mapHeldNodes: two node-holding branches of one shape is an error",
+    message.includes("[gofish] internal") && message.includes("2 branches"),
+    message
+  );
+  const palette = t.union(t.array(mark), t.record(mark));
+  check(
+    "mapHeldNodes: a list and a map are told apart by shape",
+    JSON.stringify(mapHeldNodes(palette, { a: 1 }, () => "x")) ===
+      '{"a":"x"}' &&
+      JSON.stringify(mapHeldNodes(palette, [1], () => "x")) === '["x"]'
+  );
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

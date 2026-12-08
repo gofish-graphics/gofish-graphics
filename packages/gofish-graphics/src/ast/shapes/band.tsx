@@ -27,8 +27,7 @@
  *   draws it (`drawnRowPoints`), so a tooltip can focus one row of it.
  */
 import { color6 } from "../../color";
-import { colorOf, resolvePaint, type PaintValue } from "../paint";
-import { isValue } from "../data";
+import { shapeColor, resolvePaint, type PaintValue } from "../paint";
 import {
   curve as bezierCurve,
   mapPathPoints,
@@ -347,7 +346,7 @@ export const Band = ({
       // Labeled by its outline: a line at its end, a band inside itself.
       labelPlacement: "outline",
       // The color that stands for it: its data fill, else its stroke.
-      color: colorOf(isValue(fill) ? fill : strokeColor),
+      color: shapeColor(fill, strokeColor),
       paints: [fill, strokeColor],
       strokeOverhang: outlineOverhang(strokeColor, strokeWidth),
       // A band of amounts can be moved by an offset that changes along its
