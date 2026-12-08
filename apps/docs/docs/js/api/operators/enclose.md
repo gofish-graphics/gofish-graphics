@@ -120,7 +120,7 @@ rect would be. `Shape.box()` draws that box, and a blob lies inside it; an
 oval may reach past it. A member placed by data positions spans the pixels its
 positions map to, and the outline goes around that. A room narrower than
 twice the padding leaves the member no size, so the outline is wider than
-the room, and a layout warning says so.
+the room.
 
 `avoiding` lists the nodes the outline keeps out of, for every shape: a list
 of nodes or refs, or one `selectAll(name)`. The outline is cut so that it
