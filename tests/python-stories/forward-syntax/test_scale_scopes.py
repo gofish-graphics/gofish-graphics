@@ -242,3 +242,27 @@ def story_owners_with_no_size():
         ),
         {},
     )
+
+
+def _rain_panel(s, scales=None):
+    return (
+        chart(_at(s), **({"scales": scales} if scales else {}))
+        .flow(spread(by="quarter", dir="x"))
+        .mark(rect(h="rain"))
+    )
+
+
+def story_owner_beside_shared():
+    """Two stations share their rain scale and the third owns its own."""
+    return (
+        spread(
+            [
+                _rain_panel("A"),
+                _rain_panel("B"),
+                _rain_panel("C", {"rain": "independent"}),
+            ],
+            dir="x",
+            spacing=40,
+        ),
+        {"w": 600, "h": 180, "axes": True},
+    )

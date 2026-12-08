@@ -344,3 +344,23 @@ export const OwnersWithNoSize: StoryObj = {
     return container;
   },
 };
+
+// Two stations share their rain scale and the third owns its own. The
+// owner's plot box is the box the sharing panels' plots get; only its axis
+// values are its own.
+const rainPanel = (s: string, scales?: { rain: "independent" }) =>
+  chart(at(s), scales ? { scales } : {})
+    .flow(spread({ by: "quarter", dir: "x" }))
+    .mark(rect({ h: "rain" }));
+
+export const OwnerBesideShared: StoryObj = {
+  render: () => {
+    const container = initializeContainer();
+    spread({ dir: "x", spacing: 40 }, [
+      rainPanel("A"),
+      rainPanel("B"),
+      rainPanel("C", { rain: "independent" }),
+    ]).render(container, { w: 600, h: 180, axes: true });
+    return container;
+  },
+};
