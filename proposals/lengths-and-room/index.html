@@ -1,0 +1,1450 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Lengths and their room</title>
+    <meta
+      name="claude:search"
+      content="A design note for the GoFish visualization library on how a length is read against the room its parent gives it. It shows rendered examples of layout faults with their code, a table that sorts them into a units question and a room question, precedent from CSS, Flutter, Typst and R grid units, candidate rules, and a recommendation."
+    />
+    <link
+      rel="stylesheet"
+      media="(prefers-color-scheme: light)"
+      href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css"
+    />
+    <link
+      rel="stylesheet"
+      media="(prefers-color-scheme: dark)"
+      href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css"
+    />
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --fg: #1f2328;
+        --bg: #ffffff;
+        --muted: #59636e;
+        --line: #d1d9e0;
+        --code: #f6f8fa;
+        --link: #0969da;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --fg: #e6edf3;
+          --bg: #0d1117;
+          --muted: #9198a1;
+          --line: #3d444d;
+          --code: #161b22;
+          --link: #4493f8;
+        }
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--fg);
+        font:
+          16px/1.6 system-ui,
+          -apple-system,
+          "Segoe UI",
+          sans-serif;
+      }
+      main {
+        max-width: 860px;
+        margin: 0 auto;
+        padding: 32px 20px 80px;
+      }
+      h1 {
+        font-size: 2em;
+        margin-top: 0;
+      }
+      h2 {
+        border-bottom: 1px solid var(--line);
+        padding-bottom: 4px;
+        margin-top: 2.2em;
+      }
+      h3 {
+        margin-top: 1.8em;
+      }
+      a {
+        color: var(--link);
+      }
+      code {
+        background: var(--code);
+        padding: 1px 4px;
+        border-radius: 4px;
+        font-size: 0.9em;
+      }
+      pre {
+        background: var(--code);
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        padding: 12px;
+        overflow-x: auto;
+        margin-bottom: 8px;
+      }
+      pre code {
+        background: none;
+        padding: 0;
+      }
+      pre code.hljs {
+        background: none;
+        padding: 0;
+      }
+      img {
+        max-width: 100%;
+        background: #fff;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        vertical-align: top;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        font-size: 0.9em;
+        margin: 16px 0;
+        display: block;
+        overflow-x: auto;
+      }
+      th,
+      td {
+        border: 1px solid var(--line);
+        padding: 6px 8px;
+        text-align: left;
+        vertical-align: top;
+      }
+      th {
+        background: var(--code);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Lengths and their room</h1>
+      <h2>Summary</h2>
+      <p>
+        The hypothesis is half right. Four of the examples (<a
+          href="https://github.com/gofish-graphics/gofish-graphics/issues/1434"
+          >#1434</a
+        >,
+        <a href="https://github.com/gofish-graphics/gofish-graphics/issues/1417"
+          >#1417</a
+        >,
+        <a href="https://github.com/gofish-graphics/gofish-graphics/issues/1433"
+          >#1433</a
+        >,
+        <a href="https://github.com/gofish-graphics/gofish-graphics/issues/1449"
+          >#1449</a
+        >) ask one question about units, namely which scale reads a length whose
+        unit is not the unit of the space around it. The engine already has an
+        answer for a bubble in a scatter, and the faults are the places that
+        answer is not applied, plus one place (a gap under a coordinate
+        transform) where it cannot be applied.
+      </p>
+      <p>
+        Four other examples (<a
+          href="https://github.com/gofish-graphics/gofish-graphics/issues/1451"
+          >#1451</a
+        >,
+        <a href="https://github.com/gofish-graphics/gofish-graphics/issues/1450"
+          >#1450</a
+        >,
+        <a href="https://github.com/gofish-graphics/gofish-graphics/issues/1447"
+          >#1447</a
+        >,
+        <a href="https://github.com/gofish-graphics/gofish-graphics/issues/1446"
+          >#1446</a
+        >) have no unit mismatch in them. They ask which box a length's room is
+        and where that room starts. The engine answers that question in two
+        places that disagree.
+        <a href="https://github.com/gofish-graphics/gofish-graphics/issues/1430"
+          >#1430</a
+        >
+        is a third, separate question about the packing algorithm.
+      </p>
+      <p>
+        I recommend two rules, one per question. For units, a data size whose
+        unit differs from the unit of the data position that places it gets a
+        scale of its own (the existing glyph rule, applied to every node and not
+        only to leaf marks), and a coordinate transform measures its angle in
+        pixels at its outer radius. For room, a child's room is its parent's
+        content box, worked out once as a claim in σ and read by both the claim
+        walk and layout.
+      </p>
+      <h2>Terms</h2>
+      <ul>
+        <li>
+          <strong>Underlying space</strong> is the space layout works in,
+          between the data and the pixels. Layout happens there, before any
+          coordinate transform bends it.
+        </li>
+        <li>
+          <strong>Room</strong> is the size a parent gives a child to lay itself
+          out in.
+        </li>
+        <li>
+          <strong>Claim</strong> is the size a node asks for, written as a
+          function of σ.
+        </li>
+        <li>
+          <strong>σ</strong> (sigma) is the scale factor a scope solves for, in
+          pixels per unit of its content. A scope solves its root claim at σ
+          equal to its room.
+        </li>
+        <li>
+          <strong>Pwl</strong> is the engine's piecewise linear function of σ.
+          Every claim is one, except a claim solved by search.
+        </li>
+        <li>
+          <strong>Band</strong> is a node whose room is one share of its scope,
+          so its room is σ itself, not a number known before the solve.
+        </li>
+        <li>
+          <strong>Length</strong> is a size or gap written as
+          <code>percent(n)</code> or <code>fr(n)</code>, or as a plain number
+          (pixels), or as a data value.
+        </li>
+        <li>
+          <strong>Unit</strong> is what a length is measured in, such as pixels,
+          a percent of a room, a share, radians, or a data unit such as dollars.
+        </li>
+        <li>
+          <strong>Glyph size</strong> is a data size that gets a scale of its
+          own because the mark is placed at a data position in another unit (<a
+            href="https://github.com/gofish-graphics/gofish-graphics/issues/972"
+            >#972</a
+          >). A bubble in a scatter is the standard glyph.
+        </li>
+        <li>
+          <strong>Content box</strong> is a box less its own padding.
+          <strong>Border box</strong> is the box with its padding.
+        </li>
+      </ul>
+      <h2>The examples</h2>
+      <p>
+        Every picture below is a render of current
+        <code>main</code> (<code>1682de2db</code>), made with
+        <code>pnpm capture-one</code> from
+        <code
+          >packages/gofish-graphics/stories/_proposals/LengthsAndRoom.stories.tsx</code
+        >. The dashed red line is the canvas. Each picture was looked at, and
+        every number was read from the normalized DOM next to it.
+      </p>
+      <h3>
+        1. A data position plus a data size in another unit (<a
+          href="https://github.com/gofish-graphics/gofish-graphics/issues/1434"
+          >#1434</a
+        >)
+      </h3>
+      <p>
+        #1434 says a circle placed by a data position with a data radius in
+        another unit must not span one interval from its position. It blocks the
+        fix for
+        <a href="https://github.com/gofish-graphics/gofish-graphics/issues/1417"
+          >#1417</a
+        >.
+      </p>
+      <pre><code class="language-js">chart([
+  { gdp: 100, life: 50, pop: 1000 },
+  { gdp: 200, life: 60, pop: 10 },
+  { gdp: 300, life: 70, pop: 100 },
+])
+  .flow(group({ by: &quot;gdp&quot; }))
+  .mark(circle({ x: &quot;gdp&quot;, y: &quot;life&quot;, r: &quot;pop&quot; }))
+  .render(container, { w: 400, h: 300 });
+</code></pre>
+      <p>
+        <img
+          src="img/data-size-other-unit.png"
+          alt="Three bubbles, two of them thousands of pixels wide past the canvas"
+        />
+      </p>
+      <p>
+        <strong>What is drawn.</strong> The radii are 1716.8, 17.2 and 171.7 px.
+        That is <code>pop</code> times the x axis's σ, 1.717 px per dollar of
+        <code>gdp</code>. The engine warns that the graphic draws 3080.6 px past
+        the canvas on x and 3179.5 px on y. Declaring the units
+        (<code>Unit(&quot;USD&quot;)</code>,
+        <code>Unit(&quot;people&quot;)</code>, both summable) gives the same
+        numbers; I checked it in a scratch script against <code>dist</code>.
+      </p>
+      <p>
+        <strong>What should be drawn.</strong> The same as the scatter spelling,
+        which main gets right. There <code>pop</code> is a glyph size with a
+        scale of its own, and the largest bubble is 30 px across (radii 15, 1.5
+        and 0.15 px; the range is the placeholder <code>GLYPH_ROOM_PX</code> in
+        <code>ast/solver/scopes.ts:250</code>).
+      </p>
+      <pre><code class="language-js">chart(rows)
+  .flow(scatter({ by: &quot;gdp&quot;, x: &quot;gdp&quot;, y: &quot;life&quot; }))
+  .mark(circle({ r: &quot;pop&quot; }))
+  .render(container, { w: 400, h: 300 });
+</code></pre>
+      <p>
+        <img
+          src="img/scatter-spelling.png"
+          alt="The scatter spelling. The largest bubble is 30 px across"
+        />
+      </p>
+      <p>
+        <strong>Which units meet.</strong> A length in <code>pop</code> meets an
+        axis whose σ is in <code>gdp</code>. The rule for this exists
+        (<code>GoFishNode.isGlyph</code>, <code>_node.ts:1418</code>). It does
+        not fire because the circle's x space is only the point at its position
+        (<code>pointOrMagnitude</code>, <code>underlyingSpace.ts:614</code>), so
+        the node's unit on x is the position's unit, and
+        <code>foreignPlaced</code> (<code>_node.ts:1462-1488</code>) compares
+        the position's unit with itself. The size's unit is never read.
+      </p>
+      <h3>
+        2. A data position plus a data size in the same unit (<a
+          href="https://github.com/gofish-graphics/gofish-graphics/issues/1417"
+          >#1417</a
+        >)
+      </h3>
+      <p>
+        #1417 says a circle with a data position and a data size counts only its
+        position, so it draws past the canvas, where a rect with the same values
+        fits.
+      </p>
+      <pre><code class="language-js">layer([circle({ x: v(3), w: v(2) }), circle({ x: v(0), w: v(1) })]).render(
+  container,
+  { w: 300, h: 300 }
+);
+</code></pre>
+      <p>
+        <img
+          src="img/data-size-same-unit.png"
+          alt="Two circles. The blue one draws past the canvas"
+        />
+      </p>
+      <p>
+        <strong>What is drawn.</strong> Centers at x 400 and 50 with radii 100
+        and 50, so the blue circle ends 200 px past the canvas. The same values
+        in <code>rect</code> fit (x 180, w 120 and x 0, w 60):
+      </p>
+      <p>
+        <img
+          src="img/data-size-same-unit-rect.png"
+          alt="The same values as rects fit"
+        />
+      </p>
+      <p>
+        <strong>What should be drawn.</strong> The rects' extents.
+        <strong>Which units meet.</strong> A size in the position's own unit, so
+        it is a length of the axis and should span <code>[x, x + w]</code>. A
+        rect does span it (<code>rect.tsx:200-207</code>), but it takes the
+        position's unit for the whole interval and never checks the size's unit.
+        That unchecked join is why
+        <a href="https://github.com/gofish-graphics/gofish-graphics/issues/1440"
+          >#1440</a
+        >'s fix for
+        <a href="https://github.com/gofish-graphics/gofish-graphics/issues/1417"
+          >#1417</a
+        >
+        stretched
+        <a href="https://github.com/gofish-graphics/gofish-graphics/issues/1434"
+          >#1434</a
+        >'s axis.
+      </p>
+      <h3>
+        3. A pack of data sizes inside a scatter (<a
+          href="https://github.com/gofish-graphics/gofish-graphics/issues/1433"
+          >#1433</a
+        >)
+      </h3>
+      <p>
+        #1433 says a pack whose circles draw sizes from data needs a size scale
+        of its own when the scope around it places things by data positions in
+        another unit.
+      </p>
+      <pre><code class="language-js">chart(places)
+  .flow(scatter({ by: &quot;g&quot;, x: &quot;lon&quot;, y: &quot;lat&quot; }), pack({ spacing: 1 }))
+  .mark(circle({ r: &quot;c&quot; }))
+  .render(container, { w: 400, h: 300 });
+</code></pre>
+      <p>
+        <img
+          src="img/pack-in-scatter.png"
+          alt="Packs whose circles are sized in pixels per degree of longitude"
+        />
+      </p>
+      <p>
+        <strong>What is drawn on main.</strong> The pack does not throw here (a
+        pack alone of data sizes does,
+        <a href="https://github.com/gofish-graphics/gofish-graphics/issues/967"
+          >#967</a
+        >). Each radius is <code>c</code> times 5.786 px, which is the x axis's
+        σ in pixels per degree of longitude. The packs draw 35.2 px before and
+        52.3 px past the canvas on x. On
+        <a href="https://github.com/gofish-graphics/gofish-graphics/issues/1426"
+          >#1426</a
+        >
+        this spec throws on purpose; I did not build that branch.
+      </p>
+      <p>
+        <strong>What should be drawn.</strong> Each pack sized as one glyph, as
+        the plain circles in the scatter above are.
+        <strong>Which units meet.</strong> A length in <code>c</code> meets a
+        scope whose σ is in degrees. The glyph test runs per leaf against its
+        own parent. The circle's parent is the pack, which places nothing at a
+        data position, so the circle counts as a length of the scatter's axis.
+        The node that is placed at a data position is the pack, and nothing asks
+        the question there.
+      </p>
+      <h3>
+        4. A percent inside an enclose (<a
+          href="https://github.com/gofish-graphics/gofish-graphics/issues/1451"
+          >#1451</a
+        >)
+      </h3>
+      <p>
+        #1451 says a percent length inside an <code>enclose</code> reads the
+        room outside the enclose's padding.
+      </p>
+      <pre><code class="language-js">enclose({ shape: Shape.box(), padding: 12, stroke: &quot;black&quot;, fill: &quot;none&quot; }, [
+  rect({ w: percent(100), h: 50, fill: &quot;red&quot; }),
+]).render(container, { w: 200, h: 100 });
+</code></pre>
+      <p>
+        <img
+          src="img/percent-in-enclose.png"
+          alt="A red rect 200 px wide inside an outline 224 px wide"
+        />
+      </p>
+      <p>
+        <strong>What is drawn.</strong> The red rect is 200 px at x 12, and the
+        outline is 224 px, so it draws 24 px past the canvas. The engine warns
+        that the rect needs 200 px in a 175 px slot.
+      </p>
+      <p>
+        <strong>What should be drawn.</strong> A 176 px rect inside a 200 px
+        outline. <strong>Which units meet.</strong> None that differ. A percent
+        meets a room in pixels. The question is which box.
+        <code>roomFor</code> (<code>_node.ts:1988</code>) passes through the
+        enclose, which hugs its content, and reads the canvas.
+      </p>
+      <p>The same in a band. Each enclose is a share of a spread:</p>
+      <pre><code class="language-js">const padded = () =&gt;
+  enclose({ padding: 12, stroke: &quot;black&quot;, fill: &quot;none&quot; }, [
+    rect({ h: 50, fill: &quot;#ccc&quot; }),
+    rect({ w: percent(50), h: 20, fill: &quot;#4c78a8&quot; }),
+  ]);
+spread({ dir: &quot;x&quot;, spacing: 0 }, [padded(), padded()]).render(container, {
+  w: 400,
+  h: 100,
+});
+</code></pre>
+      <p>
+        <img
+          src="img/percent-in-enclose-band.png"
+          alt="Two enclosures in a band. The gray rect fills 200.5 px, the blue percent reads 87.75 px"
+        />
+      </p>
+      <p>
+        <strong>What is drawn.</strong> The gray rect, which fills its room, is
+        200.5 px. The blue <code>percent(50)</code> is 87.75 px, which is half
+        of σ = 175.5. So two siblings in one enclose read two different rooms,
+        200.5 px and 175.5 px. The scope solved σ as the room inside each
+        padding (<code>2σ + 49 = 400</code>), so the percent is right and the
+        gray rect, laid out in the whole band, is the one that draws past the
+        canvas.
+      </p>
+      <h3>
+        5. A percent in a band beside an enclose (<a
+          href="https://github.com/gofish-graphics/gofish-graphics/issues/1450"
+          >#1450</a
+        >)
+      </h3>
+      <p>
+        #1450 says a percent in a band reads a room one padding too small on
+        each side when the band also holds an <code>enclose</code>.
+      </p>
+      <pre><code class="language-js">const o = { padding: 10, stroke: &quot;black&quot;, fill: &quot;none&quot; };
+const band = () =&gt;
+  layer([
+    enclose(o, [rect({ h: 50, fill: &quot;gray&quot; })]),
+    rect({ w: percent(100), h: 20, fill: &quot;steelblue&quot; }),
+  ]);
+spread({ dir: &quot;x&quot;, spacing: 0 }, [band(), band()]).render(container, {
+  w: 400,
+  h: 200,
+});
+</code></pre>
+      <p>
+        <img
+          src="img/percent-beside-enclose-in-band.png"
+          alt="The blue percent rect is 179.5 px; the gray rect beside it is 200.5 px"
+        />
+      </p>
+      <p>
+        <strong>What is drawn.</strong> The blue <code>percent(100)</code> is
+        179.5 px. The gray rect in the enclose beside it fills 200.5 px. With an
+        enclose around both, the blue rect is 158.5 px:
+      </p>
+      <p>
+        <img
+          src="img/percent-beside-enclose-nested.png"
+          alt="Nested. The blue percent rect is 158.5 px"
+        />
+      </p>
+      <p>
+        <strong>What should be drawn.</strong> 200 px in the first case and 180
+        px in the second (the issue's numbers; under the content box rule below
+        the second is 180 px less the outer padding's stroke).
+        <strong>Which units meet.</strong> None that differ. The scope solves
+        <code>2σ + 41 = 400</code> (two paddings of 10 on each band plus the
+        stroke), so σ = 179.5. <code>roomFor</code> returns σ for a band
+        (<code>_node.ts:2019</code>). Layout hands the band σ plus what its
+        claim adds, 200.5 px. These are the two answers, and they differ by the
+        padding.
+      </p>
+      <h3>
+        6. A percent inside an enclose with <code>avoiding</code> (<a
+          href="https://github.com/gofish-graphics/gofish-graphics/issues/1447"
+          >#1447</a
+        >)
+      </h3>
+      <p>
+        #1447 says the same percent reads the whole canvas when the enclose has
+        <code>avoiding</code>.
+      </p>
+      <pre><code class="language-js">const OB = createName(&quot;ob&quot;);
+const E = (avoiding) =&gt;
+  enclose({ padding: 10, stroke: &quot;black&quot;, fill: &quot;none&quot;, avoiding }, [
+    rect({ h: 50, fill: &quot;#ccc&quot; }),
+    rect({ w: percent(50), h: 20, fill: &quot;steelblue&quot; }),
+  ]);
+layer([
+  rect({ x: 0, y: 200, w: 5, h: 5, fill: &quot;red&quot; }).name(OB),
+  spread({ dir: &quot;x&quot;, spacing: 0 }, [E([ref(OB)]), E([ref(OB)])]),
+]).render(container, { w: 400, h: 300 });
+</code></pre>
+      <p>
+        <img
+          src="img/percent-in-enclose-avoiding.png"
+          alt="With avoiding, each blue rect is 200 px"
+        />
+      </p>
+      <p>
+        <strong>What is drawn.</strong> Each blue rect is 200 px with
+        <code>avoiding</code>, and 89.75 px without it:
+      </p>
+      <p>
+        <img
+          src="img/percent-in-enclose-not-avoiding.png"
+          alt="Without avoiding, each blue rect is 89.75 px"
+        />
+      </p>
+      <p>
+        <strong>What should be drawn.</strong> The same width with and without
+        <code>avoiding</code>. <strong>Which units meet.</strong> None. This is
+        a plain bug in the room walk.
+        <code>isBand</code> (<code>_node.ts:2028-2038</code>) answers no as soon
+        as a child is not a <code>GoFishNode</code> (line 2034), and an avoided
+        node is a <code>GoFishRef</code> child. It needs no design decision
+        beyond the room rule, and it disappears under any rule that reads the
+        room from the members only.
+      </p>
+      <h3>
+        7. A pixel length under a polar coordinate (<a
+          href="https://github.com/gofish-graphics/gofish-graphics/issues/1449"
+          >#1449</a
+        >)
+      </h3>
+      <p>
+        #1449 says an enclose's pixel padding under
+        <code>Coord.polar()</code> is read in radians, and that
+        <code>spread</code>'s pixel <code>spacing</code> has the same fault.
+      </p>
+      <pre><code class="language-js">const spreadPolar = (spacing) =&gt;
+  chart(kv, { coord: Coord.polar() })
+    .flow(spread({ by: &quot;k&quot;, dir: &quot;x&quot;, spacing }))
+    .mark(rect({ h: &quot;v&quot;, fill: &quot;#4c78a8&quot;, stroke: &quot;white&quot; }));
+spreadPolar(0).render(container, { w: 200, h: 200 });
+spreadPolar(1).render(container, { w: 200, h: 200 });
+</code></pre>
+      <p>
+        <img src="img/spacing-under-polar0.png" alt="spacing 0" />
+        <img
+          src="img/spacing-under-polar1.png"
+          alt="spacing 1. The gaps are about one radian"
+        />
+      </p>
+      <p>
+        <strong>What is drawn.</strong> With <code>spacing: 1</code> each gap is
+        about one radian (57 degrees), not one pixel. I measured this by eye
+        from the picture. It follows from the code: a polar coordinate hands its
+        content an angular budget of 2π (<code>coord.tsx:388-392</code>), and a
+        number is a length of that budget.
+      </p>
+      <p>The padding case on main:</p>
+      <pre><code class="language-js">chart(kv, { coord: Coord.polar() })
+  .flow(spread({ by: &quot;k&quot;, dir: &quot;x&quot; }), enclose({ padding: 2 }))
+  .mark(rect({ h: &quot;v&quot; }))
+  .render(container, { w: 200, h: 200 });
+</code></pre>
+      <p>
+        <img
+          src="img/padding-under-polar.png"
+          alt="Polar enclose on main. The wedges fill their bands and the outlines are small flat rectangles"
+        />
+      </p>
+      <p>
+        <strong>What is drawn on main.</strong> The members fill their bands and
+        the outlines are small flat rectangles. Main never subtracts the
+        padding, so the radian fault does not show here. The flat outline is
+        <a href="https://github.com/gofish-graphics/gofish-graphics/issues/1342"
+          >#1342</a
+        >
+        (an outline is computed unbent under a coordinate transform). The 4
+        radian collapse the issue reports is
+        <a href="https://github.com/gofish-graphics/gofish-graphics/issues/1440"
+          >#1440</a
+        >'s, which subtracts the padding; I did not build
+        <a href="https://github.com/gofish-graphics/gofish-graphics/issues/1440"
+          >#1440</a
+        >.
+      </p>
+      <p>
+        <strong>What should be drawn.</strong> A gap or padding of about the
+        size written, in pixels. <strong>Which units meet.</strong> A pixel
+        length meets a room in radians. This is the hypothesis's question. It
+        differs from examples 1 to 3 in one way. A data size in another unit can
+        take a scale of its own, but a gap cannot, because a gap only exists in
+        the space it separates.
+      </p>
+      <h3>
+        8. A layer that hands each child the whole room (<a
+          href="https://github.com/gofish-graphics/gofish-graphics/issues/1446"
+          >#1446</a
+        >)
+      </h3>
+      <p>
+        #1446 says a <code>layer</code> handed a room gives each child the whole
+        room, so a child whose box starts below its origin pushes its siblings
+        past the room.
+      </p>
+      <pre><code class="language-js">layer([
+  rect({ h: 10, fill: &quot;#999&quot; }),
+  enclose({ padding: 12, shape: Shape.box(), stroke: &quot;black&quot;, fill: &quot;none&quot; }, [
+    rect({ h: 40 }),
+  ]),
+]).render(container, { w: 200, h: 80 });
+
+layer([
+  rect({ h: 10, fill: &quot;#999&quot; }),
+  rect({ w: -40, h: 30, fill: &quot;#e45756&quot; }),
+]).render(container, { w: 200, h: 80 });
+</code></pre>
+      <p>
+        <img
+          src="img/layer-room-enclose.png"
+          alt="The gray bar and the outline draw past the canvas"
+        />
+        <img
+          src="img/layer-room-negative-bar.png"
+          alt="The gray bar ends at x 240"
+        />
+      </p>
+      <p>
+        <strong>What is drawn.</strong> In the first, the gray rect is 200 px
+        from x 12 and the outline is 224 px, 24.5 px past the canvas. In the
+        second, the red bar reaches 40 px below the shared origin, the origin
+        moves to x 40, and the gray rect ends at x 240.
+      </p>
+      <p>
+        <strong>What should be drawn.</strong> Everything inside 200 px.
+        <strong>Which units meet.</strong> None. A child fills its room starting
+        at its origin (its baseline), but the room is measured from the low edge
+        of the layer's box. This is the baseline rule meeting the room, not a
+        unit question.
+      </p>
+      <h3>9. Questions this note does not need to answer</h3>
+      <ul>
+        <li>
+          <strong>#1430</strong> asks for a packing arrangement whose diameter
+          changes smoothly with σ. It is about d3's front chain, which picks
+          other neighbors as the ratio of radii to pixel gaps changes. Its claim
+          is curved because a pixel gap sits beside data radii in one pack. That
+          mix is real and stays under every rule below, so
+          <a
+            href="https://github.com/gofish-graphics/gofish-graphics/issues/1430"
+            >#1430</a
+          >
+          stays a separate question. I could not render it on main, where a pack
+          of data sizes alone throws (<a
+            href="https://github.com/gofish-graphics/gofish-graphics/issues/967"
+            >#967</a
+          >).
+        </li>
+        <li>
+          <strong>#1428</strong> (a stroked shape that fills its room draws its
+          stroke past the room) is settled by
+          <a
+            href="https://github.com/gofish-graphics/gofish-graphics/issues/1431"
+            >#1431</a
+          >. A closed shape's pen draws inside its edge, so layout has no rule
+          for strokes. The fault still shows on main (0.5 px before and 2.5 px
+          past the canvas, <code>StrokeFillsRoom</code> story).
+        </li>
+        <li>
+          <strong>#1448</strong> asks that the layout warning name an enclose's
+          padding as its own part. It is wording in
+          <code>layoutWarnings.ts</code>, with no rule to decide.
+        </li>
+        <li>
+          <strong>#1425</strong> and <strong>#967</strong> are
+          <a
+            href="https://github.com/gofish-graphics/gofish-graphics/issues/1426"
+            >#1426</a
+          >'s pack work. Their open parts are
+          <a
+            href="https://github.com/gofish-graphics/gofish-graphics/issues/1430"
+            >#1430</a
+          >
+          and
+          <a
+            href="https://github.com/gofish-graphics/gofish-graphics/issues/1433"
+            >#1433</a
+          >.
+        </li>
+      </ul>
+      <h2>The test of the hypothesis</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Example</th>
+            <th>Unit of the length</th>
+            <th>Unit or space of the room</th>
+            <th>Where the code reads it today</th>
+            <th>Same question?</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>#1434 bubble with own <code>x</code></td>
+            <td>data, <code>pop</code></td>
+            <td>x axis σ, <code>gdp</code></td>
+            <td>
+              <code>pointOrMagnitude</code> drops the size's unit;
+              <code>isGlyph</code> never sees it
+            </td>
+            <td>units</td>
+          </tr>
+          <tr>
+            <td>#1417 circle <code>x</code> plus <code>w</code></td>
+            <td>data, same unit</td>
+            <td>x axis σ, same unit</td>
+            <td>
+              same as
+              <a
+                href="https://github.com/gofish-graphics/gofish-graphics/issues/1434"
+                >#1434</a
+              >; a rect joins at <code>rect.tsx:200-207</code> without a check
+            </td>
+            <td>units</td>
+          </tr>
+          <tr>
+            <td>#1433 pack in scatter</td>
+            <td>data, <code>c</code></td>
+            <td>scope σ, degrees</td>
+            <td>
+              <code>isGlyph</code> per leaf, against the pack, not the scatter
+            </td>
+            <td>units</td>
+          </tr>
+          <tr>
+            <td>#1449 spacing and padding under polar</td>
+            <td>pixels</td>
+            <td>angle budget, radians</td>
+            <td>
+              <code>gapOf</code> (<code>_node.ts:1861</code>), enclose padding;
+              budget at <code>coord.tsx:388</code>
+            </td>
+            <td>units</td>
+          </tr>
+          <tr>
+            <td>#1451 percent in enclose</td>
+            <td>percent</td>
+            <td>pixels, but which box</td>
+            <td><code>roomFor</code> walks past the enclose</td>
+            <td>room</td>
+          </tr>
+          <tr>
+            <td>#1450 percent beside enclose in band</td>
+            <td>percent</td>
+            <td>σ, but which box</td>
+            <td>
+              <code>roomFor</code> returns σ (<code>_node.ts:2019</code>);
+              layout hands σ plus padding
+            </td>
+            <td>room</td>
+          </tr>
+          <tr>
+            <td>#1447 percent with <code>avoiding</code></td>
+            <td>percent</td>
+            <td>σ</td>
+            <td>
+              <code>isBand</code> stops at a
+              <code>GoFishRef</code> (<code>_node.ts:2034</code>)
+            </td>
+            <td>room (bug)</td>
+          </tr>
+          <tr>
+            <td>#1446 layer room</td>
+            <td>pixels (a filler)</td>
+            <td>pixels, but from where</td>
+            <td>
+              <code>layer.tsx:1256</code> hands every child the whole room from
+              its origin
+            </td>
+            <td>room</td>
+          </tr>
+          <tr>
+            <td>#1430 smooth pack</td>
+            <td>pixel gap beside data radii</td>
+            <td>σ</td>
+            <td>d3 <code>packSiblings</code></td>
+            <td>separate</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>
+        So the examples are two questions, not one. In the first four rows a
+        length in one unit meets a room in another, as the hypothesis says. In
+        the next four the units agree, and the fault is that the room is
+        computed twice (by <code>roomFor</code> for the claim, and by the
+        parent's <code>layout(size)</code> call for layout), or from the wrong
+        edge. The hypothesis is right for the first group and wrong for the
+        second.
+      </p>
+      <h2>How the engine reads a length's room today</h2>
+      <p>All read from code at <code>1682de2db</code>.</p>
+      <ul>
+        <li>
+          A length's own size is
+          <code>ownLength</code> (<code>_node.ts:1839-1851</code>). It asks the
+          parent's <code>roomFor</code>, or the canvas at the root.
+        </li>
+        <li>
+          <code>roomFor</code> (<code>_node.ts:1988-2021</code>) walks up. It
+          stops at a node with a length of its own (its pixels), a node with a
+          pixel size of its own, the canvas, or a band, where it returns σ. It
+          throws for a coordinate space, which &quot;is in its own units (<a
+            href="https://github.com/gofish-graphics/gofish-graphics/issues/1238"
+            >#1238</a
+          >)&quot;, and for a room given only at layout.
+        </li>
+        <li>
+          A gap is <code>gapOf</code> (<code>_node.ts:1861-1872</code>). A plain
+          number is a constant, in whatever units the scope's budget is in.
+        </li>
+        <li>
+          At layout, each parent hands its children a size of its own choosing.
+          A layer hands every child its whole room, or a chain member its need
+          plus its share of the slack (<code>layer.tsx:1256-1308</code>, the
+          call at 1369). On main an enclose hands every member its whole size
+          (<code>enclose.tsx:209-212</code>) and draws its outline one padding
+          outside.
+        </li>
+        <li>
+          A data size is a glyph (a scale of its own) when its node's unit
+          differs from the unit of the data position that places it
+          (<code>isGlyph</code>, <code>_node.ts:1418</code>;
+          <code>foreignPlaced</code>, 1462-1488). Each glyph unit has one σ,
+          fixed before the claim walk from the glyph range
+          (<code>fitGlyphs</code>, <code>scopes.ts:286</code>).
+        </li>
+      </ul>
+      <p>
+        The claim walk and layout each compute a room. Nothing makes them agree.
+        That is the second path the rules forbid, and examples 4 to 6 are where
+        the two paths part.
+      </p>
+      <h2>Precedent</h2>
+      <p>
+        I fetched the pages marked fetched on 2026-12-08. The rest is from
+        memory and marked so.
+      </p>
+      <ul>
+        <li>
+          <strong>CSS, the containing block (fetched, MDN).</strong> &quot;The
+          <code>width</code>, <code>left</code>, <code>right</code>,
+          <code>padding</code>, and <code>margin</code> properties compute
+          percentage values from the <code>width</code> of the containing
+          block.&quot; For an ordinary box the containing block &quot;is formed
+          by the edge of the <em>content box</em> of the nearest ancestor
+          element that is either a block container ... or establishes a
+          formatting context&quot;. For an absolutely positioned box it is the
+          padding box. This fits GoFish closely. A percent reads the content box
+          of the nearest node that has a room of its own, and a node that hugs
+          its content passes the question up, which is what
+          <code>roomFor</code> already does. What CSS adds is that the box is
+          the content box, inside the padding.
+        </li>
+        <li>
+          <strong>CSS <code>box-sizing</code> (fetched, MDN).</strong> With
+          <code>content-box</code>, width &quot;does not include the padding,
+          border, or margin&quot;. With <code>border-box</code>, it includes
+          &quot;the content, padding, and border&quot;. So CSS lets an author
+          pick which box a <em>set</em> width means, but a child's percent
+          always reads the parent's content box. GoFish's
+          <a
+            href="https://github.com/gofish-graphics/gofish-graphics/issues/1440"
+            >#1440</a
+          >
+          made an enclose's outer box fit its room, which is the
+          <code>border-box</code> choice for the enclose itself, and the content
+          box for its members.
+        </li>
+        <li>
+          <strong>CSS <code>calc()</code> and transforms (from memory).</strong>
+          <code>calc(100% - 24px)</code> mixes units in one length and is
+          resolved at layout, when the containing block is known. A transform is
+          applied after layout and does not change layout, so a pixel length
+          inside a rotated or scaled box is scaled with the box. This is the
+          same order as Josh's rule: layout in underlying space, then the
+          transform.
+        </li>
+        <li>
+          <strong>Flutter (fetched).</strong> &quot;Constraints go down. Sizes
+          go up. Parent sets position.&quot; Its padding example says
+          &quot;since I want to have 5 pixels of padding, then my children can
+          have at most 290 pixels&quot;. So padding deflates what the children
+          get, the content box rule.
+        </li>
+        <li>
+          <strong
+            >SwiftUI (from memory; Apple's page did not return text).</strong
+          >
+          <code>padding</code> proposes its child the proposed size less the
+          padding, and reports the child's size plus the padding. The same rule
+          as Flutter.
+        </li>
+        <li>
+          <strong>Typst (fetched).</strong> A relative length is &quot;a
+          combination of a length with a ratio&quot;. A ratio is relative to
+          &quot;the page's inner width (the width minus margins)&quot; at the
+          top, and &quot;relative to the container&quot; when nested.
+          <code>layout</code> hands its callback the container's size, and is
+          &quot;mostly useful in combination with measurement&quot;. From
+          memory, a block's <code>inset</code> is taken off before its content
+          is laid out, so a ratio inside it reads the inside. The
+          <code>roomFor</code> doc already cites this rule.
+        </li>
+        <li>
+          <strong>TeX glue (from memory).</strong> A glue has a natural size, a
+          stretch and a shrink, each in absolute units or in orders of infinity
+          (<code>fil</code>). A box is set to a width, and the glue inside takes
+          up the difference. It is the precedent for <code>fr</code> and for one
+          solve per box. TeX has no percent of a parent.
+        </li>
+        <li>
+          <strong>R grid units (fetched, <code>unit</code> help page).</strong>
+          In &quot;npc&quot; units the viewport &quot;has a width and height of
+          1 unit&quot;. &quot;native&quot; units are &quot;relative to the
+          viewport's <code>xscale</code> and <code>yscale</code>&quot;. Absolute
+          units such as mm and points have fixed ratios. Units can be added and
+          subtracted, as in
+          <code>unit(1, &quot;npc&quot;) - unit(1, &quot;inches&quot;)</code>,
+          and min and max work across units. Every unit is resolved against the
+          viewport it is drawn in. This is the closest precedent for the unit
+          question. A length carries its unit, and the viewport supplies each
+          unit's meaning. A native length reads the viewport's data scale, which
+          is the glyph question turned around: grid never gives a native size a
+          scale of its own, so a size in another data unit needs its own
+          viewport.
+        </li>
+        <li>
+          <strong
+            >ggplot2 (from memory; the <code>coord_polar</code> page did not
+            say).</strong
+          >
+          Point size and line width are absolute (millimeters) and are not bent
+          by <code>coord_polar</code>. A bar's width is a fraction of the band
+          in data units, so it is bent into a wedge. Size by data goes through
+          <code>scale_size</code>, a scale of its own whose range is in
+          millimeters. This is the glyph rule, and it matches
+          <a
+            href="https://github.com/gofish-graphics/gofish-graphics/issues/972"
+            >#972</a
+          >.
+        </li>
+        <li>
+          <strong>Vega-Lite (fetched).</strong> A discrete axis is sized per
+          step, &quot;a 20px width per x-field's discrete step&quot;, or by
+          <code>&quot;container&quot;</code>. From memory, a point's
+          <code>size</code> channel is an area in square pixels from a scale of
+          its own, and <code>arc</code> marks take <code>padAngle</code> in
+          radians, not pixels.
+        </li>
+        <li>
+          <strong>D3 (from memory).</strong> Scales are separate functions, so a
+          size scale (<code>scaleSqrt</code>) never shares a factor with a
+          position scale unless the author makes it. <code>d3.pack</code> with
+          <code>padding</code> converts the pixel padding into the data scale by
+          packing twice, so its gaps come out close to, not exactly, the
+          padding.
+        </li>
+      </ul>
+      <p>
+        What fits GoFish is the content box rule (CSS, Flutter, SwiftUI, Typst
+        all agree), and a size in another unit having a scale of its own
+        (ggplot2, Vega-Lite, D3, GoFish's own
+        <a href="https://github.com/gofish-graphics/gofish-graphics/issues/972"
+          >#972</a
+        >). What does not fit is that grid and CSS resolve each unit late,
+        against the box it is drawn in. GoFish cannot do that for a pixel under
+        a coordinate transform, because the pixel size of an angle depends on a
+        radius that is known only after the transform.
+      </p>
+      <h2>Candidate rules</h2>
+      <p>
+        The two questions are independent, so I give candidates for each. Every
+        table lists every example. &quot;Same as today&quot; means the rule does
+        not touch it.
+      </p>
+      <h3>Units</h3>
+      <p>
+        <strong
+          >U1. A foreign unit gets a scale of its own, and a coordinate measures
+          angle in pixels at its outer radius.</strong
+        >
+        A data size whose unit is not the unit of the data position that places
+        its node (by its parent or by its own position) is a glyph size, with
+        one σ per unit. The test runs on every node placed at a data position,
+        so a pack placed by a scatter is one glyph. A coordinate transform's
+        angular budget is the arc length of its outer radius in pixels (2πR, not
+        2π), so a plain number under it is a pixel at the outer edge.
+      </p>
+      <p>
+        <strong>U2. A foreign unit is an error.</strong> A data size must be in
+        the unit of the space it sits in. Any other unit throws, naming both
+        units and the spelling that works (<code>scatter</code> and a glyph
+        circle). A plain number under a coordinate transform is in the
+        transform's units, and the docs say so. A pixel length there must be
+        written in the coordinate's unit.
+      </p>
+      <p>
+        <strong>U3. Convert where the length is read.</strong> Each length keeps
+        its unit and is converted at the place it is read, a data size through
+        its own scale, a pixel under polar into radians at the radius it is
+        drawn at. This is what
+        <a href="https://github.com/gofish-graphics/gofish-graphics/issues/1449"
+          >#1449</a
+        >
+        proposes.
+      </p>
+      <table>
+        <thead>
+          <tr>
+            <th>Example</th>
+            <th>U1</th>
+            <th>U2</th>
+            <th>U3</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>#1434 bubble with own <code>x</code></td>
+            <td>
+              glyph; the largest bubble is 30 px across, as in the scatter
+              spelling
+            </td>
+            <td>throws; the author writes <code>scatter</code></td>
+            <td>glyph, as U1</td>
+          </tr>
+          <tr>
+            <td>#1417 circle <code>x</code> plus <code>w</code>, one unit</td>
+            <td>spans <code>[x, x + w]</code>, as a rect</td>
+            <td>spans, as U1</td>
+            <td>spans, as U1</td>
+          </tr>
+          <tr>
+            <td>#1433 pack in scatter</td>
+            <td>
+              each pack is one glyph, its diameter fitted to the glyph range
+            </td>
+            <td>
+              throws, as
+              <a
+                href="https://github.com/gofish-graphics/gofish-graphics/issues/1426"
+                >#1426</a
+              >
+              does now, but on units, not on &quot;continuous&quot;
+            </td>
+            <td>as U1</td>
+          </tr>
+          <tr>
+            <td>#1449 <code>spacing: 1</code> under polar</td>
+            <td>a 1 px gap at the outer edge, narrowing toward the center</td>
+            <td>a 1 radian gap, as today, documented</td>
+            <td>a 1 px gap at every radius; the gap is no longer a wedge</td>
+          </tr>
+          <tr>
+            <td>#1449 <code>padding: 2</code> under polar</td>
+            <td>2 px at the outer edge</td>
+            <td>2 radians; author writes a smaller number</td>
+            <td>2 px at every radius</td>
+          </tr>
+          <tr>
+            <td>
+              #1451,
+              <a
+                href="https://github.com/gofish-graphics/gofish-graphics/issues/1450"
+                >#1450</a
+              >,
+              <a
+                href="https://github.com/gofish-graphics/gofish-graphics/issues/1447"
+                >#1447</a
+              >,
+              <a
+                href="https://github.com/gofish-graphics/gofish-graphics/issues/1446"
+                >#1446</a
+              >
+            </td>
+            <td>same as today</td>
+            <td>same as today</td>
+            <td>same as today</td>
+          </tr>
+          <tr>
+            <td>#1430</td>
+            <td>same as today</td>
+            <td>same as today</td>
+            <td>same as today</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>How each is solved:</p>
+      <ul>
+        <li>
+          <strong>U1</strong> stays one unknown per scope. A glyph unit's σ is
+          fixed before the claim walk, as today (<code>fitGlyphs</code>). A pack
+          glyph's bound is the σ at which its diameter equals the glyph range,
+          found by
+          <a
+            href="https://github.com/gofish-graphics/gofish-graphics/issues/1426"
+            >#1426</a
+          >'s search on its own claim. The angular budget 2πR is a constant, so
+          claims are unchanged. The cost is that the glyph test moves from
+          leaves to any node, and the pack's claim feeds <code>fitGlyphs</code>.
+          Every story that writes a plain number under polar (in radians today)
+          moves, for example the stroke-bounds polar stories that write
+          <code>w: 1.2</code>. A user has to know that under a coordinate, a
+          plain number is pixels at the outer edge.
+        </li>
+        <li>
+          <strong>U2</strong> changes no solve. The cost is that the most common
+          bubble chart spelling, <code>circle({ x, y, r })</code>, throws, and
+          every radian number under polar stays. A user has to know which
+          spelling makes a glyph, and that numbers under a coordinate are in its
+          units.
+        </li>
+        <li>
+          <strong>U3</strong> needs the radius where the length is drawn before
+          layout is done, which is after the transform. That is the branch on
+          angle versus pixels that Josh ruled out. A gap that is a fixed pixel
+          width at every radius is also not a wedge, so it is not a length of
+          underlying space at all. I list it because
+          <a
+            href="https://github.com/gofish-graphics/gofish-graphics/issues/1449"
+            >#1449</a
+          >
+          suggests it, and I do not recommend it.
+        </li>
+      </ul>
+      <p>
+        The unknown unit case is the same under all three. Two columns with no
+        declared unit are unit variables. When one mark has both a data position
+        and a data size on one axis, the rule must say whether they are one unit
+        (a span, as a rect does today) or two (a glyph, as a scatter does
+        today). Main says both, depending on the spelling.
+      </p>
+      <h3>Room</h3>
+      <p>
+        <strong
+          >R1. The room is the parent's content box, computed once.</strong
+        >
+        A child's room is the box its parent is given, less the parent's own
+        padding. For a band, that box is the band's claim at σ without the
+        children sized by a length (which never size it), less its padding. That
+        is an affine function of σ, such as σ + 20. The claim walk reads this
+        function, and layout hands the child the same function evaluated at the
+        solved σ. In a layer, the room is measured from the shared origin, so
+        each child gets the room less how far its siblings reach below that
+        origin (the rule
+        <a href="https://github.com/gofish-graphics/gofish-graphics/issues/1446"
+          >#1446</a
+        >
+        suggests).
+      </p>
+      <p>
+        <strong
+          >R2. The room is the box the parent is given, with its
+          padding.</strong
+        >
+        A percent reads the box outside the parent's padding, as
+        <code>roomFor</code> does today. An enclose hands its members its whole
+        room and draws its outline one padding outside (main's enclose). Layout
+        and the claim walk both use this box. In a layer, a child with no size
+        fills the layer's box, not the room from its own origin.
+      </p>
+      <p>
+        <strong>R3. A percent reads only a room known before the solve.</strong>
+        A percent may read a node with a pixel size of its own, or the canvas,
+        and its content box. A percent inside a band throws and says to use
+        <code>fr</code>. The layer question is left to R1's rule.
+      </p>
+      <table>
+        <thead>
+          <tr>
+            <th>Example</th>
+            <th>R1</th>
+            <th>R2</th>
+            <th>R3</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>#1451 percent(100) in enclose, 200 px</td>
+            <td>176 px; outline 200 px</td>
+            <td>200 px; outline 224 px, past the canvas</td>
+            <td>176 px</td>
+          </tr>
+          <tr>
+            <td>#1451 band case, percent(50)</td>
+            <td>
+              87.75 px, half of the 175.5 px inside the padding; the gray member
+              is 175.5 px too
+            </td>
+            <td>100.25 px, half of the 200.5 px band</td>
+            <td>throws; use <code>fr</code></td>
+          </tr>
+          <tr>
+            <td>#1450 percent beside enclose in band</td>
+            <td>about 200 px (σ plus the enclose's padding and stroke)</td>
+            <td>about 200 px</td>
+            <td>throws</td>
+          </tr>
+          <tr>
+            <td>#1450 nested</td>
+            <td>about 180 px (the outer enclose's inside)</td>
+            <td>about 200 px (the band's box)</td>
+            <td>throws</td>
+          </tr>
+          <tr>
+            <td>#1447 with <code>avoiding</code></td>
+            <td>same as without, 89.75 px</td>
+            <td>same as without</td>
+            <td>throws (it is a band)</td>
+          </tr>
+          <tr>
+            <td>#1446 enclose beside a filler</td>
+            <td>filler 188 px from the origin; outline 200 px</td>
+            <td>filler fills 200 px from the left edge; outline 224 px</td>
+            <td>as R1</td>
+          </tr>
+          <tr>
+            <td>#1446 negative bar beside a filler</td>
+            <td>filler 160 px from the origin</td>
+            <td>filler fills 200 px from the left edge, under the red bar</td>
+            <td>as R1</td>
+          </tr>
+          <tr>
+            <td>
+              #1434,
+              <a
+                href="https://github.com/gofish-graphics/gofish-graphics/issues/1417"
+                >#1417</a
+              >,
+              <a
+                href="https://github.com/gofish-graphics/gofish-graphics/issues/1433"
+                >#1433</a
+              >,
+              <a
+                href="https://github.com/gofish-graphics/gofish-graphics/issues/1449"
+                >#1449</a
+              >,
+              <a
+                href="https://github.com/gofish-graphics/gofish-graphics/issues/1430"
+                >#1430</a
+              >
+            </td>
+            <td>same as today</td>
+            <td>same as today</td>
+            <td>same as today</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>How each is solved:</p>
+      <ul>
+        <li>
+          <strong>R1</strong> keeps every claim piecewise linear. A band's room
+          is σ plus a constant, so a percent of it is a line in σ. Two branches
+          with different paddings give the max of two lines, which is still
+          piecewise linear. The layer's reach below its origin is read from the
+          children's claims, so it is a Pwl too. One promise is needed. A node's
+          reach below its origin must not depend on its room. An enclose's reach
+          is its padding, a constant. A node that breaks the promise would need
+          a fixed point, and the rule should make it an error instead. The cost
+          is that <code>roomFor</code> and every parent's
+          <code>layout(size)</code> must read one function. That is a refactor
+          of the room code in <code>_node.ts</code> and <code>layer.tsx</code>,
+          and <code>isBand</code> reads only members. A user has to know that a
+          percent is of the inside of its parent.
+        </li>
+        <li>
+          <strong>R2</strong> is close to main and changes few stories. The cost
+          is that an enclose draws past its room again, which undoes
+          <a
+            href="https://github.com/gofish-graphics/gofish-graphics/issues/1440"
+            >#1440</a
+          >'s main point and
+          <a
+            href="https://github.com/gofish-graphics/gofish-graphics/issues/1428"
+            >#1428</a
+          >'s goal that nothing draws past its room. A filler in a layer stops
+          placing its baseline at the shared origin, which is a special case for
+          nodes with no size. A user has to know that a percent includes the
+          parent's padding.
+        </li>
+        <li>
+          <strong>R3</strong> is the smallest change. The cost is that a percent
+          in a share is common (a bar's width as a percent of its band,
+          <a
+            href="https://github.com/gofish-graphics/gofish-graphics/issues/1250"
+            >#1250</a
+          >
+          asks for percent spacing in <code>tile</code>), and it would throw. A
+          user has to know where a percent is allowed.
+        </li>
+      </ul>
+      <h2>Recommendation</h2>
+      <p>
+        <strong>Units: U1.</strong> It is the rule GoFish already wrote down for
+        glyphs (<a
+          href="https://github.com/gofish-graphics/gofish-graphics/issues/972"
+          >#972</a
+        >, <code>underlying-space.md</code>, &quot;Glyph sizes and lengths of
+        the space&quot;), applied where the code missed it. It keeps &quot;units
+        are types&quot;. A size in another unit is not converted to the axis's
+        unit. It gets its own scale, as ggplot2's <code>scale_size</code> and
+        Vega-Lite's <code>size</code> do. It keeps one unknown per scope. For
+        coordinates, it does not branch on angle versus pixels after layout. It
+        changes what the coordinate's underlying unit is, once, at the
+        coordinate, which is the question
+        <a href="https://github.com/gofish-graphics/gofish-graphics/issues/1238"
+          >#1238</a
+        >
+        left open. The runner-up is U2, which is honest and costs nothing in the
+        solver, but makes the most common bubble chart spelling throw. If Josh
+        wants plain numbers under polar to stay radians (the stroke-bounds
+        stories use them that way), the fallback is U1 for data sizes and U2 for
+        coordinates.
+      </p>
+      <p>
+        <strong>Room: R1.</strong> Every precedent I checked (CSS, Flutter,
+        SwiftUI, Typst) gives a child the content box. It removes the second
+        path, which is the actual fault in
+        <a href="https://github.com/gofish-graphics/gofish-graphics/issues/1450"
+          >#1450</a
+        >,
+        <a href="https://github.com/gofish-graphics/gofish-graphics/issues/1451"
+          >#1451</a
+        >
+        and
+        <a href="https://github.com/gofish-graphics/gofish-graphics/issues/1447"
+          >#1447</a
+        >. It stays piecewise linear in σ. Its layer part follows the baseline
+        rule (children are placed baseline to baseline, and the room is what is
+        left past the origin). The runner-up is R3, which is safe and small but
+        forbids a percent in a band. What would change the pick is a real
+        example where a node's reach below its origin can depend on its room (a
+        label that hangs further in a wider room). Then R1's promise breaks and
+        needs a fixed point.
+      </p>
+      <p>
+        The
+        <a href="https://github.com/gofish-graphics/gofish-graphics/issues/1430"
+          >#1430</a
+        >
+        question stays open under both. With U1 a pack in a scatter still solves
+        its diameter by search, since pixel gaps beside data radii are not
+        linear in σ.
+      </p>
+      <h2>Decisions for Josh</h2>
+      <ol>
+        <li>
+          When one mark has a data position and a data size on one axis and
+          neither unit is declared, are they one unit (a span, as a rect does
+          today) or two (a glyph, as a scatter does today)? I lean to one unit,
+          the rule gradual typing already follows, with the bubble chart written
+          as a scatter or with its units declared.
+        </li>
+        <li>
+          Under a coordinate transform, is a plain number a pixel at the outer
+          edge (U1) or a unit of the coordinate, such as a radian (U2)?
+        </li>
+        <li>
+          Is a child's room its parent's content box (R1), computed once for
+          both the claim walk and layout?
+        </li>
+      </ol>
+      <h2>What is not covered, and what I could not verify</h2>
+      <ul>
+        <li>
+          I did not build
+          <a
+            href="https://github.com/gofish-graphics/gofish-graphics/issues/1426"
+            >#1426</a
+          >
+          or
+          <a
+            href="https://github.com/gofish-graphics/gofish-graphics/issues/1440"
+            >#1440</a
+          >. Where a number above is said to be from them, it comes from the
+          issue text.
+        </li>
+        <li>
+          #1430 and the pack of data sizes alone throw on main (<a
+            href="https://github.com/gofish-graphics/gofish-graphics/issues/967"
+            >#967</a
+          >), so I could not render them.
+        </li>
+        <li>
+          The 1 radian gap in example 7 is read from the code and by eye from
+          the picture, not measured from path coordinates.
+        </li>
+        <li>
+          I did not prototype any candidate. The outcome tables are worked out
+          from the rules, not rendered.
+        </li>
+        <li>
+          The R1 numbers for the band cases assume σ is solved as today, with
+          the band's claim including its padding.
+        </li>
+        <li>
+          Precedent marked &quot;from memory&quot; was not checked. Apple's
+          SwiftUI page and ggplot2's <code>coord_polar</code> page did not give
+          the text I needed.
+        </li>
+        <li>
+          The note does not cover strokes (<a
+            href="https://github.com/gofish-graphics/gofish-graphics/issues/1431"
+            >#1431</a
+          >
+          decided them), text that reflows with its room, or the glyph range
+          itself (<code>GLYPH_ROOM_PX</code>, a placeholder until chart options
+          set it).
+        </li>
+      </ul>
+    </main>
+    <script>
+      document.querySelectorAll("pre code").forEach((el) => {
+        el.classList.add("language-js");
+        hljs.highlightElement(el);
+      });
+    </script>
+  </body>
+</html>
