@@ -169,7 +169,33 @@ export class KeyedDomains {
         topType: root._underlyingSpace?.[axis],
       })) as [Seat, Seat]
     );
+    table.joinLocal();
     return table;
+  }
+
+  /**
+   * The local domain of a unit holds the unit's domain of positions on the
+   * axis, where the axis maps the unit (a mosaic column's bars of rain over
+   * the column widths' rain, a scatter's glyphs of rain over a rain axis):
+   * so every node that maps the local domain into its own range (a glyph,
+   * a column) maps the same domain, and that domain covers the axis's. The
+   * positions keep their own domain: a value measured from a local origin
+   * never moves where a position lands (a Gantt bar's width does not pull
+   * 0 into the axis of its start days). Run once the walk has seen every
+   * value, since whether the axis maps a unit is known only then.
+   */
+  private joinLocal(): void {
+    for (const axes of this.domains.values())
+      for (const domains of axes)
+        for (const [key, local] of domains) {
+          if (!local.local || local.unit === undefined) continue;
+          const onAxis = domains.get(key.replace("/local", ""));
+          if (onAxis === undefined) continue;
+          domains.set(key, {
+            ...local,
+            interval: Interval.union(local.interval, onAxis.interval),
+          });
+        }
   }
 
   /** The per-axis maps of `spaceRoot` in `table`, made on first write. */
@@ -506,18 +532,8 @@ export class KeyedDomains {
     // origin.
     const seat: Seat = viaSet ? at : { ...at, local: true };
     const keyIn = (type: UnderlyingSpace | undefined) => {
-      const { key, unit, local } = domainId(type, seat);
-      const spaceRoot = rootFor(seat.scope, unit);
-      // A value measured from a local origin is drawn on the scope's domain
-      // of its unit's positions on the axis, when the axis has one (a mosaic
-      // column's bars of rain, over the column widths' rain), and otherwise
-      // on the one domain of its unit's local values in the scope.
-      if (local && unit !== undefined) {
-        const onAxis = domainId(type, { ...seat, local: false }).key;
-        if (this.domains.get(spaceRoot)?.[axis].has(onAxis))
-          return { spaceRoot, key: onAxis };
-      }
-      return { spaceRoot, key };
+      const { key, unit } = domainId(type, seat);
+      return { spaceRoot: rootFor(seat.scope, unit), key };
     };
     if (spaceUnit(space)?.unit !== undefined) return keyIn(space);
     if (!viaSet) return undefined;

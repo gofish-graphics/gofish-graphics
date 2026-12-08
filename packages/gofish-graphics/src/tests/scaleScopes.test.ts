@@ -394,6 +394,40 @@ async function main() {
     );
   }
 
+  // Glyphs at datums of an axis that maps their unit share one domain of
+  // it, as glyphs over an axis of another unit do.
+  {
+    const places = [
+      { station: "A", east: 10, rain: 2 },
+      { station: "C", east: 90, rain: 20 },
+    ];
+    const dl = await chart(places, { w: 300, h: 200 })
+      .flow(scatter({ by: "station", x: "east", y: "rain" }))
+      .mark(
+        chart({ w: 40, h: 40, axes: false })
+          .flow(
+            join(rain, { on: "station" }),
+            spread({ by: "quarter", dir: "x" })
+          )
+          .mark(rect({ h: "rain" }))
+      )
+      .toDisplayList();
+    const bar = (station: string) =>
+      (items(dl) as any[]).find(
+        (i) =>
+          i.kind === "rect" &&
+          i.datum?.[0]?.station === station &&
+          i.datum?.[0]?.quarter === "Q1"
+      );
+    const a = bar("A");
+    const c = bar("C");
+    check(
+      "glyphs over an axis of their unit share one domain: C's bars are a tenth of A's",
+      Math.abs(c.h / a.h - 8 / 80) < 1e-6,
+      { a: a.h, c: c.h }
+    );
+  }
+
   // Sibling charts that state different gradients on different columns:
   // each gradient maps only the values of the column it reaches, over that
   // column's extent.

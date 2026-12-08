@@ -153,8 +153,8 @@ withUnits(new Units(), () => {
       table.domainOf(root, 1, root._underlyingSpace![1], true)
     );
     ok(
-      "measured from its datum, it is drawn on its scope's domain of its unit",
-      same(table.domainOf(bar, 1, bar._underlyingSpace![1], true), 10, 20)
+      "measured from its datum, it maps its unit's local domain, which holds the axis's",
+      same(table.domainOf(bar, 1, bar._underlyingSpace![1], true), 0, 20)
     );
   }
   {

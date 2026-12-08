@@ -81,11 +81,13 @@ The maintainer approved each of these points. This note does not reopen them.
   space root.
 - A **local** value is one measured from an origin that is not the axis's: a
   glyph's values from its datum, a mosaic column's content from the column's
-  edge, a coordinate transform's content from the transform's origin. The
-  local values of a unit share one domain in their space, kept apart from the
-  positions on the axis. Where the axis maps the same unit, a local value is
-  drawn on the axis's domain instead, so a space has one domain per unit on
-  an axis.
+  edge, a coordinate transform's content from the transform's origin. On an
+  axis, a space has two domains of a unit: the domain of its positions on
+  the axis, and the local domain, which every local value of the unit shares
+  and which also holds the positions' domain where the axis maps the unit.
+  So every glyph and every mosaic column maps one domain, which covers the
+  axis's, and a local value never moves where a position lands: a Gantt
+  bar's width does not pull 0 into the axis of its start days.
 - A **sized node** is a node whose size on an axis is given to it rather than
   computed from σ. Section 5 lists them.
 - **σ** (sigma) is the number of pixels per data unit, as in the underlying

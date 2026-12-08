@@ -2010,7 +2010,10 @@ give their content an origin and a range over the scope's domains.
 Such a chart keeps its content's type on an owned axis (`_ownScale`) and
 reports nothing upward there; it is a σ scope
 on that axis (`isScope`), so with no size of its own it fills the room it is
-given (`undefined` claim), and with one it maps its own domain into it. Its
+given (`undefined` claim), and with one it maps its own domain into it. Given
+no room there, it maps its domain into the default canvas and grows to hold
+its claim, as the render root does with no render size
+(`solveLayerScales`). Its
 axes, title and y direction read the owned type (`scopeSpace`, `yFrameIn`),
 and so does the ring of chrome around it. A
 child nested while it stays in its parent's set (placed at a datum, or the
@@ -2020,8 +2023,11 @@ measured from its own origin, so they never widen its parent's domain. The
 local values of a unit share one domain in the scope (the key's `/local`
 suffix), so the glyphs of a scatter or the columns of a mosaic are drawn to
 one domain, each at its own range. Where the scope's axis maps the same unit,
-a local value reads the axis's domain instead (`keyOf`), so a scope has one
-domain per unit on an axis. `/local` is orthogonal to `/width`: `/width` says
+the local domain also holds the axis's domain of positions (`joinLocal`), so
+a mosaic column's bars of rain are drawn over the whole rain axis, and the
+glyphs of a scatter over a rain axis share one domain that covers it. The
+positions' domain stays their own: a local value never moves where a
+position lands. `/local` is orthogonal to `/width`: `/width` says
 the values are lengths with no origin, `/local` says where the origin is.
 
 Every reader of a plan asks the same question of it: what is this child's
