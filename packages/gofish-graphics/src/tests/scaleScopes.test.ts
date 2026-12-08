@@ -9,6 +9,7 @@
 import {
   chart,
   spread,
+  stack,
   scatter,
   rect,
   circle,
@@ -19,6 +20,7 @@ import {
   selectAll,
 } from "../lib";
 import { check, items, report } from "./testHelpers";
+import { GoFishNode } from "../ast/_node";
 
 declare const process: { exit(code: number): never };
 
@@ -923,6 +925,72 @@ async function main() {
       [4, 16, 8, 2].every((h, i) => Math.abs(hs[i] - h) < 1e-6),
       hs
     );
+  }
+
+  // The color pass reads each scale's values once per render, however many
+  // charts state a color: its work grows with the figure, not with the
+  // figure times the statements in it. Counted, not timed: the paints the
+  // pass reads at n glyphs and at 4n.
+  {
+    const proto = GoFishNode.prototype as any;
+    const resolve = proto.resolveColorScale;
+    const dataPaints = proto.dataPaints;
+    let inPass = false;
+    let reads = 0;
+    proto.resolveColorScale = function (...a: unknown[]) {
+      inPass = true;
+      try {
+        return resolve.apply(this, a);
+      } finally {
+        inPass = false;
+      }
+    };
+    proto.dataPaints = function (...a: unknown[]) {
+      if (inPass) reads++;
+      return dataPaints.apply(this, a);
+    };
+    const species = ["s1", "s2", "s3", "s4", "s5"];
+    const readsAt = async (n: number) => {
+      const pts = Array.from({ length: n }, (_, i) => ({
+        id: `p${i}`,
+        x: i % 37,
+        y: (i * 7) % 41,
+      }));
+      const rows = pts.flatMap((p, i) =>
+        species.map((s, j) => ({
+          id: p.id,
+          species: s,
+          count: 1 + ((i + j) % 5),
+        }))
+      );
+      reads = 0;
+      await chart(pts, { w: 600, h: 400 })
+        .flow(scatter({ by: "id", x: "x", y: "y" }))
+        .mark(
+          chart({
+            w: 12,
+            h: 12,
+            axes: false,
+            color: Color.palette("tableau10"),
+          })
+            .flow(join(rows, { on: "id" }), stack({ by: "species", dir: "x" }))
+            .mark(rect({ w: "count", fill: "species" }))
+        )
+        .toDisplayList({ w: 600, h: 400, axes: false, legend: false });
+      return reads;
+    };
+    try {
+      const small = await readsAt(50);
+      const large = await readsAt(200);
+      check(
+        "color pass: the paints read grow with the glyphs, not their square",
+        large <= 4.5 * small,
+        { small, large }
+      );
+    } finally {
+      proto.resolveColorScale = resolve;
+      proto.dataPaints = dataPaints;
+    }
   }
 
   report();

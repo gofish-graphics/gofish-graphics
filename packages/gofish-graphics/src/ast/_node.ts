@@ -206,6 +206,17 @@ const colorKey = (value: unknown): string => {
   return field === undefined ? "" : `column:${field}`;
 };
 
+/** The values a color scale maps, in first-seen order (`seen` is their
+ *  membership index), the columns they are read from, and the levels each
+ *  value's column declares (`HasLevels`), `undefined` for a column with
+ *  none. */
+type ColorValues = {
+  values: unknown[];
+  seen: Set<unknown>;
+  fields: Set<string>;
+  orders: Set<HasLevels | undefined>;
+};
+
 /** A data-valued paint: a color read from a column, which a color scale
  *  maps. */
 export type PaintValue = Exclude<MaybeValue<string>, string>;
@@ -1242,35 +1253,59 @@ export class GoFishNode {
     return this.paints.filter((p): p is PaintValue => isValue(p));
   }
 
-  /** Collect the distinct color values in this subtree that are drawn
-   *  with `scale` (bound by {@link resolveColorScale}), in first-seen
-   *  order. `seen` is the membership index for `out` (which keeps the
-   *  order). `orders` collects the levels of the column each value was
-   *  read from (`HasLevels`, from the chart's `schema`), or `undefined` for
-   *  a value from a column without declared levels. */
-  private collectColorValues(
-    scale: ColorUnit,
-    out: any[],
-    seen: Set<any> = new Set(),
-    fields?: Set<string>,
-    orders?: Set<HasLevels | undefined>
-  ): void {
-    const bound = this.getRenderSession().paintScales;
-    for (const paint of this.dataPaints()) {
-      if (bound?.get(paint) !== scale) continue;
-      const val = getValue(paint);
-      if (!seen.has(val)) {
-        seen.add(val);
-        out.push(val);
+  /** The values each color scale maps, collected in one walk of this
+   *  subtree in first-seen order ({@link ColorValues}). The color pass
+   *  reads them from the render root once ({@link colorValuesOf}). */
+  private collectColorValues(): Map<ColorUnit, ColorValues> {
+    const bound = this.getRenderSession().paintScales!;
+    const out = new Map<ColorUnit, ColorValues>();
+    const visit = (n: GoFishNode) => {
+      for (const paint of n.dataPaints()) {
+        const scale = bound.get(paint)!;
+        let v = out.get(scale);
+        if (v === undefined)
+          out.set(
+            scale,
+            (v = {
+              values: [],
+              seen: new Set(),
+              fields: new Set(),
+              orders: new Set(),
+            })
+          );
+        const val = getValue(paint);
+        if (!v.seen.has(val)) {
+          v.seen.add(val);
+          v.values.push(val);
+        }
+        const field = getValueField(paint);
+        if (field !== undefined) v.fields.add(field);
+        v.orders.add(getValueFieldType(paint)?.HasLevels);
       }
-      const field = getValueField(paint);
-      if (field !== undefined) fields?.add(field);
-      orders?.add(getValueFieldType(paint)?.HasLevels);
-    }
-    this.children.forEach((child) => {
-      if (child instanceof GoFishNode)
-        child.collectColorValues(scale, out, seen, fields, orders);
-    });
+      for (const child of n.children)
+        if (child instanceof GoFishNode) visit(child);
+    };
+    visit(this);
+    return out;
+  }
+
+  /** On the render root, during the color pass: the values each scale
+   *  maps, collected on first use ({@link collectColorValues}). */
+  private _colorValues?: Map<ColorUnit, ColorValues>;
+
+  /** The values `scale` maps, wherever they are under the render root:
+   *  a scale's domain, whatever node states its range. */
+  private colorValuesOf(scale: ColorUnit): ColorValues {
+    const root = this._colorScopes!.at(-1)!;
+    root._colorValues ??= root.collectColorValues();
+    return (
+      root._colorValues.get(scale) ?? {
+        values: [],
+        seen: new Set(),
+        fields: new Set(),
+        orders: new Set(),
+      }
+    );
   }
 
   /** On a color scope (the render root, and a chart or layer that owns
@@ -1328,6 +1363,7 @@ export class GoFishNode {
   public resolveColorScale(): void {
     const session = this.getRenderSession();
     const bound = (session.paintScales = new WeakMap());
+    this._colorValues = undefined;
     // Every scale exists before any statement is applied, so a statement
     // maps each value it reaches into the scale that owns it.
     for (const n of breadthFirst(this)) {
@@ -1398,16 +1434,15 @@ export class GoFishNode {
    *  `colorConfig` states. */
   private _applyColorConfig(colorConfig: ColorConfig): void {
     // A scale's domain is every value it maps, wherever it is in the
-    // scale's scope, so it is collected from the render root (the last of
-    // the scopes around this node), whatever node states the range.
-    const root = this._colorScopes!.at(-1)!;
+    // scale's scope, so it is read from the render root, collected once per
+    // pass (`colorValuesOf`), whatever node states the range.
     for (const unit of this.colorScalesUnder()) {
+      const collected = this.colorValuesOf(unit);
       if (colorConfig._tag === "gradient") {
         // The first statement to reach a scale gives its range.
         if (unit.resolved) continue;
-        const orderedKeys: any[] = [];
-        const fields = new Set<string>();
-        root.collectColorValues(unit, orderedKeys, new Set(), fields);
+        const orderedKeys = collected.values;
+        const fields = new Set(collected.fields);
         const numericKeys = orderedKeys.filter((k) => typeof k === "number");
         // A gradient maps numbers: a scale with no numeric value stays
         // categorical.
@@ -1424,15 +1459,10 @@ export class GoFishNode {
         unit.fields = new Set([...(unit.fields ?? []), ...fields]);
         delete unit.color;
       } else {
-        const seenKeys: any[] = [];
-        const orders = new Set<HasLevels | undefined>();
-        root.collectColorValues(
-          unit,
-          seenKeys,
-          new Set(),
-          (unit.fields ??= new Set()),
-          orders
-        );
+        const seenKeys = collected.values;
+        const orders = collected.orders;
+        unit.fields ??= new Set();
+        for (const field of collected.fields) unit.fields.add(field);
         // The domain lists its values in first-seen order, or in the order
         // of their columns' levels when every value comes from a column
         // with declared levels and those levels are the same list, so the
