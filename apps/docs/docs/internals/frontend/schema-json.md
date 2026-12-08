@@ -202,8 +202,44 @@ for the API.
         }
       }
     },
+    "DistAccessor": {
+      "description": "A distribution, emitted by Dist.normal({ mean, sd }) and the other families. Each parameter is a number, a column name or a field expression, read over each group's rows; ops are the members it is read through (d.density()).",
+      "type": "object",
+      "required": ["type", "family", "params"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "dist"
+        },
+        "family": {
+          "enum": ["normal", "lognormal", "uniform", "exponential"]
+        },
+        "params": {
+          "type": "object",
+          "additionalProperties": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/$defs/Number"
+              },
+              {
+                "$ref": "#/$defs/FieldAccessor"
+              }
+            ]
+          }
+        },
+        "ops": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FieldOpIR"
+          }
+        }
+      }
+    },
     "StructAccessor": {
-      "description": "A key built from two fields at once, emitted by struct({ x, y }), with the cells it is binned into (its one op, bin, takes Bin.hex or Bin.voronoi). Valid as a partition's `by` only once binned.",
+      "description": "A key built from two fields at once, emitted by struct({ x, y }), with the cells it is binned into (its one op, bin, takes Binning.hex or Binning.voronoi). Valid as a partition's `by` only once binned.",
       "type": "object",
       "required": ["type", "fields"],
       "additionalProperties": false,
@@ -235,7 +271,7 @@ for the API.
                 "const": "bin"
               },
               "partition": {
-                "$ref": "#/$defs/StructBin"
+                "$ref": "#/$defs/StructBinning"
               }
             }
           }
@@ -305,7 +341,7 @@ for the API.
               "const": "bin"
             },
             "partition": {
-              "description": "The partition each value is binned into: a Calendar value (Calendar.month({ every: 3 }) is { kind: month, every: 3 }), Bin.step(size), Bin.thresholds(countOrEdges) or Bin.quantiles(countOrProbabilities), told apart by kind; or a product of Calendar values (a list, [year, month]: one cell where they meet). Absent: about 10 cells. A second bin op splits the cells of the one before it.",
+              "description": "The partition each value is binned into: a Calendar value (Calendar.month({ every: 3 }) is { kind: month, every: 3 }), Binning.step(size), Binning.thresholds(countOrEdges) or Binning.quantiles(countOrProbabilities), told apart by kind; or a product of Calendar values (a list, [year, month]: one cell where they meet). Absent: about 10 cells. A second bin op splits the cells of the one before it.",
               "oneOf": [
                 {
                   "$ref": "#/$defs/Partition"
@@ -383,6 +419,59 @@ for the API.
             "op": {
               "const": "distinct"
             }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["op", "fn"],
+          "properties": {
+            "op": {
+              "enum": ["map", "reduce"]
+            },
+            "fn": {
+              "$ref": "#/$defs/BridgeLambdaSentinel"
+            },
+            "unit": {
+              "$ref": "#/$defs/UnitSpecIR"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["op", "name"],
+          "properties": {
+            "op": {
+              "const": "member"
+            },
+            "name": {
+              "type": "string"
+            },
+            "args": {
+              "type": "array"
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "UnitSpecIR": {
+      "description": "The unit option of map or reduce: a unit's name, a unit's wire traits ({ HasUnit }), or a record that mirrors the result's shape.",
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "object",
+          "required": ["HasUnit"]
+        },
+        {
+          "type": "object",
+          "not": {
+            "required": ["HasUnit"]
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/UnitSpecIR"
           }
         }
       ]
@@ -504,32 +593,7 @@ for the API.
                 "$ref": "#/$defs/Number"
               },
               {
-                "type": "object",
-                "required": ["type", "datum"],
-                "properties": {
-                  "type": {
-                    "const": "datum"
-                  },
-                  "datum": {},
-                  "offset": {
-                    "$ref": "#/$defs/Number"
-                  },
-                  "colorOps": {
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "required": ["op", "amount"],
-                      "properties": {
-                        "op": {
-                          "enum": ["lighten", "darken"]
-                        },
-                        "amount": {
-                          "$ref": "#/$defs/Number"
-                        }
-                      }
-                    }
-                  }
-                }
+                "$ref": "#/$defs/DatumValue"
               }
             ]
           }
@@ -553,7 +617,7 @@ for the API.
             "arrow",
             "line",
             "ribbon",
-            "treemap",
+            "tile",
             "union",
             "intersect",
             "subtract",
@@ -599,6 +663,19 @@ for the API.
             },
             {
               "$ref": "#/$defs/BridgeLambdaSentinel"
+            }
+          ]
+        },
+        "tooltip": {
+          "anyOf": [
+            {
+              "const": true
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             }
           ]
         },
@@ -672,20 +749,20 @@ for the API.
                   }
                 ]
               },
-              "position": {
+              "placement": {
                 "anyOf": [
                   {
                     "type": "string"
                   },
                   {
-                    "$ref": "#/$defs/Place"
+                    "$ref": "#/$defs/Placement"
                   }
                 ],
-                "description": "Where the label goes: a position string, one spot by the mark's box (\"center\", \"outset\", \"outset-top\", \"inset-bottom-start\", ...), or a Place strategy, which reads the mark's outline and tries spots in order (Place.around(), Place.along({at}), Place.start(), Place.end(), Place.interior()). The labels of one .label() call that a Place strategy places take, in data order, their first spot that covers no labeled mark, no label already placed and no node in `avoiding`; a label with no free spot is hidden. Omitted, by the mark: Place.around() for a dot, Place.end() for an arrow; for a line, a band or a polygon, by the outline it draws, Place.end() for an open path, Place.interior() for a filled region and Place.around() for one with no fill; and \"outset\" for anything else. In a polar or other curved coordinate space a Place strategy is an error, and the default is \"outset\"."
+                "description": "Where the label goes: a position string, one spot by the mark's box (\"center\", \"outset\", \"outset-top\", \"inset-bottom-start\", ...), or a Placement strategy, which reads the mark's outline and tries spots in order (Placement.around(), Placement.along({at}), Placement.start(), Placement.end(), Placement.interior()). The labels of one .label() call that a Placement strategy places take, in data order, their first spot that covers no labeled mark, no label already placed and no node in `avoiding`; a label with no free spot is hidden. Omitted, by the mark: Placement.around() for a dot, Placement.end() for an arrow; for a line, a band or a polygon, by the outline it draws, Placement.end() for an open path, Placement.interior() for a filled region and Placement.around() for one with no fill; and \"outset\" for anything else. In a polar or other curved coordinate space a Placement strategy is an error, and the default is \"outset\"."
               },
               "avoiding": {
                 "$ref": "#/$defs/NodeSelectionIR",
-                "description": "Nodes a Place label keeps off, beside the labeled marks and the other labels: a list of nodes or refs, or a `selectAll(name)` selection. A position string ignores it."
+                "description": "Nodes a Placement label keeps off, beside the labeled marks and the other labels: a list of nodes or refs, or a `selectAll(name)` selection. A position string ignores it."
               },
               "halo": {
                 "type": "object",
@@ -738,7 +815,7 @@ for the API.
                     "default": [2, 1]
                   }
                 },
-                "description": "A filled box drawn behind the text. An empty object draws the default box. A Place label counts the box as part of the label when it looks for a free spot."
+                "description": "A filled box drawn behind the text. An empty object draws the default box. A Placement label counts the box as part of the label when it looks for a free spot."
               },
               "fontSize": {
                 "$ref": "#/$defs/Number",
@@ -750,7 +827,7 @@ for the API.
               },
               "offset": {
                 "$ref": "#/$defs/Number",
-                "description": "Pixels between the mark and the label. At a position string it is the distance from the shape's edge, 6 when omitted. A Place strategy's own `offset` overrides it; omitted in both, a Place label is 3 pixels from the outline (4 for Place.start and Place.end)."
+                "description": "Pixels between the mark and the label. At a position string it is the distance from the shape's edge, 6 when omitted. A Placement strategy's own `offset` overrides it; omitted in both, a Placement label is 3 pixels from the outline (4 for Placement.start and Placement.end)."
               },
               "rotate": {
                 "$ref": "#/$defs/Number",
@@ -885,31 +962,6 @@ for the API.
         }
       ]
     },
-    "ConstraintIR": {
-      "type": "object",
-      "required": ["type", "refs"],
-      "properties": {
-        "type": {
-          "enum": [
-            "align",
-            "distribute",
-            "position",
-            "nest",
-            "zAbove",
-            "zBelow"
-          ]
-        },
-        "options": {
-          "type": "object"
-        },
-        "refs": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/RelateOperandIR"
-          }
-        }
-      }
-    },
     "ChannelValue": {
       "description": "Right-hand side of a channel slot. Bare primitives for the shorthand path; tagged objects for the explicit field/datum/literal constructors and Python-bridge sentinels.",
       "oneOf": [
@@ -929,6 +981,9 @@ for the API.
           "$ref": "#/$defs/FieldAccessor"
         },
         {
+          "$ref": "#/$defs/DistAccessor"
+        },
+        {
           "type": "object",
           "required": ["type", "value"],
           "properties": {
@@ -939,23 +994,43 @@ for the API.
           }
         },
         {
-          "type": "object",
-          "required": ["type", "datum"],
-          "properties": {
-            "type": {
-              "const": "datum"
-            },
-            "datum": {},
-            "offset": {
-              "$ref": "#/$defs/Number",
-              "description": "Pixel offset applied after the datum maps through its scale (datum(v) + px)."
-            }
-          }
+          "$ref": "#/$defs/DatumValue"
         },
         {
           "$ref": "#/$defs/BridgeLambdaSentinel"
         }
       ]
+    },
+    "DatumValue": {
+      "description": "A data value, emitted by datum(v): it maps through the scale of the slot it is in. A channel value, a cut slice weight, or a Constraint.position coordinate.",
+      "type": "object",
+      "required": ["type", "datum"],
+      "properties": {
+        "type": {
+          "const": "datum"
+        },
+        "datum": {},
+        "offset": {
+          "$ref": "#/$defs/Number",
+          "description": "Pixel offset applied after the datum maps through its scale (datum(v) + px)."
+        },
+        "colorOps": {
+          "type": "array",
+          "description": "Color transforms applied in order after the datum maps through its color scale (datum(v).lighten(t)).",
+          "items": {
+            "type": "object",
+            "required": ["op", "amount"],
+            "properties": {
+              "op": {
+                "enum": ["lighten", "darken"]
+              },
+              "amount": {
+                "$ref": "#/$defs/Number"
+              }
+            }
+          }
+        }
+      }
     },
     "BridgeLambdaSentinel": {
       "description": "Python-bridge handle for a Python function: JS calls it through the bridge by this lambda id.",
@@ -1141,24 +1216,22 @@ for the API.
         "spacing": {
           "anyOf": [
             {
-              "$ref": "#/$defs/Number"
+              "type": "number"
             },
             {
               "$ref": "#/$defs/Length"
+            },
+            {
+              "$ref": "#/$defs/Spacing"
             }
           ],
-          "description": "Gap between children, px. Also `percent(n)`, n percent of the spread's room, or `fr(k)`, k shares of its scope, so the gaps are flexible.",
+          "description": "How far apart neighbors are, made by a call in the Spacing family: `Spacing.box(gap)`, a gap between facing edges, or `Spacing.pitch(distance, { at })`, a fixed distance between the same point on each child. A bare amount is `Spacing.box(amount)`: pixels, `percent(n)`, n percent of the spread's room, or `fr(k)`, k shares of its scope, so the gaps are flexible.",
           "default": 8
         },
         "alignment": {
           "type": "string",
           "description": "Cross-axis alignment (\"start\" | \"middle\" | \"end\" | \"baseline\").",
           "default": "baseline"
-        },
-        "anchor": {
-          "enum": ["edge", "start", "middle", "end", "baseline"],
-          "description": "Whether spacing is measured between facing edges (edge), or as a fixed pitch between the named anchor point on each child.",
-          "default": "edge"
         },
         "reverse": {
           "type": "boolean",
@@ -1169,6 +1242,10 @@ for the API.
           "type": "boolean",
           "description": "Stack semantics: children glued, sizes sum; spacing forced to 0.",
           "default": false
+        },
+        "baseline": {
+          "$ref": "#/$defs/Baseline",
+          "description": "Where the spread puts its own 0, the point its parent lines up, made by a call in the Baseline family: Baseline.start() (its first child's start), Baseline.end() (its last child's end), Baseline.middle() (halfway, gaps included) or Baseline.at(part, point) (a point on one child). Omitted, its 0 is its start. Baseline.wiggle() is for stack only, and an error here. It only places the spread, which draws no data axis along `dir`."
         },
         "axes": {
           "$ref": "#/$defs/AxesOptions"
@@ -1225,7 +1302,7 @@ for the API.
       }
     },
     "StackOperator": {
-      "description": "`spread({ glue: true })` under its own wire tag — children glued together (touching, no gaps).",
+      "description": "Add the children's data amounts along `dir`: each part starts where the one before it ends, in one data space. Every part needs a data size along `dir`; parts sized in pixels or by their content are laid out with `spread({ spacing: 0 })` instead.",
       "type": "object",
       "required": ["type"],
       "additionalProperties": true,
@@ -1251,28 +1328,22 @@ for the API.
           "type": "string",
           "description": "Axis to stack along: x, y, or an axis name the enclosing coordinate space declares (polar theta/r, geo lon/lat)."
         },
-        "spacing": {
-          "$ref": "#/$defs/Number",
-          "description": "Forwarded to the underlying spread. Glue semantics force the effective gap to 0; accepted for spread-parity."
-        },
-        "glue": {
-          "type": "boolean",
-          "description": "Spread-parity passthrough; stack always glues regardless."
-        },
         "alignment": {
           "type": "string",
           "description": "Cross-axis alignment (\"start\" | \"middle\" | \"end\" | \"baseline\").",
           "default": "baseline"
         },
-        "anchor": {
-          "enum": ["edge", "start", "middle", "end", "baseline"],
-          "description": "Whether spacing is measured between facing edges (edge), or as a fixed pitch between the named anchor point on each child.",
-          "default": "edge"
-        },
         "reverse": {
           "type": "boolean",
           "description": "Reverse the children's order along dir.",
           "default": false
+        },
+        "baseline": {
+          "$ref": "#/$defs/Baseline",
+          "description": "Where the stack puts its own 0, the point its parent lines up: Baseline.start() (the first part's tail), Baseline.end() (the last part's head), Baseline.middle() (halfway between), Baseline.wiggle() (a streamgraph's baseline) or Baseline.at(part, point) (a point on one part). With Trait.diverging() on the `by` column's unit the default is that column's midpoint, and an explicit baseline is an error.",
+          "default": {
+            "kind": "start"
+          }
         },
         "axes": {
           "$ref": "#/$defs/AxesOptions"
@@ -1621,22 +1692,22 @@ for the API.
         }
       }
     },
-    "TreemapOperator": {
+    "TileOperator": {
       "description": "d3-hierarchy treemap layout over the flow's rows, fare/weight-proportional.",
       "type": "object",
       "required": ["type"],
       "additionalProperties": true,
       "properties": {
         "type": {
-          "const": "treemap"
+          "const": "tile"
         },
         "x": {
           "$ref": "#/$defs/ChannelValue",
-          "description": "Left edge of the box the treemap tiles into, in the parent's space (pixels). Omitted, the parent places the treemap."
+          "description": "Left edge of the box the operator tiles into, in the parent's space (pixels). Omitted, the parent places it."
         },
         "y": {
           "$ref": "#/$defs/ChannelValue",
-          "description": "Start edge on y (top where y reads top-down, bottom where it grows upward) of the box the treemap tiles into, in the parent's space (pixels). Omitted, the parent places the treemap."
+          "description": "Start edge on y (top where y reads top-down, bottom where it grows upward) of the box the operator tiles into, in the parent's space (pixels). Omitted, the parent places it."
         },
         "w": {
           "anyOf": [
@@ -1647,7 +1718,7 @@ for the API.
               "$ref": "#/$defs/Length"
             }
           ],
-          "description": "Width of the box the treemap tiles into; a number is pixels, a data-driven value scales through the layout. Omitted, the treemap fills the slot its parent allots. Also `percent(n)`, n percent of the room it is laid out in (its parent's, or the canvas), or `fr(k)`, k shares of the room its nearest scope divides."
+          "description": "Width of the box the operator tiles into; a number is pixels, a data-driven value scales through the layout. Omitted, the operator fills the slot its parent allots. Also `percent(n)`, n percent of the room it is laid out in (its parent's, or the canvas), or `fr(k)`, k shares of the room its nearest scope divides."
         },
         "h": {
           "anyOf": [
@@ -1658,14 +1729,14 @@ for the API.
               "$ref": "#/$defs/Length"
             }
           ],
-          "description": "Height of the box the treemap tiles into; a number is pixels, a data-driven value scales through the layout. Omitted, the treemap fills the slot its parent allots. Also `percent(n)`, n percent of the room it is laid out in (its parent's, or the canvas), or `fr(k)`, k shares of the room its nearest scope divides."
+          "description": "Height of the box the operator tiles into; a number is pixels, a data-driven value scales through the layout. Omitted, the operator fills the slot its parent allots. Also `percent(n)`, n percent of the room it is laid out in (its parent's, or the canvas), or `fr(k)`, k shares of the room its nearest scope divides."
         },
         "dims": {
           "type": "object",
           "additionalProperties": {
             "$ref": "#/$defs/AxisDimsValue"
           },
-          "description": "The box the treemap tiles into, by axis name: x/y, or a name the enclosing coordinate space declares (polar theta/r, geo lon/lat). Each value is a position (like x) or an interval {min, center, max, size, embedded}."
+          "description": "The box the operator tiles into, by axis name: x/y, or a name the enclosing coordinate space declares (polar theta/r, geo lon/lat). Each value is a position (like x) or an interval {min, center, max, size, embedded}."
         },
         "by": {
           "anyOf": [
@@ -1688,17 +1759,17 @@ for the API.
         },
         "padding": {
           "$ref": "#/$defs/Number",
-          "description": "Inset around the outer edge of the treemap, in pixels.",
+          "description": "Inset around the outer edge of the tiled box, in pixels.",
           "default": 0
         },
         "round": {
           "type": "boolean",
-          "description": "Round pixel positions and sizes. Applies to the rectangular tilings; Tile.voronoi cells are not rounded.",
+          "description": "Round pixel positions and sizes. Applies to the rectangular tilings; Tiling.voronoi cells are not rounded.",
           "default": true
         },
-        "tile": {
-          "$ref": "#/$defs/Tile",
-          "description": "The tiling strategy, made by a call in the Tile family: Tile.squarify({ ratio? }), Tile.slice(), Tile.dice(), Tile.binary(), or Tile.voronoi({ seed? }). The first four are d3-hierarchy's tiling methods and need a rectangular region: inside a Voronoi cell or an oval they are an error. Tile.voronoi tiles any convex region, so it can sit inside a Voronoi cell.",
+        "tiling": {
+          "$ref": "#/$defs/Tiling",
+          "description": "The tiling strategy, made by a call in the Tiling family: Tiling.squarify({ ratio? }), Tiling.slice(), Tiling.dice(), Tiling.binary(), or Tiling.voronoi({ seed? }). The first four are d3-hierarchy's tiling methods and need a rectangular region: inside a Voronoi cell or an oval they are an error. Tiling.voronoi tiles any convex region, so it can sit inside a Voronoi cell.",
           "default": {
             "kind": "squarify"
           }
@@ -1791,9 +1862,12 @@ for the API.
             },
             {
               "$ref": "#/$defs/StructAccessor"
+            },
+            {
+              "$ref": "#/$defs/DistAccessor"
             }
           ],
-          "description": "A key that has a region: a binned field whose cells lie on the line, whose cells divide the axis `dir`: field(x).bin(p) with p Bin.step(size), Bin.thresholds(countOrEdges), Bin.quantiles(countOrProbabilities), or a Calendar level that is a part of nothing (Calendar.year, Calendar.week); a product that starts with one, field(x).bin([Calendar.year, Calendar.month]); or a chain that starts with one, field(x).bin(Calendar.year).bin(Calendar.month). A part of a cycle (field(x).bin(Calendar.month), the month of the year) has no one region on the time line and is an error. Or one binned field per axis, { x: field(a).bin(p), y: field(b).bin(q) }, whose cells divide both axes into rectangles; this is the partition on x, then the partition on y, and it is written as those two partitions. Or two fields binned together, struct({ x: a, y: b }).bin(Bin.hex({ radius })) or .bin(Bin.voronoi({ seeds })), whose cells are polygons over both axes. A plain field, or a struct with no bin, has no region and is an error."
+          "description": "A key that has a region: a binned field whose cells lie on the line, whose cells divide the axis `dir`: field(x).bin(p) with p Binning.step(size), Binning.thresholds(countOrEdges), Binning.quantiles(countOrProbabilities), or a Calendar level that is a part of nothing (Calendar.year, Calendar.week); a product that starts with one, field(x).bin([Calendar.year, Calendar.month]); or a chain that starts with one, field(x).bin(Calendar.year).bin(Calendar.month). A part of a cycle (field(x).bin(Calendar.month), the month of the year) has no one region on the time line and is an error. Or one binned field per axis, { x: field(a).bin(p), y: field(b).bin(q) }, whose cells divide both axes into rectangles; this is the partition on x, then the partition on y, and it is written as those two partitions. Or two fields binned together, struct({ x: a, y: b }).bin(Binning.hex({ radius })) or .bin(Binning.voronoi({ seeds })), whose cells are polygons over both axes. Or a distribution binned into cells, with p Binning.step, Binning.thresholds or Binning.quantiles: d.bin(p) with d a Dist family, or field(x).bin(p) where the column holds a distribution (after derive(kde(x))). Its cells are those of p over the interval its density is drawn over, Binning.quantiles(n) at its own quantiles; each cell's group holds every row, and the distribution in it is the whole one restricted to the cell (field(x).density(), d.density()). In a cell of a field's line, a ribbon or line through the rows over the field is the whole group's restricted to the cell too, so the cells of one curve meet. A plain field, or a struct with no bin, has no region and is an error."
         },
         "dir": {
           "type": "string",
@@ -1858,7 +1932,7 @@ for the API.
           "$ref": "#/$defs/LogOperator"
         },
         {
-          "$ref": "#/$defs/TreemapOperator"
+          "$ref": "#/$defs/TileOperator"
         },
         {
           "$ref": "#/$defs/PackOperator"
@@ -1868,6 +1942,331 @@ for the API.
         },
         {
           "$ref": "#/$defs/EncloseMark"
+        }
+      ]
+    },
+    "AlignConstraint": {
+      "description": "Align the refs on one or both axes.",
+      "type": "object",
+      "required": ["type", "refs", "options"],
+      "properties": {
+        "type": {
+          "const": "align"
+        },
+        "options": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "anyOf": [
+                {
+                  "enum": ["start", "middle", "end", "baseline", "span", "size"]
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "enum": ["start", "middle", "end", "baseline"]
+                  }
+                }
+              ],
+              "description": "How the refs line up on x: an anchor (\"start\", \"middle\", \"end\", \"baseline\") shared by every ref, \"span\" (the target takes the source's position and size) or \"size\" (its size only), or a list of anchors, one per ref. Omitted, x is left as it is."
+            },
+            "y": {
+              "anyOf": [
+                {
+                  "enum": ["start", "middle", "end", "baseline", "span", "size"]
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "enum": ["start", "middle", "end", "baseline"]
+                  }
+                }
+              ],
+              "description": "How the refs line up on y: an anchor (\"start\", \"middle\", \"end\", \"baseline\") shared by every ref, \"span\" (the target takes the source's position and size) or \"size\" (its size only), or a list of anchors, one per ref. Omitted, y is left as it is."
+            }
+          },
+          "anyOf": [
+            {
+              "required": ["x"]
+            },
+            {
+              "required": ["y"]
+            }
+          ]
+        },
+        "refs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RelateOperandIR"
+          }
+        }
+      }
+    },
+    "DistributeConstraint": {
+      "description": "Lay the refs out one after another along `dir`.",
+      "type": "object",
+      "required": ["type", "refs", "options"],
+      "properties": {
+        "type": {
+          "const": "distribute"
+        },
+        "options": {
+          "type": "object",
+          "properties": {
+            "dir": {
+              "enum": ["x", "y"],
+              "description": "The axis to lay the refs out along."
+            },
+            "spacing": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "$ref": "#/$defs/Length"
+                },
+                {
+                  "$ref": "#/$defs/Spacing"
+                }
+              ],
+              "description": "How far apart neighbors are, made by a call in the Spacing family: `Spacing.box(gap)`, a gap between facing edges, or `Spacing.pitch(distance, { at })`, a fixed distance between the same point on each ref. A bare amount is `Spacing.box(amount)`: pixels, `percent(n)` of the layer's room, or `fr(k)` shares of its scope. With `glue`, it is 0.",
+              "default": 8
+            },
+            "order": {
+              "enum": ["forward", "reverse"],
+              "description": "The order the refs are laid out in.",
+              "default": "forward"
+            },
+            "glue": {
+              "type": "boolean",
+              "description": "Stack semantics: the refs are data amounts, added along `dir` in one data space, each placed where the one before it ends. Every ref needs a data size along `dir`.",
+              "default": false
+            }
+          },
+          "required": ["dir"]
+        },
+        "refs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RelateOperandIR"
+          }
+        }
+      }
+    },
+    "PositionConstraint": {
+      "description": "Place the refs at an x and/or y coordinate.",
+      "type": "object",
+      "required": ["type", "refs", "options"],
+      "properties": {
+        "type": {
+          "const": "position"
+        },
+        "options": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/Number"
+                    },
+                    {
+                      "$ref": "#/$defs/DatumValue"
+                    }
+                  ]
+                },
+                {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "prefixItems": [
+                    {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/Number"
+                        },
+                        {
+                          "$ref": "#/$defs/DatumValue"
+                        }
+                      ]
+                    },
+                    {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/Number"
+                        },
+                        {
+                          "$ref": "#/$defs/DatumValue"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ],
+              "description": "A pixel or `datum(v)` coordinate on x, or an interval `[lo, hi]` of them. Only a datum feeds the scale the layer infers."
+            },
+            "y": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/Number"
+                    },
+                    {
+                      "$ref": "#/$defs/DatumValue"
+                    }
+                  ]
+                },
+                {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "prefixItems": [
+                    {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/Number"
+                        },
+                        {
+                          "$ref": "#/$defs/DatumValue"
+                        }
+                      ]
+                    },
+                    {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/Number"
+                        },
+                        {
+                          "$ref": "#/$defs/DatumValue"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ],
+              "description": "A pixel or `datum(v)` coordinate on y, or an interval `[lo, hi]` of them. Only a datum feeds the scale the layer infers."
+            },
+            "anchor": {
+              "enum": ["start", "middle", "end", "baseline"],
+              "description": "Which point of the ref lands on a point coordinate. \"baseline\" is the ref's origin, its local 0.",
+              "default": "middle"
+            }
+          },
+          "anyOf": [
+            {
+              "required": ["x"]
+            },
+            {
+              "required": ["y"]
+            }
+          ]
+        },
+        "refs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RelateOperandIR"
+          }
+        }
+      }
+    },
+    "NestConstraint": {
+      "description": "Nest the inner ref in the outer one (`refs: [outer, inner]`) with padding on each given axis.",
+      "type": "object",
+      "required": ["type", "refs", "options"],
+      "properties": {
+        "type": {
+          "const": "nest"
+        },
+        "options": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "$ref": "#/$defs/Number",
+              "description": "Padding on x, in pixels. Omitted, x is not constrained."
+            },
+            "y": {
+              "$ref": "#/$defs/Number",
+              "description": "Padding on y, in pixels. Omitted, y is not constrained."
+            }
+          },
+          "anyOf": [
+            {
+              "required": ["x"]
+            },
+            {
+              "required": ["y"]
+            }
+          ]
+        },
+        "refs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RelateOperandIR"
+          }
+        }
+      }
+    },
+    "ZAboveConstraint": {
+      "description": "The first ref paints in front of the second.",
+      "type": "object",
+      "required": ["type", "refs"],
+      "properties": {
+        "type": {
+          "const": "zAbove"
+        },
+        "options": {
+          "type": "object",
+          "properties": {}
+        },
+        "refs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RelateOperandIR"
+          }
+        }
+      }
+    },
+    "ZBelowConstraint": {
+      "description": "The first ref paints behind the second.",
+      "type": "object",
+      "required": ["type", "refs"],
+      "properties": {
+        "type": {
+          "const": "zBelow"
+        },
+        "options": {
+          "type": "object",
+          "properties": {}
+        },
+        "refs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RelateOperandIR"
+          }
+        }
+      }
+    },
+    "ConstraintIR": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/AlignConstraint"
+        },
+        {
+          "$ref": "#/$defs/DistributeConstraint"
+        },
+        {
+          "$ref": "#/$defs/PositionConstraint"
+        },
+        {
+          "$ref": "#/$defs/NestConstraint"
+        },
+        {
+          "$ref": "#/$defs/ZAboveConstraint"
+        },
+        {
+          "$ref": "#/$defs/ZBelowConstraint"
         }
       ]
     },
@@ -1959,16 +2358,16 @@ for the API.
           "description": "Opacity, 0 to 1.",
           "default": 1
         },
-        "filter": {
+        "effect": {
           "anyOf": [
             {
-              "$ref": "#/$defs/Filter"
+              "$ref": "#/$defs/Effect"
             },
             {
               "type": "string"
             }
           ],
-          "description": "A filter over this whole drawing: a `Filter` strategy (`Filter.grayscale()`, `Filter.luminanceToAlpha()`) or a raw CSS filter string (`\"blur(2px)\"`, `\"url(#shadow)\"`)."
+          "description": "A filter over this whole drawing: an `Effect` strategy (`Effect.grayscale()`, `Effect.luminanceToAlpha()`) or a raw CSS filter string (`\"blur(2px)\"`, `\"url(#shadow)\"`)."
         },
         "key": {
           "type": "string",
@@ -2027,6 +2426,19 @@ for the API.
             },
             {
               "$ref": "#/$defs/BridgeLambdaSentinel"
+            }
+          ]
+        },
+        "tooltip": {
+          "anyOf": [
+            {
+              "const": true
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             }
           ]
         },
@@ -2091,16 +2503,16 @@ for the API.
           },
           "description": "Box dimensions by axis name: x/y, or a name the enclosing coordinate space declares (polar theta/r, geo lon/lat). Each value is a position (like x) or an interval {min, center, max, size, embedded}."
         },
-        "filter": {
+        "effect": {
           "anyOf": [
             {
-              "$ref": "#/$defs/Filter"
+              "$ref": "#/$defs/Effect"
             },
             {
               "type": "string"
             }
           ],
-          "description": "A filter over this whole drawing: a `Filter` strategy (`Filter.grayscale()`, `Filter.luminanceToAlpha()`) or a raw CSS filter string (`\"blur(2px)\"`, `\"url(#shadow)\"`)."
+          "description": "A filter over this whole drawing: an `Effect` strategy (`Effect.grayscale()`, `Effect.luminanceToAlpha()`) or a raw CSS filter string (`\"blur(2px)\"`, `\"url(#shadow)\"`)."
         },
         "r": {
           "$ref": "#/$defs/ChannelValue",
@@ -2161,6 +2573,19 @@ for the API.
             },
             {
               "$ref": "#/$defs/BridgeLambdaSentinel"
+            }
+          ]
+        },
+        "tooltip": {
+          "anyOf": [
+            {
+              "const": true
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             }
           ]
         },
@@ -2239,16 +2664,16 @@ for the API.
           },
           "description": "Box dimensions by axis name: x/y, or a name the enclosing coordinate space declares (polar theta/r, geo lon/lat). Each value is a position (like x) or an interval {min, center, max, size, embedded}."
         },
-        "filter": {
+        "effect": {
           "anyOf": [
             {
-              "$ref": "#/$defs/Filter"
+              "$ref": "#/$defs/Effect"
             },
             {
               "type": "string"
             }
           ],
-          "description": "A filter over this whole drawing: a `Filter` strategy (`Filter.grayscale()`, `Filter.luminanceToAlpha()`) or a raw CSS filter string (`\"blur(2px)\"`, `\"url(#shadow)\"`)."
+          "description": "A filter over this whole drawing: an `Effect` strategy (`Effect.grayscale()`, `Effect.luminanceToAlpha()`) or a raw CSS filter string (`\"blur(2px)\"`, `\"url(#shadow)\"`)."
         },
         "fill": {
           "$ref": "#/$defs/ChannelValue",
@@ -2305,6 +2730,19 @@ for the API.
             },
             {
               "$ref": "#/$defs/BridgeLambdaSentinel"
+            }
+          ]
+        },
+        "tooltip": {
+          "anyOf": [
+            {
+              "const": true
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             }
           ]
         },
@@ -2369,16 +2807,16 @@ for the API.
           },
           "description": "Box dimensions by axis name: x/y, or a name the enclosing coordinate space declares (polar theta/r, geo lon/lat). Each value is a position (like x) or an interval {min, center, max, size, embedded}."
         },
-        "filter": {
+        "effect": {
           "anyOf": [
             {
-              "$ref": "#/$defs/Filter"
+              "$ref": "#/$defs/Effect"
             },
             {
               "type": "string"
             }
           ],
-          "description": "A filter over this whole drawing: a `Filter` strategy (`Filter.grayscale()`, `Filter.luminanceToAlpha()`) or a raw CSS filter string (`\"blur(2px)\"`, `\"url(#shadow)\"`)."
+          "description": "A filter over this whole drawing: an `Effect` strategy (`Effect.grayscale()`, `Effect.luminanceToAlpha()`) or a raw CSS filter string (`\"blur(2px)\"`, `\"url(#shadow)\"`)."
         },
         "fill": {
           "$ref": "#/$defs/ChannelValue",
@@ -2422,6 +2860,19 @@ for the API.
             },
             {
               "$ref": "#/$defs/BridgeLambdaSentinel"
+            }
+          ]
+        },
+        "tooltip": {
+          "anyOf": [
+            {
+              "const": true
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             }
           ]
         },
@@ -2486,16 +2937,16 @@ for the API.
           },
           "description": "Box dimensions by axis name: x/y, or a name the enclosing coordinate space declares (polar theta/r, geo lon/lat). Each value is a position (like x) or an interval {min, center, max, size, embedded}."
         },
-        "filter": {
+        "effect": {
           "anyOf": [
             {
-              "$ref": "#/$defs/Filter"
+              "$ref": "#/$defs/Effect"
             },
             {
               "type": "string"
             }
           ],
-          "description": "A filter over this whole drawing: a `Filter` strategy (`Filter.grayscale()`, `Filter.luminanceToAlpha()`) or a raw CSS filter string (`\"blur(2px)\"`, `\"url(#shadow)\"`)."
+          "description": "A filter over this whole drawing: an `Effect` strategy (`Effect.grayscale()`, `Effect.luminanceToAlpha()`) or a raw CSS filter string (`\"blur(2px)\"`, `\"url(#shadow)\"`)."
         },
         "key": {
           "type": "string",
@@ -2588,6 +3039,19 @@ for the API.
             }
           ]
         },
+        "tooltip": {
+          "anyOf": [
+            {
+              "const": true
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
+        },
         "debug": {
           "type": "boolean"
         },
@@ -2666,16 +3130,16 @@ for the API.
           },
           "description": "Box dimensions by axis name: x/y, or a name the enclosing coordinate space declares (polar theta/r, geo lon/lat). Each value is a position (like x) or an interval {min, center, max, size, embedded}."
         },
-        "filter": {
+        "effect": {
           "anyOf": [
             {
-              "$ref": "#/$defs/Filter"
+              "$ref": "#/$defs/Effect"
             },
             {
               "type": "string"
             }
           ],
-          "description": "A filter over this whole drawing: a `Filter` strategy (`Filter.grayscale()`, `Filter.luminanceToAlpha()`) or a raw CSS filter string (`\"blur(2px)\"`, `\"url(#shadow)\"`)."
+          "description": "A filter over this whole drawing: an `Effect` strategy (`Effect.grayscale()`, `Effect.luminanceToAlpha()`) or a raw CSS filter string (`\"blur(2px)\"`, `\"url(#shadow)\"`)."
         },
         "key": {
           "type": "string",
@@ -2726,6 +3190,19 @@ for the API.
             }
           ]
         },
+        "tooltip": {
+          "anyOf": [
+            {
+              "const": true
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
+        },
         "translate": {
           "$ref": "#/$defs/Translate"
         }
@@ -2740,16 +3217,16 @@ for the API.
         "type": {
           "const": "polygon"
         },
-        "filter": {
+        "effect": {
           "anyOf": [
             {
-              "$ref": "#/$defs/Filter"
+              "$ref": "#/$defs/Effect"
             },
             {
               "type": "string"
             }
           ],
-          "description": "A filter over this whole drawing: a `Filter` strategy (`Filter.grayscale()`, `Filter.luminanceToAlpha()`) or a raw CSS filter string (`\"blur(2px)\"`, `\"url(#shadow)\"`)."
+          "description": "A filter over this whole drawing: an `Effect` strategy (`Effect.grayscale()`, `Effect.luminanceToAlpha()`) or a raw CSS filter string (`\"blur(2px)\"`, `\"url(#shadow)\"`)."
         },
         "points": {
           "anyOf": [
@@ -2823,6 +3300,19 @@ for the API.
             },
             {
               "$ref": "#/$defs/BridgeLambdaSentinel"
+            }
+          ]
+        },
+        "tooltip": {
+          "anyOf": [
+            {
+              "const": true
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             }
           ]
         },
@@ -2908,13 +3398,26 @@ for the API.
             }
           ]
         },
+        "tooltip": {
+          "anyOf": [
+            {
+              "const": true
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
+        },
         "translate": {
           "$ref": "#/$defs/Translate"
         }
       }
     },
     "RegionMark": {
-      "description": "Draws the cell it is in, such as a partition's cell. It has no size or position of its own: on each axis where it is in a cell, it is that cell, placed by its data through the partition's scale, and on an axis where it is in no cell, it fills the space it is given. It draws the cell's outline when the cell has one (a hexagon of Bin.hex, a cell of Bin.voronoi), and a rectangle otherwise.",
+      "description": "Draws the cell it is in, such as a partition's cell. It has no size or position of its own: on each axis where it is in a cell, it is that cell, placed by its data through the partition's scale, and on an axis where it is in no cell, it fills the space it is given. It draws the cell's outline when the cell has one (a hexagon of Binning.hex, a cell of Binning.voronoi), and a rectangle otherwise.",
       "type": "object",
       "required": ["type"],
       "additionalProperties": true,
@@ -2940,16 +3443,16 @@ for the API.
           "description": "Opacity, 0 to 1.",
           "default": 1
         },
-        "filter": {
+        "effect": {
           "anyOf": [
             {
-              "$ref": "#/$defs/Filter"
+              "$ref": "#/$defs/Effect"
             },
             {
               "type": "string"
             }
           ],
-          "description": "A filter over this whole drawing: a `Filter` strategy (`Filter.grayscale()`, `Filter.luminanceToAlpha()`) or a raw CSS filter string (`\"blur(2px)\"`, `\"url(#shadow)\"`)."
+          "description": "A filter over this whole drawing: an `Effect` strategy (`Effect.grayscale()`, `Effect.luminanceToAlpha()`) or a raw CSS filter string (`\"blur(2px)\"`, `\"url(#shadow)\"`)."
         },
         "inset": {
           "$ref": "#/$defs/Number",
@@ -2988,13 +3491,26 @@ for the API.
             }
           ]
         },
+        "tooltip": {
+          "anyOf": [
+            {
+              "const": true
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
+        },
         "translate": {
           "$ref": "#/$defs/Translate"
         }
       }
     },
     "LineMark": {
-      "description": "Center-mode connector — the path between the centers of consecutive marks (the drop-in for the removed `connect`). Bag form over a ref array, or pairwise `{from, to}` form over rows with two ref columns.",
+      "description": "A path. Given `x` and `y`, the shape form: the mark owns its rows and draws one path per group through them, sorted by `x`. Without them, the connector form: the path between the centers of consecutive marks another flow placed, in bag form over a ref array, or pairwise `{from, to}` form over rows with two ref columns.",
       "type": "object",
       "required": ["type"],
       "additionalProperties": true,
@@ -3002,16 +3518,16 @@ for the API.
         "type": {
           "const": "line"
         },
-        "filter": {
+        "effect": {
           "anyOf": [
             {
-              "$ref": "#/$defs/Filter"
+              "$ref": "#/$defs/Effect"
             },
             {
               "type": "string"
             }
           ],
-          "description": "A filter over this whole drawing: a `Filter` strategy (`Filter.grayscale()`, `Filter.luminanceToAlpha()`) or a raw CSS filter string (`\"blur(2px)\"`, `\"url(#shadow)\"`)."
+          "description": "A filter over this whole drawing: an `Effect` strategy (`Effect.grayscale()`, `Effect.luminanceToAlpha()`) or a raw CSS filter string (`\"blur(2px)\"`, `\"url(#shadow)\"`)."
         },
         "fill": {
           "$ref": "#/$defs/ChannelValue",
@@ -3048,7 +3564,7 @@ for the API.
         },
         "curve": {
           "$ref": "#/$defs/Curve",
-          "description": "Screen-space path shape, made by a call in the Curve family: Curve.linear(), Curve.step(), Curve.monotone(), Curve.smooth(), Curve.catmullRom(), Curve.bezier(), Curve.orthogonal({bend}), Curve.arc({direction}) or Curve.perfectArrows({bow, ...}). Curve.step(), Curve.linear(), Curve.monotone() and Curve.smooth() are read over the parameter of the run, from the least to the most smooth. Curve.step() holds every value that depends on the ordering field until the next point, then jumps: a staircase when the ordering field is an axis (a line chart over years), and straight jumps between the points when it is not (a connected scatter plot). Curve.monotone() is piecewise monotone: between two neighboring points each coordinate only rises or only falls, so the curve never goes past either point. It does not make the whole line monotone: the line still turns where the data turns, and the turn sits exactly on the data point. For a path in x and y (a connected scatter plot) this holds for x and y separately, over the ordering field. It is the same curve as d3 curveMonotoneX and Vega-Lite interpolate \"monotone\". Curve.smooth() rounds a peak a little past its point, but keeps a run of equal values flat. Curve.catmullRom() is a centripetal Catmull-Rom through the points on screen. It can overshoot between points, and it is not used when reading values over time (a mark moving along the run follows a data-space curve). Omitted, it is Curve.monotone() on a homogeneous continuous connection axis, else Curve.linear()."
+          "description": "Screen-space path shape, made by a call in the Curve family: Curve.linear(), Curve.step(), Curve.monotone(), Curve.smooth(), Curve.catmullRom(), Curve.bezier(), Curve.orthogonal({bend}), Curve.arc({direction}) or Curve.perfectArrows({bow, ...}). Curve.step(), Curve.linear(), Curve.monotone() and Curve.smooth() are read over the parameter of the run, from the least to the most smooth. Curve.step() holds every value that depends on the ordering field until the next point, then jumps: a staircase when the ordering field is an axis (a line chart over years), and straight jumps between the points when it is not (a connected scatter plot). Curve.monotone() is piecewise monotone: between two neighboring points each coordinate only rises or only falls, so the curve never goes past either point. It does not make the whole line monotone: the line still turns where the data turns, and the turn sits exactly on the data point. For a path in x and y (a connected scatter plot) this holds for x and y separately, over the ordering field. It is the same curve as d3 curveMonotoneX and Vega-Lite interpolate \"monotone\". Curve.smooth() rounds a peak a little past its point, but keeps a run of equal values flat. Curve.catmullRom() is a centripetal Catmull-Rom through the points on screen. It can overshoot between points, and it is not used when reading values over time (a mark moving along the run follows a data-space curve). Omitted, it is Curve.monotone() on a homogeneous continuous connection axis, else Curve.linear(). The shape form reads its curve over x, so it takes Curve.linear(), Curve.step(), Curve.monotone() or Curve.smooth(), and Curve.monotone() when omitted."
         },
         "dir": {
           "enum": ["x", "y"],
@@ -3088,6 +3604,14 @@ for the API.
           "$ref": "#/$defs/ChannelValue",
           "description": "Blank-fusion anchor key — see `emX`. Ignored by `line` itself."
         },
+        "x": {
+          "$ref": "#/$defs/ChannelValue",
+          "description": "Shape form: each row's x, a numeric or time column, a field expression, or an accessor. The path runs through the rows sorted by x, read between them as `curve` says; two rows of one group at one x are an error. Needs `y`."
+        },
+        "y": {
+          "$ref": "#/$defs/ChannelValue",
+          "description": "Shape form: each row's y, a position on the y axis. Needs `x`."
+        },
         "name": {
           "type": "string"
         },
@@ -3117,6 +3641,19 @@ for the API.
             }
           ]
         },
+        "tooltip": {
+          "anyOf": [
+            {
+              "const": true
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
+        },
         "debug": {
           "type": "boolean"
         },
@@ -3126,7 +3663,7 @@ for the API.
       }
     },
     "RibbonMark": {
-      "description": "Edge-mode connector — a filled band between the facing edges of consecutive marks (areas, streamgraphs, sankey ribbons).",
+      "description": "A filled band. Given `x` (with `h`) or `y` (with `w`), the shape form: the mark owns its rows and draws one band per group, from its baseline to `h` at each row's `x` (or to `w` at each row's `y`), sorted by it. Without them, the connector form: a band between the facing edges of consecutive marks another flow placed (sankey ribbons, bands between bars).",
       "type": "object",
       "required": ["type"],
       "additionalProperties": true,
@@ -3134,16 +3671,16 @@ for the API.
         "type": {
           "const": "ribbon"
         },
-        "filter": {
+        "effect": {
           "anyOf": [
             {
-              "$ref": "#/$defs/Filter"
+              "$ref": "#/$defs/Effect"
             },
             {
               "type": "string"
             }
           ],
-          "description": "A filter over this whole drawing: a `Filter` strategy (`Filter.grayscale()`, `Filter.luminanceToAlpha()`) or a raw CSS filter string (`\"blur(2px)\"`, `\"url(#shadow)\"`)."
+          "description": "A filter over this whole drawing: an `Effect` strategy (`Effect.grayscale()`, `Effect.luminanceToAlpha()`) or a raw CSS filter string (`\"blur(2px)\"`, `\"url(#shadow)\"`)."
         },
         "fill": {
           "$ref": "#/$defs/ChannelValue",
@@ -3180,7 +3717,7 @@ for the API.
         },
         "curve": {
           "$ref": "#/$defs/Curve",
-          "description": "Screen-space band-edge shape, made by a call in the Curve family: Curve.linear(), Curve.bezier(), Curve.step(), Curve.monotone(), Curve.smooth() or Curve.catmullRom(). Curve.step() steps both edges, as a stepped area does. Curve.monotone() is piecewise monotone: between two neighboring points each edge only rises or only falls, so it never goes past either point, though the band still turns where the data turns (d3 curveMonotoneX, Vega-Lite interpolate \"monotone\"); Curve.smooth() is a rounder reading over the same parameter, and can go a little past a point; Curve.catmullRom() is a centripetal Catmull-Rom on screen and can overshoot. Omitted, it is Curve.monotone() on a homogeneous continuous connection axis, else a Curve.bezier() band."
+          "description": "Screen-space band-edge shape, made by a call in the Curve family: Curve.linear(), Curve.bezier(), Curve.step(), Curve.monotone(), Curve.smooth() or Curve.catmullRom(). Curve.step() steps both edges, as a stepped area does. Curve.monotone() is piecewise monotone: between two neighboring points each edge only rises or only falls, so it never goes past either point, though the band still turns where the data turns (d3 curveMonotoneX, Vega-Lite interpolate \"monotone\"); Curve.smooth() is a rounder reading over the same parameter, and can go a little past a point; Curve.catmullRom() is a centripetal Catmull-Rom on screen and can overshoot. Omitted, it is Curve.monotone() on a homogeneous continuous connection axis, else a Curve.bezier() band. The shape form reads its curve over x (or y), so it takes Curve.linear(), Curve.step(), Curve.monotone() or Curve.smooth(), and Curve.monotone() when omitted."
         },
         "from": {
           "type": "string"
@@ -3202,11 +3739,23 @@ for the API.
         },
         "w": {
           "$ref": "#/$defs/ChannelValue",
-          "description": "Blank-fusion anchor key — see `emX`. Ignored by `ribbon` itself."
+          "description": "Shape form with `y`: the band's width at each row, an amount from its baseline (negative values extend the other way). Connector form: a blank-fusion anchor key (see `emX`), ignored by `ribbon` itself."
         },
         "h": {
           "$ref": "#/$defs/ChannelValue",
-          "description": "Blank-fusion anchor key — see `emX`. Ignored by `ribbon` itself."
+          "description": "Shape form with `x`: the band's height at each row, an amount from its baseline (negative values extend below it), so a stack can place it. Connector form: a blank-fusion anchor key (see `emX`), ignored by `ribbon` itself."
+        },
+        "x": {
+          "$ref": "#/$defs/ChannelValue",
+          "description": "Shape form: each row's x, a numeric or time column, a field expression, or an accessor. The band runs through the rows sorted by x, read between them as `curve` says; two rows of one group at one x are an error. Needs `h`."
+        },
+        "y": {
+          "$ref": "#/$defs/ChannelValue",
+          "description": "Shape form: each row's y, for a band that runs up the y axis. Needs `w`."
+        },
+        "inset": {
+          "$ref": "#/$defs/Number",
+          "description": "Shape form: pixels the band is drawn in by from each end of its parameter, so the bands in the cells of a partition are drawn apart. Its values are not drawn in: the band stays on the baseline its data gives it, as a bar's data height is never inset. It changes only what is drawn: the band's box is the same. Not allowed on the connector form."
         },
         "name": {
           "type": "string"
@@ -3237,6 +3786,19 @@ for the API.
             }
           ]
         },
+        "tooltip": {
+          "anyOf": [
+            {
+              "const": true
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
+        },
         "debug": {
           "type": "boolean"
         },
@@ -3254,16 +3816,16 @@ for the API.
         "type": {
           "const": "enclose"
         },
-        "filter": {
+        "effect": {
           "anyOf": [
             {
-              "$ref": "#/$defs/Filter"
+              "$ref": "#/$defs/Effect"
             },
             {
               "type": "string"
             }
           ],
-          "description": "A filter over this whole drawing: a `Filter` strategy (`Filter.grayscale()`, `Filter.luminanceToAlpha()`) or a raw CSS filter string (`\"blur(2px)\"`, `\"url(#shadow)\"`)."
+          "description": "A filter over this whole drawing: an `Effect` strategy (`Effect.grayscale()`, `Effect.luminanceToAlpha()`) or a raw CSS filter string (`\"blur(2px)\"`, `\"url(#shadow)\"`)."
         },
         "padding": {
           "$ref": "#/$defs/ChannelValue",
@@ -3272,7 +3834,7 @@ for the API.
         },
         "shape": {
           "$ref": "#/$defs/Shape",
-          "description": "The outline, made by a call in the Shape family: Shape.box({rx, ry}) draws the padded bounding box with rounded corners (the default). Shape.oval() draws the smallest-area ellipse around the padded members, rotated to follow them. Shape.fillet({radius, neck, holes}) draws the padded members with every concave corner a circular arc of `radius`, the contour of a bubble treemap. Shape.blob({convexity, connection, neck, holes, separate}) draws a smooth region: the members split into pieces by `connection`, each joined by a spanning tree of tubes and filled up to `convexity` (0 the tree, 1 the padded hull, 2 the oval). Shape.hull() is a blob with convexity 1 and neck 1 (the padded convex hull, rounded), and Shape.spine() is a blob with convexity 0 (the spanning tree of tubes alone); any option overrides the preset. Around a fresh member with no size of its own (a treemap, a region), the outline is the space it is given: Shape.box() is that space (a treemap's Voronoi cell, when it is in one) and Shape.oval() the oval inscribed in it, and the member fills the outline; Shape.fillet() and Shape.blob() are an error there."
+          "description": "The outline, made by a call in the Shape family: Shape.box({rx, ry}) draws the padded bounding box with rounded corners (the default). Shape.oval() draws the smallest-area ellipse around the padded members, rotated to follow them. Shape.fillet({radius, neck, holes}) draws the padded members with every concave corner a circular arc of `radius`, the contour of a bubble treemap. Shape.blob({convexity, connection, neck, holes, separate}) draws a smooth region: the members split into pieces by `connection`, each joined by a spanning tree of tubes and filled up to `convexity` (0 the tree, 1 the padded hull, 2 the oval). Shape.hull() is a blob with convexity 1 and neck 1 (the padded convex hull, rounded), and Shape.spine() is a blob with convexity 0 (the spanning tree of tubes alone); any option overrides the preset. Around a fresh member with no size of its own (a `tile`, a region), the outline is the space it is given: Shape.box() is that space (a `tile`'s Voronoi cell, when it is in one) and Shape.oval() the oval inscribed in it, and the member fills the outline; Shape.fillet() and Shape.blob() are an error there."
         },
         "avoiding": {
           "$ref": "#/$defs/NodeSelectionIR",
@@ -3338,6 +3900,19 @@ for the API.
             }
           ]
         },
+        "tooltip": {
+          "anyOf": [
+            {
+              "const": true
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
+        },
         "debug": {
           "type": "boolean"
         },
@@ -3384,6 +3959,19 @@ for the API.
             },
             {
               "$ref": "#/$defs/BridgeLambdaSentinel"
+            }
+          ]
+        },
+        "tooltip": {
+          "anyOf": [
+            {
+              "const": true
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             }
           ]
         },
@@ -3563,6 +4151,55 @@ for the API.
       ],
       "description": "Per-node axis override: a boolean shows or hides both axes; an object sets each axis on its own."
     },
+    "LegendOptions": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "color": {
+              "type": "boolean",
+              "description": "The color scale's entry: its swatches, or its colorbar for a gradient."
+            },
+            "x": {
+              "$ref": "#/$defs/LengthEntryOptions",
+              "description": "The length entry of the scales along x that have no origin."
+            },
+            "y": {
+              "$ref": "#/$defs/LengthEntryOptions",
+              "description": "The length entry of the scales along y that have no origin."
+            }
+          }
+        }
+      ],
+      "description": "Which legend entries to draw: a boolean for every entry; an object sets each on its own, and an entry left out keeps its default (the color entry is drawn, and a length entry is drawn along a dimension whose axes are drawn)."
+    },
+    "LengthEntryOptions": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "title": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "const": false
+                }
+              ],
+              "description": "The name after the amount, as in 2000 unemployed (thousands). A string sets it; false drops it. Omitted, the measure's name, as an axis title is."
+            }
+          }
+        }
+      ],
+      "description": "One length entry's options: a boolean draws it or not; an object sets its title."
+    },
     "AxisInterval": {
       "type": "object",
       "properties": {
@@ -3680,9 +4317,8 @@ for the API.
           "default": true
         },
         "legend": {
-          "type": "boolean",
-          "description": "Draw the color legend. Turned off, the marks keep their colors and only the legend is dropped.",
-          "default": true
+          "$ref": "#/$defs/LegendOptions",
+          "description": "Draw this chart's legend: a boolean for every entry, or per-entry options {color?, x?, y?}. A legend holds the guides of the scales that have no place in the plot: the color scale, and a length scale (the widths of a space with no origin, such as a streamgraph's thickness), which gets a bracket of a round amount. Scales that have positions get axes instead. Omitted, the color entry is drawn, and a length entry is drawn along a dimension whose axes the chart draws (`axes`): it stands in for that dimension's axis. Turned off, the marks keep their colors and sizes and only the entry is dropped."
         },
         "padding": {
           "$ref": "#/$defs/Number",
@@ -3917,9 +4553,9 @@ for the API.
           "required": ["kind", "quantiles"]
         }
       ],
-      "description": "The cells `field(x).bin(...)` cuts a field's line into: a Calendar value (Calendar.month, Calendar.hour({ every: 6 })), Bin.step(size), Bin.thresholds(countOrEdges) or Bin.quantiles(countOrProbabilities)."
+      "description": "The cells `field(x).bin(...)` cuts a field's line into: a Calendar value (Calendar.month, Calendar.hour({ every: 6 })), Binning.step(size), Binning.thresholds(countOrEdges) or Binning.quantiles(countOrProbabilities)."
     },
-    "StructBin": {
+    "StructBinning": {
       "anyOf": [
         {
           "type": "object",
@@ -3973,9 +4609,9 @@ for the API.
           "required": ["kind", "seeds"]
         }
       ],
-      "description": "The cells `struct({ x, y }).bin(...)` divides the plane of its two fields into: Bin.hex({ radius }) or Bin.voronoi({ seeds })."
+      "description": "The cells `struct({ x, y }).bin(...)` divides the plane of its two fields into: Binning.hex({ radius }) or Binning.voronoi({ seeds })."
     },
-    "Filter": {
+    "Effect": {
       "anyOf": [
         {
           "type": "object",
@@ -4003,9 +4639,9 @@ for the API.
           "required": ["kind"]
         }
       ],
-      "description": "How a mark's or a layer's drawing is filtered as one picture: the value of its `filter` option, beside a raw CSS filter string. `luminanceToAlpha` turns a drawing into a mask shape."
+      "description": "How a mark's or a layer's drawing is filtered as one picture: the value of its `effect` option, beside a raw CSS filter string. `luminanceToAlpha` turns a drawing into a mask shape."
     },
-    "Tile": {
+    "Tiling": {
       "anyOf": [
         {
           "type": "object",
@@ -4063,7 +4699,7 @@ for the API.
           "required": ["kind"]
         }
       ],
-      "description": "How `treemap` tiles its region: the value of its `tile` option. The rectangular kinds (squarify, slice, dice, binary) are d3-hierarchy's tiling methods and need a rectangular region; voronoi tiles any convex region."
+      "description": "How `tile` tiles its region: the value of its `tiling` option. The rectangular kinds (squarify, slice, dice, binary) are d3-hierarchy's tiling methods and need a rectangular region; voronoi tiles any convex region."
     },
     "Overlap": {
       "anyOf": [
@@ -4258,7 +4894,7 @@ for the API.
       ],
       "description": "How a path runs through its points: the value of the `curve` option of `line` and `ribbon`. `linear`, `step`, `monotone` and `smooth` are read over the parameter of the run, from the least to the most smooth; `catmullRom` is a shape on screen; `bezier`, `orthogonal`, `arc` and `perfectArrows` route each pair of neighboring points."
     },
-    "Bin": {
+    "Binning": {
       "anyOf": [
         {
           "type": "object",
@@ -4624,7 +5260,7 @@ for the API.
       ],
       "description": "The outline `enclose` draws around its members: the value of its `shape` option. `padding` and the paint stay on `enclose`."
     },
-    "Place": {
+    "Placement": {
       "anyOf": [
         {
           "type": "object",
@@ -4787,7 +5423,131 @@ for the API.
           "required": ["kind"]
         }
       ],
-      "description": "Where a label goes on the mark it labels: the value of `.label()`'s `position` option, beside the position strings. Each kind reads one kind of geometry from the mark's outline and proposes spots in order. The labels of one `.label()` call take, in data order, their first spot that covers no labeled mark, no label already placed and no node in `avoiding`; a label with no free spot is hidden."
+      "description": "Where a label goes on the mark it labels: the value of `.label()`'s `placement` option, beside the position strings. Each kind reads one kind of geometry from the mark's outline and proposes spots in order. The labels of one `.label()` call take, in data order, their first spot that covers no labeled mark, no label already placed and no node in `avoiding`; a label with no free spot is hidden."
+    },
+    "Baseline": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "start"
+            }
+          },
+          "required": ["kind"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "end"
+            }
+          },
+          "required": ["kind"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "middle"
+            }
+          },
+          "required": ["kind"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "wiggle"
+            }
+          },
+          "required": ["kind"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "at"
+            },
+            "part": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/$defs/Number"
+                }
+              ],
+              "description": "The part: a value of the `by` column in a flow, or a child index in the combinator form."
+            },
+            "point": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                {
+                  "enum": ["start", "middle", "end", "baseline"]
+                }
+              ],
+              "description": "Where on the part: a fraction of the way from its tail to its head (0 is its tail, 1 its head), or one of its anchors, \"start\", \"middle\", \"end\" or \"baseline\" (its own 0: a bar's tail, or the baseline of a nested spread or stack)."
+            }
+          },
+          "required": ["kind", "part", "point"]
+        }
+      ],
+      "description": "Where a stack or a spread puts its own 0, the point its parent lines up with other baselines: the value of the `baseline` option of `stack` and `spread`. On a spread the start is its first child's start, the end its last child's end, and the gaps between children are part of the way; a spread's baseline only places it. For a stack, the parts are laid end to end from the start of the stack (the first part's tail) to its end (the last part's head), and the baseline is a place on that chain. With `start`, `end` and `at`, the stack's 0 is data 0, and a position on its axis is an amount from 0. With `middle` and `wiggle` it is not: a position on the stack's axis is no amount, and its axis shows only differences. The 0 is still the stack's baseline, which its parent lines up."
+    },
+    "Spacing": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "box"
+            },
+            "gap": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "$ref": "#/$defs/Length"
+                }
+              ],
+              "description": "The gap between facing edges, in pixels. A negative gap overlaps the children. Also `percent(n)`, n percent of the room it is laid out in (its parent's, or the canvas), or `fr(k)`, k shares of the room its nearest scope divides."
+            }
+          },
+          "required": ["kind", "gap"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "pitch"
+            },
+            "distance": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "$ref": "#/$defs/Length"
+                }
+              ],
+              "description": "The distance between the points, in pixels. Also `percent(n)`, n percent of the room it is laid out in (its parent's, or the canvas), or `fr(k)`, k shares of the room its nearest scope divides."
+            },
+            "at": {
+              "enum": ["start", "middle", "end", "baseline"],
+              "description": "The point on each child: the start of its box, its middle, the end of its box, or its baseline (its local 0). \"middle\" is center to center.",
+              "default": "baseline"
+            }
+          },
+          "required": ["kind", "distance"]
+        }
+      ],
+      "description": "How far apart `spread` sets its neighbors along `dir`: the value of its `spacing` option, beside a bare amount, which is `Spacing.box(amount)`. Also the `spacing` of `Constraint.distribute`."
     }
   }
 }

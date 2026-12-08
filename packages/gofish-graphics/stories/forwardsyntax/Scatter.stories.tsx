@@ -6,9 +6,9 @@ import {
   seafood,
 } from "../../src/data/catch";
 import { drivingShifts } from "../../src/data/drivingShifts";
-import { chart, line, rect, stack, join } from "../../src/lib";
-import { circle, scatter } from "../../src/lib";
-import { clock } from "../../src/ast/coordinateTransforms/clock";
+import { penguins } from "../../src/data/penguins";
+import { chart, derive, line, rect, stack, join, Curve } from "../../src/lib";
+import { circle, scatter, Coord } from "../../src/lib";
 
 const meta: Meta = {
   title: "Forward Syntax/Scatter",
@@ -62,6 +62,62 @@ export const Connected: StoryObj<Args> = {
   },
 };
 
+const measured = penguins.filter(
+  (p) => p["Flipper Length (mm)"] !== null && p["Body Mass (g)"] !== null
+);
+
+/** The least-squares line of `y` on `x` through `rows`, as two rows at the
+ *  least and the greatest `x`, with the same column names as the rows, so
+ *  a line through them shares the scatter's axes. */
+const leastSquares = (rows: Record<string, any>[], x: string, y: string) => {
+  const n = rows.length;
+  const mx = rows.reduce((a, r) => a + r[x], 0) / n;
+  const my = rows.reduce((a, r) => a + r[y], 0) / n;
+  let sxy = 0;
+  let sxx = 0;
+  for (const r of rows) {
+    sxy += (r[x] - mx) * (r[y] - my);
+    sxx += (r[x] - mx) ** 2;
+  }
+  const slope = sxy / sxx;
+  const xs = rows.map((r) => r[x]);
+  return [Math.min(...xs), Math.max(...xs)].map((t) => ({
+    [x]: t,
+    [y]: my + slope * (t - mx),
+  }));
+};
+
+export const TrendLine: StoryObj<Args> = {
+  args: { w: 400, h: 400 },
+  render: (args: Args) => {
+    const container = initializeContainer();
+
+    chart(measured, { w: args.w, h: args.h })
+      .flow(scatter({ x: "Flipper Length (mm)", y: "Body Mass (g)" }))
+      .mark(circle({ r: 2.5, fill: "#9aa7b8" }))
+      .layer(
+        chart(measured)
+          .flow(
+            derive((rows) =>
+              leastSquares(rows, "Flipper Length (mm)", "Body Mass (g)")
+            )
+          )
+          .mark(
+            line({
+              x: "Flipper Length (mm)",
+              y: "Body Mass (g)",
+              stroke: "#c0392b",
+              strokeWidth: 2,
+              curve: Curve.linear(),
+            })
+          )
+      )
+      .render(container);
+
+    return container;
+  },
+};
+
 export const WithPieGlyphs: StoryObj<Args> = {
   args: { w: 400, h: 400 },
   tags: ["gallery"],
@@ -81,7 +137,7 @@ export const WithPieGlyphs: StoryObj<Args> = {
       // parent partition (the lake's row), joins in that lake's catch rows, and
       // draws them as a polar pie — no `(data) => chart(data, ...)` callback.
       .mark(
-        chart({ coord: clock() })
+        chart({ coord: Coord.clock() })
           .flow(
             join(seafood, { on: "lake" }),
             stack({ by: "species",  dir: "x", /* h: "count" */ h: 20 })
@@ -105,7 +161,7 @@ export const WithPieGlyphsDenormalized: StoryObj<Args> = {
     chart(catchDataWithLocations, { w: args.w, h: args.h })
       .flow(scatter({ by: "lake", x: "x", y: "y" }))
       .mark(
-        chart({ coord: clock() })
+        chart({ coord: Coord.clock() })
           .flow(stack({ by: "species", dir: "x", h: 20 }))
           .mark(rect({ w: "count", fill: "species" }))
       )

@@ -1,9 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/html";
 import { initializeContainer } from "../helper";
 import { seafood } from "../../src/data/catch";
-import { chart, spread, stack, rect, derive, assignGradientColor, field, Color } from "../../src/lib";
+import { chart, spread, stack, rect, derive, assignGradientColor, field, Color, Coord } from "../../src/lib";
 import { ribbon } from "../../src/lib";
-import { clock } from "../../src/ast/coordinateTransforms/clock";
 
 const meta: Meta = {
   title: "Forward Syntax/Color Scales",
@@ -149,7 +148,7 @@ export const PairedPalettes: StoryObj<Args> = {
           });
         }),
         spread({ by: "pair",  dir: "x" }),
-        stack({ by: "type",  dir: "x" })
+        spread({ by: "type",  dir: "x", spacing: 0 })
       )
       .mark(rect({ h: "value", fill: "color" }))
       .render(container);
@@ -192,7 +191,7 @@ export const NestedDerive: StoryObj<Args> = {
           })
         ),
         spread({ by: "lake", dir: "x", spacing: 24 }),
-        stack({ by: "species",  dir: "x" })
+        spread({ by: "species",  dir: "x", spacing: 0 })
       )
       .mark(rect({ h: "count", fill: "highlight" }))
       .render(container);
@@ -217,7 +216,7 @@ export const SelectiveDerive: StoryObj<Args> = {
           }))
         ),
         spread({ by: "lake", dir: "x", spacing: 24 }),
-        stack({ by: "species",  dir: "x" })
+        spread({ by: "species",  dir: "x", spacing: 0 })
       )
       .mark(rect({ h: "count", fill: "highlight" }))
       .render(container);
@@ -243,7 +242,7 @@ export const SelectiveGroup: StoryObj<Args> = {
     chart(seafood, { color: Color.palette({ Salmon: "#e15759" }), w: args.w, h: args.h })
       .flow(
         spread({ by: "lake", dir: "x", spacing: 24 }),
-        stack({ by: "species",  dir: "x" })
+        spread({ by: "species",  dir: "x", spacing: 0 })
       )
       .mark(rect({ h: "count", fill: "species" }))
       .render(container);
@@ -306,7 +305,7 @@ export const RoseGradient: StoryObj<Args> = {
     const container = initializeContainer();
 
     chart(roseData, {
-      color: Color.gradient("blues"), coord: clock(), axes: true,
+      color: Color.gradient("blues"), coord: Coord.clock(), axes: true,
       // A wider polar inset, so the rotated radial title fits until the
       // coord reserves what its axes draw (#1165).
       padding: 40,

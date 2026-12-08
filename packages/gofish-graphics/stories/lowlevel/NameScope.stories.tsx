@@ -16,6 +16,7 @@ import {
   spread,
   text,
   Shape,
+  Spacing,
 } from "../../src/lib";
 
 // String-name resolution checks. NOT gallery-tagged: these are test-like.
@@ -71,7 +72,7 @@ export const NestedOperand: StoryObj = {
         Constraint.distribute({ dir: "y", spacing: 20 }, [planets, label]),
         arrow({ stroke: "#E94560" }, [label, mercury]),
       ])
-      .render(container, { w: 400, h: 200 });
+      .render(container);
     return container;
   },
 };
@@ -220,8 +221,7 @@ export const MedianTrend: StoryObj = {
           spread({
             by: "g",
             dir: "y",
-            anchor: "baseline",
-            spacing: 30,
+            spacing: Spacing.pitch(30, { at: "baseline" }),
           })
         )
         .mark(
