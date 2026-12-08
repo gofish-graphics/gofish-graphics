@@ -33,12 +33,15 @@ The nested glyph chart leaves off its data, so it inherits its parent partition
 (the lake's row) and joins the catch table onto it:
 
 ```python
-from gofish import chart, scatter, join, stack, rect, Coord
+from gofish import chart, scatter, join, stack, rect, field, Coord
 
 chart(catch_locations).flow(scatter(by="lake", x="x", y="y")).mark(
     chart(coord=Coord.clock())  # no data -> inherits this lake's partition
-    .flow(join(seafood, on="lake"), stack(by="species", dir="x", h=20))
-    .mark(rect(w="count", fill="species"))
+    .flow(
+        join(seafood, on="lake"),
+        stack(by="species", dir="x", h=20, size=field("count").normalize()),
+    )
+    .mark(rect(fill="species"))
 ).render(w=400, h=400)
 ```
 

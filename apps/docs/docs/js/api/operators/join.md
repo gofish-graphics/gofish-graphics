@@ -40,9 +40,14 @@ gf.chart(catchLocationsArray)
       .chart({ coord: gf.Coord.clock() }) // no data → inherits this lake's partition
       .flow(
         gf.join(seafood, { on: "lake" }),
-        gf.stack({ by: "species", dir: "x", h: 20 })
+        gf.stack({
+          by: "species",
+          dir: "x",
+          h: 20,
+          size: gf.field("count").normalize(),
+        })
       )
-      .mark(gf.rect({ w: "count", fill: "species" }))
+      .mark(gf.rect({ fill: "species" }))
   )
   .render(root, { w: 400, h: 400 });
 ```

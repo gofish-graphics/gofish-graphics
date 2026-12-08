@@ -197,7 +197,8 @@ Axes are for scales that have positions. Legends are for scales that do not.
 The legend sits beside the plot and holds one entry for each such scale:
 
 - **Color.** When the marks color by a field, the entry is a swatch column for
-  a categorical scale, or a colorbar for a gradient.
+  a categorical scale, or a colorbar for a gradient. Each column the marks
+  color by has its own entry.
 - **Length.** A space with no origin is a length scale. Its data has lengths
   but no places, as in a streamgraph or a stack centered with
   `Baseline.middle()`. That dimension gets no axis. Its entry is a bracket of
@@ -251,9 +252,11 @@ gives a chart a scale of its own for some units.
 | `"independent"`               | the scale of every unit it uses     |
 | `{ rain: "independent" }`     | the scale of `rain`; the rest share |
 
-A key names a unit by a column, a quantity or a declared unit's name. A key
-that names no unit under the chart is an error that names the key and the
-units there.
+A chart owns two kinds of scale. A continuous position or size is keyed by
+its unit: a column, a quantity or a declared unit's name. A color is keyed by
+the column it reads. A column the marks are only split by, such as a
+`spread`'s `by`, has no scale to own. A key that names no scale under the
+chart is an error that names the key and the scales there.
 
 A chart that owns a unit's scale is that scale's scope:
 
@@ -261,11 +264,12 @@ A chart that owns a unit's scale is that scale's scope:
   only those. The chart around it does not see them.
 - **Range.** The chart maps that domain onto its size. A chart with no size
   of its own fills the room its parent gives it: the whole room in a `layer`,
-  its share along a `spread` or `stack`.
+  its share along a `spread` or `stack`. Given no room, it maps the domain
+  onto the default canvas, as the render does with no size.
 - **Guides.** The chart draws its own axis for the unit, even under a chart
   that draws one for the same unit. A color the chart owns maps the chart's
   own extent, and the chart draws its own legend for it, unless its `legend`
-  turns color off.
+  or the render's turns color off.
 
 Only the render root and a chart with `scales` own a scale. Any other part,
 such as a glyph placed at a datum, a column of a mosaic, or a chart with a
@@ -275,8 +279,11 @@ domain, and pies of raw counts are parts of one turn. To draw each part on a
 domain of its own, give it `scales`, or draw shares with
 `field(...).normalize()`.
 
-A color statement (`color`) gives the range of the values under it. It does
-not give their domain: two charts that state one gradient share one extent.
+Within a scope, each column a color reads has a scale of its own, so a
+domain never mixes columns. A color statement (`color`) gives the range of the
+scales of the values under it. It does not give their domain: two charts
+that state one gradient on one column share one extent. When two charts
+state different ranges for one column, the first wins.
 
 ```ts
 chart(rain, { w: 520, h: 160 })
@@ -289,7 +296,7 @@ chart(rain, { w: 520, h: 160 })
   .render(container);
 ```
 
-A [`layer`](/js/api/operators/layer) takes `scales` too, with the same values.
+A [`layer`](/js/api/operators/layer) takes `scales` and `legend` too, with the same values.
 
 ## Equal scale from a shared unit
 
@@ -391,8 +398,8 @@ align its center onto the stem's top:
 layer([
   rect({ w: 4, h: "total", fill: "green" }).name("stem"),
   chart(species, { coord: Coord.polar() })
-    .flow(stack({ by: "species", dir: "x" }))
-    .mark(petal({ w: "count", fill: "species" }))
+    .flow(stack({ by: "species", dir: "x", size: field("count").normalize() }))
+    .mark(petal({ fill: "species" }))
     .name("flower"),
 ]).relate(({ stem, flower }) => [
   Constraint.align({ x: "middle" }, [stem, flower]),

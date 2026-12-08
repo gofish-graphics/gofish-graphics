@@ -623,14 +623,12 @@ const sparkRow = (samples, clock, w) =>
 ```
 
 Every row plots the same column, `"value"`, whether it holds position, velocity
-or acceleration. The rows are not separated by their columns. Each `sparkRow` is
-a `frame` with `coord: linear()`, which is a coordinate transform, so each
-row is its own space. The public `Coord.linear` was removed
-([#1158](https://github.com/gofish-graphics/gofish-graphics/issues/1158) tracks
-bringing it back), so the story borrows the internal identity transform `linear` until
-[#1115](https://github.com/gofish-graphics/gofish-graphics/issues/1115) and
-[#1122](https://github.com/gofish-graphics/gofish-graphics/issues/1122). The step column is a separate `sparkRow`, so it is its own
-space too. Inside a row the two overlaid frames share both axes and read the
+or acceleration. The rows are not separated by their columns. Until 2026-12-08
+each `sparkRow` was a `frame` with `coord: linear()`, the internal identity
+transform, because a coordinate transform then started a new space. Now a
+coordinate transform shares the domains around it, and each `sparkRow` is a
+`layer` with `scales: "independent"`, so each row owns its scales. The step
+column is a separate `sparkRow`, so it owns its scales too. Inside a row the two overlaid frames share both axes and read the
 same rows, so they get one domain.
 
 Expected result before 2026-12-08: unchanged. Without the `linear()` frame the
@@ -692,7 +690,9 @@ under question 1. Each decision is marked **Decided**. The others stay open.
    public `Coord.linear` was removed, and
    [#1158](https://github.com/gofish-graphics/gofish-graphics/issues/1158)
    tracks bringing it back. Is that the opt-out, or is a
-   named one needed?
+   named one needed? Answered on 2026-12-08 by the scale scopes proposal: the
+   opt-out is `scales` on a chart or a `layer`, and a coordinate transform no
+   longer starts a space.
 
    **Decided** for long-format data: the Gapminder kinematics rows plot one
    `value` column for several quantities, and they keep the
