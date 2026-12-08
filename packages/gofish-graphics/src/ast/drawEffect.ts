@@ -81,9 +81,39 @@ function grayscaleMatrix(amount: number): string {
   return rows.map((row) => row.map((x) => +x.toFixed(6)).join(" ")).join(" ");
 }
 
-/** Where the threshold's level wanders over the figure: a slow noise of
- *  its own, the same on every render. */
-const THRESHOLD_NOISE = { baseFrequency: 0.09, seed: 12 };
+/** Fractal noise, the same on every render for a given `seed`. */
+const noise = (
+  frequency: number,
+  numOctaves: number,
+  seed: number,
+  result: string
+) =>
+  fe("feTurbulence", {
+    type: "fractalNoise",
+    baseFrequency: +frequency.toFixed(6),
+    numOctaves,
+    seed,
+    result,
+  });
+
+/** `color` inside the coverage of `mask`, written to `out` (`tmp` holds the
+ *  flood). */
+const fill = (color: string, mask: string, tmp: string, out: string) => [
+  fe("feFlood", { "flood-color": color, result: tmp }),
+  fe("feComposite", { in: tmp, in2: mask, operator: "in", result: out }),
+];
+
+/** A stage of one primitive that reads `input` and writes `out`. */
+const single = (
+  tag: string,
+  attrs: Record<string, string | number>,
+  input: string,
+  out: string,
+  pad = 0
+): Stage => ({
+  pad,
+  primitives: [fe(tag, { in: input, ...attrs, result: out })],
+});
 
 function stage(effect: Effect, input: string, out: string): Stage {
   const n = (s: string) => `${out}-${s}`;
@@ -101,28 +131,19 @@ function stage(effect: Effect, input: string, out: string): Stage {
             result: n("b"),
           }),
           fe("feOffset", { in: n("b"), dx: x, dy: y, result: n("o") }),
-          fe("feFlood", { "flood-color": color, result: n("c") }),
-          fe("feComposite", {
-            in: n("c"),
-            in2: n("o"),
-            operator: "in",
-            result: n("s"),
-          }),
+          ...fill(color, n("o"), n("c"), n("s")),
           merge(out, [n("s"), input]),
         ],
       };
     }
     case "blur":
-      return {
-        pad: 3 * effect.radius,
-        primitives: [
-          fe("feGaussianBlur", {
-            in: input,
-            stdDeviation: effect.radius,
-            result: out,
-          }),
-        ],
-      };
+      return single(
+        "feGaussianBlur",
+        { stdDeviation: effect.radius },
+        input,
+        out,
+        3 * effect.radius
+      );
     case "roughen": {
       const { amount = 2, scale = 12, seed = 1 } = effect;
       // A pixel moves by `scale * (noise - 0.5)`, so twice `amount` moves
@@ -130,13 +151,7 @@ function stage(effect: Effect, input: string, out: string): Stage {
       return {
         pad: amount,
         primitives: [
-          fe("feTurbulence", {
-            type: "fractalNoise",
-            baseFrequency: +(1 / scale).toFixed(6),
-            numOctaves: 2,
-            seed,
-            result: n("n"),
-          }),
+          noise(1 / scale, 2, seed, n("n")),
           fe("feDisplacementMap", {
             in: input,
             in2: n("n"),
@@ -155,13 +170,7 @@ function stage(effect: Effect, input: string, out: string): Stage {
       return {
         pad: 0,
         primitives: [
-          fe("feTurbulence", {
-            type: "fractalNoise",
-            baseFrequency: +(1 / scale).toFixed(6),
-            numOctaves: 3,
-            seed,
-            result: n("n"),
-          }),
+          noise(1 / scale, 3, seed, n("n")),
           fe("feColorMatrix", {
             in: n("n"),
             type: "matrix",
@@ -199,12 +208,8 @@ function stage(effect: Effect, input: string, out: string): Stage {
             stdDeviation: spread,
             result: n("s"),
           }),
-          fe("feTurbulence", {
-            type: "fractalNoise",
-            ...THRESHOLD_NOISE,
-            numOctaves: 1,
-            result: n("n"),
-          }),
+          // A slow noise of its own, so the level wanders over the figure.
+          noise(0.09, 1, 12, n("n")),
           fe("feColorMatrix", {
             in: n("n"),
             type: "matrix",
@@ -226,40 +231,20 @@ function stage(effect: Effect, input: string, out: string): Stage {
             fe("feFuncA", { type: "discrete", tableValues: "0 1" }),
           ]),
           // Black ink on white paper.
-          fe("feFlood", { "flood-color": "black", result: n("b") }),
-          fe("feComposite", {
-            in: n("b"),
-            in2: n("i"),
-            operator: "in",
-            result: n("ink"),
-          }),
+          ...fill("black", n("i"), n("b"), n("ink")),
           merge(out, [n("p"), n("ink")]),
         ],
       };
     }
     case "grayscale":
-      return {
-        pad: 0,
-        primitives: [
-          fe("feColorMatrix", {
-            in: input,
-            type: "matrix",
-            values: grayscaleMatrix(effect.amount ?? 1),
-            result: out,
-          }),
-        ],
-      };
+      return single(
+        "feColorMatrix",
+        { type: "matrix", values: grayscaleMatrix(effect.amount ?? 1) },
+        input,
+        out
+      );
     case "luminanceToAlpha":
-      return {
-        pad: 0,
-        primitives: [
-          fe("feColorMatrix", {
-            in: input,
-            type: "luminanceToAlpha",
-            result: out,
-          }),
-        ],
-      };
+      return single("feColorMatrix", { type: "luminanceToAlpha" }, input, out);
   }
 }
 

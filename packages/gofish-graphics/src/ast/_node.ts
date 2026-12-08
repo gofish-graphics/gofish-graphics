@@ -3398,6 +3398,10 @@ export class GoFishNode {
     toPixel: ToPixel
   ): DisplayList.DisplayItem[] {
     if (items.length === 0 || this._filter === undefined) return items;
+    // TODO: the region is the node's layout box, so ink past it by more than
+    // the pad (rotated tick labels, overflowing text) and a box a non-linear
+    // `coord` bends are clipped. The right region is the drawn items' own
+    // bounds, which needs text measured in the display list.
     const [tx, ty] = displayTranslate(transform);
     const [x, y] = [0, 1].map((d) => this.intrinsicDims?.[d]?.min ?? 0);
     const [w, h] = [0, 1].map((d) => this.intrinsicDims?.[d]?.size ?? 0);

@@ -80,23 +80,15 @@ export function paintDocument(
     [...filters.keys()].map((k) => [k, `gf-filter-${compositeIdCounter++}`])
   );
   const fids = filterIds;
-  // Its primitives are written as the def's markup, which keeps elements a
-  // template does not know (`feDropShadow`) out of the template.
-  const filterDefs = [...filters].map(([k, f]) => {
-    const a = DisplayList.filterAttributes(f);
-    return (
-      <filter
-        id={fids.get(k)}
-        filterUnits="userSpaceOnUse"
-        x={a.x}
-        y={a.y}
-        width={a.width}
-        height={a.height}
-        color-interpolation-filters={a["color-interpolation-filters"] as string}
-        innerHTML={DisplayList.filterMarkup(f.primitives)}
-      />
-    );
-  });
+  // Its primitives are written as the def's markup, which keeps them out
+  // of the template.
+  const filterDefs = [...filters].map(([k, f]) => (
+    <filter
+      id={fids.get(k)}
+      {...DisplayList.filterAttributes(f)}
+      innerHTML={DisplayList.filterMarkup(f.primitives)}
+    />
+  ));
   // Each distinct pattern paint is one `<pattern>`
   // def under an id of this render's own, so removing one chart from the
   // page never breaks another's patterns.

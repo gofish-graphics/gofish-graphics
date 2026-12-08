@@ -385,6 +385,14 @@ console.log("# a chart's effect filters the whole figure, chrome included");
     (i: any) => i.kind !== "group" && !inside.includes(i)
   );
   check("nothing is drawn outside it", ink.length === 0, ink);
+  const one = await chart({ w: 100, h: 80, effect: Effect.blur(2) })
+    .mark(rect({ w: 10, h: 10 }))
+    .toDisplayList({ w: 200, h: 200 });
+  check(
+    "chart({ effect }) alone is read as options, not data",
+    all(one.items).some((i: any) => i.filter !== undefined),
+    one.items
+  );
 }
 
 console.log("# filter ids are unique across the page");
@@ -464,6 +472,27 @@ console.log("# the wire");
     tags(groups(back)[0].filter).join() ===
       "feTurbulence,feDisplacementMap,feGaussianBlur",
     groups(back)
+  );
+  const chartIr = await Serialize.toJSON(
+    chart([{ v: 1 }], { effect: [Effect.roughen(), Effect.blur(2)] }).mark(
+      rect({ w: 10, h: "v" })
+    )
+  );
+  let chartBack: any;
+  try {
+    chartBack = await Serialize.buildIR(chartIr).toDisplayList({
+      w: 100,
+      h: 100,
+    });
+  } catch (e) {
+    chartBack = e;
+  }
+  check(
+    "a chart's list renders back to the same chain",
+    !(chartBack instanceof Error) &&
+      tags(groups(chartBack)[0].filter).join() ===
+        "feTurbulence,feDisplacementMap,feGaussianBlur",
+    chartBack instanceof Error ? chartBack.message : JSON.stringify(chartIr)
   );
 }
 

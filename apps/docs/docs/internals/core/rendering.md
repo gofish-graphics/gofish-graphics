@@ -260,7 +260,7 @@ flat-absolute fold cannot express on its own:
   `GoFishNode.filtered`). Both backends collect the distinct SVG filters of a render
   (`collectFilters` in `filter.ts`) and write one `<filter>` def each, with
   `filterAttributes` and `filterMarkup` (the Solid backend sets the markup as the
-  def's `innerHTML`, which keeps `feDropShadow` and friends out of its templates).
+  def's `innerHTML`, which keeps the primitives out of its templates).
   Each id is the render's own, drawn from the counter the composite ids come from
   (`paintDocument` in `paintSVG.tsx`, `displayListToSVG`), so two visualizations on
   one page do not share one. Both backends take the group's `filter` attribute from

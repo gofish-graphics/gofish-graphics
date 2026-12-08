@@ -22,25 +22,13 @@ import type {
   Style,
 } from "./schema.js";
 import { compositePlan } from "./composite.js";
-import {
-  collectFilters,
-  filterAttribute,
-  filterAttributes,
-  filterMarkup,
-} from "./filter.js";
+import { collectFilters, esc, filterAttribute, filterDef } from "./filter.js";
 import {
   collectPatterns,
   patternAttributes,
   patternContent,
   patternKey,
 } from "./pattern.js";
-
-const esc = (s: string): string =>
-  s
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
 
 /** The ids of this document's pattern defs, by `patternKey`. Set by
  *  `displayListToSVG`. */
@@ -205,12 +193,9 @@ export function displayListToSVG(doc: DisplayListDocument): string {
   filterIds = new Map(
     [...filters.keys()].map((k) => [k, `gf-filter-${compositeIdCounter++}`])
   );
-  const filterDefs = [...filters].map(([k, f]) => {
-    const attrs = Object.entries(filterAttributes(f))
-      .map(([a, v]) => ` ${a}="${v}"`)
-      .join("");
-    return `<filter id="${filterIds.get(k)}"${attrs}>${filterMarkup(f.primitives)}</filter>`;
-  });
+  const filterDefs = [...filters].map(([k, f]) =>
+    filterDef(filterIds.get(k)!, f)
+  );
   const patterns = collectPatterns(doc.items);
   patternIds = new Map(
     [...patterns.keys()].map((k) => [k, `gf-pattern-${compositeIdCounter++}`])

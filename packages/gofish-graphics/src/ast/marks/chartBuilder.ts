@@ -1181,6 +1181,7 @@ const CHART_OPTION_KEYS = new Set([
   "axes",
   "legend",
   "padding",
+  "effect",
   "schema",
 ]);
 

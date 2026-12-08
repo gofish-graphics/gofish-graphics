@@ -28,29 +28,37 @@ export const filterAttributes = (
   "color-interpolation-filters": "sRGB",
 });
 
-const esc = (s: string): string =>
+/** `s` escaped for an SVG attribute value or text. */
+export const esc = (s: string): string =>
   s
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
 
+/** `attrs` as SVG attribute markup, each with a leading space. */
+const attrMarkup = (attrs: Record<string, string | number>): string =>
+  Object.entries(attrs)
+    .map(([k, v]) => ` ${k}="${esc(String(v))}"`)
+    .join("");
+
 /** A filter's primitives as SVG markup, the inside of its `<filter>`. A
  *  backend that builds elements writes it as the def's inner markup, which
- *  also keeps primitives a JSX template does not know (`feDropShadow`)
- *  out of its template. */
+ *  also keeps the primitives out of its templates. */
 export const filterMarkup = (primitives: readonly FilterPrimitive[]): string =>
   primitives
     .map((p) => {
-      const attrs = Object.entries(p.attrs ?? {})
-        .map(([k, v]) => ` ${k}="${esc(String(v))}"`)
-        .join("");
+      const attrs = attrMarkup(p.attrs ?? {});
       const inner = filterMarkup(p.children ?? []);
       return inner
         ? `<${p.tag}${attrs}>${inner}</${p.tag}>`
         : `<${p.tag}${attrs}/>`;
     })
     .join("");
+
+/** `f`'s whole `<filter>` def, under `id`. */
+export const filterDef = (id: string, f: SvgFilter): string =>
+  `<filter id="${id}"${attrMarkup(filterAttributes(f))}>${filterMarkup(f.primitives)}</filter>`;
 
 /** A key equal for equal filters, so a document writes each once. */
 export const filterKey = (f: SvgFilter): string => JSON.stringify(f);
@@ -66,7 +74,7 @@ export function collectFilters(
       if (isPatternPaint(p)) collectFilters(p.unit, out);
     if (item.kind === "group") {
       const f = item.filter;
-      if (f?.kind === "svg" && !out.has(filterKey(f))) out.set(filterKey(f), f);
+      if (f?.kind === "svg") out.set(filterKey(f), f);
       collectFilters(item.children, out);
     }
     if (item.kind === "composite") {
