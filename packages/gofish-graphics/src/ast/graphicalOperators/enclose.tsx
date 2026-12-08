@@ -212,16 +212,11 @@ function Enclose(
         // on each side, so the padded outline around members that fill that
         // room is the box's size (its stroke reaches past it, as a rect's
         // does). Where it lies is up to the parent: a spread places it by its
-        // box, a layer by its origin (#1446). An avoided node is
-        // a ref, which keeps its target's box whatever size it is handed.
+        // box, a layer by its origin (#1446). An avoided node is a ref,
+        // which keeps its target's box whatever size it is handed.
         // TODO(#1449): under a coord the size is in the coord's units (an
         // angle in radians under polar), so this pixel padding is read in
-        // them, as `spread`'s pixel `spacing` is. So a member that fills an
-        // angular band is laid out in the band less 2·padding radians,
-        // floored at 0 (at the default padding of 2, the whole of a band
-        // under 4 radians), and a polar enclose around filling members draws
-        // its outline and members in the wrong place, as it did in other
-        // ways before this inset.
+        // them, as `spread`'s pixel `spacing` is.
         // TODO(#1451): a length in a member (`percent(100)`) still reads the
         // room outside the padding.
         const inner = size.map((s) => Math.max(0, s - 2 * padding)) as Size;
