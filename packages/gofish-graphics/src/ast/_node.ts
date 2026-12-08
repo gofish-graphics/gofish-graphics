@@ -1395,26 +1395,26 @@ export class GoFishNode {
     // reaches is already in its scale's domain.
     if (this.colorConfig !== undefined)
       this._applyColorConfig(this.colorConfig);
-    else if (stated === undefined) {
-      const bound = this.getRenderSession().paintScales!;
-      for (const paint of this.dataPaints()) {
-        // No statement: cycle color6, skip literal CSS colors.
-        const unit = bound.get(paint)!;
-        const color: unknown = getValue<string>(paint);
-        const isLiteralColor =
-          typeof color === "string" &&
-          (color.startsWith("#") ||
-            color.startsWith("rgb") ||
-            color.startsWith("hsl"));
-        if (isLiteralColor || !unit.color) continue;
-        if (!unit.color.has(color))
-          unit.color.set(color, color6[unit.color.size % 6]);
-        // The scale describes which fields it maps, not just which values:
-        // a color read from a named field carries that field (its
-        // provenance).
-        const field = getValueField(paint);
-        if (field !== undefined) (unit.fields ??= new Set()).add(field);
-      }
+    // A value whose scale no statement gave a color for it (none around
+    // it, or a gradient, which maps only numbers) takes the default range:
+    // cycle color6, skip literal CSS colors.
+    const bound = this.getRenderSession().paintScales!;
+    for (const paint of this.dataPaints()) {
+      const unit = bound.get(paint)!;
+      const color: unknown = getValue<string>(paint);
+      const isLiteralColor =
+        typeof color === "string" &&
+        (color.startsWith("#") ||
+          color.startsWith("rgb") ||
+          color.startsWith("hsl"));
+      if (isLiteralColor || !unit.color) continue;
+      if (!unit.color.has(color))
+        unit.color.set(color, color6[unit.color.size % 6]);
+      // The scale describes which fields it maps, not just which values:
+      // a color read from a named field carries that field (its
+      // provenance).
+      const field = getValueField(paint);
+      if (field !== undefined) (unit.fields ??= new Set()).add(field);
     }
     this.children.forEach((child) => {
       if (child instanceof GoFishNode) child.resolveColorScaleUnder(stated);

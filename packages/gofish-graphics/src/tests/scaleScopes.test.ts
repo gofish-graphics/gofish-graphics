@@ -689,6 +689,64 @@ async function main() {
     );
   }
 
+  // A categorical paint under a gradient statement takes the default
+  // categorical colors, as it does with no statement: the gradient gives it
+  // no range, and its values are not colors.
+  {
+    const dl = await chart(rain, {
+      w: 200,
+      h: 100,
+      color: Color.gradient(["#ffffff", "#0000ff"]),
+    })
+      .flow(spread({ by: "station", dir: "x" }))
+      .mark(rect({ h: "rain", fill: "rain", stroke: "station" }))
+      .toDisplayList({ legend: false });
+    const strokes = (items(dl) as any[])
+      .filter((i) => i.kind === "rect" && i.datum)
+      .map((i) => i.style?.stroke);
+    check(
+      "a categorical stroke under a gradient is drawn in palette colors",
+      strokes.length === 2 &&
+        strokes.every((s) => typeof s === "string" && s.startsWith("#")) &&
+        strokes[0] !== strokes[1],
+      strokes
+    );
+  }
+
+  // `scales: "independent"` owns every color scale under the chart, a
+  // color read through a function included: each panel restarts the
+  // palette, as it does for the same colors read from a column. C's
+  // quarters are other values than A's, so a shared scale would give them
+  // other colors.
+  const halves = rain.map((d) =>
+    d.station === "C"
+      ? { ...d, quarter: d.quarter === "Q1" ? "Q3" : "Q4" }
+      : d
+  );
+  for (const fill of ["quarter", (d: any) => d.quarter]) {
+    const dl = await chart(halves, { w: 300, h: 160 })
+      .flow(spread({ by: "station", dir: "x" }))
+      .mark(
+        chart({ scales: "independent", axes: false, legend: false })
+          .flow(spread({ by: "quarter", dir: "x" }))
+          .mark(rect({ h: "rain", fill: fill as any }))
+      )
+      .toDisplayList({ legend: false });
+    const fillOf = (station: string, quarter: string) =>
+      (items(dl) as any[]).find(
+        (i) =>
+          i.kind === "rect" &&
+          i.datum?.[0]?.station === station &&
+          i.datum?.[0]?.quarter === quarter
+      )?.style?.fill;
+    check(
+      `"independent" owns a color read ${typeof fill === "string" ? "from a column" : "through a function"}`,
+      fillOf("A", "Q1") === fillOf("C", "Q3") &&
+        fillOf("A", "Q2") === fillOf("C", "Q4"),
+      [fillOf("A", "Q1"), fillOf("A", "Q2"), fillOf("C", "Q3"), fillOf("C", "Q4")]
+    );
+  }
+
   // Sibling charts that each state one palette share one assignment: a
   // key's color is its place among every key of the scale, so two keys
   // never take one color.

@@ -134,14 +134,15 @@ const colorNames = (value: unknown): string[] => {
 };
 
 /** Whether a chart with `scales` owns the scale of a mark's color value: it
- *  comes from data, and the chart names it (or every unit). */
+ *  comes from data, and the chart owns every unit or names this one. A
+ *  value read through a function has no name, so only "independent" owns
+ *  it. */
 export const ownsColor = (
   scales: Scales | undefined,
   value: unknown
 ): boolean => {
-  if (scales === undefined) return false;
-  const names = colorNames(value);
-  return names.length > 0 && ownsNames(scales, names);
+  if (scales === undefined || !isValue(value)) return false;
+  return ownsNames(scales, colorNames(value));
 };
 
 const isScopedNode = (n: unknown): n is ScopedNode =>
