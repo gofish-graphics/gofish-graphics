@@ -1502,10 +1502,12 @@ layout time by `computeAesthetic`, not via the underlying-space tree. (The
 old anomaly where a literal-pixel `min` plus a data size made `DIFFERENCE`
 while an absent `min` made `SIZE` is gone: both are `CONTINUOUS`, differing
 only in their origin state — an off-scale pixel min is a difference, an
-absent min is a `free` magnitude.) An ellipse with a data position and a
-data size on an axis (no center) spans `CONTINUOUS(interval(min, min +
-size), "pinned")` there, as a rect does, so its scale is fit to the box it is
-drawn in and not to the point at its corner (#1417). A leaf writes no claim
+absent min is a `free` magnitude.) A rect with a data position, and an
+ellipse with a data position and a data size on an axis (no center), span
+`CONTINUOUS(interval(min, min + size), "pinned")` there (`pinnedFrom`, which
+both call), so the scale is fit to the box each is drawn in and not to the
+point at its corner (#1417). A petal still reads as the point at its corner
+(`pointOrMagnitude`). A leaf writes no claim
 hook: its claim is the one its type implies.
 
 **Compositional operators** (`spread`, `stack`, `layer`, `enclose`)

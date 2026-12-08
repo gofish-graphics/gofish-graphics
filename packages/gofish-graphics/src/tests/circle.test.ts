@@ -17,7 +17,8 @@
 // @ts-ignore -- dist may not exist at typecheck time; the test script builds first.
 import * as GoFish from "../../dist/index.js";
 
-const { chart, spread, circle, field, datum } = GoFish as any;
+const { chart, spread, circle, field, datum, ellipse, layer, rect, v } =
+  GoFish as any;
 
 declare const process: { exit(code: number): never };
 
@@ -698,6 +699,39 @@ console.log("# #972: glyph sizes lay out in linear time");
     `a ${n}-point bubble scatter lays out in under 4 s (${Math.round(ms)} ms)`,
     bubbles.length === n && ms < 4000,
     `${bubbles.length} bubbles in ${Math.round(ms)} ms`
+  );
+}
+
+console.log("# a circle with a data position and a data size (#1417)");
+{
+  // The repro from #1417: a circle at x = 3 two units wide, and one at
+  // x = 0 one unit wide, in 300 px. Each spans [x, x + w], as a rect does.
+  const draw = (mark: any) =>
+    layer([
+      mark({ x: v(3), w: v(2), h: 20 }),
+      mark({ x: v(0), w: v(1), h: 20 }),
+    ]).toDisplayList({ w: 300, h: 100 });
+  const at = (a: number, b: number) => Math.abs(a - b) < 0.05;
+  const spans = ellipsesOf(await draw(ellipse)).map((d) => [
+    d.cx - d.rx,
+    d.cx + d.rx,
+  ]);
+  check(
+    "the circles span [180, 300] and [0, 60], as rects do",
+    at(spans[0][0], 180) &&
+      at(spans[0][1], 300) &&
+      at(spans[1][0], 0) &&
+      at(spans[1][1], 60),
+    JSON.stringify(spans)
+  );
+  const rects = kindsOf(await draw(rect), ["rect"]);
+  check(
+    "the rects of the same spec span the same intervals",
+    rects.length === 2 &&
+      at(rects[0].x, 180) &&
+      at(rects[0].w, 120) &&
+      at(rects[1].x, 0),
+    JSON.stringify(rects.map((r: any) => [r.x, r.w]))
   );
 }
 
