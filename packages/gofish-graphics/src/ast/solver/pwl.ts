@@ -398,11 +398,10 @@ export function through(f: Value, g: Value): Value {
     // A constant read at any σ is itself.
     if (isConstant(f)) return f;
     const g0 = at(g, 0);
-    // Where a piecewise g ends flat below t, the σ where it stops rising.
-    // An opaque g is a size that grows with σ, so it reaches every t; one
-    // that does not is an error, not a value.
     // Where a piecewise g jumps past t, the σ where it does; where it ends
-    // flat below t, the σ where it stops rising.
+    // flat below t, the σ where it stops rising. An opaque g is a size that
+    // grows with σ, so it reaches every t; one that does not is an error,
+    // not a value.
     const passes = (t: number): number | undefined => {
       if (isOpaque(g)) return undefined;
       const segments = segmentsOf(g);
@@ -420,7 +419,8 @@ export function through(f: Value, g: Value): Value {
       if (sigma === undefined)
         throw new Error(
           `[gofish] a claim read through ${print(g)} at ${t}, which it ` +
-            `never reaches.`
+            `never reaches, or reads as no finite number (a size from ` +
+            `data that is not a finite, non-negative number).`
         );
       return sigma;
     };
@@ -528,7 +528,11 @@ function hull(lines: readonly Segment[], lo: number, hi: number): Segment[] {
  * claims). Lines are one monotone hull; piecewise values take one hull per
  * stretch between their breakpoints. The max of nothing is −∞.
  */
-export function envelope(vs: readonly Value[]): Value {
+export function envelope(all: readonly Value[]): Value {
+  // A part that agrees with one before it adds nothing: max(d, d) is d.
+  const vs = all.filter(
+    (v, i) => !all.slice(0, i).some((u) => approxEqual(u, v))
+  );
   if (vs.length === 1) return vs[0];
   if (vs.length === 0) return constant(-Infinity);
   if (vs.some(isOpaque)) {

@@ -402,6 +402,7 @@ console.log("# opaque: a function of σ with no closed form, solved by search");
     Pwl.print(Pwl.addConstant(v, -5)) === "2σ + √σ + 3 - 5",
     Pwl.print(Pwl.addConstant(v, -5))
   );
+  ok("a max of parts that agree is the part", Pwl.max(v, v) === v);
   ok("it is never constant", !Pwl.isConstant(v));
   const grows = Pwl.rising(v)!;
   ok(
