@@ -175,11 +175,9 @@ function Enclose(
         UNDEFINED,
       ],
       // Over fresh members, whose baselines sit at its origin, the outline
-      // claims their union grown by the padding on each side: its origin is
-      // its members' baseline, passed up unchanged, not a corner of the
-      // outline, so a parent lines it up baseline to baseline with its
-      // siblings. Around refs it is placed from them (`placedFromRefs`
-      // below), and claims nothing of its own.
+      // claims their union grown by the padding on each side, and its
+      // baseline is theirs. Around refs it is placed from them
+      // (`placedFromRefs` below), and claims nothing of its own.
       resolveExtent: (childExtents) =>
         ([0, 1] as const).map((axis) => {
           const own = childExtents.slice(0, memberCount).map((e) => e[axis]);

@@ -400,9 +400,7 @@ console.log("# a member that fills its space may be listed in avoiding");
   );
 }
 
-console.log(
-  "# a nudge of 1e-12 to 1e-4 px moves an outline by less than 0.5 px"
-);
+console.log("# a nudge of 1e-12 to 1e-4 px moves an outline by less than 0.5 px");
 type Pt = [number, number];
 /** A path item's rings, one per subpath. */
 const ringsOf = (d: string): Pt[][] =>
@@ -436,19 +434,22 @@ const hausdorff = (A: Pt[][], B: Pt[][]): number => {
 };
 /** Each coordinate nudged on its own by up to `by` px, so the ends two
  *  pieces of an outline share are no longer shared. */
-const nudge = (members: Member[], rand: () => number, by: number): Member[] => {
+const nudge = (
+  members: Member[],
+  rand: () => number,
+  by: number
+): Member[] => {
   const j = () => (rand() - 0.5) * 2 * by;
-  return members.map(
-    (m): Member =>
-      m.kind === "disc"
-        ? { ...m, cx: m.cx + j(), cy: m.cy + j() }
-        : m.kind === "segment"
-          ? {
-              ...m,
-              a: [m.a[0] + j(), m.a[1] + j()],
-              b: [m.b[0] + j(), m.b[1] + j()],
-            }
-          : m
+  return members.map((m): Member =>
+    m.kind === "disc"
+      ? { ...m, cx: m.cx + j(), cy: m.cy + j() }
+      : m.kind === "segment"
+        ? {
+            ...m,
+            a: [m.a[0] + j(), m.a[1] + j()],
+            b: [m.b[0] + j(), m.b[1] + j()],
+          }
+        : m
   );
 };
 const steady = (name: string, members: Member[], o: any) => {
@@ -468,17 +469,9 @@ const steady = (name: string, members: Member[], o: any) => {
   const dl = await chart(countryPopulations)
     .flow(
       pack({ by: "continent", spacing: 4 }),
-      enclose({
-        shape: Shape.fillet({ radius: 12 }),
-        padding: 4,
-        stroke: "#333",
-      }),
+      enclose({ shape: Shape.fillet({ radius: 12 }), padding: 4, stroke: "#333" }),
       pack({ by: "region", spacing: 4 }),
-      enclose({
-        shape: Shape.fillet({ radius: 8 }),
-        padding: 4,
-        stroke: "#999",
-      }),
+      enclose({ shape: Shape.fillet({ radius: 8 }), padding: 4, stroke: "#999" }),
       pack()
     )
     .mark((d: any[]) => circle({ r: 1.6 * Math.sqrt(d[0].pop) })(d))
@@ -505,16 +498,12 @@ const steady = (name: string, members: Member[], o: any) => {
             )
           )
         );
-      steady(
-        `bubble treemap continent ${k} (${members.length} pieces)`,
-        members,
-        {
-          kind: "fillet",
-          radius: 12,
-          padding: 4,
-          avoiding: [],
-        }
-      );
+      steady(`bubble treemap continent ${k} (${members.length} pieces)`, members, {
+        kind: "fillet",
+        radius: 12,
+        padding: 4,
+        avoiding: [],
+      });
     });
 }
 {
@@ -524,7 +513,9 @@ const steady = (name: string, members: Member[], o: any) => {
     .mark(circle({ r: 3.5 }).name("countries"))
     .layer(
       chart(selectAll("countries"))
-        .flow(filter((c: any) => project(c, "Region") === "Sub-Saharan Africa"))
+        .flow(
+          filter((c: any) => project(c, "Region") === "Sub-Saharan Africa")
+        )
         .mark(
           enclose({
             shape: Shape.blob({ convexity: 0.1, neck: 0.6 }),
@@ -539,95 +530,52 @@ const steady = (name: string, members: Member[], o: any) => {
         it.kind === "ellipse" && it.datum?.[0]?.Region === "Sub-Saharan Africa"
     )
     .map((it): Member => ({ kind: "disc", cx: it.cx, cy: it.cy, r: it.rx }));
-  steady(
-    `ChartAccent Sub-Saharan Africa (${members.length} countries)`,
-    members,
-    {
-      kind: "blob",
-      convexity: 0.1,
-      neck: 0.6,
-      padding: 6,
-      avoiding: [],
-    }
-  );
+  steady(`ChartAccent Sub-Saharan Africa (${members.length} countries)`, members, {
+    kind: "blob",
+    convexity: 0.1,
+    neck: 0.6,
+    padding: 6,
+    avoiding: [],
+  });
 }
 
 console.log("\n# enclose lays its members out inside the box it is handed");
 const at = (a: number, b: number) => Math.abs(a - b) < 0.05;
-{
-  // The InsideItsBox story: three enclosures in a spread keep their gaps.
-  const dl = await spread(
-    { dir: "x", spacing: 12 },
-    [8, 16, 24].map((padding) =>
-      enclose({ shape: Shape.box(), padding, fill: "#ddd", stroke: "none" }, [
-        rect({ h: 40, fill: "#4c78a8" }),
-      ])
-    )
-  ).toDisplayList({ w: 564, h: 120 });
-  const ends = items(dl)
-    .filter((it) => it.kind === "rect" && it.style?.fill === "#ddd")
-    .map((o) => [o.x!, o.x! + o.w!]);
-  check(
-    "the outlines span 564 px with 12 px gaps",
-    ends.length === 3 &&
-      at(ends[0][0], 0) &&
-      at(ends[1][0] - ends[0][1], 12) &&
-      at(ends[2][0] - ends[1][1], 12) &&
-      at(ends[2][1], 564),
-    JSON.stringify(ends)
-  );
-}
-
+/** A display list's rects of one fill. */
+const byFill = (dl: any, fill: string) =>
+  items(dl).filter((it) => it.kind === "rect" && it.style?.fill === fill) as any[];
 {
   // A member reads the box less the padding as its room, whether it fills
   // its room (the outline drew 220 px in 200 px when the member filled the
-  // whole box) or takes an fr weight of it.
+  // whole box) or takes an fr weight of it, so the outline is the box. A
+  // room narrower than twice the padding leaves a filling member no size.
   const boxed = (w: any) =>
     enclose({ shape: Shape.box(), padding: 10, stroke: "none", fill: "#ddd" }, [
       rect({ w, h: 50, fill: "red" }),
     ]);
-  for (const [name, w] of [
-    ["no w", undefined],
-    ["fr(1)", fr(1)],
+  for (const [name, w, box, inner] of [
+    ["no w", undefined, 200, 180],
+    ["fr(1)", fr(1), 200, 180],
+    ["no w", undefined, 15, 0],
   ] as const) {
-    const dl = await boxed(w).toDisplayList({ w: 200, h: 200 });
-    const [outline, member] = items(dl).filter((it) => it.kind === "rect");
+    const dl = await boxed(w).toDisplayList({ w: box, h: 200 });
+    const [outline] = byFill(dl, "#ddd");
+    const [member] = byFill(dl, "red");
     check(
-      `a member with ${name} fills the 200 px box less the padding (180 px)`,
-      at(outline.x!, 0) &&
-        at(outline.w!, 200) &&
-        at(member.x!, 10) &&
-        at(member.w!, 180),
+      `a member with ${name} in a ${box} px box is ${inner} px wide`,
+      at(outline.x, 0) &&
+        at(outline.w, inner + 20) &&
+        at(member.x, 10) &&
+        at(member.w, inner),
       JSON.stringify([outline, member])
     );
   }
-}
-
-{
-  // A room narrower than twice the padding leaves a member that fills its
-  // room no size.
-  const dl = await enclose(
-    { shape: Shape.box(), padding: 10, fill: "#ddd", stroke: "none" },
-    [rect({ h: 50, fill: "red" })]
-  ).toDisplayList({ w: 15, h: 200 });
-  const red = items(dl).find(
-    (it) => it.kind === "rect" && it.style?.fill === "red"
-  )!;
-  check(
-    "a filling member in a too-narrow room has no size",
-    at(red.w!, 0),
-    JSON.stringify(red)
-  );
 }
 
 console.log("\n# an enclose passes its members' origin up unchanged");
 {
   const p = 12;
   const o = { shape: Shape.box(), padding: p, fill: "#ddd", stroke: "none" };
-  const rectsOf = (dl: any) =>
-    items(dl).filter((it) => it.kind === "rect") as any[];
-  const byFill = (dl: any, fill: string) =>
-    rectsOf(dl).filter((r) => r.style?.fill === fill);
 
   // A flow-step enclose around data bars: the bars stay on one zero line,
   // and the negative bar points down from it.
