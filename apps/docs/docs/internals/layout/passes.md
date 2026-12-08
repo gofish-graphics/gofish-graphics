@@ -968,14 +968,20 @@ fixed-size nodes report their size).
   both reach the domain's ends, so its axes frame the domain's corner, and
   the room handed to it counts the domain as plot, not as dressing.
 - **The layout.** A ring lays its content out in the room its chrome leaves
-  (`plotRooms` in `layer`), and seats it at its origin on both axes, as any
-  layer seats a child it pins at a literal pixel. A chart is placed whole, its chrome
+  (`plotRooms` in `layer`), and seats it at its data 0 on both axes, where
+  its frame puts a child of the content's type (`seatInScope`). That is the
+  ring's own origin, except in a ring that solves a scope of its own (one
+  that owns a scale, whose frame is measured from its parent's data 0 where
+  it takes its range from its siblings, `GoFishNode.rangeOf`). A chart is placed whole, its chrome
   with it: on an axis with no data 0 (a spread of bands) it has no baseline
   to share, so a baseline alignment seats it by its start in reading order
   (`GoFishNode.baselineIsStart`: the chart's box reports its start as its
   baseline through `localAnchor`, and the claim walk's stand-in through
   `ClaimChild.startBaseline`, #1241), and a caption above a bar chart starts where the
   chart's tick labels do. On an axis with a data 0 it keeps that baseline.
+  A node that owns its content's scale on an axis reports no type there,
+  and has a data 0 to share only where it takes its range from its
+  siblings; anywhere else its baseline is its start, chrome or none.
   Every other box keeps its own origin (a layer of literal positions, a
   rotated label's pivot). Which origin a pinned content's own constants are
   about (a noise offset, a label slot) is still open (#1239): the claim walk
@@ -1025,7 +1031,7 @@ fixed-size nodes report their size).
   rings are never plot, so a grouped bar chart's inner row of category
   labels adds around the outer chart's plot, as its own axes do. A chart's
   outer box is the exception (`_chartRing`, which chrome elaboration sets
-  on the ring it wraps a `chart()` in): the outermost ring
+  on the ring it wraps a `chart()` or a layer with `scales` in): the outermost ring
   around a `chart()` with no size of its own is its parent's plot whole,
   axes included, since a parent lays a chart out by its outer box. So a
   chart in a spread beside a caption or another chart keeps its axes

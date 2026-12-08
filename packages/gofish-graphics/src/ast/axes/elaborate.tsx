@@ -10,6 +10,7 @@ import { FALLBACK_FONT_FAMILY } from "../shapes/fontUtils";
 import { Spread } from "../graphicalOperators/spread";
 import { ref } from "../shapes/ref";
 import { Constraint } from "../constraints";
+import { startsScope } from "../scaleScopes";
 import {
   axisName,
   type AlignAnchor,
@@ -1717,8 +1718,11 @@ export async function elaborateChrome(
     return ring;
   });
   // A chart is placed whole, its chrome with it (#1241): its outermost ring
-  // is its box (`GoFishNode._chartRing`).
-  if (node._chartBox !== undefined) root._chartRing = true;
+  // is its box (`GoFishNode._chartRing`). So is a layer that owns scales,
+  // which draws its axes around itself as a chart does (its `scales` moved
+  // to that ring, `wrapPreservingIdentity`).
+  if (node._chartBox !== undefined || startsScope(root._scales))
+    root._chartRing = true;
 
   return { node: root, changed: true, fold };
 }

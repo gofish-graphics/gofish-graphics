@@ -13,6 +13,7 @@ import {
   getScopeRegistry,
   seatInBand,
   seatInScope,
+  type ScopeSolution,
   type FixedSolve,
 } from "../solver/scopes";
 import { isToken } from "../createName";
@@ -204,23 +205,23 @@ const chainsOf = (
   return chains;
 };
 
-/** The literal seats of a layer's children (`seating`), with its first
- *  child, the content a node that takes its range from its siblings holds,
- *  moved by `shift` on each axis where it has one (`rangedClaim`). */
-const rangedSeats = (
+/** The literal seats of a ring's children (`seating`), with its content,
+ *  its first child, seated where its frame puts a child of the content's
+ *  type (`seatInScope`), on each axis where that frame has a data 0. */
+const seatedAtDataZero = (
   seats: Map<string, [number | undefined, number | undefined]>,
-  content: string | undefined,
-  shift: Size<number | undefined>
+  content: GoFishAST | undefined,
+  scopes: Size<ScopeSolution | undefined>
 ): Map<string, [number | undefined, number | undefined]> => {
-  const at = content === undefined ? undefined : seats.get(content);
-  if (at === undefined || (shift[0] === undefined && shift[1] === undefined))
-    return seats;
-  const moved = new Map(seats);
-  moved.set(content!, [
-    at[0] === undefined ? undefined : at[0] + (shift[0] ?? 0),
-    at[1] === undefined ? undefined : at[1] + (shift[1] ?? 0),
-  ]);
-  return moved;
+  const at = content && seats.get(content.uid);
+  if (at === undefined) return seats;
+  const space = (content as GoFishNode)._underlyingSpace;
+  const seat = ([0, 1] as const).map((axis) => {
+    const s = seatInScope(scopes[axis], space?.[axis]).seat;
+    return s.anchor === "baseline" ? s.px : at[axis];
+  });
+  if (seat[0] === at[0] && seat[1] === at[1]) return seats;
+  return new Map(seats).set(content!.uid, [seat[0], seat[1]]);
 };
 
 export type LayerOptions = {
@@ -1103,19 +1104,14 @@ export const layer = createNodeOperatorSequential(
           const sized = getScopeRegistry(node.tryGetRenderSession());
           // A node that takes its range from its siblings (it owns a scale
           // across them, `GoFishNode.rangeOf`) is laid out at its claim, at
-          // the σ it is handed, as they are.
-          const ranged = ([0, 1] as const).map((axis) => {
-            const claim = node.rangedClaim(axis);
-            const sigma = inheritedScaleFactors[axis];
-            return claim === undefined || sigma === undefined
-              ? undefined
-              : { claim, sigma };
-          });
+          // the σ it is handed, as they are, and its origin is their data 0.
+          const ranged = ([0, 1] as const).map((axis) =>
+            node.rangedBox(axis, inheritedScaleFactors[axis])
+          );
           size = ([0, 1] as const).map((axis) => {
             const fixed = node.fixedSize(axis);
             const range = ranged[axis];
-            if (fixed === undefined && range !== undefined)
-              return Pwl.at(range.claim.width, range.sigma);
+            if (fixed === undefined && range !== undefined) return range.size;
             return fixed === undefined
               ? size[axis]
               : ((typeof fixed === "number"
@@ -1154,7 +1150,8 @@ export const layer = createNodeOperatorSequential(
               ],
             scopes,
             node,
-            [scopes.fixedSolve(node, 0), scopes.fixedSolve(node, 1)]
+            [scopes.fixedSolve(node, 0), scopes.fixedSolve(node, 1)],
+            [ranged[0]?.origin, ranged[1]?.origin]
           );
           const childScaleFactors = layerScales.sigmas;
           // Every reference as the last `resolveReferences` round resolved
@@ -1234,9 +1231,12 @@ export const layer = createNodeOperatorSequential(
             i: number,
             axis: 0 | 1
           ): { px: number; anchor: "baseline" | "min" } => {
+            const child = children[i];
             const { seat } = seatInScope(
               layerScales.scopes[axis],
-              cp.spaceOn?.(axis)
+              child instanceof GoFishNode
+                ? child.seatSpace(axis)
+                : cp.spaceOn?.(axis)
             );
             // A scope's seat is in this layer's axis order. With no scope a
             // child's baseline is at its own axis start, which, for a child
@@ -1286,22 +1286,19 @@ export const layer = createNodeOperatorSequential(
           }
           // Where a literal position pins each child's origin, read once. A
           // ring seats its content as any layer seats a child: at its data 0
-          // (#1257, #1239).
-          // A node that takes its range from its siblings has its origin at
-          // their data 0, where its claim puts it (`rangedClaim`): it seats
-          // its content's data 0 where its own scope puts it from its box's
-          // start, past where its claim puts that start.
-          const literalSeatsByKey = rangedSeats(
-            seating().seats,
-            node.children[0]?.uid,
-            ([0, 1] as const).map((axis) => {
-              const range = ranged[axis];
-              const originPx = layerScales.scopes[axis]?.originPx;
-              return range === undefined || originPx === undefined
-                ? undefined
-                : originPx - Pwl.at(range.claim.descent, range.sigma);
-            }) as Size<number | undefined>
-          );
+          // (#1257, #1239), where its frame puts it (`seatInScope`). That is
+          // its own origin, the pixel its literal pin names, except in a
+          // ring that solves a scope of its own (an owner, whose frame is
+          // measured from its parent's data 0 where it takes its range from
+          // its siblings, `GoFishNode.rangeOf`).
+          const literalSeatsByKey =
+            node._chromeRing === true
+              ? seatedAtDataZero(
+                  seating().seats,
+                  node.children[0],
+                  layerScales.scopes
+                )
+              : seating().seats;
 
           // The σ this layer hands its children on `axis`; 0 where it has
           // none (a scope no data sizes), so its children's claims are

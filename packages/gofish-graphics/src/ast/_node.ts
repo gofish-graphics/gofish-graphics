@@ -86,6 +86,7 @@ import { hasUnits, tieUnit, Units, withUnits } from "./measure";
 import { orderByLevels, type HasLevels } from "./schema";
 import {
   hasOrigin,
+  CONTINUOUS,
   isCONTINUOUS,
   isORDINAL,
   isUNDEFINED,
@@ -2077,29 +2078,72 @@ export class GoFishNode {
   }
 
   /**
-   * The range this node takes from its parent on `axis`, where it owns its
-   * content's scale there ({@link ownsScaleOn}) and the axis runs across
-   * its siblings (it is no share of a chain along it): the plot its
-   * sharing siblings get, the domain its parent maps there, about its
-   * parent's data 0, in the σ of the scope around it. Its own axis values
-   * are its own, so only the plot boxes line up. Undefined where it has a
-   * size of its own there, and where its parent maps no domain there (every
-   * sibling owns its scale too): it then fills the room it is given.
+   * The range this node takes from its parent on `axis`. This is the one
+   * rule for where a node that owns its content's scale there
+   * ({@link ownsScaleOn}, an owner) puts its plot; chrome only adds
+   * around it, so the rule is the same with axes or without, at any depth:
+   *
+   *   - an owner with a size of its own there maps its domain into that
+   *     size;
+   *   - an owner whose parent maps a domain there, from siblings that share
+   *     it, takes its range from them: its plot is the plot that domain
+   *     takes, in the σ of the scope around it, about its parent's data 0,
+   *     which is its origin and its baseline;
+   *   - any other owner (along a chain, among owners, beside content that
+   *     carries no data there) fills the room it is given, less its chrome,
+   *     and shares no data 0 with its parent: its baseline is its start
+   *     ({@link baselineIsStart}).
+   *
+   * In each case its zero sits in its plot where its own domain puts it.
+   * The parent's domain is its scope's type ({@link scopeSpace}), which an
+   * owner parent keeps though it reports none. This returns that plot,
+   * the domain its parent maps there, or undefined where it takes none.
    */
   private rangeOf(axis: 0 | 1): Extent | undefined {
     const parent = this.parent;
     if (!this.ownsScaleOn(axis) || parent === undefined) return undefined;
-    const space = parent._underlyingSpace?.[axis];
+    const space = parent.scopeSpace(axis);
     const implied = space && impliedExtent(space);
     return implied && parent.widenToDomain(axis, space, implied);
   }
 
   /** This node's claim on `axis` where it takes its range from its
-   *  siblings ({@link rangeOf}): its size there is that claim at the σ it
-   *  is handed, and its origin is its parent's data 0. */
+   *  siblings ({@link rangeOf}): its plot with its chrome around it, about
+   *  its origin, its parent's data 0. */
   public rangedClaim(axis: 0 | 1): Extent | undefined {
     this.resolveExtent();
     return this._claimMemo.ranges?.[axis];
+  }
+
+  /** The type its parent seats this node by on `axis` (`seatInScope`): the
+   *  type it reports, or, where it takes its range from its siblings
+   *  ({@link rangeOf}), a free magnitude's, since its origin, its baseline,
+   *  is its parent's data 0 though it reports no type there. */
+  public seatSpace(axis: 0 | 1): UnderlyingSpace | undefined {
+    const reported = this._underlyingSpace?.[axis];
+    const parent = this.parent?.scopeSpace(axis);
+    return this._claimMemo.ranges?.[axis] !== undefined &&
+      parent !== undefined &&
+      isCONTINUOUS(parent)
+      ? CONTINUOUS(parent.dataInterval, "free")
+      : reported;
+  }
+
+  /** Where this node takes its range from its siblings ({@link rangeOf}),
+   *  its box on `axis` at the σ `sigma` it is handed: its size, and how far
+   *  its origin is past its start. Its frame is measured from that origin
+   *  (`layer`), so its parent seats it by its baseline at its data 0. */
+  public rangedBox(
+    axis: 0 | 1,
+    sigma: number | undefined
+  ): { size: number; origin: number } | undefined {
+    const claim = this.rangedClaim(axis);
+    return claim === undefined || sigma === undefined
+      ? undefined
+      : {
+          size: Pwl.at(claim.width, sigma),
+          origin: Pwl.at(claim.descent, sigma),
+        };
   }
 
   /** This node's own size on `axis` in pixels when it is a length known
@@ -2367,15 +2411,20 @@ export class GoFishNode {
 
   /**
    * Whether this node's baseline on `axis` is its start, not its data 0:
-   * it is a chart's box ({@link _chartRing}), placed whole, its chrome with
-   * it (#1257), and it has no data 0 there to share, so it sits by its
-   * start in reading order (#1241). On an axis with a data 0 it keeps that
-   * baseline. Every other box keeps its own origin (a layer of literal
-   * positions, a rotated label's pivot). Read by {@link localAnchor} and by
-   * the claim walk's stand-in for the node (`ClaimChild.startBaseline`).
+   * it has no data 0 there to share with its parent, so it sits by its
+   * start in reading order (#1241). That is an owner of its content's scale
+   * there that takes no range from its siblings ({@link rangeOf}), chrome
+   * or none; and a chart's box ({@link _chartRing}), placed whole, its
+   * chrome with it (#1257), whose type there has no data 0. Every other box
+   * keeps its own origin (a layer of literal positions, a rotated label's
+   * pivot). Read by {@link localAnchor} and by the claim walk's stand-in
+   * for the node (`ClaimChild.startBaseline`).
    */
   public baselineIsStart(axis: 0 | 1): boolean {
-    return this._chartRing === true && !hasOrigin(this.scopeSpace(axis));
+    if (this.ownsScaleOn(axis)) return this.rangedClaim(axis) === undefined;
+    return (
+      this._chartRing === true && !hasOrigin(this._underlyingSpace?.[axis])
+    );
   }
 
   /**

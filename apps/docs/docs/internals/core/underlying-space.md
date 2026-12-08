@@ -2016,12 +2016,22 @@ its claim, as the render root does with no render size
 (`solveLayerScales`). Its
 axes, title and y direction read the owned type (`scopeSpace`, `yFrameIn`),
 and its `scales` moves to the outermost ring of chrome around it, so the
-scope holds its tick labels. On an owned axis that runs across siblings
-that share it, the owner takes its plot box from its parent exactly as a
-sharing sibling does (`rangeOf`, `aroundPlot`): its own axes and labels are
-chrome outside that box, counted as overhang like a sharing chart's ring.
-Only the boxes line up; the values are its own, so its zero is wherever its
-own domain puts it inside the box. An overlaid child that no chain holds is
+scope holds its tick labels. That ring is the chart's box (`_chartRing`),
+for a chart and for a layer with `scales` alike. Where an owner puts its
+plot is one rule (`rangeOf`), the same with axes or without and at any
+depth, since chrome only adds around the plot. With a size of its own on
+the axis, its plot is that size. Otherwise, where its parent maps a domain
+there from siblings that share it (the parent's `scopeSpace`, which an
+owner parent keeps though it reports none), its plot is the plot that
+domain takes in the parent's σ, about the parent's data 0 (`aroundPlot`).
+That data 0 is its origin: its frame is measured from it
+(`solveLayerScales`), its parent seats it there as a free magnitude
+(`seatSpace`), and its baseline is there. Otherwise (along a chain, among
+owners, beside content with no data there) it fills the room it is given
+less its chrome, and with no data 0 to share its baseline is its start
+(`baselineIsStart`). In every case its zero is wherever its own domain
+puts it inside the plot: only the boxes line up, not the values.
+An overlaid child that no chain holds is
 given the room from its own start, where its claim puts it about the
 layer's origin, to the end of the layer's plot, so its plot ends where its
 neighbors' plots do however far its own chrome reaches before the origin,

@@ -681,23 +681,19 @@ async function main() {
     );
   }
 
-  // An owner whose owned axis runs across its siblings takes its range
-  // from them: its plot box is the plot box a sharing sibling gets, its
-  // chrome reaches past it, and nothing draws past the canvas.
+  // Where an owner puts its plot (`GoFishNode.rangeOf`), as a matrix: each
+  // figure, with the owners' axes on and off, with the sharing sibling's
+  // domain from 0 and reaching below it, laid out at a render size and
+  // inside a chart with a size of its own. In every cell the owner's plot
+  // box is the sharing sibling's where there is one, nothing draws past the
+  // canvas, and the layout warns of nothing.
   {
-    const three = [
-      ...rain.filter((d) => d.station === "A"),
-      { station: "B", quarter: "Q1", rain: 60, temp: 8 },
-      { station: "B", quarter: "Q2", rain: 20, temp: 16 },
+    const from0 = rain;
+    const below0 = [
+      { station: "A", quarter: "Q1", rain: 80, temp: 10 },
+      { station: "A", quarter: "Q2", rain: -20, temp: 20 },
       ...rain.filter((d) => d.station === "C"),
     ];
-    const bars = (s: string, opts: object = {}, rows = three) =>
-      chart(
-        rows.filter((d) => d.station === s),
-        opts
-      )
-        .flow(spread({ by: "quarter", dir: "x" }))
-        .mark(rect({ h: "rain", fill: s }));
     const owns = { scales: { rain: "independent" } };
     // The rendered display list and what the layout warned.
     const drawn = async (node: any, w: number, h: number) => {
@@ -710,17 +706,19 @@ async function main() {
         console.warn = warn;
       }
     };
-    // A panel's plot box on y: from its zero line to the top of its
-    // tallest bar (each panel's tallest value is its domain's top).
-    const plotY = (dl: any, s: string): [number, number] => {
+    // A panel's plot box on y: from the bottom of its lowest bar to the top
+    // of its tallest (each panel's extreme values are its domain's ends).
+    const plotY = (dl: any, s: string): [number, number] | undefined => {
       const r = fills(dl, s);
-      return [
-        Math.min(...r.map((b) => b.y)),
-        Math.max(...r.map((b) => b.y + b.h)),
-      ];
+      return r.length === 0
+        ? undefined
+        : [
+            Math.min(...r.map((b) => b.y)),
+            Math.max(...r.map((b) => b.y + b.h)),
+          ];
     };
-    // Every box and every text's glyph box (its baseline less the
-    // ascent of its font) is inside the canvas.
+    // Every box and every text's glyph box (its baseline less the ascent of
+    // its font) is inside the canvas.
     const inside = (dl: any, w: number, h: number) =>
       (items(dl) as any[]).every((i) =>
         i.kind === "text"
@@ -731,89 +729,167 @@ async function main() {
               i.x + i.w <= w + 0.5 &&
               i.y + i.h <= h + 0.5)
       );
-    const cases: [string, any][] = [
+    type Cell = {
+      // The figure, from the rows and the options its owners get.
+      figure: (rows: typeof rain, owner: object) => any;
+      // Whether a sharing sibling (station A) sits beside the owner C.
+      shared: boolean;
+    };
+    const bars = (rows: typeof rain, s: string, opts: object = {}) =>
+      chart(
+        rows.filter((d) => d.station === s),
+        opts
+      )
+        .flow(spread({ by: "quarter", dir: "x" }))
+        .mark(rect({ h: "rain", fill: s }));
+    const figures: [string, Cell][] = [
+      [
+        "owner beside a sharing sibling",
+        {
+          shared: true,
+          figure: (rows, owner) =>
+            spread({ dir: "x", spacing: 30 }, [
+              bars(rows, "A"),
+              bars(rows, "C", owner),
+            ]),
+        },
+      ],
+      [
+        "owner layered over a sharing sibling",
+        {
+          shared: true,
+          figure: (rows, owner) =>
+            layer([bars(rows, "A"), bars(rows, "C", owner)]),
+        },
+      ],
+      [
+        "all owners",
+        {
+          shared: false,
+          figure: (rows, owner) =>
+            spread({ dir: "x", spacing: 30 }, [
+              bars(rows, "A", owner),
+              bars(rows, "C", owner),
+            ]),
+        },
+      ],
+      [
+        "owner beside a plain rect",
+        {
+          shared: false,
+          figure: (rows, owner) =>
+            spread({ dir: "x", spacing: 20 }, [
+              bars(rows, "A", owner),
+              rect({ w: 10, h: 10, fill: "zz" }),
+            ]),
+        },
+      ],
+      [
+        "owner nested under an owner",
+        {
+          shared: true,
+          figure: (rows, owner) =>
+            spread({ dir: "y", spacing: 20 }, [
+              layer({ ...owner, scales: "independent" } as any, [
+                bars(rows, "A"),
+                bars(rows, "C", owner),
+              ]),
+              rect({ w: 10, h: 10, fill: "zz" }),
+            ]),
+        },
+      ],
+    ];
+    const sizes: [string, (node: any, rows: typeof rain) => any][] = [
+      ["render size", (node) => node],
+      [
+        "chart size",
+        (node, rows) => chart(rows, { w: 200, h: 200 }).mark(() => node),
+      ],
+    ];
+    for (const [figure, cell] of figures)
+      for (const axes of [true, false])
+        for (const [domain, rows] of [
+          ["from 0", from0],
+          ["below 0", below0],
+        ] as const)
+          for (const [size, wrap] of sizes) {
+            const name = `${figure}, axes ${axes ? "on" : "off"}, domain ${domain}, ${size}`;
+            const owner = axes ? owns : { ...owns, axes: false };
+            const { dl, warnings } = await drawn(
+              wrap(cell.figure(rows, owner), rows),
+              300,
+              300
+            );
+            if (cell.shared) {
+              const a = plotY(dl, "A")!;
+              const c = plotY(dl, "C")!;
+              check(
+                `${name}: the owner's plot box is its sharing sibling's`,
+                Math.abs(a[0] - c[0]) < 1e-6 && Math.abs(a[1] - c[1]) < 1e-6,
+                { a, c }
+              );
+            }
+            check(
+              `${name}: nothing draws past the canvas`,
+              inside(dl, 300, 300),
+              items(dl)
+            );
+            check(
+              `${name}: the layout warns of nothing`,
+              !warnings.some((m) => m.includes("[gofish:layout]")),
+              warnings
+            );
+          }
+
+    // With only its x axis off, the owner's chrome below its plot is
+    // shorter than its siblings': its plot box is still theirs.
+    for (const [name, node] of [
       [
         "beside",
         spread({ dir: "x", spacing: 30 }, [
-          bars("A"),
-          bars("B"),
-          bars("C", owns),
-        ]),
-      ],
-      ["over", layer([bars("A"), bars("B"), bars("C", owns)])],
-      // Its x axis off, the owner's chrome below its plot is shorter
-      // than its siblings': its plot box is still theirs.
-      [
-        "beside, no x axis on the owner",
-        spread({ dir: "x", spacing: 30 }, [
-          bars("A"),
-          bars("B"),
-          bars("C", { ...owns, axes: { x: false, y: true } }),
+          bars(rain, "A"),
+          bars(rain, "C", { ...owns, axes: { x: false, y: true } }),
         ]),
       ],
       [
-        "over, no x axis on the owner",
+        "over",
         layer([
-          bars("A"),
-          bars("C", { ...owns, axes: { x: false, y: true } }),
+          bars(rain, "A"),
+          bars(rain, "C", { ...owns, axes: { x: false, y: true } }),
         ]),
       ],
-    ];
-    for (const [name, node] of cases) {
+    ] as const) {
       const { dl, warnings } = await drawn(node, 600, 200);
-      const a = plotY(dl, "A");
-      const c = plotY(dl, "C");
+      const a = plotY(dl, "A")!;
+      const c = plotY(dl, "C")!;
       check(
-        `owner ${name}: its plot box is its sharing sibling's on y`,
+        `owner ${name}, no x axis on the owner: its plot box is its sharing sibling's`,
         Math.abs(a[0] - c[0]) < 1e-6 && Math.abs(a[1] - c[1]) < 1e-6,
         { a, c }
       );
       check(
-        `owner ${name}: nothing draws past the canvas`,
+        `owner ${name}, no x axis on the owner: nothing draws past the canvas`,
         inside(dl, 600, 200) &&
-          !warnings.some((m) => m.includes("draws past")),
+          !warnings.some((m) => m.includes("[gofish:layout]")),
         warnings
       );
     }
 
-    // Only the plot boxes line up: where its siblings' domain reaches
-    // below 0, the owner's zero is where its own domain puts it, at the
-    // start of the box.
+    // Owners spread along y fill the room their parent gives them, and
+    // their chrome is counted in it.
     {
-      const below = [
-        { station: "A", quarter: "Q1", rain: 80, temp: 10 },
-        { station: "A", quarter: "Q2", rain: -20, temp: 20 },
-        ...rain.filter((d) => d.station === "C"),
-      ];
-      const { dl } = await drawn(
-        spread({ dir: "x", spacing: 30 }, [
-          bars("A", {}, below),
-          bars("C", owns, below),
-        ]),
-        300,
-        200
-      );
-      const a = plotY(dl, "A");
-      const c = plotY(dl, "C");
-      check(
-        "owner beside a domain below 0: the plot boxes line up",
-        Math.abs(a[0] - c[0]) < 1e-6 && Math.abs(a[1] - c[1]) < 1e-6,
-        { a, c }
-      );
-    }
-
-    // Owners among owners fill the room their parent gives them, and their
-    // chrome is counted in it: the top tick label is inside the canvas.
-    for (const dir of ["x", "y"] as const) {
       const { dl, warnings } = await drawn(
-        spread({ dir, spacing: 30 }, [bars("A", owns), bars("C", owns)]),
+        spread({ dir: "y", spacing: 30 }, [
+          bars(rain, "A", owns),
+          bars(rain, "C", owns),
+        ]),
         300,
         300
       );
       check(
-        `owners spread on ${dir}: the top tick label is inside the canvas`,
+        "owners spread on y: nothing draws past the canvas",
         inside(dl, 300, 300) &&
-          !warnings.some((m) => m.includes("draws past")),
+          !warnings.some((m) => m.includes("[gofish:layout]")),
         warnings
       );
     }

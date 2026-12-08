@@ -343,7 +343,13 @@ export function solveLayerScales(
   // The layer, whose slot its content is fitted to (`ScopeRegistry.fit`).
   node: GoFishNode,
   // Per axis: the scope a literal size solved in the claim walk.
-  fixed: Size<FixedSolve | undefined> = [undefined, undefined]
+  fixed: Size<FixedSolve | undefined> = [undefined, undefined],
+  // Per axis: how far the layer's origin is past the start of its box,
+  // where that is not where its scope puts its data 0: a node that takes its
+  // range from its siblings has its origin at their data 0
+  // (`GoFishNode.rangeOf`), so the frame of the scope it solves is measured
+  // from there.
+  origin: Size<number | undefined> = [undefined, undefined]
 ): LayerScales {
   const frames: [AxisMap | undefined, AxisMap | undefined] = [
     undefined,
@@ -401,7 +407,7 @@ export function solveLayerScales(
         );
       };
       const s = fixed[axis] ?? solve();
-      const solved = s?.solution;
+      const solved = s?.solution && fromOrigin(s.solution, origin[axis] ?? 0);
       if (solved !== undefined) {
         sigmas[axis] = solved.sigma;
         frames[axis] = scopeFrame(solved);
@@ -417,6 +423,14 @@ export function solveLayerScales(
   }
   return { frames, sigmas, scopes: seatScopes };
 }
+
+/** `scope` measured from a point `offset` px past the start of its box. */
+const fromOrigin = (scope: ScopeSolution, offset: number): ScopeSolution =>
+  offset === 0
+    ? scope
+    : scope.originPx === undefined
+      ? { ...scope, startPx: scope.startPx - offset }
+      : { ...scope, originPx: scope.originPx - offset };
 
 /** Select the layer's single grid constraint, if any.
  *

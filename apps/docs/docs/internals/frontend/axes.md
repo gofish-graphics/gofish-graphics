@@ -71,7 +71,8 @@ Nothing records the boxes inside it. Each ring is marked `GoFishNode._chromeRing
   down to the content, the node without chrome. The render root reads its
   axis direction off it.
 - Each ring is an ordinary layer (#1257): it seats its content at its
-  origin, claims the hull of its children, and hands its content what its
+  data 0 (its origin, unless it owns a scale and solves a scope of its
+  own), claims the hull of its children, and hands its content what its
   chrome leaves of its room. Its plot is its content's plot. There is no
   separate record of how far the chrome reaches. See
   [Chrome around a chart](/internals/layout/passes#chrome-around-a-chart).
