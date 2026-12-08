@@ -579,6 +579,7 @@ check(
         "legend",
         "padding",
         "schema",
+        "scales",
       ])
 );
 
