@@ -2548,7 +2548,7 @@ export const LEAF_MARKS: Record<string, ConstructDescriptor> = {
     fields: {
       // Center mode paints `fill: "none"` on the path (connect.tsx's
       // `mode === "center" ? "none" : ...`), but `fill` is still the channel the
-      // color scale reads (`color: isValue(fill) ? fill : stroke`) and the
+      // color scale reads (`paintSeed(fill, stroke)` in band.tsx) and the
       // stroke's fallback (`stroke ?? fill ?? "black"`).
       fill: ch.paint(
         "A line's path is never filled. `fill` is the channel the shared color scale reads: a field name or an accessor colors each line by group (it must be constant within the line), and it is the line color when `stroke` is omitted."

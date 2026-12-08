@@ -233,6 +233,19 @@ export type Paint = string | PatternPaint;
 export const isPatternPaint = (p: unknown): p is PatternPaint =>
   typeof p === "object" && p !== null && (p as any).kind === "pattern";
 
+/** The item lists nested directly in `item`, in drawing order: a group's
+ *  children, each composite operand's paint and shape, then the
+ *  composite's fill. A pattern paint's unit is not among them; a walker
+ *  reads it from the item's style. */
+export function nestedItems(item: DisplayItem): DisplayItem[][] {
+  if (item.kind === "group") return [item.children];
+  if (item.kind !== "composite") return [];
+  return [
+    ...item.operands.flatMap((o) => (o.shape ? [o.paint, o.shape] : [o.paint])),
+    ...(item.fill ? [item.fill] : []),
+  ];
+}
+
 export interface Style {
   fill?: Paint;
   stroke?: Paint;

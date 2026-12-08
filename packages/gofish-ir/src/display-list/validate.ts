@@ -323,9 +323,7 @@ const isFilterPrimitive = (p: unknown): boolean =>
   /^fe[A-Z]\w*$/.test(p.tag) &&
   (p.attrs === undefined ||
     (isObject(p.attrs) &&
-      Object.values(p.attrs).every(
-        (v) => isStr(v) || (typeof v === "number" && Number.isFinite(v))
-      ))) &&
+      Object.values(p.attrs).every((v) => isStr(v) || isNum(v)))) &&
   (p.children === undefined ||
     (Array.isArray(p.children) && p.children.every(isFilterPrimitive)));
 
@@ -335,8 +333,8 @@ const isDisplayFilter = (f: unknown): boolean =>
   ((f.kind === "css" && isStr(f.value)) ||
     (f.kind === "svg" &&
       isObject(f.region) &&
-      ["x", "y", "w", "h"].every(
-        (k) => typeof (f.region as Record<string, unknown>)[k] === "number"
+      ["x", "y", "w", "h"].every((k) =>
+        isNum((f.region as Record<string, unknown>)[k])
       ) &&
       Array.isArray(f.primitives) &&
       f.primitives.every(isFilterPrimitive)));

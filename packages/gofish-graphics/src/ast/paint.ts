@@ -26,17 +26,15 @@
  * 3. A shape lowers its `fill` and `stroke` through {@link resolvePaint}: a
  *    color through the scale as before, a pattern into its `PatternPaint`.
  *
- * Steps 1 and 2 build marks, so they live in `patternUnits.ts`, which the
- * engine imports when a render has a pattern. This module is what a shape
- * imports.
+ * Steps 1 and 2 build marks, so they live in `patternUnits.ts`. This module
+ * is what a shape imports.
  */
 import { Frontend, type DisplayList } from "gofish-ir";
 import type { Pattern, RepeatPattern } from "../families/pattern";
 import { resolveColorChannel } from "../color";
 import { isValue, type MaybeValue } from "./data";
-import { displayDims, type Dimensions, type Transform } from "./dims";
-import type { CoordinateTransform } from "./coordinateTransforms/coord";
-import type { GoFishNode, ToPixel } from "./_node";
+import { displayDims } from "./dims";
+import type { GoFishNode, Lower } from "./_node";
 import type { Scale } from "./gofish";
 
 const RESOLVED = Symbol("gofish.resolvedPattern");
@@ -82,7 +80,7 @@ export type PaintValue = MaybeValue<string> | ResolvedPattern;
 /** What a categorical color scale maps a value to: a color, or a pattern
  *  from a palette of patterns. The scale keeps the patterns built from them
  *  apart, in {@link ScalePatterns}. */
-export type ScalePaint = string | Pattern;
+export type { PalettePaint } from "../families/color";
 
 /** A categorical color scale's palette patterns, each built with no rows and
  *  laid out once by the render that owns the scale
@@ -247,12 +245,10 @@ export function tileOf(
 }
 
 /** What a shape's `lower` knows of where it is drawn: the args it is given. */
-export type PaintPlace = {
-  intrinsicDims?: Dimensions;
-  transform?: Transform;
-  coordinateTransform?: CoordinateTransform;
-  toPixel: ToPixel;
-};
+export type PaintPlace = Pick<
+  Parameters<Lower>[0],
+  "intrinsicDims" | "transform" | "coordinateTransform" | "toPixel"
+>;
 
 /** The page pixel at the top-left of a node's box, as it is drawn. */
 function boxCorner(place: PaintPlace): [number, number] {

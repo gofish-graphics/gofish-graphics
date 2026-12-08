@@ -14,6 +14,7 @@ covers:
   - packages/gofish-ir/src/display-list/render.ts
   - packages/gofish-ir/src/display-list/composite.ts
   - packages/gofish-ir/src/display-list/pattern.ts
+  - packages/gofish-ir/src/display-list/defs.ts
   - packages/gofish-graphics/src/ast/paint.ts
   - packages/gofish-graphics/src/ast/patternUnits.ts
 ---
@@ -258,7 +259,8 @@ flat-absolute fold cannot express on its own:
   wobble's amount, half a stroke for every one), in `userSpaceOnUse`, so a flat line
   keeps a region and a whole figure's region follows its own box (`filterOver`,
   `GoFishNode.filtered`). Both backends collect the distinct SVG filters of a render
-  (`collectFilters` in `filter.ts`) and write one `<filter>` def each, with
+  (`collectFilters` in `filter.ts`, through `documentDefs` in `defs.ts`, which
+  gathers the pattern defs too) and write one `<filter>` def each, with
   `filterAttributes` and `filterMarkup` (the Solid backend sets the markup as the
   def's `innerHTML`, which keeps the primitives out of its templates).
   Each id is the render's own, drawn from the counter the composite ids come from
@@ -385,6 +387,7 @@ its paint differs.
 Both painters turn each distinct `PatternPaint` into one `<pattern>` def with
 `patternUnits="userSpaceOnUse"` and write `url(#…)` on the shape
 (`display-list/pattern.ts`: `collectPatterns`, `patternAttributes`,
+gathered with the filters by `documentDefs`,
 `patternContent`, keyed by `patternKey` so equal paints share one def). The
 unit's items are painted inside the def by the same item painter, so a unit can
 hold any primitive.

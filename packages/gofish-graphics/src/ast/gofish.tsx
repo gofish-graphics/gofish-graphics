@@ -20,7 +20,7 @@ import { resolveReferences } from "./_ref";
 import { axisScale, pxOf, type AxisMap, type AxisScale } from "./domain";
 import { lowerToDisplayList } from "./displayList/lower";
 import { layoutPalettePatterns, layoutPatterns } from "./patternUnits";
-import type { ScalePaint, ScalePatterns } from "./paint";
+import type { PalettePaint, ScalePatterns } from "./paint";
 import { paintDocument } from "./displayList/paintSVG";
 import type { InteractionRuntime } from "../interaction/runtime";
 import { renderWithInteraction } from "../interaction/renderTerminal";
@@ -96,7 +96,7 @@ import { reportHiddenLabels } from "./labels/placeStep";
 import { DEFAULT_CANVAS_SIZE, rejectLength } from "./length";
 
 export type CategoricalScale = {
-  color: Map<any, ScalePaint>;
+  color: Map<any, PalettePaint>;
   colorConfig?: ColorConfig;
   /** The data fields the scale maps from: the `field` each mark's color value
    *  was read from, when its color channel named one (see

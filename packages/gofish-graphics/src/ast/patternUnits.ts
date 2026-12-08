@@ -6,8 +6,8 @@
  * The marks of patterns (`families/pattern.ts`, `ast/paint.ts`): the named
  * members as the general member they are cases of, a pattern's unit built
  * over the rows of the mark it paints, and every pattern of a render laid
- * out. This module builds marks, so the engine imports it only when a render
- * has a pattern (`resolveChannelAccessors`, `layout()`).
+ * out. `layout()` runs its passes; `resolveChannelAccessors` loads it lazily,
+ * because the marks it builds import the channels module.
  *
  * `lines`, `cross`, `dots` and `solid` are each a plain function that returns
  * `Pattern.repeat(...)` of ordinary marks, with the defaults of gofish-ir's
@@ -28,13 +28,14 @@ import { inferColor } from "./channels";
 import type { GoFishNode, RenderSession } from "./_node";
 import type { DisplayList } from "gofish-ir";
 import { isValue } from "./data";
+import { withDefaults } from "./strategyKind";
 import {
   isPattern,
   resolvedPattern,
   strip,
   tileOf,
   type ResolvedPattern,
-  type ScalePaint,
+  type PalettePaint,
   type ScalePatterns,
 } from "./paint";
 
@@ -43,63 +44,48 @@ type Color = string;
 
 /** `lines`: one horizontal line of `width` per tile, as long as the tile,
  *  so the copies join into lines `gap` apart. */
-const lines = ({
-  angle = 45,
-  gap = 6,
-  width = 1,
-  color = "black",
-  background,
-  anchor,
-}: LinesPattern): RepeatPattern =>
-  repeat(rect({ w: gap, h: width, fill: color as Color }), {
+const lines = (p: LinesPattern): RepeatPattern => {
+  const { angle, gap, width, color } = withDefaults("Pattern", p);
+  return repeat(rect({ w: gap, h: width, fill: color as Color }), {
     spacing: [0, gap - width],
     angle,
-    background: background as Color | undefined,
-    anchor,
+    background: p.background as Color | undefined,
+    anchor: p.anchor,
   });
+};
 
 /** `cross`: a horizontal and a vertical line from one corner of each
  *  `gap`-square tile. */
-const cross = ({
-  angle = 45,
-  gap = 6,
-  width = 1,
-  color = "black",
-  background,
-  anchor,
-}: CrossPattern): RepeatPattern =>
-  repeat(
+const cross = (p: CrossPattern): RepeatPattern => {
+  const { angle, gap, width, color } = withDefaults("Pattern", p);
+  return repeat(
     layer([
       rect({ x: 0, y: 0, w: gap, h: width, fill: color as Color }),
       rect({ x: 0, y: 0, w: width, h: gap, fill: color as Color }),
     ]),
-    { angle, background: background as Color | undefined, anchor }
+    { angle, background: p.background as Color | undefined, anchor: p.anchor }
   );
+};
 
 /** `dots`: one dot per `gap`-square tile. */
-const dots = ({
-  gap = 6,
-  r = 1,
-  color = "black",
-  background,
-  anchor,
-}: DotsPattern): RepeatPattern =>
-  repeat(circle({ r, fill: color as Color }), {
+const dots = (p: DotsPattern): RepeatPattern => {
+  const { gap, r, color } = withDefaults("Pattern", p);
+  return repeat(circle({ r, fill: color as Color }), {
     spacing: gap - 2 * r,
-    background: background as Color | undefined,
-    anchor,
+    background: p.background as Color | undefined,
+    anchor: p.anchor,
   });
+};
 
 /** `solid`: one square of `color` per tile, edge to edge. */
-const solid = ({
-  color = "black",
-  background,
-  anchor,
-}: SolidPattern): RepeatPattern =>
-  repeat(rect({ w: 8, h: 8, fill: color as Color }), {
-    background: background as Color | undefined,
-    anchor,
-  });
+const solid = (p: SolidPattern): RepeatPattern =>
+  repeat(
+    rect({ w: 8, h: 8, fill: withDefaults("Pattern", p).color as Color }),
+    {
+      background: p.background as Color | undefined,
+      anchor: p.anchor,
+    }
+  );
 
 /** A pattern as the general member it is a case of. */
 function asRepeat(p: Pattern): RepeatPattern {
@@ -212,7 +198,7 @@ export async function layoutPalettePatterns(
   layOut: LayOutUnit
 ): Promise<void> {
   const scale = session.scaleContext.unit as {
-    color?: Map<unknown, ScalePaint>;
+    color?: Map<unknown, PalettePaint>;
     patterns?: ScalePatterns;
   };
   if (!(scale?.color instanceof Map)) return;

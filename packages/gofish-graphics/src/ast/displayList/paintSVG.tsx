@@ -72,47 +72,29 @@ export function paintDocument(
   items: readonly DisplayList.DisplayItem[],
   interactive?: boolean
 ): JSX.Element[] {
-  // Each distinct filter is one `<filter>` def under an id of this
+  // Each distinct filter and pattern paint is one def under an id of this
   // render's own, so removing one chart from the page never breaks
-  // another's filters.
-  const filters = DisplayList.collectFilters(items);
-  filterIds = new Map(
-    [...filters.keys()].map((k) => [k, `gf-filter-${compositeIdCounter++}`])
+  // another's defs.
+  const found = DisplayList.documentDefs(
+    items,
+    (kind) => `gf-${kind}-${compositeIdCounter++}`
   );
-  const fids = filterIds;
-  // Its primitives are written as the def's markup, which keeps them out
-  // of the template.
-  const filterDefs = [...filters].map(([k, f]) => (
+  filterIds = found.filterIds;
+  patternIds = found.patternIds;
+  // A filter's primitives are written as the def's markup, which keeps
+  // them out of the template.
+  const filterDefs = found.filters.map(([id, f]) => (
     <filter
-      id={fids.get(k)}
+      id={id}
       {...DisplayList.filterAttributes(f)}
       innerHTML={DisplayList.filterMarkup(f.primitives)}
     />
   ));
-  // Each distinct pattern paint is one `<pattern>`
-  // def under an id of this render's own, so removing one chart from the
-  // page never breaks another's patterns.
-  const patterns = DisplayList.collectPatterns(items);
-  patternIds = new Map(
-    [...patterns.keys()].map((k) => [k, `gf-pattern-${compositeIdCounter++}`])
-  );
-  const ids = patternIds;
-  const patternDefs = [...patterns].map(([k, p]) => {
-    const a = DisplayList.patternAttributes(p);
-    return (
-      <pattern
-        id={ids.get(k)}
-        patternUnits="userSpaceOnUse"
-        x={a.x}
-        y={a.y}
-        width={a.width}
-        height={a.height}
-        patternTransform={a.patternTransform}
-      >
-        {DisplayList.patternContent(p).map((c) => paintSVG(c, false))}
-      </pattern>
-    );
-  });
+  const patternDefs = found.patterns.map(([id, p]) => (
+    <pattern id={id} {...DisplayList.patternAttributes(p)}>
+      {DisplayList.patternContent(p).map((c) => paintSVG(c, false))}
+    </pattern>
+  ));
   const painted = items.map((item) => paintSVG(item, interactive));
   if (filterDefs.length === 0 && patternDefs.length === 0) return painted;
   return [

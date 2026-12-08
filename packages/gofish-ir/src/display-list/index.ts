@@ -21,8 +21,8 @@ export {
   filterAttributes,
   filterKey,
   filterMarkup,
-  type SvgFilter,
 } from "./filter.js";
+export { documentDefs, type DocumentDefs } from "./defs.js";
 export {
   patternAttributes,
   patternContent,

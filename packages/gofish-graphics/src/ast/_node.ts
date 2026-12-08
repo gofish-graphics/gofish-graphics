@@ -16,6 +16,7 @@ import {
   Anchor,
   Dimensions,
   Direction,
+  displayDims,
   displayTranslate,
   elaborateDims,
   elaborateDirection,
@@ -161,7 +162,7 @@ import type { HiddenLabels } from "./labels/placeStep";
 import {
   isResolvedPattern,
   type ResolvedPattern,
-  type ScalePaint,
+  type PalettePaint,
 } from "./paint";
 import { withKindValues } from "./strategyKind";
 import { packEnclose } from "d3-hierarchy";
@@ -1222,7 +1223,7 @@ export class GoFishNode {
     // mutated in place here (shapes read the same `scaleContext.unit` object at
     // render time), so we keep a loose shape.
     const unit = scaleContext.unit as {
-      color?: Map<any, ScalePaint>;
+      color?: Map<any, PalettePaint>;
       colorConfig?: ColorConfig;
       scaleFn?: (v: number) => string;
       domain?: [number, number];
@@ -1267,7 +1268,7 @@ export class GoFishNode {
   }
 
   private _applyColorConfig(unit: {
-    color?: Map<any, ScalePaint>;
+    color?: Map<any, PalettePaint>;
     colorConfig?: ColorConfig;
     scaleFn?: (v: number) => string;
     domain?: [number, number];
@@ -3402,10 +3403,12 @@ export class GoFishNode {
     // the pad (rotated tick labels, overflowing text) and a box a non-linear
     // `coord` bends are clipped. The right region is the drawn items' own
     // bounds, which needs text measured in the display list.
-    const [tx, ty] = displayTranslate(transform);
-    const [x, y] = [0, 1].map((d) => this.intrinsicDims?.[d]?.min ?? 0);
-    const [w, h] = [0, 1].map((d) => this.intrinsicDims?.[d]?.size ?? 0);
-    const box = pixelBox([tx + x, ty + y], [tx + x + w, ty + y + h], toPixel);
+    const [x, y] = displayDims(this.intrinsicDims, transform);
+    const box = pixelBox(
+      [x.min, y.min],
+      [x.min + x.size, y.min + y.size],
+      toPixel
+    );
     return [
       {
         kind: "group",

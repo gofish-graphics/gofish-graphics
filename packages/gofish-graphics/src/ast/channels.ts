@@ -583,7 +583,8 @@ export function resolveChannelAccessors<O extends Record<string, any>>(
       const value = await resolveValue(opts[k], rows, groups);
       if (!isPatternChannel(channels![k], value)) return value;
       // A pattern's unit is a mark, built over the same rows
-      // (`ast/paint.ts`). Its module builds marks, so it is loaded here.
+      // (`ast/paint.ts`). Its module builds marks, which import this one, so
+      // it is loaded here rather than at the top.
       const { resolvePattern } = await import("./patternUnits");
       return resolvePattern(value as Pattern, rows);
     })

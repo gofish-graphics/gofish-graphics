@@ -22,13 +22,10 @@ import type {
   Style,
 } from "./schema.js";
 import { compositePlan } from "./composite.js";
-import { collectFilters, esc, filterAttribute, filterDef } from "./filter.js";
-import {
-  collectPatterns,
-  patternAttributes,
-  patternContent,
-  patternKey,
-} from "./pattern.js";
+import { filterAttribute, filterDef } from "./filter.js";
+import { patternAttributes, patternContent, patternKey } from "./pattern.js";
+import { documentDefs } from "./defs.js";
+import { attrMarkup, esc } from "./markup.js";
 
 /** The ids of this document's pattern defs, by `patternKey`. Set by
  *  `displayListToSVG`. */
@@ -189,28 +186,21 @@ const compositeToSVG = (item: CompositeItem): string => {
 export function displayListToSVG(doc: DisplayListDocument): string {
   compositeIdCounter = 0;
   const { w, h } = doc.viewport;
-  const filters = collectFilters(doc.items);
-  filterIds = new Map(
-    [...filters.keys()].map((k) => [k, `gf-filter-${compositeIdCounter++}`])
+  const found = documentDefs(
+    doc.items,
+    (kind) => `gf-${kind}-${compositeIdCounter++}`
   );
-  const filterDefs = [...filters].map(([k, f]) =>
-    filterDef(filterIds.get(k)!, f)
+  filterIds = found.filterIds;
+  patternIds = found.patternIds;
+  const filterDefs = found.filters.map(([id, f]) => filterDef(id, f));
+  const patternDefs = found.patterns.map(
+    ([id, p]) =>
+      `<pattern id="${id}"${attrMarkup(patternAttributes(p))}>${patternContent(
+        p
+      )
+        .map(itemToSVG)
+        .join("")}</pattern>`
   );
-  const patterns = collectPatterns(doc.items);
-  patternIds = new Map(
-    [...patterns.keys()].map((k) => [k, `gf-pattern-${compositeIdCounter++}`])
-  );
-  const patternDefs = [...patterns].map(([k, p]) => {
-    const a = patternAttributes(p);
-    const t = a.patternTransform
-      ? ` patternTransform="${a.patternTransform}"`
-      : "";
-    return `<pattern id="${patternIds.get(k)}" patternUnits="userSpaceOnUse" x="${a.x}" y="${a.y}" width="${a.width}" height="${a.height}"${t}>${patternContent(
-      p
-    )
-      .map(itemToSVG)
-      .join("")}</pattern>`;
-  });
   const defsInner = filterDefs.join("") + patternDefs.join("");
   const defs = defsInner ? `<defs>${defsInner}</defs>` : "";
   const body = defs + doc.items.map(itemToSVG).join("");

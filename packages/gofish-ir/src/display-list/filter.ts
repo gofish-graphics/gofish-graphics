@@ -10,7 +10,8 @@
  * group drawn under one.
  */
 import type { DisplayFilter, DisplayItem, FilterPrimitive } from "./schema.js";
-import { isPatternPaint } from "./schema.js";
+import { isPatternPaint, nestedItems } from "./schema.js";
+import { attrMarkup, memoKey } from "./markup.js";
 
 /** An `svg` {@link DisplayFilter}. */
 export type SvgFilter = Extract<DisplayFilter, { kind: "svg" }>;
@@ -27,20 +28,6 @@ export const filterAttributes = (
   height: f.region.h,
   "color-interpolation-filters": "sRGB",
 });
-
-/** `s` escaped for an SVG attribute value or text. */
-export const esc = (s: string): string =>
-  s
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-
-/** `attrs` as SVG attribute markup, each with a leading space. */
-const attrMarkup = (attrs: Record<string, string | number>): string =>
-  Object.entries(attrs)
-    .map(([k, v]) => ` ${k}="${esc(String(v))}"`)
-    .join("");
 
 /** A filter's primitives as SVG markup, the inside of its `<filter>`. A
  *  backend that builds elements writes it as the def's inner markup, which
@@ -61,7 +48,7 @@ export const filterDef = (id: string, f: SvgFilter): string =>
   `<filter id="${id}"${attrMarkup(filterAttributes(f))}>${filterMarkup(f.primitives)}</filter>`;
 
 /** A key equal for equal filters, so a document writes each once. */
-export const filterKey = (f: SvgFilter): string => JSON.stringify(f);
+export const filterKey = memoKey((f: SvgFilter) => JSON.stringify(f));
 
 /** Every `svg` filter in `items`, nested ones (in groups, composites and
  *  pattern units) included, each once by {@link filterKey}. */
@@ -72,18 +59,9 @@ export function collectFilters(
   for (const item of items) {
     for (const p of [item.style?.fill, item.style?.stroke])
       if (isPatternPaint(p)) collectFilters(p.unit, out);
-    if (item.kind === "group") {
-      const f = item.filter;
-      if (f?.kind === "svg") out.set(filterKey(f), f);
-      collectFilters(item.children, out);
-    }
-    if (item.kind === "composite") {
-      for (const o of item.operands) {
-        collectFilters(o.paint, out);
-        if (o.shape) collectFilters(o.shape, out);
-      }
-      if (item.fill) collectFilters(item.fill, out);
-    }
+    if (item.kind === "group" && item.filter?.kind === "svg")
+      out.set(filterKey(item.filter), item.filter);
+    for (const list of nestedItems(item)) collectFilters(list, out);
   }
   return out;
 }

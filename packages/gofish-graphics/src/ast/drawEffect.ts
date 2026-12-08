@@ -17,7 +17,7 @@
  */
 import { Frontend, type DisplayList } from "gofish-ir";
 import type { Effect } from "../families/effect";
-import { kindValue } from "./strategyKind";
+import { kindValue, withDefaults } from "./strategyKind";
 import type { GoFishNode } from "./_node";
 
 /** What the `effect` option takes. */
@@ -115,11 +115,12 @@ const single = (
   primitives: [fe(tag, { in: input, ...attrs, result: out })],
 });
 
-function stage(effect: Effect, input: string, out: string): Stage {
+function stage(value: Effect, input: string, out: string): Stage {
+  const effect = withDefaults("Effect", value);
   const n = (s: string) => `${out}-${s}`;
   switch (effect.kind) {
     case "shadow": {
-      const { x = 0, y = 2, blur = 4, color = "rgba(0, 0, 0, 0.35)" } = effect;
+      const { x, y, blur, color } = effect;
       // The input's coverage, blurred, moved, filled with the color, and
       // drawn under the input.
       return {
@@ -145,7 +146,7 @@ function stage(effect: Effect, input: string, out: string): Stage {
         3 * effect.radius
       );
     case "roughen": {
-      const { amount = 2, scale = 12, seed = 1 } = effect;
+      const { amount, scale, seed } = effect;
       // A pixel moves by `scale * (noise - 0.5)`, so twice `amount` moves
       // it `amount` at most.
       return {
@@ -164,7 +165,7 @@ function stage(effect: Effect, input: string, out: string): Stage {
       };
     }
     case "grain": {
-      const { amount = 0.5, scale = 1.5, seed = 1 } = effect;
+      const { amount, scale, seed } = effect;
       // Black specks whose alpha is the noise's, kept inside the input's
       // coverage and drawn over it.
       return {
@@ -188,7 +189,7 @@ function stage(effect: Effect, input: string, out: string): Stage {
       };
     }
     case "threshold": {
-      const { spread = 0.5, level = 0.4, jitter = 0.08 } = effect;
+      const { spread, level, jitter } = effect;
       return {
         pad: 3 * spread,
         primitives: [
@@ -239,7 +240,7 @@ function stage(effect: Effect, input: string, out: string): Stage {
     case "grayscale":
       return single(
         "feColorMatrix",
-        { type: "matrix", values: grayscaleMatrix(effect.amount ?? 1) },
+        { type: "matrix", values: grayscaleMatrix(effect.amount) },
         input,
         out
       );

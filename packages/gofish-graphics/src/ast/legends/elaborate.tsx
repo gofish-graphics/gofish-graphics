@@ -15,7 +15,7 @@ import { datum } from "../data";
 import type { CategoricalScale, ContinuousColorScale } from "../gofish";
 import { orientSide, wrapperDirection } from "../axisDirection";
 import { keysDownTheScreen } from "../constraints/distribute";
-import { isPattern, type ScalePaint, type ScalePatterns } from "../paint";
+import { isPattern, type PalettePaint, type ScalePatterns } from "../paint";
 
 /**
  * Legend elaboration: turn the resolved color scale into ordinary GoFish shapes
@@ -48,8 +48,8 @@ type Size = { w: number; h: number };
 /** A swatch's size from its paint: a color's is `SWATCH_SIZE` square; a
  *  pattern's grows to show at least `SWATCH_TILES` of its tiles each way,
  *  so a coarse pattern reads as a pattern and not as a glyph. */
-export function swatchSize(
-  paint: ScalePaint,
+function swatchSize(
+  paint: PalettePaint,
   patterns: ScalePatterns | undefined
 ): Size {
   const tile = isPattern(paint) ? patterns?.get(paint)?.tile : undefined;
@@ -84,7 +84,7 @@ function legendRow(key: any, size: Size, slotW: number): GoFishNode {
  * every label starts past the widest swatch.
  */
 export async function legendColumn(
-  colorMap: Map<any, ScalePaint>,
+  colorMap: Map<any, PalettePaint>,
   patterns?: ScalePatterns
 ): Promise<GoFishNode> {
   const sizes = [...colorMap.values()].map((p) => swatchSize(p, patterns));
@@ -129,7 +129,7 @@ function seriesDownTheScreen(
 function legendEntries(
   scale: CategoricalScale,
   content: GoFishNode
-): Map<any, ScalePaint> {
+): Map<any, PalettePaint> {
   const colorMap = scale.color;
   const order = seriesDownTheScreen(content, scale.fields ?? new Set());
   if (order === undefined) return colorMap;
