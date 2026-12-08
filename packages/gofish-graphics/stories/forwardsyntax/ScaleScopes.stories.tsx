@@ -327,3 +327,20 @@ export const NestedLegends: StoryObj = {
     return container;
   },
 };
+
+// The independent panels with no size anywhere: each panel maps its own
+// rain onto the default canvas, as the render does with no size.
+export const OwnersWithNoSize: StoryObj = {
+  render: () => {
+    const container = initializeContainer();
+    chart(rain)
+      .flow(spread({ by: "station", dir: "x", spacing: 40 }))
+      .mark(
+        chart({ scales: { rain: "independent" } })
+          .flow(spread({ by: "quarter", dir: "x" }))
+          .mark(rect({ h: "rain" }))
+      )
+      .render(container);
+    return container;
+  },
+};

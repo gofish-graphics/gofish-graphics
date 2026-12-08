@@ -228,3 +228,17 @@ def story_nested_legends():
         ),
         {},
     )
+
+
+def story_owners_with_no_size():
+    """Independent panels with no size: each maps its rain onto the default canvas."""
+    return (
+        chart(RAIN)
+        .flow(spread(by="station", dir="x", spacing=40))
+        .mark(
+            chart(scales={"rain": "independent"})
+            .flow(spread(by="quarter", dir="x"))
+            .mark(rect(h="rain"))
+        ),
+        {},
+    )
