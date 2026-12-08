@@ -2016,8 +2016,12 @@ given (`undefined` claim), and with one it maps its own domain into it. Given
 no room there, it maps its domain into the default canvas and grows to hold
 its claim, as the render root does with no render size
 (`solveLayerScales`). Its
-axes, title and y direction read the owned type (`scopeSpace`, `yFrameIn`),
-and its `scales` moves to the outermost ring of chrome around it, so the
+axes, title and y direction read the owned type (`scopeSpace`, `yFrameIn`).
+Reporting no type upward gives up the domain, not the direction: a layer
+that reports no y type and orders nothing along y keeps the y type of the
+owners it holds (`_heldY`) and reads its direction from it, so a layer of
+owners seats its category axis where a layer of sharing charts does. Its
+`scales` moves to the outermost ring of chrome around it, so the
 scope holds its tick labels. That ring is the chart's box (`_chartRing`),
 for a chart and for a layer with `scales` alike. Where an owner puts its
 plot is one rule (`rangeOf`), the same with axes or without and at any
@@ -2102,9 +2106,14 @@ claim is not room its parent can scale. The node claims the content's claim
 at the σ it solves, which sums to the size (`fixedClaim` in `layer.tsx`).
 Where its scope has a data 0, the claim keeps the content's split about it,
 since the node reports its content's type upward and a parent reads that
-type's claim from its data 0. Where the scope has none, the node places its
+type's claim from its data 0, which its frame puts `originPx` past the
+box's low edge (a one-value domain's in the middle of the box). Where the
+scope has none, the node places its
 content's box at its start edge (#1032), so the claim runs from there. It solves that σ once, through the
-registry (`solveFixed`), and its layout reuses the solution. A claim that is only pixels over
+registry (`solveFixed`), and its layout reuses the solution: its laid-out
+box is the box it solved, from its frame's 0, whatever its marks cover, so
+a glyph whose bars fill only part of a shared domain keeps its whole size
+and stands on its own baseline. A claim that is only pixels over
 a type wider than one value maps no domain (`mapsDomain` in `extent.ts`): it
 needs no canvas at the root, and a sized node has nothing to solve from it. A **data-valued** `w`/`h` (a field name, a `field(...)`
 expression, a per-entry array) is a value in its parent's unit, so the node

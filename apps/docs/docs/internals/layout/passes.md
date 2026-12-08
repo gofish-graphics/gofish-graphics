@@ -118,7 +118,7 @@ This pass traverses the tree and:
 
 - Identifies color encodings (e.g., `fill: "category"` in bar charts), on every paint a node has (its fill and its stroke)
 - Makes one color scale per unit in each color scope (the render root, and a chart or layer that owns a scale with `scales`), and binds each data-valued paint to its scale in the scope of the node that holds it (`RenderSession.paintScales`)
-- Gives each scale its range: a `color` statement's palette or gradient, else the `color6` palette
+- Gives each scale its range: a `color` statement's palette or gradient, else the `color6` palette. A scale the statement does not reach (a categorical scale under a gradient) takes `color6` too
 
 **Example**: In a bar chart with `fill: "category"`, each unique category value gets assigned a color from the palette.
 
@@ -547,7 +547,9 @@ constraints before its own space is resolved, so it reads its direction off
 `wrapperDirection(node)`: the direction of a layer that reports the wrapped node's
 spaces and takes its parent. A node that owns its content's scale on y
 (`scales`) reports nothing there, so its direction reads the type it keeps
-(`_ownScale`). Its `scales` moves to the outermost ring of its chrome, so
+(`_ownScale`), and a layer that reports no y type and orders nothing along
+y reads the y type of the owners it holds (`_heldY`, set by `layer`'s type
+hook). Its `scales` moves to the outermost ring of its chrome, so
 that ring is the node that keeps the type, and the chrome inside it reports
 the same type and reads the same frame. A side named on the screen (the top, the bottom) is
 turned into the side in a frame's axis order by `orientSide("start" | "end",
@@ -635,9 +637,9 @@ It is type equality, not a knob, and a single-coordinate-space coupling
 with a literal `w` and `h` (`chart(data, { w, h })`) is a sized node that solves
 its own scopes in the claim walk, so it applies the same equality there
 (`ScopeRegistry.equalizeFixed`): both axes take the smaller σ, and the chart
-still claims its size, its content at that σ at the box's top-left. (Its layout
-box is still the hull of its content, so a chart rendered alone draws only the
-content's width.)
+still claims its size, its content at that σ at the box's top-left. Its layout
+box is the box it solved (`fixedSolve`), so a chart rendered alone keeps its
+whole `w` and `h` even where its content draws less.
 After layout it
 reads the chart's _final_ extent back off the root via `child.dims[i].size`, so an
 unsized axis still yields a concrete SVG size (e.g. a no-width bar chart gets

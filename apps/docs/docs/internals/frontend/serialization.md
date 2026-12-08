@@ -637,13 +637,15 @@ today `AxesOptions` (a boolean, or `{x, y}`), `AxisOptions` (a boolean, or
 value of an axis's `label`), `AxisInterval` (`{min, center, max, size,
 embedded}`), `AxisDimsValue` (a channel value or an `AxisInterval`, the
 value of a `dims` entry), `FieldPredicate` (`{field, between, closed}`,
-the predicate of `filter`), `Calendar`, `Partition` and `StructBinning` (the
+the predicate of `filter`), `Scales` (`"shared"`, `"independent"`, or a
+record of one of them per unit, the value of a chart's or a layer's
+`scales`), `Calendar`, `Partition` and `StructBinning` (the
 kinds valid on each key, below), and one entry per strategy family. A
 `t.ref(name)` resolves against it first, so the validator, the JSON Schema,
 and the Python generator all read one declaration of each. `ChartOptions` is
 one of them: `t.object(CHART_OPTIONS)`, the chart-level options (`w`, `h`,
-`coord`, `color`, `axes`, `legend`, `padding`, `schema`), mirroring the JS
-`ChartOptions`. The validator walks `ChartIR.options` as
+`coord`, `color`, `axes`, `legend`, `padding`, `scales`, `schema`),
+mirroring the JS `ChartOptions`. The validator walks `ChartIR.options` as
 `t.ref("ChartOptions")`, the JSON Schema emits its `$def` with the others,
 the Python generator builds `_chart_opts` from `CHART_OPTIONS`, and the docs
 build the chart options table from it (`::: gofish-ref ChartOptions`).
