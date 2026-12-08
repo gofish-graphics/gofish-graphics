@@ -2022,8 +2022,10 @@ sharing sibling does (`rangeOf`, `aroundPlot`): its own axes and labels are
 chrome outside that box, counted as overhang like a sharing chart's ring.
 Only the boxes line up; the values are its own, so its zero is wherever its
 own domain puts it inside the box. An overlaid child that no chain holds is
-given its need plus the whole slack, so its plot ends where its
-neighbors' plots do however far its own chrome reaches. A
+given the room from its own start, where its claim puts it about the
+layer's origin, to the end of the layer's plot, so its plot ends where its
+neighbors' plots do however far its own chrome reaches before the origin,
+and content that claims none of the layer's σ still fills the plot. A
 child nested while it stays in its parent's set (placed at a datum, or the
 content of a data-valued box) measures its own extent from the datum or the
 box, as does the content of a coordinate transform. Its values are **local**:

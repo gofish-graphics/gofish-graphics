@@ -1359,10 +1359,12 @@ export const layer = createNodeOperatorSequential(
           //
           // A part of the plot that no constraint places sits at this
           // layer's origin with the others it overlays: where it reads its
-          // room and has a claim, its room is its need plus the whole slack,
-          // so its plot ends where theirs does whatever its own chrome
-          // reaches past it (an overlaid chart whose tick labels are
-          // narrower than its neighbor's).
+          // room and has a claim, its room runs from its own start, where
+          // its claim puts it about that origin, to the end of the plot's
+          // room. So it ends where the plot does whatever its own chrome
+          // reaches before the origin (an overlaid chart whose tick labels
+          // are narrower than its neighbor's), and content that claims none
+          // of this σ (a region beside a ref) still fills the plot.
           const chainRoomsOn = (
             axis: 0 | 1
           ): Map<number, number> | undefined => {
@@ -1403,7 +1405,20 @@ export const layer = createNodeOperatorSequential(
                     need(child) + (total > 0 ? (slack * weight) / total : 0)
                   );
             }
-            for (const i of overlaid) rooms.set(i, need(i) + slack);
+            const plot = node._claimMemo.plans[axis]?.plotWhole ?? whole;
+            const descentOf = (e: Extent | undefined) =>
+              e === undefined ? 0 : Pwl.at(e.descent, sigma);
+            for (const i of overlaid)
+              rooms.set(
+                i,
+                room(
+                  plotRooms[axis] +
+                    descentOf(
+                      (node.children[i] as GoFishNode).resolveExtent()[axis]
+                    ) -
+                    descentOf(plot)
+                )
+              );
             return rooms;
           };
           const chainRooms = [chainRoomsOn(0), chainRoomsOn(1)];
