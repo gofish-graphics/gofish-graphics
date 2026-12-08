@@ -239,6 +239,49 @@ Turn the legend off when it would cost more than it explains: a map colored by
 72 species, where the swatch column would take more room than the map itself,
 or a chart whose colors are already labeled in place.
 
+## Scales
+
+Every chart shares its scales with the chart around it, and the render root
+owns them all: one domain per unit for position, size and color. `scales`
+gives a chart a scale of its own for some units.
+
+| Value                         | The chart owns                      |
+| ----------------------------- | ----------------------------------- |
+| omitted, `"shared"` (default) | no scale                            |
+| `"independent"`               | the scale of every unit it uses     |
+| `{ rain: "independent" }`     | the scale of `rain`; the rest share |
+
+A key names a unit by a column, a quantity or a declared unit's name. A key
+that names no unit under the chart is an error that names the key and the
+units there.
+
+A chart that owns a unit's scale is that scale's scope:
+
+- **Domain.** The domain is every value of the unit under the chart, and
+  only those. The chart around it does not see them.
+- **Fit.** The chart fits that domain to its size. A chart with no size of
+  its own fills the room its parent gives it: the whole room in a `layer`,
+  its share along a `spread` or `stack`.
+- **Guides.** The chart draws its own axis for the unit, even under a chart
+  that draws one for the same unit. A color the chart owns maps the chart's
+  own extent.
+
+A color statement (`color`) gives the range of the values under it. It does
+not give their domain: two charts that state one gradient share one extent.
+
+```ts
+chart(rain, { w: 520, h: 160 })
+  .flow(spread({ by: "station", dir: "x", spacing: 40 }))
+  .mark(
+    chart({ scales: { rain: "independent" } })
+      .flow(spread({ by: "quarter", dir: "x" }))
+      .mark(rect({ h: "rain" }))
+  )
+  .render(container);
+```
+
+A [`layer`](/js/api/operators/layer) takes `scales` too, with the same values.
+
 ## Equal scale from a shared unit
 
 By default each axis resolves its data→pixel scale independently — `x` against

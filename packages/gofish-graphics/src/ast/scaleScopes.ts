@@ -1,3 +1,7 @@
+// <gofish-wiki> AUTO-GENERATED — see covers: in the essay; run `pnpm --filter docs sync-backlinks`
+// @wiki Underlying Space — /internals/core/underlying-space
+// </gofish-wiki>
+
 // ── Scale scopes (#1056, #581, #1129) ────────────────────────────────────────
 //
 // A chart (or, in the combinator form, a `layer`) may own the scales of some

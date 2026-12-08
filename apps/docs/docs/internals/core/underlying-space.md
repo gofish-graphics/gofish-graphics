@@ -8,6 +8,7 @@ covers:
   - packages/gofish-graphics/src/ast/fun.ts
   - packages/gofish-graphics/src/ast/extent.ts
   - packages/gofish-graphics/src/ast/keyedDomains.ts
+  - packages/gofish-graphics/src/ast/scaleScopes.ts
   - packages/gofish-graphics/src/ast/_node.ts
   - packages/gofish-graphics/src/ast/graphicalOperators/alignment.ts
   - packages/gofish-graphics/src/ast/graphicalOperators/layer.tsx
@@ -1995,10 +1996,19 @@ does not flow into it. Units meet through the one join, `joinUnits`, with
 
 After the type walk, one pass builds the **keyed domain table**
 (`KeyedDomains` in `keyedDomains.ts`), once per render, before chrome and
-labels are elaborated: per space root (the render root, each coordinate
-transform), per axis and per unit after unification, the union of the
+labels are elaborated: per space root, per axis and per unit after
+unification, the union of the
 intervals at the top of every sharing set with that unit. The top of a set is
-where it stops: a child its parent detaches or nests, or the space root. A
+where it stops: a child its parent detaches or nests, or the space root. The
+space root is a function of the unit: the nearest scope around the set that
+owns the unit. The render root and each coordinate transform own every unit;
+a chart or a layer with `scales` (`scaleScopes.ts`) owns the units it names.
+Such a chart keeps its content's type on an owned axis (`_ownScale`) and
+reports nothing upward there, as a coordinate transform does; it is a σ scope
+on that axis (`isScope`), so with no size of its own it fills the room it is
+given (`undefined` claim), and with one it maps its own domain into it. Its
+axes, title and y direction read the owned type (`scopeSpace`, `yFrameIn`),
+and so does the ring of chrome around it. A
 child nested while it stays in its parent's set (placed at a datum, or the
 content of a data-valued box) measures its own extent from the datum or the
 box, so its domains are keyed in a frame of its own and never widen its

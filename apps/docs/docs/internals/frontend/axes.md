@@ -658,7 +658,13 @@ that is a chart of its own is inside that content, below the node that
 claimed the axis, so it does not draw a second one. A chart nested in
 another chart's content is still a boundary, but it draws only an axis no
 node above it claimed: the outer chart claims each axis its type covers
-first, and a continuous axis has one owner.
+first, and a continuous axis has one owner. A chart that owns its content's
+scale on a dim (`scales`, see [the space root](/internals/core/underlying-space))
+is the exception: its domain is not the one above it, so it claims that
+continuous axis even under a chart that claimed the same unit, unless a
+coordinate space or an operator's `axes` override above it holds that dim. It titles and ticks the type it keeps for its
+own scope (`scopeSpace`). A `layer` with `scales` is an axis boundary like
+a chart, and reads its own `axes`.
 
 Each chart's `axes` option applies at that chart. `frameChart` stamps it on
 the chart's node (`_chartAxes`, default `true`), and `resolveAxes` carries

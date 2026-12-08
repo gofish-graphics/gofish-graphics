@@ -70,9 +70,11 @@ The maintainer approved each of these points. This note does not reopen them.
   unknown with a declared unit binds the unknown to that unit.
 - A **keyed domain** is the domain of one unit on one axis of one space. Its key
   is the axis and the unit after unification.
-- A **space root** is a node that starts a new space. The render root is one,
-  and every coordinate transform node (`coord`, or a `frame` with a `coord`
-  option) is one. Keyed domains are collected per space root.
+- A **space root** is a node that starts a new space for a unit. The render
+  root is one for every unit, and so is every coordinate transform node
+  (`coord`, or a `frame` with a `coord` option). A chart or layer with
+  `scales` is one for the units it names. Keyed domains are collected per
+  space root.
 - A **sized node** is a node whose size on an axis is given to it rather than
   computed from σ. Section 5 lists them.
 - **σ** (sigma) is the number of pixels per data unit, as in the underlying
@@ -684,6 +686,13 @@ under question 1. Each decision is marked **Decided**. The others stay open.
    `layer({ coord: linear() })` for now, with the internal identity transform. A unit that comes from a key
    column is
    [#1122](https://github.com/gofish-graphics/gofish-graphics/issues/1122).
+
+   `scales` on `chart` and `layer` is the named opt-out:
+   `chart({ scales: { rain: "independent" } })` starts a space root for
+   `rain` only. The Gapminder rows still keep the identity transform:
+   `layer({ scales: "independent", axes: false })` draws them up to 2.5 px
+   apart from it (the rows' boxes differ by about a pixel each), so the
+   story was not migrated.
 
 2. **Which keyed domain an axis draws when a chart holds several.** Before #1115
    and #528, a chart's axis can show one key. For nested keys (the mosaic) this

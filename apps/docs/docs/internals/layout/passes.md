@@ -548,7 +548,10 @@ A `ref` stores a pixel copy of its target, so it is read through its parent's vi
 like any child. An elaboration wrapper (axes, labels, titles, a legend) builds its
 constraints before its own space is resolved, so it reads its direction off
 `wrapperDirection(node)`: the direction of a layer that reports the wrapped node's
-spaces and takes its parent. A side named on the screen (the top, the bottom) is
+spaces and takes its parent. A node that owns its content's scale on y
+(`scales`) reports nothing there, so its direction reads the type it keeps
+(`_ownScale`), and a ring of chrome reads the box it dresses
+(`dressedBox`): the ring lays its chrome out in that box's frame. A side named on the screen (the top, the bottom) is
 turned into the side in a frame's axis order by `orientSide("start" | "end",
 direction)`. Geometry a node keeps for its own `lower` (a connector's paths, an
 arrow, a polygon's vertices, a tween's run) is in its axis order too; `lower`
