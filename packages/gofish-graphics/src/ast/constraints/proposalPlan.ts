@@ -11,6 +11,7 @@ import { compilePlacementCoordinate } from "./placementLowering";
 import { numbers } from "../solver/arith";
 import type { UnderlyingSpace } from "../underlyingSpace";
 import { mapsDomain, type Extent } from "../extent";
+import { DEFAULT_CANVAS_SIZE } from "../length";
 import type { AxisMap } from "../domain";
 import type { GoFishNode } from "../_node";
 import {
@@ -293,7 +294,9 @@ export type LayerScales = {
  *     maps into that box;
  *   - or it owns its content's scale there (`ownsScale`, from `scales`):
  *     its parent maps none of its values, so it maps its own domain into
- *     its box whatever map its parent hands it;
+ *     its box whatever map its parent hands it. Given no room there, it
+ *     maps it into the default canvas, as the render root does with no
+ *     render size, and grows to hold its claim;
  *   - or its room is given to it from outside its content (`isScope`: a
  *     region's cell, a `tile` cell, pinned data in a slot, a facet panel).
  *     Its box is that room;
@@ -360,13 +363,18 @@ export function solveLayerScales(
       (handedMaps[axis] === undefined &&
         (handedSigmas[axis] === undefined || isScope(axis)));
     const claim = contentExtents[axis];
+    // The room it maps its domain into: the size it is given, or, for a
+    // node that owns its content's scale and is given none, the default
+    // canvas, which is no limit (the render root's rule, `gofish.tsx`).
+    const given = Number.isFinite(layerSize[axis]);
+    const room = given
+      ? layerSize[axis]
+      : ownsScale[axis]
+        ? DEFAULT_CANVAS_SIZE
+        : undefined;
     // A claim that maps no domain (content that is only fixed boxes) has
     // nothing to solve: the layer inherits.
-    if (
-      sized &&
-      Number.isFinite(layerSize[axis]) &&
-      mapsDomain(content, claim)
-    ) {
+    if (sized && room !== undefined && mapsDomain(content, claim)) {
       // A literal size was solved once in the claim walk (`solveFixed`);
       // any other sized node solves here, against the size it is given.
       const solve = (): FixedSolve | undefined => {
@@ -376,7 +384,7 @@ export function solveLayerScales(
           node,
           space,
           nicedClaim,
-          { px: layerSize[axis], limit: true }
+          { px: room, limit: given }
         );
         const solution = fitted?.scope;
         return (
@@ -386,8 +394,9 @@ export function solveLayerScales(
             solution,
             claim: nicedClaim,
             space,
-            // The size it is given, whatever its content claims (`fit`).
-            box: layerSize[axis],
+            // The size it is given, whatever its content claims (`fit`),
+            // or the box the default canvas grew to.
+            box: given ? layerSize[axis] : fitted!.box,
           }
         );
       };

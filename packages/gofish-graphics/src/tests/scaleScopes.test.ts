@@ -370,6 +370,30 @@ async function main() {
     );
   }
 
+  // A chart that owns a scale but is given no size on that axis still maps
+  // its data, as the same chart without `scales` does.
+  {
+    const dl = await chart(rain)
+      .flow(spread({ by: "station", dir: "x" }))
+      .mark(
+        chart({ scales: { rain: "independent" } })
+          .flow(spread({ by: "quarter", dir: "x" }))
+          .mark(rect({ h: "rain" }))
+      )
+      .toDisplayList();
+    const h = (r: number) =>
+      (items(dl) as any[]).find(
+        (i) => i.kind === "rect" && i.datum?.[0]?.rain === r
+      )?.h;
+    check(
+      "an owner with no size maps its data: each panel keeps its proportions",
+      Math.abs(h(40) / h(80) - 0.5) < 1e-6 &&
+        Math.abs(h(4) / h(8) - 0.5) < 1e-6 &&
+        Math.abs(h(80) - h(8)) < 1e-6,
+      [80, 40, 8, 4].map(h)
+    );
+  }
+
   // Sibling charts that state different gradients on different columns:
   // each gradient maps only the values of the column it reaches, over that
   // column's extent.
