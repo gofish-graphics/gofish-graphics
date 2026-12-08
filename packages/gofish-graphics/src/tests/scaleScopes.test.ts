@@ -993,6 +993,61 @@ async function main() {
     }
   }
 
+  // A sized glyph whose marks lock their aspect (#1087) keeps the tie
+  // with glyphs of another unit beside it on the same axis: only the
+  // domains the glyph itself maps decide whether its axes are one measure.
+  {
+    const pts = [
+      { id: "a", x: 1, y: 1 },
+      { id: "b", x: 5, y: 4 },
+    ];
+    const sizes = [
+      { id: "a", k: "p", km: 10 },
+      { id: "a", k: "q", km: 30 },
+      { id: "b", k: "p", km: 20 },
+      { id: "b", k: "q", km: 5 },
+    ];
+    const counts = [
+      { id: "a", c: "u", count: 3 },
+      { id: "a", c: "v", count: 9 },
+      { id: "b", c: "u", count: 6 },
+      { id: "b", c: "v", count: 2 },
+    ];
+    const locked = () =>
+      chart({ w: 80, h: 30, axes: false })
+        .flow(
+          join(sizes, { on: "id" }),
+          spread({ by: "k", dir: "x", spacing: 0 })
+        )
+        .mark(rect({ w: "km", aspectRatio: 1, fill: "locked" }));
+    const counted = () =>
+      chart({ w: 20, h: 20, axes: false })
+        .flow(
+          join(counts, { on: "id" }),
+          spread({ by: "c", dir: "x", spacing: 0 })
+        )
+        .mark(rect({ w: "count", h: 5, fill: "counted" }));
+    const boxes = async (mark: any) =>
+      fills(
+        await chart(pts, { w: 400, h: 300, axes: false })
+          .flow(scatter({ by: "id", x: "x", y: "y" }))
+          .mark(mark)
+          .toDisplayList({ w: 400, h: 300 }),
+        "locked"
+      ).map((r) => [r.w, r.h]);
+    const alone = await boxes(locked());
+    const beside = await boxes(layer([locked(), counted()]));
+    check(
+      "a tied glyph beside a glyph of another unit keeps its aspect",
+      beside.every(([w, h]) => Math.abs(w - h) < 1e-6) &&
+        beside.every(
+          ([w, h], i) =>
+            Math.abs(w - alone[i][0]) < 1e-6 && Math.abs(h - alone[i][1]) < 1e-6
+        ),
+      { alone, beside }
+    );
+  }
+
   report();
 }
 

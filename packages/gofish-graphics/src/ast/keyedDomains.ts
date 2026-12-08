@@ -234,6 +234,9 @@ export class KeyedDomains {
     const tied =
       space.measure?.unit !== undefined && isTiedUnit(space.measure.unit);
     this.anyTied ||= tied;
+    const added = this.added.get(seat.top) ?? [[], []];
+    added[axis].push({ domains: domains[axis], key });
+    this.added.set(seat.top, added);
     domains[axis].set(key, {
       ...id,
       tied,
@@ -398,35 +401,46 @@ export class KeyedDomains {
   /** Whether some keyed domain's unit is tied (`tieUnit`). */
   private anyTied = false;
 
-  /** The tied unit a node's space maps alone on `axis` (#1087): its space
-   *  root's keyed domains there, positions and widths, are all in one unit,
-   *  and some mark ties it (`tieUnit`). Undefined otherwise. An axis that
-   *  also maps another unit (a marginal histogram's count beside the
-   *  scatter's beak length) is not in one measure with the other axis. */
+  /** Per top of a set, on each axis: where the domains it added to are,
+   *  each by its table and key, read at their final state. */
+  private readonly added = new Map<
+    KeyedNode,
+    [
+      { domains: Map<string, KeyedDomain>; key: string }[],
+      { domains: Map<string, KeyedDomain>; key: string }[],
+    ]
+  >();
+
+  /** The tied unit a node maps alone on `axis` (#1087): the keyed domains
+   *  the sets under it add to there, positions and widths, measured as the
+   *  node is (from a local origin or not), are all in one unit, and some
+   *  mark ties it (`tieUnit`). Undefined otherwise. Only what the node
+   *  itself maps counts: a glyph of another unit beside it in its scope
+   *  does not untie it, while an axis of the node that also maps another
+   *  unit (a marginal histogram's count beside the scatter's beak length)
+   *  is not in one measure with the other axis. */
   tiedUnitOf(node: KeyedNode, axis: 0 | 1): string | undefined {
     if (!this.anyTied) return undefined;
     const seat = this.seatOf(node, axis);
     if (seat === undefined) return undefined;
     let one: KeyedDomain | undefined;
-    for (const d of this.domainsSeen(seat.scope, axis)) {
-      // A node measured from a local origin maps the local domains, and any
-      // other node the domains of positions on the axis.
-      if (d.unit === undefined || d.local !== (seat.local === true)) continue;
-      if (one !== undefined && one.unit !== d.unit) return undefined;
-      one = d;
-    }
+    // Whether the domains the set topped by `n` adds to keep one unit.
+    const oneUnit = (n: KeyedNode): boolean => {
+      for (const { domains, key } of this.added.get(n)?.[axis] ?? []) {
+        const d = domains.get(key)!;
+        if (d.unit === undefined || d.local !== (seat.local === true)) continue;
+        if (one !== undefined && one.unit !== d.unit) return false;
+        one = d;
+      }
+      return true;
+    };
+    // The set the node is in, whose top may be above it, and every set
+    // under it.
+    const under = (n: KeyedNode): boolean =>
+      (n === seat.top || oneUnit(n)) &&
+      n.children.every((c) => !isKeyedNode(c) || under(c));
+    if (!oneUnit(seat.top) || !under(node)) return undefined;
     return one?.tied === true ? one.unit : undefined;
-  }
-
-  /** The keyed domains a node in `scope` maps on `axis`: each scope's own,
-   *  out to the nearest that owns every unit, each where `scope` reads it
-   *  ({@link rootFor}). */
-  private *domainsSeen(scope: Scope, axis: 0 | 1): Iterable<KeyedDomain> {
-    for (let s: Scope | undefined = scope; s !== undefined; s = s.outer) {
-      for (const d of this.domains.get(s.root)?.[axis].values() ?? [])
-        if (rootFor(scope, d.unit) === s.root) yield d;
-      if (s.owns === "all") return;
-    }
   }
 
   /** The width of the widest keyed domain of `unit` (`unitKey`), in any

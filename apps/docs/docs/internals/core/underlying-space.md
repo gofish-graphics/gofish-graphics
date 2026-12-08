@@ -1881,7 +1881,9 @@ the one σ its scope solves, which its map shares, and the #582 equal measure
 operation _on_ the registry, so the dump records the FINAL σ. Two axes share
 a unit when both their spaces are in one declared unit, or when each maps
 keyed domains of one unit and no other, and a mark ties that unit
-(`KeyedDomains.tiedUnitOf`). An axis that also maps another unit is
+(`KeyedDomains.tiedUnitOf`). The domains an axis maps are those of the
+set the node is in and of every set under it, not the whole scope's, so a
+glyph of another unit beside it does not untie it. An axis that also maps another unit is
 not in one measure with the other axis: a marginal histogram's counts on
 the top (y) and the right (x) sit beside the scatter's beak lengths, so the
 two count scales stay apart. An aspect-locked mark whose size is data,
