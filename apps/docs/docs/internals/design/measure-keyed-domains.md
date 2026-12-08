@@ -832,8 +832,7 @@ visualization library puts the same statement one level up, on the thing that
 makes the panels. ggplot2 puts it on the facet call,
 `facet_wrap(scales = "free_y")`. Vega-Lite and Altair put `resolve` on the
 composite view. matplotlib puts `sharey` on `subplots`, and Plotly puts
-`shared_yaxes` on `make_subplots`. The maintainer chose the GoFish form on
-2026-12-08.
+`shared_yaxes` on `make_subplots`.
 
 Here each panel of a row of small multiples gets its own y scale for rain. In
 ggplot2 the statement is on the facet call:
