@@ -2,6 +2,8 @@ import type { Meta, StoryObj } from "@storybook/html";
 import { initializeContainer } from "../helper";
 import {
   chart,
+  blank,
+  join,
   spread,
   scatter,
   rect,
@@ -77,7 +79,13 @@ export const BarPanelsIndependent: StoryObj = {
 // Two runs of one reading over the same minutes, and a zoom on a few
 // minutes of the second run. The two runs share their time scale, so they
 // compare; the zoom owns its own.
-const reading = (panel: string, phase: number, t0: number, t1: number, step: number) => {
+const reading = (
+  panel: string,
+  phase: number,
+  t0: number,
+  t1: number,
+  step: number
+) => {
   const out: { panel: string; t: number; v: number }[] = [];
   for (let t = t0; t <= t1 + 1e-9; t += step)
     out.push({
@@ -101,7 +109,12 @@ export const ZoomedInset: StoryObj = {
       .mark((d: typeof runs) =>
         chart(d, d[0].panel === "zoom" ? { scales: { t: "independent" } } : {})
           .flow(scatter({ x: "t", y: "v", axes: { x: true } }))
-          .mark(circle({ r: 2.5, fill: d[0].panel === "zoom" ? "#e45756" : "#4c78a8" }))
+          .mark(
+            circle({
+              r: 2.5,
+              fill: d[0].panel === "zoom" ? "#e45756" : "#4c78a8",
+            })
+          )
       )
       .render(container);
     return container;
@@ -174,6 +187,62 @@ export const IndependentColorExtent: StoryObj = {
           .mark(rect({ w: 32, h: 32, fill: "temp" }))
       )
       .render(container);
+    return container;
+  },
+};
+
+// Where each station is on a map, in kilometers. Two blank marks at the
+// map's corners keep the axes at its extent.
+const stations = [
+  { station: "A", east: 20, north: 70 },
+  { station: "B", east: 55, north: 30 },
+  { station: "C", east: 90, north: 60 },
+];
+const mapExtent = chart([
+  { east: 0, north: 0 },
+  { east: 110, north: 100 },
+])
+  .flow(scatter({ x: "east", y: "north" }))
+  .mark(blank());
+
+// A small bar chart at each station. The glyphs share one domain of rain,
+// as a spread's panels do, so C's bars are tiny. Each glyph draws that
+// domain across its own 40 px.
+const glyphMap = (glyph: ReturnType<typeof chart>) =>
+  chart(stations, { w: 360, h: 260 })
+    .flow(scatter({ by: "station", x: "east", y: "north" }))
+    .mark(glyph)
+    .layer(mapExtent);
+
+export const GlyphsShared: StoryObj = {
+  render: () => {
+    const container = initializeContainer();
+    glyphMap(
+      chart({ w: 60, h: 40 })
+        .flow(
+          join(rain, { on: "station" }),
+          spread({ by: "quarter", dir: "x", spacing: 2 })
+        )
+        .mark(rect({ h: "rain", fill: "quarter" }))
+    ).render(container, { axes: true });
+    return container;
+  },
+};
+
+// The same glyphs, each owning its rain: the wettest quarter of each
+// station is the full 40 px, C's included. An owner draws its own axis
+// unless it says not to.
+export const GlyphsIndependent: StoryObj = {
+  render: () => {
+    const container = initializeContainer();
+    glyphMap(
+      chart({ w: 60, h: 40, scales: { rain: "independent" }, axes: false })
+        .flow(
+          join(rain, { on: "station" }),
+          spread({ by: "quarter", dir: "x", spacing: 2 })
+        )
+        .mark(rect({ h: "rain", fill: "quarter" }))
+    ).render(container, { axes: true });
     return container;
   },
 };

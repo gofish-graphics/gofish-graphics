@@ -6,7 +6,7 @@
  * Run: `tsx src/tests/scaleScopes.test.ts` (wired as
  * `pnpm test:scale-scopes`).
  */
-import { chart, spread, scatter, rect, circle, Color } from "../lib";
+import { chart, spread, scatter, rect, circle, Color, join } from "../lib";
 import { check, items, report } from "./testHelpers";
 
 declare const process: { exit(code: number): never };
@@ -178,6 +178,47 @@ async function main() {
         fillOf(12) === "#ffffff" &&
         fillOf(24) === "#0000ff",
       [10, 20, 12, 24].map(fillOf)
+    );
+  }
+
+  // Sized glyphs placed at datums share one domain, as panels do, and a
+  // glyph that owns its unit fits it over its own bars.
+  {
+    const places = [
+      { station: "A", east: 10, north: 10 },
+      { station: "C", east: 90, north: 90 },
+    ];
+    const glyphs = (opts: object) =>
+      chart(places, { w: 300, h: 200 })
+        .flow(scatter({ by: "station", x: "east", y: "north" }))
+        .mark(
+          chart({ w: 40, h: 40, axes: false, ...opts })
+            .flow(
+              join(rain, { on: "station" }),
+              spread({ by: "quarter", dir: "x" })
+            )
+            .mark(rect({ h: "rain" }))
+        )
+        .toDisplayList();
+    // The first bar of a station's glyph.
+    const bar = (dl: any, station: string) =>
+      (items(dl) as any[]).find(
+        (i) => i.kind === "rect" && i.datum?.[0]?.station === station
+      );
+    const shared = await glyphs({});
+    const a = bar(shared, "A");
+    const c = bar(shared, "C");
+    check(
+      "glyphs at datums share one domain: C's bars are a tenth of A's",
+      Math.abs(c.h / a.h - 8 / 80) < 1e-6 && Math.abs(a.h - 40) < 1e-6,
+      { a: a.h, c: c.h }
+    );
+    const own = await glyphs({ scales: { rain: "independent" } });
+    check(
+      "a glyph that owns rain fills its 40 px with its own tallest bar",
+      Math.abs(bar(own, "A").h - 40) < 1e-6 &&
+        Math.abs(bar(own, "C").h - 40) < 1e-6,
+      [bar(own, "A").h, bar(own, "C").h]
     );
   }
 

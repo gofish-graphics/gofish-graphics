@@ -43,9 +43,7 @@ const node = (
   children: KeyedNode[] = [],
   opts: { detached?: number[]; nested?: number[]; type?: string } = {}
 ): KeyedNode => {
-  const sets = children.map((_, i) =>
-    opts.detached?.includes(i) ? i + 1 : 0
-  );
+  const sets = children.map((_, i) => (opts.detached?.includes(i) ? i + 1 : 0));
   const plan: SharingPlan = {
     sets: [children.map(() => 0), sets],
     nested: [new Set(), new Set(opts.nested ?? [])],
@@ -125,8 +123,7 @@ withUnits(new Units(), () => {
     );
     ok(
       "without the set, values with no unit have no keyed domain",
-      table.domainOf(mini1, 1, mini1._underlyingSpace![1], false) ===
-        undefined
+      table.domainOf(mini1, 1, mini1._underlyingSpace![1], false) === undefined
     );
   }
   {
@@ -156,8 +153,24 @@ withUnits(new Units(), () => {
       table.domainOf(root, 1, root._underlyingSpace![1], true)
     );
     ok(
-      "its own interval is keyed in a frame of its own",
-      same(table.domainOf(bar, 1, bar._underlyingSpace![1], true), 0, 4)
+      "measured from its datum, it is drawn on its scope's domain of its unit",
+      same(table.domainOf(bar, 1, bar._underlyingSpace![1], true), 10, 20)
+    );
+  }
+  {
+    // Glyphs of counts placed at points of a timeline (another unit)
+    // share one domain of counts, the union of theirs, and start no scope.
+    const wet = node(CONTINUOUS(interval(0, 95), "free", count));
+    const dry = node(CONTINUOUS(interval(0, 7), "free", count));
+    const root = node(pinned(1900, 2000, year), [wet, dry], { nested: [0, 1] });
+    const table = KeyedDomains.build(root);
+    ok(
+      "glyphs at datums share one domain of a unit the axis does not map",
+      same(table.domainOf(dry, 1, dry._underlyingSpace![1], true), 0, 95)
+    );
+    ok(
+      "the glyphs' domain does not join the axis's",
+      same(table.domainOf(root, 1, root._underlyingSpace![1], true), 1900, 2000)
     );
   }
 
@@ -172,11 +185,7 @@ withUnits(new Units(), () => {
     const table = KeyedDomains.build(root);
     ok(
       "a coord's children are keyed in the coord's own space",
-      same(
-        table.domainOf(petals, 1, petals._underlyingSpace![1], true),
-        0,
-        7
-      )
+      same(table.domainOf(petals, 1, petals._underlyingSpace![1], true), 0, 7)
     );
     ok(
       "the outer space does not see the coord's domain",
