@@ -719,7 +719,7 @@ for (const name of ["line", "ribbon", "enclose"]) {
   parts.push(
     renderOptsCore(
       `_${name}_opts`,
-      { ...d.fields, debug: MARK_BASE_FIELDS.debug },
+      { ...resolveFields(d), debug: MARK_BASE_FIELDS.debug },
       d.doc
     ) + "\n"
   );

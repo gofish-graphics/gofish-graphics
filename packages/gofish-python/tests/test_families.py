@@ -543,3 +543,16 @@ def test_effect_takes_the_effect_family_only():
         hint = inspect.signature(factory).parameters["effect"].annotation
         assert "str" not in str(hint), (factory.__name__, hint)
     assert ir(rect(effect=Effect.blur(2)))["effect"] == {"kind": "blur", "radius": 2}
+
+
+@pytest.mark.parametrize("name", ["line", "ribbon", "enclose"])
+def test_shape_marks_take_effect(name):
+    # line, ribbon and enclose take `effect` like every other mark: their
+    # option cores are generated from the same resolved field list.
+    from gofish import Effect
+
+    factory = getattr(gofish, name)
+    node = ir(factory(effect=[Effect.roughen(), Effect.shadow(y=3)]))
+    assert node["effect"] == [{"kind": "roughen"}, {"kind": "shadow", "y": 3}]
+    node = ir(factory([circle(r=4)], effect=Effect.blur(2)))
+    assert node["options"]["effect"] == {"kind": "blur", "radius": 2}

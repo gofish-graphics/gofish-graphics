@@ -247,12 +247,21 @@ export function tileOf(
   spacing: number | [number, number] = 0
 ): { unit: DisplayList.DisplayItem[]; w: number; h: number } {
   const ink = inkOf(items);
-  if (isEmptyInfinity(ink) || ink.maxX <= ink.minX || ink.maxY <= ink.minY)
+  if (isEmptyInfinity(ink))
+    throw new Error(
+      "[gofish] a pattern's unit draws nothing: Pattern.repeat needs a mark with some ink"
+    );
+  const [inkW, inkH] = [ink.maxX - ink.minX, ink.maxY - ink.minY];
+  if (!(Number.isFinite(inkW) && Number.isFinite(inkH)))
+    throw new Error(
+      `[gofish] Pattern.repeat: the unit's size is ${inkW} by ${inkH} pixels, ` +
+        "not a number: give each mark of the unit a size it can measure"
+    );
+  if (inkW <= 0 || inkH <= 0)
     throw new Error(
       "[gofish] a pattern's unit draws nothing: Pattern.repeat needs a mark with some ink"
     );
   const [sx, sy] = typeof spacing === "number" ? [spacing, spacing] : spacing;
-  const [inkW, inkH] = [ink.maxX - ink.minX, ink.maxY - ink.minY];
   const dx = Math.round(sx / 2) - ink.minX;
   const dy = Math.round(sy / 2) - ink.minY;
   const unit =

@@ -984,7 +984,9 @@ generated core, so none renames by hand: `.label(accessor, **options)` on
 marks and operators calls `_label_opts`, built from `LABEL_OPTIONS` (the
 options of a `LabelSpecIR`, which the JSON Schema's `LabelIR` and the
 validator also read), and `line`/`ribbon`/`enclose` call `_line_opts`/`_ribbon_opts`/`_enclose_opts`.
-The operator form of `enclose` reuses `_enclose_opts`, since its fields are
+Every core is built from the construct's resolved fields (`resolveFields`),
+its own fields with the groups it includes, so a shared group such as
+`withEffect` reaches Python through the one path. The operator form of `enclose` reuses `_enclose_opts`, since its fields are
 the mark's: a childless `enclose(**opts)` is a `_FlowStepMark`, a bag mark
 that `.flow()` and `compose()` keep as a step. Its IR is the mark's in both
 places, modifiers included, and every modifier returns the same class, so a

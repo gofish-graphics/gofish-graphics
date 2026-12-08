@@ -17,6 +17,7 @@ const {
   chart,
   blank,
   circle,
+  ellipse,
   line,
   ribbon,
   rect,
@@ -510,6 +511,30 @@ console.log("\n# text in a pattern's unit is a clear error (#1437)");
     layer([circle({ r: 2 }), text({ text: "x" })])
   );
   check("a unit of a circle and text", /text in a pattern's unit.*#1437/.test(mixed), mixed);
+}
+
+console.log("\n# a unit with no measurable size is a clear error");
+{
+  let message = "";
+  try {
+    await chart(rows.slice(0, 1), { w: 100, h: 100, axes: false })
+      .mark(
+        rect({
+          w: 40,
+          h: "count",
+          // `rx`/`ry` are not ellipse options, so this ellipse has no size.
+          fill: Pattern.repeat(ellipse({ rx: 6, ry: 3 })),
+        })
+      )
+      .toDisplayList();
+  } catch (e) {
+    message = String(e);
+  }
+  check(
+    "an ellipse with no size",
+    /\[gofish\] Pattern\.repeat: the unit's size is NaN by NaN pixels/.test(message),
+    message
+  );
 }
 
 console.log("\n# a palette's repeated mark round-trips through the IR");

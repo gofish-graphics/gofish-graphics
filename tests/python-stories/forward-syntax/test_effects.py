@@ -3,6 +3,7 @@
 import math
 
 from gofish import (
+    Baseline,
     Color,
     Coord,
     Effect,
@@ -10,14 +11,14 @@ from gofish import (
     Unit,
     chart,
     derive,
-    group,
     line,
     rect,
+    ribbon,
     spread,
     stack,
     text,
 )
-from python_stories.data import NIGHTINGALE, SEAFOOD, UNEMPLOYMENT
+from python_stories.data import DRIVING_SHIFTS, NIGHTINGALE, UNEMPLOYMENT
 
 VALUES = [
     {"k": "a", "v": 28},
@@ -180,17 +181,16 @@ def story_vintage_rose():
         chart(
             NIGHTINGALE,
             coord=Coord.clock(),
-            axes=True,
+            axes=False,
             w=400,
             h=400,
-            padding=40,
+            padding=20,
             color=Color.palette(
                 {"Disease": "#8fa9b8", "Wounds": "#d9908a", "Other": "#4a4a48"}
             ),
-            effect=Effect.roughen(),
         )
         .flow(
-            spread(by="Month", dir="x", spacing=0, axes={"x": False, "y": True}),
+            spread(by="Month", dir="x", spacing=0),
             stack(by="Type", dir="y"),
             derive(lambda d: [{**row, "Death": math.sqrt(row["Death"])} for row in d]),
         )
@@ -200,48 +200,62 @@ def story_vintage_rose():
                 fill="Type",
                 stroke="#3b3026",
                 stroke_width=0.8,
-                effect=Effect.grain(amount=0.4),
+                effect=[Effect.roughen(), Effect.grain(amount=0.4)],
             )
         ),
         {},
     )
 
 
-SKETCHED = ["Construction", "Manufacturing", "Finance"]
-
-
 def story_hand_drawn_lines():
     return (
         chart(
-            [d for d in UNEMPLOYMENT if d["series"] in SKETCHED],
+            DRIVING_SHIFTS,
             w=480,
             h=280,
-            schema={"date": Unit.time()},
-            axes={"x": {"title": False}, "y": {"title": "unemployed (thousands)"}},
-            effect=Effect.roughen(amount=1.5, scale=20),
-        )
-        .flow(group(by="series"))
-        .mark(line(x="date", y="count", stroke="series", stroke_width=2.5)),
+            axes={"x": {"title": False}, "y": {"title": "dollars per gallon"}},
+        ).mark(
+            line(
+                x="year",
+                y="gas",
+                stroke="#222",
+                stroke_width=3,
+                effect=Effect.roughen(amount=5, scale=60),
+            )
+        ),
         {},
     )
+
+
+LARGEST = [
+    "Wholesale and Retail Trade",
+    "Manufacturing",
+    "Leisure and hospitality",
+    "Business services",
+    "Construction",
+    "Education and Health",
+]
 
 
 def story_paper_cutout():
     return (
         chart(
-            SEAFOOD,
-            w=420,
-            h=300,
-            color=Color.palette(["#264653", "#2a9d8f", "#e9c46a", "#f4a261", "#e76f51"]),
+            [d for d in UNEMPLOYMENT if d["series"] in LARGEST],
+            w=560,
+            h=360,
+            schema={"date": Unit.time()},
+            axes={"x": {"title": False}},
+            legend={"y": {"title": "unemployed (thousands)"}},
+            color=Color.palette(
+                ["#264653", "#2a9d8f", "#8ab17d", "#e9c46a", "#f4a261", "#e76f51"]
+            ),
         )
-        .flow(
-            spread(by="lake", dir="x", spacing=18),
-            stack(by="species", dir="y"),
-        )
+        .flow(stack(by="series", dir="y", baseline=Baseline.wiggle()))
         .mark(
-            rect(
+            ribbon(
+                x="date",
                 h="count",
-                fill="species",
+                fill="series",
                 effect=Effect.shadow(y=3, blur=3, color="rgba(0, 0, 0, 0.45)"),
             )
         ),

@@ -1110,10 +1110,11 @@ def _label_opts(*, placement: Optional[str | dict] = None, avoiding: Optional[An
             opts[_k] = _v
     return opts
 
-def _line_opts(*, fill: Optional[str | dict] = None, stroke: Optional[str | dict] = None, stroke_width: Optional[float] = None, stroke_dasharray: Optional[str] = None, opacity: Optional[float] = None, blend_mode: Optional[str] = None, curve: Optional[dict] = None, dir: Optional[str] = None, source: Optional[Any] = None, target: Optional[Any] = None, from_: Optional[str] = None, to: Optional[str] = None, along: Optional[str] = None, em_x: Optional[bool] = None, em_y: Optional[bool] = None, w: Optional[int | float | str] = None, h: Optional[int | float | str] = None, x: Optional[int | float | str] = None, y: Optional[int | float | str] = None, debug: Optional[bool] = None) -> Dict[str, Any]:
+def _line_opts(*, effect: Optional[dict | list] = None, fill: Optional[str | dict] = None, stroke: Optional[str | dict] = None, stroke_width: Optional[float] = None, stroke_dasharray: Optional[str] = None, opacity: Optional[float] = None, blend_mode: Optional[str] = None, curve: Optional[dict] = None, dir: Optional[str] = None, source: Optional[Any] = None, target: Optional[Any] = None, from_: Optional[str] = None, to: Optional[str] = None, along: Optional[str] = None, em_x: Optional[bool] = None, em_y: Optional[bool] = None, w: Optional[int | float | str] = None, h: Optional[int | float | str] = None, x: Optional[int | float | str] = None, y: Optional[int | float | str] = None, debug: Optional[bool] = None) -> Dict[str, Any]:
     """A path. Given `x` and `y`, the shape form: the mark owns its rows and draws one path per group through them, sorted by `x`. Without them, the connector form: the path between the centers of consecutive marks another flow placed, in bag form over a ref array, or pairwise `{from, to}` form over rows with two ref columns.
 
     Args:
+        effect: A filter over this whole drawing, drawn after layout so no box moves: an `Effect` strategy (`Effect.shadow()`), or a list of them applied in order (`[Effect.roughen(), Effect.shadow()]`).
         fill: A line's path is never filled. `fill` is the channel the shared color scale reads: a field name or an accessor colors each line by group (it must be constant within the line), and it is the line color when `stroke` is omitted.
         stroke: Line paint: a color, a pattern, or a field name or accessor for a color scale (constant within the line). Defaults to `fill`.
         stroke_width: Line thickness in pixels. Default 1.
@@ -1137,6 +1138,7 @@ def _line_opts(*, fill: Optional[str | dict] = None, stroke: Optional[str | dict
     """
     opts: Dict[str, Any] = {}
     for _k, _v in [
+        ("effect", _to_wire(("either", ("array", ("ref", "Effect")), ("ref", "Effect")), effect, "effect")),
         ("fill", _channel(_to_wire(("ref", "Pattern"), fill, "fill"))),
         ("stroke", _channel(_to_wire(("ref", "Pattern"), stroke, "stroke"))),
         ("strokeWidth", stroke_width),
@@ -1162,10 +1164,11 @@ def _line_opts(*, fill: Optional[str | dict] = None, stroke: Optional[str | dict
             opts[_k] = _v
     return opts
 
-def _ribbon_opts(*, fill: Optional[str | dict] = None, stroke: Optional[str | dict] = None, stroke_width: Optional[float] = None, opacity: Optional[float] = None, blend_mode: Optional[str] = None, dir: Optional[str] = None, curve: Optional[dict] = None, from_: Optional[str] = None, to: Optional[str] = None, along: Optional[str] = None, em_x: Optional[bool] = None, em_y: Optional[bool] = None, w: Optional[int | float | str] = None, h: Optional[int | float | str] = None, x: Optional[int | float | str] = None, y: Optional[int | float | str] = None, inset: Optional[float] = None, debug: Optional[bool] = None) -> Dict[str, Any]:
+def _ribbon_opts(*, effect: Optional[dict | list] = None, fill: Optional[str | dict] = None, stroke: Optional[str | dict] = None, stroke_width: Optional[float] = None, opacity: Optional[float] = None, blend_mode: Optional[str] = None, dir: Optional[str] = None, curve: Optional[dict] = None, from_: Optional[str] = None, to: Optional[str] = None, along: Optional[str] = None, em_x: Optional[bool] = None, em_y: Optional[bool] = None, w: Optional[int | float | str] = None, h: Optional[int | float | str] = None, x: Optional[int | float | str] = None, y: Optional[int | float | str] = None, inset: Optional[float] = None, debug: Optional[bool] = None) -> Dict[str, Any]:
     """A filled band. Given `x` (with `h`) or `y` (with `w`), the shape form: the mark owns its rows and draws one band per group, from its baseline to `h` at each row's `x` (or to `w` at each row's `y`), sorted by it. Without them, the connector form: a band between the facing edges of consecutive marks another flow placed (sankey ribbons, bands between bars).
 
     Args:
+        effect: A filter over this whole drawing, drawn after layout so no box moves: an `Effect` strategy (`Effect.shadow()`), or a list of them applied in order (`[Effect.roughen(), Effect.shadow()]`).
         fill: Fill paint of the band: a color, a pattern, or a field name or accessor for a color scale (constant within the band). Omitted, the band takes the color of the marks it connects.
         stroke: Stroke paint of the band's outline: a color, a pattern, or a field name or accessor for a color scale (constant within the band).
         stroke_width: Stroke width in pixels. Default 0.
@@ -1185,6 +1188,7 @@ def _ribbon_opts(*, fill: Optional[str | dict] = None, stroke: Optional[str | di
     """
     opts: Dict[str, Any] = {}
     for _k, _v in [
+        ("effect", _to_wire(("either", ("array", ("ref", "Effect")), ("ref", "Effect")), effect, "effect")),
         ("fill", _channel(_to_wire(("ref", "Pattern"), fill, "fill"))),
         ("stroke", _channel(_to_wire(("ref", "Pattern"), stroke, "stroke"))),
         ("strokeWidth", stroke_width),
@@ -1208,10 +1212,11 @@ def _ribbon_opts(*, fill: Optional[str | dict] = None, stroke: Optional[str | di
             opts[_k] = _v
     return opts
 
-def _enclose_opts(*, padding: Optional[int | float | str] = None, shape: Optional[dict] = None, avoiding: Optional[Any] = None, clearance: Optional[float] = None, fill: Optional[str | dict] = None, stroke: Optional[str | dict] = None, stroke_width: Optional[float] = None, stroke_dasharray: Optional[str] = None, opacity: Optional[float] = None, fill_opacity: Optional[float] = None, debug: Optional[bool] = None) -> Dict[str, Any]:
+def _enclose_opts(*, effect: Optional[dict | list] = None, padding: Optional[int | float | str] = None, shape: Optional[dict] = None, avoiding: Optional[Any] = None, clearance: Optional[float] = None, fill: Optional[str | dict] = None, stroke: Optional[str | dict] = None, stroke_width: Optional[float] = None, stroke_dasharray: Optional[str] = None, opacity: Optional[float] = None, fill_opacity: Optional[float] = None, debug: Optional[bool] = None) -> Dict[str, Any]:
     """Draw an outline around a set of nodes, under them: their padded bounding box (`Shape.box()`, the default), the smallest ellipse around them (`Shape.oval()`), the padded members with arc corners (`Shape.fillet()`), or a smooth region (`Shape.blob()`, `Shape.hull()`, `Shape.spine()`), kept out of the nodes in `avoiding`. Combinator form `enclose(opts, children)`: fresh children are laid out as `layer` lays them out, and `ref(...)` children are enclosed where they already are. Bag form over a ref array (`chart(selectAll(name)).mark(enclose(opts))`), one outline per group when the flow groups the refs. Flow-step form `.flow(..., enclose(opts), ...)`: an outline around each group's subtree, laid out with it, so the operator above packs or places the outlined group and an outer `enclose` hugs this outline; in a chart's `operators`, its IR is this mark's.
 
     Args:
+        effect: A filter over this whole drawing, drawn after layout so no box moves: an `Effect` strategy (`Effect.shadow()`), or a list of them applied in order (`[Effect.roughen(), Effect.shadow()]`).
         padding: Pixels between the members and the outline: a number, or a field name or accessor read once per enclosed group (constant within the group). For a blob or fillet, the distance from each member's own outline (around a line's whole length). Around a member with no size of its own, how far inside the outline the member's shape is. Default 2.
         shape: The outline, made by a call in the Shape family: Shape.box({rx, ry}) draws the padded bounding box with rounded corners (the default). Shape.oval() draws the smallest-area ellipse around the padded members, rotated to follow them. Shape.fillet({radius, neck, holes}) draws the padded members with every concave corner a circular arc of `radius`, the contour of a bubble treemap. Shape.blob({convexity, connection, neck, holes, separate}) draws a smooth region: the members split into pieces by `connection`, each joined by a spanning tree of tubes and filled up to `convexity` (0 the tree, 1 the padded hull, 2 the oval). Shape.hull() is a blob with convexity 1 and neck 1 (the padded convex hull, rounded), and Shape.spine() is a blob with convexity 0 (the spanning tree of tubes alone); any option overrides the preset. Around a fresh member with no size of its own (a `tile`, a region), the outline is the space it is given: Shape.box() is that space (a `tile`'s Voronoi cell, when it is in one) and Shape.oval() the oval inscribed in it, and the member fills the outline; Shape.fillet() and Shape.blob() are an error there.
         avoiding: Nodes the outline stays out of, whatever its shape: a list of nodes or refs, or a `selectAll(name)` selection. A listed node that is also a member is ignored. The outline is cut around each avoided node grown by `clearance`, never into the padded members, and a blob's or fillet's links route around them.
@@ -1233,6 +1238,7 @@ def _enclose_opts(*, padding: Optional[int | float | str] = None, shape: Optiona
             raise ValueError(f"enclose(clearance=...) must be >= 0, got {clearance!r}")
     opts: Dict[str, Any] = {}
     for _k, _v in [
+        ("effect", _to_wire(("either", ("array", ("ref", "Effect")), ("ref", "Effect")), effect, "effect")),
         ("padding", _channel(padding)),
         ("shape", _to_wire(("ref", "Shape"), shape, "shape")),
         ("avoiding", avoiding),

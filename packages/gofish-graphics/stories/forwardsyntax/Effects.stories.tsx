@@ -1,18 +1,19 @@
 import type { Meta, StoryObj } from "@storybook/html";
 import { initializeContainer } from "../helper";
-import { seafood } from "../../src/data/catch";
 import { nightingale } from "../../src/data/nightingale";
 import { unemployment } from "../../src/data/unemployment";
+import { drivingShifts } from "../../src/data/drivingShifts";
 import {
+  Baseline,
   chart,
   Color,
   Coord,
   derive,
   Effect,
-  group,
   line,
   Pattern,
   rect,
+  ribbon,
   spread,
   stack,
   text,
@@ -191,9 +192,9 @@ export const Scan: StoryObj = {
   },
 };
 
-// Nightingale's rose as an old print: her muted inks, wobbled as if drawn by
-// hand and grained as if printed on rough paper. The effects sit on the
-// chart, so the axes and legend are printed with the wedges.
+// Nightingale's rose as an old print: her muted inks, each wedge wobbled as
+// if drawn by hand and grained as if printed on rough paper. The effects sit
+// on the wedges, so the axis and legend stay crisp.
 export const VintageRose: StoryObj = {
   tags: ["gallery"],
   parameters: {
@@ -207,19 +208,18 @@ export const VintageRose: StoryObj = {
     const container = initializeContainer();
     chart(nightingale, {
       coord: Coord.clock(),
-      axes: true,
+      axes: false,
       w: 400,
       h: 400,
-      padding: 40,
+      padding: 20,
       color: Color.palette({
         Disease: "#8fa9b8",
         Wounds: "#d9908a",
         Other: "#4a4a48",
       }),
-      effect: Effect.roughen(),
     })
       .flow(
-        spread({ by: "Month", dir: "x", spacing: 0, axes: { x: false, y: true } }),
+        spread({ by: "Month", dir: "x", spacing: 0 }),
         stack({ by: "Type", dir: "y" }),
         derive((d) => d.map((d) => ({ ...d, Death: Math.sqrt(d.Death) })))
       )
@@ -229,7 +229,7 @@ export const VintageRose: StoryObj = {
           fill: "Type",
           stroke: "#3b3026",
           strokeWidth: 0.8,
-          effect: Effect.grain({ amount: 0.4 }),
+          effect: [Effect.roughen(), Effect.grain({ amount: 0.4 })],
         })
       )
       .render(container);
@@ -237,71 +237,84 @@ export const VintageRose: StoryObj = {
   },
 };
 
-// Lines drawn by hand: the whole chart, axes and lettering included, is
-// wobbled, the look of a chart sketched with a pen.
-const sketched = ["Construction", "Manufacturing", "Finance"];
-
+// A line drawn by hand: the line wobbles as a pen would draw it, while the
+// axes and their lettering stay crisp.
 export const HandDrawnLines: StoryObj = {
   tags: ["gallery"],
   parameters: {
     gallery: {
       title: "Hand-Drawn Line Chart",
       description:
-        "US unemployment in construction, manufacturing and finance from 2000 to 2010, drawn with wobbly lines and lettering as if sketched by hand.",
+        "The average US price of gasoline from 1956 to 2010, drawn as a thick wobbly line as if sketched with a pen.",
     },
   },
   render: () => {
     const container = initializeContainer();
-    chart(
-      unemployment.filter((d) => sketched.includes(d.series)),
-      {
-        w: 480,
-        h: 280,
-        schema: { date: Unit.time() },
-        axes: { x: { title: false }, y: { title: "unemployed (thousands)" } },
-        effect: Effect.roughen({ amount: 1.5, scale: 20 }),
-      }
-    )
-      .flow(group({ by: "series" }))
-      .mark(line({ x: "date", y: "count", stroke: "series", strokeWidth: 2.5 }))
+    chart(drivingShifts, {
+      w: 480,
+      h: 280,
+      axes: { x: { title: false }, y: { title: "dollars per gallon" } },
+    })
+      .mark(
+        line({
+          x: "year",
+          y: "gas",
+          stroke: "#222",
+          strokeWidth: 3,
+          effect: Effect.roughen({ amount: 5, scale: 60 }),
+        })
+      )
       .render(container);
     return container;
   },
 };
 
-// Paper cutout: each block of a stacked bar casts its own shadow on the
-// block below, so the chart looks cut from sheets of colored paper and
-// stacked.
+// Paper cutout: each band of a streamgraph casts its own shadow on the band
+// below, so the chart looks cut from sheets of colored paper and stacked.
+const largest = [
+  "Wholesale and Retail Trade",
+  "Manufacturing",
+  "Leisure and hospitality",
+  "Business services",
+  "Construction",
+  "Education and Health",
+];
+
 export const PaperCutout: StoryObj = {
   tags: ["gallery"],
   parameters: {
     gallery: {
-      title: "Paper Cutout Stacked Bars",
+      title: "Paper Cutout Streamgraph",
       description:
-        "Fish caught in six lakes by species as stacked bars whose blocks each cast a soft shadow, as if cut from colored paper and layered.",
+        "Unemployment in the six largest US industries from 2000 to 2010 as a streamgraph whose bands each cast a soft shadow, as if cut from colored paper and layered.",
     },
   },
   render: () => {
     const container = initializeContainer();
-    chart(seafood, {
-      w: 420,
-      h: 300,
-      color: Color.palette([
-        "#264653",
-        "#2a9d8f",
-        "#e9c46a",
-        "#f4a261",
-        "#e76f51",
-      ]),
-    })
-      .flow(
-        spread({ by: "lake", dir: "x", spacing: 18 }),
-        stack({ by: "species", dir: "y" })
-      )
+    chart(
+      unemployment.filter((d) => largest.includes(d.series)),
+      {
+        w: 560,
+        h: 360,
+        schema: { date: Unit.time() },
+        axes: { x: { title: false } },
+        legend: { y: { title: "unemployed (thousands)" } },
+        color: Color.palette([
+          "#264653",
+          "#2a9d8f",
+          "#8ab17d",
+          "#e9c46a",
+          "#f4a261",
+          "#e76f51",
+        ]),
+      }
+    )
+      .flow(stack({ by: "series", dir: "y", baseline: Baseline.wiggle() }))
       .mark(
-        rect({
+        ribbon({
+          x: "date",
           h: "count",
-          fill: "species",
+          fill: "series",
           effect: Effect.shadow({ y: 3, blur: 3, color: "rgba(0, 0, 0, 0.45)" }),
         })
       )
@@ -309,3 +322,4 @@ export const PaperCutout: StoryObj = {
     return container;
   },
 };
+
