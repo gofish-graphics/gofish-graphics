@@ -815,13 +815,28 @@ export const layer = createNodeOperatorSequential(
               : undefined
           ) as [UnderlyingSpace | undefined, UnderlyingSpace | undefined];
           node._ownScale = owned;
-          return ([0, 1] as const).map((axis) => {
+          const reported = ([0, 1] as const).map((axis) => {
             const dsize = dataSize(axis);
             if (owned[axis] !== undefined) return UNDEFINED;
             return isValue(dsize)
               ? magnitude(dsize)
               : layerTypes!.resolved[axis];
           }) as Size<UnderlyingSpace>;
+          // A layer that reports no y type and orders nothing along y
+          // overlays its children's y, so it reads its direction from the
+          // y type of the owners it holds, which they do not report
+          // (`yFrameIn`). Undefined where it holds none.
+          node._heldY = undefined;
+          if (isUNDEFINED(reported[1]) && node.axisDir !== 1) {
+            node._heldY = _childNodes
+              .map((c) =>
+                c instanceof GoFishNode
+                  ? (c._ownScale?.[1] ?? c._heldY)
+                  : undefined
+              )
+              .find((t) => t !== undefined);
+          }
+          return reported;
         },
         // The claim half: the nest padding on the children's claims, then
         // the layer's plan on each axis.

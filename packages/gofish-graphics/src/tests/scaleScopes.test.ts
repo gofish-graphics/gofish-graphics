@@ -993,6 +993,37 @@ async function main() {
         warnings
       );
     }
+
+    // An owner shares no y domain upward, but its y still grows upward: a
+    // layer of bar charts seats its category axis below the bars whether
+    // all, one or none of the charts own their rain.
+    const below: Record<string, number> = {};
+    for (const [name, a, c] of [
+      ["all own", owns, owns],
+      ["one owns", {}, owns],
+      ["none own", {}, {}],
+    ] as const) {
+      const dl = await layer([bars(rain, "A", a), bars(rain, "C", c)])
+        .toDisplayList({ w: 300, h: 200, axes: true, legend: false });
+      const bottom = Math.max(
+        ...[...fills(dl, "A"), ...fills(dl, "C")].map((b) => b.y + b.h)
+      );
+      const q1 = (items(dl) as any[]).find(
+        (i) => i.kind === "text" && i.text === "Q1"
+      );
+      below[name] = q1.y - bottom;
+      check(
+        `layer of charts, ${name}: the category axis is below the bars`,
+        q1.y > bottom,
+        { label: q1.y, bottom }
+      );
+    }
+    check(
+      "layer of charts: the category axis sits as far below the bars whoever owns",
+      Math.abs(below["all own"] - below["none own"]) < 1e-6 &&
+        Math.abs(below["one owns"] - below["none own"]) < 1e-6,
+      below
+    );
   }
 
   // A domain key is built from its parts, never edited as a string: glyphs

@@ -988,6 +988,13 @@ export class GoFishNode {
    *  (its σ solve, its axis) and does not report upward. Undefined where it
    *  owns none ({@link ownsScaleOn}). */
   public _ownScale?: [UnderlyingSpace | undefined, UnderlyingSpace | undefined];
+  /** On a layer that reports no y type and orders nothing along y: the y
+   *  type of the owners it holds (an owner's {@link _ownScale}, or what a
+   *  layer it holds holds), which it reads its y direction from. An owner
+   *  shares no domain upward, but its y still runs its way, and so does
+   *  the y of the layer that overlays it: direction and domain are two
+   *  things (`yFrameIn`). */
+  public _heldY?: UnderlyingSpace;
   /** Set on what holds a `chart()`'s marks: the node its mark resolves to,
    *  apart from the transitions it draws over them, and the layer its frame
    *  holds, every tier of a `.layer()` chain included (`frameChart`). A
