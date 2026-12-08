@@ -117,13 +117,13 @@ const fillsRoom = (child: GoFishAST): boolean => {
   return wider - r > 1e-6 * ANY_ROOM[0];
 };
 
-/** The error for a size from data that is no size: negative or not a
- *  number. */
+/** The error for a radius that is no size (negative or not a number), or
+ *  for a pack of data sizes that no size scale fits in its room. */
 const notASize = () =>
   new Error(
-    "[gofish] pack: no size scale fits its room: a size from data is not " +
-      "a finite, non-negative number, or the pack stops growing short of " +
-      "its room."
+    "[gofish] pack: a radius is negative or not a number, or no size scale " +
+      "fits the pack in its room (a room with no size, or sizes that stop " +
+      "growing short of it)."
   );
 
 const noSize = () =>
@@ -304,9 +304,12 @@ export const Pack = createNodeOperator(
             pad
           );
           // A pack that solves its own σ takes its room, or its circle where
-          // that is larger (its gaps alone overflow the room).
+          // that is larger (its gaps alone overflow the room); on a side with
+          // no room (NaN or ∞), its circle.
+          const side = (a: 0 | 1) =>
+            Number.isFinite(size[a]) ? Math.max(size[a], 2 * R) : 2 * R;
           const [w, h] = fills
-            ? [Math.max(size[0], 2 * R), Math.max(size[1], 2 * R)]
+            ? [side(0), side(1)]
             : [
                 Math.max(2 * R, claimed[0] ?? 0),
                 Math.max(2 * R, claimed[1] ?? 0),
