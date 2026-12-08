@@ -257,8 +257,10 @@ flat-absolute fold cannot express on its own:
   transform, bounded through its space's coordinate transform, then `toPixel`;
   `INTERNAL_lower` computes it at most once, on first read, and hands the same
   box to the node's `lower` as `pageBox`) grown by the outlines drawn past it (the
-  most `strokeOverhang` of the node and the nodes under it, `outlineReach`), a pixel
-  of antialiasing, and the
+  most `strokeOverhang` of the node and the nodes under it, `outlineReach`), a
+  declared slack of 4 pixels for other ink past the box (antialiasing, a glyph's
+  overhang, a miter tip; a shortcut until the region is the drawn bounds, #1437),
+  and the
   pixels its effects reach past it (`NodeFilter.pad`: a shadow's offset and blur, a
   wobble's amount), in `userSpaceOnUse`, so a flat line
   keeps a region and a whole figure's region follows its own box (`filterOver`,
@@ -278,11 +280,15 @@ flat-absolute fold cannot express on its own:
   def, so a document with none is never hashed. Both number composites,
   filters and patterns in one count. Both backends take the group's `filter` attribute from
   `filterAttribute` (`filter.ts`): `url(#id)` of the def. The
-  filter runs after layout, so an effect never moves a box. A `chart`'s `effect`
-  moves onto its outermost chrome ring when the axes pass builds it
-  (`axes/elaborate.tsx`), so it filters the axes, titles and legend too. A
-  mark's `effect` stays on the mark when the label pass wraps it with its
-  label, so it filters the mark alone. A
+  filter runs after layout, so an effect never moves a box. An effect covers
+  the node it is set on and everything inside it; the one thing outside is
+  a mark's own label. A wrapper that draws more of a node carries the
+  node's effect (`wrapPreservingIdentity`'s `carry`): the axes pass moves a
+  `chart`'s `effect` onto its outermost chrome ring (`axes/elaborate.tsx`),
+  so it filters the axes, titles and legend too, and the label pass gives
+  the labels of marks under a filtered node that node as their home and
+  moves its effect onto the ring that adds them (`selectionLayer.ts`). A
+  mark's own `effect` stays on the mark, so it filters the mark alone. A
   filtered node is a bake boundary (`GoFishNode.isBakeBoundary()`): a filtered `layer`
   lowers its own subtree, so the filter sees it as one picture, and a filtered
   node with no lowering of its own (a `spread` a `createMark` returns) lowers its

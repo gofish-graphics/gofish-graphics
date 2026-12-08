@@ -28,8 +28,6 @@ import type {
   RelateFn,
 } from "../ast/constraints/relate";
 import type { GoFishNode } from "../ast/_node";
-import { palette, gradient } from "../families/color";
-import { mapPalettePaints } from "../ast/colorSchemes";
 import { ref } from "../ast/shapes/ref";
 import { GoFishRef } from "../ast/_ref";
 import { sealComponent } from "../ast/withGoFish";
@@ -283,22 +281,6 @@ export function resolveRefSelection(
 // Options resolution (color, coord, …)
 // ---------------------------------------------------------------------------
 
-/** A color scale from its IR: each paint a palette holds is rebuilt as a
- *  paint, so a `Pattern.repeat`'s unit is its mark again. */
-function resolveColorConfig(
-  colorSpec: Record<string, any>,
-  ctx: IRContext
-): any {
-  if (colorSpec._tag === "palette")
-    return mapPalettePaints(palette(colorSpec.values), (paint) =>
-      Frontend.mapHeldNodes(Frontend.paint.fill.type, paint, (v) =>
-        mapMark(v as MarkSpec, ctx)
-      )
-    );
-  if (colorSpec._tag === "gradient") return gradient(colorSpec.stops);
-  return colorSpec;
-}
-
 function resolveCoordConfig(coordSpec: Record<string, any>): any {
   const { type, ...opts } = coordSpec;
   const coord = rebuild("coord", type, opts);
@@ -349,7 +331,8 @@ function resolveHeldNodes(
   opts: Record<string, any>,
   ctx: IRContext
 ): Record<string, any> {
-  // A held mark (`Pattern.repeat`'s unit) is rebuilt as any mark is.
+  // A held mark (`Pattern.repeat`'s unit, in a paint or a palette) is
+  // rebuilt as any mark is.
   const nodes = (v: any, held: string): any =>
     held === "MarkIR"
       ? mapMark(v, ctx)
@@ -365,18 +348,10 @@ function resolveHeldNodes(
   return out;
 }
 
-export function resolveOptions(
-  raw: Record<string, any>,
-  ctx: IRContext
-): Record<string, any> {
+/** Options with a `coord` read back as the coordinate transform it
+ *  names. */
+export function resolveOptions(raw: Record<string, any>): Record<string, any> {
   const resolved: Record<string, any> = { ...raw };
-  if (
-    resolved.color &&
-    typeof resolved.color === "object" &&
-    "_tag" in resolved.color
-  ) {
-    resolved.color = resolveColorConfig(resolved.color, ctx);
-  }
   if (
     resolved.coord &&
     typeof resolved.coord === "object" &&
@@ -714,7 +689,7 @@ function buildMark(markSpec: MarkSpec, ctx: IRContext): Mark<any> {
     const opts = resolveNodeRefs(
       "combinator-mark",
       spec.type,
-      resolveOptions(unwrapOpts(spec.options ?? {}, bridge), ctx),
+      resolveOptions(unwrapOpts(spec.options ?? {}, bridge)),
       ctx
     );
     let mark = rebuild("combinator-mark", spec.type, opts, {
@@ -844,8 +819,12 @@ function chartFromIR(chartSpec: ChartSpec, ctx: IRContext): ChartBuilder<any> {
     if (op) operators.push(op);
   }
   const mark = mapMark(chartSpec.mark, ctx);
-  const resolvedOptions = resolveOptions(
-    ((chartSpec as any).options ?? {}) as Record<string, any>,
+  // A chart's options are read like any construct's, by their declared
+  // types (`Frontend.CHART_OPTIONS`): a palette's `Pattern.repeat` unit is
+  // its mark again.
+  const resolvedOptions = resolveHeldNodes(
+    Frontend.CHART_OPTIONS,
+    resolveOptions(((chartSpec as any).options ?? {}) as Record<string, any>),
     ctx
   );
   const chartData = dataFromIR(chartSpec.data, ctx);

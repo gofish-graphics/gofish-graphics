@@ -1,7 +1,7 @@
 /**
  * The `effect` option (#1267): a mark's or a layer's whole drawing is drawn
  * in one group under its filter: an `Effect` strategy or a list of them,
- * drawn as one SVG `<filter>` def, or a raw CSS string.
+ * drawn as one SVG `<filter>` def.
  *
  * Both backends are checked: the string backend (`displayListToSVG`) and the
  * DOM backend (`.render`, under happy-dom) draw the filter as an SVG `filter`
@@ -34,7 +34,7 @@ const {
 const groups = (dl: any) =>
   dl.items.filter((i: any) => i.kind === "group" && i.filter !== undefined);
 
-/** The element names of an `svg` filter's primitives, in order. */
+/** The element names of a filter's primitives, in order. */
 const tags = (f: any): string[] => f.primitives.map((p: any) => p.tag);
 
 /** Every item of a display list, groups' children and composites' operands
@@ -91,6 +91,16 @@ console.log("# an amount, and a string is no effect");
     })
   );
   check("and as a layer's", /Effect/.test(group), group);
+  const whole = await errorOf(() =>
+    chart([{ v: 1 }], { effect: "blur(2px)" })
+      .mark(rect({ w: 10, h: 10 }))
+      .toDisplayList({ w: 100, h: 100 })
+  );
+  check(
+    "and as a chart's, named as the chart's",
+    /chart\(\{ effect \}\)/.test(whole) && /Effect/.test(whole),
+    whole
+  );
   // Python sends a string as it is (`rect(effect="blur(2px)")`); its IR
   // fails where JS builds the document back into marks.
   const ir = {
@@ -279,7 +289,7 @@ console.log("# a compositor inside a coordinate space");
   );
 }
 
-console.log("# each member is a chain of SVG primitives, never CSS");
+console.log("# each member's chain of SVG primitives");
 {
   const dl = await layer([
     rect({ w: 10, h: 10, effect: Effect.shadow }),
@@ -290,13 +300,6 @@ console.log("# each member is a chain of SVG primitives, never CSS");
   ]).toDisplayList({ w: 100, h: 100 });
   const [shadow, blur, roughen, grain, threshold] = groups(dl).map(
     (g: any) => g.filter
-  );
-  check(
-    "all five are svg filters",
-    [shadow, blur, roughen, grain, threshold].every(
-      (f) => Array.isArray(f?.primitives) && f.region !== undefined
-    ),
-    groups(dl)
   );
   check(
     "shadow: blur, offset, flood, composite, merge under the drawing",
@@ -336,12 +339,6 @@ console.log("# each member is a chain of SVG primitives, never CSS");
       ) &&
       tags(threshold).at(-1) === "feMerge",
     threshold
-  );
-  const svg = DisplayList.displayListToSVG(dl);
-  check(
-    "no CSS filter function is written",
-    !/filter="(?!url\()/.test(svg),
-    svg
   );
 }
 
@@ -490,6 +487,44 @@ console.log("# a mark's effect leaves its label unfiltered");
     !labelFiltered(whole) &&
       all(whole.items).some((i: any) => i.filter !== undefined),
     whole.items
+  );
+}
+
+console.log("# an effect covers the labels of the marks inside its node");
+{
+  const rows = [
+    { k: "a", v: 28 },
+    { k: "b", v: 55 },
+  ];
+  const filteredText = (dl: any) =>
+    all(dl.items)
+      .filter((i: any) => i.filter !== undefined)
+      .flatMap((g: any) => all(g.children))
+      .filter((i: any) => i.kind === "text");
+  // A layer with an effect around a labeled mark, inside a chart.
+  const inner = await chart(rows, { w: 200, h: 120, axes: false })
+    .flow(spread({ by: "k", dir: "x", spacing: 10 }))
+    .mark((d: any, k: any, c: any) =>
+      layer({ effect: Effect.grayscale }, [
+        rect({ w: 40, h: 40, fill: "red" }).label("v"),
+      ])(d, k, c)
+    )
+    .toDisplayList();
+  check(
+    "a layer's effect filters the label of a mark inside it",
+    filteredText(inner).length === 2,
+    inner.items
+  );
+  // The same layer around a nested chart filters its labels too.
+  const nested = await layer({ effect: Effect.grayscale }, [
+    chart(rows, { w: 200, h: 120, axes: false })
+      .flow(spread({ by: "k", dir: "x", spacing: 10 }))
+      .mark(rect({ w: 40, h: 40, fill: "red" }).label("v")),
+  ]).toDisplayList({ w: 200, h: 120 });
+  check(
+    "and of a mark in a chart inside it",
+    filteredText(nested).length === 2,
+    nested.items
   );
 }
 

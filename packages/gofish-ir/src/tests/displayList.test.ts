@@ -211,6 +211,33 @@ console.log("\n# filter primitives are only SVG filter elements and names");
     { tag: "feGaussianBlur", attrs: { in: "SourceGraphic", stdDeviation: 2 } },
   ]);
   check("a plain blur validates", validate(ok).valid);
+  // The validator takes the keys the JSON schema takes, and no other: a
+  // filter that still says it is CSS is not one.
+  const withKeys = (filter: unknown) =>
+    ({
+      ...ok,
+      items: [{ ...(ok as any).items[0], filter }],
+    }) as unknown as DisplayListDocument;
+  check(
+    "a filter with a key past region and primitives is invalid",
+    !validate(
+      withKeys({
+        kind: "css",
+        value: "url(#x)",
+        region: { x: 0, y: 0, w: 10, h: 10 },
+        primitives: [],
+      })
+    ).valid
+  );
+  check(
+    "and so is a primitive with a key past tag, attrs and children",
+    !validate(
+      withKeys({
+        region: { x: 0, y: 0, w: 10, h: 10 },
+        primitives: [{ tag: "feFlood", style: "x" }],
+      })
+    ).valid
+  );
   check(
     "and is written",
     refused(ok).includes(

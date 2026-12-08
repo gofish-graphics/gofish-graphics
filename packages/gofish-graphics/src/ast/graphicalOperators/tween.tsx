@@ -73,7 +73,7 @@ import {
   roleFor,
 } from "../displayList/lowerHelpers";
 import { displayTranslate, type Transform } from "../dims";
-import { MaybeValue } from "../data";
+import { isValue, MaybeValue } from "../data";
 import { axisScale } from "../domain";
 import { UNDEFINED, UnderlyingSpace } from "../underlyingSpace";
 import { Size } from "../dims";
@@ -345,6 +345,8 @@ export const tween = createNodeOperator(
         type: "tween",
         // Data-driven paint is registered for the shared color scale the same
         // way a leaf mark's is — see `connect`'s identical note.
+        // The color that stands for it: its data fill.
+        color: isValue(fill) ? fill : undefined,
         paints: [fill, stroke],
         resolveUnderlyingSpace: (
           _children: Size<UnderlyingSpace>[],

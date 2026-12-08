@@ -4,7 +4,8 @@
 
 import type { DisplayList } from "gofish-ir";
 import { color6 } from "../../color";
-import { resolvePaint, type PaintValue } from "../paint";
+import { colorOf, resolvePaint, type PaintValue } from "../paint";
+import { isValue } from "../data";
 import { displayTranslate, type Dimensions } from "../dims";
 import {
   boxOfDims,
@@ -112,6 +113,8 @@ export const Region = ({
       key,
       type: "region",
       args: { key, fill, stroke, strokeWidth, opacity, inset },
+      // The color that stands for it: its data fill, else its stroke.
+      color: colorOf(isValue(fill) ? fill : stroke),
       paints: [fill, stroke],
       strokeOverhang: outlineOverhang(stroke, strokeWidth),
       resolveUnderlyingSpace: () => {

@@ -13,7 +13,7 @@ import type { BlendMode } from "../blendMode";
 import { projectBy, type SplitBy } from "../datumProjection";
 import { GoFishNode, defaultGeometry, outlineOverhang } from "../_node";
 import { outlinePaint, pathOutline } from "../geometry";
-import { resolvePaint, type PaintValue } from "../paint";
+import { colorOf, resolvePaint, type PaintValue } from "../paint";
 import type { DisplayList } from "gofish-ir";
 import {
   lowerStyle,
@@ -283,6 +283,8 @@ export const connect = createNodeOperator(
         // By the time Connect sees them, field-valued paints have already
         // been resolved to `Value`s by `resolveGroupFill` (chart.ts), so the
         // color scale tells data-driven paint from a literal color.
+        // The color that stands for it: its data fill, else its stroke.
+        color: colorOf(isValue(fill) ? fill : stroke),
         paints: [fill, stroke],
         // Its outline is drawn in the stroke, or else in its fill color
         // (`lower`).

@@ -4464,6 +4464,79 @@ for the API.
       "required": ["type"],
       "description": "A length, as `percent(n)` or `fr(k)` builds it: a percent of the room it is laid out in plus pixels (`percent(n).offset(px)`), or a weight of `fr` shares of its nearest scope."
     },
+    "Color": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "const": "palette",
+              "description": "The tag that marks a palette."
+            },
+            "values": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "$ref": "#/$defs/Pattern"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "$ref": "#/$defs/Pattern"
+                      }
+                    ]
+                  }
+                }
+              ],
+              "description": "A scheme name (`\"tableau10\"`), a list of paints cycled by index, or a map from each value to its paint. A paint is a color or a pattern."
+            }
+          },
+          "required": ["_tag", "values"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "const": "gradient",
+              "description": "The tag that marks a gradient."
+            },
+            "stops": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "A scheme name, or a list of color stops."
+            }
+          },
+          "required": ["_tag", "stops"]
+        }
+      ],
+      "description": "A color scale, as the Color family makes it: a palette, which gives each value a paint, or a gradient over a numeric value."
+    },
     "ChartOptions": {
       "type": "object",
       "properties": {
@@ -4493,6 +4566,7 @@ for the API.
           "description": "Coordinate transform for the whole chart, made by a call in the Coord family: Coord.polar(), Coord.clock(), Coord.wavy(), ..."
         },
         "color": {
+          "$ref": "#/$defs/Color",
           "description": "Color scale for every mark, made by a call in the Color family: Color.palette(...) or Color.gradient(...)."
         },
         "axes": {

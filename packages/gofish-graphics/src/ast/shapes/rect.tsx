@@ -3,7 +3,7 @@
 // </gofish-wiki>
 
 import { color6 } from "../../color";
-import { resolvePaint, type PaintValue } from "../paint";
+import { colorOf, resolvePaint, type PaintValue } from "../paint";
 import { path, transformPath } from "../../path";
 import { GoFishNode, outlineOverhang } from "../_node";
 import { GoFishAST } from "../_ast";
@@ -169,6 +169,8 @@ export const Rect = ({
         opacity,
         dims,
       },
+      // The color that stands for it: its data fill, else its stroke.
+      color: colorOf(isValue(fill) ? fill : stroke),
       paints: [fill, stroke],
       strokeOverhang: outlineOverhang(stroke, strokeWidth),
       resolveUnderlyingSpace: (

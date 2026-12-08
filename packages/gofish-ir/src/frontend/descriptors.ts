@@ -1439,6 +1439,9 @@ function strategyType(
   return t.union(...kindBranches(family, only));
 }
 
+/** A paint a `Color.palette` holds: a color or a pattern. */
+const PALETTE_PAINT = t.union(t.string, t.ref("Pattern"));
+
 /** What an `effect` option takes: an `Effect` strategy or a list of them
  *  applied in order. */
 const EFFECT_TYPE = t.union(
@@ -1470,7 +1473,7 @@ export const CHART_OPTIONS: FieldGroup = group({
     doc: "Coordinate transform for the whole chart, made by a call in the Coord family: Coord.polar(), Coord.clock(), Coord.wavy(), ...",
   },
   color: {
-    type: t.any,
+    type: t.ref("Color"),
     doc: "Color scale for every mark, made by a call in the Color family: Color.palette(...) or Color.gradient(...).",
   },
   axes: {
@@ -1608,6 +1611,39 @@ export const OPTION_TYPES: Readonly<Record<string, FieldSpec>> = {
         doc: "Shares of the room the nearest scope divides.",
       },
     }),
+  },
+  Color: {
+    doc: "A color scale, as the Color family makes it: a palette, which gives each value a paint, or a gradient over a numeric value.",
+    type: t.union(
+      t.object({
+        _tag: {
+          type: t.literal("palette"),
+          required: true,
+          doc: "The tag that marks a palette.",
+        },
+        values: {
+          type: t.union(
+            t.string,
+            t.array(PALETTE_PAINT),
+            t.record(PALETTE_PAINT)
+          ),
+          required: true,
+          doc: 'A scheme name (`"tableau10"`), a list of paints cycled by index, or a map from each value to its paint. A paint is a color or a pattern.',
+        },
+      }),
+      t.object({
+        _tag: {
+          type: t.literal("gradient"),
+          required: true,
+          doc: "The tag that marks a gradient.",
+        },
+        stops: {
+          type: t.union(t.string, t.array(t.string)),
+          required: true,
+          doc: "A scheme name, or a list of color stops.",
+        },
+      })
+    ),
   },
   ChartOptions: {
     doc: "Chart-level options: chart(data, {...}) in JS, chart(data, **options) in Python.",
@@ -3257,28 +3293,39 @@ export function carriesNodes(type: FieldType): boolean {
  *  `struct(...)`, AUTHORED_REFS) by its `type`. */
 export function branchTag(
   branch: FieldType
-): { key: "kind" | "type"; value: string } | null {
+): { key: TagKey; value: string } | null {
   if (branch.kind === "ref") {
     const tag = AUTHORED_REFS[branch.name]?.tag;
     return tag === undefined ? null : { key: "type", value: tag };
   }
   if (branch.kind !== "object") return null;
-  const tag = branch.fields.kind;
-  return tag !== undefined &&
-    tag.required &&
-    tag.type.kind === "literal" &&
-    typeof tag.type.value === "string"
-    ? { key: "kind", value: tag.type.value }
-    : null;
+  for (const key of OBJECT_TAG_KEYS) {
+    const tag = branch.fields[key];
+    if (
+      tag !== undefined &&
+      tag.required &&
+      tag.type.kind === "literal" &&
+      typeof tag.type.value === "string"
+    )
+      return { key, value: tag.type.value };
+  }
+  return null;
 }
+
+/** The fields an object branch of a tagged union is tagged by: `kind`, as
+ *  the strategy families are, or `_tag`, as the Color family is. */
+const OBJECT_TAG_KEYS = ["kind", "_tag"] as const;
+
+/** The field that tells a tagged union's branches apart. */
+export type TagKey = (typeof OBJECT_TAG_KEYS)[number] | "type";
 
 /** The branches of a tagged union by their tag: every branch tagged by the
  *  same field ({@link branchTag}), no two alike. Null for any other union. */
 export function taggedBranches(
   options: readonly FieldType[]
-): { key: "kind" | "type"; byTag: Map<string, FieldType> } | null {
+): { key: TagKey; byTag: Map<string, FieldType> } | null {
   const byTag = new Map<string, FieldType>();
-  let key: "kind" | "type" | undefined;
+  let key: TagKey | undefined;
   for (const branch of options) {
     const tag = branchTag(branch);
     if (tag === null || (key !== undefined && tag.key !== key)) return null;
@@ -3319,8 +3366,13 @@ export function mapHeldNodes(
           (value as Record<string, unknown>)[tagged.key] as string
         );
       else {
+        // The one branch that holds nodes, or of several, the one whose
+        // shape the value has (a palette's list or map of paints).
         const holding = type.options.filter(carriesNodes);
-        branch = holding.length === 1 ? holding[0] : undefined;
+        branch =
+          holding.length === 1
+            ? holding[0]
+            : holding.find((b) => hasShapeOf(b, value));
       }
       return branch === undefined ? value : mapHeldNodes(branch, value, fn);
     }
@@ -3347,6 +3399,28 @@ export function mapHeldNodes(
     }
     default:
       return value;
+  }
+}
+
+/** Whether `value` has the shape a value of `type` has: a list for a list
+ *  or tuple, a plain object for an object or record. Tells apart the
+ *  branches of a union that are not tagged. */
+function hasShapeOf(type: FieldType, value: unknown): boolean {
+  switch (type.kind) {
+    case "ref": {
+      const named = deref(type);
+      return named === undefined || hasShapeOf(named, value);
+    }
+    case "array":
+    case "tuple":
+      return Array.isArray(value);
+    case "object":
+    case "record":
+      return (
+        typeof value === "object" && value !== null && !Array.isArray(value)
+      );
+    default:
+      return false;
   }
 }
 

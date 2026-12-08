@@ -36,8 +36,11 @@ export type NodeFilter = {
   primitives: DisplayList.FilterPrimitive[];
 };
 
-/** The pixel of antialiasing a drawing inks past its outlines. */
-const ANTIALIAS = 1;
+/** The pixels a drawing may ink past its box and its outlines for reasons
+ *  the box does not know: antialiasing, a glyph's overhang or descender, a
+ *  miter tip. A declared shortcut: TODO(#1437), the region should be the
+ *  drawn items' own bounds, and then this slack goes. */
+const INK_SLACK = 4;
 
 /** One strategy drawn: its primitives, and how far it reaches past what it
  *  reads. `stage` builds one reading `input` and writing `out`, its inner
@@ -278,14 +281,14 @@ export function displayFilter(
 
 /** The display-list filter `filter` draws with over `box`, a node's box in
  *  page pixels, whose outlines are drawn `outline` pixels past it: the
- *  chain runs over the box grown by the outline, a pixel of antialiasing
- *  and the chain's own pad. */
+ *  chain runs over the box grown by the outline, the declared ink slack
+ *  ({@link INK_SLACK}) and the chain's own pad. */
 export function filterOver(
   filter: NodeFilter,
   box: { x: number; y: number; w: number; h: number },
   outline: number
 ): DisplayList.DisplayFilter {
-  const pad = outline + ANTIALIAS + filter.pad;
+  const pad = outline + INK_SLACK + filter.pad;
   return {
     region: {
       x: box.x - pad,

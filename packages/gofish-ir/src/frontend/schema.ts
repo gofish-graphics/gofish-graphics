@@ -607,8 +607,7 @@ export type TilingIR =
 
 /** How a mark's or a layer's drawing is filtered, made by a call in the
  *  `Effect` family (`Effect.shadow()`, `Effect.blur(2)`). The `effect`
- *  option takes one, a list of them applied in order, or a raw CSS filter
- *  string. */
+ *  option takes one or a list of them applied in order. */
 export type EffectIR =
   | { kind: "shadow"; x?: number; y?: number; blur?: number; color?: string }
   | { kind: "blur"; radius: number }

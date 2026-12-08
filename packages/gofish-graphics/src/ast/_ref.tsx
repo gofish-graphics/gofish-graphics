@@ -16,7 +16,6 @@ import {
   translateForAnchor,
 } from "./dims";
 import type { AxisScale } from "./domain";
-import type { ResolvedPattern } from "./paint";
 import { GoFishNode } from "./_node";
 import { GoFishAST } from "./_ast";
 import { MaybeValue } from "./data";
@@ -118,7 +117,7 @@ export class GoFishRef {
   private directNode?: GoFishAST;
   private selectedNode?: GoFishNode;
   private renderSession?: RenderSession;
-  public color?: MaybeValue<string> | ResolvedPattern;
+  public color?: MaybeValue<string>;
   constructor({
     name,
     selection,

@@ -9,7 +9,7 @@
  * markup, its key, and the `filter` attribute of a group drawn under one.
  */
 import type { DisplayFilter, FilterPrimitive } from "./schema.js";
-import { FILTER_PRIMITIVE_TAGS } from "./schema.js";
+import { isFilterPrimitiveTag } from "./schema.js";
 import { attrMarkup, memoKey } from "./markup.js";
 
 /** The `<filter>` attributes of `f`, less its id: its region in the page's
@@ -25,8 +25,6 @@ export const filterAttributes = (
   "color-interpolation-filters": "sRGB",
 });
 
-const FILTER_TAGS: ReadonlySet<string> = new Set(FILTER_PRIMITIVE_TAGS);
-
 /** A filter's primitives as SVG markup, the inside of its `<filter>`. A
  *  backend that builds elements writes it as the def's inner markup, which
  *  also keeps the primitives out of its templates. An element that is not a
@@ -34,7 +32,7 @@ const FILTER_TAGS: ReadonlySet<string> = new Set(FILTER_PRIMITIVE_TAGS);
 export const filterMarkup = (primitives: readonly FilterPrimitive[]): string =>
   primitives
     .map((p) => {
-      if (!FILTER_TAGS.has(p.tag))
+      if (!isFilterPrimitiveTag(p.tag))
         throw new Error(
           `[gofish] not an SVG filter primitive: ${JSON.stringify(p.tag)}`
         );

@@ -22,7 +22,7 @@ import { layer as Layer } from "../graphicalOperators/layer";
 import { getValue, isValue, MaybeValue, value } from "../data";
 import { posFn } from "../domain";
 import { interval } from "../../util/interval";
-import { resolvePaint, type PaintValue } from "../paint";
+import { colorOf, resolvePaint, type PaintValue } from "../paint";
 import type { DisplayList } from "gofish-ir";
 import { lowerStyle, ringItem } from "../displayList/lowerHelpers";
 import { withWire } from "../wire";
@@ -89,6 +89,8 @@ export const Polygon = ({
       type: "polygon",
       // Labeled by its outline: inside it when filled, around it when not.
       labelPlacement: "outline",
+      // The color that stands for it: its data fill, else its stroke.
+      color: colorOf(isValue(fill) ? fill : stroke),
       paints: [fill, stroke],
       strokeOverhang: outlineOverhang(stroke, strokeWidth),
       resolveUnderlyingSpace: (

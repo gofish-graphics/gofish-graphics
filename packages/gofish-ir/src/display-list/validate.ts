@@ -10,7 +10,7 @@ import type { DisplayItem, DisplayListDocument, Style } from "./schema.js";
 import {
   ATTRIBUTE_NAME,
   DISPLAY_ITEM_KINDS,
-  FILTER_PRIMITIVE_TAGS,
+  isFilterPrimitiveTag,
 } from "./schema.js";
 
 export interface ValidationError {
@@ -314,13 +314,18 @@ function checkItem(
   checkBase(item, path, errors);
 }
 
+/** The keys a filter primitive and a filter may have, as the JSON schema
+ *  allows them (`additionalProperties: false`). */
+const PRIMITIVE_KEYS = new Set(["tag", "attrs", "children"]);
+const FILTER_KEYS = ["region", "primitives"];
+
 /** One SVG filter primitive: an element of `FILTER_PRIMITIVE_TAGS` with
  *  attributes named as SVG names them, of string or number values, and
- *  primitives inside it. */
+ *  primitives inside it, and no other key. */
 const isFilterPrimitive = (p: unknown): boolean =>
   isObject(p) &&
-  isStr(p.tag) &&
-  (FILTER_PRIMITIVE_TAGS as readonly string[]).includes(p.tag) &&
+  Object.keys(p).every((k) => PRIMITIVE_KEYS.has(k)) &&
+  isFilterPrimitiveTag(p.tag) &&
   (p.attrs === undefined ||
     (isObject(p.attrs) &&
       Object.entries(p.attrs).every(
@@ -329,13 +334,19 @@ const isFilterPrimitive = (p: unknown): boolean =>
   (p.children === undefined ||
     (Array.isArray(p.children) && p.children.every(isFilterPrimitive)));
 
-/** An SVG filter: a region and primitives. */
+/** An SVG filter: a region and primitives, and no other key. */
 function checkFilter(
   f: unknown,
   path: string,
   errors: ValidationError[]
 ): void {
   if (isObject(f)) {
+    for (const k of Object.keys(f))
+      if (!FILTER_KEYS.includes(k))
+        errors.push({
+          path: `${path}.${k}`,
+          message: `unknown filter key; expected one of ${FILTER_KEYS.join(", ")}`,
+        });
     checkBBox(f.region, `${path}.region`, errors);
     if (!Array.isArray(f.primitives) || !f.primitives.every(isFilterPrimitive))
       errors.push({

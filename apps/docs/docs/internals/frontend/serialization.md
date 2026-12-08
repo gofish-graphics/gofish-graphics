@@ -770,12 +770,14 @@ becomes the `select` form, any other mark its `to_dict(payload)`, so the
 payload collects its callbacks too). In JS, `toJSON` writes a held mark as a
 placeholder while its walk over the options runs, then fills it with the
 mark's IR (`fillHeldMarks`, since `markToIR` is async), and `fromJSON`
-rebuilds a `MarkIR` with `mapMark`. A chart's `color` option is typed `any` in
-the table, so its palette's paints are walked by hand: `mapPalettePaints`
-(`colorSchemes.ts`) reads each one as a paint (`Frontend.paint.fill.type`), so
-a `Pattern.repeat` in a palette crosses as its unit's IR both ways
-(`wireColorScale` in `toJSON`, `resolveColorConfig` in `fromJSON`); Python's
-`_marks_in_options` walks the chart's options as it walks a mark's. A strategy param that is a channel (a
+rebuilds a `MarkIR` with `mapMark`. A chart's options are walked the same
+way, by `CHART_OPTIONS`: its `color` is the `Color` option type, a union of
+a palette and a gradient told apart by `_tag`, whose palette `values` are a
+scheme name, a list of paints or a map of them, so a `Pattern.repeat` in a
+palette crosses as its unit's IR both ways (`wireFields` in `toJSON`,
+`resolveHeldNodes` in `fromJSON`; `mapHeldNodes` picks the list or the map
+by the value's shape). Python's `_marks_in_options` walks the chart's
+options as it walks a mark's. A strategy param that is a channel (a
 pattern's `color`) has no Python check either: it is read over the rows
 where JS reads it, as a mark's channel is. One function, `pyType` in
 `descriptors.ts`, gives the Python type of a field: the generated factory
@@ -940,8 +942,9 @@ such as the `axes` override on `spread`/`stack`/`scatter`, is walked by the
 same generic interpreter against its `OPTION_TYPES` entry, and so is a
 chart's `options`, against `CHART_OPTIONS`. A nested object rejects a key it
 does not declare. A tagged union (every branch an object with a literal
-`kind`, as a strategy family is) is walked by the branch its `kind` picks, so
-an unknown kind gets its own error. Any other union accepts a value when any
+`kind`, as a strategy family is, or a literal `_tag`, as a `Color` scale
+is) is walked by the branch its tag picks, so an unknown kind gets its own
+error. Any other union accepts a value when any
 branch does, each branch checked into a probe context of its own, which is
 why the JSON Schema writes a union as `anyOf`, not `oneOf`.
 
@@ -1027,7 +1030,11 @@ object whose `kind` field is a literal or enum, and no two branches share a
 `kind` value (a strategy family: `tile`'s `tiling`, `{kind: "squarify",
 ratio?}` or `{kind: "slice"}` or ...; scatter's `overlap`; a `curve`), the generator emits a
 `("tagged", "kind", {kind_value: branch_shape})` shape, and `_to_wire` picks
-the branch by the dict's `kind`. A missing or unknown `kind`, or a key that
+the branch by the dict's `kind`. A union tagged by `_tag` instead (a chart's
+`color`, a `Color.palette` or a `Color.gradient`) is a `("tagged", "_tag",
+...)` shape the same way. A bare strategy kind (`Pattern.lines`) is
+callable but is a value, not a function, so a channel walk never makes it
+an accessor (`_is_function` in `ast.py`). A missing or unknown `kind`, or a key that
 branch does not declare (`ratio` on `slice`), is a `TypeError`. And a `t.ref` must name either an `OPTION_TYPES` entry or one of the
 few refs the generator lists as already in wire form (today
 `FieldAccessor`, built by `field(...)`, and `ChunkKey`, built by `chunk(...)`), or generation fails, so a new nested

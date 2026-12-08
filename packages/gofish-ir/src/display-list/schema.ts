@@ -194,6 +194,13 @@ export const FILTER_PRIMITIVE_TAGS = [
 
 export type FilterPrimitiveTag = (typeof FILTER_PRIMITIVE_TAGS)[number];
 
+const FILTER_TAGS: ReadonlySet<unknown> = new Set(FILTER_PRIMITIVE_TAGS);
+
+/** Whether `tag` is an SVG filter primitive's element name
+ *  ({@link FILTER_PRIMITIVE_TAGS}). */
+export const isFilterPrimitiveTag = (tag: unknown): tag is FilterPrimitiveTag =>
+  FILTER_TAGS.has(tag);
+
 /** What an attribute name a {@link FilterPrimitive} sets must look like: a
  *  letter, then letters, digits, `_`, `:` or `-`. */
 export const ATTRIBUTE_NAME = /^[A-Za-z][\w:-]*$/;

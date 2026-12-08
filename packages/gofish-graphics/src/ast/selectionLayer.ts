@@ -83,18 +83,25 @@ export type SelectionLayer<E, D> = {
  * the node itself when it is one, or `root`, the render root, when no chart
  * holds it. In a `.layer()` chain, that is the node's own tier, and the
  * transitions a chart draws over its marks are not in it, so they read the
- * tier placed.
+ * tier placed. A node with an effect around the target, nearer than that
+ * chart, is the home instead: an effect covers everything inside its node,
+ * the labels of the marks inside it included, so their tier is drawn
+ * inside it ({@link lowerSelectionLayers}). The target's own effect is not
+ * one: a mark's label is drawn outside the mark's effect.
  */
 export function homeOf(target: GoFishNode, root: GoFishNode): GoFishNode {
   for (let n: GoFishNode | undefined = target; n; n = n.parent)
-    if (n._chartContent) return n;
+    if (n._chartContent || (n !== target && n._filter !== undefined)) return n;
   return root;
 }
 
 /**
  * Lower every stamp of `modifier` in `root`'s tree: one tier per home, each
  * home's content wrapped once with its tier, the deepest homes first. The
- * wrapper takes the home's place in its parent (or is the new root).
+ * wrapper takes the home's place in its parent (or is the new root). It
+ * carries the home's effect, which covers the tier as it covers the rest
+ * of the home, except when the home is a selected node itself, whose own
+ * effect leaves its tier out.
  */
 export async function lowerSelectionLayers<E, D>(
   root: GoFishNode,
@@ -126,11 +133,16 @@ export async function lowerSelectionLayers<E, D>(
       .filter((d) => isBelow(d.node, home))
       .map((d) => d.drawn);
     let drawn!: D;
-    const wrapped = await wrapPreservingIdentity(home, async (content) => {
-      const tier = await modifier.draw(here, { home: content, inside });
-      drawn = tier.drawn;
-      return wrapRing(content, tier);
-    });
+    const isTarget = here.some((e) => modifier.target(e) === home);
+    const wrapped = await wrapPreservingIdentity(
+      home,
+      async (content) => {
+        const tier = await modifier.draw(here, { home: content, inside });
+        drawn = tier.drawn;
+        return wrapRing(content, tier);
+      },
+      { carry: isTarget ? [] : ["_filter"] }
+    );
     done.push({ node: wrapped, drawn });
     if (home === root) out = wrapped;
     else parent!.replaceChild(parent!.indexOfChild(home)!, wrapped);

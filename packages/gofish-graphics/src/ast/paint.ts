@@ -85,6 +85,11 @@ export const isResolvedPattern = (v: unknown): v is ResolvedPattern =>
  *  color value, or a pattern built over them. */
 export type PaintValue = MaybeValue<string> | ResolvedPattern;
 
+/** `paint` as a color: a pattern has none, so it is undefined. A mark's
+ *  representative color (`GoFishNode.color`) is a color, never a pattern. */
+export const colorOf = (paint: unknown): MaybeValue<string> | undefined =>
+  isResolvedPattern(paint) ? undefined : (paint as MaybeValue<string>);
+
 /** What a categorical color scale maps a value to: a color, or a pattern
  *  from a palette of patterns. The scale keeps the patterns built from them
  *  apart, in {@link ScalePatterns}. */

@@ -159,43 +159,52 @@ function acceptsDict(type: FieldType): boolean {
   }
 }
 
-/** The field that tells the branches of a tagged union apart: a dict value's
- *  `kind` names the branch it means. It is the convention the strategy
- *  objects (`tile`'s `tiling`, scatter `overlap`) already follow. */
-const DISCRIMINATOR = "kind";
+/** The fields that tell the branches of a tagged union apart: a dict
+ *  value's `kind` names the branch it means, as the strategy objects
+ *  (`tile`'s `tiling`, scatter `overlap`) are tagged, or its `_tag`, as a
+ *  Color scale is. */
+const DISCRIMINATORS = ["kind", "_tag"] as const;
+const DISCRIMINATOR = DISCRIMINATORS.join("` or `");
 
-/** The `kind` values that select an object branch of a tagged union, or null
- *  when the branch is not an object whose `kind` field is a string literal or
- *  an enum (named option types are looked through). */
-function branchTags(type: FieldType): readonly string[] | null {
+/** The tag field and the values that select an object branch of a tagged
+ *  union, or null when the branch is not an object with a tag field that is
+ *  a string literal or an enum (named option types are looked through). */
+function branchTags(
+  type: FieldType
+): { key: string; values: readonly string[] } | null {
   if (type.kind === "ref" && type.name in OPTION_TYPES) {
     return branchTags(OPTION_TYPES[type.name].type);
   }
   if (type.kind !== "object") return null;
-  const tag = type.fields[DISCRIMINATOR]?.type;
-  if (tag?.kind === "enum") return tag.values;
-  if (tag?.kind === "literal" && typeof tag.value === "string") {
-    return [tag.value];
+  for (const key of DISCRIMINATORS) {
+    const tag = type.fields[key]?.type;
+    if (tag?.kind === "enum") return { key, values: tag.values };
+    if (tag?.kind === "literal" && typeof tag.value === "string")
+      return { key, values: [tag.value] };
   }
   return null;
 }
 
 /** The tagged shape of a union's dict-shaped branches,
- *  `("tagged", "kind", {kind_value: branch_shape})`, or null when some branch
- *  has no `kind` tag or two branches share a `kind` value. */
+ *  `("tagged", tag_key, {tag_value: branch_shape})`, or null when some
+ *  branch has no tag, two branches are tagged by different fields, or two
+ *  share a tag value. */
 function taggedShape(branches: FieldType[], where: string): string | null {
   const byTag = new Map<string, string>();
+  let key: string | undefined;
   for (const branch of branches) {
     const tags = branchTags(branch);
-    if (tags === null) return null;
+    if (tags === null || (key !== undefined && tags.key !== key)) return null;
+    key = tags.key;
     const shape = wireShape(branch, where) ?? "None";
-    for (const tag of tags) {
+    for (const tag of tags.values) {
       if (byTag.has(tag)) return null;
       byTag.set(tag, shape);
     }
   }
+  if (key === undefined) return null;
   const entries = [...byTag].map(([tag, shape]) => `${pyStr(tag)}: ${shape}`);
-  return `("tagged", ${pyStr(DISCRIMINATOR)}, {${entries.join(", ")}})`;
+  return `("tagged", ${pyStr(key)}, {${entries.join(", ")}})`;
 }
 
 /** The key structure of a field type, as the Python literal `_to_wire` reads,

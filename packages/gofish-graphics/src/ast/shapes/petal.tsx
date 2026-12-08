@@ -1,4 +1,4 @@
-import { resolvePaint, type PaintValue } from "../paint";
+import { colorOf, resolvePaint, type PaintValue } from "../paint";
 import { GoFishNode, outlineOverhang } from "../_node";
 import { GoFishAST } from "../_ast";
 import type { DisplayList } from "gofish-ir";
@@ -42,6 +42,8 @@ export const Petal = ({
       // Expose `dims` so resolveAliases / resolveEmbedding can author it in place
       // (same array the closures below capture). See rect.tsx / _node passes.
       args: { dims },
+      // The color that stands for it: its data fill, else its stroke.
+      color: colorOf(isValue(fill) ? fill : stroke),
       paints: [fill, stroke],
       strokeOverhang: outlineOverhang(stroke, strokeWidth),
       // inferDomains: () => {

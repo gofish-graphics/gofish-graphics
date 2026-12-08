@@ -65,7 +65,7 @@ const svgTitle = (text: string): Element => {
 let defIdCounter = 0;
 
 /** A render's display list painted, with a `<filter>` def for each
- *  distinct `svg` filter and a `<pattern>` def for each distinct pattern
+ *  distinct filter and a `<pattern>` def for each distinct pattern
  *  paint written once ahead of it, each under an id of this render's own;
  *  gofish-ir's string backend writes the same defs. */
 export function paintDocument(
@@ -255,7 +255,7 @@ function paintSVG(
       );
     case "group": {
       const children = item.children.map((c) => paintSVG(c, defs, interactive));
-      // An `svg` filter refers to the `<filter>` def the render writes once
+      // A filter refers to the `<filter>` def the render writes once
       // ({@link paintDocument}).
       const filter = DisplayList.filterAttribute(item.filter, defs.filterIds);
       return (

@@ -470,6 +470,9 @@ const ROLE_NAMED_SLOTS: Readonly<Record<string, string>> = {
   // A list of Calendar units, one per level of the axis: its entries are
   // levels, and a `true`/`false` entry keeps or hides one.
   "OPTION_TYPES.AxisOptions.levels": "Calendar",
+  // A palette's values: the paints it gives the values it meets, each a
+  // color or a pattern, as `fill` takes either.
+  "OPTION_TYPES.Color.values": "Pattern",
 };
 const roleNamedSlotsSeen = new Set<string>();
 

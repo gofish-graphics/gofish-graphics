@@ -548,6 +548,42 @@ console.log("\n# a palette's repeated mark round-trips through the IR");
   );
 }
 
+console.log("\n# a palette with no values is a named error");
+{
+  const errorOf = (f: () => unknown) => {
+    try {
+      f();
+      return "";
+    } catch (e) {
+      return String(e);
+    }
+  };
+  const ir = {
+    irVersion: 0,
+    ir: "gofish-frontend",
+    root: {
+      type: "chart",
+      data: { type: "table", id: "t0" },
+      operators: [],
+      mark: { type: "rect" },
+      options: { color: { _tag: "palette" } },
+    },
+    tables: { t0: [] },
+  };
+  const wire = errorOf(() => Serialize.buildIR(ir));
+  check(
+    "from the IR",
+    wire.includes("[gofish] chart({ color })") && wire.includes("values"),
+    wire
+  );
+  const js = errorOf(() => chart(rows, { color: { _tag: "palette" } }));
+  check(
+    "and from JS",
+    js.includes("[gofish] chart({ color })") && js.includes("values"),
+    js
+  );
+}
+
 console.log("\n# the SVG painter writes url(#…) on the mark's own shape");
 {
   const dl = await chart(rows.slice(0, 1), { w: 100, h: 100, axes: false })
@@ -689,9 +725,9 @@ console.log("\n# an enclosure anchors its pattern to its box");
 
 console.log("\n# a line through points takes their paint as its stroke");
 {
-  // A connector's default paint is its first child's `color`: its first
-  // paint that is data, else its last paint that is set. A literal fill is
-  // not data, and a point with no fill still has the palette's first color.
+  // A connector's default paint is its first child's `color`, the color its
+  // mark declares: a shape's data fill, else its stroke, which defaults to
+  // its fill. A point with no fill still has the palette's first color.
   const pts = [
     { x: 0, y: 0 },
     { x: 1, y: 2 },
@@ -751,6 +787,33 @@ console.log("\n# literal paints stand for their mark");
     "a line between texts with a literal fill takes that fill",
     textLine?.style?.stroke === "crimson",
     textLine?.style
+  );
+
+  // A text stands for its fill, the glyphs' color, not its halo stroke.
+  const haloDl = await chart(words, { w: 200, h: 200, axes: false })
+    .flow(scatter({ x: "x", y: "y" }))
+    .mark(text({ text: "t", fill: "crimson", stroke: "white", strokeWidth: 3 }))
+    .layer(line())
+    .toDisplayList();
+  const haloLine = items(haloDl).find((i: any) => i.kind === "path");
+  check(
+    "a line between haloed texts takes their fill, not their stroke",
+    haloLine?.style?.stroke === "crimson",
+    haloLine?.style
+  );
+
+  // A color is never a pattern: a mark whose paint is a pattern has no
+  // color, and a line over it falls back to black.
+  const dotsDl = await chart(words, { w: 200, h: 200, axes: false })
+    .flow(scatter({ x: "x", y: "y" }))
+    .mark(rect({ w: 10, h: 10, fill: Pattern.dots }))
+    .layer(line())
+    .toDisplayList();
+  const dotsLine = items(dotsDl).find((i: any) => i.kind === "path");
+  check(
+    "a line over patterned marks is black, not a pattern",
+    dotsLine?.style?.stroke === "black",
+    dotsLine?.style
   );
 }
 

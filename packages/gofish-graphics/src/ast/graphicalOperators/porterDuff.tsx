@@ -45,7 +45,8 @@ import { UnderlyingSpace } from "../underlyingSpace";
 import { createNodeOperator } from "../withGoFish";
 import { unionChildExtents, unionChildSpaces } from "./alignment";
 import { assertNoPaintOrder } from "../paintOrder";
-import { resolvePaint } from "../paint";
+import { colorOf, resolvePaint } from "../paint";
+import { isValue } from "../data";
 import { type MaybeValue } from "../data";
 import {
   boxOfDims,
@@ -317,6 +318,7 @@ function compositeNode(
     {
       type: operator,
       ...(painted && {
+        color: colorOf(isValue(paint.fill) ? paint.fill : paint.stroke),
         paints: [paint.fill, paint.stroke],
       }),
       // A painted result strokes its own outline, which reaches past its

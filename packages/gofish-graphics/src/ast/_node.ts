@@ -889,16 +889,12 @@ export class GoFishNode {
    *  and data backgrounds join the color scale with its own
    *  ({@link forEachColorChild}), and `layoutPatterns` lays them out. */
   public readonly patterns: readonly ResolvedPattern[];
-  /** The paint that stands for this node, for a reader that wants one (a
-   *  `ref`, a connector's default paint): its data paint
-   *  ({@link dataPaint}); else its last paint that is set, the outline the
-   *  mark draws (a rect's stroke, which defaults to its fill; a text's fill
-   *  when it has no stroke). */
-  public get color(): MaybeValue<string> | undefined {
-    return (this.dataPaint ?? this._paints.findLast((p) => p !== undefined)) as
-      | MaybeValue<string>
-      | undefined;
-  }
+  /** The color that stands for this node, for a reader that wants one (a
+   *  `ref`, a connector's default paint, a tooltip's swatch), as its mark
+   *  declares it: a shape's data fill, else its stroke; a text's fill. A
+   *  color, never a pattern: a mark whose paint there is a pattern has
+   *  none (`colorOf`). */
+  public color?: MaybeValue<string>;
   /** Its first paint that is data, the fill before the stroke: the one
    *  paint of its own it puts in the color scale. A data stroke beside a
    *  data fill is drawn as its value says, not through the scale. */
@@ -1153,6 +1149,7 @@ export class GoFishNode {
       layout,
       lower,
       geometry,
+      color,
       paints,
       strokeOverhang,
       labelPlacement,
@@ -1167,6 +1164,8 @@ export class GoFishNode {
       layout: Layout;
       lower?: Lower;
       geometry?: GeometryFn;
+      /** See {@link GoFishNode.color}. */
+      color?: MaybeValue<string>;
       /** The paints the node draws with, its `fill` and `stroke` as its
        *  mark read them: the data among them seeds the color scale, and the
        *  patterns among them are its {@link GoFishNode.patterns}. */
@@ -1202,6 +1201,7 @@ export class GoFishNode {
     this.key = key;
     this.type = type;
     this.args = args;
+    this.color = color;
     this._paints = paints ?? NO_PAINTS;
     // A node with no pattern, nearly every one, allocates nothing here.
     this.patterns = this._paints.some(isResolvedPattern)
@@ -3500,9 +3500,10 @@ export class GoFishNode {
   ): DisplayList.DisplayItem[] {
     if (items.length === 0 || this._filter === undefined) return items;
     // TODO(#1437): the region is the node's layout box on the page grown by
-    // its outlines, so other ink past the box (rotated tick labels,
-    // overflowing text) is clipped. The right region is the drawn items' own
-    // bounds, which needs text measured in the display list.
+    // its outlines and a declared slack of a few pixels (`filterOver`), so
+    // ink further past the box (rotated tick labels, overflowing text) is
+    // clipped. The right region is the drawn items' own bounds, which needs
+    // text measured in the display list.
     return [
       {
         kind: "group",

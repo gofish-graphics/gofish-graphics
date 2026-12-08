@@ -18,14 +18,22 @@ import type { GoFishAST } from "./_ast";
  * chrome beside it (a label would paint under its mark, and before it). Its
  * `.hidden()` moves with it the same way, so a hidden mark's label, and a
  * hidden chart's axes and legend, are hidden with it. Shared
- * by the axis, legend and label elaboration passes. */
+ * by the axis, legend and label elaboration passes.
+ *
+ * `carry` names the fields the wrapper takes over beside those, each
+ * caller stating its own: an effect (`_filter`) covers the node it is set
+ * on and everything inside it, so a wrapper that draws more of the node
+ * (a chart's chrome, the labels of marks inside it) carries the node's
+ * effect, and one that draws a mark's own label beside it does not. */
 export async function wrapPreservingIdentity(
   node: GoFishNode,
-  build: (node: GoFishNode) => GoFishNode | Promise<GoFishNode>
+  build: (node: GoFishNode) => GoFishNode | Promise<GoFishNode>,
+  { carry = [] }: { carry?: readonly CarriedField[] } = {}
 ): Promise<GoFishNode> {
   const origKey = node.key;
   node.key = undefined;
-  const moved = MOVED_FIELDS.map(([field, unset]) => {
+  const moved = [...MOVED_FIELDS, ...carry].map((field) => {
+    const unset = UNSET[field];
     const value = node[field];
     (node as any)[field] = unset;
     return [field, unset, value] as const;
@@ -37,13 +45,20 @@ export async function wrapPreservingIdentity(
   return root;
 }
 
-/** The fields `wrapPreservingIdentity` moves from the node onto its
- *  wrapper, each with its unset value. */
-const MOVED_FIELDS = [
-  ["__gfVisible", undefined],
-  ["_zOrder", undefined],
-  ["_hidden", false],
-] as const satisfies readonly (readonly [keyof GoFishNode, unknown])[];
+/** Each field a wrapper may take over from the node it wraps, with its
+ *  unset value. */
+const UNSET = {
+  __gfVisible: undefined,
+  _zOrder: undefined,
+  _hidden: false,
+  _filter: undefined,
+} as const satisfies Partial<Record<keyof GoFishNode, unknown>>;
+
+/** The fields every wrapper takes over (`wrapPreservingIdentity`). */
+const MOVED_FIELDS = ["__gfVisible", "_zOrder", "_hidden"] as const;
+
+/** A field a caller of `wrapPreservingIdentity` may have its wrapper carry. */
+export type CarriedField = "_filter";
 
 /** Builds a ring's constraints from handles: `at(node)` is the handle on
  *  one of the ring's shapes, and `inner` the handle on the box inside the

@@ -496,6 +496,21 @@ def test_a_palettes_repeated_mark_crosses_the_wire():
     assert color["values"][0]["unit"] == {"type": "circle", "r": 2, "fill": "red"}
 
 
+def test_a_palettes_bare_kinds_cross_as_values():
+    # A chart's `color` is typed as the Color family, so its palette's paints
+    # are read as paints: a bare kind is a pattern, never an accessor.
+    from gofish import Color, Pattern, rect
+
+    spec = chart(
+        [{"cat": "a"}],
+        color=Color.palette([Pattern.lines, Pattern.dots(gap=4), "red"]),
+    ).mark(rect(w=10, h=10, fill="cat"))
+    values = spec.to_ir()["root"]["options"]["color"]["values"]
+    assert values == [{"kind": "lines"}, {"kind": "dots", "gap": 4}, "red"]
+    with pytest.raises(TypeError, match="'rainbow'"):
+        chart([{"cat": "a"}], color={"_tag": "rainbow"})
+
+
 def test_effect_takes_the_effect_family_only():
     # `effect` takes an Effect member or a list of them, not a CSS string.
     # A string crosses as it is, like any other bad strategy value: JS

@@ -1,4 +1,4 @@
-import { resolvePaint, type PaintValue } from "../paint";
+import { colorOf, resolvePaint, type PaintValue } from "../paint";
 import { posFn } from "../domain";
 import { GoFishNode, outlineOverhang } from "../_node";
 import { orientDims } from "../axisDirection";
@@ -232,6 +232,8 @@ export const Text = ({
         rotate,
         dims,
       },
+      // The color that stands for it: its fill, the glyphs' color.
+      color: colorOf(fill),
       paints: [fill, stroke],
       strokeOverhang: outlineOverhang(stroke ?? "none", strokeWidth),
       resolveUnderlyingSpace: () => {

@@ -15,6 +15,7 @@ import uuid
 from . import _nonfinite
 from .dist import DistAccessor
 from ._nonfinite import KEEP, encode_number
+from ._strategy import StrategyKind
 
 T = TypeVar("T")
 
@@ -346,8 +347,9 @@ def _wire_field(field: Any, payload: "_Payload") -> "FieldAccessor":
 def _is_function(v: Any) -> bool:
     """A Python function the user wrote: callable, and not a GoFish value. A
     mark is callable too (``mark(d)`` applies it, as in JS), but it is a mark,
-    not a function to call back."""
-    return callable(v) and not isinstance(v, _Root)
+    not a function to call back, and so is a strategy kind used bare
+    (``Pattern.lines``, which calling sets options on)."""
+    return callable(v) and not isinstance(v, (_Root, StrategyKind))
 
 
 def _holds_node(v: Any) -> bool:

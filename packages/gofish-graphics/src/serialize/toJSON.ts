@@ -35,7 +35,6 @@ import { flowStepMarkOf } from "../ast/marks/compose";
 import { nodeSelectionOf } from "../ast/nodeSelection";
 import { schemaToWire } from "../ast/schema";
 import { hasNoWireForm } from "../ast/groupExpr";
-import { mapPalettePaints } from "../ast/colorSchemes";
 
 // The widget IR uses these symbol-loose shapes; toJSON returns them as-is.
 // The validator in `gofish-ir` accepts these shapes in permissive mode.
@@ -133,15 +132,6 @@ const holdInto =
     held.push({ mark: value, ir });
     return ir;
   };
-
-/** A chart's `color` option as the wire carries it: each paint a
- *  `Color.palette` holds is read as a paint (`Frontend.paint`), so a
- *  `Pattern.repeat`'s unit is a held mark. */
-function wireColorScale(color: unknown, held: HeldMarks): unknown {
-  return mapPalettePaints(color, (paint) =>
-    Frontend.mapHeldNodes(Frontend.paint.fill.type, paint, holdInto(held))
-  );
-}
 
 /** Write each held mark's IR into its place, in order. */
 async function fillHeldMarks(held: HeldMarks, tables: TableIds): Promise<void> {
@@ -377,18 +367,14 @@ async function chartBuilderToChartIR(
     }
   }
   if (options && Object.keys(options).length > 0) {
-    // A schema crosses the wire as its records of traits, as Python writes
-    // it (`schemaToWire`), and a palette's paints as paints do.
+    // A chart's options cross the wire as any construct's do, by their
+    // declared types (`Frontend.CHART_OPTIONS`: a palette's `Pattern.repeat`
+    // unit is a held mark), and a schema as its records of traits, as
+    // Python writes it (`schemaToWire`).
     const held: HeldMarks = [];
-    ir.options = {
-      ...options,
-      ...(options.schema === undefined
-        ? {}
-        : { schema: schemaToWire(options.schema) }),
-      ...(options.color === undefined
-        ? {}
-        : { color: wireColorScale(options.color, held) }),
-    } as AnyObject;
+    ir.options = wireFields(Frontend.CHART_OPTIONS, options, held);
+    if (options.schema !== undefined)
+      ir.options.schema = schemaToWire(options.schema);
     await fillHeldMarks(held, tables);
   }
   if (nodeZOrder !== undefined) {
