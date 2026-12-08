@@ -1004,10 +1004,12 @@ export const layer = createNodeOperatorSequential(
             const solved = scopes.fixedSolve(node, axis);
             if (solved === undefined)
               return Extent(Pwl.constant(scopes.fixedBox(node, axis) ?? px));
-            // Its box, with what of it is below its origin.
+            // Its box, with what of it is below its origin: by its
+            // baseline, its data 0, which its frame puts `originPx` past the
+            // box's low edge (a one-value domain's is centered in the box,
+            // `solveScope`); by its box, its box's start.
             const below =
-              Pwl.at(solved.claim.descent, solved.solution.sigma) -
-              seatShift(solved);
+              seatShift(solved) === 0 ? (solved.solution.originPx ?? 0) : 0;
             return Extent(
               Pwl.constant(solved.box - below),
               Pwl.constant(below)
@@ -1788,19 +1790,23 @@ export const layer = createNodeOperatorSequential(
           const hull = ([0, 1] as const).map((axis) => {
             const lo = foldFinite(mins[axis], Math.min);
             const hi = foldFinite(maxs[axis], Math.max);
-            // A node with a literal size whose content maps no domain there
-            // solves no scope, and its plot is still its size (#1032: `w`/`h`
-            // are the plot), as its claim is (`fixedClaim`). Its box covers
-            // that size from the start of what it holds, in its axis order,
-            // whether or not that fills it (#1320). The size is the literal
-            // one: what reaches past it (a stroke) adds around it, as it
-            // does for any box.
+            // A node with a literal size has that size as its plot (#1032:
+            // `w`/`h` are the plot) whatever its marks cover, as its claim
+            // has (`fixedClaim`). Where it solved a scope, its box is the
+            // box that scope solved (`ScopeRegistry.solveFixed`), whose low
+            // edge is its frame's 0 (`originPx` is measured from there): a
+            // glyph whose marks fill only part of a shared domain keeps its
+            // whole size, so it sits on its own baseline. Where its content
+            // maps no domain it solves none, and its box covers its size
+            // from the start of what it holds, in its axis order, whether or
+            // not that fills it (#1320). The size is the literal one: what
+            // reaches past it (a stroke) adds around it, as it does for any
+            // box.
             const px = node.fixedSize(axis);
-            if (
-              typeof px !== "number" ||
-              scopes.fixedSolve(node, axis) !== undefined
-            )
-              return [lo, hi];
+            if (typeof px !== "number") return [lo, hi];
+            const solved = scopes.fixedSolve(node, axis);
+            if (solved !== undefined)
+              return [Math.min(lo, 0), Math.max(hi, solved.box)];
             return axis === 1 && direction === -1
               ? [Math.min(lo, hi - px), hi]
               : [lo, Math.max(hi, lo + px)];

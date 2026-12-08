@@ -284,6 +284,46 @@ async function main() {
     );
   }
 
+  // A glyph's stated size is its box whatever its marks cover, so glyphs at
+  // one datum height stand on one baseline: a dry station's short bars sit
+  // at the bottom of its box, not centered on the datum.
+  {
+    const level = [
+      { station: "A", east: 10, north: 50 },
+      { station: "C", east: 90, north: 50 },
+    ];
+    for (const opts of [{}, { scales: { rain: "independent" } }]) {
+      const dl = await chart(level, { w: 300, h: 200 })
+        .flow(scatter({ by: "station", x: "east", y: "north" }))
+        .mark(
+          chart({ w: 40, h: 40, axes: false, ...opts })
+            .flow(
+              join(rain, { on: "station" }),
+              spread({ by: "quarter", dir: "x" })
+            )
+            .mark(rect({ h: "rain" }))
+        )
+        .layer(
+          chart([
+            { east: 0, north: 0 },
+            { east: 100, north: 100 },
+          ])
+            .flow(scatter({ x: "east", y: "north" }))
+            .mark(rect({ w: 0, h: 0 }))
+        )
+        .toDisplayList();
+      const bottoms = (items(dl) as any[])
+        .filter((i) => i.kind === "rect" && i.datum?.[0]?.quarter)
+        .map((r) => r.y + r.h);
+      check(
+        `glyphs at one height stand on one baseline (${JSON.stringify(opts)})`,
+        bottoms.length === 4 &&
+          bottoms.every((b) => Math.abs(b - bottoms[0]) < 1e-6),
+        bottoms
+      );
+    }
+  }
+
   // A nested chart that owns a color scale draws its own legend beside
   // itself, unless its `legend` turns color off.
   {
