@@ -825,6 +825,64 @@ Two alternatives inform the open questions.
   `MeasureClash`. It is the reason open question 2 exists, because a key per
   unit means an axis can hold more than one.
 
+## 11. Where the statement goes {#where-the-statement-goes}
+
+In GoFish, `scales` is written on the chart that owns the scale. A typical
+visualization library puts the same statement one level up, on the thing that
+makes the panels. ggplot2 puts it on the facet call,
+`facet_wrap(scales = "free_y")`. Vega-Lite and Altair put `resolve` on the
+composite view. matplotlib puts `sharey` on `subplots`, and Plotly puts
+`shared_yaxes` on `make_subplots`. The maintainer chose the GoFish form on
+2026-12-08.
+
+Here each panel of a row of small multiples gets its own y scale for rain. In
+ggplot2 the statement is on the facet call:
+
+```r
+ggplot(rain, aes(quarter, rain)) +
+  geom_col() +
+  facet_wrap(~station, scales = "free_y")
+```
+
+In GoFish it is on the panel's chart:
+
+```js
+chart(rain, { w: 520, h: 160 })
+  .flow(spread({ by: "station", dir: "x", spacing: 40 }))
+  .mark(
+    chart({ scales: { rain: "independent" } })
+      .flow(spread({ by: "quarter", dir: "x" }))
+      .mark(rect({ h: "rain" }))
+  );
+```
+
+In most of those libraries the author does not write the panels. A facet call
+or a subplot grid makes them, so the parent is the only node that can hold an
+option. In GoFish each panel is a chart the author writes, so the panel can
+hold the option itself. There are five reasons to put it there.
+
+- **Scales are scoped to subtrees.** A scale's scope is the subtree whose
+  values make the scale's domain, and the chart is the root of that subtree.
+  So the statement sits on the node where the union of the values stops,
+  which is also the node that draws their axis.
+- **One panel can be singled out.** A zoomed inset beside two runs owns its
+  time scale, and the two runs share theirs. That is one option on one chart.
+  A statement on the parent is about every child, so it would need a function
+  of each child's rows or a list by position, and no option takes either.
+- **"Every panel" needs no option on the parent.** In the flow form, the chart
+  in `.mark()` is a template that the split calls once for each panel, so a
+  statement in it is already about every panel.
+- **It follows the `chart` boundaries.** A chart already carries `coord`,
+  `axes` and `color`, and `scales` goes on the same node. A `layer` with one
+  child holds them around a node the author did not write.
+- **It is where other systems put a scope.** CSS puts `counter-reset` and
+  `isolation: isolate` on the element whose subtree they change. UI
+  frameworks such as React put a context provider around the subtree. A
+  Typst `set` rule holds until the end of the block it is in.
+
+The words are not new. "Independent" is the word Vega-Lite, Altair and Tableau
+use, and "shared" is the word Vega-Lite and Altair use.
+
 ## Related
 
 - [#1114](https://github.com/gofish-graphics/gofish-graphics/issues/1114),

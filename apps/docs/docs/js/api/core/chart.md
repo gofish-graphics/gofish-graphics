@@ -299,6 +299,9 @@ chart(rain, { w: 520, h: 160 })
 ```
 
 A [`layer`](/js/api/operators/layer) takes `scales` and `legend` too, with the same values.
+[Where the statement goes](/internals/design/measure-keyed-domains#where-the-statement-goes)
+explains why `scales` is on the chart and not on the operator that makes the
+panels.
 
 ## Equal scale from a shared unit
 
