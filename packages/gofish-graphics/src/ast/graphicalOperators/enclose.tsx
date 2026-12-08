@@ -181,8 +181,8 @@ function Enclose(
       // claims their union grown by the padding on each side: its origin is
       // its members' baseline, passed up unchanged, not a corner of the
       // outline, so a parent lines it up baseline to baseline with its
-      // siblings. Around refs it is placed
-      // from them (`placedFromRefs` below), and claims nothing of its own.
+      // siblings. Around refs it is placed from them (`placedFromRefs`
+      // below), and claims nothing of its own.
       resolveExtent: (childExtents) =>
         ([0, 1] as const).map((axis) => {
           const own = childExtents.slice(0, memberCount).map((e) => e[axis]);
@@ -223,14 +223,13 @@ function Enclose(
         // padding of 2, a band under 4 radians, so nearly every polar enclose
         // around a filling member loses it (before this inset the member drew
         // and only the outline was wrong).
-        const inner = size.map((s) => Math.max(0, s - 2 * padding)) as Size;
+        const inner = size.map((s) => _node.roomInside(s)) as Size;
         // Child placement (`placeUnplacedChild`): a FRESH child reports an
         // undefined translate until placed, so its baseline is placed at the
         // origin, and the enclosure's baseline is theirs. An already-placed
-        // operand
-        // (a `ref(...)`, which reconciles its own translate against its LCA
-        // in `GoFishRef.layout`) must not be re-placed: `GoFishRef.place()`
-        // has no ledger to make that a no-op.
+        // operand (a `ref(...)`, which reconciles its own translate against
+        // its LCA in `GoFishRef.layout`) must not be re-placed:
+        // `GoFishRef.place()` has no ledger to make that a no-op.
         const placed = children.map((child) => {
           const p = child.layout(inner, scales);
           placeUnplacedChild(p);

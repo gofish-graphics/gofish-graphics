@@ -1021,11 +1021,15 @@ export class GoFishNode {
    */
   public strokeOverhang = 0;
   /** Pixels its children's room lies inside its own on each side (an
-   *  `enclose`'s padding): a length in a child is laid out in its room
-   *  less twice this ({@link roomFor}), as layout lays the child out. A
-   *  node with an inset takes no length in an option of its own, which
-   *  `roomFor` would read in its room less the inset. */
+   *  `enclose`'s padding). Its layout and {@link roomFor} both read a
+   *  child's room through {@link roomInside}. */
   public inset = 0;
+
+  /** Its children's room on one axis inside a room of `px`: less its
+   *  inset on each side, floored at 0. */
+  public roomInside(px: number): number {
+    return Math.max(0, px - 2 * this.inset);
+  }
   /** The axis it draws a data offset along that changes along the other
    *  axis (`AxisScale.shear`): a band's value axis. A stack whose parts'
    *  offsets change along u hands each part its offset this way, and a part
@@ -2005,7 +2009,7 @@ export class GoFishNode {
     // inside it, so it does not.
     let less = 0;
     const inBox = (n: GoFishNode, px: number) =>
-      Pwl.constant(Math.max(0, px - less - 2 * n.inset));
+      Pwl.constant(Math.max(0, n.roomInside(px) - less));
     for (let n: GoFishNode = this; ; less += 2 * n.inset, n = n.parent!) {
       const len = n.lengthOn(axis);
       if (len !== undefined) {
