@@ -674,13 +674,7 @@ each inherent to what the origin states are:
   size, or 400 px), or a band (`isBand`: a share whose content fills it),
   whose room is `σ`. A node with no size of its own hugs its content, so it
   passes the question to its parent; a room-given node (a facet panel, a
-  cell, a tile, a coord) is not asked, and a percent under one throws. A
-  node on the way that lays its children out inside its own box takes its
-  inset off the room (`GoFishNode.inset`: an `enclose`'s padding, twice,
-  through `roomInside`, which the enclose's layout calls too). A band's
-  `σ` is the share the parts that fill it are given, so its own box is `σ`
-  plus the insets on the way down to them (`insetToFill`, the most over its
-  filling children). So a
+  cell, a tile, a coord) is not asked, and a percent under one throws. So a
   percent is a constant at a scope, which acts as pixels, or a σ term in a
   band, which is a share. The length stays in the node's own box as its
   size, a fourth kind beside pixels, data and none (`OwnSize` in

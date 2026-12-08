@@ -170,9 +170,6 @@ function Enclose(
       type: "enclose",
       color: isValue(fill) ? fill : stroke,
       strokeOverhang: outlineOverhang(stroke, strokeWidth),
-      // Its members are laid out in its room less the padding on each side,
-      // so a length in a member (`percent(100)`) reads that room too.
-      inset: padding,
       resolveUnderlyingSpace: (): [UnderlyingSpace, UnderlyingSpace] => [
         UNDEFINED,
         UNDEFINED,
@@ -225,7 +222,9 @@ function Enclose(
         // under 4 radians), and a polar enclose around filling members draws
         // its outline and members in the wrong place, as it did in other
         // ways before this inset.
-        const inner = size.map((s) => _node.roomInside(s)) as Size;
+        // TODO(#1451): a length in a member (`percent(100)`) still reads the
+        // room outside the padding.
+        const inner = size.map((s) => Math.max(0, s - 2 * padding)) as Size;
         // Child placement (`placeUnplacedChild`): a FRESH child reports an
         // undefined translate until placed, so its baseline is placed at the
         // origin, and the enclosure's baseline is theirs. An already-placed

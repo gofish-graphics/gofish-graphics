@@ -26,7 +26,6 @@ const {
   layer,
   live,
   pack,
-  percent,
   project,
   rect,
   ref,
@@ -580,17 +579,15 @@ const at = (a: number, b: number) => Math.abs(a - b) < 0.05;
 }
 
 {
-  // A member reads the box less the padding as its room, however it is
-  // sized: it fills its room (the outline drew 220 px in 200 px when the
-  // member filled the whole box), a percent of a known room, an fr weight,
-  // or a percent of a band (a share of a spread).
+  // A member reads the box less the padding as its room, whether it fills
+  // its room (the outline drew 220 px in 200 px when the member filled the
+  // whole box) or takes an fr weight of it.
   const boxed = (w: any) =>
     enclose({ shape: Shape.box(), padding: 10, stroke: "none", fill: "#ddd" }, [
       rect({ w, h: 50, fill: "red" }),
     ]);
   for (const [name, w] of [
     ["no w", undefined],
-    ["percent(100)", percent(100)],
     ["fr(1)", fr(1)],
   ] as const) {
     const dl = await boxed(w).toDisplayList({ w: 200, h: 200 });
@@ -604,87 +601,20 @@ const at = (a: number, b: number) => Math.abs(a - b) < 0.05;
       JSON.stringify([outline, member])
     );
   }
-  // Two enclosures in a spread, each a band (its first member fills its
-  // share): the percent(50) member is half of the 200 px band less 20 px.
-  const banded = () =>
-    enclose({ shape: Shape.box(), padding: 10, stroke: "none", fill: "#ddd" }, [
-      rect({ h: 50, fill: "red" }),
-      rect({ w: percent(50), h: 20, fill: "blue" }),
-    ]);
-  const dl = await spread({ dir: "x", spacing: 0 }, [
-    banded(),
-    banded(),
-  ]).toDisplayList({
-    w: 400,
-    h: 200,
-  });
-  const blue = items(dl).filter(
-    (it) => it.kind === "rect" && it.style?.fill === "blue"
-  );
-  check(
-    "a percent of a band reads the band less the padding",
-    blue.length === 2 && blue.every((r) => at(r.w!, 90)),
-    JSON.stringify(blue.map((r) => [r.x, r.w]))
-  );
-  // A band whose share is the room inside an enclose deeper down: its own
-  // box is the share plus the insets down to the part that fills it, so a
-  // percent still reads the room it is laid out in (180 px, half is 90).
-  const o = (padding: number) => ({
-    shape: Shape.box(),
-    padding,
-    stroke: "none",
-    fill: "none",
-  });
-  const pct = () => rect({ w: percent(50), h: 20, fill: "blue" });
-  const cases: [string, () => any][] = [
-    [
-      "a layer band of a filling enclose and a percent's enclose",
-      () =>
-        layer([
-          enclose(o(10), [rect({ h: 50, fill: "red" })]),
-          enclose(o(10), [pct()]),
-        ]),
-    ],
-    [
-      "an enclose band filled through a deeper enclose",
-      () =>
-        enclose(o(10), [
-          layer([enclose(o(5), [rect({ h: 50, fill: "red" })])]),
-          pct(),
-        ]),
-    ],
-  ];
-  for (const [name, mk] of cases) {
-    const dl = await spread({ dir: "x", spacing: 0 }, [
-      mk(),
-      mk(),
-    ]).toDisplayList({
-      w: 400,
-      h: 200,
-    });
-    const blue = items(dl).filter(
-      (it) => it.kind === "rect" && it.style?.fill === "blue"
-    );
-    check(
-      `${name}: a percent reads the room it is laid out in`,
-      blue.length === 2 && blue.every((r) => at(r.w!, 90)),
-      JSON.stringify(blue.map((r) => [r.x, r.w]))
-    );
-  }
 }
 
 {
-  // A room narrower than twice the padding leaves a percent member no
-  // size, as it leaves a member that fills its room none.
+  // A room narrower than twice the padding leaves a member that fills its
+  // room no size.
   const dl = await enclose(
     { shape: Shape.box(), padding: 10, fill: "#ddd", stroke: "none" },
-    [rect({ w: percent(100), h: 50, fill: "red" })]
+    [rect({ h: 50, fill: "red" })]
   ).toDisplayList({ w: 15, h: 200 });
   const red = items(dl).find(
     (it) => it.kind === "rect" && it.style?.fill === "red"
   )!;
   check(
-    "a percent member in a too-narrow room has no size",
+    "a filling member in a too-narrow room has no size",
     at(red.w!, 0),
     JSON.stringify(red)
   );

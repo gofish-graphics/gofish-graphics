@@ -93,17 +93,20 @@ A member is read by its shape: a circle is a disc, a `line` is its segments at
 its stroke width, and any other node is its bounding box. The outline paints
 under the members.
 
-An `enclose` handed a size, e.g., by a `spread` or a chart's `w` and `h`,
-lays its members out in that size less `padding` on each side. A member that
-fills the width it is given leaves the padded box exactly that size, as a
-rect would be. A `spread` places it by that box, so it stays inside the
-size; a `layer` places it by its origin, so its outline starts one `padding`
-before ([#1446](https://github.com/gofish-graphics/gofish-graphics/issues/1446)). `Shape.box()` and `Shape.fillet()` stay inside that box. A
-blob, hull or spine can reach past it by up to about 3.5 px (less with a
-larger padding), and an oval may reach past it further. A member placed by data positions spans the pixels its
-positions map to, and the outline goes around that. A room narrower than
-twice the padding leaves the member no size, so the outline is wider than
-the room.
+An `enclose` handed a size, e.g., by a `spread` or a chart's `w` and `h`, lays
+its members out in that size less `padding` on each side. A member that fills
+the width it is given leaves the padded box exactly that size, as a rect would
+be. A `spread` places it by that box, so it stays inside the size; a `layer`
+places it by its origin, so its outline starts one `padding` before
+([#1446](https://github.com/gofish-graphics/gofish-graphics/issues/1446)).
+`Shape.box()` and `Shape.fillet()` stay inside that box. A blob, hull or spine
+can reach past it by up to about 3.5 px (less with a larger padding), and an
+oval may reach past it further. A member placed by data positions spans the
+pixels its positions map to, and the outline goes around that. A room narrower
+than twice the padding leaves the member no size, so the outline is wider than
+the room. A length in a member, such as a percent, still reads the room
+outside the padding
+([#1451](https://github.com/gofish-graphics/gofish-graphics/issues/1451)).
 
 `avoiding` lists the nodes the outline keeps out of, for every shape: a list
 of marks (`ref(...)`, a `.relate()` operand), or one `select_all(name)`. The
