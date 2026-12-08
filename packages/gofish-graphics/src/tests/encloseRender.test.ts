@@ -542,25 +542,6 @@ const steady = (name: string, members: Member[], o: any) => {
 console.log("\n# enclose lays its members out inside the box it is handed");
 const at = (a: number, b: number) => Math.abs(a - b) < 0.05;
 {
-  // A member that fills its room across: the outline drew 220 px in 200 px
-  // when the member filled the whole box.
-  const dl = await enclose(
-    { shape: Shape.box(), padding: 10, stroke: "black", fill: "none" },
-    [rect({ h: 50, fill: "red" })]
-  ).toDisplayList({ w: 200, h: 200 });
-  const [outline, member] = items(dl).filter((it) => it.kind === "rect");
-  check(
-    "the outline is the 200 px it is handed",
-    at(outline.x!, 0) && at(outline.w!, 200),
-    JSON.stringify(outline)
-  );
-  check(
-    "the member fills the box less the padding (180 px)",
-    at(member.x!, 10) && at(member.w!, 180),
-    JSON.stringify(member)
-  );
-}
-{
   // The InsideItsBox story: three enclosures in a spread keep their gaps.
   const dl = await spread(
     { dir: "x", spacing: 12 },
@@ -585,27 +566,24 @@ const at = (a: number, b: number) => Math.abs(a - b) < 0.05;
 }
 
 {
-  // A member sized by a length reads the box less the padding as its room,
-  // however the length is given: a percent of a known room, an fr weight,
+  // A member reads the box less the padding as its room, however it is
+  // sized: it fills its room (the outline drew 220 px in 200 px when the
+  // member filled the whole box), a percent of a known room, an fr weight,
   // or a percent of a band (a share of a spread).
-  const outlineAndMember = (dl: any) => {
-    const [outline, member] = items(dl).filter((it) => it.kind === "rect");
-    return { outline, member };
-  };
   const boxed = (w: any) =>
     enclose(
       { shape: Shape.box(), padding: 10, stroke: "none", fill: "#ddd" },
       [rect({ w, h: 50, fill: "red" })]
     );
   for (const [name, w] of [
+    ["no w", undefined],
     ["percent(100)", percent(100)],
     ["fr(1)", fr(1)],
   ] as const) {
-    const { outline, member } = outlineAndMember(
-      await boxed(w).toDisplayList({ w: 200, h: 200 })
-    );
+    const dl = await boxed(w).toDisplayList({ w: 200, h: 200 });
+    const [outline, member] = items(dl).filter((it) => it.kind === "rect");
     check(
-      `a ${name} member fills the box less the padding`,
+      `a member with ${name} fills the 200 px box less the padding (180 px)`,
       at(outline.x!, 0) &&
         at(outline.w!, 200) &&
         at(member.x!, 10) &&
@@ -625,11 +603,10 @@ const at = (a: number, b: number) => Math.abs(a - b) < 0.05;
     h: 200,
   });
   const blue = items(dl).filter((it) => it.kind === "rect" && it.style?.fill === "blue");
-  const rects = items(dl).filter((it) => it.kind === "rect");
   check(
     "a percent of a band reads the band less the padding",
     blue.length === 2 && blue.every((r) => at(r.w!, 90)),
-    JSON.stringify(rects.map((r) => [r.x, r.w]))
+    JSON.stringify(blue.map((r) => [r.x, r.w]))
   );
 }
 

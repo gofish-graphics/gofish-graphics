@@ -1022,7 +1022,9 @@ export class GoFishNode {
   public strokeOverhang = 0;
   /** Pixels its children's room lies inside its own on each side (an
    *  `enclose`'s padding): a length in a child is laid out in its room
-   *  less twice this ({@link roomFor}), as layout lays the child out. */
+   *  less twice this ({@link roomFor}), as layout lays the child out. A
+   *  node with an inset takes no length in an option of its own, which
+   *  `roomFor` would read in its room less the inset. */
   public inset = 0;
   /** The axis it draws a data offset along that changes along the other
    *  axis (`AxisScale.shear`): a band's value axis. A stack whose parts'
@@ -1997,14 +1999,17 @@ export class GoFishNode {
    * outer σ, inside the inner scope's claim.
    */
   public roomFor(axis: 0 | 1, what: string): Pwl.Value {
+    // `less`: the insets of the nodes below `n` on the way. A room measured
+    // at n's box (its size, the canvas) also loses n's own inset; a band's
+    // σ is measured at its parts, inside it, so it does not.
     let less = 0;
-    const within = (room: Pwl.Value) => Pwl.addConstant(room, -less);
-    for (let n: GoFishNode = this; ; n = n.parent!) {
-      less += 2 * n.inset;
+    const inBox = (n: GoFishNode, room: Pwl.Value) =>
+      Pwl.addConstant(room, -(less + 2 * n.inset));
+    for (let n: GoFishNode = this; ; less += 2 * n.inset, n = n.parent!) {
       const len = n.lengthOn(axis);
       if (len !== undefined) {
         const px = n.lengthPx(axis);
-        if (px !== undefined) return within(Pwl.constant(px));
+        if (px !== undefined) return inBox(n, Pwl.constant(px));
         throw new Error(
           `${what}: its room is ${n.type}'s ${printLength(len)}, a share of ` +
             `the scope around it, which a percent inside it cannot be laid ` +
@@ -2012,7 +2017,7 @@ export class GoFishNode {
         );
       }
       const own = n.claimWalk?.ownSize(axis);
-      if (typeof own === "number") return within(Pwl.constant(own));
+      if (typeof own === "number") return inBox(n, Pwl.constant(own));
       // A node that owns its scope with no size of its own is a coordinate
       // space.
       const given =
@@ -2029,8 +2034,8 @@ export class GoFishNode {
           `${what}: its room is ${given}, which a percent cannot be laid ` +
             `out in yet. Use pixels or fr there.`
         );
-      if (n.parent === undefined) return within(n.canvasRoom(axis));
-      if (n.isBand(axis)) return Pwl.addConstant(Pwl.SIGMA, 2 * n.inset - less);
+      if (n.parent === undefined) return inBox(n, n.canvasRoom(axis));
+      if (n.isBand(axis)) return Pwl.addConstant(Pwl.SIGMA, -less);
     }
   }
 
