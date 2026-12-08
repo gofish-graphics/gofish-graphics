@@ -18,11 +18,13 @@
  *    there, as any channel is. The unit node is part of the drawing of the
  *    node it paints, so its colors join the color scale with the node's own
  *    (`GoFishNode.collectColorValues`).
- * 2. After the color scale is resolved, `layout()` calls `layoutPatterns`:
- *    each pattern in the tree and in the color scale (a palette of patterns)
- *    is laid out by `layout()` itself, in a render session that shares the
- *    scale, and lowered to display items. Its ink, strokes included, plus
- *    its spacing is one tile ({@link tileOf}).
+ * 2. The walk that resolves the color scale gathers every pattern the tree
+ *    paints with and every palette its nodes apply ({@link PaintsFound}).
+ *    Right after it, `layout()` calls `layoutPatterns`: each of those
+ *    patterns, and each pattern a palette holds, is laid out by `layout()`
+ *    itself, in a render session that shares the scale, and lowered to
+ *    display items. Its ink, strokes included, plus its spacing is one tile
+ *    ({@link tileOf}).
  * 3. A shape lowers its `fill` and `stroke` through {@link resolvePaint}: a
  *    color through the scale as before, a pattern into its `PatternPaint`.
  *
@@ -31,11 +33,18 @@
  */
 import { Frontend, type DisplayList } from "gofish-ir";
 import type { Pattern, RepeatPattern } from "../families/pattern";
+import type { Color as ColorConfig } from "../families/color";
 import { resolveColorChannel } from "../color";
-import { isValue, type MaybeValue } from "./data";
-import { displayDims } from "./dims";
-import { computeTransformedBoundingBox } from "./coordinateTransforms/coordUtils";
-import type { GoFishNode, Lower } from "./_node";
+import type { MaybeValue } from "./data";
+import type { GoFishNode } from "./_node";
+import { outlinePaint } from "./geometry/outline";
+import {
+  bbox,
+  empty,
+  isEmptyInfinity,
+  union,
+  type BoundingBox,
+} from "../util/bbox";
 import type { Scale } from "./gofish";
 
 const RESOLVED = Symbol("gofish.resolvedPattern");
@@ -54,7 +63,9 @@ export const isPattern = (p: unknown): p is Pattern => {
 };
 
 /** A pattern a mark paints with, its unit built over the mark's rows. Laid
- *  out by `layoutPatterns` (`patternUnits.ts`), which sets `tile`. */
+ *  out by `layoutPatterns` (`patternUnits.ts`), which sets `tile`. Every
+ *  mark lays out its own; marks that draw the same tile share one def in
+ *  the display list. */
 export type ResolvedPattern = {
   [RESOLVED]: true;
   /** The pattern as the repeat it is a case of. */
@@ -65,10 +76,6 @@ export type ResolvedPattern = {
   background?: MaybeValue<string>;
   /** The unit's display items, in tile pixels, and the tile's size. */
   tile?: { unit: DisplayList.DisplayItem[]; w: number; h: number };
-  /** The pattern value it was built from, when its unit reads no rows: every
-   *  mark painted with that value draws the same tile, so one render lays
-   *  the unit out once (`layoutPatterns`). */
-  shared?: Pattern;
 };
 
 export const isResolvedPattern = (v: unknown): v is ResolvedPattern =>
@@ -84,9 +91,18 @@ export type PaintValue = MaybeValue<string> | ResolvedPattern;
 export type { PalettePaint } from "../families/color";
 
 /** A categorical color scale's palette patterns, each built with no rows and
- *  laid out once before anything lowers through the scale
- *  (`layoutPalettePatterns`), by the pattern value the scale maps to. */
+ *  laid out by `layoutPatterns` before anything lowers through the scale,
+ *  by the pattern value the palette holds. */
 export type ScalePatterns = Map<Pattern, ResolvedPattern>;
+
+/** What the walk that resolves the color scale
+ *  (`GoFishNode.resolveColorScale`) gathers for `layoutPatterns`: every
+ *  pattern the tree paints with, and the color config of each node that
+ *  applies its own, whose palette may hold patterns. */
+export type PaintsFound = {
+  patterns: ResolvedPattern[];
+  configs: ColorConfig[];
+};
 
 /** Whether a channel spec is a color channel, the channels a pattern may
  *  sit in (`fill`, `stroke`). */
@@ -115,15 +131,11 @@ export function strip(item: DisplayList.DisplayItem): DisplayList.DisplayItem {
     : rest;
 }
 
-type Bounds = { x0: number; y0: number; x1: number; y1: number };
-
-/** The half of an item's stroke that lies outside its geometry. */
-const halfStroke = (item: DisplayList.DisplayItem): number => {
-  const s = item.style;
-  return s?.stroke !== undefined && s.stroke !== "none"
-    ? (s.strokeWidth ?? 0) / 2
-    : 0;
-};
+/** The half of an item's stroke that lies outside its geometry: half its
+ *  width when it inks a stroke, by the rule a mark's outline follows
+ *  (`outlinePaint`). */
+const halfStroke = (item: DisplayList.DisplayItem): number =>
+  (outlinePaint(item.style ?? {}).width ?? 0) / 2;
 
 /** The numbers of an SVG path, as `[x, y]` points of its absolute commands.
  *  An arc counts its end point only, and a curve its control points, so for
@@ -151,18 +163,12 @@ function pathPoints(d: string): [number, number][] {
   return points;
 }
 
-/** The ink of display items, strokes included, in their pixels. */
-function inkOf(items: DisplayList.DisplayItem[]): Bounds | undefined {
-  let b: Bounds | undefined;
+/** The ink of display items, strokes included, in their pixels: empty
+ *  (`isEmptyInfinity`) when they draw nothing. */
+function inkOf(items: DisplayList.DisplayItem[]): BoundingBox {
+  let b = empty();
   const add = (x0: number, y0: number, x1: number, y1: number) => {
-    b = b
-      ? {
-          x0: Math.min(b.x0, x0),
-          y0: Math.min(b.y0, y0),
-          x1: Math.max(b.x1, x1),
-          y1: Math.max(b.y1, y1),
-        }
-      : { x0, y0, x1, y1 };
+    b = union(b, bbox(x0, x1, y0, y1));
   };
   for (const item of items) {
     const s = halfStroke(item);
@@ -188,14 +194,14 @@ function inkOf(items: DisplayList.DisplayItem[]): Bounds | undefined {
         break;
       case "group": {
         const inner = inkOf(item.children);
-        if (!inner) break;
+        if (isEmptyInfinity(inner)) break;
         const [tx, ty] = item.transform.translate ?? [0, 0];
         const [sx, sy] = item.transform.scale ?? [1, 1];
         add(
-          tx + sx * inner.x0,
-          ty + sy * inner.y0,
-          tx + sx * inner.x1,
-          ty + sy * inner.y1
+          tx + sx * inner.minX,
+          ty + sy * inner.minY,
+          tx + sx * inner.maxX,
+          ty + sy * inner.maxY
         );
         break;
       }
@@ -224,14 +230,14 @@ export function tileOf(
   spacing: number | [number, number] = 0
 ): { unit: DisplayList.DisplayItem[]; w: number; h: number } {
   const ink = inkOf(items);
-  if (ink === undefined || ink.x1 <= ink.x0 || ink.y1 <= ink.y0)
+  if (isEmptyInfinity(ink) || ink.maxX <= ink.minX || ink.maxY <= ink.minY)
     throw new Error(
       "[gofish] a pattern's unit draws nothing: Pattern.repeat needs a mark with some ink"
     );
   const [sx, sy] = typeof spacing === "number" ? [spacing, spacing] : spacing;
-  const [inkW, inkH] = [ink.x1 - ink.x0, ink.y1 - ink.y0];
-  const dx = Math.round(sx / 2) - ink.x0;
-  const dy = Math.round(sy / 2) - ink.y0;
+  const [inkW, inkH] = [ink.maxX - ink.minX, ink.maxY - ink.minY];
+  const dx = Math.round(sx / 2) - ink.minX;
+  const dy = Math.round(sy / 2) - ink.minY;
   const unit =
     dx === 0 && dy === 0
       ? items
@@ -245,58 +251,20 @@ export function tileOf(
   return { unit, w: inkW + sx, h: inkH + sy };
 }
 
-/** What a shape's `lower` knows of where it is drawn: the args it is given. */
-export type PaintPlace = Pick<
-  Parameters<Lower>[0],
-  "intrinsicDims" | "transform" | "coordinateTransform" | "toPixel"
->;
-
-/** A node's box (`intrinsicDims` placed at `transform`) as it is drawn on
- *  the page: through its space's coordinate transform, when it is in one,
- *  then `toPixel`. A box a non-linear coord bends is bounded along its
- *  edges, so a polar wedge's box holds the whole wedge. */
-export function pageBox(place: PaintPlace): {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-} {
-  const [x, y] = displayDims(place.intrinsicDims, place.transform);
-  const [x0, x1] = [x.min, x.min + x.size].sort((a, b) => a - b);
-  const [y0, y1] = [y.min, y.min + y.size].sort((a, b) => a - b);
-  const ct = place.coordinateTransform;
-  const b =
-    ct === undefined
-      ? { minX: x0, maxX: x1, minY: y0, maxY: y1 }
-      : computeTransformedBoundingBox(x0, x1, y0, y1, ct);
-  const [ax, ay] = place.toPixel([b.minX, b.minY]);
-  const [bx, by] = place.toPixel([b.maxX, b.maxY]);
-  return {
-    x: Math.min(ax, bx),
-    y: Math.min(ay, by),
-    w: Math.abs(bx - ax),
-    h: Math.abs(by - ay),
-  };
-}
-
-/** The page pixel at the top-left of a node's box, as it is drawn. */
-function boxCorner(place: PaintPlace): [number, number] {
-  if (place.intrinsicDims === undefined) return [0, 0];
-  const { x, y } = pageBox(place);
-  return [x, y];
-}
+/** A box on the page, in pixels. */
+export type PageBox = { x: number; y: number; w: number; h: number };
 
 /**
  * A shape's `fill` or `stroke` as the display list paints it. A color value
  * maps through the color scale (`resolveColorChannel`), and a pattern, given
  * or from the scale, becomes its `PatternPaint`: the unit as one tile,
- * anchored to the page or to the corner of the shape's box (`place`), and
- * its background through the scale.
+ * anchored to the page or to the corner of the shape's box on the page
+ * (`pageBox`, its `lower`'s), and its background through the scale.
  */
 export function resolvePaint(
   value: PaintValue | undefined,
   node: GoFishNode,
-  place: PaintPlace
+  pageBox: () => PageBox
 ): DisplayList.Paint | undefined {
   const unitScale = node.getRenderSession().scaleContext?.unit as
     | (Scale & { patterns?: ScalePatterns })
@@ -310,8 +278,7 @@ export function resolvePaint(
   if (isPattern(given) && paint === undefined)
     throw new Error(
       "[gofish] a pattern reached a paint that takes colors only: a pattern " +
-        "is a mark's fill or stroke, or a palette's value " +
-        "(time.transition's fill and stroke are colors)"
+        "is a mark's fill or stroke, or a palette's value"
     );
   if (!isResolvedPattern(paint)) return paint as string | undefined;
   if (paint.tile === undefined)
@@ -319,6 +286,8 @@ export function resolvePaint(
       "[gofish] a pattern was lowered before it was laid out (layoutPatterns)"
     );
   const { angle, anchor = "page" } = paint.pattern;
+  const origin: [number, number] =
+    anchor === "box" ? [pageBox().x, pageBox().y] : [0, 0];
   const background =
     paint.background === undefined
       ? undefined
@@ -328,15 +297,8 @@ export function resolvePaint(
     unit: paint.tile.unit,
     w: paint.tile.w,
     h: paint.tile.h,
-    origin: anchor === "box" ? boxCorner(place) : [0, 0],
+    origin,
     ...(angle ? { angle } : {}),
     ...(background !== undefined ? { background } : {}),
   };
 }
-
-/** The value a shape seeds the color scale with: its fill when it is
- *  data, else its stroke. A pattern fill is not data: its unit's colors and
- *  its background join the scale through the node's `paints`
- *  (`colorChildren`, `colorSeeds`), so a data stroke beside it still does. */
-export const paintSeed = <F, S>(fill: F, stroke: S): F | S =>
-  isValue(fill) ? fill : stroke;

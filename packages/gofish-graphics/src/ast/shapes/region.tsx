@@ -4,7 +4,7 @@
 
 import type { DisplayList } from "gofish-ir";
 import { color6 } from "../../color";
-import { paintSeed, resolvePaint, type PaintValue } from "../paint";
+import { resolvePaint, type PaintValue } from "../paint";
 import { displayTranslate, type Dimensions } from "../dims";
 import {
   boxOfDims,
@@ -112,9 +112,6 @@ export const Region = ({
       key,
       type: "region",
       args: { key, fill, stroke, strokeWidth, opacity, inset },
-      // Used to seed the unit color scale. Prefer whichever channel is
-      // data-driven, as `rect` does.
-      color: paintSeed(fill, stroke),
       paints: [fill, stroke],
       strokeOverhang: outlineOverhang(stroke, strokeWidth),
       resolveUnderlyingSpace: () => {
@@ -195,19 +192,20 @@ export const Region = ({
         };
       },
       lower: (
-        { intrinsicDims, transform, coordinateTransform, toPixel, local },
-        _children,
-        node
-      ): DisplayList.DisplayItem[] => {
-        const place = {
+        {
+          pageBox,
           intrinsicDims,
           transform,
           coordinateTransform,
           toPixel,
-        };
-        const resolvedFill = resolvePaint(fill, node, place);
+          local,
+        },
+        _children,
+        node
+      ): DisplayList.DisplayItem[] => {
+        const resolvedFill = resolvePaint(fill, node, pageBox);
         const resolvedStroke =
-          resolvePaint(stroke, node, place) ?? resolvedFill ?? "black";
+          resolvePaint(stroke, node, pageBox) ?? resolvedFill ?? "black";
         const style = lowerStyle({
           fill: resolvedFill,
           stroke: resolvedStroke,

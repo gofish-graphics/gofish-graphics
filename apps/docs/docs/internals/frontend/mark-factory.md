@@ -250,8 +250,9 @@ Walking `withGoFish.ts:431-477`:
      (`patternUnits.ts`) turns a named member into the `Pattern.repeat` it
      means and resolves the unit with `resolveMarkResult`, so a field name in
      the unit reads this mark's rows. The result is a `ResolvedPattern`, which
-     `inferColor` passes through; the shape records it in its node's `paints`
-     list, and layout lays out its unit later (see
+     `inferColor` passes through (it returns a `PaintValue`); the shape hands
+     its `fill` and `stroke` to its node as `paints`, the patterns among them
+     become the node's `patterns`, and layout lays out their units later (see
      [Rendering: Pattern paints](/internals/core/rendering#pattern-paints)).
    - `"dims"` channel → the axis-name-keyed `dims` option
      (`rect({ dims: { theta: { size: "count" } } })`). Each slot is its own

@@ -38,7 +38,7 @@ import {
 import type { GoFishAST } from "../_ast";
 import { GoFishRef } from "../_ref";
 import { gray } from "../../color";
-import { paintSeed, resolvePaint, type PaintValue } from "../paint";
+import { resolvePaint, type PaintValue } from "../paint";
 import { foldFinite } from "../../util";
 import { UNDEFINED, type UnderlyingSpace } from "../underlyingSpace";
 import type { LiveValue } from "../../interaction/live";
@@ -165,7 +165,6 @@ function Enclose(
   const node = new GoFishNode(
     {
       type: "enclose",
-      color: paintSeed(fill, stroke),
       paints: [fill, stroke],
       strokeOverhang: outlineOverhang(stroke, strokeWidth),
       resolveUnderlyingSpace: (): [UnderlyingSpace, UnderlyingSpace] => [
@@ -289,7 +288,7 @@ function Enclose(
       // The outline paints FIRST (under the content), then the children
       // under the node's translate on top.
       lower: (
-        { transform, coordinateTransform, renderData, toPixel, local },
+        { pageBox, transform, coordinateTransform, renderData, toPixel, local },
         _children,
         node
       ): DisplayList.DisplayItem[] => {
@@ -301,10 +300,9 @@ function Enclose(
         // The outline is in the node's local frame and axis order (the frame
         // its children's boxes were read in); `local` places it.
         const pixel = (p: Pt) => toPixel(local(p));
-        const place = { transform, coordinateTransform, toPixel };
         const style = lowerStyle({
-          fill: resolvePaint(fill, node, place),
-          stroke: resolvePaint(stroke, node, place),
+          fill: resolvePaint(fill, node, pageBox),
+          stroke: resolvePaint(stroke, node, pageBox),
           strokeWidth,
           strokeDasharray,
           opacity,

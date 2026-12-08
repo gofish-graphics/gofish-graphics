@@ -45,7 +45,7 @@ import { UnderlyingSpace } from "../underlyingSpace";
 import { createNodeOperator } from "../withGoFish";
 import { unionChildExtents, unionChildSpaces } from "./alignment";
 import { assertNoPaintOrder } from "../paintOrder";
-import { paintSeed, resolvePaint } from "../paint";
+import { resolvePaint } from "../paint";
 import { type MaybeValue } from "../data";
 import {
   boxOfDims,
@@ -317,7 +317,6 @@ function compositeNode(
     {
       type: operator,
       ...(painted && {
-        color: paintSeed(paint.fill, paint.stroke),
         paints: [paint.fill, paint.stroke],
       }),
       // A painted result strokes its own outline, which reaches past its
@@ -346,7 +345,14 @@ function compositeNode(
       // emits one composite item (or, for an exact painted result, one
       // path). Its items are in absolute pixels, like every other item.
       lower: (
-        { intrinsicDims, transform, coordinateTransform, toPixel, local },
+        {
+          pageBox,
+          intrinsicDims,
+          transform,
+          coordinateTransform,
+          toPixel,
+          local,
+        },
         _children,
         node
       ): DisplayList.DisplayItem[] => {
@@ -391,15 +397,9 @@ function compositeNode(
 
         // A new shape in the result's paint; the operands give shape only.
         const shapes = operands.map((o) => o.shape);
-        const place = {
-          intrinsicDims,
-          transform,
-          coordinateTransform,
-          toPixel,
-        };
         const style = lowerStyle({
-          fill: resolvePaint(drawn.fill, node, place) ?? "none",
-          stroke: resolvePaint(drawn.stroke, node, place),
+          fill: resolvePaint(drawn.fill, node, pageBox) ?? "none",
+          stroke: resolvePaint(drawn.stroke, node, pageBox),
           strokeWidth: drawn.strokeWidth,
           ...opacity,
         });

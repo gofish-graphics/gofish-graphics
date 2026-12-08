@@ -254,14 +254,17 @@ flat-absolute fold cannot express on its own:
   `SourceGraphic`) and naming its own results after its place in the list, so no
   two share a name. `Effect.grayscale` is an `feColorMatrix` with the Filter Effects spec's matrix, not
   CSS `grayscale()`, which WebKit ignores on SVG (#1330). The region is the node's
-  box on the page (`pageBox`: `intrinsicDims` placed by its transform, bounded
-  through its space's coordinate transform, then `toPixel`) grown by the
+  box on the page (`pageBoxOf` in `_node.ts`: `intrinsicDims` placed by its
+  transform, bounded through its space's coordinate transform, then `toPixel`;
+  `INTERNAL_lower` computes it at most once, on first read, and hands the same
+  box to the node's `lower` as `pageBox`) grown by the
   pixels its effects reach past it (`NodeFilter.pad`: a shadow's offset and blur, a
   wobble's amount, half a stroke for every one), in `userSpaceOnUse`, so a flat line
   keeps a region and a whole figure's region follows its own box (`filterOver`,
   `GoFishNode.filtered`). Both backends collect the distinct SVG filters of a render
-  (`collectFilters` in `filter.ts`, through `documentDefs` in `defs.ts`, which
-  gathers the pattern defs too) and write one `<filter>` def each, with
+  (`documentDefs` in `defs.ts`, one walk with `walkItems` in `schema.ts` that
+  gathers the pattern defs too, allocating nothing per item) and write one
+  `<filter>` def each, with
   `filterAttributes` and `filterMarkup` (the Solid backend sets the markup as the
   def's `innerHTML`, which keeps the primitives out of its templates).
   Each id is the render's own, so two visualizations on one page do not share one:
@@ -269,7 +272,10 @@ flat-absolute fold cannot express on its own:
   `paintSVG.tsx`) and passes the render's defs down the painting, so a live
   attribute evaluated later still reads its own render's ids; the string backend
   (`displayListToSVG`) puts a hash of the document in front of every id, so the
-  same document is always written the same. Both backends take the group's `filter` attribute from
+  same document is always written the same. It passes its defs and its id
+  counter down the writing, and hashes the document only when it names a first
+  def, so a document with none is never hashed. Both number composites,
+  filters and patterns in one count. Both backends take the group's `filter` attribute from
   `filterAttribute` (`filter.ts`): the CSS value, or `url(#id)` of the def. The
   filter runs after layout, so an effect never moves a box. A `chart`'s `effect`
   moves, with the chart's other identity fields, onto its outermost chrome ring
@@ -390,30 +396,33 @@ its paint differs.
 
 Both painters turn each distinct `PatternPaint` into one `<pattern>` def with
 `patternUnits="userSpaceOnUse"` and write `url(#…)` on the shape
-(`display-list/pattern.ts`: `collectPatterns`, `patternAttributes`,
-gathered with the filters by `documentDefs`,
-`patternContent`, keyed by `patternKey` so equal paints share one def). The
+(`display-list/pattern.ts`: `patternAttributes`, `patternContent`, and
+`paintAttribute` for the `fill` or `stroke` value, keyed by `patternKey` so
+equal paints share one def, gathered with the filters by `documentDefs`). The
 unit's items are painted inside the def by the same item painter, so a unit can
 hold any primitive.
 
-The paint is built before lowering. A shape records the patterns it paints
-with, its `fill` and `stroke`, in its node's `paints` list. `layout()` calls
-`layoutPatterns` (`ast/patternUnits.ts`) once the color scale is resolved: each
-pattern in a `paints` list has its unit laid out by `layout()` itself in a
-session that shares the scale, and lowered with `lowerToDisplayList`. A named
-member whose `color` and `background` read no field is `shared` by its value,
-so marks that use the same value draw one tile laid out once. A palette's
-patterns are kept apart from the scale's `color` map, in its `patterns` map,
-and only the render that owns the scale lays them out
-(`layoutPalettePatterns`: in `layout()` just before it builds the legend, whose
-pattern swatches are sized from the tiles, and in `layoutOnce` after `layout()`
-when there is no legend). A unit's layout draws no legend and is not
-`layoutOnce`, so it never reaches them. `tileOf` (`ast/paint.ts`) cuts the tile from the unit's
-ink, half of each stroke included, plus the pattern's spacing, and shifts it so
-the ink starts on a whole pixel. A shape's `lower` then calls `resolvePaint`,
+The paint is built before lowering. A node takes its `fill` and `stroke` as
+its `paints`, and the patterns among them are its `patterns`. The walk that
+resolves the color scale gathers every node's patterns and every `colorConfig`
+a node applies (`PaintsFound`), and right after it `layout()` calls
+`layoutPatterns` (`ast/patternUnits.ts`) once: each gathered pattern has its
+unit laid out by `layout()` itself in a session that shares the scale, and
+lowered with `lowerToDisplayList`. Every mark lays out its own unit; marks whose
+tiles come out equal share one def through `patternKey`. The same pass builds
+each pattern a palette holds (the scale's own config and the gathered ones),
+from the palette's entries rather than from the values mapped so far, with no
+rows, into the scale's `patterns` map, kept apart from its `color` map. So the
+legend, whose pattern swatches are sized from the tiles, and every lowering
+find them built. A unit's layout runs the same pass; a pattern it reaches
+again already has its tile. `tileOf` (`ast/paint.ts`) cuts the tile from the
+unit's ink (`inkOf`, a `BoundingBox` from `util/bbox.ts`), half of each stroke
+included by the rule a mark's outline follows (`outlinePaint`), plus the
+pattern's spacing, and shifts it so the ink starts on a whole pixel. A shape's
+`lower` then calls `resolvePaint` with the `pageBox` its `lower` is given,
 which returns the color, or the tile with its origin (a palette's pattern
-through the scale's `patterns` map): `[0, 0]` for
-`anchor: "page"`, the corner of the shape's box for `anchor: "box"`. Since
+through the scale's `patterns` map): `[0, 0]` for `anchor: "page"`, the corner
+of the shape's box on the page for `anchor: "box"`. Since
 `origin` and `angle` are page pixels, a coordinate transform bends the shape and
 leaves the pattern straight. A tween does not interpolate a pattern, as it does not
 interpolate a color: the moving mark wears the paint of the keyframe nearest

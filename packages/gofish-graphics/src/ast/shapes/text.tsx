@@ -1,4 +1,4 @@
-import { paintSeed, resolvePaint, type PaintValue } from "../paint";
+import { resolvePaint, type PaintValue } from "../paint";
 import { posFn } from "../domain";
 import { GoFishNode, outlineOverhang } from "../_node";
 import { orientDims } from "../axisDirection";
@@ -232,7 +232,6 @@ export const Text = ({
         rotate,
         dims,
       },
-      color: fill,
       paints: [fill, stroke],
       strokeOverhang: outlineOverhang(stroke ?? "none", strokeWidth),
       resolveUnderlyingSpace: () => {
@@ -325,7 +324,7 @@ export const Text = ({
       // and moved `glyphDy` down the screen; the rotation is SVG's,
       // clockwise on screen.
       lower: (
-        { transform, renderData, toPixel, intrinsicDims, coordinateTransform },
+        { pageBox, transform, renderData, toPixel },
         _children,
         node
       ): DisplayList.DisplayItem[] => {
@@ -342,14 +341,8 @@ export const Text = ({
         const [px, originPy] = toPixel([anchorX, anchorY]);
         const py = originPy + glyphDy;
 
-        const place = {
-          intrinsicDims,
-          transform,
-          coordinateTransform,
-          toPixel,
-        };
-        const resolvedFill = resolvePaint(fill, node, place);
-        const resolvedStroke = resolvePaint(stroke, node, place);
+        const resolvedFill = resolvePaint(fill, node, pageBox);
+        const resolvedStroke = resolvePaint(stroke, node, pageBox);
 
         const items: DisplayList.DisplayItem[] = [];
 

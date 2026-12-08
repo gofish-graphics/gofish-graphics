@@ -5,8 +5,8 @@
 /**
  * The marks of patterns (`families/pattern.ts`, `ast/paint.ts`): the named
  * members as the general member they are cases of, a pattern's unit built
- * over the rows of the mark it paints, and every pattern of a render laid
- * out. `layout()` runs its passes; `resolveChannelAccessors` loads it lazily,
+ * over the rows of the mark it paints, and every pattern of a render (the
+ * tree's and its palettes') laid out. `layout()` runs its passes; `resolveChannelAccessors` loads it lazily,
  * because the marks it builds import the channels module.
  *
  * `lines`, `cross`, `dots` and `solid` are each a plain function that returns
@@ -27,71 +27,67 @@ import { markContext, NO_ROWS, resolveMarkResult } from "./marks/markResult";
 import { inferColor } from "./channels";
 import type { GoFishNode, RenderSession } from "./_node";
 import type { DisplayList } from "gofish-ir";
-import { isValue } from "./data";
 import { withDefaults } from "./strategyKind";
 import {
   isPattern,
   resolvedPattern,
   strip,
   tileOf,
+  type PaintsFound,
   type ResolvedPattern,
-  type PalettePaint,
   type ScalePatterns,
 } from "./paint";
+import type { Color as ColorConfig } from "../families/color";
+import type { MaybeValue } from "./data";
 
 /** A color option of a pattern, as a mark's `fill` takes it. */
 type Color = string;
 
+/** What a named member repeats: its unit, its spacing and its angle. */
+type Repeated = {
+  unit: RepeatPattern["unit"];
+  spacing?: RepeatPattern["spacing"];
+  angle?: number;
+};
+
 /** `lines`: one horizontal line of `width` per tile, as long as the tile,
  *  so the copies join into lines `gap` apart. */
-const lines = (p: LinesPattern): RepeatPattern => {
+const lines = (p: LinesPattern): Repeated => {
   const { angle, gap, width, color } = withDefaults("Pattern", p);
-  return repeat(rect({ w: gap, h: width, fill: color as Color }), {
+  return {
+    unit: rect({ w: gap, h: width, fill: color as Color }),
     spacing: [0, gap - width],
     angle,
-    background: p.background as Color | undefined,
-    anchor: p.anchor,
-  });
+  };
 };
 
 /** `cross`: a horizontal and a vertical line from one corner of each
  *  `gap`-square tile. */
-const cross = (p: CrossPattern): RepeatPattern => {
+const cross = (p: CrossPattern): Repeated => {
   const { angle, gap, width, color } = withDefaults("Pattern", p);
-  return repeat(
-    layer([
+  return {
+    unit: layer([
       rect({ x: 0, y: 0, w: gap, h: width, fill: color as Color }),
       rect({ x: 0, y: 0, w: width, h: gap, fill: color as Color }),
     ]),
-    { angle, background: p.background as Color | undefined, anchor: p.anchor }
-  );
+    angle,
+  };
 };
 
 /** `dots`: one dot per `gap`-square tile. */
-const dots = (p: DotsPattern): RepeatPattern => {
+const dots = (p: DotsPattern): Repeated => {
   const { gap, r, color } = withDefaults("Pattern", p);
-  return repeat(circle({ r, fill: color as Color }), {
-    spacing: gap - 2 * r,
-    background: p.background as Color | undefined,
-    anchor: p.anchor,
-  });
+  return { unit: circle({ r, fill: color as Color }), spacing: gap - 2 * r };
 };
 
 /** `solid`: one square of `color` per tile, edge to edge. */
-const solid = (p: SolidPattern): RepeatPattern =>
-  repeat(
-    rect({ w: 8, h: 8, fill: withDefaults("Pattern", p).color as Color }),
-    {
-      background: p.background as Color | undefined,
-      anchor: p.anchor,
-    }
-  );
+const solid = (p: SolidPattern): Repeated => ({
+  unit: rect({ w: 8, h: 8, fill: withDefaults("Pattern", p).color as Color }),
+});
 
-/** A pattern as the general member it is a case of. */
-function asRepeat(p: Pattern): RepeatPattern {
+/** What a named member repeats. */
+function repeated(p: Exclude<Pattern, RepeatPattern>): Repeated {
   switch (p.kind) {
-    case "repeat":
-      return p;
     case "lines":
       return lines(p);
     case "cross":
@@ -103,10 +99,20 @@ function asRepeat(p: Pattern): RepeatPattern {
   }
 }
 
+/** A pattern as the general member it is a case of: a named member's unit,
+ *  spacing and angle, with the background and anchor every member takes. */
+function asRepeat(p: Pattern): RepeatPattern {
+  if (p.kind === "repeat") return p;
+  const { unit, ...options } = repeated(p);
+  return repeat(unit, {
+    ...options,
+    background: p.background as Color | undefined,
+    anchor: p.anchor,
+  });
+}
+
 /** Build a pattern's unit over `rows`, the rows of the mark it paints, as
- *  any mark is built over them. A named member whose `color` and
- *  `background` read no field draws the same tile over any rows, so it is
- *  `shared` by its value and a render lays its unit out once. */
+ *  any mark is built over them, and read its background over them. */
 export async function resolvePattern(
   p: Pattern,
   rows: readonly unknown[] = NO_ROWS
@@ -117,26 +123,18 @@ export async function resolvePattern(
     markContext(undefined),
     rows
   );
-  const read = (c: unknown) =>
-    c === undefined
+  const background =
+    pattern.background === undefined
       ? undefined
-      : inferColor(c as Color, rows as Record<string, unknown>[]);
-  const background = read(pattern.background);
-  const readsRows =
-    p.kind === "repeat" || isValue(read(p.color)) || isValue(background);
+      : inferColor(
+          pattern.background as Color,
+          rows as Record<string, unknown>[]
+        );
   return resolvedPattern({
     pattern,
     unit,
-    background,
-    ...(readsRows ? {} : { shared: p }),
+    background: background as MaybeValue<string> | undefined,
   });
-}
-
-/** The patterns a subtree paints with: each node's `paints`. */
-function patternsIn(node: GoFishNode, out: ResolvedPattern[]): void {
-  out.push(...node.paints);
-  for (const c of node.children)
-    if ("children" in c) patternsIn(c as GoFishNode, out);
 }
 
 /** Lay out a unit in a render session that shares the color scale, and
@@ -159,55 +157,38 @@ async function layOutPattern(
   p.tile = tileOf(items.map(strip), p.pattern.spacing);
 }
 
-/**
- * Lay out every pattern the tree paints with (each node's `paints`), once
- * the color scale is resolved and before anything is lowered. Patterns
- * `shared` by one value are laid out once and draw one tile. A unit's own
- * layout runs this pass over the unit, so a pattern that paints a unit is
- * laid out there.
- */
-export async function layoutPatterns(
-  root: GoFishNode,
-  session: RenderSession,
-  layOut: LayOutUnit
-): Promise<void> {
-  const found: ResolvedPattern[] = [];
-  patternsIn(root, found);
-  const byValue = new Map<Pattern, ResolvedPattern>();
-  for (const p of found) {
-    if (p.tile !== undefined) continue;
-    const same = p.shared && byValue.get(p.shared);
-    if (same) {
-      p.tile = same.tile;
-      continue;
-    }
-    await layOutPattern(p, session, layOut);
-    if (p.shared) byValue.set(p.shared, p);
-  }
-}
+/** The patterns a color config's palette holds. */
+const palettePatterns = (config: ColorConfig | undefined): Pattern[] =>
+  config?._tag === "palette" && typeof config.values !== "string"
+    ? Object.values(config.values).filter(isPattern)
+    : [];
 
 /**
- * Build the patterns of the palettes in the color scale, each with no rows,
- * into the scale's own `patterns` map, which `resolvePaint` reads for a
- * value the scale maps to a pattern, and lay them out. Whatever lowers
- * through the scale runs it first: the render that owns the scale after its
- * layout, when the scale is complete, and each pattern's unit after its own
- * layout, which may add the values it reads. A pattern already built is
- * skipped, so running it again builds only what is new.
+ * Lay out every pattern the render paints with, once the color scale is
+ * resolved and before anything is lowered: each pattern the tree paints
+ * with, as the color walk found them (`found`), and each pattern of a
+ * palette the render applies (the scale's own config and the configs in
+ * `found`), built with no rows into the scale's `patterns` map, which
+ * `resolvePaint` reads for a value the scale maps to a pattern. A pattern
+ * the walk reached twice (a unit's own layout walks it too) is laid out
+ * once: it has its tile.
  */
-export async function layoutPalettePatterns(
+export async function layoutPatterns(
+  found: PaintsFound,
   session: RenderSession,
   layOut: LayOutUnit
 ): Promise<void> {
+  for (const p of found.patterns)
+    if (p.tile === undefined) await layOutPattern(p, session, layOut);
   const scale = session.scaleContext.unit as {
-    color?: Map<unknown, PalettePaint>;
+    colorConfig?: ColorConfig;
     patterns?: ScalePatterns;
   };
-  if (!(scale?.color instanceof Map)) return;
-  for (const value of scale.color.values()) {
-    if (!isPattern(value) || scale.patterns?.has(value)) continue;
-    const built = await resolvePattern(value);
-    (scale.patterns ??= new Map()).set(value, built);
-    await layOutPattern(built, session, layOut);
-  }
+  for (const config of [scale?.colorConfig, ...found.configs])
+    for (const value of palettePatterns(config)) {
+      if (scale.patterns?.has(value)) continue;
+      const built = await resolvePattern(value);
+      (scale.patterns ??= new Map()).set(value, built);
+      await layOutPattern(built, session, layOut);
+    }
 }

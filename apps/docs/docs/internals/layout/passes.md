@@ -112,7 +112,8 @@ without one never loads the polyfill.
 **Location**: `src/ast/gofish.tsx:172`
 
 ```typescript
-child.resolveColorScale();
+const found: PaintsFound = { patterns: [], configs: [] };
+child.resolveColorScale(found);
 ```
 
 **Implementation**: `src/ast/_node.ts:175-192`
@@ -126,15 +127,17 @@ This pass traverses the tree and:
 **Example**: In a bar chart with `fill: "category"`, each unique category value gets assigned a color from the palette.
 
 **Patterns.** Right after it, `layout()` calls `layoutPatterns`
-(`src/ast/patternUnits.ts`). A pattern `fill` or `stroke` was already built over
-the mark's rows when the mark read its channels; its unit is an ordinary node,
-the shape recorded it in its node's `paints` list, and its colors joined the
-scale through `colorChildren()` in `_node.ts`. This step lays out the unit of
-each pattern in a `paints` list, once per `shared` value, with `layout()`
+(`src/ast/patternUnits.ts`) once. A pattern `fill` or `stroke` was already built
+over the mark's rows when the mark read its channels; its unit is an ordinary
+node among its node's `patterns`, and its colors joined the scale through
+`forEachColorChild()` in `_node.ts`. The color walk gathered every such
+pattern, and every `colorConfig` a node applied, into `found`, so this step
+walks no tree: it lays out the unit of each gathered pattern with `layout()`
 itself in a session that shares the scale, lowers it, and stores the tile on
-the pattern for the shapes' `lower` to read. The patterns a palette holds are
-laid out later, by `layoutPalettePatterns`, which only the render that owns
-the scale calls (see
+the pattern for the shapes' `lower` to read. It then builds each pattern a
+palette holds (the scale's own config and the gathered ones) from the
+palette's entries, and lays it out the same way, so the legend and every
+lowering find it built (see
 [Rendering: Pattern paints](/internals/core/rendering#pattern-paints)).
 
 ### Pass 3: Reference Resolution

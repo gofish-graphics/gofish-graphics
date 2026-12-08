@@ -4,7 +4,7 @@
 // </gofish-wiki>
 
 import { isLength } from "./length";
-import { isPatternChannel, isResolvedPattern } from "./paint";
+import { isPatternChannel, isResolvedPattern, type PaintValue } from "./paint";
 import type { Pattern } from "../families/pattern";
 import {
   MaybeValue,
@@ -429,13 +429,12 @@ export const inferColor = <T extends Record<string, any>>(
     | LiteralValue
     | undefined,
   data: T[]
-): MaybeValue<string> | undefined => {
+): PaintValue | undefined => {
   if (accessor === undefined) return undefined;
   if (isValue(accessor)) return accessor as MaybeValue<string>;
   // A pattern built over the rows (`resolveChannelAccessors`) is a paint as
   // it is.
-  if (isResolvedPattern(accessor))
-    return accessor as unknown as MaybeValue<string>;
+  if (isResolvedPattern(accessor)) return accessor;
   const resolved = firstRowValue(accessor, data);
   if (resolved.kind === "none") return undefined;
   return resolved.kind === "literal"

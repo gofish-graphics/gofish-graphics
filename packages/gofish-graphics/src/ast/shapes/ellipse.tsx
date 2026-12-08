@@ -1,5 +1,5 @@
 import { color6 } from "../../color";
-import { paintSeed, resolvePaint, type PaintValue } from "../paint";
+import { resolvePaint, type PaintValue } from "../paint";
 import { path, transformPath } from "../../path";
 import { GoFishNode, outlineOverhang } from "../_node";
 import { GoFishAST } from "../_ast";
@@ -68,8 +68,6 @@ export const Ellipse = ({
       // Expose `dims` so resolveAliases / resolveEmbedding can author it in place
       // (same array the closures below capture). See rect.tsx / _node passes.
       args: { dims },
-      // Used to seed the unit color scale. Prefer whichever channel is data-driven.
-      color: paintSeed(fill, stroke),
       paints: [fill, stroke],
       strokeOverhang: outlineOverhang(stroke, strokeWidth),
       resolveUnderlyingSpace: (
@@ -140,7 +138,7 @@ export const Ellipse = ({
       // pushed through `toPixel`) instead of JSX. Mirror the geometry the
       // legacy render computed.
       lower: (
-        { intrinsicDims, transform, coordinateTransform, toPixel },
+        { pageBox, intrinsicDims, transform, coordinateTransform, toPixel },
         _children,
         node
       ): DisplayList.DisplayItem[] => {
@@ -153,15 +151,9 @@ export const Ellipse = ({
 
         const displayDims = displayDimsOf(intrinsicDims, transform);
 
-        const place = {
-          intrinsicDims,
-          transform,
-          coordinateTransform,
-          toPixel,
-        };
-        const resolvedFill = resolvePaint(fill, node, place);
+        const resolvedFill = resolvePaint(fill, node, pageBox);
         const resolvedStroke =
-          resolvePaint(stroke, node, place) ?? resolvedFill ?? "black";
+          resolvePaint(stroke, node, pageBox) ?? resolvedFill ?? "black";
 
         const elementStyle = lowerStyle({
           fill: resolvedFill,

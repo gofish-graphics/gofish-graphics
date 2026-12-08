@@ -3,7 +3,7 @@
 // </gofish-wiki>
 
 import { color6 } from "../../color";
-import { paintSeed, resolvePaint, type PaintValue } from "../paint";
+import { resolvePaint, type PaintValue } from "../paint";
 import { path, transformPath } from "../../path";
 import { GoFishNode, outlineOverhang } from "../_node";
 import { GoFishAST } from "../_ast";
@@ -169,8 +169,6 @@ export const Rect = ({
         opacity,
         dims,
       },
-      // Used to seed the unit color scale. Prefer whichever channel is data-driven.
-      color: paintSeed(fill, stroke),
       paints: [fill, stroke],
       strokeOverhang: outlineOverhang(stroke, strokeWidth),
       resolveUnderlyingSpace: (
@@ -298,7 +296,7 @@ export const Rect = ({
       // pushed through `toPixel`) instead of JSX. Mirror the geometry the
       // legacy render computed.
       lower: (
-        { intrinsicDims, transform, coordinateTransform, toPixel },
+        { pageBox, intrinsicDims, transform, coordinateTransform, toPixel },
         _children,
         node
       ): DisplayList.DisplayItem[] => {
@@ -319,15 +317,9 @@ export const Rect = ({
           return { min, max, center: (min + max) / 2, size: max - min };
         });
 
-        const place = {
-          intrinsicDims,
-          transform,
-          coordinateTransform,
-          toPixel,
-        };
-        const resolvedFill = resolvePaint(fill, node, place);
+        const resolvedFill = resolvePaint(fill, node, pageBox);
         const resolvedStroke =
-          resolvePaint(stroke, node, place) ?? resolvedFill ?? "black";
+          resolvePaint(stroke, node, pageBox) ?? resolvedFill ?? "black";
 
         const elementStyle = lowerStyle({
           fill: resolvedFill,

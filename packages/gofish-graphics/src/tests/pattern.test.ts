@@ -11,6 +11,7 @@
 import * as GoFish from "../../dist/index.js";
 import { DisplayList, Frontend } from "gofish-ir";
 import { check, items, report } from "./testHelpers";
+import { tileOf } from "../ast/paint";
 
 const {
   chart,
@@ -355,7 +356,7 @@ console.log("\n# a node lays out every pattern it paints with, fill or stroke");
   );
 }
 
-console.log("\n# marks that share a pattern value share one laid-out unit");
+console.log("\n# marks that share a pattern value draw one def");
 {
   const shared = Pattern.lines({ gap: 5 });
   const dl = await chart(rows, { w: 200, h: 200, axes: false })
@@ -364,9 +365,15 @@ console.log("\n# marks that share a pattern value share one laid-out unit");
     .toDisplayList();
   const fills = rectsOf(dl).map((r: any) => r.style.fill);
   check(
-    "four bars, one tile: the same unit items",
+    "four bars, one tile: equal paints, so one pattern def",
     fills.length === 4 &&
-      fills.every((f: any) => isPattern(f) && f.unit === fills[0].unit),
+      fills.every(
+        (f: any) =>
+          isPattern(f) &&
+          DisplayList.patternKey(f) === DisplayList.patternKey(fills[0])
+      ) &&
+      (DisplayList.displayListToSVG(dl).match(/<pattern /g) ?? []).length ===
+        1,
     fills
   );
   const byField = await chart(rows, { w: 200, h: 200, axes: false })
@@ -574,6 +581,50 @@ console.log("\n# a pattern's unit may read a value the palette maps to a pattern
           JSON.stringify(r.style.fill.unit).includes('"kind":"pattern"')
         ),
     dl instanceof Error ? dl.message : dl.items
+  );
+}
+
+console.log("\n# a tile counts a stroke by the rule a mark's outline follows");
+{
+  // `outlinePaint`: a stroke inks unless it is "none" or "transparent",
+  // and only with a width.
+  const square = (style: DisplayList.Style) => [
+    { kind: "rect" as const, x: 0, y: 0, w: 4, h: 4, style },
+  ];
+  const transparent = tileOf(
+    square({ fill: "black", stroke: "transparent", strokeWidth: 4 })
+  );
+  check(
+    "a transparent stroke adds nothing to the tile",
+    transparent.w === 4 && transparent.h === 4,
+    transparent
+  );
+  const unset = tileOf(square({ fill: "black", strokeWidth: 4 }));
+  check(
+    "a stroke width with no stroke set is ink, as on a mark's outline",
+    unset.w === 8 && unset.h === 8,
+    unset
+  );
+}
+
+console.log("\n# an enclosure anchors its pattern to its box");
+{
+  const { enclose, circle, layer } = GoFish as any;
+  const dl = await chart([{}], { axes: false })
+    .mark(
+      layer([
+        enclose({ padding: 8, fill: Pattern.dots({ anchor: "box" }) }, [
+          circle({ r: 10, fill: "none", stroke: "black" }),
+        ]),
+      ])
+    )
+    .toDisplayList();
+  const box = items(dl).find((i: any) => isPattern(i.style?.fill));
+  const [x, y] = box?.style.fill.origin ?? [0, 0];
+  check(
+    "the origin is the enclosure's top-left, not the page's",
+    box !== undefined && (x !== 0 || y !== 0),
+    box
   );
 }
 

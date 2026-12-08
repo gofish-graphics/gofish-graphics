@@ -147,7 +147,6 @@ export function LabelText(opts: LabelNodeOptions): LabelNode {
   const node: GoFishNode = new GoFishNode(
     {
       type: "label",
-      color: typeof opts.fill === "string" ? opts.fill : undefined,
       resolveUnderlyingSpace: () => [UNDEFINED, UNDEFINED],
       // A label has a size of its own, known before layout: its box at its
       // base angle, centered on its origin, as `layout` lays it out. So a

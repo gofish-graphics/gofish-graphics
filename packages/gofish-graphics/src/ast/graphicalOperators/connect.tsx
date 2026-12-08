@@ -13,7 +13,7 @@ import type { BlendMode } from "../blendMode";
 import { projectBy, type SplitBy } from "../datumProjection";
 import { GoFishNode, defaultGeometry, outlineOverhang } from "../_node";
 import { outlinePaint, pathOutline } from "../geometry";
-import { paintSeed, resolvePaint, type PaintValue } from "../paint";
+import { resolvePaint, type PaintValue } from "../paint";
 import type { DisplayList } from "gofish-ir";
 import {
   lowerStyle,
@@ -280,14 +280,9 @@ export const connect = createNodeOperator(
         type: "connect",
         // Labeled by its outline: a line at its end, a band inside itself.
         labelPlacement: "outline",
-        // The domain-building walk (`GoFishNode.resolveColorScale`) only
-        // reads a node's single `color` property to register a field-valued
-        // paint into the shared discrete-color scale. Prefer whichever
-        // channel is data-driven — same idiom as rect/petal's `color`. By the
-        // time Connect sees them, field-valued paints have already been
-        // resolved to `Value`s by `resolveGroupFill` (chart.ts), so
-        // `isValue` distinguishes data-driven from a literal color.
-        color: paintSeed(fill, stroke),
+        // By the time Connect sees them, field-valued paints have already
+        // been resolved to `Value`s by `resolveGroupFill` (chart.ts), so the
+        // color scale tells data-driven paint from a literal color.
         paints: [fill, stroke],
         // Its outline is drawn in the stroke, or else in its fill color
         // (`lower`).
@@ -919,27 +914,14 @@ export const connect = createNodeOperator(
         // (connector beneath the marks) is the connect node's zOrder(-1),
         // resolved globally by the bake — not this method's concern.
         lower: (
-          {
-            intrinsicDims,
-            transform,
-            renderData,
-            coordinateTransform,
-            toPixel,
-            local,
-          },
+          { pageBox, renderData, coordinateTransform, toPixel, local },
           _children,
           node
         ): DisplayList.DisplayItem[] => {
-          const place = {
-            intrinsicDims,
-            transform,
-            coordinateTransform,
-            toPixel,
-          };
           const rawFill: MaybeValue<string> | undefined =
             fill ?? renderData.defaultColor;
-          const resolvedFill = resolvePaint(rawFill, node, place);
-          const resolvedStroke = resolvePaint(stroke, node, place);
+          const resolvedFill = resolvePaint(rawFill, node, pageBox);
+          const resolvedStroke = resolvePaint(stroke, node, pageBox);
 
           const style = lowerStyle({
             ...paintOf(resolvedFill, resolvedStroke),

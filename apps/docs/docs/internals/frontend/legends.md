@@ -80,8 +80,8 @@ patterns draws each swatch with the pattern the scale built for it (see
 swatch is sized from its paint (`swatchSize`): a color's swatch is 10×10 px,
 and a pattern's grows to show at least two of the pattern's tiles each way, so
 a coarse pattern still reads as a pattern. The tile is known only once the
-pattern is laid out, so the render that owns the scale lays out the palette's
-patterns (`layoutPalettePatterns`) before it builds the legend.
+pattern is laid out; `layoutPatterns` lays out every pattern a palette holds
+right after the color scale is resolved, before the legend is built.
 
 The order is the one the plot lays its color series out in down the screen,
 when it lays them out along y, and the color scale's own otherwise. The legend

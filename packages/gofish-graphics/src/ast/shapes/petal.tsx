@@ -1,4 +1,4 @@
-import { paintSeed, resolvePaint, type PaintValue } from "../paint";
+import { resolvePaint, type PaintValue } from "../paint";
 import { GoFishNode, outlineOverhang } from "../_node";
 import { GoFishAST } from "../_ast";
 import type { DisplayList } from "gofish-ir";
@@ -42,9 +42,6 @@ export const Petal = ({
       // Expose `dims` so resolveAliases / resolveEmbedding can author it in place
       // (same array the closures below capture). See rect.tsx / _node passes.
       args: { dims },
-      // Seed the unit color scale. Prefer whichever channel is data-driven, so
-      // `fill: "species"` registers its category (like rect/ellipse do).
-      color: paintSeed(fill, stroke),
       paints: [fill, stroke],
       strokeOverhang: outlineOverhang(stroke, strokeWidth),
       // inferDomains: () => {
@@ -110,7 +107,7 @@ export const Petal = ({
       // direction of its angular center, baked into each point before
       // `toPixel`.
       lower: (
-        { intrinsicDims, transform, coordinateTransform, toPixel },
+        { pageBox, intrinsicDims, transform, coordinateTransform, toPixel },
         _children,
         node
       ): DisplayList.DisplayItem[] => {
@@ -120,15 +117,9 @@ export const Petal = ({
         const isYEmbedded = dims[1].embedded;
         const displayDims = displayDimsOf(intrinsicDims, transform);
 
-        const place = {
-          intrinsicDims,
-          transform,
-          coordinateTransform,
-          toPixel,
-        };
-        const resolvedFill = resolvePaint(fill, node, place);
+        const resolvedFill = resolvePaint(fill, node, pageBox);
         const resolvedStroke =
-          resolvePaint(stroke, node, place) ?? resolvedFill;
+          resolvePaint(stroke, node, pageBox) ?? resolvedFill;
 
         // Both aesthetic — transformed point rect.
         if (!isXEmbedded && !isYEmbedded) {

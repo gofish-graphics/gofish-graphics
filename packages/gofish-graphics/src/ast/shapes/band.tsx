@@ -27,7 +27,7 @@
  *   draws it (`drawnRowPoints`), so a tooltip can focus one row of it.
  */
 import { color6 } from "../../color";
-import { paintSeed, resolvePaint, type PaintValue } from "../paint";
+import { resolvePaint, type PaintValue } from "../paint";
 import {
   curve as bezierCurve,
   mapPathPoints,
@@ -345,7 +345,6 @@ export const Band = ({
       type: closed ? "ribbon" : "line",
       // Labeled by its outline: a line at its end, a band inside itself.
       labelPlacement: "outline",
-      color: paintSeed(fill, strokeColor),
       paints: [fill, strokeColor],
       strokeOverhang: outlineOverhang(strokeColor, strokeWidth),
       // A band of amounts can be moved by an offset that changes along its
@@ -455,27 +454,14 @@ export const Band = ({
         };
       },
       lower: (
-        {
-          intrinsicDims,
-          transform,
-          renderData,
-          coordinateTransform,
-          toPixel,
-          local,
-        },
+        { pageBox, renderData, coordinateTransform, toPixel, local },
         _children,
         node
       ): DisplayList.DisplayItem[] => {
         const { path, points } = renderData as LaidOutBand;
-        const place = {
-          intrinsicDims,
-          transform,
-          coordinateTransform,
-          toPixel,
-        };
-        const resolvedFill = resolvePaint(fill, node, place);
+        const resolvedFill = resolvePaint(fill, node, pageBox);
         const resolvedStroke =
-          resolvePaint(stroke, node, place) ?? resolvedFill ?? "black";
+          resolvePaint(stroke, node, pageBox) ?? resolvedFill ?? "black";
         const placed = mapPathPoints(path, local);
         // Under a coordinate transform the exact path is resampled through
         // it, adaptively, to half a pixel; with none it is drawn as it is.

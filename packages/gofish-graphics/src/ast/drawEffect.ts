@@ -40,9 +40,9 @@ export type NodeFilter =
  *  stroke and a pixel of antialiasing. */
 const INK_PAD = 4;
 
-/** One strategy's primitives, reading `input` and writing `out`, and how
- *  far it reaches past what it reads. Its inner results are named after
- *  `out`, so two stages never share a name. */
+/** One strategy drawn: its primitives, and how far it reaches past what it
+ *  reads. `stage` builds one reading `input` and writing `out`, its inner
+ *  results named after `out`, so two stages never share a name. */
 type Stage = { pad: number; primitives: DisplayList.FilterPrimitive[] };
 
 const fe = (
