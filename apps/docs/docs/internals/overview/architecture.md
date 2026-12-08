@@ -115,8 +115,10 @@ The full, code-level walkthrough of all three passes is
 
 A few systems thread through every pass rather than belonging to one:
 
-- **Contexts.** [`scopeContext`, `scaleContext`, `keyContext`](/internals/core/contexts)
-  carry variable scoping, color/axis scales, and named-element tracking down the tree.
+- **Contexts.** [`scopeContext`, `keyContext`](/internals/core/contexts)
+  carry variable scoping and named-element tracking down the tree. Scales are
+  not a context: a color scale lives on the scope that owns it, and the render
+  session binds each paint to its scale ([Color scales](/internals/layout/color-scales)).
 - **Coordinate transforms.** `polar`, `clock`, `wavy`, `geo` (and the internal identity `linear`) — pluggable
   mappings from one plane to another, applied during render.
 - **Names & scoping.** Marks can be `name`d and referenced across charts via `ref(name)` (one node) or `selectAll(name)` (many);
