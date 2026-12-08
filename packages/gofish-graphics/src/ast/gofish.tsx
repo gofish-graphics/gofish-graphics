@@ -152,6 +152,13 @@ export type PixelPosScales = [
 
 export type AxesOptions = boolean | { x?: AxisOptions; y?: AxisOptions };
 
+/** Whether a color scale has anything for a legend to show: keys, or a
+ *  gradient's extent. A gradient that maps no value (every value is owned
+ *  by a chart's own scale, `scales`) has none. */
+const drawsLegend = (scale: Scale | undefined): boolean =>
+  (isCategoricalScale(scale) && scale.color.size > 0) ||
+  (isContinuousColorScale(scale) && scale.resolved === true);
+
 /**
  * Which legend entries a chart draws. A legend holds the guides of the
  * scales that have no place in the plot: the color scale, and a length
@@ -558,12 +565,7 @@ export async function layout(
     Boolean(enabled.get(1)),
   ]);
   const unitScale = contexts.session.scaleContext.unit;
-  const hasLegend =
-    legendRead.color &&
-    ((isCategoricalScale(unitScale) && unitScale.color.size > 0) ||
-      // A gradient's entry needs values: a scale that maps none (every
-      // value is owned by a chart's own scale, `scales`) has no extent.
-      (isContinuousColorScale(unitScale) && unitScale.resolved === true));
+  const hasLegend = legendRead.color && drawsLegend(unitScale);
   const lengths = ([0, 1] as const).flatMap((dim) => {
     const opt = legendRead.lengths[dim];
     if (opt === false) return [];
@@ -589,6 +591,27 @@ export async function layout(
       child
     ),
   };
+  // A nested chart that owns a color scale (`scales`) draws its legend
+  // beside itself, unless its own `legend` turns color off.
+  // TODO(#1322): where such a legend goes is designed in the legends step.
+  for (const n of breadthFirst(child)) {
+    const own = n === child ? undefined : n.ownColorScale();
+    if (
+      own === undefined ||
+      !drawsLegend(own as Scale) ||
+      !readLegendOptions(n._chartLegend, [false, false]).color
+    )
+      continue;
+    n._chromeRequest = {
+      legend: await legendRing(
+        {
+          color: own as CategoricalScale | ContinuousColorScale,
+          lengths: [],
+        },
+        n
+      ),
+    };
+  }
   // Each node titles only the axes it draws.
   for (const n of breadthFirst(child)) {
     if (n !== child && n._chartAxes === undefined) continue;

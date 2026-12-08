@@ -307,3 +307,23 @@ export const PiesOfRawValuesIndependent: StoryObj = {
     return container;
   },
 };
+
+// Each station's panel owns its quarters' colors, so each draws its own
+// legend beside itself.
+export const NestedLegends: StoryObj = {
+  render: () => {
+    const container = initializeContainer();
+    chart(rain, { w: 440, h: 140 })
+      .flow(spread({ by: "station", dir: "x", spacing: 40 }))
+      .mark(
+        chart({
+          scales: { quarter: "independent" },
+          color: Color.palette("tableau10"),
+        })
+          .flow(spread({ by: "quarter", dir: "x", spacing: 2 }))
+          .mark(rect({ h: "rain", fill: "quarter" }))
+      )
+      .render(container);
+    return container;
+  },
+};

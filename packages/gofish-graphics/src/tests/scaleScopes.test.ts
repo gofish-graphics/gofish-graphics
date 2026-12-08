@@ -222,6 +222,39 @@ async function main() {
     );
   }
 
+  // A nested chart that owns a color scale draws its own legend beside
+  // itself, unless its `legend` turns color off.
+  {
+    const legends = async (legend: boolean | undefined) => {
+      const dl = await chart(rain, { w: 300, h: 140 })
+        .flow(spread({ by: "station", dir: "x" }))
+        .mark(
+          chart({
+            scales: { quarter: "independent" },
+            color: Color.palette("tableau10"),
+            axes: false,
+            ...(legend === undefined ? {} : { legend }),
+          })
+            .flow(spread({ by: "quarter", dir: "x" }))
+            .mark(rect({ h: "rain", fill: "quarter" }))
+        )
+        .toDisplayList({ axes: false });
+      return (items(dl) as any[]).filter(
+        (i) => i.kind === "text" && i.text === "Q1"
+      ).length;
+    };
+    check(
+      "a nested owner of a color scale draws its own legend",
+      (await legends(undefined)) === 2,
+      await legends(undefined)
+    );
+    check(
+      "legend: false on the nested chart turns it off",
+      (await legends(false)) === 0,
+      await legends(false)
+    );
+  }
+
   report();
 }
 

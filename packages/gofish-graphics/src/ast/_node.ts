@@ -114,7 +114,13 @@ import { aroundShare, plotForms } from "./solver/plotForms";
 import { toJSON, width as intervalWidth } from "../util/interval";
 import type { AxisMap, AxisScale } from "./domain";
 import { envFlag } from "../util";
-import type { AxesOptions, AxisOptions, Scale, ScaleContext } from "./gofish";
+import type {
+  AxesOptions,
+  AxisOptions,
+  LegendOptions,
+  Scale,
+  ScaleContext,
+} from "./gofish";
 import type { LabelRow } from "./axes/elaborate";
 import type { Ring } from "./geometry/ring";
 import type { ChromeRing } from "./elaborationUtils";
@@ -959,6 +965,10 @@ export class GoFishNode {
    *  setting is the render's `axes`, which is this one unless the render
    *  gives its own. Undefined on every other node. */
   public _chartAxes?: AxesOptions;
+  /** Set on the node a `chart()` resolves to: the chart's own `legend`
+   *  option. A nested chart reads it for the legend of a color scale it
+   *  owns (`scales`). Undefined on every other node. */
+  public _chartLegend?: LegendOptions;
   /**
    * Set by chrome elaboration (`elaborateChrome` in axes/elaborate.tsx) on
    * each ring of chrome it wraps around a node: a layer whose first child
@@ -1221,6 +1231,11 @@ export class GoFishNode {
    *  the color values it owns ({@link resolveColor}). Made by
    *  {@link resolveColorScale}. */
   private _colorScale?: ColorUnit;
+  /** The color scale this node owns (`scales`), once the color pass made
+   *  it: what its own legend draws. */
+  public ownColorScale(): ColorUnit | undefined {
+    return this._colorScale;
+  }
   /** Set by {@link resolveColorScale}: the nearest node around this one,
    *  itself included, that has a {@link _colorScale}, or null for none. */
   private _colorScopeNode?: GoFishNode | null;

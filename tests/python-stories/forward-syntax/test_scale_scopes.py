@@ -211,3 +211,20 @@ def story_pies_of_raw_values_independent():
         ),
         {"axes": True},
     )
+
+
+def story_nested_legends():
+    """Each panel owns its quarters' colors and draws its own legend."""
+    return (
+        chart(RAIN, w=440, h=140)
+        .flow(spread(by="station", dir="x", spacing=40))
+        .mark(
+            chart(
+                scales={"quarter": "independent"},
+                color=Color.palette("tableau10"),
+            )
+            .flow(spread(by="quarter", dir="x", spacing=2))
+            .mark(rect(h="rain", fill="quarter"))
+        ),
+        {},
+    )

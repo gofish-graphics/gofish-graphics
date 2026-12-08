@@ -1235,6 +1235,7 @@ async function frameChart(
   );
   node._chartBox = true;
   node._chartAxes = options.axes ?? true;
+  node._chartLegend = options.legend;
   return node;
 }
 
