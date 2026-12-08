@@ -217,7 +217,7 @@ function Enclose(
         // does). Where it lies is up to the parent: a spread places it by its
         // box, a layer by its origin (#1446). An avoided node is
         // a ref, which keeps its target's box whatever size it is handed.
-        // TODO(#1342): under a coord the size is in the coord's units (an
+        // TODO(#1449): under a coord the size is in the coord's units (an
         // angle in radians under polar), so this pixel padding is read in
         // them, as `spread`'s pixel `spacing` is. So a member that fills an
         // angular band is laid out in the band less 2·padding radians,
