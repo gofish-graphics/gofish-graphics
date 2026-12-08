@@ -196,13 +196,18 @@ console.log("\n# a palette may hold patterns");
   );
 }
 
-console.log("\n# a legend swatch is sized from its paint");
+console.log("\n# a legend's swatches are one size, each pattern from its corner");
 {
-  const dl = await chart(rows, {
+  const three = [...rows, { cat: "a", sex: "x", count: 10 }];
+  const dl = await chart(three, {
     w: 200,
     h: 200,
     axes: false,
-    color: Color.palette({ f: Pattern.lines({ gap: 8 }), m: "steelblue" }),
+    color: Color.palette({
+      f: Pattern.lines({ gap: 8 }),
+      m: "steelblue",
+      x: Pattern.dots({ gap: 3 }),
+    }),
   })
     .flow(spread({ by: "cat", dir: "x" }), stack({ by: "sex", dir: "y" }))
     .mark(rect({ h: "count", fill: "sex" }))
@@ -211,30 +216,54 @@ console.log("\n# a legend swatch is sized from its paint");
   const label = (s: string) =>
     all.find((i: any) => i.kind === "text" && i.text === s);
   const swatches = rectsOf(dl).filter((r: any) => r.x > 200);
-  const patterned = swatches.find((r: any) => isPattern(r.style.fill));
-  const colored = swatches.find((r: any) => typeof r.style.fill === "string");
+  const patterned = swatches.filter((r: any) => isPattern(r.style.fill));
+  const tiles = patterned.map((r: any) => r.style.fill);
+  const w = Math.max(10, ...tiles.map((t: any) => 2 * t.w));
+  const h = Math.max(10, ...tiles.map((t: any) => 2 * t.h));
   check(
-    "a pattern swatch shows at least two tiles each way",
-    patterned !== undefined &&
-      patterned.w >= 2 * patterned.style.fill.w - 1e-6 &&
-      patterned.h >= 2 * patterned.style.fill.h - 1e-6 &&
-      patterned.w > 10,
-    patterned
+    "three swatches, two of them patterns of different tiles",
+    swatches.length === 3 &&
+      patterned.length === 2 &&
+      tiles[0].w !== tiles[1].w,
+    swatches
   );
   check(
-    "a color swatch stays 10 by 10",
-    colored?.w === 10 && colored?.h === 10,
-    colored
+    "every swatch, a color's too, is the largest any entry needs",
+    swatches.every(
+      (r: any) => Math.abs(r.w - w) < 1e-6 && Math.abs(r.h - h) < 1e-6
+    ),
+    { w, h, swatches }
   );
-  const f = label("f");
-  const m = label("m");
   check(
-    "the labels line up past the widest swatch",
-    f !== undefined &&
-      m !== undefined &&
-      Math.abs(f.x - m.x) < 1e-6 &&
-      f.x > patterned.x + patterned.w,
-    { f, m, patterned }
+    "each swatch's pattern starts at the swatch's corner",
+    patterned.every(
+      (r: any) =>
+        Math.abs(r.style.fill.origin[0] - r.x) < 1e-6 &&
+        Math.abs(r.style.fill.origin[1] - r.y) < 1e-6
+    ),
+    patterned.map((r: any) => ({ x: r.x, y: r.y, origin: r.style.fill.origin }))
+  );
+  const bars = rectsOf(dl).filter(
+    (r: any) => r.x < 200 && isPattern(r.style.fill)
+  );
+  check(
+    "the bars keep the palette's own anchor, the page",
+    bars.length > 0 &&
+      bars.every(
+        (r: any) => r.style.fill.origin[0] === 0 && r.style.fill.origin[1] === 0
+      ),
+    bars
+  );
+  const labels = ["f", "m", "x"].map(label);
+  check(
+    "the labels line up past the swatches",
+    labels.every(
+      (t: any) =>
+        t !== undefined &&
+        Math.abs(t.x - labels[0].x) < 1e-6 &&
+        t.x > swatches[0].x + w
+    ),
+    labels
   );
 }
 

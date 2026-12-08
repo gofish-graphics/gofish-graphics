@@ -15,7 +15,13 @@ import { datum } from "../data";
 import type { CategoricalScale, ContinuousColorScale } from "../gofish";
 import { orientSide, wrapperDirection } from "../axisDirection";
 import { keysDownTheScreen } from "../constraints/distribute";
-import { isPattern, type PalettePaint, type ScalePatterns } from "../paint";
+import {
+  isPattern,
+  resolvedPattern,
+  type PaintValue,
+  type PalettePaint,
+  type ScalePatterns,
+} from "../paint";
 
 /**
  * Legend elaboration: turn the resolved color scale into ordinary GoFish shapes
@@ -45,9 +51,9 @@ const SWATCH_TILES = 2; // a pattern swatch shows at least this many tiles each 
 
 type Size = { w: number; h: number };
 
-/** A swatch's size from its paint: a color's is `SWATCH_SIZE` square; a
- *  pattern's grows to show at least `SWATCH_TILES` of its tiles each way,
- *  so a coarse pattern reads as a pattern and not as a glyph. */
+/** The size a swatch needs for its paint: a color's is `SWATCH_SIZE`
+ *  square; a pattern's grows to show at least `SWATCH_TILES` of its tiles
+ *  each way, so a coarse pattern reads as a pattern and not as a glyph. */
 function swatchSize(
   paint: PalettePaint,
   patterns: ScalePatterns | undefined
@@ -59,19 +65,31 @@ function swatchSize(
   };
 }
 
-/** One entry: a swatch of `size` drawn with the value it explains, through
- *  the color scale as a mark's fill is (a palette's pattern with the pattern
- *  the scale built from it), and its label, which starts `slotW` past the
- *  swatch's start so the column's labels line up. */
-function legendRow(key: any, size: Size, slotW: number): GoFishNode {
+/** What a swatch is filled with: the value it explains, through the color
+ *  scale as a mark's fill is. A palette's pattern is drawn with the pattern
+ *  the scale built from it, anchored to the swatch's own box, as a mark's
+ *  `anchor: "box"` pattern is, so every swatch starts with a whole tile at
+ *  its corner. */
+function swatchFill(
+  key: any,
+  paint: PalettePaint,
+  patterns: ScalePatterns | undefined
+): PaintValue {
+  const built = isPattern(paint) ? patterns?.get(paint) : undefined;
+  if (built === undefined) return datum(key);
+  return resolvedPattern({
+    ...built,
+    pattern: { ...built.pattern, anchor: "box" },
+  });
+}
+
+/** One entry: a swatch of `size` filled with `fill`, and its label after
+ *  it. */
+function legendRow(key: any, fill: PaintValue, size: Size): GoFishNode {
   return (Spread as any)(
-    {
-      dir: "x",
-      spacing: SWATCH_LABEL_GAP + slotW - size.w,
-      alignment: "middle",
-    },
+    { dir: "x", spacing: SWATCH_LABEL_GAP, alignment: "middle" },
     [
-      Rect({ ...size, fill: datum(key) }),
+      Rect({ ...size, fill }),
       Text({ text: String(key), fontSize: LABEL_FONT_SIZE, fill: LABEL_COLOR }),
     ]
   ) as GoFishNode;
@@ -79,18 +97,21 @@ function legendRow(key: any, size: Size, slotW: number): GoFishNode {
 
 /**
  * The swatch column: one row per entry of `colorMap`, in that order, top to
- * bottom (a `Spread({dir:"y"})` reads top-down). Each swatch is sized from
- * its paint (`swatchSize`); a row is as tall as its swatch or its label, and
- * every label starts past the widest swatch.
+ * bottom (a `Spread({dir:"y"})` reads top-down). Every swatch of the column
+ * is one size, the largest any entry needs each way (`swatchSize`), so the
+ * swatches line up and the labels start at one x.
  */
 export async function legendColumn(
   colorMap: Map<any, PalettePaint>,
   patterns?: ScalePatterns
 ): Promise<GoFishNode> {
   const sizes = [...colorMap.values()].map((p) => swatchSize(p, patterns));
-  const slotW = Math.max(SWATCH_SIZE, ...sizes.map((s) => s.w));
-  const rows = [...colorMap.keys()].map((key, i) =>
-    legendRow(key, sizes[i], slotW)
+  const size = {
+    w: Math.max(SWATCH_SIZE, ...sizes.map((s) => s.w)),
+    h: Math.max(SWATCH_SIZE, ...sizes.map((s) => s.h)),
+  };
+  const rows = [...colorMap].map(([key, paint]) =>
+    legendRow(key, swatchFill(key, paint, patterns), size)
   );
   // `Spread` returns a PromiseWithRender — await the real node.
   const col = (await (Spread as any)(

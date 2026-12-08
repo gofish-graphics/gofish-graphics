@@ -11,14 +11,13 @@ from gofish import (
     Unit,
     chart,
     derive,
-    line,
     rect,
     ribbon,
     spread,
     stack,
     text,
 )
-from python_stories.data import DRIVING_SHIFTS, NIGHTINGALE, UNEMPLOYMENT
+from python_stories.data import NIGHTINGALE, UNEMPLOYMENT
 
 VALUES = [
     {"k": "a", "v": 28},
@@ -201,26 +200,6 @@ def story_vintage_rose():
                 stroke="#3b3026",
                 stroke_width=0.8,
                 effect=[Effect.roughen(), Effect.grain(amount=0.4)],
-            )
-        ),
-        {},
-    )
-
-
-def story_hand_drawn_lines():
-    return (
-        chart(
-            DRIVING_SHIFTS,
-            w=480,
-            h=280,
-            axes={"x": {"title": False}, "y": {"title": "dollars per gallon"}},
-        ).mark(
-            line(
-                x="year",
-                y="gas",
-                stroke="#222",
-                stroke_width=3,
-                effect=Effect.roughen(amount=5, scale=60),
             )
         ),
         {},

@@ -2,7 +2,6 @@ import type { Meta, StoryObj } from "@storybook/html";
 import { initializeContainer } from "../helper";
 import { nightingale } from "../../src/data/nightingale";
 import { unemployment } from "../../src/data/unemployment";
-import { drivingShifts } from "../../src/data/drivingShifts";
 import {
   Baseline,
   chart,
@@ -10,7 +9,6 @@ import {
   Coord,
   derive,
   Effect,
-  line,
   Pattern,
   rect,
   ribbon,
@@ -230,38 +228,6 @@ export const VintageRose: StoryObj = {
           stroke: "#3b3026",
           strokeWidth: 0.8,
           effect: [Effect.roughen(), Effect.grain({ amount: 0.4 })],
-        })
-      )
-      .render(container);
-    return container;
-  },
-};
-
-// A line drawn by hand: the line wobbles as a pen would draw it, while the
-// axes and their lettering stay crisp.
-export const HandDrawnLines: StoryObj = {
-  tags: ["gallery"],
-  parameters: {
-    gallery: {
-      title: "Hand-Drawn Line Chart",
-      description:
-        "The average US price of gasoline from 1956 to 2010, drawn as a thick wobbly line as if sketched with a pen.",
-    },
-  },
-  render: () => {
-    const container = initializeContainer();
-    chart(drivingShifts, {
-      w: 480,
-      h: 280,
-      axes: { x: { title: false }, y: { title: "dollars per gallon" } },
-    })
-      .mark(
-        line({
-          x: "year",
-          y: "gas",
-          stroke: "#222",
-          strokeWidth: 3,
-          effect: Effect.roughen({ amount: 5, scale: 60 }),
         })
       )
       .render(container);
