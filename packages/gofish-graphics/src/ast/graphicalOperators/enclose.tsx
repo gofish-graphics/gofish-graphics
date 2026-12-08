@@ -211,10 +211,11 @@ function Enclose(
             );
           return fillingLayout(shape, padding, size, scales, children, space);
         }
-        // Handed a box, the outline draws inside it, as a rect does: the
-        // members are laid out in the box less the padding on each side, so
-        // the padded outline around members that fill that room is the box
-        // (its stroke reaches past it, as a rect's does). An avoided node is
+        // Handed a box, the members are laid out in the box less the padding
+        // on each side, so the padded outline around members that fill that
+        // room is the box's size (its stroke reaches past it, as a rect's
+        // does). Where it lies is up to the parent: a spread places it by its
+        // box, a layer by its origin (#1446). An avoided node is
         // a ref, which keeps its target's box whatever size it is handed.
         // TODO(#1342): under a coord the size is in the coord's units (an
         // angle in radians under polar), so this pixel padding is read in

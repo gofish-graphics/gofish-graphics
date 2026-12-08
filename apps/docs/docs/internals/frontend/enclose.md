@@ -83,9 +83,11 @@ the enclosure's own box.
 
 Layout lays the children out in the box the enclosure is handed less
 `padding` on each side (a ref keeps its target's box whatever size it is
-handed). So, as a rect does, the enclosure draws inside the box it is
-handed: on an axis that a member fills, the padded box spans the box it is
-handed. A box shape draws that box (its stroke reaches past it, as a
+handed). So on an axis that a member fills, the padded box is the size it
+is handed. A parent that places children by their box, as a `spread` does,
+puts it inside the box it hands; a `layer` places children by their origin,
+so there the outline starts one `padding` before the room, and a sibling
+that fills the room draws one `padding` past it (#1446). A box shape draws that box (its stroke reaches past it, as a
 rect's does), and a fillet stays inside it. A blob, hull or spine reaches
 up to about 3.5 px past it, since the smoothing rounds a corner by pushing
 the outline out (#1161), and an oval may reach further. Layout

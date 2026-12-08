@@ -121,7 +121,9 @@ under the members.
 An `enclose` handed a size, e.g., by a `spread` or a chart's `w` and `h`,
 lays its members out in that size less `padding` on each side. A member that
 fills the width it is given leaves the padded box exactly that size, as a
-rect would be. `Shape.box()` and `Shape.fillet()` stay inside that box. A
+rect would be. A `spread` places it by that box, so it stays inside the
+size; a `layer` places it by its origin, so its outline starts one `padding`
+before (#1446). `Shape.box()` and `Shape.fillet()` stay inside that box. A
 blob, hull or spine can reach past it by up to about 3.5 px (less with a
 larger padding), and an oval may reach past it further. A member placed by data positions spans the pixels its
 positions map to, and the outline goes around that. A room narrower than
