@@ -117,9 +117,18 @@ type KeyedDomain = DomainId & {
   space: UnderlyingSpace;
 };
 
-/** What the domain of a space is ({@link DomainId}), and its key: its
- *  unit's representative, or, for values with no unit (literals), the top
- *  of their set, which is a key of its own. */
+/** The key of a domain from its parts: what names its values (its unit's
+ *  representative, or, for values with no unit, the top of their set),
+ *  and the parts of its {@link DomainId}. Keys are only ever built here,
+ *  never read back apart. */
+const domainKey = (
+  name: string,
+  { kind, local }: Pick<DomainId, "kind" | "local">
+): string =>
+  name + (local ? "/local" : "") + (kind === "width" ? "/width" : "");
+
+/** What the domain of a space is ({@link DomainId}), and its key
+ *  ({@link domainKey}). */
 const domainId = (
   space: UnderlyingSpace | undefined,
   seat: Seat
@@ -130,13 +139,13 @@ const domainId = (
   // content of a data-valued box) share one domain in their scope, kept
   // apart from the domain of positions on the axis: they are not
   // positions in the scope's frame.
-  const key = (unit ?? `set:${seat.top.uid}`) + (local ? "/local" : "");
   // An origin-less space (a middle alignment) has only widths, no data
   // positions, so its domain is the unit's domain of widths, kept apart
   // from the domain of positions (`domainOver`).
-  return domainOver(placeBaseline(space)) === "widths"
-    ? { unit, kind: "width", local, key: `${key}/width` }
-    : { unit, kind: "position", local, key };
+  const kind =
+    domainOver(placeBaseline(space)) === "widths" ? "width" : "position";
+  const key = domainKey(unit ?? `set:${seat.top.uid}`, { kind, local });
+  return { unit, kind, local, key };
 };
 
 /**
@@ -189,7 +198,9 @@ export class KeyedDomains {
       for (const domains of axes)
         for (const [key, local] of domains) {
           if (!local.local || local.unit === undefined) continue;
-          const onAxis = domains.get(key.replace("/local", ""));
+          const onAxis = domains.get(
+            domainKey(local.unit, { kind: local.kind, local: false })
+          );
           if (onAxis === undefined) continue;
           domains.set(key, {
             ...local,

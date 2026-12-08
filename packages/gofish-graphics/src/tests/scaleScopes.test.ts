@@ -895,6 +895,36 @@ async function main() {
     }
   }
 
+  // A domain key is built from its parts, never edited as a string: glyphs
+  // sized by a column whose name holds "/local" share the axis's domain of
+  // that column as any other column's glyphs do.
+  for (const col of ["v", "v/locale", "price/local_currency"]) {
+    const pts = [
+      { k: "a", x: 1, [col]: 100 },
+      { k: "b", x: 3, [col]: 60 },
+    ];
+    const parts = [
+      { k: "a", q: "Q1", [col]: 10 },
+      { k: "a", q: "Q2", [col]: 40 },
+      { k: "b", q: "Q1", [col]: 20 },
+      { k: "b", q: "Q2", [col]: 5 },
+    ];
+    const dl = await chart(pts, { w: 300, h: 200 })
+      .flow(scatter({ by: "k", x: "x", y: col }))
+      .mark(
+        chart({ w: 40, h: 40, axes: false })
+          .flow(join(parts, { on: "k" }), spread({ by: "q", dir: "x" }))
+          .mark(rect({ h: col, fill: "glyph" }))
+      )
+      .toDisplayList({ w: 300, h: 200 });
+    const hs = fills(dl, "glyph").map((r) => r.h);
+    check(
+      `column ${JSON.stringify(col)}: the glyphs share the axis's domain`,
+      [4, 16, 8, 2].every((h, i) => Math.abs(hs[i] - h) < 1e-6),
+      hs
+    );
+  }
+
   report();
 }
 
