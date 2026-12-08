@@ -3386,8 +3386,8 @@ to a theming API than to axis inference: a discrete color or symbol
 channel resolves by looking up a category in an inherited theme scope,
 with local operators or marks able to override the palette.
 
-The current code does this with a `unit.color` map on `scaleContext`
-(seeded by `resolveColorScale` in `_node.ts`), which is enough for
+The current code does this with one color scale per unit in each color
+scope (made by `resolveColorScale` in `_node.ts`), which is enough for
 GoFish today but is not yet a general theming system. Future work. See
 [Color Scale Resolution](/internals/layout/color-scales) for what is
 implemented today.

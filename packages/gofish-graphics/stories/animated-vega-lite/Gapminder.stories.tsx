@@ -44,7 +44,6 @@ import {
   Animation,
   Curve,
 } from "../../src/lib";
-// The identity transform is internal (not a public `Coord`); see `sparkRow`.
 import { SMOOTH_CURVES, channelSpline } from "../../src/spline";
 import { pausedClock } from "./pausedClock";
 import data from "vega-datasets";

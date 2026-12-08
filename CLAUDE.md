@@ -103,7 +103,7 @@ All paths are relative to `packages/gofish-graphics/`:
 
 Each render creates one `RenderSession` (`src/ast/_node.ts`), the state its passes share:
 
-- `scaleContext` - Scales keyed by measure (the color scale lives here)
+- `colorConfig`, `paintScales` - The render's color statement, and the color scale each data-valued paint is drawn with (the scales live on the scopes that own them)
 - `tokenContext` - Nodes registered under `createName` tokens, which refs resolve against
 - `keyedDomains` - Per axis and unit, the data range sized nodes map into, and whether an axis is drawn over it
 

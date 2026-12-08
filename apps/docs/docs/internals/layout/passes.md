@@ -46,9 +46,8 @@ The rendering process begins with the `gofish()` function in `src/ast/gofish.tsx
 ```tsx
 const runGofish = async (): Promise<LayoutData> => {
   const session: RenderSession = {
-    scopeContext: new Map(),
-    scaleContext: { unit: { color: new Map() } },
-    keyContext: {},
+    tokenContext: new Map(),
+    colorConfig,
   };
 
   try {
@@ -64,8 +63,6 @@ const runGofish = async (): Promise<LayoutData> => {
 
     return {
       ...layoutResult,
-      scaleContext: session.scaleContext,
-      keyContext: session.keyContext,
     };
   } finally {
     // session is per-run and naturally discarded here
@@ -94,9 +91,9 @@ The layout phase is handled by the `layout()` function, which performs multiple 
 
 Three per-run session contexts are initialized:
 
-- **`scopeContext`**: Manages variable scoping and data bindings (type: `Map`)
-- **`scaleContext`**: Stores computed color scales and scale mappings (type: `{ unit: { color: Map<any, string> } }`)
-- **`keyContext`**: Maps string keys to nodes for axis labeling (type: `{ [key: string]: GoFishNode }`)
+- **`tokenContext`**: Maps `createName` tokens to the nodes refs resolve against (type: `Map`)
+- **`colorConfig`**: The render's own color statement, applied at the root unless the root states one of its own
+- **`paintScales`**: Set by the color pass: the color scale each data-valued paint is drawn with
 
 These are attached to the render session and propagated to the node tree, rather than stored as module-global mutable state. This establishes clean state for the rendering process and ensures no interference between multiple chart renders.
 
@@ -119,9 +116,9 @@ child.resolveColorScale();
 
 This pass traverses the tree and:
 
-- Identifies color encodings (e.g., `fill: "category"` in bar charts)
-- Assigns colors from the `color6` palette
-- Stores mappings in `scaleContext.unit.color`
+- Identifies color encodings (e.g., `fill: "category"` in bar charts), on every paint a node has (its fill and its stroke)
+- Makes one color scale per unit in each color scope (the render root, and a chart or layer that owns a scale with `scales`), and binds each data-valued paint to its scale in the scope of the node that holds it (`RenderSession.paintScales`)
+- Gives each scale its range: a `color` statement's palette or gradient, else the `color6` palette
 
 **Example**: In a bar chart with `fill: "category"`, each unique category value gets assigned a color from the palette.
 
