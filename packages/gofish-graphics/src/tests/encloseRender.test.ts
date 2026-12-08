@@ -401,7 +401,9 @@ console.log("# a member that fills its space may be listed in avoiding");
   );
 }
 
-console.log("# a nudge of 1e-12 to 1e-4 px moves an outline by less than 0.5 px");
+console.log(
+  "# a nudge of 1e-12 to 1e-4 px moves an outline by less than 0.5 px"
+);
 type Pt = [number, number];
 /** A path item's rings, one per subpath. */
 const ringsOf = (d: string): Pt[][] =>
@@ -435,22 +437,19 @@ const hausdorff = (A: Pt[][], B: Pt[][]): number => {
 };
 /** Each coordinate nudged on its own by up to `by` px, so the ends two
  *  pieces of an outline share are no longer shared. */
-const nudge = (
-  members: Member[],
-  rand: () => number,
-  by: number
-): Member[] => {
+const nudge = (members: Member[], rand: () => number, by: number): Member[] => {
   const j = () => (rand() - 0.5) * 2 * by;
-  return members.map((m): Member =>
-    m.kind === "disc"
-      ? { ...m, cx: m.cx + j(), cy: m.cy + j() }
-      : m.kind === "segment"
-        ? {
-            ...m,
-            a: [m.a[0] + j(), m.a[1] + j()],
-            b: [m.b[0] + j(), m.b[1] + j()],
-          }
-        : m
+  return members.map(
+    (m): Member =>
+      m.kind === "disc"
+        ? { ...m, cx: m.cx + j(), cy: m.cy + j() }
+        : m.kind === "segment"
+          ? {
+              ...m,
+              a: [m.a[0] + j(), m.a[1] + j()],
+              b: [m.b[0] + j(), m.b[1] + j()],
+            }
+          : m
   );
 };
 const steady = (name: string, members: Member[], o: any) => {
@@ -470,9 +469,17 @@ const steady = (name: string, members: Member[], o: any) => {
   const dl = await chart(countryPopulations)
     .flow(
       pack({ by: "continent", spacing: 4 }),
-      enclose({ shape: Shape.fillet({ radius: 12 }), padding: 4, stroke: "#333" }),
+      enclose({
+        shape: Shape.fillet({ radius: 12 }),
+        padding: 4,
+        stroke: "#333",
+      }),
       pack({ by: "region", spacing: 4 }),
-      enclose({ shape: Shape.fillet({ radius: 8 }), padding: 4, stroke: "#999" }),
+      enclose({
+        shape: Shape.fillet({ radius: 8 }),
+        padding: 4,
+        stroke: "#999",
+      }),
       pack()
     )
     .mark((d: any[]) => circle({ r: 1.6 * Math.sqrt(d[0].pop) })(d))
@@ -499,12 +506,16 @@ const steady = (name: string, members: Member[], o: any) => {
             )
           )
         );
-      steady(`bubble treemap continent ${k} (${members.length} pieces)`, members, {
-        kind: "fillet",
-        radius: 12,
-        padding: 4,
-        avoiding: [],
-      });
+      steady(
+        `bubble treemap continent ${k} (${members.length} pieces)`,
+        members,
+        {
+          kind: "fillet",
+          radius: 12,
+          padding: 4,
+          avoiding: [],
+        }
+      );
     });
 }
 {
@@ -514,9 +525,7 @@ const steady = (name: string, members: Member[], o: any) => {
     .mark(circle({ r: 3.5 }).name("countries"))
     .layer(
       chart(selectAll("countries"))
-        .flow(
-          filter((c: any) => project(c, "Region") === "Sub-Saharan Africa")
-        )
+        .flow(filter((c: any) => project(c, "Region") === "Sub-Saharan Africa"))
         .mark(
           enclose({
             shape: Shape.blob({ convexity: 0.1, neck: 0.6 }),
@@ -531,13 +540,17 @@ const steady = (name: string, members: Member[], o: any) => {
         it.kind === "ellipse" && it.datum?.[0]?.Region === "Sub-Saharan Africa"
     )
     .map((it): Member => ({ kind: "disc", cx: it.cx, cy: it.cy, r: it.rx }));
-  steady(`ChartAccent Sub-Saharan Africa (${members.length} countries)`, members, {
-    kind: "blob",
-    convexity: 0.1,
-    neck: 0.6,
-    padding: 6,
-    avoiding: [],
-  });
+  steady(
+    `ChartAccent Sub-Saharan Africa (${members.length} countries)`,
+    members,
+    {
+      kind: "blob",
+      convexity: 0.1,
+      neck: 0.6,
+      padding: 6,
+      avoiding: [],
+    }
+  );
 }
 
 console.log("\n# enclose lays its members out inside the box it is handed");
@@ -572,10 +585,9 @@ const at = (a: number, b: number) => Math.abs(a - b) < 0.05;
   // member filled the whole box), a percent of a known room, an fr weight,
   // or a percent of a band (a share of a spread).
   const boxed = (w: any) =>
-    enclose(
-      { shape: Shape.box(), padding: 10, stroke: "none", fill: "#ddd" },
-      [rect({ w, h: 50, fill: "red" })]
-    );
+    enclose({ shape: Shape.box(), padding: 10, stroke: "none", fill: "#ddd" }, [
+      rect({ w, h: 50, fill: "red" }),
+    ]);
   for (const [name, w] of [
     ["no w", undefined],
     ["percent(100)", percent(100)],
@@ -595,20 +607,70 @@ const at = (a: number, b: number) => Math.abs(a - b) < 0.05;
   // Two enclosures in a spread, each a band (its first member fills its
   // share): the percent(50) member is half of the 200 px band less 20 px.
   const banded = () =>
-    enclose(
-      { shape: Shape.box(), padding: 10, stroke: "none", fill: "#ddd" },
-      [rect({ h: 50, fill: "red" }), rect({ w: percent(50), h: 20, fill: "blue" })]
-    );
-  const dl = await spread({ dir: "x", spacing: 0 }, [banded(), banded()]).toDisplayList({
+    enclose({ shape: Shape.box(), padding: 10, stroke: "none", fill: "#ddd" }, [
+      rect({ h: 50, fill: "red" }),
+      rect({ w: percent(50), h: 20, fill: "blue" }),
+    ]);
+  const dl = await spread({ dir: "x", spacing: 0 }, [
+    banded(),
+    banded(),
+  ]).toDisplayList({
     w: 400,
     h: 200,
   });
-  const blue = items(dl).filter((it) => it.kind === "rect" && it.style?.fill === "blue");
+  const blue = items(dl).filter(
+    (it) => it.kind === "rect" && it.style?.fill === "blue"
+  );
   check(
     "a percent of a band reads the band less the padding",
     blue.length === 2 && blue.every((r) => at(r.w!, 90)),
     JSON.stringify(blue.map((r) => [r.x, r.w]))
   );
+  // A band whose share is the room inside an enclose deeper down: its own
+  // box is the share plus the insets down to the part that fills it, so a
+  // percent still reads the room it is laid out in (180 px, half is 90).
+  const o = (padding: number) => ({
+    shape: Shape.box(),
+    padding,
+    stroke: "none",
+    fill: "none",
+  });
+  const pct = () => rect({ w: percent(50), h: 20, fill: "blue" });
+  const cases: [string, () => any][] = [
+    [
+      "a layer band of a filling enclose and a percent's enclose",
+      () =>
+        layer([
+          enclose(o(10), [rect({ h: 50, fill: "red" })]),
+          enclose(o(10), [pct()]),
+        ]),
+    ],
+    [
+      "an enclose band filled through a deeper enclose",
+      () =>
+        enclose(o(10), [
+          layer([enclose(o(5), [rect({ h: 50, fill: "red" })])]),
+          pct(),
+        ]),
+    ],
+  ];
+  for (const [name, mk] of cases) {
+    const dl = await spread({ dir: "x", spacing: 0 }, [
+      mk(),
+      mk(),
+    ]).toDisplayList({
+      w: 400,
+      h: 200,
+    });
+    const blue = items(dl).filter(
+      (it) => it.kind === "rect" && it.style?.fill === "blue"
+    );
+    check(
+      `${name}: a percent reads the room it is laid out in`,
+      blue.length === 2 && blue.every((r) => at(r.w!, 90)),
+      JSON.stringify(blue.map((r) => [r.x, r.w]))
+    );
+  }
 }
 
 {
@@ -618,8 +680,14 @@ const at = (a: number, b: number) => Math.abs(a - b) < 0.05;
     { shape: Shape.box(), padding: 10, fill: "#ddd", stroke: "none" },
     [rect({ w: percent(100), h: 50, fill: "red" })]
   ).toDisplayList({ w: 15, h: 200 });
-  const red = items(dl).find((it) => it.kind === "rect" && it.style?.fill === "red")!;
-  check("a percent member in a too-narrow room has no size", at(red.w!, 0), JSON.stringify(red));
+  const red = items(dl).find(
+    (it) => it.kind === "rect" && it.style?.fill === "red"
+  )!;
+  check(
+    "a percent member in a too-narrow room has no size",
+    at(red.w!, 0),
+    JSON.stringify(red)
+  );
 }
 
 console.log("\n# an enclose passes its members' origin up unchanged");
@@ -646,7 +714,10 @@ console.log("\n# an enclose passes its members' origin up unchanged");
     const zero = a.y + a.h;
     check(
       "enclosed bars share one zero line, and a negative bar hangs below it",
-      at(c.y + c.h, zero) && at(b.y, zero) && at(a.h / c.h, 3) && at(a.h / b.h, 1.5),
+      at(c.y + c.h, zero) &&
+        at(b.y, zero) &&
+        at(a.h / c.h, 3) &&
+        at(a.h / b.h, 1.5),
       JSON.stringify([a, b, c])
     );
   }
@@ -679,7 +750,9 @@ console.log("\n# an enclose passes its members' origin up unchanged");
       text({ text: "Hello", fontSize: 20 }),
       enclose(o, [text({ text: "World", fontSize: 20 })]),
     ]).toDisplayList({ w: 300, h: 100 });
-    const [hello, world] = items(dl).filter((it) => it.kind === "text") as any[];
+    const [hello, world] = items(dl).filter(
+      (it) => it.kind === "text"
+    ) as any[];
     check(
       "an enclosed text shares its siblings' baseline",
       at(hello.y, world.y),

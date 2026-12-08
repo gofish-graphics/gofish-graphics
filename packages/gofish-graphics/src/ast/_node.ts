@@ -1992,8 +1992,9 @@ export class GoFishNode {
    * passes the question to its parent (the Typst rule): no length is ever a
    * share of a box its own content sizes, so no fixed point is solved.
    * Each node on the way that lays its children out inside its own box (an
-   * `enclose`'s padding, {@link inset}) takes its inset off the room, but a
-   * band's own: its `σ` is the share its parts fill, inside its inset.
+   * `enclose`'s padding, {@link inset}) takes its inset off the room. A
+   * band's `σ` is the share the parts that fill it are given, so its own box
+   * is `σ` plus the insets on the way down to them ({@link insetToFill}).
    *
    * A room that is given only at layout, from outside a scope whose content
    * is in a σ of its own (a share-sized node, a facet panel, a region cell,
@@ -2004,9 +2005,7 @@ export class GoFishNode {
    */
   public roomFor(axis: 0 | 1, what: string): Pwl.Value {
     // `less`: the insets of the nodes below `n` on the way. A room measured
-    // at n's box (its size, the canvas) also loses n's own inset, down to
-    // none, as layout insets it; a band's σ is measured at its parts,
-    // inside it, so it does not.
+    // at n's box also loses n's own inset, down to none, as layout insets it.
     let less = 0;
     const inBox = (n: GoFishNode, px: number) =>
       Pwl.constant(Math.max(0, n.roomInside(px) - less));
@@ -2041,10 +2040,14 @@ export class GoFishNode {
         );
       if (n.parent === undefined)
         return inBox(n, Pwl.at(n.canvasRoom(axis), 0));
-      // A band's share less the insets on the way, floored at 0 as a box's
-      // room is.
+      // A band's box is its share plus the insets down to the parts that
+      // fill it; less its own inset and those on the way, floored at 0 as a
+      // box's room is.
       if (n.isBand(axis))
-        return Pwl.envelope([Pwl.addConstant(Pwl.SIGMA, -less), Pwl.ZERO]);
+        return Pwl.envelope([
+          Pwl.addConstant(Pwl.SIGMA, n.insetToFill(axis) - 2 * n.inset - less),
+          Pwl.ZERO,
+        ]);
     }
   }
 
@@ -2063,6 +2066,21 @@ export class GoFishNode {
       filled = true;
     }
     return filled;
+  }
+
+  /** The insets between this node's box and the parts that fill it on
+   *  `axis`, which a band's `σ` is the share of ({@link roomFor}): its own
+   *  on each side, and the most of its filling children's. */
+  private insetToFill(axis: 0 | 1): number {
+    let below = 0;
+    for (const c of this.children)
+      if (
+        c instanceof GoFishNode &&
+        c.lengthOn(axis) === undefined &&
+        c.fillsShape(axis)
+      )
+        below = Math.max(below, c.insetToFill(axis));
+    return 2 * this.inset + below;
   }
 
   /** Whether this node fills the room it is given on `axis`, read without
