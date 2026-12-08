@@ -219,11 +219,12 @@ function Enclose(
         // a ref, which keeps its target's box whatever size it is handed.
         // TODO(#1342): under a coord the size is in the coord's units (an
         // angle in radians under polar), so this pixel padding is read in
-        // them, as `spread`'s pixel `spacing` is. A member that fills an
-        // angular band narrower than 2·padding gets no angle: at the default
-        // padding of 2, a band under 4 radians, so nearly every polar enclose
-        // around a filling member loses it (before this inset the member drew
-        // and only the outline was wrong).
+        // them, as `spread`'s pixel `spacing` is. So a member that fills an
+        // angular band is laid out in the band less 2·padding radians,
+        // floored at 0 (at the default padding of 2, the whole of a band
+        // under 4 radians), and a polar enclose around filling members draws
+        // its outline and members in the wrong place, as it did in other
+        // ways before this inset.
         const inner = size.map((s) => _node.roomInside(s)) as Size;
         // Child placement (`placeUnplacedChild`): a FRESH child reports an
         // undefined translate until placed, so its baseline is placed at the
