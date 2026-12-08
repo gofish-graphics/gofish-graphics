@@ -261,6 +261,42 @@ export function through(f: Value, g: Value): Value {
   return fromSegments(out);
 }
 
+/**
+ * `f` of `g`: the value `f(g(σ))`, for a `g` that never decreases. It reads
+ * a length `f` gives for a length `t` at the length `g` has at σ: what a
+ * scope of its own draws past a plot of length `t`, at the plot it is given
+ * in the σ of the scope around it (`aroundPlot`).
+ */
+export function compose(f: Value, g: Value): Value {
+  const fs = segmentsOf(f);
+  const out: Segment[] = [];
+  for (const s of segmentsOf(g)) {
+    if (!(s.slope > 0)) {
+      out.push({ ...s, slope: 0, intercept: at(f, at(g, s.from)) });
+      continue;
+    }
+    // f's breakpoints, read back through this stretch of g, cut it.
+    const cuts = [
+      s.from,
+      ...fs
+        .map((x) => (x.to - s.intercept) / s.slope)
+        .filter((x) => x > s.from && x < s.to),
+      s.to,
+    ];
+    for (let k = 0; k + 1 < cuts.length; k++) {
+      const mid = (cuts[k] + Math.min(cuts[k + 1], cuts[k] + 1)) / 2;
+      const seg = segmentAt(fs, s.slope * mid + s.intercept);
+      out.push({
+        from: cuts[k],
+        to: cuts[k + 1],
+        slope: seg.slope * s.slope,
+        intercept: seg.slope * s.intercept + seg.intercept,
+      });
+    }
+  }
+  return fromSegments(out);
+}
+
 /** The upper envelope of `lines` on `[lo, hi]`, as segments in order. In
  *  slope order each line enters and leaves the envelope once, so one pass
  *  over a stack keeps the lines that bound it (a monotone hull). */

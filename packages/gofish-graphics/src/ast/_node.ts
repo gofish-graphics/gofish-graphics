@@ -101,7 +101,7 @@ import {
   type CONTINUOUS_TYPE,
   unitKeyOf,
 } from "./underlyingSpace";
-import { impliedExtents, Extent, padExtent } from "./extent";
+import { impliedExtent, impliedExtents, Extent, padExtent } from "./extent";
 import * as Pwl from "./solver/pwl";
 import {
   DEFAULT_CANVAS_SIZE,
@@ -115,7 +115,7 @@ import {
 } from "./length";
 import type { Placement } from "./constraints/claimPlacement";
 import type { LayerPlan } from "./solver/plan";
-import { aroundShare, plotForms } from "./solver/plotForms";
+import { aroundPlot, aroundShare, plotForms } from "./solver/plotForms";
 import { toJSON, width as intervalWidth } from "../util/interval";
 import type { AxisMap, AxisScale } from "./domain";
 import { envFlag } from "../util";
@@ -295,6 +295,10 @@ type ClaimMemo = {
   /** Per axis, whether its claim is one share of the scope around it, a σ
    *  weight ({@link GoFishNode.isShare}); set with its claim. */
   shares?: [boolean, boolean];
+  /** Per axis, its claim where it takes its range from the siblings it
+   *  owns a scale across ({@link GoFishNode.rangeOf}); set with its
+   *  claim. */
+  ranges?: Size<Extent | undefined>;
   /** A layer's plan per axis ({@link ClaimWalk.plan}); set with its
    *  claim. */
   plans: [LayerPlan | undefined, LayerPlan | undefined];
@@ -1822,6 +1826,7 @@ export class GoFishNode {
     // (`warnFlexibleSizes`).
     const scopePlot: Size<Extent | undefined | null> = [null, null];
     const shares: [boolean, boolean] = [false, false];
+    const ranges: Size<Extent | undefined> = [undefined, undefined];
     this._claimMemo.fills = ([0, 1] as const).map((dim) => {
       const own = this.ownsScope(dim);
       const scope = !own && this.isScope(dim);
@@ -1837,7 +1842,7 @@ export class GoFishNode {
       const forms =
         scope && extent[dim] !== undefined
           ? plotForms(extent[dim], (this._plotExtent ?? extent)[dim], (claim) =>
-              this.widenToDomain(dim, this._underlyingSpace?.[dim], claim)
+              this.widenToDomain(dim, this.scopeSpace(dim), claim)
             )
           : undefined;
       if (scope) extent[dim] = undefined;
@@ -1859,10 +1864,21 @@ export class GoFishNode {
         extent[dim] = share?.whole ?? Extent(weight);
         if (scope) scopePlot[dim] = share?.plot ?? extent[dim];
         shares[dim] = true;
-      } else if (scope) scopePlot[dim] = undefined;
+      } else if (scope) {
+        // A node that owns its content's scale on an axis that runs across
+        // its siblings takes its range from them: its plot is theirs, and
+        // its chrome reaches past it (`rangeOf`).
+        const range =
+          fills && forms !== undefined ? this.rangeOf(dim) : undefined;
+        const around = range && aroundPlot(forms!, range);
+        extent[dim] = around?.whole;
+        scopePlot[dim] = around?.plot;
+        ranges[dim] = around?.whole;
+      }
       return fills;
     }) as [boolean, boolean];
     this._claimMemo.shares = shares;
+    this._claimMemo.ranges = ranges;
     // A node reads the room it is given where something in it fills that
     // room: it fills, or it has no scope of its own and some child reads
     // the room it hands that child.
@@ -1988,8 +2004,8 @@ export class GoFishNode {
     if (this.ownsScope(axis)) return true;
     // A node that owns its content's scale (`scales`) maps none of its
     // values into its parent's σ, so the room it is given there is fixed
-    // from outside its content: the whole room in an overlay, its share of
-    // the slack along a chain.
+    // from outside its content: its share along a chain, its siblings' plot
+    // across them ({@link rangeOf}), and the whole room among owners.
     if (this.ownsScaleOn(axis)) return true;
     if (this.children.length === 0 || this.parent === undefined) return false;
     if (this.shareOf(axis) !== undefined) return true;
@@ -2058,6 +2074,32 @@ export class GoFishNode {
   public isShare(axis: 0 | 1): boolean {
     this.resolveExtent();
     return this._claimMemo.shares?.[axis] === true;
+  }
+
+  /**
+   * The range this node takes from its parent on `axis`, where it owns its
+   * content's scale there ({@link ownsScaleOn}) and the axis runs across
+   * its siblings (it is no share of a chain along it): the plot its
+   * sharing siblings get, the domain its parent maps there, about its
+   * parent's data 0, in the σ of the scope around it. Its own axis values
+   * are its own, so only the plot boxes line up. Undefined where it has a
+   * size of its own there, and where its parent maps no domain there (every
+   * sibling owns its scale too): it then fills the room it is given.
+   */
+  private rangeOf(axis: 0 | 1): Extent | undefined {
+    const parent = this.parent;
+    if (!this.ownsScaleOn(axis) || parent === undefined) return undefined;
+    const space = parent._underlyingSpace?.[axis];
+    const implied = space && impliedExtent(space);
+    return implied && parent.widenToDomain(axis, space, implied);
+  }
+
+  /** This node's claim on `axis` where it takes its range from its
+   *  siblings ({@link rangeOf}): its size there is that claim at the σ it
+   *  is handed, and its origin is its parent's data 0. */
+  public rangedClaim(axis: 0 | 1): Extent | undefined {
+    this.resolveExtent();
+    return this._claimMemo.ranges?.[axis];
   }
 
   /** This node's own size on `axis` in pixels when it is a length known
@@ -2333,9 +2375,7 @@ export class GoFishNode {
    * the claim walk's stand-in for the node (`ClaimChild.startBaseline`).
    */
   public baselineIsStart(axis: 0 | 1): boolean {
-    return (
-      this._chartRing === true && !hasOrigin(this._underlyingSpace?.[axis])
-    );
+    return this._chartRing === true && !hasOrigin(this.scopeSpace(axis));
   }
 
   /**

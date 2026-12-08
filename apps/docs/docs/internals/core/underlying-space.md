@@ -2015,7 +2015,15 @@ no room there, it maps its domain into the default canvas and grows to hold
 its claim, as the render root does with no render size
 (`solveLayerScales`). Its
 axes, title and y direction read the owned type (`scopeSpace`, `yFrameIn`),
-and so does the ring of chrome around it. A
+and its `scales` moves to the outermost ring of chrome around it, so the
+scope holds its tick labels. On an owned axis that runs across siblings
+that share it, the owner takes its plot box from its parent exactly as a
+sharing sibling does (`rangeOf`, `aroundPlot`): its own axes and labels are
+chrome outside that box, counted as overhang like a sharing chart's ring.
+Only the boxes line up; the values are its own, so its zero is wherever its
+own domain puts it inside the box. An overlaid child that no chain holds is
+given its need plus the whole slack, so its plot ends where its
+neighbors' plots do however far its own chrome reaches. A
 child nested while it stays in its parent's set (placed at a datum, or the
 content of a data-valued box) measures its own extent from the datum or the
 box, as does the content of a coordinate transform. Its values are **local**:

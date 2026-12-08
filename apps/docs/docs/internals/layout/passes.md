@@ -547,8 +547,9 @@ constraints before its own space is resolved, so it reads its direction off
 `wrapperDirection(node)`: the direction of a layer that reports the wrapped node's
 spaces and takes its parent. A node that owns its content's scale on y
 (`scales`) reports nothing there, so its direction reads the type it keeps
-(`_ownScale`), and a ring of chrome reads the box it dresses
-(`dressedBox`): the ring lays its chrome out in that box's frame. A side named on the screen (the top, the bottom) is
+(`_ownScale`). Its `scales` moves to the outermost ring of its chrome, so
+that ring is the node that keeps the type, and the chrome inside it reports
+the same type and reads the same frame. A side named on the screen (the top, the bottom) is
 turned into the side in a frame's axis order by `orientSide("start" | "end",
 direction)`. Geometry a node keeps for its own `lower` (a connector's paths, an
 arrow, a polygon's vertices, a tween's run) is in its axis order too; `lower`
@@ -1048,7 +1049,9 @@ fixed-size nodes report their size).
   overlaps where it does not fit (#1171); a label past the first or last
   row reaches past the chain, into the chart's margin. A part that is a
   share and a scope of its own (a facet panel) has its share as its plot,
-  and its chrome adds around it (`aroundShare` in `solver/plotForms.ts`). A chain edge
+  and its chrome adds around it (`aroundShare` in `solver/plotForms.ts`). A part
+  that owns the scale of an axis its siblings share has their plot on that axis
+  as its plot, and its chrome adds around it the same way (`aroundPlot`). A chain edge
   between two parts of the plot lays them by their plots. An edge to a
   part that is no part of the plot (dressing, ink, a ring's chrome) lays
   that part by its whole box and the other end by its box without its

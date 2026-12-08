@@ -17,7 +17,9 @@ import type { GoFishAST } from "./_ast";
  * and left on the node it would instead reorder the node against the
  * chrome beside it (a label would paint under its mark, and before it). Its
  * `.hidden()` moves with it the same way, so a hidden mark's label, and a
- * hidden chart's axes and legend, are hidden with it. Shared
+ * hidden chart's axes and legend, are hidden with it. Its `scales` moves
+ * with it too: the scope it starts holds its chrome, so the room it fits
+ * its domain to counts its tick labels, as a facet panel's does. Shared
  * by the axis, legend and label elaboration passes. */
 export async function wrapPreservingIdentity(
   node: GoFishNode,
@@ -43,6 +45,7 @@ const MOVED_FIELDS = [
   ["__gfVisible", undefined],
   ["_zOrder", undefined],
   ["_hidden", false],
+  ["_scales", undefined],
 ] as const satisfies readonly (readonly [keyof GoFishNode, unknown])[];
 
 /** Builds a ring's constraints from handles: `at(node)` is the handle on

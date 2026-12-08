@@ -204,6 +204,25 @@ const chainsOf = (
   return chains;
 };
 
+/** The literal seats of a layer's children (`seating`), with its first
+ *  child, the content a node that takes its range from its siblings holds,
+ *  moved by `shift` on each axis where it has one (`rangedClaim`). */
+const rangedSeats = (
+  seats: Map<string, [number | undefined, number | undefined]>,
+  content: string | undefined,
+  shift: Size<number | undefined>
+): Map<string, [number | undefined, number | undefined]> => {
+  const at = content === undefined ? undefined : seats.get(content);
+  if (at === undefined || (shift[0] === undefined && shift[1] === undefined))
+    return seats;
+  const moved = new Map(seats);
+  moved.set(content!, [
+    at[0] === undefined ? undefined : at[0] + (shift[0] ?? 0),
+    at[1] === undefined ? undefined : at[1] + (shift[1] ?? 0),
+  ]);
+  return moved;
+};
+
 export type LayerOptions = {
   key?: string;
   /** Lays the children out in this coordinate space: the layer is then the
@@ -1007,9 +1026,9 @@ export const layer = createNodeOperatorSequential(
             const px = fixedPx[axis];
             if (px !== undefined) return at(axis, fixedClaim(axis, px));
             // Content whose scale the layer owns is in a σ of its own, which
-            // the layer solves in the room it is given (`isScope`): it
-            // claims none of its parent's σ, and fills that room.
-            if (node.ownsScaleOn(axis)) return undefined;
+            // the layer solves in the room it is given (`isScope`): its
+            // claim is its content's, which `GoFishNode.resolveExtent`
+            // reads as a scope's (the room it takes around its plot).
             return at(axis, resolved[axis]);
           }) as [Extent | undefined, Extent | undefined];
           // A ring's plot is the plot of what it dresses, its first child,
@@ -1082,8 +1101,21 @@ export const layer = createNodeOperatorSequential(
           // around it, and a literal size is laid out at the box its claim
           // solved (`ScopeRegistry.fixedBox`).
           const sized = getScopeRegistry(node.tryGetRenderSession());
+          // A node that takes its range from its siblings (it owns a scale
+          // across them, `GoFishNode.rangeOf`) is laid out at its claim, at
+          // the σ it is handed, as they are.
+          const ranged = ([0, 1] as const).map((axis) => {
+            const claim = node.rangedClaim(axis);
+            const sigma = inheritedScaleFactors[axis];
+            return claim === undefined || sigma === undefined
+              ? undefined
+              : { claim, sigma };
+          });
           size = ([0, 1] as const).map((axis) => {
             const fixed = node.fixedSize(axis);
+            const range = ranged[axis];
+            if (fixed === undefined && range !== undefined)
+              return Pwl.at(range.claim.width, range.sigma);
             return fixed === undefined
               ? size[axis]
               : ((typeof fixed === "number"
@@ -1255,7 +1287,21 @@ export const layer = createNodeOperatorSequential(
           // Where a literal position pins each child's origin, read once. A
           // ring seats its content as any layer seats a child: at its data 0
           // (#1257, #1239).
-          const literalSeatsByKey = seating().seats;
+          // A node that takes its range from its siblings has its origin at
+          // their data 0, where its claim puts it (`rangedClaim`): it seats
+          // its content's data 0 where its own scope puts it from its box's
+          // start, past where its claim puts that start.
+          const literalSeatsByKey = rangedSeats(
+            seating().seats,
+            node.children[0]?.uid,
+            ([0, 1] as const).map((axis) => {
+              const range = ranged[axis];
+              const originPx = layerScales.scopes[axis]?.originPx;
+              return range === undefined || originPx === undefined
+                ? undefined
+                : originPx - Pwl.at(range.claim.descent, range.sigma);
+            }) as Size<number | undefined>
+          );
 
           // The σ this layer hands its children on `axis`; 0 where it has
           // none (a scope no data sizes), so its children's claims are
@@ -1310,12 +1356,30 @@ export const layer = createNodeOperatorSequential(
           // on an axis with no room (an unsized render) the members keep
           // their needs. The chains are read once per claim (`chainsOf`).
           // A member of two chains on one axis takes the first one's room.
+          //
+          // A part of the plot that no constraint places sits at this
+          // layer's origin with the others it overlays: where it reads its
+          // room and has a claim, its room is its need plus the whole slack,
+          // so its plot ends where theirs does whatever its own chrome
+          // reaches past it (an overlaid chart whose tick labels are
+          // narrower than its neighbor's).
           const chainRoomsOn = (
             axis: 0 | 1
           ): Map<number, number> | undefined => {
             if (!Number.isFinite(size[axis])) return undefined;
             const chains = chainsOf(node, axis, { operands, keyOf });
-            if (chains.length === 0) return undefined;
+            const overlaid = node.children.flatMap((c, i) =>
+              !ring &&
+              !constrainedChildren.has(i) &&
+              inPlot(i, axis) &&
+              c instanceof GoFishNode &&
+              c.readsRoom(axis) &&
+              c.resolveExtent()[axis] !== undefined &&
+              !chains.some((flex) => flex.some((m) => m.child === i))
+                ? [i]
+                : []
+            );
+            if (chains.length === 0 && overlaid.length === 0) return undefined;
             const sigma = sigmaOf(axis);
             const need = (i: number) => {
               if (inkChildren[axis].has(i)) return 0;
@@ -1339,6 +1403,7 @@ export const layer = createNodeOperatorSequential(
                     need(child) + (total > 0 ? (slack * weight) / total : 0)
                   );
             }
+            for (const i of overlaid) rooms.set(i, need(i) + slack);
             return rooms;
           };
           const chainRooms = [chainRoomsOn(0), chainRoomsOn(1)];

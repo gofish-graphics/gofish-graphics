@@ -90,9 +90,6 @@ type SpacedNode = {
    *  content's type, which it does not report upward. */
   _ownScale?: Size<UnderlyingSpace | undefined>;
   axisDir?: 0 | 1;
-  /** A ring of chrome's: the box it dresses, whose frame it lays its
-   *  chrome out in. */
-  dressedBox?: () => SpacedNode;
 };
 
 /** A node whose y frame is resolved: a `GoFishNode`, or a `ref`, which
@@ -107,13 +104,14 @@ export type FramedNode = { readonly yFrame: YFrame };
  * size carries no data, so a node with one reports its content's type, the
  * space it lays its children out in (#1114). A node that owns its content's
  * scale on y (`scales`) reports nothing there, and lays its children out in
- * its content's type, which it keeps (`_ownScale`); so does the chrome
- * around it, which is laid out in the frame of the box it dresses.
+ * its content's type, which it keeps (`_ownScale`). Such a node is the
+ * outermost ring of a chart's chrome (`wrapPreservingIdentity` moves its
+ * `scales` there), so the chrome inside it reports the content's type and
+ * reads the same frame.
  */
 export const yFrameIn = (node: SpacedNode, parent: YFrame): YFrame => {
   if (parent.inCoord || node.type === "coord") return COORD;
-  const space =
-    (node.dressedBox?.() ?? node)._ownScale?.[1] ?? node._underlyingSpace?.[1];
+  const space = node._ownScale?.[1] ?? node._underlyingSpace?.[1];
   if (space !== undefined && isCONTINUOUS(space)) return UP;
   // A discrete y: an ordinal space, or a spread that orders its children
   // along y (whose space is UNDEFINED when they carry no keys).
@@ -142,13 +140,13 @@ export const wrapperDirection = (
   node: {
     parent?: FramedNode;
     _underlyingSpace?: Size<UnderlyingSpace>;
-  } & Pick<SpacedNode, "dressedBox" | "_ownScale">
+  } & Pick<SpacedNode, "_ownScale">
 ): AxisDirection =>
   yFrameIn(
     {
       type: "layer",
       _underlyingSpace: node._underlyingSpace,
-      _ownScale: (node.dressedBox?.() ?? node)._ownScale,
+      _ownScale: node._ownScale,
     },
     node.parent?.yFrame ?? CANVAS_FRAME
   ).direction;

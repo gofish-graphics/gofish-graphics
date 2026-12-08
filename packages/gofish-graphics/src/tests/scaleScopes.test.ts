@@ -681,6 +681,144 @@ async function main() {
     );
   }
 
+  // An owner whose owned axis runs across its siblings takes its range
+  // from them: its plot box is the plot box a sharing sibling gets, its
+  // chrome reaches past it, and nothing draws past the canvas.
+  {
+    const three = [
+      ...rain.filter((d) => d.station === "A"),
+      { station: "B", quarter: "Q1", rain: 60, temp: 8 },
+      { station: "B", quarter: "Q2", rain: 20, temp: 16 },
+      ...rain.filter((d) => d.station === "C"),
+    ];
+    const bars = (s: string, opts: object = {}, rows = three) =>
+      chart(
+        rows.filter((d) => d.station === s),
+        opts
+      )
+        .flow(spread({ by: "quarter", dir: "x" }))
+        .mark(rect({ h: "rain", fill: s }));
+    const owns = { scales: { rain: "independent" } };
+    // The rendered display list and what the layout warned.
+    const drawn = async (node: any, w: number, h: number) => {
+      const warnings: string[] = [];
+      const warn = console.warn;
+      console.warn = (...a: unknown[]) => void warnings.push(a.join(" "));
+      try {
+        return { dl: await node.toDisplayList({ w, h }), warnings };
+      } finally {
+        console.warn = warn;
+      }
+    };
+    // A panel's plot box on y: from its zero line to the top of its
+    // tallest bar (each panel's tallest value is its domain's top).
+    const plotY = (dl: any, s: string): [number, number] => {
+      const r = fills(dl, s);
+      return [
+        Math.min(...r.map((b) => b.y)),
+        Math.max(...r.map((b) => b.y + b.h)),
+      ];
+    };
+    // Every box and every text's glyph box (its baseline less the
+    // ascent of its font) is inside the canvas.
+    const inside = (dl: any, w: number, h: number) =>
+      (items(dl) as any[]).every((i) =>
+        i.kind === "text"
+          ? i.y - 0.8 * i.fontSize >= -0.5 && i.y <= h + 0.5
+          : i.kind !== "rect" ||
+            (i.x >= -0.5 &&
+              i.y >= -0.5 &&
+              i.x + i.w <= w + 0.5 &&
+              i.y + i.h <= h + 0.5)
+      );
+    const cases: [string, any][] = [
+      [
+        "beside",
+        spread({ dir: "x", spacing: 30 }, [
+          bars("A"),
+          bars("B"),
+          bars("C", owns),
+        ]),
+      ],
+      ["over", layer([bars("A"), bars("B"), bars("C", owns)])],
+      // Its x axis off, the owner's chrome below its plot is shorter
+      // than its siblings': its plot box is still theirs.
+      [
+        "beside, no x axis on the owner",
+        spread({ dir: "x", spacing: 30 }, [
+          bars("A"),
+          bars("B"),
+          bars("C", { ...owns, axes: { x: false, y: true } }),
+        ]),
+      ],
+      [
+        "over, no x axis on the owner",
+        layer([
+          bars("A"),
+          bars("C", { ...owns, axes: { x: false, y: true } }),
+        ]),
+      ],
+    ];
+    for (const [name, node] of cases) {
+      const { dl, warnings } = await drawn(node, 600, 200);
+      const a = plotY(dl, "A");
+      const c = plotY(dl, "C");
+      check(
+        `owner ${name}: its plot box is its sharing sibling's on y`,
+        Math.abs(a[0] - c[0]) < 1e-6 && Math.abs(a[1] - c[1]) < 1e-6,
+        { a, c }
+      );
+      check(
+        `owner ${name}: nothing draws past the canvas`,
+        inside(dl, 600, 200) &&
+          !warnings.some((m) => m.includes("draws past")),
+        warnings
+      );
+    }
+
+    // Only the plot boxes line up: where its siblings' domain reaches
+    // below 0, the owner's zero is where its own domain puts it, at the
+    // start of the box.
+    {
+      const below = [
+        { station: "A", quarter: "Q1", rain: 80, temp: 10 },
+        { station: "A", quarter: "Q2", rain: -20, temp: 20 },
+        ...rain.filter((d) => d.station === "C"),
+      ];
+      const { dl } = await drawn(
+        spread({ dir: "x", spacing: 30 }, [
+          bars("A", {}, below),
+          bars("C", owns, below),
+        ]),
+        300,
+        200
+      );
+      const a = plotY(dl, "A");
+      const c = plotY(dl, "C");
+      check(
+        "owner beside a domain below 0: the plot boxes line up",
+        Math.abs(a[0] - c[0]) < 1e-6 && Math.abs(a[1] - c[1]) < 1e-6,
+        { a, c }
+      );
+    }
+
+    // Owners among owners fill the room their parent gives them, and their
+    // chrome is counted in it: the top tick label is inside the canvas.
+    for (const dir of ["x", "y"] as const) {
+      const { dl, warnings } = await drawn(
+        spread({ dir, spacing: 30 }, [bars("A", owns), bars("C", owns)]),
+        300,
+        300
+      );
+      check(
+        `owners spread on ${dir}: the top tick label is inside the canvas`,
+        inside(dl, 300, 300) &&
+          !warnings.some((m) => m.includes("draws past")),
+        warnings
+      );
+    }
+  }
+
   report();
 }
 
