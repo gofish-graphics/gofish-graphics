@@ -17,10 +17,13 @@ import {
 } from "../dims";
 import { aesthetic, continuous, posFn } from "../domain";
 import {
+  CONTINUOUS,
   UnderlyingSpace,
   glyphAxis,
   pointOrMagnitude,
+  valueUnits,
 } from "../underlyingSpace";
+import { interval } from "../../util/interval";
 import { createMark } from "../withGoFish";
 import { MARK_CHANNELS } from "../markChannels.generated";
 import { boxOfDims, ellipseOutline, outlinePaint } from "../geometry";
@@ -77,9 +80,20 @@ export const Ellipse = ({
         // A box placed by its center is a glyph, as a text or an image is.
         const axisSpace = (axis: 0 | 1) => {
           const center = centerOf(dims[axis]);
-          return center !== undefined
-            ? glyphAxis(center, dataSize(axis))
-            : pointOrMagnitude(dims[axis].min, dataSize(axis));
+          if (center !== undefined) return glyphAxis(center, dataSize(axis));
+          // A data position and a data size span an interval, as a rect's
+          // do (#1417): the box it is drawn in, not the point at its corner.
+          const min = dims[axis].min;
+          const size = dataSize(axis);
+          if (isValue(min) && isValue(size)) {
+            const lo = getValue(min)!;
+            return CONTINUOUS(
+              interval(lo, lo + getValue(size)!),
+              "pinned",
+              valueUnits(min)
+            );
+          }
+          return pointOrMagnitude(min, size);
         };
         return [axisSpace(0), axisSpace(1)];
       },
