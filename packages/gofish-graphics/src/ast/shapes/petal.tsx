@@ -119,10 +119,13 @@ export const Petal = ({
         const isYEmbedded = dims[1].embedded;
         const displayDims = displayDimsOf(intrinsicDims, transform);
 
-        const unitScale = node.getRenderSession().scaleContext?.unit;
-        const resolvedFill = resolveColorChannel(fill, unitScale);
+        const resolvedFill = resolveColorChannel(
+          fill,
+          node.colorScaleFor(fill)
+        );
         const resolvedStroke =
-          resolveColorChannel(stroke, unitScale) ?? resolvedFill;
+          resolveColorChannel(stroke, node.colorScaleFor(stroke)) ??
+          resolvedFill;
 
         // Both aesthetic — transformed point rect.
         if (!isXEmbedded && !isYEmbedded) {

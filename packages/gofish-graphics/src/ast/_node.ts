@@ -8,7 +8,7 @@
 
 // Type-only (erased) so no runtime cycle with solver/scopes.ts, which imports
 // RenderSession from here.
-import type { Scales } from "./scaleScopes";
+import { ownsColor, type Scales } from "./scaleScopes";
 import type { ScopeRegistry } from "./solver/scopes";
 import type { LocalSpan } from "./constraints/placementProgramLowerer";
 import { LayerContext } from "./marks/markResult";
@@ -114,7 +114,7 @@ import { aroundShare, plotForms } from "./solver/plotForms";
 import { toJSON, width as intervalWidth } from "../util/interval";
 import type { AxisMap, AxisScale } from "./domain";
 import { envFlag } from "../util";
-import type { AxesOptions, AxisOptions, ScaleContext } from "./gofish";
+import type { AxesOptions, AxisOptions, Scale, ScaleContext } from "./gofish";
 import type { LabelRow } from "./axes/elaborate";
 import type { Ring } from "./geometry/ring";
 import type { ChromeRing } from "./elaborationUtils";
@@ -169,6 +169,19 @@ import {
   type Geometry,
   type Outline,
 } from "./geometry";
+
+/** A color scale as the color pass builds it (`resolveColorScale`): a
+ *  categorical scale (a `color` Map) or a continuous one (a `scaleFn` over a
+ *  numeric `domain`), filled in place, so shapes read the one object at
+ *  render time. */
+export type ColorUnit = {
+  color?: Map<any, string>;
+  colorConfig?: ColorConfig;
+  scaleFn?: (v: number) => string;
+  domain?: [number, number];
+  resolved?: boolean;
+  fields?: Set<string>;
+};
 
 export type RenderSession = {
   tokenContext: TokenContext;
@@ -1171,18 +1184,24 @@ export class GoFishNode {
     return this;
   }
 
-  /** Collect the distinct color values in this subtree, in first-seen order.
-   *  `seen` is the membership index for `out` (which keeps the order).
-   *  `orders` collects the levels of the column each value was read from
+  /** Collect the distinct color values in this subtree that are drawn
+   *  with `scale` ({@link colorScaleFor}), in first-seen order. `seen` is
+   *  the membership index for `out` (which keeps the order). `orders`
+   *  collects the levels of the column each value was read from
    *  (`HasLevels`, from the chart's `schema`), or `undefined` for a value
    *  from a column without declared levels. */
   private collectColorValues(
+    scale: ColorUnit,
     out: any[],
     seen: Set<any> = new Set(),
     fields?: Set<string>,
     orders?: Set<HasLevels | undefined>
   ): void {
-    if (this.color !== undefined && isValue(this.color)) {
+    if (
+      this.color !== undefined &&
+      isValue(this.color) &&
+      this.colorUnitFor(this.color) === scale
+    ) {
       const val = getValue(this.color);
       if (!seen.has(val)) {
         seen.add(val);
@@ -1194,131 +1213,178 @@ export class GoFishNode {
     }
     this.children.forEach((child) => {
       if (child instanceof GoFishNode)
-        child.collectColorValues(out, seen, fields, orders);
+        child.collectColorValues(scale, out, seen, fields, orders);
     });
   }
 
-  public resolveColorScale(): void {
-    const scaleContext = this.getRenderSession().scaleContext;
-    // The unit scale is either a categorical scale (a `color` Map) or a
-    // continuous color scale (a `scaleFn` over a numeric `domain`). It is
-    // mutated in place here (shapes read the same `scaleContext.unit` object at
-    // render time), so we keep a loose shape.
-    const unit = scaleContext.unit as {
-      color?: Map<any, string>;
-      colorConfig?: ColorConfig;
-      scaleFn?: (v: number) => string;
-      domain?: [number, number];
-      resolved?: boolean;
-      fields?: Set<string>;
-    };
+  /** On a chart or layer that owns scales (`scales`): the color scale of
+   *  the color values it owns ({@link colorScaleFor}). Made by
+   *  {@link resolveColorScale}. */
+  private _colorScale?: ColorUnit;
 
-    // If this node carries its own colorConfig (set by ChartBuilder.resolve()),
-    // temporarily apply it for this subtree, then restore for siblings.
-    if (this.colorConfig) {
-      const saved = unit.colorConfig;
-      unit.colorConfig = this.colorConfig;
-      this._applyColorConfig(unit);
-      unit.colorConfig = saved;
-      // Recurse so children can override with their own configs
-      this.children.forEach((child) => {
-        if (child instanceof GoFishNode) child.resolveColorScale();
-      });
-      return;
-    }
-
-    if (unit.colorConfig) {
-      this._applyColorConfig(unit);
-    } else {
-      // No colorConfig — single-pass: cycle color6, skip literal CSS colors
-      if (unit.color && this.color !== undefined && isValue(this.color)) {
-        const color = getValue(this.color);
-        const isLiteralColor =
-          typeof color === "string" &&
-          (color.startsWith("#") ||
-            color.startsWith("rgb") ||
-            color.startsWith("hsl"));
-        if (!isLiteralColor && !unit.color.has(color)) {
-          unit.color.set(color, color6[unit.color.size % 6]);
-        }
-        // The scale describes which fields it maps, not just which values:
-        // a color read from a named field carries that field (its provenance).
-        const field = getValueField(this.color);
-        if (!isLiteralColor && field !== undefined)
-          (unit.fields ??= new Set()).add(field);
-      }
-      this.children.forEach((child) => {
-        if (child instanceof GoFishNode) child.resolveColorScale();
-      });
-    }
+  /**
+   * The color scale a color value of this node is drawn with: the one of
+   * the nearest node around it that owns the value's scale (`scales`,
+   * `scaleScopes.ts`), else the render root's, which owns every scale. A
+   * literal color is owned by no chart and needs no scale.
+   */
+  public colorScaleFor(value: unknown): Scale {
+    return this.colorUnitFor(value) as Scale;
   }
 
-  private _applyColorConfig(unit: {
-    color?: Map<any, string>;
-    colorConfig?: ColorConfig;
-    scaleFn?: (v: number) => string;
-    domain?: [number, number];
-    resolved?: boolean;
-    fields?: Set<string>;
-  }): void {
-    const colorConfig = unit.colorConfig!;
+  private colorUnitFor(value: unknown): ColorUnit {
+    for (let n: GoFishNode | undefined = this; n; n = n.parent)
+      if (n._colorScale !== undefined && ownsColor(n._scales, value))
+        return n._colorScale;
+    return this.getRenderSession().scaleContext.unit as ColorUnit;
+  }
 
-    if (colorConfig._tag === "gradient") {
-      // First writer wins: the first node to resolve a gradient (the root,
-      // which sees the whole subtree) sets the domain over every value. Deeper
-      // nodes re-entering this pass would otherwise recompute a narrower domain
-      // from their own subtree and clobber it.
-      if (unit.resolved) return;
-      const orderedKeys: any[] = [];
-      this.collectColorValues(
-        orderedKeys,
-        new Set(),
-        (unit.fields ??= new Set())
-      );
-      const numericKeys = orderedKeys.filter((k) => typeof k === "number");
-      const min = numericKeys.length > 0 ? Math.min(...numericKeys) : 0;
-      const max = numericKeys.length > 0 ? Math.max(...numericKeys) : 1;
-      // Upgrade the shared unit scale to a continuous color scale: one scaleFn
-      // over [min, max], the source of truth for both mark fills and the
-      // colorbar legend. The per-value `color` Map is not used for gradients.
-      unit.scaleFn = createGradientScale(colorConfig, [min, max]);
-      unit.domain = [min, max];
-      unit.resolved = true;
-      delete unit.color;
-    } else {
-      const seenKeys: any[] = [];
-      const orders = new Set<HasLevels | undefined>();
-      this.collectColorValues(
-        seenKeys,
-        new Set(),
-        (unit.fields ??= new Set()),
-        orders
-      );
-      // The domain lists its values in first-seen order, or in the order of
-      // their columns' levels when every value comes from a column with
-      // declared levels and those levels are the same list, so the legend
-      // follows the order the schema declares. Levels compare by value: each
-      // column read from the wire has its own copy of its unit's levels.
-      // TODO(#996): a diverging palette driven by HasMidpoint.
-      const [order] = orders;
-      const oneOrder =
-        order !== undefined &&
-        [...orders].every(
-          (o) =>
-            o !== undefined &&
-            o.levels.length === order.levels.length &&
-            o.levels.every((level, i) => level === order.levels[i])
+  /** The node whose subtree holds every value a color scale maps: the
+   *  scope that made it, or the render root for the root's scale. */
+  private colorScope(scale: ColorUnit): GoFishNode {
+    let top: GoFishNode = this;
+    for (let n: GoFishNode | undefined = this; n; n = n.parent) {
+      if (n._colorScale === scale) return n;
+      top = n;
+    }
+    return top;
+  }
+
+  /**
+   * Resolve the color scales of this subtree. A color statement (a chart's
+   * `color`, `colorConfig`) gives the range of the values under it, and
+   * each value is mapped by the scale of the chart that owns it (the render
+   * root, or a chart whose `scales` names it): its domain is every value
+   * under that chart that it owns, wherever the statement is, so sibling
+   * charts that state one gradient share one extent (#1422).
+   */
+  public resolveColorScale(): void {
+    // Every scope's scale exists before any statement is applied, so a
+    // statement maps each value it reaches into the scale that owns it.
+    const makeScopes = (n: GoFishNode) => {
+      n._colorScale =
+        n._scales === undefined ? undefined : { color: new Map() };
+      for (const c of n.children) if (c instanceof GoFishNode) makeScopes(c);
+    };
+    makeScopes(this);
+    const root = this.getRenderSession().scaleContext.unit as ColorUnit;
+    this.resolveColorScaleUnder(root.colorConfig, true);
+  }
+
+  /** {@link resolveColorScale} under the statement `config` around this
+   *  node; `top` on the node the pass starts at, which applies it. */
+  private resolveColorScaleUnder(
+    config: ColorConfig | undefined,
+    top = false
+  ): void {
+    const stated = this.colorConfig ?? config;
+    // A statement is applied where it is made; below it, every value it
+    // reaches is already in its scale's domain.
+    if (this.colorConfig !== undefined || (top && stated !== undefined))
+      this._applyColorConfig(stated!);
+    else if (
+      stated === undefined &&
+      this.color !== undefined &&
+      isValue(this.color)
+    ) {
+      // No statement: cycle color6, skip literal CSS colors.
+      const unit = this.colorUnitFor(this.color);
+      const color = getValue(this.color);
+      const isLiteralColor =
+        typeof color === "string" &&
+        (color.startsWith("#") ||
+          color.startsWith("rgb") ||
+          color.startsWith("hsl"));
+      if (unit.color && !isLiteralColor && !unit.color.has(color)) {
+        unit.color.set(color, color6[unit.color.size % 6]);
+      }
+      // The scale describes which fields it maps, not just which values:
+      // a color read from a named field carries that field (its provenance).
+      const field = getValueField(this.color);
+      if (unit.color && !isLiteralColor && field !== undefined)
+        (unit.fields ??= new Set()).add(field);
+    }
+    this.children.forEach((child) => {
+      if (child instanceof GoFishNode) child.resolveColorScaleUnder(stated);
+    });
+  }
+
+  /** The color scales of the values in this subtree, each one in turn. */
+  private colorScalesUnder(): Set<ColorUnit> {
+    const out = new Set<ColorUnit>();
+    const walk = (n: GoFishNode) => {
+      if (n.color !== undefined && isValue(n.color))
+        out.add(n.colorUnitFor(n.color));
+      for (const c of n.children) if (c instanceof GoFishNode) walk(c);
+    };
+    walk(this);
+    return out;
+  }
+
+  /** Give the color scales of the values under this node the range
+   *  `colorConfig` states. */
+  private _applyColorConfig(colorConfig: ColorConfig): void {
+    for (const unit of this.colorScalesUnder()) {
+      if (colorConfig._tag === "gradient") {
+        // A gradient's domain is every value its scale maps, collected
+        // once over the scale's scope; the first statement to reach a
+        // scale gives its range.
+        if (unit.resolved) continue;
+        const orderedKeys: any[] = [];
+        this.colorScope(unit).collectColorValues(
+          unit,
+          orderedKeys,
+          new Set(),
+          (unit.fields ??= new Set())
         );
-      const orderedKeys = oneOrder
-        ? orderByLevels([...unit.fields].join(", "), order, seenKeys)
-        : seenKeys;
-      if (!(unit.color instanceof Map)) unit.color = new Map();
-      const color = unit.color;
-      orderedKeys.forEach((key, i) => {
-        if (!color.has(key)) {
-          color.set(key, assignPaletteColor(colorConfig, String(key), i));
-        }
-      });
+        const numericKeys = orderedKeys.filter((k) => typeof k === "number");
+        const min = numericKeys.length > 0 ? Math.min(...numericKeys) : 0;
+        const max = numericKeys.length > 0 ? Math.max(...numericKeys) : 1;
+        // Upgrade the scale to a continuous color scale: one scaleFn over
+        // [min, max], the source of truth for both mark fills and the
+        // colorbar legend. The per-value `color` Map is not used for
+        // gradients.
+        unit.scaleFn = createGradientScale(colorConfig, [min, max]);
+        unit.domain = [min, max];
+        unit.resolved = true;
+        delete unit.color;
+      } else {
+        const seenKeys: any[] = [];
+        const orders = new Set<HasLevels | undefined>();
+        this.collectColorValues(
+          unit,
+          seenKeys,
+          new Set(),
+          (unit.fields ??= new Set()),
+          orders
+        );
+        // The domain lists its values in first-seen order, or in the order
+        // of their columns' levels when every value comes from a column
+        // with declared levels and those levels are the same list, so the
+        // legend follows the order the schema declares. Levels compare by
+        // value: each column read from the wire has its own copy of its
+        // unit's levels.
+        // TODO(#996): a diverging palette driven by HasMidpoint.
+        const [order] = orders;
+        const oneOrder =
+          order !== undefined &&
+          [...orders].every(
+            (o) =>
+              o !== undefined &&
+              o.levels.length === order.levels.length &&
+              o.levels.every((level, i) => level === order.levels[i])
+          );
+        const orderedKeys = oneOrder
+          ? orderByLevels([...unit.fields].join(", "), order, seenKeys)
+          : seenKeys;
+        if (!(unit.color instanceof Map)) unit.color = new Map();
+        const color = unit.color;
+        orderedKeys.forEach((key, i) => {
+          if (!color.has(key)) {
+            color.set(key, assignPaletteColor(colorConfig, String(key), i));
+          }
+        });
+      }
     }
   }
 

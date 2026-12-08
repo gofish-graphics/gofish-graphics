@@ -23,6 +23,7 @@ import {
   type UnderlyingSpace,
 } from "./underlyingSpace";
 import { unitVarNames, type Quantity, type UnitVar } from "./measure";
+import { getQuantity, getValueField, isValue } from "./data";
 
 /** Whether a chart shares a scale with the chart around it or owns it. */
 export type ScaleSharing = "shared" | "independent";
@@ -91,15 +92,30 @@ export const ownsSpace = (
 const quantityNames = (q: Quantity): string[] =>
   [q.name, q.column, q.unit?.unit].filter((n): n is string => n !== undefined);
 
-/** Whether a chart with `scales` owns the scale of a value of quantity `q`
- *  (a mark's color). */
-export const ownsQuantity = (
+/** The names a mark's color value answers to as a key of `scales`: its
+ *  column, and its quantity's names. None for a literal color. */
+export const colorNames = (value: unknown): string[] => {
+  if (!isValue(value)) return [];
+  const q = getQuantity(value);
+  const field = getValueField(value);
+  return [
+    ...new Set([
+      ...(q === undefined ? [] : quantityNames(q)),
+      ...(field === undefined ? [] : [field]),
+    ]),
+  ];
+};
+
+/** Whether a chart with `scales` owns the scale of a mark's color value: it
+ *  comes from data, and the chart names it (or every unit). */
+export const ownsColor = (
   scales: Scales | undefined,
-  q: Quantity | undefined
-): boolean =>
-  scales !== undefined &&
-  q !== undefined &&
-  ownsNames(scales, quantityNames(q));
+  value: unknown
+): boolean => {
+  if (scales === undefined) return false;
+  const names = colorNames(value);
+  return names.length > 0 && ownsNames(scales, names);
+};
 
 const isScopedNode = (n: unknown): n is ScopedNode =>
   typeof n === "object" &&
@@ -135,22 +151,18 @@ export const ownedUnitKeys = (node: ScopedNode): Set<string> => {
 
 /**
  * Check that every key of a chart's `scales` names a unit under it: a unit
- * of a continuous space in its subtree, or the quantity of a color value.
- * `quantityOf` reads a node's color value's quantity. Throws, naming the key
- * and the units there are, when one names none.
+ * of a continuous space in its subtree, or a mark's color value
+ * (`colorNames`). Throws, naming the key and the units there are, when one
+ * names none.
  */
-export const checkScaleKeys = (
-  where: string,
-  node: ScopedNode,
-  quantityOf: (n: ScopedNode) => Quantity | undefined
-): void => {
+export const checkScaleKeys = (where: string, node: ScopedNode): void => {
   const scales = node._scales;
   if (scales === undefined || typeof scales !== "object") return;
   const named: string[][] = [];
   for (const n of subtree(node)) {
     for (const s of spacesOf(n)) named.push(unitVarNames(unitVarOf(s)!));
-    const q = quantityOf(n);
-    if (q !== undefined) named.push(quantityNames(q));
+    const names = colorNames(n.color);
+    if (names.length > 0) named.push(names);
   }
   for (const [key, sharing] of Object.entries(scales)) {
     if (sharing !== "shared" && sharing !== "independent")

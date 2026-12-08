@@ -150,10 +150,14 @@ export const Polygon = ({
         _children,
         node
       ): DisplayList.DisplayItem[] => {
-        const unitScale = node.getRenderSession().scaleContext?.unit;
-        const resolvedFill = resolveColorChannel(fill, unitScale);
+        const resolvedFill = resolveColorChannel(
+          fill,
+          node.colorScaleFor(fill)
+        );
         const resolvedStroke =
-          resolveColorChannel(stroke, unitScale) ?? resolvedFill ?? "black";
+          resolveColorChannel(stroke, node.colorScaleFor(stroke)) ??
+          resolvedFill ??
+          "black";
         return [
           ringItem(
             localRef.current.map((p) => local(p)),

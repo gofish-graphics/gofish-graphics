@@ -300,10 +300,9 @@ function Enclose(
         // The outline is in the node's local frame and axis order (the frame
         // its children's boxes were read in); `local` places it.
         const pixel = (p: Pt) => toPixel(local(p));
-        const unit = node.getRenderSession().scaleContext?.unit;
         const style = lowerStyle({
-          fill: resolveColorChannel(fill, unit),
-          stroke: resolveColorChannel(stroke, unit),
+          fill: resolveColorChannel(fill, node.colorScaleFor(fill)),
+          stroke: resolveColorChannel(stroke, node.colorScaleFor(stroke)),
           strokeWidth,
           strokeDasharray,
           opacity,

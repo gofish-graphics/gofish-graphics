@@ -6,7 +6,7 @@
  * Run: `tsx src/tests/scaleScopes.test.ts` (wired as
  * `pnpm test:scale-scopes`).
  */
-import { chart, spread, scatter, rect, circle } from "../lib";
+import { chart, spread, scatter, rect, circle, Color } from "../lib";
 import { check, items, report } from "./testHelpers";
 
 declare const process: { exit(code: number): never };
@@ -56,8 +56,9 @@ async function main() {
     const name = JSON.stringify(opts.scales);
     check(
       `independent ${name}: each panel's tallest bar is as tall`,
-      Math.abs(Math.max(...a.map((r) => r.h)) - Math.max(...c.map((r) => r.h))) <
-        1e-6,
+      Math.abs(
+        Math.max(...a.map((r) => r.h)) - Math.max(...c.map((r) => r.h))
+      ) < 1e-6,
       { a: a.map((r) => r.h), c: c.map((r) => r.h) }
     );
     check(
@@ -116,6 +117,67 @@ async function main() {
       "unknown key: the error names the key and the units",
       message.includes('"snow"') && message.includes('"rain"'),
       message
+    );
+  }
+
+  // #1422: sibling charts that each state one gradient share one extent,
+  // whatever order they are drawn in.
+  {
+    const blues = Color.gradient(["#ffffff", "#0000ff"]);
+    const panel = (s: string) =>
+      chart(
+        rain.filter((d) => d.station === s),
+        { w: 60, h: 60, color: blues }
+      )
+        .flow(spread({ by: "quarter", dir: "x" }))
+        .mark(rect({ h: "rain", fill: "rain" }));
+    const colors = async (order: string[]) => {
+      const dl = await spread(
+        { dir: "x", spacing: 10 },
+        order.map(panel)
+      ).toDisplayList({ w: 200, h: 140 });
+      const byRain = new Map<number, string>();
+      for (const i of items(dl) as any[])
+        if (i.kind === "rect" && i.datum?.[0]?.rain !== undefined)
+          byRain.set(i.datum[0].rain, i.style?.fill);
+      return byRain;
+    };
+    const cFirst = await colors(["C", "A"]);
+    const aFirst = await colors(["A", "C"]);
+    check(
+      "#1422: the colors do not depend on the order of the charts",
+      [...cFirst].every(([r, c]) => aFirst.get(r) === c),
+      { cFirst: [...cFirst], aFirst: [...aFirst] }
+    );
+    check(
+      "#1422: the extent spans every chart, 4 to 80",
+      cFirst.get(4) === "#ffffff" && cFirst.get(80) === "#0000ff",
+      [...cFirst]
+    );
+  }
+
+  // An independent color: each chart maps temp over its own extent.
+  {
+    const dl = await chart(rain, {
+      color: Color.gradient(["#ffffff", "#0000ff"]),
+    })
+      .flow(spread({ by: "station", dir: "y" }))
+      .mark(
+        chart({ scales: { temp: "independent" } })
+          .flow(spread({ by: "quarter", dir: "x" }))
+          .mark(rect({ w: 10, h: 10, fill: "temp" }))
+      )
+      .toDisplayList({ w: 100, h: 160 });
+    const fillOf = (temp: number) =>
+      (items(dl) as any[]).find((i) => i.datum?.[0]?.temp === temp)?.style
+        ?.fill;
+    check(
+      "independent color: each chart's lowest and highest temp end the gradient",
+      fillOf(10) === "#ffffff" &&
+        fillOf(20) === "#0000ff" &&
+        fillOf(12) === "#ffffff" &&
+        fillOf(24) === "#0000ff",
+      [10, 20, 12, 24].map(fillOf)
     );
   }
 

@@ -517,8 +517,10 @@ export const tween = createNodeOperator(
           node
         ): DisplayList.DisplayItem[] => {
           const { run } = renderData as { run: Run };
-          const unitScale = node.getRenderSession().scaleContext?.unit;
-          const declaredStroke = resolveColorChannel(stroke, unitScale);
+          const declaredStroke = resolveColorChannel(
+            stroke,
+            node.colorScaleFor(stroke)
+          );
 
           // The run was measured in this node's local frame and axis order;
           // `local` places it, so the interpolated point lands where the
@@ -536,7 +538,10 @@ export const tween = createNodeOperator(
           const declaredFill =
             fill === undefined
               ? undefined
-              : resolveColorChannel(fill as MaybeValue<string>, unitScale);
+              : resolveColorChannel(
+                  fill as MaybeValue<string>,
+                  node.colorScaleFor(fill)
+                );
           // A declared fill outlines the mark in the same paint unless a
           // stroke is declared too, as a mark's own fill does.
           const declared = lowerStyle({

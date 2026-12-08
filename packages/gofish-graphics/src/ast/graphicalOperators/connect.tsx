@@ -922,16 +922,15 @@ export const connect = createNodeOperator(
           _children,
           node
         ): DisplayList.DisplayItem[] => {
-          const scaleContext = node.getRenderSession().scaleContext;
           const rawFill: MaybeValue<string> | undefined =
             fill ?? renderData.defaultColor;
           const resolvedFill: string | undefined = resolveColorChannel(
             rawFill as MaybeValue<string>,
-            scaleContext?.unit
+            node.colorScaleFor(rawFill)
           );
           const resolvedStroke: string | undefined = resolveColorChannel(
             stroke,
-            scaleContext?.unit
+            node.colorScaleFor(stroke)
           );
 
           const style = lowerStyle({

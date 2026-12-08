@@ -390,10 +390,14 @@ function compositeNode(
 
         // A new shape in the result's paint; the operands give shape only.
         const shapes = operands.map((o) => o.shape);
-        const unit = session.scaleContext?.unit;
         const style = lowerStyle({
-          fill: resolveColorChannel(drawn.fill, unit) ?? "none",
-          stroke: resolveColorChannel(drawn.stroke, unit),
+          fill:
+            resolveColorChannel(drawn.fill, node.colorScaleFor(drawn.fill)) ??
+            "none",
+          stroke: resolveColorChannel(
+            drawn.stroke,
+            node.colorScaleFor(drawn.stroke)
+          ),
           strokeWidth: drawn.strokeWidth,
           ...opacity,
         });

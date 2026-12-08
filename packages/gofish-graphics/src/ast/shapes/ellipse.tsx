@@ -151,10 +151,14 @@ export const Ellipse = ({
 
         const displayDims = displayDimsOf(intrinsicDims, transform);
 
-        const unitScale = node.getRenderSession().scaleContext?.unit;
-        const resolvedFill = resolveColorChannel(fill, unitScale);
+        const resolvedFill = resolveColorChannel(
+          fill,
+          node.colorScaleFor(fill)
+        );
         const resolvedStroke =
-          resolveColorChannel(stroke, unitScale) ?? resolvedFill ?? "black";
+          resolveColorChannel(stroke, node.colorScaleFor(stroke)) ??
+          resolvedFill ??
+          "black";
 
         const elementStyle = lowerStyle({
           fill: resolvedFill,

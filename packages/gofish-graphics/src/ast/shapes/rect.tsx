@@ -317,10 +317,14 @@ export const Rect = ({
           return { min, max, center: (min + max) / 2, size: max - min };
         });
 
-        const unitScale = node.getRenderSession().scaleContext?.unit;
-        const resolvedFill = resolveColorChannel(fill, unitScale);
+        const resolvedFill = resolveColorChannel(
+          fill,
+          node.colorScaleFor(fill)
+        );
         const resolvedStroke =
-          resolveColorChannel(stroke, unitScale) ?? resolvedFill ?? "black";
+          resolveColorChannel(stroke, node.colorScaleFor(stroke)) ??
+          resolvedFill ??
+          "black";
 
         const elementStyle = lowerStyle({
           fill: resolvedFill,

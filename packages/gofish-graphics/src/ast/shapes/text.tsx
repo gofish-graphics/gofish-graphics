@@ -341,9 +341,14 @@ export const Text = ({
         const [px, originPy] = toPixel([anchorX, anchorY]);
         const py = originPy + glyphDy;
 
-        const unitScale = node.getRenderSession().scaleContext?.unit;
-        const resolvedFill = resolveColorChannel(fill, unitScale);
-        const resolvedStroke = resolveColorChannel(stroke, unitScale);
+        const resolvedFill = resolveColorChannel(
+          fill,
+          node.colorScaleFor(fill)
+        );
+        const resolvedStroke = resolveColorChannel(
+          stroke,
+          node.colorScaleFor(stroke)
+        );
 
         const items: DisplayList.DisplayItem[] = [];
 

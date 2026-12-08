@@ -123,8 +123,9 @@ export type ContinuousColorScale = {
   /** The data fields the scale maps from (see `CategoricalScale.fields`). */
   fields?: Set<string>;
   /**
-   * Internal: set once the gradient domain has been resolved over the full
-   * subtree (first writer wins), so deeper nodes don't recompute a narrower one.
+   * Internal: set once the gradient domain has been resolved over every
+   * value the scale maps (the first statement to reach the scale gives its
+   * range), so a later statement does not resolve it again.
    */
   resolved?: boolean;
 };
@@ -560,7 +561,9 @@ export async function layout(
   const hasLegend =
     legendRead.color &&
     ((isCategoricalScale(unitScale) && unitScale.color.size > 0) ||
-      isContinuousColorScale(unitScale));
+      // A gradient's entry needs values: a scale that maps none (every
+      // value is owned by a chart's own scale, `scales`) has no extent.
+      (isContinuousColorScale(unitScale) && unitScale.resolved === true));
   const lengths = ([0, 1] as const).flatMap((dim) => {
     const opt = legendRead.lengths[dim];
     if (opt === false) return [];

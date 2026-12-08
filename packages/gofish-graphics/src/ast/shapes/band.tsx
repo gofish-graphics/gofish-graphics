@@ -459,10 +459,14 @@ export const Band = ({
         node
       ): DisplayList.DisplayItem[] => {
         const { path, points } = renderData as LaidOutBand;
-        const unitScale = node.getRenderSession().scaleContext?.unit;
-        const resolvedFill = resolveColorChannel(fill, unitScale);
+        const resolvedFill = resolveColorChannel(
+          fill,
+          node.colorScaleFor(fill)
+        );
         const resolvedStroke =
-          resolveColorChannel(stroke, unitScale) ?? resolvedFill ?? "black";
+          resolveColorChannel(stroke, node.colorScaleFor(stroke)) ??
+          resolvedFill ??
+          "black";
         const placed = mapPathPoints(path, local);
         // Under a coordinate transform the exact path is resampled through
         // it, adaptively, to half a pixel; with none it is drawn as it is.

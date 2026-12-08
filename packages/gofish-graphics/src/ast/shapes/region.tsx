@@ -198,10 +198,14 @@ export const Region = ({
         _children,
         node
       ): DisplayList.DisplayItem[] => {
-        const unitScale = node.getRenderSession().scaleContext?.unit;
-        const resolvedFill = resolveColorChannel(fill, unitScale);
+        const resolvedFill = resolveColorChannel(
+          fill,
+          node.colorScaleFor(fill)
+        );
         const resolvedStroke =
-          resolveColorChannel(stroke, unitScale) ?? resolvedFill ?? "black";
+          resolveColorChannel(stroke, node.colorScaleFor(stroke)) ??
+          resolvedFill ??
+          "black";
         const style = lowerStyle({
           fill: resolvedFill,
           stroke: resolvedStroke,
