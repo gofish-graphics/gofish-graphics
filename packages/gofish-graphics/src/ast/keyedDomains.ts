@@ -30,6 +30,7 @@ import {
   type UnderlyingSpace,
 } from "./underlyingSpace";
 import type { Size } from "./dims";
+import { ownedUnitKeys, type Scales } from "./scaleScopes";
 import { mapsDomain, niceScope, widenScope, type Extent } from "./extent";
 
 /** The part of a node the table reads (duck-typed: `_node.ts` imports this
@@ -41,6 +42,12 @@ export type KeyedNode = {
   _underlyingSpace?: Size<UnderlyingSpace>;
   /** Set on a coordinate transform: the space it opens for its subtree. */
   _space?: unknown;
+  /** Set on a chart or layer that owns scales apart from what is around it
+   *  (`scaleScopes.ts`). */
+  _scales?: Scales;
+  /** Per axis, on such a node: its content's type where it owns its
+   *  content's scale, which it does not report upward. */
+  _ownScale?: [UnderlyingSpace | undefined, UnderlyingSpace | undefined];
   axisDemand: [AxisTicks | undefined, AxisTicks | undefined];
   sharing(): SharingPlan;
 };
@@ -207,7 +214,7 @@ export class KeyedDomains {
    *  before any solve reads the demand. */
   recordDemand(node: KeyedNode, axis: 0 | 1): void {
     const ticks = node.axisDemand[axis];
-    const space = node._underlyingSpace?.[axis];
+    const space = node._ownScale?.[axis] ?? node._underlyingSpace?.[axis];
     if (ticks === undefined || space === undefined || !isCONTINUOUS(space))
       return;
     const key = this.keyOf(node, axis, space, true);
@@ -215,7 +222,8 @@ export class KeyedDomains {
     KeyedDomains.entry(this.demand, key.spaceRoot)[axis].set(key.key, ticks);
   }
 
-  private walk(node: KeyedNode, seats: [Seat, Seat]): void {
+  private walk(node: KeyedNode, parentSeats: [Seat, Seat]): void {
+    const seats = this.scaleScope(node, parentSeats);
     this.seats.set(node, seats);
     for (const axis of [0, 1] as const) {
       const seat = seats[axis];
@@ -276,6 +284,27 @@ export class KeyedDomains {
       ) as [Seat, Seat];
       this.walk(child, childSeats);
     });
+  }
+
+  /**
+   * The seats of a node that owns scales apart from what is around it
+   * (`scales`, `scaleScopes.ts`): on each axis, a scope that owns the units
+   * it names, inside the scope it sits in. Where it owns its content's
+   * scale, it is the top of a set of its own there, over its content's
+   * type, which it reports nothing of upward: so its content's interval is
+   * keyed at it and never joins the domain around it. Elsewhere it stays in
+   * the set it sits in. Any other node keeps the seats it is given.
+   */
+  private scaleScope(node: KeyedNode, seats: [Seat, Seat]): [Seat, Seat] {
+    if (node._scales === undefined) return seats;
+    const owns = ownedUnitKeys(node);
+    return ([0, 1] as const).map((axis): Seat => {
+      const scope: Scope = { root: node, owns, outer: seats[axis].scope };
+      const own = node._ownScale?.[axis];
+      return own === undefined
+        ? { ...seats[axis], scope }
+        : { scope, top: node, topType: own };
+    }) as [Seat, Seat];
   }
 
   /**

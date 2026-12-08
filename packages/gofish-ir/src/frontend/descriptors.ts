@@ -1276,6 +1276,11 @@ export const CHART_OPTIONS: FieldGroup = group({
     default: 30,
     doc: "Room in pixels between a non-linear coordinate space's drawing (a polar disc, a map) and the edge of the chart's box. It has no effect on a chart in linear coordinates.",
   },
+  scales: {
+    type: t.ref("Scales"),
+    default: "shared",
+    doc: 'Which scales this chart owns apart from the chart around it: "shared" (every scale is the one around it), "independent" (it owns the scale of every unit its marks use), or one entry per unit, keyed by a column, a quantity or a declared unit\'s name ({ rain: "independent" }). A chart that owns a unit\'s scale fits that unit\'s domain over its own marks only, fills the room it is given with it, and draws its own axis for it. The render root owns every scale.',
+  },
   schema: {
     type: t.record(t.any),
     doc: 'Column types, keyed by column name: a Unit (Unit("USD", { traits: [Trait.summable()] }), Unit({ domain: Domain.discrete(levels), traits: [Trait.ordered()] }), Unit.time() for a time), a unit\'s name ("km²"), or a column record { name, unit }.',
@@ -1393,6 +1398,13 @@ export const OPTION_TYPES: Readonly<Record<string, FieldSpec>> = {
         doc: "Shares of the room the nearest scope divides.",
       },
     }),
+  },
+  Scales: {
+    doc: 'Who owns a scale: "shared", "independent", or one of those per unit, keyed by the unit\'s column, quantity or declared name.',
+    type: t.union(
+      t.enum("shared", "independent"),
+      t.record(t.enum("shared", "independent"))
+    ),
   },
   ChartOptions: {
     doc: "Chart-level options: chart(data, {...}) in JS, chart(data, **options) in Python.",
@@ -2520,9 +2532,14 @@ export const COMBINATOR_MARKS: Record<string, ConstructDescriptor> = {
         type: t.any,
         doc: "Coordinate transform (`Coord.polar()`, `Coord.clock()`, `Coord.wavy()`, ...) the children are drawn in. Given one, the layer becomes that coordinate boundary.",
       },
+      scales: {
+        type: t.ref("Scales"),
+        default: "shared",
+        doc: "Which scales this layer owns apart from what is around it, as a chart's `scales`: the layer then fits those units' domains over its own children, and draws their axes.",
+      },
       axes: {
         type: t.ref("AxesOptions"),
-        doc: "Draw the coordinate axes of this layer's `coord`. Ignored on a layer with no `coord`.",
+        doc: "Draw the axes of this layer's `coord`, or of the scales it owns (`scales`). Ignored on a layer with neither.",
       },
       padding: {
         type: t.number,

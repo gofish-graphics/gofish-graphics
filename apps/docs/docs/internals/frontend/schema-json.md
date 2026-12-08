@@ -4280,6 +4280,20 @@ for the API.
       "required": ["type"],
       "description": "A length, as `percent(n)` or `fr(k)` builds it: a percent of the room it is laid out in plus pixels (`percent(n).offset(px)`), or a weight of `fr` shares of its nearest scope."
     },
+    "Scales": {
+      "anyOf": [
+        {
+          "enum": ["shared", "independent"]
+        },
+        {
+          "type": "object",
+          "additionalProperties": {
+            "enum": ["shared", "independent"]
+          }
+        }
+      ],
+      "description": "Who owns a scale: \"shared\", \"independent\", or one of those per unit, keyed by the unit's column, quantity or declared name."
+    },
     "ChartOptions": {
       "type": "object",
       "properties": {
@@ -4324,6 +4338,11 @@ for the API.
           "$ref": "#/$defs/Number",
           "description": "Room in pixels between a non-linear coordinate space's drawing (a polar disc, a map) and the edge of the chart's box. It has no effect on a chart in linear coordinates.",
           "default": 30
+        },
+        "scales": {
+          "$ref": "#/$defs/Scales",
+          "description": "Which scales this chart owns apart from the chart around it: \"shared\" (every scale is the one around it), \"independent\" (it owns the scale of every unit its marks use), or one entry per unit, keyed by a column, a quantity or a declared unit's name ({ rain: \"independent\" }). A chart that owns a unit's scale fits that unit's domain over its own marks only, fills the room it is given with it, and draws its own axis for it. The render root owns every scale.",
+          "default": "shared"
         },
         "schema": {
           "type": "object",

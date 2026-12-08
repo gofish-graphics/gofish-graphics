@@ -462,6 +462,11 @@ export async function layout(
     debugInputSceneGraph(child);
   }
 
+  // The render root owns every scale: no chart is around it to share with,
+  // so a `scales` on it owns nothing it does not own already. Read as a
+  // scope, it would report its content upward to nothing and fit it twice.
+  child._scales = undefined;
+
   const __tResolve = perfNow();
   child.resolveColorScale();
   // Resolve axis names (polar theta/r, geo lon/lat, …) BEFORE space inference

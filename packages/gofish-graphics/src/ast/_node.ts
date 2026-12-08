@@ -8,6 +8,7 @@
 
 // Type-only (erased) so no runtime cycle with solver/scopes.ts, which imports
 // RenderSession from here.
+import type { Scales } from "./scaleScopes";
 import type { ScopeRegistry } from "./solver/scopes";
 import type { LocalSpan } from "./constraints/placementProgramLowerer";
 import { LayerContext } from "./marks/markResult";
@@ -910,6 +911,15 @@ export class GoFishNode {
    *  drawn (`isAxisBoundary`), around it, sized or not (#1257). Undefined on
    *  every other node. */
   public _chartBox?: true;
+  /** Set on a chart's node, or a `layer`, that owns scales apart from what
+   *  is around it (`scales`, `scaleScopes.ts`): a scale scope for the units
+   *  it names. Undefined on every other node. */
+  public _scales?: Scales;
+  /** Per axis, on a node with {@link _scales}: the type of its content
+   *  where it owns that content's scale, which it keeps for its own scope
+   *  (its σ solve, its axis) and does not report upward. Undefined where it
+   *  owns none ({@link ownsScaleOn}). */
+  public _ownScale?: [UnderlyingSpace | undefined, UnderlyingSpace | undefined];
   /** Set on what holds a `chart()`'s marks: the node its mark resolves to,
    *  apart from the transitions it draws over them, and the layer its frame
    *  holds, every tier of a `.layer()` chain included (`frameChart`). A
@@ -1582,7 +1592,26 @@ export class GoFishNode {
    * A nested chart draws only an axis no node above it claimed.
    */
   private isAxisBoundary(): boolean {
-    return this._chartBox !== undefined || this.parent === undefined;
+    return (
+      this._chartBox !== undefined ||
+      this._scales !== undefined ||
+      this.parent === undefined
+    );
+  }
+
+  /** Whether this node owns the scale of its content on `axis` (`scales`):
+   *  its content's values there are in a scale of its own, which it fits and
+   *  draws the axis of. */
+  public ownsScaleOn(axis: 0 | 1): boolean {
+    return this._ownScale?.[axis] !== undefined;
+  }
+
+  /** The type of what this node draws on `axis` in its own scope, which its
+   *  axis is drawn over: the type it reports upward, or, where it owns its
+   *  content's scale ({@link ownsScaleOn}), its content's, which it does not
+   *  report. */
+  public scopeSpace(axis: 0 | 1): UnderlyingSpace | undefined {
+    return this._ownScale?.[axis] ?? this._underlyingSpace?.[axis];
   }
 
   /**
@@ -1810,6 +1839,11 @@ export class GoFishNode {
    */
   public isScope(axis: 0 | 1): boolean {
     if (this.ownsScope(axis)) return true;
+    // A node that owns its content's scale (`scales`) maps none of its
+    // values into its parent's σ, so the room it is given there is fixed
+    // from outside its content: the whole room in an overlay, its share of
+    // the slack along a chain.
+    if (this.ownsScaleOn(axis)) return true;
     if (this.children.length === 0 || this.parent === undefined) return false;
     if (this.shareOf(axis) !== undefined) return true;
     const space = this._underlyingSpace?.[axis];
@@ -2483,7 +2517,12 @@ export class GoFishNode {
       if (next === claimed) next = new Map(claimed);
       next.set(dim, sig);
     };
-    const space = this._underlyingSpace;
+    // The types it draws axes over: on an axis whose scale it owns, its
+    // content's (`scopeSpace`).
+    const space =
+      this._ownScale === undefined
+        ? this._underlyingSpace
+        : ([this.scopeSpace(0), this.scopeSpace(1)] as Size<UnderlyingSpace>);
     const ticksOf = (dim: 0 | 1): AxisTicks =>
       enabled.get(dim) || DEFAULT_AXIS_TICKS;
     // A continuous axis is named by the keyed domain it is drawn over.
@@ -2552,8 +2591,15 @@ export class GoFishNode {
             sig = mySig;
         } else if (axisOver(this.placedSpace(s, dim)) !== undefined) {
           // Continuous: single-owner — only the root-most unclaimed chart
-          // boundary claims (`isAxisBoundary`).
-          if (prior === undefined && this.isAxisBoundary())
+          // boundary claims (`isAxisBoundary`). A chart that owns the scale
+          // (`scales`) draws its axis even under an ancestor's, since it is
+          // a different scale; a coordinate space's opaque claim still
+          // holds.
+          if (
+            (prior === undefined ||
+              (this.ownsScaleOn(dim) && prior !== AXIS_CLAIM_OPAQUE)) &&
+            this.isAxisBoundary()
+          )
             sig = continuousSig(dim) ?? AXIS_CLAIM_OPAQUE;
         }
         // A node owns the axis whether or not its chart draws it: an axis
@@ -2939,7 +2985,7 @@ export class GoFishNode {
    */
   public domainSpan(axis: 0 | 1): [number, number] | undefined {
     const frame = this.layoutFrames?.[axis];
-    const space = this.coveredDomain(axis, this._underlyingSpace?.[axis]);
+    const space = this.coveredDomain(axis, this.scopeSpace(axis));
     if (frame === undefined || space === undefined) return undefined;
     const niced = this.tryGetRenderSession()!.keyedDomains!.scope(
       this,

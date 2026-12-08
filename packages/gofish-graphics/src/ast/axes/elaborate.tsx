@@ -2,6 +2,7 @@
 // @wiki Axes — /internals/frontend/axes
 // </gofish-wiki>
 
+import type { Size } from "../dims";
 import { breadthFirst, GoFishNode } from "../_node";
 import { Rect } from "../shapes/rect";
 import { Text, estimateTextDimensions } from "../shapes/text";
@@ -1294,7 +1295,11 @@ function elaborationsFor(
     ],
     issues: [...below.issues],
   };
-  const space = node._underlyingSpace;
+  // The types its axes are over: on an axis whose scale it owns, its
+  // content's (`GoFishNode.scopeSpace`).
+  const space =
+    node._underlyingSpace &&
+    ([node.scopeSpace(0), node.scopeSpace(1)] as Size<UnderlyingSpace>);
   const owns = (dim: 0 | 1) => (dim === 0 ? node.axis.x : node.axis.y) === true;
   // A node that draws no axis elaborates nothing.
   if (!space || (!owns(0) && !owns(1)))
@@ -1652,11 +1657,7 @@ export async function elaborateChrome(
   node._chromeRequest = undefined;
   const titles = ([0, 1] as const).map((dim) =>
     owned[dim] && request !== undefined
-      ? chartAxisTitle(
-          request.axes,
-          dim,
-          spaceTitle(node._underlyingSpace?.[dim])
-        )
+      ? chartAxisTitle(request.axes, dim, spaceTitle(node.scopeSpace(dim)))
       : undefined
   ) as [string | undefined, string | undefined];
   const legend = request?.legend;

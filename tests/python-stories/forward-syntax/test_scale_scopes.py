@@ -1,0 +1,109 @@
+"""Equivalent of ScaleScopes.stories.tsx — Forward Syntax/Scale Scopes.
+
+ZoomedInset is exempt (`tests/.python-sync-exempt`): its mark is a JS
+function that picks each panel's options from its rows."""
+
+from gofish import Color, chart, circle, rect, scatter, spread
+
+# Rain in mm by quarter at three stations. Station C is about ten times
+# drier than A and B.
+RAIN = [
+    {"station": station, "quarter": f"Q{q + 1}", "rain": r, "temp": t}
+    for station, rains, temps in [
+        ("A", [80, 62, 40, 95], [4, 12, 21, 9]),
+        ("B", [70, 88, 52, 66], [2, 10, 18, 7]),
+        ("C", [6, 4, 2, 7], [14, 22, 29, 17]),
+    ]
+    for q, (r, t) in enumerate(zip(rains, temps))
+]
+
+
+def _at(station):
+    return [d for d in RAIN if d["station"] == station]
+
+
+def story_bar_panels_shared():
+    """Shared, the default: one rain domain for every panel."""
+    return (
+        chart(RAIN, w=520, h=160)
+        .flow(spread(by="station", dir="x", spacing=40))
+        .mark(chart().flow(spread(by="quarter", dir="x")).mark(rect(h="rain"))),
+        {},
+    )
+
+
+def story_bar_panels_independent():
+    """Each panel owns its rain scale, with its own y axis."""
+    return (
+        chart(RAIN, w=520, h=160)
+        .flow(spread(by="station", dir="x", spacing=40))
+        .mark(
+            chart(scales={"rain": "independent"})
+            .flow(spread(by="quarter", dir="x"))
+            .mark(rect(h="rain"))
+        ),
+        {},
+    )
+
+
+def story_owned_and_shared_units():
+    """Each panel owns its rain (y) and shares its temperature (x)."""
+    return (
+        chart(RAIN, w=720, h=160)
+        .flow(spread(by="station", dir="x", spacing=40))
+        .mark(
+            chart(scales={"rain": "independent"})
+            .flow(scatter(by="quarter", x="temp", y="rain", axes={"x": True}))
+            .mark(circle(r=4, fill="#54a24b"))
+        ),
+        {},
+    )
+
+
+BLUES = Color.gradient(["#deebf7", "#08519c"])
+
+
+def _gradient_panel(s):
+    return (
+        chart(_at(s), w=120, h=140, color=BLUES)
+        .flow(spread(by="quarter", dir="x", spacing=2))
+        .mark(rect(h="rain", fill="rain"))
+    )
+
+
+def story_gradient_restated():
+    """#1422: charts that each state one gradient share one extent."""
+    return (
+        spread(
+            [_gradient_panel("C"), _gradient_panel("A"), _gradient_panel("B")],
+            dir="x",
+            spacing=40,
+        ),
+        {"axes": True},
+    )
+
+
+def story_gradient_restated_reordered():
+    """The same charts in the other order draw the same colors."""
+    return (
+        spread(
+            [_gradient_panel("A"), _gradient_panel("B"), _gradient_panel("C")],
+            dir="x",
+            spacing=40,
+        ),
+        {"axes": True},
+    )
+
+
+def story_independent_color_extent():
+    """Each station's strip owns its temperature, which only color shows."""
+    return (
+        chart(RAIN, color=BLUES)
+        .flow(spread(by="station", dir="y", spacing=12))
+        .mark(
+            chart(scales={"temp": "independent"})
+            .flow(spread(by="quarter", dir="x", spacing=2))
+            .mark(rect(w=32, h=32, fill="temp"))
+        ),
+        {},
+    )

@@ -27,7 +27,13 @@ import {
 import { Extent, impliedExtent, padExtent, shiftExtent } from "../extent";
 import * as Pwl from "../solver/pwl";
 import type { KeyedDomains } from "../keyedDomains";
-import { isValue } from "../data";
+import { getQuantity, isValue } from "../data";
+import {
+  checkScaleKeys,
+  ownsSpace,
+  startsScope,
+  type Scales,
+} from "../scaleScopes";
 import { computeSize, foldFinite, room } from "../../util";
 import { axisScale, type AxisMap } from "../domain";
 import { CoordinateTransform } from "../coordinateTransforms/coord";
@@ -207,6 +213,9 @@ export type LayerOptions = {
   /** Lays the children out in this coordinate space: the layer is then the
    *  space's box (`coord`), and takes its `axes` and `padding`. */
   coord?: CoordinateTransform;
+  /** The scales this layer owns apart from what is around it
+   *  (`scaleScopes.ts`); a chart's `scales` reaches its frame here. */
+  scales?: Scales;
   axes?: AxesOptions;
   padding?: number;
   transform?: { scale?: { x?: number; y?: number } };
@@ -233,11 +242,14 @@ export const layer = createNodeOperatorSequential(
     // the layer's dims (`w`, `h`, `dims`, ...), key, axes and padding (#535).
     // `transform` (a pixel scale) and `box` have no counterpart in a space.
     if (options.coord !== undefined) {
+      // A coordinate space owns every scale already, so `scales` adds
+      // nothing to it.
       const {
         coord: coordTransform,
         transform: _transform,
         box: _box,
         effect: _effect,
+        scales: _scales,
         ...rest
       } = options;
       // A coordinate space lays out nodes. A `ref` stand-in's place is its
@@ -765,8 +777,26 @@ export const layer = createNodeOperatorSequential(
           // a leaf in its parent's set exactly like a rect with `w: "count"`.
           // Its content is nested in that box (see `resolveSharing`). A
           // literal size carries no data, so it changes nothing here.
+          // On an axis whose content's scale the layer owns (`scales`), it
+          // keeps its content's type for its own scope and reports nothing
+          // upward, as a coordinate space does: its parent maps none of its
+          // values, and to its parent it is a box (`scaleScopes.ts`).
+          checkScaleKeys(node._chartBox ? "chart" : "layer", node, (n) =>
+            getQuantity((n as GoFishNode).color)
+          );
+          const owned = ([0, 1] as const).map((axis) =>
+            !isValue(dataSize(axis)) &&
+            ownsSpace(node._scales, layerTypes!.resolved[axis])
+              ? layerTypes!.resolved[axis]
+              : undefined
+          ) as [UnderlyingSpace | undefined, UnderlyingSpace | undefined];
+          node._ownScale =
+            owned[0] === undefined && owned[1] === undefined
+              ? undefined
+              : owned;
           return ([0, 1] as const).map((axis) => {
             const dsize = dataSize(axis);
+            if (owned[axis] !== undefined) return UNDEFINED;
             return isValue(dsize)
               ? magnitude(dsize)
               : layerTypes!.resolved[axis];
@@ -975,6 +1005,10 @@ export const layer = createNodeOperatorSequential(
             if (isValue(dataSize(axis))) return impliedExtent(spaces[axis]);
             const px = fixedPx[axis];
             if (px !== undefined) return at(axis, fixedClaim(axis, px));
+            // Content whose scale the layer owns is in a σ of its own, which
+            // the layer solves in the room it is given (`isScope`): it
+            // claims none of its parent's σ, and fills that room.
+            if (node.ownsScaleOn(axis)) return undefined;
             return at(axis, resolved[axis]);
           }) as [Extent | undefined, Extent | undefined];
           // A ring's plot is the plot of what it dresses, its first child,
@@ -1070,8 +1104,14 @@ export const layer = createNodeOperatorSequential(
           // domain it shares even when it carries no unit (literals).
           const viaSet = (axis: 0 | 1) => !isValue(dataSize(axis));
           const scopes = getScopeRegistry(node.tryGetRenderSession());
+          // A layer that owns its content's scale on an axis (`scales`) maps
+          // its own domain into its box there, whatever map its parent
+          // hands it: its parent maps none of its values.
           const layerScales = solveLayerScales(
-            [node.fixedSize(0) !== undefined, node.fixedSize(1) !== undefined],
+            ([0, 1] as const).map(
+              (axis) =>
+                node.fixedSize(axis) !== undefined || node.ownsScaleOn(axis)
+            ) as [boolean, boolean],
             layerTypes?.resolved,
             contentExtents,
             node._underlyingSpace,
@@ -1784,6 +1824,20 @@ export const layer = createNodeOperatorSequential(
     own.bind(node);
     // A size of its own makes it a scope of its own there.
     node.ownsScopeOn = (axis) => node.fixedSize(axis) !== undefined;
+    // The scales it owns apart from what is around it (`scaleScopes.ts`).
+    // Like a chart, it then draws the axes of those scales, by its own
+    // `axes` option.
+    // `"shared"`, what an omitted option means, owns nothing. A record is
+    // kept even when it owns nothing, so its keys are checked.
+    const scales = options.scales;
+    if (scales === "independent" || (typeof scales === "object" && scales)) {
+      node._scales = scales;
+      if (startsScope(scales)) node._chartAxes = options.axes ?? true;
+    } else if (scales !== undefined && scales !== "shared")
+      throw new Error(
+        `scales is ${JSON.stringify(scales)}. It is "shared", ` +
+          `"independent", or one of those per unit.`
+      );
     // Default zBelow(connector, operand) for relational marks (line/ribbon/…)
     // found anywhere in this layer's subtree, kept apart so a later
     // `.relate()` keeps them (see `applyRelationalZBelowDefaults`).

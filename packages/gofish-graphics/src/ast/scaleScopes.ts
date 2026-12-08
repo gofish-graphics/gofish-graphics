@@ -1,0 +1,174 @@
+// ── Scale scopes (#1056, #581, #1129) ────────────────────────────────────────
+//
+// A chart (or, in the combinator form, a `layer`) may own the scales of some
+// units apart from the chart around it: `scales: { rain: "independent" }`,
+// or `scales: "independent"` for every unit. Everything it does not name is
+// shared with the chart around it, and the render root owns every scale.
+//
+// A chart that owns a unit's scale is a scale scope for it: the domain of
+// the unit is the union of what the marks under that chart need
+// (`keyedDomains.ts`), the chart fits that domain to the room it is given
+// (`GoFishNode.isScope`), and it draws that scale's guide. A chart's own
+// type reports nothing upward on an axis whose content it owns, as a
+// coordinate transform reports nothing on either axis: to its parent it is
+// a box (`layer.tsx`).
+//
+// The keys of `scales` are units: a key matches a unit by one of its column
+// names, one of its quantity names, or its declared unit's name. A key that
+// matches no unit under the chart is an error.
+
+import {
+  isCONTINUOUS,
+  unitKeyOf,
+  type UnderlyingSpace,
+} from "./underlyingSpace";
+import { unitVarNames, type Quantity, type UnitVar } from "./measure";
+
+/** Whether a chart shares a scale with the chart around it or owns it. */
+export type ScaleSharing = "shared" | "independent";
+
+/** A chart's `scales` option: one sharing for every unit, or one per unit,
+ *  keyed by a column, quantity or declared unit name. A unit left out of
+ *  the record is shared. */
+export type Scales = ScaleSharing | Record<string, ScaleSharing>;
+
+/** The part of a node the scope rules read (duck-typed, as in
+ *  `keyedDomains.ts`). */
+export type ScopedNode = {
+  readonly type: string;
+  children: readonly unknown[];
+  _underlyingSpace?: readonly [
+    UnderlyingSpace | undefined,
+    UnderlyingSpace | undefined,
+  ];
+  _ownScale?: readonly [
+    UnderlyingSpace | undefined,
+    UnderlyingSpace | undefined,
+  ];
+  _scales?: Scales;
+  /** A mark's color value, whose quantity a key can name. */
+  color?: unknown;
+};
+
+/** Whether `scales` starts a scope at all: anything but `"shared"` and a
+ *  record that names no unit as independent. */
+export const startsScope = (scales: Scales | undefined): boolean =>
+  scales !== undefined &&
+  (scales === "independent" ||
+    (typeof scales === "object" &&
+      Object.values(scales).some((s) => s === "independent")));
+
+/** The keys of `scales` that name a unit as independent. */
+const independentKeys = (scales: Scales): string[] =>
+  typeof scales === "object"
+    ? Object.entries(scales)
+        .filter(([, s]) => s === "independent")
+        .map(([k]) => k)
+    : [];
+
+/** Whether `scales` owns a unit that answers to `names`. */
+const ownsNames = (scales: Scales, names: readonly string[]): boolean =>
+  scales === "independent" ||
+  independentKeys(scales).some((k) => names.includes(k));
+
+/** The unit variable of a space, when it is continuous and has one. */
+const unitVarOf = (space: UnderlyingSpace | undefined): UnitVar | undefined =>
+  space !== undefined && isCONTINUOUS(space) ? space.measure?.unit : undefined;
+
+/** Whether a chart with `scales` owns the scale of the values of `space`:
+ *  they are continuous, in a unit, and the chart names that unit (or every
+ *  unit). Values with no unit (literals) are never owned. */
+export const ownsSpace = (
+  scales: Scales | undefined,
+  space: UnderlyingSpace | undefined
+): boolean => {
+  if (scales === undefined) return false;
+  const v = unitVarOf(space);
+  return v !== undefined && ownsNames(scales, unitVarNames(v));
+};
+
+/** The names a quantity answers to as a key of `scales`. */
+const quantityNames = (q: Quantity): string[] =>
+  [q.name, q.column, q.unit?.unit].filter((n): n is string => n !== undefined);
+
+/** Whether a chart with `scales` owns the scale of a value of quantity `q`
+ *  (a mark's color). */
+export const ownsQuantity = (
+  scales: Scales | undefined,
+  q: Quantity | undefined
+): boolean =>
+  scales !== undefined &&
+  q !== undefined &&
+  ownsNames(scales, quantityNames(q));
+
+const isScopedNode = (n: unknown): n is ScopedNode =>
+  typeof n === "object" &&
+  n !== null &&
+  Array.isArray((n as ScopedNode).children);
+
+/** Every node of the subtree under `node`, `node` included. */
+function* subtree(node: ScopedNode): Iterable<ScopedNode> {
+  yield node;
+  for (const c of node.children) if (isScopedNode(c)) yield* subtree(c);
+}
+
+/** The continuous spaces of a node, on both axes: the types it reports,
+ *  and the ones it keeps for a scale it owns. */
+const spacesOf = (n: ScopedNode): UnderlyingSpace[] =>
+  [...(n._underlyingSpace ?? []), ...(n._ownScale ?? [])].filter(
+    (s): s is UnderlyingSpace => s !== undefined && isCONTINUOUS(s)
+  );
+
+/**
+ * The keys of the units the chart at `node` owns (`unitKeyOf`), read after
+ * the type walk, when every unit is bound: the unit of every continuous
+ * space in its subtree that its `scales` names. The keyed domain table
+ * keys those units' domains at the chart.
+ */
+export const ownedUnitKeys = (node: ScopedNode): Set<string> => {
+  const keys = new Set<string>();
+  for (const n of subtree(node))
+    for (const s of spacesOf(n))
+      if (ownsSpace(node._scales, s)) keys.add(unitKeyOf(s)!);
+  return keys;
+};
+
+/**
+ * Check that every key of a chart's `scales` names a unit under it: a unit
+ * of a continuous space in its subtree, or the quantity of a color value.
+ * `quantityOf` reads a node's color value's quantity. Throws, naming the key
+ * and the units there are, when one names none.
+ */
+export const checkScaleKeys = (
+  where: string,
+  node: ScopedNode,
+  quantityOf: (n: ScopedNode) => Quantity | undefined
+): void => {
+  const scales = node._scales;
+  if (scales === undefined || typeof scales !== "object") return;
+  const named: string[][] = [];
+  for (const n of subtree(node)) {
+    for (const s of spacesOf(n)) named.push(unitVarNames(unitVarOf(s)!));
+    const q = quantityOf(n);
+    if (q !== undefined) named.push(quantityNames(q));
+  }
+  for (const [key, sharing] of Object.entries(scales)) {
+    if (sharing !== "shared" && sharing !== "independent")
+      throw new Error(
+        `${where}: scales.${key} is ${JSON.stringify(sharing)}. A unit's ` +
+          `scale is "shared" or "independent".`
+      );
+    if (named.some((names) => names.includes(key))) continue;
+    const units = [...new Set(named.map((names) => names[0]))].filter(
+      (u) => u !== undefined
+    );
+    throw new Error(
+      `${where}: scales names "${key}", which is no unit under it. A key ` +
+        `of scales is a column, a quantity or a declared unit of the ` +
+        `marks under it. ` +
+        (units.length === 0
+          ? "No mark under it reads a unit."
+          : `The units there are ${units.map((u) => `"${u}"`).join(", ")}.`)
+    );
+  }
+};

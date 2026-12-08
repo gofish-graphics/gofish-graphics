@@ -366,6 +366,17 @@ const findRoot = (v: UnitVar): UnitVar => {
   return root;
 };
 
+/** The names a unit variable's class answers to: its quantity names, its
+ *  columns, and its declared unit's name, if any. A key of a chart's
+ *  `scales` names a unit by one of them (`scaleScopes.ts`). */
+export const unitVarNames = (v: UnitVar): string[] => {
+  const root = findRoot(v);
+  return unionInOrder(
+    unionInOrder([...root.names], root.columns),
+    root.unit === undefined ? [] : [root.unit.unit]
+  );
+};
+
 /** A unit variable's representative in the union-find: its declared unit
  *  when its class is bound to one, else the unknown its class stands for
  *  (named by one of its quantities). */
