@@ -33,7 +33,7 @@ const rain = [
   { station: "C", quarter: "Q1", rain: 6, temp: 14 },
   { station: "C", quarter: "Q2", rain: 4, temp: 22 },
   { station: "C", quarter: "Q3", rain: 2, temp: 29 },
-  { station: "C", quarter: "Q4", rain: 7, temp: 17 },
+  { station: "C", quarter: "Q4", rain: 8, temp: 17 },
 ];
 const at = (station: string) => rain.filter((d) => d.station === station);
 
