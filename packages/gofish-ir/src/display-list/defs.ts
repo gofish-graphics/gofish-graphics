@@ -8,8 +8,9 @@
  * distinct pattern paint, under the id the backend mints for it.
  */
 import type { DisplayItem, PatternPaint } from "./schema.js";
-import { collectFilters, type SvgFilter } from "./filter.js";
-import { collectPatterns } from "./pattern.js";
+import { walkItems } from "./schema.js";
+import { filterKey, type SvgFilter } from "./filter.js";
+import { patternKey } from "./pattern.js";
 
 export type DocumentDefs = {
   /** Each filter's def id and the filter, in the order they are written. */
@@ -23,18 +24,39 @@ export type DocumentDefs = {
   patternIds: Map<string, string>;
 };
 
-/** The defs `items` need, each under `nextId(kind)`, filters first. */
+/** The defs `items` need, each under `nextId(kind)`, filters first. One
+ *  walk finds both, in first-use order, a pattern's unit before the
+ *  pattern; `nextId` is called only when there is a def to name. */
 export function documentDefs(
   items: readonly DisplayItem[],
   nextId: (kind: "filter" | "pattern") => string
 ): DocumentDefs {
+  const filters = new Map<string, SvgFilter>();
+  const patterns = new Map<string, PatternPaint>();
+  walkItems(items, {
+    pattern(p, walkUnit) {
+      const key = patternKey(p);
+      if (patterns.has(key)) return;
+      walkUnit();
+      patterns.set(key, p);
+    },
+    item(item) {
+      if (item.kind === "group" && item.filter?.kind === "svg")
+        filters.set(filterKey(item.filter), item.filter);
+    },
+  });
   const withIds = <T>(found: Map<string, T>, kind: "filter" | "pattern") => {
-    const ids = new Map([...found.keys()].map((k) => [k, nextId(kind)]));
-    const defs = [...found].map(([k, v]) => [ids.get(k)!, v] as [string, T]);
+    const ids = new Map<string, string>();
+    const defs: [string, T][] = [];
+    for (const [key, value] of found) {
+      const id = nextId(kind);
+      ids.set(key, id);
+      defs.push([id, value]);
+    }
     return { ids, defs };
   };
-  const f = withIds(collectFilters(items), "filter");
-  const p = withIds(collectPatterns(items), "pattern");
+  const f = withIds(filters, "filter");
+  const p = withIds(patterns, "pattern");
   return {
     filters: f.defs,
     patterns: p.defs,

@@ -6,11 +6,9 @@
  * The one place both SVG backends (`render.ts` here, and gofish-graphics'
  * `paintSVG.tsx`) read an `svg` display filter's `<filter>` def from, as
  * `pattern.ts` is for pattern paints: its attributes, its primitives as
- * markup, which filters a document uses, and the `filter` attribute of a
- * group drawn under one.
+ * markup, its key, and the `filter` attribute of a group drawn under one.
  */
-import type { DisplayFilter, DisplayItem, FilterPrimitive } from "./schema.js";
-import { isPatternPaint, nestedItems } from "./schema.js";
+import type { DisplayFilter, FilterPrimitive } from "./schema.js";
 import { attrMarkup, memoKey } from "./markup.js";
 
 /** An `svg` {@link DisplayFilter}. */
@@ -49,22 +47,6 @@ export const filterDef = (id: string, f: SvgFilter): string =>
 
 /** A key equal for equal filters, so a document writes each once. */
 export const filterKey = memoKey((f: SvgFilter) => JSON.stringify(f));
-
-/** Every `svg` filter in `items`, nested ones (in groups, composites and
- *  pattern units) included, each once by {@link filterKey}. */
-export function collectFilters(
-  items: readonly DisplayItem[],
-  out: Map<string, SvgFilter> = new Map()
-): Map<string, SvgFilter> {
-  for (const item of items) {
-    for (const p of [item.style?.fill, item.style?.stroke])
-      if (isPatternPaint(p)) collectFilters(p.unit, out);
-    if (item.kind === "group" && item.filter?.kind === "svg")
-      out.set(filterKey(item.filter), item.filter);
-    for (const list of nestedItems(item)) collectFilters(list, out);
-  }
-  return out;
-}
 
 /** The SVG `filter` attribute of a group drawn under `filter`: a `css`
  *  filter's value, or a reference to an `svg` filter's def, whose id `ids`

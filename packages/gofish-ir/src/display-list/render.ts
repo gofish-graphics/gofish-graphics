@@ -18,28 +18,57 @@ import type {
   CompositeItem,
   DisplayItem,
   DisplayListDocument,
-  Paint,
   Style,
 } from "./schema.js";
 import { compositePlan } from "./composite.js";
 import { filterAttribute, filterDef } from "./filter.js";
-import { patternAttributes, patternContent, patternKey } from "./pattern.js";
-import { documentDefs } from "./defs.js";
+import {
+  paintAttribute,
+  patternAttributes,
+  patternContent,
+} from "./pattern.js";
+import { documentDefs, type DocumentDefs } from "./defs.js";
 import { attrMarkup, esc } from "./markup.js";
 
-/** The ids of this document's pattern defs, by `patternKey`. Set by
- *  `displayListToSVG`. */
-let patternIds = new Map<string, string>();
-const paintAttr = (p: Paint): string =>
-  typeof p === "string" ? p : `url(#${patternIds.get(patternKey(p))})`;
+/** The document being written: its defs, and the id of its next def.
+ *  Passed down the writing, so nothing is kept between documents. */
+type Writer = { defs: DocumentDefs; nextId: (kind: string) => string };
 
-const styleAttrs = (style: Style | undefined): string => {
+/** A short hash of `s` (32-bit FNV-1a, base 36). */
+function hash(s: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(36);
+}
+
+/** Deterministic ids for `doc`'s composite, filter and pattern defs
+ *  (Math.random is both unavailable headlessly and non-reproducible):
+ *  `<prefix>-<kind>-<n>`, numbering all of them in one count. The prefix
+ *  hashes the document, so two documents inlined in one page never share
+ *  an id while the same document is always written the same; it is
+ *  computed when the first id is, so a document with no defs never
+ *  hashes. */
+function idMinter(doc: DisplayListDocument): (kind: string) => string {
+  let prefix: string | undefined;
+  let defIdCounter = 0;
+  return (kind) => {
+    prefix ??= `gf-${hash(JSON.stringify(doc))}`;
+    return `${prefix}-${kind}-${defIdCounter++}`;
+  };
+}
+
+const styleAttrs = (style: Style | undefined, w: Writer): string => {
   if (!style) return "";
   const parts: string[] = [];
   if (style.fill !== undefined)
-    parts.push(`fill="${esc(paintAttr(style.fill))}"`);
+    parts.push(`fill="${esc(paintAttribute(style.fill, w.defs.patternIds))}"`);
   if (style.stroke !== undefined)
-    parts.push(`stroke="${esc(paintAttr(style.stroke))}"`);
+    parts.push(
+      `stroke="${esc(paintAttribute(style.stroke, w.defs.patternIds))}"`
+    );
   if (style.strokeWidth !== undefined)
     parts.push(`stroke-width="${style.strokeWidth}"`);
   if (style.strokeDasharray !== undefined)
@@ -59,8 +88,8 @@ const styleAttrs = (style: Style | undefined): string => {
 };
 
 /** `item` as SVG. */
-const itemToSVG = (item: DisplayItem): string => {
-  const s = styleAttrs(item.style);
+const itemToSVG = (item: DisplayItem, w: Writer): string => {
+  const s = styleAttrs(item.style, w);
   // An item's `title` is its first child, an SVG `<title>` (a composite's
   // is its group's, `compositeToSVG`).
   const title =
@@ -121,47 +150,28 @@ const itemToSVG = (item: DisplayItem): string => {
         parts.push(`translate(${t.translate[0]} ${t.translate[1]})`);
       if (t.scale) parts.push(`scale(${t.scale[0]} ${t.scale[1]})`);
       const tr = parts.length ? ` transform="${parts.join(" ")}"` : "";
-      const f = filterAttribute(item.filter, filterIds);
+      const f = filterAttribute(item.filter, w.defs.filterIds);
       const fa = f !== undefined ? ` filter="${esc(f)}"` : "";
-      return `<g${tr}${fa}${s}>${title}${item.children.map(itemToSVG).join("")}</g>`;
+      return `<g${tr}${fa}${s}>${title}${items(item.children, w)}</g>`;
     }
     case "composite":
-      return compositeToSVG(item);
+      return compositeToSVG(item, w);
   }
 };
 
-/** Deterministic id counter for composite, filter and pattern defs
- *  (Math.random is both unavailable headlessly and non-reproducible). Reset
- *  per document by `displayListToSVG`, which puts {@link docPrefix} in front
- *  of every id, so two documents inlined in one page never share an id while
- *  the same document is always written the same. */
-let compositeIdCounter = 0;
-let docPrefix = "gf";
-
-/** A short hash of `s` (32-bit FNV-1a, base 36). */
-function hash(s: string): string {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < s.length; i++) {
-    h ^= s.charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
-  }
-  return (h >>> 0).toString(36);
-}
-
-/** The ids of the filter defs of the document being written, by
- *  `filterKey`. Writing is synchronous, so the document that set it is the
- *  one reading it. */
-let filterIds = new Map<string, string>();
+/** `list` as SVG. */
+const items = (list: readonly DisplayItem[], w: Writer): string =>
+  list.map((item) => itemToSVG(item, w)).join("");
 
 /** Draw a composite item as SVG masks and `mix-blend-mode` (no
  *  `<feImage>`: see `paintSVG.tsx` in gofish-graphics for why, issue #795):
  *  its `compositePlan` (composite.ts), which that backend writes too. */
-const compositeToSVG = (item: CompositeItem): string => {
+const compositeToSVG = (item: CompositeItem, writer: Writer): string => {
   const { x, y, w, h } = item.bbox;
-  const plan = compositePlan(item, `${docPrefix}-comp-${compositeIdCounter++}`);
+  const plan = compositePlan(item, writer.nextId("comp"));
   const defs =
     plan.defs
-      .map((d) => `<g id="${d.id}">${d.items.map(itemToSVG).join("")}</g>`)
+      .map((d) => `<g id="${d.id}">${items(d.items, writer)}</g>`)
       .join("") +
     plan.masks
       .map((m) => {
@@ -196,26 +206,19 @@ const compositeToSVG = (item: CompositeItem): string => {
 
 /** Render a display list to a standalone SVG document string. */
 export function displayListToSVG(doc: DisplayListDocument): string {
-  compositeIdCounter = 0;
-  docPrefix = `gf-${hash(JSON.stringify(doc))}`;
   const { w, h } = doc.viewport;
-  const found = documentDefs(
-    doc.items,
-    (kind) => `${docPrefix}-${kind}-${compositeIdCounter++}`
-  );
-  filterIds = found.filterIds;
-  patternIds = found.patternIds;
-  const filterDefs = found.filters.map(([id, f]) => filterDef(id, f));
-  const patternDefs = found.patterns.map(
+  const nextId = idMinter(doc);
+  const writer: Writer = { defs: documentDefs(doc.items, nextId), nextId };
+  const filterDefs = writer.defs.filters.map(([id, f]) => filterDef(id, f));
+  const patternDefs = writer.defs.patterns.map(
     ([id, p]) =>
-      `<pattern id="${id}"${attrMarkup(patternAttributes(p))}>${patternContent(
-        p
-      )
-        .map(itemToSVG)
-        .join("")}</pattern>`
+      `<pattern id="${id}"${attrMarkup(patternAttributes(p))}>${items(
+        patternContent(p),
+        writer
+      )}</pattern>`
   );
   const defsInner = filterDefs.join("") + patternDefs.join("");
   const defs = defsInner ? `<defs>${defsInner}</defs>` : "";
-  const body = defs + doc.items.map(itemToSVG).join("");
+  const body = defs + items(doc.items, writer);
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${body}</svg>`;
 }

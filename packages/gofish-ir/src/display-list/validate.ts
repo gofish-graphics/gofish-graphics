@@ -260,13 +260,8 @@ function checkItem(
         path: `${path}.transform`,
         message: "transform must be an object",
       });
-    const f = item.filter;
-    if (f !== undefined && !isDisplayFilter(f))
-      errors.push({
-        path: `${path}.filter`,
-        message:
-          'filter must be { kind: "css", value: string } or { kind: "svg", region: { x, y, w, h }, primitives: [{ tag: "fe…", attrs?, children? }] }',
-      });
+    if (item.filter !== undefined)
+      checkFilter(item.filter, `${path}.filter`, errors);
     if (!Array.isArray(item.children))
       errors.push({
         path: `${path}.children`,
@@ -328,16 +323,27 @@ const isFilterPrimitive = (p: unknown): boolean =>
     (Array.isArray(p.children) && p.children.every(isFilterPrimitive)));
 
 /** A `css` filter, or an `svg` one with a region and primitives. */
-const isDisplayFilter = (f: unknown): boolean =>
-  isObject(f) &&
-  ((f.kind === "css" && isStr(f.value)) ||
-    (f.kind === "svg" &&
-      isObject(f.region) &&
-      ["x", "y", "w", "h"].every((k) =>
-        isNum((f.region as Record<string, unknown>)[k])
-      ) &&
-      Array.isArray(f.primitives) &&
-      f.primitives.every(isFilterPrimitive)));
+function checkFilter(
+  f: unknown,
+  path: string,
+  errors: ValidationError[]
+): void {
+  if (isObject(f) && f.kind === "css" && isStr(f.value)) return;
+  if (isObject(f) && f.kind === "svg") {
+    checkBBox(f.region, `${path}.region`, errors);
+    if (!Array.isArray(f.primitives) || !f.primitives.every(isFilterPrimitive))
+      errors.push({
+        path: `${path}.primitives`,
+        message: 'primitives must be [{ tag: "fe…", attrs?, children? }]',
+      });
+    return;
+  }
+  errors.push({
+    path,
+    message:
+      'filter must be { kind: "css", value: string } or { kind: "svg", region, primitives }',
+  });
+}
 
 export function validate(doc: unknown): ValidationResult {
   const errors: ValidationError[] = [];

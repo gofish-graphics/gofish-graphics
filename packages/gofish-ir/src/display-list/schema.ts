@@ -233,17 +233,37 @@ export type Paint = string | PatternPaint;
 export const isPatternPaint = (p: unknown): p is PatternPaint =>
   typeof p === "object" && p !== null && (p as any).kind === "pattern";
 
-/** The item lists nested directly in `item`, in drawing order: a group's
- *  children, each composite operand's paint and shape, then the
- *  composite's fill. A pattern paint's unit is not among them; a walker
- *  reads it from the item's style. */
-export function nestedItems(item: DisplayItem): DisplayItem[][] {
-  if (item.kind === "group") return [item.children];
-  if (item.kind !== "composite") return [];
-  return [
-    ...item.operands.flatMap((o) => (o.shape ? [o.paint, o.shape] : [o.paint])),
-    ...(item.fill ? [item.fill] : []),
-  ];
+/** Walk `items` in drawing order, allocating nothing per item. For each
+ *  item: its fill's pattern, then its stroke's, passed to `v.pattern` with
+ *  a `walkUnit` that walks that pattern's unit (the visitor decides
+ *  whether to); then the item itself, to `v.item`; then the items nested
+ *  in it (a group's children; each composite operand's paint and shape,
+ *  then the composite's fill). */
+export function walkItems(
+  items: readonly DisplayItem[],
+  v: {
+    pattern(p: PatternPaint, walkUnit: () => void): void;
+    item(item: DisplayItem): void;
+  }
+): void {
+  const walk = (list: readonly DisplayItem[]): void => {
+    for (const item of list) {
+      const fill = item.style?.fill;
+      const stroke = item.style?.stroke;
+      if (isPatternPaint(fill)) v.pattern(fill, () => walk(fill.unit));
+      if (isPatternPaint(stroke)) v.pattern(stroke, () => walk(stroke.unit));
+      v.item(item);
+      if (item.kind === "group") walk(item.children);
+      else if (item.kind === "composite") {
+        for (const o of item.operands) {
+          walk(o.paint);
+          if (o.shape) walk(o.shape);
+        }
+        if (item.fill) walk(item.fill);
+      }
+    }
+  };
+  walk(items);
 }
 
 export interface Style {

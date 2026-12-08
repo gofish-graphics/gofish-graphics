@@ -5,11 +5,10 @@
 /**
  * The one place both SVG backends (`render.ts` here, and gofish-graphics'
  * `paintSVG.tsx`) read a pattern paint's `<pattern>` def from, as
- * `compositePlan` is for composites: its attributes, what it draws, and
- * which patterns a document uses.
+ * `compositePlan` is for composites: its attributes, what it draws, its
+ * key, and the `fill` / `stroke` value that refers to it.
  */
-import type { DisplayItem, PatternPaint } from "./schema.js";
-import { isPatternPaint, nestedItems } from "./schema.js";
+import type { DisplayItem, Paint, PatternPaint } from "./schema.js";
 import { memoKey } from "./markup.js";
 
 /** The `<pattern>` attributes of `p`, less its id: page-space units, its tile at
@@ -52,26 +51,31 @@ export const patternContent = (p: PatternPaint): DisplayItem[] =>
         ...p.unit,
       ];
 
-/** A key equal for equal patterns, so a document writes each once. */
-export const patternKey = memoKey((p: PatternPaint) => JSON.stringify(p));
+/** A unit's items as JSON, computed once per unit array, which every
+ *  mark painted with one tile shares. */
+const unitKey = memoKey((unit: DisplayItem[]) => JSON.stringify(unit));
 
-/** Every pattern paint in `items`, nested ones (in groups, composites and
- *  pattern units) included, each once by {@link patternKey}. A pattern
- *  used inside another's unit comes before it. */
-export function collectPatterns(
-  items: readonly DisplayItem[],
-  out: Map<string, PatternPaint> = new Map()
-): Map<string, PatternPaint> {
-  for (const item of items) {
-    for (const p of [item.style?.fill, item.style?.stroke])
-      if (isPatternPaint(p)) {
-        const key = patternKey(p);
-        if (!out.has(key)) {
-          collectPatterns(p.unit, out);
-          out.set(key, p);
-        }
-      }
-    for (const list of nestedItems(item)) collectPatterns(list, out);
-  }
-  return out;
+/** A key equal for equal patterns, so a document writes each once. */
+export const patternKey = memoKey(
+  ({ unit, ...rest }: PatternPaint) => JSON.stringify(rest) + unitKey(unit)
+);
+
+/** A paint as an SVG `fill` / `stroke` value: a color as itself, a
+ *  pattern as a reference to its def, whose id `ids` holds by
+ *  {@link patternKey}. */
+export function paintAttribute(
+  p: Paint,
+  ids: ReadonlyMap<string, string>
+): string;
+export function paintAttribute(
+  p: Paint | undefined,
+  ids: ReadonlyMap<string, string>
+): string | undefined;
+export function paintAttribute(
+  p: Paint | undefined,
+  ids: ReadonlyMap<string, string>
+): string | undefined {
+  return p === undefined || typeof p === "string"
+    ? p
+    : `url(#${ids.get(patternKey(p))})`;
 }

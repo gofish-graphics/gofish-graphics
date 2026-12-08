@@ -58,11 +58,11 @@ const svgTitle = (text: string): Element => {
   return t;
 };
 
-/** Deterministic id counter for composite defs and the filter def — same
- *  scheme as gofish-ir's string backend so the two backends agree on id
- *  shape. A module-level counter (Math.random is non-reproducible), never
- *  reset, so ids are unique across every visualization on a page. */
-let compositeIdCounter = 0;
+/** Deterministic id counter for every def (composite, filter, pattern),
+ *  numbering them in one count as gofish-ir's string backend does. A
+ *  module-level counter (Math.random is non-reproducible), never reset, so
+ *  ids are unique across every visualization on a page. */
+let defIdCounter = 0;
 
 /** A render's display list painted, with a `<filter>` def for each
  *  distinct `svg` filter and a `<pattern>` def for each distinct pattern
@@ -77,7 +77,7 @@ export function paintDocument(
   // another's defs.
   const found = DisplayList.documentDefs(
     items,
-    (kind) => `gf-${kind}-${compositeIdCounter++}`
+    (kind) => `gf-${kind}-${defIdCounter++}`
   );
   // A filter's primitives are written as the def's markup, which keeps
   // them out of the template.
@@ -109,15 +109,6 @@ export function paintDocument(
  *  other renders have painted, still reads its own render's ids. */
 type Defs = DisplayList.DocumentDefs;
 
-/** A paint as an SVG `fill` / `stroke` value. */
-const paintAttr = (
-  p: DisplayList.Paint | undefined,
-  defs: Defs
-): string | undefined =>
-  p === undefined || typeof p === "string"
-    ? p
-    : `url(#${defs.patternIds.get(DisplayList.patternKey(p))})`;
-
 /** SolidJS `style` prop for the CSS-only bits (mix-blend-mode). */
 const cssStyle = (style: Style): Record<string, string> | undefined =>
   style?.mixBlendMode ? { "mix-blend-mode": style.mixBlendMode } : undefined;
@@ -125,8 +116,8 @@ const cssStyle = (style: Style): Record<string, string> | undefined =>
 /** Presentation attributes shared by every primitive. */
 const styleProps = (style: Style, defs: Defs) =>
   ({
-    fill: paintAttr(style?.fill, defs),
-    stroke: paintAttr(style?.stroke, defs),
+    fill: DisplayList.paintAttribute(style?.fill, defs.patternIds),
+    stroke: DisplayList.paintAttribute(style?.stroke, defs.patternIds),
     "stroke-width": style?.strokeWidth,
     "stroke-dasharray": style?.strokeDasharray,
     opacity: style?.opacity,
@@ -297,10 +288,7 @@ function paintSVG(
       // child, as a primitive's is its element's.
       // gofish-ir's `render.ts` draws the same SVG.
       const { x, y, w, h } = item.bbox;
-      const plan = DisplayList.compositePlan(
-        item,
-        `gf-comp-${compositeIdCounter++}`
-      );
+      const plan = DisplayList.compositePlan(item, `gf-comp-${defIdCounter++}`);
       const drawn = plan.layers.map((l) => {
         let out: JSX.Element = <use href={`#${l.use}`} />;
         for (const m of [...l.masks].reverse())

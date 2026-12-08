@@ -657,15 +657,7 @@ const placeOffset = (fallback: number): FieldSpec => ({
  *  `Constraint.align`'s and `Constraint.position`'s anchors. */
 const ALIGN_ANCHORS = ["start", "middle", "end", "baseline"] as const;
 
-/** The params every `Pattern` kind shares. */
-const patternAngle = (fallback: number): FieldSpec => ({
-  type: t.num({ finite: true }),
-  default: fallback,
-  doc:
-    fallback === 0
-      ? "Degrees the whole repeat is turned, counterclockwise."
-      : "The direction of the lines, in degrees counterclockwise from horizontal: 45 draws `/`, 0 horizontal lines, 90 vertical ones.",
-});
+/** The params the `Pattern` kinds share. */
 const patternGap: FieldSpec = {
   type: t.num({ exclusiveMin: 0, finite: true }),
   default: 6,
@@ -690,6 +682,19 @@ const patternAnchor: FieldSpec = {
   default: "page",
   doc: '"page" starts the tiles at the page\'s origin, so the pattern runs unbroken across neighboring shapes that share it; "box" starts them at the corner of the box of the shape it paints.',
 };
+/** The params of `lines` and `cross`, the patterns of lines. */
+const lineParams = {
+  angle: {
+    type: t.num({ finite: true }),
+    default: 45,
+    doc: "The direction of the lines, in degrees counterclockwise from horizontal: 45 draws `/`, 0 horizontal lines, 90 vertical ones.",
+  },
+  gap: patternGap,
+  width: patternWidth,
+  color: patternColor,
+  background: patternBackground,
+  anchor: patternAnchor,
+} satisfies Record<string, FieldSpec>;
 
 /**
  * The strategy families whose values cross the Python↔JS wire, by family
@@ -1334,25 +1339,11 @@ export const STRATEGIES = {
     kinds: {
       lines: {
         doc: "Parallel lines.",
-        params: {
-          angle: patternAngle(45),
-          gap: patternGap,
-          width: patternWidth,
-          color: patternColor,
-          background: patternBackground,
-          anchor: patternAnchor,
-        },
+        params: lineParams,
       },
       cross: {
         doc: "Two sets of lines at right angles.",
-        params: {
-          angle: patternAngle(45),
-          gap: patternGap,
-          width: patternWidth,
-          color: patternColor,
-          background: patternBackground,
-          anchor: patternAnchor,
-        },
+        params: lineParams,
       },
       dots: {
         doc: "A grid of dots.",
@@ -1396,7 +1387,11 @@ export const STRATEGIES = {
             default: 0,
             doc: "Pixels between neighboring copies: one number for both axes, or `[x, y]`.",
           },
-          angle: patternAngle(0),
+          angle: {
+            type: t.num({ finite: true }),
+            default: 0,
+            doc: "Degrees the whole repeat is turned, counterclockwise.",
+          },
           background: patternBackground,
           anchor: patternAnchor,
         },

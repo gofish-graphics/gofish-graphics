@@ -16,7 +16,6 @@ export {
   type CompositePlan,
 } from "./composite.js";
 export {
-  collectFilters,
   filterAttribute,
   filterAttributes,
   filterKey,
@@ -27,5 +26,5 @@ export {
   patternAttributes,
   patternContent,
   patternKey,
-  collectPatterns,
+  paintAttribute,
 } from "./pattern.js";
