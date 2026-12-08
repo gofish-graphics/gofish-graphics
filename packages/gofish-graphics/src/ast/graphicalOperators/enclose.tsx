@@ -166,6 +166,7 @@ function Enclose(
     {
       type: "enclose",
       color: isValue(fill) ? fill : stroke,
+      paints: [fill, stroke],
       strokeOverhang: outlineOverhang(stroke, strokeWidth),
       resolveUnderlyingSpace: (): [UnderlyingSpace, UnderlyingSpace] => [
         UNDEFINED,

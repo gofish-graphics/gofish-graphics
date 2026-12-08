@@ -168,8 +168,10 @@ export const Rect = ({
         opacity,
         dims,
       },
-      // Used to seed the unit color scale. Prefer whichever channel is data-driven.
+      // The color it lends (a connector's), and the paints the color pass
+      // binds to their scales.
       color: isValue(fill) ? fill : stroke,
+      paints: [fill, stroke],
       strokeOverhang: outlineOverhang(stroke, strokeWidth),
       resolveUnderlyingSpace: (
         _children: Size<UnderlyingSpace>[],

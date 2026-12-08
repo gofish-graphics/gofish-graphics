@@ -205,12 +205,20 @@ const colorKey = (value: unknown): string => {
   return field === undefined ? "" : `column:${field}`;
 };
 
+/** A data-valued paint: a color read from a column, which a color scale
+ *  maps. */
+export type PaintValue = Exclude<MaybeValue<string>, string>;
+
 export type RenderSession = {
   tokenContext: TokenContext;
   /** The render's own color statement (its `colorConfig`), applied at the
    *  render root unless the root states one of its own. The color scales
    *  live on the scopes that own them (`GoFishNode.ownColorScales`). */
   colorConfig?: ColorConfig;
+  /** The color scale each data-valued paint is drawn with, bound once by
+   *  the color pass (`GoFishNode.resolveColorScale`) in the scope of the
+   *  node that holds it. */
+  paintScales?: WeakMap<PaintValue, ColorUnit>;
   /** The render's union-find of unknown units (measure.ts): the unit
    *  variable of each quantity and what it is bound to, for the whole
    *  figure. Created on first use by the type walk
@@ -880,7 +888,13 @@ export class GoFishNode {
   private _bbox?: [BBox<number>?, BBox<number>?];
   public renderData?: any;
   public coordinateTransform?: CoordinateTransform;
+  /** The color a node lends what reads it (a connector draws in the
+   *  color of the first mark it connects): its fill when that is data, else
+   *  its stroke. */
   public color?: MaybeValue<string>;
+  /** Every paint of this node (its fill, its stroke), whose data values
+   *  the color pass binds to their scales (`resolveColorScale`). */
+  public paints: readonly (MaybeValue<string> | undefined)[];
   /** The style of the first item this node painted itself that puts down
    *  paint (a fill or a stroke), at rest, before any paint-time animation.
    *  Cleared by every `layout()` and set by the node's first lowering after
@@ -1143,6 +1157,7 @@ export class GoFishNode {
       lower,
       geometry,
       color,
+      paints,
       strokeOverhang,
       labelPlacement,
       shearAxis,
@@ -1157,6 +1172,8 @@ export class GoFishNode {
       lower?: Lower;
       geometry?: GeometryFn;
       color?: MaybeValue<string>;
+      /** See {@link GoFishNode.paints}. */
+      paints?: readonly (MaybeValue<string> | undefined)[];
       /** See {@link GoFishNode.strokeOverhang}. */
       strokeOverhang?: number;
       /** Where a `.label()` with no `placement` goes on this node: a
@@ -1189,6 +1206,7 @@ export class GoFishNode {
     this.type = type;
     this.args = args;
     this.color = color;
+    this.paints = paints ?? [];
     this.strokeOverhang = strokeOverhang ?? 0;
     this.labelPlacement = labelPlacement;
     this.shearAxis = shearAxis;
@@ -1213,12 +1231,18 @@ export class GoFishNode {
     return this;
   }
 
+  /** The data-valued paints of this node (`paints`): its color values
+   *  that a color scale maps. */
+  private dataPaints(): PaintValue[] {
+    return this.paints.filter((p): p is PaintValue => isValue(p));
+  }
+
   /** Collect the distinct color values in this subtree that are drawn
-   *  with `scale` ({@link colorUnitFor}), in first-seen order. `seen` is
-   *  the membership index for `out` (which keeps the order). `orders`
-   *  collects the levels of the column each value was read from
-   *  (`HasLevels`, from the chart's `schema`), or `undefined` for a value
-   *  from a column without declared levels. */
+   *  with `scale` (bound by {@link resolveColorScale}), in first-seen
+   *  order. `seen` is the membership index for `out` (which keeps the
+   *  order). `orders` collects the levels of the column each value was
+   *  read from (`HasLevels`, from the chart's `schema`), or `undefined` for
+   *  a value from a column without declared levels. */
   private collectColorValues(
     scale: ColorUnit,
     out: any[],
@@ -1226,19 +1250,17 @@ export class GoFishNode {
     fields?: Set<string>,
     orders?: Set<HasLevels | undefined>
   ): void {
-    if (
-      this.color !== undefined &&
-      isValue(this.color) &&
-      this._colorUnit === scale
-    ) {
-      const val = getValue(this.color);
+    const bound = this.getRenderSession().paintScales;
+    for (const paint of this.dataPaints()) {
+      if (bound?.get(paint) !== scale) continue;
+      const val = getValue(paint);
       if (!seen.has(val)) {
         seen.add(val);
         out.push(val);
       }
-      const field = getValueField(this.color);
+      const field = getValueField(paint);
       if (field !== undefined) fields?.add(field);
-      orders?.add(getValueFieldType(this.color)?.HasLevels);
+      orders?.add(getValueFieldType(paint)?.HasLevels);
     }
     this.children.forEach((child) => {
       if (child instanceof GoFishNode)
@@ -1259,43 +1281,29 @@ export class GoFishNode {
   }
   /** Set by {@link resolveColorScale} on every node it visits: the color
    *  scopes around this node, nearest first, itself included, out to the
-   *  render root. Recorded once, so a node made later (a chrome ring
-   *  between a scope and its parent) does not change which scope a value
-   *  is mapped by. */
+   *  render root. */
   private _colorScopes?: readonly GoFishNode[];
-  /** Set by {@link resolveColorScale}: the scale this node's own color
-   *  value is drawn with. */
-  private _colorUnit?: ColorUnit;
 
-  /** A color channel of this node, resolved through the color scale it is
-   *  drawn with ({@link colorUnitFor}). */
+  /** A color channel of this node, resolved through the color scale the
+   *  color pass bound its value to ({@link resolveColorScale}). A value
+   *  read from another node (a connector's color, borrowed from the first
+   *  mark it connects) is the same value, so it is drawn in the color it
+   *  has there. */
   public resolveColor(
     value: MaybeValue<string> | undefined
   ): string | undefined {
-    return resolveColorChannel(value, this.colorUnitFor(value) as Scale);
+    const scale = isValue(value)
+      ? this.tryGetRenderSession()?.paintScales?.get(value as PaintValue)
+      : undefined;
+    return resolveColorChannel(value, scale as Scale | undefined);
   }
 
   /** The color scope a color value of this node is mapped in: the nearest
    *  scope around it that owns the value's scale (`scales`,
-   *  `scaleScopes.ts`), else the render root, which owns every scale. It
-   *  reads the scopes {@link resolveColorScale} recorded on the nearest
-   *  node it visited (a node made later, such as chrome, has none of its
-   *  own). Undefined outside a resolved render. */
-  private colorScopeOf(value: unknown): GoFishNode | undefined {
-    let n: GoFishNode | undefined = this;
-    while (n !== undefined && n._colorScopes === undefined) n = n.parent;
-    const scopes = n?._colorScopes ?? [];
-    return scopes.find((s) => ownsColor(s._scales, value)) ?? scopes.at(-1);
-  }
-
-  /**
-   * The color scale a color value of this node is drawn with: in the
-   * scope it is mapped in ({@link colorScopeOf}), the scale of the unit
-   * it comes from ({@link colorKey}). Undefined for a value no scale maps
-   * (a literal color, or a stroke of a unit no fill reads).
-   */
-  private colorUnitFor(value: unknown): ColorUnit | undefined {
-    return this.colorScopeOf(value)?._colorScales?.get(colorKey(value));
+   *  `scaleScopes.ts`), else the render root, which owns every scale. */
+  private colorScopeOf(value: unknown): GoFishNode {
+    const scopes = this._colorScopes!;
+    return scopes.find((s) => ownsColor(s._scales, value)) ?? scopes.at(-1)!;
   }
 
   /**
@@ -1303,12 +1311,18 @@ export class GoFishNode {
    * scope (the render root, or a chart whose `scales` names the values'
    * column) and to a unit: within a scope, the values of each column have
    * a scale of their own ({@link colorKey}), so a domain never mixes
-   * columns. A color statement (a chart's `color`, `colorConfig`) gives
-   * the range of the scales of the values under it; the domain is every
-   * value of that unit in its scope, wherever the statement is, so sibling
-   * charts that state one gradient on one column share one extent (#1422).
+   * columns. Every data-valued paint of every node (its `paints`: a fill,
+   * a stroke) is bound here, once, to the scale of its unit in the scope
+   * of the node that holds it, and is drawn through that scale wherever it
+   * is read ({@link resolveColor}). A color statement (a chart's `color`,
+   * `colorConfig`) gives the range of the scales of the values under it;
+   * the domain is every value of that unit in its scope, wherever the
+   * statement is, so sibling charts that state one gradient or one
+   * palette on one column share one extent and one assignment (#1422).
    */
   public resolveColorScale(): void {
+    const session = this.getRenderSession();
+    const bound = (session.paintScales = new WeakMap());
     // Every scale exists before any statement is applied, so a statement
     // maps each value it reaches into the scale that owns it.
     for (const n of breadthFirst(this)) {
@@ -1316,15 +1330,15 @@ export class GoFishNode {
       const isScope = n === this || startsScope(n._scales);
       n._colorScales = isScope ? new Map() : undefined;
       n._colorScopes = isScope ? [n, ...outer] : outer;
-      n._colorUnit = undefined;
-      if (n.color === undefined || !isValue(n.color)) continue;
-      const scales = n.colorScopeOf(n.color)!._colorScales!;
-      const key = colorKey(n.color);
-      let unit = scales.get(key);
-      if (unit === undefined) scales.set(key, (unit = { color: new Map() }));
-      n._colorUnit = unit;
+      for (const paint of n.dataPaints()) {
+        const scales = n.colorScopeOf(paint)._colorScales!;
+        const key = colorKey(paint);
+        let unit = scales.get(key);
+        if (unit === undefined) scales.set(key, (unit = { color: new Map() }));
+        bound.set(paint, unit);
+      }
     }
-    const config = this.getRenderSession().colorConfig;
+    const config = session.colorConfig;
     // The render's own statement is applied at the root, unless the root
     // states one of its own.
     if (this.colorConfig === undefined && config !== undefined)
@@ -1340,23 +1354,26 @@ export class GoFishNode {
     // reaches is already in its scale's domain.
     if (this.colorConfig !== undefined)
       this._applyColorConfig(this.colorConfig);
-    else if (stated === undefined && this._colorUnit !== undefined) {
-      // No statement: cycle color6, skip literal CSS colors.
-      const unit = this._colorUnit;
-      const color = getValue(this.color);
-      const isLiteralColor =
-        typeof color === "string" &&
-        (color.startsWith("#") ||
-          color.startsWith("rgb") ||
-          color.startsWith("hsl"));
-      if (unit.color && !isLiteralColor && !unit.color.has(color)) {
-        unit.color.set(color, color6[unit.color.size % 6]);
+    else if (stated === undefined) {
+      const bound = this.getRenderSession().paintScales!;
+      for (const paint of this.dataPaints()) {
+        // No statement: cycle color6, skip literal CSS colors.
+        const unit = bound.get(paint)!;
+        const color: unknown = getValue<string>(paint);
+        const isLiteralColor =
+          typeof color === "string" &&
+          (color.startsWith("#") ||
+            color.startsWith("rgb") ||
+            color.startsWith("hsl"));
+        if (isLiteralColor || !unit.color) continue;
+        if (!unit.color.has(color))
+          unit.color.set(color, color6[unit.color.size % 6]);
+        // The scale describes which fields it maps, not just which values:
+        // a color read from a named field carries that field (its
+        // provenance).
+        const field = getValueField(paint);
+        if (field !== undefined) (unit.fields ??= new Set()).add(field);
       }
-      // The scale describes which fields it maps, not just which values:
-      // a color read from a named field carries that field (its provenance).
-      const field = getValueField(this.color);
-      if (unit.color && !isLiteralColor && field !== undefined)
-        (unit.fields ??= new Set()).add(field);
     }
     this.children.forEach((child) => {
       if (child instanceof GoFishNode) child.resolveColorScaleUnder(stated);
@@ -1365,32 +1382,33 @@ export class GoFishNode {
 
   /** The color scales of the values in this subtree. */
   private colorScalesUnder(): Set<ColorUnit> {
+    const bound = this.getRenderSession().paintScales!;
     const out = new Set<ColorUnit>();
     for (const n of breadthFirst(this))
-      if (n._colorUnit !== undefined) out.add(n._colorUnit);
+      for (const paint of n.dataPaints()) out.add(bound.get(paint)!);
     return out;
   }
 
   /** Give the color scales of the values under this node the range
    *  `colorConfig` states. */
   private _applyColorConfig(colorConfig: ColorConfig): void {
+    // A scale's domain is every value it maps, wherever it is in the
+    // scale's scope, so it is collected from the render root (the last of
+    // the scopes around this node), whatever node states the range.
+    const root = this._colorScopes!.at(-1)!;
     for (const unit of this.colorScalesUnder()) {
       if (colorConfig._tag === "gradient") {
-        // A gradient's domain is every value its scale maps, wherever it
-        // is in the scale's scope, so it is collected once from the render
-        // root (the last of the scopes around this node); the first
-        // statement to reach a scale gives its range.
+        // The first statement to reach a scale gives its range.
         if (unit.resolved) continue;
         const orderedKeys: any[] = [];
-        this._colorScopes!.at(-1)!.collectColorValues(
-          unit,
-          orderedKeys,
-          new Set(),
-          (unit.fields ??= new Set())
-        );
+        const fields = new Set<string>();
+        root.collectColorValues(unit, orderedKeys, new Set(), fields);
         const numericKeys = orderedKeys.filter((k) => typeof k === "number");
-        const min = numericKeys.length > 0 ? Math.min(...numericKeys) : 0;
-        const max = numericKeys.length > 0 ? Math.max(...numericKeys) : 1;
+        // A gradient maps numbers: a scale with no numeric value stays
+        // categorical.
+        if (numericKeys.length === 0) continue;
+        const min = Math.min(...numericKeys);
+        const max = Math.max(...numericKeys);
         // Upgrade the scale to a continuous color scale: one scaleFn over
         // [min, max], the source of truth for both mark fills and the
         // colorbar legend. The per-value `color` Map is not used for
@@ -1398,11 +1416,12 @@ export class GoFishNode {
         unit.scaleFn = createGradientScale(colorConfig, [min, max]);
         unit.domain = [min, max];
         unit.resolved = true;
+        unit.fields = new Set([...(unit.fields ?? []), ...fields]);
         delete unit.color;
       } else {
         const seenKeys: any[] = [];
         const orders = new Set<HasLevels | undefined>();
-        this.collectColorValues(
+        root.collectColorValues(
           unit,
           seenKeys,
           new Set(),

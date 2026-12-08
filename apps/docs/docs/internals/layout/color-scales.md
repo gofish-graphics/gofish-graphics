@@ -84,14 +84,14 @@ Color.gradient(stops); // constructor
 
 1. `collectColorValues()` walks subtree, collects unique fill values in encounter order. When every value was read from a column whose levels the chart's `schema` declares (`HasLevels`, from `Domain.discrete`, carried on the value as `DatumValueImpl.fieldType`), and those columns' levels are the same list, compared by value, the palette branch lists them in the levels' order instead, so the legend follows the declared order even when the first row lacks a level (see [Column types](/internals/core/underlying-space#column-types-the-chart-schema)). TODO(#984): a diverging palette driven by `HasMidpoint`.
 2. Dispatch on `_tag`:
-   - `"gradient"` → compute numeric min/max, build one continuous scale via `createGradientScale(config, [min, max])` and store it (with the domain) on the color scale as a `ContinuousColorScale`. The domain is collected over the scale's scope, not over the chart that states the gradient: every value that scale maps, which is every value of its column under the chart that owns it (see below). So sibling charts that each state one gradient share one extent, whatever their order (#1422). The first statement to reach a scale gives its range, and a `resolved` flag keeps a later one from resolving it again. No per-value color map is enumerated for gradients.
-   - `"palette"` → assign `assignPaletteColor(config, key, index)` per value into the `color` map (`CategoricalScale`)
+   - `"gradient"` → compute numeric min/max, build one continuous scale via `createGradientScale(config, [min, max])` and store it (with the domain) on the color scale as a `ContinuousColorScale`. The domain is collected over the scale's scope, not over the chart that states the gradient: every value that scale maps, which is every value of its column under the chart that owns it (see below). So sibling charts that each state one gradient share one extent, whatever their order (#1422). The first statement to reach a scale gives its range, and a `resolved` flag keeps a later one from resolving it again. No per-value color map is enumerated for gradients. A gradient maps numbers: a scale with no numeric value (a categorical column the statement reaches) is left categorical, and has no colorbar.
+   - `"palette"` → assign `assignPaletteColor(config, key, index)` per value into the `color` map (`CategoricalScale`). The values are collected over the scale's scope too, so a value's index, and its color, is its place among every value of the scale, and sibling charts that each state one palette give two keys two colors.
 3. Falls back to `color6` cycling when no `colorConfig` is set
 
 A color scale belongs to a scope and to a unit. The scope is the chart that
-owns the values' scale: the nearest chart around them whose `scales` names
-their column or quantity, else the render root (`GoFishNode.colorScopeOf`,
-`scaleScopes.ts`). Within a scope, the values of each unit have a scale of
+owns the values' scale: the nearest chart around the node that holds them
+whose `scales` names their column or quantity, else the render root
+(`GoFishNode.colorScopeOf`, `scaleScopes.ts`). Within a scope, the values of each unit have a scale of
 their own (`colorKey`). The unit is the one the column's schema declares, by
 its name, or, for a unit of levels, by its levels, which compare by value as
 the legend's order does (#1197); a column with no declared unit is its own
@@ -99,10 +99,18 @@ unit (#1114). So a domain never mixes units, two charts that state different
 gradients on different columns each map their own column over its own
 extent, and two columns of one unit of levels share one scale and one
 legend entry. The pass makes every scale
-before it applies any statement. Each node records the scopes around it
-(`_colorScopes`) once, so a chrome ring made later between a scope and its
-parent does not change which scale a value is mapped by. Shapes read their
-color with `node.resolveColor(fill)`.
+before it applies any statement.
+
+Every paint a node has takes part: a node lists its paints (`paints`: a
+shape's fill and stroke), and the pass binds each data-valued one, once, to
+the scale of its unit in the scope of the node that holds it
+(`RenderSession.paintScales`). Shapes read their color with
+`node.resolveColor(fill)`, which reads that binding. So a value is drawn in
+the color it was given where it was read, whatever node draws it: a
+connector borrows the color value of the first mark it connects (its
+`color`), and draws in that mark's color even when the mark is inside a
+chart that owns its color scale and the connector is not. A node made after
+the pass (a chrome ring) changes nothing.
 
 A statement (a chart's `color`, its node's `colorConfig`) is applied where it
 is made, to the scales of the values under it. Ranges are not keyed by unit

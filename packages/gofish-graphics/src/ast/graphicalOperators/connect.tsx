@@ -279,14 +279,13 @@ export const connect = createNodeOperator(
         type: "connect",
         // Labeled by its outline: a line at its end, a band inside itself.
         labelPlacement: "outline",
-        // The domain-building walk (`GoFishNode.resolveColorScale`) only
-        // reads a node's single `color` property to register a field-valued
-        // paint into the shared discrete-color scale. Prefer whichever
-        // channel is data-driven — same idiom as rect/petal's `color`. By the
-        // time Connect sees them, field-valued paints have already been
+        // The color it lends, and its paints, whose data values the color
+        // pass binds to their scales (`GoFishNode.resolveColorScale`). By
+        // the time Connect sees them, field-valued paints have already been
         // resolved to `Value`s by `resolveGroupFill` (chart.ts), so
         // `isValue` distinguishes data-driven from a literal color.
         color: isValue(fill) ? fill : stroke,
+        paints: [fill, stroke],
         // Its outline is drawn in the stroke, or else in its fill color
         // (`lower`).
         strokeOverhang: outlineOverhang(stroke ?? fill ?? "black", strokeWidth),

@@ -44,6 +44,7 @@ export const Petal = ({
       // Seed the unit color scale. Prefer whichever channel is data-driven, so
       // `fill: "species"` registers its category (like rect/ellipse do).
       color: isValue(fill) ? fill : stroke,
+      paints: [fill, stroke],
       strokeOverhang: outlineOverhang(stroke, strokeWidth),
       // inferDomains: () => {
       //   return [
