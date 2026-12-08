@@ -254,7 +254,8 @@ flat-absolute fold cannot express on its own:
   `SourceGraphic`) and naming its own results after its place in the list, so no
   two share a name. `Effect.grayscale` is an `feColorMatrix` with the Filter Effects spec's matrix, not
   CSS `grayscale()`, which WebKit ignores on SVG (#1330). The region is the node's
-  box (`intrinsicDims`, placed by its transform through `toPixel`) grown by the
+  box on the page (`pageBox`: `intrinsicDims` placed by its transform, bounded
+  through its space's coordinate transform, then `toPixel`) grown by the
   pixels its effects reach past it (`NodeFilter.pad`: a shadow's offset and blur, a
   wobble's amount, half a stroke for every one), in `userSpaceOnUse`, so a flat line
   keeps a region and a whole figure's region follows its own box (`filterOver`,
@@ -263,9 +264,12 @@ flat-absolute fold cannot express on its own:
   gathers the pattern defs too) and write one `<filter>` def each, with
   `filterAttributes` and `filterMarkup` (the Solid backend sets the markup as the
   def's `innerHTML`, which keeps the primitives out of its templates).
-  Each id is the render's own, drawn from the counter the composite ids come from
-  (`paintDocument` in `paintSVG.tsx`, `displayListToSVG`), so two visualizations on
-  one page do not share one. Both backends take the group's `filter` attribute from
+  Each id is the render's own, so two visualizations on one page do not share one:
+  the Solid backend draws it from a page-wide counter (`paintDocument` in
+  `paintSVG.tsx`) and passes the render's defs down the painting, so a live
+  attribute evaluated later still reads its own render's ids; the string backend
+  (`displayListToSVG`) puts a hash of the document in front of every id, so the
+  same document is always written the same. Both backends take the group's `filter` attribute from
   `filterAttribute` (`filter.ts`): the CSS value, or `url(#id)` of the def. The
   filter runs after layout, so an effect never moves a box. A `chart`'s `effect`
   moves, with the chart's other identity fields, onto its outermost chrome ring

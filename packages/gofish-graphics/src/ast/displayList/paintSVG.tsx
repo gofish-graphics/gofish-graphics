@@ -79,8 +79,6 @@ export function paintDocument(
     items,
     (kind) => `gf-${kind}-${compositeIdCounter++}`
   );
-  filterIds = found.filterIds;
-  patternIds = found.patternIds;
   // A filter's primitives are written as the def's markup, which keeps
   // them out of the template.
   const filterDefs = found.filters.map(([id, f]) => (
@@ -92,10 +90,10 @@ export function paintDocument(
   ));
   const patternDefs = found.patterns.map(([id, p]) => (
     <pattern id={id} {...DisplayList.patternAttributes(p)}>
-      {DisplayList.patternContent(p).map((c) => paintSVG(c, false))}
+      {DisplayList.patternContent(p).map((c) => paintSVG(c, found, false))}
     </pattern>
   ));
-  const painted = items.map((item) => paintSVG(item, interactive));
+  const painted = items.map((item) => paintSVG(item, found, interactive));
   if (filterDefs.length === 0 && patternDefs.length === 0) return painted;
   return [
     <defs>
@@ -106,31 +104,29 @@ export function paintDocument(
   ];
 }
 
-/** The ids of the filter defs of the render being painted, by
- *  `filterKey`. Painting is synchronous, so the render that set it is the
- *  one reading it. */
-let filterIds = new Map<string, string>();
-
-/** The ids of the pattern defs of the render being painted, by
- *  `patternKey`. Painting is synchronous, so the render that set it
- *  is the one reading it. */
-let patternIds = new Map<string, string>();
+/** The defs of the render being painted (`paintDocument`), passed down
+ *  the painting so a live attribute, which Solid evaluates again after
+ *  other renders have painted, still reads its own render's ids. */
+type Defs = DisplayList.DocumentDefs;
 
 /** A paint as an SVG `fill` / `stroke` value. */
-const paintAttr = (p: DisplayList.Paint | undefined): string | undefined =>
+const paintAttr = (
+  p: DisplayList.Paint | undefined,
+  defs: Defs
+): string | undefined =>
   p === undefined || typeof p === "string"
     ? p
-    : `url(#${patternIds.get(DisplayList.patternKey(p))})`;
+    : `url(#${defs.patternIds.get(DisplayList.patternKey(p))})`;
 
 /** SolidJS `style` prop for the CSS-only bits (mix-blend-mode). */
 const cssStyle = (style: Style): Record<string, string> | undefined =>
   style?.mixBlendMode ? { "mix-blend-mode": style.mixBlendMode } : undefined;
 
 /** Presentation attributes shared by every primitive. */
-const styleProps = (style: Style) =>
+const styleProps = (style: Style, defs: Defs) =>
   ({
-    fill: paintAttr(style?.fill),
-    stroke: paintAttr(style?.stroke),
+    fill: paintAttr(style?.fill, defs),
+    stroke: paintAttr(style?.stroke, defs),
     "stroke-width": style?.strokeWidth,
     "stroke-dasharray": style?.strokeDasharray,
     opacity: style?.opacity,
@@ -156,6 +152,7 @@ const transformAttr = (
 /** `item` painted. */
 function paintSVG(
   item: DisplayList.DisplayItem,
+  defs: Defs,
   interactive?: boolean
 ): JSX.Element {
   // Live channels (a `live()` value baked at lower time): per-attribute
@@ -185,7 +182,7 @@ function paintSVG(
           rx={patched(live, "rx", item.rx)}
           ry={patched(live, "ry", item.ry)}
           data-gf-id={gfId}
-          {...styleProps(live ? mergedStyle(item, live) : item.style)}
+          {...styleProps(live ? mergedStyle(item, live) : item.style, defs)}
         >
           {title}
         </rect>
@@ -198,7 +195,7 @@ function paintSVG(
           rx={patched(live, "rx", item.rx)}
           ry={patched(live, "ry", item.ry)}
           data-gf-id={gfId}
-          {...styleProps(live ? mergedStyle(item, live) : item.style)}
+          {...styleProps(live ? mergedStyle(item, live) : item.style, defs)}
         >
           {title}
         </ellipse>
@@ -208,7 +205,7 @@ function paintSVG(
         <path
           d={patched(live, "d", item.d)}
           data-gf-id={gfId}
-          {...styleProps(live ? mergedStyle(item, live) : item.style)}
+          {...styleProps(live ? mergedStyle(item, live) : item.style, defs)}
         >
           {title}
         </path>
@@ -238,7 +235,7 @@ function paintSVG(
               ? `rotate(${item.rotate} ${item.x} ${item.y})`
               : undefined
           }
-          {...styleProps(live ? mergedStyle(item, live) : item.style)}
+          {...styleProps(live ? mergedStyle(item, live) : item.style, defs)}
         >
           {title}
           {
@@ -260,16 +257,16 @@ function paintSVG(
           preserveAspectRatio={
             item.preserveAspectRatio as JSX.ImageSVGAttributes<SVGImageElement>["preserveAspectRatio"]
           }
-          {...styleProps(live ? mergedStyle(item, live) : item.style)}
+          {...styleProps(live ? mergedStyle(item, live) : item.style, defs)}
         >
           {title}
         </image>
       );
     case "group": {
-      const children = item.children.map((c) => paintSVG(c, interactive));
+      const children = item.children.map((c) => paintSVG(c, defs, interactive));
       // An `svg` filter refers to the `<filter>` def the render writes once
       // ({@link paintDocument}).
-      const filter = DisplayList.filterAttribute(item.filter, filterIds);
+      const filter = DisplayList.filterAttribute(item.filter, defs.filterIds);
       return (
         <g transform={transformAttr(item.transform)} filter={filter}>
           {title}
@@ -323,7 +320,7 @@ function paintSVG(
           {title}
           <defs>
             {plan.defs.map((d) => (
-              <g id={d.id}>{d.items.map((c) => paintSVG(c, false))}</g>
+              <g id={d.id}>{d.items.map((c) => paintSVG(c, defs, false))}</g>
             ))}
             {plan.masks.map((m) => {
               const uses = m.uses.map((u) => (

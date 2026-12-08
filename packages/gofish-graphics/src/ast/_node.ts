@@ -16,7 +16,6 @@ import {
   Anchor,
   Dimensions,
   Direction,
-  displayDims,
   displayTranslate,
   elaborateDims,
   elaborateDirection,
@@ -52,7 +51,7 @@ import {
 import type { GoFishExportOptions, GoFishRenderOptions } from "./gofish";
 import { toDisplayList } from "./displayList/toDisplayList";
 import { markShapeOnly } from "./displayList/shapeOnly";
-import { lowerChildrenOffset, pixelBox } from "./displayList/lowerHelpers";
+import { lowerChildrenOffset } from "./displayList/lowerHelpers";
 import { filterOver, type NodeFilter } from "./drawEffect";
 import {
   BAKE_BOUNDARY_TYPES,
@@ -161,6 +160,7 @@ import {
 import type { HiddenLabels } from "./labels/placeStep";
 import {
   isResolvedPattern,
+  pageBox,
   type ResolvedPattern,
   type PalettePaint,
 } from "./paint";
@@ -1189,19 +1189,30 @@ export class GoFishNode {
     fields?: Set<string>,
     orders?: Set<HasLevels | undefined>
   ): void {
-    if (this.color !== undefined && isValue(this.color)) {
-      const val = getValue(this.color);
+    for (const seed of this.colorSeeds()) {
+      const val = getValue(seed);
       if (!seen.has(val)) {
         seen.add(val);
         out.push(val);
       }
-      const field = getValueField(this.color);
+      const field = getValueField(seed);
       if (field !== undefined) fields?.add(field);
-      orders?.add(getValueFieldType(this.color)?.HasLevels);
+      orders?.add(getValueFieldType(seed)?.HasLevels);
     }
     this.colorChildren().forEach((child) =>
       child.collectColorValues(out, seen, fields, orders)
     );
+  }
+
+  /** The values this node itself puts in the color scale: its `color`,
+   *  and the background of each pattern it paints with, when they are data.
+   *  A pattern's unit adds its own (`colorChildren`). */
+  private colorSeeds(): MaybeValue<string>[] {
+    const seeds: unknown[] = [
+      this.color,
+      ...this.paints.map((p) => p.background),
+    ];
+    return seeds.filter((s): s is MaybeValue<string> => isValue(s));
   }
 
   /** The nodes whose colors join this node's in the color scale: its
@@ -1247,19 +1258,19 @@ export class GoFishNode {
       this._applyColorConfig(unit);
     } else {
       // No colorConfig — single-pass: cycle color6, skip literal CSS colors
-      if (unit.color && this.color !== undefined && isValue(this.color)) {
-        const color = getValue(this.color);
+      for (const seed of unit.color ? this.colorSeeds() : []) {
+        const color = getValue(seed);
         const isLiteralColor =
           typeof color === "string" &&
           (color.startsWith("#") ||
             color.startsWith("rgb") ||
             color.startsWith("hsl"));
-        if (!isLiteralColor && !unit.color.has(color)) {
-          unit.color.set(color, color6[unit.color.size % 6]);
+        if (!isLiteralColor && !unit.color!.has(color)) {
+          unit.color!.set(color, color6[unit.color!.size % 6]);
         }
         // The scale describes which fields it maps, not just which values:
         // a color read from a named field carries that field (its provenance).
-        const field = getValueField(this.color);
+        const field = getValueField(seed);
         if (!isLiteralColor && field !== undefined)
           (unit.fields ??= new Set()).add(field);
       }
@@ -3239,7 +3250,8 @@ export class GoFishNode {
         ? this.filtered(
             this.lowerWith(own, transform, toPixel, undefined, false),
             transform,
-            toPixel
+            toPixel,
+            undefined
           )
         : [];
   }
@@ -3384,31 +3396,32 @@ export class GoFishNode {
         `[gofish] node type "${this.type}" has no lower() yet — cannot ` +
           `emit the display list.`
       );
-    const drawn = this.filtered(items, transform, toPixel);
+    const drawn = this.filtered(items, transform, toPixel, coordinateTransform);
     if (visibility === "shape") markShapeOnly(drawn);
     return drawn;
   }
 
   /** The node's drawing under its `effect` option, which filters the whole
-   *  drawing as one picture, over the node's box placed at `transform` in
-   *  page pixels (`filterOver`). Both {@link INTERNAL_lower} and a lent
+   *  drawing as one picture, over the node's box on the page (`pageBox`,
+   *  `filterOver`). Both {@link INTERNAL_lower} and a lent
    *  drawing ({@link INTERNAL_lendDrawing}) draw through it. */
   private filtered(
     items: DisplayList.DisplayItem[],
     transform: Transform | undefined,
-    toPixel: ToPixel
+    toPixel: ToPixel,
+    coordinateTransform: CoordinateTransform | undefined
   ): DisplayList.DisplayItem[] {
     if (items.length === 0 || this._filter === undefined) return items;
-    // TODO: the region is the node's layout box, so ink past it by more than
-    // the pad (rotated tick labels, overflowing text) and a box a non-linear
-    // `coord` bends are clipped. The right region is the drawn items' own
-    // bounds, which needs text measured in the display list.
-    const [x, y] = displayDims(this.intrinsicDims, transform);
-    const box = pixelBox(
-      [x.min, y.min],
-      [x.min + x.size, y.min + y.size],
-      toPixel
-    );
+    // TODO: the region is the node's layout box on the page, so ink past it
+    // by more than the pad (rotated tick labels, overflowing text) is
+    // clipped. The right region is the drawn items' own bounds, which needs
+    // text measured in the display list.
+    const box = pageBox({
+      intrinsicDims: this.intrinsicDims,
+      transform,
+      coordinateTransform,
+      toPixel,
+    });
     return [
       {
         kind: "group",

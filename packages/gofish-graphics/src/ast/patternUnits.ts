@@ -189,9 +189,11 @@ export async function layoutPatterns(
 /**
  * Build the patterns of the palettes in the color scale, each with no rows,
  * into the scale's own `patterns` map, which `resolvePaint` reads for a
- * value the scale maps to a pattern, and lay them out. Only the render that
- * owns the scale runs it, after its layout: the scale is complete then, and
- * the layouts of the units, which share the scale, never run it.
+ * value the scale maps to a pattern, and lay them out. Whatever lowers
+ * through the scale runs it first: the render that owns the scale after its
+ * layout, when the scale is complete, and each pattern's unit after its own
+ * layout, which may add the values it reads. A pattern already built is
+ * skipped, so running it again builds only what is new.
  */
 export async function layoutPalettePatterns(
   session: RenderSession,

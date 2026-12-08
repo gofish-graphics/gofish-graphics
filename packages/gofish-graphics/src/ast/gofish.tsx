@@ -104,8 +104,8 @@ export type CategoricalScale = {
    *  map several fields. Empty or absent when every color came from a
    *  function accessor or a hand-made value. */
   fields?: Set<string>;
-  /** The patterns built from the palette's patterns, laid out by the render
-   *  that owns the scale (`layoutPalettePatterns`). */
+  /** The patterns built from the palette's patterns, laid out before
+   *  anything lowers through the scale (`layoutPalettePatterns`). */
   patterns?: ScalePatterns;
 };
 
@@ -418,6 +418,9 @@ const layOutUnit = async (
   const laidOut = await layout({ axes: false, legend: false }, unit, {
     session,
   });
+  // The unit's colors are in the shared scale now, so a value it maps to a
+  // palette pattern has that pattern built before the unit lowers.
+  await layoutPalettePatterns(session, layOutUnit);
   return lowerToDisplayList(laidOut.child);
 };
 
@@ -593,8 +596,7 @@ export async function layout(
   });
   // A pattern swatch is sized from its pattern's tile, so the palette's
   // patterns are laid out before the legend is built. Only the render that
-  // owns the scale draws its legend (a unit's layout has none), so the
-  // layout of a unit never reaches them.
+  // owns the scale draws its legend (a unit's layout has none).
   if (hasLegend && isCategoricalScale(unitScale)) {
     await layoutPalettePatterns(contexts.session, layOutUnit);
   }

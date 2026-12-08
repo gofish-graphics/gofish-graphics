@@ -491,9 +491,89 @@ console.log("\n# the SVG painter writes url(#…) on the mark's own shape");
   check(
     "one <pattern> def and a rect filled from it",
     (svg.match(/<pattern /g) ?? []).length === 1 &&
-      /<rect[^>]*fill="url\(#gf-pattern-\d+\)"/.test(svg) &&
+      /<rect[^>]*fill="url\(#gf-\w+-pattern-\d+\)"/.test(svg) &&
       /patternTransform="rotate\(-45/.test(svg),
     svg
+  );
+  const other = DisplayList.displayListToSVG(
+    await chart(rows.slice(1, 2), { w: 100, h: 100, axes: false })
+      .mark(rect({ w: 40, h: "count", fill: Pattern.dots }))
+      .toDisplayList()
+  );
+  const idOf = (s: string) => /<pattern id="([^"]+)"/.exec(s)?.[1];
+  check(
+    "two documents never share a def id, and one is always written the same",
+    idOf(svg) !== idOf(other) && DisplayList.displayListToSVG(dl) === svg,
+    [idOf(svg), idOf(other)]
+  );
+}
+
+console.log("\n# a data stroke beside a pattern fill still joins the color scale");
+{
+  const dl = await chart(rows, { w: 200, h: 100, axes: false })
+    .flow(spread({ by: "cat", dir: "x" }))
+    .mark(
+      rect({ h: "count", fill: Pattern.lines, stroke: "sex", strokeWidth: 2 })
+    )
+    .toDisplayList();
+  const strokes = rectsOf(dl).map((r: any) => r.style?.stroke);
+  check(
+    "each stroke is a color, not the raw value",
+    strokes.length > 0 &&
+      strokes.every((s: any) => typeof s === "string" && s !== "f" && s !== "m"),
+    strokes
+  );
+}
+
+console.log("\n# a pattern's background read from a field goes through the scale");
+{
+  const dl = await chart(rows, { w: 200, h: 100, axes: false })
+    .flow(spread({ by: "cat", dir: "x" }))
+    .mark(rect({ h: "count", fill: Pattern.lines({ background: "sex" }) }))
+    .toDisplayList();
+  const backgrounds = rectsOf(dl)
+    .filter((r: any) => isPattern(r.style?.fill))
+    .map((r: any) => r.style.fill.background);
+  check(
+    "each background is a color, not the raw value",
+    backgrounds.length > 0 &&
+      backgrounds.every(
+        (b: any) => typeof b === "string" && b !== "f" && b !== "m"
+      ),
+    backgrounds
+  );
+}
+
+console.log("\n# a pattern's unit may read a value the palette maps to a pattern");
+{
+  let dl: any;
+  try {
+    dl = await chart(rows, {
+      w: 200,
+      h: 100,
+      axes: false,
+      legend: false,
+      color: Color.palette([Pattern.dots, Pattern.cross]),
+    })
+      .flow(spread({ by: "cat", dir: "x" }))
+      .mark(rect({ h: "count", fill: Pattern.lines({ color: "sex" }) }))
+      .toDisplayList();
+  } catch (e) {
+    dl = e;
+  }
+  check(
+    "it renders, the unit's lines drawn in the palette's patterns",
+    !(dl instanceof Error) &&
+      // The bars themselves, not the rects inside their tiles.
+      dl.items
+        .flatMap(function bars(i: any): any[] {
+          return i.kind === "group" ? i.children.flatMap(bars) : [i];
+        })
+        .filter((r: any) => r.kind === "rect" && isPattern(r.style?.fill))
+        .every((r: any) =>
+          JSON.stringify(r.style.fill.unit).includes('"kind":"pattern"')
+        ),
+    dl instanceof Error ? dl.message : dl.items
   );
 }
 

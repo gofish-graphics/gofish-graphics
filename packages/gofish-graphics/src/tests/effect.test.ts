@@ -196,6 +196,42 @@ console.log("# a filter inside a coordinate space");
   );
 }
 
+console.log("# a filter region inside a coordinate space holds what it filters");
+{
+  const dl = await chart(
+    [
+      { k: "a", v: 3 },
+      { k: "b", v: 5 },
+    ],
+    { coord: Coord.polar(), w: 200, h: 200 }
+  )
+    .flow(spread({ by: "k", dir: "x" }))
+    .mark(rect({ h: "v", fill: "steelblue", effect: Effect.grayscale }))
+    .toDisplayList({ w: 300, h: 300 });
+  const filtered = all(dl.items).filter((i: any) => i.filter?.kind === "svg");
+  // Each wedge's path points, all inside its group's region.
+  const inside = filtered.every((g: any) => {
+    const { x, y, w, h } = g.filter.region;
+    const pts = all(g.children)
+      .filter((i: any) => i.kind === "path")
+      .flatMap((p: any) =>
+        [...p.d.matchAll(/(-?[\d.]+)[ ,](-?[\d.]+)/g)].map((m) => [+m[1], +m[2]])
+      );
+    return (
+      pts.length > 0 &&
+      pts.every(
+        ([px, py]: number[]) =>
+          px >= x - 0.5 && px <= x + w + 0.5 && py >= y - 0.5 && py <= y + h + 0.5
+      )
+    );
+  });
+  check(
+    "each wedge's points lie inside its filter region",
+    filtered.length === 2 && inside,
+    filtered.map((g: any) => g.filter.region)
+  );
+}
+
 console.log("# a compositor inside a coordinate space");
 {
   // The coord bake stops at a compositor too: it composites its operands

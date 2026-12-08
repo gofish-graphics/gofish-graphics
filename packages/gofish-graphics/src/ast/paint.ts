@@ -34,6 +34,7 @@ import type { Pattern, RepeatPattern } from "../families/pattern";
 import { resolveColorChannel } from "../color";
 import { isValue, type MaybeValue } from "./data";
 import { displayDims } from "./dims";
+import { computeTransformedBoundingBox } from "./coordinateTransforms/coordUtils";
 import type { GoFishNode, Lower } from "./_node";
 import type { Scale } from "./gofish";
 
@@ -83,7 +84,7 @@ export type PaintValue = MaybeValue<string> | ResolvedPattern;
 export type { PalettePaint } from "../families/color";
 
 /** A categorical color scale's palette patterns, each built with no rows and
- *  laid out once by the render that owns the scale
+ *  laid out once before anything lowers through the scale
  *  (`layoutPalettePatterns`), by the pattern value the scale maps to. */
 export type ScalePatterns = Map<Pattern, ResolvedPattern>;
 
@@ -250,22 +251,39 @@ export type PaintPlace = Pick<
   "intrinsicDims" | "transform" | "coordinateTransform" | "toPixel"
 >;
 
+/** A node's box (`intrinsicDims` placed at `transform`) as it is drawn on
+ *  the page: through its space's coordinate transform, when it is in one,
+ *  then `toPixel`. A box a non-linear coord bends is bounded along its
+ *  edges, so a polar wedge's box holds the whole wedge. */
+export function pageBox(place: PaintPlace): {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+} {
+  const [x, y] = displayDims(place.intrinsicDims, place.transform);
+  const [x0, x1] = [x.min, x.min + x.size].sort((a, b) => a - b);
+  const [y0, y1] = [y.min, y.min + y.size].sort((a, b) => a - b);
+  const ct = place.coordinateTransform;
+  const b =
+    ct === undefined
+      ? { minX: x0, maxX: x1, minY: y0, maxY: y1 }
+      : computeTransformedBoundingBox(x0, x1, y0, y1, ct);
+  const [ax, ay] = place.toPixel([b.minX, b.minY]);
+  const [bx, by] = place.toPixel([b.maxX, b.maxY]);
+  return {
+    x: Math.min(ax, bx),
+    y: Math.min(ay, by),
+    w: Math.abs(bx - ax),
+    h: Math.abs(by - ay),
+  };
+}
+
 /** The page pixel at the top-left of a node's box, as it is drawn. */
 function boxCorner(place: PaintPlace): [number, number] {
   if (place.intrinsicDims === undefined) return [0, 0];
-  const [x, y] = displayDims(place.intrinsicDims, place.transform);
-  const toPage = (p: [number, number]) =>
-    place.toPixel(place.coordinateTransform?.transform(p) ?? p);
-  const corners = [
-    toPage([x.min, y.min]),
-    toPage([x.max, y.min]),
-    toPage([x.min, y.max]),
-    toPage([x.max, y.max]),
-  ];
-  return [
-    Math.min(...corners.map((c) => c[0])),
-    Math.min(...corners.map((c) => c[1])),
-  ];
+  const { x, y } = pageBox(place);
+  return [x, y];
 }
 
 /**
@@ -316,7 +334,9 @@ export function resolvePaint(
   };
 }
 
-/** The value a shape seeds the color scale with: its fill when it is data
- *  or a pattern (whose unit's colors join the scale), else its stroke. */
+/** The value a shape seeds the color scale with: its fill when it is
+ *  data, else its stroke. A pattern fill is not data: its unit's colors and
+ *  its background join the scale through the node's `paints`
+ *  (`colorChildren`, `colorSeeds`), so a data stroke beside it still does. */
 export const paintSeed = <F, S>(fill: F, stroke: S): F | S =>
-  isValue(fill) || isResolvedPattern(fill) ? fill : stroke;
+  isValue(fill) ? fill : stroke;

@@ -130,11 +130,23 @@ const itemToSVG = (item: DisplayItem): string => {
   }
 };
 
-/** Deterministic id counter for composite defs and the filter def (Math.random is both
- *  unavailable headlessly and non-reproducible). Reset per document by
- *  `displayListToSVG`; the JSX backend uses the same scheme so the two backends
- *  agree on id shape. */
+/** Deterministic id counter for composite, filter and pattern defs
+ *  (Math.random is both unavailable headlessly and non-reproducible). Reset
+ *  per document by `displayListToSVG`, which puts {@link docPrefix} in front
+ *  of every id, so two documents inlined in one page never share an id while
+ *  the same document is always written the same. */
 let compositeIdCounter = 0;
+let docPrefix = "gf";
+
+/** A short hash of `s` (32-bit FNV-1a, base 36). */
+function hash(s: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(36);
+}
 
 /** The ids of the filter defs of the document being written, by
  *  `filterKey`. Writing is synchronous, so the document that set it is the
@@ -146,7 +158,7 @@ let filterIds = new Map<string, string>();
  *  its `compositePlan` (composite.ts), which that backend writes too. */
 const compositeToSVG = (item: CompositeItem): string => {
   const { x, y, w, h } = item.bbox;
-  const plan = compositePlan(item, `gf-comp-${compositeIdCounter++}`);
+  const plan = compositePlan(item, `${docPrefix}-comp-${compositeIdCounter++}`);
   const defs =
     plan.defs
       .map((d) => `<g id="${d.id}">${d.items.map(itemToSVG).join("")}</g>`)
@@ -185,10 +197,11 @@ const compositeToSVG = (item: CompositeItem): string => {
 /** Render a display list to a standalone SVG document string. */
 export function displayListToSVG(doc: DisplayListDocument): string {
   compositeIdCounter = 0;
+  docPrefix = `gf-${hash(JSON.stringify(doc))}`;
   const { w, h } = doc.viewport;
   const found = documentDefs(
     doc.items,
-    (kind) => `gf-${kind}-${compositeIdCounter++}`
+    (kind) => `${docPrefix}-${kind}-${compositeIdCounter++}`
   );
   filterIds = found.filterIds;
   patternIds = found.patternIds;
