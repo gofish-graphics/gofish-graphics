@@ -197,8 +197,9 @@ Axes are for scales that have positions. Legends are for scales that do not.
 The legend sits beside the plot and holds one entry for each such scale:
 
 - **Color.** When the marks color by a field, the entry is a swatch column for
-  a categorical scale, or a colorbar for a gradient. Each column the marks
-  color by has its own entry.
+  a categorical scale, or a colorbar for a gradient. Each unit the marks
+  color by has its own entry: the unit the column's schema declares, else
+  the column.
 - **Length.** A space with no origin is a length scale. Its data has lengths
   but no places, as in a streamgraph or a stack centered with
   `Baseline.middle()`. That dimension gets no axis. Its entry is a bracket of
@@ -279,8 +280,9 @@ domain, and pies of raw counts are parts of one turn. To draw each part on a
 domain of its own, give it `scales`, or draw shares with
 `field(...).normalize()`.
 
-Within a scope, each column a color reads has a scale of its own, so a
-domain never mixes columns. A color statement (`color`) gives the range of the
+Within a scope, each unit a color reads has a scale of its own: the unit
+the column's schema declares, else the column. So a domain never mixes
+units. A color statement (`color`) gives the range of the
 scales of the values under it. It does not give their domain: two charts
 that state one gradient on one column share one extent. When two charts
 state different ranges for one column, the first wins.

@@ -189,12 +189,21 @@ export type ColorUnit = {
 };
 
 /** The unit a color value comes from, which keys its scale within a scope
- *  (`GoFishNode.resolveColorScale`): its column, since a bare column is its
- *  own unit (#1114) and a color value carries no declared unit. Values
- *  with no column (a function accessor, a hand-made `datum`) share the
- *  key "". */
-const colorKey = (value: unknown): string =>
-  (isValue(value) ? getValueField(value) : undefined) ?? "";
+ *  (`GoFishNode.resolveColorScale`): the unit its column's schema declares
+ *  (by its name, or, for a unit of levels, by the levels, which compare by
+ *  value since each column read from the wire has its own copy, #1197),
+ *  else its column, since a bare column is its own unit (#1114). Values
+ *  with no column (a function accessor, a hand-made `datum`) share the key
+ *  "". */
+const colorKey = (value: unknown): string => {
+  if (!isValue(value)) return "";
+  const type = getValueFieldType(value);
+  if (type?.HasUnit !== undefined) return `unit:${type.HasUnit.unit}`;
+  if (type?.HasLevels !== undefined)
+    return `levels:${JSON.stringify(type.HasLevels.levels)}`;
+  const field = getValueField(value);
+  return field === undefined ? "" : `column:${field}`;
+};
 
 export type RenderSession = {
   tokenContext: TokenContext;

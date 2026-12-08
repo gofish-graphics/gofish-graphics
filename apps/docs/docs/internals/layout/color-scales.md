@@ -91,11 +91,14 @@ Color.gradient(stops); // constructor
 A color scale belongs to a scope and to a unit. The scope is the chart that
 owns the values' scale: the nearest chart around them whose `scales` names
 their column or quantity, else the render root (`GoFishNode.colorScopeOf`,
-`scaleScopes.ts`). Within a scope, the values of each column have a scale of
-their own, keyed by the column (`colorKey`): a color value carries no declared
-unit, and a bare column is its own unit (#1114). So a domain never mixes
-columns, and two charts that state different gradients on different columns
-each map their own column over its own extent. The pass makes every scale
+`scaleScopes.ts`). Within a scope, the values of each unit have a scale of
+their own (`colorKey`). The unit is the one the column's schema declares, by
+its name, or, for a unit of levels, by its levels, which compare by value as
+the legend's order does (#1197); a column with no declared unit is its own
+unit (#1114). So a domain never mixes units, two charts that state different
+gradients on different columns each map their own column over its own
+extent, and two columns of one unit of levels share one scale and one
+legend entry. The pass makes every scale
 before it applies any statement. Each node records the scopes around it
 (`_colorScopes`) once, so a chrome ring made later between a scope and its
 parent does not change which scale a value is mapped by. Shapes read their
@@ -108,7 +111,7 @@ charts that state different gradients on one column both draw the first. A
 scope's legend draws one entry per scale it owns, the render root's beside
 the whole graphic and a nested chart's beside that chart, unless its `legend`
 or the render's turns color off. A gradient that maps no value has no entry.
-Two columns colored in one scope with no statement each cycle `color6` from
+Two units colored in one scope each cycle `color6`, or take the palette, from
 its start, so their colors can repeat; where the legends go and how scales of
 several columns share colors is left to the legends step (#1322).
 
