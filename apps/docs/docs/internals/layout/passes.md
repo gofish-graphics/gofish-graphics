@@ -1367,7 +1367,8 @@ unit, which the pack's sizes may not share, so the pack throws, as every pack
 of data sizes did before #967. This is a declared shortcut (#1433): the right
 version gives such a pack a size scale of its own, as #972 gives a circle. A
 pack that solves its own σ and finds none, because a size from data is not a
-finite, non-negative number, throws rather than draw every circle at 0 px. An arrangement that changes smoothly with σ is #1430.
+finite, non-negative number, throws rather than draw every circle at 0 px,
+and any pack throws on a negative radius rather than hand it to the packing. An arrangement that changes smoothly with σ is #1430.
 
 The second consumer is `scatter`'s `overlap` option, `Overlap.separate()` (#969) or
 `Overlap.noise()` (#970, #1014). `Overlap.sina()` and `Overlap.jitter()` are `Overlap.noise()` with other

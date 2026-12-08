@@ -403,6 +403,14 @@ console.log("# opaque: a function of σ with no closed form, solved by search");
     Pwl.print(Pwl.addConstant(v, -5))
   );
   ok("a max of parts that agree is the part", Pwl.max(v, v) === v);
+  ok(
+    "a max keeps lines a rounding apart: the steepest of tiny slopes",
+    Pwl.at(
+      Pwl.max(v, affine(1e-8, 0), affine(2e-8, 0), affine(3e-8, 0)),
+      1e12
+    ) >= 3e4 &&
+      Pwl.at(Pwl.envelope([affine(1e-8, 0), affine(3e-8, 0)]), 1) === 3e-8
+  );
   ok("it is never constant", !Pwl.isConstant(v));
   const grows = Pwl.rising(v)!;
   ok(

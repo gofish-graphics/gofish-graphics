@@ -42,6 +42,7 @@ const dataSized = (node: GoFishAST): boolean =>
  *  outermost children, and `R` is measured about d3's center rather than
  *  taken from d3, so every circle lies inside it exactly. */
 const packCircles = (radii: number[], pad: number) => {
+  if (radii.some((r) => r < 0)) throw notASize();
   const packed = packSiblings(radii.map((r) => ({ r: r + pad })));
   const at = packed.map((c, i) => ({ x: c.x, y: c.y, r: radii[i] }));
   // (d3 encloses no circles in nothing; an empty pack is a point.)
@@ -116,6 +117,15 @@ const fillsRoom = (child: GoFishAST): boolean => {
   return wider - r > 1e-6 * ANY_ROOM[0];
 };
 
+/** The error for a size from data that is no size: negative or not a
+ *  number. */
+const notASize = () =>
+  new Error(
+    "[gofish] pack: no size scale fits its room: a size from data is not " +
+      "a finite, non-negative number, or the pack stops growing short of " +
+      "its room."
+  );
+
 const noSize = () =>
   new Error(
     "[gofish] pack: a child has no size: it fills the room it is given, " +
@@ -167,11 +177,7 @@ const sigmaFor = (
   // A claim that grows with σ always solves, or overflows at the σ of what
   // grows: no σ means a size read as no finite number (a negative or
   // non-finite data value), which would draw every circle at 0 px.
-  if (sigma === undefined)
-    throw new Error(
-      "[gofish] pack: no size scale fits its room: a size from data is not " +
-        "a finite, non-negative number."
-    );
+  if (sigma === undefined) throw notASize();
   return { sigma, solved: true };
 };
 
@@ -286,8 +292,7 @@ export const Pack = createNodeOperator(
             child.layout(size, childScales)
           );
           const local = placed.map((p) => enclosingCircle(p.geometry()));
-          if (local.some((c) => !Number.isFinite(c.r) || c.r < 0))
-            throw noSize();
+          if (local.some((c) => !Number.isFinite(c.r))) throw noSize();
 
           // Circles in data order; packCircles writes their x, y.
           const { at, ex, ey, R } = packCircles(

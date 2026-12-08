@@ -529,10 +529,16 @@ function hull(lines: readonly Segment[], lo: number, hi: number): Segment[] {
  * stretch between their breakpoints. The max of nothing is −∞.
  */
 export function envelope(all: readonly Value[]): Value {
-  // A part that agrees with one before it adds nothing: max(d, d) is d.
-  const vs = all.filter(
-    (v, i) => !all.slice(0, i).some((u) => approxEqual(u, v))
-  );
+  // An opaque part equal to one before it adds nothing: max(d, d) is d, so
+  // the two compare equal. Equal, not near: dropping a part a rounding
+  // away would move the max. Lines and piecewise values need no such
+  // step: their hull drops a part that is never on top.
+  const vs = all.some(isOpaque)
+    ? all.filter(
+        (v, i) =>
+          !isOpaque(v) || !all.slice(0, i).some((u) => approxEqual(u, v, 0))
+      )
+    : all;
   if (vs.length === 1) return vs[0];
   if (vs.length === 0) return constant(-Infinity);
   if (vs.some(isOpaque)) {
