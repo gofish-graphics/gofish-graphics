@@ -35,6 +35,7 @@ const {
   selectAll,
   Shape,
   spread,
+  text,
   tile,
 } = GoFish as any;
 
@@ -621,106 +622,90 @@ const at = (a: number, b: number) => Math.abs(a - b) < 0.05;
   check("a percent member in a too-narrow room has no size", at(red.w!, 0), JSON.stringify(red));
 }
 
-console.log("\n# an enclose's origin is its outline's corner, as a rect's is");
+console.log("\n# an enclose passes its members' origin up unchanged");
 {
   const p = 12;
   const o = { shape: Shape.box(), padding: p, fill: "#ddd", stroke: "none" };
-  const rects = async (node: any, size: { w: number; h: number }) => {
-    const rs = items(await node.toDisplayList(size)).filter(
-      (it) => it.kind === "rect"
+  const rectsOf = (dl: any) =>
+    items(dl).filter((it) => it.kind === "rect") as any[];
+  const byFill = (dl: any, fill: string) =>
+    rectsOf(dl).filter((r) => r.style?.fill === fill);
+
+  // A flow-step enclose around data bars: the bars stay on one zero line,
+  // and the negative bar points down from it.
+  {
+    const dl = await chart([
+      { k: "a", v: 30 },
+      { k: "b", v: -20 },
+      { k: "c", v: 10 },
+    ])
+      .flow(spread({ by: "k", dir: "x", spacing: 10 }), enclose(o))
+      .mark(rect({ h: "v", w: 20, fill: "#4c78a8" }))
+      .toDisplayList({ w: 300, h: 300 });
+    const [a, b, c] = byFill(dl, "#4c78a8").sort((m, n) => m.x - n.x);
+    const zero = a.y + a.h;
+    check(
+      "enclosed bars share one zero line, and a negative bar hangs below it",
+      at(c.y + c.h, zero) && at(b.y, zero) && at(a.h / c.h, 3) && at(a.h / b.h, 1.5),
+      JSON.stringify([a, b, c])
     );
-    const by = (fill: string): any => rs.find((r) => r.style?.fill === fill);
-    return { gray: by("#bbb"), outline: by("#ddd"), member: by("#4c78a8") };
-  };
-  /** The member sits one padding in from the outline on x. */
-  const inset = ({ outline, member }: any) =>
-    at(member.x, outline.x + p) &&
-    at(member.x + member.w, outline.x + outline.w - p);
-  const sibling = () => rect({ w: 60, h: 40, fill: "#bbb" });
-  const member = () => rect({ w: 60, h: 40, fill: "#4c78a8" });
+  }
 
-  // Sized by its member, in a layer: the outline starts where the sibling
-  // rect does, and the member one padding in.
-  let r = await rects(layer([sibling(), enclose(o, [member()])]), {
-    w: 120,
-    h: 80,
-  });
-  check(
-    "in a layer, a self-sized enclose's outline starts at the layer's origin",
-    at(r.outline.x, r.gray.x) && at(r.outline.y, r.gray.y) && inset(r),
-    JSON.stringify(r)
-  );
+  // A member whose positions are one level down keeps them: it lines up
+  // with the same rect outside the enclose.
+  {
+    const dl = await layer([
+      rect({ x: 100, y: 50, w: 10, h: 10, fill: "#bbb" }),
+      enclose(o, [
+        layer([
+          rect({ x: 100, y: 50, w: 10, h: 10, fill: "#4c78a8" }),
+          rect({ x: 150, y: 80, w: 10, h: 10, fill: "#4c78a8" }),
+        ]),
+      ]),
+    ]).toDisplayList({ w: 300, h: 300 });
+    const [gray] = byFill(dl, "#bbb");
+    const [first] = byFill(dl, "#4c78a8").sort((m, n) => m.x - n.x);
+    check(
+      "a layer of positioned rects in an enclose keeps its positions",
+      at(first.x, gray.x) && at(first.y, gray.y),
+      JSON.stringify([gray, first])
+    );
+  }
 
-  // Handed the layer's box: the outline is that box, as the full-width
-  // sibling is, and neither reaches past the canvas.
-  r = await rects(
-    layer([
-      rect({ h: 10, fill: "#bbb" }),
-      enclose(o, [rect({ h: 40, fill: "#4c78a8" })]),
-    ]),
-    { w: 200, h: 80 }
-  );
-  check(
-    "in a layer, an enclose handed the box fills it as its sibling does",
-    at(r.gray.x, 0) &&
-      at(r.gray.w, 200) &&
-      at(r.outline.x, 0) &&
-      at(r.outline.w, 200) &&
-      at(r.member.w, 200 - 2 * p) &&
-      inset(r),
-    JSON.stringify(r)
-  );
+  // In a spread aligned by baseline, an enclosed text sits on its
+  // siblings' baseline.
+  {
+    const dl = await spread({ dir: "x", spacing: 10, alignment: "baseline" }, [
+      text({ text: "Hello", fontSize: 20 }),
+      enclose(o, [text({ text: "World", fontSize: 20 })]),
+    ]).toDisplayList({ w: 300, h: 100 });
+    const [hello, world] = items(dl).filter((it) => it.kind === "text") as any[];
+    check(
+      "an enclosed text shares its siblings' baseline",
+      at(hello.y, world.y),
+      JSON.stringify([hello, world])
+    );
+  }
 
   // A spread places by box, so the outline starts where the rect above it
-  // does (this held before the origin moved too).
-  r = await rects(
-    spread({ dir: "y", spacing: 8, alignment: "start" }, [
-      sibling(),
-      enclose(o, [member()]),
-    ]),
-    { w: 120, h: 140 }
-  );
-  check(
-    "in a spread with alignment start, the outline lines up with its sibling",
-    at(r.outline.x, r.gray.x) && inset(r),
-    JSON.stringify(r)
-  );
+  // does, and the member sits one padding in.
+  {
+    const dl = await spread({ dir: "y", spacing: 8, alignment: "start" }, [
+      rect({ w: 60, h: 40, fill: "#bbb" }),
+      enclose(o, [rect({ w: 60, h: 40, fill: "#4c78a8" })]),
+    ]).toDisplayList({ w: 120, h: 140 });
+    const [gray] = byFill(dl, "#bbb");
+    const [outline] = byFill(dl, "#ddd");
+    const [member] = byFill(dl, "#4c78a8");
+    check(
+      "in a spread with alignment start, the outline lines up with its sibling",
+      at(outline.x, gray.x) && at(member.x, outline.x + p),
+      JSON.stringify([gray, outline, member])
+    );
+  }
 
-  // A negative bar's baseline is its box's end, not its start, and the
-  // outline still starts at the origin.
-  r = await rects(
-    layer([
-      sibling(),
-      enclose(o, [rect({ w: 60, h: -40, fill: "#4c78a8" })]),
-    ]),
-    { w: 120, h: 80 }
-  );
-  check(
-    "around a negative bar, the outline starts at the layer's origin",
-    at(r.outline.x, r.gray.x) && at(r.outline.y, r.gray.y),
-    JSON.stringify(r)
-  );
-
-  // A member with a pixel position of its own keeps it: it lines up with
-  // the same rect outside the enclose, and the outline goes around it.
-  r = await rects(
-    layer([
-      rect({ x: 100, y: 50, w: 10, h: 10, fill: "#bbb" }),
-      rect({ x: 20, y: 20, w: 10, h: 10, fill: "#bbb" }),
-      enclose(o, [rect({ x: 100, y: 50, w: 10, h: 10, fill: "#4c78a8" })]),
-    ]),
-    { w: 200, h: 200 }
-  );
-  check(
-    "a member with a position of its own keeps it",
-    at(r.member.x, r.gray.x) &&
-      at(r.member.y, r.gray.y) &&
-      at(r.outline.x, r.member.x - p) &&
-      at(r.outline.w, 10 + 2 * p),
-    JSON.stringify(r)
-  );
-  // And its enclosure claims the padded box where the member is (96 to 114
-  // px), not a box from the origin.
+  // A member with a pixel position of its own keeps it, and its enclosure
+  // claims the padded box where it is (96 to 114 px).
   const positioned = await enclose({ padding: 4, stroke: "none" }, [
     rect({ x: 100, y: 50, w: 10, h: 10 }),
   ]);

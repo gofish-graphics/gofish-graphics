@@ -52,16 +52,14 @@ chart(selectAll(name)).mark(enclose(options));
 chart(data).flow(op1, enclose(options), op2).mark(mark);
 ```
 
-In the combinator form, the fresh children (marks or operators) are laid out
-in the box the enclosure is handed less `padding` on each side, and placed so
-that their padded box starts at the enclosure's origin, as a rect's box does:
-a [`layer`](/js/api/operators/layer) places the padded box's corner where
-it places a rect's. On an axis where a child has a position of its own (a
-pixel `x`, or a data position), the children keep it instead, and the outline
-is drawn around them where they are. A box or a fillet outline starts at the
-padded box's corner, and an oval, blob, hull or spine may reach a little past
-it, as it reaches past a box it is handed. A `ref(...)` child, or an operand
-of a
+In the combinator form, a fresh child (a mark or an operator) is laid out in
+the box the enclosure is handed less `padding` on each side, with its
+baseline at the enclosure's origin, and the outline is drawn around it. The
+enclosure passes its members' origin up unchanged, as a
+[`layer`](/js/api/operators/layer) does, so a parent lines it up with its
+siblings baseline to baseline. The outline reaches one `padding` past each
+edge of the members' box, so around a member that starts at 0 it starts one
+`padding` below 0. A `ref(...)` child, or an operand of a
 [`.relate()`](/js/api/constraints/relate) callback, is enclosed where it
 already is, without being moved.
 

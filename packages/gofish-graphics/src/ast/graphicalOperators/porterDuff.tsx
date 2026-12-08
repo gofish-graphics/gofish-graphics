@@ -482,7 +482,7 @@ function layoutComposite(
   children: readonly GoFishAST[]
 ): Placeable[] {
   const placed = children.map((child) => child.layout(size, scales));
-  placed.forEach((p) => placeUnplacedChild(p));
+  placed.forEach(placeUnplacedChild);
   return placed;
 }
 

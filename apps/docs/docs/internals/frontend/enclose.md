@@ -89,15 +89,14 @@ handed. A box shape draws that box (its stroke reaches past it, as a
 rect's does), and a fillet stays inside it. A blob, hull or spine reaches
 up to about 3.5 px past it, since the smoothing rounds a corner by pushing
 the outline out (#1161), and an oval may reach further. Layout
-places the fresh members on one shared baseline, set so that their union
-starts one `padding` in from the enclosure's origin (`placeUnplacedChild`,
-read off each member's `localAnchor`), so the padded box starts at the
-origin whatever the members' baselines (a negative bar ends at its
-baseline). On an axis where a member has a position of its own, a pixel one
-(`placesItself`, the planner's test) or a data one (a pinned space), the
-members keep their frame instead: their baseline is the origin, as in a
-`layer`, and the claim is their padded hull about it. It leaves a ref where
-its target is. The box shape
+places a fresh member's baseline at the enclosure's origin
+(`placeUnplacedChild`), and leaves a ref where its target is. A node's
+baseline is its local 0, which is not the low edge of its box, and it
+bubbles up: parents place children baseline to baseline. So an enclosure
+passes its members' origin up unchanged, and its outline reaches one
+`padding` past each edge of the members' box: around a member that starts at
+0, one `padding` below 0 and one past the far edge. Its origin is not a
+corner of a box. The box shape
 uses the union of the members' boxes grown by `padding`. An oval, a fillet
 or a blob computes its outline in the same pass, in the frame the children's boxes
 were read in, and the node's box is the outline's box. The outline is also
@@ -128,11 +127,8 @@ around it, and its members never move for it. The box is exact for
 `Shape.box()` and `Shape.fillet()`. A blob, hull or spine reaches up to
 about 3.5 px past it, and an oval can reach further. That reach is ink. Where the claim walk cannot place a member (it is in a
 coordinate space, or under a node with a size of its own), the whole outline
-is ink. An outline over fresh children claims their union grown by
-`padding`, all of it above the origin (descent 0), as a part of the plot:
-the padded box starts at the origin, as a rect's box does, so a `layer`
-places it where it places a rect. On an axis where a member has a position
-of its own, the claim is the padded hull about the members' frame.
+is ink. An outline over fresh children, whose baselines sit at its origin,
+claims their union grown by `padding` on each side, as a part of the plot.
 
 The outline paints under its members. Among a layer's children that is the
 default `zBelow` every relational mark gets; as a `.relate()` clause it is

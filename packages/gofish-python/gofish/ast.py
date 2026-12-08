@@ -4003,10 +4003,9 @@ def enclose(children: Optional[List["Mark"]] = None, **options: Any) -> Mark:
     shape out of the nodes it names, ``clearance`` away.
 
     Three forms: combinator form ``enclose([a, c], ...)`` (fresh children are
-    laid out in the box it is handed less ``padding`` on each side and placed
-    so that their padded box starts at the enclosure's origin, as a rect's
-    box does, unless a child has a pixel or data position of its own on
-    that axis, which they keep; ``ref(...)`` children and
+    laid out in the box it is handed less ``padding`` on each side, with
+    their baselines at its origin, which it passes up unchanged;
+    ``ref(...)`` children and
     ``.relate()`` operands are enclosed where they are); bag form
     ``chart(select_all("points")).flow(group(by="species"))
     .mark(enclose(...))``, one outline per group; and flow-step form
