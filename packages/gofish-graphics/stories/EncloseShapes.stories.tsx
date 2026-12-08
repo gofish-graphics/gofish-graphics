@@ -393,14 +393,11 @@ export const Hyperedges: StoryObj = {
     layer([
       layer(
         Object.entries(NODES).map(([id, [x, y]]) =>
-          circle({
-            cx: x,
-            cy: y,
-            r: 9,
-            fill: "white",
-            stroke: "#333",
-            strokeWidth: 1.5,
-          }).name(id)
+          position({ x: x - 9, y: y - 9 }, [
+            circle({ r: 9, fill: "white", stroke: "#333", strokeWidth: 1.5 }).name(
+              id
+            ),
+          ])
         )
       ).relate((n: any) =>
         EDGES.map(([p, q]) =>

@@ -538,6 +538,7 @@ const steady = (name: string, members: Member[], o: any) => {
 }
 
 console.log("\n# enclose lays its members out inside the box it is handed");
+const at = (a: number, b: number) => Math.abs(a - b) < 0.05;
 {
   // A member that fills its room across: the outline drew 220 px in 200 px
   // when the member filled the whole box.
@@ -548,12 +549,12 @@ console.log("\n# enclose lays its members out inside the box it is handed");
   const [outline, member] = items(dl).filter((it) => it.kind === "rect");
   check(
     "the outline is the 200 px it is handed",
-    Math.abs(outline.x!) < 0.05 && Math.abs(outline.w! - 200) < 0.05,
+    at(outline.x!, 0) && at(outline.w!, 200),
     JSON.stringify(outline)
   );
   check(
     "the member fills the box less the padding (180 px)",
-    Math.abs(member.x! - 10) < 0.05 && Math.abs(member.w! - 180) < 0.05,
+    at(member.x!, 10) && at(member.w!, 180),
     JSON.stringify(member)
   );
 }
@@ -570,7 +571,6 @@ console.log("\n# enclose lays its members out inside the box it is handed");
   const ends = items(dl)
     .filter((it) => it.kind === "rect" && it.style?.fill === "#ddd")
     .map((o) => [o.x!, o.x! + o.w!]);
-  const at = (a: number, b: number) => Math.abs(a - b) < 0.05;
   check(
     "the outlines span 564 px with 12 px gaps",
     ends.length === 3 &&
