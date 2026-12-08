@@ -78,14 +78,14 @@ export const Grid: StoryObj = {
     spread({ dir: "y", spacing: 30 }, [
       spread({ dir: "x", spacing: 30 }, [
         panel(undefined, "no effect"),
-        panel(Effect.shadow, "Effect.shadow()"),
+        panel(Effect.shadow(), "Effect.shadow()"),
         panel(Effect.blur(2), "Effect.blur(2)"),
-        panel(Effect.roughen, "Effect.roughen()"),
+        panel(Effect.roughen(), "Effect.roughen()"),
       ]),
       spread({ dir: "x", spacing: 30 }, [
-        panel(Effect.grain, "Effect.grain()"),
-        panel(Effect.grayscale, "Effect.grayscale()"),
-        panel(Effect.threshold, "Effect.threshold()"),
+        panel(Effect.grain(), "Effect.grain()"),
+        panel(Effect.grayscale(), "Effect.grayscale()"),
+        panel(Effect.threshold(), "Effect.threshold()"),
         panel(
           [Effect.roughen(), Effect.threshold()],
           "[Effect.roughen(), Effect.threshold()]"
@@ -194,7 +194,7 @@ export const Scan: StoryObj = {
 
 // Nightingale's rose as an old print: her muted inks, each wedge wobbled as
 // if drawn by hand and grained as if printed on rough paper. The effects sit
-// on the wedges, so the axis and legend stay crisp.
+// on the wedges, so the legend stays crisp.
 export const VintageRose: StoryObj = {
   tags: ["gallery"],
   parameters: {
@@ -269,8 +269,6 @@ export const HandDrawnLines: StoryObj = {
   },
 };
 
-// Paper cutout: each band of a streamgraph casts its own shadow on the band
-// below, so the chart looks cut from sheets of colored paper and stacked.
 const largest = [
   "Wholesale and Retail Trade",
   "Manufacturing",
@@ -280,6 +278,8 @@ const largest = [
   "Education and Health",
 ];
 
+// Paper cutout: each band of a streamgraph casts its own shadow on the band
+// below, so the chart looks cut from sheets of colored paper and stacked.
 export const PaperCutout: StoryObj = {
   tags: ["gallery"],
   parameters: {
@@ -322,4 +322,3 @@ export const PaperCutout: StoryObj = {
     return container;
   },
 };
-

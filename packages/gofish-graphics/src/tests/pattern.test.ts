@@ -493,46 +493,36 @@ console.log("\n# patterns round-trip through the IR");
   check("and renders back to a pattern", isPattern(fill) && fill.w === 6, fill);
 }
 
+/** The error a chart with a `Pattern.repeat(unit)` fill throws, or "". */
+const unitErrorOf = async (unit: any) => {
+  try {
+    await chart(rows.slice(0, 1), { w: 100, h: 100, axes: false })
+      .mark(rect({ w: 40, h: "count", fill: Pattern.repeat(unit) }))
+      .toDisplayList();
+    return "";
+  } catch (e) {
+    return String(e);
+  }
+};
+
 console.log("\n# text in a pattern's unit is a clear error (#1437)");
 {
-  const errorOf = async (unit: any) => {
-    try {
-      await chart(rows.slice(0, 1), { w: 100, h: 100, axes: false })
-        .mark(rect({ w: 40, h: "count", fill: Pattern.repeat(unit) }))
-        .toDisplayList();
-      return "";
-    } catch (e) {
-      return String(e);
-    }
-  };
-  const alone = await errorOf(text({ text: "x" }));
+  const alone = await unitErrorOf(text({ text: "x" }));
   check("a unit of text alone", /text in a pattern's unit.*#1437/.test(alone), alone);
-  const mixed = await errorOf(
+  const mixed = await unitErrorOf(
     layer([circle({ r: 2 }), text({ text: "x" })])
   );
   check("a unit of a circle and text", /text in a pattern's unit.*#1437/.test(mixed), mixed);
 }
 
-console.log("\n# a unit with no measurable size is a clear error");
+console.log("\n# a unit with no finite size is a clear error");
 {
-  let message = "";
-  try {
-    await chart(rows.slice(0, 1), { w: 100, h: 100, axes: false })
-      .mark(
-        rect({
-          w: 40,
-          h: "count",
-          // `rx`/`ry` are not ellipse options, so this ellipse has no size.
-          fill: Pattern.repeat(ellipse({ rx: 6, ry: 3 })),
-        })
-      )
-      .toDisplayList();
-  } catch (e) {
-    message = String(e);
-  }
+  const message = await unitErrorOf(ellipse({}));
   check(
     "an ellipse with no size",
-    /\[gofish\] Pattern\.repeat: the unit's size is NaN by NaN pixels/.test(message),
+    /\[gofish\] Pattern\.repeat: the unit's size is NaN by NaN pixels, so it has no finite size/.test(
+      message
+    ),
     message
   );
 }

@@ -78,18 +78,18 @@ def story_grid():
                 spread(
                     [
                         _panel(None, "no effect"),
-                        _panel(Effect.shadow, "Effect.shadow()"),
+                        _panel(Effect.shadow(), "Effect.shadow()"),
                         _panel(Effect.blur(2), "Effect.blur(2)"),
-                        _panel(Effect.roughen, "Effect.roughen()"),
+                        _panel(Effect.roughen(), "Effect.roughen()"),
                     ],
                     dir="x",
                     spacing=30,
                 ),
                 spread(
                     [
-                        _panel(Effect.grain, "Effect.grain()"),
-                        _panel(Effect.grayscale, "Effect.grayscale()"),
-                        _panel(Effect.threshold, "Effect.threshold()"),
+                        _panel(Effect.grain(), "Effect.grain()"),
+                        _panel(Effect.grayscale(), "Effect.grayscale()"),
+                        _panel(Effect.threshold(), "Effect.threshold()"),
                         _panel(
                             [Effect.roughen(), Effect.threshold()],
                             "[Effect.roughen(), Effect.threshold()]",

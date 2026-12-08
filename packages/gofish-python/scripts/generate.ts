@@ -59,13 +59,13 @@ import {
   COORDS,
   OPTION_TYPES,
   CHART_OPTIONS,
-  MARK_BASE_FIELDS,
   PY_LEAF_BASE_KWARGS,
   PY_OPERATOR_BASE_KWARGS,
   LABEL_OPTIONS,
   STRATEGIES,
   pyKwarg,
   resolveFields,
+  type ConstructDescriptor,
   type StrategyFamily,
   type FieldGroup,
   type FieldSpec,
@@ -358,6 +358,15 @@ function fieldChecks(
         (l) => `        ${l}`
       ),
     ]);
+}
+
+/** The fields of a construct's `_xxx_opts` core: its resolved fields (its
+ *  own and the groups it includes) with the base kwargs of its kind
+ *  (`debug`) on top. */
+function optsCoreFields(d: ConstructDescriptor): FieldGroup {
+  const base =
+    d.kind === "leaf-mark" ? PY_LEAF_BASE_KWARGS : PY_OPERATOR_BASE_KWARGS;
+  return { ...resolveFields(d), ...base };
 }
 
 /** Render an `_xxx_opts(...) -> dict` core: same kwargs-collection body as a
@@ -684,10 +693,7 @@ const DUAL_FORM_OPERATOR_CORES: Array<[string, string]> = [
 ];
 for (const [opType, fnName] of DUAL_FORM_OPERATOR_CORES) {
   const d = OPERATORS[opType];
-  parts.push(
-    renderOptsCore(fnName, { ...d.fields, ...PY_OPERATOR_BASE_KWARGS }, d.doc) +
-      "\n"
-  );
+  parts.push(renderOptsCore(fnName, optsCoreFields(d), d.doc) + "\n");
 }
 
 // The combinator form of a dual-form wrapper gets its own core from its
@@ -696,11 +702,7 @@ for (const [opType, fnName] of DUAL_FORM_OPERATOR_CORES) {
 for (const name of ["tile", "spread", "stack"]) {
   const d = COMBINATOR_MARKS[name];
   parts.push(
-    renderOptsCore(
-      `_${name}_combinator_opts`,
-      { ...resolveFields(d), ...PY_OPERATOR_BASE_KWARGS },
-      d.doc
-    ) + "\n"
+    renderOptsCore(`_${name}_combinator_opts`, optsCoreFields(d), d.doc) + "\n"
   );
 }
 
@@ -716,13 +718,7 @@ parts.push(
 // line/ribbon/enclose: same field list for bag/pairwise/combinator forms.
 for (const name of ["line", "ribbon", "enclose"]) {
   const d = LEAF_MARKS[name];
-  parts.push(
-    renderOptsCore(
-      `_${name}_opts`,
-      { ...resolveFields(d), debug: MARK_BASE_FIELDS.debug },
-      d.doc
-    ) + "\n"
-  );
+  parts.push(renderOptsCore(`_${name}_opts`, optsCoreFields(d), d.doc) + "\n");
 }
 
 // layer (marks form): key, transform, box + boxDims.
