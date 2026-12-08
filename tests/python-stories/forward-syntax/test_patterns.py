@@ -7,12 +7,15 @@ from gofish import (
     atop,
     chart,
     circle,
+    ellipse,
     layer,
+    polygon,
     rect,
     spread,
     stack,
     text,
 )
+from python_stories.data import SEAFOOD
 
 COUNTS = [
     {"cat": "a", "count": 30},
@@ -313,4 +316,127 @@ def story_atop_equivalence():
             ]
         ),
         {"w": 640, "h": 260},
+    )
+
+
+STRATA = [
+    {"bed": 1, "rock": "conglomerate", "thickness": 6, "grain": 5},
+    {"bed": 2, "rock": "sandstone", "thickness": 14, "grain": 4},
+    {"bed": 3, "rock": "shale", "thickness": 9, "grain": 1},
+    {"bed": 4, "rock": "coal", "thickness": 2, "grain": 1},
+    {"bed": 5, "rock": "shale", "thickness": 6, "grain": 1},
+    {"bed": 6, "rock": "sandstone", "thickness": 8, "grain": 4},
+    {"bed": 7, "rock": "limestone", "thickness": 16, "grain": 3},
+    {"bed": 8, "rock": "shale", "thickness": 5, "grain": 1},
+    {"bed": 9, "rock": "limestone", "thickness": 10, "grain": 3},
+]
+
+PEBBLES = layer(
+    [
+        circle(cx=4, cy=4, r=3.5, fill="white", stroke="black", stroke_width=0.8),
+        circle(cx=12, cy=9, r=2, fill="white", stroke="black", stroke_width=0.8),
+    ]
+)
+DASHES = layer(
+    [
+        rect(x=0, y=0, w=7, h=1, fill="black"),
+        rect(x=6, y=4, w=7, h=1, fill="black"),
+    ]
+)
+BRICKS = layer(
+    [
+        rect(x=0, y=0, w=16, h=0.8, fill="black"),
+        rect(x=0, y=0, w=0.8, h=5, fill="black"),
+        rect(x=0, y=5, w=16, h=0.8, fill="black"),
+        rect(x=8, y=5, w=0.8, h=5, fill="black"),
+    ]
+)
+
+
+def story_stratigraphic_column():
+    return (
+        chart(
+            STRATA,
+            w=200,
+            h=420,
+            axes={"x": False, "y": {"title": "m"}},
+            color=Color.palette(
+                {
+                    "conglomerate": Pattern.repeat(PEBBLES, spacing=1),
+                    "sandstone": Pattern.dots(gap=5, r=1),
+                    "shale": Pattern.repeat(DASHES, spacing=2),
+                    "coal": Pattern.solid(color="black"),
+                    "limestone": Pattern.repeat(BRICKS),
+                }
+            ),
+        )
+        .flow(stack(by="bed", dir="y", alignment="start"))
+        .mark(
+            rect(
+                h="thickness",
+                w="grain",
+                fill="rock",
+                stroke="black",
+                stroke_width=1,
+            )
+        ),
+        {},
+    )
+
+
+SALES = [
+    {"year": "2018", "value": 21, "status": "actual"},
+    {"year": "2019", "value": 24, "status": "actual"},
+    {"year": "2020", "value": 22, "status": "actual"},
+    {"year": "2021", "value": 27, "status": "actual"},
+    {"year": "2022", "value": 31, "status": "actual"},
+    {"year": "2023", "value": 34, "status": "actual"},
+    {"year": "2024", "value": 38, "status": "actual"},
+    {"year": "2025", "value": 41, "status": "projected"},
+    {"year": "2026", "value": 45, "status": "projected"},
+    {"year": "2027", "value": 48, "status": "projected"},
+    {"year": "2028", "value": 52, "status": "projected"},
+]
+
+
+def story_actual_versus_projected():
+    return (
+        chart(
+            SALES,
+            w=440,
+            h=260,
+            color=Color.palette(
+                {
+                    "actual": Pattern.solid(color="#2f6690"),
+                    "projected": Pattern.lines(color="#2f6690", gap=5, width=1.5),
+                }
+            ),
+        )
+        .flow(spread(by="year", dir="x", spacing=6))
+        .mark(rect(h="value", fill="status", stroke="#2f6690", stroke_width=1.5)),
+        {},
+    )
+
+
+FISH = layer(
+    [
+        ellipse(x=0, y=0, w=22, h=13, fill="#1d4e89"),
+        polygon(points=[[19, 6.5], [29, 0], [29, 13]], fill="#1d4e89"),
+        circle(cx=5.5, cy=5, r=1.5, fill="white"),
+    ]
+)
+
+
+def story_pictogram():
+    return (
+        chart(SEAFOOD, w=480, h=190)
+        .flow(spread(by="lake", dir="y", spacing=22))
+        .mark(
+            rect(
+                w="count",
+                h=13,
+                fill=Pattern.repeat(FISH, spacing=4, anchor="box"),
+            )
+        ),
+        {},
     )

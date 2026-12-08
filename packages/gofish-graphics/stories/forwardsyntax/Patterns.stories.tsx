@@ -1,13 +1,16 @@
 import type { Meta, StoryObj } from "@storybook/html";
 import { initializeContainer } from "../helper";
+import { seafood } from "../../src/data/catch";
 import {
   atop,
   chart,
   circle,
   Color,
   Coord,
+  ellipse,
   layer,
   Pattern,
+  polygon,
   rect,
   spread,
   stack,
@@ -345,6 +348,157 @@ export const AtopEquivalence: StoryObj = {
         ),
       ]),
     ]).render(container, { w: 640, h: 260 });
+    return container;
+  },
+};
+
+// A stratigraphic column: the beds of a section, oldest at the bottom, each as
+// tall as it is thick and drawn in its rock's conventional lithology pattern.
+// The column's width follows grain size, so the resistant coarse beds stand
+// out to the right as they do in a weathered outcrop.
+const strata = [
+  { bed: 1, rock: "conglomerate", thickness: 6, grain: 5 },
+  { bed: 2, rock: "sandstone", thickness: 14, grain: 4 },
+  { bed: 3, rock: "shale", thickness: 9, grain: 1 },
+  { bed: 4, rock: "coal", thickness: 2, grain: 1 },
+  { bed: 5, rock: "shale", thickness: 6, grain: 1 },
+  { bed: 6, rock: "sandstone", thickness: 8, grain: 4 },
+  { bed: 7, rock: "limestone", thickness: 16, grain: 3 },
+  { bed: 8, rock: "shale", thickness: 5, grain: 1 },
+  { bed: 9, rock: "limestone", thickness: 10, grain: 3 },
+];
+
+/** Pebbles: two rounded stones of different size. */
+const pebbles = layer([
+  circle({ cx: 4, cy: 4, r: 3.5, fill: "white", stroke: "black", strokeWidth: 0.8 }),
+  circle({ cx: 12, cy: 9, r: 2, fill: "white", stroke: "black", strokeWidth: 0.8 }),
+]);
+/** Shale: short dashes in staggered rows. */
+const dashes = layer([
+  rect({ x: 0, y: 0, w: 7, h: 1, fill: "black" }),
+  rect({ x: 6, y: 4, w: 7, h: 1, fill: "black" }),
+]);
+/** Limestone: brickwork, each row half a brick off the one below. */
+const bricks = layer([
+  rect({ x: 0, y: 0, w: 16, h: 0.8, fill: "black" }),
+  rect({ x: 0, y: 0, w: 0.8, h: 5, fill: "black" }),
+  rect({ x: 0, y: 5, w: 16, h: 0.8, fill: "black" }),
+  rect({ x: 8, y: 5, w: 0.8, h: 5, fill: "black" }),
+]);
+
+export const StratigraphicColumn: StoryObj = {
+  tags: ["gallery"],
+  parameters: {
+    gallery: {
+      title: "Stratigraphic Column",
+      description:
+        "A stratigraphic column of a sedimentary section, each bed as tall as it is thick and filled with the geologist's pattern for its rock: pebbles, sand dots, shale dashes, limestone bricks and black coal.",
+    },
+  },
+  render: () => {
+    const container = initializeContainer();
+    chart(strata, {
+      w: 200,
+      h: 420,
+      axes: { x: false, y: { title: "m" } },
+      color: Color.palette({
+        conglomerate: Pattern.repeat(pebbles, { spacing: 1 }),
+        sandstone: Pattern.dots({ gap: 5, r: 1 }),
+        shale: Pattern.repeat(dashes, { spacing: 2 }),
+        coal: Pattern.solid({ color: "black" }),
+        limestone: Pattern.repeat(bricks),
+      }),
+    })
+      .flow(stack({ by: "bed", dir: "y", alignment: "start" }))
+      .mark(
+        rect({
+          h: "thickness",
+          w: "grain",
+          fill: "rock",
+          stroke: "black",
+          strokeWidth: 1,
+        })
+      )
+      .render(container);
+    return container;
+  },
+};
+
+// Actual against projected: the years that have happened are solid, the
+// forecast years are hatched in the same color, the usual way to mark values
+// that are not yet measured.
+const sales = [
+  { year: "2018", value: 21, status: "actual" },
+  { year: "2019", value: 24, status: "actual" },
+  { year: "2020", value: 22, status: "actual" },
+  { year: "2021", value: 27, status: "actual" },
+  { year: "2022", value: 31, status: "actual" },
+  { year: "2023", value: 34, status: "actual" },
+  { year: "2024", value: 38, status: "actual" },
+  { year: "2025", value: 41, status: "projected" },
+  { year: "2026", value: 45, status: "projected" },
+  { year: "2027", value: 48, status: "projected" },
+  { year: "2028", value: 52, status: "projected" },
+];
+
+export const ActualVersusProjected: StoryObj = {
+  tags: ["gallery"],
+  parameters: {
+    gallery: {
+      title: "Actual Versus Projected",
+      description:
+        "Yearly values as bars, solid for the years already measured and hatched in the same blue for the years that are only forecast.",
+    },
+  },
+  render: () => {
+    const container = initializeContainer();
+    chart(sales, {
+      w: 440,
+      h: 260,
+      color: Color.palette({
+        actual: Pattern.solid({ color: "#2f6690" }),
+        projected: Pattern.lines({ color: "#2f6690", gap: 5, width: 1.5 }),
+      }),
+    })
+      .flow(spread({ by: "year", dir: "x", spacing: 6 }))
+      .mark(
+        rect({ h: "value", fill: "status", stroke: "#2f6690", strokeWidth: 1.5 })
+      )
+      .render(container);
+    return container;
+  },
+};
+
+// Pictogram bars, in the Isotype manner: each bar is a row of little fish,
+// so its length reads as a count of things. The pattern starts at each bar's
+// corner, so every row begins with a whole fish.
+const fish = layer([
+  ellipse({ x: 0, y: 0, w: 22, h: 13, fill: "#1d4e89" }),
+  polygon({ points: [[19, 6.5], [29, 0], [29, 13]], fill: "#1d4e89" }),
+  circle({ cx: 5.5, cy: 5, r: 1.5, fill: "white" }),
+]);
+
+export const Pictogram: StoryObj = {
+  tags: ["gallery"],
+  parameters: {
+    gallery: {
+      title: "Fish Pictogram Bars",
+      description:
+        "Fish caught in six lakes as rows of little fish, in the manner of Isotype, so each row's length reads as a count.",
+    },
+  },
+  render: () => {
+    const container = initializeContainer();
+    chart(seafood, { w: 480, h: 190 })
+      .flow(spread({ by: "lake", dir: "y", spacing: 22 }))
+      .mark(
+        rect({
+          w: "count",
+          h: 13,
+          fill: Pattern.repeat(fish, { spacing: 4, anchor: "box" }),
+        })
+      )
+      .render(container);
     return container;
   },
 };

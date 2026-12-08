@@ -1,6 +1,23 @@
 """Equivalent of Effects.stories.tsx — Forward Syntax/Effects."""
 
-from gofish import Color, Effect, Pattern, chart, rect, spread, text
+import math
+
+from gofish import (
+    Color,
+    Coord,
+    Effect,
+    Pattern,
+    Unit,
+    chart,
+    derive,
+    group,
+    line,
+    rect,
+    spread,
+    stack,
+    text,
+)
+from python_stories.data import NIGHTINGALE, SEAFOOD, UNEMPLOYMENT
 
 VALUES = [
     {"k": "a", "v": 28},
@@ -23,12 +40,28 @@ METHODS = [
 ]
 
 
+TONES = [
+    {"k": "a", "v": 20},
+    {"k": "b", "v": 32},
+    {"k": "c", "v": 44},
+    {"k": "d", "v": 70},
+    {"k": "e", "v": 82},
+    {"k": "f", "v": 95},
+]
+
+
 def _panel(effect, name):
     return spread(
         [
-            chart(VALUES, w=200, h=120, axes=False)
-            .flow(spread(by="k", dir="x", spacing=10))
-            .mark(rect(h="v", fill="steelblue", effect=effect)),
+            chart(
+                TONES,
+                w=160,
+                h=110,
+                axes=False,
+                color=Color.gradient(["#fde68a", "#f97316", "#7c2d12"]),
+            )
+            .flow(spread(by="k", dir="x", spacing=6))
+            .mark(rect(h="v", fill="v", stroke="black", stroke_width=1, effect=effect)),
             text(text=name, font_size=12, fill="black"),
         ],
         dir="y",
@@ -46,24 +79,29 @@ def story_grid():
                         _panel(None, "no effect"),
                         _panel(Effect.shadow, "Effect.shadow()"),
                         _panel(Effect.blur(2), "Effect.blur(2)"),
+                        _panel(Effect.roughen, "Effect.roughen()"),
                     ],
                     dir="x",
-                    spacing=40,
+                    spacing=30,
                 ),
                 spread(
                     [
-                        _panel(Effect.roughen, "Effect.roughen()"),
                         _panel(Effect.grain, "Effect.grain()"),
+                        _panel(Effect.grayscale, "Effect.grayscale()"),
                         _panel(Effect.threshold, "Effect.threshold()"),
+                        _panel(
+                            [Effect.roughen(), Effect.threshold()],
+                            "[Effect.roughen(), Effect.threshold()]",
+                        ),
                     ],
                     dir="x",
-                    spacing=40,
+                    spacing=30,
                 ),
             ],
             dir="y",
             spacing=30,
         ),
-        {"w": 760, "h": 380},
+        {"w": 820, "h": 340, "legend": False},
     )
 
 
@@ -133,5 +171,79 @@ def story_scan():
             spread(by="method", dir="x", spacing=2),
         )
         .mark(rect(h="count", fill="method", stroke="black", stroke_width=1)),
+        {},
+    )
+
+
+def story_vintage_rose():
+    return (
+        chart(
+            NIGHTINGALE,
+            coord=Coord.clock(),
+            axes=True,
+            w=400,
+            h=400,
+            padding=40,
+            color=Color.palette(
+                {"Disease": "#8fa9b8", "Wounds": "#d9908a", "Other": "#4a4a48"}
+            ),
+            effect=Effect.roughen(),
+        )
+        .flow(
+            spread(by="Month", dir="x", spacing=0, axes={"x": False, "y": True}),
+            stack(by="Type", dir="y"),
+            derive(lambda d: [{**row, "Death": math.sqrt(row["Death"])} for row in d]),
+        )
+        .mark(
+            rect(
+                h="Death",
+                fill="Type",
+                stroke="#3b3026",
+                stroke_width=0.8,
+                effect=Effect.grain(amount=0.4),
+            )
+        ),
+        {},
+    )
+
+
+SKETCHED = ["Construction", "Manufacturing", "Finance"]
+
+
+def story_hand_drawn_lines():
+    return (
+        chart(
+            [d for d in UNEMPLOYMENT if d["series"] in SKETCHED],
+            w=480,
+            h=280,
+            schema={"date": Unit.time()},
+            axes={"x": {"title": False}, "y": {"title": "unemployed (thousands)"}},
+            effect=Effect.roughen(amount=1.5, scale=20),
+        )
+        .flow(group(by="series"))
+        .mark(line(x="date", y="count", stroke="series", stroke_width=2.5)),
+        {},
+    )
+
+
+def story_paper_cutout():
+    return (
+        chart(
+            SEAFOOD,
+            w=420,
+            h=300,
+            color=Color.palette(["#264653", "#2a9d8f", "#e9c46a", "#f4a261", "#e76f51"]),
+        )
+        .flow(
+            spread(by="lake", dir="x", spacing=18),
+            stack(by="species", dir="y"),
+        )
+        .mark(
+            rect(
+                h="count",
+                fill="species",
+                effect=Effect.shadow(y=3, blur=3, color="rgba(0, 0, 0, 0.45)"),
+            )
+        ),
         {},
     )

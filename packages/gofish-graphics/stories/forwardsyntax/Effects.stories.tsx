@@ -1,13 +1,22 @@
 import type { Meta, StoryObj } from "@storybook/html";
 import { initializeContainer } from "../helper";
+import { seafood } from "../../src/data/catch";
+import { nightingale } from "../../src/data/nightingale";
+import { unemployment } from "../../src/data/unemployment";
 import {
   chart,
   Color,
+  Coord,
+  derive,
   Effect,
+  group,
+  line,
   Pattern,
   rect,
   spread,
+  stack,
   text,
+  Unit,
 } from "../../src/lib";
 
 const meta: Meta = { title: "Forward Syntax/Effects" };
@@ -33,12 +42,30 @@ const methods = [
   { region: "East", method: "trap", count: 35 },
 ];
 
-/** One small bar chart under `effect`, captioned. */
+const tones = [
+  { k: "a", v: 20 },
+  { k: "b", v: 32 },
+  { k: "c", v: 44 },
+  { k: "d", v: 70 },
+  { k: "e", v: 82 },
+  { k: "f", v: 95 },
+];
+
+/** One small bar chart under `effect`, captioned. The bars run from light to
+ * dark, so an effect that reads tone (threshold, grayscale) shows what it
+ * does, and a thin black outline keeps a bar that turns to paper visible. */
 const panel = (effect: any, name: string) =>
   spread({ dir: "y", spacing: 12, alignment: "middle" }, [
-    chart(values, { w: 200, h: 120, axes: false })
-      .flow(spread({ by: "k", dir: "x", spacing: 10 }))
-      .mark(rect({ h: "v", fill: "steelblue", effect })),
+    chart(tones, {
+      w: 160,
+      h: 110,
+      axes: false,
+      color: Color.gradient(["#fde68a", "#f97316", "#7c2d12"]),
+    })
+      .flow(spread({ by: "k", dir: "x", spacing: 6 }))
+      .mark(
+        rect({ h: "v", fill: "v", stroke: "black", strokeWidth: 1, effect })
+      ),
     text({ text: name, fontSize: 12, fill: "black" }),
   ]);
 
@@ -48,17 +75,22 @@ export const Grid: StoryObj = {
   render: () => {
     const container = initializeContainer();
     spread({ dir: "y", spacing: 30 }, [
-      spread({ dir: "x", spacing: 40 }, [
+      spread({ dir: "x", spacing: 30 }, [
         panel(undefined, "no effect"),
         panel(Effect.shadow, "Effect.shadow()"),
         panel(Effect.blur(2), "Effect.blur(2)"),
-      ]),
-      spread({ dir: "x", spacing: 40 }, [
         panel(Effect.roughen, "Effect.roughen()"),
-        panel(Effect.grain, "Effect.grain()"),
-        panel(Effect.threshold, "Effect.threshold()"),
       ]),
-    ]).render(container, { w: 760, h: 380 });
+      spread({ dir: "x", spacing: 30 }, [
+        panel(Effect.grain, "Effect.grain()"),
+        panel(Effect.grayscale, "Effect.grayscale()"),
+        panel(Effect.threshold, "Effect.threshold()"),
+        panel(
+          [Effect.roughen(), Effect.threshold()],
+          "[Effect.roughen(), Effect.threshold()]"
+        ),
+      ]),
+    ]).render(container, { w: 820, h: 340, legend: false });
     return container;
   },
 };
@@ -153,6 +185,125 @@ export const Scan: StoryObj = {
       )
       .mark(
         rect({ h: "count", fill: "method", stroke: "black", strokeWidth: 1 })
+      )
+      .render(container);
+    return container;
+  },
+};
+
+// Nightingale's rose as an old print: her muted inks, wobbled as if drawn by
+// hand and grained as if printed on rough paper. The effects sit on the
+// chart, so the axes and legend are printed with the wedges.
+export const VintageRose: StoryObj = {
+  tags: ["gallery"],
+  parameters: {
+    gallery: {
+      title: "Vintage Nightingale Rose",
+      description:
+        "Florence Nightingale's diagram of deaths in the Crimean War by month and cause, in muted inks with wobbly edges and paper grain, as if printed in 1858.",
+    },
+  },
+  render: () => {
+    const container = initializeContainer();
+    chart(nightingale, {
+      coord: Coord.clock(),
+      axes: true,
+      w: 400,
+      h: 400,
+      padding: 40,
+      color: Color.palette({
+        Disease: "#8fa9b8",
+        Wounds: "#d9908a",
+        Other: "#4a4a48",
+      }),
+      effect: Effect.roughen(),
+    })
+      .flow(
+        spread({ by: "Month", dir: "x", spacing: 0, axes: { x: false, y: true } }),
+        stack({ by: "Type", dir: "y" }),
+        derive((d) => d.map((d) => ({ ...d, Death: Math.sqrt(d.Death) })))
+      )
+      .mark(
+        rect({
+          h: "Death",
+          fill: "Type",
+          stroke: "#3b3026",
+          strokeWidth: 0.8,
+          effect: Effect.grain({ amount: 0.4 }),
+        })
+      )
+      .render(container);
+    return container;
+  },
+};
+
+// Lines drawn by hand: the whole chart, axes and lettering included, is
+// wobbled, the look of a chart sketched with a pen.
+const sketched = ["Construction", "Manufacturing", "Finance"];
+
+export const HandDrawnLines: StoryObj = {
+  tags: ["gallery"],
+  parameters: {
+    gallery: {
+      title: "Hand-Drawn Line Chart",
+      description:
+        "US unemployment in construction, manufacturing and finance from 2000 to 2010, drawn with wobbly lines and lettering as if sketched by hand.",
+    },
+  },
+  render: () => {
+    const container = initializeContainer();
+    chart(
+      unemployment.filter((d) => sketched.includes(d.series)),
+      {
+        w: 480,
+        h: 280,
+        schema: { date: Unit.time() },
+        axes: { x: { title: false }, y: { title: "unemployed (thousands)" } },
+        effect: Effect.roughen({ amount: 1.5, scale: 20 }),
+      }
+    )
+      .flow(group({ by: "series" }))
+      .mark(line({ x: "date", y: "count", stroke: "series", strokeWidth: 2.5 }))
+      .render(container);
+    return container;
+  },
+};
+
+// Paper cutout: each block of a stacked bar casts its own shadow on the
+// block below, so the chart looks cut from sheets of colored paper and
+// stacked.
+export const PaperCutout: StoryObj = {
+  tags: ["gallery"],
+  parameters: {
+    gallery: {
+      title: "Paper Cutout Stacked Bars",
+      description:
+        "Fish caught in six lakes by species as stacked bars whose blocks each cast a soft shadow, as if cut from colored paper and layered.",
+    },
+  },
+  render: () => {
+    const container = initializeContainer();
+    chart(seafood, {
+      w: 420,
+      h: 300,
+      color: Color.palette([
+        "#264653",
+        "#2a9d8f",
+        "#e9c46a",
+        "#f4a261",
+        "#e76f51",
+      ]),
+    })
+      .flow(
+        spread({ by: "lake", dir: "x", spacing: 18 }),
+        stack({ by: "species", dir: "y" })
+      )
+      .mark(
+        rect({
+          h: "count",
+          fill: "species",
+          effect: Effect.shadow({ y: 3, blur: 3, color: "rgba(0, 0, 0, 0.45)" }),
+        })
       )
       .render(container);
     return container;
