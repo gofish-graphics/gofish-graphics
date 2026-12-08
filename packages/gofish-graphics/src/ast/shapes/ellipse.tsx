@@ -19,7 +19,6 @@ import { aesthetic, continuous, posFn } from "../domain";
 import {
   UnderlyingSpace,
   glyphAxis,
-  pinnedFrom,
   pointOrMagnitude,
 } from "../underlyingSpace";
 import { createMark } from "../withGoFish";
@@ -78,13 +77,9 @@ export const Ellipse = ({
         // A box placed by its center is a glyph, as a text or an image is.
         const axisSpace = (axis: 0 | 1) => {
           const center = centerOf(dims[axis]);
-          if (center !== undefined) return glyphAxis(center, dataSize(axis));
-          // A data position and a data size span an interval, as a rect's
-          // do (#1417): the box it is drawn in, not the point at its corner.
-          const [min, size] = [dims[axis].min, dataSize(axis)];
-          return isValue(min) && isValue(size)
-            ? pinnedFrom(min, size)
-            : pointOrMagnitude(min, size);
+          return center !== undefined
+            ? glyphAxis(center, dataSize(axis))
+            : pointOrMagnitude(dims[axis].min, dataSize(axis));
         };
         return [axisSpace(0), axisSpace(1)];
       },

@@ -40,10 +40,12 @@ import { computeAesthetic, computeSize } from "../../util";
 import {
   UNDEFINED,
   UnderlyingSpace,
+  CONTINUOUS,
   magnitude,
-  pinnedFrom,
   pinnedSpan,
+  valueUnits,
 } from "../underlyingSpace";
+import { interval } from "../../util/interval";
 import { createMark } from "../withGoFish";
 import * as Pwl from "../solver/pwl";
 import {
@@ -196,7 +198,13 @@ export const Rect = ({
             return magnitude(dSize);
           }
           // has position (data-driven), maybe with literal/no size → POSITION.
-          return pinnedFrom(d.min, dSize);
+          const min = isValue(d.min) ? getValue(d.min)! : 0;
+          const size = isValue(dSize) ? getValue(dSize)! : 0;
+          return CONTINUOUS(
+            interval(min, min + size),
+            "pinned",
+            valueUnits(d.min)
+          );
         };
 
         return [resolveAxis(0), resolveAxis(1)];

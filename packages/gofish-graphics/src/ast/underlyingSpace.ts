@@ -608,22 +608,6 @@ export const mergeCells = (
   return out;
 };
 
-/** One axis of a box placed by a datum position at its low end, `pos`: the
- *  pinned interval from `pos` to `pos` plus its datum size, or the point at
- *  `pos` when its size is not data (a literal size is pixels, resolved at
- *  layout time). A rect's, and an ellipse's with no center (#1417). */
-export const pinnedFrom = (
-  pos: MaybeValue<number | undefined>,
-  size: MaybeValue<number | undefined>
-): UnderlyingSpace => {
-  const lo = getValue(pos)!;
-  return CONTINUOUS(
-    interval(lo, lo + (isValue(size) ? getValue(size)! : 0)),
-    "pinned",
-    valueUnits(pos)
-  );
-};
-
 /** One axis of a mark sized about a point (an ellipse, a petal): a datum
  *  position is a pinned point, else a datum size is a free magnitude, else
  *  nothing (literal sizes are resolved at layout time). */
