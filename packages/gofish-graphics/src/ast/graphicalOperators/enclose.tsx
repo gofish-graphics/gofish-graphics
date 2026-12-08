@@ -207,6 +207,10 @@ function Enclose(
         // the padded outline around members that fill that room is the box
         // (its stroke reaches past it, as a rect's does). An avoided node is
         // a ref, which keeps its target's box whatever size it is handed.
+        // TODO(#1342): under a coord the size is in the coord's units (an
+        // angle in radians under polar), so this pixel padding is read in
+        // them, as `spread`'s pixel `spacing` is. A member that fills an
+        // angular band narrower than 2·padding gets no angle.
         const inner = size.map((s) => Math.max(0, s - 2 * padding)) as Size;
         // Child placement (`placeUnplacedChild`): a FRESH child reports an
         // undefined translate until placed, so its baseline is placed at the
