@@ -42,7 +42,7 @@ import { GoFishRef } from "../_ref";
 import { gray, resolveColorChannel } from "../../color";
 import { isValue, type MaybeValue } from "../data";
 import { foldFinite } from "../../util";
-import { UNDEFINED, type UnderlyingSpace } from "../underlyingSpace";
+import { originIs, UNDEFINED, type UnderlyingSpace } from "../underlyingSpace";
 import type { LiveValue } from "../../interaction/live";
 import type { LayerContext } from "../marks/chart";
 import { box, type Shape } from "../../families/shape";
@@ -58,7 +58,7 @@ import {
 import { targetOf } from "../constraints/relationalPaint";
 import { boxOfDims, ringExtent } from "../geometry/box";
 import type { Nodes } from "../nodeSelection";
-import { planPlacement } from "../solver/plan";
+import { placesItself, planPlacement } from "../solver/plan";
 import type { Placement } from "../constraints/claimPlacement";
 import { Extent, hullExtent, padExtent } from "../extent";
 import * as Pwl from "../solver/pwl";
@@ -164,6 +164,15 @@ function Enclose(
   const { fill = "none", stroke = gray, strokeWidth = 1 } = o;
   const { strokeDasharray, opacity = 1, fillOpacity } = o;
   const memberCount = members.length;
+  // Whether a member has a position of its own on `axis`: a pixel one (a
+  // literal `x`, `placesItself`) or a data one (a pinned space).
+  const keepsFrame = (axis: 0 | 1) =>
+    members.some(
+      (m) =>
+        placesItself(m, axis) ||
+        (m instanceof GoFishNode &&
+          originIs(m.resolveUnderlyingSpace()[axis], "pinned"))
+    );
   const node = new GoFishNode(
     {
       type: "enclose",
@@ -177,9 +186,10 @@ function Enclose(
         UNDEFINED,
       ],
       // Over fresh members, the outline claims their union grown by the
-      // padding, all of it above the origin (see the placement in `layout`).
-      // Around refs it is placed from them (`placedFromRefs` below), and
-      // claims nothing of its own.
+      // padding: all of it above the origin, or, on an axis where a member
+      // has a position of its own, about the members' frame (see the
+      // placement in `layout`). Around refs it is placed from them
+      // (`placedFromRefs` below), and claims nothing of its own.
       resolveExtent: (childExtents) =>
         ([0, 1] as const).map((axis) => {
           const own = childExtents.slice(0, memberCount).map((e) => e[axis]);
@@ -189,9 +199,8 @@ function Enclose(
             own.some((e) => e === undefined)
           )
             return undefined;
-          return Extent(
-            padExtent(hullExtent(...(own as Extent[])), padding).width
-          );
+          const padded = padExtent(hullExtent(...(own as Extent[])), padding);
+          return keepsFrame(axis) ? padded : Extent(padded.width);
         }) as [Extent | undefined, Extent | undefined],
       layout: (size, scales, children, _node, space) => {
         // An avoided node that is also a member is left out of the avoided
@@ -227,25 +236,29 @@ function Enclose(
         // undefined translate until placed. The fresh members share one
         // baseline, placed so that their union starts a padding in from the
         // origin: the padded box starts at the origin, as a rect's box does,
-        // whatever the members' baselines (a negative bar, a text). An
+        // whatever the members' baselines (a negative bar ends at its
+        // baseline). On an axis where a member has a position of its own,
+        // the members keep their frame: the baseline is the origin, as in a
+        // `layer`, and the outline goes around them where they are. An
         // already-placed operand (a `ref(...)`, which reconciles its own
         // translate against its LCA in `GoFishRef.layout`) must not be
         // re-placed: `GoFishRef.place()` has no ledger to make that a no-op.
         const placed = children.map((child) => child.layout(inner, scales));
-        const at = ([0, 1] as const).map(
-          (axis) =>
-            padding -
-            foldFinite(
-              placed
-                .slice(0, memberCount)
-                .filter((p) => p.dims[axis].min === undefined)
-                .map(
-                  (p) =>
-                    (p.localAnchor?.(axis, "min") ?? 0) -
-                    (p.localAnchor?.(axis, "baseline") ?? 0)
-                ),
-              Math.min
-            )
+        const at = ([0, 1] as const).map((axis) =>
+          keepsFrame(axis)
+            ? 0
+            : padding -
+              foldFinite(
+                placed
+                  .slice(0, memberCount)
+                  .filter((p) => p.dims[axis].min === undefined)
+                  .map(
+                    (p) =>
+                      (p.localAnchor?.(axis, "min") ?? 0) -
+                      (p.localAnchor?.(axis, "baseline") ?? 0)
+                  ),
+                Math.min
+              )
         ) as Size;
         placed.forEach((p) => placeUnplacedChild(p, { at }));
         const memberDims = placed.slice(0, memberCount).map((p) => p.dims);

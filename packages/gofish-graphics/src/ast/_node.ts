@@ -2040,7 +2040,10 @@ export class GoFishNode {
         );
       if (n.parent === undefined)
         return inBox(n, Pwl.at(n.canvasRoom(axis), 0));
-      if (n.isBand(axis)) return Pwl.addConstant(Pwl.SIGMA, -less);
+      // A band's share less the insets on the way, floored at 0 as a box's
+      // room is.
+      if (n.isBand(axis))
+        return Pwl.envelope([Pwl.addConstant(Pwl.SIGMA, -less), Pwl.ZERO]);
     }
   }
 

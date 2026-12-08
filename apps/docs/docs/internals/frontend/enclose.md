@@ -93,7 +93,11 @@ places the fresh members on one shared baseline, set so that their union
 starts one `padding` in from the enclosure's origin (`placeUnplacedChild`,
 read off each member's `localAnchor`), so the padded box starts at the
 origin whatever the members' baselines (a negative bar ends at its
-baseline). It leaves a ref where its target is. The box shape
+baseline). On an axis where a member has a position of its own, a pixel one
+(`placesItself`, the planner's test) or a data one (a pinned space), the
+members keep their frame instead: their baseline is the origin, as in a
+`layer`, and the claim is their padded hull about it. It leaves a ref where
+its target is. The box shape
 uses the union of the members' boxes grown by `padding`. An oval, a fillet
 or a blob computes its outline in the same pass, in the frame the children's boxes
 were read in, and the node's box is the outline's box. The outline is also
@@ -127,7 +131,8 @@ coordinate space, or under a node with a size of its own), the whole outline
 is ink. An outline over fresh children claims their union grown by
 `padding`, all of it above the origin (descent 0), as a part of the plot:
 the padded box starts at the origin, as a rect's box does, so a `layer`
-places it where it places a rect.
+places it where it places a rect. On an axis where a member has a position
+of its own, the claim is the padded hull about the members' frame.
 
 The outline paints under its members. Among a layer's children that is the
 default `zBelow` every relational mark gets; as a `.relate()` clause it is

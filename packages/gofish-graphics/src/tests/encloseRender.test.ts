@@ -700,6 +700,37 @@ console.log("\n# an enclose's origin is its outline's corner, as a rect's is");
     at(r.outline.x, r.gray.x) && at(r.outline.y, r.gray.y),
     JSON.stringify(r)
   );
+
+  // A member with a pixel position of its own keeps it: it lines up with
+  // the same rect outside the enclose, and the outline goes around it.
+  r = await rects(
+    layer([
+      rect({ x: 100, y: 50, w: 10, h: 10, fill: "#bbb" }),
+      rect({ x: 20, y: 20, w: 10, h: 10, fill: "#bbb" }),
+      enclose(o, [rect({ x: 100, y: 50, w: 10, h: 10, fill: "#4c78a8" })]),
+    ]),
+    { w: 200, h: 200 }
+  );
+  check(
+    "a member with a position of its own keeps it",
+    at(r.member.x, r.gray.x) &&
+      at(r.member.y, r.gray.y) &&
+      at(r.outline.x, r.member.x - p) &&
+      at(r.outline.w, 10 + 2 * p),
+    JSON.stringify(r)
+  );
+  // And its enclosure claims the padded box where the member is (96 to 114
+  // px), not a box from the origin.
+  const positioned = await enclose({ padding: 4, stroke: "none" }, [
+    rect({ x: 100, y: 50, w: 10, h: 10 }),
+  ]);
+  positioned.resolveUnderlyingSpace();
+  const [claim] = positioned.resolveExtent();
+  check(
+    "an enclose around a positioned member claims the box where it is",
+    at(claim.ascent.intercept, 114) && at(claim.descent.intercept, -96),
+    JSON.stringify(claim)
+  );
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

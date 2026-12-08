@@ -154,7 +154,7 @@ const reaching = (e: Extent, from: Extent, to: Extent): Extent =>
  * data places (a `region` in its cell) is the other kind of child the plan
  * leaves where it is (`placedByOwnData`, `ClaimChild.dataPositioned`).
  */
-const placesItself = (c: GoFishAST, axis: 0 | 1): boolean => {
+export const placesItself = (c: GoFishAST, axis: 0 | 1): boolean => {
   if (!(c instanceof GoFishNode)) return false;
   if (c.placedByLayout?.[axis] === true) return true;
   if (c.claimWalk !== undefined)
