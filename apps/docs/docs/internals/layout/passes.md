@@ -1302,10 +1302,73 @@ inner packs' circles. A group with children answers only `enclosingCircle`
 in general, and its outline is still its box (#1233): labels and enclose
 members read outlines, so the general rule would move existing renders, and
 only `pack` answers its outline so far.
-Geometry exists only after layout, so a parent cannot yet read it while sizing.
-That is why `pack` keeps its children at their pixel size and does not fit
-itself to the space it is given (#967). The design note is
-`internals/design/shape-geometry.md` on the geometry-representations branch.
+
+Geometry exists only after layout, so a pack that sizes itself asks its
+children for their circles before layout: `GoFishNode.circleIn(room, σ)`
+gives the radius `enclosingCircle` would report if the node were laid out in
+`room` with data sizes at σ pixels per unit (`CircleIn` in `_node.ts`). An
+`ellipse` answers from its box: a pixel size, a data size times σ (0 for a
+data size of 0, which is 0 px at every σ, so a pack whose data sizes are
+all 0 needs none), or the room. A `pack` answers with the pack of its
+children's circles, and a pack that solves its own σ answers its room's
+circle: it draws short of it, or past it when its gaps alone are wider than
+the room. A node that has no closed form (an `enclose`, a `rect`) is laid out
+in the room at σ to read it, a trial layout (the helper `circleIn`), and the
+real layout replaces it: `layout()` clears the node's ledger first. A `ref`
+has no circle before layout, because its target is laid out where it is, so
+the helper throws for one, and for a child with one inside that it would lay
+out (#1429). A pack works out its diameter claim once a render: it keeps it
+with the node's other claims (`_claimMemo`), which each render starts fresh. It
+reads its children as they are then, since elaboration may have wrapped them
+since it was built.
+
+A pack of pixel sizes keeps them, and its size follows from them. When a
+child draws a size from data (`dataSized`: its claim grows with σ; a child
+with a pixel size of its own is a pixel size, whatever is inside it), the pack's diameter is a claim in σ on both axes: the pack of its
+children's circles at each σ, with `spacing` in pixels (#967). That has no
+closed form in σ, so the claim is an opaque value, read at each σ the solve
+needs and each σ read once (`Pwl.opaque`, see
+[Piecewise-Linear Values](/internals/core/pwl)). It is the one opaque claim.
+The line it never falls below is its widest child's, read off the children's
+claims and not off a layout: a pack is at least as wide as each child. A
+claim reaches past the child's path by the outlines in it, and the pack reads
+paths, so the line is lowered by the furthest chain of them. This needs a
+claim no wider than what the child draws: a box with two data sizes and an
+`aspectRatio` draws in the box of that ratio that fits in both, so that box is
+its size on each axis (`dataSize` in `elaborateOwnDims`), not the size given. The
+search reads no σ past the one at which that child alone would fill the
+room, so no child is laid out much wider than the room, even for data values
+of 1e21. A claim made from the pack's by sums, shifts and scalings is a sum
+of opaque leaves times numbers, so its terms cancel however it was built (a
+`layer` makes `d + 0 − (d + 0)` of an ascent and a descent), and it keeps the line. A claim
+that subtracts a max of the pack's, as a spread with `alignment: "middle"`
+makes, has no line, and the search doubles up from the least σ: correct, and
+no read is past twice a σ that fits, but slow. A child whose circle at σ = 0 changes
+with the room it is handed fills its room (`fillsRoom`), and the pack
+throws: it has no size the pack can claim. The scope the
+pack is in solves σ from that claim, as it solves a bar chart's, and hands it
+down, so a pack inside it draws at the same σ. A pack handed no σ, or a scope
+of its own, solves its claim in its own room on the shorter side
+(`ScopeRegistry.fit`) and fills the room, its circle in the middle. Its own
+type places no data, but its children's types are continuous, so it carries
+data (`carriesData`) through them, as any node does. The pack's diameter
+does not only grow: d3's front chain changes its arrangement in jumps as σ
+changes the ratio of the radii to the gaps. The search still finds a σ that
+fits, so a pack whose gaps alone fit its room never draws past it, but it can
+draw short of it, by up to about 12% of the room where the diameter jumps
+from below the room to above it. A pack whose gaps alone are wider than its
+room draws past it, with a warning, at the σ where what grows fills the room
+(`Pwl.fill`), and its box is its circle, not the room, so what is placed
+beside it does not overlap it.
+
+A pack of data sizes shares σ with its scope. When that scope is a data
+space (a scatter's positions, a bar's lengths), σ is pixels of the scope's
+unit, which the pack's sizes may not share, so the pack throws, as every pack
+of data sizes did before #967. This is a declared shortcut (#1433): the right
+version gives such a pack a size scale of its own, as #972 gives a circle. A
+pack that solves its own σ and finds none, because a size from data is not a
+finite, non-negative number, throws rather than draw every circle at 0 px,
+and any pack throws on a negative radius rather than hand it to the packing. An arrangement that changes smoothly with σ is #1430.
 
 The second consumer is `scatter`'s `overlap` option, `Overlap.separate()` (#969) or
 `Overlap.noise()` (#970, #1014). `Overlap.sina()` and `Overlap.jitter()` are `Overlap.noise()` with other

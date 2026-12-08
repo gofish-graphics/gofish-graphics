@@ -1801,7 +1801,7 @@ for the API.
       }
     },
     "PackOperator": {
-      "description": "Circle packing: place the flow's groups (or rows) so their enclosing circles touch without overlapping, with d3's front-chain algorithm. Children keep their pixel size; the pack does not fit itself to the available space yet (#967).",
+      "description": "Circle packing: place the flow's groups (or rows) so their enclosing circles touch without overlapping, with d3's front-chain algorithm. Children with a pixel size keep it. Children with a size from data are drawn on one size scale, which the pack fits to the space it is given; a nested pack draws on the same scale.",
       "type": "object",
       "required": ["type"],
       "additionalProperties": true,

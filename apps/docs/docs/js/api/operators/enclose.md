@@ -113,6 +113,13 @@ A member is read by its shape: a circle is a disc, a `line` is its segments at
 its stroke width, and any other node is its bounding box. The outline paints
 under the members.
 
+An `enclose` handed a size, e.g., by a `spread` or a chart's `w` and `h`,
+lays its members out in that size less `padding` on each side. A member that
+fills the width it is given leaves the padded box exactly that size, as a
+rect would be. `Shape.box()` draws that box, and a blob lies inside it; an
+oval may reach past it. A member placed by data positions spans the pixels its
+positions map to, and the outline goes around that.
+
 `avoiding` lists the nodes the outline keeps out of, for every shape: a list
 of nodes or refs, or one `selectAll(name)`. The outline is cut so that it
 stays `clearance` (by default, the `padding`) from each of them. A box that

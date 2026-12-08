@@ -81,8 +81,14 @@ nothing; it is a child only so that it is resolved and laid out like any ref,
 which gives its box in the enclosure's frame. Only the members count toward
 the enclosure's own box.
 
-Layout places a fresh member the way `layer` places a child
-(`placeUnplacedChild`), and leaves a ref where its target is. The box shape
+Layout lays the members out in the box the enclosure is handed less
+`padding` on each side, and the nodes in `avoiding` in the whole box. So,
+as a rect does, the enclosure draws inside the box it is handed: around a
+member that fills that room on one axis, the padded box is the box it is
+handed. A box shape draws that box (its stroke reaches past it, as a rect's
+does), a blob lies inside it, and an oval may reach past it. Layout places a fresh member the
+way `layer` places a child (`placeUnplacedChild`), and leaves a ref where its
+target is. The box shape
 uses the union of the members' boxes grown by `padding`. An oval, a fillet
 or a blob computes its outline in the same pass, in the frame the children's boxes
 were read in, and the node's box is the outline's box. The outline is also

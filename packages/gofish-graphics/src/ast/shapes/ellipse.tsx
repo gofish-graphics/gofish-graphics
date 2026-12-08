@@ -17,10 +17,13 @@ import {
 } from "../dims";
 import { aesthetic, continuous, posFn } from "../domain";
 import {
+  CONTINUOUS,
   UnderlyingSpace,
   glyphAxis,
   pointOrMagnitude,
+  valueUnits,
 } from "../underlyingSpace";
+import { interval } from "../../util/interval";
 import { createMark } from "../withGoFish";
 import { MARK_CHANNELS } from "../markChannels.generated";
 import { boxOfDims, ellipseOutline, outlinePaint } from "../geometry";
@@ -59,6 +62,41 @@ export const Ellipse = ({
   const { dims, dataSize } = own;
   // How it paints its outline, read once.
   const paint = outlinePaint({ fill, stroke, strokeWidth });
+  // The box it draws in, laid out in `size` with `sigma` pixels per data
+  // unit on each axis: its pixel size, its data size at σ, or the room.
+  const boxIn = (
+    size: Size,
+    sigma: Size<number | undefined>
+  ): [number, number] => {
+    const [wSize, hSize] = [node.fixedSize(0), node.fixedSize(1)];
+    // A data size of 0 is 0 px at every σ, so it needs none: a pack whose
+    // data sizes are all 0 has no σ to hand down.
+    const pixels = (value: number, s: number | undefined) =>
+      value === 0 ? 0 : value * s!;
+    let w = isValue(wSize)
+      ? pixels(getValue(wSize)!, sigma[0])
+      : (wSize ?? size[0]);
+    let h = isValue(hSize)
+      ? pixels(getValue(hSize)!, sigma[1])
+      : (hSize ?? size[1]);
+
+    if (aspectRatio !== undefined && aspectRatio > 0) {
+      const wIsData = isValue(dims[0].size);
+      const hIsData = isValue(dims[1].size);
+
+      if (wIsData && !hIsData) {
+        h = w / aspectRatio;
+      } else if (hIsData && !wIsData) {
+        w = h * aspectRatio;
+      } else {
+        const containedW = Math.min(w, h * aspectRatio);
+        w = containedW;
+        h = containedW / aspectRatio;
+      }
+    }
+
+    return [w, h];
+  };
   const node: GoFishNode = new GoFishNode(
     {
       type: "ellipse",
@@ -77,11 +115,34 @@ export const Ellipse = ({
         // A box placed by its center is a glyph, as a text or an image is.
         const axisSpace = (axis: 0 | 1) => {
           const center = centerOf(dims[axis]);
-          return center !== undefined
-            ? glyphAxis(center, dataSize(axis))
-            : pointOrMagnitude(dims[axis].min, dataSize(axis));
+          if (center !== undefined) return glyphAxis(center, dataSize(axis));
+          // A data position and a data size span an interval, as a rect's
+          // do (#1417): the box it is drawn in, not the point at its corner.
+          const min = dims[axis].min;
+          const size = dataSize(axis);
+          if (isValue(min) && isValue(size)) {
+            const lo = getValue(min)!;
+            return CONTINUOUS(
+              interval(lo, lo + getValue(size)!),
+              "pinned",
+              valueUnits(min)
+            );
+          }
+          return pointOrMagnitude(min, size);
         };
         return [axisSpace(0), axisSpace(1)];
+      },
+      // Its circle in a box, before layout (`CircleIn`): the circle of its
+      // larger radius, as `geometry` reports, with its box a
+      // pixel size, a data size at σ, or the room it is handed. A glyph is
+      // sized at a σ of its own, which only its layout knows, and a data
+      // size with no σ has no size yet: a trial layout says.
+      circleIn: (room, sigma) => {
+        if (node.isGlyph(0) || node.isGlyph(1)) return undefined;
+        const [w, h] = boxIn(room, [sigma, sigma]);
+        return Number.isFinite(w) && Number.isFinite(h)
+          ? Math.max(w, h) / 2
+          : undefined;
       },
       // A literal pixel size is the ellipse's own (#493), as a rect's is.
       resolveExtent: (_ce, _cs, spaces) =>
@@ -91,29 +152,7 @@ export const Ellipse = ({
           aspectRatio
         ),
       layout: (size, scales, children) => {
-        const [wSize, hSize] = [node.fixedSize(0), node.fixedSize(1)];
-        let w = isValue(wSize)
-          ? getValue(wSize)! * scales[0]?.sigma!
-          : (wSize ?? size[0]);
-        let h = isValue(hSize)
-          ? getValue(hSize)! * scales[1]?.sigma!
-          : (hSize ?? size[1]);
-
-        if (aspectRatio !== undefined && aspectRatio > 0) {
-          const wIsData = isValue(dims[0].size);
-          const hIsData = isValue(dims[1].size);
-
-          if (wIsData && !hIsData) {
-            h = w / aspectRatio;
-          } else if (hIsData && !wIsData) {
-            w = h * aspectRatio;
-          } else {
-            const containedW = Math.min(w, h * aspectRatio);
-            w = containedW;
-            h = containedW / aspectRatio;
-          }
-        }
-
+        const [w, h] = boxIn(size, [scales[0]?.sigma, scales[1]?.sigma]);
         const x = positionOf(dims[0], posFn(scales[0]?.map), w / 2);
         const y = positionOf(dims[1], posFn(scales[1]?.map), h / 2);
 

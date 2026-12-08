@@ -66,10 +66,16 @@ Each child is packed by its enclosing circle, which depends on its shape.
 `spacing` adds half of itself to each child's circle before packing, so it is
 the gap in pixels between two touching siblings.
 
-## Limits
+## Sizes
 
-- Children keep the pixel size they are laid out at. The pack does not scale
-  itself to fit the space it is given, and it cannot yet size a child from data.
-  So give each child a size in pixels, e.g., `circle(r=12)`, not
-  `circle(r="count")`. See
-  [#967](https://github.com/gofish-graphics/gofish-graphics/issues/967).
+- Children with a size in pixels, e.g., `circle(r=12)`, keep it. The pack is as
+  large as its children pack into.
+- Children with a size from data, e.g., `circle(r="count")`, are drawn on one size
+  scale. The pack finds the scale at which it fits the space it is given, and
+  it fills that space, its circle in the middle. A `pack` nested inside it
+  draws its children on the same scale, so the sizes compare across groups.
+  `spacing` stays in pixels at any scale.
+- A pack of sizes from data throws an error inside a chart that places things
+  by data positions or lengths, such as `scatter(...)` or a bar chart, because
+  the two may be in different units (#1433). It also throws an error when a
+  child is a `ref` (#1429).

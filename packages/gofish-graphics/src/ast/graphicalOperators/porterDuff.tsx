@@ -103,9 +103,13 @@ function checkArity(operator: CompositeOperator, n: number): void {
 }
 
 /** Whether a claim reaches nowhere: both sides are -∞, the claim of an
- *  overlay of nothing. */
+ *  overlay of nothing. Read off the form, not at a σ: an opaque claim (a
+ *  pack's) read at σ = 1 would lay out what it measures at that size. */
+const nowhere = (v: Pwl.Value): boolean =>
+  v.kind !== "opaque" &&
+  Pwl.segmentsOf(v).every((s) => s.intercept === -Infinity);
 const claimsNothing = (e: Extent): boolean =>
-  Pwl.at(e.ascent, 1) === -Infinity && Pwl.at(e.descent, 1) === -Infinity;
+  nowhere(e.ascent) && nowhere(e.descent);
 
 /** The least of σ-affine values: the upper envelope of their negations,
  *  negated. */

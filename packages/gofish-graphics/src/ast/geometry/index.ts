@@ -11,8 +11,8 @@
  * answer. Each query lives in its own file and joins the interface below with
  * `extends`.
  *
- * Geometry is available only after layout. A sizing-time form, so that an
- * operator like `pack` can fit itself to the space it is given, is #967. The
+ * Geometry is available only after layout. Its circle's form before layout,
+ * which `pack` sizes itself by, is `GoFishNode.circleIn` (#967). The
  * cross-section's form before layout, in data units, is a continuous space's
  * `profile` (underlyingSpace.ts).
  */

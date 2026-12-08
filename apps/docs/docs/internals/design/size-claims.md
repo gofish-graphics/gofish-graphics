@@ -407,6 +407,13 @@ claims/proposals in the same algebra, which is exactly the
 structure-plus-expressiveness trade UI frameworks give up by having no
 algebra to emit into.
 
+Where this landed: the `pwl` module ([Piecewise-Linear Values](/internals/core/pwl))
+replaced `Monotonic` with the piecewise-linear normal form, and the reserved case
+exists as one more kind, an opaque value solved by search. It is the exception, allowed
+only where no closed form exists. Its one user is a `pack` of sizes from data, whose
+diameter is not even monotone (d3 rearranges its circles as σ changes, #1430), so its
+search finds a σ that fits rather than the largest one.
+
 ## Aspect ratio: three candidate homes (open)
 
 #39 wants aspect ratio as a first-class constraint (circles, images, waffle

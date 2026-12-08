@@ -471,6 +471,59 @@ export type GeometryFn = (
   node: GoFishNode
 ) => Omit<Geometry, "outline"> & Partial<Pick<Geometry, "outline">>;
 
+/**
+ * The sizing-time form of a node's enclosing circle (#967): the radius of
+ * the circle `geometry().enclosingCircle` would report if the node were
+ * laid out in a box of `room` pixels, with the sizes it draws from data at
+ * `sigma` pixels per data unit (undefined: no σ is handed down), worked out
+ * before layout from the node's options and its children's answers. A node
+ * that fills its room answers the room's circle: a pack that solves its
+ * own σ draws a circle short of it, or, when its gaps alone are wider than
+ * the room, past it.
+ * Undefined when the node cannot say in closed form; the helper
+ * {@link circleIn} then lays it out there (a trial layout). The circle's
+ * center is the middle of the box the node takes there.
+ */
+export type CircleIn = (
+  room: Size,
+  sigma: number | undefined,
+  children: readonly GoFishAST[],
+  node: GoFishNode
+) => number | undefined;
+
+/** Scales that hand down `sigma` pixels per data unit on both axes (no
+ *  position map), or none. */
+export const sigmaScales = (
+  sigma: number | undefined
+): Size<AxisScale | undefined> =>
+  sigma === undefined ? [undefined, undefined] : [{ sigma }, { sigma }];
+
+/** `child`'s sizing-time circle radius ({@link CircleIn}). A node that
+ *  cannot say in closed form is laid out in `room` to read it (a trial
+ *  layout, which the real layout replaces). A ref has no circle before
+ *  layout: its target is laid out where it is (#1429). */
+export const circleIn = (
+  child: GoFishAST,
+  room: Size,
+  sigma?: number
+): number => {
+  const closed =
+    child instanceof GoFishRef ? undefined : child.circleIn(room, sigma);
+  if (closed !== undefined) return closed;
+  // A trial layout would lay out a ref in it before its target is placed.
+  if (holdsRef(child))
+    throw new Error(
+      "[gofish] a ref has no size before layout: its target is laid out " +
+        "where it is, so a pack of sizes from data cannot pack it (#1429)."
+    );
+  return enclosingCircle(child.layout(room, sigmaScales(sigma)).geometry()).r;
+};
+
+/** Whether `node` is a ref or has one below it. */
+const holdsRef = (node: GoFishAST): boolean =>
+  node instanceof GoFishRef ||
+  (node instanceof GoFishNode && node.children.some(holdsRef));
+
 /** Where `child` sits in `node`'s frame: its translate, read when a geometry
  *  query moves the child's shape into the node's frame. A child not placed
  *  yet has no position there, so that is a loud error. */
@@ -783,6 +836,7 @@ export class GoFishNode {
   private readonly _ownLower?: Lower;
   /** Shape queries (see {@link GeometryFn}); absent means the default. */
   private readonly _geometryFn?: GeometryFn;
+  private readonly _circleIn?: CircleIn;
   /** Memo for {@link geometry}; cleared by every `layout()`. */
   private _geometry?: Geometry;
   private _children!: readonly GoFishAST[];
@@ -1090,6 +1144,7 @@ export class GoFishNode {
       layout,
       lower,
       geometry,
+      circleIn,
       color,
       strokeOverhang,
       labelPlacement,
@@ -1104,6 +1159,8 @@ export class GoFishNode {
       layout: Layout;
       lower?: Lower;
       geometry?: GeometryFn;
+      /** See {@link CircleIn}. */
+      circleIn?: CircleIn;
       color?: MaybeValue<string>;
       /** See {@link GoFishNode.strokeOverhang}. */
       strokeOverhang?: number;
@@ -1129,6 +1186,7 @@ export class GoFishNode {
     this._lower = lower;
     this._ownLower = lower;
     this._geometryFn = geometry;
+    this._circleIn = circleIn;
     this.children = children;
     children.forEach((child) => {
       child.parent = this;
@@ -2638,6 +2696,10 @@ export class GoFishNode {
     const parentDirection = yDirection(this.parent);
     this._spans.plot.fill(undefined);
     this._spans.bare.fill(undefined);
+    // A layout replaces the one before it, so its ledger starts empty: a
+    // trial layout (`circleIn`) would otherwise fix the box the real layout
+    // writes after it.
+    this._bbox = undefined;
     if (this.strokeOverhang > 0) {
       const session = this.tryGetRenderSession();
       if (session !== undefined) session.outlined = true;
@@ -2682,9 +2744,19 @@ export class GoFishNode {
   }
 
   /**
+   * The radius of this node's enclosing circle if it were laid out in
+   * `room` with data sizes at `sigma` pixels per unit, before layout
+   * ({@link CircleIn}), when its definition gives a closed form; else
+   * undefined (the helper {@link circleIn} then runs a trial layout).
+   */
+  public circleIn(room: Size, sigma?: number): number | undefined {
+    return this._circleIn?.(room, sigma, this.children, this);
+  }
+
+  /**
    * This node's shape in its LOCAL layout frame (see {@link GeometryFn}),
    * computed on first call after layout and memoized until the next layout.
-   * Geometry exists only after layout; a sizing-time form is #967.
+   * Its circle before layout is {@link circleIn}.
    */
   public geometry(): Geometry {
     if (!this.intrinsicDims)
