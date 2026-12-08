@@ -214,7 +214,10 @@ function Enclose(
         // TODO(#1342): under a coord the size is in the coord's units (an
         // angle in radians under polar), so this pixel padding is read in
         // them, as `spread`'s pixel `spacing` is. A member that fills an
-        // angular band narrower than 2·padding gets no angle.
+        // angular band narrower than 2·padding gets no angle: at the default
+        // padding of 2, a band under 4 radians, so nearly every polar enclose
+        // around a filling member loses it (before this inset the member drew
+        // and only the outline was wrong).
         const inner = size.map((s) => Math.max(0, s - 2 * padding)) as Size;
         // Child placement (`placeUnplacedChild`): a FRESH child reports an
         // undefined translate until placed, so its baseline is placed at the

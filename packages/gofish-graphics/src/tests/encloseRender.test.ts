@@ -610,5 +610,16 @@ const at = (a: number, b: number) => Math.abs(a - b) < 0.05;
   );
 }
 
+{
+  // A room narrower than twice the padding leaves a percent member no
+  // size, as it leaves a member that fills its room none.
+  const dl = await enclose(
+    { shape: Shape.box(), padding: 10, fill: "#ddd", stroke: "none" },
+    [rect({ w: percent(100), h: 50, fill: "red" })]
+  ).toDisplayList({ w: 15, h: 200 });
+  const red = items(dl).find((it) => it.kind === "rect" && it.style?.fill === "red")!;
+  check("a percent member in a too-narrow room has no size", at(red.w!, 0), JSON.stringify(red));
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

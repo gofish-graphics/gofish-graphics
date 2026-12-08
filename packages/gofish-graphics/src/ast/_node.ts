@@ -2000,16 +2000,17 @@ export class GoFishNode {
    */
   public roomFor(axis: 0 | 1, what: string): Pwl.Value {
     // `less`: the insets of the nodes below `n` on the way. A room measured
-    // at n's box (its size, the canvas) also loses n's own inset; a band's
-    // σ is measured at its parts, inside it, so it does not.
+    // at n's box (its size, the canvas) also loses n's own inset, down to
+    // none, as layout insets it; a band's σ is measured at its parts,
+    // inside it, so it does not.
     let less = 0;
-    const inBox = (n: GoFishNode, room: Pwl.Value) =>
-      Pwl.addConstant(room, -(less + 2 * n.inset));
+    const inBox = (n: GoFishNode, px: number) =>
+      Pwl.constant(Math.max(0, px - less - 2 * n.inset));
     for (let n: GoFishNode = this; ; less += 2 * n.inset, n = n.parent!) {
       const len = n.lengthOn(axis);
       if (len !== undefined) {
         const px = n.lengthPx(axis);
-        if (px !== undefined) return inBox(n, Pwl.constant(px));
+        if (px !== undefined) return inBox(n, px);
         throw new Error(
           `${what}: its room is ${n.type}'s ${printLength(len)}, a share of ` +
             `the scope around it, which a percent inside it cannot be laid ` +
@@ -2017,7 +2018,7 @@ export class GoFishNode {
         );
       }
       const own = n.claimWalk?.ownSize(axis);
-      if (typeof own === "number") return inBox(n, Pwl.constant(own));
+      if (typeof own === "number") return inBox(n, own);
       // A node that owns its scope with no size of its own is a coordinate
       // space.
       const given =
@@ -2034,7 +2035,8 @@ export class GoFishNode {
           `${what}: its room is ${given}, which a percent cannot be laid ` +
             `out in yet. Use pixels or fr there.`
         );
-      if (n.parent === undefined) return inBox(n, n.canvasRoom(axis));
+      if (n.parent === undefined)
+        return inBox(n, Pwl.at(n.canvasRoom(axis), 0));
       if (n.isBand(axis)) return Pwl.addConstant(Pwl.SIGMA, -less);
     }
   }
