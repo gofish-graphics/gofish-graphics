@@ -89,8 +89,9 @@ handed. A box shape draws that box (its stroke reaches past it, as a
 rect's does), and a fillet stays inside it. A blob, hull or spine reaches
 up to about 3.5 px past it, since the smoothing rounds a corner by pushing
 the outline out (#1161), and an oval may reach further. Layout
-places a fresh member the way `layer` places a child
-(`placeUnplacedChild`), and leaves a ref where its target is. The box shape
+places a fresh member's baseline one `padding` in from the enclosure's
+origin (`placeUnplacedChild`), so the padded box starts at the origin, and
+leaves a ref where its target is. The box shape
 uses the union of the members' boxes grown by `padding`. An oval, a fillet
 or a blob computes its outline in the same pass, in the frame the children's boxes
 were read in, and the node's box is the outline's box. The outline is also
@@ -121,8 +122,10 @@ around it, and its members never move for it. The box is exact for
 `Shape.box()` and `Shape.fillet()`. A blob, hull or spine reaches up to
 about 3.5 px past it, and an oval can reach further. That reach is ink. Where the claim walk cannot place a member (it is in a
 coordinate space, or under a node with a size of its own), the whole outline
-is ink. An outline over fresh children, each laid at the outline's origin,
-claims their union grown by `padding`, as a part of the plot.
+is ink. An outline over fresh children claims their union grown by
+`padding`, as a part of the plot. Each child is placed one `padding` in from
+the enclosure's origin, so the outline starts at the origin, as a rect's box
+does, and a `layer` places the outline where it places a rect.
 
 The outline paints under its members. Among a layer's children that is the
 default `zBelow` every relational mark gets; as a `.relate()` clause it is

@@ -621,5 +621,64 @@ const at = (a: number, b: number) => Math.abs(a - b) < 0.05;
   check("a percent member in a too-narrow room has no size", at(red.w!, 0), JSON.stringify(red));
 }
 
+console.log("\n# an enclose's origin is its outline's corner, as a rect's is");
+{
+  const o = { shape: Shape.box(), padding: 12, fill: "#ddd", stroke: "none" };
+  const rects = (dl: any) => {
+    const rs = items(dl).filter((it) => it.kind === "rect");
+    const by = (fill: string) => rs.find((r) => r.style?.fill === fill)!;
+    return { gray: by("#bbb"), outline: by("#ddd"), member: by("#4c78a8") };
+  };
+  const inside = (name: string, dl: any, more = true, sameY = true) => {
+    const { gray, outline, member } = rects(dl);
+    check(
+      name,
+      at(outline.x!, gray.x!) &&
+        (!sameY || at(outline.y!, gray.y!)) &&
+        at(member.x!, outline.x! + 12) &&
+        at(member.x! + member.w!, outline.x! + outline.w! - 12) &&
+        more,
+      JSON.stringify([gray, outline, member])
+    );
+  };
+  // Sized by its member, in a layer: the outline starts where the sibling
+  // rect does, and the member one padding in.
+  inside(
+    "in a layer, a self-sized enclose's outline starts at the layer's origin",
+    await layer([
+      rect({ w: 60, h: 40, fill: "#bbb" }),
+      enclose(o, [rect({ w: 60, h: 40, fill: "#4c78a8" })]),
+    ]).toDisplayList({ w: 120, h: 80 })
+  );
+  // Handed the layer's box: the outline is that box, as the full-width
+  // sibling is, and neither reaches past the canvas.
+  {
+    const dl = await layer([
+      rect({ h: 10, fill: "#bbb" }),
+      enclose(o, [rect({ h: 40, fill: "#4c78a8" })]),
+    ]).toDisplayList({ w: 200, h: 80 });
+    const { gray, outline, member } = rects(dl);
+    inside(
+      "in a layer, an enclose handed the box fills it as its sibling does",
+      dl,
+      at(gray.x!, 0) &&
+        at(gray.w!, 200) &&
+        at(outline.w!, 200) &&
+        at(member.w!, 176)
+    );
+  }
+  // A spread places by box, so the outline starts where the rect above it
+  // does (this held before the origin moved too).
+  inside(
+    "in a spread with alignment start, the outline lines up with its sibling",
+    await spread({ dir: "y", spacing: 8, alignment: "start" }, [
+      rect({ w: 60, h: 40, fill: "#bbb" }),
+      enclose(o, [rect({ w: 60, h: 40, fill: "#4c78a8" })]),
+    ]).toDisplayList({ w: 120, h: 140 }),
+    true,
+    false
+  );
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

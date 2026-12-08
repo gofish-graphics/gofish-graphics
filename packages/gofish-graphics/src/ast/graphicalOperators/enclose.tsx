@@ -15,8 +15,9 @@
  * It is a relational mark (`createRelationalMark`), so it has the forms
  * `line` and `ribbon` have, and one more:
  *  - combinator `enclose(opts, children)`: fresh children are laid out in
- *    the box it is handed less `padding` on each side and placed as `layer`
- *    places them, and `ref(...)` children (or `.relate()`
+ *    the box it is handed less `padding` on each side and placed one
+ *    `padding` in from its origin, so the outline's corner is the origin,
+ *    as a rect's is, and `ref(...)` children (or `.relate()`
  *    operands) are enclosed where they already are;
  *  - bag `chart(selectAll(name)).mark(enclose(opts))`: the refs are the
  *    members, one outline per group when the flow groups them;
@@ -59,7 +60,7 @@ import { boxOfDims, ringExtent } from "../geometry/box";
 import type { Nodes } from "../nodeSelection";
 import { planPlacement } from "../solver/plan";
 import type { Placement } from "../constraints/claimPlacement";
-import { Extent, hullExtent, padExtent } from "../extent";
+import { Extent, hullExtent, padExtent, shiftExtent } from "../extent";
 import * as Pwl from "../solver/pwl";
 import { ringPathData } from "../geometry/plane";
 import {
@@ -175,8 +176,9 @@ function Enclose(
         UNDEFINED,
         UNDEFINED,
       ],
-      // Over fresh members, each laid at the outline's origin, the outline
-      // claims their union grown by the padding. Around refs it is placed
+      // Over fresh members, each laid a padding in from the origin, the
+      // outline claims their union grown by the padding, which starts at
+      // the origin, as a rect's box does. Around refs it is placed
       // from them (`placedFromRefs` below), and claims nothing of its own.
       resolveExtent: (childExtents) =>
         ([0, 1] as const).map((axis) => {
@@ -187,7 +189,10 @@ function Enclose(
             own.some((e) => e === undefined)
           )
             return undefined;
-          return padExtent(hullExtent(...(own as Extent[])), padding);
+          return shiftExtent(
+            padExtent(hullExtent(...(own as Extent[])), padding),
+            Pwl.constant(padding)
+          );
         }) as [Extent | undefined, Extent | undefined],
       layout: (size, scales, children, _node, space) => {
         // An avoided node that is also a member is left out of the avoided
@@ -220,14 +225,15 @@ function Enclose(
         // and only the outline was wrong).
         const inner = size.map((s) => Math.max(0, s - 2 * padding)) as Size;
         // Child placement (`placeUnplacedChild`): a FRESH child reports an
-        // undefined translate until placed, so its baseline is placed at the
-        // origin. An already-placed operand
+        // undefined translate until placed, so its baseline is placed a
+        // padding in from the origin, and the outline starts at the origin,
+        // as a rect's box does. An already-placed operand
         // (a `ref(...)`, which reconciles its own translate against its LCA
         // in `GoFishRef.layout`) must not be re-placed: `GoFishRef.place()`
         // has no ledger to make that a no-op.
         const placed = children.map((child) => {
           const p = child.layout(inner, scales);
-          placeUnplacedChild(p);
+          placeUnplacedChild(p, { at: padding });
           return p;
         });
         const memberDims = placed.slice(0, memberCount).map((p) => p.dims);
