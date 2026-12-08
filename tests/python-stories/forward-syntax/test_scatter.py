@@ -5,6 +5,7 @@ from gofish import (
     chart,
     circle,
     derive,
+    field,
     join,
     line,
     rect,
@@ -40,8 +41,11 @@ def story_with_pie_glyphs():
         .flow(scatter(by="lake", x="x", y="y"))
         .mark(
             chart(coord=Coord.clock())
-            .flow(join(SEAFOOD, on="lake"), stack(by="species", dir="x", h=20))
-            .mark(rect(w="count", fill="species"))
+            .flow(
+                join(SEAFOOD, on="lake"),
+                stack(by="species", dir="x", h=20, size=field("count").normalize()),
+            )
+            .mark(rect(fill="species"))
         ),
         {},
     )
@@ -57,8 +61,8 @@ def story_with_pie_glyphs_denormalized():
         .flow(scatter(by="lake", x="x", y="y"))
         .mark(
             chart(coord=Coord.clock())
-            .flow(stack(by="species", dir="x", h=20))
-            .mark(rect(w="count", fill="species"))
+            .flow(stack(by="species", dir="x", h=20, size=field("count").normalize()))
+            .mark(rect(fill="species"))
         ),
         {},
     )

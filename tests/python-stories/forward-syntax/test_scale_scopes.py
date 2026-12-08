@@ -3,7 +3,19 @@
 ZoomedInset is exempt (`tests/.python-sync-exempt`): its mark is a JS
 function that picks each panel's options from its rows."""
 
-from gofish import Color, chart, circle, rect, scatter, spread
+from gofish import (
+    Color,
+    Coord,
+    blank,
+    chart,
+    circle,
+    field,
+    join,
+    rect,
+    scatter,
+    spread,
+    stack,
+)
 
 # Rain in mm by quarter at three stations. Station C is about ten times
 # drier than A and B.
@@ -106,4 +118,96 @@ def story_independent_color_extent():
             .mark(rect(w=32, h=32, fill="temp"))
         ),
         {},
+    )
+
+
+# Where each station is on a map, in kilometers. Two blank marks at the
+# map's corners keep the axes at its extent.
+STATIONS = [
+    {"station": "A", "east": 20, "north": 70},
+    {"station": "B", "east": 55, "north": 30},
+    {"station": "C", "east": 90, "north": 60},
+]
+
+
+def _glyph_map(glyph):
+    map_extent = (
+        chart([{"east": 0, "north": 0}, {"east": 110, "north": 100}])
+        .flow(scatter(x="east", y="north"))
+        .mark(blank())
+    )
+    return (
+        chart(STATIONS, w=360, h=260)
+        .flow(scatter(by="station", x="east", y="north"))
+        .mark(glyph)
+        .layer(map_extent)
+    )
+
+
+def story_glyphs_shared():
+    """Small bar charts at each station share one domain of rain."""
+    return (
+        _glyph_map(
+            chart(w=60, h=40)
+            .flow(
+                join(RAIN, on="station"),
+                spread(by="quarter", dir="x", spacing=2),
+            )
+            .mark(rect(h="rain", fill="quarter"))
+        ),
+        {"axes": True},
+    )
+
+
+def story_glyphs_independent():
+    """Each glyph owns its rain: its wettest quarter is its full height."""
+    return (
+        _glyph_map(
+            chart(w=60, h=40, scales={"rain": "independent"}, axes=False)
+            .flow(
+                join(RAIN, on="station"),
+                spread(by="quarter", dir="x", spacing=2),
+            )
+            .mark(rect(h="rain", fill="quarter"))
+        ),
+        {"axes": True},
+    )
+
+
+def story_pies_of_shares():
+    """A pie of each station's shares, a full circle each."""
+    return (
+        _glyph_map(
+            chart(coord=Coord.clock())
+            .flow(
+                join(RAIN, on="station"),
+                stack(by="quarter", dir="x", h=24, size=field("rain").normalize()),
+            )
+            .mark(rect(fill="quarter"))
+        ),
+        {"axes": True},
+    )
+
+
+def story_pies_of_raw_values():
+    """Pies of raw rain share one domain, so a dry station's is a sliver."""
+    return (
+        _glyph_map(
+            chart(coord=Coord.clock())
+            .flow(join(RAIN, on="station"), stack(by="quarter", dir="x", h=24))
+            .mark(rect(w="rain", fill="quarter"))
+        ),
+        {"axes": True},
+    )
+
+
+def story_pies_of_raw_values_independent():
+    """Each pie owns its rain, so each is a full circle of its own total."""
+    return (
+        _glyph_map(
+            chart(coord=Coord.clock(), scales={"rain": "independent"})
+            .flow(join(RAIN, on="station"), stack(by="quarter", dir="x", h=24))
+            .mark(rect(w="rain", fill="quarter"))
+        ),
+        {"axes": True},
     )
