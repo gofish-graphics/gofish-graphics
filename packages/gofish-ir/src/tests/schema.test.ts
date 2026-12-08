@@ -578,8 +578,8 @@ check(
         "axes",
         "legend",
         "padding",
-        "schema",
         "scales",
+        "schema",
       ])
 );
 
