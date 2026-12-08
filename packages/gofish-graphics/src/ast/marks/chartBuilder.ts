@@ -9,6 +9,7 @@ import { rowsReached } from "../datumProjection";
 import type { AxesOptions, LegendOptions } from "../gofish";
 import { Mark, Operator } from "../types";
 import { layer as Layer } from "../graphicalOperators/layer";
+import type { EffectValue } from "../drawEffect";
 import { GoFishRef, visibleNodes } from "../_ref";
 import { ref } from "../shapes/ref";
 import { fieldNameOf, isField } from "../data";
@@ -94,6 +95,10 @@ export type ChartOptions = {
   legend?: LegendOptions;
   /** Extra padding (px) between the polar circle and the SVG edge. Default 30. */
   padding?: number;
+  /** A filter over the whole figure, its axes, titles and legend included
+   *  (`drawEffect.ts`): an `Effect` strategy, a list of them, or a raw CSS
+   *  filter string. It moves onto the chart's outermost chrome ring. */
+  effect?: EffectValue;
   /**
    * Column types, keyed by column name: the traits each column has (#984),
    * e.g. `{ response: Unit({ domain: Domain.discrete(LEVELS), traits: [Trait.diverging()] }) }`.

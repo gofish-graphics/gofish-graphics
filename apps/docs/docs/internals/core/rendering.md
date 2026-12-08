@@ -244,16 +244,30 @@ flat-absolute fold cannot express on its own:
 
 - **`group`** — an affine transform group, for the rare `box`/`frame` `scale` a flat
   list can't fold away, and the group a node with an `effect` option draws its whole
-  drawing in (`drawEffect.ts`). Its `filter` is a CSS filter value
-  (`{ kind: "css", value: "grayscale(1)" }`, which `Effect.grayscale` lowers to) or
-  `{ kind: "luminanceToAlpha" }`, which has no CSS function, so a backend writes an
-  SVG `<filter>` def with an `feColorMatrix type="luminanceToAlpha"` in sRGB, once per
-  render that uses it (`usesLuminanceToAlpha`), from `LUMINANCE_TO_ALPHA_FILTER`
-  (`composite.ts`), which both backends write from. Its id is the render's own,
-  drawn from the counter the composite ids come from (`paintDocument` in
-  `paintSVG.tsx`, `displayListToSVG`), so two visualizations on one page do not
-  share it. Both backends take the group's `filter` attribute from
-  `filterAttribute` (`composite.ts`): the CSS value, or `url(#id)` of that def. A
+  drawing in (`drawEffect.ts`). Its `filter` is a raw CSS value the user wrote
+  (`{ kind: "css", value: "url(#shadow)" }`) or an SVG filter,
+  `{ kind: "svg", region, primitives }`: a chain of filter primitives (`feGaussianBlur`,
+  `feTurbulence`, ...) as `{ tag, attrs, children }`, and the region they run over,
+  in page pixels. Every `Effect` member lowers to one: a list of effects is one
+  chain, each effect reading the result of the one before it (the first reads
+  `SourceGraphic`) and naming its own results after its place in the list, so no
+  two share a name. `Effect.grayscale` is an `feColorMatrix` with the Filter Effects spec's matrix, not
+  CSS `grayscale()`, which WebKit ignores on SVG (#1330). The region is the node's
+  box (`intrinsicDims`, placed by its transform through `toPixel`) grown by the
+  pixels its effects reach past it (`NodeFilter.pad`: a shadow's offset and blur, a
+  wobble's amount, half a stroke for every one), in `userSpaceOnUse`, so a flat line
+  keeps a region and a whole figure's region follows its own box (`filterOver`,
+  `GoFishNode.filtered`). Both backends collect the distinct SVG filters of a render
+  (`collectFilters` in `filter.ts`) and write one `<filter>` def each, with
+  `filterAttributes` and `filterMarkup` (the Solid backend sets the markup as the
+  def's `innerHTML`, which keeps `feDropShadow` and friends out of its templates).
+  Each id is the render's own, drawn from the counter the composite ids come from
+  (`paintDocument` in `paintSVG.tsx`, `displayListToSVG`), so two visualizations on
+  one page do not share one. Both backends take the group's `filter` attribute from
+  `filterAttribute` (`filter.ts`): the CSS value, or `url(#id)` of the def. The
+  filter runs after layout, so an effect never moves a box. A `chart`'s `effect`
+  moves, with the chart's other identity fields, onto its outermost chrome ring
+  (`wrapPreservingIdentity`), so it filters the axes, titles and legend too. A
   filtered node is a bake boundary (`GoFishNode.isBakeBoundary()`): a filtered `layer`
   lowers its own subtree, so the filter sees it as one picture, and a filtered
   node with no lowering of its own (a `spread` a `createMark` returns) lowers its

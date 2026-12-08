@@ -710,10 +710,106 @@ const patternAnchor: FieldSpec = {
  */
 export const STRATEGIES = {
   Effect: {
-    doc: "How a mark's or a layer's drawing is filtered as one picture: the value of its `effect` option, beside a raw CSS filter string. `luminanceToAlpha` turns a drawing into a mask shape.",
+    doc: "How a mark's or a layer's drawing is filtered as one picture, after layout, so no box moves: the value of its `effect` option, alone or in a list applied in order, beside a raw CSS filter string. Each is drawn as an SVG `<filter>`. `luminanceToAlpha` turns a drawing into a mask shape.",
     kinds: {
+      shadow: {
+        doc: "A drop shadow that follows the drawing's shape: the drawing's coverage, blurred, moved and filled with `color`, under the drawing.",
+        params: {
+          x: {
+            type: t.num({ finite: true }),
+            default: 0,
+            doc: "How far right the shadow falls, in pixels.",
+          },
+          y: {
+            type: t.num({ finite: true }),
+            default: 2,
+            doc: "How far down the shadow falls, in pixels.",
+          },
+          blur: {
+            type: t.num({ min: 0, finite: true }),
+            default: 4,
+            doc: "How soft the shadow is: the standard deviation of its Gaussian blur, in pixels.",
+          },
+          color: {
+            type: t.string,
+            default: "rgba(0, 0, 0, 0.35)",
+            doc: "The shadow's color, any CSS color, with its opacity.",
+          },
+        },
+      },
+      blur: {
+        doc: "A Gaussian blur of the whole drawing.",
+        positional: ["radius"],
+        params: {
+          radius: {
+            type: t.num({ min: 0, finite: true }),
+            required: true,
+            doc: "The standard deviation of the blur, in pixels.",
+          },
+        },
+      },
+      roughen: {
+        doc: "Wobble the drawing's edges, as a hand or a photocopier would: each pixel moves by a smooth noise.",
+        params: {
+          amount: {
+            type: t.num({ min: 0, finite: true }),
+            default: 2,
+            doc: "How far an edge moves at most, in pixels.",
+          },
+          scale: {
+            type: t.num({ exclusiveMin: 0, finite: true }),
+            default: 12,
+            doc: "How long a wobble is, in pixels. A wobble much shorter than a letter tears small text.",
+          },
+          seed: {
+            type: t.num({ finite: true }),
+            default: 1,
+            doc: "Seed of the noise, so a render is the same every time. Another seed wobbles differently.",
+          },
+        },
+      },
+      grain: {
+        doc: "Paper grain inside the drawing: dark specks of noise over its ink, none outside it.",
+        params: {
+          amount: {
+            type: t.num({ min: 0, max: 1 }),
+            default: 0.5,
+            doc: "How dark the grain is, from 0 (none) to 1.",
+          },
+          scale: {
+            type: t.num({ exclusiveMin: 0, finite: true }),
+            default: 1.5,
+            doc: "How large a speck is, in pixels.",
+          },
+          seed: {
+            type: t.num({ finite: true }),
+            default: 1,
+            doc: "Seed of the noise, so a render is the same every time.",
+          },
+        },
+      },
+      threshold: {
+        doc: "Spread the ink, then cut it to ink or paper with nothing between: black where the drawing's ink coverage (how dark times how opaque) passes `level`, white elsewhere. It reads coverage, not alpha, so a white bar is paper. It throws color away, so it belongs on a whole figure. Gray is half ink, so thin gray lines and text sit near the cut, and dots or lines closer than about 5 pixels run together.",
+        params: {
+          spread: {
+            type: t.num({ min: 0, finite: true }),
+            default: 0.5,
+            doc: "How far the ink spreads before the cut: the standard deviation of a blur, in pixels.",
+          },
+          level: {
+            type: t.num({ min: 0, max: 1 }),
+            default: 0.4,
+            doc: "The coverage above which a pixel is ink, from 0 to 1. A lower level makes thicker strokes.",
+          },
+          jitter: {
+            type: t.num({ min: 0, max: 1 }),
+            default: 0.08,
+            doc: "How much the level varies over the figure by a slow noise, so some strokes come out heavier than their neighbors.",
+          },
+        },
+      },
       grayscale: {
-        doc: "Draw in grays: CSS `grayscale(amount)`.",
+        doc: "Draw in grays, as CSS `grayscale(amount)` does.",
         params: {
           amount: {
             type: t.num({ min: 0, max: 1 }),
@@ -1348,6 +1444,14 @@ function strategyType(
   return t.union(...kindBranches(family, only));
 }
 
+/** What an `effect` option takes: an `Effect` strategy, a list of them
+ *  applied in order, or a raw CSS filter string. */
+const EFFECT_TYPE = t.union(
+  t.ref("Effect"),
+  t.array(t.ref("Effect"), { minItems: 1 }),
+  t.string
+);
+
 /** Chart-level options: `chart(data, {...})` in JS, `chart(data, **options)`
  *  in Python, `ChartIR.options` on the wire. Mirrors the JS `ChartOptions` in
  *  `gofish-graphics/src/ast/marks/chartBuilder.ts`. The Python generator
@@ -1388,6 +1492,10 @@ export const CHART_OPTIONS: FieldGroup = group({
     type: t.number,
     default: 30,
     doc: "Room in pixels between a non-linear coordinate space's drawing (a polar disc, a map) and the edge of the chart's box. It has no effect on a chart in linear coordinates.",
+  },
+  effect: {
+    type: EFFECT_TYPE,
+    doc: "A filter over the whole figure, its axes, titles and legend included, drawn after layout so no box moves: an `Effect` strategy, a list of them applied in order (`[Effect.roughen(), Effect.threshold()]`), or a raw CSS filter string.",
   },
   schema: {
     type: t.record(t.any),
@@ -1700,8 +1808,8 @@ export const paint: FieldGroup = group({
  *  is filtered as one picture (#1267). */
 export const withEffect: FieldGroup = group({
   effect: {
-    type: t.union(t.ref("Effect"), t.string),
-    doc: 'A filter over this whole drawing: an `Effect` strategy (`Effect.grayscale()`, `Effect.luminanceToAlpha()`) or a raw CSS filter string (`"blur(2px)"`, `"url(#shadow)"`).',
+    type: EFFECT_TYPE,
+    doc: 'A filter over this whole drawing, drawn after layout so no box moves: an `Effect` strategy (`Effect.shadow()`), a list of them applied in order (`[Effect.roughen(), Effect.shadow()]`), or a raw CSS filter string (`"url(#shadow)"`), which WebKit ignores unless it is a `url(#…)`.',
   },
 });
 

@@ -578,6 +578,7 @@ check(
         "axes",
         "legend",
         "padding",
+        "effect",
         "schema",
       ])
 );

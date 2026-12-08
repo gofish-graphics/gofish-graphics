@@ -606,9 +606,15 @@ export type TilingIR =
   | { kind: "voronoi"; seed?: number };
 
 /** How a mark's or a layer's drawing is filtered, made by a call in the
- *  `Effect` family (`Effect.grayscale()`, `Effect.luminanceToAlpha()`). The
- *  `effect` option also takes a raw CSS filter string. */
+ *  `Effect` family (`Effect.shadow()`, `Effect.blur(2)`). The `effect`
+ *  option takes one, a list of them applied in order, or a raw CSS filter
+ *  string. */
 export type EffectIR =
+  | { kind: "shadow"; x?: number; y?: number; blur?: number; color?: string }
+  | { kind: "blur"; radius: number }
+  | { kind: "roughen"; amount?: number; scale?: number; seed?: number }
+  | { kind: "grain"; amount?: number; scale?: number; seed?: number }
+  | { kind: "threshold"; spread?: number; level?: number; jitter?: number }
   | { kind: "grayscale"; amount?: number }
   | { kind: "luminanceToAlpha" };
 

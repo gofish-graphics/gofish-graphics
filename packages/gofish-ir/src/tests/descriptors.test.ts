@@ -282,6 +282,11 @@ const SCHEMA_STRATEGY_KEYS: Record<
   Record<string, Record<string, true>>
 > = {
   Effect: {
+    shadow: { x: true, y: true, blur: true, color: true },
+    blur: { radius: true },
+    roughen: { amount: true, scale: true, seed: true },
+    grain: { amount: true, scale: true, seed: true },
+    threshold: { spread: true, level: true, jitter: true },
     grayscale: { amount: true },
     luminanceToAlpha: {},
   } satisfies StrategyKeys<EffectIR>,

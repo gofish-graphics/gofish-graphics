@@ -261,17 +261,11 @@ function checkItem(
         message: "transform must be an object",
       });
     const f = item.filter;
-    if (
-      f !== undefined &&
-      !(
-        isObject(f) &&
-        ((f.kind === "css" && isStr(f.value)) || f.kind === "luminanceToAlpha")
-      )
-    )
+    if (f !== undefined && !isDisplayFilter(f))
       errors.push({
         path: `${path}.filter`,
         message:
-          'filter must be { kind: "css", value: string } or { kind: "luminanceToAlpha" }',
+          'filter must be { kind: "css", value: string } or { kind: "svg", region: { x, y, w, h }, primitives: [{ tag: "fe…", attrs?, children? }] }',
       });
     if (!Array.isArray(item.children))
       errors.push({
@@ -320,6 +314,32 @@ function checkItem(
 
   checkBase(item, path, errors);
 }
+
+/** One SVG filter primitive: an `fe…` element with string or number
+ *  attributes and primitives inside it. */
+const isFilterPrimitive = (p: unknown): boolean =>
+  isObject(p) &&
+  isStr(p.tag) &&
+  /^fe[A-Z]\w*$/.test(p.tag) &&
+  (p.attrs === undefined ||
+    (isObject(p.attrs) &&
+      Object.values(p.attrs).every(
+        (v) => isStr(v) || (typeof v === "number" && Number.isFinite(v))
+      ))) &&
+  (p.children === undefined ||
+    (Array.isArray(p.children) && p.children.every(isFilterPrimitive)));
+
+/** A `css` filter, or an `svg` one with a region and primitives. */
+const isDisplayFilter = (f: unknown): boolean =>
+  isObject(f) &&
+  ((f.kind === "css" && isStr(f.value)) ||
+    (f.kind === "svg" &&
+      isObject(f.region) &&
+      ["x", "y", "w", "h"].every(
+        (k) => typeof (f.region as Record<string, unknown>)[k] === "number"
+      ) &&
+      Array.isArray(f.primitives) &&
+      f.primitives.every(isFilterPrimitive)));
 
 export function validate(doc: unknown): ValidationResult {
   const errors: ValidationError[] = [];

@@ -51,7 +51,8 @@ import {
 import type { GoFishExportOptions, GoFishRenderOptions } from "./gofish";
 import { toDisplayList } from "./displayList/toDisplayList";
 import { markShapeOnly } from "./displayList/shapeOnly";
-import { lowerChildrenOffset } from "./displayList/lowerHelpers";
+import { lowerChildrenOffset, pixelBox } from "./displayList/lowerHelpers";
+import { filterOver, type NodeFilter } from "./drawEffect";
 import {
   BAKE_BOUNDARY_TYPES,
   COMPOSITE_TYPES,
@@ -891,7 +892,7 @@ export class GoFishNode {
   public _neverPaints = false;
   /** Set by an `effect` option (`drawEffect.ts`): the filter the node's
    *  whole drawing is drawn under. A filtered node is a bake boundary. */
-  public _filter: DisplayList.DisplayFilter | undefined = undefined;
+  public _filter: NodeFilter | undefined = undefined;
   private renderSession?: RenderSession;
   // Axis state per dimension. Set by `resolveAxes` and consumed by the axis
   // elaboration pass (`elaborateChrome`), which wraps owning nodes in a Layer of
@@ -3235,7 +3236,9 @@ export class GoFishNode {
     return (transform, toPixel) =>
       own
         ? this.filtered(
-            this.lowerWith(own, transform, toPixel, undefined, false)
+            this.lowerWith(own, transform, toPixel, undefined, false),
+            transform,
+            toPixel
           )
         : [];
   }
@@ -3380,23 +3383,30 @@ export class GoFishNode {
         `[gofish] node type "${this.type}" has no lower() yet — cannot ` +
           `emit the display list.`
       );
-    const drawn = this.filtered(items);
+    const drawn = this.filtered(items, transform, toPixel);
     if (visibility === "shape") markShapeOnly(drawn);
     return drawn;
   }
 
   /** The node's drawing under its `effect` option, which filters the whole
-   *  drawing as one picture. Both {@link INTERNAL_lower} and a lent drawing
-   *  ({@link INTERNAL_lendDrawing}) draw through it. */
+   *  drawing as one picture, over the node's box placed at `transform` in
+   *  page pixels (`filterOver`). Both {@link INTERNAL_lower} and a lent
+   *  drawing ({@link INTERNAL_lendDrawing}) draw through it. */
   private filtered(
-    items: DisplayList.DisplayItem[]
+    items: DisplayList.DisplayItem[],
+    transform: Transform | undefined,
+    toPixel: ToPixel
   ): DisplayList.DisplayItem[] {
     if (items.length === 0 || this._filter === undefined) return items;
+    const [tx, ty] = displayTranslate(transform);
+    const [x, y] = [0, 1].map((d) => this.intrinsicDims?.[d]?.min ?? 0);
+    const [w, h] = [0, 1].map((d) => this.intrinsicDims?.[d]?.size ?? 0);
+    const box = pixelBox([tx + x, ty + y], [tx + x + w, ty + y + h], toPixel);
     return [
       {
         kind: "group",
         transform: {},
-        filter: this._filter,
+        filter: filterOver(this._filter, box),
         children: items,
       },
     ];

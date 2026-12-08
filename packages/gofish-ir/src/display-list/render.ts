@@ -21,12 +21,13 @@ import type {
   Paint,
   Style,
 } from "./schema.js";
+import { compositePlan } from "./composite.js";
 import {
-  compositePlan,
+  collectFilters,
   filterAttribute,
-  LUMINANCE_TO_ALPHA_FILTER,
-  usesLuminanceToAlpha,
-} from "./composite.js";
+  filterAttributes,
+  filterMarkup,
+} from "./filter.js";
 import {
   collectPatterns,
   patternAttributes,
@@ -72,9 +73,8 @@ const styleAttrs = (style: Style | undefined): string => {
   return parts.length ? " " + parts.join(" ") : "";
 };
 
-/** `item` as SVG. `filterId` is the id of the document's `luminanceToAlpha`
- *  filter def. */
-const itemToSVG = (item: DisplayItem, filterId: string): string => {
+/** `item` as SVG. */
+const itemToSVG = (item: DisplayItem): string => {
   const s = styleAttrs(item.style);
   // An item's `title` is its first child, an SVG `<title>` (a composite's
   // is its group's, `compositeToSVG`).
@@ -136,12 +136,12 @@ const itemToSVG = (item: DisplayItem, filterId: string): string => {
         parts.push(`translate(${t.translate[0]} ${t.translate[1]})`);
       if (t.scale) parts.push(`scale(${t.scale[0]} ${t.scale[1]})`);
       const tr = parts.length ? ` transform="${parts.join(" ")}"` : "";
-      const f = filterAttribute(item.filter, filterId);
+      const f = filterAttribute(item.filter, filterIds);
       const fa = f !== undefined ? ` filter="${esc(f)}"` : "";
-      return `<g${tr}${fa}${s}>${title}${item.children.map((c) => itemToSVG(c, filterId)).join("")}</g>`;
+      return `<g${tr}${fa}${s}>${title}${item.children.map(itemToSVG).join("")}</g>`;
     }
     case "composite":
-      return compositeToSVG(item, filterId);
+      return compositeToSVG(item);
   }
 };
 
@@ -151,25 +151,20 @@ const itemToSVG = (item: DisplayItem, filterId: string): string => {
  *  agree on id shape. */
 let compositeIdCounter = 0;
 
-/** The `<filter>` def of `LUMINANCE_TO_ALPHA_FILTER`, written once per
- *  document that uses it, under `id`. */
-const luminanceToAlphaFilterSVG = (id: string): string => {
-  const f = LUMINANCE_TO_ALPHA_FILTER;
-  return `<filter id="${id}" color-interpolation-filters="${f.colorInterpolationFilters}"><feColorMatrix type="${f.matrixType}"/></filter>`;
-};
+/** The ids of the filter defs of the document being written, by
+ *  `filterKey`. Writing is synchronous, so the document that set it is the
+ *  one reading it. */
+let filterIds = new Map<string, string>();
 
 /** Draw a composite item as SVG masks and `mix-blend-mode` (no
  *  `<feImage>`: see `paintSVG.tsx` in gofish-graphics for why, issue #795):
  *  its `compositePlan` (composite.ts), which that backend writes too. */
-const compositeToSVG = (item: CompositeItem, filterId: string): string => {
+const compositeToSVG = (item: CompositeItem): string => {
   const { x, y, w, h } = item.bbox;
   const plan = compositePlan(item, `gf-comp-${compositeIdCounter++}`);
   const defs =
     plan.defs
-      .map(
-        (d) =>
-          `<g id="${d.id}">${d.items.map((c) => itemToSVG(c, filterId)).join("")}</g>`
-      )
+      .map((d) => `<g id="${d.id}">${d.items.map(itemToSVG).join("")}</g>`)
       .join("") +
     plan.masks
       .map((m) => {
@@ -206,7 +201,16 @@ const compositeToSVG = (item: CompositeItem, filterId: string): string => {
 export function displayListToSVG(doc: DisplayListDocument): string {
   compositeIdCounter = 0;
   const { w, h } = doc.viewport;
-  const filterId = `gf-luminance-to-alpha-${compositeIdCounter++}`;
+  const filters = collectFilters(doc.items);
+  filterIds = new Map(
+    [...filters.keys()].map((k) => [k, `gf-filter-${compositeIdCounter++}`])
+  );
+  const filterDefs = [...filters].map(([k, f]) => {
+    const attrs = Object.entries(filterAttributes(f))
+      .map(([a, v]) => ` ${a}="${v}"`)
+      .join("");
+    return `<filter id="${filterIds.get(k)}"${attrs}>${filterMarkup(f.primitives)}</filter>`;
+  });
   const patterns = collectPatterns(doc.items);
   patternIds = new Map(
     [...patterns.keys()].map((k) => [k, `gf-pattern-${compositeIdCounter++}`])
@@ -219,14 +223,11 @@ export function displayListToSVG(doc: DisplayListDocument): string {
     return `<pattern id="${patternIds.get(k)}" patternUnits="userSpaceOnUse" x="${a.x}" y="${a.y}" width="${a.width}" height="${a.height}"${t}>${patternContent(
       p
     )
-      .map((i) => itemToSVG(i, filterId))
+      .map(itemToSVG)
       .join("")}</pattern>`;
   });
-  const defsInner =
-    (usesLuminanceToAlpha(doc.items)
-      ? luminanceToAlphaFilterSVG(filterId)
-      : "") + patternDefs.join("");
+  const defsInner = filterDefs.join("") + patternDefs.join("");
   const defs = defsInner ? `<defs>${defsInner}</defs>` : "";
-  const body = defs + doc.items.map((i) => itemToSVG(i, filterId)).join("");
+  const body = defs + doc.items.map(itemToSVG).join("");
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${body}</svg>`;
 }

@@ -11,13 +11,18 @@ export { displayListToSVG } from "./render.js";
 export {
   compositeLayers,
   compositePlan,
-  filterAttribute,
-  usesLuminanceToAlpha,
-  LUMINANCE_TO_ALPHA_FILTER,
   type CompositeLayer,
   type CompositeMask,
   type CompositePlan,
 } from "./composite.js";
+export {
+  collectFilters,
+  filterAttribute,
+  filterAttributes,
+  filterKey,
+  filterMarkup,
+  type SvgFilter,
+} from "./filter.js";
 export {
   patternAttributes,
   patternContent,

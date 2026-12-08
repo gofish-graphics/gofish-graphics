@@ -128,14 +128,47 @@ export const DISPLAY_LIST_JSON_SCHEMA = {
             },
             {
               type: "object",
-              required: ["kind"],
+              required: ["kind", "region", "primitives"],
               additionalProperties: false,
-              properties: { kind: { const: "luminanceToAlpha" } },
+              properties: {
+                kind: { const: "svg" },
+                region: {
+                  type: "object",
+                  required: ["x", "y", "w", "h"],
+                  additionalProperties: false,
+                  properties: {
+                    x: { type: "number" },
+                    y: { type: "number" },
+                    w: { type: "number" },
+                    h: { type: "number" },
+                  },
+                },
+                primitives: {
+                  type: "array",
+                  items: { $ref: "#/$defs/FilterPrimitive" },
+                },
+              },
             },
           ],
         },
         children: { type: "array", items: { $ref: "#/$defs/DisplayItem" } },
         ...BASE_PROPS,
+      },
+    },
+    FilterPrimitive: {
+      type: "object",
+      required: ["tag"],
+      additionalProperties: false,
+      properties: {
+        tag: { type: "string", pattern: "^fe[A-Z]\\w*$" },
+        attrs: {
+          type: "object",
+          additionalProperties: { type: ["string", "number"] },
+        },
+        children: {
+          type: "array",
+          items: { $ref: "#/$defs/FilterPrimitive" },
+        },
       },
     },
     RectItem: {

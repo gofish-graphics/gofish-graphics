@@ -64,15 +64,39 @@ const svgTitle = (text: string): Element => {
  *  reset, so ids are unique across every visualization on a page. */
 let compositeIdCounter = 0;
 
-/** A render's display list painted, with the `luminanceToAlpha` filter's
- *  `<filter>` def written once ahead of it when an item uses it
- *  (`DisplayList.usesLuminanceToAlpha`), under an id of this render's own;
- *  gofish-ir's string backend writes the same def. */
+/** A render's display list painted, with a `<filter>` def for each
+ *  distinct `svg` filter and a `<pattern>` def for each distinct pattern
+ *  paint written once ahead of it, each under an id of this render's own;
+ *  gofish-ir's string backend writes the same defs. */
 export function paintDocument(
   items: readonly DisplayList.DisplayItem[],
   interactive?: boolean
 ): JSX.Element[] {
-  const filterId = `gf-luminance-to-alpha-${compositeIdCounter++}`;
+  // Each distinct filter is one `<filter>` def under an id of this
+  // render's own, so removing one chart from the page never breaks
+  // another's filters.
+  const filters = DisplayList.collectFilters(items);
+  filterIds = new Map(
+    [...filters.keys()].map((k) => [k, `gf-filter-${compositeIdCounter++}`])
+  );
+  const fids = filterIds;
+  // Its primitives are written as the def's markup, which keeps elements a
+  // template does not know (`feDropShadow`) out of the template.
+  const filterDefs = [...filters].map(([k, f]) => {
+    const a = DisplayList.filterAttributes(f);
+    return (
+      <filter
+        id={fids.get(k)}
+        filterUnits="userSpaceOnUse"
+        x={a.x}
+        y={a.y}
+        width={a.width}
+        height={a.height}
+        color-interpolation-filters={a["color-interpolation-filters"] as string}
+        innerHTML={DisplayList.filterMarkup(f.primitives)}
+      />
+    );
+  });
   // Each distinct pattern paint is one `<pattern>`
   // def under an id of this render's own, so removing one chart from the
   // page never breaks another's patterns.
@@ -93,29 +117,25 @@ export function paintDocument(
         height={a.height}
         patternTransform={a.patternTransform}
       >
-        {DisplayList.patternContent(p).map((c) => paintSVG(c, filterId, false))}
+        {DisplayList.patternContent(p).map((c) => paintSVG(c, false))}
       </pattern>
     );
   });
-  const painted = items.map((item) => paintSVG(item, filterId, interactive));
-  const usesFilter = DisplayList.usesLuminanceToAlpha(items);
-  if (!usesFilter && patternDefs.length === 0) return painted;
-  const f = DisplayList.LUMINANCE_TO_ALPHA_FILTER;
+  const painted = items.map((item) => paintSVG(item, interactive));
+  if (filterDefs.length === 0 && patternDefs.length === 0) return painted;
   return [
     <defs>
-      {usesFilter && (
-        <filter
-          id={filterId}
-          color-interpolation-filters={f.colorInterpolationFilters}
-        >
-          <feColorMatrix type={f.matrixType} />
-        </filter>
-      )}
+      {filterDefs}
       {patternDefs}
     </defs>,
     ...painted,
   ];
 }
+
+/** The ids of the filter defs of the render being painted, by
+ *  `filterKey`. Painting is synchronous, so the render that set it is the
+ *  one reading it. */
+let filterIds = new Map<string, string>();
 
 /** The ids of the pattern defs of the render being painted, by
  *  `patternKey`. Painting is synchronous, so the render that set it
@@ -159,11 +179,9 @@ const transformAttr = (
   return parts.length ? parts.join(" ") : undefined;
 };
 
-/** `item` painted. `filterId` is the id of its render's `luminanceToAlpha`
- *  filter def ({@link paintDocument}). */
+/** `item` painted. */
 function paintSVG(
   item: DisplayList.DisplayItem,
-  filterId: string,
   interactive?: boolean
 ): JSX.Element {
   // Live channels (a `live()` value baked at lower time): per-attribute
@@ -274,12 +292,10 @@ function paintSVG(
         </image>
       );
     case "group": {
-      const children = item.children.map((c) =>
-        paintSVG(c, filterId, interactive)
-      );
-      // `luminanceToAlpha` refers to the SVG `<filter>` def the render
-      // writes once ({@link paintDocument}).
-      const filter = DisplayList.filterAttribute(item.filter, filterId);
+      const children = item.children.map((c) => paintSVG(c, interactive));
+      // An `svg` filter refers to the `<filter>` def the render writes once
+      // ({@link paintDocument}).
+      const filter = DisplayList.filterAttribute(item.filter, filterIds);
       return (
         <g transform={transformAttr(item.transform)} filter={filter}>
           {title}
@@ -333,9 +349,7 @@ function paintSVG(
           {title}
           <defs>
             {plan.defs.map((d) => (
-              <g id={d.id}>
-                {d.items.map((c) => paintSVG(c, filterId, false))}
-              </g>
+              <g id={d.id}>{d.items.map((c) => paintSVG(c, false))}</g>
             ))}
             {plan.masks.map((m) => {
               const uses = m.uses.map((u) => (

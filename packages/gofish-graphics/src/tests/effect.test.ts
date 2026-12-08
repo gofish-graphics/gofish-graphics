@@ -1,10 +1,11 @@
 /**
  * The `effect` option (#1267): a mark's or a layer's whole drawing is drawn
- * in one group under its filter, an `Effect` strategy or a raw CSS string.
+ * in one group under its filter: an `Effect` strategy or a list of them,
+ * drawn as one SVG `<filter>` def, or a raw CSS string.
  *
  * Both backends are checked: the string backend (`displayListToSVG`) and the
  * DOM backend (`.render`, under happy-dom) draw the filter as an SVG `filter`
- * attribute.
+ * attribute. An effect never moves a box.
  *
  * Run: `pnpm build && node --conditions browser --import tsx
  * src/tests/effect.test.ts` (wired as `pnpm test:effect`).
@@ -33,6 +34,9 @@ const {
 const groups = (dl: any) =>
   dl.items.filter((i: any) => i.kind === "group" && i.filter !== undefined);
 
+/** The element names of an `svg` filter's primitives, in order. */
+const tags = (f: any): string[] => f.primitives.map((p: any) => p.tag);
+
 /** Every item of a display list, groups' children and composites' operands
  *  included. */
 const all = (items: any[]): any[] =>
@@ -50,10 +54,11 @@ console.log("# a mark's filter wraps its drawing");
   ]).toDisplayList({ w: 100, h: 100 });
   const g = groups(dl);
   check(
-    "one filtered group, grayscale(1)",
+    "one filtered group, grayscale as one feColorMatrix",
     g.length === 1 &&
-      g[0].filter.kind === "css" &&
-      g[0].filter.value === "grayscale(1)" &&
+      g[0].filter.kind === "svg" &&
+      tags(g[0].filter).join() === "feColorMatrix" &&
+      g[0].filter.primitives[0].attrs.values.startsWith("0.2126 0.7152 0.0722 0 0") &&
       g[0].children[0].kind === "rect",
     dl.items
   );
@@ -65,11 +70,13 @@ console.log("# a raw CSS string and an amount");
     rect({ w: 10, h: 10, fill: "red", effect: "blur(2px)" }),
     rect({ w: 10, h: 10, fill: "red", effect: Effect.grayscale({ amount: 0.5 }) }),
   ]).toDisplayList({ w: 100, h: 100 });
-  const values = groups(dl).map((g: any) => g.filter.value);
+  const [css, half] = groups(dl).map((g: any) => g.filter);
   check(
-    "blur(2px) and grayscale(0.5)",
-    values[0] === "blur(2px)" && values[1] === "grayscale(0.5)",
-    values
+    "blur(2px) stays CSS, and grayscale(0.5) is the spec's matrix",
+    css.kind === "css" &&
+      css.value === "blur(2px)" &&
+      half.primitives[0].attrs.values.startsWith("0.6063 0.3576 0.0361 0 0"),
+    [css, half]
   );
 }
 
@@ -85,15 +92,16 @@ console.log("# a layer's filter wraps its whole subtree");
   check(
     "one luminanceToAlpha group holding both rects",
     g.length === 1 &&
-      g[0].filter.kind === "luminanceToAlpha" &&
+      g[0].filter.primitives[0].attrs.type === "luminanceToAlpha" &&
       g[0].children.length === 2,
     dl.items
   );
   const svg = DisplayList.displayListToSVG(dl);
   check(
     "the string backend draws the feColorMatrix def",
-    svg.includes('<feColorMatrix type="luminanceToAlpha"/>') &&
-      svg.includes('color-interpolation-filters="sRGB"'),
+    /<feColorMatrix in="SourceGraphic" type="luminanceToAlpha" result="e0"\/>/.test(
+      svg
+    ) && svg.includes('color-interpolation-filters="sRGB"'),
     svg
   );
   const id = /<filter id="([^"]+)"/.exec(svg)?.[1];
@@ -208,6 +216,204 @@ console.log("# a compositor inside a coordinate space");
   );
 }
 
+console.log("# each member is a chain of SVG primitives, never CSS");
+{
+  const dl = await layer([
+    rect({ w: 10, h: 10, effect: Effect.shadow }),
+    rect({ w: 10, h: 10, effect: Effect.blur(2) }),
+    rect({ w: 10, h: 10, effect: Effect.roughen }),
+    rect({ w: 10, h: 10, effect: Effect.grain }),
+    rect({ w: 10, h: 10, effect: Effect.threshold }),
+  ]).toDisplayList({ w: 100, h: 100 });
+  const [shadow, blur, roughen, grain, threshold] = groups(dl).map(
+    (g: any) => g.filter
+  );
+  check(
+    "all five are svg filters",
+    [shadow, blur, roughen, grain, threshold].every((f) => f?.kind === "svg"),
+    groups(dl)
+  );
+  check(
+    "shadow: blur, offset, flood, composite, merge under the drawing",
+    tags(shadow).join() ===
+      "feGaussianBlur,feOffset,feFlood,feComposite,feMerge" &&
+      shadow.primitives[1].attrs.dy === 2 &&
+      shadow.primitives[0].attrs.stdDeviation === 4 &&
+      shadow.primitives[4].children.at(-1).attrs.in === "SourceGraphic",
+    shadow
+  );
+  check(
+    "blur: one feGaussianBlur of the radius",
+    tags(blur).join() === "feGaussianBlur" &&
+      blur.primitives[0].attrs.stdDeviation === 2,
+    blur
+  );
+  check(
+    "roughen: seeded turbulence displacing the drawing",
+    tags(roughen).join() === "feTurbulence,feDisplacementMap" &&
+      roughen.primitives[0].attrs.seed === 1 &&
+      roughen.primitives[1].attrs.scale === 4,
+    roughen
+  );
+  check(
+    "grain: noise kept inside the drawing",
+    tags(grain).join() === "feTurbulence,feColorMatrix,feComposite,feMerge" &&
+      grain.primitives[2].attrs.in2 === "SourceGraphic",
+    grain
+  );
+  check(
+    "threshold: coverage over white paper, cut to two levels",
+    tags(threshold)[0] === "feFlood" &&
+      threshold.primitives.some(
+        (p: any) =>
+          p.tag === "feComponentTransfer" &&
+          p.children[0].attrs.tableValues === "0 1"
+      ) &&
+      tags(threshold).at(-1) === "feMerge",
+    threshold
+  );
+  const svg = DisplayList.displayListToSVG(dl);
+  check(
+    "no CSS filter function is written",
+    !/filter="(?!url\()/.test(svg),
+    svg
+  );
+}
+
+console.log("# a list is one chain in one filter, in order");
+{
+  const dl = await layer([
+    rect({ w: 10, h: 10, effect: [Effect.roughen(), Effect.shadow()] }),
+    rect({ x: 20, w: 10, h: 10, effect: [Effect.shadow] }),
+    rect({ x: 40, w: 10, h: 10, effect: Effect.shadow }),
+  ]).toDisplayList({ w: 100, h: 100 });
+  const [chain, listOfOne, one] = groups(dl).map((g: any) => g.filter);
+  check(
+    "roughen's result is what the shadow reads",
+    tags(chain).join() ===
+      "feTurbulence,feDisplacementMap,feGaussianBlur,feOffset,feFlood,feComposite,feMerge" &&
+      chain.primitives[1].attrs.result === "e0" &&
+      chain.primitives[2].attrs.in === "e0",
+    chain
+  );
+  check(
+    "a list of one is the effect alone",
+    JSON.stringify(listOfOne.primitives) === JSON.stringify(one.primitives),
+    [listOfOne, one]
+  );
+}
+
+console.log("# the filter region covers the box and what the effect reaches");
+{
+  const dl = await layer([
+    rect({ x: 10, y: 10, w: 30, h: 20, effect: Effect.shadow({ y: 6, blur: 2 }) }),
+    rect({ x: 50, y: 10, w: 30, h: 0, effect: Effect.roughen }),
+  ]).toDisplayList({ w: 100, h: 100 });
+  const [shadow, flat] = groups(dl).map((g: any) => g.filter.region);
+  const bar = groups(dl)[0].children[0];
+  check(
+    "a shadow's region holds its offset and blur around the box",
+    shadow.x <= bar.x - 12 &&
+      shadow.y <= bar.y - 12 &&
+      shadow.x + shadow.w >= bar.x + bar.w + 12 &&
+      shadow.y + shadow.h >= bar.y + bar.h + 12,
+    { shadow, bar }
+  );
+  check(
+    "a flat shape keeps a region with height, so it does not vanish",
+    flat.h > 0,
+    flat
+  );
+}
+
+console.log("# an effect never moves a box, an axis or a label");
+{
+  const rows = [
+    { k: "a", v: 28 },
+    { k: "b", v: 55 },
+    { k: "c", v: 43 },
+  ];
+  const drawn = async (effect?: any) =>
+    layer(effect === undefined ? {} : { effect }, [
+      chart(rows, { w: 200, h: 120 })
+        .flow(spread({ by: "k", dir: "x", spacing: 10 }))
+        .mark(
+          rect({ h: "v", ...(effect === undefined ? {} : { effect }) }).label(
+            "v"
+          )
+        ),
+    ]).toDisplayList({ w: 300, h: 200 });
+  /** The geometry of every leaf item, with filters set aside. */
+  const geometry = (dl: any) =>
+    JSON.stringify(
+      all(dl.items)
+        .filter((i: any) => i.kind !== "group")
+        .map(({ id: _id, ...i }: any) => i)
+    );
+  const plain = geometry(await drawn());
+  for (const [name, effect] of [
+    ["shadow", Effect.shadow()],
+    ["blur", Effect.blur(3)],
+    ["roughen and threshold", [Effect.roughen(), Effect.threshold()]],
+    ["grain", Effect.grain()],
+  ] as const)
+    check(`${name}: every item is where it is with no effect`, geometry(await drawn(effect)) === plain);
+}
+
+console.log("# a chart's effect filters the whole figure, chrome included");
+{
+  const dl = await chart(
+    [
+      { k: "a", v: 2 },
+      { k: "b", v: 5 },
+    ],
+    { w: 100, h: 80, effect: [Effect.roughen(), Effect.threshold()] }
+  )
+    .flow(spread({ by: "k", dir: "x" }))
+    .mark(rect({ h: "v" }))
+    .toDisplayList({ w: 200, h: 200 });
+  const g = all(dl.items).filter((i: any) => i.filter !== undefined);
+  const inside = g.length === 1 ? all(g[0].children) : [];
+  check(
+    "one filtered group, holding the bars and the axis labels",
+    g.length === 1 &&
+      inside.filter((i: any) => i.kind === "rect").length >= 2 &&
+      inside.some((i: any) => i.kind === "text"),
+    dl.items
+  );
+  const ink = all(dl.items).filter(
+    (i: any) => i.kind !== "group" && !inside.includes(i)
+  );
+  check("nothing is drawn outside it", ink.length === 0, ink);
+}
+
+console.log("# filter ids are unique across the page");
+{
+  const a = document.createElement("div");
+  const b = document.createElement("div");
+  document.body.append(a, b);
+  for (const c of [a, b])
+    await layer([rect({ w: 10, h: 10, effect: Effect.shadow })]).render(c, {
+      w: 50,
+      h: 50,
+    });
+  await settle();
+  const ida = a.querySelector("filter")?.id;
+  const idb = b.querySelector("filter")?.id;
+  check(
+    "two charts' identical filters have their own ids",
+    !!ida && !!idb && ida !== idb,
+    [ida, idb]
+  );
+  check(
+    "the DOM def holds the primitives",
+    a.querySelector("filter feOffset")?.getAttribute("dy") === "2",
+    a.innerHTML
+  );
+  a.remove();
+  b.remove();
+}
+
 console.log("# a bad strategy is an error");
 {
   let threw = false;
@@ -219,6 +425,15 @@ console.log("# a bad strategy is an error");
     threw = true;
   }
   check("unknown kind throws", threw);
+  let blurThrew = false;
+  try {
+    await layer([
+      rect({ w: 10, h: 10, effect: { kind: "blur" } }),
+    ]).toDisplayList({ w: 100, h: 100 });
+  } catch {
+    blurThrew = true;
+  }
+  check("blur without a radius throws", blurThrew);
 }
 
 console.log("# the wire");
@@ -230,6 +445,25 @@ console.log("# the wire");
     "effect crosses as its strategy object",
     json.includes('"effect":{"kind":"grayscale"}'),
     json
+  );
+  const list = layer([
+    rect({ w: 10, h: 10, effect: [Effect.roughen({ amount: 3 }), Effect.blur(2)] }),
+  ]);
+  const listIr = await Serialize.toJSON(list);
+  const listJson = JSON.stringify(listIr);
+  check(
+    "a list crosses as a list of strategy objects",
+    listJson.includes(
+      '"effect":[{"kind":"roughen","amount":3},{"kind":"blur","radius":2}]'
+    ),
+    listJson
+  );
+  const back = await Serialize.buildIR(listIr).toDisplayList({ w: 100, h: 100 });
+  check(
+    "and renders back to the same chain",
+    tags(groups(back)[0].filter).join() ===
+      "feTurbulence,feDisplacementMap,feGaussianBlur",
+    groups(back)
   );
 }
 

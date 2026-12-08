@@ -2378,10 +2378,17 @@ for the API.
               "$ref": "#/$defs/Effect"
             },
             {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Effect"
+              },
+              "minItems": 1
+            },
+            {
               "type": "string"
             }
           ],
-          "description": "A filter over this whole drawing: an `Effect` strategy (`Effect.grayscale()`, `Effect.luminanceToAlpha()`) or a raw CSS filter string (`\"blur(2px)\"`, `\"url(#shadow)\"`)."
+          "description": "A filter over this whole drawing, drawn after layout so no box moves: an `Effect` strategy (`Effect.shadow()`), a list of them applied in order (`[Effect.roughen(), Effect.shadow()]`), or a raw CSS filter string (`\"url(#shadow)\"`), which WebKit ignores unless it is a `url(#…)`."
         },
         "key": {
           "type": "string",
@@ -2523,10 +2530,17 @@ for the API.
               "$ref": "#/$defs/Effect"
             },
             {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Effect"
+              },
+              "minItems": 1
+            },
+            {
               "type": "string"
             }
           ],
-          "description": "A filter over this whole drawing: an `Effect` strategy (`Effect.grayscale()`, `Effect.luminanceToAlpha()`) or a raw CSS filter string (`\"blur(2px)\"`, `\"url(#shadow)\"`)."
+          "description": "A filter over this whole drawing, drawn after layout so no box moves: an `Effect` strategy (`Effect.shadow()`), a list of them applied in order (`[Effect.roughen(), Effect.shadow()]`), or a raw CSS filter string (`\"url(#shadow)\"`), which WebKit ignores unless it is a `url(#…)`."
         },
         "r": {
           "$ref": "#/$defs/ChannelValue",
@@ -2698,10 +2712,17 @@ for the API.
               "$ref": "#/$defs/Effect"
             },
             {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Effect"
+              },
+              "minItems": 1
+            },
+            {
               "type": "string"
             }
           ],
-          "description": "A filter over this whole drawing: an `Effect` strategy (`Effect.grayscale()`, `Effect.luminanceToAlpha()`) or a raw CSS filter string (`\"blur(2px)\"`, `\"url(#shadow)\"`)."
+          "description": "A filter over this whole drawing, drawn after layout so no box moves: an `Effect` strategy (`Effect.shadow()`), a list of them applied in order (`[Effect.roughen(), Effect.shadow()]`), or a raw CSS filter string (`\"url(#shadow)\"`), which WebKit ignores unless it is a `url(#…)`."
         },
         "fill": {
           "anyOf": [
@@ -2855,10 +2876,17 @@ for the API.
               "$ref": "#/$defs/Effect"
             },
             {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Effect"
+              },
+              "minItems": 1
+            },
+            {
               "type": "string"
             }
           ],
-          "description": "A filter over this whole drawing: an `Effect` strategy (`Effect.grayscale()`, `Effect.luminanceToAlpha()`) or a raw CSS filter string (`\"blur(2px)\"`, `\"url(#shadow)\"`)."
+          "description": "A filter over this whole drawing, drawn after layout so no box moves: an `Effect` strategy (`Effect.shadow()`), a list of them applied in order (`[Effect.roughen(), Effect.shadow()]`), or a raw CSS filter string (`\"url(#shadow)\"`), which WebKit ignores unless it is a `url(#…)`."
         },
         "fill": {
           "anyOf": [
@@ -2999,10 +3027,17 @@ for the API.
               "$ref": "#/$defs/Effect"
             },
             {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Effect"
+              },
+              "minItems": 1
+            },
+            {
               "type": "string"
             }
           ],
-          "description": "A filter over this whole drawing: an `Effect` strategy (`Effect.grayscale()`, `Effect.luminanceToAlpha()`) or a raw CSS filter string (`\"blur(2px)\"`, `\"url(#shadow)\"`)."
+          "description": "A filter over this whole drawing, drawn after layout so no box moves: an `Effect` strategy (`Effect.shadow()`), a list of them applied in order (`[Effect.roughen(), Effect.shadow()]`), or a raw CSS filter string (`\"url(#shadow)\"`), which WebKit ignores unless it is a `url(#…)`."
         },
         "key": {
           "type": "string",
@@ -3206,10 +3241,17 @@ for the API.
               "$ref": "#/$defs/Effect"
             },
             {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Effect"
+              },
+              "minItems": 1
+            },
+            {
               "type": "string"
             }
           ],
-          "description": "A filter over this whole drawing: an `Effect` strategy (`Effect.grayscale()`, `Effect.luminanceToAlpha()`) or a raw CSS filter string (`\"blur(2px)\"`, `\"url(#shadow)\"`)."
+          "description": "A filter over this whole drawing, drawn after layout so no box moves: an `Effect` strategy (`Effect.shadow()`), a list of them applied in order (`[Effect.roughen(), Effect.shadow()]`), or a raw CSS filter string (`\"url(#shadow)\"`), which WebKit ignores unless it is a `url(#…)`."
         },
         "key": {
           "type": "string",
@@ -3293,10 +3335,17 @@ for the API.
               "$ref": "#/$defs/Effect"
             },
             {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Effect"
+              },
+              "minItems": 1
+            },
+            {
               "type": "string"
             }
           ],
-          "description": "A filter over this whole drawing: an `Effect` strategy (`Effect.grayscale()`, `Effect.luminanceToAlpha()`) or a raw CSS filter string (`\"blur(2px)\"`, `\"url(#shadow)\"`)."
+          "description": "A filter over this whole drawing, drawn after layout so no box moves: an `Effect` strategy (`Effect.shadow()`), a list of them applied in order (`[Effect.roughen(), Effect.shadow()]`), or a raw CSS filter string (`\"url(#shadow)\"`), which WebKit ignores unless it is a `url(#…)`."
         },
         "points": {
           "anyOf": [
@@ -3547,10 +3596,17 @@ for the API.
               "$ref": "#/$defs/Effect"
             },
             {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Effect"
+              },
+              "minItems": 1
+            },
+            {
               "type": "string"
             }
           ],
-          "description": "A filter over this whole drawing: an `Effect` strategy (`Effect.grayscale()`, `Effect.luminanceToAlpha()`) or a raw CSS filter string (`\"blur(2px)\"`, `\"url(#shadow)\"`)."
+          "description": "A filter over this whole drawing, drawn after layout so no box moves: an `Effect` strategy (`Effect.shadow()`), a list of them applied in order (`[Effect.roughen(), Effect.shadow()]`), or a raw CSS filter string (`\"url(#shadow)\"`), which WebKit ignores unless it is a `url(#…)`."
         },
         "inset": {
           "$ref": "#/$defs/Number",
@@ -3622,10 +3678,17 @@ for the API.
               "$ref": "#/$defs/Effect"
             },
             {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Effect"
+              },
+              "minItems": 1
+            },
+            {
               "type": "string"
             }
           ],
-          "description": "A filter over this whole drawing: an `Effect` strategy (`Effect.grayscale()`, `Effect.luminanceToAlpha()`) or a raw CSS filter string (`\"blur(2px)\"`, `\"url(#shadow)\"`)."
+          "description": "A filter over this whole drawing, drawn after layout so no box moves: an `Effect` strategy (`Effect.shadow()`), a list of them applied in order (`[Effect.roughen(), Effect.shadow()]`), or a raw CSS filter string (`\"url(#shadow)\"`), which WebKit ignores unless it is a `url(#…)`."
         },
         "fill": {
           "anyOf": [
@@ -3789,10 +3852,17 @@ for the API.
               "$ref": "#/$defs/Effect"
             },
             {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Effect"
+              },
+              "minItems": 1
+            },
+            {
               "type": "string"
             }
           ],
-          "description": "A filter over this whole drawing: an `Effect` strategy (`Effect.grayscale()`, `Effect.luminanceToAlpha()`) or a raw CSS filter string (`\"blur(2px)\"`, `\"url(#shadow)\"`)."
+          "description": "A filter over this whole drawing, drawn after layout so no box moves: an `Effect` strategy (`Effect.shadow()`), a list of them applied in order (`[Effect.roughen(), Effect.shadow()]`), or a raw CSS filter string (`\"url(#shadow)\"`), which WebKit ignores unless it is a `url(#…)`."
         },
         "fill": {
           "anyOf": [
@@ -3948,10 +4018,17 @@ for the API.
               "$ref": "#/$defs/Effect"
             },
             {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Effect"
+              },
+              "minItems": 1
+            },
+            {
               "type": "string"
             }
           ],
-          "description": "A filter over this whole drawing: an `Effect` strategy (`Effect.grayscale()`, `Effect.luminanceToAlpha()`) or a raw CSS filter string (`\"blur(2px)\"`, `\"url(#shadow)\"`)."
+          "description": "A filter over this whole drawing, drawn after layout so no box moves: an `Effect` strategy (`Effect.shadow()`), a list of them applied in order (`[Effect.roughen(), Effect.shadow()]`), or a raw CSS filter string (`\"url(#shadow)\"`), which WebKit ignores unless it is a `url(#…)`."
         },
         "padding": {
           "$ref": "#/$defs/ChannelValue",
@@ -4465,6 +4542,24 @@ for the API.
           "description": "Room in pixels between a non-linear coordinate space's drawing (a polar disc, a map) and the edge of the chart's box. It has no effect on a chart in linear coordinates.",
           "default": 30
         },
+        "effect": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Effect"
+            },
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Effect"
+              },
+              "minItems": 1
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "A filter over the whole figure, its axes, titles and legend included, drawn after layout so no box moves: an `Effect` strategy, a list of them applied in order (`[Effect.roughen(), Effect.threshold()]`), or a raw CSS filter string."
+        },
         "schema": {
           "type": "object",
           "additionalProperties": {},
@@ -4757,6 +4852,132 @@ for the API.
           "type": "object",
           "properties": {
             "kind": {
+              "const": "shadow"
+            },
+            "x": {
+              "type": "number",
+              "description": "How far right the shadow falls, in pixels.",
+              "default": 0
+            },
+            "y": {
+              "type": "number",
+              "description": "How far down the shadow falls, in pixels.",
+              "default": 2
+            },
+            "blur": {
+              "type": "number",
+              "minimum": 0,
+              "description": "How soft the shadow is: the standard deviation of its Gaussian blur, in pixels.",
+              "default": 4
+            },
+            "color": {
+              "type": "string",
+              "description": "The shadow's color, any CSS color, with its opacity.",
+              "default": "rgba(0, 0, 0, 0.35)"
+            }
+          },
+          "required": ["kind"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "blur"
+            },
+            "radius": {
+              "type": "number",
+              "minimum": 0,
+              "description": "The standard deviation of the blur, in pixels."
+            }
+          },
+          "required": ["kind", "radius"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "roughen"
+            },
+            "amount": {
+              "type": "number",
+              "minimum": 0,
+              "description": "How far an edge moves at most, in pixels.",
+              "default": 2
+            },
+            "scale": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "How long a wobble is, in pixels. A wobble much shorter than a letter tears small text.",
+              "default": 12
+            },
+            "seed": {
+              "type": "number",
+              "description": "Seed of the noise, so a render is the same every time. Another seed wobbles differently.",
+              "default": 1
+            }
+          },
+          "required": ["kind"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "grain"
+            },
+            "amount": {
+              "$ref": "#/$defs/Number",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "How dark the grain is, from 0 (none) to 1.",
+              "default": 0.5
+            },
+            "scale": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "How large a speck is, in pixels.",
+              "default": 1.5
+            },
+            "seed": {
+              "type": "number",
+              "description": "Seed of the noise, so a render is the same every time.",
+              "default": 1
+            }
+          },
+          "required": ["kind"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "threshold"
+            },
+            "spread": {
+              "type": "number",
+              "minimum": 0,
+              "description": "How far the ink spreads before the cut: the standard deviation of a blur, in pixels.",
+              "default": 0.5
+            },
+            "level": {
+              "$ref": "#/$defs/Number",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "The coverage above which a pixel is ink, from 0 to 1. A lower level makes thicker strokes.",
+              "default": 0.4
+            },
+            "jitter": {
+              "$ref": "#/$defs/Number",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "How much the level varies over the figure by a slow noise, so some strokes come out heavier than their neighbors.",
+              "default": 0.08
+            }
+          },
+          "required": ["kind"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
               "const": "grayscale"
             },
             "amount": {
@@ -4779,7 +5000,7 @@ for the API.
           "required": ["kind"]
         }
       ],
-      "description": "How a mark's or a layer's drawing is filtered as one picture: the value of its `effect` option, beside a raw CSS filter string. `luminanceToAlpha` turns a drawing into a mask shape."
+      "description": "How a mark's or a layer's drawing is filtered as one picture, after layout, so no box moves: the value of its `effect` option, alone or in a list applied in order, beside a raw CSS filter string. Each is drawn as an SVG `<filter>`. `luminanceToAlpha` turns a drawing into a mask shape."
     },
     "Tiling": {
       "anyOf": [
