@@ -269,6 +269,72 @@ async function main() {
     );
   }
 
+  console.log(
+    "\n# content that does not fill a sized box sits beside its axes"
+  );
+  {
+    // Circles sized by area keep one data unit as long on y as on x
+    // (#1087), so on y they fill only part of the 200 px plot, though the
+    // scope there is solved. They stand on the plot's bottom edge, with
+    // the x axis directly beneath them, and the plot stays 200 px.
+    const lakes = ["A", "B", "C"].map((lake, i) => ({
+      lake,
+      count: [40, 90, 60][i],
+    }));
+    const node = await chart(lakes, {
+      w: 300,
+      h: 200,
+      axes: { x: true, y: false },
+    })
+      .flow(spread({ by: "lake", dir: "x", spacing: 8 }))
+      .mark(circle({ area: "count", fill: "lake" }))
+      .resolve();
+    const data = await runLayout({ axes: true, legend: false }, node);
+    const plot = nodesOf(data.child).find((n) => n._chartBox === true)!;
+    const drawn = items({ items: lowerToDisplayList(data.child) });
+    const circles = drawn.filter((i) => i.kind === "ellipse");
+    const bottoms = circles.map((c) => c.cy + c.rx);
+    const labels = drawn.filter((i) => /^[ABC]$/.test(i.text ?? ""));
+    const bottom = Math.max(...bottoms);
+    check("the plot is 200 px tall", close(plot.dims[1].size, 200), {
+      plot: plot.dims[1].size,
+    });
+    check(
+      "every circle stands on one bottom edge",
+      circles.length === 3 && bottoms.every((b) => close(b, bottom)),
+      bottoms
+    );
+    check(
+      "the x axis labels sit directly beneath the circles",
+      labels.length === 3 &&
+        labels.every((l) => l.y > bottom && l.y - bottom < 24),
+      { labels: labels.map((l) => l.y), bottom }
+    );
+  }
+  {
+    // The same rule where the content maps no domain on y (#1320): a
+    // scatter that maps x only has its 50 px plot, and its points sit on
+    // the plot's bottom edge, beside the x axis.
+    const node = await chart([{ v: 1 }, { v: 5 }], { w: 100, h: 50 })
+      .flow(scatter({ x: "v" }))
+      .mark(circle({ r: 3 }))
+      .resolve();
+    const data = await runLayout({ axes: true }, node);
+    const drawn = items({ items: lowerToDisplayList(data.child) });
+    const bottoms = drawn
+      .filter((i) => i.kind === "ellipse")
+      .map((c) => c.cy + c.rx);
+    // The x axis line: a 1 px rule across the plot.
+    const line = drawn.find((i) => i.kind === "rect" && i.h === 1);
+    check(
+      "a scatter that maps x only: its points stand just above its x axis",
+      bottoms.length === 2 &&
+        line !== undefined &&
+        bottoms.every((b) => line.y! - b >= 0 && line.y! - b < 8),
+      { bottoms, axis: line?.y }
+    );
+  }
+
   console.log("\n# fr charts with axes split a chain's slack by their weights");
   {
     const data = [{ v: 1 }, { v: 5 }];

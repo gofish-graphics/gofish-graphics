@@ -210,7 +210,7 @@ export function readLegendOptions(
  *  bottom of a continuous y, which grows upward) or `"end"` (the far side).
  *  Frame-relative, matching the start/end vocabulary of alignment/distribute.
  *  When OMITTED, a continuous/difference X-axis defaults to the visual BOTTOM
- *  (see `defaultAxisSide` in `axes/elaborate.tsx`); an explicit `side`
+ *  (see `defaultAxisSide` in `axisDirection.ts`); an explicit `side`
  *  overrides that with the literal frame-relative seating. */
 export type AxisOptions =
   | boolean

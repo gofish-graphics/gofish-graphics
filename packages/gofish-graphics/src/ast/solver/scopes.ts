@@ -36,7 +36,11 @@ import { envFlag, room } from "../../util";
 import type { GoFishNode, RenderSession } from "../_node";
 import { fixedOverflow, warnLayout } from "../layoutWarnings";
 import { reachPast, type PlotForms } from "./plotForms";
-import { fromFrameStart, type AxisDirection } from "../axisDirection";
+import {
+  defaultAxisSide,
+  fromFrameStart,
+  type AxisDirection,
+} from "../axisDirection";
 
 export type ScopeKind = "root" | "sized" | "coord" | "recenter";
 
@@ -151,6 +155,26 @@ export const seatInBand = (
   px: fromFrameStart(seat.px, band, direction),
   anchor: seat.anchor,
 });
+
+/** How many of the `leftover` pixels a box of a stated size has past its
+ *  content on `axis` lie before the content in its axis order. The one rule
+ *  for where content that does not fill its box sits, whether or not the
+ *  box solved a scope (#1320): beside the axis that runs across it, on the
+ *  edge that axis seats on by default (`defaultAxisSide`). So on x the
+ *  content sits at the left, beside the y axis; on y it sits beside the x
+ *  axis, at the bottom under a continuous x and at the start of its y order
+ *  under a category x (the bottom of a bar chart, the top of a heatmap).
+ *  `cross` is the node's space on the other axis, and `direction` its y
+ *  direction. */
+export const leftoverBefore = (
+  axis: 0 | 1,
+  cross: UnderlyingSpace | undefined,
+  direction: AxisDirection,
+  leftover: number
+): number =>
+  defaultAxisSide(axis === 0 ? 1 : 0, cross, direction) === "end"
+    ? leftover
+    : 0;
 
 /** The pixel of data 0 in a box whose claim starts `offset` px above its low
  *  edge: a claim is measured from data 0, so data 0 sits `claim.descent(σ)`
@@ -633,14 +657,12 @@ export class ScopeRegistry {
    *
    * A scope root's size is its box, and it reports that box whatever σ it
    * maps its content at, so the other axis's content no longer fills its
-   * box. Its claim takes the leftover pixels after the content in screen
-   * terms, so the content sits at the box's top-left: on its axis order's
-   * far end when the order starts at the left or top, and at its start when
-   * a y-up order starts at the bottom. The content sits past the leftover
+   * box. Its claim takes the leftover pixels where any box of a stated size
+   * puts them ({@link leftoverBefore}), so the content sits beside its
+   * axes. The content sits past the leftover
    * before it by its seat (`seatInScope`): its `originPx` follows from that
    * claim, and a scope with no data 0 starts its content's box there
-   * (`startPx`). PROVISIONAL: where the leftover goes may be revisited once real
-   * use suggests a preference.
+   * (`startPx`).
    *
    * Only an axis with a data width binds. A one-value axis (a one-point
    * chart, every mark at one `datum`) has no width for σ to scale: it takes
@@ -671,17 +693,16 @@ export class ScopeRegistry {
     if (binding.length === 0) return undefined;
     const shared = Math.min(...binding.map((a) => a.sigma)); // binding axis wins
     const equalize = (info: EqualMeasureAxis, axis: 0 | 1): EqualizedAxis => {
-      const { claim, box, direction, space } = info;
+      const { claim, box, space } = info;
       const leftover = Math.max(0, box - Pwl.at(claim.width, shared));
-      // The leftover pixels before the content along the axis order: none
-      // when the order starts at the left or top, all of them when a y-up
-      // order starts at the bottom, and half of them on a one-value axis,
-      // whose value stays at the middle of its box (`solveScope`).
+      // The leftover pixels before the content along the axis order: half
+      // of them on a one-value axis, whose value stays at the middle of its
+      // box (`solveScope`), else as in any box of a stated size
+      // (`leftoverBefore`).
+      const cross = axis === 0 ? ay : ax;
       const before = isOneValue(space)
         ? leftover / 2
-        : direction === 1
-          ? 0
-          : leftover;
+        : leftoverBefore(axis, cross.space, ay.direction, leftover);
       const filled =
         leftover === 0
           ? claim

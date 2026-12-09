@@ -405,3 +405,20 @@ function reflectedView(target: Placeable): Placeable {
     },
   });
 }
+
+/**
+ * The edge an axis on `dim` seats on when its `side` is not given, in the
+ * owner's axis order (`"start"` or `"end"`). A continuous x axis sits at the
+ * bottom of the screen (`crossDirection` is its owner's y direction). Every
+ * other axis takes `"start"` in
+ * its frame: a y axis sits on the left, and a category x axis sits at the
+ * start of its y (the bottom of a bar chart, the top of a heatmap).
+ */
+export function defaultAxisSide(
+  dim: 0 | 1,
+  space: UnderlyingSpace | undefined,
+  crossDirection: AxisDirection
+): "start" | "end" {
+  if (dim === 1 || space === undefined || !isCONTINUOUS(space)) return "start";
+  return orientSide("end", crossDirection);
+}

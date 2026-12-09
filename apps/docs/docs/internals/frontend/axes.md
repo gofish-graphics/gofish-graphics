@@ -161,7 +161,7 @@ custom domain, is #1301.
 
 Each axis seats in a gutter on one cross-edge, chosen in the owner's **axis order**
 (`"start"` or `"end"`, see [Axis direction](/internals/layout/passes#axis-direction)).
-The default is `defaultAxisSide` (`axes/elaborate.tsx`), read off the owner's
+The default is `defaultAxisSide` (`axisDirection.ts`), read off the owner's
 `axisDirection` on the cross axis:
 
 - a continuous **x-axis renders at the visual bottom**: the `start` of a
@@ -169,6 +169,10 @@ The default is `defaultAxisSide` (`axes/elaborate.tsx`), read off the owner's
   top-down (a horizontal bar's category y, a faceted stack's facet y);
 - every other axis takes `start` in its frame: a y-axis on the left, and a category
   x-axis at the start of its y (the bottom of a bar chart, the top of a heatmap).
+
+The same default decides where content that does not fill a box of a stated
+size sits: beside the axis that runs across it (`leftoverBefore` in
+`solver/scopes.ts`, see [Passes](/internals/layout/passes)).
 
 The public `axes: { x: { side: "start" | "end" } }` option is the **override**:
 when specified it is honored **literally** (frame-relative: `"start"`=near,

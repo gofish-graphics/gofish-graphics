@@ -11,6 +11,7 @@ import {
 import type { DisplayList } from "gofish-ir";
 import {
   getScopeRegistry,
+  leftoverBefore,
   seatInBand,
   seatInScope,
   type ScopeSolution,
@@ -1813,18 +1814,25 @@ export const layer = createNodeOperatorSequential(
             // glyph whose marks fill only part of a shared domain keeps its
             // whole size, so it sits on its own baseline. Where its content
             // maps no domain it solves none, and its box covers its size
-            // from the start of what it holds, in its axis order, whether or
-            // not that fills it (#1320). The size is the literal one: what
-            // reaches past it (a stroke) adds around it, as it does for any
-            // box.
+            // around what it holds. Either way, content that leaves part of
+            // the size over sits where one rule puts it (`leftoverBefore`):
+            // beside the axis that runs across it (#1320). The size is
+            // the literal one: what reaches past it (a stroke) adds around
+            // it, as it does for any box.
             const px = node.fixedSize(axis);
             if (typeof px !== "number") return [lo, hi];
             const solved = scopes.fixedSolve(node, axis);
             if (solved !== undefined)
               return [Math.min(lo, 0), Math.max(hi, solved.box)];
-            return axis === 1 && direction === -1
-              ? [Math.min(lo, hi - px), hi]
-              : [lo, Math.max(hi, lo + px)];
+            const start =
+              lo -
+              leftoverBefore(
+                axis,
+                node._underlyingSpace?.[axis === 0 ? 1 : 0],
+                direction,
+                Math.max(0, px - (hi - lo))
+              );
+            return [start, Math.max(hi, start + px)];
           });
           const [minX, maxX] = hull[0];
           const [minY, maxY] = hull[1];
