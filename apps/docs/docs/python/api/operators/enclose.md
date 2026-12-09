@@ -45,9 +45,14 @@ chart(select_all(name)).mark(enclose(**options))
 chart(data).flow(op1, enclose(**options), op2).mark(mark)
 ```
 
-In the combinator form, a fresh child (a mark or an operator) is laid out the
-way [`layer`](/python/api/operators/layer) lays out its children, and the
-outline is drawn around it. A `ref(...)` child, or an operand of a
+In the combinator form, a fresh child (a mark or an operator) is laid out in
+the box the enclosure is handed less `padding` on each side, with its
+baseline at the enclosure's origin, and the outline is drawn around it. The
+enclosure passes its members' origin up unchanged, as a
+[`layer`](/python/api/operators/layer) does, so a parent lines it up with its
+siblings baseline to baseline. The outline reaches one `padding` past each
+edge of the members' box, so around a member that starts at 0 it starts one
+`padding` below 0. A `ref(...)` child, or an operand of a
 [`.relate()`](/python/api/constraints/relate) callback, is enclosed where it
 already is, without being moved.
 
@@ -87,6 +92,25 @@ layer([a, b, c]).relate(lambda a, b, c: [
 A member is read by its shape: a circle is a disc, a `line` is its segments at
 its stroke width, and any other node is its bounding box. The outline paints
 under the members.
+
+An `enclose` handed a size, e.g., by a `spread` or a chart's `w` and `h`, lays
+its members out in that size less `padding` on each side. A member that fills
+the width it is given leaves the padded box exactly that size, as a rect would
+be. Along its direction a `spread` places it by that box, so it stays inside
+the size; a `layer`, and a `spread` across its direction with the default
+`alignment="baseline"`, place it by its origin, so its outline starts one
+`padding` before
+([#1446](https://github.com/gofish-graphics/gofish-graphics/issues/1446)).
+`Shape.box()` and `Shape.fillet()` stay inside that box, but for half the
+stroke width, which reaches past it as a rect's does
+([#1428](https://github.com/gofish-graphics/gofish-graphics/issues/1428)). A
+blob, hull or spine can reach past it by up to about 3.5 px (less with a
+larger padding), and an oval may reach past it further. A member placed by
+data positions spans the pixels its positions map to, and the outline goes
+around that. A room narrower than twice the padding leaves the member no size,
+so the outline is wider than the room. A length in a member, such as a
+percent, still reads the room outside the padding
+([#1451](https://github.com/gofish-graphics/gofish-graphics/issues/1451)).
 
 `avoiding` lists the nodes the outline keeps out of, for every shape: a list
 of marks (`ref(...)`, a `.relate()` operand), or one `select_all(name)`. The
