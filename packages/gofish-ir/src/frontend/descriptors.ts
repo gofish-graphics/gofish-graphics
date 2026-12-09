@@ -680,7 +680,7 @@ const patternBackground: FieldSpec = {
 const patternAnchor: FieldSpec = {
   type: t.enum("page", "box"),
   default: "page",
-  doc: '"page" starts the tiles at the page\'s origin, so the pattern runs unbroken across neighboring shapes that share it; "box" starts them at the corner of the box of the shape it paints, rounded to whole pixels.',
+  doc: '"page" starts the tiles at the page\'s origin, so the pattern runs unbroken across neighboring shapes that share it; "box" starts them at the corner of the box the shape draws (inside its `inset`), rounded to whole pixels.',
 };
 /** The params of `lines` and `cross`, the patterns of lines. */
 const lineParams = {

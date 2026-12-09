@@ -135,6 +135,29 @@ console.log("\n# a box anchor starts the tiles at the shape's corner");
   );
 }
 
+console.log("\n# an inset rect's box anchor is the box it draws");
+{
+  const dl = await chart(
+    ["a", "b", "c"].map((cat) => ({ cat, count: 10 })),
+    { w: 213, h: 100, axes: false }
+  )
+    .flow(spread({ by: "cat", dir: "x", spacing: 0 }))
+    .mark(
+      rect({
+        h: "count",
+        fill: Pattern.lines({ anchor: "box", angle: 90 }),
+        inset: 3,
+      })
+    )
+    .toDisplayList();
+  const bars = rectsOf(dl);
+  check(
+    "each origin is the corner of the inset rect it paints",
+    bars.length === 3 && bars[0].x >= 3 && bars.every(originAtCorner),
+    bars.map((r: any) => ({ x: r.x, y: r.y, origin: r.style.fill.origin }))
+  );
+}
+
 console.log("\n# a box anchor's origin is a whole pixel; a page anchor's is 0");
 {
   // Three bars spread over 100 px sit at fractional corners.

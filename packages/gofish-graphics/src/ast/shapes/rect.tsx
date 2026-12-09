@@ -297,7 +297,7 @@ export const Rect = ({
       // pushed through `toPixel`) instead of JSX. Mirror the geometry the
       // legacy render computed.
       lower: (
-        { pageBox, intrinsicDims, transform, coordinateTransform, toPixel },
+        { toPageBox, intrinsicDims, transform, coordinateTransform, toPixel },
         _children,
         node
       ): DisplayList.DisplayItem[] => {
@@ -318,9 +318,11 @@ export const Rect = ({
           return { min, max, center: (min + max) / 2, size: max - min };
         });
 
-        const resolvedFill = resolvePaint(fill, node, pageBox);
+        // A box-anchored paint starts at the corner of the box it draws.
+        const drawnPageBox = () => toPageBox(drawn);
+        const resolvedFill = resolvePaint(fill, node, drawnPageBox);
         const resolvedStroke =
-          resolvePaint(stroke, node, pageBox) ?? resolvedFill ?? "black";
+          resolvePaint(stroke, node, drawnPageBox) ?? resolvedFill ?? "black";
 
         const elementStyle = lowerStyle({
           fill: resolvedFill,

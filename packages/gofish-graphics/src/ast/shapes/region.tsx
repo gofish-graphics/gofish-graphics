@@ -10,6 +10,7 @@ import {
   boxOfDims,
   boxOutline,
   insetBox,
+  ringExtent,
   insetConvex,
   outlinePaint,
   ringOutline,
@@ -194,7 +195,7 @@ export const Region = ({
       },
       lower: (
         {
-          pageBox,
+          toPageBox,
           intrinsicDims,
           transform,
           coordinateTransform,
@@ -204,15 +205,6 @@ export const Region = ({
         _children,
         node
       ): DisplayList.DisplayItem[] => {
-        const resolvedFill = resolvePaint(fill, node, pageBox);
-        const resolvedStroke =
-          resolvePaint(stroke, node, pageBox) ?? resolvedFill ?? "black";
-        const style = lowerStyle({
-          fill: resolvedFill,
-          stroke: resolvedStroke,
-          strokeWidth: strokeWidth ?? 0,
-          opacity,
-        });
         const linear =
           coordinateTransform === undefined ||
           coordinateTransform.type === "linear";
@@ -223,16 +215,6 @@ export const Region = ({
         const [tx, ty] = displayTranslate(transform);
         const [x0, x1] = [drawn.box.min[0] + tx, drawn.box.max[0] + tx];
         const [y0, y1] = [drawn.box.min[1] + ty, drawn.box.max[1] + ty];
-        if (outline === undefined && linear)
-          return [
-            rectItemFromBox(x0, x1, y0, y1, toPixel, {
-              rx: 0,
-              ry: 0,
-              style,
-              datum: node.datum,
-              role: roleFor(node.datum),
-            }),
-          ];
         // The outline in layout pixels, through the node's `local` map; the
         // box's corners when there is no outline.
         const points: [number, number][] =
@@ -244,6 +226,30 @@ export const Region = ({
                 [x1, y1],
                 [x0, y1],
               ];
+        // A box-anchored paint starts at the corner of the box it draws.
+        const drawnPageBox = () => {
+          const e = ringExtent(points);
+          return toPageBox({ min: [e.minX, e.minY], max: [e.maxX, e.maxY] });
+        };
+        const resolvedFill = resolvePaint(fill, node, drawnPageBox);
+        const resolvedStroke =
+          resolvePaint(stroke, node, drawnPageBox) ?? resolvedFill ?? "black";
+        const style = lowerStyle({
+          fill: resolvedFill,
+          stroke: resolvedStroke,
+          strokeWidth: strokeWidth ?? 0,
+          opacity,
+        });
+        if (outline === undefined && linear)
+          return [
+            rectItemFromBox(x0, x1, y0, y1, toPixel, {
+              rx: 0,
+              ry: 0,
+              style,
+              datum: node.datum,
+              role: roleFor(node.datum),
+            }),
+          ];
         return [
           ringItem(points, coordinateTransform, toPixel, node.datum, style),
         ];

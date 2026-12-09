@@ -54,6 +54,7 @@ import { toDisplayList } from "./displayList/toDisplayList";
 import { markShapeOnly } from "./displayList/shapeOnly";
 import { lowerChildrenOffset, pixelBox } from "./displayList/lowerHelpers";
 import { computeTransformedBoundingBox } from "./coordinateTransforms/coordUtils";
+import type { Box } from "./geometry/box";
 import { filterOver, type NodeFilter } from "./drawEffect";
 import {
   BAKE_BOUNDARY_TYPES,
@@ -463,6 +464,11 @@ export type Lower = (
      *  computed on first call: a pattern anchored to the box reads it, as
      *  the node's `effect` does for its filter region. */
     pageBox: () => PageBox;
+    /** A box where the node's parent placed it (its `intrinsicDims` frame
+     *  plus its translate) on the page, as `pageBox` maps the node's own
+     *  box. A shape that draws a box other than its layout box, as an
+     *  inset `rect` or `region` does, anchors its paints to that box. */
+    toPageBox: (placed: Box) => PageBox;
   },
   children: DisplayList.DisplayItem[],
   node: GoFishNode
@@ -483,8 +489,22 @@ function pageBoxOf(
   toPixel: ToPixel
 ): PageBox {
   const [x, y] = displayDims(intrinsicDims, transform);
-  const [x0, x1] = [x.min, x.min + x.size].sort((a, b) => a - b);
-  const [y0, y1] = [y.min, y.min + y.size].sort((a, b) => a - b);
+  return placedPageBox(
+    { min: [x.min, y.min], max: [x.min + x.size, y.min + y.size] },
+    coordinateTransform,
+    toPixel
+  );
+}
+
+/** A box in the frame a node's parent placed it in, on the page: through
+ *  the coordinate transform, when there is one, then `toPixel`. */
+function placedPageBox(
+  placed: Box,
+  coordinateTransform: CoordinateTransform | undefined,
+  toPixel: ToPixel
+): PageBox {
+  const [x0, x1] = [placed.min[0], placed.max[0]].sort((a, b) => a - b);
+  const [y0, y1] = [placed.min[1], placed.max[1]].sort((a, b) => a - b);
   const b =
     coordinateTransform === undefined
       ? { minX: x0, maxX: x1, minY: y0, maxY: y1 }
@@ -3551,6 +3571,8 @@ export class GoFishNode {
         toPixel,
         local: ([x, y]) => [x + tx, direction * y + ty],
         pageBox,
+        toPageBox: (placed) =>
+          placedPageBox(placed, coordinateTransform, toPixel),
       },
       [],
       this

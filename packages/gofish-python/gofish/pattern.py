@@ -34,7 +34,7 @@ def lines(*, angle: Optional[float] = None, gap: Optional[float] = None, width: 
         width: The width of each line, in pixels. Default 1.
         color: The color of what the pattern draws, or a field name, read from the rows of the mark it paints and mapped through the color scale. Default "black".
         background: The color under the unit, over each whole tile, or a field name. Default none: the shape shows what is under it between the copies. A label on the shape picks its color against it.
-        anchor: "page" starts the tiles at the page's origin, so the pattern runs unbroken across neighboring shapes that share it; "box" starts them at the corner of the box of the shape it paints, rounded to whole pixels. Default "page".
+        anchor: "page" starts the tiles at the page's origin, so the pattern runs unbroken across neighboring shapes that share it; "box" starts them at the corner of the box the shape draws (inside its `inset`), rounded to whole pixels. Default "page".
     """
     if angle is not None:
         if not (isinstance(angle, (int, float)) and not isinstance(angle, bool)):
@@ -84,7 +84,7 @@ def cross(*, angle: Optional[float] = None, gap: Optional[float] = None, width: 
         width: The width of each line, in pixels. Default 1.
         color: The color of what the pattern draws, or a field name, read from the rows of the mark it paints and mapped through the color scale. Default "black".
         background: The color under the unit, over each whole tile, or a field name. Default none: the shape shows what is under it between the copies. A label on the shape picks its color against it.
-        anchor: "page" starts the tiles at the page's origin, so the pattern runs unbroken across neighboring shapes that share it; "box" starts them at the corner of the box of the shape it paints, rounded to whole pixels. Default "page".
+        anchor: "page" starts the tiles at the page's origin, so the pattern runs unbroken across neighboring shapes that share it; "box" starts them at the corner of the box the shape draws (inside its `inset`), rounded to whole pixels. Default "page".
     """
     if angle is not None:
         if not (isinstance(angle, (int, float)) and not isinstance(angle, bool)):
@@ -133,7 +133,7 @@ def dots(*, gap: Optional[float] = None, r: Optional[float] = None, color: Optio
         r: The radius of each dot, in pixels. Default 1.
         color: The color of what the pattern draws, or a field name, read from the rows of the mark it paints and mapped through the color scale. Default "black".
         background: The color under the unit, over each whole tile, or a field name. Default none: the shape shows what is under it between the copies. A label on the shape picks its color against it.
-        anchor: "page" starts the tiles at the page's origin, so the pattern runs unbroken across neighboring shapes that share it; "box" starts them at the corner of the box of the shape it paints, rounded to whole pixels. Default "page".
+        anchor: "page" starts the tiles at the page's origin, so the pattern runs unbroken across neighboring shapes that share it; "box" starts them at the corner of the box the shape draws (inside its `inset`), rounded to whole pixels. Default "page".
     """
     if gap is not None:
         if not (isinstance(gap, (int, float)) and not isinstance(gap, bool)):
@@ -174,7 +174,7 @@ def solid(*, color: Optional[str] = None, background: Optional[str] = None, anch
     Args:
         color: The color of what the pattern draws, or a field name, read from the rows of the mark it paints and mapped through the color scale. Default "black".
         background: The color under the unit, over each whole tile, or a field name. Default none: the shape shows what is under it between the copies. A label on the shape picks its color against it.
-        anchor: "page" starts the tiles at the page's origin, so the pattern runs unbroken across neighboring shapes that share it; "box" starts them at the corner of the box of the shape it paints, rounded to whole pixels. Default "page".
+        anchor: "page" starts the tiles at the page's origin, so the pattern runs unbroken across neighboring shapes that share it; "box" starts them at the corner of the box the shape draws (inside its `inset`), rounded to whole pixels. Default "page".
     """
     if anchor is not None:
         if not isinstance(anchor, str):
@@ -200,7 +200,7 @@ def repeat(unit: Mark, /, *, spacing: Optional[float | tuple] = None, angle: Opt
         spacing: Pixels between neighboring copies: one number for both axes, or `[x, y]`. Default 0.
         angle: Degrees the whole repeat is turned, counterclockwise. Default 0.
         background: The color under the unit, over each whole tile, or a field name. Default none: the shape shows what is under it between the copies. A label on the shape picks its color against it.
-        anchor: "page" starts the tiles at the page's origin, so the pattern runs unbroken across neighboring shapes that share it; "box" starts them at the corner of the box of the shape it paints, rounded to whole pixels. Default "page".
+        anchor: "page" starts the tiles at the page's origin, so the pattern runs unbroken across neighboring shapes that share it; "box" starts them at the corner of the box the shape draws (inside its `inset`), rounded to whole pixels. Default "page".
     """
     if spacing is not None:
         if isinstance(spacing, (int, float)) and not isinstance(spacing, bool):

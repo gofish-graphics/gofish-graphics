@@ -436,7 +436,7 @@ number. A shape's
 `lower` then calls `resolvePaint` with the `pageBox` its `lower` is given,
 which returns the color, or the tile with its origin (a palette's pattern
 through the scale's `patterns` map): `[0, 0]` for `anchor: "page"`, the corner
-of the shape's box on the page, rounded to whole pixels, for `anchor: "box"`.
+of the box the shape draws on the page (inside an `inset`), rounded to whole pixels, for `anchor: "box"`.
 The rounding keeps a tile that `tileOf` put on whole pixels on whole page
 pixels, wherever the box sits. Since
 `origin` and `angle` are page pixels, a coordinate transform bends the shape and

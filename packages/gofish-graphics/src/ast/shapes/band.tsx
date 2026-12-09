@@ -455,14 +455,25 @@ export const Band = ({
         };
       },
       lower: (
-        { pageBox, renderData, coordinateTransform, toPixel, local },
+        { toPageBox, renderData, coordinateTransform, toPixel, local },
         _children,
         node
       ): DisplayList.DisplayItem[] => {
-        const { path, points } = renderData as LaidOutBand;
-        const resolvedFill = resolvePaint(fill, node, pageBox);
+        const { path, points, edges } = renderData as LaidOutBand;
+        // A box-anchored paint starts at the corner of the box it draws: its
+        // edges' hull, drawn in by `inset`, where its parent placed it.
+        const drawnPageBox = () => {
+          const [v0, v1] = hullOfEdges(edges);
+          const { min: u0, max: u1 } = edges.upper.domain;
+          const [a, b] = [local(point(u0, v0)), local(point(u1, v1))];
+          return toPageBox({
+            min: [Math.min(a[0], b[0]), Math.min(a[1], b[1])],
+            max: [Math.max(a[0], b[0]), Math.max(a[1], b[1])],
+          });
+        };
+        const resolvedFill = resolvePaint(fill, node, drawnPageBox);
         const resolvedStroke =
-          resolvePaint(stroke, node, pageBox) ?? resolvedFill ?? "black";
+          resolvePaint(stroke, node, drawnPageBox) ?? resolvedFill ?? "black";
         const placed = mapPathPoints(path, local);
         // Under a coordinate transform the exact path is resampled through
         // it, adaptively, to half a pixel; with none it is drawn as it is.
