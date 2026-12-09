@@ -22,6 +22,7 @@ const {
   enclose,
   ellipse,
   filter,
+  fr,
   layer,
   live,
   pack,
@@ -33,6 +34,7 @@ const {
   selectAll,
   Shape,
   spread,
+  text,
   tile,
 } = GoFish as any;
 
@@ -535,6 +537,136 @@ const steady = (name: string, members: Member[], o: any) => {
     padding: 6,
     avoiding: [],
   });
+}
+
+console.log("\n# enclose lays its members out inside the box it is handed");
+const at = (a: number, b: number) => Math.abs(a - b) < 0.05;
+/** A display list's rects of one fill. */
+const byFill = (dl: any, fill: string) =>
+  items(dl).filter((it) => it.kind === "rect" && it.style?.fill === fill) as any[];
+{
+  // A member reads the box less the padding as its room, whether it fills
+  // its room (the outline drew 220 px in 200 px when the member filled the
+  // whole box) or takes an fr weight of it, so the outline is the box. A
+  // room narrower than twice the padding leaves a filling member no size.
+  const boxed = (w: any) =>
+    enclose({ shape: Shape.box(), padding: 10, stroke: "none", fill: "#ddd" }, [
+      rect({ w, h: 50, fill: "red" }),
+    ]);
+  for (const [name, w, box, inner] of [
+    ["no w", undefined, 200, 180],
+    ["fr(1)", fr(1), 200, 180],
+    ["no w", undefined, 15, 0],
+  ] as const) {
+    const dl = await boxed(w).toDisplayList({ w: box, h: 200 });
+    const [outline] = byFill(dl, "#ddd");
+    const [member] = byFill(dl, "red");
+    check(
+      `a member with ${name} in a ${box} px box is ${inner} px wide`,
+      at(outline.x, 0) &&
+        at(outline.w, inner + 20) &&
+        at(member.x, 10) &&
+        at(member.w, inner),
+      JSON.stringify([outline, member])
+    );
+  }
+}
+
+console.log("\n# an enclose passes its members' origin up unchanged");
+{
+  const p = 12;
+  const o = { shape: Shape.box(), padding: p, fill: "#ddd", stroke: "none" };
+
+  // A flow-step enclose around data bars: the bars stay on one zero line,
+  // and the negative bar points down from it.
+  {
+    const dl = await chart([
+      { k: "a", v: 30 },
+      { k: "b", v: -20 },
+      { k: "c", v: 10 },
+    ])
+      .flow(spread({ by: "k", dir: "x", spacing: 10 }), enclose(o))
+      .mark(rect({ h: "v", w: 20, fill: "#4c78a8" }))
+      .toDisplayList({ w: 300, h: 300 });
+    const [a, b, c] = byFill(dl, "#4c78a8").sort((m, n) => m.x - n.x);
+    const zero = a.y + a.h;
+    check(
+      "enclosed bars share one zero line, and a negative bar hangs below it",
+      at(c.y + c.h, zero) &&
+        at(b.y, zero) &&
+        at(a.h / c.h, 3) &&
+        at(a.h / b.h, 1.5),
+      JSON.stringify([a, b, c])
+    );
+  }
+
+  // A member whose positions are one level down keeps them: it lines up
+  // with the same rect outside the enclose.
+  {
+    const dl = await layer([
+      rect({ x: 100, y: 50, w: 10, h: 10, fill: "#bbb" }),
+      enclose(o, [
+        layer([
+          rect({ x: 100, y: 50, w: 10, h: 10, fill: "#4c78a8" }),
+          rect({ x: 150, y: 80, w: 10, h: 10, fill: "#4c78a8" }),
+        ]),
+      ]),
+    ]).toDisplayList({ w: 300, h: 300 });
+    const [gray] = byFill(dl, "#bbb");
+    const [first] = byFill(dl, "#4c78a8").sort((m, n) => m.x - n.x);
+    check(
+      "a layer of positioned rects in an enclose keeps its positions",
+      at(first.x, gray.x) && at(first.y, gray.y),
+      JSON.stringify([gray, first])
+    );
+  }
+
+  // In a spread aligned by baseline, an enclosed text sits on its
+  // siblings' baseline.
+  {
+    const dl = await spread({ dir: "x", spacing: 10, alignment: "baseline" }, [
+      text({ text: "Hello", fontSize: 20 }),
+      enclose(o, [text({ text: "World", fontSize: 20 })]),
+    ]).toDisplayList({ w: 300, h: 100 });
+    const [hello, world] = items(dl).filter(
+      (it) => it.kind === "text"
+    ) as any[];
+    check(
+      "an enclosed text shares its siblings' baseline",
+      at(hello.y, world.y),
+      JSON.stringify([hello, world])
+    );
+  }
+
+  // A spread places by box, so the outline starts where the rect above it
+  // does, and the member sits one padding in.
+  {
+    const dl = await spread({ dir: "y", spacing: 8, alignment: "start" }, [
+      rect({ w: 60, h: 40, fill: "#bbb" }),
+      enclose(o, [rect({ w: 60, h: 40, fill: "#4c78a8" })]),
+    ]).toDisplayList({ w: 120, h: 140 });
+    const [gray] = byFill(dl, "#bbb");
+    const [outline] = byFill(dl, "#ddd");
+    const [member] = byFill(dl, "#4c78a8");
+    check(
+      "in a spread with alignment start, the outline lines up with its sibling",
+      at(outline.x, gray.x) && at(member.x, outline.x + p),
+      JSON.stringify([gray, outline, member])
+    );
+  }
+
+  // A member with a pixel position of its own keeps it, and its enclosure
+  // claims the padded box where it is (96 to 114 px).
+  const positioned = await enclose({ padding: 4, stroke: "none" }, [
+    rect({ x: 100, y: 50, w: 10, h: 10 }),
+  ]);
+  positioned.resolveUnderlyingSpace();
+  const [claim] = positioned.resolveExtent();
+  check(
+    "an enclose around a positioned member claims the box where it is",
+    at(claim.ascent.intercept, 114) && at(claim.descent.intercept, -96),
+    JSON.stringify(claim)
+  );
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

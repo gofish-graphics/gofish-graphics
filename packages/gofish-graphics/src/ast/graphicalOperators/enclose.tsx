@@ -14,8 +14,11 @@
  *
  * It is a relational mark (`createRelationalMark`), so it has the forms
  * `line` and `ribbon` have, and one more:
- *  - combinator `enclose(opts, children)`: fresh children are laid out as
- *    `layer` lays them out, and `ref(...)` children (or `.relate()`
+ *  - combinator `enclose(opts, children)`: fresh children are laid out in
+ *    the box it is handed less `padding` on each side, with their
+ *    baselines at its origin, which it passes up unchanged (the outline
+ *    reaches one `padding` past each edge of the members' box), and
+ *    `ref(...)` children (or `.relate()`
  *    operands) are enclosed where they already are;
  *  - bag `chart(selectAll(name)).mark(enclose(opts))`: the refs are the
  *    members, one outline per group when the flow groups them;
@@ -172,9 +175,10 @@ function Enclose(
         UNDEFINED,
         UNDEFINED,
       ],
-      // Over fresh members, each laid at the outline's origin, the outline
-      // claims their union grown by the padding. Around refs it is placed
-      // from them (`placedFromRefs` below), and claims nothing of its own.
+      // Over fresh members, whose baselines sit at its origin, the outline
+      // claims their union grown by the padding on each side, and its
+      // baseline is theirs. Around refs it is placed from them
+      // (`placedFromRefs` below), and claims nothing of its own.
       resolveExtent: (childExtents) =>
         ([0, 1] as const).map((axis) => {
           const own = childExtents.slice(0, memberCount).map((e) => e[axis]);
@@ -203,14 +207,26 @@ function Enclose(
             );
           return fillingLayout(shape, padding, size, scales, children, space);
         }
+        // Handed a box, the members are laid out in the box less the padding
+        // on each side, so the padded outline around members that fill that
+        // room is the box's size (its stroke reaches past it, as a rect's
+        // does). Where it lies is up to the parent: a spread places it by its
+        // box, a layer by its origin (#1446). An avoided node is a ref,
+        // which keeps its target's box whatever size it is handed.
+        // TODO(#1449): under a coord the size is in the coord's units (an
+        // angle in radians under polar), so this pixel padding is read in
+        // them, as `spread`'s pixel `spacing` is.
+        // TODO(#1451): a length in a member (`percent(100)`) still reads the
+        // room outside the padding.
+        const inner = size.map((s) => Math.max(0, s - 2 * padding)) as Size;
         // Child placement (`placeUnplacedChild`): a FRESH child reports an
         // undefined translate until placed, so its baseline is placed at the
-        // origin. An already-placed operand
-        // (a `ref(...)`, which reconciles its own translate against its LCA
-        // in `GoFishRef.layout`) must not be re-placed: `GoFishRef.place()`
-        // has no ledger to make that a no-op.
+        // origin, and the enclosure's baseline is theirs. An already-placed
+        // operand (a `ref(...)`, which reconciles its own translate against
+        // its LCA in `GoFishRef.layout`) must not be re-placed:
+        // `GoFishRef.place()` has no ledger to make that a no-op.
         const placed = children.map((child) => {
-          const p = child.layout(size, scales);
+          const p = child.layout(inner, scales);
           placeUnplacedChild(p);
           return p;
         });
@@ -345,8 +361,9 @@ function Enclose(
   // Around placed members, the outline is placed from its refs, as a label
   // beside a ref is: the claim walk knows where it lands when it knows where
   // every member does (#493 placement claims). Its claim is the members'
-  // padded box. That is exact for `Shape.box()`, and a blob lies inside it;
-  // an oval may reach past it, and that reach is ink.
+  // padded box. That is exact for `Shape.box()` and `Shape.fillet()`; a
+  // blob, hull or spine reaches up to about 3.5 px past it (#1161), and an
+  // oval may reach further. That reach is ink.
   if (memberCount > 0 && members.every((m) => m instanceof GoFishRef))
     node.placedFromRefs = (frame, axis) =>
       paddedPlacement(
