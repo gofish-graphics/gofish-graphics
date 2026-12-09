@@ -368,12 +368,13 @@ console.log("# space: one seating rule");
   );
 }
 
-console.log("# space: equal measure seats the content at its box's top-left");
+console.log("# space: equal measure seats the content beside its x axis");
 {
   // x and y share a declared unit, so both take the binding σ (x's, 100).
   // y has 100 px left over. Its content has no data 0, so the scope seats
-  // its box: after the leftover where y grows upward (its start is the
-  // bottom), at the start where it reads top-down.
+  // its box beside the continuous x axis, at the bottom of the screen (#1320,
+  // decided 2026-12-09): at the start where y grows upward (its start is the
+  // bottom), after the leftover where it reads top-down.
   const scopes = new ScopeRegistry();
   const u = declared("plane");
   const x = CONTINUOUS(interval(0, 4), "pinned", u);
@@ -392,13 +393,13 @@ console.log("# space: equal measure seats the content at its box's top-left");
   const up = seatInScope(yAt(-1), y).seat;
   const down = seatInScope(yAt(1), y).seat;
   ok(
-    "a y-up content's box starts past the leftover, so it sits at the top",
-    yAt(-1).sigma === 100 && up.px === 100 && up.anchor === "min",
+    "a y-up content's box starts at the start edge, so it sits at the bottom",
+    yAt(-1).sigma === 100 && up.px === 0 && up.anchor === "min",
     JSON.stringify(up)
   );
   ok(
-    "a top-down content's box starts at the start edge",
-    down.px === 0 && down.anchor === "min",
+    "a top-down content's box starts past the leftover, so it sits at the bottom",
+    down.px === 100 && down.anchor === "min",
     JSON.stringify(down)
   );
 }
@@ -1104,7 +1105,9 @@ console.log("# space: a wiggle stack's 0");
   const gap = (samples: number) => {
     const us = Array.from({ length: samples + 1 }, (_, j) => (2 * j) / samples);
     const bottoms = d3Wiggle(curves.map((c) => us.map(c)));
-    return Math.max(...us.map((u, j) => Math.abs(bottoms[j] + exactZero.at(u))));
+    return Math.max(
+      ...us.map((u, j) => Math.abs(bottoms[j] + exactZero.at(u)))
+    );
   };
   const coarse = gap(50);
   const fine = gap(5000);
@@ -1139,7 +1142,10 @@ console.log("# space: a wiggle stack's 0");
     "over boxes the wiggle is the start",
     JSON.stringify(
       chainFold(
-        [F.constant({ ascent: 3, descent: 0 }), F.constant({ ascent: 2, descent: 0 })],
+        [
+          F.constant({ ascent: 3, descent: 0 }),
+          F.constant({ ascent: 2, descent: 0 }),
+        ],
         { kind: "wiggle" }
       ).at(0)
     ) === JSON.stringify({ ascent: 5, descent: 0 })
@@ -1163,7 +1169,10 @@ console.log("# space: a wiggle stack's 0");
     JSON.stringify(boxAndBand)
   );
   const middled = chainFold(
-    [F.constant({ ascent: 3, descent: 0 }), F.constant({ ascent: 2, descent: 0 })],
+    [
+      F.constant({ ascent: 3, descent: 0 }),
+      F.constant({ ascent: 2, descent: 0 }),
+    ],
     { kind: "middle" }
   ).at(0);
   ok(
@@ -1171,7 +1180,10 @@ console.log("# space: a wiggle stack's 0");
     middled.ascent === 2.5 && middled.descent === 2.5
   );
   const ended = chainFold(
-    [F.constant({ ascent: 3, descent: 0 }), F.constant({ ascent: 2, descent: 0 })],
+    [
+      F.constant({ ascent: 3, descent: 0 }),
+      F.constant({ ascent: 2, descent: 0 }),
+    ],
     { kind: "end" }
   ).at(0);
   ok(
@@ -1179,11 +1191,14 @@ console.log("# space: a wiggle stack's 0");
     ended.ascent === 0 && ended.descent === 5
   );
   const anchored = chainFold(
-    [F.constant({ ascent: 3, descent: 1 }), F.constant({ ascent: 2, descent: 0 })],
+    [
+      F.constant({ ascent: 3, descent: 1 }),
+      F.constant({ ascent: 2, descent: 0 }),
+    ],
     { kind: "at", part: 0, point: "start" }
   ).at(0);
   ok(
-    "at(part, \"start\") is the start of the part's box, below its tail",
+    'at(part, "start") is the start of the part\'s box, below its tail',
     anchored.ascent === 5 && anchored.descent === 0,
     JSON.stringify(anchored)
   );
