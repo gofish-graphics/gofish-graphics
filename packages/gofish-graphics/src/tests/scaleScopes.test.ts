@@ -713,6 +713,73 @@ async function main() {
     );
   }
 
+  // Every data paint takes a scale, a fill and a stroke alike, whatever its
+  // values are: a function that returns CSS names returns categories, so
+  // they take palette colors and legend entries. A literal color is given
+  // as a constant.
+  {
+    const a = rain.filter((d) => d.station === "A");
+    const dl = await chart(a, { w: 200, h: 100 })
+      .flow(spread({ by: "quarter", dir: "x" }))
+      .mark(
+        rect({
+          h: "rain",
+          fill: "quarter",
+          stroke: (d: (typeof rain)[number]) =>
+            d.rain > 50 ? "black" : "white",
+        })
+      )
+      .toDisplayList({ axes: false });
+    const strokes = (items(dl) as any[])
+      .filter((i) => i.kind === "rect" && i.datum)
+      .map((i) => i.style?.stroke);
+    const texts = (items(dl) as any[])
+      .filter((i) => i.kind === "text")
+      .map((i) => i.text);
+    check(
+      "a stroke function that returns CSS names takes palette colors",
+      strokes.length === 2 &&
+        strokes.every((s) => typeof s === "string" && s.startsWith("#")) &&
+        strokes[0] !== strokes[1],
+      strokes
+    );
+    check(
+      "a stroke function that returns CSS names gets legend entries",
+      texts.includes("black") && texts.includes("white"),
+      texts
+    );
+    // A function reads no column, so its values have a scale of their own
+    // in the scope (`colorKey`: no unit, no column), apart from a column's
+    // even where both return the same categories: two legend entries each.
+    const twice = await chart(a, { w: 200, h: 100 })
+      .flow(spread({ by: "quarter", dir: "x" }))
+      .mark(
+        rect({
+          h: "rain",
+          fill: "quarter",
+          stroke: (d: (typeof rain)[number]) => d.quarter,
+        })
+      )
+      .toDisplayList({ axes: false });
+    const q1 = (items(twice) as any[]).filter(
+      (i) => i.kind === "text" && i.text === "Q1"
+    ).length;
+    check(
+      "a function's values and a column's are two scales, even when equal",
+      q1 === 2,
+      q1
+    );
+    // The same stroke read from the column shares the fill's scale.
+    const once = await chart(a, { w: 200, h: 100 })
+      .flow(spread({ by: "quarter", dir: "x" }))
+      .mark(rect({ h: "rain", fill: "quarter", stroke: "quarter" }))
+      .toDisplayList({ axes: false });
+    const q1once = (items(once) as any[]).filter(
+      (i) => i.kind === "text" && i.text === "Q1"
+    ).length;
+    check("a stroke read from the fill's column shares its scale", q1once === 1, q1once);
+  }
+
   // `scales: "independent"` owns every color scale under the chart, a
   // color read through a function included: each panel restarts the
   // palette, as it does for the same colors read from a column. C's

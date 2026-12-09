@@ -113,6 +113,17 @@ connector borrows the color value of the first mark it connects (its
 chart that owns its color scale and the connector is not. A node made after
 the pass (a chrome ring) changes nothing.
 
+A fill and a stroke follow one rule: every data paint takes a scale. A
+function's values are data like a column's, so a stroke
+`d => d.rain > 50 ? "black" : "white"` maps `"black"` and `"white"` to
+palette colors and lists them in the legend. (A value that is already a
+hex, `rgb` or `hsl` color is drawn as it is, as the default range skips it.)
+A literal color is given as a constant (`stroke: "black"`), which no scale reads. A function reads no
+column, so its values have a scale of their own in the scope, apart from a
+column's even when they are the same categories: `fill: "station"` beside
+`stroke: d => d.station` lists each station twice. Reading both from the
+column (`stroke: "station"`) gives them one scale.
+
 A statement (a chart's `color`, its node's `colorConfig`) is applied where it
 is made, to the scales of the values under it. Ranges are not keyed by unit
 yet (#1324): the first statement to reach a scale gives its range, so two

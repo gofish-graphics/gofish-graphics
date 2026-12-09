@@ -153,8 +153,8 @@ def rect(*, debug: Optional[bool] = None, x: Optional[int | float | str] = None,
         h: Height. Also `percent(n)`, n percent of the room it is laid out in (its parent's, or the canvas), or `fr(k)`, k shares of the room its nearest scope divides.
         em_y: Embed y in the parent's y space.
         dims: Box dimensions by axis name: x/y, or a name the enclosing coordinate space declares (polar theta/r, geo lon/lat). Each value is a position (like x) or an interval {min, center, max, size, embedded}.
-        fill: Fill color, or a field name for a color scale.
-        stroke: Stroke color. Defaults to `fill`.
+        fill: Fill color, or a field name or accessor for a color scale. A CSS color name read from data is a category like any other, so give a literal color as a constant.
+        stroke: Stroke color, or a field name or accessor for a color scale, as for `fill`. Defaults to `fill`.
         stroke_width: Stroke width in pixels. Default 0.
         opacity: Opacity, 0 to 1. Default 1.
         effect: A filter over this whole drawing: an `Effect` strategy (`Effect.grayscale()`, `Effect.luminanceToAlpha()`) or a raw CSS filter string (`"blur(2px)"`, `"url(#shadow)"`).
@@ -212,8 +212,8 @@ def circle(*, debug: Optional[bool] = None, x: Optional[int | float | str] = Non
         effect: A filter over this whole drawing: an `Effect` strategy (`Effect.grayscale()`, `Effect.luminanceToAlpha()`) or a raw CSS filter string (`"blur(2px)"`, `"url(#shadow)"`).
         r: Radius. The diameter is 2r for a number (pixels), a field name, or an accessor alike. Pass at most one of r, area, w, and h.
         area: Area. A number is square pixels. A field name or an accessor is data, summed over the mark's rows, and the circle's area is proportional to it, so its radius grows with the square root. Pass at most one of r, area, w, and h.
-        fill: Fill color, or a field name for a color scale.
-        stroke: Stroke color. Defaults to `fill`.
+        fill: Fill color, or a field name or accessor for a color scale. A CSS color name read from data is a category like any other, so give a literal color as a constant.
+        stroke: Stroke color, or a field name or accessor for a color scale, as for `fill`. Defaults to `fill`.
         stroke_width: Stroke width in pixels. Default 0.
         opacity: Opacity, 0 to 1, applied to fill and stroke: a number, a field name, or a per-datum accessor (in JS also a `live(...)` value, which does not cross the wire). Default 1.
         fill_opacity: Opacity of the fill alone, 0 to 1. The stroke keeps `opacity`.
@@ -262,8 +262,8 @@ def ellipse(*, debug: Optional[bool] = None, x: Optional[int | float | str] = No
         em_y: Embed y in the parent's y space.
         dims: Box dimensions by axis name: x/y, or a name the enclosing coordinate space declares (polar theta/r, geo lon/lat). Each value is a position (like x) or an interval {min, center, max, size, embedded}.
         effect: A filter over this whole drawing: an `Effect` strategy (`Effect.grayscale()`, `Effect.luminanceToAlpha()`) or a raw CSS filter string (`"blur(2px)"`, `"url(#shadow)"`).
-        fill: Fill color, or a field name for a color scale.
-        stroke: Stroke color. Defaults to `fill`.
+        fill: Fill color, or a field name or accessor for a color scale. A CSS color name read from data is a category like any other, so give a literal color as a constant.
+        stroke: Stroke color, or a field name or accessor for a color scale, as for `fill`. Defaults to `fill`.
         stroke_width: Stroke width in pixels. Default 0.
         opacity: Opacity, 0 to 1. Default 1.
         fill_opacity: Opacity of the fill alone, 0 to 1. The stroke keeps `opacity`.
@@ -312,8 +312,8 @@ def petal(*, debug: Optional[bool] = None, x: Optional[int | float | str] = None
         em_y: Embed y in the parent's y space.
         dims: Box dimensions by axis name: x/y, or a name the enclosing coordinate space declares (polar theta/r, geo lon/lat). Each value is a position (like x) or an interval {min, center, max, size, embedded}.
         effect: A filter over this whole drawing: an `Effect` strategy (`Effect.grayscale()`, `Effect.luminanceToAlpha()`) or a raw CSS filter string (`"blur(2px)"`, `"url(#shadow)"`).
-        fill: Fill color, or a field name for a color scale.
-        stroke: Stroke color. Defaults to `fill`.
+        fill: Fill color, or a field name or accessor for a color scale. A CSS color name read from data is a category like any other, so give a literal color as a constant.
+        stroke: Stroke color, or a field name or accessor for a color scale, as for `fill`. Defaults to `fill`.
         stroke_width: Stroke width in pixels. Default 0.
     """
     _kw: Dict[str, Any] = {}
@@ -358,8 +358,8 @@ def text(*, debug: Optional[bool] = None, x: Optional[int | float | str] = None,
         effect: A filter over this whole drawing: an `Effect` strategy (`Effect.grayscale()`, `Effect.luminanceToAlpha()`) or a raw CSS filter string (`"blur(2px)"`, `"url(#shadow)"`).
         key: Internal per-node key override.
         text: Text content (raw channel — a literal, field name, or accessor).
-        fill: Fill color, or a field name for a color scale. Default "black".
-        stroke: Stroke color.
+        fill: Fill color, or a field name or accessor for a color scale. A CSS color name read from data is a category like any other, so give a literal color as a constant. Default "black".
+        stroke: Stroke color, or a field name or accessor for a color scale, as for `fill`.
         stroke_width: Stroke width in pixels. Default 0.
         font_size: Font size in pixels. Default 12.
         font_family: Font family. Default "system-ui, sans-serif".
@@ -454,8 +454,8 @@ def polygon(*, debug: Optional[bool] = None, effect: Optional[dict | str] = None
         debug: Dev-only flag: logs this mark's key and datum to the console as it is built. It changes nothing about what is drawn.
         effect: A filter over this whole drawing: an `Effect` strategy (`Effect.grayscale()`, `Effect.luminanceToAlpha()`) or a raw CSS filter string (`"blur(2px)"`, `"url(#shadow)"`).
         points: Vertex list, at least 3 points — either a literal ring, or the name of a field holding one ring per row (which is how one mark draws a whole basemap).
-        fill: Fill color, or a field name for a color scale. Default "black".
-        stroke: Stroke color. Defaults to `fill`.
+        fill: Fill color, or a field name or accessor for a color scale. A CSS color name read from data is a category like any other, so give a literal color as a constant. Default "black".
+        stroke: Stroke color, or a field name or accessor for a color scale, as for `fill`. Defaults to `fill`.
         stroke_width: Stroke width in pixels. Default 0.
         opacity: Opacity, 0 to 1, applied to both fill and stroke. Default 1.
     """
@@ -502,8 +502,8 @@ def region(*, debug: Optional[bool] = None, fill: Optional[str] = None, stroke: 
 
     Args:
         debug: Dev-only flag: logs this mark's key and datum to the console as it is built. It changes nothing about what is drawn.
-        fill: Fill color, or a field name for a color scale.
-        stroke: Stroke color. Defaults to `fill`.
+        fill: Fill color, or a field name or accessor for a color scale. A CSS color name read from data is a category like any other, so give a literal color as a constant.
+        stroke: Stroke color, or a field name or accessor for a color scale, as for `fill`. Defaults to `fill`.
         stroke_width: Stroke width in pixels. Default 0.
         opacity: Opacity, 0 to 1. Default 1.
         effect: A filter over this whole drawing: an `Effect` strategy (`Effect.grayscale()`, `Effect.luminanceToAlpha()`) or a raw CSS filter string (`"blur(2px)"`, `"url(#shadow)"`).

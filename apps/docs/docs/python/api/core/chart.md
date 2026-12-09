@@ -290,7 +290,10 @@ domain, and pies of raw counts are parts of one turn.
 
 Within a scope, each unit a color reads has a scale of its own: the unit
 the column's schema declares, else the column. So a domain never mixes
-units. A color statement (`color=`) gives the range of the
+units. Every color read from data takes a scale, a fill's and a stroke's
+alike: `stroke=lambda d: "black" if d["rain"] > 50 else "white"` draws in palette colors and has legend entries. A literal color is
+given as a constant. A function reads no column, so its values have a scale
+of their own. A color statement (`color=`) gives the range of the
 scales of the values under it. It does not give their domain: two charts
 that state one gradient on one column share one extent. When two charts
 state different ranges for one column, the first wins.
