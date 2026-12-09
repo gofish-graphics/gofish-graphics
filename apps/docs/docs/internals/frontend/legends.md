@@ -78,8 +78,8 @@ resolves through the color scale as a mark's fill does. An entry whose paint is
 a pattern is filled with the pattern the scale built for it (`swatchFill`; see
 [Rendering: Pattern paints](/internals/core/rendering#pattern-paints)), copied
 with `anchor: "box"`, and `resolvePaint` reads that anchor as it does a mark's.
-So each swatch starts with a whole tile at its corner, wherever the swatch sits
-on the page, while the marks keep the palette's own anchor.
+So each swatch starts with a whole tile at its corner (rounded to whole pixels,
+as every box anchor is), wherever the swatch sits on the page, while the marks keep the palette's own anchor.
 
 The column's swatches are one size (`legendColumn`): the largest any entry
 needs each way. An entry's need is its paint's (`swatchSize`): 10×10 px for a

@@ -309,8 +309,12 @@ export function resolvePaint(
       "[gofish] a pattern was lowered before it was laid out (layoutPatterns)"
     );
   const { angle, anchor = "page" } = paint.pattern;
+  // A box anchor starts the tiles at the box's corner rounded to whole
+  // pixels, so a tile cut on whole pixels (`tileOf`) stays crisp there.
   const origin: [number, number] =
-    anchor === "box" ? [pageBox().x, pageBox().y] : [0, 0];
+    anchor === "box"
+      ? [Math.round(pageBox().x), Math.round(pageBox().y)]
+      : [0, 0];
   const background =
     paint.background === undefined
       ? undefined
