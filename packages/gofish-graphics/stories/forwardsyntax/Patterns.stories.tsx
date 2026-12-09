@@ -470,12 +470,17 @@ export const ActualVersusProjected: StoryObj = {
 };
 
 // Pictogram bars, in the Isotype manner: each bar is a row of little fish,
-// as long as the lake's catch. The pattern starts at each bar's corner, so
-// every row begins with a whole fish; a row ends wherever its catch does,
-// often partway through a fish.
+// as long as the lake's catch, and one fish stands for 10 caught. The pattern
+// starts at each bar's corner, so every row begins with a whole fish; a row
+// ends wherever its catch does, often partway through a fish.
+//
+// The sizes are matched by hand: the count axis runs 0 to 140 over 420
+// pixels, so 10 caught are 30 pixels, and the fish (26 wide) plus its gap (4)
+// is 30 pixels. A tile cannot yet be sized in data units (#1454), so a
+// different chart width or axis range needs new sizes here.
 const fish = layer([
-  ellipse({ x: 0, y: 0, w: 22, h: 13, fill: "#1d4e89" }),
-  polygon({ points: [[19, 6.5], [29, 0], [29, 13]], fill: "#1d4e89" }),
+  ellipse({ x: 0, y: 0, w: 20, h: 13, fill: "#1d4e89" }),
+  polygon({ points: [[17, 6.5], [26, 0], [26, 13]], fill: "#1d4e89" }),
   circle({ cx: 5.5, cy: 5, r: 1.5, fill: "white" }),
 ]);
 
@@ -485,12 +490,12 @@ export const Pictogram: StoryObj = {
     gallery: {
       title: "Fish Pictogram Bars",
       description:
-        "Fish caught in six lakes as bars drawn as rows of little fish, in the manner of Isotype, each row as long as the lake's catch.",
+        "Fish caught in six lakes as bars drawn as rows of little fish, in the manner of Isotype, where one fish stands for 10 caught and the last fish in a row is cut where the catch ends.",
     },
   },
   render: () => {
     const container = initializeContainer();
-    chart(seafood, { w: 480, h: 190 })
+    chart(seafood, { w: 420, h: 190 })
       .flow(spread({ by: "lake", dir: "y", spacing: 22 }))
       .mark(
         rect({

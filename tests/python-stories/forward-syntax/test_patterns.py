@@ -420,8 +420,8 @@ def story_actual_versus_projected():
 
 FISH = layer(
     [
-        ellipse(x=0, y=0, w=22, h=13, fill="#1d4e89"),
-        polygon(points=[[19, 6.5], [29, 0], [29, 13]], fill="#1d4e89"),
+        ellipse(x=0, y=0, w=20, h=13, fill="#1d4e89"),
+        polygon(points=[[17, 6.5], [26, 0], [26, 13]], fill="#1d4e89"),
         circle(cx=5.5, cy=5, r=1.5, fill="white"),
     ]
 )
@@ -429,7 +429,7 @@ FISH = layer(
 
 def story_pictogram():
     return (
-        chart(SEAFOOD, w=480, h=190)
+        chart(SEAFOOD, w=420, h=190)
         .flow(spread(by="lake", dir="y", spacing=22))
         .mark(
             rect(
