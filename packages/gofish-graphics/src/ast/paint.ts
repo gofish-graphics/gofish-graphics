@@ -280,8 +280,9 @@ export type PageBox = { x: number; y: number; w: number; h: number };
  * A shape's `fill` or `stroke` as the display list paints it. A color value
  * maps through the color scale (`resolveColorChannel`), and a pattern, given
  * or from the scale, becomes its `PatternPaint`: the unit as one tile,
- * anchored to the page or to the corner of the shape's box on the page
- * (`pageBox`, its `lower`'s), and its background through the scale.
+ * anchored to the page or to the corner of the box the shape draws on the
+ * page (`pageBox`: its `lower`'s, or the box an `inset` draws, through
+ * `toPageBox`), and its background through the scale.
  */
 export function resolvePaint(
   value: PaintValue | undefined,
@@ -309,12 +310,8 @@ export function resolvePaint(
       "[gofish] a pattern was lowered before it was laid out (layoutPatterns)"
     );
   const { angle, anchor = "page" } = paint.pattern;
-  // A box anchor starts the tiles at the box's corner rounded to whole
-  // pixels, so a tile cut on whole pixels (`tileOf`) stays crisp there.
   const origin: [number, number] =
-    anchor === "box"
-      ? [Math.round(pageBox().x), Math.round(pageBox().y)]
-      : [0, 0];
+    anchor === "box" ? [pageBox().x, pageBox().y] : [0, 0];
   const background =
     paint.background === undefined
       ? undefined

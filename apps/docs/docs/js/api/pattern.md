@@ -64,7 +64,8 @@ The unit is laid out once. Its ink, strokes included, plus its `spacing`, is
 one tile, and the tile repeats with no gap. `angle` turns the tiles
 counterclockwise on the screen. A pattern is anchored to the page by default,
 so it runs unbroken across neighboring shapes that share it; `anchor: "box"`
-starts it at the corner of each shape's box instead. A coordinate transform
+starts it at the corner of the box each shape draws, inside its `inset`,
+instead. A coordinate transform
 bends the shape but not the pattern. A label on a patterned shape picks its
 color against the pattern's `background`, or against the paper when it has
 none.

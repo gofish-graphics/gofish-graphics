@@ -21,6 +21,8 @@ const {
   line,
   ribbon,
   rect,
+  region,
+  tile,
   spread,
   stack,
   text,
@@ -44,11 +46,10 @@ const rows = [
 
 const rectsOf = (dl: any) => items(dl).filter((i: any) => i.kind === "rect");
 const isPattern = DisplayList.isPatternPaint;
-/** Whether a patterned rect's pattern starts at the rect's top-left
- *  rounded to whole pixels, the rule for a box anchor. */
+/** Whether a patterned rect's pattern starts at the rect's top-left. */
 const originAtCorner = (r: any) =>
-  r.style.fill.origin[0] === Math.round(r.x) &&
-  r.style.fill.origin[1] === Math.round(r.y);
+  Math.abs(r.style.fill.origin[0] - r.x) < 1e-6 &&
+  Math.abs(r.style.fill.origin[1] - r.y) < 1e-6;
 
 console.log("# a patterned bar is one rect whose fill is a PatternPaint");
 {
@@ -130,12 +131,13 @@ console.log("\n# a box anchor starts the tiles at the shape's corner");
   const bars = rectsOf(dl);
   check(
     "each origin is its rect's top-left",
-    bars.length === 2 && bars.every(originAtCorner),
+    bars.length === 2 &&
+      bars.every(originAtCorner),
     bars
   );
 }
 
-console.log("\n# an inset rect's box anchor is the box it draws");
+console.log("\n# an inset shape's box anchor is the box it draws");
 {
   const dl = await chart(
     ["a", "b", "c"].map((cat) => ({ cat, count: 10 })),
@@ -157,40 +159,60 @@ console.log("\n# an inset rect's box anchor is the box it draws");
     bars.map((r: any) => ({ x: r.x, y: r.y, origin: r.style.fill.origin }))
   );
 }
-
-console.log("\n# a box anchor's origin is a whole pixel; a page anchor's is 0");
 {
-  // Three bars spread over 100 px sit at fractional corners.
-  const thirds = ["a", "b", "c"].map((cat) => ({ cat, count: 10 }));
-  const barsWith = async (fill: unknown) =>
-    rectsOf(
-      await chart(thirds, { w: 100, h: 100, axes: false })
-        .flow(spread({ by: "cat", dir: "x", spacing: 0 }))
-        .mark(rect({ h: "count", fill }))
-        .toDisplayList()
-    );
-  const boxed = await barsWith(Pattern.lines({ anchor: "box" }));
-  check(
-    "a box-anchored rect at a fractional corner: whole pixels within half a pixel of it",
-    boxed.some((r: any) => r.x % 1 !== 0) &&
-      boxed.every((r: any) => {
-        const [ox, oy] = r.style.fill.origin;
-        return (
-          Number.isInteger(ox) &&
-          Number.isInteger(oy) &&
-          Math.abs(ox - r.x) <= 0.5 &&
-          Math.abs(oy - r.y) <= 0.5
-        );
-      }),
-    boxed.map((r: any) => ({ x: r.x, y: r.y, origin: r.style.fill.origin }))
+  // A path's top-left: the least x and the least y of its points.
+  const pathCorner = (path: any): [number, number] => {
+    const nums = (path.d.match(/-?\d+(\.\d+)?/g) ?? []).map(Number);
+    const least = (k: number) =>
+      Math.min(...nums.filter((_: number, i: number) => i % 2 === k));
+    return [least(0), least(1)];
+  };
+  const startsAtCorner = (path: any) => {
+    const [x, y] = pathCorner(path);
+    const [ox, oy] = path.style.fill.origin;
+    return Math.abs(ox - x) < 0.01 && Math.abs(oy - y) < 0.01;
+  };
+  const paths = (dl: any) => items(dl).filter((i: any) => i.kind === "path");
+  const cells = paths(
+    await chart(
+      [
+        { k: "a", v: 3 },
+        { k: "b", v: 2 },
+      ],
+      { axes: false }
+    )
+      .flow(tile({ by: "k", size: "v" }))
+      .mark(region({ fill: Pattern.lines({ anchor: "box" }), inset: 3 }))
+      .toDisplayList({ w: 200, h: 100 })
   );
-  const paged = await barsWith(Pattern.lines);
   check(
-    "a page-anchored pattern keeps the origin [0, 0]",
-    paged.every(
-      (r: any) => r.style.fill.origin[0] === 0 && r.style.fill.origin[1] === 0
-    ),
-    paged
+    "each origin is the corner of the inset region it paints",
+    cells.length === 2 &&
+      cells.every(startsAtCorner) &&
+      cells[0].style.fill.origin[0] >= 3,
+    cells.map((c: any) => ({ d: c.d, origin: c.style.fill.origin }))
+  );
+  const [band] = paths(
+    await chart([
+      { x: 0, h: 1 },
+      { x: 1, h: 2 },
+    ])
+      .mark(
+        ribbon({
+          x: "x",
+          h: "h",
+          fill: Pattern.lines({ anchor: "box" }),
+          inset: 5,
+        })
+      )
+      .toDisplayList({ w: 200, h: 100, axes: false })
+  );
+  check(
+    "a ribbon's origin is the corner of the band it draws, inside its inset",
+    band !== undefined &&
+      startsAtCorner(band) &&
+      band.style.fill.origin[0] >= 5,
+    { origin: band?.style?.fill?.origin, d: band?.d }
   );
 }
 
@@ -255,9 +277,7 @@ console.log("\n# a palette may hold patterns");
   );
 }
 
-console.log(
-  "\n# a legend's swatches are one size, each pattern from its corner"
-);
+console.log("\n# a legend's swatches are one size, each pattern from its corner");
 {
   const three = [...rows, { cat: "a", sex: "x", count: 10 }];
   const dl = await chart(three, {
@@ -462,7 +482,8 @@ console.log("\n# marks that share a pattern value draw one def");
           isPattern(f) &&
           DisplayList.patternKey(f) === DisplayList.patternKey(fills[0])
       ) &&
-      (DisplayList.displayListToSVG(dl).match(/<pattern /g) ?? []).length === 1,
+      (DisplayList.displayListToSVG(dl).match(/<pattern /g) ?? []).length ===
+        1,
     fills
   );
   const byField = await chart(rows, { w: 200, h: 200, axes: false })
@@ -593,24 +614,14 @@ const unitErrorOf = async (unit: any) => {
 console.log("\n# text in a pattern's unit is a clear error (#1437)");
 {
   const alone = await unitErrorOf(text({ text: "x" }));
-  check(
-    "a unit of text alone",
-    /text in a pattern's unit.*#1437/.test(alone),
-    alone
-  );
+  check("a unit of text alone", /text in a pattern's unit.*#1437/.test(alone), alone);
   const mixed = await unitErrorOf(
     layer([circle({ r: 2 }), text({ text: "x" })])
   );
-  check(
-    "a unit of a circle and text",
-    /text in a pattern's unit.*#1437/.test(mixed),
-    mixed
-  );
+  check("a unit of a circle and text", /text in a pattern's unit.*#1437/.test(mixed), mixed);
 }
 
-console.log(
-  "\n# a unit with a position or size that is not finite is a clear error"
-);
+console.log("\n# a unit with a position or size that is not finite is a clear error");
 {
   const notFinite = (message: string, ink: string) =>
     new RegExp(
@@ -630,32 +641,10 @@ console.log(
     }
   };
   const style = { fill: "black" };
-  const nanPosition = tileError({
-    kind: "ellipse",
-    cx: NaN,
-    cy: 2,
-    rx: 2,
-    ry: 2,
-    style,
-  });
-  check(
-    "an ellipse at a NaN position",
-    notFinite(nanPosition, "NaN by 4"),
-    nanPosition
-  );
-  const infinite = tileError({
-    kind: "rect",
-    x: 0,
-    y: 0,
-    w: Infinity,
-    h: 4,
-    style,
-  });
-  check(
-    "a rect of infinite width",
-    notFinite(infinite, "Infinity by 4"),
-    infinite
-  );
+  const nanPosition = tileError({ kind: "ellipse", cx: NaN, cy: 2, rx: 2, ry: 2, style });
+  check("an ellipse at a NaN position", notFinite(nanPosition, "NaN by 4"), nanPosition);
+  const infinite = tileError({ kind: "rect", x: 0, y: 0, w: Infinity, h: 4, style });
+  check("a rect of infinite width", notFinite(infinite, "Infinity by 4"), infinite);
 }
 
 console.log("\n# a palette's repeated mark round-trips through the IR");
@@ -760,9 +749,7 @@ console.log("\n# the SVG painter writes url(#…) on the mark's own shape");
   );
 }
 
-console.log(
-  "\n# a data stroke beside a pattern fill still joins the color scale"
-);
+console.log("\n# a data stroke beside a pattern fill still joins the color scale");
 {
   const dl = await chart(rows, { w: 200, h: 100, axes: false })
     .flow(spread({ by: "cat", dir: "x" }))
@@ -774,16 +761,12 @@ console.log(
   check(
     "each stroke is a color, not the raw value",
     strokes.length > 0 &&
-      strokes.every(
-        (s: any) => typeof s === "string" && s !== "f" && s !== "m"
-      ),
+      strokes.every((s: any) => typeof s === "string" && s !== "f" && s !== "m"),
     strokes
   );
 }
 
-console.log(
-  "\n# a pattern's background read from a field goes through the scale"
-);
+console.log("\n# a pattern's background read from a field goes through the scale");
 {
   const dl = await chart(rows, { w: 200, h: 100, axes: false })
     .flow(spread({ by: "cat", dir: "x" }))
@@ -802,9 +785,7 @@ console.log(
   );
 }
 
-console.log(
-  "\n# a pattern's unit may read a value the palette maps to a pattern"
-);
+console.log("\n# a pattern's unit may read a value the palette maps to a pattern");
 {
   let dl: any;
   try {
@@ -900,11 +881,7 @@ console.log("\n# a line through points takes their paint as its stroke");
     return items(dl).find((i: any) => i.kind === "path")?.style?.stroke;
   };
   const literal = await strokeOf(blank({ fill: "tomato" }));
-  check(
-    "a literal fill becomes the line's stroke",
-    literal === "tomato",
-    literal
-  );
+  check("a literal fill becomes the line's stroke", literal === "tomato", literal);
   const plain = await strokeOf(blank());
   check(
     "no fill gives the default palette color, not black",

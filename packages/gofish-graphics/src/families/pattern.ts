@@ -25,7 +25,7 @@ import type { MarkChild } from "../ast/types";
 
 /** Where a pattern's tiles start: at the page's origin, so the pattern runs
  *  unbroken across neighboring shapes that share it, or at the corner of
- *  the box the shape draws (inside its `inset`), rounded to whole pixels. */
+ *  the box the shape draws (inside its `inset`). */
 export type PatternAnchor = "page" | "box";
 
 /** `repeat(unit, opts)`: `unit`, repeated. See {@link repeat}. */

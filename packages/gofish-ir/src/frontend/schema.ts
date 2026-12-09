@@ -618,7 +618,7 @@ export type EffectIR =
   | { kind: "luminanceToAlpha" };
 
 /** Where a pattern's tiles start: at the page's origin, or at the corner
- *  of the shape it paints. */
+ *  of the box the shape it paints draws (inside its `inset`). */
 export type PatternAnchorIR = "page" | "box";
 
 /** A paint that repeats a picture across a shape, made by a call in the
