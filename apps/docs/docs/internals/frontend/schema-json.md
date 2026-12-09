@@ -2342,11 +2342,11 @@ for the API.
         },
         "fill": {
           "$ref": "#/$defs/ChannelValue",
-          "description": "Fill color, or a field name for a color scale."
+          "description": "Fill color, or a field name or accessor for a color scale. A CSS color name read from data is a category like any other, so give a literal color as a constant."
         },
         "stroke": {
           "$ref": "#/$defs/ChannelValue",
-          "description": "Stroke color. Defaults to `fill`."
+          "description": "Stroke color, or a field name or accessor for a color scale, as for `fill`. Defaults to `fill`."
         },
         "strokeWidth": {
           "$ref": "#/$defs/Number",
@@ -2524,11 +2524,11 @@ for the API.
         },
         "fill": {
           "$ref": "#/$defs/ChannelValue",
-          "description": "Fill color, or a field name for a color scale."
+          "description": "Fill color, or a field name or accessor for a color scale. A CSS color name read from data is a category like any other, so give a literal color as a constant."
         },
         "stroke": {
           "$ref": "#/$defs/ChannelValue",
-          "description": "Stroke color. Defaults to `fill`."
+          "description": "Stroke color, or a field name or accessor for a color scale, as for `fill`. Defaults to `fill`."
         },
         "strokeWidth": {
           "$ref": "#/$defs/Number",
@@ -2677,11 +2677,11 @@ for the API.
         },
         "fill": {
           "$ref": "#/$defs/ChannelValue",
-          "description": "Fill color, or a field name for a color scale."
+          "description": "Fill color, or a field name or accessor for a color scale. A CSS color name read from data is a category like any other, so give a literal color as a constant."
         },
         "stroke": {
           "$ref": "#/$defs/ChannelValue",
-          "description": "Stroke color. Defaults to `fill`."
+          "description": "Stroke color, or a field name or accessor for a color scale, as for `fill`. Defaults to `fill`."
         },
         "strokeWidth": {
           "$ref": "#/$defs/Number",
@@ -2820,11 +2820,11 @@ for the API.
         },
         "fill": {
           "$ref": "#/$defs/ChannelValue",
-          "description": "Fill color, or a field name for a color scale."
+          "description": "Fill color, or a field name or accessor for a color scale. A CSS color name read from data is a category like any other, so give a literal color as a constant."
         },
         "stroke": {
           "$ref": "#/$defs/ChannelValue",
-          "description": "Stroke color. Defaults to `fill`."
+          "description": "Stroke color, or a field name or accessor for a color scale, as for `fill`. Defaults to `fill`."
         },
         "strokeWidth": {
           "$ref": "#/$defs/Number",
@@ -2958,12 +2958,12 @@ for the API.
         },
         "fill": {
           "$ref": "#/$defs/ChannelValue",
-          "description": "Fill color, or a field name for a color scale.",
+          "description": "Fill color, or a field name or accessor for a color scale. A CSS color name read from data is a category like any other, so give a literal color as a constant.",
           "default": "black"
         },
         "stroke": {
           "$ref": "#/$defs/ChannelValue",
-          "description": "Stroke color."
+          "description": "Stroke color, or a field name or accessor for a color scale, as for `fill`."
         },
         "strokeWidth": {
           "$ref": "#/$defs/Number",
@@ -3254,12 +3254,12 @@ for the API.
         },
         "fill": {
           "$ref": "#/$defs/ChannelValue",
-          "description": "Fill color, or a field name for a color scale.",
+          "description": "Fill color, or a field name or accessor for a color scale. A CSS color name read from data is a category like any other, so give a literal color as a constant.",
           "default": "black"
         },
         "stroke": {
           "$ref": "#/$defs/ChannelValue",
-          "description": "Stroke color. Defaults to `fill`."
+          "description": "Stroke color, or a field name or accessor for a color scale, as for `fill`. Defaults to `fill`."
         },
         "strokeWidth": {
           "$ref": "#/$defs/Number",
@@ -3427,11 +3427,11 @@ for the API.
         },
         "fill": {
           "$ref": "#/$defs/ChannelValue",
-          "description": "Fill color, or a field name for a color scale."
+          "description": "Fill color, or a field name or accessor for a color scale. A CSS color name read from data is a category like any other, so give a literal color as a constant."
         },
         "stroke": {
           "$ref": "#/$defs/ChannelValue",
-          "description": "Stroke color. Defaults to `fill`."
+          "description": "Stroke color, or a field name or accessor for a color scale, as for `fill`. Defaults to `fill`."
         },
         "strokeWidth": {
           "$ref": "#/$defs/Number",
