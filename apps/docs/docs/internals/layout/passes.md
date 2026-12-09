@@ -1671,12 +1671,12 @@ during lowering. Shared helpers live in `src/ast/displayList/lowerHelpers.ts`
 here too: on an axis where the rect fills the space it was given (no size or
 span of its own), the drawn box moves in by `inset` pixels at each end. Layout
 never sees it, so the rect's box, which refs and constraints read, stays the
-space it was given. A pattern anchored to the box starts at the corner of the
-box drawn, not the space given: a shape that draws a box other than its layout
-box (an inset `rect` or `region`, a ribbon drawn in by its `inset`) resolves its
-paints over that box, mapped to the page by the `toPageBox` its `lower` is
-given. Its corner radii follow SVG's rule (`cornerRadii`): one of
-`rx` and `ry` given is both, neither is 0, and an explicit 0 stays 0.
+space it was given. Its corner radii follow SVG's rule (`cornerRadii`): one of
+`rx` and `ry` given is both, neither is 0, and an explicit 0 stays 0. A pattern
+anchored to the box starts at the corner of the box drawn, not the space given:
+a shape that draws inside its layout box (an inset `rect` or `region`, a ribbon
+drawn in by its `inset`) resolves its paints over the box it draws, through the
+`toPageBox` its `lower` is given.
 
 A single backend then paints each item. `paintSVG`
 (`src/ast/displayList/paintSVG.tsx`) emits SolidJS JSX for the live path; its

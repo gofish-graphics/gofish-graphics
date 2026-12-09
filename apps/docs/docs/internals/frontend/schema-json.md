@@ -5984,7 +5984,7 @@ for the API.
             },
             "anchor": {
               "enum": ["page", "box"],
-              "description": "\"page\" starts the tiles at the page's origin, so the pattern runs unbroken across neighboring shapes that share it; \"box\" starts them at the corner of the box the shape draws (inside its `inset`).",
+              "description": "\"page\" starts the tiles at the page's origin, so the pattern runs unbroken across neighboring shapes that share it; \"box\" starts them at the corner of the box the shape draws (inside its `inset`); under a coordinate transform, at the corner of that box's bounds on the page, which for a wedge or a band bounds the whole shape.",
               "default": "page"
             }
           },
@@ -6024,7 +6024,7 @@ for the API.
             },
             "anchor": {
               "enum": ["page", "box"],
-              "description": "\"page\" starts the tiles at the page's origin, so the pattern runs unbroken across neighboring shapes that share it; \"box\" starts them at the corner of the box the shape draws (inside its `inset`).",
+              "description": "\"page\" starts the tiles at the page's origin, so the pattern runs unbroken across neighboring shapes that share it; \"box\" starts them at the corner of the box the shape draws (inside its `inset`); under a coordinate transform, at the corner of that box's bounds on the page, which for a wedge or a band bounds the whole shape.",
               "default": "page"
             }
           },
@@ -6059,7 +6059,7 @@ for the API.
             },
             "anchor": {
               "enum": ["page", "box"],
-              "description": "\"page\" starts the tiles at the page's origin, so the pattern runs unbroken across neighboring shapes that share it; \"box\" starts them at the corner of the box the shape draws (inside its `inset`).",
+              "description": "\"page\" starts the tiles at the page's origin, so the pattern runs unbroken across neighboring shapes that share it; \"box\" starts them at the corner of the box the shape draws (inside its `inset`); under a coordinate transform, at the corner of that box's bounds on the page, which for a wedge or a band bounds the whole shape.",
               "default": "page"
             }
           },
@@ -6082,7 +6082,7 @@ for the API.
             },
             "anchor": {
               "enum": ["page", "box"],
-              "description": "\"page\" starts the tiles at the page's origin, so the pattern runs unbroken across neighboring shapes that share it; \"box\" starts them at the corner of the box the shape draws (inside its `inset`).",
+              "description": "\"page\" starts the tiles at the page's origin, so the pattern runs unbroken across neighboring shapes that share it; \"box\" starts them at the corner of the box the shape draws (inside its `inset`); under a coordinate transform, at the corner of that box's bounds on the page, which for a wedge or a band bounds the whole shape.",
               "default": "page"
             }
           },
@@ -6134,7 +6134,7 @@ for the API.
             },
             "anchor": {
               "enum": ["page", "box"],
-              "description": "\"page\" starts the tiles at the page's origin, so the pattern runs unbroken across neighboring shapes that share it; \"box\" starts them at the corner of the box the shape draws (inside its `inset`).",
+              "description": "\"page\" starts the tiles at the page's origin, so the pattern runs unbroken across neighboring shapes that share it; \"box\" starts them at the corner of the box the shape draws (inside its `inset`); under a coordinate transform, at the corner of that box's bounds on the page, which for a wedge or a band bounds the whole shape.",
               "default": "page"
             }
           },

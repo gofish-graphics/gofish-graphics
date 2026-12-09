@@ -54,7 +54,7 @@ import { toDisplayList } from "./displayList/toDisplayList";
 import { markShapeOnly } from "./displayList/shapeOnly";
 import { lowerChildrenOffset, pixelBox } from "./displayList/lowerHelpers";
 import { computeTransformedBoundingBox } from "./coordinateTransforms/coordUtils";
-import type { Box } from "./geometry/box";
+import { ringExtent } from "./geometry/box";
 import { filterOver, type NodeFilter } from "./drawEffect";
 import {
   BAKE_BOUNDARY_TYPES,
@@ -464,11 +464,16 @@ export type Lower = (
      *  computed on first call: a pattern anchored to the box reads it, as
      *  the node's `effect` does for its filter region. */
     pageBox: () => PageBox;
-    /** A box where the node's parent placed it (its `intrinsicDims` frame
-     *  plus its translate) on the page, as `pageBox` maps the node's own
-     *  box. A shape that draws a box other than its layout box, as an
-     *  inset `rect` or `region` does, anchors its paints to that box. */
-    toPageBox: (placed: Box) => PageBox;
+    /** The page box of what the node draws, when that is not its layout
+     *  box: the bounds of `points` (where its parent placed them: the
+     *  `intrinsicDims` frame plus its translate) on the page, as `pageBox`
+     *  maps its layout box, read once on first call. A box-anchored paint
+     *  starts at the corner of the box a shape draws, so a shape that draws
+     *  inside its layout box (an inset `rect` or `region`, a ribbon drawn
+     *  in by its `inset`) resolves its paints over this box. */
+    toPageBox: (
+      points: () => readonly (readonly [number, number])[]
+    ) => () => PageBox;
   },
   children: DisplayList.DisplayItem[],
   node: GoFishNode
@@ -490,21 +495,24 @@ function pageBoxOf(
 ): PageBox {
   const [x, y] = displayDims(intrinsicDims, transform);
   return placedPageBox(
-    { min: [x.min, y.min], max: [x.min + x.size, y.min + y.size] },
+    [
+      [x.min, y.min],
+      [x.min + x.size, y.min + y.size],
+    ],
     coordinateTransform,
     toPixel
   );
 }
 
-/** A box in the frame a node's parent placed it in, on the page: through
- *  the coordinate transform, when there is one, then `toPixel`. */
+/** The bounds of points in the frame a node's parent placed it in, on the
+ *  page: through the coordinate transform, when there is one, then
+ *  `toPixel`. */
 function placedPageBox(
-  placed: Box,
+  placed: readonly (readonly [number, number])[],
   coordinateTransform: CoordinateTransform | undefined,
   toPixel: ToPixel
 ): PageBox {
-  const [x0, x1] = [placed.min[0], placed.max[0]].sort((a, b) => a - b);
-  const [y0, y1] = [placed.min[1], placed.max[1]].sort((a, b) => a - b);
+  const { minX: x0, maxX: x1, minY: y0, maxY: y1 } = ringExtent(placed);
   const b =
     coordinateTransform === undefined
       ? { minX: x0, maxX: x1, minY: y0, maxY: y1 }
@@ -3571,8 +3579,11 @@ export class GoFishNode {
         toPixel,
         local: ([x, y]) => [x + tx, direction * y + ty],
         pageBox,
-        toPageBox: (placed) =>
-          placedPageBox(placed, coordinateTransform, toPixel),
+        toPageBox: (points) => {
+          let box: PageBox | undefined;
+          return () =>
+            (box ??= placedPageBox(points(), coordinateTransform, toPixel));
+        },
       },
       [],
       this

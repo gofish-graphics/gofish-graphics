@@ -310,8 +310,8 @@ export function resolvePaint(
       "[gofish] a pattern was lowered before it was laid out (layoutPatterns)"
     );
   const { angle, anchor = "page" } = paint.pattern;
-  const origin: [number, number] =
-    anchor === "box" ? [pageBox().x, pageBox().y] : [0, 0];
+  const box = anchor === "box" ? pageBox() : undefined;
+  const origin: [number, number] = box ? [box.x, box.y] : [0, 0];
   const background =
     paint.background === undefined
       ? undefined

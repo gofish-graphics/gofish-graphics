@@ -432,13 +432,14 @@ included by the rule a mark's outline follows (`outlinePaint`), plus the
 pattern's spacing, and shifts it so the ink starts on a whole pixel. Text in a
 unit is an error until the display list measures text (#1437), and so is a unit
 whose ink is not finite, because a position or size in it is not a finite
-number. A shape's
-`lower` then calls `resolvePaint` with the box it draws on the page: the
-`pageBox` its `lower` is given, or, for a shape drawn in by an `inset`, that
-box through `toPageBox`. It returns the color, or the tile with its origin (a
-palette's pattern through the scale's `patterns` map): `[0, 0]` for
-`anchor: "page"`, the corner of the box the shape draws for `anchor: "box"`.
-Since
+number. A shape's `lower` then calls `resolvePaint` with the box it draws on
+the page: the `pageBox` its `lower` is given, or, for a shape drawn in by an
+`inset`, that box through `toPageBox`. It returns the color, or the tile with
+its origin (a palette's pattern through the scale's `patterns` map): `[0, 0]`
+for `anchor: "page"`, the corner of the box the shape draws for
+`anchor: "box"`. Under a coordinate transform that corner is the corner of the
+box's bounds on the page, so for a wedge or a band it is the corner of the
+bounding box of the whole shape, not a corner of the warped shape. Since
 `origin` and `angle` are page pixels, a coordinate transform bends the shape and
 leaves the pattern straight. A tween does not interpolate a pattern, as it does not
 interpolate a color: the moving mark wears the paint of the keyframe nearest

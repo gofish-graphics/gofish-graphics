@@ -460,17 +460,13 @@ export const Band = ({
         node
       ): DisplayList.DisplayItem[] => {
         const { path, points, edges } = renderData as LaidOutBand;
-        // A box-anchored paint starts at the corner of the box it draws: its
-        // edges' hull, drawn in by `inset`, where its parent placed it.
-        const drawnPageBox = () => {
+        // What it draws is bounded by the hull of its edges (drawn in by
+        // `inset`).
+        const drawnPageBox = toPageBox(() => {
           const [v0, v1] = hullOfEdges(edges);
           const { min: u0, max: u1 } = edges.upper.domain;
-          const [a, b] = [local(point(u0, v0)), local(point(u1, v1))];
-          return toPageBox({
-            min: [Math.min(a[0], b[0]), Math.min(a[1], b[1])],
-            max: [Math.max(a[0], b[0]), Math.max(a[1], b[1])],
-          });
-        };
+          return [local(point(u0, v0)), local(point(u1, v1))];
+        });
         const resolvedFill = resolvePaint(fill, node, drawnPageBox);
         const resolvedStroke =
           resolvePaint(stroke, node, drawnPageBox) ?? resolvedFill ?? "black";

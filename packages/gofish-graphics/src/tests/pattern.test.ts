@@ -45,11 +45,23 @@ const rows = [
 ];
 
 const rectsOf = (dl: any) => items(dl).filter((i: any) => i.kind === "rect");
+const pathsOf = (dl: any) => items(dl).filter((i: any) => i.kind === "path");
 const isPattern = DisplayList.isPatternPaint;
-/** Whether a patterned rect's pattern starts at the rect's top-left. */
-const originAtCorner = (r: any) =>
-  Math.abs(r.style.fill.origin[0] - r.x) < 1e-6 &&
-  Math.abs(r.style.fill.origin[1] - r.y) < 1e-6;
+/** A rect item's top-left, or a path's: the least x and y of its points
+ *  (numbers in exponent form included). */
+const cornerOf = (item: any): [number, number] => {
+  if (item.kind === "rect") return [item.x, item.y];
+  const nums = (item.d.match(/-?\d+(\.\d+)?(e[-+]?\d+)?/g) ?? []).map(Number);
+  const least = (k: number) =>
+    Math.min(...nums.filter((_: number, i: number) => i % 2 === k));
+  return [least(0), least(1)];
+};
+/** Whether a patterned item's pattern starts at the item's top-left. */
+const originAtCorner = (item: any) => {
+  const [x, y] = cornerOf(item);
+  const [ox, oy] = item.style.fill.origin;
+  return Math.abs(ox - x) < 1e-6 && Math.abs(oy - y) < 1e-6;
+};
 
 console.log("# a patterned bar is one rect whose fill is a PatternPaint");
 {
@@ -160,20 +172,7 @@ console.log("\n# an inset shape's box anchor is the box it draws");
   );
 }
 {
-  // A path's top-left: the least x and the least y of its points.
-  const pathCorner = (path: any): [number, number] => {
-    const nums = (path.d.match(/-?\d+(\.\d+)?/g) ?? []).map(Number);
-    const least = (k: number) =>
-      Math.min(...nums.filter((_: number, i: number) => i % 2 === k));
-    return [least(0), least(1)];
-  };
-  const startsAtCorner = (path: any) => {
-    const [x, y] = pathCorner(path);
-    const [ox, oy] = path.style.fill.origin;
-    return Math.abs(ox - x) < 0.01 && Math.abs(oy - y) < 0.01;
-  };
-  const paths = (dl: any) => items(dl).filter((i: any) => i.kind === "path");
-  const cells = paths(
+  const cells = pathsOf(
     await chart(
       [
         { k: "a", v: 3 },
@@ -188,11 +187,11 @@ console.log("\n# an inset shape's box anchor is the box it draws");
   check(
     "each origin is the corner of the inset region it paints",
     cells.length === 2 &&
-      cells.every(startsAtCorner) &&
+      cells.every(originAtCorner) &&
       cells[0].style.fill.origin[0] >= 3,
     cells.map((c: any) => ({ d: c.d, origin: c.style.fill.origin }))
   );
-  const [band] = paths(
+  const [band] = pathsOf(
     await chart([
       { x: 0, h: 1 },
       { x: 1, h: 2 },
@@ -210,7 +209,7 @@ console.log("\n# an inset shape's box anchor is the box it draws");
   check(
     "a ribbon's origin is the corner of the band it draws, inside its inset",
     band !== undefined &&
-      startsAtCorner(band) &&
+      originAtCorner(band) &&
       band.style.fill.origin[0] >= 5,
     { origin: band?.style?.fill?.origin, d: band?.d }
   );

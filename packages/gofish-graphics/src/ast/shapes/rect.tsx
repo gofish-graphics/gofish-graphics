@@ -318,8 +318,7 @@ export const Rect = ({
           return { min, max, center: (min + max) / 2, size: max - min };
         });
 
-        // A box-anchored paint starts at the corner of the box it draws.
-        const drawnPageBox = () => toPageBox(drawn);
+        const drawnPageBox = toPageBox(() => [drawn.min, drawn.max]);
         const resolvedFill = resolvePaint(fill, node, drawnPageBox);
         const resolvedStroke =
           resolvePaint(stroke, node, drawnPageBox) ?? resolvedFill ?? "black";

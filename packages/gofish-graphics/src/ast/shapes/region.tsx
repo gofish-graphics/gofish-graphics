@@ -10,7 +10,6 @@ import {
   boxOfDims,
   boxOutline,
   insetBox,
-  ringExtent,
   insetConvex,
   outlinePaint,
   ringOutline,
@@ -205,32 +204,20 @@ export const Region = ({
         _children,
         node
       ): DisplayList.DisplayItem[] => {
-        const linear =
-          coordinateTransform === undefined ||
-          coordinateTransform.type === "linear";
-        // A cell thinner than twice the inset draws nothing.
-        const drawn = drawnBox(intrinsicDims!, node.type);
-        if (outline !== undefined ? outline.length < 3 : drawn.empty) return [];
         // The drawn box where its parent placed it.
+        const drawn = drawnBox(intrinsicDims!, node.type);
         const [tx, ty] = displayTranslate(transform);
         const [x0, x1] = [drawn.box.min[0] + tx, drawn.box.max[0] + tx];
         const [y0, y1] = [drawn.box.min[1] + ty, drawn.box.max[1] + ty];
-        // The outline in layout pixels, through the node's `local` map; the
-        // box's corners when there is no outline.
-        const points: [number, number][] =
-          outline !== undefined
-            ? outline.map(([px, py]) => local([px, py]))
-            : [
-                [x0, y0],
-                [x1, y0],
-                [x1, y1],
-                [x0, y1],
-              ];
-        // A box-anchored paint starts at the corner of the box it draws.
-        const drawnPageBox = () => {
-          const e = ringExtent(points);
-          return toPageBox({ min: [e.minX, e.minY], max: [e.maxX, e.maxY] });
-        };
+        // The outline in layout pixels, through the node's `local` map.
+        const ring = outline?.map(([px, py]) => local([px, py]));
+        const drawnPageBox = toPageBox(
+          () =>
+            ring ?? [
+              [x0, y0],
+              [x1, y1],
+            ]
+        );
         const resolvedFill = resolvePaint(fill, node, drawnPageBox);
         const resolvedStroke =
           resolvePaint(stroke, node, drawnPageBox) ?? resolvedFill ?? "black";
@@ -240,7 +227,12 @@ export const Region = ({
           strokeWidth: strokeWidth ?? 0,
           opacity,
         });
-        if (outline === undefined && linear)
+        // A cell thinner than twice the inset draws nothing.
+        if (ring !== undefined ? ring.length < 3 : drawn.empty) return [];
+        const linear =
+          coordinateTransform === undefined ||
+          coordinateTransform.type === "linear";
+        if (ring === undefined && linear)
           return [
             rectItemFromBox(x0, x1, y0, y1, toPixel, {
               rx: 0,
@@ -250,6 +242,13 @@ export const Region = ({
               role: roleFor(node.datum),
             }),
           ];
+        // The box's corners when there is no outline.
+        const points: [number, number][] = ring ?? [
+          [x0, y0],
+          [x1, y0],
+          [x1, y1],
+          [x0, y1],
+        ];
         return [
           ringItem(points, coordinateTransform, toPixel, node.datum, style),
         ];
