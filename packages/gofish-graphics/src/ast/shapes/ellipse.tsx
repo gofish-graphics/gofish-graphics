@@ -1,4 +1,5 @@
-import { color6, resolveColorChannel } from "../../color";
+import { color6 } from "../../color";
+import { shapeColor, resolvePaint, type PaintValue } from "../paint";
 import { path, transformPath } from "../../path";
 import { GoFishNode, outlineOverhang } from "../_node";
 import { GoFishAST } from "../_ast";
@@ -43,8 +44,8 @@ export const Ellipse = ({
   aspectRatio,
   ...fancyDims
 }: {
-  fill?: MaybeValue<string>;
-  stroke?: MaybeValue<string>;
+  fill?: PaintValue;
+  stroke?: PaintValue;
   strokeWidth?: number;
   opacity?: number;
   /** Opacity of the fill alone, 0 to 1; the stroke keeps `opacity`. */
@@ -67,8 +68,8 @@ export const Ellipse = ({
       // Expose `dims` so resolveAliases / resolveEmbedding can author it in place
       // (same array the closures below capture). See rect.tsx / _node passes.
       args: { dims },
-      // Used to seed the unit color scale. Prefer whichever channel is data-driven.
-      color: isValue(fill) ? fill : stroke,
+      color: shapeColor(fill, stroke),
+      paints: [fill, stroke],
       strokeOverhang: outlineOverhang(stroke, strokeWidth),
       resolveUnderlyingSpace: (
         _children: Size<UnderlyingSpace>[],
@@ -138,7 +139,7 @@ export const Ellipse = ({
       // pushed through `toPixel`) instead of JSX. Mirror the geometry the
       // legacy render computed.
       lower: (
-        { intrinsicDims, transform, coordinateTransform, toPixel },
+        { pageBox, intrinsicDims, transform, coordinateTransform, toPixel },
         _children,
         node
       ): DisplayList.DisplayItem[] => {
@@ -151,10 +152,9 @@ export const Ellipse = ({
 
         const displayDims = displayDimsOf(intrinsicDims, transform);
 
-        const unitScale = node.getRenderSession().scaleContext?.unit;
-        const resolvedFill = resolveColorChannel(fill, unitScale);
+        const resolvedFill = resolvePaint(fill, node, pageBox);
         const resolvedStroke =
-          resolveColorChannel(stroke, unitScale) ?? resolvedFill ?? "black";
+          resolvePaint(stroke, node, pageBox) ?? resolvedFill ?? "black";
 
         const elementStyle = lowerStyle({
           fill: resolvedFill,

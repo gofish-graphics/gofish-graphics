@@ -9,6 +9,7 @@ import { rowsReached } from "../datumProjection";
 import type { AxesOptions, LegendOptions } from "../gofish";
 import { Mark, Operator } from "../types";
 import { layer as Layer } from "../graphicalOperators/layer";
+import { applyFilter, displayFilter, type EffectValue } from "../drawEffect";
 import { GoFishRef, visibleNodes } from "../_ref";
 import { ref } from "../shapes/ref";
 import { fieldNameOf, isField } from "../data";
@@ -94,6 +95,10 @@ export type ChartOptions = {
   legend?: LegendOptions;
   /** Extra padding (px) between the polar circle and the SVG edge. Default 30. */
   padding?: number;
+  /** A filter over the whole figure, its axes, titles and legend included
+   *  (`drawEffect.ts`): an `Effect` strategy or a list of them. It moves
+   *  onto the chart's outermost chrome ring. */
+  effect?: EffectValue;
   /**
    * Column types, keyed by column name: the traits each column has (#984),
    * e.g. `{ response: Unit({ domain: Domain.discrete(LEVELS), traits: [Trait.diverging()] }) }`.
@@ -1159,10 +1164,14 @@ export function chart<T>(
   const resolvedOptions = emptyScope
     ? (dataOrOptions as ChartOptions | undefined)
     : options;
+  // A strategy kind used bare is read as its value from here on.
+  const opts = withKindValues(resolvedOptions);
+  // A null or undefined color is no color option.
+  if (opts?.color != null)
+    Frontend.checkOption("Color", opts.color, "chart({ color })");
   return new ChartBuilder<any, any>({
     data: resolvedData,
-    // A strategy kind used bare is read as its value from here on.
-    options: withKindValues(resolvedOptions),
+    options: opts,
     operators: [],
     layerContext: new LayerContext(),
   });
@@ -1176,6 +1185,7 @@ const CHART_OPTION_KEYS = new Set([
   "axes",
   "legend",
   "padding",
+  "effect",
   "schema",
 ]);
 
@@ -1210,7 +1220,12 @@ async function frameChart(
 ): Promise<GoFishNode> {
   const content = await Layer({}, children);
   content._chartContent = true;
-  const node = await Layer(options, [content]);
+  // The chart's effect is its own, checked and named as the chart's.
+  const { effect, ...layerOptions } = options;
+  const node = applyFilter(
+    await Layer(layerOptions, [content]),
+    displayFilter(effect, "chart({ effect })")
+  );
   // A percent or fr length only where the chart's options take one.
   // TODO(#852, #1238): a percent padding around a polar or geo drawing
   // needs the room of the coordinate space's box, in its own units.

@@ -2341,12 +2341,26 @@ for the API.
           "description": "Box dimensions by axis name: x/y, or a name the enclosing coordinate space declares (polar theta/r, geo lon/lat). Each value is a position (like x) or an interval {min, center, max, size, embedded}."
         },
         "fill": {
-          "$ref": "#/$defs/ChannelValue",
-          "description": "Fill color, or a field name for a color scale."
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChannelValue"
+            },
+            {
+              "$ref": "#/$defs/Pattern"
+            }
+          ],
+          "description": "Fill paint: a color, a field name for the color scale, or a pattern (`Pattern.lines()`)."
         },
         "stroke": {
-          "$ref": "#/$defs/ChannelValue",
-          "description": "Stroke color. Defaults to `fill`."
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChannelValue"
+            },
+            {
+              "$ref": "#/$defs/Pattern"
+            }
+          ],
+          "description": "Stroke paint: a color, a field name for the color scale, or a pattern. Defaults to `fill`."
         },
         "strokeWidth": {
           "$ref": "#/$defs/Number",
@@ -2364,10 +2378,14 @@ for the API.
               "$ref": "#/$defs/Effect"
             },
             {
-              "type": "string"
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Effect"
+              },
+              "minItems": 1
             }
           ],
-          "description": "A filter over this whole drawing: an `Effect` strategy (`Effect.grayscale()`, `Effect.luminanceToAlpha()`) or a raw CSS filter string (`\"blur(2px)\"`, `\"url(#shadow)\"`)."
+          "description": "A filter over this whole drawing, drawn after layout so no box moves: an `Effect` strategy (`Effect.shadow()`), or a list of them applied in order (`[Effect.roughen(), Effect.shadow()]`)."
         },
         "key": {
           "type": "string",
@@ -2509,10 +2527,14 @@ for the API.
               "$ref": "#/$defs/Effect"
             },
             {
-              "type": "string"
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Effect"
+              },
+              "minItems": 1
             }
           ],
-          "description": "A filter over this whole drawing: an `Effect` strategy (`Effect.grayscale()`, `Effect.luminanceToAlpha()`) or a raw CSS filter string (`\"blur(2px)\"`, `\"url(#shadow)\"`)."
+          "description": "A filter over this whole drawing, drawn after layout so no box moves: an `Effect` strategy (`Effect.shadow()`), or a list of them applied in order (`[Effect.roughen(), Effect.shadow()]`)."
         },
         "r": {
           "$ref": "#/$defs/ChannelValue",
@@ -2523,12 +2545,26 @@ for the API.
           "description": "Area. A number is square pixels. A field name or an accessor is data, summed over the mark's rows, and the circle's area is proportional to it, so its radius grows with the square root. Pass at most one of r, area, w, and h."
         },
         "fill": {
-          "$ref": "#/$defs/ChannelValue",
-          "description": "Fill color, or a field name for a color scale."
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChannelValue"
+            },
+            {
+              "$ref": "#/$defs/Pattern"
+            }
+          ],
+          "description": "Fill paint: a color, a field name for the color scale, or a pattern (`Pattern.lines()`)."
         },
         "stroke": {
-          "$ref": "#/$defs/ChannelValue",
-          "description": "Stroke color. Defaults to `fill`."
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChannelValue"
+            },
+            {
+              "$ref": "#/$defs/Pattern"
+            }
+          ],
+          "description": "Stroke paint: a color, a field name for the color scale, or a pattern. Defaults to `fill`."
         },
         "strokeWidth": {
           "$ref": "#/$defs/Number",
@@ -2670,18 +2706,36 @@ for the API.
               "$ref": "#/$defs/Effect"
             },
             {
-              "type": "string"
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Effect"
+              },
+              "minItems": 1
             }
           ],
-          "description": "A filter over this whole drawing: an `Effect` strategy (`Effect.grayscale()`, `Effect.luminanceToAlpha()`) or a raw CSS filter string (`\"blur(2px)\"`, `\"url(#shadow)\"`)."
+          "description": "A filter over this whole drawing, drawn after layout so no box moves: an `Effect` strategy (`Effect.shadow()`), or a list of them applied in order (`[Effect.roughen(), Effect.shadow()]`)."
         },
         "fill": {
-          "$ref": "#/$defs/ChannelValue",
-          "description": "Fill color, or a field name for a color scale."
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChannelValue"
+            },
+            {
+              "$ref": "#/$defs/Pattern"
+            }
+          ],
+          "description": "Fill paint: a color, a field name for the color scale, or a pattern (`Pattern.lines()`)."
         },
         "stroke": {
-          "$ref": "#/$defs/ChannelValue",
-          "description": "Stroke color. Defaults to `fill`."
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChannelValue"
+            },
+            {
+              "$ref": "#/$defs/Pattern"
+            }
+          ],
+          "description": "Stroke paint: a color, a field name for the color scale, or a pattern. Defaults to `fill`."
         },
         "strokeWidth": {
           "$ref": "#/$defs/Number",
@@ -2813,18 +2867,36 @@ for the API.
               "$ref": "#/$defs/Effect"
             },
             {
-              "type": "string"
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Effect"
+              },
+              "minItems": 1
             }
           ],
-          "description": "A filter over this whole drawing: an `Effect` strategy (`Effect.grayscale()`, `Effect.luminanceToAlpha()`) or a raw CSS filter string (`\"blur(2px)\"`, `\"url(#shadow)\"`)."
+          "description": "A filter over this whole drawing, drawn after layout so no box moves: an `Effect` strategy (`Effect.shadow()`), or a list of them applied in order (`[Effect.roughen(), Effect.shadow()]`)."
         },
         "fill": {
-          "$ref": "#/$defs/ChannelValue",
-          "description": "Fill color, or a field name for a color scale."
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChannelValue"
+            },
+            {
+              "$ref": "#/$defs/Pattern"
+            }
+          ],
+          "description": "Fill paint: a color, a field name for the color scale, or a pattern (`Pattern.lines()`)."
         },
         "stroke": {
-          "$ref": "#/$defs/ChannelValue",
-          "description": "Stroke color. Defaults to `fill`."
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChannelValue"
+            },
+            {
+              "$ref": "#/$defs/Pattern"
+            }
+          ],
+          "description": "Stroke paint: a color, a field name for the color scale, or a pattern. Defaults to `fill`."
         },
         "strokeWidth": {
           "$ref": "#/$defs/Number",
@@ -2943,10 +3015,14 @@ for the API.
               "$ref": "#/$defs/Effect"
             },
             {
-              "type": "string"
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Effect"
+              },
+              "minItems": 1
             }
           ],
-          "description": "A filter over this whole drawing: an `Effect` strategy (`Effect.grayscale()`, `Effect.luminanceToAlpha()`) or a raw CSS filter string (`\"blur(2px)\"`, `\"url(#shadow)\"`)."
+          "description": "A filter over this whole drawing, drawn after layout so no box moves: an `Effect` strategy (`Effect.shadow()`), or a list of them applied in order (`[Effect.roughen(), Effect.shadow()]`)."
         },
         "key": {
           "type": "string",
@@ -2957,13 +3033,27 @@ for the API.
           "description": "Text content (raw channel — a literal, field name, or accessor)."
         },
         "fill": {
-          "$ref": "#/$defs/ChannelValue",
-          "description": "Fill color, or a field name for a color scale.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChannelValue"
+            },
+            {
+              "$ref": "#/$defs/Pattern"
+            }
+          ],
+          "description": "Fill paint: a color, a field name for the color scale, or a pattern (`Pattern.lines()`).",
           "default": "black"
         },
         "stroke": {
-          "$ref": "#/$defs/ChannelValue",
-          "description": "Stroke color."
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChannelValue"
+            },
+            {
+              "$ref": "#/$defs/Pattern"
+            }
+          ],
+          "description": "Stroke paint: a color, a field name for the color scale, or a pattern."
         },
         "strokeWidth": {
           "$ref": "#/$defs/Number",
@@ -3136,10 +3226,14 @@ for the API.
               "$ref": "#/$defs/Effect"
             },
             {
-              "type": "string"
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Effect"
+              },
+              "minItems": 1
             }
           ],
-          "description": "A filter over this whole drawing: an `Effect` strategy (`Effect.grayscale()`, `Effect.luminanceToAlpha()`) or a raw CSS filter string (`\"blur(2px)\"`, `\"url(#shadow)\"`)."
+          "description": "A filter over this whole drawing, drawn after layout so no box moves: an `Effect` strategy (`Effect.shadow()`), or a list of them applied in order (`[Effect.roughen(), Effect.shadow()]`)."
         },
         "key": {
           "type": "string",
@@ -3223,10 +3317,14 @@ for the API.
               "$ref": "#/$defs/Effect"
             },
             {
-              "type": "string"
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Effect"
+              },
+              "minItems": 1
             }
           ],
-          "description": "A filter over this whole drawing: an `Effect` strategy (`Effect.grayscale()`, `Effect.luminanceToAlpha()`) or a raw CSS filter string (`\"blur(2px)\"`, `\"url(#shadow)\"`)."
+          "description": "A filter over this whole drawing, drawn after layout so no box moves: an `Effect` strategy (`Effect.shadow()`), or a list of them applied in order (`[Effect.roughen(), Effect.shadow()]`)."
         },
         "points": {
           "anyOf": [
@@ -3253,13 +3351,27 @@ for the API.
           "description": "Vertex list, at least 3 points — either a literal ring, or the name of a field holding one ring per row (which is how one mark draws a whole basemap)."
         },
         "fill": {
-          "$ref": "#/$defs/ChannelValue",
-          "description": "Fill color, or a field name for a color scale.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChannelValue"
+            },
+            {
+              "$ref": "#/$defs/Pattern"
+            }
+          ],
+          "description": "Fill paint: a color, a field name for the color scale, or a pattern (`Pattern.lines()`).",
           "default": "black"
         },
         "stroke": {
-          "$ref": "#/$defs/ChannelValue",
-          "description": "Stroke color. Defaults to `fill`."
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChannelValue"
+            },
+            {
+              "$ref": "#/$defs/Pattern"
+            }
+          ],
+          "description": "Stroke paint: a color, a field name for the color scale, or a pattern. Defaults to `fill`."
         },
         "strokeWidth": {
           "$ref": "#/$defs/Number",
@@ -3426,12 +3538,26 @@ for the API.
           "const": "region"
         },
         "fill": {
-          "$ref": "#/$defs/ChannelValue",
-          "description": "Fill color, or a field name for a color scale."
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChannelValue"
+            },
+            {
+              "$ref": "#/$defs/Pattern"
+            }
+          ],
+          "description": "Fill paint: a color, a field name for the color scale, or a pattern (`Pattern.lines()`)."
         },
         "stroke": {
-          "$ref": "#/$defs/ChannelValue",
-          "description": "Stroke color. Defaults to `fill`."
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChannelValue"
+            },
+            {
+              "$ref": "#/$defs/Pattern"
+            }
+          ],
+          "description": "Stroke paint: a color, a field name for the color scale, or a pattern. Defaults to `fill`."
         },
         "strokeWidth": {
           "$ref": "#/$defs/Number",
@@ -3449,10 +3575,14 @@ for the API.
               "$ref": "#/$defs/Effect"
             },
             {
-              "type": "string"
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Effect"
+              },
+              "minItems": 1
             }
           ],
-          "description": "A filter over this whole drawing: an `Effect` strategy (`Effect.grayscale()`, `Effect.luminanceToAlpha()`) or a raw CSS filter string (`\"blur(2px)\"`, `\"url(#shadow)\"`)."
+          "description": "A filter over this whole drawing, drawn after layout so no box moves: an `Effect` strategy (`Effect.shadow()`), or a list of them applied in order (`[Effect.roughen(), Effect.shadow()]`)."
         },
         "inset": {
           "$ref": "#/$defs/Number",
@@ -3524,18 +3654,36 @@ for the API.
               "$ref": "#/$defs/Effect"
             },
             {
-              "type": "string"
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Effect"
+              },
+              "minItems": 1
             }
           ],
-          "description": "A filter over this whole drawing: an `Effect` strategy (`Effect.grayscale()`, `Effect.luminanceToAlpha()`) or a raw CSS filter string (`\"blur(2px)\"`, `\"url(#shadow)\"`)."
+          "description": "A filter over this whole drawing, drawn after layout so no box moves: an `Effect` strategy (`Effect.shadow()`), or a list of them applied in order (`[Effect.roughen(), Effect.shadow()]`)."
         },
         "fill": {
-          "$ref": "#/$defs/ChannelValue",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChannelValue"
+            },
+            {
+              "$ref": "#/$defs/Pattern"
+            }
+          ],
           "description": "A line's path is never filled. `fill` is the channel the shared color scale reads: a field name or an accessor colors each line by group (it must be constant within the line), and it is the line color when `stroke` is omitted."
         },
         "stroke": {
-          "$ref": "#/$defs/ChannelValue",
-          "description": "Line color, or a field name or accessor for a color scale (constant within the line). Defaults to `fill`."
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChannelValue"
+            },
+            {
+              "$ref": "#/$defs/Pattern"
+            }
+          ],
+          "description": "Line paint: a color, a pattern, or a field name or accessor for a color scale (constant within the line). Defaults to `fill`."
         },
         "strokeWidth": {
           "$ref": "#/$defs/Number",
@@ -3677,18 +3825,36 @@ for the API.
               "$ref": "#/$defs/Effect"
             },
             {
-              "type": "string"
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Effect"
+              },
+              "minItems": 1
             }
           ],
-          "description": "A filter over this whole drawing: an `Effect` strategy (`Effect.grayscale()`, `Effect.luminanceToAlpha()`) or a raw CSS filter string (`\"blur(2px)\"`, `\"url(#shadow)\"`)."
+          "description": "A filter over this whole drawing, drawn after layout so no box moves: an `Effect` strategy (`Effect.shadow()`), or a list of them applied in order (`[Effect.roughen(), Effect.shadow()]`)."
         },
         "fill": {
-          "$ref": "#/$defs/ChannelValue",
-          "description": "Fill color of the band, or a field name or accessor for a color scale (constant within the band). Omitted, the band takes the color of the marks it connects."
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChannelValue"
+            },
+            {
+              "$ref": "#/$defs/Pattern"
+            }
+          ],
+          "description": "Fill paint of the band: a color, a pattern, or a field name or accessor for a color scale (constant within the band). Omitted, the band takes the color of the marks it connects."
         },
         "stroke": {
-          "$ref": "#/$defs/ChannelValue",
-          "description": "Stroke color of the band's outline, or a field name or accessor for a color scale (constant within the band)."
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChannelValue"
+            },
+            {
+              "$ref": "#/$defs/Pattern"
+            }
+          ],
+          "description": "Stroke paint of the band's outline: a color, a pattern, or a field name or accessor for a color scale (constant within the band)."
         },
         "strokeWidth": {
           "$ref": "#/$defs/Number",
@@ -3822,10 +3988,14 @@ for the API.
               "$ref": "#/$defs/Effect"
             },
             {
-              "type": "string"
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Effect"
+              },
+              "minItems": 1
             }
           ],
-          "description": "A filter over this whole drawing: an `Effect` strategy (`Effect.grayscale()`, `Effect.luminanceToAlpha()`) or a raw CSS filter string (`\"blur(2px)\"`, `\"url(#shadow)\"`)."
+          "description": "A filter over this whole drawing, drawn after layout so no box moves: an `Effect` strategy (`Effect.shadow()`), or a list of them applied in order (`[Effect.roughen(), Effect.shadow()]`)."
         },
         "padding": {
           "$ref": "#/$defs/ChannelValue",
@@ -3846,12 +4016,26 @@ for the API.
           "description": "Pixels kept between the outline and each avoided node, and between a piece of a blob with `separate` and the other pieces' padded members and links. Default: `padding`."
         },
         "fill": {
-          "$ref": "#/$defs/ChannelValue",
-          "description": "Fill color of the outline, or a field name or accessor for a color scale (constant within the enclosed group)."
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChannelValue"
+            },
+            {
+              "$ref": "#/$defs/Pattern"
+            }
+          ],
+          "description": "Fill paint of the outline: a color, a pattern, or a field name or accessor for a color scale (constant within the enclosed group)."
         },
         "stroke": {
-          "$ref": "#/$defs/ChannelValue",
-          "description": "Stroke color of the outline, or a field name or accessor for a color scale (constant within the enclosed group). Default a light gray."
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChannelValue"
+            },
+            {
+              "$ref": "#/$defs/Pattern"
+            }
+          ],
+          "description": "Stroke paint of the outline: a color, a pattern, or a field name or accessor for a color scale (constant within the enclosed group). Default a light gray."
         },
         "strokeWidth": {
           "$ref": "#/$defs/Number",
@@ -4280,6 +4464,79 @@ for the API.
       "required": ["type"],
       "description": "A length, as `percent(n)` or `fr(k)` builds it: a percent of the room it is laid out in plus pixels (`percent(n).offset(px)`), or a weight of `fr` shares of its nearest scope."
     },
+    "Color": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "const": "palette",
+              "description": "The tag that marks a palette."
+            },
+            "values": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "$ref": "#/$defs/Pattern"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "$ref": "#/$defs/Pattern"
+                      }
+                    ]
+                  }
+                }
+              ],
+              "description": "A scheme name (`\"tableau10\"`), a list of paints cycled by index, or a map from each value to its paint. A paint is a color or a pattern."
+            }
+          },
+          "required": ["_tag", "values"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "const": "gradient",
+              "description": "The tag that marks a gradient."
+            },
+            "stops": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "A scheme name, or a list of color stops."
+            }
+          },
+          "required": ["_tag", "stops"]
+        }
+      ],
+      "description": "A color scale, as the Color family makes it: a palette, which gives each value a paint, or a gradient over a numeric value."
+    },
     "ChartOptions": {
       "type": "object",
       "properties": {
@@ -4309,6 +4566,7 @@ for the API.
           "description": "Coordinate transform for the whole chart, made by a call in the Coord family: Coord.polar(), Coord.clock(), Coord.wavy(), ..."
         },
         "color": {
+          "$ref": "#/$defs/Color",
           "description": "Color scale for every mark, made by a call in the Color family: Color.palette(...) or Color.gradient(...)."
         },
         "axes": {
@@ -4324,6 +4582,21 @@ for the API.
           "$ref": "#/$defs/Number",
           "description": "Room in pixels between a non-linear coordinate space's drawing (a polar disc, a map) and the edge of the chart's box. It has no effect on a chart in linear coordinates.",
           "default": 30
+        },
+        "effect": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Effect"
+            },
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Effect"
+              },
+              "minItems": 1
+            }
+          ],
+          "description": "A filter over the whole figure, its axes, titles and legend included, drawn after layout so no box moves: an `Effect` strategy, or a list of them applied in order (`[Effect.roughen(), Effect.threshold()]`)."
         },
         "schema": {
           "type": "object",
@@ -4617,6 +4890,132 @@ for the API.
           "type": "object",
           "properties": {
             "kind": {
+              "const": "shadow"
+            },
+            "x": {
+              "type": "number",
+              "description": "How far right the shadow falls, in pixels.",
+              "default": 0
+            },
+            "y": {
+              "type": "number",
+              "description": "How far down the shadow falls, in pixels.",
+              "default": 2
+            },
+            "blur": {
+              "type": "number",
+              "minimum": 0,
+              "description": "How soft the shadow is: the standard deviation of its Gaussian blur, in pixels.",
+              "default": 4
+            },
+            "color": {
+              "type": "string",
+              "description": "The shadow's color, any CSS color, with its opacity.",
+              "default": "rgba(0, 0, 0, 0.35)"
+            }
+          },
+          "required": ["kind"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "blur"
+            },
+            "radius": {
+              "type": "number",
+              "minimum": 0,
+              "description": "The standard deviation of the blur, in pixels."
+            }
+          },
+          "required": ["kind", "radius"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "roughen"
+            },
+            "amount": {
+              "type": "number",
+              "minimum": 0,
+              "description": "How far an edge moves at most, in pixels.",
+              "default": 2
+            },
+            "scale": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "How long a wobble is, in pixels. A wobble much shorter than a letter tears small text.",
+              "default": 12
+            },
+            "seed": {
+              "type": "number",
+              "description": "Seed of the noise, so a render is the same every time. Another seed wobbles differently.",
+              "default": 1
+            }
+          },
+          "required": ["kind"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "grain"
+            },
+            "amount": {
+              "$ref": "#/$defs/Number",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "How dark the grain is, from 0 (none) to 1.",
+              "default": 0.5
+            },
+            "scale": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "How large a speck is, in pixels.",
+              "default": 1.5
+            },
+            "seed": {
+              "type": "number",
+              "description": "Seed of the noise, so a render is the same every time.",
+              "default": 1
+            }
+          },
+          "required": ["kind"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "threshold"
+            },
+            "spread": {
+              "type": "number",
+              "minimum": 0,
+              "description": "How far the ink spreads before the cut: the standard deviation of a blur, in pixels.",
+              "default": 0.5
+            },
+            "level": {
+              "$ref": "#/$defs/Number",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "The coverage above which a pixel is ink, from 0 to 1. A lower level makes thicker strokes.",
+              "default": 0.4
+            },
+            "jitter": {
+              "$ref": "#/$defs/Number",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "How much the level varies over the figure by a slow noise, so some strokes come out heavier than their neighbors.",
+              "default": 0.08
+            }
+          },
+          "required": ["kind"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
               "const": "grayscale"
             },
             "amount": {
@@ -4639,7 +5038,7 @@ for the API.
           "required": ["kind"]
         }
       ],
-      "description": "How a mark's or a layer's drawing is filtered as one picture: the value of its `effect` option, beside a raw CSS filter string. `luminanceToAlpha` turns a drawing into a mask shape."
+      "description": "How a mark's or a layer's drawing is filtered as one picture, after layout, so no box moves: the value of its `effect` option, alone or in a list applied in order. Each is drawn as an SVG `<filter>`. `luminanceToAlpha` turns a drawing into a mask shape."
     },
     "Tiling": {
       "anyOf": [
@@ -5548,6 +5947,201 @@ for the API.
         }
       ],
       "description": "How far apart `spread` sets its neighbors along `dir`: the value of its `spacing` option, beside a bare amount, which is `Spacing.box(amount)`. Also the `spacing` of `Constraint.distribute`."
+    },
+    "Pattern": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "lines"
+            },
+            "angle": {
+              "type": "number",
+              "description": "The direction of the lines, in degrees counterclockwise from horizontal: 45 draws `/`, 0 horizontal lines, 90 vertical ones.",
+              "default": 45
+            },
+            "gap": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Pixels from one line or dot to the next, center to center.",
+              "default": 6
+            },
+            "width": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "The width of each line, in pixels.",
+              "default": 1
+            },
+            "color": {
+              "$ref": "#/$defs/ChannelValue",
+              "description": "The color of what the pattern draws, or a field name, read from the rows of the mark it paints and mapped through the color scale.",
+              "default": "black"
+            },
+            "background": {
+              "$ref": "#/$defs/ChannelValue",
+              "description": "The color under the unit, over each whole tile, or a field name. Default none: the shape shows what is under it between the copies. A label on the shape picks its color against it."
+            },
+            "anchor": {
+              "enum": ["page", "box"],
+              "description": "\"page\" starts the tiles at the page's origin, so the pattern runs unbroken across neighboring shapes that share it; \"box\" starts them at the corner of the box the shape draws (inside its `inset`); under a coordinate transform, at the corner of that box's bounds on the page, which for a wedge or a band bounds the whole shape.",
+              "default": "page"
+            }
+          },
+          "required": ["kind"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "cross"
+            },
+            "angle": {
+              "type": "number",
+              "description": "The direction of the lines, in degrees counterclockwise from horizontal: 45 draws `/`, 0 horizontal lines, 90 vertical ones.",
+              "default": 45
+            },
+            "gap": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Pixels from one line or dot to the next, center to center.",
+              "default": 6
+            },
+            "width": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "The width of each line, in pixels.",
+              "default": 1
+            },
+            "color": {
+              "$ref": "#/$defs/ChannelValue",
+              "description": "The color of what the pattern draws, or a field name, read from the rows of the mark it paints and mapped through the color scale.",
+              "default": "black"
+            },
+            "background": {
+              "$ref": "#/$defs/ChannelValue",
+              "description": "The color under the unit, over each whole tile, or a field name. Default none: the shape shows what is under it between the copies. A label on the shape picks its color against it."
+            },
+            "anchor": {
+              "enum": ["page", "box"],
+              "description": "\"page\" starts the tiles at the page's origin, so the pattern runs unbroken across neighboring shapes that share it; \"box\" starts them at the corner of the box the shape draws (inside its `inset`); under a coordinate transform, at the corner of that box's bounds on the page, which for a wedge or a band bounds the whole shape.",
+              "default": "page"
+            }
+          },
+          "required": ["kind"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "dots"
+            },
+            "gap": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Pixels from one line or dot to the next, center to center.",
+              "default": 6
+            },
+            "r": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "The radius of each dot, in pixels.",
+              "default": 1
+            },
+            "color": {
+              "$ref": "#/$defs/ChannelValue",
+              "description": "The color of what the pattern draws, or a field name, read from the rows of the mark it paints and mapped through the color scale.",
+              "default": "black"
+            },
+            "background": {
+              "$ref": "#/$defs/ChannelValue",
+              "description": "The color under the unit, over each whole tile, or a field name. Default none: the shape shows what is under it between the copies. A label on the shape picks its color against it."
+            },
+            "anchor": {
+              "enum": ["page", "box"],
+              "description": "\"page\" starts the tiles at the page's origin, so the pattern runs unbroken across neighboring shapes that share it; \"box\" starts them at the corner of the box the shape draws (inside its `inset`); under a coordinate transform, at the corner of that box's bounds on the page, which for a wedge or a band bounds the whole shape.",
+              "default": "page"
+            }
+          },
+          "required": ["kind"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "solid"
+            },
+            "color": {
+              "$ref": "#/$defs/ChannelValue",
+              "description": "The color of what the pattern draws, or a field name, read from the rows of the mark it paints and mapped through the color scale.",
+              "default": "black"
+            },
+            "background": {
+              "$ref": "#/$defs/ChannelValue",
+              "description": "The color under the unit, over each whole tile, or a field name. Default none: the shape shows what is under it between the copies. A label on the shape picks its color against it."
+            },
+            "anchor": {
+              "enum": ["page", "box"],
+              "description": "\"page\" starts the tiles at the page's origin, so the pattern runs unbroken across neighboring shapes that share it; \"box\" starts them at the corner of the box the shape draws (inside its `inset`); under a coordinate transform, at the corner of that box's bounds on the page, which for a wedge or a band bounds the whole shape.",
+              "default": "page"
+            }
+          },
+          "required": ["kind"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "repeat"
+            },
+            "unit": {
+              "$ref": "#/$defs/MarkIR",
+              "description": "The mark to repeat. A field it reads is read from the rows of the mark the pattern paints."
+            },
+            "spacing": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0
+                },
+                {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "prefixItems": [
+                    {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    {
+                      "type": "number",
+                      "minimum": 0
+                    }
+                  ]
+                }
+              ],
+              "description": "Pixels between neighboring copies: one number for both axes, or `[x, y]`.",
+              "default": 0
+            },
+            "angle": {
+              "type": "number",
+              "description": "Degrees the whole repeat is turned, counterclockwise.",
+              "default": 0
+            },
+            "background": {
+              "$ref": "#/$defs/ChannelValue",
+              "description": "The color under the unit, over each whole tile, or a field name. Default none: the shape shows what is under it between the copies. A label on the shape picks its color against it."
+            },
+            "anchor": {
+              "enum": ["page", "box"],
+              "description": "\"page\" starts the tiles at the page's origin, so the pattern runs unbroken across neighboring shapes that share it; \"box\" starts them at the corner of the box the shape draws (inside its `inset`); under a coordinate transform, at the corner of that box's bounds on the page, which for a wedge or a band bounds the whole shape.",
+              "default": "page"
+            }
+          },
+          "required": ["kind", "unit"]
+        }
+      ],
+      "description": "A paint that repeats a picture, the unit, across the shape it fills or strokes: the value `fill` and `stroke` take beside a color, and a value a `Color.palette` may hold. `repeat` repeats any mark but text; `lines`, `cross`, `dots` and `solid` are named cases of it. A pattern is anchored to the page by default, so it runs unbroken across neighboring shapes that share it, and it is not bent by a coordinate transform."
     }
   }
 }

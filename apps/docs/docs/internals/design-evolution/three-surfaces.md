@@ -146,7 +146,7 @@ one of which takes arguments, gets one **strategy family** (#1013): `Overlap`
 `Coord` (a chart's or a layer's `coord`), `Color`
 (a chart's `color`), `Spacing` (`spread`'s and `Constraint.distribute`'s
 `spacing`, which also takes a bare amount for `Spacing.box(amount)`),
-`Baseline` (`stack`'s `baseline`, #1375) and `Animation` (`.transition()`'s `enter`, `exit` and `update`). Each family is one module with a lowercase file name,
+`Baseline` (`stack`'s `baseline`, #1375), `Animation` (`.transition()`'s `enter`, `exit` and `update`) and `Pattern` (a paint of `fill` or `stroke`, beside a color, and an entry of `Color.palette`). Each family is one module with a lowercase file name,
 `src/families/<name>.ts`, which `lib.ts` binds under the capitalized name with
 `export * as Curve from "./families/curve"`, the same mechanism as
 `Serialize`. The same module is published as the subpath
@@ -154,7 +154,10 @@ one of which takes arguments, gets one **strategy family** (#1013): `Overlap`
 `import { monotone } from "gofish-graphics/curve"` are one function. The
 family's own type lives inside it under the family's name, `Curve.Curve`.
 Strategies are not also exported at the top level, so the lowercase `color`
-object of named colors keeps its name. There is no lowercase `coord`
+object of named colors keeps its name. The rule is about the member, not its
+name: a top-level export may share a member's name when it is a different
+thing, as the data helper `repeat` and `Pattern.repeat` do, and
+`src/tests/families.test.ts` checks that no top-level export is a member. There is no lowercase `coord`
 combinator: a coordinate space is `layer({ coord }, children)` or
 `chart({ coord })`.
 An option with one strategy has no option at all: `pack` always packs

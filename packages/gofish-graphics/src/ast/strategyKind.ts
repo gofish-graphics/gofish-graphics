@@ -107,3 +107,23 @@ export const given = <T extends object>(opts: T): Partial<T> =>
   Object.fromEntries(
     Object.entries(opts).filter(([, v]) => v !== undefined)
   ) as Partial<T>;
+
+/** `value` with each option it leaves unset filled in with the default its
+ *  family declares for it (gofish-ir's `STRATEGIES`), so a strategy's
+ *  defaults are written once. An option with no declared default stays
+ *  unset, so read those from `value` itself. */
+export function withDefaults<V extends { kind: string }>(
+  family: Frontend.StrategyFamilyName,
+  value: V
+): Required<V> {
+  const kinds = Frontend.STRATEGIES[family].kinds as Record<
+    string,
+    { params?: Record<string, { default?: unknown }> }
+  >;
+  const declared = Object.fromEntries(
+    Object.entries(kinds[value.kind]?.params ?? {})
+      .filter(([, p]) => p.default !== undefined)
+      .map(([k, p]) => [k, p.default])
+  );
+  return { ...declared, ...given(value) } as Required<V>;
+}

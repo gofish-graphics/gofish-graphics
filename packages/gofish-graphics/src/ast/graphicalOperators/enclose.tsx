@@ -40,8 +40,8 @@ import {
 } from "../displayList/lowerHelpers";
 import type { GoFishAST } from "../_ast";
 import { GoFishRef } from "../_ref";
-import { gray, resolveColorChannel } from "../../color";
-import { isValue, type MaybeValue } from "../data";
+import { gray } from "../../color";
+import { shapeColor, resolvePaint, type PaintValue } from "../paint";
 import { foldFinite } from "../../util";
 import { UNDEFINED, type UnderlyingSpace } from "../underlyingSpace";
 import type { LiveValue } from "../../interaction/live";
@@ -95,8 +95,8 @@ export type EncloseOptions = WithEffect & {
    *  blob's separate pieces, between a piece's outline and the other
    *  pieces' padded members and links). Default: `padding`. */
   clearance?: number;
-  fill?: MaybeValue<string> | LiveValue;
-  stroke?: MaybeValue<string> | LiveValue;
+  fill?: PaintValue | LiveValue;
+  stroke?: PaintValue | LiveValue;
   strokeWidth?: number | LiveValue;
   strokeDasharray?: string;
   opacity?: number | LiveValue;
@@ -110,8 +110,8 @@ export type Resolved = {
   shape?: Shape;
   avoiding?: Nodes;
   clearance?: number;
-  fill?: MaybeValue<string>;
-  stroke?: MaybeValue<string>;
+  fill?: PaintValue;
+  stroke?: PaintValue;
   strokeWidth?: number;
   strokeDasharray?: string;
   opacity?: number;
@@ -168,7 +168,8 @@ function Enclose(
   const node = new GoFishNode(
     {
       type: "enclose",
-      color: isValue(fill) ? fill : stroke,
+      color: shapeColor(fill, stroke),
+      paints: [fill, stroke],
       strokeOverhang: outlineOverhang(stroke, strokeWidth),
       resolveUnderlyingSpace: (): [UnderlyingSpace, UnderlyingSpace] => [
         UNDEFINED,
@@ -304,7 +305,7 @@ function Enclose(
       // The outline paints FIRST (under the content), then the children
       // under the node's translate on top.
       lower: (
-        { transform, coordinateTransform, renderData, toPixel, local },
+        { pageBox, transform, coordinateTransform, renderData, toPixel, local },
         _children,
         node
       ): DisplayList.DisplayItem[] => {
@@ -316,10 +317,9 @@ function Enclose(
         // The outline is in the node's local frame and axis order (the frame
         // its children's boxes were read in); `local` places it.
         const pixel = (p: Pt) => toPixel(local(p));
-        const unit = node.getRenderSession().scaleContext?.unit;
         const style = lowerStyle({
-          fill: resolveColorChannel(fill, unit),
-          stroke: resolveColorChannel(stroke, unit),
+          fill: resolvePaint(fill, node, pageBox),
+          stroke: resolvePaint(stroke, node, pageBox),
           strokeWidth,
           strokeDasharray,
           opacity,

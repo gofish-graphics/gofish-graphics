@@ -59,13 +59,13 @@ import {
   COORDS,
   OPTION_TYPES,
   CHART_OPTIONS,
-  MARK_BASE_FIELDS,
   PY_LEAF_BASE_KWARGS,
   PY_OPERATOR_BASE_KWARGS,
   LABEL_OPTIONS,
   STRATEGIES,
   pyKwarg,
   resolveFields,
+  type ConstructDescriptor,
   type StrategyFamily,
   type FieldGroup,
   type FieldSpec,
@@ -75,6 +75,7 @@ import {
   refPyClass,
   AUTHORED_REFS,
   DESCRIPTOR_TABLES,
+  taggedBranches,
 } from "gofish-ir/frontend";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -159,43 +160,70 @@ function acceptsDict(type: FieldType): boolean {
   }
 }
 
-/** The field that tells the branches of a tagged union apart: a dict value's
- *  `kind` names the branch it means. It is the convention the strategy
- *  objects (`tile`'s `tiling`, scatter `overlap`) already follow. */
-const DISCRIMINATOR = "kind";
-
-/** The `kind` values that select an object branch of a tagged union, or null
- *  when the branch is not an object whose `kind` field is a string literal or
- *  an enum (named option types are looked through). */
-function branchTags(type: FieldType): readonly string[] | null {
-  if (type.kind === "ref" && type.name in OPTION_TYPES) {
-    return branchTags(OPTION_TYPES[type.name].type);
-  }
-  if (type.kind !== "object") return null;
-  const tag = type.fields[DISCRIMINATOR]?.type;
-  if (tag?.kind === "enum") return tag.values;
-  if (tag?.kind === "literal" && typeof tag.value === "string") {
-    return [tag.value];
-  }
-  return null;
+/** The tagged shape of a union's dict-shaped branches,
+ *  `("tagged", tag_key, {tag_value: branch_shape})`, or null when the
+ *  branches are not a tagged union as gofish-ir reads one
+ *  (`taggedBranches`: each an object tagged by the same field, `kind` or
+ *  `_tag`, no two alike), the rule validation uses too. */
+function taggedShape(branches: FieldType[], where: string): string | null {
+  const tagged = taggedBranches(branches);
+  if (tagged === null) return null;
+  const entries = [...tagged.byTag].map(
+    ([tag, branch]) => `${pyStr(tag)}: ${wireShape(branch, where) ?? "None"}`
+  );
+  return `("tagged", ${pyStr(tagged.key)}, {${entries.join(", ")}})`;
 }
 
-/** The tagged shape of a union's dict-shaped branches,
- *  `("tagged", "kind", {kind_value: branch_shape})`, or null when some branch
- *  has no `kind` tag or two branches share a `kind` value. */
-function taggedShape(branches: FieldType[], where: string): string | null {
-  const byTag = new Map<string, string>();
-  for (const branch of branches) {
-    const tags = branchTags(branch);
-    if (tags === null) return null;
-    const shape = wireShape(branch, where) ?? "None";
-    for (const tag of tags) {
-      if (byTag.has(tag)) return null;
-      byTag.set(tag, shape);
-    }
+/** The shape a dict value of a union takes: its one dict-shaped branch's,
+ *  a ("class", ...) shape, or a tagged one (see {@link wireShape}). */
+function dictShape(
+  options: readonly FieldType[],
+  where: string
+): string | null {
+  const dictBranches = options.filter(acceptsDict);
+  const shapes = dictBranches.map((b) => wireShape(b, where));
+  if (shapes.every((sh) => sh === null)) return null;
+  if (dictBranches.length === 1) return shapes[0];
+  // A branch whose named type has a Python class (`Length`: `percent(n)`
+  // builds a `LengthValue`) takes an instance of that class; a plain
+  // dict means one of the other branches.
+  const classed = dictBranches.filter(
+    (b) => b.kind === "ref" && refPyClass(b.name) !== undefined
+  );
+  const plain = dictBranches.filter((b) => !classed.includes(b));
+  if (classed.length > 0 && plain.length > 0) {
+    const byClass = classed.map(
+      (b) =>
+        `(${pyStr(refPyClass((b as { name: string }).name)!)}, ${wireShape(b, where) ?? "None"})`
+    );
+    const rest = wireShape({ kind: "union", options: plain }, where) ?? "None";
+    return `("class", (${byClass.join(", ")},), ${rest})`;
   }
-  const entries = [...byTag].map(([tag, shape]) => `${pyStr(tag)}: ${shape}`);
-  return `("tagged", ${pyStr(DISCRIMINATOR)}, {${entries.join(", ")}})`;
+  const tagged = taggedShape(dictBranches, where);
+  if (tagged !== null) return tagged;
+  throw new Error(
+    `${where}: a union with more than one dict-shaped branch, one of ` +
+      `them with option keys, and the branches are not told apart by ` +
+      `distinct \`kind\` or \`_tag\` values; a Python dict value could ` +
+      `mean either.`
+  );
+}
+
+/** Whether a value of `type` may be a list. */
+function acceptsList(type: FieldType): boolean {
+  switch (type.kind) {
+    case "array":
+    case "tuple":
+      return true;
+    case "ref":
+      return (
+        type.name in OPTION_TYPES && acceptsList(OPTION_TYPES[type.name].type)
+      );
+    case "union":
+      return type.options.some(acceptsList);
+    default:
+      return false;
+  }
 }
 
 /** The key structure of a field type, as the Python literal `_to_wire` reads,
@@ -209,10 +237,12 @@ function taggedShape(branches: FieldType[], where: string): string | null {
  *  other dict branches (spread's `spacing` routes a `LengthValue` as a
  *  `Length` and a plain dict as a `Spacing`). Several
  *  dict-shaped branches are allowed only as a
- *  tagged union: each branch an object whose `kind` field (a literal or enum)
- *  takes values no other branch takes, so `_to_wire` picks the branch by the
- *  dict's `kind`. Any other union with several dict-shaped branches would
- *  leave `_to_wire` guessing, so it fails generation. A record's keys are data
+ *  tagged union, as gofish-ir's `taggedBranches` reads one: each branch an
+ *  object with a required string-literal `kind` (or each `_tag`) that no
+ *  other branch takes, so `_to_wire` picks the branch by the dict's tag.
+ *  Any other union with several dict-shaped branches would leave
+ *  `_to_wire` guessing, so it fails generation. A list-shaped branch beside
+ *  them makes an `("either", list, dict)` shape. A record's keys are data
  *  (column names, axis names), so only its values are walked. */
 function wireShape(type: FieldType, where: string): string | null {
   switch (type.kind) {
@@ -242,34 +272,22 @@ function wireShape(type: FieldType, where: string): string | null {
       );
     }
     case "union": {
-      const dictBranches = type.options.filter(acceptsDict);
-      const shapes = dictBranches.map((b) => wireShape(b, where));
-      if (shapes.every((sh) => sh === null)) return null;
-      if (dictBranches.length === 1) return shapes[0];
-      // A branch whose named type has a Python class (`Length`: `percent(n)`
-      // builds a `LengthValue`) takes an instance of that class; a plain
-      // dict means one of the other branches.
-      const classed = dictBranches.filter(
-        (b) => b.kind === "ref" && refPyClass(b.name) !== undefined
-      );
-      const plain = dictBranches.filter((b) => !classed.includes(b));
-      if (classed.length > 0 && plain.length > 0) {
-        const byClass = classed.map(
-          (b) =>
-            `(${pyStr(refPyClass((b as { name: string }).name)!)}, ${wireShape(b, where) ?? "None"})`
+      // A list value can only mean a list-shaped branch, and a dict value
+      // only a dict-shaped one, so each is shaped apart. Unlike dicts, which
+      // a tag or a class can tell apart, nothing tells two list branches
+      // apart, so a union may have only one: with two, one branch's shape
+      // would be applied to the other's values.
+      const lists = type.options.filter(acceptsList);
+      if (lists.length > 1)
+        throw new Error(
+          `${where}: a union with more than one list-shaped branch; a ` +
+            `Python list value could mean either.`
         );
-        const rest =
-          wireShape({ kind: "union", options: plain }, where) ?? "None";
-        return `("class", (${byClass.join(", ")},), ${rest})`;
-      }
-      const tagged = taggedShape(dictBranches, where);
-      if (tagged !== null) return tagged;
-      throw new Error(
-        `${where}: a union with more than one dict-shaped branch, one of ` +
-          `them with option keys, and the branches are not told apart by ` +
-          `distinct \`${DISCRIMINATOR}\` values; a Python dict value could ` +
-          `mean either.`
-      );
+      const list = lists.length === 1 ? wireShape(lists[0], where) : null;
+      const dict = dictShape(type.options, where);
+      if (list === null) return dict;
+      if (dict === null) return list;
+      return `("either", ${list}, ${dict})`;
     }
     case "array": {
       const sub = wireShape(type.items, `${where}[]`);
@@ -340,6 +358,15 @@ function fieldChecks(
         (l) => `        ${l}`
       ),
     ]);
+}
+
+/** The fields of a construct's `_xxx_opts` core: its resolved fields (its
+ *  own and the groups it includes) with the base kwargs of its kind
+ *  (`debug`) on top. */
+function optsCoreFields(d: ConstructDescriptor): FieldGroup {
+  const base =
+    d.kind === "leaf-mark" ? PY_LEAF_BASE_KWARGS : PY_OPERATOR_BASE_KWARGS;
+  return { ...resolveFields(d), ...base };
 }
 
 /** Render an `_xxx_opts(...) -> dict` core: same kwargs-collection body as a
@@ -479,7 +506,8 @@ parts.push(
       `# ("object", {py_key: (wire_key, shape)}), ("ref", name), ("array", shape),`,
       `# ("tuple", (shape, ...)), ("record", value_shape),`,
       `# ("tagged", tag_key, {tag_value: shape}),`,
-      `# ("class", ((py_class, shape), ...), rest_shape); None passes a value through.`,
+      `# ("class", ((py_class, shape), ...), rest_shape),`,
+      `# ("either", list_shape, dict_shape); None passes a value through.`,
       `_OPTION_TYPES: Dict[str, Any] = {`,
       ...optionTypes,
       `}`,
@@ -500,7 +528,8 @@ parts.push(
       `    that is how a \`dims\` entry tells a channel value from an interval.`,
       `    A ("class", ...) shape routes an instance of a named type's class (a`,
       `    LengthValue from percent(n)) to that type's shape, and any other value`,
-      `    to the rest.`,
+      `    to the rest. An ("either", ...) shape routes a list to its list shape`,
+      `    and any other value to its dict shape.`,
       `    """`,
       `    if shape is None or value is None:`,
       `        return value`,
@@ -514,6 +543,8 @@ parts.push(
       `            if isinstance(value, getattr(_ast, cls)):`,
       `                return _to_wire(sub, value, path)`,
       `        return _to_wire(shape[2], value, path)`,
+      `    if kind == "either":`,
+      `        return _to_wire(shape[1] if isinstance(value, (list, tuple)) else shape[2], value, path)`,
       `    if kind == "object":`,
       `        if not isinstance(value, dict):`,
       `            return value`,
@@ -558,6 +589,8 @@ parts.push(
       `    if kind == "tuple":`,
       `        if not isinstance(value, (list, tuple)):`,
       `            return value`,
+      `        if len(value) != len(shape[1]):`,
+      `            raise TypeError(f"{path} got {len(value)} items; expected {len(shape[1])}")`,
       `        return [`,
       `            _to_wire(sub, item, f"{path}[{i}]")`,
       `            for i, (sub, item) in enumerate(zip(shape[1], value))`,
@@ -660,10 +693,7 @@ const DUAL_FORM_OPERATOR_CORES: Array<[string, string]> = [
 ];
 for (const [opType, fnName] of DUAL_FORM_OPERATOR_CORES) {
   const d = OPERATORS[opType];
-  parts.push(
-    renderOptsCore(fnName, { ...d.fields, ...PY_OPERATOR_BASE_KWARGS }, d.doc) +
-      "\n"
-  );
+  parts.push(renderOptsCore(fnName, optsCoreFields(d), d.doc) + "\n");
 }
 
 // The combinator form of a dual-form wrapper gets its own core from its
@@ -672,11 +702,7 @@ for (const [opType, fnName] of DUAL_FORM_OPERATOR_CORES) {
 for (const name of ["tile", "spread", "stack"]) {
   const d = COMBINATOR_MARKS[name];
   parts.push(
-    renderOptsCore(
-      `_${name}_combinator_opts`,
-      { ...resolveFields(d), ...PY_OPERATOR_BASE_KWARGS },
-      d.doc
-    ) + "\n"
+    renderOptsCore(`_${name}_combinator_opts`, optsCoreFields(d), d.doc) + "\n"
   );
 }
 
@@ -692,13 +718,7 @@ parts.push(
 // line/ribbon/enclose: same field list for bag/pairwise/combinator forms.
 for (const name of ["line", "ribbon", "enclose"]) {
   const d = LEAF_MARKS[name];
-  parts.push(
-    renderOptsCore(
-      `_${name}_opts`,
-      { ...d.fields, debug: MARK_BASE_FIELDS.debug },
-      d.doc
-    ) + "\n"
-  );
+  parts.push(renderOptsCore(`_${name}_opts`, optsCoreFields(d), d.doc) + "\n");
 }
 
 // layer (marks form): key, transform, box + boxDims.
@@ -960,6 +980,10 @@ function pyParamChecks(type: FieldType, v: string, label: string): string[] {
   // A param that holds marks (enclose's `avoiding`) is checked where JS
   // reads it: its marks have no Python type test.
   if (type.kind === "ref" && AUTHORED_REFS[type.name]?.holdsNodes) return [];
+  // A channel param (a pattern's `color`: a color, a field name, `field()`
+  // or a lambda) is read over the rows where JS reads it, as a mark's
+  // channel is.
+  if (type.kind === "channel") return [];
   const branches = type.kind === "union" ? [...type.options] : [type];
   const tests = branches.map((b) => pyTypeTest(b, v));
   if (new Set(tests).size !== tests.length)

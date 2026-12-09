@@ -35,6 +35,7 @@ FAMILIES = {
     "Shape": ("shape", ["box", "oval", "fillet", "blob", "hull", "spine"]),
     "Placement": ("placement", ["around", "along", "start", "end", "interior"]),
     "Spacing": ("spacing", ["box", "pitch"]),
+    "Pattern": ("pattern", ["lines", "cross", "dots", "solid", "repeat"]),
     "Tiling": ("tiling", ["squarify", "slice", "dice", "binary", "voronoi"]),
     "Binning": ("binning", ["step", "thresholds", "quantiles", "hex", "voronoi"]),
     "Calendar": (
@@ -52,8 +53,10 @@ def test_namespace_is_the_family_module(namespace):
     assert namespace in gofish.__all__
     for member in members:
         assert getattr(module, member) is getattr(getattr(gofish, namespace), member)
-        # One home per strategy: no flat top-level copy.
-        assert member not in gofish.__all__
+        # One home per strategy: no flat top-level copy. By identity: a
+        # top-level name may be a different thing (the data helper `repeat`
+        # and `Pattern.repeat`).
+        assert getattr(gofish, member, None) is not getattr(module, member)
 
 
 def test_member_import_from_the_family_module():
@@ -460,3 +463,96 @@ def test_distribute_pitch_matches_the_js_wire_fixture():
     scope = doc["root"]["relate"]["scope"]
     text = json.dumps(doc).replace(scope, "relate-1")
     assert json.loads(text) == json.loads(fixture.read_text(encoding="utf-8"))
+
+
+def test_pattern_is_a_paint_on_the_wire():
+    from gofish import Pattern, rect
+
+    bar = ir(rect(h="count", fill=Pattern.lines(angle=-45, color="sex"), stroke=Pattern.dots))
+    assert bar["fill"] == {"kind": "lines", "angle": -45, "color": "sex"}
+    assert bar["stroke"] == {"kind": "dots"}
+
+
+def test_pattern_repeat_holds_its_unit_as_a_mark():
+    from gofish import Pattern, rect
+
+    bar = ir(rect(h="count", fill=Pattern.repeat(circle(r=2, fill="red"), spacing=[2, 4])))
+    assert bar["fill"]["kind"] == "repeat"
+    assert bar["fill"]["unit"] == {"type": "circle", "r": 2, "fill": "red"}
+    assert bar["fill"]["spacing"] == [2, 4]
+
+
+def test_a_palettes_repeated_mark_crosses_the_wire():
+    import json
+
+    from gofish import Color, Pattern, rect
+
+    spec = chart(
+        [{"cat": "a"}],
+        color=Color.palette([Pattern.repeat(circle(r=2, fill="red"))]),
+    ).mark(rect(w=10, h=10, fill="cat"))
+    doc = json.loads(json.dumps(spec.to_ir()))
+    color = doc["root"]["options"]["color"]
+    assert color["values"][0]["unit"] == {"type": "circle", "r": 2, "fill": "red"}
+
+
+def test_a_palettes_bare_kinds_cross_as_values():
+    # A chart's `color` is typed as the Color family, so its palette's paints
+    # are read as paints: a bare kind is a pattern, never an accessor.
+    from gofish import Color, Pattern, rect
+
+    spec = chart(
+        [{"cat": "a"}],
+        color=Color.palette([Pattern.lines, Pattern.dots(gap=4), "red"]),
+    ).mark(rect(w=10, h=10, fill="cat"))
+    values = spec.to_ir()["root"]["options"]["color"]["values"]
+    assert values == [{"kind": "lines"}, {"kind": "dots", "gap": 4}, "red"]
+    with pytest.raises(TypeError, match="'rainbow'"):
+        chart([{"cat": "a"}], color={"_tag": "rainbow"})
+
+
+def test_a_spacing_pair_of_the_wrong_length_is_an_error():
+    from gofish import table
+
+    by = {"x": "a", "y": "b"}
+    for spacing, n in [((4, 8, 9), 3), ((4,), 1)]:
+        with pytest.raises(TypeError, match=rf"spacing got {n} items; expected 2"):
+            table(by=by, spacing=spacing)
+    assert table(by=by, spacing=(4, 8)).kwargs["spacing"] == [4, 8]
+
+
+def test_a_palettes_paints_are_checked_as_a_list_and_as_a_map():
+    from gofish import Color
+
+    with pytest.raises(TypeError, match=r"color\['values'\]\[0\]\['kind'\].*'nope'"):
+        chart([{"cat": "a"}], color=Color.palette([{"kind": "nope"}]))
+    with pytest.raises(TypeError, match=r"color\['values'\]\['a'\]\['kind'\].*'nope'"):
+        chart([{"cat": "a"}], color=Color.palette({"a": {"kind": "nope"}}))
+
+
+def test_effect_takes_the_effect_family_only():
+    # `effect` takes an Effect member or a list of them, not a CSS string.
+    # A string crosses as it is, like any other bad strategy value: JS
+    # rejects it where it builds the document, naming the Effect family
+    # (effect.test.ts, "as Python sends it").
+    import inspect
+
+    from gofish import Effect, rect
+
+    for factory in (rect, circle):
+        hint = inspect.signature(factory).parameters["effect"].annotation
+        assert "str" not in str(hint), (factory.__name__, hint)
+    assert ir(rect(effect=Effect.blur(2)))["effect"] == {"kind": "blur", "radius": 2}
+
+
+@pytest.mark.parametrize("name", ["line", "ribbon", "enclose"])
+def test_shape_marks_take_effect(name):
+    # line, ribbon and enclose take `effect` like every other mark: their
+    # option cores are generated from the same resolved field list.
+    from gofish import Effect
+
+    factory = getattr(gofish, name)
+    node = ir(factory(effect=[Effect.roughen(), Effect.shadow(y=3)]))
+    assert node["effect"] == [{"kind": "roughen"}, {"kind": "shadow", "y": 3}]
+    node = ir(factory([circle(r=4)], effect=Effect.blur(2)))
+    assert node["options"]["effect"] == {"kind": "blur", "radius": 2}

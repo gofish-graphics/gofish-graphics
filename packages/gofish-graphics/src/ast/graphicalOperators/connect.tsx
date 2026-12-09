@@ -13,7 +13,7 @@ import type { BlendMode } from "../blendMode";
 import { projectBy, type SplitBy } from "../datumProjection";
 import { GoFishNode, defaultGeometry, outlineOverhang } from "../_node";
 import { outlinePaint, pathOutline } from "../geometry";
-import { resolveColorChannel } from "../../color";
+import { shapeColor, resolvePaint, type PaintValue } from "../paint";
 import type { DisplayList } from "gofish-ir";
 import {
   lowerStyle,
@@ -30,7 +30,7 @@ import {
   union,
 } from "../../util/bbox";
 import { linear } from "../coordinateTransforms/linear";
-import { isValue, MaybeValue } from "../data";
+import { MaybeValue } from "../data";
 import { Domain, axisScale } from "../domain";
 import {
   UNDEFINED,
@@ -208,7 +208,7 @@ export const connect = createNodeOperator(
     }: {
       // Optional in anchor mode (source/target), where it is ignored.
       direction?: FancyDirection;
-      fill?: MaybeValue<string>;
+      fill?: PaintValue;
       // The single screen-space path-shaping key: a call in the Curve family
       // (`Curve.linear()`, `Curve.bezier()`, `Curve.orthogonal()`,
       // `Curve.arc({ direction })`, `Curve.perfectArrows({ bow })`, …).
@@ -216,7 +216,7 @@ export const connect = createNodeOperator(
       // ("ribbon") mode only honors `linear` (linear band) vs `bezier`
       // (S-curve band). Omitted, it is chosen below.
       curve?: Curve;
-      stroke?: MaybeValue<string>;
+      stroke?: PaintValue;
       strokeWidth?: number;
       strokeDasharray?: string;
       opacity?: number;
@@ -280,14 +280,11 @@ export const connect = createNodeOperator(
         type: "connect",
         // Labeled by its outline: a line at its end, a band inside itself.
         labelPlacement: "outline",
-        // The domain-building walk (`GoFishNode.resolveColorScale`) only
-        // reads a node's single `color` property to register a field-valued
-        // paint into the shared discrete-color scale. Prefer whichever
-        // channel is data-driven — same idiom as rect/petal's `color`. By the
-        // time Connect sees them, field-valued paints have already been
-        // resolved to `Value`s by `resolveGroupFill` (chart.ts), so
-        // `isValue` distinguishes data-driven from a literal color.
-        color: isValue(fill) ? fill : stroke,
+        // By the time Connect sees them, field-valued paints have already
+        // been resolved to `Value`s by `resolveGroupFill` (chart.ts), so the
+        // color scale tells data-driven paint from a literal color.
+        color: shapeColor(fill, stroke),
+        paints: [fill, stroke],
         // Its outline is drawn in the stroke, or else in its fill color
         // (`lower`).
         strokeOverhang: outlineOverhang(stroke ?? fill ?? "black", strokeWidth),
@@ -918,21 +915,14 @@ export const connect = createNodeOperator(
         // (connector beneath the marks) is the connect node's zOrder(-1),
         // resolved globally by the bake — not this method's concern.
         lower: (
-          { renderData, coordinateTransform, toPixel, local },
+          { pageBox, renderData, coordinateTransform, toPixel, local },
           _children,
           node
         ): DisplayList.DisplayItem[] => {
-          const scaleContext = node.getRenderSession().scaleContext;
           const rawFill: MaybeValue<string> | undefined =
             fill ?? renderData.defaultColor;
-          const resolvedFill: string | undefined = resolveColorChannel(
-            rawFill as MaybeValue<string>,
-            scaleContext?.unit
-          );
-          const resolvedStroke: string | undefined = resolveColorChannel(
-            stroke,
-            scaleContext?.unit
-          );
+          const resolvedFill = resolvePaint(rawFill, node, pageBox);
+          const resolvedStroke = resolvePaint(stroke, node, pageBox);
 
           const style = lowerStyle({
             ...paintOf(resolvedFill, resolvedStroke),

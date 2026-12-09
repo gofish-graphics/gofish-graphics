@@ -88,6 +88,34 @@ Color.gradient(stops); // constructor
    - `"palette"` → assign `assignPaletteColor(config, key, index)` per value into the `color` map (`CategoricalScale`)
 3. Falls back to `color6` cycling when no `colorConfig` is set
 
+A color value may be a pattern (`Pattern.lines({ color: "sex" })`, see
+[Rendering: Pattern paints](/internals/core/rendering#pattern-paints)).
+A node takes its `fill` and `stroke` as its `paints`, and one walk reads them
+all: `forEachColorSeed()` hands the scale one paint of the node's own, its
+first that is data (the fill before the stroke; a data stroke beside a data
+fill is drawn as its value says), and each pattern's background when that is
+data, and
+`forEachColorChild()` hands the walk each child and the unit of each of the
+node's `patterns`, so the unit's own colors join the scale like any mark's. A
+node with no pattern allocates nothing for this. The same walk gathers the
+patterns and the applied `colorConfig`s into `PaintsFound` for
+`layoutPatterns`. Under a node that resolved its subtree with the scale's own
+config, the walk only gathers (`covered`). A palette may also hold patterns
+(`Color.palette([Pattern.lines, Pattern.dots])`): `assignPaletteColor` returns
+the pattern as the key's paint, and the `color` map holds it (`PalettePaint`).
+A node's `color`, the one color that stands for it for a `ref` and for a
+connector's default paint, is not read from its paints: each mark declares
+it, as a color and never a pattern (`colorOf` in `paint.ts`). A shape
+declares its data fill, else its stroke (`shapeColor`); a text its fill; a
+tween its data fill. A mark whose declared paint is a pattern has no color,
+so a line over it falls back to black. A tooltip's swatch does not read it:
+it takes the drawn item's stroke (`interaction/tooltipFocus.ts`).
+The pattern built from it lives in the scale's own `patterns` map, which
+`layoutPatterns` fills from the palette's entries, right after the walk, and
+`resolvePaint` reads. Its unit is built with no rows, so a field
+name inside a palette pattern does not read a field; that needs a scale per
+field (#1324).
+
 The scale also records which data fields it maps, not only which values: every
 branch reads the field off each colored node's color value (`getValueField`)
 into `unit.fields` (a set, since one scale can be shared by several layers).

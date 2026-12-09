@@ -32,6 +32,11 @@ import {
   OPTION_TYPES,
   STRATEGIES,
   resolveFields,
+  mapHeldNodes,
+  carriesNodes,
+  hasShapeOf,
+  taggedBranches,
+  t,
   type FieldGroup,
   type FieldType,
 } from "../frontend/descriptors.js";
@@ -47,6 +52,7 @@ import type {
   ShapeIR,
   PlacementIR,
   SpacingIR,
+  PatternIR,
   ConstraintIR,
   LabelSpecIR,
   OverlapIR,
@@ -281,6 +287,11 @@ const SCHEMA_STRATEGY_KEYS: Record<
   Record<string, Record<string, true>>
 > = {
   Effect: {
+    shadow: { x: true, y: true, blur: true, color: true },
+    blur: { radius: true },
+    roughen: { amount: true, scale: true, seed: true },
+    grain: { amount: true, scale: true, seed: true },
+    threshold: { spread: true, level: true, jitter: true },
     grayscale: { amount: true },
     luminanceToAlpha: {},
   } satisfies StrategyKeys<EffectIR>,
@@ -363,6 +374,33 @@ const SCHEMA_STRATEGY_KEYS: Record<
     box: { gap: true },
     pitch: { distance: true, at: true },
   } satisfies StrategyKeys<SpacingIR>,
+  Pattern: {
+    lines: {
+      angle: true,
+      gap: true,
+      width: true,
+      color: true,
+      background: true,
+      anchor: true,
+    },
+    cross: {
+      angle: true,
+      gap: true,
+      width: true,
+      color: true,
+      background: true,
+      anchor: true,
+    },
+    dots: { gap: true, r: true, color: true, background: true, anchor: true },
+    solid: { color: true, background: true, anchor: true },
+    repeat: {
+      unit: true,
+      spacing: true,
+      angle: true,
+      background: true,
+      anchor: true,
+    },
+  } satisfies StrategyKeys<PatternIR>,
 };
 
 console.log(
@@ -437,6 +475,9 @@ const ROLE_NAMED_SLOTS: Readonly<Record<string, string>> = {
   // A list of Calendar units, one per level of the axis: its entries are
   // levels, and a `true`/`false` entry keeps or hides one.
   "OPTION_TYPES.AxisOptions.levels": "Calendar",
+  // A palette's values: the paints it gives the values it meets, each a
+  // color or a pattern, as `fill` takes either.
+  "OPTION_TYPES.Color.values": "Pattern",
 };
 const roleNamedSlotsSeen = new Set<string>();
 
@@ -482,6 +523,10 @@ function familiesOf(type: FieldType, seen = new Set<string>()): string[] {
       return familiesBuilding(named.type) ?? familiesOf(named.type, seen);
     }
     case "union":
+      // A family beside a channel is a value of that channel, as a
+      // `Pattern` is a paint beside a color in `fill` and `stroke`: the
+      // slot keeps the channel's name (api-design.md).
+      if (type.options.some((o) => o.kind === "channel")) return [];
       return type.options.flatMap((o) => familiesOf(o, seen));
     case "array":
       return familiesOf(type.items, seen);
@@ -662,6 +707,115 @@ for (const [kind, table] of Object.entries(DESCRIPTOR_TABLES)) {
         kind === "constraint"
       );
   }
+}
+
+// No untagged union in the tables has two node-holding branches that a
+// value's shape cannot tell apart: `mapHeldNodes` picks by shape, so two
+// alike would leave it guessing.
+{
+  const shapes: unknown[] = [[], {}, "x"];
+  const ambiguous: string[] = [];
+  const visit = (type: FieldType, where: string, seen: Set<string>): void => {
+    switch (type.kind) {
+      case "ref":
+        if (type.name in OPTION_TYPES && !seen.has(type.name))
+          visit(
+            OPTION_TYPES[type.name].type,
+            type.name,
+            new Set([...seen, type.name])
+          );
+        return;
+      case "union": {
+        if (taggedBranches(type.options) === null) {
+          const holding = type.options.filter(carriesNodes);
+          if (
+            holding.length > 1 &&
+            shapes.some(
+              (v) => holding.filter((b) => hasShapeOf(b, v)).length > 1
+            )
+          )
+            ambiguous.push(where);
+        }
+        type.options.forEach((o) => visit(o, where, seen));
+        return;
+      }
+      case "array":
+        return visit(type.items, `${where}[]`, seen);
+      case "tuple":
+        return type.items.forEach((i, k) => visit(i, `${where}[${k}]`, seen));
+      case "record":
+        return visit(type.valueType, `${where}[*]`, seen);
+      case "object":
+        for (const [k, f] of Object.entries(type.fields))
+          visit(f.type, `${where}.${k}`, seen);
+        return;
+      default:
+        return;
+    }
+  };
+  // Everything `mapHeldNodes` can walk: each construct's accepted fields
+  // (its own and its kind's base group), the base groups themselves, the
+  // label options, and the named option types.
+  const groups: [string, FieldGroup][] = [
+    ["LABEL_OPTIONS", LABEL_OPTIONS],
+    ["MARK_BASE_FIELDS", MARK_BASE_FIELDS],
+    ["OPERATOR_BASE_FIELDS", OPERATOR_BASE_FIELDS],
+    ["COMBINATOR_OPTIONS_BASE_FIELDS", COMBINATOR_OPTIONS_BASE_FIELDS],
+  ];
+  for (const [kind, table] of Object.entries(DESCRIPTOR_TABLES))
+    for (const name of Object.keys(table))
+      groups.push([
+        `${kind} ${name}`,
+        acceptedFields(kind as keyof typeof DESCRIPTOR_TABLES, name) ?? {},
+      ]);
+  for (const [where, group] of groups)
+    for (const [k, f] of Object.entries(group))
+      visit(f.type, `${where}.${k}`, new Set());
+  for (const [name, spec] of Object.entries(OPTION_TYPES))
+    visit(spec.type, `OPTION_TYPES.${name}`, new Set([name]));
+  check(
+    "no untagged union has two node-holding branches of one shape",
+    ambiguous.length === 0,
+    ambiguous.join(", ")
+  );
+  // The rule the loop reads: a mark is never a list, so a mark and a list
+  // of marks are told apart, and two lists of marks are not.
+  const mark = t.ref("MarkIR");
+  check(
+    "hasShapeOf: a mark ref is not a list, a list of marks is",
+    !hasShapeOf(mark, []) &&
+      hasShapeOf(mark, {}) &&
+      hasShapeOf(t.array(mark), [])
+  );
+  check(
+    "hasShapeOf: a node selection may be a list",
+    hasShapeOf(t.ref("NodeSelectionIR"), [{ type: "ref" }])
+  );
+  // A branch that is a named union (`Pattern`) is picked by the shape of
+  // its options: one pattern is an object, a list of them a list.
+  const unit = { type: "circle" };
+  const repeat = { kind: "repeat", unit };
+  const patterns = t.union(t.ref("Pattern"), t.array(t.ref("Pattern")));
+  const mapped = (v: unknown) =>
+    JSON.stringify(mapHeldNodes(patterns, v, (n) => (n === unit ? "UNIT" : n)));
+  check(
+    "mapHeldNodes: one Pattern.repeat in a union of a pattern and a list maps its unit",
+    mapped(repeat) === '{"kind":"repeat","unit":"UNIT"}',
+    mapped(repeat)
+  );
+  check(
+    "and a list of them maps each",
+    mapped([repeat, repeat]) ===
+      '[{"kind":"repeat","unit":"UNIT"},{"kind":"repeat","unit":"UNIT"}]',
+    mapped([repeat, repeat])
+  );
+  const palette = t.union(t.array(mark), t.record(mark));
+  check(
+    "mapHeldNodes: a list and a map are told apart by shape",
+    JSON.stringify(mapHeldNodes(palette, { a: 1 }, () => "x")) ===
+      '{"a":"x"}' &&
+      JSON.stringify(mapHeldNodes(palette, [1], () => "x")) === '["x"]'
+  );
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

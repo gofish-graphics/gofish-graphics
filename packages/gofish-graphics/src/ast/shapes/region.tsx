@@ -3,8 +3,8 @@
 // </gofish-wiki>
 
 import type { DisplayList } from "gofish-ir";
-import { color6, resolveColorChannel } from "../../color";
-import { isValue, type MaybeValue } from "../data";
+import { color6 } from "../../color";
+import { shapeColor, resolvePaint, type PaintValue } from "../paint";
 import { displayTranslate, type Dimensions } from "../dims";
 import {
   boxOfDims,
@@ -50,8 +50,8 @@ export type RegionProps = {
    *  partition's cell). Paint only: its box, which layout reads, stays the
    *  cell. A cell thinner than twice the inset draws nothing. */
   inset?: number;
-  fill?: MaybeValue<string>;
-  stroke?: MaybeValue<string>;
+  fill?: PaintValue;
+  stroke?: PaintValue;
   strokeWidth?: number;
   opacity?: number;
 };
@@ -112,9 +112,8 @@ export const Region = ({
       key,
       type: "region",
       args: { key, fill, stroke, strokeWidth, opacity, inset },
-      // Used to seed the unit color scale. Prefer whichever channel is
-      // data-driven, as `rect` does.
-      color: isValue(fill) ? fill : stroke,
+      color: shapeColor(fill, stroke),
+      paints: [fill, stroke],
       strokeOverhang: outlineOverhang(stroke, strokeWidth),
       resolveUnderlyingSpace: () => {
         cell = enclosingCell(node);
@@ -194,31 +193,46 @@ export const Region = ({
         };
       },
       lower: (
-        { intrinsicDims, transform, coordinateTransform, toPixel, local },
+        {
+          toPageBox,
+          intrinsicDims,
+          transform,
+          coordinateTransform,
+          toPixel,
+          local,
+        },
         _children,
         node
       ): DisplayList.DisplayItem[] => {
-        const unitScale = node.getRenderSession().scaleContext?.unit;
-        const resolvedFill = resolveColorChannel(fill, unitScale);
+        // The drawn box where its parent placed it.
+        const drawn = drawnBox(intrinsicDims!, node.type);
+        const [tx, ty] = displayTranslate(transform);
+        const [x0, x1] = [drawn.box.min[0] + tx, drawn.box.max[0] + tx];
+        const [y0, y1] = [drawn.box.min[1] + ty, drawn.box.max[1] + ty];
+        // The outline in layout pixels, through the node's `local` map.
+        const ring = outline?.map(([px, py]) => local([px, py]));
+        const drawnPageBox = toPageBox(
+          () =>
+            ring ?? [
+              [x0, y0],
+              [x1, y1],
+            ]
+        );
+        const resolvedFill = resolvePaint(fill, node, drawnPageBox);
         const resolvedStroke =
-          resolveColorChannel(stroke, unitScale) ?? resolvedFill ?? "black";
+          resolvePaint(stroke, node, drawnPageBox) ?? resolvedFill ?? "black";
         const style = lowerStyle({
           fill: resolvedFill,
           stroke: resolvedStroke,
           strokeWidth: strokeWidth ?? 0,
           opacity,
         });
+        // A cell thinner than twice the inset draws nothing.
+        if (ring !== undefined ? ring.length < 3 : drawn.empty) return [];
         const linear =
           coordinateTransform === undefined ||
           coordinateTransform.type === "linear";
-        // A cell thinner than twice the inset draws nothing.
-        const drawn = drawnBox(intrinsicDims!, node.type);
-        if (outline !== undefined ? outline.length < 3 : drawn.empty) return [];
-        // The drawn box where its parent placed it.
-        const [tx, ty] = displayTranslate(transform);
-        const [x0, x1] = [drawn.box.min[0] + tx, drawn.box.max[0] + tx];
-        const [y0, y1] = [drawn.box.min[1] + ty, drawn.box.max[1] + ty];
-        if (outline === undefined && linear)
+        if (ring === undefined && linear)
           return [
             rectItemFromBox(x0, x1, y0, y1, toPixel, {
               rx: 0,
@@ -228,17 +242,13 @@ export const Region = ({
               role: roleFor(node.datum),
             }),
           ];
-        // The outline in layout pixels, through the node's `local` map; the
-        // box's corners when there is no outline.
-        const points: [number, number][] =
-          outline !== undefined
-            ? outline.map(([px, py]) => local([px, py]))
-            : [
-                [x0, y0],
-                [x1, y0],
-                [x1, y1],
-                [x0, y1],
-              ];
+        // The box's corners when there is no outline.
+        const points: [number, number][] = ring ?? [
+          [x0, y0],
+          [x1, y0],
+          [x1, y1],
+          [x0, y1],
+        ];
         return [
           ringItem(points, coordinateTransform, toPixel, node.datum, style),
         ];

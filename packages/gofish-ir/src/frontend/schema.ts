@@ -606,11 +606,68 @@ export type TilingIR =
   | { kind: "voronoi"; seed?: number };
 
 /** How a mark's or a layer's drawing is filtered, made by a call in the
- *  `Effect` family (`Effect.grayscale()`, `Effect.luminanceToAlpha()`). The
- *  `effect` option also takes a raw CSS filter string. */
+ *  `Effect` family (`Effect.shadow()`, `Effect.blur(2)`). The `effect`
+ *  option takes one or a list of them applied in order. */
 export type EffectIR =
+  | { kind: "shadow"; x?: number; y?: number; blur?: number; color?: string }
+  | { kind: "blur"; radius: number }
+  | { kind: "roughen"; amount?: number; scale?: number; seed?: number }
+  | { kind: "grain"; amount?: number; scale?: number; seed?: number }
+  | { kind: "threshold"; spread?: number; level?: number; jitter?: number }
   | { kind: "grayscale"; amount?: number }
   | { kind: "luminanceToAlpha" };
+
+/** Where a pattern's tiles start: at the page's origin, or at the corner
+ *  of the box the shape draws (inside its `inset`). */
+export type PatternAnchorIR = "page" | "box";
+
+/** A paint that repeats a picture across a shape, made by a call in the
+ *  `Pattern` family (`Pattern.lines()`, `Pattern.cross()`,
+ *  `Pattern.dots()`, `Pattern.solid()`, `Pattern.repeat(unit)`). `fill`
+ *  and `stroke` take one beside a color. A `color` or `background` may be a
+ *  field, read from the rows of the mark the pattern paints. `repeat`
+ *  holds a mark, its unit, as its IR. */
+export type PatternIR =
+  | {
+      kind: "lines";
+      angle?: number;
+      gap?: number;
+      width?: number;
+      color?: ChannelValue;
+      background?: ChannelValue;
+      anchor?: PatternAnchorIR;
+    }
+  | {
+      kind: "cross";
+      angle?: number;
+      gap?: number;
+      width?: number;
+      color?: ChannelValue;
+      background?: ChannelValue;
+      anchor?: PatternAnchorIR;
+    }
+  | {
+      kind: "dots";
+      gap?: number;
+      r?: number;
+      color?: ChannelValue;
+      background?: ChannelValue;
+      anchor?: PatternAnchorIR;
+    }
+  | {
+      kind: "solid";
+      color?: ChannelValue;
+      background?: ChannelValue;
+      anchor?: PatternAnchorIR;
+    }
+  | {
+      kind: "repeat";
+      unit: MarkIR;
+      spacing?: number | [number, number];
+      angle?: number;
+      background?: ChannelValue;
+      anchor?: PatternAnchorIR;
+    };
 
 /** How a paint mixes with what is under it where they overlap: the CSS
  *  `mix-blend-mode` values a `blendMode` option takes. `"normal"` draws the

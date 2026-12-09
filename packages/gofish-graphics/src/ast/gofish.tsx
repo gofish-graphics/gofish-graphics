@@ -19,6 +19,8 @@ import type { GoFishAST } from "./_ast";
 import { resolveReferences } from "./_ref";
 import { axisScale, pxOf, type AxisMap, type AxisScale } from "./domain";
 import { lowerToDisplayList } from "./displayList/lower";
+import { layoutPatterns } from "./patternUnits";
+import type { PaintsFound, PalettePaint, ScalePatterns } from "./paint";
 import { paintDocument } from "./displayList/paintSVG";
 import type { InteractionRuntime } from "../interaction/runtime";
 import { renderWithInteraction } from "../interaction/renderTerminal";
@@ -73,7 +75,7 @@ import {
   type LevelOptions,
   type PerLevel,
 } from "./axes/levels";
-import { Frontend } from "gofish-ir";
+import { Frontend, type DisplayList } from "gofish-ir";
 import {
   getScopeRegistry,
   seatInBand,
@@ -94,7 +96,7 @@ import { reportHiddenLabels } from "./labels/placeStep";
 import { DEFAULT_CANVAS_SIZE, rejectLength } from "./length";
 
 export type CategoricalScale = {
-  color: Map<any, string>;
+  color: Map<any, PalettePaint>;
   colorConfig?: ColorConfig;
   /** The data fields the scale maps from: the `field` each mark's color value
    *  was read from, when its color channel named one (see
@@ -102,6 +104,9 @@ export type CategoricalScale = {
    *  map several fields. Empty or absent when every color came from a
    *  function accessor or a hand-made value. */
   fields?: Set<string>;
+  /** The patterns built from the palette's patterns, laid out before
+   *  anything lowers through the scale (`layoutPatterns`). */
+  patterns?: ScalePatterns;
 };
 
 export type ContinuousScale = {
@@ -404,6 +409,18 @@ export const axesEnabled = (
   return enabled;
 };
 
+/** A pattern's unit, laid out by this same pipeline in `session` (which
+ *  shares the render's color scale) and lowered (`ast/patternUnits.ts`). */
+const layOutUnit = async (
+  unit: GoFishNode,
+  session: RenderSession
+): Promise<DisplayList.DisplayItem[]> => {
+  const laidOut = await layout({ axes: false, legend: false }, unit, {
+    session,
+  });
+  return lowerToDisplayList(laidOut.child);
+};
+
 export async function layout(
   {
     w,
@@ -463,7 +480,13 @@ export async function layout(
   }
 
   const __tResolve = perfNow();
-  child.resolveColorScale();
+  const found: PaintsFound = { patterns: [], configs: [] };
+  child.resolveColorScale(found);
+  // Every pattern the render paints with, the tree's and its palettes', is
+  // laid out once the color scale is final: its unit by this same
+  // pipeline, in a session that shares the scale, and lowered into one tile
+  // (`ast/paint.ts`).
+  await layoutPatterns(found, contexts.session, layOutUnit);
   // Resolve axis names (polar theta/r, geo lon/lat, …) BEFORE space inference
   // reads the dims: run each node's deferred axis-scope work (a mark's `dims`,
   // spread's `dir`, scatter's `dims`). Top-down + scope-bounded (see resolveAliases).
@@ -1285,7 +1308,7 @@ async function layoutOnce(
       perfAdd("fonts", perfNow() - __tFonts);
     }
 
-    return await layout(
+    const laidOut = await layout(
       {
         w,
         h,
@@ -1301,6 +1324,7 @@ async function layoutOnce(
       child,
       contexts
     );
+    return laidOut;
   } finally {
     if (debug) {
       console.log("scaleContext", session.scaleContext);

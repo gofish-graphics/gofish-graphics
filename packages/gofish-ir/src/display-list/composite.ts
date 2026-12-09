@@ -2,7 +2,7 @@
 // @wiki Rendering — /internals/core/rendering
 // </gofish-wiki>
 
-import type { CompositeItem, DisplayFilter, DisplayItem } from "./schema.js";
+import type { CompositeItem, DisplayItem } from "./schema.js";
 
 /** A mask a composite layer is clipped by: the alpha of the listed
  *  operands' shapes drawn together (their union), or, with `invert`, one
@@ -178,49 +178,4 @@ export function compositePlan(item: CompositeItem, uid: string): CompositePlan {
   });
   def(fillId, item.fill);
   return { defs, masks: [...masks.values()], layers };
-}
-
-/** The `luminanceToAlpha` filter (`DisplayFilter`) as an SVG `<filter>` of
- *  one `feColorMatrix`: each pixel becomes black with an alpha of its
- *  luminance, computed in sRGB as a CSS mask would. A backend writes it
- *  once per render, when an item uses it ({@link usesLuminanceToAlpha}),
- *  under an id it draws from the counter its composite ids come from, so
- *  two visualizations on one page do not share it. */
-export const LUMINANCE_TO_ALPHA_FILTER = {
-  colorInterpolationFilters: "sRGB",
-  matrixType: "luminanceToAlpha",
-} as const;
-
-/** The SVG `filter` attribute of a group drawn under `filter`: a `css`
- *  filter's value, or, for `luminanceToAlpha`, a reference to the
- *  {@link LUMINANCE_TO_ALPHA_FILTER} def written under `filterId`. Both SVG
- *  backends (`render.ts` here and `paintSVG.tsx` in gofish-graphics) use it,
- *  so they cannot drift. */
-export function filterAttribute(
-  filter: DisplayFilter | undefined,
-  filterId: string
-): string | undefined {
-  if (filter?.kind === "css") return filter.value;
-  if (filter?.kind === "luminanceToAlpha") return `url(#${filterId})`;
-  return undefined;
-}
-
-/** Whether any of `items`, looking inside groups and composites, is drawn
- *  under the `luminanceToAlpha` filter. */
-export function usesLuminanceToAlpha(items: readonly DisplayItem[]): boolean {
-  return items.some((item) => {
-    if (item.kind === "group")
-      return (
-        item.filter?.kind === "luminanceToAlpha" ||
-        usesLuminanceToAlpha(item.children)
-      );
-    if (item.kind === "composite")
-      return (
-        item.operands.some(
-          (o) =>
-            usesLuminanceToAlpha(o.paint) || usesLuminanceToAlpha(o.shape ?? [])
-        ) || usesLuminanceToAlpha(item.fill ?? [])
-      );
-    return false;
-  });
 }

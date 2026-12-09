@@ -256,6 +256,11 @@ export const ch = {
     type: t.channel(inner, "raw"),
     doc,
   }),
+  /** A paint: a color channel, or a `Pattern` (`fill`, `stroke`). */
+  paint: (doc?: string): FieldSpec => ({
+    type: t.union(t.channel("color", "color"), t.ref("Pattern")),
+    doc,
+  }),
 };
 
 /** A size that also takes a length (#1176 step 6): a channel value (pixels
@@ -652,6 +657,45 @@ const placeOffset = (fallback: number): FieldSpec => ({
  *  `Constraint.align`'s and `Constraint.position`'s anchors. */
 const ALIGN_ANCHORS = ["start", "middle", "end", "baseline"] as const;
 
+/** The params the `Pattern` kinds share. */
+const patternGap: FieldSpec = {
+  type: t.num({ exclusiveMin: 0, finite: true }),
+  default: 6,
+  doc: "Pixels from one line or dot to the next, center to center.",
+};
+const patternWidth: FieldSpec = {
+  type: t.num({ exclusiveMin: 0, finite: true }),
+  default: 1,
+  doc: "The width of each line, in pixels.",
+};
+const patternColor: FieldSpec = {
+  type: t.channel("color", "color"),
+  default: "black",
+  doc: "The color of what the pattern draws, or a field name, read from the rows of the mark it paints and mapped through the color scale.",
+};
+const patternBackground: FieldSpec = {
+  type: t.channel("color", "color"),
+  doc: "The color under the unit, over each whole tile, or a field name. Default none: the shape shows what is under it between the copies. A label on the shape picks its color against it.",
+};
+const patternAnchor: FieldSpec = {
+  type: t.enum("page", "box"),
+  default: "page",
+  doc: '"page" starts the tiles at the page\'s origin, so the pattern runs unbroken across neighboring shapes that share it; "box" starts them at the corner of the box the shape draws (inside its `inset`); under a coordinate transform, at the corner of that box\'s bounds on the page, which for a wedge or a band bounds the whole shape.',
+};
+/** The params of `lines` and `cross`, the patterns of lines. */
+const lineParams = {
+  angle: {
+    type: t.num({ finite: true }),
+    default: 45,
+    doc: "The direction of the lines, in degrees counterclockwise from horizontal: 45 draws `/`, 0 horizontal lines, 90 vertical ones.",
+  },
+  gap: patternGap,
+  width: patternWidth,
+  color: patternColor,
+  background: patternBackground,
+  anchor: patternAnchor,
+} satisfies Record<string, FieldSpec>;
+
 /**
  * The strategy families whose values cross the Python↔JS wire, by family
  * name. A strategy is a plain object `{ kind, ...params }`, the same in JS
@@ -671,10 +715,106 @@ const ALIGN_ANCHORS = ["start", "middle", "end", "baseline"] as const;
  */
 export const STRATEGIES = {
   Effect: {
-    doc: "How a mark's or a layer's drawing is filtered as one picture: the value of its `effect` option, beside a raw CSS filter string. `luminanceToAlpha` turns a drawing into a mask shape.",
+    doc: "How a mark's or a layer's drawing is filtered as one picture, after layout, so no box moves: the value of its `effect` option, alone or in a list applied in order. Each is drawn as an SVG `<filter>`. `luminanceToAlpha` turns a drawing into a mask shape.",
     kinds: {
+      shadow: {
+        doc: "A drop shadow that follows the drawing's shape: the drawing's coverage, blurred, moved and filled with `color`, under the drawing.",
+        params: {
+          x: {
+            type: t.num({ finite: true }),
+            default: 0,
+            doc: "How far right the shadow falls, in pixels.",
+          },
+          y: {
+            type: t.num({ finite: true }),
+            default: 2,
+            doc: "How far down the shadow falls, in pixels.",
+          },
+          blur: {
+            type: t.num({ min: 0, finite: true }),
+            default: 4,
+            doc: "How soft the shadow is: the standard deviation of its Gaussian blur, in pixels.",
+          },
+          color: {
+            type: t.string,
+            default: "rgba(0, 0, 0, 0.35)",
+            doc: "The shadow's color, any CSS color, with its opacity.",
+          },
+        },
+      },
+      blur: {
+        doc: "A Gaussian blur of the whole drawing.",
+        positional: ["radius"],
+        params: {
+          radius: {
+            type: t.num({ min: 0, finite: true }),
+            required: true,
+            doc: "The standard deviation of the blur, in pixels.",
+          },
+        },
+      },
+      roughen: {
+        doc: "Wobble the drawing's edges, as a hand or a photocopier would: each pixel moves by a smooth noise.",
+        params: {
+          amount: {
+            type: t.num({ min: 0, finite: true }),
+            default: 2,
+            doc: "How far an edge moves at most, in pixels.",
+          },
+          scale: {
+            type: t.num({ exclusiveMin: 0, finite: true }),
+            default: 12,
+            doc: "How long a wobble is, in pixels. A wobble much shorter than a letter tears small text.",
+          },
+          seed: {
+            type: t.num({ finite: true }),
+            default: 1,
+            doc: "Seed of the noise, so a render is the same every time. Another seed wobbles differently.",
+          },
+        },
+      },
+      grain: {
+        doc: "Paper grain inside the drawing: dark specks of noise over its ink, none outside it.",
+        params: {
+          amount: {
+            type: t.num({ min: 0, max: 1 }),
+            default: 0.5,
+            doc: "How dark the grain is, from 0 (none) to 1.",
+          },
+          scale: {
+            type: t.num({ exclusiveMin: 0, finite: true }),
+            default: 1.5,
+            doc: "How large a speck is, in pixels.",
+          },
+          seed: {
+            type: t.num({ finite: true }),
+            default: 1,
+            doc: "Seed of the noise, so a render is the same every time.",
+          },
+        },
+      },
+      threshold: {
+        doc: "Spread the ink, then cut it to ink or paper with nothing between: black where the drawing's ink coverage (how dark times how opaque) passes `level`, white elsewhere. It reads coverage, not alpha, so a white bar is paper. It throws color away, so it belongs on a whole figure. Gray is half ink, so thin gray lines and text sit near the cut, and dots or lines closer than about 5 pixels run together.",
+        params: {
+          spread: {
+            type: t.num({ min: 0, finite: true }),
+            default: 0.5,
+            doc: "How far the ink spreads before the cut: the standard deviation of a blur, in pixels.",
+          },
+          level: {
+            type: t.num({ min: 0, max: 1 }),
+            default: 0.4,
+            doc: "The coverage above which a pixel is ink, from 0 to 1. A lower level makes thicker strokes.",
+          },
+          jitter: {
+            type: t.num({ min: 0, max: 1 }),
+            default: 0.08,
+            doc: "How much the level varies over the figure by a slow noise, so some strokes come out heavier than their neighbors.",
+          },
+        },
+      },
       grayscale: {
-        doc: "Draw in grays: CSS `grayscale(amount)`.",
+        doc: "Draw in grays, as CSS `grayscale(amount)` does.",
         params: {
           amount: {
             type: t.num({ min: 0, max: 1 }),
@@ -1194,11 +1334,75 @@ export const STRATEGIES = {
       },
     },
   },
+  Pattern: {
+    doc: "A paint that repeats a picture, the unit, across the shape it fills or strokes: the value `fill` and `stroke` take beside a color, and a value a `Color.palette` may hold. `repeat` repeats any mark but text; `lines`, `cross`, `dots` and `solid` are named cases of it. A pattern is anchored to the page by default, so it runs unbroken across neighboring shapes that share it, and it is not bent by a coordinate transform.",
+    kinds: {
+      lines: {
+        doc: "Parallel lines.",
+        params: lineParams,
+      },
+      cross: {
+        doc: "Two sets of lines at right angles.",
+        params: lineParams,
+      },
+      dots: {
+        doc: "A grid of dots.",
+        params: {
+          gap: patternGap,
+          r: {
+            type: t.num({ exclusiveMin: 0, finite: true }),
+            default: 1,
+            doc: "The radius of each dot, in pixels.",
+          },
+          color: patternColor,
+          background: patternBackground,
+          anchor: patternAnchor,
+        },
+      },
+      solid: {
+        doc: "A flat fill of `color`: a plain color as a pattern, so it can sit in a palette of patterns and take its color from a field.",
+        params: {
+          color: patternColor,
+          background: patternBackground,
+          anchor: patternAnchor,
+        },
+      },
+      repeat: {
+        doc: "Any mark but text, repeated (text in a unit is an error until the display list measures text, #1437). The unit is laid out once, in pixels; its ink, strokes included, is one tile, and `spacing` pixels are kept between neighboring copies.",
+        positional: ["unit"],
+        params: {
+          unit: {
+            type: t.ref("MarkIR"),
+            required: true,
+            doc: "The mark to repeat. A field it reads is read from the rows of the mark the pattern paints.",
+          },
+          spacing: {
+            type: t.union(
+              t.num({ min: 0, finite: true }),
+              t.tuple(
+                t.num({ min: 0, finite: true }),
+                t.num({ min: 0, finite: true })
+              )
+            ),
+            default: 0,
+            doc: "Pixels between neighboring copies: one number for both axes, or `[x, y]`.",
+          },
+          angle: {
+            type: t.num({ finite: true }),
+            default: 0,
+            doc: "Degrees the whole repeat is turned, counterclockwise.",
+          },
+          background: patternBackground,
+          anchor: patternAnchor,
+        },
+      },
+    },
+  },
 } satisfies Record<string, StrategyFamily>;
 
 /** The name of a strategy family: `"Effect"`, `"Tiling"`, `"Overlap"`,
  *  `"Curve"`, `"Binning"`, `"Calendar"`, `"Shape"`, `"Placement"`,
- *  `"Baseline"` or `"Spacing"`. */
+ *  `"Baseline"`, `"Spacing"` or `"Pattern"`. */
 export type StrategyFamilyName = keyof typeof STRATEGIES;
 
 /** The `Binning` kinds by the key they bin: one field, `field(x).bin(b)`, whose
@@ -1235,6 +1439,16 @@ function strategyType(
   return t.union(...kindBranches(family, only));
 }
 
+/** A paint a `Color.palette` holds: a color or a pattern. */
+const PALETTE_PAINT = t.union(t.string, t.ref("Pattern"));
+
+/** What an `effect` option takes: an `Effect` strategy or a list of them
+ *  applied in order. */
+const EFFECT_TYPE = t.union(
+  t.ref("Effect"),
+  t.array(t.ref("Effect"), { minItems: 1 })
+);
+
 /** Chart-level options: `chart(data, {...})` in JS, `chart(data, **options)`
  *  in Python, `ChartIR.options` on the wire. Mirrors the JS `ChartOptions` in
  *  `gofish-graphics/src/ast/marks/chartBuilder.ts`. The Python generator
@@ -1259,7 +1473,7 @@ export const CHART_OPTIONS: FieldGroup = group({
     doc: "Coordinate transform for the whole chart, made by a call in the Coord family: Coord.polar(), Coord.clock(), Coord.wavy(), ...",
   },
   color: {
-    type: t.any,
+    type: t.ref("Color"),
     doc: "Color scale for every mark, made by a call in the Color family: Color.palette(...) or Color.gradient(...).",
   },
   axes: {
@@ -1275,6 +1489,10 @@ export const CHART_OPTIONS: FieldGroup = group({
     type: t.number,
     default: 30,
     doc: "Room in pixels between a non-linear coordinate space's drawing (a polar disc, a map) and the edge of the chart's box. It has no effect on a chart in linear coordinates.",
+  },
+  effect: {
+    type: EFFECT_TYPE,
+    doc: "A filter over the whole figure, its axes, titles and legend included, drawn after layout so no box moves: an `Effect` strategy, or a list of them applied in order (`[Effect.roughen(), Effect.threshold()]`).",
   },
   schema: {
     type: t.record(t.any),
@@ -1394,6 +1612,39 @@ export const OPTION_TYPES: Readonly<Record<string, FieldSpec>> = {
       },
     }),
   },
+  Color: {
+    doc: "A color scale, as the Color family makes it: a palette, which gives each value a paint, or a gradient over a numeric value.",
+    type: t.union(
+      t.object({
+        _tag: {
+          type: t.literal("palette"),
+          required: true,
+          doc: "The tag that marks a palette.",
+        },
+        values: {
+          type: t.union(
+            t.string,
+            t.array(PALETTE_PAINT),
+            t.record(PALETTE_PAINT)
+          ),
+          required: true,
+          doc: 'A scheme name (`"tableau10"`), a list of paints cycled by index, or a map from each value to its paint. A paint is a color or a pattern.',
+        },
+      }),
+      t.object({
+        _tag: {
+          type: t.literal("gradient"),
+          required: true,
+          doc: "The tag that marks a gradient.",
+        },
+        stops: {
+          type: t.union(t.string, t.array(t.string)),
+          required: true,
+          doc: "A scheme name, or a list of color stops.",
+        },
+      })
+    ),
+  },
   ChartOptions: {
     doc: "Chart-level options: chart(data, {...}) in JS, chart(data, **options) in Python.",
     type: t.object(CHART_OPTIONS),
@@ -1429,9 +1680,14 @@ export const OPTION_TYPES: Readonly<Record<string, FieldSpec>> = {
  *  authored by hand in schema.ts / jsonSchema.ts and walked by their own
  *  validator walkers. `pyClass` names the Python class that builds a value;
  *  `tag` is the value's `type` field, which tells it apart from the other
- *  branches of a union (validate.ts). */
+ *  branches of a union (validate.ts); `takesList` says a value may be a
+ *  list, which tells it apart from a list branch of an untagged union
+ *  (`hasShapeOf`). */
 export const AUTHORED_REFS: Readonly<
-  Record<string, { pyClass?: string; tag?: string; holdsNodes?: true }>
+  Record<
+    string,
+    { pyClass?: string; tag?: string; holdsNodes?: true; takesList?: true }
+  >
 > = {
   FieldAccessor: { pyClass: "FieldAccessor", tag: "field" },
   StructAccessor: { pyClass: "StructAccessor", tag: "struct" },
@@ -1448,7 +1704,10 @@ export const AUTHORED_REFS: Readonly<
   // a check of an authored value (`checkStrategy`) and the Python generator
   // pass it through; the code that reads the nodes checks them, and the
   // serializers write each node as its IR (`Mark.to_dict` in Python).
-  NodeSelectionIR: { holdsNodes: true },
+  NodeSelectionIR: { holdsNodes: true, takesList: true },
+  // A mark held as an option's value (`Pattern.repeat`'s unit): in JS and
+  // Python a mark, and on the wire its IR, the form of any mark position.
+  MarkIR: { pyClass: "Mark", holdsNodes: true },
 };
 
 /** The Python class for a named type, if it has one. */
@@ -1564,12 +1823,18 @@ export const lengthBoxDims: FieldGroup = group({
   h: lengthSize("Height." + PERCENT_FR),
 });
 
+/** The docs of a mark's `fill` and `stroke`, as every mark states them. */
+const FILL_DOC =
+  "Fill paint: a color, a field name for the color scale, or a pattern (`Pattern.lines()`).";
+const STROKE_DOC =
+  "Stroke paint: a color, a field name for the color scale, or a pattern. Defaults to `fill`.";
+
 /** `rect`'s and `region`'s paint group. ellipse/petal/circle support a
  *  different set (ellipse and circle add fillOpacity) and declare their
  *  paint fields directly rather than including this group. */
 export const paint: FieldGroup = group({
-  fill: ch.color("Fill color, or a field name for a color scale."),
-  stroke: ch.color("Stroke color. Defaults to `fill`."),
+  fill: ch.paint(FILL_DOC),
+  stroke: ch.paint(STROKE_DOC),
   strokeWidth: { type: t.number, default: 0, doc: "Stroke width in pixels." },
   opacity: { type: t.number, default: 1, doc: "Opacity, 0 to 1." },
 });
@@ -1578,8 +1843,8 @@ export const paint: FieldGroup = group({
  *  is filtered as one picture (#1267). */
 export const withEffect: FieldGroup = group({
   effect: {
-    type: t.union(t.ref("Effect"), t.string),
-    doc: 'A filter over this whole drawing: an `Effect` strategy (`Effect.grayscale()`, `Effect.luminanceToAlpha()`) or a raw CSS filter string (`"blur(2px)"`, `"url(#shadow)"`).',
+    type: EFFECT_TYPE,
+    doc: "A filter over this whole drawing, drawn after layout so no box moves: an `Effect` strategy (`Effect.shadow()`), or a list of them applied in order (`[Effect.roughen(), Effect.shadow()]`).",
   },
 });
 
@@ -1662,11 +1927,11 @@ const ENCLOSE_FIELDS: FieldGroup = group({
     type: t.num({ min: 0, finite: true }),
     doc: "Pixels kept between the outline and each avoided node, and between a piece of a blob with `separate` and the other pieces' padded members and links. Default: `padding`.",
   },
-  fill: ch.color(
-    "Fill color of the outline, or a field name or accessor for a color scale (constant within the enclosed group)."
+  fill: ch.paint(
+    "Fill paint of the outline: a color, a pattern, or a field name or accessor for a color scale (constant within the enclosed group)."
   ),
-  stroke: ch.color(
-    "Stroke color of the outline, or a field name or accessor for a color scale (constant within the enclosed group). Default a light gray."
+  stroke: ch.paint(
+    "Stroke paint of the outline: a color, a pattern, or a field name or accessor for a color scale (constant within the enclosed group). Default a light gray."
   ),
   strokeWidth: {
     type: t.number,
@@ -2040,11 +2305,11 @@ const COMPOSITE_BLEND: FieldSpec = {
 /** The paint of a compositing operator's result: given a `fill` or a
  *  `stroke`, the result is one new shape in it. */
 const COMPOSITE_PAINT = {
-  fill: ch.color(
-    "Fill color of the result, or a field name or accessor for a color scale. Given, the result is one new shape in this paint, and the operands give shape only. Default none when `stroke` is given."
+  fill: ch.paint(
+    "Fill paint of the result: a color, a pattern, or a field name or accessor for a color scale. Given, the result is one new shape in this paint, and the operands give shape only. Default none when `stroke` is given."
   ),
-  stroke: ch.color(
-    "Stroke color of the result's outline, or a field name or accessor for a color scale. Default none. It needs an exact outline, which only `intersect` has: both operands must trace their shape in opaque paint (a rect, ellipse, polygon, ribbon, area or region, or a ref to one; not an image, a text or a group), and at least one of them must be convex. Otherwise it is an error."
+  stroke: ch.paint(
+    "Stroke paint of the result's outline: a color, a pattern, or a field name or accessor for a color scale. Default none. It needs an exact outline, which only `intersect` has: both operands must trace their shape in opaque paint (a rect, ellipse, polygon, ribbon, area or region, or a ref to one; not an image, a text or a group), and at least one of them must be convex. Otherwise it is an error."
   ),
   strokeWidth: {
     type: t.number,
@@ -2105,8 +2370,8 @@ export const LEAF_MARKS: Record<string, ConstructDescriptor> = {
       area: ch.area(
         "Area. A number is square pixels. A field name or an accessor is data, summed over the mark's rows, and the circle's area is proportional to it, so its radius grows with the square root. Pass at most one of r, area, w, and h."
       ),
-      fill: ch.color("Fill color, or a field name for a color scale."),
-      stroke: ch.color("Stroke color. Defaults to `fill`."),
+      fill: ch.paint(FILL_DOC),
+      stroke: ch.paint(STROKE_DOC),
       strokeWidth: {
         type: t.number,
         default: 0,
@@ -2134,8 +2399,8 @@ export const LEAF_MARKS: Record<string, ConstructDescriptor> = {
     doc: "An ellipse. Box geometry via the shared dims channels; paint is `paint` plus fillOpacity.",
     include: [lengthBoxDims, withEffect],
     fields: {
-      fill: ch.color("Fill color, or a field name for a color scale."),
-      stroke: ch.color("Stroke color. Defaults to `fill`."),
+      fill: ch.paint(FILL_DOC),
+      stroke: ch.paint(STROKE_DOC),
       strokeWidth: {
         type: t.number,
         default: 0,
@@ -2161,8 +2426,8 @@ export const LEAF_MARKS: Record<string, ConstructDescriptor> = {
     doc: "A polar-only wedge/petal shape (Petal.tsx). Box geometry via the shared dims channels.",
     include: [boxDims, withEffect],
     fields: {
-      fill: ch.color("Fill color, or a field name for a color scale."),
-      stroke: ch.color("Stroke color. Defaults to `fill`."),
+      fill: ch.paint(FILL_DOC),
+      stroke: ch.paint(STROKE_DOC),
       strokeWidth: {
         type: t.number,
         default: 0,
@@ -2186,10 +2451,12 @@ export const LEAF_MARKS: Record<string, ConstructDescriptor> = {
         doc: "Text content (raw channel — a literal, field name, or accessor).",
       },
       fill: {
-        ...ch.color("Fill color, or a field name for a color scale."),
+        ...ch.paint(FILL_DOC),
         default: "black",
       },
-      stroke: ch.color("Stroke color."),
+      stroke: ch.paint(
+        "Stroke paint: a color, a field name for the color scale, or a pattern."
+      ),
       strokeWidth: {
         type: t.number,
         default: 0,
@@ -2256,10 +2523,10 @@ export const LEAF_MARKS: Record<string, ConstructDescriptor> = {
         doc: "Vertex list, at least 3 points — either a literal ring, or the name of a field holding one ring per row (which is how one mark draws a whole basemap).",
       },
       fill: {
-        ...ch.color("Fill color, or a field name for a color scale."),
+        ...ch.paint(FILL_DOC),
         default: "black",
       },
-      stroke: ch.color("Stroke color. Defaults to `fill`."),
+      stroke: ch.paint(STROKE_DOC),
       strokeWidth: {
         type: t.number,
         default: 0,
@@ -2316,13 +2583,13 @@ export const LEAF_MARKS: Record<string, ConstructDescriptor> = {
     fields: {
       // Center mode paints `fill: "none"` on the path (connect.tsx's
       // `mode === "center" ? "none" : ...`), but `fill` is still the channel the
-      // color scale reads (`color: isValue(fill) ? fill : stroke`) and the
+      // color scale reads (`paintSeed(fill, stroke)` in band.tsx) and the
       // stroke's fallback (`stroke ?? fill ?? "black"`).
-      fill: ch.color(
+      fill: ch.paint(
         "A line's path is never filled. `fill` is the channel the shared color scale reads: a field name or an accessor colors each line by group (it must be constant within the line), and it is the line color when `stroke` is omitted."
       ),
-      stroke: ch.color(
-        "Line color, or a field name or accessor for a color scale (constant within the line). Defaults to `fill`."
+      stroke: ch.paint(
+        "Line paint: a color, a pattern, or a field name or accessor for a color scale (constant within the line). Defaults to `fill`."
       ),
       strokeWidth: {
         type: t.number,
@@ -2390,11 +2657,11 @@ export const LEAF_MARKS: Record<string, ConstructDescriptor> = {
     doc: "A filled band. Given `x` (with `h`) or `y` (with `w`), the shape form: the mark owns its rows and draws one band per group, from its baseline to `h` at each row's `x` (or to `w` at each row's `y`), sorted by it. Without them, the connector form: a band between the facing edges of consecutive marks another flow placed (sankey ribbons, bands between bars).",
     include: [withEffect],
     fields: {
-      fill: ch.color(
-        "Fill color of the band, or a field name or accessor for a color scale (constant within the band). Omitted, the band takes the color of the marks it connects."
+      fill: ch.paint(
+        "Fill paint of the band: a color, a pattern, or a field name or accessor for a color scale (constant within the band). Omitted, the band takes the color of the marks it connects."
       ),
-      stroke: ch.color(
-        "Stroke color of the band's outline, or a field name or accessor for a color scale (constant within the band)."
+      stroke: ch.paint(
+        "Stroke paint of the band's outline: a color, a pattern, or a field name or accessor for a color scale (constant within the band)."
       ),
       strokeWidth: {
         type: t.number,
@@ -2513,7 +2780,7 @@ export const COMBINATOR_MARKS: Record<string, ConstructDescriptor> = {
       // A real `layer` option, not a chart-only one: `layer({ coord }, children)`
       // makes the layer the `coord` transform's box (layer.tsx's
       // `options.coord !== undefined` branch), and the deserializer resolves a
-      // coord config out of the combinator options (`resolveOptions` in
+      // coord config out of the combinator options (`resolveCoordOption` in
       // serialize/fromJSON.ts). `axes` and `padding` go to that space, so they
       // are options of the coord-bearing form only (a plain layer ignores them).
       coord: {
@@ -3031,28 +3298,39 @@ export function carriesNodes(type: FieldType): boolean {
  *  `struct(...)`, AUTHORED_REFS) by its `type`. */
 export function branchTag(
   branch: FieldType
-): { key: "kind" | "type"; value: string } | null {
+): { key: TagKey; value: string } | null {
   if (branch.kind === "ref") {
     const tag = AUTHORED_REFS[branch.name]?.tag;
     return tag === undefined ? null : { key: "type", value: tag };
   }
   if (branch.kind !== "object") return null;
-  const tag = branch.fields.kind;
-  return tag !== undefined &&
-    tag.required &&
-    tag.type.kind === "literal" &&
-    typeof tag.type.value === "string"
-    ? { key: "kind", value: tag.type.value }
-    : null;
+  for (const key of OBJECT_TAG_KEYS) {
+    const tag = branch.fields[key];
+    if (
+      tag !== undefined &&
+      tag.required &&
+      tag.type.kind === "literal" &&
+      typeof tag.type.value === "string"
+    )
+      return { key, value: tag.type.value };
+  }
+  return null;
 }
+
+/** The fields an object branch of a tagged union is tagged by: `kind`, as
+ *  the strategy families are, or `_tag`, as the Color family is. */
+const OBJECT_TAG_KEYS = ["kind", "_tag"] as const;
+
+/** The field that tells a tagged union's branches apart. */
+export type TagKey = (typeof OBJECT_TAG_KEYS)[number] | "type";
 
 /** The branches of a tagged union by their tag: every branch tagged by the
  *  same field ({@link branchTag}), no two alike. Null for any other union. */
 export function taggedBranches(
   options: readonly FieldType[]
-): { key: "kind" | "type"; byTag: Map<string, FieldType> } | null {
+): { key: TagKey; byTag: Map<string, FieldType> } | null {
   const byTag = new Map<string, FieldType>();
-  let key: "kind" | "type" | undefined;
+  let key: TagKey | undefined;
   for (const branch of options) {
     const tag = branchTag(branch);
     if (tag === null || (key !== undefined && tag.key !== key)) return null;
@@ -3065,7 +3343,8 @@ export function taggedBranches(
 
 /**
  * `value`, read as a value of `type`, with each part whose type holds nodes
- * (a `holdsNodes` ref, such as `enclose`'s `avoiding`) replaced by `fn(part)`.
+ * (a `holdsNodes` ref, such as `enclose`'s `avoiding`, or `Pattern.repeat`'s
+ * unit, a `MarkIR`) replaced by `fn(part, name)`, `name` being the ref's.
  * The walk follows the declared type, not the value: object fields, array
  * and tuple items, record values, named option types, and the branch of a
  * union that the value's tag names (`taggedBranches`, the rule validation
@@ -3076,13 +3355,13 @@ export function taggedBranches(
 export function mapHeldNodes(
   type: FieldType,
   value: unknown,
-  fn: (nodes: unknown) => unknown
+  fn: (nodes: unknown, ref: string) => unknown
 ): unknown {
   if (value === undefined || value === null || !carriesNodes(type))
     return value;
   switch (type.kind) {
     case "ref":
-      if (holdsNodes(type)) return fn(value);
+      if (holdsNodes(type)) return fn(value, type.name);
       return mapHeldNodes(deref(type)!, value, fn);
     case "union": {
       const tagged = taggedBranches(type.options);
@@ -3092,8 +3371,15 @@ export function mapHeldNodes(
           (value as Record<string, unknown>)[tagged.key] as string
         );
       else {
+        // The one branch that holds nodes, or of several, the one whose
+        // shape the value has (a palette's list or map of paints). The
+        // table never declares two a shape cannot tell apart
+        // (descriptors.test.ts).
         const holding = type.options.filter(carriesNodes);
-        branch = holding.length === 1 ? holding[0] : undefined;
+        branch =
+          holding.length === 1
+            ? holding[0]
+            : holding.find((b) => hasShapeOf(b, value));
       }
       return branch === undefined ? value : mapHeldNodes(branch, value, fn);
     }
@@ -3120,6 +3406,36 @@ export function mapHeldNodes(
     }
     default:
       return value;
+  }
+}
+
+/** Whether `value` has the shape a value of `type` has: a list for a list
+ *  or tuple, a plain object for an object or record, the shape of some
+ *  option of a union, and for a hand-authored ref anything but a list
+ *  unless its entry takes one (`AUTHORED_REFS`' `takesList`: a mark is
+ *  never a list, a node selection may be). Tells apart the branches of a
+ *  union that are not tagged. */
+export function hasShapeOf(type: FieldType, value: unknown): boolean {
+  switch (type.kind) {
+    case "ref": {
+      const named = deref(type);
+      if (named !== undefined) return hasShapeOf(named, value);
+      return (
+        !Array.isArray(value) || AUTHORED_REFS[type.name]?.takesList === true
+      );
+    }
+    case "union":
+      return type.options.some((o) => hasShapeOf(o, value));
+    case "array":
+    case "tuple":
+      return Array.isArray(value);
+    case "object":
+    case "record":
+      return (
+        typeof value === "object" && value !== null && !Array.isArray(value)
+      );
+    default:
+      return false;
   }
 }
 

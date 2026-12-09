@@ -1,4 +1,4 @@
-import { resolveColorChannel } from "../../color";
+import { shapeColor, resolvePaint, type PaintValue } from "../paint";
 import { GoFishNode, outlineOverhang } from "../_node";
 import { GoFishAST } from "../_ast";
 import type { DisplayList } from "gofish-ir";
@@ -30,8 +30,8 @@ export const Petal = ({
   strokeWidth = 0,
   ...fancyDims
 }: {
-  fill?: MaybeValue<string>;
-  stroke?: MaybeValue<string>;
+  fill?: PaintValue;
+  stroke?: PaintValue;
   strokeWidth?: number;
 } & FancyDims<MaybeValue<number>>) => {
   // `embedded` is authored by the resolveEmbedding pass — see rect.tsx.
@@ -42,9 +42,8 @@ export const Petal = ({
       // Expose `dims` so resolveAliases / resolveEmbedding can author it in place
       // (same array the closures below capture). See rect.tsx / _node passes.
       args: { dims },
-      // Seed the unit color scale. Prefer whichever channel is data-driven, so
-      // `fill: "species"` registers its category (like rect/ellipse do).
-      color: isValue(fill) ? fill : stroke,
+      color: shapeColor(fill, stroke),
+      paints: [fill, stroke],
       strokeOverhang: outlineOverhang(stroke, strokeWidth),
       // inferDomains: () => {
       //   return [
@@ -109,7 +108,7 @@ export const Petal = ({
       // direction of its angular center, baked into each point before
       // `toPixel`.
       lower: (
-        { intrinsicDims, transform, coordinateTransform, toPixel },
+        { pageBox, intrinsicDims, transform, coordinateTransform, toPixel },
         _children,
         node
       ): DisplayList.DisplayItem[] => {
@@ -119,10 +118,9 @@ export const Petal = ({
         const isYEmbedded = dims[1].embedded;
         const displayDims = displayDimsOf(intrinsicDims, transform);
 
-        const unitScale = node.getRenderSession().scaleContext?.unit;
-        const resolvedFill = resolveColorChannel(fill, unitScale);
+        const resolvedFill = resolvePaint(fill, node, pageBox);
         const resolvedStroke =
-          resolveColorChannel(stroke, unitScale) ?? resolvedFill;
+          resolvePaint(stroke, node, pageBox) ?? resolvedFill;
 
         // Both aesthetic — transformed point rect.
         if (!isXEmbedded && !isYEmbedded) {

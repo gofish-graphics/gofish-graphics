@@ -20,25 +20,55 @@ import type {
   DisplayListDocument,
   Style,
 } from "./schema.js";
+import { compositePlan } from "./composite.js";
+import { filterAttribute, filterDef } from "./filter.js";
 import {
-  compositePlan,
-  filterAttribute,
-  LUMINANCE_TO_ALPHA_FILTER,
-  usesLuminanceToAlpha,
-} from "./composite.js";
+  paintAttribute,
+  patternAttributes,
+  patternContent,
+} from "./pattern.js";
+import { documentDefs, type DocumentDefs } from "./defs.js";
+import { attrMarkup, esc } from "./markup.js";
 
-const esc = (s: string): string =>
-  s
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+/** The document being written: its defs, and the id of its next def.
+ *  Passed down the writing, so nothing is kept between documents. */
+type Writer = { defs: DocumentDefs; nextId: (kind: string) => string };
 
-const styleAttrs = (style: Style | undefined): string => {
+/** A short hash of `s` (32-bit FNV-1a, base 36). */
+function hash(s: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(36);
+}
+
+/** Deterministic ids for `doc`'s composite, filter and pattern defs
+ *  (Math.random is both unavailable headlessly and non-reproducible):
+ *  `<prefix>-<kind>-<n>`, numbering all of them in one count. The prefix
+ *  hashes the document, so two documents inlined in one page never share
+ *  an id while the same document is always written the same; it is
+ *  computed when the first id is, so a document with no defs never
+ *  hashes. */
+function idMinter(doc: DisplayListDocument): (kind: string) => string {
+  let prefix: string | undefined;
+  let defIdCounter = 0;
+  return (kind) => {
+    prefix ??= `gf-${hash(JSON.stringify(doc))}`;
+    return `${prefix}-${kind}-${defIdCounter++}`;
+  };
+}
+
+const styleAttrs = (style: Style | undefined, w: Writer): string => {
   if (!style) return "";
   const parts: string[] = [];
-  if (style.fill !== undefined) parts.push(`fill="${esc(style.fill)}"`);
-  if (style.stroke !== undefined) parts.push(`stroke="${esc(style.stroke)}"`);
+  if (style.fill !== undefined)
+    parts.push(`fill="${esc(paintAttribute(style.fill, w.defs.patternIds))}"`);
+  if (style.stroke !== undefined)
+    parts.push(
+      `stroke="${esc(paintAttribute(style.stroke, w.defs.patternIds))}"`
+    );
   if (style.strokeWidth !== undefined)
     parts.push(`stroke-width="${style.strokeWidth}"`);
   if (style.strokeDasharray !== undefined)
@@ -57,10 +87,9 @@ const styleAttrs = (style: Style | undefined): string => {
   return parts.length ? " " + parts.join(" ") : "";
 };
 
-/** `item` as SVG. `filterId` is the id of the document's `luminanceToAlpha`
- *  filter def. */
-const itemToSVG = (item: DisplayItem, filterId: string): string => {
-  const s = styleAttrs(item.style);
+/** `item` as SVG. */
+const itemToSVG = (item: DisplayItem, w: Writer): string => {
+  const s = styleAttrs(item.style, w);
   // An item's `title` is its first child, an SVG `<title>` (a composite's
   // is its group's, `compositeToSVG`).
   const title =
@@ -121,40 +150,28 @@ const itemToSVG = (item: DisplayItem, filterId: string): string => {
         parts.push(`translate(${t.translate[0]} ${t.translate[1]})`);
       if (t.scale) parts.push(`scale(${t.scale[0]} ${t.scale[1]})`);
       const tr = parts.length ? ` transform="${parts.join(" ")}"` : "";
-      const f = filterAttribute(item.filter, filterId);
+      const f = filterAttribute(item.filter, w.defs.filterIds);
       const fa = f !== undefined ? ` filter="${esc(f)}"` : "";
-      return `<g${tr}${fa}${s}>${title}${item.children.map((c) => itemToSVG(c, filterId)).join("")}</g>`;
+      return `<g${tr}${fa}${s}>${title}${items(item.children, w)}</g>`;
     }
     case "composite":
-      return compositeToSVG(item, filterId);
+      return compositeToSVG(item, w);
   }
 };
 
-/** Deterministic id counter for composite defs and the filter def (Math.random is both
- *  unavailable headlessly and non-reproducible). Reset per document by
- *  `displayListToSVG`; the JSX backend uses the same scheme so the two backends
- *  agree on id shape. */
-let compositeIdCounter = 0;
-
-/** The `<filter>` def of `LUMINANCE_TO_ALPHA_FILTER`, written once per
- *  document that uses it, under `id`. */
-const luminanceToAlphaFilterSVG = (id: string): string => {
-  const f = LUMINANCE_TO_ALPHA_FILTER;
-  return `<filter id="${id}" color-interpolation-filters="${f.colorInterpolationFilters}"><feColorMatrix type="${f.matrixType}"/></filter>`;
-};
+/** `list` as SVG. */
+const items = (list: readonly DisplayItem[], w: Writer): string =>
+  list.map((item) => itemToSVG(item, w)).join("");
 
 /** Draw a composite item as SVG masks and `mix-blend-mode` (no
  *  `<feImage>`: see `paintSVG.tsx` in gofish-graphics for why, issue #795):
  *  its `compositePlan` (composite.ts), which that backend writes too. */
-const compositeToSVG = (item: CompositeItem, filterId: string): string => {
+const compositeToSVG = (item: CompositeItem, writer: Writer): string => {
   const { x, y, w, h } = item.bbox;
-  const plan = compositePlan(item, `gf-comp-${compositeIdCounter++}`);
+  const plan = compositePlan(item, writer.nextId("comp"));
   const defs =
     plan.defs
-      .map(
-        (d) =>
-          `<g id="${d.id}">${d.items.map((c) => itemToSVG(c, filterId)).join("")}</g>`
-      )
+      .map((d) => `<g id="${d.id}">${items(d.items, writer)}</g>`)
       .join("") +
     plan.masks
       .map((m) => {
@@ -189,12 +206,19 @@ const compositeToSVG = (item: CompositeItem, filterId: string): string => {
 
 /** Render a display list to a standalone SVG document string. */
 export function displayListToSVG(doc: DisplayListDocument): string {
-  compositeIdCounter = 0;
   const { w, h } = doc.viewport;
-  const filterId = `gf-luminance-to-alpha-${compositeIdCounter++}`;
-  const defs = usesLuminanceToAlpha(doc.items)
-    ? `<defs>${luminanceToAlphaFilterSVG(filterId)}</defs>`
-    : "";
-  const body = defs + doc.items.map((i) => itemToSVG(i, filterId)).join("");
+  const nextId = idMinter(doc);
+  const writer: Writer = { defs: documentDefs(doc.items, nextId), nextId };
+  const filterDefs = writer.defs.filters.map(([id, f]) => filterDef(id, f));
+  const patternDefs = writer.defs.patterns.map(
+    ([id, p]) =>
+      `<pattern id="${id}"${attrMarkup(patternAttributes(p))}>${items(
+        patternContent(p),
+        writer
+      )}</pattern>`
+  );
+  const defsInner = filterDefs.join("") + patternDefs.join("");
+  const defs = defsInner ? `<defs>${defsInner}</defs>` : "";
+  const body = defs + items(doc.items, writer);
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${body}</svg>`;
 }

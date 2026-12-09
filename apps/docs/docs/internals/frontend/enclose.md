@@ -44,6 +44,11 @@ So it has their forms for free:
   `flow(group({ by }))` draws one outline per group and `fill`, `stroke` or
   `padding` may name a field that is constant within the group.
 
+In every form, `fill` and `stroke` take a pattern as a shape's paint does
+([Rendering](/internals/core/rendering)). A pattern with `anchor: "box"` starts
+at the corner of the enclose's own box on the page (`pageBox`), the box its
+outline is drawn around.
+
 It has one form of its own, the flow step: `enclose(opts)` between two
 operators in `.flow(...)`, as in
 `.flow(pack({ by: "region" }), enclose(opts), pack())`. Each group's subtree

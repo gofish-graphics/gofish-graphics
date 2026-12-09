@@ -532,7 +532,7 @@ check(
       w: 400,
       h: 300,
       coord: { type: "polar" },
-      color: { type: "palette", values: "tableau10" },
+      color: { _tag: "palette", values: "tableau10" },
       axes: {
         x: { title: "Year", label: { angle: 45 }, side: "end" },
         y: true,
@@ -542,6 +542,29 @@ check(
       schema: { response: { type: "ordered", levels: ["a", "b"] } },
     })
   ).valid
+);
+
+check(
+  "a chart's color is a Color scale: a palette of paints, or a gradient",
+  validate(
+    chartWithOptions({
+      color: {
+        _tag: "palette",
+        values: ["red", { kind: "repeat", unit: { type: "circle", r: 2 } }],
+      },
+    })
+  ).valid &&
+    validate(
+      chartWithOptions({ color: { _tag: "palette", values: { a: "red" } } })
+    ).valid &&
+    validate(
+      chartWithOptions({ color: { _tag: "gradient", stops: ["red", "blue"] } })
+    ).valid
+);
+check(
+  "a palette with no values, or an unknown scale, is rejected",
+  !validate(chartWithOptions({ color: { _tag: "palette" } })).valid &&
+    !validate(chartWithOptions({ color: { _tag: "rainbow" } })).valid
 );
 
 check(
@@ -561,6 +584,19 @@ check(
 
 check("chart options must be an object", !validate(chartWithOptions(5)).valid);
 
+// `effect` takes an `Effect` strategy or a list of them; a CSS string, as
+// Python can send one, is not an effect.
+check(
+  "an effect is an Effect strategy or a list of them",
+  validate(chartWithOptions({ effect: { kind: "blur", radius: 2 } })).valid &&
+    validate(chart([], { type: "rect", effect: [{ kind: "grayscale" }] })).valid
+);
+check(
+  "a string effect is rejected on a chart and on a mark",
+  !validate(chartWithOptions({ effect: "blur(2px)" })).valid &&
+    !validate(chart([], { type: "rect", effect: "blur(2px)" })).valid
+);
+
 check(
   "JSON Schema ChartIR.options refers to the generated ChartOptions $def",
   (FRONTEND_IR_JSON_SCHEMA as any).$defs.ChartIR.properties.options.$ref ===
@@ -578,6 +614,7 @@ check(
         "axes",
         "legend",
         "padding",
+        "effect",
         "schema",
       ])
 );

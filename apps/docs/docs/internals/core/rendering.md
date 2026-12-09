@@ -13,6 +13,10 @@ covers:
   - packages/gofish-ir/src/display-list/schema.ts
   - packages/gofish-ir/src/display-list/render.ts
   - packages/gofish-ir/src/display-list/composite.ts
+  - packages/gofish-ir/src/display-list/pattern.ts
+  - packages/gofish-ir/src/display-list/defs.ts
+  - packages/gofish-graphics/src/ast/paint.ts
+  - packages/gofish-graphics/src/ast/patternUnits.ts
 ---
 
 # Rendering
@@ -241,16 +245,51 @@ flat-absolute fold cannot express on its own:
 
 - **`group`** — an affine transform group, for the rare `box`/`frame` `scale` a flat
   list can't fold away, and the group a node with an `effect` option draws its whole
-  drawing in (`drawEffect.ts`). Its `filter` is a CSS filter value
-  (`{ kind: "css", value: "grayscale(1)" }`, which `Effect.grayscale` lowers to) or
-  `{ kind: "luminanceToAlpha" }`, which has no CSS function, so a backend writes an
-  SVG `<filter>` def with an `feColorMatrix type="luminanceToAlpha"` in sRGB, once per
-  render that uses it (`usesLuminanceToAlpha`), from `LUMINANCE_TO_ALPHA_FILTER`
-  (`composite.ts`), which both backends write from. Its id is the render's own,
-  drawn from the counter the composite ids come from (`paintDocument` in
-  `paintSVG.tsx`, `displayListToSVG`), so two visualizations on one page do not
-  share it. Both backends take the group's `filter` attribute from
-  `filterAttribute` (`composite.ts`): the CSS value, or `url(#id)` of that def. A
+  drawing in (`drawEffect.ts`). Its `filter` is an SVG filter,
+  `{ region, primitives }`: a chain of filter primitives (`feGaussianBlur`,
+  `feTurbulence`, ...) as `{ tag, attrs, children }`, and the region they run over,
+  in page pixels. Every `Effect` member lowers to one: a list of effects is one
+  chain, each effect reading the result of the one before it (the first reads
+  `SourceGraphic`) and naming its own results after its place in the list, so no
+  two share a name. `Effect.grayscale` is an `feColorMatrix` with the Filter Effects spec's matrix, not
+  CSS `grayscale()`, which WebKit ignores on SVG (#1330). The region is the node's
+  box on the page (`pageBoxOf` in `_node.ts`: `intrinsicDims` placed by its
+  transform, bounded through its space's coordinate transform, then `toPixel`;
+  `INTERNAL_lower` computes it at most once, on first read, and hands the same
+  box to the node's `lower` as `pageBox`) grown by the outlines drawn past it (the
+  most `strokeOverhang` of the node and the nodes under it, `outlineReach`), a
+  declared slack of 4 pixels for other ink past the box (antialiasing, a glyph's
+  overhang, a miter tip; a shortcut until the region is the drawn bounds, #1437),
+  and the
+  pixels its effects reach past it (`NodeFilter.pad`: a shadow's offset and blur, a
+  wobble's amount), in `userSpaceOnUse`, so a flat line
+  keeps a region and a whole figure's region follows its own box (`filterOver`,
+  `GoFishNode.filtered`). Both backends collect the distinct SVG filters of a render
+  (`documentDefs` in `defs.ts`, one walk with `walkItems` in `schema.ts` that
+  gathers the pattern defs too, allocating nothing per item) and write one
+  `<filter>` def each, with
+  `filterAttributes` and `filterMarkup` (the Solid backend sets the markup as the
+  def's `innerHTML`, which keeps the primitives out of its templates).
+  Each id is the render's own, so two visualizations on one page do not share one:
+  the Solid backend draws it from a page-wide counter (`paintDocument` in
+  `paintSVG.tsx`) and passes the render's defs down the painting, so a live
+  attribute evaluated later still reads its own render's ids; the string backend
+  (`displayListToSVG`) puts a hash of the document in front of every id, so the
+  same document is always written the same. It passes its defs and its id
+  counter down the writing, and hashes the document only when it names a first
+  def, so a document with none is never hashed. Both number composites,
+  filters and patterns in one count. Both backends take the group's `filter` attribute from
+  `filterAttribute` (`filter.ts`): `url(#id)` of the def. The
+  filter runs after layout, so an effect never moves a box. An effect covers
+  the drawing of the node it is set on. A chart's labels are drawn in a
+  tier of their own inside the chart, so the effect of a mark, or of a layer
+  inside the chart, does not filter them, and a layer around a whole chart
+  filters everything in it, labels included.
+  A `chart`'s `effect` covers the chart with its chrome: the axes pass moves
+  it onto the outermost chrome ring (`wrapPreservingIdentity`'s
+  `carryEffect`, in `axes/elaborate.tsx`), and the label tier, which sits
+  inside the chart, is filtered with it. A tooltip is an overlay over the
+  render root and is never filtered. A
   filtered node is a bake boundary (`GoFishNode.isBakeBoundary()`): a filtered `layer`
   lowers its own subtree, so the filter sees it as one picture, and a filtered
   node with no lowering of its own (a `spread` a `createMark` returns) lowers its
@@ -355,6 +394,56 @@ Because items are already in final absolute pixels, painting is verbatim: a `rec
 item becomes `<rect x y width height …/>`, an `ellipse` becomes `<ellipse cx cy …/>`,
 and so on. The only painter-side cleverness is reconstructing the `composite`
 mask-and-blend-mode graphs and assigning their deterministic def ids.
+
+### Pattern paints
+
+A style's `fill` or `stroke` is a `Paint`: a color string, or a `PatternPaint`
+(`display-list/schema.ts`). A `PatternPaint` carries its tile size `w` × `h`, an
+`angle` (counterclockwise on the screen), an `origin` in page pixels, an
+optional `background`, and its `unit`: the display items of one copy of the
+picture, in the tile's own pixels. A patterned bar is still one `rect` item; only
+its paint differs.
+
+Both painters turn each distinct `PatternPaint` into one `<pattern>` def with
+`patternUnits="userSpaceOnUse"` and write `url(#…)` on the shape
+(`display-list/pattern.ts`: `patternAttributes`, `patternContent`, and
+`paintAttribute` for the `fill` or `stroke` value, keyed by `patternKey` so
+equal paints share one def, gathered with the filters by `documentDefs`). The
+unit's items are painted inside the def by the same item painter, so a unit can
+hold any primitive.
+
+The paint is built before lowering. A node takes its `fill` and `stroke` as
+its `paints`, and the patterns among them are its `patterns`. The walk that
+resolves the color scale gathers every node's patterns and every `colorConfig`
+a node applies (`PaintsFound`), and right after it `layout()` calls
+`layoutPatterns` (`ast/patternUnits.ts`) once: each gathered pattern has its
+unit laid out by `layout()` itself in a session that shares the scale, and
+lowered with `lowerToDisplayList`. Every mark lays out its own unit; marks whose
+tiles come out equal share one def through `patternKey`. The same pass builds
+each pattern a palette holds (the scale's own config and the gathered ones),
+from the palette's entries rather than from the values mapped so far, with no
+rows, into the scale's `patterns` map, kept apart from its `color` map. So the
+legend, whose pattern swatches are sized from the tiles and filled with the
+built patterns anchored to each swatch's box, and every lowering find them
+built. A unit's layout runs the same pass; a pattern it reaches
+again already has its tile. `tileOf` (`ast/paint.ts`) cuts the tile from the
+unit's ink (`inkOf`, a `BoundingBox` from `util/bbox.ts`), half of each stroke
+included by the rule a mark's outline follows (`outlinePaint`), plus the
+pattern's spacing, and shifts it so the ink starts on a whole pixel. Text in a
+unit is an error until the display list measures text (#1437), and so is a unit
+whose ink is not finite, because a position or size in it is not a finite
+number. A shape's `lower` then calls `resolvePaint` with the box it draws on
+the page: the `pageBox` its `lower` is given, or, for a shape drawn in by an
+`inset`, that box through `toPageBox`. It returns the color, or the tile with
+its origin (a palette's pattern through the scale's `patterns` map): `[0, 0]`
+for `anchor: "page"`, the corner of the box the shape draws for
+`anchor: "box"`. Under a coordinate transform that corner is the corner of the
+box's bounds on the page, so for a wedge or a band it is the corner of the
+bounding box of the whole shape, not a corner of the warped shape. Since
+`origin` and `angle` are page pixels, a coordinate transform bends the shape and
+leaves the pattern straight. A tween does not interpolate a pattern, as it does not
+interpolate a color: the moving mark wears the paint of the keyframe nearest
+the playhead (`sampleRun` in `graphicalOperators/tween.tsx`).
 
 ## How the live `render()` wires it together
 

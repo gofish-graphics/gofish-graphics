@@ -1,4 +1,4 @@
-import { resolveColorChannel } from "../../color";
+import { colorOf, resolvePaint, type PaintValue } from "../paint";
 import { posFn } from "../domain";
 import { GoFishNode, outlineOverhang } from "../_node";
 import { orientDims } from "../axisDirection";
@@ -153,8 +153,8 @@ export const Text = ({
 }: {
   key?: string;
   text: MaybeValue<string | number>;
-  fill?: MaybeValue<string>;
-  stroke?: MaybeValue<string>;
+  fill?: PaintValue;
+  stroke?: PaintValue;
   strokeWidth?: number;
   fontSize?: number;
   fontFamily?: string;
@@ -232,7 +232,9 @@ export const Text = ({
         rotate,
         dims,
       },
-      color: fill,
+      // The color that stands for it: its fill, the glyphs' color.
+      color: colorOf(fill),
+      paints: [fill, stroke],
       strokeOverhang: outlineOverhang(stroke ?? "none", strokeWidth),
       resolveUnderlyingSpace: () => {
         const xPos = dims[0].center ?? dims[0].min;
@@ -324,7 +326,7 @@ export const Text = ({
       // and moved `glyphDy` down the screen; the rotation is SVG's,
       // clockwise on screen.
       lower: (
-        { transform, renderData, toPixel, intrinsicDims },
+        { pageBox, transform, renderData, toPixel },
         _children,
         node
       ): DisplayList.DisplayItem[] => {
@@ -341,9 +343,8 @@ export const Text = ({
         const [px, originPy] = toPixel([anchorX, anchorY]);
         const py = originPy + glyphDy;
 
-        const unitScale = node.getRenderSession().scaleContext?.unit;
-        const resolvedFill = resolveColorChannel(fill, unitScale);
-        const resolvedStroke = resolveColorChannel(stroke, unitScale);
+        const resolvedFill = resolvePaint(fill, node, pageBox);
+        const resolvedStroke = resolvePaint(stroke, node, pageBox);
 
         const items: DisplayList.DisplayItem[] = [];
 

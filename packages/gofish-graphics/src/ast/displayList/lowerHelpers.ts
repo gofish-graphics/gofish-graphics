@@ -134,8 +134,8 @@ export const rectItemFromBox = (
  *  keys. A `"normal"` blend is no blend, so it is dropped too: a style
  *  carries `mixBlendMode` only when it mixes. */
 export const lowerStyle = (vals: {
-  fill?: string;
-  stroke?: string;
+  fill?: DisplayList.Paint;
+  stroke?: DisplayList.Paint;
   strokeWidth?: number;
   opacity?: number;
   fillOpacity?: number;

@@ -1671,52 +1671,58 @@ export async function elaborateChrome(
     return { node, changed, fold };
   }
 
-  const root = await wrapPreservingIdentity(node, async (content) => {
-    let ring: GoFishNode = content;
-    // The box its axes (continuous ones and category label rows) are
-    // seated beside is a plot: it covers the whole niced domain they draw.
-    if (constrained.length > 0 || refBased.length > 0)
-      content._axesBeside = true;
+  // An effect on the node filters its chrome with it: a chart's effect
+  // covers its axes, titles and legend.
+  const root = await wrapPreservingIdentity(
+    node,
+    async (content) => {
+      let ring: GoFishNode = content;
+      // The box its axes (continuous ones and category label rows) are
+      // seated beside is a plot: it covers the whole niced domain they draw.
+      if (constrained.length > 0 || refBased.length > 0)
+        content._axesBeside = true;
 
-    // Axis gutters: each axis line sits on a chain with the content, past
-    // its box, and grows into negative gutter space rather than shifting it.
-    // So the content is seated first, at the ring's origin by its baseline
-    // (`wrapRing`), on both axes: a chain can then only move the axis, and
-    // the ticks, which read their datums in the content's frame, find it
-    // placed. A free content (a bar chart's bars) is seated there too: its
-    // ticks read its own frame, so value 0 sits at the 0 tick wherever the
-    // ring puts it. The anchor is `baseline`, not `start`: nested content
-    // (facets carrying their own ordinal labels) has a bbox extending past
-    // its origin, and pinning bbox-min would slide the marks off the tick
-    // grid by that overhang.
-    if (constrained.length > 0)
-      // Ticks read their datums in the content's frame.
-      ring = await wrapChromeRing(ring, axesRing(constrained));
+      // Axis gutters: each axis line sits on a chain with the content, past
+      // its box, and grows into negative gutter space rather than shifting it.
+      // So the content is seated first, at the ring's origin by its baseline
+      // (`wrapRing`), on both axes: a chain can then only move the axis, and
+      // the ticks, which read their datums in the content's frame, find it
+      // placed. A free content (a bar chart's bars) is seated there too: its
+      // ticks read its own frame, so value 0 sits at the 0 tick wherever the
+      // ring puts it. The anchor is `baseline`, not `start`: nested content
+      // (facets carrying their own ordinal labels) has a bbox extending past
+      // its origin, and pinning bbox-min would slide the marks off the tick
+      // grid by that overhang.
+      if (constrained.length > 0)
+        // Ticks read their datums in the content's frame.
+        ring = await wrapChromeRing(ring, axesRing(constrained));
 
-    // Category label rows: ordinal labels track their keys via `ref(...)`, so
-    // they must be laid out AFTER the gutters have shifted the content (the
-    // ref would otherwise capture the pre-shift position) — hence a ring of
-    // their own. They `distribute` against the ring inside, whose bbox
-    // includes any nested inner-facet labels, so an outer label row stacks
-    // below the inner row.
-    if (refBased.length > 0)
-      ring = await wrapChromeRing(ring, axesRing(refBased));
+      // Category label rows: ordinal labels track their keys via `ref(...)`, so
+      // they must be laid out AFTER the gutters have shifted the content (the
+      // ref would otherwise capture the pre-shift position) — hence a ring of
+      // their own. They `distribute` against the ring inside, whose bbox
+      // includes any nested inner-facet labels, so an outer label row stacks
+      // below the inner row.
+      if (refBased.length > 0)
+        ring = await wrapChromeRing(ring, axesRing(refBased));
 
-    // Axis titles, seated past the axes so they clear the tick and label rows.
-    if (titles[0] !== undefined || titles[1] !== undefined)
-      ring = await wrapChromeRing(
-        ring,
-        axisTitles(
-          titles,
-          [anchors[0] ?? content, anchors[1] ?? content],
-          sides
-        )
-      );
+      // Axis titles, seated past the axes so they clear the tick and label rows.
+      if (titles[0] !== undefined || titles[1] !== undefined)
+        ring = await wrapChromeRing(
+          ring,
+          axisTitles(
+            titles,
+            [anchors[0] ?? content, anchors[1] ?? content],
+            sides
+          )
+        );
 
-    // The legend, beside everything inside it, titles included.
-    if (legend !== undefined) ring = await wrapChromeRing(ring, legend);
-    return ring;
-  });
+      // The legend, beside everything inside it, titles included.
+      if (legend !== undefined) ring = await wrapChromeRing(ring, legend);
+      return ring;
+    },
+    { carryEffect: true }
+  );
   // A chart is placed whole, its chrome with it (#1241): its outermost ring
   // is its box (`GoFishNode._chartRing`).
   if (node._chartBox !== undefined) root._chartRing = true;
