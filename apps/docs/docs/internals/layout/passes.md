@@ -89,11 +89,10 @@ The layout phase is handled by the `layout()` function, which performs multiple 
 
 **Location**: `src/ast/gofish.tsx:272-275`
 
-Three per-run session contexts are initialized:
+Two per-run session contexts are initialized:
 
 - **`tokenContext`**: Maps `createName` tokens to the nodes refs resolve against (type: `Map`)
 - **`colorConfig`**: The render's own color statement, applied at the root unless the root states one of its own
-- **`paintScales`**: Set by the color pass: the color scale each data-valued paint is drawn with
 
 These are attached to the render session and propagated to the node tree, rather than stored as module-global mutable state. This establishes clean state for the rendering process and ensures no interference between multiple chart renders.
 
@@ -109,7 +108,7 @@ without one never loads the polyfill.
 **Location**: `layoutOnce` in `src/ast/gofish.tsx`, once per render, before `layout()`
 
 ```typescript
-await layoutPatterns(root.resolveColorScale(), session, layOutUnit);
+await layoutPatterns(root.resolveColorScale(), layOutUnit);
 ```
 
 **Implementation**: `src/ast/_node.ts:175-192`
@@ -117,7 +116,7 @@ await layoutPatterns(root.resolveColorScale(), session, layOutUnit);
 This pass traverses the tree and:
 
 - Identifies color encodings (e.g., `fill: "category"` in bar charts), on every paint a node has (its fill and its stroke)
-- Makes one color scale per unit in each color scope (the render root, and a chart or layer that owns a scale with `scales`), and binds each data-valued paint to its scale in the scope of the node that holds it (`RenderSession.paintScales`)
+- Makes one color scale per unit in each color scope (the render root, and a chart or layer that owns a scale with `scales`), and binds each data-valued paint, on the node that holds it, to its scale in that node's scope (`GoFishNode.colorScaleOf`)
 - Gives each scale its range: a `color` statement's palette or gradient, else the `color6` palette. A scale the statement does not reach (a categorical scale under a gradient) takes `color6` too
 
 **Example**: In a bar chart with `fill: "category"`, each unique category value gets assigned a color from the palette.
@@ -131,8 +130,9 @@ tree paints with and every scale it made (`PaintsFound`), so this step walks
 no tree. It first builds each pattern a scale's `color` map maps a value to (a
 palette of patterns), with no rows, into that scale's `patterns` map, then lays
 out the unit of each gathered pattern, the patterns a unit paints with before
-the unit. Each unit is laid out with `layout()` itself in a session that shares
-the render's `paintScales`, and lowered, and the tile is stored on the pattern
+the unit. Each unit is laid out with `layout()` itself in a session of its own
+(its nodes hold their bindings from the color pass), and lowered, and the tile
+is stored on the pattern
 for the shapes' `lower` to read. `layout()` runs no color pass of its own, so
 a unit draws in the scales of the node it paints (see
 [Rendering: Pattern paints](/internals/core/rendering#pattern-paints)).

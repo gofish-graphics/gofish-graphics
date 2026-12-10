@@ -135,25 +135,21 @@ export async function resolvePattern(
   });
 }
 
-/** Lay out a unit in a render session that shares the render's paint
- *  bindings, and lower it: `layout()` itself, which the caller passes. */
+/** Lay out a unit in a render session of its own, and lower it: `layout()`
+ *  itself, which the caller passes. */
 export type LayOutUnit = (
   unit: GoFishNode,
   session: RenderSession
 ) => Promise<DisplayList.DisplayItem[]>;
 
 /** Lay out one pattern's unit, and cut its items into one tile. The unit's
- *  data paints were bound by the render's color pass, in the scope of the
- *  node it paints, so its session shares those bindings. */
+ *  nodes took the color scopes of the node it paints in the render's color
+ *  pass, so its data paints are drawn in that node's scales. */
 async function layOutPattern(
   p: ResolvedPattern,
-  session: RenderSession,
   layOut: LayOutUnit
 ): Promise<void> {
-  const items = await layOut(p.unit, {
-    tokenContext: new Map(),
-    paintScales: session.paintScales,
-  });
+  const items = await layOut(p.unit, { tokenContext: new Map() });
   p.tile = tileOf(items.map(strip), p.pattern.spacing);
 }
 
@@ -172,7 +168,6 @@ async function layOutPattern(
  */
 export async function layoutPatterns(
   found: PaintsFound,
-  session: RenderSession,
   layOut: LayOutUnit
 ): Promise<void> {
   // A palette's patterns first: built with no rows, they read no data, and
@@ -183,11 +178,11 @@ export async function layoutPatterns(
       if (!isPattern(value) || scale.patterns?.has(value)) continue;
       const built = await resolvePattern(value);
       (scale.patterns ??= new Map()).set(value, built);
-      await layOutPattern(built, session, layOut);
+      await layOutPattern(built, layOut);
     }
   // The walk lists a pattern before the patterns its unit paints with, so
   // the tree's are laid out last first: a unit's own patterns are tiled
   // before the unit is.
   for (const p of [...found.patterns].reverse())
-    if (p.tile === undefined) await layOutPattern(p, session, layOut);
+    if (p.tile === undefined) await layOutPattern(p, layOut);
 }

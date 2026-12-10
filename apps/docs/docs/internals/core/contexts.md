@@ -16,7 +16,8 @@ when it is read and written.
 - `scopeContext` — variable scoping for named elements and references.
 - Scales are no context. A color scale lives on the scope that owns it (the render
   root, or a chart or layer with `scales`: `GoFishNode.ownColorScales`), and the
-  render session binds each data-valued paint to its scale (`paintScales`). Axis and
+  color pass binds each data-valued paint to its scale on the node that holds it
+  (`GoFishNode.colorScaleOf`). Axis and
   position scales are the keyed domains (`KeyedDomains`) and the σ-scope registry.
 - `keyContext` — tracking of named elements for axis labels and reference resolution (`ref` / `selectAll`).
 - How contexts are established, nested, and torn down across the three passes.

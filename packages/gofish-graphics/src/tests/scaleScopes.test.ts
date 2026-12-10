@@ -18,6 +18,8 @@ import {
   layer,
   line,
   selectAll,
+  Pattern,
+  datum,
 } from "../lib";
 import { check, items, report } from "./testHelpers";
 import { GoFishNode } from "../ast/_node";
@@ -777,7 +779,11 @@ async function main() {
     const q1once = (items(once) as any[]).filter(
       (i) => i.kind === "text" && i.text === "Q1"
     ).length;
-    check("a stroke read from the fill's column shares its scale", q1once === 1, q1once);
+    check(
+      "a stroke read from the fill's column shares its scale",
+      q1once === 1,
+      q1once
+    );
   }
 
   // `scales: "independent"` owns every color scale under the chart, a
@@ -786,9 +792,7 @@ async function main() {
   // quarters are other values than A's, so a shared scale would give them
   // other colors.
   const halves = rain.map((d) =>
-    d.station === "C"
-      ? { ...d, quarter: d.quarter === "Q1" ? "Q3" : "Q4" }
-      : d
+    d.station === "C" ? { ...d, quarter: d.quarter === "Q1" ? "Q3" : "Q4" } : d
   );
   for (const fill of ["quarter", (d: any) => d.quarter]) {
     const dl = await chart(halves, { w: 300, h: 160 })
@@ -810,7 +814,12 @@ async function main() {
       `"independent" owns a color read ${typeof fill === "string" ? "from a column" : "through a function"}`,
       fillOf("A", "Q1") === fillOf("C", "Q3") &&
         fillOf("A", "Q2") === fillOf("C", "Q4"),
-      [fillOf("A", "Q1"), fillOf("A", "Q2"), fillOf("C", "Q3"), fillOf("C", "Q4")]
+      [
+        fillOf("A", "Q1"),
+        fillOf("A", "Q2"),
+        fillOf("C", "Q3"),
+        fillOf("C", "Q4"),
+      ]
     );
   }
 
@@ -1070,8 +1079,10 @@ async function main() {
       ["one owns", {}, owns],
       ["none own", {}, {}],
     ] as const) {
-      const dl = await layer([bars(rain, "A", a), bars(rain, "C", c)])
-        .toDisplayList({ w: 300, h: 200, axes: true, legend: false });
+      const dl = await layer([
+        bars(rain, "A", a),
+        bars(rain, "C", c),
+      ]).toDisplayList({ w: 300, h: 200, axes: true, legend: false });
       const bottom = Math.max(
         ...[...fills(dl, "A"), ...fills(dl, "C")].map((b) => b.y + b.h)
       );
@@ -1241,6 +1252,99 @@ async function main() {
             Math.abs(w - alone[i][0]) < 1e-6 && Math.abs(h - alone[i][1]) < 1e-6
         ),
       { alone, beside }
+    );
+  }
+
+  // A key may name a column a mark reads only through a pattern: its color
+  // or its data background is a color scale under the chart.
+  for (const fill of [
+    Pattern.lines({ color: "quarter" }),
+    Pattern.lines({ background: "quarter" }),
+  ]) {
+    let message = "";
+    try {
+      await chart(rain, { w: 300, h: 160 })
+        .flow(spread({ by: "station", dir: "x" }))
+        .mark(
+          chart({ scales: { quarter: "independent" } })
+            .flow(spread({ by: "quarter", dir: "x" }))
+            .mark(rect({ h: "rain", fill }))
+        )
+        .toDisplayList({ legend: false });
+    } catch (e: any) {
+      message = String(e.message);
+    }
+    check(
+      "a key may name a column read only through a pattern",
+      message === "",
+      message
+    );
+  }
+
+  // When two charts state different ranges for one column, the first wins,
+  // a palette and a gradient alike.
+  {
+    const two = (first: any, second: any) =>
+      layer([
+        chart(rain, { w: 100, h: 100, color: first })
+          .flow(spread({ by: "quarter", dir: "x" }))
+          .mark(rect({ h: "rain", fill: "temp" })),
+        chart(rain, { w: 100, h: 100, color: second })
+          .flow(spread({ by: "station", dir: "x" }))
+          .mark(rect({ h: "rain", fill: "temp" })),
+      ]).toDisplayList({ axes: false, legend: false });
+    const palette = Color.palette(["red", "green", "blue", "black"]);
+    const gradient = Color.gradient(["#ffffff", "#0000ff"]);
+    const fillsOf = (dl: any) =>
+      new Set(
+        (items(dl) as any[])
+          .filter((i) => i.kind === "rect")
+          .map((i) => i.style?.fill)
+      );
+    const pg = fillsOf(await two(palette, gradient));
+    check(
+      "a palette stated first wins over a later gradient",
+      [...pg].every((f) => ["red", "green", "blue", "black"].includes(f)),
+      [...pg]
+    );
+    const gp = fillsOf(await two(gradient, palette));
+    check(
+      "a gradient stated first wins over a later palette",
+      [...gp].every((f) => !["red", "green", "blue", "black"].includes(f)),
+      [...gp]
+    );
+  }
+
+  // One paint object in two color scopes is mapped in each by that
+  // scope's own scale.
+  {
+    const x = datum("x");
+    const dl = await layer([
+      chart(rain.slice(0, 2), { w: 100, h: 100, scales: "independent" })
+        .flow(spread({ by: "quarter", dir: "x" }))
+        .mark(
+          layer([
+            rect({ w: 10, h: 10, fill: datum("y") }),
+            rect({ w: 5, h: 5, fill: x }),
+          ])
+        ),
+      chart(rain.slice(0, 2), { w: 100, h: 100, scales: "independent" })
+        .flow(spread({ by: "quarter", dir: "x" }))
+        .mark(rect({ w: 5, h: 5, fill: x })),
+    ]).toDisplayList({ axes: false, legend: false });
+    const small = (items(dl) as any[]).filter(
+      (i) => i.kind === "rect" && i.w === 5
+    );
+    const big = (items(dl) as any[]).find(
+      (i) => i.kind === "rect" && i.w === 10
+    );
+    check(
+      "one paint object in two scopes: each scope maps it by its own scale",
+      small.length === 4 &&
+        new Set(small.map((i) => i.style?.fill)).size === 2 &&
+        small.every((i) => i.style?.fill !== undefined) &&
+        big?.style?.fill !== undefined,
+      small.map((i) => i.style?.fill)
     );
   }
 

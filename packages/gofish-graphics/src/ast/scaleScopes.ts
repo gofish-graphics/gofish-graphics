@@ -53,8 +53,10 @@ export type ScopedNode = {
   _scales?: Scales;
   /** Whether it is a chart's box (else a `layer`), for an error's word. */
   _chartBox?: boolean;
-  /** A node's paints, whose data values' columns a key can name. */
-  paints?: readonly unknown[];
+  /** A node's data-valued paints, the ones its patterns read included,
+   *  whose columns a key can name (`GoFishNode.dataPaints`, which the color
+   *  pass binds). */
+  dataPaints?(): readonly unknown[];
 };
 
 /** The part of a node whose scope type {@link scopeSpaceOf} reads. */
@@ -178,14 +180,15 @@ export const ownedUnitKeys = (node: ScopedNode): Set<string> => {
 };
 
 /** The names of the scales under `node`: the unit of each continuous
- *  space in its subtree, and each data-valued paint (`colorNames`). */
+ *  space in its subtree, and each data-valued paint the color pass binds
+ *  (`colorNames`). */
 const scaleNamesUnder = (node: ScopedNode, named: string[][]): void => {
   for (const n of subtree(node)) {
     for (const s of spacesOf(n)) {
       const v = unitVarOf(s);
       if (v !== undefined) named.push(unitVarNames(v));
     }
-    for (const paint of n.paints ?? []) {
+    for (const paint of n.dataPaints?.() ?? []) {
       const names = colorNames(paint);
       if (names.length > 0) named.push(names);
     }

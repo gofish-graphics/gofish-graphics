@@ -497,7 +497,7 @@ export async function layout(
   child._scales = undefined;
 
   const __tResolve = perfNow();
-  // The paints are bound already: the color pass is the render's
+  // The color scales are made already: the color pass is the render's
   // (`layoutOnce`), so a pattern's unit laid out here draws in the scales
   // of the node it paints.
   // Resolve axis names (polar theta/r, geo lon/lat, …) BEFORE space inference
@@ -1320,15 +1320,15 @@ async function layoutOnce(
     }
 
     // The color pass is run once per render, over the whole tree, before
-    // layout: it binds every data paint to its scale in the scope of the
-    // node that holds it, the paints of each pattern's unit with the node
-    // the pattern paints. Every pattern the render paints with, the tree's
-    // and its scales' palettes', is then laid out by this same pipeline
-    // (`layout`, which runs no color pass of its own), in a session that
-    // shares those bindings, and lowered into one tile (`ast/paint.ts`).
+    // layout: it makes the scales of every data paint in the scope of the
+    // node that holds it, and gives each node of a pattern's unit the
+    // scopes of the node the pattern paints. Every pattern the render
+    // paints with, the tree's and its scales' palettes', is then laid out by
+    // this same pipeline (`layout`, which runs no color pass of its own),
+    // and lowered into one tile (`ast/paint.ts`).
     const root = await child;
     root.setRenderSession(session);
-    await layoutPatterns(root.resolveColorScale(), session, layOutUnit);
+    await layoutPatterns(root.resolveColorScale(), layOutUnit);
 
     const laidOut = await layout(
       {

@@ -200,6 +200,8 @@ export type ColorUnit = {
   colorConfig?: ColorConfig;
   scaleFn?: (v: number) => string;
   domain?: [number, number];
+  /** Set once a statement gave the scale its range: the first statement to
+   *  reach a scale gives it, a palette's or a gradient's. */
   resolved?: boolean;
   fields?: Set<string>;
   /** The patterns built from the palette patterns `color` maps to, one per
@@ -246,10 +248,6 @@ export type RenderSession = {
    *  render root unless the root states one of its own. The color scales
    *  live on the scopes that own them (`GoFishNode.ownColorScales`). */
   colorConfig?: ColorConfig;
-  /** The color scale each data-valued paint is drawn with, bound once by
-   *  the color pass (`GoFishNode.resolveColorScale`) in the scope of the
-   *  node that holds it. */
-  paintScales?: WeakMap<DataPaint, ColorUnit>;
   /** The render's union-find of unknown units (measure.ts): the unit
    *  variable of each quantity and what it is bound to, for the whole
    *  figure. Created on first use by the type walk
@@ -1348,26 +1346,50 @@ export class GoFishNode {
    *  binds in this node's scope: the data values among its `paints`, and
    *  for each pattern it paints with, its background when that is data and
    *  the data paints of its unit, which is part of its drawing. A node with
-   *  no pattern lists its own. */
-  private dataPaints(): DataPaint[] {
+   *  no pattern lists its own. The keys of `scales` name these
+   *  (`scaleScopes.ts`). */
+  public dataPaints(): DataPaint[] {
+    return this.paintHolders().flatMap((h) => h.heldDataPaints());
+  }
+
+  /** The nodes whose data paints are this node's drawing ({@link
+   *  dataPaints}): itself, and each node of the unit of each pattern it
+   *  paints with, with theirs. */
+  private paintHolders(): GoFishNode[] {
+    if (this.patterns.length === 0) return [this];
+    const out: GoFishNode[] = [this];
+    for (const p of this.patterns)
+      for (const n of breadthFirst(p.unit)) out.push(...n.paintHolders());
+    return out;
+  }
+
+  /** The data paints this node holds itself, which it resolves when it is
+   *  drawn (`resolvePaint`): the data values among its `paints`, and the
+   *  data background of each pattern it paints with. */
+  private heldDataPaints(): DataPaint[] {
     const own = this.paints.filter((p): p is DataPaint => isValue(p));
-    if (this.patterns.length === 0) return own;
-    for (const p of this.patterns) {
+    for (const p of this.patterns)
       if (isValue(p.background)) own.push(p.background as DataPaint);
-      for (const n of breadthFirst(p.unit)) own.push(...n.dataPaints());
-    }
     return own;
+  }
+
+  /** Each data paint of this node's drawing ({@link dataPaints}) with the
+   *  scale the color pass gave it ({@link colorScaleOf}). */
+  private boundPaints(): [DataPaint, ColorUnit][] {
+    return this.paintHolders().flatMap((h) =>
+      h
+        .heldDataPaints()
+        .map((p): [DataPaint, ColorUnit] => [p, h.colorScaleOf(p)!])
+    );
   }
 
   /** The values each color scale maps, collected in one walk of this
    *  subtree in first-seen order ({@link ColorValues}). The color pass
    *  reads them from the render root once ({@link colorValuesOf}). */
   private collectColorValues(): Map<ColorUnit, ColorValues> {
-    const bound = this.getRenderSession().paintScales!;
     const out = new Map<ColorUnit, ColorValues>();
     const visit = (n: GoFishNode) => {
-      for (const paint of n.dataPaints()) {
-        const scale = bound.get(paint)!;
+      for (const [paint, scale] of n.boundPaints()) {
         let v = out.get(scale);
         if (v === undefined)
           out.set(
@@ -1438,15 +1460,32 @@ export class GoFishNode {
     return scopes.find((s) => ownsColor(s._scales, value)) ?? scopes.at(-1)!;
   }
 
+  /** Set by {@link resolveColorScale} on every node that holds data
+   *  paints ({@link heldDataPaints}): the scale each is drawn with. */
+  private _paintScales?: Map<DataPaint, ColorUnit>;
+
+  /** The color scale a data paint this node holds is drawn with: the scale
+   *  of its unit ({@link colorKey}) in the color scope of the node whose
+   *  drawing it is ({@link colorScopeOf}), as the color pass found it. A
+   *  node of a pattern's unit holds its paints in the scope of the node the
+   *  pattern paints. Undefined for a paint the pass did not see on this
+   *  node (a node made after it, or a paint borrowed from another node,
+   *  which is drawn with the node it is borrowed from). */
+  public colorScaleOf(paint: DataPaint): ColorUnit | undefined {
+    return this._paintScales?.get(paint);
+  }
+
   /**
    * Resolve the color scales of this subtree. A color scale belongs to a
    * scope (the render root, or a chart whose `scales` names the values'
    * column) and to a unit: within a scope, the values of each column have
    * a scale of their own ({@link colorKey}), so a domain never mixes
    * columns. Every data-valued paint of every node (its `paints`: a fill,
-   * a stroke) is bound here, once, to the scale of its unit in the scope
-   * of the node that holds it, and is drawn through that scale wherever it
-   * is read (`resolvePaint`, `ast/paint.ts`). A color statement (a chart's `color`,
+   * a stroke) is bound here, once per node that holds it, to the scale of
+   * its unit in that node's scope, and is drawn through that scale
+   * ({@link colorScaleOf}, read by `resolvePaint`, `ast/paint.ts`): so one
+   * paint object held by nodes in two scopes is drawn by each scope's own
+   * scale. A color statement (a chart's `color`,
    * `colorConfig`) gives the range of the scales of the values under it;
    * the domain is every value of that unit in its scope, wherever the
    * statement is, so sibling charts that state one gradient or one
@@ -1454,7 +1493,7 @@ export class GoFishNode {
    *
    * A pattern is a paint like a color. The data paints of a pattern's unit
    * and its data background are the drawing of the node it paints, so they
-   * are bound in that node's scope ({@link dataPaints}); a palette of
+   * are bound in that node's scope ({@link dataPaints}). A palette of
    * patterns is the range of a categorical scale, keyed and scoped like a
    * palette of colors. The walk returns what `layoutPatterns` lays out
    * next: every pattern the tree paints with, its units' own included, and
@@ -1462,7 +1501,6 @@ export class GoFishNode {
    */
   public resolveColorScale(): PaintsFound {
     const session = this.getRenderSession();
-    const bound = (session.paintScales = new WeakMap());
     this._colorValues = undefined;
     const found: PaintsFound = { patterns: [], scales: [] };
     const gather = (patterns: readonly ResolvedPattern[]) => {
@@ -1479,15 +1517,18 @@ export class GoFishNode {
       n._colorScales = isScope ? new Map() : undefined;
       n._colorScopes = isScope ? [n, ...outer] : outer;
       gather(n.patterns);
-      for (const paint of n.dataPaints()) {
-        const scales = n.colorScopeOf(paint)._colorScales!;
-        const key = colorKey(paint);
-        let unit = scales.get(key);
-        if (unit === undefined) {
-          scales.set(key, (unit = { color: new Map() }));
-          found.scales.push(unit);
+      for (const h of n.paintHolders()) {
+        h._paintScales = new Map();
+        for (const paint of h.heldDataPaints()) {
+          const scales = n.colorScopeOf(paint)._colorScales!;
+          const key = colorKey(paint);
+          let unit = scales.get(key);
+          if (unit === undefined) {
+            scales.set(key, (unit = { color: new Map() }));
+            found.scales.push(unit);
+          }
+          h._paintScales.set(paint, unit);
         }
-        bound.set(paint, unit);
       }
     }
     const config = session.colorConfig;
@@ -1495,14 +1536,14 @@ export class GoFishNode {
     // states one of its own.
     if (this.colorConfig === undefined && config !== undefined)
       this._applyColorConfig(config);
-    this.resolveColorScaleUnder(config);
+    this.resolveColorScaleUnder();
     return found;
   }
 
-  /** {@link resolveColorScale} under the statement `config` around this
-   *  node. */
-  private resolveColorScaleUnder(config: ColorConfig | undefined): void {
-    const stated = this.colorConfig ?? config;
+  /** {@link resolveColorScale} over this subtree: apply each statement
+   *  where it is made, then give each value no statement gave a color the
+   *  default range. */
+  private resolveColorScaleUnder(): void {
     // A statement is applied where it is made; below it, every value it
     // reaches is already in its scale's domain.
     if (this.colorConfig !== undefined)
@@ -1510,9 +1551,7 @@ export class GoFishNode {
     // A value whose scale no statement gave a color for it (none around
     // it, or a gradient, which maps only numbers) takes the default range:
     // cycle color6, skip literal CSS colors.
-    const bound = this.getRenderSession().paintScales!;
-    for (const paint of this.dataPaints()) {
-      const unit = bound.get(paint)!;
+    for (const [paint, unit] of this.boundPaints()) {
       const color: unknown = getValue<string>(paint);
       const isLiteralColor =
         typeof color === "string" &&
@@ -1529,16 +1568,15 @@ export class GoFishNode {
       if (field !== undefined) (unit.fields ??= new Set()).add(field);
     }
     this.children.forEach((child) => {
-      if (child instanceof GoFishNode) child.resolveColorScaleUnder(stated);
+      if (child instanceof GoFishNode) child.resolveColorScaleUnder();
     });
   }
 
   /** The color scales of the values in this subtree. */
   private colorScalesUnder(): Set<ColorUnit> {
-    const bound = this.getRenderSession().paintScales!;
     const out = new Set<ColorUnit>();
     for (const n of breadthFirst(this))
-      for (const paint of n.dataPaints()) out.add(bound.get(paint)!);
+      for (const [, scale] of n.boundPaints()) out.add(scale);
     return out;
   }
 
@@ -1549,10 +1587,11 @@ export class GoFishNode {
     // scale's scope, so it is read from the render root, collected once per
     // pass (`colorValuesOf`), whatever node states the range.
     for (const unit of this.colorScalesUnder()) {
+      // The first statement to reach a scale gives its range, a palette's
+      // or a gradient's.
+      if (unit.resolved) continue;
       const collected = this.colorValuesOf(unit);
       if (colorConfig._tag === "gradient") {
-        // The first statement to reach a scale gives its range.
-        if (unit.resolved) continue;
         const orderedKeys = collected.values;
         const fields = new Set(collected.fields);
         const numericKeys = orderedKeys.filter((k) => typeof k === "number");
@@ -1595,6 +1634,7 @@ export class GoFishNode {
           ? orderByLevels([...unit.fields].join(", "), order, seenKeys)
           : seenKeys;
         if (!(unit.color instanceof Map)) unit.color = new Map();
+        unit.resolved = true;
         const color = unit.color;
         orderedKeys.forEach((key, i) => {
           if (!color.has(key)) {

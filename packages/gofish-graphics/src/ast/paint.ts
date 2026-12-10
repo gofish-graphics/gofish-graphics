@@ -327,15 +327,13 @@ export function resolvePaint(
   };
 }
 
-/** The color scale the color pass bound a data paint of `node` to
- *  (`GoFishNode.resolveColorScale`), in the scope of the node that holds
- *  it. A value read from another node (a connector's color, borrowed from
- *  the first mark it connects) is the same value, so it is drawn in the
- *  color it has there. */
+/** The color scale a data paint of `node` is drawn with, in the scope of
+ *  `node` (`GoFishNode.colorScaleOf`). A value borrowed from another node
+ *  (a connector's color, from the first mark it connects) is resolved with
+ *  the node it is borrowed from, so it is drawn in the color it has
+ *  there. */
 const scaleOf = (
   value: PaintValue | undefined,
   node: GoFishNode
 ): ColorUnit | undefined =>
-  isValue(value)
-    ? node.getRenderSession().paintScales?.get(value as DataPaint)
-    : undefined;
+  isValue(value) ? node.colorScaleOf(value as DataPaint) : undefined;

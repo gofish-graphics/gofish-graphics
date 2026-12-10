@@ -297,6 +297,10 @@ export const connect = createNodeOperator(
           return [UNDEFINED, UNDEFINED];
         },
         layout: (size, scales, children, node) => {
+          // The color it borrows when it sets none: its first operand's,
+          // drawn in the scale of the node it is borrowed from (`lender`).
+          const lender =
+            children[0] === undefined ? undefined : targetOf(children[0]);
           const defaultColor = children[0]?.color ?? "black";
 
           const paths: Path[] = [];
@@ -516,7 +520,7 @@ export const connect = createNodeOperator(
             return {
               intrinsicDims: boxDims(pathBounds(paths.flat())),
               transform: { translate: [0, 0] },
-              renderData: { paths, defaultColor },
+              renderData: { paths, defaultColor, lender },
             };
           }
           /** A line's path, one step from each point to the next: one
@@ -907,6 +911,7 @@ export const connect = createNodeOperator(
             renderData: {
               paths: mergedPaths,
               defaultColor,
+              lender,
               timeRun,
             },
           };
@@ -921,9 +926,14 @@ export const connect = createNodeOperator(
           _children,
           node
         ): DisplayList.DisplayItem[] => {
-          const rawFill: MaybeValue<string> | undefined =
-            fill ?? renderData.defaultColor;
-          const resolvedFill = resolvePaint(rawFill, node, pageBox);
+          const resolvedFill =
+            fill !== undefined
+              ? resolvePaint(fill, node, pageBox)
+              : resolvePaint(
+                  renderData.defaultColor as MaybeValue<string>,
+                  renderData.lender ?? node,
+                  pageBox
+                );
           const resolvedStroke = resolvePaint(stroke, node, pageBox);
 
           const style = lowerStyle({

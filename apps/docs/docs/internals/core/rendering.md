@@ -423,7 +423,8 @@ Right after it `layoutPatterns` (`ast/patternUnits.ts`) runs once. It builds
 each pattern a scale maps a value to (a palette of patterns), from the values
 the scale maps, with no rows, into that scale's `patterns` map, kept apart from
 its `color` map. Then each gathered pattern has its unit laid out by `layout()`
-itself in a session that shares the render's paint bindings, and lowered with
+itself in a session of its own (the unit's nodes hold their bindings from the
+color pass), and lowered with
 `lowerToDisplayList`. Every mark lays out its own unit; marks whose tiles come
 out equal share one def through `patternKey`. So the legend of each scope,
 whose pattern swatches are sized from the tiles and filled with the built
