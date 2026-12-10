@@ -462,8 +462,9 @@ export type GuideFrame = {
   names: string[];
   /** How the coordinates sit in the box (`coordinateMap`). */
   map: CoordinateMap;
-  /** The coord's content, laid out and placed in its frame. */
-  content: readonly GoFishAST[];
+  /** The coord's content, laid out and placed in its frame; absent when
+   *  the guides are only measured, before the content is laid out. */
+  content?: readonly GoFishAST[];
 };
 
 /** The guides, laid out in the coord's frame: what draws under its content
@@ -568,9 +569,12 @@ export function coordGuides(read: GuideRead[], frame: GuideFrame): Guides {
   };
 
   // Where an ordinal key sits on axis k, in coordinates: the center of the
-  // node that holds its band, read up to the coord.
+  // node that holds its band, read up to the coord. Before the content is
+  // laid out (`content` absent: the coord measures how far its guides
+  // reach at a plot size), the keys sit at the centers of equal bands
+  // across the axis, the place a spread of equal bands puts them.
   let keys: Record<string, GoFishNode> | undefined;
-  const nodes = frame.content.filter(
+  const nodes = (frame.content ?? []).filter(
     (n): n is GoFishNode => n instanceof GoFishNode
   );
   const dirY = nodes.length > 0 ? yDirection(nodes[0]) : 1;
@@ -579,6 +583,11 @@ export function coordGuides(read: GuideRead[], frame: GuideFrame): Guides {
   const keyCenter = (k: number, key: string): number | undefined => {
     const axis = axisOfCoordinate(k);
     if (axis === undefined) return undefined;
+    if (frame.content === undefined) {
+      const domain = (spaces[k] as { domain?: string[] }).domain ?? [];
+      const i = domain.indexOf(key);
+      return i < 0 ? undefined : ((i + 0.5) / domain.length) * budget[axis];
+    }
     keys ??= Object.assign({}, ...nodes.map(collectKeyMap));
     const node = keys![key];
     if (node === undefined) return undefined;

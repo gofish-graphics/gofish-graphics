@@ -239,36 +239,39 @@ const AXES = [0, 1] as const;
 
 /** A coord's interior once fit and laid out (`fitInterior`): the transform
  *  its content lowers through, and two boxes on the plane (math-handed):
- *  its content's, and that of all it draws, its guides and the labels its
- *  content draws included. Both hold the outlines drawn inside. A space
+ *  its window's, what it fits to its plot (the image of its budget: a
+ *  polar disc or fan; a framed space's extent: a map's window, the shape
+ *  an `along` or `envelope` is built on, a spiral), and that of all it
+ *  draws, its content, its guides and the labels its content draws
+ *  included. Both hold the outlines drawn inside. A space
  *  that lands on a shape drawn elsewhere (a `ref` operand) has that shape's
  *  box (`landsOn`): its top-left corner in the coord's own frame, in pixels
  *  with y down, and its size. Its plane is that box, y up from its bottom
  *  edge. */
 type Interior = {
   transform: CoordinateTransform;
-  content: BoundingBox;
+  window: BoundingBox;
   drawn: BoundingBox;
   landsOn?: { at: [number, number]; size: [number, number] };
 };
 
 /**
  * Where a coord's box lies on one axis of the plane, from its interior's
- * boxes (`content`, `drawn`: `[min, max]` there): its size, and the offset
+ * boxes (`window`, `drawn`: `[min, max]` there): its size, and the offset
  * that takes a plane point into it. With a plot (`plot`, its size of its
  * own, the room it fills, or the box of the shape it lands on), the box is
  * the plot and all the coord draws past it, as a Cartesian chart's box is
  * its plot and the axes around it, with the plane moved `shift` into the
- * plot: by default the content is centered in it. With no plot the box is
+ * plot: by default the window is centered in it. With no plot the box is
  * the tight box of what it draws.
  */
 const boxOnAxis = (
-  content: [number, number],
+  window: [number, number],
   drawn: [number, number],
   plot: number | undefined,
   shift = plot === undefined
     ? 0
-    : (plot - (content[1] - content[0])) / 2 - content[0]
+    : (plot - (window[1] - window[0])) / 2 - window[0]
 ): { size: number; offset: number } => {
   if (plot === undefined)
     return { size: drawn[1] - drawn[0], offset: -drawn[0] };
@@ -381,6 +384,15 @@ export const coord = createNodeOperator(
     // take instead of fitting it again, as a sized layer's claim solves its
     // scope once and its layout reuses it (`solveFixed`).
     let claimed: { room: [number, number]; interior: Interior } | undefined;
+    // The shape the space reads, laid out once, in the room it was first
+    // read in (`operandIn`), and on which axes it fills that room.
+    let operandRead:
+      | {
+          room: [number, number];
+          read: ReturnType<typeof readOperand>;
+          fills: [boolean, boolean];
+        }
+      | undefined;
     // The coord's box on each axis from its interior (`boxOnAxis`), with
     // `plot` the room it fills on that axis, if any: its size, the offset
     // that takes a plane point into it, and where it starts in the coord's
@@ -390,7 +402,7 @@ export const coord = createNodeOperator(
     // that min at the box's start, and the box is the tight box of what it
     // draws. Any other box starts at the coord's origin.
     const boxOn = (
-      { transform, content, drawn, landsOn }: Interior,
+      { transform, window, drawn, landsOn }: Interior,
       plot: [number | undefined, number | undefined]
     ) =>
       AXES.map((axis) => {
@@ -398,7 +410,7 @@ export const coord = createNodeOperator(
           axis === 0 ? [b.minX, b.maxX] : [b.minY, b.maxY];
         if (landsOn !== undefined) {
           const { at, size } = landsOn;
-          const box = boxOnAxis(span(content), span(drawn), size[axis], 0);
+          const box = boxOnAxis(span(window), span(drawn), size[axis], 0);
           // The plane's origin in the coord's frame: the box's left edge on
           // x, and its bottom edge on y, read upward.
           const origin = axis === 0 ? at[0] : -(at[1] + size[1]);
@@ -407,7 +419,7 @@ export const coord = createNodeOperator(
         const min = dims[axis].min;
         if (min === undefined)
           return {
-            ...boxOnAxis(span(content), span(drawn), plot[axis]),
+            ...boxOnAxis(span(window), span(drawn), plot[axis]),
             start: 0,
           };
         const [lo, hi] = span(drawn);
@@ -555,26 +567,37 @@ export const coord = createNodeOperator(
           // The interior the claim fit at this room, or a fresh fit.
           const ready = claimed;
           claimed = undefined;
-          const interior =
-            ready !== undefined &&
-            ready.room[0] === origW &&
-            ready.room[1] === origH
-              ? ready.interior
-              : fitInterior(node, [origW, origH]);
           // With guides, or a size of its own on an axis, and no placed
-          // min, the room on that axis is the coord's plot: its content is
+          // min, the coord has a plot on that axis: its content is
           // centered in it, and its box is the plot and what it draws past
           // the plot, its guides and labels, as a Cartesian chart's box is
-          // its plot and its axes (`boxOn`). TODO(#1290): with no size of
-          // its own the plot is the whole room it is given, so its guides
-          // reach past that room; the plot should shrink to leave them room,
-          // which needs the guides' reach before the fit that places them.
-          // Otherwise (a placed min, or no guides and no size, e.g. pie
-          // glyphs in a scatter) the coord is the tight box of what it draws.
-          const [x, y] = boxOn(interior, [
-            guidesOn || sized[0] ? origW : undefined,
-            guidesOn || sized[1] ? origH : undefined,
-          ]);
+          // its plot and its axes (`boxOn`). Otherwise (a placed min, or no
+          // guides and no size, e.g. pie glyphs in a scatter) the coord is
+          // the tight box of what it draws.
+          const plotOf = (
+            p: [number, number]
+          ): [number | undefined, number | undefined] => [
+            guidesOn || sized[0] ? p[0] : undefined,
+            guidesOn || sized[1] ? p[1] : undefined,
+          ];
+          // The plot is its size of its own, or, with none on an axis, the
+          // largest whose box fits the room it is given (`solvePlot`). A
+          // space that lands on a shape drawn elsewhere has that shape's box.
+          const room: [number, number] = [origW, origH];
+          const free: [boolean, boolean] = [
+            !sized[0] && !(operand instanceof GoFishRef),
+            !sized[1] && !(operand instanceof GoFishRef),
+          ];
+          const reuse =
+            ready !== undefined &&
+            ready.room[0] === origW &&
+            ready.room[1] === origH;
+          const plot =
+            !reuse && (free[0] || free[1])
+              ? solvePlot(node, room, free, plotOf)
+              : room;
+          const interior = reuse ? ready.interior : fitInterior(node, plot);
+          const [x, y] = boxOn(interior, plotOf(plot));
           // coord's box is `[start, start + size]` on each axis, with
           // `max`/`center` reported so consumers like the legend's
           // `distribute` (reads the placed `max`) and a `scatter` glyph
@@ -732,6 +755,57 @@ export const coord = createNodeOperator(
       return [scope?.sigma, scope];
     }
 
+    /**
+     * The shape the space reads (`readOperand`) as it is laid out in
+     * `room`. A node is laid out once (its box ledger keeps the first size
+     * it is given), so the shape is laid out in the first room it is read
+     * in, and read in another room from that: on an axis where it has no
+     * size of its own its data fills its room, scaled to it as its scope
+     * is, so its outlines scale with the room; on an axis where its claim
+     * is only pixels (a size of its own, or a `ref`'s target) it keeps its
+     * size.
+     */
+    function operandIn(
+      node: GoFishNode,
+      operand: GoFishAST,
+      room: [number, number]
+    ): ReturnType<typeof readOperand> {
+      operandRead ??= {
+        room,
+        read: readOperand(operand, room, (axis, r) => {
+          const space = operand.resolveUnderlyingSpace()[axis];
+          const [sigma, scope] = fitAxis(
+            node,
+            axis,
+            r,
+            [operand],
+            space,
+            {},
+            `${node.key ?? node.type}:operand`
+          );
+          return axisScale(sigma, seatInScope(scope, space).childMap);
+        }),
+        fills: AXES.map((axis) => {
+          if (operand instanceof GoFishRef) return false;
+          const claim = operand.resolveExtent()[axis];
+          return claim === undefined || !Pwl.isConstant(claim.width);
+        }) as [boolean, boolean],
+      };
+      const { read, fills } = operandRead;
+      const [sx, sy] = AXES.map((axis) =>
+        fills[axis] ? room[axis] / operandRead!.room[axis] : 1
+      );
+      if (sx === 1 && sy === 1) return read;
+      return {
+        ...read,
+        outlines: read.outlines.map((o) => ({
+          ...o,
+          points: o.points.map(([x, y]) => [x * sx, y * sy]),
+        })),
+        size: [read.size[0] * sx, read.size[1] * sy],
+      };
+    }
+
     function frameAt(
       node: GoFishNode,
       [origW, origH]: [number, number]
@@ -779,26 +853,10 @@ export const coord = createNodeOperator(
         const read =
           operand === undefined
             ? undefined
-            : readOperand(
-                operand,
-                [
-                  Math.max(origW - 2 * padding, 1),
-                  Math.max(origH - 2 * padding, 1),
-                ],
-                (axis, room) => {
-                  const space = operand.resolveUnderlyingSpace()[axis];
-                  const [sigma, scope] = fitAxis(
-                    node,
-                    axis,
-                    room,
-                    [operand],
-                    space,
-                    {},
-                    `${node.key ?? node.type}:operand`
-                  );
-                  return axisScale(sigma, seatInScope(scope, space).childMap);
-                }
-              );
+            : operandIn(node, operand, [
+                Math.max(origW - 2 * padding, 1),
+                Math.max(origH - 2 * padding, 1),
+              ]);
         const onRef = operand instanceof GoFishRef;
         const fitted = coordTransform.fit({
           size: onRef ? read!.size : [origW, origH],
@@ -858,11 +916,12 @@ export const coord = createNodeOperator(
     }
 
     /** The guides at a frame, built once the content is fit (they read
-     *  the map the scopes solved), or none. */
+     *  the map the scopes solved), or none. With no `content` they are
+     *  built before it is laid out, to measure how far they reach. */
     function guidesAt(
       node: GoFishNode,
       { transform, budget, scopes }: Frame,
-      content: readonly GoFishAST[]
+      content?: readonly GoFishAST[]
     ): Guides | undefined {
       if (!guidesOn) return undefined;
       return coordGuides(guideRead, {
@@ -891,6 +950,107 @@ export const coord = createNodeOperator(
         names: guideNames,
         content,
       });
+    }
+
+    /**
+     * The interior at a plot size, measured before any of the content is
+     * laid out, as a pure function of the plot: its content is the image
+     * of its window (its budget, or a framed space's extent), and it draws
+     * past that what its window draws past its plot (`fit`'s `image`) and
+     * its guides. The labels its content draws, and content past its
+     * window, are known only once the content is laid out, so they are not
+     * in it, as a plain chart's data labels are not in its plot's fit.
+     */
+    function measuredInterior(
+      node: GoFishNode,
+      plot: [number, number]
+    ): Interior {
+      const frame = frameAt(node, plot);
+      const window = windowBox(frame);
+      let drawn = window;
+      if (frame.image !== undefined)
+        drawn = union(drawn, withOutline(frame.image));
+      const guides = guidesAt(node, frame);
+      if (guides !== undefined) drawn = union(drawn, guides.pageBox);
+      return {
+        transform: frame.transform,
+        window,
+        drawn,
+        landsOn: frame.landsOn,
+      };
+    }
+
+    /** The box on the plane of a frame's window, what the coord fits to
+     *  its plot (`Interior`): a framed space's extent, or the image of
+     *  its budget, with the outlines drawn inside. */
+    function windowBox({ budget, transform, extent }: Frame): BoundingBox {
+      return withOutline(
+        extent !== undefined
+          ? { minX: 0, maxX: extent.width, minY: 0, maxY: extent.height }
+          : computeTransformedBoundingBox(0, budget[0], 0, budget[1], transform)
+      );
+    }
+
+    /**
+     * The plot a coord with no size of its own on an axis (`free`) takes in
+     * `room`: the largest whose box, the plot and what it draws past it,
+     * fits the room (TODO #1290). How far the guides and the window reach
+     * past the plot depends on the plot (the tick count follows the axis's
+     * length, the labels sit around curves, an `along`'s band is as wide
+     * as the room's height by default), so the plot is solved by a few
+     * rounds of a secant step on each free axis, each round measuring the
+     * box at a trial plot (`measuredInterior`) with no layout. A plot that
+     * cannot fit (a box that does not shrink with its plot) keeps the one
+     * that overflows least, and the box reports the overflow.
+     */
+    function solvePlot(
+      node: GoFishNode,
+      room: [number, number],
+      free: [boolean, boolean],
+      plotOf: (p: [number, number]) => [number | undefined, number | undefined]
+    ): [number, number] {
+      const sizeAt = (p: [number, number]): [number, number] => {
+        const [x, y] = boxOn(measuredInterior(node, p), plotOf(p));
+        return [x.size, y.size];
+      };
+      const overOf = (s: [number, number]) =>
+        AXES.map((a) => (free[a] ? s[a] - room[a] : 0));
+      const fits = (over: number[]) => over.every((o) => o <= 0.5);
+      let p: [number, number] = [room[0], room[1]];
+      let size = sizeAt(p);
+      let over = overOf(size);
+      if (fits(over)) return p;
+      let best: { p: [number, number]; worst: number } = {
+        p,
+        worst: Math.max(...over),
+      };
+      let fitted: [number, number] | undefined;
+      let prev: { p: [number, number]; size: [number, number] } | undefined;
+      for (let round = 0; round < 8; round++) {
+        const next = AXES.map((a) => {
+          if (!free[a]) return room[a];
+          // The box's slope against the plot: 1 where what is drawn past
+          // the plot does not change with it.
+          const dp = prev === undefined ? 0 : p[a] - prev.p[a];
+          const slope =
+            prev === undefined || Math.abs(dp) < 1e-9
+              ? 1
+              : (size[a] - prev.size[a]) / dp;
+          const step = over[a] / (slope > 0.1 ? slope : 1);
+          return Math.min(room[a], Math.max(1, p[a] - step));
+        }) as [number, number];
+        prev = { p, size };
+        p = next;
+        size = sizeAt(p);
+        over = overOf(size);
+        const worst = Math.max(...over);
+        if (fits(over)) {
+          if (fitted === undefined || p[0] + p[1] > fitted[0] + fitted[1])
+            fitted = p;
+          if (over.every((o, a) => !free[a] || o > -0.5)) break;
+        } else if (worst < best.worst) best = { p, worst };
+      }
+      return fitted ?? best.p;
     }
 
     /**
@@ -976,17 +1136,20 @@ export const coord = createNodeOperator(
       // Their ticks, labels and titles take room on the page beside the
       // content.
       guidesRef.current = guidesAt(node, frame, children);
-      // The box holds the outlines drawn inside it (`outline`).
-      const content = withOutline(screenBbox);
-      // What the coord draws past its content on the page: what its window
-      // draws past its plot, its guides, and the labels its content draws,
-      // each where it is drawn.
-      let drawn = union(content, placedLabelsBox(node));
+      // What the coord draws: its content, which holds the outlines drawn
+      // inside it (`outline`), what its window draws past its plot, its
+      // guides, and the labels its content draws, each where it is drawn.
+      let drawn = union(withOutline(screenBbox), placedLabelsBox(node));
       if (frame.image !== undefined)
         drawn = union(drawn, withOutline(frame.image));
       if (guidesRef.current !== undefined)
         drawn = union(drawn, guidesRef.current.pageBox);
-      return { transform: effectiveTransform, content, drawn, landsOn };
+      return {
+        transform: effectiveTransform,
+        window: windowBox(frame),
+        drawn,
+        landsOn,
+      };
     }
 
     /**
