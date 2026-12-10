@@ -99,12 +99,7 @@ export const envelope = (
         // The shape is the plot.
         return {
           budget,
-          ...placePlane(map, budget, {
-            minX: 0,
-            minY: 0,
-            maxX: box[0],
-            maxY: box[1],
-          }),
+          ...placePlane(map, budget, box),
         };
       },
     },

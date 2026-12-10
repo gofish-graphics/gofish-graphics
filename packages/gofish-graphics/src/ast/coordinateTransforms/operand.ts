@@ -93,8 +93,10 @@ export const planeImage = (
     maxX: -Infinity,
     maxY: -Infinity,
   };
-  for (let i = 0; i <= N; i++)
-    for (let j = 0; j <= N; j++) {
+  // v outermost: a map that caches per v (`along`'s folded lines) reads
+  // each v once.
+  for (let j = 0; j <= N; j++)
+    for (let i = 0; i <= N; i++) {
       const [x, y] = map((i / N) * budget[0], (j / N) * budget[1]);
       box.minX = Math.min(box.minX, x);
       box.minY = Math.min(box.minY, y);
@@ -110,22 +112,25 @@ export const planeImage = (
  * the page, so a size or an offset in pixels stays one. The space sizes
  * its map to its plot instead (an inline shape is laid out in the plot's
  * room, a spiral solves its budget). The transform puts the low corner of
- * `plot`, the box on the plane the coord fits to its plot (the shape the
- * space is built on, or the map's image), at 0, and `extent` is that box.
+ * the box on the plane the coord fits to its plot at 0, and `extent` is
+ * that box: the box of the shape the space is built on, at 0 and
+ * `plotSize`, or else the map's image.
  * `image` is the image of the whole budget in the same frame, which may
  * reach past it: the band of an `along` beside its path.
  */
 export const placePlane = (
   map: (u: number, v: number) => PlanePoint,
   budget: [number, number],
-  plot?: BoundingBox
+  plotSize?: [number, number]
 ): {
   transform: (p: [number, number]) => [number, number];
   extent: { width: number; height: number };
   image: BoundingBox;
 } => {
   const image = planeImage(map, budget);
-  const box = plot ?? image;
+  const box = plotSize
+    ? { minX: 0, minY: 0, maxX: plotSize[0], maxY: plotSize[1] }
+    : image;
   return {
     transform: ([u, v]) => {
       const [x, y] = map(u, v);

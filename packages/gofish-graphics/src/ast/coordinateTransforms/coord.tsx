@@ -584,19 +584,23 @@ export const coord = createNodeOperator(
           // largest whose box fits the room it is given (`solvePlot`). A
           // space that lands on a shape drawn elsewhere has that shape's box.
           const room: [number, number] = [origW, origH];
+          const onRef = operand instanceof GoFishRef;
           const free: [boolean, boolean] = [
-            !sized[0] && !(operand instanceof GoFishRef),
-            !sized[1] && !(operand instanceof GoFishRef),
+            !sized[0] && !onRef,
+            !sized[1] && !onRef,
           ];
           const reuse =
             ready !== undefined &&
             ready.room[0] === origW &&
             ready.room[1] === origH;
-          const plot =
+          const solved =
             !reuse && (free[0] || free[1])
               ? solvePlot(node, room, free, plotOf)
-              : room;
-          const interior = reuse ? ready.interior : fitInterior(node, plot);
+              : undefined;
+          const plot = solved?.plot ?? room;
+          const interior = reuse
+            ? ready.interior
+            : fitInterior(node, plot, solved?.frame);
           const [x, y] = boxOn(interior, plotOf(plot));
           // coord's box is `[start, start + size]` on each axis, with
           // `max`/`center` reported so consumers like the legend's
@@ -961,20 +965,25 @@ export const coord = createNodeOperator(
      * window, are known only once the content is laid out, so they are not
      * in it, as a plain chart's data labels are not in its plot's fit.
      */
-    function measuredInterior(
-      node: GoFishNode,
-      plot: [number, number]
+    function measuredInterior(node: GoFishNode, frame: Frame): Interior {
+      return interiorOf(frame, windowBox(frame), guidesAt(node, frame));
+    }
+
+    /** The interior of a frame whose content draws `content` (math-handed),
+     *  with `guides`: what it draws is that, what its window draws past its
+     *  plot (`image`), and its guides. */
+    function interiorOf(
+      frame: Frame,
+      content: BoundingBox,
+      guides: { pageBox: BoundingBox } | undefined
     ): Interior {
-      const frame = frameAt(node, plot);
-      const window = windowBox(frame);
-      let drawn = window;
+      let drawn = content;
       if (frame.image !== undefined)
         drawn = union(drawn, withOutline(frame.image));
-      const guides = guidesAt(node, frame);
       if (guides !== undefined) drawn = union(drawn, guides.pageBox);
       return {
         transform: frame.transform,
-        window,
+        window: windowBox(frame),
         drawn,
         landsOn: frame.landsOn,
       };
@@ -994,23 +1003,32 @@ export const coord = createNodeOperator(
     /**
      * The plot a coord with no size of its own on an axis (`free`) takes in
      * `room`: the largest whose box, the plot and what it draws past it,
-     * fits the room (TODO #1290). How far the guides and the window reach
+     * fits the room (#1290). How far the guides and the window reach
      * past the plot depends on the plot (the tick count follows the axis's
      * length, the labels sit around curves, an `along`'s band is as wide
      * as the room's height by default), so the plot is solved by a few
      * rounds of a secant step on each free axis, each round measuring the
      * box at a trial plot (`measuredInterior`) with no layout. A plot that
      * cannot fit (a box that does not shrink with its plot) keeps the one
-     * that overflows least, and the box reports the overflow.
+     * that overflows least, and the box reports the overflow. It returns
+     * the plot with the frame it measured there, which the content is then
+     * laid out in.
      */
     function solvePlot(
       node: GoFishNode,
       room: [number, number],
       free: [boolean, boolean],
       plotOf: (p: [number, number]) => [number | undefined, number | undefined]
-    ): [number, number] {
+    ): { plot: [number, number]; frame: Frame } {
+      const frames = new Map<[number, number], Frame>();
+      const solved = (plot: [number, number]) => ({
+        plot,
+        frame: frames.get(plot)!,
+      });
       const sizeAt = (p: [number, number]): [number, number] => {
-        const [x, y] = boxOn(measuredInterior(node, p), plotOf(p));
+        const frame = frameAt(node, p);
+        frames.set(p, frame);
+        const [x, y] = boxOn(measuredInterior(node, frame), plotOf(p));
         return [x.size, y.size];
       };
       const overOf = (s: [number, number]) =>
@@ -1019,7 +1037,7 @@ export const coord = createNodeOperator(
       let p: [number, number] = [room[0], room[1]];
       let size = sizeAt(p);
       let over = overOf(size);
-      if (fits(over)) return p;
+      if (fits(over)) return solved(p);
       let best: { p: [number, number]; worst: number } = {
         p,
         worst: Math.max(...over),
@@ -1050,7 +1068,7 @@ export const coord = createNodeOperator(
           if (over.every((o, a) => !free[a] || o > -0.5)) break;
         } else if (worst < best.worst) best = { p, worst };
       }
-      return fitted ?? best.p;
+      return solved(fitted ?? best.p);
     }
 
     /**
@@ -1058,10 +1076,13 @@ export const coord = createNodeOperator(
      * its guides: the transform the content lowers through, and the box on
      * the plane (math-handed) of what it draws.
      */
-    function fitInterior(node: GoFishNode, room: [number, number]): Interior {
+    function fitInterior(
+      node: GoFishNode,
+      room: [number, number],
+      frame = frameAt(node, room)
+    ): Interior {
       const children = ofContent(node.children);
-      const frame = frameAt(node, room);
-      const { budget, transform: effectiveTransform, landsOn } = frame;
+      const { budget, transform: effectiveTransform } = frame;
       const [sfX, sfY] = frame.sigmas;
       const [scopeX, scopeY] = frame.scopes;
       transformRef.current = effectiveTransform;
@@ -1089,67 +1110,41 @@ export const coord = createNodeOperator(
         return placeable;
       });
 
-      // Compute bounding box in screen space by transforming sample points
-      // For each child placeable, compute its transformed bounding box and union them
-      let screenBbox = empty();
-
       // A space with a declared window (geo's lon/lat box) is FRAMED by that
-      // window: its box is the window's projected extent, not the union of
+      // window: its content's box is the window's extent, not the union of
       // whatever its children happen to draw. A country outside the window
       // still draws, and overhangs the box — the SVG viewport clips it, the
       // way a map frame does. Without this the frame would silently zoom out
-      // to fit the rest of the world. Decided BEFORE the loop so a fitted
-      // space never pays for the per-child screen bboxes it would discard.
-      childPlaceables.forEach((childPlaceable) => {
-        const coordMinX = childPlaceable.dims[0].min!;
-        const coordMaxX = childPlaceable.dims[0].max!;
-        const coordMinY = childPlaceable.dims[1].min!;
-        const coordMaxY = childPlaceable.dims[1].max!;
-
-        if (!framesOwnWindow) {
-          screenBbox = union(
-            screenBbox,
+      // to fit the rest of the world. Otherwise it is the union of each
+      // child's transformed box. Either way it holds the outlines drawn
+      // inside it (`outline`).
+      let content = empty();
+      if (framesOwnWindow) content = windowBox(frame);
+      else {
+        for (const { dims } of childPlaceables)
+          content = union(
+            content,
             computeTransformedBoundingBox(
-              coordMinX,
-              coordMaxX,
-              coordMinY,
-              coordMaxY,
+              dims[0].min!,
+              dims[0].max!,
+              dims[1].min!,
+              dims[1].max!,
               effectiveTransform
             )
           );
-        }
-      });
-
-      if (framesOwnWindow) {
-        // The fitted space already measured this exact box (that measurement
-        // IS its scale factor), and its transform puts the window's low
-        // corner at the origin — so take its answer rather than re-sampling
-        // with a different sampler. `fit` is what makes `framesOwnWindow`
-        // true, so `frame.extent` is always set here.
-        screenBbox = {
-          minX: 0,
-          maxX: frame.extent!.width,
-          minY: 0,
-          maxY: frame.extent!.height,
-        };
+        content = withOutline(content);
       }
       // Their ticks, labels and titles take room on the page beside the
       // content.
       guidesRef.current = guidesAt(node, frame, children);
-      // What the coord draws: its content, which holds the outlines drawn
-      // inside it (`outline`), what its window draws past its plot, its
-      // guides, and the labels its content draws, each where it is drawn.
-      let drawn = union(withOutline(screenBbox), placedLabelsBox(node));
-      if (frame.image !== undefined)
-        drawn = union(drawn, withOutline(frame.image));
-      if (guidesRef.current !== undefined)
-        drawn = union(drawn, guidesRef.current.pageBox);
-      return {
-        transform: effectiveTransform,
-        window: windowBox(frame),
-        drawn,
-        landsOn,
-      };
+      // What the coord draws: its content, what its window draws past its
+      // plot, its guides, and the labels its content draws, each where it
+      // is drawn.
+      return interiorOf(
+        frame,
+        union(content, placedLabelsBox(node)),
+        guidesRef.current
+      );
     }
 
     /**

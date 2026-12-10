@@ -66,21 +66,13 @@ export const along = (
         const points = flipToPlane(first.points, box[1]);
         if (first.closed) points.push(points[0]);
         const band = pathBand(points);
-        const budget: [number, number] = [
-          0,
-          width ?? Math.max(size[1] - 2 * padding, 1),
-        ];
-        budget[0] = band.shortest(budget[1]);
+        const w = width ?? Math.max(size[1] - 2 * padding, 1);
+        const budget: [number, number] = [band.shortest(w), w];
         // The path is the plot: its box is what the coord fits, and the
         // band beside it is drawn past it, in pixels.
         return {
           budget,
-          ...placePlane(band.at, budget, {
-            minX: 0,
-            minY: 0,
-            maxX: box[0],
-            maxY: box[1],
-          }),
+          ...placePlane(band.at, budget, box),
         };
       },
     },
@@ -100,7 +92,6 @@ export const along = (
 export const pathBand = (
   input: readonly PlanePoint[]
 ): {
-  length: number;
   shortest: (w: number) => number;
   at: (x: number, d: number) => PlanePoint;
 } => {
@@ -244,5 +235,5 @@ export const pathBand = (
     }
     return Math.min(lengthOf(0), lengthOf(w), lengthOf((a + b) / 2));
   };
-  return { length, shortest, at: (x, d) => point(sAt(x, d), d) };
+  return { shortest, at: (x, d) => point(sAt(x, d), d) };
 };
