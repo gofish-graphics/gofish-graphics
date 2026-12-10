@@ -795,9 +795,10 @@ guides, the room a coord is given, or its size of its own, is its plot: its
 content is centered in it, and its box is the plot and what its guides (the
 `pageBox` they report) and its labels draw past it, as a chart's box is its
 plot and its axes. A coord with a size of its own claims that box, so the
-canvas grows around the plot. With none, its plot is all its room and its
-guides reach past it: shrinking the plot by their reach needs a fixed point
-(#1290). A chart's own axes are still elaborated by the Cartesian path
+canvas grows around the plot. With none, its box is its room, and its plot
+is what the room leaves past its guides, found by fitting it, measuring
+what it draws past the plot, and shrinking the plot by that (`fitInRoom`
+in `coord.tsx`). A chart's own axes are still elaborated by the Cartesian path
 above, not by this rule.
 
 The title ring (`axisTitles`) centers each title on the axis shape it

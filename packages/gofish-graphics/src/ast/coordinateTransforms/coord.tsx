@@ -232,6 +232,12 @@ export const coordinatesOf = (t: CoordinateTransform): Coordinate[] =>
 /** The two axes, for the loops that walk both. */
 const AXES = [0, 1] as const;
 
+/** How many times a coord with no size of its own is fit to leave room
+ *  for what it draws past its plot (`fitInRoom`), and by how many pixels
+ *  its box may take more than its room. */
+const FIT_ROUNDS = 4;
+const FIT_TOLERANCE = 0.5;
+
 /** A coord's interior once fit and laid out (`fitInterior`): the transform
  *  its content lowers through, and two boxes on the plane (math-handed):
  *  its content's, and that of all it draws, its guides and the labels its
@@ -258,6 +264,10 @@ type Interior = {
  * since the plane is that shape's box. With no plot the box is the tight
  * box of what it draws.
  */
+/** A coord's box on one axis (`boxOn`): its size, the offset that takes
+ *  a plane point into it, and where it starts in the coord's frame. */
+type BoxOnAxis = { size: number; offset: number; start: number };
+
 const boxOnAxis = (
   content: [number, number],
   drawn: [number, number],
@@ -384,7 +394,9 @@ export const coord = createNodeOperator(
     // The interior the claim fit, at the room it fit it in, for `layout` to
     // take instead of fitting it again, as a sized layer's claim solves its
     // scope once and its layout reuses it (`solveFixed`).
-    let claimed: { room: [number, number]; interior: Interior } | undefined;
+    let claimed:
+      | { room: [number, number]; interior: Interior; box: BoxOnAxis[] }
+      | undefined;
     // The coord's box on each axis from its interior (`boxOnAxis`), with
     // `plot` the room it fills on that axis, if any: its size, the offset
     // that takes a plane point into it, and where it starts in the coord's
@@ -398,7 +410,7 @@ export const coord = createNodeOperator(
     const boxOn = (
       { transform, content, drawn, landsOn }: Interior,
       plot: [number | undefined, number | undefined]
-    ) =>
+    ): BoxOnAxis[] =>
       AXES.map((axis) => {
         const span = (b: BoundingBox): [number, number] =>
           axis === 0 ? [b.minX, b.maxX] : [b.minY, b.maxY];
@@ -422,6 +434,54 @@ export const coord = createNodeOperator(
         )[axis];
         return { size: hi - lo, offset: at - lo, start: 0 };
       });
+    // The coord fit in `room` (`fitInterior`), and its box there
+    // (`boxOn`). With guides, or a size of its own on an axis, and no
+    // placed min, the coord has a plot on that axis: its content is
+    // centered in it, and its box is the plot and what it draws past the
+    // plot, its guides and labels, as a Cartesian chart's box is its plot
+    // and its axes. Otherwise (a placed min, or no guides and no size, e.g.
+    // pie glyphs in a scatter) its box is the tight box of what it draws.
+    //
+    // On an axis with a size of its own (`sized`), the room is the plot,
+    // and the box grows past it by what the coord draws there. On one with
+    // none, the room is the box: the plot is what the room leaves past what
+    // the coord draws. What it draws past the plot (tick labels around a
+    // curve, a tick count that follows the length of an axis path) is not
+    // linear in the plot's size, so it is measured: the coord is fit at the
+    // whole room, and the plot shrinks by what its box takes past the room,
+    // again while it still does, up to `FIT_ROUNDS` fits. What it draws past
+    // the plot shrinks or stays as the plot does, so this settles in one or
+    // two. A box that still takes more than the room then says so by its
+    // size, as a node whose fixed parts need more room than it has does. A
+    // coord that lands on a shape has that shape's box, a size of its own.
+    function fitInRoom(
+      node: GoFishNode,
+      room: [number, number],
+      sized: readonly boolean[]
+    ): { interior: Interior; box: BoxOnAxis[] } {
+      let plot: [number, number] = [...room];
+      for (let round = 1; ; round++) {
+        const interior = fitInterior(node, plot);
+        const box = boxOn(interior, [
+          guidesOn || sized[0] ? plot[0] : undefined,
+          guidesOn || sized[1] ? plot[1] : undefined,
+        ]);
+        const over = AXES.map((axis) =>
+          sized[axis] ||
+          interior.landsOn !== undefined ||
+          !Number.isFinite(room[axis])
+            ? 0
+            : box[axis].size - room[axis]
+        );
+        if (round === FIT_ROUNDS || over.every((o) => o <= FIT_TOLERANCE))
+          return { interior, box };
+        plot = AXES.map((axis) =>
+          over[axis] > FIT_TOLERANCE
+            ? Math.max(plot[axis] - over[axis], 1)
+            : plot[axis]
+        ) as [number, number];
+      }
+    }
     const largestOutline = (): number => {
       if (framesOwnWindow) return 0;
       let largest = 0;
@@ -494,8 +554,13 @@ export const coord = createNodeOperator(
             !(operand instanceof GoFishRef)
           ) {
             const room: [number, number] = [w, h];
-            claimed = { room, interior: fitInterior(coordNode, room) };
-            const [x, y] = boxOn(claimed.interior, room);
+            const fit: { interior: Interior; box: BoxOnAxis[] } = fitInRoom(
+              coordNode,
+              room,
+              [true, true]
+            );
+            claimed = { room, ...fit };
+            const [x, y] = fit.box;
             return [
               boxExtent(UNDEFINED, 0, x.size),
               boxExtent(UNDEFINED, 0, y.size),
@@ -554,26 +619,13 @@ export const coord = createNodeOperator(
           // The interior the claim fit at this room, or a fresh fit.
           const ready = claimed;
           claimed = undefined;
-          const interior =
+          const [x, y] = (
             ready !== undefined &&
             ready.room[0] === origW &&
             ready.room[1] === origH
-              ? ready.interior
-              : fitInterior(node, [origW, origH]);
-          // With guides, or a size of its own on an axis, and no placed
-          // min, the room on that axis is the coord's plot: its content is
-          // centered in it, and its box is the plot and what it draws past
-          // the plot, its guides and labels, as a Cartesian chart's box is
-          // its plot and its axes (`boxOn`). TODO(#1290): with no size of
-          // its own the plot is the whole room it is given, so its guides
-          // reach past that room; the plot should shrink to leave them room,
-          // which needs the guides' reach before the fit that places them.
-          // Otherwise (a placed min, or no guides and no size, e.g. pie
-          // glyphs in a scatter) the coord is the tight box of what it draws.
-          const [x, y] = boxOn(interior, [
-            guidesOn || sized[0] ? origW : undefined,
-            guidesOn || sized[1] ? origH : undefined,
-          ]);
+              ? ready
+              : fitInRoom(node, [origW, origH], sized)
+          ).box;
           // coord's box is `[start, start + size]` on each axis, with
           // `max`/`center` reported so consumers like the legend's
           // `distribute` (reads the placed `max`) and a `scatter` glyph
