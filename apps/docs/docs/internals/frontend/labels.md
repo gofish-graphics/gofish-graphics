@@ -327,7 +327,8 @@ warns when it draws past a canvas it does (see `drawnOverflow` in
 A chart's label tier is inside its `coord`, so the constraints seat a label in
 the space's own frame, beside its mark's box there. A label is not bent by the
 space: it is placed (#952). Its node is given its mark's box (`mark`: a ref
-to the mark, or for an axis's tick label under a coord, the tick), and
+to the mark, or for an axis's tick label under a coord, the tick, which
+places its label itself along its own direction: `placeLabel`), and
 when it lowers under a coordinate transform (`placedCenter`) it splits where
 the layout put it, per axis, into an anchor and an offset:
 

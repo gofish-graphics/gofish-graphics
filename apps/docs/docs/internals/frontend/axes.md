@@ -745,17 +745,22 @@ its transform, with no drawing code of any one space:
 
 - A grid line is a line of constant coordinate across the box, drawn through
   the transform as a rect's midline is, so it bends with the space.
-- An axis is the grid line at an edge of the box, or at a value of the other
-  coordinate (`at`). Left out, it sits at the start edge, or at the end edge
-  when the other coordinate has `HasZero` (its start is the point the space
-  grows from): a polar angle axis is the outer ring, and the radius axis is
-  the spoke at angle 0.
-- A tick is a straight segment of the page, 4 px long, leaving the axis the
-  way the other coordinate's grid line runs there (`pageDirection`).
-- A tick label is a label (`LabelText`) whose mark is its tick, so it is
-  placed upright a gap past the tick's end, as any label under a coord is
-  (`placedCenter`, see [Labels](/internals/frontend/labels)). A title is a
-  label past the end of its axis line. An axis that cycles has no end, so it
+- An axis is the grid line at an edge of the box, or at a value of the
+  coordinate before its own, cyclically (`at`). In a box of two coordinates
+  that is the other coordinate. Left out, it sits at the start edge, or at
+  the end edge when that coordinate has `HasZero` (its start is the point
+  the space grows from): a polar angle axis is the outer ring, and the
+  radius axis is the spoke at angle 0.
+- A tick is a straight segment of the page, 4 px long. It continues the grid
+  line of its value out of the box: it leaves the axis the way its own
+  coordinate's line of constant value runs there (`pageDirection`), which is
+  square to the axis where grid lines cross at right angles.
+- A tick label is a label (`LabelText`) whose mark is its tick, and the tick
+  places it (`placeLabel`): upright, a gap past the tick's end, along the
+  tick. A tick is a segment with a direction, not a box, so it does not go
+  through `placedCenter` (see [Labels](/internals/frontend/labels)), which
+  splits an offset per axis. A title is a label past the end of its axis
+  line. An axis that cycles has no end, so it
   gets no title unless one is asked for.
 
 The ticks are the round values of the data the box holds, about one per

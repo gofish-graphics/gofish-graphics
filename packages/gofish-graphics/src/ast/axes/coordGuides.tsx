@@ -13,13 +13,14 @@
  * - An axis is the grid line on one edge of the box (or at a value of the
  *   other coordinate, `at`), with ticks and tick labels.
  * - A tick is a straight segment on the page, `TICK_LEN` pixels long. It
- *   leaves the axis in the direction the other coordinate's grid line takes
- *   at that point (`pageDirection`): square to the axis where grid lines
- *   cross at right angles.
- * - A tick label is a label (`LabelText`) whose mark is its tick, so it is
- *   placed as any label under a coord is (`placedCenter`): upright, a gap
- *   past the end of its tick. An axis title is a label past the end of its
- *   axis line, in the direction the axis runs there.
+ *   continues the grid line of its value out of the box: it leaves the axis
+ *   in the direction its own coordinate's line of constant value takes at
+ *   that point (`pageDirection`), which is square to the axis where grid
+ *   lines cross at right angles.
+ * - A tick label is a label (`LabelText`) whose mark is its tick, and the
+ *   tick places it (`tickLabelCenter`): upright, a gap past the end of the
+ *   tick, along the tick. An axis title is a label past the end of its axis
+ *   line, in the direction the axis runs there.
  *
  * The coord builds these after it has fit its content (they read the map
  * its scopes solved), lays them out in its own frame, and lowers them
@@ -34,7 +35,8 @@ import { GoFishNode } from "../_node";
 import type { GoFishAST } from "../_ast";
 import { path, transformPath } from "../../path";
 import { FALLBACK_FONT_FAMILY } from "../shapes/fontUtils";
-import { LabelText, placedCenter, type LabelNode } from "../labels/labelNode";
+import { LabelText, type LabelNode } from "../labels/labelNode";
+import type { HalfSize } from "../labels/collide";
 import { displayDims } from "../dims";
 import { boxExtent } from "../extent";
 import {
@@ -95,12 +97,10 @@ const SAME_POINT = 1;
 /** Samples along an axis line for its page length and its shape. */
 const LINE_SAMPLES = 64;
 
-const AXES = [0, 1] as const;
-const other = (k: 0 | 1): 0 | 1 => (1 - k) as 0 | 1;
 type Pt = [number, number];
 
-/** Where an axis sits along the other coordinate: its start edge, its end
- *  edge, or a data value of the other coordinate (a floating axis). */
+/** Where an axis sits along the coordinate before its own: its start edge,
+ *  its end edge, or a data value of that coordinate (a floating axis). */
 export type GuideAt = "start" | "end" | number | string;
 
 /** One coordinate's guide options, as read. */
@@ -117,43 +117,47 @@ const CARTESIAN_ONLY = ["side", "label", "levels", "divider"] as const;
 
 /**
  * Each coordinate's options, read from the chart's `axes` and `grid` keyed by
- * the coordinate's names: its own name (`theta`, `r`, `lon`, ...), or the
- * `x` / `y` every space also has. A key that names neither coordinate, or
- * one coordinate named twice, is an error.
+ * the coordinate's names: its own name (`theta`, `r`, `lon`, ...), or, for
+ * the coordinates on the box's two axes, the `x` / `y` every space also has.
+ * A key that names no coordinate, or one coordinate named twice, is an
+ * error.
  */
 export function readGuideOptions(
   axes: CoordAxesOptions | undefined,
   grid: GridOptions | undefined,
-  names: readonly [string, string]
-): [GuideRead, GuideRead] {
-  const keyed = <T,>(opt: Record<string, T>, what: string): [T?, T?] => {
-    const xy = ["x", "y"];
+  names: readonly string[]
+): GuideRead[] {
+  const xy = ["x", "y"];
+  const keyed = <T,>(
+    opt: Record<string, T>,
+    what: string
+  ): (T | undefined)[] => {
     for (const key of Object.keys(opt))
       if (!names.includes(key) && !xy.includes(key))
         throw new Error(
           `[gofish] ${what}: "${key}" is not a coordinate of this space; ` +
-            `its coordinates are ${names.map((n) => `"${n}"`).join(" and ")}.`
+            `its coordinates are ${listNames(names)}.`
         );
-    return AXES.map((k) => {
-      const own = opt[names[k]];
-      const plain = names[k] === xy[k] ? undefined : opt[xy[k]];
+    return names.map((name, k) => {
+      const own = opt[name];
+      const plain = k >= xy.length || name === xy[k] ? undefined : opt[xy[k]];
       if (own !== undefined && plain !== undefined)
         throw new Error(
-          `[gofish] ${what}: "${names[k]}" and "${xy[k]}" name the same ` +
+          `[gofish] ${what}: "${name}" and "${xy[k]}" name the same ` +
             `coordinate; give one.`
         );
       return own ?? plain;
-    }) as [T?, T?];
+    });
   };
-  const axisOpts: [AxisOptions?, AxisOptions?] =
+  const axisOpts: (AxisOptions | undefined)[] =
     axes === undefined || typeof axes === "boolean"
-      ? [axes, axes]
+      ? names.map(() => axes)
       : keyed(axes as Record<string, AxisOptions>, "axes");
-  const gridOpts: [boolean?, boolean?] =
+  const gridOpts: (boolean | undefined)[] =
     grid === undefined || typeof grid === "boolean"
-      ? [grid, grid]
+      ? names.map(() => grid)
       : keyed(grid, "grid");
-  return AXES.map((k) => {
+  return names.map((name, k) => {
     // An axes object turns on each coordinate it leaves out, as a
     // Cartesian chart's does.
     const opt =
@@ -163,7 +167,7 @@ export function readGuideOptions(
     for (const key of CARTESIAN_ONLY)
       if (axis?.[key] !== undefined)
         throw new Error(
-          `[gofish] axes.${names[k]}.${key} is not supported under a ` +
+          `[gofish] axes.${name}.${key} is not supported under a ` +
             `coordinate transform yet.`
         );
     return {
@@ -171,8 +175,16 @@ export function readGuideOptions(
       on: opt !== undefined && opt !== false,
       grid: gridOpts[k] === true,
     };
-  }) as [GuideRead, GuideRead];
+  });
 }
+
+/** `"a"`, `"a" and "b"`, `"a", "b" and "c"`. */
+const listNames = (names: readonly string[]): string => {
+  const quoted = names.map((n) => `"${n}"`);
+  return quoted.length < 2
+    ? quoted.join("")
+    : `${quoted.slice(0, -1).join(", ")} and ${quoted[quoted.length - 1]}`;
+};
 
 /**
  * A guide node of no size at a point in the coord's frame, which lowers
@@ -235,16 +247,16 @@ function guideNode(
   );
 }
 
-/** Where a tick runs from its point: along the page direction coordinate
- *  `axis` takes there, `sign` saying which way, `length` pixels. */
-type TickOptions = { at: Pt; axis: 0 | 1; sign: 1 | -1; length: number };
+/** Where a tick runs from its point: along `dir`, a direction in the
+ *  coord's coordinates (math-handed), `length` pixels. Its label sits `gap`
+ *  pixels past the tick's point. */
+type TickOptions = { at: Pt; dir: Pt; length: number; gap: number };
 
 /**
  * A tick: a straight segment `length` pixels long on the page, from its
- * point along the page direction one coordinate takes there. Its box is
- * that point, of no size, so a label that marks it is placed from the
- * point. A tick of length 0 draws nothing: it is the point an ordinal label
- * or a title is placed from.
+ * point along the page direction `dir` takes there. Its box is that point,
+ * of no size. A tick of length 0 draws nothing: it is the point an ordinal
+ * label or a title is placed from.
  */
 function GuideTick(opts: TickOptions): GoFishNode {
   return guideNode(
@@ -263,9 +275,9 @@ function GuideTick(opts: TickOptions): GoFishNode {
 
 /**
  * A line of constant coordinate: the segment from `from` to `to` in the
- * coord's coordinates, which differ on one axis only. Under a transform it
- * is resampled as it is drawn (`transformPath`), as the midline of a rect
- * that embeds one axis is, so it bends with the coord.
+ * coord's coordinates. Under a transform it is resampled as it is drawn
+ * (`transformPath`), as the midline of a rect that embeds one axis is, so it
+ * bends with the coord.
  */
 function GuideLine(opts: { from: Pt; to: Pt; color: string }): GoFishNode {
   return guideNode(
@@ -286,22 +298,57 @@ function GuideLine(opts: { from: Pt; to: Pt; color: string }): GoFishNode {
   );
 }
 
+/** A tick's direction on the page `space` maps into, from its point `p` in
+ *  the frame the node is stored in. The direction is in coordinates, so its
+ *  axis order is turned into that frame. */
+function tickDirection(
+  { dir }: TickOptions,
+  tick: GoFishNode,
+  p: Pt,
+  space: CoordinateTransform
+): Pt {
+  return pageDirection(space, p, [dir[0], dir[1] * yDirection(tick)]);
+}
+
 /** A tick's two ends on the page `space` maps into, from its point `p` in
- *  the frame the node is stored in. The step is in that frame, so its axis
- *  order is turned into it. */
+ *  the frame the node is stored in. */
 function tickSegment(
-  { axis, sign, length }: TickOptions,
+  opts: TickOptions,
   tick: GoFishNode,
   p: Pt,
   space: CoordinateTransform
 ): [Pt, Pt] {
-  const s = axis === 1 ? sign * yDirection(tick) : sign;
-  const u = pageDirection(space, p, axis === 0 ? [s, 0] : [0, s]);
+  const u = tickDirection(opts, tick, p, space);
   const a = space.transform(p);
-  return [a, [a[0] + u[0] * length, a[1] + u[1] * length]];
+  return [a, [a[0] + u[0] * opts.length, a[1] + u[1] * opts.length]];
 }
 
-/** What a coord hands its guides once it has fit its content. */
+/** An upright box's half extent along the unit vector `u`. */
+const halfAlong = (half: HalfSize, u: Pt): number =>
+  Math.abs(u[0]) * half.hx + Math.abs(u[1]) * half.hy;
+
+/**
+ * Where a tick's label lands on the page `space` maps into: upright, `gap`
+ * pixels past the tick's point along the tick's direction, and its half box
+ * past that, measured along the same direction.
+ */
+function tickLabelCenter(
+  opts: TickOptions,
+  tick: GoFishNode,
+  space: CoordinateTransform,
+  half: HalfSize
+): Pt {
+  const t = tick.dims;
+  const p: Pt = [t[0].center!, t[1].center!];
+  const u = tickDirection(opts, tick, p, space);
+  const a = space.transform(p);
+  const reach = opts.gap + halfAlong(half, u);
+  return [a[0] + u[0] * reach, a[1] + u[1] * reach];
+}
+
+/** What a coord hands its guides once it has fit its content. Each array
+ *  has one entry per coordinate, except `budget` and `scopes`, which have
+ *  one per axis of the box. */
 export type GuideFrame = {
   /** The coord's node: the guides are laid out in its frame. */
   coord: GoFishNode;
@@ -312,12 +359,12 @@ export type GuideFrame = {
   stored: CoordinateTransform;
   /** The box in coordinates: `[0, budget[k]]` on each axis. */
   budget: [number, number];
-  spaces: [UnderlyingSpace, UnderlyingSpace];
+  spaces: UnderlyingSpace[];
   /** The scope the coord solved on each axis: its data-to-coordinate map. */
   scopes: [ScopeSolution | undefined, ScopeSolution | undefined];
-  traits: [AxisTraits, AxisTraits];
+  traits: AxisTraits[];
   /** The coordinates' names (`theta`, `r`; `x`, `y` where none). */
-  names: [string, string];
+  names: string[];
   /** The coord's content, laid out and placed in its frame. */
   content: readonly GoFishAST[];
 };
@@ -334,11 +381,13 @@ export type Guides = {
 
 /** One drawn axis, before its nodes are built. */
 type AxisPlan = {
-  k: 0 | 1;
-  /** Where it sits on the other coordinate, and which way is out. */
+  /** Its coordinate. */
+  k: number;
+  /** The coordinate it sits at a value of (`edge`), and which way is out. */
+  on: number;
   edge: number;
   sign: 1 | -1;
-  /** Its ticks: coordinate on its own axis and label text. */
+  /** Its ticks: its coordinate's value there, and label text. */
   ticks: { c: number; text: string }[];
   ordinal: boolean;
   /** Its line on the plane. */
@@ -346,32 +395,67 @@ type AxisPlan = {
   title?: string;
 };
 
-/** A label with its tick, where its center goes, and the axis it labels
- *  (`undefined` for a title). */
+/** A label with its tick and the axis it labels (`undefined` for a
+ *  title). */
 type PlacedLabel = {
   label: LabelNode;
   tick: GoFishNode;
   tickOptions: TickOptions;
-  center: Pt;
-  axis: 0 | 1 | undefined;
+  axis: number | undefined;
 };
 
 /**
- * Build, lay out and place the guides of a coord.
+ * The geometry of a coord's coordinates in its box, in coordinate units: the
+ * box's axis k holds coordinate k.
  */
-export function coordGuides(
-  read: [GuideRead, GuideRead],
-  frame: GuideFrame
-): Guides {
+function coordinateGeometry(budget: [number, number]) {
+  /** The box point where coordinate `i` is `ci` and coordinate `j` is
+   *  `cj`. */
+  const pointAt = (i: number, ci: number, j: number, cj: number): Pt => {
+    const p: Pt = [0, 0];
+    p[i] = ci;
+    p[j] = cj;
+    return p;
+  };
+  /** The direction in the box in which coordinate `i` stays and coordinate
+   *  `j` grows by `s`. */
+  const step = (_i: number, j: number, s: number): Pt => {
+    const d: Pt = [0, 0];
+    d[j] = s;
+    return d;
+  };
+  /** The values coordinate `i` takes in the box where coordinate `j` is
+   *  `_cj`. */
+  const run = (i: number, _j: number, _cj: number): [number, number] => [
+    0,
+    budget[i],
+  ];
+  return { pointAt, step, run };
+}
+
+/**
+ * Build, lay out and place the guides of a coord.
+ *
+ * An axis of coordinate k sits at a value of the coordinate before it,
+ * cyclically: in a box of two coordinates that is the other one.
+ */
+export function coordGuides(read: GuideRead[], frame: GuideFrame): Guides {
   const { transform: T, budget, spaces, scopes, traits, names } = frame;
-  const point = (k: 0 | 1, c: number, e: number): Pt =>
-    k === 0 ? [c, e] : [e, c];
-  const page = (k: 0 | 1, c: number, e: number): Pt =>
-    T.transform(point(k, c, e));
-  const lineOn = (k: 0 | 1, e: number): Pt[] =>
-    Array.from({ length: LINE_SAMPLES + 1 }, (_, i) =>
-      page(k, (budget[k] * i) / LINE_SAMPLES, e)
+  const n = names.length;
+  const before = (k: number): number => (k + n - 1) % n;
+  const { pointAt, step, run } = coordinateGeometry(budget);
+  /** The line where coordinate `j` is `cj`, running over coordinate `i`:
+   *  its two ends in the box. */
+  const segment = (i: number, j: number, cj: number): [Pt, Pt] => {
+    const [lo, hi] = run(i, j, cj);
+    return [pointAt(i, lo, j, cj), pointAt(i, hi, j, cj)];
+  };
+  const lineOn = (k: number, j: number, e: number): Pt[] => {
+    const [lo, hi] = run(k, j, e);
+    return Array.from({ length: LINE_SAMPLES + 1 }, (_, i) =>
+      T.transform(pointAt(k, lo + ((hi - lo) * i) / LINE_SAMPLES, j, e))
     );
+  };
 
   // Where an ordinal key sits on axis k, in coordinates: the center of the
   // node that holds its band, read up to the coord.
@@ -380,26 +464,33 @@ export function coordGuides(
     (n): n is GoFishNode => n instanceof GoFishNode
   );
   const dirY = nodes.length > 0 ? yDirection(nodes[0]) : 1;
-  const keyCenter = (k: 0 | 1, key: string): number | undefined => {
+  const keyCenter = (k: number, key: string): number | undefined => {
+    if (k > 1) return undefined;
     keys ??= Object.assign({}, ...nodes.map(collectKeyMap));
-    const n = keys![key];
-    if (n === undefined) return undefined;
-    let c = n.dims[k].center;
+    const node = keys![key];
+    if (node === undefined) return undefined;
+    let c = node.dims[k].center;
     if (c === undefined) return undefined;
-    for (let p = n.parent; p !== undefined && p !== frame.coord; p = p.parent)
-      c += p.projectedTranslate(k) ?? 0;
+    for (
+      let p = node.parent;
+      p !== undefined && p !== frame.coord;
+      p = p.parent
+    )
+      c += p.projectedTranslate(k as 0 | 1) ?? 0;
     return k === 1 ? c * dirY : c;
   };
-  // The data-to-coordinate map of a continuous axis.
-  const mapOf = (k: 0 | 1) => {
-    const f = isCONTINUOUS(spaces[k]) ? scopeFrame(scopes[k]) : undefined;
+  // The data-to-coordinate map of a continuous coordinate.
+  const frameOf = (k: number) =>
+    isCONTINUOUS(spaces[k]) ? scopeFrame(scopes[k]) : undefined;
+  const mapOf = (k: number) => {
+    const f = frameOf(k);
     return f === undefined
       ? undefined
       : (v: number) => f.sigma * v + f.originPx;
   };
-  // A value of axis k (a number on a continuous axis, a key on an ordinal
-  // one) in coordinates.
-  const coordinateOf = (k: 0 | 1, v: number | string): number => {
+  // A value of coordinate k (a number on a continuous one, a key on an
+  // ordinal one) in coordinates.
+  const coordinateOf = (k: number, v: number | string): number => {
     const map = mapOf(k);
     const c =
       map !== undefined && typeof v === "number"
@@ -416,23 +507,25 @@ export function coordGuides(
   };
 
   const plans: AxisPlan[] = [];
-  const gridLines: { k: 0 | 1; c: number }[] = [];
-  for (const k of AXES) {
+  const gridLines: { k: number; c: number }[] = [];
+  for (let k = 0; k < n; k++) {
     const space = spaces[k];
     const { axis, on, grid } = read[k];
     if (isUNDEFINED(space) || (!on && !grid)) continue;
-    const b = other(k);
-    // With no `at`, the axis sits on the start edge of the other
-    // coordinate, except where that coordinate has a fixed zero
-    // (`HasZero`): its start is the point the space grows out of (the
-    // polar center, or the rim of a donut's hole), so the axis sits on
-    // its end edge (the outer ring of a polar chart).
+    const j = before(k);
+    // With no `at`, the axis sits on the start edge of that coordinate,
+    // except where it has a fixed zero (`HasZero`): its start is the point
+    // the space grows out of (the polar center, or the rim of a donut's
+    // hole), so the axis sits on its end edge (the outer ring of a polar
+    // chart).
     const at: GuideAt =
-      axis?.at ?? (traits[b].HasZero !== undefined ? "end" : "start");
+      axis?.at ?? (traits[j].HasZero !== undefined ? "end" : "start");
+    const [jLo, jHi] = run(j, k, 0);
     const edge =
-      at === "start" ? 0 : at === "end" ? budget[b] : coordinateOf(b, at);
+      at === "start" ? jLo : at === "end" ? jHi : coordinateOf(j, at);
     const sign: 1 | -1 = at === "end" ? 1 : -1;
-    const line = lineOn(k, edge);
+    const line = lineOn(k, j, edge);
+    const [lo, hi] = run(k, j, edge);
 
     let ticks: { c: number; text: string }[] = [];
     const ordinal = isORDINAL(space);
@@ -443,36 +536,36 @@ export function coordGuides(
         if (c !== undefined) ticks.push({ c, text: key });
       }
     } else if (map !== undefined) {
-      // The ticks are the round values of the data the box holds. On an
+      // The ticks are the round values of the data the axis holds. On an
       // axis that cycles, the data may start anywhere in the turn and run
       // past its end, around again (a domain-inherent case: a coordinate
       // past one period is the same point as one inside it). Its ticks are
-      // then one box's length of data from where the data starts, each
-      // kept where it lands in the box, a whole number of turns over.
-      const f = scopeFrame(scopes[k])!;
+      // then one axis's length of data from where the data starts, each
+      // kept where it lands on the axis, a whole number of turns over.
+      const f = frameOf(k)!;
       const cycle = traits[k].HasCycle?.period;
       const start = isCONTINUOUS(space) ? space.dataInterval.min : undefined;
-      const lo =
+      const vLo =
         cycle !== undefined && start !== undefined
           ? start
-          : (0 - f.originPx) / f.sigma;
-      const hi = lo + budget[k] / f.sigma;
+          : (lo - f.originPx) / f.sigma;
+      const vHi = vLo + (hi - lo) / f.sigma;
       const count = Math.max(
         2,
         Math.min(MAX_TICKS, Math.round(pathLength(line, false) / PX_PER_TICK))
       );
-      const eps = 1e-9 * Math.max(1, Math.abs(budget[k]));
+      const eps = 1e-9 * Math.max(1, Math.abs(hi));
       const inTurn = (c: number) =>
         cycle === undefined ? c : ((c % cycle) + cycle) % cycle;
-      ticks = d3Ticks(Math.min(lo, hi), Math.max(lo, hi), count)
+      ticks = d3Ticks(Math.min(vLo, vHi), Math.max(vLo, vHi), count)
         .map((v) => ({ c: map(v), text: fmtNum(v) }))
-        .filter(({ c }) => inTurn(c) >= -eps && inTurn(c) <= budget[k] + eps);
+        .filter(({ c }) => inTurn(c) >= lo - eps && inTurn(c) <= hi + eps);
     }
     // A tick that lands on the page where an earlier one did is the same
     // tick: the two ends of an axis that cycles.
     const seen: Pt[] = [];
     ticks = ticks.filter(({ c }) => {
-      const p = page(k, c, edge);
+      const p = T.transform(pointAt(k, c, j, edge));
       if (seen.some((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < SAME_POINT))
         return false;
       seen.push(p);
@@ -488,6 +581,7 @@ export function coordGuides(
         : undefined;
     plans.push({
       k,
+      on: j,
       edge,
       sign,
       ticks,
@@ -497,13 +591,16 @@ export function coordGuides(
     });
   }
 
-  // Lines: grid lines, then the axis lines over them.
-  const lineOf = (k: 0 | 1, e: number, color: string): GoFishNode =>
-    GuideLine({ from: point(k, 0, e), to: point(k, budget[k], e), color });
+  // Lines: grid lines, then the axis lines over them. A grid line of
+  // coordinate k runs over the coordinate before it.
+  const lineOf = ([from, to]: [Pt, Pt], color: string): GoFishNode =>
+    GuideLine({ from, to, color });
   // Grid lines draw under the content, axis lines over it, as an axis
   // drawn across the content (a radius axis on a spoke) must show.
-  const under = gridLines.map(({ k, c }) => lineOf(other(k), c, GRID_COLOR));
-  const over = plans.map((p) => lineOf(p.k, p.edge, AXIS_COLOR));
+  const under = gridLines.map(({ k, c }) =>
+    lineOf(segment(before(k), k, c), GRID_COLOR)
+  );
+  const over = plans.map((p) => lineOf(segment(p.k, p.on, p.edge), AXIS_COLOR));
 
   // Ticks and labels. A tick whose segment would lie along another axis's
   // line says nothing (the radius axis's last tick, at the outer ring of a
@@ -515,15 +612,10 @@ export function coordGuides(
         segDist(q[0], q[1], line[i - 1][0], line[i - 1][1], p[0], p[1]) < 0.75
     );
   const labels: PlacedLabel[] = [];
-  /** A tick at `at` running `length` pixels along `along` (`sign` saying
-   *  which way), and a label whose center is `gap` pixels and its half box
-   *  past the tick's point. The label's place on `along` is pixels added to
-   *  a coordinate, as a label's beside its mark is under a coord:
-   *  `placedCenter` reads it back as that gap. */
+  /** A tick (`tickOptions`) and a label it places past its end. */
   const place = (
-    axis: 0 | 1 | undefined,
+    axis: number | undefined,
     tickOptions: TickOptions,
-    gap: number,
     text: string,
     font: { size: number; color: string }
   ) => {
@@ -533,34 +625,37 @@ export function coordGuides(
       fontSize: font.size,
       fontFamily: FALLBACK_FONT_FAMILY,
       fill: font.color,
-      mark: tick,
+      mark: {
+        get dims() {
+          return tick.dims;
+        },
+        placeLabel: (space, half) =>
+          tickLabelCenter(tickOptions, tick, space, half),
+      },
     });
-    const { at, axis: along, sign } = tickOptions;
-    const { hx, hy } = label.halfSize(0);
-    const center: Pt = [at[0], at[1]];
-    center[along] += sign * (gap + (along === 0 ? hx : hy));
-    labels.push({ label, tick, tickOptions, center, axis });
+    labels.push({ label, tick, tickOptions, axis });
   };
   const tickFont = { size: LABEL_FONT_SIZE, color: AXIS_COLOR };
   for (const plan of plans) {
-    const { k, edge, sign } = plan;
-    const b = other(k);
+    const { k, on: j, edge, sign } = plan;
+    // A tick continues the grid line of its value out of the box: along
+    // its own coordinate's line, away from the edge.
+    const out = step(k, j, sign);
     for (const { c, text } of plan.ticks) {
-      const at = point(k, c, edge);
+      const at = pointAt(k, c, j, edge);
       // An ordinal axis's labels name bands, so they have no ticks, as on
       // a Cartesian chart.
       if (plan.ordinal) {
         place(
           k,
-          { at, axis: b, sign, length: 0 },
-          ORDINAL_LABEL_GAP,
+          { at, dir: out, length: 0, gap: ORDINAL_LABEL_GAP },
           text,
           tickFont
         );
         continue;
       }
       const p = T.transform(at);
-      const u = pageDirection(T, at, b === 0 ? [sign, 0] : [0, sign]);
+      const u = pageDirection(T, at, out);
       const lies = (f: number) =>
         plans.some(
           (o) =>
@@ -573,8 +668,7 @@ export function coordGuides(
       if (lies(0.5) && lies(1)) continue;
       place(
         k,
-        { at, axis: b, sign, length: TICK_LEN },
-        TICK_LEN + LABEL_TICK_GAP,
+        { at, dir: out, length: TICK_LEN, gap: TICK_LEN + LABEL_TICK_GAP },
         text,
         tickFont
       );
@@ -582,37 +676,42 @@ export function coordGuides(
     if (plan.title !== undefined)
       place(
         undefined,
-        { at: point(k, budget[k], edge), axis: k, sign: 1, length: 0 },
-        TITLE_CONTENT_GAP,
+        {
+          at: pointAt(k, run(k, j, edge)[1], j, edge),
+          dir: step(j, k, 1),
+          length: 0,
+          gap: TITLE_CONTENT_GAP,
+        },
         plan.title,
         { size: TITLE_FONT_SIZE, color: TITLE_COLOR }
       );
   }
 
-  // Lay them out in the coord's frame and place each at its point (lines
-  // and ticks place themselves).
+  // Lay them out in the coord's frame, each at its tick's point (lines and
+  // ticks place themselves; a label is drawn where its tick places it).
   const guides = [
     ...under,
     ...over,
     ...labels.map(({ tick }) => tick),
     ...labels.map(({ label }) => label.node),
   ];
-  for (const n of guides) {
-    n.parent = frame.coord;
-    n.resolveUnderlyingSpace();
+  for (const node of guides) {
+    node.parent = frame.coord;
+    node.resolveUnderlyingSpace();
   }
-  for (const n of guides)
-    if (n.type !== "label") n.layout(budget, [undefined, undefined]);
-  for (const { label, center } of labels) {
+  for (const node of guides)
+    if (node.type !== "label") node.layout(budget, [undefined, undefined]);
+  for (const { label, tickOptions } of labels) {
     const placeable = label.node.layout(budget, [undefined, undefined]);
-    placeable.place("x", center[0], "center");
-    placeable.place("y", center[1], "center");
+    placeable.place("x", tickOptions.at[0], "center");
+    placeable.place("y", tickOptions.at[1], "center");
   }
 
   // Their reach on the plane: each tick's segment and each label's box.
   // A label that would overlap an earlier one of its axis (or an earlier
-  // title, for a title) is not drawn, nor is its tick: the ends of an axis that cycles can hold two
-  // ticks a few pixels apart (0 and 650 on a turn of 655).
+  // title, for a title) is not drawn, nor is its tick: the ends of an axis
+  // that cycles can hold two ticks a few pixels apart (0 and 650 on a turn
+  // of 655).
   const box: BoundingBox = {
     minX: Infinity,
     maxX: -Infinity,
@@ -626,17 +725,10 @@ export function coordGuides(
     box.minY = Math.min(box.minY, -y);
     box.maxY = Math.max(box.maxY, -y);
   };
-  const kept: { axis: 0 | 1 | undefined; box: BoundingBox }[] = [];
+  const kept: { axis: number | undefined; box: BoundingBox }[] = [];
   const drawn = labels.filter(({ label, tick, tickOptions, axis }) => {
-    const d = label.node.dims;
     const half = label.halfSize(0);
-    const [cx, cy] = placedCenter(
-      frame.stored,
-      [d[0].center!, d[1].center!],
-      d,
-      tick.dims,
-      half
-    );
+    const [cx, cy] = tickLabelCenter(tickOptions, tick, frame.stored, half);
     const own = {
       minX: cx - half.hx,
       maxX: cx + half.hx,

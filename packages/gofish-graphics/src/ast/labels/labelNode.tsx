@@ -86,8 +86,18 @@ export type LabelNodeOptions = {
   /** The mark the label describes, as its box in the label's own frame (a
    *  sibling `ref()` stand-in, or a sibling node): inside a coordinate space
    *  the label is placed from the point of the mark nearest it
-   *  ({@link placedCenter}). */
-  mark: { readonly dims: Dimensions };
+   *  ({@link placedCenter}), unless the mark places its label itself
+   *  (`placeLabel`: an axis tick, which is a segment with a direction, not a
+   *  box, places its label past its end, `axes/coordGuides.tsx`). */
+  mark: {
+    readonly dims: Dimensions;
+    /** Where the label's center lands on the page `space` maps into, given
+     *  the label's half box. */
+    readonly placeLabel?: (
+      space: CoordinateTransform,
+      half: HalfSize
+    ) => [number, number];
+  };
 };
 
 /** The label's measured text, and the room its chrome takes, in pixels. */
@@ -198,13 +208,15 @@ export function LabelText(opts: LabelNodeOptions): LabelNode {
         const [cx, cy] = toPixel(
           coordinateTransform === undefined
             ? center
-            : placedCenter(
-                coordinateTransform,
-                center,
-                self.dims,
-                opts.mark.dims,
-                halfSize(state.angle)
-              )
+            : opts.mark.placeLabel !== undefined
+              ? opts.mark.placeLabel(coordinateTransform, halfSize(state.angle))
+              : placedCenter(
+                  coordinateTransform,
+                  center,
+                  self.dims,
+                  opts.mark.dims,
+                  halfSize(state.angle)
+                )
         );
         const deg = state.angle;
         const { w, h, ascent, pad } = metrics;
