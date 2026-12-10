@@ -33,6 +33,7 @@
 import type { CoordinateTransform } from "./coord";
 import type { Sample } from "../../adaptive-resampling";
 import { catmullRomPath } from "../../spline";
+import { pointInRing, signedArea2 } from "../geometry/plane";
 import {
   lerpPoint,
   samePoint,
@@ -116,33 +117,6 @@ const last = (run: Run): Sample => {
   return piece[piece.length - 1];
 };
 
-/** Twice the signed area of a ring (positive when it turns
- *  counter-clockwise in a frame whose y runs up). */
-function signedArea(ring: readonly Point[]): number {
-  let a = 0;
-  for (let i = 0; i < ring.length; i++) {
-    const [x0, y0] = ring[i];
-    const [x1, y1] = ring[(i + 1) % ring.length];
-    a += x0 * y1 - x1 * y0;
-  }
-  return a;
-}
-
-/** Whether `p` is inside the ring (even-odd). */
-function inside(p: Point, ring: readonly Point[]): boolean {
-  let hit = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const [xi, yi] = ring[i];
-    const [xj, yj] = ring[j];
-    if (
-      yi > p[1] !== yj > p[1] &&
-      p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi) + xi
-    )
-      hit = !hit;
-  }
-  return hit;
-}
-
 /** A closed polyline on the page, walked by length: where a point nearest
  *  it lies along it (`at`), and the vertices strictly between two such
  *  places, going forward or backward (`between`). */
@@ -189,13 +163,39 @@ function edgeWalk(edge: Point[]) {
   return { at, gap, between };
 }
 
+/** The outline on the page, its walk and its signed area, kept per outline
+ *  and transform: every closed path a space draws joins along the same
+ *  edge. */
+type PageEdge = {
+  edge: Point[];
+  walk: ReturnType<typeof edgeWalk>;
+  area: number;
+};
+const pageEdges = new WeakMap<
+  readonly Point[],
+  WeakMap<(p: Point) => Point, PageEdge>
+>();
+function pageEdge(
+  outline: readonly Point[],
+  transform: (p: Point) => Point
+): PageEdge {
+  let byTransform = pageEdges.get(outline);
+  if (!byTransform) pageEdges.set(outline, (byTransform = new WeakMap()));
+  let e = byTransform.get(transform);
+  if (!e) {
+    const edge = outline.map(transform);
+    e = { edge, walk: edgeWalk(edge), area: signedArea2(edge) };
+    byTransform.set(transform, e);
+  }
+  return e;
+}
+
 /**
- * The part of `path`, sampled as `pieces` (one list of samples per
+ * The part of a path, sampled as `pieces` (one list of samples per
  * segment), that `space` shows: cut where its `facing` changes sign, and,
  * for a closed path, joined along its `outline`.
  */
 export function cutAtHorizon(
-  path: Path,
   pieces: Sample[][],
   space: CoordinateTransform,
   transform: (p: Point) => Point
@@ -219,19 +219,17 @@ export function cutAtHorizon(
     runs.unshift([...runs.pop()!, ...runs.shift()!]);
 
   const ring = pieces.map((samples) => samples[0].src);
-  const edge = space.outline.map(transform);
+  const { edge, walk, area } = pageEdge(space.outline, space.transform);
   // A shape not cut is all seen or all behind. Behind, it shows only if it
   // holds the whole of what is seen.
   const cut = runs.some((r) => !samePoint(first(r).src, last(r).src));
   if (!cut) {
     if (runs.length > 0) return runs.flatMap(threaded);
-    if (!inside(space.outline[0], ring)) return [];
+    if (!pointInRing(space.outline[0], ring)) return [];
     return edge.map((p, i) => segment(p, edge[(i + 1) % edge.length]));
   }
 
-  const walk = edgeWalk(edge);
-  const dir: 1 | -1 =
-    Math.sign(signedArea(ring)) === Math.sign(signedArea(edge)) ? 1 : -1;
+  const dir: 1 | -1 = Math.sign(signedArea2(ring)) === Math.sign(area) ? 1 : -1;
   const enter = runs.map((r) => walk.at(first(r).out));
   const leave = runs.map((r) => walk.at(last(r).out));
   const used = runs.map(() => false);

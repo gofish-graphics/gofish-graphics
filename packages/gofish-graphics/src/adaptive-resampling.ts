@@ -220,8 +220,7 @@ export function adaptiveResamplePath(
   const opts = { ...DEFAULT_OPTIONS, ...options };
   const transform = (p: Point) => space.transform(p);
   const pieces = path.map((seg) => sampleSegment(seg, transform, opts));
-  if (space.facing !== undefined)
-    return cutAtHorizon(path, pieces, space, transform);
+  if (space.facing !== undefined) return cutAtHorizon(pieces, space, transform);
   // Thread each segment's points with a centripetal Catmull-Rom (within
   // that segment only). This preserves boundaries - no smoothing across
   // segments.

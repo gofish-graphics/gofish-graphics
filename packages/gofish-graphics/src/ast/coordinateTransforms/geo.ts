@@ -168,16 +168,15 @@ export const geo = (
   const { project, facing } = contract;
   const outline = contract.outline?.();
   const whole = outline !== undefined;
-  const lonWindow: Interval | undefined = lonOpt
-    ? interval(lonOpt[0], lonOpt[1])
-    : whole
-      ? interval(-180, 180)
-      : undefined;
-  const latWindow: Interval | undefined = latOpt
-    ? interval(latOpt[0], latOpt[1])
-    : whole
-      ? interval(-90, 90)
-      : undefined;
+  const windowOf = (
+    w: [number, number] | undefined,
+    globe: [number, number]
+  ): Interval | undefined => {
+    const [lo, hi] = w ?? (whole ? globe : []);
+    return lo === undefined ? undefined : interval(lo, hi!);
+  };
+  const lonWindow = windowOf(lonOpt, [-180, 180]);
+  const latWindow = windowOf(latOpt, [-90, 90]);
 
   // `fit` is called on every layout pass, and both its results — the projected
   // extent and the budget-to-pixels closure — depend only on the pixel box, the
