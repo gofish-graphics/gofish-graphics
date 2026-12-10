@@ -2470,9 +2470,10 @@ export class GoFishNode {
   }
 
   /**
-   * Top-down pass that authors each dim's `embedded` flag — the flag a shape's
-   * `lower` switches on to draw a mark as point (0 embedded axes) / line (1) /
-   * area (2). It is the **sole author** of `embedded`, except an explicit
+   * Top-down pass that authors each own dim's `embedded` flag (a shape's
+   * `args.dims`) — the flag a shape's `lower` switches on to draw a mark as
+   * point (0 embedded axes) / line (1) / area (2). It is the **sole author**
+   * of that flag, except an explicit
    * `emX`/`emY` (or `connect`'s `embed()`), which lock the flag to `true` and are
    * never recomputed here.
    *
@@ -2797,12 +2798,11 @@ export class GoFishNode {
     this.intrinsicDims = orientDims(elaborateDims(intrinsicDims), direction);
     // A group's box records its embedding as its children give it (a mark
     // states its own in the box it returns): see `groupEmbeds`.
-    if (this.children.length > 0)
+    if (this.children.length > 0) {
+      const embeds = this.groupEmbeds();
       for (const dir of [0, 1] as const)
-        this.intrinsicDims[dir] = {
-          ...this.intrinsicDims[dir],
-          embedded: this.groupEmbeds(dir),
-        };
+        this.intrinsicDims[dir].embedded = embeds[dir];
+    }
     this.transform = orientTransform(elaborateTransform(transform), direction);
     this.renderData = renderData;
     this._geometry = undefined;
@@ -2832,7 +2832,7 @@ export class GoFishNode {
   }
 
   /**
-   * Whether this group's laid-out box embeds axis `dir`: whether it is a
+   * Whether this group's laid-out box embeds each axis: whether it is a
    * stretch of the space there, as a mark's own extent is when its size is a
    * length of the space (`resolveEmbedding`). It is when a child's box
    * embeds the axis, or when the group places its children at more than one
@@ -2840,14 +2840,25 @@ export class GoFishNode {
    * them). Otherwise every child is drawn at its own size around one point,
    * and so is the group, as a dot is. Read after the children are placed.
    */
-  private groupEmbeds(dir: Direction): boolean {
-    const boxes = this.children.map((c) => c.dims[dir]);
-    if (boxes.some((d) => d.embedded === true)) return true;
-    // A child its group leaves unplaced on the axis sits at no point there.
-    const centers = boxes.flatMap((d) =>
-      d.center === undefined ? [] : [d.center]
-    );
-    return Math.max(...centers) - Math.min(...centers) > COINCIDENT;
+  private groupEmbeds(): [boolean, boolean] {
+    const embeds: [boolean, boolean] = [false, false];
+    const lo = [Infinity, Infinity];
+    const hi = [-Infinity, -Infinity];
+    for (const c of this.children) {
+      const dims = c.dims;
+      for (const dir of [0, 1] as const) {
+        const { embedded, center } = dims[dir];
+        if (embedded === true) embeds[dir] = true;
+        // A child its group leaves unplaced on the axis sits at no point there.
+        if (center === undefined) continue;
+        lo[dir] = Math.min(lo[dir], center);
+        hi[dir] = Math.max(hi[dir], center);
+      }
+    }
+    return [
+      embeds[0] || hi[0] - lo[0] > COINCIDENT,
+      embeds[1] || hi[1] - lo[1] > COINCIDENT,
+    ];
   }
 
   /**

@@ -466,7 +466,7 @@ centered.
 **Location**: `src/ast/gofish.tsx` (`child.resolveEmbedding()`), `src/ast/_node.ts`
 (`resolveEmbedding`)
 
-`resolveEmbedding` is the **sole author** of each dim's `embedded` flag — the
+`resolveEmbedding` is the **sole author** of each own dim's `embedded` flag (a shape's `args.dims`) — the
 flag the shape renders switch on for point (0 embedded axes) / line (1) / area
 (2). It runs top-down after underlying space resolves and before layout, and
 mutates the shared `args.dims` element in place (like `resolveAliases`) so the

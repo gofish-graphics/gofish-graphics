@@ -383,7 +383,7 @@ export const getValueColorOps = <T>(value: MaybeValue<T>): ColorOp[] => {
  * ({@link sameValueUnit}, read through the render's union-find). This is the coord-free half; the
  * {@link GoFishNode.resolveEmbedding} pass layers the Route-B unit gate on
  * top (a size in a unit *foreign* to the axis stays ink, not a coord extent).
- * Extracted so the pass is the sole author of `embedded` and the rule lives
+ * Extracted so the pass is the sole author of a shape's own `embedded` and the rule lives
  * in one place. See #534.
  */
 export const baseEmbedded = <T>(interval: Interval<T>): boolean =>
