@@ -118,6 +118,26 @@ async function clock() {
     "clock: no angle tick is drawn twice",
     new Set(keys).size === keys.length
   );
+  // A tick is drawn straight on the page, though the angle's line through
+  // its point bends round the center, so its label goes on straight along
+  // it: square to the spoke, its right side 3 px past the tick's end. The
+  // fallback measure without a DOM is about 0.6 em a character, its
+  // baseline about 0.3 em below the middle of its line.
+  for (const [a, b] of left) {
+    const label = items(dl).find(
+      (it) =>
+        it.kind === "text" && Math.abs(it.y - 0.3 * it.fontSize - a[1]) < 0.05
+    );
+    const right =
+      label === undefined
+        ? undefined
+        : label.x + String(label.text).length * 0.6 * label.fontSize;
+    check(
+      `clock: the radius label at height ${a[1].toFixed(1)} is 3 px past its tick`,
+      right !== undefined && Math.abs(right - (b[0] - 3)) < 0.01,
+      { right, tickEnd: b[0] }
+    );
+  }
   const texts = textsOf(dl);
   check("clock: the radius axis has its title", texts.includes("y"), texts);
   // The title sits at the middle of the spoke, left of its tick labels, and

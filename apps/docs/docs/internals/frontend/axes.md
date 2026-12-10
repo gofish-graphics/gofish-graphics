@@ -762,7 +762,10 @@ the end edge when that coordinate has`HasZero` (its start is the point
 - A tick label is a label (`LabelText`) whose mark is its tick, placed by the
   rule every label inside a coordinate space is placed by (`placeOnPage`, see
   [Labels](/internals/frontend/labels)): upright, `LABEL_TICK_GAP` pixels
-  past the segment the tick draws, along the tick. The guides place it before
+  past the segment the tick draws, along the tick. The tick is drawn straight
+  on the page, not bent along its coordinate's line, so its frame is the page:
+  the label slides along the tick through the identity, not along the
+  coordinate's curve. The guides place it before
   the tick is drawn, against the segment the tick will draw
   (`tickLabelCenter`), so they can drop labels that overlap and measure how
   far the labels reach, and the label lowers at that point (`at`).

@@ -59,6 +59,14 @@ const points = (d: string): [number, number][] => {
   return out;
 };
 
+/** A label's glyph box from its text item (fallback-measured, 11 px). */
+const labelBox = (t: any) => ({
+  x0: t.x,
+  x1: t.x + t.text.length * 11 * 0.6,
+  y0: t.y - 0.8 * 11,
+  y1: t.y + 0.2 * 11,
+});
+
 const FONT = 12;
 const WORD = "placed";
 
@@ -158,18 +166,16 @@ console.log("# an outset label under clock clears its wedge by its gap");
     );
 }
 
-console.log("# an outset label under wavy clears its bar");
+console.log("# an outset label under wavy clears its bar where it leaves it");
 {
-  // The bar's top edge is a wave. The label clears the highest point of the
-  // bar along "out" by the gap, so no part of the bar comes nearer than it.
+  // The bar's top edge is a wave. The label goes up from the bar's center
+  // until it leaves the bar, at the wave there, and sits the gap above that
+  // point. The clearance is local: the wave rises higher beside it, so other
+  // parts of the bar can come a little nearer, but none reaches the label.
   const gaps = await labelGaps(Coord.wavy(), "outset");
   ok("four labels", gaps.length === 4, JSON.stringify(gaps));
   for (const { text, gap } of gaps)
-    ok(
-      `label ${text} is off its bar, at least 6 px away`,
-      gap > 5.95 && gap < 12,
-      `gap ${gap}`
-    );
+    ok(`label ${text} is off its bar`, gap > 3 && gap < 12, `gap ${gap}`);
 }
 
 console.log("# a centered label under clock is inside its wedge");
@@ -226,14 +232,17 @@ console.log(
 {
   // Each key's dots are spread out along the radius, so the group spans
   // the space there and sits at one point around the circle (its dots
-  // share their angle). Its label is placed from the group's own record
-  // of that: past its outermost dot for "outset", and beside its middle
-  // dot, by the dot's radius in pixels, for "outset-right".
+  // share their angle). Its label goes from the group's center until the
+  // group's drawing ends, read across the group: past its outermost dot
+  // for "outset", and, for "outset-right", round the circle past the angle
+  // where its dots end, which is where its inner dot, the one at the least
+  // radius, ends. That is a little past the middle dot, beside which the
+  // label sits.
   const R = 5;
   const rows = wedges.flatMap(({ k }) => [0, 1, 2].map((j) => ({ k, j })));
-  for (const [placement, j] of [
-    ["outset", 2],
-    ["outset-right", 1],
+  for (const [placement, j, most] of [
+    ["outset", 2, 7],
+    ["outset-right", 1, 10],
   ] as const) {
     const node = (await chart(rows, {
       coord: Coord.clock({ innerRadius: 0.3 }),
@@ -267,21 +276,13 @@ console.log(
           Math.max(box.y0 - dot.cy, 0, dot.cy - box.y1)
         ) - R;
       ok(
-        `${placement}: label ${t.text} clears its dot by about 6 px`,
-        gap > 5.95 && gap < 7,
+        `${placement}: label ${t.text} clears its dot by 6 to ${most} px`,
+        gap > 5.95 && gap < most,
         `gap ${gap}`
       );
     }
   }
 }
-
-/** A label's glyph box from its text item (fallback-measured, 11 px). */
-const labelBox = (t: any) => ({
-  x0: t.x,
-  x1: t.x + t.text.length * 11 * 0.6,
-  y0: t.y - 0.8 * 11,
-  y1: t.y + 0.2 * 11,
-});
 
 console.log("# through the identity, a label lands where the layout seats it");
 {
@@ -428,6 +429,81 @@ console.log(
       `gap ${gap}`
     );
   }
+}
+
+console.log("# an outset-left label on a bar bent round a spiral sits at its start");
+{
+  // A space where x runs round a spiral (100 units a radian, the radius
+  // falling 15 px a radian) and y out from it. A bar 8 px thick that runs
+  // most of a turn draws a stroked line along the spiral, from its start.
+  // The label goes back along the spiral from the bar's middle until it
+  // leaves the bar, at its start, and on along the spiral's direction
+  // there, the gap past it: not beside the middle of the bar.
+  const spiralish = {
+    type: "spiralish",
+    transform: ([x, y]: [number, number]): [number, number] => {
+      const r = 150 - (15 * x) / 100 + y;
+      return [r * Math.sin(x / 100), -r * Math.cos(x / 100)];
+    },
+    domain: [
+      { min: 0, max: 520, size: 520 },
+      { min: 0, max: 100, size: 100 },
+    ],
+  };
+  const node = (await chart([{ k: "a", v: 10 }], {
+    coord: spiralish as any,
+    w: 400,
+    h: 400,
+  })
+    .flow(spread({ by: "k", dir: "y" }))
+    .mark(
+      rect({ w: "v", h: 8, fill: "red" }).label("k", {
+        placement: "outset-left",
+      })
+    )
+    .resolve()) as GoFishNode;
+  const all = items(await node.toDisplayList({ w: 400, h: 400 }));
+  const bar = all.find((i) => i.kind === "path" && i.style?.stroke === "red");
+  const t = all.find((i) => i.kind === "text");
+  const line = points(bar.d);
+  const b = labelBox(t);
+  const center = [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2];
+  // The bar's start, and the direction back out of it.
+  const [s, c1] = line;
+  const len = Math.hypot(s[0] - c1[0], s[1] - c1[1]);
+  const u = [(s[0] - c1[0]) / len, (s[1] - c1[1]) / len];
+  const own = Math.abs(u[0]) * (b.x1 - b.x0) * 0.5 + Math.abs(u[1]) * 5.5;
+  const d = Math.hypot(center[0] - s[0], center[1] - s[1]);
+  ok(
+    "the label's center is the gap and its half box from the bar's start",
+    d < 6 + own + 1 && d > 6 + own - 1,
+    `${d} vs ${6 + own}`
+  );
+  // The stroke's outline: each point of the line moved half the stroke's
+  // width to either side, square to the line there.
+  const half = bar.style.strokeWidth / 2;
+  const outline = line.slice(0, -1).flatMap(([x, y], i) => {
+    const [nx, ny] = line[i + 1];
+    const l = Math.hypot(nx - x, ny - y) || 1;
+    const n = [-(ny - y) / l, (nx - x) / l];
+    return [
+      [x + half * n[0], y + half * n[1]],
+      [x - half * n[0], y - half * n[1]],
+    ];
+  });
+  const nearest = Math.min(
+    ...outline.map(([x, y]) =>
+      Math.hypot(
+        Math.max(b.x0 - x, 0, x - b.x1),
+        Math.max(b.y0 - y, 0, y - b.y1)
+      )
+    )
+  );
+  ok(
+    "the label clears the bar by about the gap",
+    nearest > 5 && nearest < 7,
+    `${nearest} px from its stroke`
+  );
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

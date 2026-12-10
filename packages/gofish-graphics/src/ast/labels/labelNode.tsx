@@ -9,7 +9,7 @@ import { displayTranslate } from "../dims";
 import { UNDEFINED } from "../underlyingSpace";
 import { boxExtent } from "../extent";
 import type { Dimensions } from "../dims";
-import { itemsReach } from "../displayList/reach";
+import { itemsContain } from "../displayList/reach";
 import type { CoordinateTransform } from "../coordinateTransforms/coord";
 import {
   lowerStyle,
@@ -378,11 +378,18 @@ function labelOnPage(
     center[0] - own[0].center! + mark.dims[0].center!,
     center[1] - own[1].center! + mark.dims[1].center!,
   ];
-  const drawn = drawnBy(mark.node, self.getRenderSession().drawn!);
+  const contains = itemsContain(
+    drawnBy(mark.node, self.getRenderSession().drawn!)
+  );
   return {
     at: toPixel(
-      placeOnPage(space, m, moves, half, (p, u) =>
-        itemsReach(drawn, toPixel(p), u)
+      placeOnPage(
+        space,
+        m,
+        [mark.dims[0].size!, mark.dims[1].size!],
+        moves,
+        half,
+        (p) => contains(toPixel(p))
       )
     ),
     inside: moves.every((move) => !move.outside),
@@ -392,35 +399,142 @@ function labelOnPage(
 /**
  * Where a label's center lands on the page a coordinate space maps into,
  * placed against what its mark drew there. `m` is the mark's center in the
- * space's frame, and `reach(p, u)` how far the mark's drawing reaches from
- * the page point `p` along the page direction `u`, or undefined when the
- * mark drew nothing (then the mark is the point `p`).
+ * space's frame and `size` its box's size there; `contains(p)` is whether
+ * the page point `p` is on the mark's drawing.
  *
- * The label starts at the mark's center on the page and takes each of its
- * moves. A move's direction in the space becomes the direction it takes on
- * the page at the mark's center (`pageDirection`), and the label goes along
- * it until it clears the mark's drawing by the move's gap (outside), or until
- * its far side is the gap inside the drawing (inside), its own half box
- * measured along that direction. With no moves (a centered label) it sits on
- * the mark's center. Through the identity, a mark that draws its box reaches
- * its box's sides, and this is where the layout seats the label.
+ * The label starts at the mark's center and takes each of its moves. A move
+ * slides it from the mark's center along the coordinate line the move's
+ * direction names, the page curve that line maps to, until it leaves what
+ * the mark drew ({@link exitAlong}): its exit point. There it goes on along
+ * the curve's page direction (`pageDirection`) until it clears the drawing
+ * by the move's gap (outside), or it stays the gap inside the exit point,
+ * its far side there (inside), its own half box measured along that
+ * direction. Each move shifts the label by where it would put it from the
+ * mark's center. With no moves (a centered label) it sits on the mark's
+ * center.
+ *
+ * The clearance is local: the label clears the drawing along the curve's
+ * direction from the exit point, not every part of the drawing, so a mark
+ * that bends round can come near the label elsewhere. Through the identity
+ * the curve is a straight line, a mark that draws its box leaves it at its
+ * box's side, and this is where the layout seats the label.
  */
 export function placeOnPage(
   space: CoordinateTransform,
   m: [number, number],
+  size: readonly [number, number],
   moves: readonly LabelMove[],
   half: HalfSize,
-  reach: (p: [number, number], u: [number, number]) => number | undefined
+  contains: (p: [number, number]) => boolean
 ): [number, number] {
-  const p: [number, number] = [...space.transform(m)];
-  const placed: [number, number] = [p[0], p[1]];
+  const start = space.transform(m);
+  const placed: [number, number] = [start[0], start[1]];
   for (const { dir, outside, gap } of moves) {
-    const u = pageDirection(space, m, [dir[0], dir[1]]);
-    const r = reach(p, u) ?? 0;
-    const own = halfAlong(half, u);
-    const t = outside ? r + gap + own : r - gap - own;
-    placed[0] += u[0] * t;
-    placed[1] += u[1] * t;
+    const t = exitAlong(space, m, dir, size, contains);
+    const q: [number, number] = [m[0] + t * dir[0], m[1] + t * dir[1]];
+    const p = space.transform(q);
+    const u = pageDirection(space, q, [dir[0], dir[1]]);
+    const s = (outside ? 1 : -1) * (gap + halfAlong(half, u));
+    placed[0] += p[0] + u[0] * s - start[0];
+    placed[1] += p[1] + u[1] * s - start[1];
   }
   return placed;
+}
+
+/** The page distance, in pixels, between the points {@link exitAlong} tries
+ *  along a curve, and across the mark at each. */
+const EXIT_STEP = 0.5;
+/** The most points {@link exitAlong} tries along a curve, or across the
+ *  mark at one point. */
+const EXIT_MAX_STEPS = 4096;
+
+/**
+ * Where a label sliding from the mark's center `m` along the frame direction
+ * `d` leaves what the mark drew: the `t` of the frame point `m + t·d` past
+ * which the drawing ends. The drawing is read across the mark there: at each
+ * `t`, the frame segment through `m + t·d` square to `d` that spans the
+ * mark's box (its size `size`), as the page curve it maps to. So a mark of
+ * several pieces (bars side by side, a glyph, a column of dots) ends where
+ * its last piece does, as its box does, though the curve through its center
+ * misses some of them; for one piece the segment's middle, the curve through
+ * the center, is what reads it.
+ *
+ * The search runs in page pixels, whatever the frame's unit (data under
+ * `geo`): each step in `t` is sized by how far the curve moves on the page
+ * there. It goes back from the box's side to the last `t` with ink there
+ * (the box can hold gaps, between the pieces of a group), then forward from
+ * it while the ink goes on (a dot is drawn at its own pixel size, past a box
+ * that is a point), then halves the last step. A mark that drew nothing
+ * across its box is the point at its center: `t` is 0.
+ */
+export function exitAlong(
+  space: CoordinateTransform,
+  m: readonly [number, number],
+  d: readonly [number, number],
+  size: readonly [number, number],
+  contains: (p: [number, number]) => boolean
+): number {
+  const e = [-d[1], d[0]];
+  const hw = [Math.abs(size[0]) / 2, Math.abs(size[1]) / 2];
+  // How far the box runs from m along d, and across it.
+  const far = hw[0] * Math.abs(d[0]) + hw[1] * Math.abs(d[1]);
+  const wide = hw[0] * Math.abs(e[0]) + hw[1] * Math.abs(e[1]);
+  const at = (t: number, s: number) =>
+    space.transform([m[0] + t * d[0] + s * e[0], m[1] + t * d[1] + s * e[1]]);
+  const dist = (a: [number, number], b: [number, number]) =>
+    Math.hypot(a[0] - b[0], a[1] - b[1]);
+  // The frame's scale, for a step that measures the curve's speed and for
+  // the longest step where the curve stands still (the center of a polar
+  // space, along the angle).
+  const scale =
+    Math.max(
+      far,
+      wide,
+      ...space.domain.map(({ size }) =>
+        size !== undefined && Number.isFinite(size) ? Math.abs(size) : 0
+      )
+    ) || 1;
+  const step = (t: number) => {
+    const h = scale * 1e-6;
+    const speed = dist(at(t + h, 0), at(t, 0)) / h;
+    return speed > 0 ? Math.min(EXIT_STEP / speed, scale / 16) : scale / 16;
+  };
+  // Whether the drawing has ink across the mark at t, read every EXIT_STEP
+  // pixels along the page curve the segment maps to (its middle included).
+  const inkAt = (t: number): boolean => {
+    if (contains(at(t, 0))) return true;
+    if (!(wide > 0)) return false;
+    let length = 0;
+    for (let k = 0; k < 8; k++)
+      length += dist(
+        at(t, -wide + (wide * k) / 4),
+        at(t, -wide + (wide * (k + 1)) / 4)
+      );
+    const n = Math.min(EXIT_MAX_STEPS, Math.ceil(length / EXIT_STEP) || 1);
+    for (let k = 0; k <= n; k++)
+      if (contains(at(t, -wide + (2 * wide * k) / n))) return true;
+    return false;
+  };
+
+  // Back from the box's side to the last ink.
+  let lo = far;
+  for (let k = 0; !inkAt(lo); k++) {
+    if (lo === 0 || k === EXIT_MAX_STEPS) return 0;
+    lo = Math.max(0, lo - step(lo));
+  }
+  // Forward while the ink goes on.
+  let hi = lo + step(lo);
+  for (let k = 0; inkAt(hi); k++) {
+    if (k === EXIT_MAX_STEPS) return hi;
+    lo = hi;
+    hi = lo + step(lo);
+  }
+  // Halve the last step, keeping lo on the ink.
+  for (let k = 0; k < 40; k++) {
+    const mid = (lo + hi) / 2;
+    if (mid <= lo || mid >= hi) break;
+    if (inkAt(mid)) lo = mid;
+    else hi = mid;
+  }
+  return lo;
 }
