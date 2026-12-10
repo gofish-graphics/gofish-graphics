@@ -406,8 +406,10 @@ function compositeNode(
         });
         // One exact path, painted as the composite says, when the outline
         // is exact and every operand's region is its outline.
-        const ring = exactRing();
-        if (ring !== undefined && shapes.every(coversItsOutline)) {
+        // Whether the paint covers the outline is read first: reading an
+        // outline can cost work (an image's is traced from its picture).
+        const ring = shapes.every(coversItsOutline) ? exactRing() : undefined;
+        if (ring !== undefined) {
           if (ring.length === 0) return [];
           return [
             ringItem(
