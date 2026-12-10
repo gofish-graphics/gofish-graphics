@@ -333,16 +333,22 @@ the layout put it, per axis, into an anchor and an offset:
 - The anchor is the point of the mark nearest the label's center. On an axis
   the mark embeds, that is the center clamped into the mark's extent: an edge
   for an outset label, the center itself for a centered or inset one. On an
-  axis the mark does not embed (a dot's size, read from the shape's own `dims`),
-  it is the mark's center, because the mark is drawn there at its own size. A
-  group (an operator over marks) has no `dims` of its own and reads as
-  embedded.
+  axis the mark does not embed (a dot's size), it is the mark's center,
+  because the mark is drawn there at its own size. Whether the mark embeds an
+  axis is what its laid-out box records, read through the ref: a shape's own
+  flag, and for a group (an operator over marks) its children's, as
+  [Layout & Render Passes](/internals/layout/passes#pass-8-5-embedding-resolution)
+  describes. A column of dots spread along the radius embeds the radius and
+  sits at one angle.
 - The offset is the rest, in pixels: the label's half box, the mark's half
   size on an axis it does not embed, and the gap past them.
 
 The anchor goes through the transform. Each offset goes in the page direction
 its axis takes at the anchor (`pageDirection`), with both half boxes measured
-again along that direction and the gap kept. So an outset label on a polar
+again along that direction and the gap kept. The label's box is upright, and
+so is a mark's that embeds no axis. A mark that embeds an axis is drawn along
+the space, so its half size on the other axis is measured along the direction
+that axis takes there. So an outset label on a polar
 wedge sits its gap past the wedge's outer end, upright, and a label at 3
 o'clock clears its mark by its half width, not its half height. Through the
 identity the split adds back up to where the layout put it, and with no

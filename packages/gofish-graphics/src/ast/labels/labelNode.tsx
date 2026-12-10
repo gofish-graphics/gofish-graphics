@@ -4,7 +4,7 @@
 
 import { Frontend, type DisplayList } from "gofish-ir";
 import { GoFishNode } from "../_node";
-import { displayTranslate, type Dimensions } from "../dims";
+import { displayTranslate } from "../dims";
 import { UNDEFINED } from "../underlyingSpace";
 import { boxExtent } from "../extent";
 import type { GoFishRef } from "../_ref";
@@ -295,10 +295,11 @@ export function LabelText(opts: LabelNodeOptions): LabelNode {
  * reads that placement as an anchor and an offset, per axis:
  *
  * - The anchor is the point of the mark nearest the label's center. On an
- *   axis the mark embeds, that is the center clamped into the mark's
- *   extent: an edge for a label outside it, the center itself for one
- *   inside. On an axis the mark does not embed (a dot's size), it is the
- *   mark's center, since the mark is drawn there at its own size.
+ *   axis the mark embeds (as its laid-out box records, a group's included),
+ *   that is the center clamped into the mark's extent: an edge for a label
+ *   outside it, the center itself for one inside. On an axis the mark does
+ *   not embed (a dot's size), it is the mark's center, since the mark is
+ *   drawn there at its own size.
  * - The offset is what is left, and it is in pixels: the label's half box,
  *   the half size the mark is drawn at on an axis it does not embed, and
  *   the gap past them.
@@ -307,7 +308,10 @@ export function LabelText(opts: LabelNodeOptions): LabelNode {
  * direction its axis takes at the anchor (`pageDirection`), with the two
  * half boxes measured again along that direction and the gap kept, so an
  * outset label clears its mark by the same pixels in any space, upright.
- * Through the identity this is `center` again.
+ * The label's half box is upright, and so is a mark's that embeds no axis;
+ * a mark that embeds an axis is drawn along the space, so its half size on
+ * the other axis is measured along the direction that axis takes. Through
+ * the identity this is `center` again.
  */
 function placedCenter(
   space: CoordinateTransform,
@@ -319,13 +323,12 @@ function placedCenter(
   const own = label.dims;
   const target = mark.dims;
   const labelHalf = [half.hx, half.hy];
-  // The half size the mark is drawn at on an axis it does not embed. Only
-  // a shape says whether it embeds an axis (its `dims`, which
-  // `resolveEmbedding` writes); a group (an operator over marks) spans the
-  // space its marks are placed in, and reads as embedded.
-  const ownDims = mark.targetNode?.args?.dims as Dimensions | undefined;
+  // Whether the mark embeds each axis, as its laid-out box records (a
+  // group's from its children, `groupEmbeds`), and the half size it is
+  // drawn at on an axis it does not embed.
+  const embeds = target.map((d) => d.embedded === true);
   const markHalf = target.map((d, k) =>
-    ownDims?.[k]?.embedded === false ? Math.abs(d.size ?? 0) / 2 : 0
+    embeds[k] ? 0 : Math.abs(d.size ?? 0) / 2
   );
   const anchor: [number, number] = [center[0], center[1]];
   const steps: { axis: 0 | 1; sign: number; gap: number }[] = [];
@@ -333,7 +336,7 @@ function placedCenter(
     const c = own[k].center!;
     const { min, max, center: mid } = target[k];
     const [lo, hi] =
-      markHalf[k] > 0 || min === undefined || max === undefined
+      !embeds[k] || min === undefined || max === undefined
         ? [mid!, mid!]
         : [Math.min(min, max), Math.max(min, max)];
     const offset = c - Math.min(Math.max(c, lo), hi);
@@ -345,13 +348,28 @@ function placedCenter(
         gap: Math.abs(offset) - labelHalf[k] - markHalf[k],
       });
   }
-  // A box's half extent along the unit vector `u`.
-  const along = (h: number[], u: [number, number]) =>
-    Math.abs(u[0]) * h[0] + Math.abs(u[1]) * h[1];
+  // A box's half extent along the unit vector `u`, its sides along the
+  // directions `e`.
+  const along = (h: number[], u: [number, number], e: [number, number][]) =>
+    e.reduce((s, ek, k) => s + Math.abs(u[0] * ek[0] + u[1] * ek[1]) * h[k], 0);
+  const upright: [number, number][] = [
+    [1, 0],
+    [0, 1],
+  ];
+  // A mark that embeds no axis is drawn upright at its own size, as the
+  // label is. One that embeds an axis is drawn along the space, so its own
+  // size on the other axis lies along the direction that axis takes.
+  const markAxes = embeds.some((e) => e)
+    ? [
+        pageDirection(space, anchor, [1, 0]),
+        pageDirection(space, anchor, [0, 1]),
+      ]
+    : upright;
   const placed: [number, number] = [...space.transform(anchor)];
   for (const { axis, sign, gap } of steps) {
     const u = pageDirection(space, anchor, axis === 0 ? [sign, 0] : [0, sign]);
-    const reach = gap + along(labelHalf, u) + along(markHalf, u);
+    const reach =
+      gap + along(labelHalf, u, upright) + along(markHalf, u, markAxes);
     placed[0] += u[0] * reach;
     placed[1] += u[1] * reach;
   }

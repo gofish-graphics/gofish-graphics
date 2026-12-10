@@ -212,5 +212,58 @@ console.log("# an outset label on a dot under clock clears the dot's box");
   }
 }
 
+console.log("# a label on a group of dots under clock clears the dot beside it");
+{
+  // Each key's dots are spread out along the radius, so the group spans
+  // the space there and sits at one point around the circle (its dots
+  // share their angle). Its label is placed from the group's own record
+  // of that: past its outermost dot for "outset", and beside its middle
+  // dot, by the dot's radius in pixels, for "outset-right".
+  const R = 5;
+  const rows = wedges.flatMap(({ k }) => [0, 1, 2].map((j) => ({ k, j })));
+  for (const [placement, j] of [
+    ["outset", 2],
+    ["outset-right", 1],
+  ] as const) {
+    const node = (await chart(rows, {
+      coord: Coord.clock({ innerRadius: 0.3 }),
+      w: 200,
+      h: 200,
+    })
+      .flow(
+        spread({ by: "k", dir: "x", spacing: 0.1 }).label("k", { placement }),
+        spread({ by: "j", dir: "y", spacing: 2 })
+      )
+      .mark(circle({ r: R, fill: "k" }))
+      .resolve()) as GoFishNode;
+    const all = items(await node.toDisplayList({ w: 200, h: 200 }));
+    const dots = all.filter((i) => i.kind === "ellipse");
+    const labels = all.filter((i) => i.kind === "text").slice(0, wedges.length);
+    ok(`${placement}: four labels`, labels.length === 4);
+    for (const t of labels) {
+      const dot = dots.find(
+        (d) => d.datum?.[0]?.k === t.text && d.datum?.[0]?.j === j
+      );
+      const box = {
+        x0: t.x,
+        x1: t.x + t.text.length * 11 * 0.6,
+        y0: t.y - 0.8 * 11,
+        y1: t.y + 0.2 * 11,
+      };
+      // The gap from the label's box to the dot's circle.
+      const gap =
+        Math.hypot(
+          Math.max(box.x0 - dot.cx, 0, dot.cx - box.x1),
+          Math.max(box.y0 - dot.cy, 0, dot.cy - box.y1)
+        ) - R;
+      ok(
+        `${placement}: label ${t.text} clears its dot by about 6 px`,
+        gap > 5.95 && gap < 7,
+        `gap ${gap}`
+      );
+    }
+  }
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);
