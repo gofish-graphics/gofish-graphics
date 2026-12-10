@@ -306,9 +306,6 @@ export const RoseGradient: StoryObj<Args> = {
 
     chart(roseData, {
       color: Color.gradient("blues"), coord: Coord.clock(), axes: { theta: false },
-      // A wider polar inset, so the radial title fits until the
-      // coord reserves what its axes draw (#1165).
-      padding: 40,
       w: args.w,
       h: args.h,
     })

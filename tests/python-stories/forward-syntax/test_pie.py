@@ -42,13 +42,10 @@ def story_small_multiples():
 
 def story_rose():
     return (
-        # A wider polar inset, so the radial title fits until the
-        # coord reserves what its axes draw (#1165).
         chart(
             NIGHTINGALE,
             coord=Coord.clock(),
             axes={"theta": False},
-            padding=40,
             w=400,
             h=400,
         )

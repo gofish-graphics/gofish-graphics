@@ -84,7 +84,6 @@ export const SoilTexture: StoryObj<Args> = {
       grid: true,
       color: Color.palette(TEXTURE_COLORS),
       legend: false,
-      padding: 70,
       w: args.w,
       h: args.h,
     })

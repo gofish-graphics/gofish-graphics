@@ -108,12 +108,9 @@ export const Rose: StoryObj<Args> = {
   render: (args: Args) => {
     const container = initializeContainer();
 
-    // A wider polar inset, so the radial title fits until the coord
-    // reserves what its axes draw (#1165).
     chart(nightingale, {
       coord: Coord.clock(),
       axes: { theta: false },
-      padding: 40,
       w: args.w,
       h: args.h,
     })

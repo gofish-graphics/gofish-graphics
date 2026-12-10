@@ -43,7 +43,6 @@ def story_soil_texture():
             grid=True,
             color=Color.palette(_TEXTURE_COLORS),
             legend=False,
-            padding=70,
             w=600,
             h=540,
         )
