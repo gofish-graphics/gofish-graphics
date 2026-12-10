@@ -10,6 +10,7 @@
  */
 
 import type { DisplayList } from "gofish-ir";
+import type { BoundingBox } from "../../util/bbox";
 import { outlineOverhang } from "../_node";
 import { turnedCorners } from "../geometry/plane";
 import { estimateTextDimensions } from "../shapes/text";
@@ -332,4 +333,18 @@ function cubicTurns(p0: number, p1: number, p2: number, p3: number): number {
   }
   for (const t of roots) if (t > 0 && t < 1) best = Math.max(best, value(t));
   return best;
+}
+
+/** The box of what `items` put ink on, in their pixels (y down): how far
+ *  they reach each way along the axes (`itemsReach`). Empty items give the
+ *  empty box. */
+export function itemsBox(items: DisplayList.DisplayItem[]): BoundingBox {
+  const reach = (u: [number, number]) =>
+    itemsReach(items, [0, 0], u) ?? -Infinity;
+  return {
+    minX: -reach([-1, 0]),
+    maxX: reach([1, 0]),
+    minY: -reach([0, -1]),
+    maxY: reach([0, 1]),
+  };
 }

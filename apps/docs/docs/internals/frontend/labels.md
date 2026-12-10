@@ -366,7 +366,7 @@ filled region still has no inside.
 The labels a coord's content draws on the page are part of the coord's box,
 as its guides are: `placedLabelsBox` in `coord.tsx` lowers the coord's
 interior once through the identity, before the coord is placed, and reads how
-far its labels reach (see [Flattening the Scenegraph](/internals/layout/coord-flattening)).
+far its labels reach (`itemsBox` in `displayList/reach.ts`). See [Flattening the Scenegraph](/internals/layout/coord-flattening).
 
 How far a drawing reaches along a page direction is the most of the dot
 product with that direction over the points it puts ink on

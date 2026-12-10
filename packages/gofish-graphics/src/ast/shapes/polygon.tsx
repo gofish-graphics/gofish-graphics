@@ -1,5 +1,5 @@
 import { getColumnTypes, setColumnTypes } from "../schema";
-import { boxExtent, impliedExtents } from "../extent";
+import { impliedExtents, literalBoxExtents } from "../extent";
 import {
   callMark,
   datumOfInput,
@@ -120,10 +120,14 @@ export const Polygon = ({
       resolveExtent: (_ce, _cs, spaces) => {
         if (dataBound) return impliedExtents(spaces);
         const { minX, maxX, minY, maxY } = literalExtent!;
-        return [
-          boxExtent(spaces[0], -minX, maxX),
-          boxExtent(spaces[1], -minY, maxY),
-        ];
+        return literalBoxExtents(
+          spaces,
+          [
+            { min: minX, max: maxX },
+            { min: minY, max: maxY },
+          ],
+          undefined
+        );
       },
       // Its outline is drawn through the space, so its box embeds both axes.
       layout: (_size, scales) => {

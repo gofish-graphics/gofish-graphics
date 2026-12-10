@@ -549,8 +549,7 @@ export const currentUnits = (): Units => {
     throw new Error(
       "Internal error: a unit was read outside the type walk, the claim " +
         "walk, the embedding pass and the layout pass, which install the " +
-        "walk's unit " +
-        "substitution (withUnits in measure.ts)."
+        "walk's unit substitution (withUnits in measure.ts)."
     );
   }
   return current;

@@ -48,7 +48,7 @@ import { joinAllUnits, valueUnits } from "../underlyingSpace";
 import type { MaybeValue } from "../data";
 import { computeTransformedBoundingBox } from "./coordUtils";
 import { readOperand } from "./operand";
-import { itemsReach } from "../displayList/reach";
+import { itemsBox } from "../displayList/reach";
 import { planPlacement } from "../solver/plan";
 import { GoFishRef } from "../_ref";
 import type { Outline } from "../geometry/outline";
@@ -795,7 +795,6 @@ export const coord = createNodeOperator(
       // family's budget is its content. A coordinate's `window` only carries
       // a DECLARED window — its presence says nothing about framing.
       frameRef.current = framesOwnWindow ? budget : null;
-      const size = budget;
       // Fit the subtree into the coordinate budget, exactly as the ROOT
       // fits content to the canvas (gofish.tsx) — here the budget plays the
       // role of the canvas: σ solves the coord's claim against the budget
@@ -817,7 +816,7 @@ export const coord = createNodeOperator(
         const space = child.resolveUnderlyingSpace();
         const x = seatInScope(scopeX, space[0]);
         const y = seatInScope(scopeY, space[1]);
-        const placeable = child.layout(size, [
+        const placeable = child.layout(budget, [
           axisScale(sfX, x.childMap),
           axisScale(sfY, y.childMap),
         ]);
@@ -942,16 +941,9 @@ export const coord = createNodeOperator(
       } finally {
         session.drawn = before;
       }
-      const items = labels.flatMap((l) => drawnBy.get(l) ?? []);
-      // How far they reach from the origin each way, in pixels, y down.
-      const reach = (u: [number, number]) =>
-        itemsReach(items, [0, 0], u) ?? -Infinity;
-      return {
-        minX: -reach([-1, 0]),
-        maxX: reach([1, 0]),
-        minY: -reach([0, 1]),
-        maxY: reach([0, -1]),
-      };
+      // Their box in pixels, y down, turned to the plane's y up.
+      const b = itemsBox(labels.flatMap((l) => drawnBy.get(l) ?? []));
+      return { minX: b.minX, maxX: b.maxX, minY: -b.maxY, maxY: -b.minY };
     }
 
     /**
