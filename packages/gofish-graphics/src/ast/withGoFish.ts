@@ -82,7 +82,7 @@ type GoFishChild =
  * Children input type that can be a recursive structure, a promise of it, or null.
  * Accepts marks (functions) alongside GoFishAST nodes.
  */
-type GoFishChildrenInput =
+export type GoFishChildrenInput =
   | ListOfRecursiveArraysOrValues<GoFishChild>
   | Promise<ListOfRecursiveArraysOrValues<GoFishChild>>
   | null;

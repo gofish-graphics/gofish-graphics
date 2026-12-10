@@ -34,7 +34,11 @@ import { CoordinateTransform } from "../coordinateTransforms/coord";
 import { coord } from "../coordinateTransforms/coord";
 import { bakeChildren } from "../coordinateTransforms/bake";
 import { applyFilter, displayFilter, type WithEffect } from "../drawEffect";
-import { createNodeOperatorSequential } from "../withGoFish";
+import {
+  createNodeOperatorSequential,
+  reifyChildren,
+  type GoFishChildrenInput,
+} from "../withGoFish";
 import { GoFishAST } from "../_ast";
 import type { CoordAxesOptions } from "../gofish";
 import type { GridOptions } from "../axes/coordGuides";
@@ -245,9 +249,15 @@ export const layer = createNodeOperatorSequential(
       // A coordinate space lays out nodes. A `ref` stand-in's place is its
       // target's, which only a layer plans (`planPlacement`), so the space
       // gets the nodes alone.
+      // The shape the space reads (`Coord.along(path)`), made a node as a
+      // child of any combinator is: a mark, a chart, a node or a `ref`.
+      const [operand] =
+        coordTransform.operand === undefined
+          ? []
+          : await reifyChildren(coordTransform.operand as GoFishChildrenInput);
       return applyFilter(
         await coord(
-          { ...rest, transform: coordTransform },
+          { ...rest, transform: coordTransform, operand },
           children.filter((c): c is GoFishNode => c instanceof GoFishNode)
         ),
         filter
