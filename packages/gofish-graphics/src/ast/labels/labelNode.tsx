@@ -4,10 +4,12 @@
 
 import { Frontend, type DisplayList } from "gofish-ir";
 import { GoFishNode } from "../_node";
+import type { GoFishAST } from "../_ast";
 import { displayTranslate } from "../dims";
 import { UNDEFINED } from "../underlyingSpace";
 import { boxExtent } from "../extent";
 import type { Dimensions } from "../dims";
+import { itemsReach } from "../displayList/reach";
 import type { CoordinateTransform } from "../coordinateTransforms/coord";
 import {
   lowerStyle,
@@ -83,21 +85,37 @@ export type LabelNodeOptions = {
   rotate?: number;
   halo?: LabelHalo;
   background?: LabelBackground;
-  /** The mark the label describes, as its box in the label's own frame (a
-   *  sibling `ref()` stand-in, or a sibling node): inside a coordinate space
-   *  the label is placed from the point of the mark nearest it
-   *  ({@link placedCenter}), unless the mark places its label itself
-   *  (`placeLabel`: an axis tick, which is a segment with a direction, not a
-   *  box, places its label past its end, `axes/coordGuides.tsx`). */
+  /** The mark the label describes: its box in the label's own frame (a
+   *  sibling `ref()` stand-in, or a sibling node), and the node that draws
+   *  it, whose drawing a label inside a coordinate space is placed against
+   *  ({@link placeOnPage}). */
   mark: {
     readonly dims: Dimensions;
-    /** Where the label's center lands on the page `space` maps into, given
-     *  the label's half box. */
-    readonly placeLabel?: (
-      space: CoordinateTransform,
-      half: HalfSize
-    ) => [number, number];
+    readonly node: GoFishAST;
   };
+  /** How the label sits against its mark inside a coordinate space
+   *  ({@link placeOnPage}). Undefined for a label the chooser places, which
+   *  is never inside one (`placementOf` in `elaborate.tsx`). */
+  moves?: readonly LabelMove[];
+  /** Where the label's center lands on the page `space` maps into, given
+   *  its half box, for a label that is not placed against its mark: an axis
+   *  title, which sits past the tick labels of its axis
+   *  (`axes/coordGuides.tsx`). */
+  at?: (space: CoordinateTransform, half: HalfSize) => [number, number];
+};
+
+/**
+ * One step of a label away from its mark inside a coordinate space: along a
+ * direction of the space, past the outline the mark drew or inside it.
+ */
+export type LabelMove = {
+  /** A direction in the frame the label is laid out in (the space's). */
+  readonly dir: readonly [number, number];
+  /** Whether the label goes past the mark's outline or stays inside it. */
+  readonly outside: boolean;
+  /** Pixels. Past the outline, the gap between it and the label's near
+   *  side; inside, how far in from it the label's far side sits. */
+  readonly gap: number;
 };
 
 /** The label's measured text, and the room its chrome takes, in pixels. */
@@ -205,19 +223,20 @@ export function LabelText(opts: LabelNodeOptions): LabelNode {
           ty + y.min! + y.size! / 2,
         ];
         // The box's center, in pixels.
-        const [cx, cy] = toPixel(
+        const half = halfSize(state.angle);
+        const [cx, cy] =
           coordinateTransform === undefined
-            ? center
-            : opts.mark.placeLabel !== undefined
-              ? opts.mark.placeLabel(coordinateTransform, halfSize(state.angle))
-              : placedCenter(
+            ? toPixel(center)
+            : opts.at !== undefined
+              ? toPixel(opts.at(coordinateTransform, half))
+              : labelOnPage(
+                  opts,
                   coordinateTransform,
                   center,
-                  self.dims,
-                  opts.mark.dims,
-                  halfSize(state.angle)
-                )
-        );
+                  self,
+                  half,
+                  toPixel
+                );
         const deg = state.angle;
         const { w, h, ascent, pad } = metrics;
         const items: DisplayList.DisplayItem[] = [];
@@ -302,89 +321,84 @@ export function LabelText(opts: LabelNodeOptions): LabelNode {
 }
 
 /**
- * Where a label's center lands inside a coordinate space, given `center`,
- * where the layout put it (in the frame the transform reads). The layout
- * places a label in the space's own frame, by its mark's box, and the label
- * reads that placement as an anchor and an offset, per axis. `own` is the
- * label's laid-out box and `target` its mark's, both in that frame (an axis
- * tick label's mark is its tick, see `axes/coordGuides.tsx`):
- *
- * - The anchor is the point of the mark nearest the label's center. On an
- *   axis the mark embeds (as its laid-out box records, a group's included),
- *   that is the center clamped into the mark's extent: an edge for a label
- *   outside it, the center itself for one inside. On an axis the mark does
- *   not embed (a dot's size), it is the mark's center, since the mark is
- *   drawn there at its own size.
- * - The offset is what is left, and it is in pixels: the label's half box,
- *   the half size the mark is drawn at on an axis it does not embed, and
- *   the gap past them.
- *
- * The anchor goes through the transform. Each offset goes in the page
- * direction its axis takes at the anchor (`pageDirection`), with the two
- * half boxes measured again along that direction and the gap kept, so an
- * outset label clears its mark by the same pixels in any space, upright.
- * The label's half box is upright, and so is a mark's that embeds no axis;
- * a mark that embeds an axis is drawn along the space, so its half size on
- * the other axis is measured along the direction that axis takes. Through
- * the identity this is `center` again.
+ * What `node` drew in this render, as it lowered: its own items, or, for a
+ * node that draws only its children (a group), theirs.
  */
-export function placedCenter(
+function drawnBy(
+  node: GoFishAST,
+  drawn: WeakMap<GoFishNode, DisplayList.DisplayItem[]>
+): DisplayList.DisplayItem[] {
+  if (!(node instanceof GoFishNode)) return [];
+  return (
+    drawn.get(node) ?? node.children.flatMap((child) => drawnBy(child, drawn))
+  );
+}
+
+/**
+ * Where the label `self`, laid out with its center at `center`, lands on
+ * the page inside the space `space`: against what its mark drew
+ * ({@link placeOnPage}). The mark has lowered by then: the label layer is a
+ * ring whose content, which holds the mark, lowers before its labels.
+ */
+function labelOnPage(
+  { mark, moves }: LabelNodeOptions,
   space: CoordinateTransform,
   center: [number, number],
-  own: Dimensions,
-  target: Dimensions,
-  half: HalfSize
+  self: GoFishNode,
+  half: HalfSize,
+  toPixel: (p: [number, number]) => [number, number]
 ): [number, number] {
-  const labelHalf = [half.hx, half.hy];
-  // Whether the mark embeds each axis, as its laid-out box records (a
-  // group's from its children, `groupEmbeds`), and the half size it is
-  // drawn at on an axis it does not embed.
-  const embeds = target.map((d) => d.embedded === true);
-  const markHalf = target.map((d, k) =>
-    embeds[k] ? 0 : Math.abs(d.size ?? 0) / 2
-  );
-  const anchor: [number, number] = [center[0], center[1]];
-  const steps: { axis: 0 | 1; sign: number; gap: number }[] = [];
-  for (const k of [0, 1] as const) {
-    const c = own[k].center!;
-    const { min, max, center: mid } = target[k];
-    const [lo, hi] =
-      !embeds[k] || min === undefined || max === undefined
-        ? [mid!, mid!]
-        : [Math.min(min, max), Math.max(min, max)];
-    const offset = c - Math.min(Math.max(c, lo), hi);
-    anchor[k] -= offset;
-    if (offset !== 0)
-      steps.push({
-        axis: k,
-        sign: Math.sign(offset),
-        gap: Math.abs(offset) - labelHalf[k] - markHalf[k],
-      });
-  }
-  // A box's half extent along the unit vector `u`, its sides along the
-  // directions `e`.
-  const along = (h: number[], u: [number, number], e: [number, number][]) =>
-    e.reduce((s, ek, k) => s + Math.abs(u[0] * ek[0] + u[1] * ek[1]) * h[k], 0);
-  const upright: [number, number][] = [
-    [1, 0],
-    [0, 1],
+  if (moves === undefined)
+    throw new Error(
+      "[gofish] a label inside a coordinate space was given no moves"
+    );
+  // The mark's center, in the frame `center` is in: the label's laid-out
+  // box and the mark's are in one frame, so their difference carries over.
+  const own = self.dims;
+  const m: [number, number] = [
+    center[0] - own[0].center! + mark.dims[0].center!,
+    center[1] - own[1].center! + mark.dims[1].center!,
   ];
-  // A mark that embeds no axis is drawn upright at its own size, as the
-  // label is. One that embeds an axis is drawn along the space, so its own
-  // size on the other axis lies along the direction that axis takes.
-  const markAxes = embeds.some((e) => e)
-    ? [
-        pageDirection(space, anchor, [1, 0]),
-        pageDirection(space, anchor, [0, 1]),
-      ]
-    : upright;
-  const placed: [number, number] = [...space.transform(anchor)];
-  for (const { axis, sign, gap } of steps) {
-    const u = pageDirection(space, anchor, axis === 0 ? [sign, 0] : [0, sign]);
-    const reach =
-      gap + along(labelHalf, u, upright) + along(markHalf, u, markAxes);
-    placed[0] += u[0] * reach;
-    placed[1] += u[1] * reach;
+  const drawn = drawnBy(mark.node, self.getRenderSession().drawn!);
+  return toPixel(
+    placeOnPage(space, m, moves, half, (p, u) =>
+      itemsReach(drawn, toPixel(p), u)
+    )
+  );
+}
+
+/**
+ * Where a label's center lands on the page a coordinate space maps into,
+ * placed against what its mark drew there. `m` is the mark's center in the
+ * space's frame, and `reach(p, u)` how far the mark's drawing reaches from
+ * the page point `p` along the page direction `u`, or undefined when the
+ * mark drew nothing (then the mark is the point `p`).
+ *
+ * The label starts at the mark's center on the page and takes each of its
+ * moves. A move's direction in the space becomes the direction it takes on
+ * the page at the mark's center (`pageDirection`), and the label goes along
+ * it until it clears the mark's drawing by the move's gap (outside), or until
+ * its far side is the gap inside the drawing (inside), its own half box
+ * measured along that direction. With no moves (a centered label) it sits on
+ * the mark's center. Through the identity, a mark that draws its box reaches
+ * its box's sides, and this is where the layout seats the label.
+ */
+export function placeOnPage(
+  space: CoordinateTransform,
+  m: [number, number],
+  moves: readonly LabelMove[],
+  half: HalfSize,
+  reach: (p: [number, number], u: [number, number]) => number | undefined
+): [number, number] {
+  const p: [number, number] = [...space.transform(m)];
+  const placed: [number, number] = [p[0], p[1]];
+  for (const { dir, outside, gap } of moves) {
+    const u = pageDirection(space, m, [dir[0], dir[1]]);
+    const r = reach(p, u) ?? 0;
+    const own = Math.abs(u[0]) * half.hx + Math.abs(u[1]) * half.hy;
+    const t = outside ? r + gap + own : r - gap - own;
+    placed[0] += u[0] * t;
+    placed[1] += u[1] * t;
   }
   return placed;
 }

@@ -192,6 +192,11 @@ export type RenderSession = {
    *  lowering walk: the map from layout pixels to canvas pixels (the gutter
    *  offset) every `lower` body uses. */
   toPixel?: ToPixel;
+  /** Set by the lower emit driver with `toPixel`: what each node that has
+   *  lowered so far in the walk drew, as `INTERNAL_lower` returned it. A
+   *  label under a coordinate transform reads its mark's here, to place
+   *  itself against what the mark drew (`labels/labelNode.tsx`). */
+  drawn?: WeakMap<GoFishNode, DisplayList.DisplayItem[]>;
   /** The σ-scope registry: the one place σ / posScale is derived,
    *  shared by every scope root in this render. Created on first use
    *  (`getScopeRegistry`). */
@@ -715,10 +720,6 @@ const reportConflict = (type: string, dir: 0 | 1, c: BBoxConflict): void => {
     `[bbox-conflict] ${type} axis ${dir} ${c.key}: asserted=${c.asserted} implied=${c.implied} (owner=${c.owner} prior=${c.priorOwner})`
   );
 };
-
-/** How far apart two children's centers may be and still sit at one point
- *  (`groupEmbeds`): float noise, far below a pixel or a step of any space. */
-const COINCIDENT = 1e-9;
 
 /** Axis-claim signature for a dimension owned by a continuous axis or an
  *  explicit `axes:` override — opaque because (unlike an ordinal's keys) it
@@ -2484,12 +2485,11 @@ export class GoFishNode {
    * mapped point (a scatter bubble). Embedding and sizing ask the one
    * question, so a glyph is never warped and never a length of the space.
    *
-   * Every node's laid-out box records its embedding (`intrinsicDims`, read
-   * through `dims`, and so through a `ref`): a mark states it in the box its
+   * A mark's laid-out box records its embedding too (`intrinsicDims`, read
+   * through `dims`, and so through a `ref`): it states it in the box its
    * layout returns (a rect, ellipse or petal its own flag from here, a
    * placed text or image `false`, an outline drawn through the space
-   * `true`), and a group derives its own from its children
-   * ({@link groupEmbeds}).
+   * `true`). A group's box records none.
    *
    * The glyph revocation only fires INSIDE a coord. Runs AFTER `resolveUnderlyingSpace`, BEFORE `layout`/render;
    * like {@link resolveAliases} it mutates the shared `args.dims` element so the
@@ -2792,13 +2792,6 @@ export class GoFishNode {
     );
 
     this.intrinsicDims = orientDims(elaborateDims(intrinsicDims), direction);
-    // A group's box records its embedding as its children give it (a mark
-    // states its own in the box it returns): see `groupEmbeds`.
-    if (this.children.length > 0) {
-      const embeds = this.groupEmbeds();
-      for (const dir of [0, 1] as const)
-        this.intrinsicDims[dir].embedded = embeds[dir];
-    }
     this.transform = orientTransform(elaborateTransform(transform), direction);
     this.renderData = renderData;
     this._geometry = undefined;
@@ -2825,36 +2818,6 @@ export class GoFishNode {
       this._clearTranslateIfSolved(dir);
     }
     return orientView(this, parentDirection);
-  }
-
-  /**
-   * Whether this group's laid-out box embeds each axis: whether it is a
-   * stretch of the space there, as a mark's own extent is when its size is a
-   * length of the space (`resolveEmbedding`). It is when a child's box
-   * embeds the axis, or when the group places its children at more than one
-   * point along it (a spread or a scatter of dots spans the space between
-   * them). Otherwise every child is drawn at its own size around one point,
-   * and so is the group, as a dot is. Read after the children are placed.
-   */
-  private groupEmbeds(): [boolean, boolean] {
-    const embeds: [boolean, boolean] = [false, false];
-    const lo = [Infinity, Infinity];
-    const hi = [-Infinity, -Infinity];
-    for (const c of this.children) {
-      const dims = c.dims;
-      for (const dir of [0, 1] as const) {
-        const { embedded, center } = dims[dir];
-        if (embedded === true) embeds[dir] = true;
-        // A child its group leaves unplaced on the axis sits at no point there.
-        if (center === undefined) continue;
-        lo[dir] = Math.min(lo[dir], center);
-        hi[dir] = Math.max(hi[dir], center);
-      }
-    }
-    return [
-      embeds[0] || hi[0] - lo[0] > COINCIDENT,
-      embeds[1] || hi[1] - lo[1] > COINCIDENT,
-    ];
   }
 
   /**
@@ -3540,6 +3503,7 @@ export class GoFishNode {
       );
     const drawn = this.filtered(items, pageBox);
     if (visibility === "shape") markShapeOnly(drawn);
+    session.drawn?.set(this, drawn);
     return drawn;
   }
 

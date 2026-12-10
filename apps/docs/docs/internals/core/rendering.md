@@ -130,8 +130,8 @@ its box's center goes through the transform, and every point it draws moves by
 that same shift (`placedShift` in `lowerHelpers.ts`), so it keeps its size and
 stays upright, as a rect with no embedded axis does. A label also reads the page
 direction an axis of the space takes at a point (`pageDirection`), the image of a
-short step along it, so its pixel gap goes the way "out" goes on the page (see
-[Labels](/internals/frontend/labels)).
+short step along it, so its pixel gap goes the way "out" goes on the page, and it
+clears what its mark drew there (see [Labels](/internals/frontend/labels)).
 
 ## The lower pass
 
@@ -150,7 +150,10 @@ via `INTERNAL_lower`, which:
 - looks up the node's `_lower` method (its per-primitive lowering — the extension
   point), and the session `toPixel`;
 - calls `_lower({ intrinsicDims, transform, renderData, coordinateTransform, toPixel },
-children, node)`, which returns that node's `DisplayItem[]` fragment.
+children, node)`, which returns that node's `DisplayItem[]` fragment;
+- records that fragment on the render session (`drawn`, which the driver resets each
+  lowering), so a node that lowers later can read what an earlier one drew: a label
+  under a coordinate transform is placed against its mark's drawing.
 
 `.label(...)` contributes nothing special here. It used to lower a raw `TextItem`
 alongside the labeled mark's own fragment (`lowerLabelItems`); a label is now

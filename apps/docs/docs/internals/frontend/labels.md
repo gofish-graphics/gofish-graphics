@@ -10,6 +10,7 @@ covers:
   - packages/gofish-graphics/src/ast/labels/labelPlacement.ts
   - packages/gofish-graphics/src/ast/labels/autoLabelColor.ts
   - packages/gofish-graphics/src/ast/labels/labelNode.tsx
+  - packages/gofish-graphics/src/ast/displayList/reach.ts
   - packages/gofish-graphics/src/ast/labels/strategies.ts
   - packages/gofish-graphics/src/ast/labels/placeStep.ts
   - packages/gofish-graphics/src/ast/labels/collide.ts
@@ -326,40 +327,68 @@ warns when it draws past a canvas it does (see `drawnOverflow` in
 
 A chart's label tier is inside its `coord`, so the constraints seat a label in
 the space's own frame, beside its mark's box there. A label is not bent by the
-space: it is placed (#952). Its node is given its mark's box (`mark`: a ref
-to the mark, or for an axis's tick label under a coord, the tick, which
-places its label itself along its own direction: `placeLabel`), and
-when it lowers under a coordinate transform (`placedCenter`) it splits where
-the layout put it, per axis, into an anchor and an offset:
+space: it is placed (#952), on the page, against what its mark drew there.
+Its node is given its mark (`mark`: the box of a ref to the mark, and the
+mark's node) and the sides its position string seats it against, as moves
+(`moves`, from `labelMoves` in `elaborate.tsx`). A move is a direction of the
+space's frame, whether the label goes past the mark's outline or stays inside
+it, and a gap in pixels:
 
-- The anchor is the point of the mark nearest the label's center. On an axis
-  the mark embeds, that is the center clamped into the mark's extent: an edge
-  for an outset label, the center itself for a centered or inset one. On an
-  axis the mark does not embed (a dot's size), it is the mark's center,
-  because the mark is drawn there at its own size. Whether the mark embeds an
-  axis is what its laid-out box records, read through the ref: a shape's own
-  flag, and for a group (an operator over marks) its children's, as
-  [Layout & Render Passes](/internals/layout/passes#pass-8-5-embedding-resolution)
-  describes. A column of dots spread along the radius embeds the radius and
-  sits at one angle.
-- The offset is the rest, in pixels: the label's half box, the mark's half
-  size on an axis it does not embed, and the gap past them.
+- `"outset-top"` (and `"outset"`) is one move, out of the top edge, past the
+  outline by `offset`. On a polar chart the top edge is the outer one, so
+  the move goes out along the radius.
+- `"inset-top"` is one move toward the top edge, its far side `offset` inside
+  the outline.
+- An `align` of `"start"` or `"end"` adds a move toward that side on the
+  other axis: flush with the outline for an outset label, `offset` inside it
+  for an inset one. `"center"` adds none.
+- `"center"` has no moves.
 
-The anchor goes through the transform. Each offset goes in the page direction
-its axis takes at the anchor (`pageDirection`), with both half boxes measured
-again along that direction and the gap kept. The label's box is upright, and
-so is a mark's that embeds no axis. A mark that embeds an axis is drawn along
-the space, so its half size on the other axis is measured along the direction
-that axis takes there. So an outset label on a polar
-wedge sits its gap past the wedge's outer end, upright, and a label at 3
-o'clock clears its mark by its half width, not its half height. Through the
-identity the split adds back up to where the layout put it, and with no
-coordinate transform the label is drawn there directly. Where the transform
+When the label lowers under a coordinate transform (`placeOnPage` in
+`labelNode.tsx`), it starts at its mark's center on the page, the image of the
+center of the mark's box. Each move's direction becomes the direction it takes
+on the page at that point (`pageDirection`), and the label goes along it until
+its own half box, measured along that direction, clears the mark's drawing by
+the gap, or sits the gap inside it. The mark's drawing is what its node
+lowered in this render, the display items it returned, or for a group its
+children's: `INTERNAL_lower` records every node's on the render session
+(`drawn`), and the label reads its mark's there. The mark has lowered by
+then, because the label layer's content, which holds the mark, lowers before
+its labels, as the auto label color also relies on.
+
+How far a drawing reaches along a page direction is the most of the dot
+product with that direction over the points it puts ink on
+(`itemsReach` in `displayList/reach.ts`): exact for rects, ellipses, and the
+lines and curves of a path. A closed path reaches as far as its edge; an open
+path has no inside, so its ink is its stroke, the path widened by half the
+stroke's width. A text reaches as far as its measured box. A mark that drew
+nothing (a blank) is the point at its center.
+
+So the same rule places a label on a wedge, a dot, a bar drawn as a stroked
+line of a fixed pixel width, and a group of any of these, and no label reads
+whether its mark embeds an axis. An outset label on a polar wedge sits its
+gap past the wedge's outer arc. A label on a column of dots along the radius
+clears the outer dot. The reach is a projection: the label clears every point
+of the drawing measured along its direction, so beside a wedge it clears the
+wedge's far corner, a little more than the edge at its own radius.
+
+Through the identity a mark that draws its box reaches its box's sides, so
+the moves put the label exactly where the constraints seated it
+(`placedText.test.ts` checks every position string). With no coordinate
+transform the label is drawn at its seat directly: there the layout's frame
+is the page, and the seat is already against the box. Where the transform
 folds a step to a point (the center of a polar space, along the angle), there
-is no direction, and the axis's own direction is kept.
+is no direction, and the move's own direction is kept.
+
+An axis's tick label under a coord is placed by the same rule: its mark is
+its tick, a segment the tick draws, and its one move runs along the tick,
+`LABEL_TICK_GAP` pixels past it (`axes/coordGuides.tsx`). An axis title is not
+placed against a mark: it sits past the tick labels of its whole axis, so its
+coord gives its page point (`at`).
 
 The room a label takes is still claimed in the space's frame, before it is
-placed, so under a coord it is the room the label takes in the unbent layout.
+placed, so under a coord it is the room the label takes in the unbent layout,
+not where it is drawn.
 
 ## Placement strategies
 

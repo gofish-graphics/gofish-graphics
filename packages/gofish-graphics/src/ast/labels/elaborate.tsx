@@ -7,7 +7,7 @@ import { pitch } from "../../families/spacing";
 import { GoFishNode } from "../_node";
 import type { GoFishAST } from "../_ast";
 import { GoFishRef } from "../_ref";
-import { LabelText, type LabelNode } from "./labelNode";
+import { LabelText, type LabelMove, type LabelNode } from "./labelNode";
 import { Constraint } from "../constraints";
 import type { AlignAnchor } from "../constraints/shared";
 import { placedOutlines, type Outline } from "../geometry";
@@ -316,6 +316,49 @@ function buildLabelConstraints(
   return cs;
 }
 
+/**
+ * The moves a label at a position string takes inside a coordinate space
+ * (`placeOnPage`): the sides `buildLabelConstraints` seats it against, each
+ * as a direction of the frame the label is laid out in, with the same gaps.
+ * Past the edge the position names, by `offset`, for an outset label, or
+ * `offset` inside it for an inset one; on the cross axis, flush with the
+ * side `align` names for an outset label, or `offset` inside it for an inset
+ * one, and nothing for `"center"`. Through the identity the label lands
+ * where those constraints seat it. `yDirection` is the y direction of the
+ * constraints' frame; the label's frame (the one a coordinate transform
+ * reads) runs y down.
+ */
+function labelMoves(
+  positionStr: LabelPosition,
+  offsetOpt: number | undefined,
+  yDirection: AxisDirection
+): LabelMove[] {
+  if (positionStr === "center") return [];
+  const { side, edge: rawEdge, align } = parseLabelPosition(positionStr);
+  const edge = rawEdge ?? "top";
+  const offset = offsetOpt ?? DEFAULT_OFFSET;
+  const main = edge === "left" || edge === "right" ? 0 : 1;
+  // A side in the constraints' axis order, as a direction of the frame.
+  const toward = (axis: number, anchor: AlignAnchor): [number, number] => {
+    const s = anchor === "end" ? 1 : -1;
+    return axis === 0 ? [s, 0] : [0, s * yDirection];
+  };
+  const moves: LabelMove[] = [
+    {
+      dir: toward(main, edgeAnchor(edge, yDirection)),
+      outside: side === "outset",
+      gap: offset,
+    },
+  ];
+  if (align !== "center")
+    moves.push({
+      dir: toward(1 - main, crossAlignAnchor(edge, align, yDirection)),
+      outside: false,
+      gap: side === "outset" ? 0 : offset,
+    });
+  return moves;
+}
+
 /** A label the pass seats: one spec on one target, at its placement: a
  *  position string, a `Placement` strategy, or `"outline"`, a default the
  *  chooser reads from the target's outline (see `GoFishNode.labelPlacement`). */
@@ -392,7 +435,15 @@ function drawLabels(
       rotate: spec.rotate,
       halo: spec.halo,
       background: spec.background,
-      mark: stand,
+      mark: {
+        get dims() {
+          return stand.dims;
+        },
+        node: target,
+      },
+      moves: isChosen(placement)
+        ? undefined
+        : labelMoves(placement, spec.offset, yDirection),
     });
     texts.push(label.node);
     seated.push(label);
