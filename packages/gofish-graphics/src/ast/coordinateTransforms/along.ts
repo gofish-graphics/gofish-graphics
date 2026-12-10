@@ -119,15 +119,13 @@ export const pathBand = (
     const k = 1 + a[0] * b[0] + a[1] * b[1];
     return k < 1e-6 ? a : [(a[0] + b[0]) / k, (a[1] + b[1]) / k];
   };
+  // A closed path's two ends are one corner.
+  const seam = closed ? miter(normals[m - 1], normals[0]) : undefined;
   const M: PlanePoint[] = P.map((_, i) =>
     i === 0
-      ? closed
-        ? miter(normals[m - 1], normals[0])
-        : normals[0]
+      ? (seam ?? normals[0])
       : i === m
-        ? closed
-          ? miter(normals[m - 1], normals[0])
-          : normals[m - 1]
+        ? (seam ?? normals[m - 1])
         : miter(normals[i - 1], normals[i])
   );
   const length = cum[m];

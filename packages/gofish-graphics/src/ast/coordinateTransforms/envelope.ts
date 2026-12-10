@@ -5,6 +5,7 @@
 import { CoordinateTransform } from "./coord";
 import { withWire, type CoordWire } from "../wire";
 import { fitPlane, flipToPlane, type PlanePoint } from "./operand";
+import { ringExtent } from "../geometry/box";
 
 /** How a coordinate of an envelope measures its data: by length along it,
  *  or by the area it fills. */
@@ -116,8 +117,9 @@ export const silhouette = (
   span: (h: number) => [number, number];
 } => {
   const other = axis === 0 ? 1 : 0;
-  const lo0 = Math.min(...ring.map((p) => p[axis]));
-  const length = Math.max(...ring.map((p) => p[axis])) - lo0;
+  const box = ringExtent(ring);
+  const lo0 = axis === 0 ? box.minX : box.minY;
+  const length = (axis === 0 ? box.maxX : box.maxY) - lo0;
   const lows: number[] = [];
   const highs: number[] = [];
   for (let i = 0; i <= LEVELS; i++) {

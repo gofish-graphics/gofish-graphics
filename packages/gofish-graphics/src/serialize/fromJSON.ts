@@ -283,15 +283,13 @@ export function resolveRefSelection(
 
 function resolveCoordConfig(
   coordSpec: Record<string, any>,
-  ctx: IRContext | undefined
+  ctx: IRContext
 ): any {
   const { type, ...raw } = coordSpec;
   // The shape a coord reads (`Coord.along(path)`) is a mark again.
   const accepted = Frontend.COORDS[type]?.fields;
   const opts =
-    ctx !== undefined && accepted !== undefined
-      ? resolveHeldNodes(accepted, raw, ctx)
-      : raw;
+    accepted !== undefined ? resolveHeldNodes(accepted, raw, ctx) : raw;
   const coord = rebuild("coord", type, opts);
   if (coord === undefined) {
     throw new Error(`Unknown coord type: ${String(type)}`);
@@ -361,7 +359,7 @@ function resolveHeldNodes(
  *  names. */
 export function resolveCoordOption(
   raw: Record<string, any>,
-  ctx?: IRContext
+  ctx: IRContext
 ): Record<string, any> {
   const resolved: Record<string, any> = { ...raw };
   if (

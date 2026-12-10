@@ -62,12 +62,17 @@ export const spiral = (opts: SpiralOptions = {}): CoordinateTransform => {
             );
           return s;
         };
+        // A turn and the distance between turns, in budget units, read
+        // once the scopes are solved: on the map's first call.
+        let scaled: { turn: number; out: number } | undefined;
         const map = (u: number, v: number): [number, number] => {
-          const turns =
-            period === undefined
-              ? u / (2 * Math.PI)
-              : u / (period * sigma(0, "period"));
-          const out = pitch === undefined ? radius : pitch * sigma(1, "pitch");
+          scaled ??= {
+            turn:
+              period === undefined ? 2 * Math.PI : period * sigma(0, "period"),
+            out: pitch === undefined ? radius : pitch * sigma(1, "pitch"),
+          };
+          const turns = u / scaled.turn;
+          const out = scaled.out;
           const r = v + out * turns;
           const a = 2 * Math.PI * turns;
           return [r * Math.sin(a), r * Math.cos(a)];
