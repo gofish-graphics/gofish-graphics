@@ -62,7 +62,7 @@ nicing, no zero included in the domain, and no padding: a longitude of −100 is
 `x` and `y` always work, and inside a `geo` space they mean longitude and
 latitude. The space also declares the names `lon` and `lat`, which you can use
 wherever an axis is named: as a key of a mark's or a scatter's `dims` keyword,
-and as an operator's `dir`.
+as an operator's `dir`, and as a key of the chart's `axes` and `grid` keywords.
 
 ```python
 chart(cities, coord=Coord.geo("equalEarth")) \

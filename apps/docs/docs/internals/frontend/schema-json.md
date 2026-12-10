@@ -4229,6 +4229,20 @@ for the API.
               ],
               "description": "Axis title. A string sets it; false suppresses the inferred title."
             },
+            "at": {
+              "anyOf": [
+                {
+                  "enum": ["start", "end"]
+                },
+                {
+                  "$ref": "#/$defs/Number"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "description": "Under a coordinate transform, where the axis sits along the other coordinate: \"start\" or \"end\" for an edge of the coordinate space, or a value of the other coordinate (a number, or a category). Omitted, the axis sits at the start, or at the end where the other coordinate grows out of a fixed zero, as a radius does from the center: a polar angle axis sits on the outer ring. Under a coordinate transform the options are title and at only."
+            },
             "side": {
               "enum": ["start", "end"],
               "description": "Which frame edge the axis sits on: \"start\" is the near (origin) edge, \"end\" the far edge. Omitted, a continuous x-axis sits at the visual bottom."
@@ -4268,7 +4282,7 @@ for the API.
           }
         }
       ],
-      "description": "One axis's options: a boolean shows or hides it (title inferred); an object sets title, side, label (angle and align), its levels, and their dividers."
+      "description": "One axis's options: a boolean shows or hides it (title inferred); an object sets title, side, label (angle and align), its levels, and their dividers, or, under a coordinate transform, title and at."
     },
     "AxisLabelOptions": {
       "type": "object",
@@ -4313,6 +4327,34 @@ for the API.
         }
       },
       "description": "How one axis's labels are drawn: their angle and their alignment, each per level by the same depths as `levels`."
+    },
+    "CoordAxesOptions": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/AxisOptions"
+          }
+        }
+      ],
+      "description": "A chart's or coord layer's axes: a boolean shows or hides every axis; an object sets each axis on its own, keyed by its name (x and y, or under a coord its coordinates' names)."
+    },
+    "GridOptions": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "object",
+          "additionalProperties": {
+            "type": "boolean"
+          }
+        }
+      ],
+      "description": "A coord's grid lines: a boolean for every coordinate, or one per coordinate keyed by its name."
     },
     "AxesOptions": {
       "anyOf": [
@@ -4570,9 +4612,14 @@ for the API.
           "description": "Color scale for every mark, made by a call in the Color family: Color.palette(...) or Color.gradient(...)."
         },
         "axes": {
-          "$ref": "#/$defs/AxesOptions",
-          "description": "Draw this chart's axes: a boolean for both axes, or per-axis options {x?, y?}. It applies at this chart: a nested chart reads its own, and draws only the axes of the domains it owns. A chart that turns an axis off hides it; no chart inside it draws that axis instead.",
+          "$ref": "#/$defs/CoordAxesOptions",
+          "description": "Draw this chart's axes: a boolean for both axes, or per-axis options keyed by axis name. It applies at this chart: a nested chart reads its own, and draws only the axes of the domains it owns. A chart that turns an axis off hides it; no chart inside it draws that axis instead. Under a coord, the keys are its coordinates' names (theta and r under Coord.polar() and Coord.clock(), lon and lat under Coord.geo()) or x and y, and an object turns on each axis it leaves out. A coord's axes are drawn only when axes is given (#1110).",
           "default": true
+        },
+        "grid": {
+          "$ref": "#/$defs/GridOptions",
+          "description": "Under a coord, draw grid lines: lines of constant coordinate at the ticks of each continuous axis, drawn through the coord so they bend with it. A boolean for both coordinates, or one per coordinate keyed by its name. A chart in linear coordinates has no grid lines yet.",
+          "default": false
         },
         "legend": {
           "$ref": "#/$defs/LegendOptions",

@@ -2567,32 +2567,27 @@ export class GoFishNode {
     // axes still happen via explicit operator `axes:` overrides, which the
     // override branch honors regardless.
 
-    // Coordinate-transform nodes (polar, clock, wavy, geo, etc.) manage their
-    // own coordinate space; Cartesian axes make no sense for them or their
-    // children. Collect directional axis overrides from the subtree so the
-    // coord's render function can honour per-operator axis: true/false.
+    // A coordinate transform (polar, clock, wavy, geo, ...) draws its own
+    // axes, from the `axes` and `grid` options of the chart or layer that
+    // gives it (`axes/coordGuides.tsx`), so no Cartesian axis is drawn in
+    // it. An operator's `axes` option inside it would draw nothing, so it
+    // is an error rather than silently dropped.
     if (this.type === "coord") {
-      let polarAxisX: boolean | undefined = undefined;
-      let polarAxisY: boolean | undefined = undefined;
-      const collectOverrides = (n: GoFishNode) => {
-        if (n._axisOverride) {
-          const dir = n.axisDir;
-          // If the node carries a direction tag, only apply override to that dim.
-          // Otherwise (e.g. scatter with no dir) apply to both.
-          if (dir !== 1 && n._axisOverride.x !== undefined)
-            polarAxisX = n._axisOverride.x;
-          if (dir !== 0 && n._axisOverride.y !== undefined)
-            polarAxisY = n._axisOverride.y;
-        }
+      const rejectOverrides = (n: GoFishNode) => {
+        if (n._axisOverride)
+          throw new Error(
+            `[gofish] ${n.type}: an operator's axes option does nothing ` +
+              `inside a coordinate transform. Give the axes on the chart or ` +
+              `layer with the coord, keyed by its coordinates (e.g. ` +
+              `axes: { theta: false, r: true }).`
+          );
         n.children.forEach((c) => {
-          if (c instanceof GoFishNode) collectOverrides(c);
+          if (c instanceof GoFishNode) rejectOverrides(c);
         });
       };
       this.children.forEach((c) => {
-        if (c instanceof GoFishNode) collectOverrides(c);
+        if (c instanceof GoFishNode) rejectOverrides(c);
       });
-      if (polarAxisX !== undefined) (this as any)._polarAxisX = polarAxisX;
-      if (polarAxisY !== undefined) (this as any)._polarAxisY = polarAxisY;
 
       const allClaimed = new Map<0 | 1, string>([
         [0, AXIS_CLAIM_OPAQUE],
@@ -2602,9 +2597,8 @@ export class GoFishNode {
         if (c instanceof GoFishNode)
           c.resolveAxes(allClaimed, c.axesBelow(enabled));
       });
-      // _axisOverride can set axisX/Y on descendants even when claimed,
-      // which would apply Cartesian axis budgets in polar coordinate space.
-      // Clear them so only the polar axis path (via _polarAxisX/Y) applies.
+      // A claim below can still set a descendant's axisX/Y, which would
+      // apply Cartesian axis budgets in the coordinate space: clear them.
       const clearCartesianAxes = (n: GoFishNode): void => {
         n.axis.x = undefined;
         n.axis.y = undefined;

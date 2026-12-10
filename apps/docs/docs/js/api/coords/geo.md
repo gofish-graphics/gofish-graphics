@@ -73,7 +73,7 @@ either of them being re-scaled.
 `x` and `y` always work, and inside a `geo` space they mean longitude and
 latitude. The space also declares the names `lon` and `lat`, which you can use
 wherever an axis is named: as a key of a mark's or a scatter's `dims` option,
-and as an operator's `dir`.
+as an operator's `dir`, and as a key of the chart's `axes` and `grid` options.
 
 ```ts
 chart(cities, { coord: Coord.geo("equalEarth") })

@@ -36,7 +36,8 @@ import { bakeChildren } from "../coordinateTransforms/bake";
 import { applyFilter, displayFilter, type WithEffect } from "../drawEffect";
 import { createNodeOperatorSequential } from "../withGoFish";
 import { GoFishAST } from "../_ast";
-import type { AxesOptions } from "../gofish";
+import type { CoordAxesOptions } from "../gofish";
+import type { GridOptions } from "../axes/coordGuides";
 import { NestedOperand, nestedGap } from "../constraints/nestedOperand";
 import { fromFrameStart, orientView, rawPlaceable } from "../axisDirection";
 import {
@@ -205,9 +206,10 @@ const chainsOf = (
 export type LayerOptions = {
   key?: string;
   /** Lays the children out in this coordinate space: the layer is then the
-   *  space's box (`coord`), and takes its `axes` and `padding`. */
+   *  space's box (`coord`), and takes its `axes`, `grid` and `padding`. */
   coord?: CoordinateTransform;
-  axes?: AxesOptions;
+  axes?: CoordAxesOptions;
+  grid?: GridOptions;
   padding?: number;
   transform?: { scale?: { x?: number; y?: number } };
   box?: boolean;

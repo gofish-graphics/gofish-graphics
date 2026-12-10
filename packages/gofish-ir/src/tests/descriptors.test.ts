@@ -200,6 +200,7 @@ for (const type of Object.keys(OPERATORS)) {
 const SCHEMA_OPTION_TYPE_KEYS: Record<string, Record<string, true>> = {
   AxisOptions: {
     title: true,
+    at: true,
     side: true,
     label: true,
     levels: true,

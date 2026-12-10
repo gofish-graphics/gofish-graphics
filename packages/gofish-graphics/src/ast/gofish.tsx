@@ -155,6 +155,10 @@ export type PixelPosScales = [
 ];
 
 export type AxesOptions = boolean | { x?: AxisOptions; y?: AxisOptions };
+/** A chart's or coord layer's `axes`: per axis, keyed by its name, `x` and
+ *  `y`, or under a coord its coordinates' names (`theta`, `r`; `lon`,
+ *  `lat`), which `axes/coordGuides.tsx` reads. */
+export type CoordAxesOptions = boolean | Partial<Record<string, AxisOptions>>;
 
 /**
  * Which legend entries a chart draws. A legend holds the guides of the
@@ -213,6 +217,11 @@ export type AxisOptions =
   | boolean
   | {
       title?: string | false;
+      /** Under a coord: where the axis sits along the other coordinate, an
+       *  edge of the space (`"start"`, `"end"`) or a value of the other
+       *  coordinate (`axes/coordGuides.tsx`). A Cartesian axis takes
+       *  `side`. */
+      at?: "start" | "end" | number | string;
       side?: "start" | "end";
       /** How the axis's labels are drawn: their `angle` and `align`, each
        *  per level (see `AxisLabelOptions`). */

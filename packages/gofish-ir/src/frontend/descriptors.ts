@@ -527,13 +527,17 @@ const axisLabelOptions: FieldSpec = {
  *  object of named options. Mirrors the JS `AxisOptions` in
  *  `gofish-graphics/src/ast/gofish.tsx`. */
 const axisOptions: FieldSpec = {
-  doc: "One axis's options: a boolean shows or hides it (title inferred); an object sets title, side, label (angle and align), its levels, and their dividers.",
+  doc: "One axis's options: a boolean shows or hides it (title inferred); an object sets title, side, label (angle and align), its levels, and their dividers, or, under a coordinate transform, title and at.",
   type: t.union(
     t.boolean,
     t.object({
       title: {
         type: t.union(t.string, t.literal(false)),
         doc: "Axis title. A string sets it; false suppresses the inferred title.",
+      },
+      at: {
+        type: t.union(t.enum("start", "end"), t.number, t.string),
+        doc: 'Under a coordinate transform, where the axis sits along the other coordinate: "start" or "end" for an edge of the coordinate space, or a value of the other coordinate (a number, or a category). Omitted, the axis sits at the start, or at the end where the other coordinate grows out of a fixed zero, as a radius does from the center: a polar angle axis sits on the outer ring. Under a coordinate transform the options are title and at only.',
       },
       side: {
         type: t.enum("start", "end"),
@@ -1477,9 +1481,14 @@ export const CHART_OPTIONS: FieldGroup = group({
     doc: "Color scale for every mark, made by a call in the Color family: Color.palette(...) or Color.gradient(...).",
   },
   axes: {
-    type: t.ref("AxesOptions"),
+    type: t.ref("CoordAxesOptions"),
     default: true,
-    doc: "Draw this chart's axes: a boolean for both axes, or per-axis options {x?, y?}. It applies at this chart: a nested chart reads its own, and draws only the axes of the domains it owns. A chart that turns an axis off hides it; no chart inside it draws that axis instead.",
+    doc: "Draw this chart's axes: a boolean for both axes, or per-axis options keyed by axis name. It applies at this chart: a nested chart reads its own, and draws only the axes of the domains it owns. A chart that turns an axis off hides it; no chart inside it draws that axis instead. Under a coord, the keys are its coordinates' names (theta and r under Coord.polar() and Coord.clock(), lon and lat under Coord.geo()) or x and y, and an object turns on each axis it leaves out. A coord's axes are drawn only when axes is given (#1110).",
+  },
+  grid: {
+    type: t.ref("GridOptions"),
+    default: false,
+    doc: "Under a coord, draw grid lines: lines of constant coordinate at the ticks of each continuous axis, drawn through the coord so they bend with it. A boolean for both coordinates, or one per coordinate keyed by its name. A chart in linear coordinates has no grid lines yet.",
   },
   legend: {
     type: t.ref("LegendOptions"),
@@ -1513,6 +1522,14 @@ export const CHART_OPTIONS: FieldGroup = group({
 export const OPTION_TYPES: Readonly<Record<string, FieldSpec>> = {
   AxisOptions: axisOptions,
   AxisLabelOptions: axisLabelOptions,
+  CoordAxesOptions: {
+    doc: "A chart's or coord layer's axes: a boolean shows or hides every axis; an object sets each axis on its own, keyed by its name (x and y, or under a coord its coordinates' names).",
+    type: t.union(t.boolean, t.record(t.ref("AxisOptions"))),
+  },
+  GridOptions: {
+    doc: "A coord's grid lines: a boolean for every coordinate, or one per coordinate keyed by its name.",
+    type: t.union(t.boolean, t.record(t.boolean)),
+  },
   AxesOptions: {
     doc: "Per-node axis override: a boolean shows or hides both axes; an object sets each axis on its own.",
     type: t.union(
@@ -2788,8 +2805,13 @@ export const COMBINATOR_MARKS: Record<string, ConstructDescriptor> = {
         doc: "Coordinate transform (`Coord.polar()`, `Coord.clock()`, `Coord.wavy()`, ...) the children are drawn in. Given one, the layer becomes that coordinate boundary.",
       },
       axes: {
-        type: t.ref("AxesOptions"),
-        doc: "Draw the coordinate axes of this layer's `coord`. Ignored on a layer with no `coord`.",
+        type: t.ref("CoordAxesOptions"),
+        doc: "Draw the axes of this layer's `coord`, keyed by its coordinates' names (theta and r under Coord.polar()) or x and y. Ignored on a layer with no `coord`.",
+      },
+      grid: {
+        type: t.ref("GridOptions"),
+        default: false,
+        doc: "Draw grid lines of this layer's `coord`: lines of constant coordinate at each continuous axis's ticks. A boolean, or one per coordinate keyed by its name. Ignored on a layer with no `coord`.",
       },
       padding: {
         type: t.number,

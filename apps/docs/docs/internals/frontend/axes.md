@@ -9,6 +9,7 @@ covers:
   - packages/gofish-graphics/src/ast/axes/levels.ts
   - packages/gofish-graphics/src/ast/axes/timeRows.ts
   - packages/gofish-graphics/src/ast/axes/autoLabelAngle.ts
+  - packages/gofish-graphics/src/ast/axes/coordGuides.tsx
   - packages/gofish-graphics/src/ast/choice/choose.ts
   - packages/gofish-graphics/src/ast/_node.ts
 ---
@@ -730,8 +731,51 @@ the Gapminder curves row, titles its own axes. A node that is no chart
 carries no request, so an axis an operator's override draws gets no title.
 
 A coordinate space owns no cartesian axes (`resolveAxes` clears them), so a
-pie gets no cartesian title. It titles its own axes (the radial title, see
-[Flattening the Scenegraph](/internals/layout/coord-flattening)).
+pie gets no cartesian title. It draws and titles its own axes (see
+[Axes under a coordinate space](#axes-under-a-coordinate-space)). An
+operator's `axes` option inside it would draw nothing, so `resolveAxes`
+rejects it.
+
+## Axes under a coordinate space
+
+A `coord` draws its axes and grid lines by one rule for every space
+(`axes/coordGuides.tsx`), read off its box, the map its scopes solved, and
+its transform, with no drawing code of any one space:
+
+- A grid line is a line of constant coordinate across the box, drawn through
+  the transform as a rect's midline is, so it bends with the space.
+- An axis is the grid line at an edge of the box, or at a value of the other
+  coordinate (`at`). Left out, it sits at the start edge, or at the end edge
+  when the other coordinate has `HasZero` (its start is the point the space
+  grows from): a polar angle axis is the outer ring, and the radius axis is
+  the spoke at angle 0.
+- A tick is a straight segment of the page, 4 px long, leaving the axis the
+  way the other coordinate's grid line runs there (`pageDirection`).
+- A tick label is a label (`LabelText`) whose mark is its tick, so it is
+  placed upright a gap past the tick's end, as any label under a coord is
+  (`placedCenter`, see [Labels](/internals/frontend/labels)). A title is a
+  label past the end of its axis line. An axis that cycles has no end, so it
+  gets no title unless one is asked for.
+
+The ticks are the round values of the data the box holds, about one per
+30 px of the axis on the page, up to 10. On an axis that cycles they are one
+turn of data from where the data starts. A tick that lands where an earlier
+one did (the two ends of a turn) is drawn once, a tick whose segment lies
+along another axis's line (the radius axis's last tick, on the outer ring) is
+not drawn, and a label that would overlap an earlier one of its axis is
+dropped with its tick. An ordinal axis has a label at each band's center and
+no ticks.
+
+The options are the chart's `axes` and `grid`, keyed by the coordinate's
+names (`theta`, `r`; `lon`, `lat`) or `x` and `y`. A coord's axes take
+`title` and `at` only. The coord builds its guides in `layout`, once its
+content is fit, lays them out in its own frame, and lowers grid lines under
+its content and axes, ticks and labels over it. They are not its children,
+so the type, claim and paint passes over its content never see them. With
+guides, a coord fills the box it is given and centers its content and guides
+in it: the padding is their room. A coord's guides should claim their room
+as a chart's axes do (#1290). A chart's own axes are still elaborated by the
+Cartesian path above, not by this rule.
 
 The title ring (`axisTitles`) centers each title on the axis shape it
 describes, not on the plot:
@@ -774,5 +818,5 @@ solve). The chart-level `axes` option
 still drives both the axes and their titles. Axis titles used to
 render as raw `<text>` elements in `gofish.tsx`'s `render()` behind fixed
 40px margins, and later as one wrapper around the whole chart. Both are gone:
-a title is now a ring of its axis owner's chrome. Polar/coord axes are still drawn by `coord.tsx` and are not yet
-elaborated.
+a title is now a ring of its axis owner's chrome. A coord's axes are drawn by
+`axes/coordGuides.tsx` (see above).

@@ -195,6 +195,27 @@ For polar charts, combine with `coord` (and `padding` for label room):
 chart(seafood, coord=Coord.clock(), axes=True, padding=80)
 ```
 
+Under a `coord`, `axes` is keyed by the space's names for its coordinates
+(`"theta"` and `"r"` under `Coord.polar()` and `Coord.clock()`, `"lon"` and
+`"lat"` under `Coord.geo()`) or by `"x"` and `"y"`. A dict turns on each axis
+it leaves out. A coord draws its axes only when `axes` is given (#1110). An
+axis takes `"title"` and `"at"`. `"at"` is where it sits along the other
+coordinate: `"start"` or `"end"` for an edge of the space, or a value of the
+other coordinate. Left out, an axis sits at the start edge, or at the end edge
+when the other coordinate grows out of a fixed zero, so a polar angle axis is
+the outer ring and the radius axis is the spoke at angle 0.
+
+`grid` draws grid lines, the lines of constant coordinate at each continuous
+axis's ticks, through the coord: `True` for both coordinates, or a dict keyed
+by coordinate name. A chart with no `coord` takes neither `grid` nor `"at"`.
+
+```python
+chart(data, coord=Coord.clock(), axes=True, grid=True)
+chart(data, coord=Coord.clock(), axes={"theta": False})  # the radius axis only
+chart(data, coord=Coord.clock(), axes={"theta": {"at": 50}, "r": {"at": 6}})
+chart(world, coord=Coord.geo("equalEarth"), grid=True)
+```
+
 Per-operator overrides use the same shape on
 [`spread`](/python/api/operators/spread) / [`scatter`](/python/api/operators/scatter):
 

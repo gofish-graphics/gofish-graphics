@@ -39,7 +39,6 @@ def story_polar():
                 by="lake",
                 x="lake",
                 w=2 * math.pi,
-                axes={"x": False, "y": True},
             ).translate(y=50),
             stack(by=field("species").sort("count"), dir="y"),
         )

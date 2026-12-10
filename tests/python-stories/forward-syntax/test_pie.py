@@ -42,11 +42,18 @@ def story_small_multiples():
 
 def story_rose():
     return (
-        # A wider polar inset, so the rotated radial title fits until the
+        # A wider polar inset, so the radial title fits until the
         # coord reserves what its axes draw (#1165).
-        chart(NIGHTINGALE, coord=Coord.clock(), axes=True, padding=40, w=400, h=400)
+        chart(
+            NIGHTINGALE,
+            coord=Coord.clock(),
+            axes={"theta": False},
+            padding=40,
+            w=400,
+            h=400,
+        )
         .flow(
-            spread(by="Month", dir="x", spacing=0, axes={"x": False, "y": True}),
+            spread(by="Month", dir="x", spacing=0),
             stack(by="Type", dir="y"),
             derive(lambda d: [{**row, "Death": math.sqrt(row["Death"])} for row in d]),
         )

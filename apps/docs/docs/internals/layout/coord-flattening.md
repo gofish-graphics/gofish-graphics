@@ -253,8 +253,9 @@ where that meets the canvas:
   interior layout runs in the coordinate space's own upward order and is stored, like
   everything else, in y-down numbers (`y = −coordinate y`).
 - Its lower hands its interior `inPixels(transform)`, which reflects y on the way in
-  and on the way out, so each warped primitive lands in y-down pixels. The grid and
-  polar axes it draws itself are computed in the plane and mapped by `planeToPixel`.
+  and on the way out, so each warped primitive lands in y-down pixels. Its axes and
+  grid lines (`axes/coordGuides.tsx`) are nodes laid out in its interior and lowered
+  the same way, under and over its content.
 - Its own box has the interior's direction too (`-1`: it is seated from its bottom,
   like a chart), so it reads and places its children through the ordinary node
   boundary (see [Axis direction](/internals/layout/passes#axis-direction)), and
@@ -337,15 +338,15 @@ between a curved edge's extremes (a disc sampled every 7.2° misses its leftmost
 point by 0.2% of its radius, enough to clip half of a 1.5 px outline there), so
 each edge's extreme on each axis is then found exactly from its best sample by
 a golden-section search. A space that frames its own window
-clips them with the rest of what the window leaves out. So its axes are its own to draw, and so are their titles: the
-radial axis is drawn along the θ = 0 ray, and its title continues the ray
-past its outer end (past the last tick), reading along the ray, so it never
-sits on top of the data. The title is the `axes` option's `y` title,
-else the radial space's title, else the space's own name for the axis (`r`)
-(#621). There is deliberately no angular title by default: the ring's tick
-labels say what goes around, and a circle has no single natural place for a
-title. A coordinate space owns no cartesian axes, so it gets no second,
-cartesian title. Only
+clips them with the rest of what the window leaves out. So its axes are its own to draw, and so are their titles, by
+one rule for every space ([Axes under a coordinate space](/internals/frontend/axes#axes-under-a-coordinate-space)):
+a polar chart's radial axis is the spoke at θ = 0, and its title is placed
+upright past the spoke's outer end. The title is the `axes` option's title,
+else the axis's space's title, else the coordinate's name (`r`) (#621). An
+axis that cycles gets no title by default: the ring's tick labels say what
+goes around, and a circle has no single natural place for a title. A
+coordinate space owns no cartesian axes, so it gets no second, cartesian
+title. Only
 DATA-bound channels consume these — a plain number bypasses both (see
 `computeAesthetic`) — so a hand-sized (radian/pixel) mark is unaffected, while a
 mark that says `w: datum(count)` (the θ extent) auto-fits. Because the coord is the

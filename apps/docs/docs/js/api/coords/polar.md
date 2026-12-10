@@ -54,12 +54,15 @@ second axis. Under polar, the first axis is the angle and the second is the
 radius, so `w` is an angular extent and `h` is a radial one.
 
 Polar also declares its own names for the two axes: `theta` for the angle and
-`r` for the radius. You can use them in two places:
+`r` for the radius. You can use them in three places:
 
 - in a mark's `dims` option, which is keyed by axis name. A plain value is a
   position, like `x`. An object names the parts of the axis you want to set:
   `min`, `center`, `max`, `size`, and `embedded`.
 - in an operator's `dir`, as in `stack({ dir: "theta" })`.
+- as keys of the chart's `axes` and `grid` options, as in
+  `axes: { theta: { at: "end" }, r: { at: 0 } }`. See
+  [chart](/js/api/core/chart).
 
 This chart is the one at the top of the page, written with the polar names:
 

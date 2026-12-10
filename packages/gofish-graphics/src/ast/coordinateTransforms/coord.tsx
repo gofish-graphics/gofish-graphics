@@ -2,12 +2,9 @@
 // @wiki Flattening the Scenegraph — /internals/layout/coord-flattening
 // </gofish-wiki>
 
-import { ticks as d3Ticks, nice as d3Nice } from "d3-array";
-import { path, transformPath } from "../../path";
 import { GoFishAST } from "../_ast";
 import { GoFishNode, type ToPixel } from "../_node";
 import type { DisplayList } from "gofish-ir";
-import { lowerStyle, pathToPixelSVG } from "../displayList/lowerHelpers";
 import {
   displayTranslate,
   elaborateOwnDims,
@@ -19,16 +16,12 @@ import { rejectLength, type LengthValue } from "../length";
 import { bakeChildren } from "./bake";
 import * as IntervalLib from "../../util/interval";
 import { computeSize } from "../../util";
-import { black } from "../../color";
 import {
   UnderlyingSpace,
   UNDEFINED,
   isCONTINUOUS,
-  isORDINAL,
-  isUNDEFINED,
   continuousInterval,
   CONTINUOUS,
-  spaceTitle,
 } from "../underlyingSpace";
 import { boxExtent, Extent, hullExtent, impliedExtent } from "../extent";
 import * as Pwl from "../solver/pwl";
@@ -43,11 +36,16 @@ import {
   seatInScope,
   type ScopeSolution,
 } from "../solver/scopes";
-import { axisTitle, TITLE_COLOR, TITLE_FONT_SIZE } from "../axes/elaborate";
+import {
+  coordGuides,
+  readGuideOptions,
+  type GridOptions,
+  type Guides,
+} from "../axes/coordGuides";
 import { createNodeOperator } from "../withGoFish";
 import { computeTransformedBoundingBox } from "./coordUtils";
 import { empty, union } from "../../util/bbox";
-import type { AxesOptions } from "../gofish";
+import type { CoordAxesOptions } from "../gofish";
 
 /**
  * The traits one axis of a coordinate space's domain has: a record keyed by
@@ -177,15 +175,15 @@ export const coord = createNodeOperator(
     {
       key,
       transform: coordTransform,
-      grid = false,
+      grid,
       axes,
       padding = 30,
       ...fancyDims
     }: {
       key?: string;
       transform: CoordinateTransform;
-      grid?: boolean;
-      axes?: AxesOptions;
+      grid?: GridOptions;
+      axes?: CoordAxesOptions;
       padding?: number;
     } & FancyDims<number | LengthValue>,
     children: GoFishAST[]
@@ -201,6 +199,15 @@ export const coord = createNodeOperator(
     // apply. One test, so those four cannot drift apart. (`coordTransform.fit` is
     // re-tested where the call needs the narrowing.)
     const framesOwnWindow = coordTransform.fit !== undefined;
+    // The axes and grid lines the chart asked for, per coordinate, keyed by
+    // the coordinate's names (`coordGuides`).
+    const guideNames: [string, string] = [
+      coordTransform.aliases?.x ?? "x",
+      coordTransform.aliases?.y ?? "y",
+    ];
+    const guideRead = readGuideOptions(axes, grid, guideNames);
+    const guidesOn = guideRead.some((g) => g.on || g.grid);
+    const guidesRef: { current: Guides | undefined } = { current: undefined };
     const spaceRef: { current: Size<UnderlyingSpace> | null } = {
       current: null,
     };
@@ -285,7 +292,7 @@ export const coord = createNodeOperator(
           if (
             resolved === null ||
             framesOwnWindow ||
-            axes ||
+            guidesOn ||
             dims[0].size !== undefined ||
             dims[1].size !== undefined ||
             (coordTransform.innerRadius ?? 0) > 0
@@ -571,6 +578,23 @@ export const coord = createNodeOperator(
               maxY: fittedExtent!.height,
             };
           }
+          // The guides, built once the content is fit (they read the map
+          // the scopes solved). Their ticks, labels and titles take room on
+          // the page beside the content.
+          guidesRef.current = guidesOn
+            ? coordGuides(guideRead, {
+                coord: node,
+                transform: effectiveTransform,
+                budget,
+                spaces: spaceRef.current ?? [UNDEFINED, UNDEFINED],
+                scopes: [scopeX, scopeY],
+                traits: coordTransform.axisTraits ?? [{}, {}],
+                names: guideNames,
+                content: children,
+              })
+            : undefined;
+          if (guidesRef.current !== undefined && !framesOwnWindow)
+            screenBbox = union(screenBbox, guidesRef.current.pageBox);
           // The box holds the outlines drawn inside it (`outline`).
           screenBbox = {
             minX: screenBbox.minX - outline,
@@ -586,29 +610,25 @@ export const coord = createNodeOperator(
             maxY: screenBboxMaxY,
           } = screenBbox;
 
-          // When axes are enabled and no placed min was allocated, the circle
-          // must be centered in the full allocated space so labels aren't
-          // clipped at the edges. Otherwise (a placed min exists, or there are
-          // no axes — e.g. pie glyphs in scatter) use the tighter content-bbox
-          // sizing so the glyph doesn't claim excess space.
-          const hasAxes = !!axes;
-          const useAllocated = dims[0].min === undefined && hasAxes;
-          const intrinsicW = useAllocated
-            ? origW
-            : screenBboxMaxX - screenBboxMinX;
-          const intrinsicH = useAllocated
-            ? origH
-            : screenBboxMaxY - screenBboxMinY;
-
-          const half = Math.min(origW, origH) / 2;
+          // With guides and no placed min, the coord fills the box it is
+          // given and centers its content and guides in it: the padding is
+          // their room. TODO(#1290): a coord's guides should claim their
+          // room, as a Cartesian chart's axes do, instead of sitting in the
+          // padding. Otherwise (a placed min, or no guides, e.g. pie glyphs
+          // in a scatter) the coord is the tight box of its content.
+          const fills = dims[0].min === undefined && guidesOn;
+          const intrinsicW = fills ? origW : screenBboxMaxX - screenBboxMinX;
+          const intrinsicH = fills ? origH : screenBboxMaxY - screenBboxMinY;
+          const centered = (room: number, min: number, max: number) =>
+            (room - (max - min)) / 2 - min;
           const translateX =
             dims[0].min !== undefined
               ? effectiveTransform.transform([
                   dims[0].min,
                   dims[1].min ?? 0,
                 ])[0] - screenBboxMinX
-              : hasAxes
-                ? half
+              : fills
+                ? centered(origW, screenBboxMinX, screenBboxMaxX)
                 : -screenBboxMinX;
           const translateY =
             dims[1].min !== undefined
@@ -616,8 +636,8 @@ export const coord = createNodeOperator(
                   dims[0].min ?? 0,
                   dims[1].min,
                 ])[1] - screenBboxMinY
-              : hasAxes
-                ? half
+              : fills
+                ? centered(origH, screenBboxMinY, screenBboxMaxY)
                 : -screenBboxMinY;
 
           // coord's box is simply `[0, size]` on each axis — the region the
@@ -659,9 +679,8 @@ export const coord = createNodeOperator(
         // `contentOffset` (the plane origin inside the box, in the coord's
         // upward axis order), so a single `contentToPixel` maps a y-down plane
         // point to the canvas. Content children warp through `inPixels(...)`
-        // in their own `lower` (rect/ellipse/petal emit paths); the grid +
-        // polar axes are computed in the math-handed plane and map through
-        // `planeToPixel`.
+        // in their own `lower` (rect/ellipse/petal emit paths), and so do
+        // its axes and grid lines (`coordGuides`), under and over them.
         lower: ({ transform, renderData }, _children, node) => {
           const session = node.getRenderSession();
           const outer = session.toPixel!;
@@ -671,55 +690,12 @@ export const coord = createNodeOperator(
             | undefined) ?? [0, 0];
           const contentToPixel: ToPixel = ([cx, cy]) =>
             outer([coordTx + offsetX + cx, coordTy + offsetY + cy]);
-          /** A math-handed plane point (y up) to the canvas. */
-          const planeToPixel: ToPixel = ([cx, cy]) => contentToPixel([cx, -cy]);
 
           // The transform layout resolved: the donut-hole radial shift (so
-          // content, grid and axis all sit past the hole) or a `fit`-ted space's
-          // budget-to-pixels map. Angular budget = the transform's CentralAngle
-          // (domain[0].size) so a sub-2π sweep tiles ticks correctly.
+          // content and guides all sit past the hole) or a `fit`-ted space's
+          // budget-to-pixels map.
           const effectiveTransform = transformRef.current;
           const pixelTransform = inPixels(effectiveTransform);
-          const angularBudget = coordTransform.domain[0].size ?? 2 * Math.PI;
-
-          // Overlay primitive helpers (all in the math-handed plane, y up).
-          const lineItem = (
-            x1: number,
-            y1: number,
-            x2: number,
-            y2: number,
-            stroke: string,
-            sw: number
-          ): DisplayList.PathItem => ({
-            kind: "path",
-            d: `M${planeToPixel([x1, y1]).join(",")} L${planeToPixel([x2, y2]).join(",")}`,
-            role: "overlay",
-            style: lowerStyle({ fill: "none", stroke, strokeWidth: sw }),
-          });
-          // Axis labels: the anchor point (x, y) is in the plane (y up).
-          const textItem = (
-            x: number,
-            y: number,
-            text: string,
-            anchor: DisplayList.TextItem["textAnchor"],
-            baseline: DisplayList.TextItem["dominantBaseline"],
-            fontSize: number,
-            fill: string
-          ): DisplayList.TextItem => {
-            const [px, py] = planeToPixel([x, y]);
-            return {
-              kind: "text",
-              x: px,
-              y: py,
-              text,
-              textAnchor: anchor,
-              dominantBaseline: baseline,
-              fontSize,
-              role: "overlay",
-              style: lowerStyle({ fill }),
-            };
-          };
-
           const items: DisplayList.DisplayItem[] = [];
 
           // Content: warp each flattened child through the coord transform,
@@ -757,8 +733,11 @@ export const coord = createNodeOperator(
             return false;
           };
 
+          const guides = guidesRef.current;
           session.toPixel = contentToPixel;
           try {
+            for (const g of guides?.under ?? [])
+              items.push(...g.INTERNAL_lower(pixelTransform));
             // The children bake the way the root does (`bakeChildren`): in
             // the shared paint order (#982), so a z constraint that parts at
             // this coord takes effect here, and stopping at each bake
@@ -768,266 +747,11 @@ export const coord = createNodeOperator(
               if (outsideFrame(d)) continue;
               items.push(...d.node.INTERNAL_lower(pixelTransform, d.transform));
             }
+            for (const g of guides?.over ?? [])
+              items.push(...g.INTERNAL_lower(pixelTransform));
           } finally {
             session.toPixel = outer;
           }
-
-          // The grid + axis overlays below are the POLAR family's: they read
-          // `domain` as (theta, r) and tile ticks across `angularBudget`
-          // radians. A fitted space's budget is a DATA window in its own units
-          // (geo: degrees), so those overlays would draw rings at 2π radians of
-          // longitude. Say so rather than emitting that.
-          if (framesOwnWindow && (axes || grid)) {
-            throw new Error(
-              `[gofish] axes are not supported under a fitted ("${coordTransform.type}") ` +
-                `space yet: its coordinate budget is a data window, not (theta, r), so the ` +
-                `polar ring/grid overlay would draw at 2π. Leave axes and grid off until a ` +
-                `geo graticule lands.`
-            );
-          }
-
-          // Grid lines (rare; grid defaults off). Lines port faithfully; the
-          // grid tick text uses pt sizing and no flip in the legacy path — a
-          // latent corner reproduced approximately here.
-          if (grid) {
-            const domain = effectiveTransform.domain;
-            const gridPath = (a: [number, number], b: [number, number]) =>
-              pathToPixelSVG(
-                transformPath(
-                  path([a, b], { subdivision: 100 }),
-                  effectiveTransform
-                ),
-                planeToPixel
-              );
-            for (
-              let i = domain[0].min!;
-              i <= domain[0].max!;
-              i += domain[0].size! / 10
-            ) {
-              items.push({
-                kind: "path",
-                d: gridPath([i, domain[1].min!], [i, domain[1].max!]),
-                role: "overlay",
-                style: lowerStyle({ fill: "none", stroke: black }),
-              });
-              const [gx, gy] = effectiveTransform.transform([
-                i,
-                domain[1].max!,
-              ]);
-              const [px, py] = planeToPixel([gx, gy]);
-              items.push({
-                kind: "text",
-                x: px,
-                y: py,
-                text: i.toFixed(0),
-                fontSize: 8 * (96 / 72),
-                role: "overlay",
-                style: lowerStyle({ fill: black }),
-              });
-            }
-            for (
-              let i = domain[1].min!;
-              i <= domain[1].max!;
-              i += domain[1].size! / 10
-            ) {
-              items.push({
-                kind: "path",
-                d: gridPath([domain[0].min!, i], [domain[0].max!, i]),
-                role: "overlay",
-                style: lowerStyle({ fill: "none", stroke: black }),
-              });
-              const [gx, gy] = effectiveTransform.transform([
-                domain[0].max! + domain[0].size! / 20,
-                i,
-              ]);
-              const [px, py] = planeToPixel([gx, gy]);
-              items.push({
-                kind: "text",
-                x: px,
-                y: py,
-                text: i.toFixed(0),
-                fontSize: 8 * (96 / 72),
-                role: "overlay",
-                style: lowerStyle({ fill: black }),
-              });
-            }
-          }
-
-          // Polar axes — port of polarAxisJSX.
-          if (axes && spaceRef.current) {
-            let axesX = typeof axes === "boolean" ? axes : (axes?.x ?? true);
-            let axesY = typeof axes === "boolean" ? axes : (axes?.y ?? true);
-            if ((node as any)._polarAxisX !== undefined)
-              axesX = (node as any)._polarAxisX;
-            if ((node as any)._polarAxisY !== undefined)
-              axesY = (node as any)._polarAxisY;
-            const [xSpace, ySpace] = spaceRef.current;
-            const rContent =
-              (renderData as any)?.coordinateSpaceBbox?.rMax ??
-              effectiveTransform.domain[1].max ??
-              100;
-            const RING_GAP = 20;
-            const rOuter = rContent + RING_GAP;
-
-            if (axesX && !isUNDEFINED(xSpace)) {
-              // Outer ring.
-              const [ringCx, ringCy] = planeToPixel([0, 0]);
-              items.push({
-                kind: "ellipse",
-                cx: ringCx,
-                cy: ringCy,
-                rx: rOuter,
-                ry: rOuter,
-                role: "overlay",
-                style: lowerStyle({
-                  fill: "none",
-                  stroke: "gray",
-                  strokeWidth: 1,
-                }),
-              });
-
-              const xIv = continuousInterval(xSpace);
-              const tickRing = (theta: number, label: string) => {
-                const [ix, iy] = effectiveTransform.transform([theta, rOuter]);
-                const [ox, oy] = effectiveTransform.transform([
-                  theta,
-                  rOuter + 6,
-                ]);
-                items.push(lineItem(ix, iy, ox, oy, "gray", 1));
-                const [lx, ly] = effectiveTransform.transform([
-                  theta,
-                  rOuter + 16,
-                ]);
-                const anchor = lx < -5 ? "end" : lx > 5 ? "start" : "middle";
-                items.push(
-                  textItem(lx, ly, label, anchor, "middle", 10, "gray")
-                );
-              };
-              if (xIv) {
-                const xMin = xIv.min;
-                const xMax = xIv.max;
-                const [, nicedMax] = d3Nice(xMin, xMax, 8);
-                const tickVals = d3Ticks(xMin, nicedMax, 8).filter(
-                  (t) => t < nicedMax
-                );
-                for (const t of tickVals)
-                  tickRing((t / (nicedMax - xMin)) * angularBudget, String(t));
-              } else if (isORDINAL(xSpace) && xSpace.domain) {
-                const keys = xSpace.domain;
-                const n = keys.length;
-                const sectorWidth = angularBudget / n;
-                for (let i = 0; i < n; i++) {
-                  const thetaStart = i * sectorWidth;
-                  const [ix, iy] = effectiveTransform.transform([
-                    thetaStart,
-                    rOuter,
-                  ]);
-                  const [ox, oy] = effectiveTransform.transform([
-                    thetaStart,
-                    rOuter + 6,
-                  ]);
-                  items.push(lineItem(ix, iy, ox, oy, "gray", 1));
-                  const [lx, ly] = effectiveTransform.transform([
-                    thetaStart + sectorWidth / 2,
-                    rOuter + 16,
-                  ]);
-                  const anchor = lx < -5 ? "end" : lx > 5 ? "start" : "middle";
-                  items.push(
-                    textItem(
-                      lx,
-                      ly,
-                      String(keys[i]),
-                      anchor,
-                      "middle",
-                      10,
-                      "gray"
-                    )
-                  );
-                }
-              }
-            }
-
-            const yIv = continuousInterval(ySpace);
-            if (axesY && yIv) {
-              const yMin = yIv.min;
-              const yMax = yIv.max;
-              const dataToScreenR = (v: number) =>
-                yMax === yMin ? 0 : ((v - yMin) / (yMax - yMin)) * rContent;
-              const H_GAP = 6;
-              const tickVals = d3Ticks(yMin, yMax, 5);
-              const [x0, y0] = effectiveTransform.transform([
-                0,
-                dataToScreenR(yMin),
-              ]);
-              const [x1, y1] = effectiveTransform.transform([0, rContent]);
-              items.push(lineItem(x0 - H_GAP, y0, x1 - H_GAP, y1, "gray", 1));
-              for (const t of tickVals) {
-                const [tx, ty] = effectiveTransform.transform([
-                  0,
-                  dataToScreenR(t),
-                ]);
-                items.push(
-                  lineItem(tx - H_GAP - 4, ty, tx - H_GAP + 4, ty, "gray", 1)
-                );
-                items.push(
-                  textItem(
-                    tx - H_GAP - 6,
-                    ty,
-                    String(t),
-                    "end",
-                    "middle",
-                    10,
-                    "gray"
-                  )
-                );
-              }
-              // The radial axis title. Only the coord knows where its radial
-              // ray is, so it titles its own axis here; the chart-level title
-              // pass reads only the root's own space. The title continues
-              // the ray past its outer end, reading along the ray, so it never
-              // sits on top of the data. It names
-              // the axis from the `axes` option's title, else the radial
-              // space's title, else the coordinate space's own name for the
-              // axis (`r`) (#621).
-              //
-              // Deliberately no angular (theta) title by default: the ring's
-              // tick labels already say what goes around, and a title has no
-              // natural single place on a circle.
-              const title = axisTitle(
-                typeof axes === "object" && axes !== null ? axes.y : undefined,
-                spaceTitle(ySpace) ?? effectiveTransform.aliases?.y ?? "r"
-              );
-              if (title !== undefined) {
-                const [ix, iy] = planeToPixel([x0 - H_GAP, y0]);
-                const [ox, oy] = planeToPixel([x1 - H_GAP, y1]);
-                const len = Math.hypot(ox - ix, oy - iy) || 1;
-                const [ux, uy] = [(ox - ix) / len, (oy - iy) / len];
-                // Reading direction along the ray, kept upright: a ray that
-                // points left reads the other way.
-                let deg = (Math.atan2(uy, ux) * 180) / Math.PI;
-                const flipped = deg > 90 || deg < -90;
-                if (flipped) deg += deg > 0 ? -180 : 180;
-                // Past the ray's outer end (past the last tick): the text
-                // starts a gap beyond it and runs outward, away from the data.
-                const GAP = 8;
-                const px = ox + ux * GAP;
-                const py = oy + uy * GAP;
-                items.push({
-                  kind: "text",
-                  x: px,
-                  y: py,
-                  text: title,
-                  textAnchor: flipped ? "end" : "start",
-                  dominantBaseline: "middle",
-                  fontSize: TITLE_FONT_SIZE,
-                  rotate: deg,
-                  role: "overlay",
-                  style: lowerStyle({ fill: TITLE_COLOR }),
-                });
-              }
-            }
-          }
-
           return items;
         },
       },
