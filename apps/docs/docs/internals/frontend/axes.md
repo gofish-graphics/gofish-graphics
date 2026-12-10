@@ -747,7 +747,12 @@ its transform, with no drawing code of any one space:
   the transform as a rect's midline is, so it bends with the space.
 - An axis is the grid line at an edge of the box, or at a value of the
   coordinate before its own, cyclically (`at`). In a box of two coordinates
-  that is the other coordinate. Left out, it sits at the start edge, or at
+  that is the other coordinate. In a ternary space, whose three coordinates
+  are shares of a whole, the third is the whole less the other two, and a
+  line of constant coordinate runs only where all three are in the window,
+  so the axis of `a` is the side where `c` is 0, of `b` the side where `a` is
+  0, and of `c` the side where `b` is 0: the clockwise order of the USDA
+  soil triangle. Left out, it sits at the start edge, or at
   the end edge when that coordinate has `HasZero` (its start is the point
   the space grows from): a polar angle axis is the outer ring, and the
   radius axis is the spoke at angle 0.
@@ -769,11 +774,12 @@ turn of data from where the data starts. A tick that lands where an earlier
 one did (the two ends of a turn) is drawn once, a tick whose segment lies
 along another axis's line (the radius axis's last tick, on the outer ring) is
 not drawn, and a label that would overlap an earlier one of its axis is
-dropped with its tick. An ordinal axis has a label at each band's center and
-no ticks.
+dropped with its tick. A tick label that would overlap a title is dropped
+too: a ternary axis ends at a corner, where the next axis's 0 is. An ordinal
+axis has a label at each band's center and no ticks.
 
 The options are the chart's `axes` and `grid`, keyed by the coordinate's
-names (`theta`, `r`; `lon`, `lat`) or `x` and `y`. A coord's axes take
+names (`theta`, `r`; `lon`, `lat`; `a`, `b`, `c`) or `x` and `y`. A coord's axes take
 `title` and `at` only. The coord builds its guides in `layout`, once its
 content is fit, lays them out in its own frame, and lowers grid lines under
 its content and axes, ticks and labels over it. They are not its children,

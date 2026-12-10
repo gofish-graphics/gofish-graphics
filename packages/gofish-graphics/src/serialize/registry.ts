@@ -71,6 +71,7 @@ import { polar } from "../ast/coordinateTransforms/polar";
 import { clock } from "../ast/coordinateTransforms/clock";
 import { wavy } from "../ast/coordinateTransforms/wavy";
 import { geo } from "../ast/coordinateTransforms/geo";
+import { ternary } from "../ast/coordinateTransforms/ternary";
 import { GoFishRef } from "../ast/_ref";
 import {
   Constraint,
@@ -304,6 +305,7 @@ export const FACTORIES: Record<string, (...args: any[]) => any> = {
   clock,
   wavy,
   geo,
+  ternary,
 };
 
 /** A constraint's wire options, by its type. */

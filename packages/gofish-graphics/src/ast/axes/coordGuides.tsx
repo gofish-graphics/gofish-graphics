@@ -365,6 +365,8 @@ export type GuideFrame = {
   traits: AxisTraits[];
   /** The coordinates' names (`theta`, `r`; `x`, `y` where none). */
   names: string[];
+  /** What three coordinates are shares of (a ternary space's). */
+  whole?: number;
   /** The coord's content, laid out and placed in its frame. */
   content: readonly GoFishAST[];
 };
@@ -406,30 +408,40 @@ type PlacedLabel = {
 
 /**
  * The geometry of a coord's coordinates in its box, in coordinate units: the
- * box's axis k holds coordinate k.
+ * box's axis k holds coordinate k. A third coordinate is a share of `whole`,
+ * the whole less the first two, and every coordinate is read on
+ * [0, whole] (a ternary space, whose box is in data units).
  */
-function coordinateGeometry(budget: [number, number]) {
+function coordinateGeometry(budget: [number, number], whole?: number) {
+  /** All the coordinates where coordinate `i` is `ci` and coordinate `j`
+   *  is `cj`. */
+  const valuesAt = (i: number, ci: number, j: number, cj: number) => {
+    const v = [0, 0];
+    v[i] = ci;
+    v[j] = cj;
+    if (whole !== undefined) v[3 - i - j] = whole - ci - cj;
+    return v;
+  };
   /** The box point where coordinate `i` is `ci` and coordinate `j` is
    *  `cj`. */
   const pointAt = (i: number, ci: number, j: number, cj: number): Pt => {
-    const p: Pt = [0, 0];
-    p[i] = ci;
-    p[j] = cj;
-    return p;
+    const v = valuesAt(i, ci, j, cj);
+    return [v[0], v[1]];
   };
   /** The direction in the box in which coordinate `i` stays and coordinate
-   *  `j` grows by `s`. */
-  const step = (_i: number, j: number, s: number): Pt => {
-    const d: Pt = [0, 0];
+   *  `j` grows by `s` (the third, if any, takes up the change). */
+  const step = (i: number, j: number, s: number): Pt => {
+    const d = [0, 0];
     d[j] = s;
-    return d;
+    if (whole !== undefined) d[3 - i - j] = -s;
+    return [d[0], d[1]];
   };
   /** The values coordinate `i` takes in the box where coordinate `j` is
-   *  `_cj`. */
-  const run = (i: number, _j: number, _cj: number): [number, number] => [
-    0,
-    budget[i],
-  ];
+   *  `cj`. */
+  const run = (i: number, _j: number, cj: number): [number, number] =>
+    whole === undefined
+      ? [0, budget[i]]
+      : [Math.max(0, -cj), Math.min(whole, whole - cj)];
   return { pointAt, step, run };
 }
 
@@ -443,7 +455,7 @@ export function coordGuides(read: GuideRead[], frame: GuideFrame): Guides {
   const { transform: T, budget, spaces, scopes, traits, names } = frame;
   const n = names.length;
   const before = (k: number): number => (k + n - 1) % n;
-  const { pointAt, step, run } = coordinateGeometry(budget);
+  const { pointAt, step, run } = coordinateGeometry(budget, frame.whole);
   /** The line where coordinate `j` is `cj`, running over coordinate `i`:
    *  its two ends in the box. */
   const segment = (i: number, j: number, cj: number): [Pt, Pt] => {
@@ -479,9 +491,15 @@ export function coordGuides(read: GuideRead[], frame: GuideFrame): Guides {
       c += p.projectedTranslate(k as 0 | 1) ?? 0;
     return k === 1 ? c * dirY : c;
   };
-  // The data-to-coordinate map of a continuous coordinate.
+  // The data-to-coordinate map of a continuous coordinate. A coordinate
+  // past the box's axes is a share of the whole, in data units, as the box
+  // of a space of shares is.
   const frameOf = (k: number) =>
-    isCONTINUOUS(spaces[k]) ? scopeFrame(scopes[k]) : undefined;
+    !isCONTINUOUS(spaces[k])
+      ? undefined
+      : k < 2
+        ? scopeFrame(scopes[k])
+        : { sigma: 1, originPx: 0 };
   const mapOf = (k: number) => {
     const f = frameOf(k);
     return f === undefined
@@ -711,7 +729,9 @@ export function coordGuides(read: GuideRead[], frame: GuideFrame): Guides {
   // A label that would overlap an earlier one of its axis (or an earlier
   // title, for a title) is not drawn, nor is its tick: the ends of an axis
   // that cycles can hold two ticks a few pixels apart (0 and 650 on a turn
-  // of 655).
+  // of 655). A title names its axis, so a tick label that would overlap a
+  // title is not drawn either: in a ternary space an axis ends at a corner,
+  // where the next axis's 0 is.
   const box: BoundingBox = {
     minX: Infinity,
     maxX: -Infinity,
@@ -725,25 +745,26 @@ export function coordGuides(read: GuideRead[], frame: GuideFrame): Guides {
     box.minY = Math.min(box.minY, -y);
     box.maxY = Math.max(box.maxY, -y);
   };
-  const kept: { axis: number | undefined; box: BoundingBox }[] = [];
-  const drawn = labels.filter(({ label, tick, tickOptions, axis }) => {
+  const boxOf = ({ label, tick, tickOptions }: PlacedLabel): BoundingBox => {
     const half = label.halfSize(0);
     const [cx, cy] = tickLabelCenter(tickOptions, tick, frame.stored, half);
-    const own = {
+    return {
       minX: cx - half.hx,
       maxX: cx + half.hx,
       minY: cy - half.hy,
       maxY: cy + half.hy,
     };
+  };
+  const overlaps = (a: BoundingBox, b: BoundingBox) =>
+    a.minX < b.maxX && b.minX < a.maxX && a.minY < b.maxY && b.minY < a.maxY;
+  const titleBoxes = labels.filter(({ axis }) => axis === undefined).map(boxOf);
+  const kept: { axis: number | undefined; box: BoundingBox }[] = [];
+  const drawn = labels.filter((placed) => {
+    const { tick, tickOptions, axis } = placed;
+    const own = boxOf(placed);
     if (
-      kept.some(
-        (o) =>
-          o.axis === axis &&
-          o.box.minX < own.maxX &&
-          own.minX < o.box.maxX &&
-          o.box.minY < own.maxY &&
-          own.minY < o.box.maxY
-      )
+      kept.some((o) => o.axis === axis && overlaps(o.box, own)) ||
+      (axis !== undefined && titleBoxes.some((t) => overlaps(t, own)))
     )
       return false;
     kept.push({ axis, box: own });

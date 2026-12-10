@@ -96,8 +96,19 @@ export type CoordinateTransform = {
    * a mark's `dims` option, an operator's `dir` and the `axes` and `grid`
    * options may use inside this space. Absent: the coordinates are `x` and
    * `y`, with no traits and no window.
+   *
+   * Two coordinates are the box's two axes. Three are shares of a `whole`
+   * (ternary): the box has two dimensions, so the third is not free, and
+   * that is the one way a space may have three (a domain-inherent case,
+   * which is what barycentric coordinates are). The first two are the box's
+   * axes and the third is the whole less them. A point is written in all
+   * three and scaled so they add to the whole (`sharesOfWhole` in dims.ts),
+   * and each is read on [0, whole], so such a space frames its own window
+   * (`fit`) and its box is in data units.
    */
-  coordinates?: [Coordinate, Coordinate];
+  coordinates?: [Coordinate, Coordinate] | [Coordinate, Coordinate, Coordinate];
+  /** What three coordinates are shares of (see `coordinates`). */
+  whole?: number;
   /**
    * Set by the polar family (`polar()`, `clock()`; see `polarPreset`): axis 0
    * is an angle θ and axis 1 a radius r. Polar geometry (petals, the arc
@@ -217,7 +228,12 @@ export const coord = createNodeOperator(
     // The axes and grid lines the chart asked for, per coordinate, keyed by
     // the coordinate's names (`coordGuides`).
     const coordinates = coordinatesOf(coordTransform);
-    const guideNames = coordinates.map((c) => c.name) as [string, string];
+    if ((coordinates.length === 3) !== (coordTransform.whole !== undefined))
+      throw new Error(
+        `[gofish] the "${coordTransform.type}" coordinate space: three ` +
+          `coordinates are shares of a whole, and only three have one.`
+      );
+    const guideNames = coordinates.map((c) => c.name);
     const guideRead = readGuideOptions(axes, grid, guideNames);
     const guidesOn = guideRead.some((g) => g.on || g.grid);
     const guidesRef: { current: Guides | undefined } = { current: undefined };
@@ -570,12 +586,17 @@ export const coord = createNodeOperator(
                 transform: effectiveTransform,
                 stored: inPixels(effectiveTransform),
                 budget,
-                spaces: spaceRef.current ?? [UNDEFINED, UNDEFINED],
-                scopes: [scopeX, scopeY],
-                traits: coordinates.map((c) => c.traits ?? {}) as [
-                  AxisTraits,
-                  AxisTraits,
+                // A coordinate past the box's two axes (a ternary space's
+                // third) holds its window, as each of the box's does.
+                spaces: [
+                  ...(spaceRef.current ?? [UNDEFINED, UNDEFINED]),
+                  ...coordinates
+                    .slice(2)
+                    .map((c) => CONTINUOUS(c.window!, "pinned")),
                 ],
+                scopes: [scopeX, scopeY],
+                traits: coordinates.map((c) => c.traits ?? {}),
+                whole: coordTransform.whole,
                 names: guideNames,
                 content: children,
               })
@@ -747,6 +768,7 @@ export const coord = createNodeOperator(
     // resolveAliases can rebind the axis-name scope for the coord's subtree.
     coordNode._space = {
       coordinates: coordTransform.coordinates?.map((c) => c.name),
+      whole: coordTransform.whole,
       type: coordTransform.type,
     };
     // The coord's own box lives in its parent's space, so its `dims` option

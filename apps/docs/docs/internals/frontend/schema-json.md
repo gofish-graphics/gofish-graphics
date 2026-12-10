@@ -1521,7 +1521,7 @@ for the API.
           "additionalProperties": {
             "$ref": "#/$defs/AxisDimsValue"
           },
-          "description": "Placement by axis name: x/y, or a name the enclosing coordinate space declares (polar theta/r, geo lon/lat). A bare value or {center} is the point, {min, max} the span."
+          "description": "Placement by axis name: x/y, or a name the enclosing coordinate space declares (polar theta/r, geo lon/lat). A bare value or {center} is the point, {min, max} the span. Under Coord.ternary(), a point is written in all of a, b and c, and divided by their sum."
         },
         "alignment": {
           "type": "string",
@@ -4613,7 +4613,7 @@ for the API.
         },
         "axes": {
           "$ref": "#/$defs/CoordAxesOptions",
-          "description": "Draw this chart's axes: a boolean for both axes, or per-axis options keyed by axis name. It applies at this chart: a nested chart reads its own, and draws only the axes of the domains it owns. A chart that turns an axis off hides it; no chart inside it draws that axis instead. Under a coord, the keys are its coordinates' names (theta and r under Coord.polar() and Coord.clock(), lon and lat under Coord.geo()) or x and y, and an object turns on each axis it leaves out. A coord's axes are drawn only when axes is given (#1110).",
+          "description": "Draw this chart's axes: a boolean for both axes, or per-axis options keyed by axis name. It applies at this chart: a nested chart reads its own, and draws only the axes of the domains it owns. A chart that turns an axis off hides it; no chart inside it draws that axis instead. Under a coord, the keys are its coordinates' names (theta and r under Coord.polar() and Coord.clock(), lon and lat under Coord.geo(), a, b and c under Coord.ternary()) or x and y, and an object turns on each axis it leaves out. A coord's axes are drawn only when axes is given (#1110).",
           "default": true
         },
         "grid": {

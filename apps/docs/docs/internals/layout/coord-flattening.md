@@ -407,6 +407,20 @@ cannot ride `renderData` as the old `innerRadius` number did. `geo` memoizes its
 `fit` on the pixel box, the padding and the window, so a re-render at the same
 size hands back the SAME closure instead of a fresh one per frame.
 
+A `ternary` space is framed the same way, with a window of `[0, 100]` on
+each of its coordinates. It declares three coordinates and a `whole` (100),
+the one way a space may have three: the box has two dimensions, so three
+shares of a whole have only two degrees of freedom (barycentric coordinates
+are that domain fact, not a design choice). The first two, `a` and `b`, are
+the box's axes, and `c` is the whole less them. A point is written in all
+three and divided by their sum (`sharesOfWhole` in `dims.ts`, applied where
+a `dims` bag is merged and where a data `polygon` ring meets its scope), so
+under such a space the scope has no axis names of its own, only the `point`
+they are written in. Its `fit` is affine: the unit triangle's two sides and
+height, scaled into the box with one factor, so the triangle stays
+equilateral. For guides the third coordinate's space is its window, as the
+box's two are.
+
 The axis and grid overlays `coord.lower` draws are the polar family's: they read
 `domain` as (theta, r) and tile ticks across the angular budget. Under a fitted
 space those would draw rings at 2π radians of longitude, so `lower` throws there

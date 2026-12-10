@@ -1483,7 +1483,7 @@ export const CHART_OPTIONS: FieldGroup = group({
   axes: {
     type: t.ref("CoordAxesOptions"),
     default: true,
-    doc: "Draw this chart's axes: a boolean for both axes, or per-axis options keyed by axis name. It applies at this chart: a nested chart reads its own, and draws only the axes of the domains it owns. A chart that turns an axis off hides it; no chart inside it draws that axis instead. Under a coord, the keys are its coordinates' names (theta and r under Coord.polar() and Coord.clock(), lon and lat under Coord.geo()) or x and y, and an object turns on each axis it leaves out. A coord's axes are drawn only when axes is given (#1110).",
+    doc: "Draw this chart's axes: a boolean for both axes, or per-axis options keyed by axis name. It applies at this chart: a nested chart reads its own, and draws only the axes of the domains it owns. A chart that turns an axis off hides it; no chart inside it draws that axis instead. Under a coord, the keys are its coordinates' names (theta and r under Coord.polar() and Coord.clock(), lon and lat under Coord.geo(), a, b and c under Coord.ternary()) or x and y, and an object turns on each axis it leaves out. A coord's axes are drawn only when axes is given (#1110).",
   },
   grid: {
     type: t.ref("GridOptions"),
@@ -2134,7 +2134,7 @@ export const OPERATORS: Record<string, ConstructDescriptor> = {
       yMin: ch.pos("Range form: left/bottom edge, y."),
       yMax: ch.pos("Range form: right/top edge, y."),
       dims: axisDims(
-        "Placement by axis name: x/y, or a name the enclosing coordinate space declares (polar theta/r, geo lon/lat). A bare value or {center} is the point, {min, max} the span."
+        "Placement by axis name: x/y, or a name the enclosing coordinate space declares (polar theta/r, geo lon/lat). A bare value or {center} is the point, {min, max} the span. Under Coord.ternary(), a point is written in all of a, b and c, and divided by their sum."
       ),
       alignment: {
         type: t.string,
@@ -3037,6 +3037,10 @@ export const COORDS: Record<string, ConstructDescriptor> = {
         doc: "Latitude window in degrees. Omitted, the extent of the data in scope.",
       },
     },
+  }),
+  ternary: coordTransform("ternary", {
+    doc: "Ternary coordinates: three shares of a whole, a at the top corner, b at the bottom left and c at the bottom right. A point is written in all three (`dims` with a, b and c) and divided by its own sum, so its shares add to 100 percent. The triangle keeps its shape. No options.",
+    fields: {},
   }),
 };
 

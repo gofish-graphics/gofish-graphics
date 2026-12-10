@@ -14,7 +14,7 @@ import {
   ringsEnclosingCircle,
 } from "../geometry";
 import { GoFishAST } from "../_ast";
-import { Size } from "../dims";
+import { Size, sharesOfWhole, type AxisScope } from "../dims";
 import { UNDEFINED, UnderlyingSpace, CONTINUOUS } from "../underlyingSpace";
 import { createMark } from "../withGoFish";
 import { nameableMark, type NameableMark } from "../marks/createOperator";
@@ -41,7 +41,10 @@ export type PolygonProps = {
    *   - a plain array is in LOCAL coordinates (pixels), placed by the parent;
    *   - a `value([...])` (what a field-bound `points` produces) is in DATA
    *     coordinates, so the vertices go through the axis position scales and the
-   *     polygon places itself, exactly as a data-positioned `rect` does.
+   *     polygon places itself, exactly as a data-positioned `rect` does. A
+   *     vertex is `[x, y]`, or, under a space whose coordinates are three
+   *     shares of a whole (ternary), `[a, b, c]` in those coordinates
+   *     ({@link ringInScope}).
    */
   points: MaybeValue<Ring>;
 };
@@ -65,7 +68,7 @@ export const Polygon = ({
   points,
 }: PolygonProps) => {
   const dataBound = isValue(points);
-  const ring: Ring = dataBound ? (getValue(points) as Ring) : (points as Ring);
+  let ring: Ring = dataBound ? (getValue(points) as Ring) : (points as Ring);
 
   // Without an explicit guard an empty ring's extent is (Infinity, -Infinity),
   // producing a bbox with size: -Infinity that silently corrupts downstream
@@ -73,7 +76,10 @@ export const Polygon = ({
   if (ring.length < 3) {
     throw new Error(`polygon requires at least 3 points, got ${ring.length}`);
   }
-  const { minX, maxX, minY, maxY } = ringExtent(ring);
+  // The extent of the ring in the box's axes, read once the space the ring
+  // is written in is known (a data-bound ring may be written in a ternary
+  // space's three coordinates, `ringInScope`).
+  let extent = dataBound ? undefined : ringExtent(ring);
 
   // The vertices in LOCAL coordinates, in the polygon's own axis order, as
   // `layout` resolved them: the literal points, or — when data-bound — the
@@ -84,7 +90,7 @@ export const Polygon = ({
 
   // How it paints its outline, read once.
   const paint = outlinePaint({ fill, stroke, strokeWidth });
-  return new GoFishNode(
+  const node: GoFishNode = new GoFishNode(
     {
       type: "polygon",
       // Labeled by its outline: inside it when filled, around it when not.
@@ -95,16 +101,18 @@ export const Polygon = ({
       resolveUnderlyingSpace: (
         _children: Size<UnderlyingSpace>[],
         _childNodes: readonly GoFishAST[]
-      ): Size<UnderlyingSpace> =>
-        dataBound
-          ? [
-              CONTINUOUS(interval(minX, maxX), "pinned"),
-              CONTINUOUS(interval(minY, maxY), "pinned"),
-            ]
-          : [UNDEFINED, UNDEFINED],
+      ): Size<UnderlyingSpace> => {
+        if (!dataBound) return [UNDEFINED, UNDEFINED];
+        const { minX, maxX, minY, maxY } = (extent ??= ringExtent(ring));
+        return [
+          CONTINUOUS(interval(minX, maxX), "pinned"),
+          CONTINUOUS(interval(minY, maxY), "pinned"),
+        ];
+      },
       // Its outline is drawn through the space, so its box embeds both axes.
       layout: (_size, scales) => {
         if (!dataBound) {
+          const { minX, maxX, minY, maxY } = extent!;
           return {
             intrinsicDims: [
               { min: minX, size: maxX - minX, embedded: true },
@@ -182,7 +190,37 @@ export const Polygon = ({
     },
     []
   );
+  // A data-bound ring's vertices are in the coordinates of the space the
+  // polygon is in, known once the axis names are resolved.
+  if (dataBound)
+    node._elaborateInAxisScope = (outer) => {
+      ring = ringInScope(ring, outer);
+      extent = undefined;
+    };
+  return node;
 };
+
+/**
+ * A data ring's vertices on the box's axes. Under a space whose coordinates
+ * are three shares of a whole (ternary), a vertex of three numbers is a
+ * point in those coordinates, scaled so they add to the whole
+ * (`sharesOfWhole`), as a scatter's point is; a vertex of two is on the
+ * box's axes, `x` and `y`, in every space.
+ */
+const ringInScope = (ring: Ring, scope: AxisScope): Ring =>
+  ring.map((vertex) => {
+    const v = vertex as number[];
+    if (v.length === 2) return vertex;
+    if (scope.point === undefined || v.length !== scope.point.names.length)
+      throw new Error(
+        `polygon: a vertex of ${v.length} numbers, [${v.join(", ")}], but ` +
+          `a vertex here is [x, y]` +
+          (scope.point === undefined
+            ? "."
+            : ` or [${scope.point.names.join(", ")}].`)
+      );
+    return sharesOfWhole(v, scope.point.whole, "polygon") as [number, number];
+  });
 
 /** `fill`/`stroke` are color channels, as on `rect`: a field name (or
  *  `field(...)`) reads the row's value and goes through the chart's color

@@ -312,3 +312,9 @@ HEATMAP_DATA = [
     for di, day in enumerate(_HEATMAP_DAYS)
     for hi, hour in enumerate(_HEATMAP_HOURS)
 ]
+
+# The USDA soil texture triangle (src/data/soilTexture.ts): the 12 classes as
+# rings of [clay, sand, silt] vertices with where each name sits, and 25
+# soil samples.
+SOIL_CLASSES = load_json("soil_classes")
+SOIL_SAMPLES = load_json("soil_samples")

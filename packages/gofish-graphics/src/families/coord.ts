@@ -18,4 +18,5 @@ export type { PolarOptions } from "../ast/coordinateTransforms/polar";
 export { clock } from "../ast/coordinateTransforms/clock";
 export { wavy } from "../ast/coordinateTransforms/wavy";
 export { geo } from "../ast/coordinateTransforms/geo";
+export { ternary } from "../ast/coordinateTransforms/ternary";
 export type { Projection, GeoOptions } from "../ast/coordinateTransforms/geo";

@@ -14,7 +14,7 @@ Mirrors JS ``gofish-graphics/coord``.
 import math
 from typing import Any, Dict, Optional
 
-__all__ = ["polar", "clock", "wavy", "geo"]
+__all__ = ["polar", "clock", "wavy", "geo", "ternary"]
 
 
 def polar(*, inner_radius: Optional[float] = None, central_angle: Optional[float] = None, baseline_angle: Optional[float] = None, direction: Optional[float] = None, center: Optional[tuple] = None) -> Dict[str, Any]:
@@ -193,3 +193,8 @@ def geo(projection: str, /, *, lon: Optional[tuple] = None, lat: Optional[tuple]
         if _v is not None:
             out[_k] = _v
     return out
+
+
+def ternary() -> Dict[str, Any]:
+    """Ternary coordinates: three shares of a whole, a at the top corner, b at the bottom left and c at the bottom right. A point is written in all three (`dims` with a, b and c) and divided by its own sum, so its shares add to 100 percent. The triangle keeps its shape. No options."""
+    return {"type": "ternary"}
