@@ -124,6 +124,10 @@ import { plotForms, reachPast } from "../solver/plotForms";
 
 const sum = ([a, b]: [number, number]) => a + b;
 
+/** Whether `c` is placed from refs (`GoFishNode.placedFromRefs`). */
+const placedFromRefs = (c: GoFishAST) =>
+  c instanceof GoFishNode && c.placedFromRefs !== undefined;
+
 /** `p` grown by an outline drawn `o` pixels past its box on each side
  *  (`GoFishNode.strokeOverhang`). */
 const outlined = (
@@ -323,13 +327,11 @@ export const layer = createNodeOperatorSequential(
         space: c.resolveUnderlyingSpace()[axis],
         visualized: isVisualized(partAt(layerTypes!.parts[axis], i, axis)),
         standIn: c instanceof GoFishRef,
-        fromRefs: c instanceof GoFishNode && c.placedFromRefs !== undefined,
+        fromRefs: placedFromRefs(c),
         placed: placed[i],
         inkOn:
           (c as GoFishNode).inkOn?.[axis] === true ||
-          (c instanceof GoFishNode &&
-            c.placedFromRefs !== undefined &&
-            placed[i] === undefined) ||
+          (placedFromRefs(c) && placed[i] === undefined) ||
           (alongOwnAxis(c, axis) && (held ??= heldInChain(axis))),
         dataPositioned: placedByOwnData(node, i, axis),
         startBaseline: c instanceof GoFishNode && c.baselineIsStart(axis),
@@ -1194,7 +1196,7 @@ export const layer = createNodeOperatorSequential(
               layerScales.scopes[axis] === undefined &&
               direction === 1 &&
               c.yFrame.direction !== 1 &&
-              !(c instanceof GoFishNode && c.placedFromRefs !== undefined);
+              !placedFromRefs(c);
             if (!fromBand) return seat;
             const band = Number.isFinite(childFrames[i])
               ? childFrames[i]

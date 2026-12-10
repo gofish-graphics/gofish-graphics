@@ -253,22 +253,20 @@ type Interior = {
  * that takes a plane point into it. With a plot (`plot`, its size of its
  * own, the room it fills, or the box of the shape it lands on), the box is
  * the plot and all the coord draws past it, as a Cartesian chart's box is
- * its plot and the axes around it. The content is centered in a plot of
- * its own; on a shape it lands on (`landed`) it is where the shape is,
- * since the plane is that shape's box. With no plot the box is the tight
- * box of what it draws.
+ * its plot and the axes around it, with the plane moved `shift` into the
+ * plot: by default the content is centered in it. With no plot the box is
+ * the tight box of what it draws.
  */
 const boxOnAxis = (
   content: [number, number],
   drawn: [number, number],
   plot: number | undefined,
-  landed = false
+  shift = plot === undefined
+    ? 0
+    : (plot - (content[1] - content[0])) / 2 - content[0]
 ): { size: number; offset: number } => {
   if (plot === undefined)
     return { size: drawn[1] - drawn[0], offset: -drawn[0] };
-  const shift = landed
-    ? 0
-    : (plot - (content[1] - content[0])) / 2 - content[0];
   const lo = Math.min(0, drawn[0] + shift);
   const hi = Math.max(plot, drawn[1] + shift);
   return { size: hi - lo, offset: shift - lo };
@@ -389,10 +387,8 @@ export const coord = createNodeOperator(
     // `plot` the room it fills on that axis, if any: its size, the offset
     // that takes a plane point into it, and where it starts in the coord's
     // own frame, in its upward axis order (`start`). A coord that lands on
-    // a shape drawn elsewhere has that shape's box as its plot, and starts
-    // where the plane's origin, the box's bottom-left corner, is in its
-    // frame less the offset, so the plane lies on the shape wherever its
-    // parent seats the coord's origin. A placed min puts the plane point at
+    // a shape (`Interior.landsOn`) has that shape's box as its plot, the
+    // plane where the shape is. A placed min puts the plane point at
     // that min at the box's start, and the box is the tight box of what it
     // draws. Any other box starts at the coord's origin.
     const boxOn = (
@@ -404,7 +400,7 @@ export const coord = createNodeOperator(
           axis === 0 ? [b.minX, b.maxX] : [b.minY, b.maxY];
         if (landsOn !== undefined) {
           const { at, size } = landsOn;
-          const box = boxOnAxis(span(content), span(drawn), size[axis], true);
+          const box = boxOnAxis(span(content), span(drawn), size[axis], 0);
           // The plane's origin in the coord's frame: the box's left edge on
           // x, and its bottom edge on y, read upward.
           const origin = axis === 0 ? at[0] : -(at[1] + size[1]);
@@ -798,7 +794,7 @@ export const coord = createNodeOperator(
         });
         budget = fitted.budget;
         fittedExtent = fitted.extent;
-        if (onRef) landsOn = { at: read!.at, size: read!.size };
+        if (onRef) landsOn = read;
         effectiveTransform = {
           ...coordTransform,
           transform: fitted.transform,

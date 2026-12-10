@@ -20,6 +20,7 @@ import { GoFishNode } from "../_node";
 import { GoFishRef } from "../_ref";
 import { translateOutline, type Outline } from "../geometry/outline";
 import type { AxisScale } from "../domain";
+import { displayTranslate } from "../dims";
 
 /** How far the samples of a curved operand may stray from it, in pixels. */
 const TOLERANCE = 0.1;
@@ -60,11 +61,11 @@ export const readOperand = (
       "[gofish] a coordinate space's shape draws nothing to read: give it a " +
         "shape that draws an outline, such as a polygon, a rect or a line."
     );
-  const t = operand.transform?.translate;
+  const [tx, ty] = displayTranslate(operand.transform);
   return {
     outlines,
     size: [box.max[0] - x0, box.max[1] - y0],
-    at: [x0 + (t?.[0] ?? 0), y0 + (t?.[1] ?? 0)],
+    at: [x0 + tx, y0 + ty],
   };
 };
 
