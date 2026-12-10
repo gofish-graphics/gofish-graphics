@@ -109,13 +109,14 @@ const pendingImagePromises = new Map<string, Promise<void>>();
  * which is how SVG sizes it.
  */
 const ensurePicture = (href: string): Promise<void> => {
-  const svgDims = parseSvgDataUriDimensions(href);
-  if (svgDims) cacheImageDimensions(href, svgDims);
-  if (hasPicture(href) || typeof globalThis.Image === "undefined")
-    return Promise.resolve();
-
+  if (hasPicture(href)) return Promise.resolve();
   const existing = pendingImagePromises.get(href);
   if (existing) return existing;
+  if (!imageDimensionsCache.has(href)) {
+    const svgDims = parseSvgDataUriDimensions(href);
+    if (svgDims) cacheImageDimensions(href, svgDims);
+  }
+  if (typeof globalThis.Image === "undefined") return Promise.resolve();
 
   const promise = new Promise<void>((resolve) => {
     const img = new globalThis.Image();
@@ -125,8 +126,7 @@ const ensurePicture = (href: string): Promise<void> => {
           width: img.naturalWidth,
           height: img.naturalHeight,
         });
-      const dims = imageDimensionsCache.get(href);
-      if (dims) rememberPicture(href, img, [dims.width, dims.height]);
+      rememberPicture(href, img);
       pendingImagePromises.delete(href);
       resolve();
     };
@@ -336,8 +336,18 @@ export const Image = ({
         const box = boxOfDims(intrinsicDims, node.type);
         return {
           box,
-          outline: (tolerance) =>
-            imageOutlines(href, box, preserveAspectRatio, tolerance),
+          outline: (tolerance) => {
+            // Its natural size, which the picture was sized by.
+            const natural = resolveIntrinsicDimensions(href);
+            return imageOutlines(
+              href,
+              [natural?.width ?? 0, natural?.height ?? 0],
+              box,
+              node.yFrame.direction,
+              preserveAspectRatio,
+              tolerance
+            );
+          },
         };
       },
     },

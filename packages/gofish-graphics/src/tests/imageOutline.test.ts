@@ -17,7 +17,8 @@
 import * as GoFish from "../../dist/index.js";
 import { traceAlpha } from "../ast/geometry/traceAlpha";
 import { intersectRings } from "../ast/geometry/clip";
-import { signedArea2 } from "../ast/geometry/plane";
+import { ringArea } from "../ast/geometry/ring";
+import { ringExtent } from "../ast/geometry/box";
 import { imageOutlines, rememberPicture } from "../ast/shapes/imageOutline";
 import { check, items, report, type Pt } from "./testHelpers";
 
@@ -34,14 +35,12 @@ const raster = (w: number, h: number, mask: Mask): Uint8ClampedArray => {
   return a;
 };
 
-const area = (ring: readonly Pt[]) => Math.abs(signedArea2(ring)) / 2;
+const area = ringArea;
 
-const extent = (ring: readonly Pt[]) => [
-  Math.min(...ring.map((p) => p[0])),
-  Math.min(...ring.map((p) => p[1])),
-  Math.max(...ring.map((p) => p[0])),
-  Math.max(...ring.map((p) => p[1])),
-];
+const extent = (ring: readonly Pt[]) => {
+  const e = ringExtent(ring);
+  return [e.minX, e.minY, e.maxX, e.maxY];
+};
 
 function knownMasks() {
   // A rectangle from (10, 5) to (30, 25) in a 40 by 30 picture.
@@ -236,12 +235,13 @@ function opaqueBox() {
   PICTURES["opaque"] = { w: 50, h: 20, mask: () => 255 };
   const img = new FakeImage();
   img.href = "opaque";
-  rememberPicture("opaque", img as any, [50, 20]);
+  rememberPicture("opaque", img as any);
   const g = globalThis as any;
   g.document = fakeDocument;
+  const outlines = (box: any) =>
+    imageOutlines("opaque", [50, 20], box, 1, "xMidYMid meet", 0.1);
   try {
-    const box = { min: [10, 0], max: [110, 40] } as any;
-    const [o] = imageOutlines("opaque", box, "xMidYMid meet", 0.1);
+    const [o] = outlines({ min: [10, 0], max: [110, 40] });
     check(
       "a picture with no clear pixel is its box, exactly",
       o.box !== undefined &&
@@ -251,7 +251,7 @@ function opaqueBox() {
       o
     );
     // Drawn into a box of another shape, `meet` fits it in the middle.
-    const [m] = imageOutlines("opaque", { min: [0, 0], max: [100, 100] } as any, "xMidYMid meet", 0.1);
+    const [m] = outlines({ min: [0, 0], max: [100, 100] });
     check(
       "meet: the outline is where the picture is drawn in its box",
       m.box!.min.join() === "0,30" && m.box!.max.join() === "100,70",

@@ -4,14 +4,17 @@
  * image's box as the picture is.
  *
  * The picture is loaded before the image is built (`ensurePicture` in
- * `image.tsx`, which the `image` mark awaits for its natural size). Its
+ * `image.tsx`, which the `image` mark awaits for its natural size; an SVG
+ * data URL is loaded too, though its size is read from its text). Its
  * pixels are read and traced only when something reads the outline (an
  * `envelope` coord, a label testing whether it sits inside), once per
- * `href`: an image nothing reads the outline of costs nothing more.
+ * `href`.
  */
-import { ringExtent, type Box } from "../geometry/box";
+import type { AxisDirection } from "../axisDirection";
+import type { Box } from "../geometry/box";
 import { intersectRings } from "../geometry/clip";
 import {
+  boxOutline,
   simplifyRing,
   type Outline,
   type OutlinePoint,
@@ -21,24 +24,18 @@ import { traceAlpha } from "../geometry/traceAlpha";
 /** The alpha, out of 255, at which a pixel is inside: half opaque. */
 const THRESHOLD = 127.5;
 
-/** The fewest pixels a picture is read at on its longer side. A small
- *  picture, such as an SVG with a small natural size, is drawn larger to
- *  be read, so its edge is traced finely. */
-const MIN_READ_SIDE = 1024;
+/** The pixels a picture is read at on its longer side, whatever its own
+ *  size: a small picture (an SVG with a small natural size) is drawn
+ *  larger to be read, so its edge is traced finely, and a large one
+ *  smaller, so reading it stays cheap. */
+const READ_SIDE = 1024;
 
-type Picture = { img: HTMLImageElement; size: [number, number] };
+/** Each loaded picture by `href`. */
+const pictures = new Map<string, HTMLImageElement>();
 
-/** Each loaded picture by `href`, with its natural size. */
-const pictures = new Map<string, Picture>();
-
-/** Keep a loaded picture and its natural size, so its pixels can be read
- *  later. */
-export const rememberPicture = (
-  href: string,
-  img: HTMLImageElement,
-  size: [number, number]
-): void => {
-  pictures.set(href, { img, size });
+/** Keep a loaded picture, so its pixels can be read later. */
+export const rememberPicture = (href: string, img: HTMLImageElement): void => {
+  pictures.set(href, img);
 };
 
 export const hasPicture = (href: string): boolean => pictures.has(href);
@@ -50,43 +47,46 @@ type Traced = OutlinePoint[][] | "whole";
 
 const traced = new Map<string, Traced>();
 
-/** How `href` names itself in an error: a data URL by its type only. */
-const nameOf = (href: string): string =>
-  href.startsWith("data:")
-    ? `a ${href.slice(5, href.search(/[;,]/))} data URL`
-    : JSON.stringify(href);
+/** The error for a picture whose outline cannot be read, `why`. */
+const unreadable = (href: string, why: string): Error =>
+  new Error(
+    `[gofish] image(${
+      href.startsWith("data:")
+        ? `a ${href.slice(5, href.search(/[;,]/))} data URL`
+        : JSON.stringify(href)
+    }): its outline is traced from its picture, ${why}`
+  );
 
-/** The picture at `href`, traced (see {@link Traced}), read once. */
-export function tracePicture(href: string): Traced {
+/** The picture at `href`, of natural size `size`, traced (see
+ *  {@link Traced}), read once. */
+export function tracePicture(href: string, size: [number, number]): Traced {
   const done = traced.get(href);
   if (done !== undefined) return done;
-  const picture = pictures.get(href);
-  if (picture === undefined)
-    throw new Error(
-      `[gofish] image(${nameOf(href)}): its outline is traced from its ` +
-        `picture, which did not load` +
-        (typeof document === "undefined"
-          ? ": reading an image's outline needs a browser."
-          : ".")
+  const img = pictures.get(href);
+  if (img === undefined)
+    throw unreadable(
+      href,
+      typeof document === "undefined"
+        ? "which did not load: reading an image's outline needs a browser."
+        : "which did not load."
     );
-  const [nw, nh] = picture.size;
-  const k = Math.max(1, MIN_READ_SIDE / Math.max(nw, nh));
-  const w = Math.max(1, Math.round(nw * k));
-  const h = Math.max(1, Math.round(nh * k));
+  const k = READ_SIDE / Math.max(size[0], size[1]);
+  const w = Math.max(1, Math.round(size[0] * k));
+  const h = Math.max(1, Math.round(size[1] * k));
   const canvas = document.createElement("canvas");
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
-  ctx.drawImage(picture.img, 0, 0, w, h);
+  ctx.drawImage(img, 0, 0, w, h);
   let rgba: Uint8ClampedArray;
   try {
     rgba = ctx.getImageData(0, 0, w, h).data;
   } catch {
-    throw new Error(
-      `[gofish] image(${nameOf(href)}): its outline is traced from its ` +
-        `picture's pixels, which the browser does not let a page read for ` +
-        `an image from another origin. Serve the image from the page's ` +
-        `own origin, or give it as a data URL.`
+    throw unreadable(
+      href,
+      "whose pixels the browser does not let a page read for an image from " +
+        "another origin. Serve the image from the page's own origin, or " +
+        "give it as a data URL."
     );
   }
   const alpha = new Uint8ClampedArray(w * h);
@@ -129,65 +129,49 @@ export function pictureRect(
   return { x: (bw - w) * sx, y: (bh - h) * sy, w, h };
 }
 
-/** The unit square, the region of a picture with no clear pixel. */
-const WHOLE: OutlinePoint[][] = [
-  [
-    [0, 0],
-    [1, 0],
-    [1, 1],
-    [0, 1],
-  ],
-];
-
 /**
- * An image's outlines in its box (pixels, y down): its picture's outer
- * rings, drawn where `preserveAspectRatio` draws the picture, within
- * `tolerance` of the traced edge and clipped to the box, the largest
- * first. A picture with no clear pixel is the rectangle it is drawn in,
- * exactly.
+ * An image's outlines in its box (pixels, y down): the outer rings of its
+ * picture (of natural size `size`), drawn where `preserveAspectRatio`
+ * draws the picture, within `tolerance` of the traced edge and clipped to
+ * the box, the largest first. A picture with no clear pixel is the
+ * rectangle it is drawn in, exactly, its edges named in the image's axis
+ * order (`direction`), as a rect's are.
  */
 export function imageOutlines(
   href: string,
+  size: [number, number],
   box: Box,
+  direction: AxisDirection,
   preserveAspectRatio: string,
   tolerance: number
 ): Outline[] {
-  const t = tracePicture(href);
-  const [nw, nh] = pictures.get(href)!.size;
+  const t = tracePicture(href, size);
   const r = pictureRect(
     [box.max[0] - box.min[0], box.max[1] - box.min[1]],
-    nw / nh,
+    size[0] / size[1],
     preserveAspectRatio
   );
   const [x0, y0] = [box.min[0] + r.x, box.min[1] + r.y];
-  const boxRing: OutlinePoint[] = [
-    [box.min[0], box.min[1]],
-    [box.max[0], box.min[1]],
-    [box.max[0], box.max[1]],
-    [box.min[0], box.max[1]],
-  ];
-  // A sliced picture reaches past its box, which clips it.
+  if (t === "whole") {
+    // A sliced picture reaches past its box, which clips it.
+    const min: [number, number] = [
+      Math.max(x0, box.min[0]),
+      Math.max(y0, box.min[1]),
+    ];
+    const max: [number, number] = [
+      Math.min(x0 + r.w, box.max[0]),
+      Math.min(y0 + r.h, box.max[1]),
+    ];
+    return [boxOutline({ min, max }, direction)];
+  }
   const sliced = r.x < 0 || r.y < 0;
-  return (t === "whole" ? WHOLE : t).flatMap((ring): Outline[] => {
+  const boxRing = boxOutline(box, direction).points;
+  return t.flatMap((ring): Outline[] => {
     let pts = ring.map(([u, v]): OutlinePoint => [x0 + u * r.w, y0 + v * r.h]);
     if (sliced) pts = intersectRings(pts, boxRing) ?? [];
     if (pts.length < 3) return [];
-    if (t !== "whole")
-      return [
-        {
-          points: simplifyRing(pts, tolerance),
-          closed: true,
-          filled: true,
-        },
-      ];
-    const e = ringExtent(pts);
     return [
-      {
-        points: pts,
-        closed: true,
-        filled: true,
-        box: { min: [e.minX, e.minY], max: [e.maxX, e.maxY] },
-      },
+      { points: simplifyRing(pts, tolerance), closed: true, filled: true },
     ];
   });
 }

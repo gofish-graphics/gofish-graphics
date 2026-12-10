@@ -32,7 +32,11 @@ export function traceAlpha(
   const gh = h + 2;
   const at = (i: number, j: number): number =>
     i < 1 || j < 1 || i > w || j > h ? 0 : alpha[(j - 1) * w + (i - 1)];
-  const inside = (i: number, j: number) => at(i, j) >= threshold;
+  // Whether each sample of the padded grid is inside, read once.
+  const ins = new Uint8Array(gw * gh);
+  for (let j = 1; j <= h; j++)
+    for (let i = 1; i <= w; i++)
+      ins[j * gw + i] = at(i, j) >= threshold ? 1 : 0;
   // Where the threshold crosses the edge from sample a to sample b, at the
   // centers of their pixels.
   const cross = (
@@ -57,16 +61,19 @@ export function traceAlpha(
 
   for (let j = 0; j < gh - 1; j++)
     for (let i = 0; i < gw - 1; i++) {
-      // The cell's corners and edges, clockwise on the screen from its
-      // top-left: edge k runs from corner k to corner k + 1.
+      // The cell's corners, clockwise on the screen from its top-left.
+      const s = j * gw + i;
+      const all = ins[s] + ins[s + 1] + ins[s + gw + 1] + ins[s + gw];
+      // Most cells are wholly inside or wholly clear.
+      if (all === 0 || all === 4) continue;
+      const corner = [ins[s], ins[s + 1], ins[s + gw + 1], ins[s + gw]];
+      // Edge k runs from corner k to corner k + 1.
       const corners: [number, number][] = [
         [i, j],
         [i + 1, j],
         [i + 1, j + 1],
         [i, j + 1],
       ];
-      const ins = corners.map(([a, b]) => inside(a, b));
-      if (ins.every((v) => v === ins[0])) continue;
       const edges = [
         right(i, j),
         below(i + 1, j),
@@ -77,8 +84,8 @@ export function traceAlpha(
       // going clockwise.
       const crossings: { key: number; leaves: boolean }[] = [];
       for (let k = 0; k < 4; k++) {
-        const a = ins[k];
-        const b = ins[(k + 1) % 4];
+        const a = corner[k] === 1;
+        const b = corner[(k + 1) % 4] === 1;
         if (a === b) continue;
         const key = edges[k];
         if (!point.has(key)) {
