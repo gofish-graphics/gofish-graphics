@@ -80,29 +80,38 @@ export const fitPlane = (
 } => {
   const extent = { width: size[0], height: size[1] };
   if (placed) return { transform: ([u, v]) => map(u, v), extent };
-  const N = 96;
-  let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
-  for (let i = 0; i <= N; i++)
-    for (let j = 0; j <= N; j++) {
-      const [x, y] = map((i / N) * budget[0], (j / N) * budget[1]);
-      [x0, y0, x1, y1] = [
-        Math.min(x0, x),
-        Math.min(y0, y),
-        Math.max(x1, x),
-        Math.max(y1, y),
-      ];
-    }
-  const room = [size[0] - 2 * padding, size[1] - 2 * padding];
-  const k = Math.min(
-    1,
-    room[0] / Math.max(x1 - x0, 1e-9),
-    room[1] / Math.max(y1 - y0, 1e-9)
-  );
-  // Center the image in the box.
-  const ox = size[0] / 2 - (k * (x0 + x1)) / 2;
-  const oy = size[1] / 2 - (k * (y0 + y1)) / 2;
+  // Measured once the map is first called: a map may read the scopes its
+  // content is fit with, which are solved after `fit` returns.
+  let fitted: [k: number, ox: number, oy: number] | undefined;
+  const measure = (): [number, number, number] => {
+    const N = 96;
+    let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+    for (let i = 0; i <= N; i++)
+      for (let j = 0; j <= N; j++) {
+        const [x, y] = map((i / N) * budget[0], (j / N) * budget[1]);
+        [x0, y0, x1, y1] = [
+          Math.min(x0, x),
+          Math.min(y0, y),
+          Math.max(x1, x),
+          Math.max(y1, y),
+        ];
+      }
+    const room = [size[0] - 2 * padding, size[1] - 2 * padding];
+    const k = Math.min(
+      1,
+      room[0] / Math.max(x1 - x0, 1e-9),
+      room[1] / Math.max(y1 - y0, 1e-9)
+    );
+    // Center the image in the box.
+    return [
+      k,
+      size[0] / 2 - (k * (x0 + x1)) / 2,
+      size[1] / 2 - (k * (y0 + y1)) / 2,
+    ];
+  };
   return {
     transform: ([u, v]) => {
+      const [k, ox, oy] = (fitted ??= measure());
       const [x, y] = map(u, v);
       return [ox + k * x, oy + k * y];
     },

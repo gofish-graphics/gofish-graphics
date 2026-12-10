@@ -22,3 +22,5 @@ export { ternary } from "../ast/coordinateTransforms/ternary";
 export type { Projection, GeoOptions } from "../ast/coordinateTransforms/geo";
 export { along } from "../ast/coordinateTransforms/along";
 export type { AlongOptions } from "../ast/coordinateTransforms/along";
+export { spiral } from "../ast/coordinateTransforms/spiral";
+export type { SpiralOptions } from "../ast/coordinateTransforms/spiral";
