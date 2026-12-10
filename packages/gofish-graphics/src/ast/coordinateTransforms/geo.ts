@@ -1,3 +1,7 @@
+// <gofish-wiki> AUTO-GENERATED — see covers: in the essay; run `pnpm --filter docs sync-backlinks`
+// @wiki Flattening the Scenegraph — /internals/layout/coord-flattening
+// </gofish-wiki>
+
 import { CoordinateTransform } from "./coord";
 import { interval, type Interval } from "../../util/interval";
 import { withWire, type CoordWire } from "../wire";

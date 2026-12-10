@@ -790,6 +790,21 @@ the end edge when that coordinate has`HasZero` (its start is the point
   its line still starts where its data starts, so its middle is halfway
   around from there (6 o'clock on a clock).
 
+Two cases come from spaces whose edges are not all lines:
+
+- An edge that the transform draws as one point (the pole of a solid in
+  `Coord.geo`) cannot hold an axis. Left out, such an axis sits midway
+  across the other coordinate's range instead.
+- A grid drawn with no axis counts its ticks on the longest of 8 lines of
+  constant value across the box, not on the edge. On a hot dog the edge
+  meridian is the short waist; the longest line is the full length.
+
+A space whose projection has an `outline` (a solid) draws that outline over
+its content when any grid line is on, as a closed path in the axis color
+(`GuideOutline`). The grid lines are cut at the horizon by the same
+resampler as the content (see [Flattening the
+Scenegraph](/internals/layout/coord-flattening)).
+
 The ticks are the round values of the data the box holds, about one per
 30 px of the axis on the page, up to 10. On an axis that cycles they are one
 turn of data from where the data starts. A tick that lands where an earlier

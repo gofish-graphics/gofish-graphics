@@ -1,3 +1,7 @@
+// <gofish-wiki> AUTO-GENERATED — see covers: in the essay; run `pnpm --filter docs sync-backlinks`
+// @wiki Flattening the Scenegraph — /internals/layout/coord-flattening
+// </gofish-wiki>
+
 /**
  * The globe drawn on a solid of revolution seen from outside, after Ágnes
  * Dénes's "Isometric Systems in Isotropic Space: Map Projections"

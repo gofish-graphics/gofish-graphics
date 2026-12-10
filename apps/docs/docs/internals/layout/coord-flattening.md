@@ -12,6 +12,9 @@ covers:
   - packages/gofish-graphics/src/ast/coordinateTransforms/along.ts
   - packages/gofish-graphics/src/ast/coordinateTransforms/envelope.ts
   - packages/gofish-graphics/src/ast/coordinateTransforms/spiral.ts
+  - packages/gofish-graphics/src/ast/coordinateTransforms/geo.ts
+  - packages/gofish-graphics/src/ast/coordinateTransforms/solid.ts
+  - packages/gofish-graphics/src/ast/coordinateTransforms/horizon.ts
   - packages/gofish-graphics/src/ast/paintOrder.ts
 ---
 
@@ -455,6 +458,35 @@ The axis and grid overlays `coord.lower` draws are the polar family's: they read
 `domain` as (theta, r) and tile ticks across the angular budget. Under a fitted
 space those would draw rings at 2π radians of longitude, so `lower` throws there
 instead — a geo graticule is its own piece of work.
+
+## A surface seen from one side
+
+A projection may describe a surface the reader sees from one side, such as
+the solids `Coord.geo("lemon" | "hotDog" | "egg")` draws (`solid.ts`). It then
+has two more parts besides `project`: `facing(p)`, positive where the surface
+at `p` faces the reader, and `outline()`, the edge of the part seen, as points
+of the window. `geo`'s `fit` hands both back in budget units, and `coord`
+puts them on the transform it lays content out in (`facing`, `outline`).
+Everything that draws through the transform reads them there, so no solid has
+code of its own:
+
+- The resampler (`adaptiveResamplePath`) keeps the source point of every
+  sample. When the transform has `facing`, it hands the samples to
+  `cutAtHorizon` (`horizon.ts`): a sign change of `facing` between two samples
+  is found by bisection along the source chord, and only the runs that face
+  the reader are kept. A closed path is joined back along the outline, as
+  d3-geo joins a ring clipped at the edge of a globe, walking the outline the
+  way the ring turns. A ring wholly behind draws the whole outline if it holds
+  `outline[0]`, and nothing otherwise. Grid lines go through the same
+  resampler, so they are cut as content is.
+- `lower` skips a placed mark (a leaf with no embedded dimension) whose center
+  faces away, as it skips one outside the frame.
+- `fit`'s extent is the lattice points that face the reader and the outline
+  points in the window, so the frame is the part seen.
+
+The sign is read only at the resampled points, so a path that dips behind and
+back between two samples is not cut. This is a declared shortcut, noted in
+`horizon.ts`.
 
 ## A space built on a shape it reads
 

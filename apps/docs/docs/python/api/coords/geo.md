@@ -18,11 +18,15 @@ chart(world110m, coord=Coord.geo("equalEarth", lon=(-170, -30), lat=(-60, 75))) 
 
 ```python
 Coord.geo(
-    projection: str,                         # "equalEarth" or "mercator"
+    projection: str,                         # "equalEarth", "mercator", "lemon", "hotDog" or "egg"
     /,
     *,
     lon: tuple[float, float] | None = None,  # longitude window in degrees
     lat: tuple[float, float] | None = None,  # latitude window in degrees
+    spin: float | None = None,               # solids only, degrees
+    tilt: float | None = None,               # solids only, degrees
+    roll: float | None = None,               # solids only, degrees
+    axis: tuple[float, float] | None = None, # solids only, (lon, lat)
 ) -> Coord
 ```
 
@@ -32,8 +36,10 @@ Coord.geo(
 :::
 
 Python names a projection by its string. The JavaScript `Coord.geo` also takes
-a function `[lon, lat] => [x, y]`, such as a d3-geo projection, but a function
-cannot cross from Python to the renderer.
+a function `[lon, lat] => [x, y]`, such as a d3-geo projection, or an object
+that describes a solid, but neither can cross from Python to the renderer.
+`spin`, `tilt`, `roll` and `axis` are an error with a projection that is not a
+solid.
 
 Mercator clamps latitude to ±85°, the usual bound, because the projection
 sends the poles to infinity.
@@ -93,6 +99,23 @@ chart(
         .mark(line(stroke="species", stroke_width=1, opacity=0.5))
     ) \
     .render(w=600, h=600)
+```
+
+## Solids
+
+`"lemon"`, `"hotDog"` and `"egg"` draw the globe on a solid seen from one
+side, after Ágnes Dénes's map projections. Only the side that faces the reader
+is drawn. A line is cut where the surface turns away, a shape across that edge
+is closed along it, and a mark placed at a point on the far side is not drawn.
+With `grid`, the chart also draws the solid's outline. Leave `lon` and `lat`
+out and the window is the whole globe.
+
+::: gofish example:the-world-on-an-egg hidden
+:::
+
+```python
+chart(world110m, coord=Coord.geo("egg", spin=10, tilt=25, roll=-12), grid=True) \
+    .mark(polygon(points="ring", fill="#e4dcc8", stroke="#1a1a1a", stroke_width=0.8))
 ```
 
 ## See also

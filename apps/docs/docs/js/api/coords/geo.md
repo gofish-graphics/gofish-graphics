@@ -17,10 +17,22 @@ chart(world110m, {
 
 ```ts
 Coord.geo(
-  projection: "equalEarth" | "mercator" | ((lonLat: [number, number]) => [number, number]),
+  projection:
+    | "equalEarth" | "mercator"            // flat maps
+    | "lemon" | "hotDog" | "egg"           // solids
+    | ((lonLat: [number, number]) => [number, number])
+    | {
+        project: (lonLat: [number, number]) => [number, number];
+        facing?: (lonLat: [number, number]) => number; // > 0 where seen
+        outline?: () => [number, number][];            // edge of what is seen, in degrees
+      },
   options?: {
     lon?: [number, number]; // longitude window in degrees
     lat?: [number, number]; // latitude window in degrees
+    spin?: number;          // solids only, degrees
+    tilt?: number;          // solids only, degrees
+    roll?: number;          // solids only, degrees
+    axis?: [number, number]; // solids only, [lon, lat]
   }
 );
 ```
@@ -32,7 +44,9 @@ Coord.geo(
 
 `projection` is the first argument, and `lon` and `lat` go in the options
 object. The table lists the named projections, the ones that can cross to
-Python; JS also takes a function `[lon, lat] => [x, y]`.
+Python; JS also takes a function `[lon, lat] => [x, y]`, or an object with
+`project`, `facing` and `outline` (see [Solids](#solids)). `spin`, `tilt`,
+`roll` and `axis` are an error with a projection that is not a solid.
 
 Equal Earth and Mercator are implemented in the library, so there is no
 dependency on `d3-geo`. A d3 projection object is callable with `[lon, lat]`,
@@ -113,6 +127,37 @@ A straight edge in degrees is a curve on the projected plane. Shapes under a
 `geo` space are adaptively resampled before they are drawn, so a country
 outline follows the projection rather than joining its vertices with straight
 pixels.
+
+## Solids
+
+`"lemon"`, `"hotDog"` and `"egg"` draw the globe on a solid seen from one
+side, after Ágnes Dénes's map projections. Only the side that faces the reader
+is drawn. A line is cut where the surface turns away, a shape across that edge
+is closed along it, and a mark placed at a point on the far side is not drawn.
+With `grid`, the chart also draws the solid's outline. Leave `lon` and `lat`
+out and the window is the whole globe.
+
+::: gofish example:the-world-on-an-egg hidden
+:::
+
+```ts
+chart(world110m, {
+  coord: Coord.geo("egg", { spin: 10, tilt: 25, roll: -12 }),
+  grid: true,
+}).mark(
+  polygon({
+    points: "ring",
+    fill: "#e4dcc8",
+    stroke: "#1a1a1a",
+    strokeWidth: 0.8,
+  })
+);
+```
+
+A projection object makes any surface work the same way. `project` places a
+point, `facing` is positive where the surface faces the reader and negative
+where it faces away, and `outline` is the edge of the part seen, as
+`[lon, lat]` points in order. `facing` needs `outline`.
 
 ## See also
 

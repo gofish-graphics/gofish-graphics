@@ -1,3 +1,7 @@
+// <gofish-wiki> AUTO-GENERATED — see covers: in the essay; run `pnpm --filter docs sync-backlinks`
+// @wiki Flattening the Scenegraph — /internals/layout/coord-flattening
+// </gofish-wiki>
+
 /**
  * The cut at the horizon: what is drawn through a space that faces the
  * reader on one side only (a geo projection onto a solid, `facing`) keeps
