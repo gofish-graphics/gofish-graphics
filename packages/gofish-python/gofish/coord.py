@@ -142,18 +142,22 @@ def wavy() -> Dict[str, Any]:
     return {"type": "wavy"}
 
 
-def geo(projection: str, /, *, lon: Optional[tuple] = None, lat: Optional[tuple] = None) -> Dict[str, Any]:
+def geo(projection: str, /, *, lon: Optional[tuple] = None, lat: Optional[tuple] = None, spin: Optional[float] = None, tilt: Optional[float] = None, roll: Optional[float] = None, axis: Optional[tuple] = None) -> Dict[str, Any]:
     """Geographic coordinates: children lay out in degrees, longitude on x (or the declared name lon) and latitude on y (or lat), and the projection fits that window into the box with one scale factor, so the map keeps its shape.
 
     Args:
-        projection: The map projection, by name: "equalEarth" or "mercator" (latitude clamped to ±85°). In JS it may also be a function [lon, lat] => [x, y], such as a d3-geo projection, which cannot cross the wire.
-        lon: Longitude window in degrees. Omitted, the extent of the data in scope.
-        lat: Latitude window in degrees. Omitted, the extent of the data in scope.
+        projection: The map projection, by name. Flat maps: "equalEarth" or "mercator" (latitude clamped to ±85°). Solids, the globe drawn on a solid seen from one side, after Ágnes Dénes's map projections: "lemon", "hotDog" or "egg". Only the side that faces the reader is drawn: lines and shapes are cut where the surface turns away, and `grid` draws the solid's outline. In JS it may also be a function [lon, lat] => [x, y], such as a d3-geo projection, or an object { project, facing, outline }; neither can cross the wire.
+        lon: Longitude window in degrees. Omitted, the extent of the data in scope, or, on a solid, the whole globe.
+        lat: Latitude window in degrees. Omitted, the extent of the data in scope, or, on a solid, the whole globe.
+        spin: Solids only. Degrees the solid turns about its own axis: the longitude facing the reader is -spin. Default 0.
+        tilt: Solids only. Degrees the north end of the solid tips toward the reader. Default 0.
+        roll: Solids only. Degrees the picture turns in its plane, counter-clockwise. Default 0.
+        axis: Solids only. Where the solid's own axis leaves the globe, [lon, lat]: the point drawn at its north end. [90, 0] lays the axis along the equator. Default [0,90].
     """
     if not isinstance(projection, str):
-        raise TypeError(f"Coord.geo(projection) must be one of \"equalEarth\", \"mercator\", got {type(projection).__name__}")
-    if projection not in ("equalEarth", "mercator"):
-        raise ValueError(f"Coord.geo(projection) must be one of \"equalEarth\", \"mercator\", got {projection!r}")
+        raise TypeError(f"Coord.geo(projection) must be one of \"equalEarth\", \"mercator\", \"lemon\", \"hotDog\", \"egg\", got {type(projection).__name__}")
+    if projection not in ("equalEarth", "mercator", "lemon", "hotDog", "egg"):
+        raise ValueError(f"Coord.geo(projection) must be one of \"equalEarth\", \"mercator\", \"lemon\", \"hotDog\", \"egg\", got {projection!r}")
     if lon is not None:
         if not isinstance(lon, (list, tuple)):
             raise TypeError(f"Coord.geo(lon=...) must be a list or tuple of 2 items: a number, a number, got {type(lon).__name__}")
@@ -186,11 +190,46 @@ def geo(projection: str, /, *, lon: Optional[tuple] = None, lat: Optional[tuple]
         if math.isnan(lat_1):
             raise ValueError(f"Coord.geo(lat=...)[1] must not be NaN, got {lat_1!r}")
         lat = list(lat)
+    if spin is not None:
+        if not (isinstance(spin, (int, float)) and not isinstance(spin, bool)):
+            raise TypeError(f"Coord.geo(spin=...) must be a finite number, got {type(spin).__name__}")
+        if not math.isfinite(spin):
+            raise ValueError(f"Coord.geo(spin=...) must be finite, got {spin!r}")
+    if tilt is not None:
+        if not (isinstance(tilt, (int, float)) and not isinstance(tilt, bool)):
+            raise TypeError(f"Coord.geo(tilt=...) must be a finite number, got {type(tilt).__name__}")
+        if not math.isfinite(tilt):
+            raise ValueError(f"Coord.geo(tilt=...) must be finite, got {tilt!r}")
+    if roll is not None:
+        if not (isinstance(roll, (int, float)) and not isinstance(roll, bool)):
+            raise TypeError(f"Coord.geo(roll=...) must be a finite number, got {type(roll).__name__}")
+        if not math.isfinite(roll):
+            raise ValueError(f"Coord.geo(roll=...) must be finite, got {roll!r}")
+    if axis is not None:
+        if not isinstance(axis, (list, tuple)):
+            raise TypeError(f"Coord.geo(axis=...) must be a list or tuple of 2 items: a number, a number, got {type(axis).__name__}")
+        if len(axis) != 2:
+            raise ValueError(f"Coord.geo(axis=...) must have 2 items, got {axis!r}")
+        axis_0 = axis[0]
+        if not (isinstance(axis_0, (int, float)) and not isinstance(axis_0, bool)):
+            raise TypeError(f"Coord.geo(axis=...)[0] must be a number, got {type(axis_0).__name__}")
+        if math.isnan(axis_0):
+            raise ValueError(f"Coord.geo(axis=...)[0] must not be NaN, got {axis_0!r}")
+        axis_1 = axis[1]
+        if not (isinstance(axis_1, (int, float)) and not isinstance(axis_1, bool)):
+            raise TypeError(f"Coord.geo(axis=...)[1] must be a number, got {type(axis_1).__name__}")
+        if math.isnan(axis_1):
+            raise ValueError(f"Coord.geo(axis=...)[1] must not be NaN, got {axis_1!r}")
+        axis = list(axis)
     out: Dict[str, Any] = {"type": "geo"}
     for _k, _v in [
         ("projection", projection),
         ("lon", lon),
         ("lat", lat),
+        ("spin", spin),
+        ("tilt", tilt),
+        ("roll", roll),
+        ("axis", axis),
     ]:
         if _v is not None:
             out[_k] = _v

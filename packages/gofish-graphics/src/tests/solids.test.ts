@@ -1,0 +1,289 @@
+/**
+ * `Coord.geo` on a solid (`solid.ts`) and the cut at the horizon
+ * (`horizon.ts`): where known points land on each solid, which way they
+ * face, the outline against the silhouette, what a chart draws on the far
+ * side, and the IR round trip.
+ *
+ * Run: `pnpm build && tsx src/tests/solids.test.ts` (wired as
+ * `pnpm test:solids`).
+ */
+import { Frontend } from "gofish-ir";
+import { solidProjection } from "../ast/coordinateTransforms/solid";
+// @ts-ignore -- dist may not exist at typecheck time; the test script builds first.
+import * as GoFish from "../../dist/index.js";
+import { check, items, report, type Pt } from "./testHelpers";
+
+const { chart, circle, polygon, line, scatter, group, Coord, Serialize } =
+  GoFish as any;
+
+const SOLIDS = ["lemon", "hotDog", "egg"] as const;
+const near = (p: Pt, q: Pt, eps = 1e-6) =>
+  Math.abs(p[0] - q[0]) < eps && Math.abs(p[1] - q[1]) < eps;
+
+/** Seen head on (no turn), a solid's equator at longitude 0 is the middle
+ *  of the picture, longitude 90 its right edge at the solid's radius, and
+ *  the north pole its top at the solid's half length. */
+function knownPoints() {
+  const sizes = {
+    // radius at the equator, half length
+    lemon: [1 - 0.62, Math.sin(Math.acos(0.62))],
+    hotDog: [0.5, 0.85 + 0.5],
+    egg: [1, 1.32],
+  } as const;
+  for (const name of SOLIDS) {
+    const s = solidProjection(name);
+    const [r, half] = sizes[name];
+    check(`${name}: (0, 0) is the middle`, near(s.project([0, 0]), [0, 0]));
+    check(
+      `${name}: (90, 0) is the right edge`,
+      near(s.project([90, 0]), [r, 0])
+    );
+    check(
+      `${name}: (-90, 0) is the left edge`,
+      near(s.project([-90, 0]), [-r, 0])
+    );
+    check(
+      `${name}: the north pole is the top`,
+      near(s.project([0, 90]), [0, half], 1e-4)
+    );
+    // Not exactly 1: an egg's equator leans toward its wide end.
+    check(`${name}: (0, 0) faces the reader`, s.facing([0, 0]) > 0.9);
+    check(`${name}: (180, 0) faces away`, s.facing([180, 0]) < -0.9);
+    check(
+      `${name}: (90, 0) is on the edge`,
+      Math.abs(s.facing([90, 0])) < 1e-6
+    );
+    // `spin` turns the solid: the longitude facing the reader is -spin.
+    const spun = solidProjection(name, { spin: 40 });
+    check(
+      `${name}: spin 40 puts longitude -40 in the middle`,
+      near(spun.project([-40, 0]), [0, 0]) && spun.facing([-40, 0]) > 0.9
+    );
+    // `axis` [90, 0] lays the solid's axis along the equator: the point at
+    // longitude 90 is its north end.
+    const laid = solidProjection(name, { axis: [90, 0] });
+    check(
+      `${name}: axis [90, 0] draws longitude 90 at the north end`,
+      near(laid.project([90, 0]), [0, half], 1e-4)
+    );
+  }
+}
+
+/** The outline is a closed ring on the edge (`facing` 0), and it is the
+ *  silhouette: along every direction on the page it reaches as far as the
+ *  surface does, within a pixel at 400 pixels of height. */
+function outlineIsSilhouette() {
+  const views = [
+    { spin: 20, tilt: 18 },
+    { axis: [90, 0] as Pt, spin: 110, tilt: 12, roll: -90 },
+    { spin: 10, tilt: 25, roll: -12 },
+  ];
+  SOLIDS.forEach((name, i) => {
+    const s = solidProjection(name, views[i]);
+    const ring = s.outline().map(s.project);
+    const surface: Pt[] = [];
+    for (let lon = -180; lon < 180; lon += 0.5)
+      for (let lat = -90; lat <= 90; lat += 0.5)
+        surface.push(s.project([lon, lat]));
+    /** How far `ps` reach along the direction `(dx, dy)`. */
+    const reachAlong = (ps: Pt[], dx: number, dy: number) =>
+      ps.reduce((m, [x, y]) => Math.max(m, x * dx + y * dy), -Infinity);
+    const span = (dx: number, dy: number) =>
+      reachAlong(surface, dx, dy) + reachAlong(surface, -dx, -dy);
+    const scale = 400 / Math.max(span(1, 0), span(0, 1));
+    let worst = 0;
+    for (let k = 0; k < 90; k++) {
+      const a = (2 * Math.PI * k) / 90;
+      const [dx, dy] = [Math.cos(a), Math.sin(a)];
+      const reach = (ps: Pt[]) => reachAlong(ps, dx, dy);
+      worst = Math.max(worst, Math.abs(reach(ring) - reach(surface)) * scale);
+    }
+    check(
+      `${name}: the outline reaches as far as the surface in every direction, within 1 px`,
+      worst < 1,
+      worst
+    );
+    // Closed and never off the solid: each step of the ring, the closing
+    // one included, is short, or a straight edge of the silhouette (the
+    // side of the hot dog), whose middle is on the solid's surface.
+    let offSurface = 0;
+    ring.forEach((p, j) => {
+      const q = ring[(j + 1) % ring.length];
+      if (Math.hypot(q[0] - p[0], q[1] - p[1]) * scale < 5) return;
+      const m: Pt = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+      const d = surface.reduce(
+        (best, s) => Math.min(best, Math.hypot(s[0] - m[0], s[1] - m[1])),
+        Infinity
+      );
+      offSurface = Math.max(offSurface, d * scale);
+    });
+    check(
+      `${name}: the outline is a closed ring on the silhouette`,
+      offSurface < 1,
+      offSurface
+    );
+    // The pointed ends of the lemon have no one normal, so the edge test
+    // leaves the poles out.
+    check(
+      `${name}: the outline lies where the surface turns away`,
+      s
+        .outline()
+        .every(
+          ([lon, lat]) =>
+            Math.abs(Math.abs(lat) - 90) < 1e-6 ||
+            Math.abs(s.facing([lon, lat])) < 1e-3
+        )
+    );
+  });
+}
+
+/** What a chart on a solid draws: a dot on the far side is not drawn, a
+ *  line wholly behind draws nothing, a line across the horizon is cut, a
+ *  shape across it is joined along the outline, and grid draws the
+ *  outline, closed. */
+async function drawn() {
+  const coord = () => Coord.geo("egg");
+  const dots = [
+    { lon: 0, lat: 0 },
+    { lon: 180, lat: 0 },
+    { lon: 170, lat: 30 },
+  ];
+  const dl = await chart(dots, { coord: coord() })
+    .flow(scatter({ x: "lon", y: "lat" }))
+    .mark(circle({ r: 3 }))
+    .toDisplayList({ w: 300, h: 300 });
+  check(
+    "a dot on the far side is not drawn",
+    items(dl).filter((it) => it.kind === "ellipse").length === 1,
+    items(dl).map((it) => it.kind)
+  );
+
+  const path = (rows: { lon: number; lat: number }[]) =>
+    chart(rows.map((r, i) => ({ ...r, i, s: "a" })), {
+      coord: coord(),
+      w: 300,
+      h: 300,
+    })
+      .flow(group({ by: "s" }), scatter({ by: "i", x: "lon", y: "lat" }))
+      .mark(line({ stroke: "black", strokeWidth: 1 }))
+      .toDisplayList({ w: 300, h: 300 });
+  const lineDs = (d: any) =>
+    items(d)
+      .filter((it) => it.kind === "path" && it.style?.stroke === "black")
+      .map((it) => it.d as string);
+  const behind = lineDs(
+    await path([
+      { lon: 150, lat: -40 },
+      { lon: 150, lat: 40 },
+    ])
+  );
+  check(
+    "a line wholly behind draws nothing",
+    behind.every((d) => d === ""),
+    behind
+  );
+  const across = lineDs(
+    await path([
+      { lon: 60, lat: 0 },
+      { lon: 150, lat: 0 },
+      { lon: 150, lat: 30 },
+      { lon: 60, lat: 30 },
+    ])
+  );
+  check(
+    "a line that goes behind and comes back is cut into its two parts seen",
+    across.length === 1 && (across[0].match(/M/g) ?? []).length === 2,
+    across
+  );
+
+  // A square across the right edge of the egg (lon 90) fills only the
+  // part seen: every point it names is left of the edge on the page.
+  const shape = [
+    {
+      ring: [
+        [60, -20],
+        [120, -20],
+        [120, 20],
+        [60, 20],
+      ],
+    },
+  ];
+  const withGrid = await chart(shape, { coord: coord(), grid: true })
+    .mark(polygon({ points: "ring", fill: "red" }))
+    .toDisplayList({ w: 300, h: 300 });
+  const all = items(withGrid);
+  const outline = all.filter(
+    (it) => it.kind === "path" && it.style?.stroke === "gray"
+  );
+  const numbers = (d: string): Pt[] => {
+    const ns = (d.match(/-?\d+(\.\d+)?(e-?\d+)?/g) ?? []).map(Number);
+    const out: Pt[] = [];
+    for (let i = 0; i + 1 < ns.length; i += 2) out.push([ns[i], ns[i + 1]]);
+    return out;
+  };
+  const edge = outline.flatMap((it) => numbers(it.d));
+  const right = Math.max(...edge.map((p) => p[0]));
+  const fill = all.find((it) => it.kind === "path" && it.style?.fill === "red");
+  const fillPts = numbers(fill?.d ?? "");
+  check(
+    "a shape across the edge fills only the part seen",
+    fillPts.length > 0 && fillPts.every((p) => p[0] <= right + 0.5),
+    { right, max: Math.max(...fillPts.map((p) => p[0])) }
+  );
+  check(
+    "grid draws the outline, closed",
+    outline.length === 1 && near(edge[0], edge[edge.length - 1], 1e-6),
+    outline.length
+  );
+}
+
+/** The solid's options cross the wire and render as the chart does. */
+async function roundTrip() {
+  const c = chart([{ ring: [[0, 0], [30, 0], [30, 30]] }], {
+    coord: Coord.geo("hotDog", { axis: [90, 0], spin: 110, tilt: 12, roll: -90 }),
+    grid: true,
+  }).mark(polygon({ points: "ring", fill: "#eee" }));
+  const doc = await c.toJSON();
+  const ir = (doc.root as any).options?.coord;
+  check(
+    "the IR names the solid and its view",
+    ir?.type === "geo" &&
+      ir.projection === "hotDog" &&
+      ir.spin === 110 &&
+      ir.tilt === 12 &&
+      ir.roll === -90 &&
+      JSON.stringify(ir.axis) === "[90,0]",
+    ir
+  );
+  const r = Frontend.validate(doc);
+  check("the IR validates", r.valid, r.valid ? undefined : r.errors);
+  const noIds = (dl: unknown) =>
+    JSON.stringify(dl).replace(/"id":"node-\d+"/g, "");
+  const back = await Serialize.buildIR(
+    JSON.parse(JSON.stringify(doc))
+  ).toDisplayList({ w: 300, h: 300 });
+  const direct = await c.toDisplayList({ w: 300, h: 300 });
+  check("the IR renders as the chart does", noIds(back) === noIds(direct));
+
+  let error = "";
+  try {
+    Coord.geo("equalEarth", { tilt: 10 });
+  } catch (e) {
+    error = (e as Error).message;
+  }
+  check(
+    "turning a projection that is not a solid is an error",
+    error.includes('"tilt"'),
+    error
+  );
+}
+
+async function main() {
+  knownPoints();
+  outlineIsSilhouette();
+  await drawn();
+  await roundTrip();
+  report();
+}
+
+main();
