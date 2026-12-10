@@ -80,8 +80,8 @@ function alongMap() {
     [3, 10]
   );
   check(
-    "arc length is summed over the pieces",
-    Math.abs(bent.budget[0] - 11) < 1e-9
+    "arc length is summed over the pieces: 11 along is the path's end",
+    near(bent.transform([11, 0]), [3, 10])
   );
   check(
     "x is length along the path: 5 along is the corner",
@@ -105,32 +105,94 @@ function alongMap() {
     "y is to the left of travel: a path down the page has its left at +x",
     near(down.transform([5, 2]), [2, 5])
   );
-  // A clockwise circle of radius 40 from 12 o'clock: the clock, its angle
-  // measured as length along the circle and its radius out from it.
+  // A clockwise circle of radius 40 from 12 o'clock: y is out from it.
   const r = 40;
   const n = 2000;
   const ring: Pt[] = Array.from({ length: n }, (_, i) => {
     const a = (2 * Math.PI * i) / n;
     return [r + r * Math.sin(a), r - r * Math.cos(a)];
   });
-  const circle = mapOn(Coord.along({}), ring, true, [2 * r, 2 * r]);
-  const clockPoint = (theta: number, rr: number): Pt => [
-    r + rr * Math.sin(theta),
-    r + rr * Math.cos(theta),
-  ];
+  const circle = mapOn(Coord.along({}, { width: 30 }), ring, true, [
+    2 * r,
+    2 * r,
+  ]);
   check(
-    "along a clockwise circle is the clock: length s at d out is angle s/r at radius r + d",
-    [
-      [0, 0],
-      [1, 10],
-      [2.5, 5],
-      [4, 20],
-    ].every(([theta, d]) =>
-      near(circle.transform([theta * r, d]), clockPoint(theta, r + d), 0.05)
-    ),
-    [circle.transform([r, 10]), clockPoint(1, r + 10)]
+    "along a circle, x is length on the page at every y: 50 of x is 50 px at 0, 10 and 30 out",
+    [0, 10, 30].every((d) => within(drawnLength(circle, 10, 60, d), 50))
+  );
+  check(
+    "a line out from the circle is longer than it: 60 of x is a smaller angle 20 out",
+    Math.abs(angleAt(circle, [r, r], 60, 20) - 60 / (r + 20)) < 0.01
+  );
+  check(
+    "x's budget is the shortest line in the band: out from the circle, the circle",
+    Math.abs(circle.budget[0] - 2 * Math.PI * r) < 0.05
+  );
+  // The same circle the other way round: y is in toward its center.
+  const inward = mapOn(
+    Coord.along({}, { width: 30 }),
+    [...ring].reverse(),
+    true,
+    [2 * r, 2 * r]
+  );
+  check(
+    "in toward the center, the lines are shorter: 50 of x is still 50 px, and the budget is the line 30 in",
+    [0, 10, 30].every((d) => within(drawnLength(inward, 10, 60, d), 50)) &&
+      Math.abs(inward.budget[0] - 2 * Math.PI * (r - 30)) < 0.05,
+    inward.budget
   );
 }
+
+/** The length on the page of the line at `d` from `x0` to `x1` of `x`. */
+const drawnLength = (map: any, x0: number, x1: number, d: number, k = 1000) => {
+  let length = 0;
+  let p = map.transform([x0, d]);
+  for (let i = 1; i <= k; i++) {
+    const q = map.transform([x0 + ((x1 - x0) * i) / k, d]);
+    length += Math.hypot(q[0] - p[0], q[1] - p[1]);
+    p = q;
+  }
+  return length;
+};
+/** Within 0.5% of `want`. */
+const within = (got: number, want: number) =>
+  Math.abs(got - want) <= 0.005 * Math.abs(want);
+/** The angle from the start of the line at `d`, clockwise, to its point
+ *  `x` along, about `center`. */
+const angleAt = (map: any, center: Pt, x: number, d: number) => {
+  const angle = (p: Pt) => Math.atan2(p[0] - center[0], p[1] - center[1]);
+  return angle(map.transform([x, d])) - angle(map.transform([0, d]));
+};
+
+function alongSpiral() {
+  // Three turns in from radius 230, 72 apart a turn, clockwise on the
+  // screen from 12 o'clock: out from it is to its left.
+  const pts: Pt[] = [];
+  for (let i = 0; i <= 3 * 360; i++) {
+    const th = (2 * Math.PI * i) / 360;
+    const rr = 230 - (72 / (2 * Math.PI)) * th;
+    pts.push([250 + rr * Math.sin(th), 250 - rr * Math.cos(th)]);
+  }
+  const spiral = mapOn(Coord.along({}, { width: 72 }), pts, false, [500, 500]);
+  check(
+    "along a spiral, a unit of x is a pixel on the page at 0, 12, 36 and 72 out",
+    [0, 12, 36, 72].every((d) =>
+      within(drawnLength(spiral, 200, 1200, d, 4000), 1000)
+    )
+  );
+}
+
+/** A chart's display list, with the layout warnings it gave. */
+const drawn = async (c: any, size: { w: number; h: number }) => {
+  const warnings: string[] = [];
+  const warn = console.warn;
+  console.warn = (...args: unknown[]) => void warnings.push(args.join(" "));
+  try {
+    return { list: await c.toDisplayList(size), warnings };
+  } finally {
+    console.warn = warn;
+  }
+};
 
 /** The area of a polygon, by the shoelace formula. */
 const areaOf = (ring: Pt[]) =>
@@ -275,18 +337,6 @@ const bars = [
   { k: "B", v: 3 },
   { k: "C", v: 2 },
 ];
-
-/** A chart's display list, with the layout warnings it gave. */
-const drawn = async (c: any, size: { w: number; h: number }) => {
-  const warnings: string[] = [];
-  const warn = console.warn;
-  console.warn = (...args: unknown[]) => void warnings.push(args.join(" "));
-  try {
-    return { list: await c.toDisplayList(size), warnings };
-  } finally {
-    console.warn = warn;
-  }
-};
 
 async function charts() {
   const straight = chart(
@@ -444,6 +494,7 @@ async function charts() {
 
 async function main() {
   alongMap();
+  alongSpiral();
   envelopeMap();
   spiralMap();
   await charts();

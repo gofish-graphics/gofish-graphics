@@ -16,16 +16,17 @@ export type AlongOptions = {
 };
 
 /**
- * Coordinates along a path: `x` is arc length along the path, and `y` is
- * the distance to its left, in a frame whose y runs up (a path's left is
- * the screen's left of travel when the path runs up the page). Along a
- * straight line from left to right `y` is up, so it is the plain chart;
- * along a clockwise circle `y` is out from the center, so it is the clock,
- * its angle measured as length.
+ * Coordinates along a path: `y` is the distance to its left, in a frame
+ * whose y runs up (a path's left is the screen's left of travel when the
+ * path runs up the page), and `x` is length along the line at that `y`,
+ * the path's offset curve, from the path's normal at its start. So a unit
+ * of `x` is a pixel on the page at every `y`: a line on the outside of a
+ * turn is longer than the path, one on the inside shorter. Along a straight
+ * line from left to right `y` is up, so it is the plain chart.
  *
  * Its content is fit to the path like any axis: the budget on `x` is the
- * path's length, so the longest bar reaches the path's end, and on `y` the
- * `width` across. A path with ends goes on straight past them, along its
+ * length of the shortest line in its band, so the longest bar fits at
+ * every `y`, and on `y` the `width` across. A path with ends goes on straight past them, along its
  * tangents, for content that reaches past the budget.
  *
  * The path is the operand ({@link CoordinateTransform.operand}): an inline
@@ -66,9 +67,10 @@ export const along = (
         if (first.closed) points.push(points[0]);
         const band = pathBand(points);
         const budget: [number, number] = [
-          band.length,
+          0,
           width ?? Math.max(size[1] - 2 * padding, 1),
         ];
+        budget[0] = band.shortest(budget[1]);
         // The path is the plot: its box is what the coord fits, and the
         // band beside it is drawn past it, in pixels.
         return {
@@ -87,15 +89,21 @@ export const along = (
 };
 
 /**
- * A polyline as a band: the point at arc length `s` along it, moved `d` to
- * its left. Each piece of the band at distance `d` is the piece of the path
- * moved `d` along its normal, and pieces meet at mitered corners, so a
- * line of constant `d` is the path's offset curve. Past the ends the path
- * goes on along its first and last tangents.
+ * A polyline as a band: the point `x` along the line at distance `d` to its
+ * left. Each piece of that line is the piece of the path moved `d` along
+ * its normal, and pieces meet at mitered corners, so the line is the
+ * path's offset curve, and `x` is its own length, from the path's normal at
+ * its start (`(1 - κd)` per unit of the path, κ its turning, summed over a
+ * table of the path's corners and inverted by bisection). Past the ends the
+ * lines go on along the first and last tangents.
  */
 export const pathBand = (
   input: readonly PlanePoint[]
-): { length: number; at: (s: number, d: number) => PlanePoint } => {
+): {
+  length: number;
+  shortest: (w: number) => number;
+  at: (x: number, d: number) => PlanePoint;
+} => {
   // Repeated points have no direction.
   const P: PlanePoint[] = [];
   for (const p of input) {
@@ -136,7 +144,72 @@ export const pathBand = (
         : miter(normals[i - 1], normals[i])
   );
   const length = cum[m];
-  const at = (s: number, d: number): PlanePoint => {
+  // On a piece, the band's line at `d` runs at speed `1 + d·c` per unit of
+  // the path's length: its miters slide along the piece by `c` per unit
+  // (`c` is minus the path's turning per unit of length, so a line on the
+  // inside of a turn is shorter). `K` sums `c` over the length to each
+  // corner, so with no fold the line at `d` is `cum + d·K` long there.
+  const c: number[] = [];
+  const K = [0];
+  for (let i = 0; i < m; i++) {
+    const L = cum[i + 1] - cum[i];
+    const u = [(P[i + 1][0] - P[i][0]) / L, (P[i + 1][1] - P[i][1]) / L];
+    const slide =
+      (M[i + 1][0] - M[i][0]) * u[0] + (M[i + 1][1] - M[i][1]) * u[1];
+    c.push(slide / L);
+    K.push(K[i] + slide);
+  }
+  // The lines in (dLo, dHi) do not fold: their speed is positive on every
+  // piece. Past them a line runs back on itself, inside a turn tighter than
+  // its distance from the path; its length is still the length it draws.
+  let dLo = -Infinity;
+  let dHi = Infinity;
+  for (const ci of c) {
+    if (ci > 0) dLo = Math.max(dLo, -1 / ci);
+    if (ci < 0) dHi = Math.min(dHi, -1 / ci);
+  }
+  // A folded line's lengths to each corner, a table per `d`, a few kept.
+  const folded = new Map<number, Float64Array>();
+  /** The length of the line at `d` from its start to the corner `i`'s
+   *  normal, as a function of `i`. */
+  const lengthsAt = (d: number): ((i: number) => number) => {
+    if (d > dLo && d < dHi) return (i) => cum[i] + d * K[i];
+    let table = folded.get(d);
+    if (table === undefined) {
+      table = new Float64Array(m + 1);
+      for (let i = 0; i < m; i++)
+        table[i + 1] =
+          table[i] + (cum[i + 1] - cum[i]) * Math.abs(1 + d * c[i]);
+      if (folded.size >= 64) folded.clear();
+      folded.set(d, table);
+    }
+    const t = table;
+    return (i) => t[i];
+  };
+  /** The length of the line at `d`, from the normal at the path's start to
+   *  the one at its end. */
+  const lengthOf = (d: number) => lengthsAt(d)(m);
+  /** The point on the path whose normal meets the line at `d` `x` along
+   *  it. Past the ends the lines run on straight, at speed 1. */
+  const sAt = (x: number, d: number): number => {
+    if (x <= 0) return x;
+    const ell = lengthsAt(d);
+    const total = ell(m);
+    if (x >= total) return length + (x - total);
+    let lo = 0;
+    let hi = m;
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1;
+      if (ell(mid) <= x) lo = mid;
+      else hi = mid;
+    }
+    const a = ell(lo);
+    const b = ell(hi);
+    return b > a
+      ? cum[lo] + ((x - a) / (b - a)) * (cum[hi] - cum[lo])
+      : cum[lo];
+  };
+  const point = (s: number, d: number): PlanePoint => {
     let lo = 0;
     let hi = m;
     if (s <= 0) hi = 1;
@@ -157,5 +230,19 @@ export const pathBand = (
       P[lo][1] + (P[hi][1] - P[lo][1]) * t + d * (na[1] + (nb[1] - na[1]) * t),
     ];
   };
-  return { length, at };
+  /** The shortest line between `0` and `w` from the path: the lines'
+   *  lengths are convex in `d`, so a golden-section search finds it. */
+  const shortest = (w: number): number => {
+    let a = Math.min(0, w);
+    let b = Math.max(0, w);
+    const g = (Math.sqrt(5) - 1) / 2;
+    for (let i = 0; i < 40 && b - a > 1e-6; i++) {
+      const p = b - g * (b - a);
+      const q = a + g * (b - a);
+      if (lengthOf(p) <= lengthOf(q)) b = q;
+      else a = p;
+    }
+    return Math.min(lengthOf(0), lengthOf(w), lengthOf((a + b) / 2));
+  };
+  return { length, shortest, at: (x, d) => point(sAt(x, d), d) };
 };
