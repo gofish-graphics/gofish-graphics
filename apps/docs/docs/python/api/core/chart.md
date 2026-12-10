@@ -203,7 +203,8 @@ axis takes `"title"` and `"at"`. `"at"` is where it sits along the other
 coordinate: `"start"` or `"end"` for an edge of the space, or a value of the
 other coordinate. Left out, an axis sits at the start edge, or at the end edge
 when the other coordinate grows out of a fixed zero, so a polar angle axis is
-the outer ring and the radius axis is the spoke at angle 0.
+the outer ring and the radius axis is the spoke at angle 0. An axis's title sits at the middle of the axis,
+past its tick labels, turned to run along the axis and never upside down.
 
 `grid` draws grid lines, the lines of constant coordinate at each continuous
 axis's ticks, through the coord: `True` for both coordinates, or a dict keyed

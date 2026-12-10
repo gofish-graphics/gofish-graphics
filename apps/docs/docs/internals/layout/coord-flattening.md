@@ -342,10 +342,11 @@ a golden-section search. A space that frames its own window
 clips them with the rest of what the window leaves out. So its axes are its own to draw, and so are their titles, by
 one rule for every space ([Axes under a coordinate space](/internals/frontend/axes#axes-under-a-coordinate-space)):
 a polar chart's radial axis is the spoke at θ = 0, and its title is placed
-upright past the spoke's outer end. The title is the `axes` option's title,
+at the spoke's middle, turned to run along it, past its tick labels. The title is the `axes` option's title,
 else the axis's space's title, else the coordinate's name (`r`) (#621). An
 axis that cycles gets no title by default: the ring's tick labels say what
-goes around, and a circle has no single natural place for a title. A
+goes around. One asked for sits at the ring's middle, halfway around from
+where its data starts. A
 coordinate space owns no cartesian axes, so it gets no second, cartesian
 title. Only
 DATA-bound channels consume these — a plain number bypasses both (see

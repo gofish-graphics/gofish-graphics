@@ -11,12 +11,18 @@
 
 // @ts-ignore -- dist may not exist at typecheck time; the test script builds first.
 import * as GoFish from "../../dist/index.js";
-import { check, items, report, textsOf, pointsOf, type Pt } from "./testHelpers";
+import {
+  check,
+  items,
+  report,
+  textsOf,
+  pointsOf,
+  type Pt,
+} from "./testHelpers";
 
 const { chart, layer, scatter, spread, circle, rect, polygon, Coord } =
   GoFish as any;
 import { linear } from "../ast/coordinateTransforms/linear";
-
 
 const points = [
   [0.5, 12],
@@ -114,6 +120,27 @@ async function clock() {
   );
   const texts = textsOf(dl);
   check("clock: the radius axis has its title", texts.includes("y"), texts);
+  // The title sits at the middle of the spoke, left of its tick labels, and
+  // runs along the spoke, reading upward.
+  const title = items(dl).find((it) => it.kind === "text" && it.text === "y");
+  const radiusLabels = items(dl).filter(
+    (it) =>
+      it.kind === "text" &&
+      /^\d+$/.test(String(it.text)) &&
+      it.x! < ring.c[0] &&
+      it.x! > ring.c[0] - 30 &&
+      it.y! < ring.c[1]
+  );
+  check(
+    "clock: the radius title is turned to read up the spoke",
+    title?.rotate === -90,
+    title?.rotate
+  );
+  check(
+    "clock: the radius title is left of the radius tick labels",
+    radiusLabels.length > 0 && radiusLabels.every((it) => title!.x! < it.x!),
+    { title: title?.x, labels: radiusLabels.map((it) => it.x) }
+  );
 }
 
 async function polarAt() {

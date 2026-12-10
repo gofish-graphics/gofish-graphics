@@ -10,7 +10,14 @@
 
 // @ts-ignore -- dist may not exist at typecheck time; the test script builds first.
 import * as GoFish from "../../dist/index.js";
-import { check, items, report, textsOf, pointsOf, type Pt } from "./testHelpers";
+import {
+  check,
+  items,
+  report,
+  textsOf,
+  pointsOf,
+  type Pt,
+} from "./testHelpers";
 
 const { chart, scatter, circle, polygon, Coord, Serialize } = GoFish as any;
 
@@ -33,16 +40,25 @@ function map() {
     "fit: one side is the box's width, the height is √3/2 of it",
     near([fitted.extent.width, fitted.extent.height], [s, s * H])
   );
-  check("fit: the budget is 100 on both axes", fitted.budget.join() === "100,100");
+  check(
+    "fit: the budget is 100 on both axes",
+    fitted.budget.join() === "100,100"
+  );
   const T = (a: number, b: number) => fitted.transform([a, b]);
   // Corners.
   check("a = 100 is the top corner", near(T(100, 0), [s / 2, s * H]));
   check("b = 100 is the bottom-left corner", near(T(0, 100), [0, 0]));
   check("c = 100 is the bottom-right corner", near(T(0, 0), [s, 0]));
   // Edge midpoints.
-  check("a = b = 50 is the left edge's midpoint", near(T(50, 50), [s / 4, (s * H) / 2]));
+  check(
+    "a = b = 50 is the left edge's midpoint",
+    near(T(50, 50), [s / 4, (s * H) / 2])
+  );
   check("b = c = 50 is the bottom edge's midpoint", near(T(0, 50), [s / 2, 0]));
-  check("a = c = 50 is the right edge's midpoint", near(T(50, 0), [(3 * s) / 4, (s * H) / 2]));
+  check(
+    "a = c = 50 is the right edge's midpoint",
+    near(T(50, 0), [(3 * s) / 4, (s * H) / 2])
+  );
   // Centroid.
   check(
     "a = b = c is the centroid",
@@ -223,20 +239,53 @@ async function guides() {
       !soilTexts.includes("c"),
     soilTexts
   );
+  // Each title is at the middle of its side, turned to run along it and
+  // readable: the left side climbs, the right side falls, the base is flat.
+  const turn = (t: string) =>
+    items(soil).find((it) => it.kind === "text" && it.text === t)?.rotate ?? 0;
+  check(
+    "a title runs along its side, never upside down",
+    Math.abs(turn("clay") + 60) < 1e-6 &&
+      Math.abs(turn("silt") - 60) < 1e-6 &&
+      turn("sand") === 0,
+    { clay: turn("clay"), silt: turn("silt"), sand: turn("sand") }
+  );
 }
 
 async function polygonShares() {
-  const dl = await chart([{ ring: [[100, 0, 0], [0, 100, 0], [0, 0, 100]] }], {
-    coord: Coord.ternary(),
-  })
+  const dl = await chart(
+    [
+      {
+        ring: [
+          [100, 0, 0],
+          [0, 100, 0],
+          [0, 0, 100],
+        ],
+      },
+    ],
+    {
+      coord: Coord.ternary(),
+    }
+  )
     .mark(polygon({ points: "ring", fill: "#ccc" }))
     .toDisplayList({ w: 300, h: 300 });
   const ring = items(dl).find((it) => it.kind === "path");
   const ps = ring ? pointsOf(ring.d) : [];
   check("a polygon in shares draws its three corners", ps.length >= 3, ps);
-  const dl2 = await chart([{ ring: [[2, 0, 0], [0, 2, 0], [0, 0, 2]] }], {
-    coord: Coord.ternary(),
-  })
+  const dl2 = await chart(
+    [
+      {
+        ring: [
+          [2, 0, 0],
+          [0, 2, 0],
+          [0, 0, 2],
+        ],
+      },
+    ],
+    {
+      coord: Coord.ternary(),
+    }
+  )
     .mark(polygon({ points: "ring", fill: "#ccc" }))
     .toDisplayList({ w: 300, h: 300 });
   const ring2 = items(dl2).find((it) => it.kind === "path");
@@ -265,9 +314,14 @@ async function roundTrip() {
     JSON.stringify(doc.root).slice(0, 300)
   );
   const rebuilt = Serialize.rebuild("coord", "ternary", {});
-  check("rebuild gives Coord.ternary()", rebuilt.type === "ternary" && rebuilt.coordinates.length === 3);
+  check(
+    "rebuild gives Coord.ternary()",
+    rebuilt.type === "ternary" && rebuilt.coordinates.length === 3
+  );
   const direct = await c.toDisplayList({ w: 300, h: 300 });
-  const back = await Serialize.buildIR(JSON.parse(JSON.stringify(doc))).toDisplayList({ w: 300, h: 300 });
+  const back = await Serialize.buildIR(
+    JSON.parse(JSON.stringify(doc))
+  ).toDisplayList({ w: 300, h: 300 });
   check(
     "the IR renders as the chart does (node ids aside)",
     noIds(direct) === noIds(back)

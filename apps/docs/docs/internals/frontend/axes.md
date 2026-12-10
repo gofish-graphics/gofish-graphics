@@ -763,9 +763,15 @@ the end edge when that coordinate has`HasZero` (its start is the point
   places it (`placeLabel`): upright, a gap past the tick's end, along the
   tick. A tick is a segment with a direction, not a box, so it does not go
   through `placedCenter` (see [Labels](/internals/frontend/labels)), which
-  splits an offset per axis. A title is a label past the end of its axis
-  line. An axis that cycles has no end, so it
-  gets no title unless one is asked for.
+  splits an offset per axis.
+- A title is a label at the middle of its axis line, by length on the page.
+  It is turned to run along the axis there and kept readable: its turn is
+  in [-90°, 90°), so it never reads right to left, and on a vertical axis it
+  reads upward, as a chart's y title does. It sits out of the box, square to
+  the axis, `TITLE_CONTENT_GAP` pixels past the farthest reach of the axis's
+  tick labels. An axis that cycles gets no title unless one is asked for;
+  its line still starts where its data starts, so its middle is halfway
+  around from there (6 o'clock on a clock).
 
 The ticks are the round values of the data the box holds, about one per
 30 px of the axis on the page, up to 10. On an axis that cycles they are one
@@ -773,8 +779,8 @@ turn of data from where the data starts. A tick that lands where an earlier
 one did (the two ends of a turn) is drawn once, a tick whose segment lies
 along another axis's line (the radius axis's last tick, on the outer ring) is
 not drawn, and a label that would overlap an earlier one of its axis is
-dropped with its tick. A tick label that would overlap a title is dropped
-too: a ternary axis ends at a corner, where the next axis's 0 is. An ordinal
+dropped with its tick. A ternary corner holds two labels, one axis's 100
+and the next one's 0, as on a soil triangle. An ordinal
 axis has a label at each band's center and no ticks.
 
 The options are the chart's `axes` and `grid`, keyed by the coordinate's

@@ -19,8 +19,12 @@
  *   lines cross at right angles.
  * - A tick label is a label (`LabelText`) whose mark is its tick, and the
  *   tick places it (`tickLabelCenter`): upright, a gap past the end of the
- *   tick, along the tick. An axis title is a label past the end of its axis
- *   line, in the direction the axis runs there.
+ *   tick, along the tick.
+ * - An axis title is a label at the middle of its axis line, by length on
+ *   the page, turned to run along the axis there and kept readable (never
+ *   upside down). It sits outward of the axis, a gap past its tick labels.
+ *   An axis that cycles has no end but still has a start (its line runs
+ *   from where its data starts), so its middle is halfway around from there.
  *
  * The coord builds these after it has fit its content (they read the map
  * its scopes solved), lays them out in its own frame, and lowers them
@@ -252,6 +256,65 @@ function guideNode(
   );
 }
 
+/** The page direction square to the axis that runs along `along` at the
+ *  tick's point, on the side the tick leaves to: the way out of the box. */
+function outward(
+  opts: TickOptions,
+  along: Pt,
+  tick: GoFishNode,
+  p: Pt,
+  space: CoordinateTransform
+): Pt {
+  const u = tickDirection(opts, tick, p, space);
+  const t = pageDirection(space, p, [along[0], along[1] * yDirection(tick)]);
+  const n: Pt = [-t[1], t[0]];
+  return n[0] * u[0] + n[1] * u[1] < 0 ? [-n[0], -n[1]] : n;
+}
+
+/** Where a title lands on the page `space` maps into: `reach` pixels out of
+ *  the box from its tick's point, square to its axis (`outward`). */
+function titleCenter(
+  opts: TickOptions,
+  along: Pt,
+  tick: GoFishNode,
+  space: CoordinateTransform,
+  reach: number
+): Pt {
+  const t = tick.dims;
+  const p: Pt = [t[0].center!, t[1].center!];
+  const n = outward(opts, along, tick, p, space);
+  const a = space.transform(p);
+  return [a[0] + n[0] * reach, a[1] + n[1] * reach];
+}
+
+/** The turn, in degrees clockwise on the page (y down), of text that runs
+ *  along the page direction `t` (y up), kept readable: in [-90, 90), so it
+ *  never reads right to left, and a vertical one reads upward, as a
+ *  Cartesian chart's y title does. */
+function readableAngle(t: Pt): number {
+  // Rounded, so a vertical axis's tangent, a hair off vertical in floating
+  // point, is not read as pointing down.
+  const deg =
+    Math.round(((Math.atan2(-t[1], t[0]) * 180) / Math.PI) * 1e6) / 1e6;
+  return deg >= 90 ? deg - 180 : deg < -90 ? deg + 180 : deg;
+}
+
+/** The fraction of the way along a polyline at half its length. */
+function halfwayAlong(line: Pt[]): number {
+  const half = pathLength(line, false) / 2;
+  let acc = 0;
+  for (let i = 1; i < line.length; i++) {
+    const l = Math.hypot(
+      line[i][0] - line[i - 1][0],
+      line[i][1] - line[i - 1][1]
+    );
+    if (acc + l >= half)
+      return (i - 1 + (l > 0 ? (half - acc) / l : 0)) / (line.length - 1);
+    acc += l;
+  }
+  return 1;
+}
+
 /** Where a tick runs from its point: along `dir`, a direction in the
  *  coord's coordinates (math-handed), `length` pixels. Its label sits `gap`
  *  pixels past the tick's point. */
@@ -403,12 +466,14 @@ type AxisPlan = {
 };
 
 /** A label with its tick and the axis it labels (`undefined` for a
- *  title). */
+ *  title), its turn, and where it lands on a page (`center`). */
 type PlacedLabel = {
   label: LabelNode;
   tick: GoFishNode;
   tickOptions: TickOptions;
   axis: number | undefined;
+  angle: number;
+  center: (space: CoordinateTransform, half: HalfSize) => Pt;
 };
 
 /**
@@ -673,28 +738,41 @@ export function coordGuides(read: GuideRead[], frame: GuideFrame): Guides {
         segDist(q[0], q[1], line[i - 1][0], line[i - 1][1], p[0], p[1]) < 0.75
     );
   const labels: PlacedLabel[] = [];
-  /** A tick (`tickOptions`) and a label it places past its end. */
+  /** A tick (`tickOptions`) and a label placed from it: past its end for a
+   *  tick label, or by `center` for a title. */
   const place = (
     axis: number | undefined,
     tickOptions: TickOptions,
     text: string,
-    font: { size: number; color: string }
-  ) => {
+    font: { size: number; color: string },
+    angle = 0,
+    center?: (tick: GoFishNode, label: LabelNode) => PlacedLabel["center"]
+  ): PlacedLabel => {
     const tick = GuideTick(tickOptions);
-    const label = LabelText({
+    const placed: PlacedLabel = {
+      label: undefined!,
+      tick,
+      tickOptions,
+      axis,
+      angle,
+      center: (space, half) => tickLabelCenter(tickOptions, tick, space, half),
+    };
+    placed.label = LabelText({
       text,
       fontSize: font.size,
       fontFamily: FALLBACK_FONT_FAMILY,
       fill: font.color,
+      rotate: angle || undefined,
       mark: {
         get dims() {
           return tick.dims;
         },
-        placeLabel: (space, half) =>
-          tickLabelCenter(tickOptions, tick, space, half),
+        placeLabel: (space, half) => placed.center(space, half),
       },
     });
-    labels.push({ label, tick, tickOptions, axis });
+    if (center !== undefined) placed.center = center(tick, placed.label);
+    labels.push(placed);
+    return placed;
   };
   const tickFont = { size: LABEL_FONT_SIZE, color: AXIS_COLOR };
   for (const plan of plans) {
@@ -702,16 +780,35 @@ export function coordGuides(read: GuideRead[], frame: GuideFrame): Guides {
     // A tick continues the grid line of its value out of the box: along
     // its own coordinate's line, away from the edge.
     const out = step(k, j, sign);
+    const along = step(j, k, 1);
+    // How far the axis's tick labels reach out of the box, square to the
+    // axis at each tick: the title sits past the farthest.
+    let reach = 0;
+    const reachOf = ({ label, tickOptions }: PlacedLabel) => {
+      const { at, dir, gap } = tickOptions;
+      const half = label.halfSize(0);
+      const u = pageDirection(T, at, dir);
+      const t = pageDirection(T, at, along);
+      let n: Pt = [-t[1], t[0]];
+      if (n[0] * u[0] + n[1] * u[1] < 0) n = [-n[0], -n[1]];
+      const d = gap + halfAlong(half, u);
+      reach = Math.max(
+        reach,
+        d * (u[0] * n[0] + u[1] * n[1]) + halfAlong(half, n)
+      );
+    };
     for (const { c, text } of plan.ticks) {
       const at = pointAt(k, c, j, edge);
       // An ordinal axis's labels name bands, so they have no ticks, as on
       // a Cartesian chart.
       if (plan.ordinal) {
-        place(
-          k,
-          { at, dir: out, length: 0, gap: ORDINAL_LABEL_GAP },
-          text,
-          tickFont
+        reachOf(
+          place(
+            k,
+            { at, dir: out, length: 0, gap: ORDINAL_LABEL_GAP },
+            text,
+            tickFont
+          )
         );
         continue;
       }
@@ -727,25 +824,35 @@ export function coordGuides(read: GuideRead[], frame: GuideFrame): Guides {
             )
         );
       if (lies(0.5) && lies(1)) continue;
-      place(
-        k,
-        { at, dir: out, length: TICK_LEN, gap: TICK_LEN + LABEL_TICK_GAP },
-        text,
-        tickFont
+      reachOf(
+        place(
+          k,
+          { at, dir: out, length: TICK_LEN, gap: TICK_LEN + LABEL_TICK_GAP },
+          text,
+          tickFont
+        )
       );
     }
-    if (plan.title !== undefined)
+    if (plan.title !== undefined) {
+      const [lo, hi] = run(k, j, edge);
+      const at = pointAt(k, lo + (hi - lo) * halfwayAlong(plan.line), j, edge);
+      const tickOptions = { at, dir: out, length: 0, gap: 0 };
       place(
         undefined,
-        {
-          at: pointAt(k, run(k, j, edge)[1], j, edge),
-          dir: step(j, k, 1),
-          length: 0,
-          gap: TITLE_CONTENT_GAP,
-        },
+        tickOptions,
         plan.title,
-        { size: TITLE_FONT_SIZE, color: TITLE_COLOR }
+        { size: TITLE_FONT_SIZE, color: TITLE_COLOR },
+        readableAngle(pageDirection(T, at, along)),
+        (tick, label) => (space) =>
+          titleCenter(
+            tickOptions,
+            along,
+            tick,
+            space,
+            reach + TITLE_CONTENT_GAP + label.halfSize(0).hy
+          )
       );
+    }
   }
 
   // Lay them out in the coord's frame, each at its tick's point (lines and
@@ -772,9 +879,7 @@ export function coordGuides(read: GuideRead[], frame: GuideFrame): Guides {
   // A label that would overlap an earlier one of its axis (or an earlier
   // title, for a title) is not drawn, nor is its tick: the ends of an axis
   // that cycles can hold two ticks a few pixels apart (0 and 650 on a turn
-  // of 655). A title names its axis, so a tick label that would overlap a
-  // title is not drawn either: in a ternary space an axis ends at a corner,
-  // where the next axis's 0 is.
+  // of 655).
   const box: BoundingBox = {
     minX: Infinity,
     maxX: -Infinity,
@@ -788,9 +893,9 @@ export function coordGuides(read: GuideRead[], frame: GuideFrame): Guides {
     box.minY = Math.min(box.minY, -y);
     box.maxY = Math.max(box.maxY, -y);
   };
-  const boxOf = ({ label, tick, tickOptions }: PlacedLabel): BoundingBox => {
-    const half = label.halfSize(0);
-    const [cx, cy] = tickLabelCenter(tickOptions, tick, frame.stored, half);
+  const boxOf = ({ label, angle, center }: PlacedLabel): BoundingBox => {
+    const half = label.halfSize(angle);
+    const [cx, cy] = center(frame.stored, half);
     return {
       minX: cx - half.hx,
       maxX: cx + half.hx,
@@ -800,17 +905,11 @@ export function coordGuides(read: GuideRead[], frame: GuideFrame): Guides {
   };
   const overlaps = (a: BoundingBox, b: BoundingBox) =>
     a.minX < b.maxX && b.minX < a.maxX && a.minY < b.maxY && b.minY < a.maxY;
-  const boxes = labels.map(boxOf);
-  const titleBoxes = boxes.filter((_, i) => labels[i].axis === undefined);
   const kept: { axis: number | undefined; box: BoundingBox }[] = [];
-  const drawn = labels.filter((placed, i) => {
+  const drawn = labels.filter((placed) => {
     const { tick, tickOptions, axis } = placed;
-    const own = boxes[i];
-    if (
-      kept.some((o) => o.axis === axis && overlaps(o.box, own)) ||
-      (axis !== undefined && titleBoxes.some((t) => overlaps(t, own)))
-    )
-      return false;
+    const own = boxOf(placed);
+    if (kept.some((o) => o.axis === axis && overlaps(o.box, own))) return false;
     kept.push({ axis, box: own });
     add([own.minX, own.minY]);
     add([own.maxX, own.maxY]);
