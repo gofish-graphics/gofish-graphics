@@ -313,7 +313,7 @@ export const RoseGradient: StoryObj<Args> = {
       h: args.h,
     })
       .flow(
-        spread({ by: "sector", dir: "x", spacing: 0 }),
+        spread({ by: "sector", dir: "x", spacing: 0, axes: false }),
         stack({ by: "ring", dir: "y" }),
       )
       .mark(rect({ w: (Math.PI * 2) / NUM_SECTORS, emX: true, h: "value", fill: "ring" }))

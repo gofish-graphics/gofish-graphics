@@ -13,7 +13,9 @@
 import * as GoFish from "../../dist/index.js";
 import { check, items, report, textsOf } from "./testHelpers";
 
-const { chart, scatter, spread, circle, rect, polygon, Coord } = GoFish as any;
+const { chart, layer, scatter, spread, circle, rect, polygon, Coord } =
+  GoFish as any;
+import { linear } from "../ast/coordinateTransforms/linear";
 
 type Pt = [number, number];
 const pointsOf = (d: string): Pt[] => {
@@ -113,7 +115,10 @@ async function clock() {
   // A tick of the angle that cycles is drawn once: no two ticks share a
   // point.
   const keys = out.map((ps) => ps[0].map((v) => v.toFixed(1)).join(","));
-  check("clock: no angle tick is drawn twice", new Set(keys).size === keys.length);
+  check(
+    "clock: no angle tick is drawn twice",
+    new Set(keys).size === keys.length
+  );
   const texts = textsOf(dl);
   check("clock: the radius axis has its title", texts.includes("y"), texts);
 }
@@ -148,7 +153,11 @@ async function polarAt() {
 }
 
 async function wavy() {
-  const dl = await chart(points, { coord: Coord.wavy(), axes: true, grid: true })
+  const dl = await chart(points, {
+    coord: Coord.wavy(),
+    axes: true,
+    grid: true,
+  })
     .flow(scatter({ x: "x", y: "y" }))
     .mark(circle({ r: 3 }))
     .toDisplayList({ w: 300, h: 300 });
@@ -160,7 +169,10 @@ async function wavy() {
   const bent = axes.some((ps) => {
     const ys = ps.map((p) => p[1]);
     const xs = ps.map((p) => p[0]);
-    return Math.max(...ys) - Math.min(...ys) > 1 && Math.max(...xs) - Math.min(...xs) > 1;
+    return (
+      Math.max(...ys) - Math.min(...ys) > 1 &&
+      Math.max(...xs) - Math.min(...xs) > 1
+    );
   });
   check("wavy: an axis line bends with the coord", bent);
   check("wavy: tick labels are drawn", textsOf(dl).length >= 4);
@@ -169,7 +181,14 @@ async function wavy() {
 async function geo() {
   // A fitted space: its coordinates are its data units (degrees).
   const world = [
-    { ring: [[-120, -30], [-60, -30], [-60, 40], [-120, 40]] },
+    {
+      ring: [
+        [-120, -30],
+        [-60, -30],
+        [-60, 40],
+        [-120, 40],
+      ],
+    },
   ];
   const dl = await chart(world, {
     coord: Coord.geo("equalEarth", { lon: [-130, -50], lat: [-40, 50] }),
@@ -252,14 +271,59 @@ async function errors() {
     "axes.r.side is not supported"
   );
   await rejects(
-    "an operator's axes inside a coord is an error",
+    "an operator's axes that asks for an axis inside a coord is an error",
     () =>
       chart(points, { coord: Coord.clock(), axes: true })
-        .flow(scatter({ x: "x", y: "y", axes: false }))
+        .flow(scatter({ x: "x", y: "y", axes: true }))
         .mark(circle({ r: 3 }))
         .toDisplayList({ w: 300, h: 300 }),
-    "does nothing inside a coordinate transform"
+    "cannot draw an axis inside a coordinate transform"
   );
+  await rejects(
+    "one axis asked for is enough to be an error",
+    () =>
+      chart(points, { coord: Coord.clock(), axes: true })
+        .flow(scatter({ x: "x", y: "y", axes: { x: false, y: true } }))
+        .mark(circle({ r: 3 }))
+        .toDisplayList({ w: 300, h: 300 }),
+    "cannot draw an axis inside a coordinate transform"
+  );
+}
+
+/** An operator's `axes` that only turns axes off asks for nothing: it is
+ *  accepted inside any coord, and draws what the coord draws without it. */
+async function operatorAxesOff() {
+  const render = (axes: unknown) =>
+    chart(points, { coord: Coord.clock(), axes: { theta: false } })
+      .flow(
+        scatter({ x: "x", y: "y", ...(axes === undefined ? {} : { axes }) })
+      )
+      .mark(circle({ r: 3 }))
+      .toDisplayList({ w: 300, h: 300 })
+      // Node ids count up across renders; the drawing is the rest.
+      .then((dl: unknown) =>
+        JSON.stringify(dl).replace(/"node-\d+"/g, '"node"')
+      );
+  const plain = await render(undefined);
+  for (const axes of [false, { x: false }, { x: false, y: false }])
+    check(
+      `operator axes ${JSON.stringify(axes)} inside a clock draws the same`,
+      (await render(axes)) === plain
+    );
+  // Under the identity coord a layer gives to make a frame (as the
+  // gapminder sparklines do), too.
+  let threw = false;
+  try {
+    await layer({ w: 200, h: 60, coord: linear(), padding: 0 }, [
+      chart(points, { axes: false })
+        .flow(scatter({ x: "x", y: "y", axes: false }))
+        .mark(circle({ r: 3 })),
+    ]).toDisplayList({ w: 200, h: 60 });
+  } catch (e) {
+    threw = true;
+    console.error(e);
+  }
+  check("operator axes: false inside a linear coord is accepted", !threw);
 }
 
 async function cartesianUnchanged() {
@@ -269,10 +333,7 @@ async function cartesianUnchanged() {
     .flow(scatter({ x: "x", y: "y" }))
     .mark(circle({ r: 3 }))
     .toDisplayList({ w: 300, h: 300 });
-  check(
-    "cartesian: no grid lines",
-    guidePaths(dl, "#e3e3e3").length === 0
-  );
+  check("cartesian: no grid lines", guidePaths(dl, "#e3e3e3").length === 0);
 }
 
 await clock();
@@ -281,5 +342,6 @@ await wavy();
 await geo();
 await bars();
 await errors();
+await operatorAxesOff();
 await cartesianUnchanged();
 report();

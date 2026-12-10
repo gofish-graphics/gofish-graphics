@@ -2570,16 +2570,18 @@ export class GoFishNode {
     // A coordinate transform (polar, clock, wavy, geo, ...) draws its own
     // axes, from the `axes` and `grid` options of the chart or layer that
     // gives it (`axes/coordGuides.tsx`), so no Cartesian axis is drawn in
-    // it. An operator's `axes` option inside it would draw nothing, so it
-    // is an error rather than silently dropped.
+    // it. An operator's `axes` option inside it that asks for an axis
+    // would draw nothing, so it is an error rather than silently dropped.
+    // One that only turns axes off (`axes: false`) asks for nothing, and
+    // nothing is drawn: it is not an error.
     if (this.type === "coord") {
       const rejectOverrides = (n: GoFishNode) => {
-        if (n._axisOverride)
+        if (n._axisOverride?.x === true || n._axisOverride?.y === true)
           throw new Error(
-            `[gofish] ${n.type}: an operator's axes option does nothing ` +
-              `inside a coordinate transform. Give the axes on the chart or ` +
-              `layer with the coord, keyed by its coordinates (e.g. ` +
-              `axes: { theta: false, r: true }).`
+            `[gofish] ${n.type}: an operator's axes option cannot draw an ` +
+              `axis inside a coordinate transform. Give the axes on the ` +
+              `chart or layer with the coord, keyed by its coordinates ` +
+              `(e.g. axes: { theta: false, r: true }).`
           );
         n.children.forEach((c) => {
           if (c instanceof GoFishNode) rejectOverrides(c);

@@ -187,7 +187,7 @@ def story_rose_gradient():
             h=400,
         )
         .flow(
-            spread(by="sector", dir="x", spacing=0),
+            spread(by="sector", dir="x", spacing=0, axes=False),
             stack(by="ring", dir="y"),
         )
         .mark(rect(w=(math.pi * 2) / _NUM_SECTORS, em_x=True, h="value", fill="ring")),

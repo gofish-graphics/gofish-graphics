@@ -733,8 +733,9 @@ carries no request, so an axis an operator's override draws gets no title.
 A coordinate space owns no cartesian axes (`resolveAxes` clears them), so a
 pie gets no cartesian title. It draws and titles its own axes (see
 [Axes under a coordinate space](#axes-under-a-coordinate-space)). An
-operator's `axes` option inside it would draw nothing, so `resolveAxes`
-rejects it.
+operator's `axes` option inside it that asks for an axis would draw
+nothing, so `resolveAxes` rejects it. One that only turns axes off asks
+for nothing and is accepted.
 
 ## Axes under a coordinate space
 
