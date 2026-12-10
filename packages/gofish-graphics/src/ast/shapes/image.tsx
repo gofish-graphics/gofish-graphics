@@ -16,7 +16,12 @@ import { createMark } from "../withGoFish";
 import { MARK_CHANNELS } from "../markChannels.generated";
 import { attachCut } from "../graphicalOperators/cut";
 import type { DisplayList } from "gofish-ir";
-import { lowerStyle, pixelBox, roleFor } from "../displayList/lowerHelpers";
+import {
+  lowerStyle,
+  pixelBox,
+  placedShift,
+  roleFor,
+} from "../displayList/lowerHelpers";
 
 type ImageDimensions = {
   width: number;
@@ -313,16 +318,24 @@ export const Image = ({
       // IR lowering: the box spans x `[x, x+width]`, y `[y, y+height]`; map both
       // diagonal corners through `toPixel` and take the component-wise min for
       // the SVG top-left.
+      // Inside a coordinate space an image is placed, as a text is: its
+      // center goes through the transform and it keeps its own size,
+      // upright (`placedShift`).
       lower: (
-        { intrinsicDims, transform, toPixel },
+        { intrinsicDims, transform, coordinateTransform, toPixel },
         _children,
         node
       ): DisplayList.DisplayItem[] => {
         const [tx, ty] = displayTranslate(transform);
-        const x = tx + (intrinsicDims?.[0]?.min ?? 0);
-        const y = ty + (intrinsicDims?.[1]?.min ?? 0);
         const width = intrinsicDims?.[0]?.size ?? 0;
         const height = intrinsicDims?.[1]?.size ?? 0;
+        const x0 = tx + (intrinsicDims?.[0]?.min ?? 0);
+        const y0 = ty + (intrinsicDims?.[1]?.min ?? 0);
+        const [shiftX, shiftY] = placedShift(coordinateTransform, [
+          x0 + width / 2,
+          y0 + height / 2,
+        ]);
+        const [x, y] = [x0 + shiftX, y0 + shiftY];
 
         const { x: px, y: py } = pixelBox(
           [x, y],

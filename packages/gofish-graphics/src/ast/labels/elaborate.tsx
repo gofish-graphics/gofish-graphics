@@ -392,6 +392,7 @@ function drawLabels(
       rotate: spec.rotate,
       halo: spec.halo,
       background: spec.background,
+      mark: stand,
     });
     texts.push(label.node);
     seated.push(label);

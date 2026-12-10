@@ -322,6 +322,37 @@ room; the render grows the canvas to hold it on an axis it gives no size, and
 warns when it draws past a canvas it does (see `drawnOverflow` in
 `gofish.tsx`).
 
+### Inside a coordinate space
+
+A chart's label tier is inside its `coord`, so the constraints seat a label in
+the space's own frame, beside its mark's box there. A label is not bent by the
+space: it is placed (#952). Its node is given a ref to its mark (`mark`), and
+when it lowers under a coordinate transform (`placedCenter`) it splits where
+the layout put it, per axis, into an anchor and an offset:
+
+- The anchor is the point of the mark nearest the label's center. On an axis
+  the mark embeds, that is the center clamped into the mark's extent: an edge
+  for an outset label, the center itself for a centered or inset one. On an
+  axis the mark does not embed (a dot's size, read from the shape's own `dims`),
+  it is the mark's center, because the mark is drawn there at its own size. A
+  group (an operator over marks) has no `dims` of its own and reads as
+  embedded.
+- The offset is the rest, in pixels: the label's half box, the mark's half
+  size on an axis it does not embed, and the gap past them.
+
+The anchor goes through the transform. Each offset goes in the page direction
+its axis takes at the anchor (`pageDirection`), with both half boxes measured
+again along that direction and the gap kept. So an outset label on a polar
+wedge sits its gap past the wedge's outer end, upright, and a label at 3
+o'clock clears its mark by its half width, not its half height. Through the
+identity the split adds back up to where the layout put it, and with no
+coordinate transform the label is drawn there directly. Where the transform
+folds a step to a point (the center of a polar space, along the angle), there
+is no direction, and the axis's own direction is kept.
+
+The room a label takes is still claimed in the space's frame, before it is
+placed, so under a coord it is the room the label takes in the unbent layout.
+
 ## Placement strategies
 
 `placement` takes a position string, or a value of the `Placement` family

@@ -12,6 +12,7 @@ import {
   layer,
   field,
   Color,
+  Coord,
 } from "../../src/lib";
 import type { LabelPosition } from "../../src/ast/labels/labelPlacement";
 import data from "vega-datasets";
@@ -553,6 +554,68 @@ export const PositionShowcase: StoryObj = {
     );
     chart([SHOWCASE_LABELS], { axes: false })
       .mark(mark)
+      .render(container);
+    return container;
+  },
+};
+
+// ─── under a coordinate transform (#952) ─────────────────────────────────────
+// A label inside a coord is placed: the point of the mark it attaches to goes
+// through the transform, and the text stays upright, the gap in pixels.
+
+const wedges = [
+  { k: "a", v: 3 },
+  { k: "b", v: 5 },
+  { k: "c", v: 2 },
+  { k: "d", v: 4 },
+];
+
+export const ClockDefault: StoryObj<Args> = {
+  name: "Under a clock coord: default",
+  args: { w: 200, h: 200 },
+  render: (args) => {
+    const container = initializeContainer();
+    chart(wedges, {
+      coord: Coord.clock({ innerRadius: 0.3 }),
+      w: args.w,
+      h: args.h,
+    })
+      .flow(spread({ by: "k", dir: "x", spacing: 0.1 }))
+      .mark(rect({ h: "v", fill: "k" }).label("k"))
+      .render(container);
+    return container;
+  },
+};
+
+export const ClockOutset: StoryObj<Args> = {
+  name: "Under a clock coord: outset",
+  args: { w: 200, h: 200 },
+  render: (args) => {
+    const container = initializeContainer();
+    chart(wedges, {
+      coord: Coord.clock({ innerRadius: 0.3 }),
+      w: args.w,
+      h: args.h,
+    })
+      .flow(spread({ by: "k", dir: "x", spacing: 0.1 }))
+      .mark(rect({ h: "v", fill: "k" }).label("k", { placement: "outset" }))
+      .render(container);
+    return container;
+  },
+};
+
+export const ClockCenter: StoryObj<Args> = {
+  name: "Under a clock coord: center",
+  args: { w: 200, h: 200 },
+  render: (args) => {
+    const container = initializeContainer();
+    chart(wedges, {
+      coord: Coord.clock({ innerRadius: 0.3 }),
+      w: args.w,
+      h: args.h,
+    })
+      .flow(spread({ by: "k", dir: "x", spacing: 0.1 }))
+      .mark(rect({ h: "v", fill: "k" }).label("k", { placement: "center" }))
       .render(container);
     return container;
   },

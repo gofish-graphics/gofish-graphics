@@ -4,10 +4,16 @@
 
 import { Frontend, type DisplayList } from "gofish-ir";
 import { GoFishNode } from "../_node";
-import { displayTranslate } from "../dims";
+import { displayTranslate, type Dimensions } from "../dims";
 import { UNDEFINED } from "../underlyingSpace";
 import { boxExtent } from "../extent";
-import { lowerStyle, roleFor } from "../displayList/lowerHelpers";
+import type { GoFishRef } from "../_ref";
+import type { CoordinateTransform } from "../coordinateTransforms/coord";
+import {
+  lowerStyle,
+  pageDirection,
+  roleFor,
+} from "../displayList/lowerHelpers";
 import { estimateTextDimensions } from "../shapes/text";
 import {
   ringPathData,
@@ -77,6 +83,10 @@ export type LabelNodeOptions = {
   rotate?: number;
   halo?: LabelHalo;
   background?: LabelBackground;
+  /** The mark the label describes, read through a stand-in in the label's
+   *  own frame (a sibling `ref()`): inside a coordinate space the label is
+   *  placed from the point of the mark nearest it ({@link placedCenter}). */
+  mark: GoFishRef;
 };
 
 /** The label's measured text, and the room its chrome takes, in pixels. */
@@ -169,16 +179,31 @@ export function LabelText(opts: LabelNodeOptions): LabelNode {
           transform: { translate: [undefined, undefined] },
         };
       },
-      lower: ({ intrinsicDims, transform, toPixel }, _children, self) => {
+      lower: (
+        { intrinsicDims, transform, coordinateTransform, toPixel },
+        _children,
+        self
+      ) => {
         if (state.hidden) return [];
         const [tx, ty] = displayTranslate(transform);
         const x = intrinsicDims![0];
         const y = intrinsicDims![1];
-        // The box's center, in pixels.
-        const [cx, cy] = toPixel([
+        const center: [number, number] = [
           tx + x.min! + x.size! / 2,
           ty + y.min! + y.size! / 2,
-        ]);
+        ];
+        // The box's center, in pixels.
+        const [cx, cy] = toPixel(
+          coordinateTransform === undefined
+            ? center
+            : placedCenter(
+                coordinateTransform,
+                center,
+                self,
+                opts.mark,
+                halfSize(state.angle)
+              )
+        );
         const deg = state.angle;
         const { w, h, ascent, pad } = metrics;
         const items: DisplayList.DisplayItem[] = [];
@@ -260,4 +285,74 @@ export function LabelText(opts: LabelNodeOptions): LabelNode {
     []
   );
   return { node, state, metrics, halfSize };
+}
+
+/**
+ * Where a label's center lands inside a coordinate space, given `center`,
+ * where the layout put it (in the frame the transform reads). The layout
+ * places a label in the space's own frame, by its mark's box, and the label
+ * reads that placement as an anchor and an offset, per axis:
+ *
+ * - The anchor is the point of the mark nearest the label's center. On an
+ *   axis the mark embeds, that is the center clamped into the mark's
+ *   extent: an edge for a label outside it, the center itself for one
+ *   inside. On an axis the mark does not embed (a dot's size), it is the
+ *   mark's center, since the mark is drawn there at its own size.
+ * - The offset is what is left, and it is in pixels: the label's half box,
+ *   the half size the mark is drawn at on an axis it does not embed, and
+ *   the gap past them.
+ *
+ * The anchor goes through the transform. Each offset goes in the page
+ * direction its axis takes at the anchor (`pageDirection`), with the two
+ * half boxes measured again along that direction and the gap kept, so an
+ * outset label clears its mark by the same pixels in any space, upright.
+ * Through the identity this is `center` again.
+ */
+function placedCenter(
+  space: CoordinateTransform,
+  center: [number, number],
+  label: GoFishNode,
+  mark: GoFishRef,
+  half: HalfSize
+): [number, number] {
+  const own = label.dims;
+  const target = mark.dims;
+  const labelHalf = [half.hx, half.hy];
+  // The half size the mark is drawn at on an axis it does not embed. Only
+  // a shape says whether it embeds an axis (its `dims`, which
+  // `resolveEmbedding` writes); a group (an operator over marks) spans the
+  // space its marks are placed in, and reads as embedded.
+  const ownDims = mark.targetNode?.args?.dims as Dimensions | undefined;
+  const markHalf = target.map((d, k) =>
+    ownDims?.[k]?.embedded === false ? Math.abs(d.size ?? 0) / 2 : 0
+  );
+  const anchor: [number, number] = [center[0], center[1]];
+  const steps: { axis: 0 | 1; sign: number; gap: number }[] = [];
+  for (const k of [0, 1] as const) {
+    const c = own[k].center!;
+    const { min, max, center: mid } = target[k];
+    const [lo, hi] =
+      markHalf[k] > 0 || min === undefined || max === undefined
+        ? [mid!, mid!]
+        : [Math.min(min, max), Math.max(min, max)];
+    const offset = c - Math.min(Math.max(c, lo), hi);
+    anchor[k] -= offset;
+    if (offset !== 0)
+      steps.push({
+        axis: k,
+        sign: Math.sign(offset),
+        gap: Math.abs(offset) - labelHalf[k] - markHalf[k],
+      });
+  }
+  // A box's half extent along the unit vector `u`.
+  const along = (h: number[], u: [number, number]) =>
+    Math.abs(u[0]) * h[0] + Math.abs(u[1]) * h[1];
+  const placed: [number, number] = [...space.transform(anchor)];
+  for (const { axis, sign, gap } of steps) {
+    const u = pageDirection(space, anchor, axis === 0 ? [sign, 0] : [0, sign]);
+    const reach = gap + along(labelHalf, u) + along(markHalf, u);
+    placed[0] += u[0] * reach;
+    placed[1] += u[1] * reach;
+  }
+  return placed;
 }
