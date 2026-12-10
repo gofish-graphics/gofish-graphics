@@ -29,13 +29,18 @@ const TOLERANCE = 0.1;
  * size of its own fills it, its data fit by `fit` as a chart's is to its
  * canvas; a `ref` keeps its target's box): its outlines
  * in its own box, pixels with y down and the box's top-left corner at 0,
- * and the box's size.
+ * the box's size, and where that corner lies in the frame of the node that
+ * holds the operand (a `ref` stands where its target is).
  */
 export const readOperand = (
   operand: GoFishAST,
   room: [number, number],
   fit: (axis: 0 | 1, room: number) => AxisScale | undefined
-): { outlines: Outline[]; size: [number, number] } => {
+): {
+  outlines: Outline[];
+  size: [number, number];
+  at: [number, number];
+} => {
   operand.layout(room, [fit(0, room[0]), fit(1, room[1])]);
   const { box } = operand.geometry();
   const [x0, y0] = box.min;
@@ -55,9 +60,11 @@ export const readOperand = (
       "[gofish] a coordinate space's shape draws nothing to read: give it a " +
         "shape that draws an outline, such as a polygon, a rect or a line."
     );
+  const t = operand.transform?.translate;
   return {
     outlines,
     size: [box.max[0] - x0, box.max[1] - y0],
+    at: [x0 + (t?.[0] ?? 0), y0 + (t?.[1] ?? 0)],
   };
 };
 

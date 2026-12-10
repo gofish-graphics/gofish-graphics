@@ -465,7 +465,14 @@ three more arguments.
   line chart used as a path is fit to the room as it would be drawn there. A
   `ref` is read where its target was drawn, with no padding, and the coord's
   `placedFromRefs` asks the claim walk where that target lands, so the coord
-  lands on it.
+  lands on it. Its plot is then the target's box, where the `ref` stands in
+  the coord's frame (`readOperand`'s `at`), and its plane is that box, y up
+  from its bottom edge (`landsOn` in `fitInterior`): its content is not
+  centered, and its box starts where the target's does. Like an `enclose`
+  around refs, the coord is placed from refs, so the layer that holds it
+  seats its origin at the layer's own, as the claim placed it, and not from
+  the bottom of a band, as it seats a child whose y runs up (`seatOf` in
+  `layer.tsx`).
 - `readOperand` (`operand.ts`) hands `fit` the shape's outlines, in a y-up
   frame in its own box: the node's own outlines, or, if it has only a box,
   its children's, each moved by its translate. A point outline (a `blank`) is

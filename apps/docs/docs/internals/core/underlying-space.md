@@ -887,8 +887,10 @@ each ancestor's data 0 in the next one's, reflected where y runs the
 other way. A constraint operand nested in a child is placed the same way
 up to that child only (`planPlacementInChild`): its offset in the child,
 which holds wherever the layer's solve places the child. A child drawn
-around refs (an `enclose` of `ref`s) has the box its refs give it as its
-forms, so a node nested past it is placed too.
+around refs (an `enclose` of `ref`s, a `coord` over a `ref` operand) has
+the box its refs give it as its forms, so a node nested past it is placed
+too. Its placement is about its origin at the layer's, so layout seats it
+there, never from the bottom of a band, whichever way its y runs.
 Every continuous axis has
 exactly one claim; `resolveExtent()` checks this. Another axis has one when
 its content's room depends on σ, or when its content has a pixel size of its

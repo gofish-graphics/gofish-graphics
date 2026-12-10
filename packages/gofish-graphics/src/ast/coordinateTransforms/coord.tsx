@@ -235,33 +235,43 @@ const AXES = [0, 1] as const;
 /** A coord's interior once fit and laid out (`fitInterior`): the transform
  *  its content lowers through, and two boxes on the plane (math-handed):
  *  its content's, and that of all it draws, its guides and the labels its
- *  content draws included. Both hold the outlines drawn inside. */
+ *  content draws included. Both hold the outlines drawn inside. A space
+ *  that lands on a shape drawn elsewhere (a `ref` operand) has that shape's
+ *  box (`landsOn`): its top-left corner in the coord's own frame, in pixels
+ *  with y down, and its size. Its plane is that box, y up from its bottom
+ *  edge. */
 type Interior = {
   transform: CoordinateTransform;
   content: BoundingBox;
   drawn: BoundingBox;
+  landsOn?: { at: [number, number]; size: [number, number] };
 };
 
 /**
  * Where a coord's box lies on one axis of the plane, from its interior's
  * boxes (`content`, `drawn`: `[min, max]` there): its size, and the offset
  * that takes a plane point into it. With a plot (`plot`, its size of its
- * own or the room it fills), the content is centered in the plot, and the
- * box is the plot and all the coord draws past it, as a Cartesian chart's
- * box is its plot and the axes around it. With none it is the tight box of
- * what it draws.
+ * own, the room it fills, or the box of the shape it lands on), the box is
+ * the plot and all the coord draws past it, as a Cartesian chart's box is
+ * its plot and the axes around it. The content is centered in a plot of
+ * its own; on a shape it lands on (`landed`) it is where the shape is,
+ * since the plane is that shape's box. With no plot the box is the tight
+ * box of what it draws.
  */
 const boxOnAxis = (
   content: [number, number],
   drawn: [number, number],
-  plot: number | undefined
+  plot: number | undefined,
+  landed = false
 ): { size: number; offset: number } => {
   if (plot === undefined)
     return { size: drawn[1] - drawn[0], offset: -drawn[0] };
-  const centered = (plot - (content[1] - content[0])) / 2 - content[0];
-  const lo = Math.min(0, drawn[0] + centered);
-  const hi = Math.max(plot, drawn[1] + centered);
-  return { size: hi - lo, offset: centered - lo };
+  const shift = landed
+    ? 0
+    : (plot - (content[1] - content[0])) / 2 - content[0];
+  const lo = Math.min(0, drawn[0] + shift);
+  const hi = Math.max(plot, drawn[1] + shift);
+  return { size: hi - lo, offset: shift - lo };
 };
 
 /**
@@ -376,24 +386,41 @@ export const coord = createNodeOperator(
     // scope once and its layout reuses it (`solveFixed`).
     let claimed: { room: [number, number]; interior: Interior } | undefined;
     // The coord's box on each axis from its interior (`boxOnAxis`), with
-    // `plot` the room it fills on that axis, if any. A placed min puts the
-    // plane point at that min at the box's start, and the box is the tight
-    // box of what it draws.
+    // `plot` the room it fills on that axis, if any: its size, the offset
+    // that takes a plane point into it, and where it starts in the coord's
+    // own frame, in its upward axis order (`start`). A coord that lands on
+    // a shape drawn elsewhere has that shape's box as its plot, and starts
+    // where the plane's origin, the box's bottom-left corner, is in its
+    // frame less the offset, so the plane lies on the shape wherever its
+    // parent seats the coord's origin. A placed min puts the plane point at
+    // that min at the box's start, and the box is the tight box of what it
+    // draws. Any other box starts at the coord's origin.
     const boxOn = (
-      { transform, content, drawn }: Interior,
+      { transform, content, drawn, landsOn }: Interior,
       plot: [number | undefined, number | undefined]
     ) =>
       AXES.map((axis) => {
         const span = (b: BoundingBox): [number, number] =>
           axis === 0 ? [b.minX, b.maxX] : [b.minY, b.maxY];
+        if (landsOn !== undefined) {
+          const { at, size } = landsOn;
+          const box = boxOnAxis(span(content), span(drawn), size[axis], true);
+          // The plane's origin in the coord's frame: the box's left edge on
+          // x, and its bottom edge on y, read upward.
+          const origin = axis === 0 ? at[0] : -(at[1] + size[1]);
+          return { ...box, start: origin - box.offset };
+        }
         const min = dims[axis].min;
         if (min === undefined)
-          return boxOnAxis(span(content), span(drawn), plot[axis]);
+          return {
+            ...boxOnAxis(span(content), span(drawn), plot[axis]),
+            start: 0,
+          };
         const [lo, hi] = span(drawn);
         const at = transform.transform(
           axis === 0 ? [min, dims[1].min ?? 0] : [dims[0].min ?? 0, min]
         )[axis];
-        return { size: hi - lo, offset: at - lo };
+        return { size: hi - lo, offset: at - lo, start: 0 };
       });
     const largestOutline = (): number => {
       if (framesOwnWindow) return 0;
@@ -547,22 +574,25 @@ export const coord = createNodeOperator(
             guidesOn || sized[0] ? origW : undefined,
             guidesOn || sized[1] ? origH : undefined,
           ]);
-          const [intrinsicW, intrinsicH] = [x.size, y.size];
-          const [translateX, translateY] = [x.offset, y.offset];
-
-          // coord's box is `[0, size]` on each axis, with `max`/`center`
-          // reported so consumers like the legend's `distribute` (reads the placed
-          // `max`) and a `scatter` glyph (placed by its `center`) get real values.
+          // coord's box is `[start, start + size]` on each axis, with
+          // `max`/`center` reported so consumers like the legend's
+          // `distribute` (reads the placed `max`) and a `scatter` glyph
+          // (placed by its `center`) get real values.
           const intrinsicDims = {
-            x: 0,
-            y: 0,
-            w: intrinsicW,
-            h: intrinsicH,
-            x2: intrinsicW,
-            y2: intrinsicH,
-            cx: intrinsicW / 2,
-            cy: intrinsicH / 2,
+            x: x.start,
+            y: y.start,
+            w: x.size,
+            h: y.size,
+            x2: x.start + x.size,
+            y2: y.start + y.size,
+            cx: x.start + x.size / 2,
+            cy: y.start + y.size / 2,
           };
+          // The plane's origin in the box, in the coord's upward axis order.
+          const [translateX, translateY] = [
+            x.start + x.offset,
+            y.start + y.offset,
+          ];
 
           // coord does NOT self-place. `translateX/Y` is a CONTENT OFFSET — where
           // to draw the plane's origin within the box, in the coord's upward
@@ -703,6 +733,7 @@ export const coord = createNodeOperator(
       /** A fitted space's own measurement of its window in pixels — the box
        *  the framed screen bbox below IS (see `fit`'s `extent`). */
       let fittedExtent: { width: number; height: number } | undefined;
+      let landsOn: Interior["landsOn"];
       // `framesOwnWindow`, re-tested so TS narrows `fit` for the call below.
       if (coordTransform.fit) {
         const windowOf = (axis: 0 | 1): IntervalLib.Interval => {
@@ -767,6 +798,7 @@ export const coord = createNodeOperator(
         });
         budget = fitted.budget;
         fittedExtent = fitted.extent;
+        if (onRef) landsOn = { at: read!.at, size: read!.size };
         effectiveTransform = {
           ...coordTransform,
           transform: fitted.transform,
@@ -912,7 +944,7 @@ export const coord = createNodeOperator(
       let drawn = union(content, placedLabelsBox(node));
       if (guidesRef.current !== undefined)
         drawn = union(drawn, guidesRef.current.pageBox);
-      return { transform: effectiveTransform, content, drawn };
+      return { transform: effectiveTransform, content, drawn, landsOn };
     }
 
     /**

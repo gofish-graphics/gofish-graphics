@@ -1185,12 +1185,16 @@ export const layer = createNodeOperatorSequential(
             // A scope's seat is in this layer's axis order. With no scope a
             // child's baseline is at its own axis start, which, for a child
             // whose y grows upward in a layer that reads top-down, is its
-            // band's bottom.
+            // band's bottom. A child placed from refs is not in a band: the
+            // claim walk places it about its origin at this layer's
+            // (`placedFromRefs`), and its box is read off the refs there.
+            const c = children[i];
             const fromBand =
               axis === 1 &&
               layerScales.scopes[axis] === undefined &&
               direction === 1 &&
-              children[i].yFrame.direction !== 1;
+              c.yFrame.direction !== 1 &&
+              !(c instanceof GoFishNode && c.placedFromRefs !== undefined);
             if (!fromBand) return seat;
             const band = Number.isFinite(childFrames[i])
               ? childFrames[i]
