@@ -631,19 +631,104 @@ export const coord = createNodeOperator(
     );
 
     /**
-     * Fit the content into the room `[origW, origH]` and lay it out in the
-     * space, and build its guides: the transform the content lowers
-     * through, and the box on the plane (math-handed) of what it draws.
+     * The coord's frame at a room, before any of its content is laid out:
+     * the budget its content lays out in, the transform that maps the
+     * budget to the plane, and the scopes that fit the content to the
+     * budget.
      */
-    function fitInterior(
+    type Frame = {
+      budget: [number, number];
+      transform: CoordinateTransform;
+      /** A fitted space's own measurement of its window in pixels, the
+       *  box the framed screen bbox IS (see `fit`'s `extent`). */
+      extent?: { width: number; height: number };
+      landsOn?: Interior["landsOn"];
+      sigmas: [number | undefined, number | undefined];
+      scopes: [ScopeSolution | undefined, ScopeSolution | undefined];
+    };
+
+    /**
+     * Fit one axis of the coord to `budget`, as the root fits content to
+     * the canvas: its σ and its scope.
+     */
+    function fitAxis(
+      node: GoFishNode,
+      axis: 0 | 1,
+      budget: number,
+      // What is fit: the content, by default, in the space's own
+      // type; or the shape the space reads (`operand`), fit to the
+      // room as a chart is fit to its canvas.
+      of: readonly GoFishAST[] = ofContent(node.children),
+      resolved: UnderlyingSpace | undefined = spaceRef.current?.[axis],
+      coordinate: Pick<Coordinate, "traits" | "window"> = coordinates[axis],
+      rootKey: string = node.key ?? node.type
+    ): [number | undefined, ScopeSolution | undefined] {
+      // Stage 6b: a coord boundary is a σ-scope root — it re-roots σ for
+      // its subtree. Derive through the render's one registry, shared with
+      // the render root and every layer scope.
+      const scopes = getScopeRegistry(node.tryGetRenderSession());
+      // The coord roots its axis's scope like the chart root: one σ
+      // from the coord's own type and claim against its budget, and,
+      // when the type has an origin, the frame its children sit in.
+      // The coord's own claim: its children's claims overlaid as its
+      // type overlays their data, or, on an axis pinned to a declared
+      // window, the window's own data width.
+      const content =
+        resolved === undefined
+          ? undefined
+          : coordinate.window !== undefined
+            ? impliedExtent(resolved)
+            : unionChildExtents(
+                of.map((c) => c.resolveExtent()),
+                of.map((c) => c.resolveUnderlyingSpace()),
+                axis,
+                resolved
+              );
+      // The axis's traits decide the fit (`AxisTraits`). An axis
+      // with none fits the content's claim alone. One with `HasZero`
+      // fits the hull of that claim and the point where the content's
+      // data starts (its type's low end, which no pixel offset moves):
+      // seated by the hull, the data start is coordinate 0, a pixel
+      // offset outward is a gap inside the budget, and one inward is
+      // taken up. One with `HasCycle` seats data 0 at its start
+      // (`dataZero` below).
+      const traits = coordinate.traits ?? {};
+      const claim =
+        traits.HasZero === undefined ||
+        content === undefined ||
+        resolved === undefined ||
+        !isCONTINUOUS(resolved)
+          ? content
+          : hullExtent(
+              content,
+              Extent(
+                Pwl.affine(resolved.dataInterval.min, 0),
+                Pwl.affine(-resolved.dataInterval.min, 0)
+              )
+            );
+      // The one scope fit (`ScopeRegistry.fit`): a claim with no σ in
+      // it maps no data, so it is not solved and hands no σ down. The
+      // budget is in coordinate units, not a pixel limit, so the fit
+      // does not warn here (TODO(#1176), see `fit`).
+      const scope = scopes.fit(
+        {
+          kind: "coord",
+          rootKey,
+          axis,
+          dataZero: traits.HasCycle === undefined ? "claim" : "start",
+        },
+        node,
+        resolved,
+        claim,
+        { px: budget, limit: false }
+      )?.scope;
+      return [scope?.sigma, scope];
+    }
+
+    function frameAt(
       node: GoFishNode,
       [origW, origH]: [number, number]
-    ): Interior {
-      const children = ofContent(node.children);
-      // Stage 6b: a coord boundary is a σ-scope root — it re-roots σ for its
-      // subtree. Derive through the render's one registry, shared with the
-      // render root and every layer scope.
-      const scopes = getScopeRegistry(node.tryGetRenderSession());
+    ): Frame {
       // The coordinate budget children lay out in, and the transform that
       // maps it to pixels. Two rules, chosen by whether the space supplies
       // its own `fit`:
@@ -656,74 +741,6 @@ export const coord = createNodeOperator(
       //  - a `fit`-ted space (geo): the budget is in DATA units, so the
       //    space is handed its resolved data window and returns both the
       //    budget and the map from it onto the pixel box.
-      const fitAxis = (
-        axis: 0 | 1,
-        budget: number,
-        // What is fit: the content, by default, in the space's own
-        // type; or the shape the space reads (`operand`), fit to the
-        // room as a chart is fit to its canvas.
-        of: readonly GoFishAST[] = children,
-        resolved: UnderlyingSpace | undefined = spaceRef.current?.[axis],
-        coordinate: Pick<Coordinate, "traits" | "window"> = coordinates[axis],
-        rootKey: string = node.key ?? node.type
-      ): [number | undefined, ScopeSolution | undefined] => {
-        // The coord roots its axis's scope like the chart root: one σ
-        // from the coord's own type and claim against its budget, and,
-        // when the type has an origin, the frame its children sit in.
-        // The coord's own claim: its children's claims overlaid as its
-        // type overlays their data, or, on an axis pinned to a declared
-        // window, the window's own data width.
-        const content =
-          resolved === undefined
-            ? undefined
-            : coordinate.window !== undefined
-              ? impliedExtent(resolved)
-              : unionChildExtents(
-                  of.map((c) => c.resolveExtent()),
-                  of.map((c) => c.resolveUnderlyingSpace()),
-                  axis,
-                  resolved
-                );
-        // The axis's traits decide the fit (`AxisTraits`). An axis
-        // with none fits the content's claim alone. One with `HasZero`
-        // fits the hull of that claim and the point where the content's
-        // data starts (its type's low end, which no pixel offset moves):
-        // seated by the hull, the data start is coordinate 0, a pixel
-        // offset outward is a gap inside the budget, and one inward is
-        // taken up. One with `HasCycle` seats data 0 at its start
-        // (`dataZero` below).
-        const traits = coordinate.traits ?? {};
-        const claim =
-          traits.HasZero === undefined ||
-          content === undefined ||
-          resolved === undefined ||
-          !isCONTINUOUS(resolved)
-            ? content
-            : hullExtent(
-                content,
-                Extent(
-                  Pwl.affine(resolved.dataInterval.min, 0),
-                  Pwl.affine(-resolved.dataInterval.min, 0)
-                )
-              );
-        // The one scope fit (`ScopeRegistry.fit`): a claim with no σ in
-        // it maps no data, so it is not solved and hands no σ down. The
-        // budget is in coordinate units, not a pixel limit, so the fit
-        // does not warn here (TODO(#1176), see `fit`).
-        const scope = scopes.fit(
-          {
-            kind: "coord",
-            rootKey,
-            axis,
-            dataZero: traits.HasCycle === undefined ? "claim" : "start",
-          },
-          node,
-          resolved,
-          claim,
-          { px: budget, limit: false }
-        )?.scope;
-        return [scope?.sigma, scope];
-      };
       let budget: [number, number];
       let effectiveTransform: CoordinateTransform;
       /** A fitted space's own measurement of its window in pixels — the box
@@ -763,6 +780,7 @@ export const coord = createNodeOperator(
                 (axis, room) => {
                   const space = operand.resolveUnderlyingSpace()[axis];
                   const [sigma, scope] = fitAxis(
+                    node,
                     axis,
                     room,
                     [operand],
@@ -817,12 +835,6 @@ export const coord = createNodeOperator(
               }
             : coordTransform;
       }
-      transformRef.current = effectiveTransform;
-      // `fit` is THE discriminator for "this space frames its own window"
-      // (see `frameRef`): a fitted space's budget IS the frame, the polar
-      // family's budget is its content. A coordinate's `window` only carries
-      // a DECLARED window — its presence says nothing about framing.
-      frameRef.current = framesOwnWindow ? budget : null;
       // Fit the subtree into the coordinate budget, exactly as the ROOT
       // fits content to the canvas (gofish.tsx) — here the budget plays the
       // role of the canvas: σ solves the coord's claim against the budget
@@ -831,9 +843,72 @@ export const coord = createNodeOperator(
       // number bypasses both σ and the map (see `computeAesthetic`) — so
       // hand-sized (radian/pixel) stories are unchanged. This is what lets a
       // mark say `w: datum(count)` and have the ring auto-fit.
-      const [sfX, scopeX] = fitAxis(0, budget[0]);
-      const [sfY, scopeY] = fitAxis(1, budget[1]);
-      solvedRef.current = [scopeX, scopeY];
+      const [sfX, scopeX] = fitAxis(node, 0, budget[0]);
+      const [sfY, scopeY] = fitAxis(node, 1, budget[1]);
+      return {
+        budget,
+        transform: effectiveTransform,
+        extent: fittedExtent,
+        landsOn,
+        sigmas: [sfX, sfY],
+        scopes: [scopeX, scopeY],
+      };
+    }
+
+    /** The guides at a frame, built once the content is fit (they read
+     *  the map the scopes solved), or none. */
+    function guidesAt(
+      node: GoFishNode,
+      { transform, budget, scopes }: Frame,
+      content: readonly GoFishAST[]
+    ): Guides | undefined {
+      if (!guidesOn) return undefined;
+      return coordGuides(guideRead, {
+        coord: node,
+        transform,
+        stored: inPixels(transform),
+        budget,
+        // An axis's coordinate holds what the content laid out on that
+        // axis; a coordinate that is not an axis holds its window, in the
+        // quantity its points were written with.
+        spaces: coordinates.map((c, k) => {
+          const axis = axisOfCoordinate(k);
+          return axis !== undefined
+            ? (spaceRef.current?.[axis] ?? UNDEFINED)
+            : CONTINUOUS(
+                c.window!,
+                "pinned",
+                joinAllUnits(written[k].map(valueUnits), true, {
+                  where: `the "${c.name}" coordinate`,
+                })
+              );
+        }),
+        scopes,
+        traits: coordinates.map((c) => c.traits ?? {}),
+        map,
+        names: guideNames,
+        content,
+      });
+    }
+
+    /**
+     * Fit the content into the room and lay it out in the space, and build
+     * its guides: the transform the content lowers through, and the box on
+     * the plane (math-handed) of what it draws.
+     */
+    function fitInterior(node: GoFishNode, room: [number, number]): Interior {
+      const children = ofContent(node.children);
+      const frame = frameAt(node, room);
+      const { budget, transform: effectiveTransform, landsOn } = frame;
+      const [sfX, sfY] = frame.sigmas;
+      const [scopeX, scopeY] = frame.scopes;
+      transformRef.current = effectiveTransform;
+      // `fit` is THE discriminator for "this space frames its own window"
+      // (see `frameRef`): a fitted space's budget IS the frame, the polar
+      // family's budget is its content. A coordinate's `window` only carries
+      // a DECLARED window — its presence says nothing about framing.
+      frameRef.current = framesOwnWindow ? budget : null;
+      solvedRef.current = frame.scopes;
       // Each child sits in the coord's scope by the one seating rule
       // (`seatInScope`): a pinned child shares the frame and its map
       // places it; a free child's baseline sits at the frame's pixel of
@@ -889,45 +964,17 @@ export const coord = createNodeOperator(
         // IS its scale factor), and its transform puts the window's low
         // corner at the origin — so take its answer rather than re-sampling
         // with a different sampler. `fit` is what makes `framesOwnWindow`
-        // true, so `fittedExtent` is always set here.
+        // true, so `frame.extent` is always set here.
         screenBbox = {
           minX: 0,
-          maxX: fittedExtent!.width,
+          maxX: frame.extent!.width,
           minY: 0,
-          maxY: fittedExtent!.height,
+          maxY: frame.extent!.height,
         };
       }
-      // The guides, built once the content is fit (they read the map
-      // the scopes solved). Their ticks, labels and titles take room on
-      // the page beside the content.
-      guidesRef.current = guidesOn
-        ? coordGuides(guideRead, {
-            coord: node,
-            transform: effectiveTransform,
-            stored: inPixels(effectiveTransform),
-            budget,
-            // An axis's coordinate holds what the content laid out on
-            // that axis; a coordinate that is not an axis holds its
-            // window, in the quantity its points were written with.
-            spaces: coordinates.map((c, k) => {
-              const axis = axisOfCoordinate(k);
-              return axis !== undefined
-                ? (spaceRef.current?.[axis] ?? UNDEFINED)
-                : CONTINUOUS(
-                    c.window!,
-                    "pinned",
-                    joinAllUnits(written[k].map(valueUnits), true, {
-                      where: `the "${c.name}" coordinate`,
-                    })
-                  );
-            }),
-            scopes: [scopeX, scopeY],
-            traits: coordinates.map((c) => c.traits ?? {}),
-            map,
-            names: guideNames,
-            content: children,
-          })
-        : undefined;
+      // Their ticks, labels and titles take room on the page beside the
+      // content.
+      guidesRef.current = guidesAt(node, frame, children);
       // The box holds the outlines drawn inside it (`outline`).
       const content = {
         minX: screenBbox.minX - outline,
