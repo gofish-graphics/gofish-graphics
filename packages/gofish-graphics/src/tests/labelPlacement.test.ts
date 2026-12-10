@@ -725,6 +725,35 @@ console.log("# the auto color reads where the label landed");
   );
 }
 
+console.log("# in a coord, the auto color reads where the label is drawn");
+{
+  // A pie wedge: "center" draws the label inside the wedge, "outset" past
+  // its rim, on the page, wherever its laid-out box sits.
+  const fill = "#1f3a93";
+  const render = async (placement: "center" | "outset") => {
+    const node = (await chart([{ c: "a", v: 3 }], {
+      coord: Coord.clock(),
+      axes: false,
+    })
+      .flow(stack({ by: "c", dir: "x" }))
+      .mark(rect({ w: "v", fill }).label("c", { placement }))
+      .resolve()) as GoFishNode;
+    return textItems(await node.toDisplayList({ w: 200, h: 200 }))[0];
+  };
+  const centered = await render("center");
+  ok(
+    '"center" in a wedge takes the inside color',
+    centered.style.fill === autoLabelColorForStyle({ fill }, true),
+    centered.style.fill
+  );
+  const outset = await render("outset");
+  ok(
+    '"outset" past its rim takes the outside color',
+    outset.style.fill === autoLabelColorForStyle({ fill }, false),
+    outset.style.fill
+  );
+}
+
 console.log("# the inside color takes the larger APCA contrast");
 {
   const green = rgb("#59a14f");

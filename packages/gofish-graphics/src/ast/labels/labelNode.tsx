@@ -79,8 +79,16 @@ export type LabelNodeOptions = {
   fontStyle?: string;
   /** The text color, or a function that picks it when the label is lowered
    *  (the auto color reads where the label landed), given the paint the
-   *  label draws behind its own glyphs. */
-  fill: string | ((node: GoFishNode, backdrop: LabelBackdrop) => string);
+   *  label draws behind its own glyphs, and, for a label placed on the page
+   *  inside a coordinate space ({@link placeOnPage}), whether it landed
+   *  inside its mark's drawing. */
+  fill:
+    | string
+    | ((
+        node: GoFishNode,
+        backdrop: LabelBackdrop,
+        inside: boolean | undefined
+      ) => string);
   /** A fixed rotation in degrees, clockwise on screen. */
   rotate?: number;
   halo?: LabelHalo;
@@ -222,13 +230,20 @@ export function LabelText(opts: LabelNodeOptions): LabelNode {
           tx + x.min! + x.size! / 2,
           ty + y.min! + y.size! / 2,
         ];
-        // The box's center, in pixels.
+        // The box's center, in pixels, and, placed against its mark's
+        // drawing, whether it landed inside it.
         const half = halfSize(state.angle);
-        const [cx, cy] =
+        const {
+          at: [cx, cy],
+          inside,
+        } =
           coordinateTransform === undefined
-            ? toPixel(center)
+            ? { at: toPixel(center), inside: undefined }
             : opts.at !== undefined
-              ? toPixel(opts.at(coordinateTransform, half))
+              ? {
+                  at: toPixel(opts.at(coordinateTransform, half)),
+                  inside: undefined,
+                }
               : labelOnPage(
                   opts,
                   coordinateTransform,
@@ -284,7 +299,9 @@ export function LabelText(opts: LabelNodeOptions): LabelNode {
         // The glyph anchor: the start of the baseline.
         const [gx, gy] = turnPoint([-w / 2, -h / 2 + ascent], deg, [cx, cy]);
         const fill =
-          typeof opts.fill === "string" ? opts.fill : opts.fill(self, backdrop);
+          typeof opts.fill === "string"
+            ? opts.fill
+            : opts.fill(self, backdrop, inside);
         const style = lowerStyle({
           fill,
           stroke: backdrop.halo,
@@ -337,8 +354,10 @@ function drawnBy(
 /**
  * Where the label `self`, laid out with its center at `center`, lands on
  * the page inside the space `space`: against what its mark drew
- * ({@link placeOnPage}). The mark has lowered by then: the label layer is a
- * ring whose content, which holds the mark, lowers before its labels.
+ * ({@link placeOnPage}), and whether it landed inside that drawing: it did
+ * when none of its moves takes it past the mark's outline. The mark has
+ * lowered by then: the label layer is a ring whose content, which holds the
+ * mark, lowers before its labels.
  */
 function labelOnPage(
   { mark, moves }: LabelNodeOptions,
@@ -347,7 +366,7 @@ function labelOnPage(
   self: GoFishNode,
   half: HalfSize,
   toPixel: (p: [number, number]) => [number, number]
-): [number, number] {
+): { at: [number, number]; inside: boolean } {
   if (moves === undefined)
     throw new Error(
       "[gofish] a label inside a coordinate space was given no moves"
@@ -360,11 +379,14 @@ function labelOnPage(
     center[1] - own[1].center! + mark.dims[1].center!,
   ];
   const drawn = drawnBy(mark.node, self.getRenderSession().drawn!);
-  return toPixel(
-    placeOnPage(space, m, moves, half, (p, u) =>
-      itemsReach(drawn, toPixel(p), u)
-    )
-  );
+  return {
+    at: toPixel(
+      placeOnPage(space, m, moves, half, (p, u) =>
+        itemsReach(drawn, toPixel(p), u)
+      )
+    ),
+    inside: moves.every((move) => !move.outside),
+  };
 }
 
 /**

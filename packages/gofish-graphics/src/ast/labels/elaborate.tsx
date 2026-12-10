@@ -64,15 +64,23 @@ const LABEL_FONT_FAMILY = "source-sans-pro, sans-serif";
  * the mark's filled closed outlines. Inside an unfilled one, the page shows
  * through, so the label is read as outside. Both are read in the label layer's frame: the
  * label's own box, and the mark through its `ref()` stand-in (a sibling of
- * the label), in pixels.
+ * the label), in pixels. A label inside a coordinate space is placed on the
+ * page against the mark's drawing, which knows whether it landed inside it
+ * (`onPage`, from `placeOnPage` in `labelNode.tsx`); its laid-out box is not
+ * where it is drawn.
  */
-function sitsInside(label: GoFishNode, target: GoFishRef): boolean {
-  const d = label.dims;
-  if (d[0].center === undefined || d[1].center === undefined) return false;
-  const c: [number, number] = [d[0].center, d[1].center];
+function sitsInside(
+  label: GoFishNode,
+  target: GoFishRef,
+  onPage: boolean | undefined
+): boolean {
   // A mark with no filled region (a line) has no inside.
   if (!target.geometry().outline(LABEL_TOLERANCE).some(filledRegion))
     return false;
+  if (onPage !== undefined) return onPage;
+  const d = label.dims;
+  if (d[0].center === undefined || d[1].center === undefined) return false;
+  const c: [number, number] = [d[0].center, d[1].center];
   return placedOutlines(target, LABEL_TOLERANCE).some(
     (o) => filledRegion(o) && insideOutline(c, o)
   );
@@ -101,10 +109,14 @@ function insideOutline(c: [number, number], o: Outline): boolean {
  */
 const autoLabelColor =
   (target: GoFishNode, stand: GoFishRef) =>
-  (label: GoFishNode, backdrop: LabelBackdrop): string =>
+  (
+    label: GoFishNode,
+    backdrop: LabelBackdrop,
+    onPage: boolean | undefined
+  ): string =>
     autoLabelColorForStyle(
       target.paintedStyle,
-      sitsInside(label, stand),
+      sitsInside(label, stand, onPage),
       backdrop
     );
 

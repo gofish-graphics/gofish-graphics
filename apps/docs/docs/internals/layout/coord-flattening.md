@@ -519,12 +519,33 @@ only correct in some spaces reads it there: `scatter`'s `overlap` keeps
 children apart in the layout frame, which is the screen only in a linear space,
 so it throws under any other transform (#1002).
 
-A coord with a size of its own on an axis, or with guides, is that box on
-that axis, and centers its drawing in it, so its parent places the box it
-claims. Before this, a fitted space with a size of its own drew a box
-smaller than its claim, and a layer that placed the claimed box put the
-drawing at its bottom. With neither, a coord is the tight box of its
-drawing (pie glyphs in a scatter).
+A coord with a size of its own on an axis, or with guides, has a plot on
+that axis: its size of its own, or else the room it is given. Its content
+is centered in the plot, and its box is the plot and all it draws past the
+plot, its guides and the labels its content draws on the page (`boxOnAxis`
+in `coord.tsx`), as a Cartesian chart's box is its plot and its axes. So
+`w`/`h` measure the plot, and the canvas grows by what the guides need.
+`fitInterior` fits and lays out the interior and returns its content's box
+and the box of all it draws; the labels' part comes from `placedLabelsBox`,
+which lowers the interior once through the identity, since a label under a
+coord is placed only as it lowers (`placeOnPage`). With neither a size of
+its own nor guides, a coord is the tight box of its drawing (pie glyphs in a
+scatter).
+
+With a size of its own in pixels on both axes, the room is known in the
+claim, so the coord fits its interior there, once, and claims its box, plot
+and guides together; layout takes that interior instead of fitting it again.
+This is what a sized layer does (`solveFixed` in `layer.tsx`). A coord over
+a `ref` operand reads its shape where it is laid out, after the claim, so it
+does not. The claim walk installs the walk's unit substitution, as the
+layout pass does, since this claim lays a scope out.
+
+With no size of its own the plot is the whole room, so its guides reach past
+that room (TODO #1290). The plot should shrink by the guides' reach, as a
+Cartesian plot gets the room less its chrome's reach (`plotRooms`). That
+reach is not linear in the plot's size: the tick count follows the length of
+the axis path and the labels sit around curves, so the plot size is a fixed
+point that one claim cannot compute.
 
 A coord's own `w`/`h` may be a length (#1176 step 6): it is laid out in its
 parent's room like any node's size, and a coord with a length size reports no

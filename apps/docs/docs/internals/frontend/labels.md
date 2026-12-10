@@ -356,6 +356,18 @@ children's: `INTERNAL_lower` records every node's on the render session
 then, because the label layer's content, which holds the mark, lowers before
 its labels, as the auto label color also relies on.
 
+The auto label color asks whether the label sits inside its mark. Under a
+coordinate transform the label's laid-out box is not where it is drawn, so
+the page placement answers instead: the label is inside when none of its
+moves takes it past the mark's outline (`labelOnPage` passes this to the
+label's `fill`, and `sitsInside` in `elaborate.tsx` reads it). A mark with no
+filled region still has no inside.
+
+The labels a coord's content draws on the page are part of the coord's box,
+as its guides are: `placedLabelsBox` in `coord.tsx` lowers the coord's
+interior once through the identity, before the coord is placed, and reads how
+far its labels reach (see [Flattening the Scenegraph](/internals/layout/coord-flattening)).
+
 How far a drawing reaches along a page direction is the most of the dot
 product with that direction over the points it puts ink on
 (`itemsReach` in `displayList/reach.ts`): exact for rects, ellipses, and the

@@ -30,7 +30,9 @@
  * its scopes solved), lays them out in its own frame, and lowers them
  * through its transform under and over its content. They are not among its
  * children, so the type, claim and paint passes over the content never see
- * them: they map no data and take no room in the coord's fit.
+ * them: they map no data and take no room in the coord's fit. The coord's
+ * box holds them (`pageBox`), past its plot, as a chart's box holds its
+ * axes.
  */
 
 import { ticks as d3Ticks } from "d3-array";
