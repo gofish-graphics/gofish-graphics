@@ -525,8 +525,9 @@ let current: Units | undefined;
 
 /** Run `f` with `units` as the walk's substitution: every datum value that
  *  becomes a space inside `f` takes its unit variable from it. The root of
- *  the type walk (`GoFishNode.resolveUnderlyingSpace`) and of the layout pass
- *  (`GoFishNode.layout`) install the one the root owns. */
+ *  the type walk (`GoFishNode.resolveUnderlyingSpace`), of the claim walk
+ *  (`GoFishNode.resolveExtent`) and of the layout pass (`GoFishNode.layout`)
+ *  install the one the root owns. */
 export function withUnits<T>(units: Units, f: () => T): T {
   const prev = current;
   current = units;
@@ -541,13 +542,14 @@ export function withUnits<T>(units: Units, f: () => T): T {
 export const hasUnits = (): boolean => current !== undefined;
 
 /** The installed substitution. Every read of a unit happens inside the type
- *  walk, the embedding pass or the layout pass, which install it, so a read
- *  outside them is an engine bug. */
+ *  walk, the claim walk, the embedding pass or the layout pass, which install
+ *  it, so a read outside them is an engine bug. */
 export const currentUnits = (): Units => {
   if (current === undefined) {
     throw new Error(
-      "Internal error: a unit was read outside the type walk, the embedding " +
-        "pass and the layout pass, which install the walk's unit " +
+      "Internal error: a unit was read outside the type walk, the claim " +
+        "walk, the embedding pass and the layout pass, which install the " +
+        "walk's unit " +
         "substitution (withUnits in measure.ts)."
     );
   }

@@ -48,6 +48,7 @@ import { joinAllUnits, valueUnits } from "../underlyingSpace";
 import type { MaybeValue } from "../data";
 import { computeTransformedBoundingBox } from "./coordUtils";
 import { readOperand } from "./operand";
+import { itemsReach } from "../displayList/reach";
 import { planPlacement } from "../solver/plan";
 import { GoFishRef } from "../_ref";
 import type { Outline } from "../geometry/outline";
@@ -231,6 +232,38 @@ export const coordinatesOf = (t: CoordinateTransform): Coordinate[] =>
 /** The two axes, for the loops that walk both. */
 const AXES = [0, 1] as const;
 
+/** A coord's interior once fit and laid out (`fitInterior`): the transform
+ *  its content lowers through, and two boxes on the plane (math-handed):
+ *  its content's, and that of all it draws, its guides and the labels its
+ *  content draws included. Both hold the outlines drawn inside. */
+type Interior = {
+  transform: CoordinateTransform;
+  content: BoundingBox;
+  drawn: BoundingBox;
+};
+
+/**
+ * Where a coord's box lies on one axis of the plane, from its interior's
+ * boxes (`content`, `drawn`: `[min, max]` there): its size, and the offset
+ * that takes a plane point into it. With a plot (`plot`, its size of its
+ * own or the room it fills), the content is centered in the plot, and the
+ * box is the plot and all the coord draws past it, as a Cartesian chart's
+ * box is its plot and the axes around it. With none it is the tight box of
+ * what it draws.
+ */
+const boxOnAxis = (
+  content: [number, number],
+  drawn: [number, number],
+  plot: number | undefined
+): { size: number; offset: number } => {
+  if (plot === undefined)
+    return { size: drawn[1] - drawn[0], offset: -drawn[0] };
+  const centered = (plot - (content[1] - content[0])) / 2 - content[0];
+  const lo = Math.min(0, drawn[0] + centered);
+  const hi = Math.max(plot, drawn[1] + centered);
+  return { size: hi - lo, offset: centered - lo };
+};
+
 /**
  * A math-handed transform as the coord's interior lowers through it: the
  * interior stores its geometry in y-down pixels (y = −coordinate y), and the
@@ -338,6 +371,30 @@ export const coord = createNodeOperator(
     // once per claim pass, in `resolveExtent`, which `layout` resolves
     // first.
     let outline = 0;
+    // The interior the claim fit, at the room it fit it in, for `layout` to
+    // take instead of fitting it again, as a sized layer's claim solves its
+    // scope once and its layout reuses it (`solveFixed`).
+    let claimed: { room: [number, number]; interior: Interior } | undefined;
+    // The coord's box on each axis from its interior (`boxOnAxis`), with
+    // `plot` the room it fills on that axis, if any. A placed min puts the
+    // plane point at that min at the box's start, and the box is the tight
+    // box of what it draws.
+    const boxOn = (
+      { transform, content, drawn }: Interior,
+      plot: [number | undefined, number | undefined]
+    ) =>
+      AXES.map((axis) => {
+        const span = (b: BoundingBox): [number, number] =>
+          axis === 0 ? [b.minX, b.maxX] : [b.minY, b.maxY];
+        const min = dims[axis].min;
+        if (min === undefined)
+          return boxOnAxis(span(content), span(drawn), plot[axis]);
+        const [lo, hi] = span(drawn);
+        const at = transform.transform(
+          axis === 0 ? [min, dims[1].min ?? 0] : [dims[0].min ?? 0, min]
+        )[axis];
+        return { size: hi - lo, offset: at - lo };
+      });
     const largestOutline = (): number => {
       if (framesOwnWindow) return 0;
       let largest = 0;
@@ -384,15 +441,39 @@ export const coord = createNodeOperator(
           spaceRef.current = [axisSpace(0), axisSpace(1)];
           return [UNDEFINED, UNDEFINED];
         },
-        // To its parent a coord is a pixel box. When nothing in it scales with
-        // the box it is given (a polar glyph of literal radius, no axes, no
-        // size of its own), the box has a size of its own (#493): its content
-        // transformed, which it claims. Otherwise it fills what it is given.
+        // To its parent a coord is a pixel box. With a size of its own, in
+        // pixels on both axes, that size is its plot, as a chart's is: its
+        // content is fit to it here, once, and it claims the plot and what
+        // it draws past it, its guides and labels (`boxOn`), so they take
+        // room as a Cartesian chart's axes do. A space that lands on a shape
+        // drawn elsewhere (a `ref` operand) has that shape's box, not one of
+        // its own, and reads the shape where it is laid out, after this.
+        // When nothing in it scales with the box it is given (a polar glyph
+        // of literal radius, no axes, no size of its own), the box has a
+        // size of its own (#493): its content transformed, which it claims.
+        // Otherwise it fills what it is given.
         resolveExtent: (allExtents, allSpaces) => {
           const childExtents = ofContent(allExtents);
           const childSpaces = ofContent(allSpaces);
           outline = largestOutline();
+          claimed = undefined;
           const resolved = spaceRef.current;
+          const w = coordNode.fixedSize(0);
+          const h = coordNode.fixedSize(1);
+          if (
+            resolved !== null &&
+            typeof w === "number" &&
+            typeof h === "number" &&
+            !(operand instanceof GoFishRef)
+          ) {
+            const room: [number, number] = [w, h];
+            claimed = { room, interior: fitInterior(coordNode, room) };
+            const [x, y] = boxOn(claimed.interior, room);
+            return [
+              boxExtent(UNDEFINED, 0, x.size),
+              boxExtent(UNDEFINED, 0, y.size),
+            ];
+          }
           if (
             resolved === null ||
             framesOwnWindow ||
@@ -443,52 +524,33 @@ export const coord = createNodeOperator(
           const origH =
             computeSize(node.fixedSize(1), scales?.[1]?.sigma ?? 1, size[1]) ??
             size[1];
-          const { transform: effectiveTransform, drawn: screenBbox } =
-            fitInterior(node, [origW, origH]);
-
-          const {
-            minX: screenBboxMinX,
-            maxX: screenBboxMaxX,
-            minY: screenBboxMinY,
-            maxY: screenBboxMaxY,
-          } = screenBbox;
-
+          // The interior the claim fit at this room, or a fresh fit.
+          const ready = claimed;
+          claimed = undefined;
+          const interior =
+            ready !== undefined &&
+            ready.room[0] === origW &&
+            ready.room[1] === origH
+              ? ready.interior
+              : fitInterior(node, [origW, origH]);
           // With guides, or a size of its own on an axis, and no placed
-          // min, the coord fills the box it is given on that axis and
-          // centers its content and guides in it: the padding is their
-          // room, and a size of its own is its box, as a layer's is (#535),
-          // so its parent places the box it claims. TODO(#1290): a coord's
-          // guides should claim their room, as a Cartesian chart's axes do,
-          // instead of sitting in the padding. Otherwise (a placed min, or
-          // no guides and no size, e.g. pie glyphs in a scatter) the coord
-          // is the tight box of its content.
-          const fillsX = dims[0].min === undefined && (guidesOn || sized[0]);
-          const fillsY = dims[1].min === undefined && (guidesOn || sized[1]);
-          const intrinsicW = fillsX ? origW : screenBboxMaxX - screenBboxMinX;
-          const intrinsicH = fillsY ? origH : screenBboxMaxY - screenBboxMinY;
-          const centered = (room: number, min: number, max: number) =>
-            (room - (max - min)) / 2 - min;
-          const translateX =
-            dims[0].min !== undefined
-              ? effectiveTransform.transform([
-                  dims[0].min,
-                  dims[1].min ?? 0,
-                ])[0] - screenBboxMinX
-              : fillsX
-                ? centered(origW, screenBboxMinX, screenBboxMaxX)
-                : -screenBboxMinX;
-          const translateY =
-            dims[1].min !== undefined
-              ? effectiveTransform.transform([
-                  dims[0].min ?? 0,
-                  dims[1].min,
-                ])[1] - screenBboxMinY
-              : fillsY
-                ? centered(origH, screenBboxMinY, screenBboxMaxY)
-                : -screenBboxMinY;
+          // min, the room on that axis is the coord's plot: its content is
+          // centered in it, and its box is the plot and what it draws past
+          // the plot, its guides and labels, as a Cartesian chart's box is
+          // its plot and its axes (`boxOn`). TODO(#1290): with no size of
+          // its own the plot is the whole room it is given, so its guides
+          // reach past that room; the plot should shrink to leave them room,
+          // which needs the guides' reach before the fit that places them.
+          // Otherwise (a placed min, or no guides and no size, e.g. pie
+          // glyphs in a scatter) the coord is the tight box of what it draws.
+          const [x, y] = boxOn(interior, [
+            guidesOn || sized[0] ? origW : undefined,
+            guidesOn || sized[1] ? origH : undefined,
+          ]);
+          const [intrinsicW, intrinsicH] = [x.size, y.size];
+          const [translateX, translateY] = [x.offset, y.offset];
 
-          // coord's box is simply `[0, size]` on each axis — the region the
-          // parent allocates (`finalW`/`finalH` read `size`) — with `max`/`center`
+          // coord's box is `[0, size]` on each axis, with `max`/`center`
           // reported so consumers like the legend's `distribute` (reads the placed
           // `max`) and a `scatter` glyph (placed by its `center`) get real values.
           const intrinsicDims = {
@@ -550,10 +612,7 @@ export const coord = createNodeOperator(
     function fitInterior(
       node: GoFishNode,
       [origW, origH]: [number, number]
-    ): {
-      transform: CoordinateTransform;
-      drawn: BoundingBox;
-    } {
+    ): Interior {
       const children = ofContent(node.children);
       // Stage 6b: a coord boundary is a σ-scope root — it re-roots σ for its
       // subtree. Derive through the render's one registry, shared with the
@@ -842,16 +901,57 @@ export const coord = createNodeOperator(
             content: children,
           })
         : undefined;
-      if (guidesRef.current !== undefined && !framesOwnWindow)
-        screenBbox = union(screenBbox, guidesRef.current.pageBox);
       // The box holds the outlines drawn inside it (`outline`).
-      screenBbox = {
+      const content = {
         minX: screenBbox.minX - outline,
         maxX: screenBbox.maxX + outline,
         minY: screenBbox.minY - outline,
         maxY: screenBbox.maxY + outline,
       };
-      return { transform: effectiveTransform, drawn: screenBbox };
+      // What the coord draws past its content on the page: its guides, and
+      // the labels its content draws, each where it is drawn.
+      let drawn = union(content, placedLabelsBox(node));
+      if (guidesRef.current !== undefined)
+        drawn = union(drawn, guidesRef.current.pageBox);
+      return { transform: effectiveTransform, content, drawn };
+    }
+
+    /**
+     * The box on the plane (math-handed) of the labels the content draws. A
+     * label inside a coordinate space is drawn on the page, against what its
+     * mark drew (`placeOnPage`), not where the content laid it out, so the
+     * content's box does not hold it. It is read where it is drawn: by
+     * lowering the interior once through the plane, which lowers each mark
+     * before its labels. Empty when the content draws no label.
+     */
+    function placedLabelsBox(node: GoFishNode): BoundingBox {
+      const labels: GoFishNode[] = [];
+      const stack = [...ofContent(node.children)];
+      for (let n = stack.pop(); n !== undefined; n = stack.pop()) {
+        if (!(n instanceof GoFishNode) || readNotDrawn(n)) continue;
+        if (n.type === "label") labels.push(n);
+        else stack.push(...n.children);
+      }
+      if (labels.length === 0) return empty();
+      const session = node.getRenderSession();
+      const before = session.drawn;
+      const drawnBy = new WeakMap<GoFishNode, DisplayList.DisplayItem[]>();
+      session.drawn = drawnBy;
+      try {
+        lowerInterior(node, (p) => p);
+      } finally {
+        session.drawn = before;
+      }
+      const items = labels.flatMap((l) => drawnBy.get(l) ?? []);
+      // How far they reach from the origin each way, in pixels, y down.
+      const reach = (u: [number, number]) =>
+        itemsReach(items, [0, 0], u) ?? -Infinity;
+      return {
+        minX: -reach([-1, 0]),
+        maxX: reach([1, 0]),
+        minY: -reach([0, 1]),
+        maxY: reach([0, -1]),
+      };
     }
 
     /**

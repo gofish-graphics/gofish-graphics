@@ -1730,6 +1730,11 @@ export class GoFishNode {
    */
   public resolveExtent(): Size<Extent | undefined> {
     if (this._extent) return this._extent;
+    // A claim may lay a scope out to read its box (a `coord` with a size of
+    // its own fits its interior in its claim), so it reads units as the
+    // layout pass does. The outermost claim installs the walk's.
+    if (!hasUnits())
+      return withUnits(this.walkUnits(), () => this.resolveExtent());
     if (typeWalkDepth > 0)
       throw new Error(
         `[gofish] ${this.type}: a size claim was read during type inference. ` +
