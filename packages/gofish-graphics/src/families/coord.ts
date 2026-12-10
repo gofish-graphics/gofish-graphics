@@ -24,3 +24,8 @@ export { along } from "../ast/coordinateTransforms/along";
 export type { AlongOptions } from "../ast/coordinateTransforms/along";
 export { spiral } from "../ast/coordinateTransforms/spiral";
 export type { SpiralOptions } from "../ast/coordinateTransforms/spiral";
+export { envelope } from "../ast/coordinateTransforms/envelope";
+export type {
+  EnvelopeOptions,
+  EnvelopeMeasure,
+} from "../ast/coordinateTransforms/envelope";

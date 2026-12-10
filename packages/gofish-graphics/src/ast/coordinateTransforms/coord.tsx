@@ -48,6 +48,7 @@ import { joinAllUnits, valueUnits } from "../underlyingSpace";
 import type { MaybeValue } from "../data";
 import { computeTransformedBoundingBox } from "./coordUtils";
 import { readOperand } from "./operand";
+import { planPlacement } from "../solver/plan";
 import { GoFishRef } from "../_ref";
 import type { Outline } from "../geometry/outline";
 import { empty, union } from "../../util/bbox";
@@ -928,6 +929,11 @@ export const coord = createNodeOperator(
     // Its room is its own coordinates, so it is a scope of its own on both
     // axes: it fits its content to them, and claims its box.
     coordNode.ownsScopeOn = () => true;
+    // A space built on a shape drawn elsewhere lands on that shape, as an
+    // outline around placed members does (`enclose`).
+    if (operand instanceof GoFishRef)
+      coordNode.placedFromRefs = (frame, axis) =>
+        operand.targetNode && planPlacement(operand.targetNode, frame, axis);
     return coordNode;
   }
 );
