@@ -1180,6 +1180,12 @@ export const layer = createNodeOperatorSequential(
             i: number,
             axis: 0 | 1
           ): { px: number; anchor: "baseline" | "min" } => {
+            // A stand-in or a child placed from refs has its origin at this
+            // layer's, where the claim walk places it (its `ref` preset), and
+            // its box is read off the refs there: it has no seat of its own.
+            const c = children[i];
+            if (c instanceof GoFishRef || placedFromRefs(c))
+              return { px: 0, anchor: "baseline" };
             const { seat } = seatInScope(
               layerScales.scopes[axis],
               cp.spaceOn?.(axis)
@@ -1187,16 +1193,12 @@ export const layer = createNodeOperatorSequential(
             // A scope's seat is in this layer's axis order. With no scope a
             // child's baseline is at its own axis start, which, for a child
             // whose y grows upward in a layer that reads top-down, is its
-            // band's bottom. A child placed from refs is not in a band: the
-            // claim walk places it about its origin at this layer's
-            // (`placedFromRefs`), and its box is read off the refs there.
-            const c = children[i];
+            // band's bottom.
             const fromBand =
               axis === 1 &&
               layerScales.scopes[axis] === undefined &&
               direction === 1 &&
-              c.yFrame.direction !== 1 &&
-              !placedFromRefs(c);
+              c.yFrame.direction !== 1;
             if (!fromBand) return seat;
             const band = Number.isFinite(childFrames[i])
               ? childFrames[i]
