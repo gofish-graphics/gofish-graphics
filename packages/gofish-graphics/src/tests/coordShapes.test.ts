@@ -245,10 +245,9 @@ function spiralMap() {
     Math.abs(radius(at(12, 5)) - radius(at(0, 5)) - 10 * k) < 1e-6 &&
       Math.abs(radius(at(24, 5)) - radius(at(12, 5)) - 10 * k) < 1e-6
   );
-  const lazy = fitOf({ period: 12 }, undefined);
   let threw = false;
   try {
-    lazy.transform([1, 1]);
+    fitOf({ period: 12 }, [undefined, undefined]);
   } catch {
     threw = true;
   }

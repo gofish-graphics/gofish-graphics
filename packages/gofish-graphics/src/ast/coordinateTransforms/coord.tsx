@@ -141,9 +141,8 @@ export type CoordinateTransform = {
    * fitted content (`spiral`) implements it too, with a budget in its own
    * units that the content is fit to like any axis: it reads no window, so
    * its content may be ordinal. `fit` hands it the shape it reads
-   * (`operand`) and, for its transform to read once called, the scopes that
-   * fit the content to the budget (`scopes`): a space's map is built after
-   * the scales are solved, so an option may be in data units.
+   * (`operand`) and the scopes that fit the content to a budget
+   * (`scopes`), solved when called, so an option may be in data units.
    */
   fit?: (args: {
     size: [number, number];
@@ -159,12 +158,11 @@ export type CoordinateTransform = {
      *  box, with no padding. Absent for a space that reads none. */
     operand?: { outlines: Outline[]; size: [number, number]; placed: boolean };
     /** The scopes that fit the content to `budget` on each axis, solved
-     *  after `fit` returns: a transform may read them once it is called,
-     *  never inside `fit`. */
-    scopes: () => readonly [
-      ScopeSolution | undefined,
-      ScopeSolution | undefined,
-    ];
+     *  when called: a space whose map reads its content's scales (an
+     *  option in data units) builds the map from them. */
+    scopes: (
+      budget: [number, number]
+    ) => readonly [ScopeSolution | undefined, ScopeSolution | undefined];
   }) => {
     budget: [number, number];
     transform: (point: [number, number]) => [number, number];
@@ -355,13 +353,6 @@ export const coord = createNodeOperator(
     const transformRef: { current: CoordinateTransform } = {
       current: coordTransform,
     };
-    // The scopes `layout` solved, for a fitted space's transform to read
-    // (`fit`'s `scopes`).
-    const solvedRef: {
-      current:
-        | readonly [ScopeSolution | undefined, ScopeSolution | undefined]
-        | undefined;
-    } = { current: undefined };
     // The coordinate budget `layout` handed the children, for a FRAMED space
     // (one that declares its own window — see `cull` in `lower`). Null for the
     // polar family, whose budget is the content, not a frame.
@@ -800,15 +791,7 @@ export const coord = createNodeOperator(
             return [windowOf(0), windowOf(1)];
           },
           operand: read && { ...read, placed: onRef },
-          scopes: () => {
-            if (solvedRef.current === undefined)
-              throw new Error(
-                `[gofish] the "${coordTransform.type}" coordinate space ` +
-                  `read its scopes before they were solved: its transform ` +
-                  `reads them once called, not inside fit.`
-              );
-            return solvedRef.current;
-          },
+          scopes: (b) => [fitAxis(node, 0, b[0])[1], fitAxis(node, 1, b[1])[1]],
         });
         budget = fitted.budget;
         fittedExtent = fitted.extent;
@@ -908,7 +891,6 @@ export const coord = createNodeOperator(
       // family's budget is its content. A coordinate's `window` only carries
       // a DECLARED window — its presence says nothing about framing.
       frameRef.current = framesOwnWindow ? budget : null;
-      solvedRef.current = frame.scopes;
       // Each child sits in the coord's scope by the one seating rule
       // (`seatInScope`): a pinned child shares the frame and its map
       // places it; a free child's baseline sits at the frame's pixel of

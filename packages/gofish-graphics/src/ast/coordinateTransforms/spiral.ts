@@ -52,9 +52,15 @@ export const spiral = (opts: SpiralOptions = {}): CoordinateTransform => {
       fit: ({ size, padding, scopes }) => {
         const radius = Math.max(Math.min(size[0], size[1]) / 2 - padding, 1);
         const budget: [number, number] = [2 * Math.PI, radius];
-        /** The scale of `axis` from data units to the budget's. */
+        // The scopes the content is fit to the budget with: an option in
+        // data units reads its axis's scale from data units to the
+        // budget's.
+        const solved =
+          period === undefined && pitch === undefined
+            ? undefined
+            : scopes(budget);
         const sigma = (axis: 0 | 1, option: string): number => {
-          const s = scopes()[axis]?.sigma;
+          const s = solved?.[axis]?.sigma;
           if (s === undefined)
             throw new Error(
               `Coord.spiral({ ${option} }): ${option} is in data units, but ` +
@@ -62,17 +68,12 @@ export const spiral = (opts: SpiralOptions = {}): CoordinateTransform => {
             );
           return s;
         };
-        // A turn and the distance between turns, in budget units, read
-        // once the scopes are solved: on the map's first call.
-        let scaled: { turn: number; out: number } | undefined;
+        // A turn and the distance between turns, in budget units.
+        const turn =
+          period === undefined ? 2 * Math.PI : period * sigma(0, "period");
+        const out = pitch === undefined ? radius : pitch * sigma(1, "pitch");
         const map = (u: number, v: number): [number, number] => {
-          scaled ??= {
-            turn:
-              period === undefined ? 2 * Math.PI : period * sigma(0, "period"),
-            out: pitch === undefined ? radius : pitch * sigma(1, "pitch"),
-          };
-          const turns = u / scaled.turn;
-          const out = scaled.out;
+          const turns = u / turn;
           const r = v + out * turns;
           const a = 2 * Math.PI * turns;
           return [r * Math.sin(a), r * Math.cos(a)];
