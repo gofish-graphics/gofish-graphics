@@ -562,9 +562,9 @@ constraints before its own space is resolved, so it reads its direction off
 `wrapperDirection(node)`: the direction of a layer that reports the wrapped node's
 spaces and takes its parent. A node that owns its content's scale on y
 (`scales`) reports nothing there, so its direction reads the type it keeps
-(`_ownScale`), and a node that reports no y type and orders nothing along
-y reads the y type of the first child whose y runs some way (`ySpaceOf`, in
-`axisDirection.ts`; a wrapper reads the wrapped node as its child). Its `scales` moves to the outermost ring of its chrome, so
+(`_ownScale`), and a layer that reports no y type and orders nothing along
+y reads the y type of the owners it holds (`_heldY`, set by `layer`'s type
+hook). Its `scales` moves to the outermost ring of its chrome, so
 that ring is the node that keeps the type, and the chrome inside it reports
 the same type and reads the same frame. A side named on the screen (the top, the bottom) is
 turned into the side in a frame's axis order by `orientSide("start" | "end",

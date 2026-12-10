@@ -2024,11 +2024,10 @@ no room there, it maps its domain into the default canvas and grows to hold
 its claim, as the render root does with no render size
 (`solveLayerScales`). Its
 axes, title and y direction read the owned type (`scopeSpace`, `yFrameIn`).
-Reporting no type upward gives up the domain, not the direction: a node
-that reports no y type and orders nothing along y reads its direction from
-the y type of the first child whose y runs some way (`ySpaceOf`), so a layer
-or a spread of owners seats its category axis where one of sharing charts
-does. Its
+Reporting no type upward gives up the domain, not the direction: a layer
+that reports no y type and orders nothing along y keeps the y type of the
+owners it holds (`_heldY`) and reads its direction from it, so a layer of
+owners seats its category axis where a layer of sharing charts does. Its
 `scales` moves to the outermost ring of chrome around it, so the
 scope holds its tick labels. That ring is the chart's box (`_chartRing`),
 for a chart and for a layer with `scales` alike. Where an owner puts its
