@@ -1848,18 +1848,29 @@ export class GoFishNode {
     frame?: readonly [number | undefined, number | undefined]
   ): number {
     return getScopeRegistry(this.getRenderSession()).glyphSigma(
-      this.unitKeyAt(dim)!,
+      this.glyphUnitKey(dim),
       frame
     );
   }
 
+  /** The key of this glyph's unit on `dim` in the scale scope that owns it
+   *  there (`KeyedDomains.glyphUnitKey`): the glyphs of one unit in one
+   *  scope share one σ. */
+  private glyphUnitKey(dim: 0 | 1): string {
+    return this.getRenderSession().keyedDomains!.glyphUnitKey(
+      this,
+      dim,
+      this.unitKeyAt(dim)!
+    );
+  }
+
   /** This node's glyph rooms (#972): on each axis where it is a glyph
-   *  (`isGlyph`), its unit's key and the room it is placed in there
+   *  (`isGlyph`), its unit's key in its scope and the room it is placed in there
    *  (`ScopeRegistry.fitGlyphs`). */
   public glyphRooms(): [string, GlyphRoom][] {
     return ([0, 1] as const)
       .filter((dim) => this.isGlyph(dim))
-      .map((dim) => [this.unitKeyAt(dim)!, this.glyphRoom(dim)]);
+      .map((dim) => [this.glyphUnitKey(dim), this.glyphRoom(dim)]);
   }
 
   /** `claim` with its glyph and follows axes in pixels (#972): a glyph at a

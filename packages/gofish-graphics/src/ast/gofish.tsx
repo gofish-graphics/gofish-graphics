@@ -687,11 +687,11 @@ export async function layout(
     debugUnderlyingSpaceTree(child);
   }
 
-  // Each glyph unit's bounds on its σ (#972), from every glyph's room in the
-  // final tree, before the claim walk reads them.
+  // Each glyph unit's bounds on its σ (#972), per scale scope, from every
+  // glyph's room in the final tree, before the claim walk reads them.
   scopes.fitGlyphs(
     [...breadthFirst(child)].flatMap((n) => n.glyphRooms()),
-    (unit) => keyedDomains.unitWidth(unit)
+    (key) => keyedDomains.unitWidth(key)
   );
 
   // Author each dim's `embedded` flag (point/line/area) now that underlying

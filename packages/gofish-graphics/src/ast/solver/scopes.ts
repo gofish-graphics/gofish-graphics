@@ -278,12 +278,14 @@ export class ScopeRegistry {
       { box: number; solve: FixedSolve | undefined }?,
     ]
   >();
-  /** Each glyph unit's bounds (`fitGlyphs`), by the unit's key. */
+  /** Each glyph unit's bounds (`fitGlyphs`), by the unit's key in its
+   *  scale scope. */
   private glyphs?: ReadonlyMap<string, GlyphUnit>;
 
   /** Build each glyph unit's bounds (#972) from every glyph's room, by
-   *  unit key (`GoFishNode.glyphRooms`), once, before the claim walk.
-   *  `widthOf` is a unit's widest domain (`KeyedDomains.unitWidth`). See
+   *  the key of its unit in its scale scope (`GoFishNode.glyphRooms`),
+   *  once, before the claim walk. `widthOf` is the unit's widest domain in
+   *  that scope (`KeyedDomains.unitWidth`). See
    *  [glyph sizes](/internals/core/underlying-space#glyph-sizes-and-lengths-of-the-space). */
   fitGlyphs(
     rooms: Iterable<readonly [string, GlyphRoom]>,

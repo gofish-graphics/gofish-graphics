@@ -127,6 +127,11 @@ const domainKey = (
 ): string =>
   name + (local ? "/local" : "") + (kind === "width" ? "/width" : "");
 
+/** The key of a unit in a scope: the unit (`unitKeyOf`) and its space root
+ *  there ({@link rootFor}). Built only here. */
+const scopedUnitKey = (spaceRoot: KeyedNode, unit: string): string =>
+  `${spaceRoot.uid}/${unit}`;
+
 /** What the domain of a space is ({@link DomainId}), and its key
  *  ({@link domainKey}). */
 const domainId = (
@@ -157,6 +162,8 @@ const domainId = (
  * wrapper) has no seat of its own and reads the seat of the content it wraps.
  */
 export class KeyedDomains {
+  /** The render root the table was built from, which owns every unit. */
+  private root?: KeyedNode;
   private readonly seats = new Map<KeyedNode, [Seat, Seat]>();
   private readonly domains = new Map<
     KeyedNode,
@@ -170,6 +177,7 @@ export class KeyedDomains {
   /** The table of the tree under `root`, the render root. */
   static build(root: KeyedNode): KeyedDomains {
     const table = new KeyedDomains();
+    table.root = root;
     table.walk(
       root,
       ([0, 1] as const).map((axis) => ({
@@ -443,10 +451,24 @@ export class KeyedDomains {
     return one?.tied === true ? one.unit : undefined;
   }
 
-  /** The width of the widest keyed domain of `unit` (`unitKey`), in any
-   *  space and on either axis: the widest glyph of a glyph unit (#972). */
-  unitWidth(unit: string): number {
-    return (this.unitWidths ??= this.widestByUnit()).get(unit) ?? 0;
+  /** The key of the glyph unit of `node` on `axis` (#972): its unit
+   *  (`unitKeyOf`) in the scope that owns it there, so the glyphs of a unit
+   *  in each scale scope are sized over that scope's domain, as every other
+   *  value of the unit there is. The table's root owns a node it never
+   *  seated. */
+  glyphUnitKey(node: KeyedNode, axis: 0 | 1, unit: string): string {
+    const seat = this.seatOf(node, axis);
+    return scopedUnitKey(
+      seat === undefined ? this.root! : rootFor(seat.scope, unit),
+      unit
+    );
+  }
+
+  /** The width of the widest keyed domain of a unit in a scope (a key from
+   *  {@link glyphUnitKey}), on either axis: the widest glyph of a glyph unit
+   *  there (#972). */
+  unitWidth(key: string): number {
+    return (this.unitWidths ??= this.widestByUnit()).get(key) ?? 0;
   }
 
   /** The memo of {@link unitWidth}: the table is built once and never
@@ -455,14 +477,16 @@ export class KeyedDomains {
 
   private widestByUnit(): Map<string, number> {
     const widths = new Map<string, number>();
-    for (const axes of this.domains.values())
+    for (const [spaceRoot, axes] of this.domains)
       for (const domains of axes)
-        for (const { unit, interval } of domains.values())
-          if (unit !== undefined)
-            widths.set(
-              unit,
-              Math.max(widths.get(unit) ?? 0, Interval.width(interval))
-            );
+        for (const { unit, interval } of domains.values()) {
+          if (unit === undefined) continue;
+          const key = scopedUnitKey(spaceRoot, unit);
+          widths.set(
+            key,
+            Math.max(widths.get(key) ?? 0, Interval.width(interval))
+          );
+        }
     return widths;
   }
 

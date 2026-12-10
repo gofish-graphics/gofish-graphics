@@ -1635,8 +1635,10 @@ A data size is one of two things, by one rule (#972).
   `cx` or `x` in another unit). Every size in a
   glyph unit is a glyph size (`GoFishNode.isGlyph`), so `circle({ area })`
   placed on x only is a glyph on y too: it is given one size, in one unit,
-  on both axes, and one unit has one σ. A glyph size is a scale of its own,
-  keyed by its unit. No axis's σ scales it, and a coordinate transform does
+  on both axes, and one unit has one σ in each scale scope. A glyph size is
+  a scale of its own, keyed by its unit in the scope that owns the unit
+  (`KeyedDomains.glyphUnitKey`), so a chart with `scales` that owns the
+  unit sizes its glyphs over its own domain. No axis's σ scales it, and a coordinate transform does
   not warp it. A bubble in a scatter and a circle in a 2D histogram's cell
   are glyphs.
 - A **length of the space**. Every other data size is a length along its
@@ -1674,7 +1676,7 @@ reach past the plot. `circle({ w: "value" })` there is given its width on x,
 where a year places it, so it is a glyph, and its height is the same glyph
 size.
 
-Each glyph unit has one σ, found as the shared-measure σ is (#582): every
+Each glyph unit has one σ in each scope, found as the shared-measure σ is (#582): every
 glyph bounds it, and it is the smallest bound
 (`ScopeRegistry.glyphSigma`). A glyph's bound is the σ at which its own
 domain fills its room. A glyph in a cell has the cell for its room, which is
@@ -1682,7 +1684,7 @@ data on the axis that places it, so its pixels are known at its frame's σ;
 the largest σ that fits every glyph in its cell is
 `k = min_i(cell_i / d_i)`. A glyph at a point has the glyph range for its
 room, the same for every glyph, so the points bound σ by the range over the
-widest glyph of the unit (`KeyedDomains.unitWidth`). The range is one
+widest glyph of the unit in the scope (`KeyedDomains.unitWidth`). The range is one
 internal constant (`GLYPH_ROOM_PX`), a placeholder until chart options can
 set the range of a non-spatial scale. When no room bounds σ, every glyph of
 the unit is 0 wide and is drawn 0 wide at any σ, so σ is 0. The registry

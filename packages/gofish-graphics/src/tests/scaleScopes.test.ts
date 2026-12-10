@@ -1317,6 +1317,37 @@ async function main() {
     );
   }
 
+  // A glyph size is owned like a position: each panel that owns rain fits
+  // its circles' radii over its own rain.
+  {
+    const dots = (opts: object) =>
+      chart(rain, { w: 300, h: 160 })
+        .flow(spread({ by: "station", dir: "x" }))
+        .mark((d: typeof rain) =>
+          chart(d, opts)
+            .flow(scatter({ by: "quarter", x: "temp", y: "temp" }))
+            .mark(circle({ r: "rain", fill: d[0].station === "A" ? "a" : "c" }))
+        )
+        .toDisplayList({ axes: false, legend: false });
+    const radii = (dl: any) =>
+      ["a", "c"].map((f) =>
+        Math.max(
+          ...(items(dl) as any[])
+            .filter((i) => i.style?.fill === f)
+            .map((i) => i.w ?? 2 * i.rx ?? 2 * i.r)
+        )
+      );
+    const shared = radii(await dots({}));
+    for (const scales of ["independent", { rain: "independent" }]) {
+      const own = radii(await dots({ scales }));
+      check(
+        `glyph sizes: ${JSON.stringify(scales)} fits each panel's radii over its own rain`,
+        Math.abs(own[0] - own[1]) < 1e-6 && Math.abs(shared[1] - own[1]) > 1,
+        { shared, own }
+      );
+    }
+  }
+
   // When two charts state different ranges for one column, the first wins,
   // a palette and a gradient alike.
   {
