@@ -7,7 +7,7 @@ import { GoFishNode } from "../_node";
 import { displayTranslate } from "../dims";
 import { UNDEFINED } from "../underlyingSpace";
 import { boxExtent } from "../extent";
-import type { GoFishRef } from "../_ref";
+import type { Dimensions } from "../dims";
 import type { CoordinateTransform } from "../coordinateTransforms/coord";
 import {
   lowerStyle,
@@ -83,10 +83,11 @@ export type LabelNodeOptions = {
   rotate?: number;
   halo?: LabelHalo;
   background?: LabelBackground;
-  /** The mark the label describes, read through a stand-in in the label's
-   *  own frame (a sibling `ref()`): inside a coordinate space the label is
-   *  placed from the point of the mark nearest it ({@link placedCenter}). */
-  mark: GoFishRef;
+  /** The mark the label describes, as its box in the label's own frame (a
+   *  sibling `ref()` stand-in, or a sibling node): inside a coordinate space
+   *  the label is placed from the point of the mark nearest it
+   *  ({@link placedCenter}). */
+  mark: { readonly dims: Dimensions };
 };
 
 /** The label's measured text, and the room its chrome takes, in pixels. */
@@ -200,8 +201,8 @@ export function LabelText(opts: LabelNodeOptions): LabelNode {
             : placedCenter(
                 coordinateTransform,
                 center,
-                self,
-                opts.mark,
+                self.dims,
+                opts.mark.dims,
                 halfSize(state.angle)
               )
         );
@@ -292,7 +293,9 @@ export function LabelText(opts: LabelNodeOptions): LabelNode {
  * Where a label's center lands inside a coordinate space, given `center`,
  * where the layout put it (in the frame the transform reads). The layout
  * places a label in the space's own frame, by its mark's box, and the label
- * reads that placement as an anchor and an offset, per axis:
+ * reads that placement as an anchor and an offset, per axis. `own` is the
+ * label's laid-out box and `target` its mark's, both in that frame (an axis
+ * tick label's mark is its tick, see `axes/coordGuides.tsx`):
  *
  * - The anchor is the point of the mark nearest the label's center. On an
  *   axis the mark embeds (as its laid-out box records, a group's included),
@@ -313,15 +316,13 @@ export function LabelText(opts: LabelNodeOptions): LabelNode {
  * the other axis is measured along the direction that axis takes. Through
  * the identity this is `center` again.
  */
-function placedCenter(
+export function placedCenter(
   space: CoordinateTransform,
   center: [number, number],
-  label: GoFishNode,
-  mark: GoFishRef,
+  own: Dimensions,
+  target: Dimensions,
   half: HalfSize
 ): [number, number] {
-  const own = label.dims;
-  const target = mark.dims;
   const labelHalf = [half.hx, half.hy];
   // Whether the mark embeds each axis, as its laid-out box records (a
   // group's from its children, `groupEmbeds`), and the half size it is
