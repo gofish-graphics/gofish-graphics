@@ -41,13 +41,9 @@ import { GoFishNode } from "../_node";
 import type { GoFishAST } from "../_ast";
 import { path, transformPath } from "../../path";
 import { FALLBACK_FONT_FAMILY } from "../shapes/fontUtils";
-import {
-  LabelText,
-  placeOnPage,
-  type LabelMove,
-  type LabelNode,
-} from "../labels/labelNode";
-import { itemsReach } from "../displayList/reach";
+import { LabelText, placeOnPage, type LabelNode } from "../labels/labelNode";
+import { linear } from "../coordinateTransforms/linear";
+import { itemsContain } from "../displayList/reach";
 import type { HalfSize, Pt } from "../labels/collide";
 import { displayDims } from "../dims";
 import { boxExtent } from "../extent";
@@ -203,6 +199,14 @@ const listNames = (names: readonly string[]): string => {
     : `${quoted.slice(0, -1).join(", ")} and ${quoted[quoted.length - 1]}`;
 };
 
+/** The path item a guide draws: its path data stroked in `stroke`. */
+const guidePath = (d: string, stroke: string): DisplayList.DisplayItem => ({
+  kind: "path",
+  d,
+  role: "overlay",
+  style: lowerStyle({ fill: "none", stroke, strokeWidth: LINE_WIDTH }),
+});
+
 /**
  * A guide node of no size at a point in the coord's frame, which lowers
  * `draw` through the coord's transform from that point as it is stored.
@@ -245,19 +249,7 @@ function guideNode(
           coordinateTransform!,
           toPixel
         );
-        if (svg === undefined) return [];
-        return [
-          {
-            kind: "path",
-            d: svg,
-            role: "overlay",
-            style: lowerStyle({
-              fill: "none",
-              stroke,
-              strokeWidth: LINE_WIDTH,
-            }),
-          },
-        ];
+        return svg === undefined ? [] : [guidePath(svg, stroke)];
       },
     },
     []
@@ -360,15 +352,6 @@ function tickPath(
   return `M${ax},${ay} L${bx},${by}`;
 }
 
-/** The move a tick's label takes from its tick (`placeOnPage`): `gap`
- *  pixels past it, along the tick's direction, turned into the frame the
- *  tick is stored in. */
-const tickMove = ({ dir, gap }: TickOptions, tick: GoFishNode): LabelMove => ({
-  dir: [dir[0], dir[1] * yDirection(tick)],
-  outside: true,
-  gap,
-});
-
 /**
  * A line of constant coordinate: the segment from `from` to `to` in the
  * coord's coordinates. Under a transform it is resampled as it is drawn
@@ -422,8 +405,14 @@ function tickSegment(
 /**
  * Where a tick's label lands on the page `space` maps into, before the tick
  * is drawn: by the rule every label inside a coordinate space is placed by
- * (`placeOnPage`), against the segment the tick draws there. The label
- * lowers here too (`at`).
+ * (`placeOnPage`), against the segment the tick draws there, `gap` pixels
+ * past it. The label lowers here too (`at`).
+ *
+ * A tick is not bent along its coordinate's line: it is drawn straight on
+ * the page, from its point along the direction that line takes there (at
+ * the center of a polar space, where the line is a point, along the
+ * direction it would take). So its frame is the page, and its label slides
+ * along it there, through the identity.
  */
 function tickLabelCenter(
   opts: TickOptions,
@@ -434,10 +423,21 @@ function tickLabelCenter(
   const t = tick.dims;
   const p: Pt = [t[0].center!, t[1].center!];
   const d = tickPath(opts, tick, p, space);
-  const drawn: DisplayList.DisplayItem[] =
-    d === undefined ? [] : [{ kind: "path", d }];
-  return placeOnPage(space, p, [tickMove(opts, tick)], half, (q, u) =>
-    itemsReach(drawn, q, u)
+  const contains = itemsContain(
+    d === undefined ? [] : [guidePath(d, AXIS_COLOR)]
+  );
+  const move = {
+    dir: tickDirection(opts, tick, p, space),
+    outside: true,
+    gap: opts.gap,
+  };
+  return placeOnPage(
+    linear(),
+    space.transform(p),
+    [0, 0],
+    [move],
+    half,
+    contains
   );
 }
 
