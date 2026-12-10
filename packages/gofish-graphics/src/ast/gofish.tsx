@@ -14,6 +14,7 @@ import {
   breadthFirst,
   debugUnderlyingSpaceTree,
   GoFishNode,
+  type ColorUnit,
   type RenderSession,
 } from "./_node";
 import type { GoFishAST } from "./_ast";
@@ -160,9 +161,13 @@ export type AxesOptions = boolean | { x?: AxisOptions; y?: AxisOptions };
 /** Whether a color scale has anything for a legend to show: keys, or a
  *  gradient's extent. A gradient that maps no value (every value is owned
  *  by a chart's own scale, `scales`) has none. */
-const drawsLegend = (scale: Scale | undefined): boolean =>
-  (isCategoricalScale(scale) && scale.color.size > 0) ||
-  (isContinuousColorScale(scale) && scale.resolved === true);
+const drawsLegend = (scale: ColorUnit): scale is ColorUnit & ColorScale =>
+  (scale.color !== undefined && scale.color.size > 0) ||
+  (scale.scaleFn !== undefined && scale.resolved === true);
+
+/** The color scales a node owns that its legend draws. */
+const legendScales = (node: GoFishNode): ColorScale[] =>
+  node.ownColorScales().filter(drawsLegend);
 
 /**
  * Which legend entries a chart draws. A legend holds the guides of the
@@ -590,11 +595,7 @@ export async function layout(
   ]);
   // The root's color scales, one per unit its values come from, each with
   // its own entry.
-  const colorScales = legendRead.color
-    ? (child
-        .ownColorScales()
-        .filter((s) => drawsLegend(s as Scale)) as ColorScale[])
-    : [];
+  const colorScales = legendRead.color ? legendScales(child) : [];
   const lengths = ([0, 1] as const).flatMap((dim) => {
     const opt = legendRead.lengths[dim];
     if (opt === false) return [];
@@ -619,13 +620,11 @@ export async function layout(
   // Every color scale a drawn legend shows, the root's and each nested
   // owner's.
   const drawnColorScales = [...colorScales];
-  for (const n of breadthFirst(child)) {
-    if (n === child || !legendRead.color) continue;
-    if (!readLegendOptions(n._chartLegend, [false, false]).color) continue;
-    const own = n
-      .ownColorScales()
-      .filter((s) => drawsLegend(s as Scale)) as ColorScale[];
+  for (const n of legendRead.color ? breadthFirst(child) : []) {
+    if (n === child) continue;
+    const own = legendScales(n);
     if (own.length === 0) continue;
+    if (!readLegendOptions(n._chartLegend, [false, false]).color) continue;
     drawnColorScales.push(...own);
     n._chromeRequest = {
       legend: await legendRing({ colors: own, lengths: [] }, n),

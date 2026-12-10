@@ -12,7 +12,7 @@ import { slotOf } from "../constraints/shared";
 import { fmtNum, type ChromeRing } from "../elaborationUtils";
 import { ticks as d3Ticks, tickStep } from "d3-array";
 import { datum } from "../data";
-import type { CategoricalScale, ContinuousColorScale } from "../gofish";
+import type { CategoricalScale, ColorScale } from "../gofish";
 import { orientSide, wrapperDirection } from "../axisDirection";
 import { keysDownTheScreen } from "../constraints/distribute";
 import {
@@ -372,7 +372,7 @@ async function lengthEntryNode(e: LengthEntry): Promise<GoFishNode> {
  */
 export async function legendRing(
   scales: {
-    colors: (CategoricalScale | ContinuousColorScale)[];
+    colors: ColorScale[];
     lengths: LengthEntry[];
   },
   owner: GoFishNode

@@ -8,15 +8,15 @@
 
 // Type-only (erased) so no runtime cycle with solver/scopes.ts, which imports
 // RenderSession from here.
+import type { ScopeRegistry } from "./solver/scopes";
+import type { LocalSpan } from "./constraints/placementProgramLowerer";
+import { LayerContext } from "./marks/markResult";
 import {
-  ownsColor,
+  colorOwner,
   scopeSpaceOf,
   startsScope,
   type Scales,
 } from "./scaleScopes";
-import type { ScopeRegistry } from "./solver/scopes";
-import type { LocalSpan } from "./constraints/placementProgramLowerer";
-import { LayerContext } from "./marks/markResult";
 import type { SplitBy } from "./datumProjection";
 import {
   Anchor,
@@ -236,6 +236,20 @@ type ColorValues = {
   seen: Set<unknown>;
   fields: Set<string>;
   orders: Set<HasLevels | undefined>;
+};
+
+const emptyColorValues = (): ColorValues => ({
+  values: [],
+  seen: new Set(),
+  fields: new Set(),
+  orders: new Set(),
+});
+
+/** Add `fields` to the columns `unit` maps (`ColorUnit.fields`), after the
+ *  ones it has. */
+const mergeFields = (unit: ColorUnit, fields: Iterable<string>): void => {
+  unit.fields ??= new Set();
+  for (const field of fields) unit.fields.add(field);
 };
 
 /** A data-valued paint: a color read from data, which a color scale
@@ -1374,13 +1388,10 @@ export class GoFishNode {
   }
 
   /** Each data paint of this node's drawing ({@link dataPaints}) with the
-   *  scale the color pass gave it ({@link colorScaleOf}). */
+   *  scale the color pass gave it ({@link colorScaleOf}), as the pass
+   *  bound them. */
   private boundPaints(): [DataPaint, ColorUnit][] {
-    return this.paintHolders().flatMap((h) =>
-      h
-        .heldDataPaints()
-        .map((p): [DataPaint, ColorUnit] => [p, h.colorScaleOf(p)!])
-    );
+    return this.paintHolders().flatMap((h) => [...(h._paintScales ?? [])]);
   }
 
   /** The values each color scale maps, collected in one walk of this
@@ -1391,16 +1402,7 @@ export class GoFishNode {
     const visit = (n: GoFishNode) => {
       for (const [paint, scale] of n.boundPaints()) {
         let v = out.get(scale);
-        if (v === undefined)
-          out.set(
-            scale,
-            (v = {
-              values: [],
-              seen: new Set(),
-              fields: new Set(),
-              orders: new Set(),
-            })
-          );
+        if (v === undefined) out.set(scale, (v = emptyColorValues()));
         const val = getValue(paint);
         if (!v.seen.has(val)) {
           v.seen.add(val);
@@ -1426,14 +1428,7 @@ export class GoFishNode {
   private colorValuesOf(scale: ColorUnit): ColorValues {
     const root = this._colorScopes!.at(-1)!;
     root._colorValues ??= root.collectColorValues();
-    return (
-      root._colorValues.get(scale) ?? {
-        values: [],
-        seen: new Set(),
-        fields: new Set(),
-        orders: new Set(),
-      }
-    );
+    return root._colorValues.get(scale) ?? emptyColorValues();
   }
 
   /** On a color scope (the render root, and a chart or layer that owns
@@ -1457,7 +1452,7 @@ export class GoFishNode {
    *  `scaleScopes.ts`), else the render root, which owns every scale. */
   private colorScopeOf(value: unknown): GoFishNode {
     const scopes = this._colorScopes!;
-    return scopes.find((s) => ownsColor(s._scales, value)) ?? scopes.at(-1)!;
+    return colorOwner(scopes, value) ?? scopes.at(-1)!;
   }
 
   /** Set by {@link resolveColorScale} on every node that holds data
@@ -1518,8 +1513,9 @@ export class GoFishNode {
       n._colorScopes = isScope ? [n, ...outer] : outer;
       gather(n.patterns);
       for (const h of n.paintHolders()) {
-        h._paintScales = new Map();
-        for (const paint of h.heldDataPaints()) {
+        const held = h.heldDataPaints();
+        h._paintScales = held.length > 0 ? new Map() : undefined;
+        for (const paint of held) {
           const scales = n.colorScopeOf(paint)._colorScales!;
           const key = colorKey(paint);
           let unit = scales.get(key);
@@ -1527,7 +1523,7 @@ export class GoFishNode {
             scales.set(key, (unit = { color: new Map() }));
             found.scales.push(unit);
           }
-          h._paintScales.set(paint, unit);
+          h._paintScales!.set(paint, unit);
         }
       }
     }
@@ -1590,11 +1586,9 @@ export class GoFishNode {
       // The first statement to reach a scale gives its range, a palette's
       // or a gradient's.
       if (unit.resolved) continue;
-      const collected = this.colorValuesOf(unit);
+      const { values, fields, orders } = this.colorValuesOf(unit);
       if (colorConfig._tag === "gradient") {
-        const orderedKeys = collected.values;
-        const fields = new Set(collected.fields);
-        const numericKeys = orderedKeys.filter((k) => typeof k === "number");
+        const numericKeys = values.filter((k) => typeof k === "number");
         // A gradient maps numbers: a scale with no numeric value stays
         // categorical.
         if (numericKeys.length === 0) continue;
@@ -1607,13 +1601,10 @@ export class GoFishNode {
         unit.scaleFn = createGradientScale(colorConfig, [min, max]);
         unit.domain = [min, max];
         unit.resolved = true;
-        unit.fields = new Set([...(unit.fields ?? []), ...fields]);
+        mergeFields(unit, fields);
         delete unit.color;
       } else {
-        const seenKeys = collected.values;
-        const orders = collected.orders;
-        unit.fields ??= new Set();
-        for (const field of collected.fields) unit.fields.add(field);
+        mergeFields(unit, fields);
         // The domain lists its values in first-seen order, or in the order
         // of their columns' levels when every value comes from a column
         // with declared levels and those levels are the same list, so the
@@ -1631,15 +1622,13 @@ export class GoFishNode {
               o.levels.every((level, i) => level === order.levels[i])
           );
         const orderedKeys = oneOrder
-          ? orderByLevels([...unit.fields].join(", "), order, seenKeys)
-          : seenKeys;
-        if (!(unit.color instanceof Map)) unit.color = new Map();
+          ? orderByLevels([...unit.fields!].join(", "), order, values)
+          : values;
+        const color = (unit.color ??= new Map());
         unit.resolved = true;
-        const color = unit.color;
         orderedKeys.forEach((key, i) => {
-          if (!color.has(key)) {
+          if (!color.has(key))
             color.set(key, assignPaletteColor(colorConfig, String(key), i));
-          }
         });
       }
     }
@@ -1950,12 +1939,8 @@ export class GoFishNode {
 
   /** {@link scopeSpace} on both axes, once its types are resolved. */
   public scopeSpaces(): Size<UnderlyingSpace> | undefined {
-    const reported = this._underlyingSpace;
     return (
-      reported && [
-        this._ownScale?.[0] ?? reported[0],
-        this._ownScale?.[1] ?? reported[1],
-      ]
+      this._underlyingSpace && [scopeSpaceOf(this, 0)!, scopeSpaceOf(this, 1)!]
     );
   }
 
@@ -2303,7 +2288,7 @@ export class GoFishNode {
   /** This node's claim on `axis` where it takes its range from its
    *  siblings ({@link rangeOf}): its plot with its chrome around it, about
    *  its origin, its parent's data 0. */
-  public rangedClaim(axis: 0 | 1): Extent | undefined {
+  private rangedClaim(axis: 0 | 1): Extent | undefined {
     this.resolveExtent();
     return this._claimMemo.ranges?.[axis];
   }

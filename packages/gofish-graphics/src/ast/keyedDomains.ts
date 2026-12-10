@@ -29,30 +29,26 @@ import {
   type AxisTicks,
   type UnderlyingSpace,
 } from "./underlyingSpace";
-import type { Size } from "./dims";
 import {
   ownedUnitKeys,
   scopeSpaceOf,
   startsScope,
   type Scales,
+  type ScopeSpaced,
 } from "./scaleScopes";
 import { mapsDomain, niceScope, widenScope, type Extent } from "./extent";
 
 /** The part of a node the table reads (duck-typed: `_node.ts` imports this
  *  module). */
-export type KeyedNode = {
+export type KeyedNode = ScopeSpaced & {
   readonly uid: string;
   type: string;
   children: readonly unknown[];
-  _underlyingSpace?: Size<UnderlyingSpace>;
   /** Set on a coordinate transform: the space it opens for its subtree. */
   _space?: unknown;
   /** Set on a chart or layer that owns scales apart from what is around it
    *  (`scaleScopes.ts`). */
   _scales?: Scales;
-  /** Per axis, on such a node: its content's type where it owns its
-   *  content's scale, which it does not report upward. */
-  _ownScale?: [UnderlyingSpace | undefined, UnderlyingSpace | undefined];
   axisDemand: [AxisTicks | undefined, AxisTicks | undefined];
   sharing(): SharingPlan;
 };
@@ -242,9 +238,12 @@ export class KeyedDomains {
     const tied =
       space.measure?.unit !== undefined && isTiedUnit(space.measure.unit);
     this.anyTied ||= tied;
-    const added = this.added.get(seat.top) ?? [[], []];
-    added[axis].push({ domains: domains[axis], key });
-    this.added.set(seat.top, added);
+    // A domain with no unit keeps no unit tied (`tiedUnitOf`).
+    if (id.unit !== undefined) {
+      let added = this.added.get(seat.top);
+      if (added === undefined) this.added.set(seat.top, (added = [[], []]));
+      added[axis].push({ domains: domains[axis], key });
+    }
     domains[axis].set(key, {
       ...id,
       tied,
@@ -409,8 +408,8 @@ export class KeyedDomains {
   /** Whether some keyed domain's unit is tied (`tieUnit`). */
   private anyTied = false;
 
-  /** Per top of a set, on each axis: where the domains it added to are,
-   *  each by its table and key, read at their final state. */
+  /** Per top of a set, on each axis: where the domains in a unit it added
+   *  to are, each by its table and key, read at their final state. */
   private readonly added = new Map<
     KeyedNode,
     [

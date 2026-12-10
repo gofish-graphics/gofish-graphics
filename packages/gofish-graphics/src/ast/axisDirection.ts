@@ -15,6 +15,7 @@ import {
   isUNDEFINED,
   type UnderlyingSpace,
 } from "./underlyingSpace";
+import { scopeSpaceOf, type ScopeSpaced } from "./scaleScopes";
 
 /**
  * Axis direction: which way a node's AXIS ORDER runs on the screen.
@@ -83,12 +84,8 @@ export const CANVAS_FRAME: YFrame = DOWN;
 
 /** The spaces a node's y frame is read from (duck-typed to avoid an import
  *  cycle with `_node.ts`). */
-type SpacedNode = {
+type SpacedNode = ScopeSpaced & {
   type?: string;
-  _underlyingSpace?: Size<UnderlyingSpace>;
-  /** Per axis, where the node owns its content's scale (`scales`): its
-   *  content's type, which it does not report upward. */
-  _ownScale?: Size<UnderlyingSpace | undefined>;
   /** On a layer that reports no y type: the y type of the owners it holds
    *  (`GoFishNode._heldY`). */
   _heldY?: UnderlyingSpace;
@@ -116,7 +113,7 @@ export type FramedNode = { readonly yFrame: YFrame };
  */
 export const yFrameIn = (node: SpacedNode, parent: YFrame): YFrame => {
   if (parent.inCoord || node.type === "coord") return COORD;
-  const reported = node._ownScale?.[1] ?? node._underlyingSpace?.[1];
+  const reported = scopeSpaceOf(node, 1);
   const space =
     reported === undefined || isUNDEFINED(reported)
       ? (node._heldY ?? reported)

@@ -427,8 +427,27 @@ export class ScopeRegistry {
     tiedUnit?: (axis: 0 | 1) => string | undefined
   ): void {
     const solves = this.fixed.get(node);
+    const equalized = this.equalizeSolves(
+      rootKey,
+      [solves?.[0]?.solve, solves?.[1]?.solve],
+      tiedUnit
+    );
+    if (equalized === undefined) return;
+    for (const axis of [0, 1] as const) solves![axis]!.solve = equalized[axis];
+  }
+
+  /**
+   * {@link equalizeMeasure} over the two scopes a node solved, one per axis:
+   * each solve with its solution and claim equalized, or undefined when
+   * equal measure leaves them as they are.
+   */
+  equalizeSolves(
+    rootKey: string,
+    solves: [FixedSolve | undefined, FixedSolve | undefined],
+    tiedUnit?: (axis: 0 | 1) => string | undefined
+  ): [FixedSolve, FixedSolve] | undefined {
     const axisOf = (axis: 0 | 1): EqualMeasureAxis | undefined => {
-      const s = solves?.[axis]?.solve;
+      const s = solves[axis];
       return (
         s && {
           space: s.space,
@@ -440,11 +459,12 @@ export class ScopeRegistry {
       );
     };
     const equalized = this.equalizeMeasure(rootKey, [axisOf(0), axisOf(1)]);
-    if (equalized === undefined) return;
-    for (const axis of [0, 1] as const) {
-      const entry = solves![axis]!;
-      entry.solve = { ...entry.solve!, ...equalized[axis] };
-    }
+    return (
+      equalized && [
+        { ...solves[0]!, ...equalized[0] },
+        { ...solves[1]!, ...equalized[1] },
+      ]
+    );
   }
 
   /** The scope a node with a literal size solved on `axis` in the claim walk

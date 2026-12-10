@@ -259,10 +259,8 @@ export const layer = createNodeOperatorSequential(
     // The scales it owns apart from what is around it (`scaleScopes.ts`).
     // `"shared"`, what an omitted option means, owns nothing. A record is
     // kept even when it owns nothing, so its keys are checked.
-    const scales = options.scales;
-    if (scales !== undefined) Frontend.checkOption("Scales", scales, "scales");
-    const owned =
-      scales !== undefined && scales !== "shared" ? scales : undefined;
+    if (options.scales !== undefined)
+      Frontend.checkOption("Scales", options.scales, "scales");
 
     // With a coord, the layer is the coordinate space's box: the space takes
     // the layer's dims (`w`, `h`, `dims`, ...), key, axes and padding (#535).
@@ -286,7 +284,7 @@ export const layer = createNodeOperatorSequential(
         { ...rest, transform: coordTransform },
         children.filter((c): c is GoFishNode => c instanceof GoFishNode)
       );
-      space._scales = owned;
+      space._scales = options.scales;
       space._chartLegend = legend;
       return applyFilter(space, filter);
     }
@@ -808,16 +806,16 @@ export const layer = createNodeOperatorSequential(
           // keeps its content's type for its own scope and reports nothing
           // upward, as a coordinate space does: its parent maps none of its
           // values, and to its parent it is a box (`scaleScopes.ts`).
-          const owned = ([0, 1] as const).map((axis) =>
+          const ownScale = ([0, 1] as const).map((axis) =>
             !isValue(dataSize(axis)) &&
             ownsSpace(node._scales, layerTypes!.resolved[axis])
               ? layerTypes!.resolved[axis]
               : undefined
           ) as [UnderlyingSpace | undefined, UnderlyingSpace | undefined];
-          node._ownScale = owned;
+          node._ownScale = ownScale;
           const reported = ([0, 1] as const).map((axis) => {
             const dsize = dataSize(axis);
-            if (owned[axis] !== undefined) return UNDEFINED;
+            if (ownScale[axis] !== undefined) return UNDEFINED;
             return isValue(dsize)
               ? magnitude(dsize)
               : layerTypes!.resolved[axis];
@@ -827,15 +825,17 @@ export const layer = createNodeOperatorSequential(
           // y type of the owners it holds, which they do not report
           // (`yFrameIn`). Undefined where it holds none.
           node._heldY = undefined;
-          if (isUNDEFINED(reported[1]) && node.axisDir !== 1) {
-            node._heldY = _childNodes
-              .map((c) =>
+          if (isUNDEFINED(reported[1]) && node.axisDir !== 1)
+            for (const c of _childNodes) {
+              const held =
                 c instanceof GoFishNode
                   ? (c._ownScale?.[1] ?? c._heldY)
-                  : undefined
-              )
-              .find((t) => t !== undefined);
-          }
+                  : undefined;
+              if (held !== undefined) {
+                node._heldY = held;
+                break;
+              }
+            }
           return reported;
         },
         // The claim half: the nest padding on the children's claims, then
@@ -1384,17 +1384,22 @@ export const layer = createNodeOperatorSequential(
           ): Map<number, number> | undefined => {
             if (!Number.isFinite(size[axis])) return undefined;
             const chains = chainsOf(node, axis, { operands, keyOf });
-            const overlaid = node.children.flatMap((c, i) =>
-              !ring &&
-              !constrainedChildren.has(i) &&
-              inPlot(i, axis) &&
-              c instanceof GoFishNode &&
-              c.readsRoom(axis) &&
-              c.resolveExtent()[axis] !== undefined &&
-              !chains.some((flex) => flex.some((m) => m.child === i))
-                ? [i]
-                : []
+            const inChain = new Set(
+              chains.flatMap((flex) => flex.map((m) => m.child))
             );
+            const overlaid: number[] = [];
+            for (let i = 0; !ring && i < node.children.length; i++) {
+              const c = node.children[i];
+              if (
+                !constrainedChildren.has(i) &&
+                inPlot(i, axis) &&
+                c instanceof GoFishNode &&
+                c.readsRoom(axis) &&
+                c.resolveExtent()[axis] !== undefined &&
+                !inChain.has(i)
+              )
+                overlaid.push(i);
+            }
             if (chains.length === 0 && overlaid.length === 0) return undefined;
             const sigma = sigmaOf(axis);
             const need = (i: number) => {
@@ -1422,6 +1427,7 @@ export const layer = createNodeOperatorSequential(
             const plot = node._claimMemo.plans[axis]?.plotWhole ?? whole;
             const descentOf = (e: Extent | undefined) =>
               e === undefined ? 0 : Pwl.at(e.descent, sigma);
+            const plotDescent = descentOf(plot);
             for (const i of overlaid)
               rooms.set(
                 i,
@@ -1430,7 +1436,7 @@ export const layer = createNodeOperatorSequential(
                     descentOf(
                       (node.children[i] as GoFishNode).resolveExtent()[axis]
                     ) -
-                    descentOf(plot)
+                    plotDescent
                 )
               );
             return rooms;
@@ -1920,8 +1926,8 @@ export const layer = createNodeOperatorSequential(
     node.ownsScopeOn = (axis) => node.fixedSize(axis) !== undefined;
     // Like a chart, a layer that owns scales draws their axes and its color
     // legend, by its own `axes` and `legend` options.
-    node._scales = owned;
-    if (startsScope(owned)) {
+    node._scales = options.scales;
+    if (startsScope(options.scales)) {
       node._chartAxes = options.axes ?? true;
       node._chartLegend = options.legend;
     }

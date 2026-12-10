@@ -91,7 +91,7 @@ Color.gradient(stops); // constructor
 A color scale belongs to a scope and to a unit. The scope is the chart that
 owns the values' scale: the nearest chart around the node that holds them
 whose `scales` names their column or quantity, or is `"independent"`
-(which owns every color, one read through a function included, `ownsColor`), else the render root
+(which owns every color, one read through a function included, `colorOwner`), else the render root
 (`GoFishNode.colorScopeOf`, `scaleScopes.ts`). Within a scope, the values of each unit have a scale of
 their own (`colorKey`). The unit is the one the column's schema declares, by
 its name, or, for a unit of levels, by its levels, which compare by value as

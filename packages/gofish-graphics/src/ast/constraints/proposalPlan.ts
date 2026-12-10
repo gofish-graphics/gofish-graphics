@@ -18,7 +18,6 @@ import {
   frameOf,
   scopeFrame,
   seatInScope,
-  type EqualMeasureAxis,
   type FixedSolve,
   type ScopeRegistry,
   type ScopeSolution,
@@ -426,22 +425,11 @@ export function solveLayerScales(
   // unit the same length on x and y where both are in one declared unit or
   // one tied unit, as the render root and a node with a literal size on
   // both do (`equalizeFixed`, whose solves arrive here equalized).
-  if (solvedHere[0] && solvedHere[1] && solves[0] && solves[1]) {
-    const axisOf = (axis: 0 | 1): EqualMeasureAxis => ({
-      space: solves[axis]!.space,
-      tiedUnit: tiedUnit && (() => tiedUnit(axis)),
-      claim: solves[axis]!.claim,
-      box: solves[axis]!.box,
-      sigma: solves[axis]!.solution.sigma,
-    });
-    const equalized = scopes.equalizeMeasure(node.key ?? node.type, [
-      axisOf(0),
-      axisOf(1),
-    ]);
-    if (equalized !== undefined)
-      for (const axis of [0, 1] as const)
-        solves[axis] = { ...solves[axis]!, ...equalized[axis] };
-  }
+  const solved =
+    solvedHere[0] && solvedHere[1]
+      ? scopes.equalizeSolves(node.key ?? node.type, solves, tiedUnit)
+      : undefined;
+  if (solved !== undefined) [solves[0], solves[1]] = solved;
   for (const axis of [0, 1] as const) {
     const s = solves[axis];
     const solved = s?.solution && fromOrigin(s.solution, origin[axis] ?? 0);

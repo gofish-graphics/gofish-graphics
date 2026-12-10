@@ -33,7 +33,6 @@
  */
 import { Frontend, type DisplayList } from "gofish-ir";
 import { resolveColorChannel } from "../color";
-import type { Scale } from "./gofish";
 import type { Pattern, RepeatPattern } from "../families/pattern";
 import { isValue, type MaybeValue } from "./data";
 import type { ColorUnit, DataPaint, GoFishNode } from "./_node";
@@ -291,7 +290,7 @@ export function resolvePaint(
   const scale = scaleOf(value, node);
   const given: unknown = isResolvedPattern(value)
     ? value
-    : resolveColorChannel(value, scale as Scale | undefined);
+    : resolveColorChannel(value, scale);
   // A palette's pattern, as the scale maps a value to it, is drawn with the
   // pattern that scale built from it. (A legend swatch is handed that built
   // pattern itself, anchored to its box: `swatchFill` in `legends/`.)
@@ -312,10 +311,7 @@ export function resolvePaint(
   const background =
     paint.background === undefined
       ? undefined
-      : resolveColorChannel(
-          paint.background,
-          scaleOf(paint.background, node) as Scale | undefined
-        );
+      : resolveColorChannel(paint.background, scaleOf(paint.background, node));
   return {
     kind: "pattern",
     unit: paint.tile.unit,
