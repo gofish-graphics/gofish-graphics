@@ -93,15 +93,13 @@ export const FurnitureSpiral: StoryObj = {
     // Outward from the path is up in the coord, so the first year, on the
     // outside, is last in its lanes; down the page, it is first.
     const lanes = spread({ by: "year", dir: "y", spacing: 4, reverse: true });
-    // The coord fits the whole band around the path into its box, which
-    // draws it at 0.8 of its size here, so the label rows are 0.8 of 12 px.
-    const labelRows = spread({ by: "year", dir: "y", spacing: 3.2 });
+    const labelRows = spread({ by: "year", dir: "y", spacing: 4 });
     // The labels end where the lanes start, over the coord's box.
-    spread({ dir: "x", spacing: -176, alignment: "start" }, [
+    spread({ dir: "x", spacing: -237, alignment: "start" }, [
       chart(furniture, { axes: false })
         .flow(labelRows)
         .mark(
-          blank({ w: 0, h: 6.4 }).label(yearValue, {
+          blank({ w: 0, h: 8 }).label(yearValue, {
             position: "outset-left",
             fontSize: 10,
           })
@@ -116,7 +114,7 @@ export const FurnitureSpiral: StoryObj = {
       })
         .flow(lanes)
         .mark(rect({ w: "value", h: 8, fill: "year" })),
-    ]).render(container, { w: 440, h: 440, legend: false });
+    ]).render(container, { legend: false });
     return container;
   },
 };
