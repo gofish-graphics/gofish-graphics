@@ -1,6 +1,8 @@
 # Coordinate transforms: one design across seven examples
 
-Status: proposal, not signed off. No library code is changed. Every picture
+Status: proposal. The guide rule, length along a path and the build order
+were decided on 2026-12-09. The rule for lines and the
+embedding option were decided the same day. See "Decisions and forks". No library code is changed. Every picture
 marked "prototype" was drawn by the real engine with a coordinate transform
 defined in the story file, and the notes under it say what was done by hand.
 
@@ -46,8 +48,9 @@ second.
 | Visible part | Where is the map defined and facing the reader?               | Nothing. A mark is drawn whole or dropped whole              | The coord gives a signed `facing` value and an outline. The engine cuts marks where `facing` changes sign                                      |
 
 The sixth rule is about marks, not coords: a mark under a coord is placed,
-runs along, or is bent, and this follows from the mark, never from a flag.
-It is the rule the text example needs.
+runs along, or is bent. The layout infers which, and one `embed` option on
+any mark or group can add to what is inferred. It is the rule the text
+example needs.
 
 ## The family
 
@@ -194,23 +197,37 @@ Bent along the same path. Letters widen on the outside of a curve.
 Bent into an envelope between two curves. The four shapes copy Illustrator's
 warp presets.
 
-Proposed spellings. This is fork 1 below, because the engine facts leave
-more than one honest choice.
+Proposed spelling. Embedding stays derived from the layout by default, and
+one option on every mark and group adds to it. It names the coordinates the
+mark lives in, using the coord's own names. Josh picked this direction on
+2026-12-09. The word `embed` and the list form are a first guess.
 
 ```js
-// Placed: the default for text and labels under every coord.
+// Placed: the derived default for text and labels. Nothing to write.
 chart(months, { coord: Coord.clock({ innerRadius: 0.25 }) })
   .flow(spread({ by: "month", dir: "theta" }))
   .mark(rect({ h: "rain" }).label("month"));
 
-// Bent: the text's outline is a shape, and shapes bend.
-layer({ coord: Coord.envelope({ top: ref("upper"), bottom: ref("lower") }) }, [
-  text({ text: "GOFISH" }).outline(),
+// Runs along: embedded on x under the path coord.
+layer({ coord: Coord.along(ref("road")) }, [
+  text({ text: "Every glyph follows the curving road", embed: ["x"] }),
 ]);
 
-// Runs along: a text that follows a path.
-text({ text: "Every glyph follows the curving road" }).along(ref("road"));
+// Bent: embedded on both.
+layer({ coord: Coord.envelope({ top: ref("upper"), bottom: ref("lower") }) }, [
+  text({ text: "GOFISH", embed: ["x", "y"] }),
+]);
 ```
+
+The option can only add. Asking for less embedding than the layout infers
+is an error that names the relation that needs it, because a child pulled
+out of a row that must hold under the coord makes the layout mean nothing.
+This is Josh's point, and he confirmed the rule on 2026-12-09.
+
+The same option replaces `emX` and `emY`. A group or an outline that must
+stay flat under a coord (`layer`'s `box: true`, #1280, and the `glyph` mark,
+#1339) is not an embedding setting. The coord stops at that node, which is
+a scope boundary, and it is left to the scale scopes proposal.
 
 Costs. Placed needs about 15 lines and a layout fix, so a label's pixel
 width is not counted in radians. Runs along needs no outlines in SVG
@@ -335,23 +352,24 @@ chart(genome, {
         .mark(rect({ h: "density" })),
       rect({ fill: "chrom" }).label("chrom"),
     ])
-  )
-  .layer(
-    chart(links)
-      .flow(resolve(["source", "target"], { from: selectAll("anchors") }))
-      .mark(line({ from: "source", to: "target", curve: Curve.bezier() }))
   );
+
+// The links are a sibling chart with no coord, in an outer layer, so they
+// are drawn on the page (see Decisions).
+chart(links)
+  .flow(resolve(["source", "target"], { from: selectAll("anchors") }))
+  .mark(line({ from: "source", to: "target", curve: Curve.bezier() }));
 ```
 
 What each missing part waits on:
 
-| Part                                       | Waits on                                                                            |
-| ------------------------------------------ | ----------------------------------------------------------------------------------- |
-| A tick scale on each sector, starting at 0 | The guide rule, plus a scale per sector (the scale scopes proposal, draft PR #1445) |
-| Scatter ring at genomic positions          | A scale per sector                                                                  |
-| Chromosome names and tick labels           | Text is placed (#952)                                                               |
-| Links through the center                   | Fork 4: a link between two marks is drawn on the page                               |
-| A heat ring beside a category color        | More than one color scale in a render                                               |
+| Part                                       | Waits on                                                                                                |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
+| A tick scale on each sector, starting at 0 | The guide rule, plus a scale per sector (the scale scopes proposal, draft PR #1445)                     |
+| Scatter ring at genomic positions          | A scale per sector                                                                                      |
+| Chromosome names and tick labels           | Text is placed (#952)                                                                                   |
+| Links through the center                   | A line written in an outer layer with no coord (see Decisions), and refs across a coord boundary (#605) |
+| A heat ring beside a category color        | More than one color scale in a render                                                                   |
 
 ### 7. Ternary
 
@@ -396,8 +414,13 @@ One rule draws the guides of every coord.
   coord like any `line` mark, so it bends the same way the data bends.
 - An axis is the grid line on one edge of the coord's box, with ticks and
   tick labels.
-- A tick is a short line of the other coordinate. A tick label is text, so
-  it is placed: upright, pushed outward from the edge.
+- A tick is a straight segment on the page with a fixed length in pixels.
+  It leaves the axis in the direction the other coordinate's grid line
+  takes at that point. Where grid lines cross at right angles, as under
+  polar, that is square to the axis. Under ternary a tick continues its
+  grid line.
+- A tick label is text, so it is placed: upright, a fixed distance past the
+  end of its tick.
 
 Each picture below was drawn by one 65-line helper that knows nothing about
 any coord. It makes rows for `line` and `text` marks and puts them in the
@@ -454,7 +477,6 @@ Things the helper had to decide that the engine should decide:
 - On an axis that cycles, the first and last tick land on one point. One
   rule, "drop a label that lands on an earlier label", handled it with no
   knowledge of cycles.
-- A tick's length should be in pixels.
 
 ## Where the earlier proposals disagreed
 
@@ -463,7 +485,7 @@ Things the helper had to decide that the engine should decide:
 | Name of the path coord            | `Coord.bend({ along })` in #1284 and the bottle proposal. `Coord.along(path)` in the spiral and folded bars proposals | `Coord.along(path, options)`. Josh chose it on 2026-11-11                                                                                                                 |
 | How the path is given             | A ref to a hidden line. A points array. An inline shape. A function of the pixel box                                  | One operand rule: an inline shape or a `ref`. An inline shape is laid out in the coord's own box, so an unsized `rect` is the frame. This removes the function of the box |
 | How the envelope's shape is given | `{ of: ref }`, `{ top, bottom }`, `{ left, right }`                                                                   | Positional, like `along`: `Coord.envelope(shape, options)`. `{ top, bottom }` and `{ left, right }` stay for two open curves                                              |
-| Length along the path             | Data stretched over the whole path (spiral). A landmark option, `at: 22` data units at the first corner (folded bars) | Fork 3. Recommended: the path axis is fitted like any axis, and a fixed scale comes from a general axis domain option                                                     |
+| Length along the path             | Data stretched over the whole path (spiral). A landmark option, `at: 22` data units at the first corner (folded bars) | Decided 2026-12-09: `x` is arc length, and the path axis is fitted like any axis. `along` has no rule of its own. A fixed scale comes from a general axis domain option   |
 | Which side `y` grows on           | Left of travel (spiral). Right of travel, on a y-down screen (folded bars)                                            | Left of travel in a y-up frame. Then `along` a straight line from left to right is the plain chart, and `along` a clockwise circle is the clock                           |
 | Key of the `"area"` option        | `{ y: "area" }` on envelope. `{ radius: "area" }` on clock                                                            | The coordinate's own name: `{ y: "area" }`, `{ r: "area" }`                                                                                                               |
 | Spiral: a coord or a path         | `Coord.spiral`. `Coord.along(spiralPath)`                                                                             | Both, and they differ. `Coord.spiral` gives equal angles (periodic table, seasons). `Coord.along` gives equal lengths (Du Bois)                                           |
@@ -523,7 +545,7 @@ This extends #1400, which lists the walls every path coord prototype hit.
    ordinary records on the new contract.
 6. The visible part: one cutter for `facing`, for the frame, and for map
    windows (#855). Then filled land on the Denes solids.
-7. Text outlines, if fork 1 keeps bent text.
+7. Text outlines, for bent text (`embed: ["x", "y"]` on a `text`).
 
 Two bugs were found while prototyping and are not filed yet:
 
@@ -533,32 +555,38 @@ Two bugs were found while prototyping and are not filed yet:
   same point, so a full ring given as one segment draws nothing
   (`adaptive-resampling.ts` lines 96 to 117).
 
-## Forks
+## Decisions and forks
 
-These are the choices where I could not settle on one answer from the
-earlier decisions.
+Decided by Josh on 2026-12-09:
 
-1. **How a user asks for text that runs along or bends.** Recommended:
-   `text` is always placed, `.outline()` turns a text into a shape that
-   bends, and `.along(path)` makes it follow a path. This follows the
-   polygon and glyph decision of 2026-11-06, where the choice is made by
-   which mark is written and not by a flag. The other reading is that a
-   text is a row of glyphs, so it runs along under every coord, and labels
-   on a clock curve by default.
-2. **The guide rule and its options.** `axes` and `grid` keyed by
-   coordinate names, `at` for where an axis sits, and a map's grid called
-   `grid`.
-3. **Length along a path.** Recommended: fitted like any axis. The other
-   choice is a landmark option on `along`.
-4. **A link between two marks under a coord.** Recommended:
-   `line({ from, to })` is drawn on the page between the two placed ends,
-   because it relates two marks and is not a set of points in the coord's
-   space. `line({ x, y })` stays bent. Circos links and radar charts
-   (#863) then need no option.
-5. **Which examples to build first.** Recommended order: placed text, then
-   guides, then ternary (it needs only those two and an affine map), then
-   the fitted coords (`along`, `envelope`, `spiral`), then the Denes
-   solids.
+- **The guide rule and its options.** `axes` and `grid` keyed by coordinate
+  names, `at` for where an axis sits, and a map's grid called `grid`. He
+  asked for ticks that are straight and square to the axis, which is the
+  tick rule above.
+- **Length along a path.** Fitted like any axis. `Coord.along` has no rule
+  of its own, and its `x` is arc length by default.
+- **Build order.** Placed text, then guides, then ternary, then the fitted
+  coords (`along`, `envelope`, `spiral`), then the Denes solids.
+
+- **Lines that connect marks.** A line is drawn in the coord of the layer
+  it is written in. Inside the polar chart it is bent. Written in an outer
+  layer with no coord, reading the polar chart's marks through `selectAll`
+  or `ref`, it is straight. Nothing new is added for links. It needs #605,
+  so that a ref across a coord boundary gives the mark's position on the
+  page. Circos links and radar charts (#863) are written this way.
+- **Text that runs along or bends.** One embedding option on every mark
+  and group, in place of methods on text.
+- **The embedding option only adds.** `embed` lists coordinates to embed
+  on top of what the layout infers, and asking for less is an error. A
+  group or outline that must stay flat under a coord is a place where the
+  coord stops, which is a scope boundary and not an embedding setting.
+
+Still open:
+
+1. **Where a coord stops.** How to write a flat group or outline under a
+   coord. It goes to the scale scopes proposal, with the balloon chart and
+   the glyph as its examples.
+2. **The spelling of `embed`.** To be settled with renders.
 
 ## Files
 

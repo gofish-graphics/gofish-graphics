@@ -37,7 +37,13 @@ const scatterContent = () =>
     .flow(scatter({ x: "x", y: "y" }))
     .mark(circle({ r: 3.5, fill: "#3d7cc9" }));
 
-type At = { x?: "min" | "max"; y?: "min" | "max"; yTicks?: number[] };
+type At = {
+  x?: "min" | "max";
+  y?: "min" | "max";
+  yTicks?: number[];
+  /** The bars' x window, if not `BX`. */
+  xWindow?: [number, number];
+};
 const Y_TICKS = [0, 25, 50, 75, 100];
 
 const scatterGuides = (at: At = {}) =>
@@ -56,7 +62,7 @@ const barContent = () =>
 const barGuides = (at: At = {}) =>
   guides({
     x: {
-      window: BX,
+      window: at.xWindow ?? BX,
       ticks: [1, 2, 3, 4, 5],
       format: (t) => bars[t - 1].k,
       grid: false,
@@ -101,13 +107,24 @@ export const CartesianBars: StoryObj = { render: () => draw(cartesian(BX, Y), "b
 // Half the slack around a 2 x 105 px disc in a 360 x 300 box.
 const CLOCK_SHIFT = { x: 75, y: -45 }; // the root transform's y runs up
 
+// The radius axis has no tick at 100: there it meets the rim, which runs
+// out in the very direction its tick and label would.
+const CLOCK_AT: At = { x: "max", yTicks: [0, 25, 50, 75] };
+// An empty sector after E, for the radius axis's labels.
+const CLOCK_BX: [number, number] = [0.5, 6];
+
 export const Clock: StoryObj = {
-  render: () =>
-    draw(pinned(Coord.clock({ innerRadius: 0.3 }), X, Y), "scatter", { x: "max" }, 45, CLOCK_SHIFT),
+  render: () => draw(pinned(Coord.clock({ innerRadius: 0.3 }), X, Y), "scatter", CLOCK_AT, 45, CLOCK_SHIFT),
 };
 export const ClockBars: StoryObj = {
   render: () =>
-    draw(pinned(Coord.clock({ innerRadius: 0.3 }), BX, Y), "bars", { x: "max" }, 45, CLOCK_SHIFT),
+    draw(
+      pinned(Coord.clock({ innerRadius: 0.3 }), CLOCK_BX, Y),
+      "bars",
+      { ...CLOCK_AT, xWindow: CLOCK_BX },
+      45,
+      CLOCK_SHIFT
+    ),
 };
 
 /** Today: the library's built-in polar axes. */
@@ -134,11 +151,14 @@ export const SpiralBars: StoryObj = {
     draw(spiral(BX, Y, { turns: 1.5, gap: 0.7, hole: 0.8 }), "bars", SPIRAL_AT, 20),
 };
 
+// The band is too thin for five labels across it, as on the spiral.
+const ALONG_AT: At = { yTicks: [0, 50, 100] };
+
 export const Along: StoryObj = {
-  render: () => draw(along(sCurve(), X, Y, { width: 1.3 }), "scatter"),
+  render: () => draw(along(sCurve(), X, Y, { width: 1.3 }), "scatter", ALONG_AT),
 };
 export const AlongBars: StoryObj = {
-  render: () => draw(along(sCurve(), BX, Y, { width: 1.3 }), "bars"),
+  render: () => draw(along(sCurve(), BX, Y, { width: 1.3 }), "bars", ALONG_AT),
 };
 
 export const Wavy: StoryObj = {

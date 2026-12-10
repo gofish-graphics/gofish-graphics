@@ -5,7 +5,7 @@
     <title>Coordinate Transforms Proposal</title>
     <meta
       name="claude:search"
-      content="An API design proposal for coordinate transforms in the GoFish visualization library. It walks through seven examples with reference and prototype pictures and the proposed code for each. It sets out one contract for a coordinate transform, one rule for drawing axes and grid lines under any coordinate transform, and the open design forks with a recommendation for each."
+      content="An API design proposal for coordinate transforms in the GoFish visualization library. It walks through seven examples with reference and prototype pictures and the proposed code for each. It sets out one contract for a coordinate transform, one rule for drawing axes and grid lines under any coordinate transform, the six questions the maintainer decided on 2026-12-09, and the two that are still open."
     />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -15,7 +15,7 @@
       href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,500;6..72,600&family=Source+Sans+3:ital,wght@0,400;0,600;1,400&family=JetBrains+Mono:wght@400;500&display=swap"
     />
     <style>
-      /* Layout: sticky tab bar over one centered column (prose at 65ch, figures and code up to 68rem); examples split by rules, forks as bordered cards. */
+      /* Layout: sticky tab bar over one centered column (prose at 65ch, figures and code up to 68rem); examples split by rules, decisions as bordered cards. */
       :root {
         color-scheme: light dark;
         --bg: #f6f7f9;
@@ -489,18 +489,18 @@
         margin-top: 3rem;
       }
 
-      /* Forks: bordered cards */
-      .fork {
+      /* Decisions: bordered cards */
+      .card {
         background: var(--surface);
         border: 1px solid var(--rule);
         border-radius: 6px;
         padding: 1.4rem 1.5rem 0.6rem;
         margin: 0 0 1.5rem;
       }
-      .fork h2 {
+      .card h2 {
         font-size: 1.35rem;
       }
-      .fork h2 .n {
+      .card h2 .n {
         color: var(--ink-3);
         font-weight: 500;
         margin-right: 0.35em;
@@ -511,8 +511,26 @@
         padding: 0.7rem 0.9rem;
         border-radius: 0 4px 4px 0;
       }
-      .rec strong.label {
+      .badge {
+        display: inline-block;
+        vertical-align: 0.2em;
+        margin-left: 0.5em;
+        font: 600 0.72rem var(--font-body);
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        padding: 0.15rem 0.5rem;
+        border-radius: 999px;
+      }
+      .badge.decided {
+        background: var(--accent-soft);
         color: var(--accent);
+      }
+      .badge.open {
+        background: var(--surface-2);
+        color: var(--ink-2);
+      }
+      .group {
+        margin: 2.25rem 0 1rem;
       }
 
       /* Overlay */
@@ -554,7 +572,7 @@
         .grid4 {
           grid-template-columns: repeat(2, minmax(0, 1fr));
         }
-        .fork {
+        .card {
           padding: 1.1rem 1rem 0.4rem;
         }
       }
@@ -590,7 +608,7 @@
         <a href="#design">Design</a>
         <a href="#guides">Axes and grids</a>
         <a href="#background">Background</a>
-        <a href="#forks">Forks</a>
+        <a href="#decisions">Decisions</a>
       </nav>
     </header>
     <main>
@@ -609,10 +627,13 @@
           the five rules, because they are what every example is missing.
         </p>
         <p class="status">
-          Status: proposal, not signed off. No library code is changed. Every
-          picture marked "prototype" was drawn by the real engine with a
-          coordinate transform defined in the story file, and the notes under it
-          say what was done by hand.
+          Status: proposal. Josh decided the guide rule, length along a path,
+          the build order, the rule for lines that connect marks, the embedding
+          option and the rule that it only adds on 2026-12-09. Two questions are
+          still open (see <a href="#decisions">Decisions</a>). No library code
+          is changed. Every picture marked "prototype" was drawn by the real
+          engine with a coordinate transform defined in the story file, and the
+          notes under it say what was done by hand.
         </p>
 
         <article class="example">
@@ -646,8 +667,8 @@
               >
                 <img
                   src="img/dubois-furniture-spiral.png"
-                  width="366"
-                  height="425"
+                  width="379"
+                  height="430"
                   alt="Prototype"
                   loading="lazy"
                 />
@@ -962,20 +983,6 @@
               <figcaption>Bent in four envelopes, prototype</figcaption>
             </figure>
           </div>
-          <div class="code">
-            <pre><code class="language-javascript">// Placed: the default for text and labels under every coord.
-chart(months, { coord: Coord.clock({ innerRadius: 0.25 }) })
-  .flow(spread({ by: "month", dir: "theta" }))
-  .mark(rect({ h: "rain" }).label("month"));
-
-// Bent: the text's outline is a shape, and shapes bend.
-layer({ coord: Coord.envelope({ top: ref("upper"), bottom: ref("lower") }) }, [
-  text({ text: "GOFISH" }).outline(),
-]);
-
-// Runs along: a text that follows a path.
-text({ text: "Every glyph follows the curving road" }).along(ref("road"));</code></pre>
-          </div>
           <p>
             Text has three behaviors under a coord, and they are the same three
             a <code>rect</code> already has.
@@ -1028,8 +1035,42 @@ text({ text: "Every glyph follows the curving road" }).along(ref("road"));</code
             Illustrator's warp presets.
           </p>
           <p>
-            Proposed spellings. This is fork 1 below, because the engine facts
-            leave more than one honest choice.
+            Proposed spelling. Embedding stays derived from the layout by
+            default, and one option on every mark and group adds to it. It names
+            the coordinates the mark lives in, using the coord's own names. Josh
+            picked this direction on 2026-12-09. The word <code>embed</code> and
+            the list form are a first guess.
+          </p>
+          <div class="code">
+            <pre><code class="language-javascript">// Placed: the derived default for text and labels. Nothing to write.
+chart(months, { coord: Coord.clock({ innerRadius: 0.25 }) })
+  .flow(spread({ by: "month", dir: "theta" }))
+  .mark(rect({ h: "rain" }).label("month"));
+
+// Runs along: embedded on x under the path coord.
+layer({ coord: Coord.along(ref("road")) }, [
+  text({ text: "Every glyph follows the curving road", embed: ["x"] }),
+]);
+
+// Bent: embedded on both.
+layer({ coord: Coord.envelope({ top: ref("upper"), bottom: ref("lower") }) }, [
+  text({ text: "GOFISH", embed: ["x", "y"] }),
+]);</code></pre>
+          </div>
+          <p>
+            The option can only add. Asking for less embedding than the layout
+            infers is an error that names the relation that needs it, because a
+            child pulled out of a row that must hold under the coord makes the
+            layout mean nothing. This is Josh's point, and he confirmed the rule
+            on 2026-12-09.
+          </p>
+          <p>
+            The same option replaces <code>emX</code> and <code>emY</code>. A
+            group or an outline that must stay flat under a coord
+            (<code>layer</code>'s <code>box: true</code>, #1280, and the
+            <code>glyph</code> mark, #1339) is not an embedding setting. The
+            coord stops at that node, which is a scope boundary, and it is left
+            to the scale scopes proposal.
           </p>
           <details>
             <summary>Costs</summary>
@@ -1313,12 +1354,13 @@ chart(leftStepTable(), { coord: Coord.spiral({ pitch: 1 }) })
         .mark(rect({ h: "density" })),
       rect({ fill: "chrom" }).label("chrom"),
     ]),
-  )
-  .layer(
-    chart(links)
-      .flow(resolve(["source", "target"], { from: selectAll("anchors") }))
-      .mark(line({ from: "source", to: "target", curve: Curve.bezier() })),
-  );</code></pre>
+  );
+
+// The links are a sibling chart with no coord, in an outer layer, so they
+// are drawn on the page (see Decisions).
+chart(links)
+  .flow(resolve(["source", "target"], { from: selectAll("anchors") }))
+  .mark(line({ from: "source", to: "target", curve: Curve.bezier() }));</code></pre>
           </div>
           <p>
             Prototype under <code>Coord.clock()</code>. Every position in this
@@ -1358,7 +1400,11 @@ chart(leftStepTable(), { coord: Coord.spiral({ pitch: 1 }) })
                 </tr>
                 <tr>
                   <td>Links through the center</td>
-                  <td>Fork 4: a link between two marks is drawn on the page</td>
+                  <td>
+                    A line written in an outer layer with no coord (see
+                    <a href="#decisions">Decisions</a>), and refs across a coord
+                    boundary (#605)
+                  </td>
                 </tr>
                 <tr>
                   <td>A heat ring beside a category color</td>
@@ -1534,8 +1580,9 @@ chart(leftStepTable(), { coord: Coord.spiral({ pitch: 1 }) })
         </div>
         <p>
           The sixth rule is about marks, not coords: a mark under a coord is
-          placed, runs along, or is bent, and this follows from the mark, never
-          from a flag. It is the rule the text example needs.
+          placed, runs along, or is bent. The layout infers which, and one
+          <code>embed</code> option on any mark or group can add to what is
+          inferred. It is the rule the text example needs.
         </p>
 
         <div class="part">
@@ -1667,8 +1714,8 @@ chart(leftStepTable(), { coord: Coord.spiral({ pitch: 1 }) })
             <button type="button" class="tile" aria-label="Enlarge: No coord">
               <img
                 src="img/guides-cartesian.png"
-                width="351"
-                height="282"
+                width="349"
+                height="281"
                 alt="No coord"
                 loading="lazy"
               />
@@ -1679,8 +1726,8 @@ chart(leftStepTable(), { coord: Coord.spiral({ pitch: 1 }) })
             <button type="button" class="tile" aria-label="Enlarge: Clock">
               <img
                 src="img/guides-clock.png"
-                width="232"
-                height="259"
+                width="235"
+                height="265"
                 alt="Clock"
                 loading="lazy"
               />
@@ -1691,8 +1738,8 @@ chart(leftStepTable(), { coord: Coord.spiral({ pitch: 1 }) })
             <button type="button" class="tile" aria-label="Enlarge: Spiral">
               <img
                 src="img/guides-spiral.png"
-                width="260"
-                height="294"
+                width="262"
+                height="291"
                 alt="Spiral"
                 loading="lazy"
               />
@@ -1708,7 +1755,7 @@ chart(leftStepTable(), { coord: Coord.spiral({ pitch: 1 }) })
               <img
                 src="img/guides-along.png"
                 width="356"
-                height="142"
+                height="146"
                 alt="Along a path"
                 loading="lazy"
               />
@@ -1719,8 +1766,8 @@ chart(leftStepTable(), { coord: Coord.spiral({ pitch: 1 }) })
             <button type="button" class="tile" aria-label="Enlarge: Envelope">
               <img
                 src="img/guides-envelope.png"
-                width="350"
-                height="296"
+                width="347"
+                height="293"
                 alt="Envelope"
                 loading="lazy"
               />
@@ -1731,8 +1778,8 @@ chart(leftStepTable(), { coord: Coord.spiral({ pitch: 1 }) })
             <button type="button" class="tile" aria-label="Enlarge: Wavy">
               <img
                 src="img/guides-wavy.png"
-                width="343"
-                height="278"
+                width="340"
+                height="277"
                 alt="Wavy"
                 loading="lazy"
               />
@@ -1746,7 +1793,7 @@ chart(leftStepTable(), { coord: Coord.spiral({ pitch: 1 }) })
             <button type="button" class="tile" aria-label="Enlarge: Clock">
               <img
                 src="img/guides-clock-bars.png"
-                width="244"
+                width="249"
                 height="245"
                 alt="Clock"
                 loading="lazy"
@@ -1758,7 +1805,7 @@ chart(leftStepTable(), { coord: Coord.spiral({ pitch: 1 }) })
             <button type="button" class="tile" aria-label="Enlarge: Spiral">
               <img
                 src="img/guides-spiral-bars.png"
-                width="263"
+                width="267"
                 height="291"
                 alt="Spiral"
                 loading="lazy"
@@ -1774,8 +1821,8 @@ chart(leftStepTable(), { coord: Coord.spiral({ pitch: 1 }) })
             >
               <img
                 src="img/guides-along-bars.png"
-                width="344"
-                height="145"
+                width="342"
+                height="148"
                 alt="Along a path"
                 loading="lazy"
               />
@@ -1786,8 +1833,8 @@ chart(leftStepTable(), { coord: Coord.spiral({ pitch: 1 }) })
             <button type="button" class="tile" aria-label="Enlarge: Envelope">
               <img
                 src="img/guides-envelope-bars.png"
-                width="345"
-                height="290"
+                width="342"
+                height="286"
                 alt="Envelope"
                 loading="lazy"
               />
@@ -1813,8 +1860,8 @@ chart(leftStepTable(), { coord: Coord.spiral({ pitch: 1 }) })
             <button type="button" class="tile" aria-label="Enlarge: Clock">
               <img
                 src="img/guides-clock.png"
-                width="232"
-                height="259"
+                width="235"
+                height="265"
                 alt="Clock"
                 loading="lazy"
               />
@@ -1837,8 +1884,15 @@ chart(leftStepTable(), { coord: Coord.spiral({ pitch: 1 }) })
             and tick labels.
           </li>
           <li>
-            A tick is a short line of the other coordinate. A tick label is
-            text, so it is placed: upright, pushed outward from the edge.
+            A tick is a straight segment on the page with a fixed length in
+            pixels. It leaves the axis in the direction the other coordinate's
+            grid line takes at that point. Where grid lines cross at right
+            angles, as under polar, that is square to the axis. Under ternary a
+            tick continues its grid line.
+          </li>
+          <li>
+            A tick label is text, so it is placed: upright, a fixed distance
+            past the end of its tick.
           </li>
         </ul>
         <p>
@@ -1885,7 +1939,6 @@ chart(leftStepTable(), { coord: Coord.spiral({ pitch: 1 }) })
             One rule, "drop a label that lands on an earlier label", handled it
             with no knowledge of cycles.
           </li>
-          <li>A tick's length should be in pixels.</li>
         </ul>
       </section>
 
@@ -1947,8 +2000,10 @@ chart(leftStepTable(), { coord: Coord.spiral({ pitch: 1 }) })
                   (folded bars)
                 </td>
                 <td>
-                  Fork 3. Recommended: the path axis is fitted like any axis,
-                  and a fixed scale comes from a general axis domain option
+                  Decided on 2026-12-09. <code>x</code> is arc length, and the
+                  path axis is fitted like any axis. <code>along</code> has no
+                  rule of its own. A fixed scale comes from a general axis
+                  domain option
                 </td>
               </tr>
               <tr>
@@ -2105,7 +2160,10 @@ chart(leftStepTable(), { coord: Coord.spiral({ pitch: 1 }) })
               frame, and for map windows (#855). Then filled land on the Denes
               solids.
             </li>
-            <li>Text outlines, if fork 1 keeps bent text.</li>
+            <li>
+              Text outlines, for bent text (<code>embed: ["x", "y"]</code> on a
+              <code>text</code>).
+            </li>
           </ol>
           <p>Two bugs were found while prototyping and are not filed yet:</p>
           <ul>
@@ -2138,27 +2196,146 @@ chart(leftStepTable(), { coord: Coord.spiral({ pitch: 1 }) })
         </div>
       </section>
 
-      <section data-tab="forks">
-        <p>
-          These are the choices where I could not settle on one answer from the
-          earlier decisions.
-        </p>
+      <section data-tab="decisions">
+        <h1>Decisions</h1>
+        <p>Josh decided six questions on 2026-12-09. Two are still open.</p>
 
-        <article class="fork">
+        <h2 class="group">Decided by Josh on 2026-12-09</h2>
+
+        <article class="card">
           <h2>
-            <span class="n">1</span>How a user asks for text that runs along or
-            bends
+            The guide rule and its options
+            <span class="badge decided">Decided</span>
           </h2>
-          <p class="rec">
-            <strong class="label">Recommended:</strong> <code>text</code> is
-            always placed, <code>.outline()</code> turns a text into a shape
-            that bends, and <code>.along(path)</code> makes it follow a path.
-            This follows the polygon and glyph decision of 2026-11-06, where the
-            choice is made by which mark is written and not by a flag.
-          </p>
           <p>
-            The other reading is that a text is a row of glyphs, so it runs
-            along under every coord, and labels on a clock curve by default.
+            <code>axes</code> and <code>grid</code> keyed by coordinate names,
+            <code>at</code> for where an axis sits, and a map's grid called
+            <code>grid</code>. He asked for ticks that are straight and square
+            to the axis, which is the tick rule on the
+            <a href="#guides">Axes and grids</a> tab.
+          </p>
+          <div class="figs">
+            <figure>
+              <button
+                type="button"
+                class="tile"
+                aria-label="Enlarge: Clock, prototype"
+              >
+                <img
+                  src="img/guides-clock.png"
+                  width="235"
+                  height="265"
+                  alt="Clock, prototype"
+                  loading="lazy"
+                />
+              </button>
+              <figcaption>Clock, prototype</figcaption>
+            </figure>
+            <figure>
+              <button type="button" class="tile" aria-label="Enlarge: Today">
+                <img
+                  src="img/guides-clock-today.png"
+                  width="314"
+                  height="304"
+                  alt="Today"
+                  loading="lazy"
+                />
+              </button>
+              <figcaption>Today</figcaption>
+            </figure>
+          </div>
+        </article>
+
+        <article class="card">
+          <h2>
+            Length along a path <span class="badge decided">Decided</span>
+          </h2>
+          <p>
+            Fitted like any axis. <code>Coord.along</code> has no rule of its
+            own, and its <code>x</code> is arc length by default. A fixed scale
+            comes from a general axis domain option.
+          </p>
+        </article>
+
+        <article class="card">
+          <h2>Build order <span class="badge decided">Decided</span></h2>
+          <p>
+            Placed text, then guides, then ternary, then the fitted coords
+            (<code>along</code>, <code>envelope</code>, <code>spiral</code>),
+            then the Denes solids.
+          </p>
+        </article>
+
+        <article class="card">
+          <h2>
+            Lines that connect marks <span class="badge decided">Decided</span>
+          </h2>
+          <p>
+            A line is drawn in the coord of the layer it is written in. Inside
+            the polar chart it is bent. Written in an outer layer with no coord,
+            reading the polar chart's marks through <code>selectAll</code> or
+            <code>ref</code>, it is straight. Nothing new is added for links. It
+            needs #605, so that a ref across a coord boundary gives the mark's
+            position on the page. Circos links and radar charts (#863) are
+            written this way.
+          </p>
+          <div class="figs">
+            <figure>
+              <button
+                type="button"
+                class="tile"
+                aria-label="Enlarge: Prototype"
+              >
+                <img
+                  src="img/circos-genome.png"
+                  width="530"
+                  height="516"
+                  alt="Prototype"
+                  loading="lazy"
+                />
+              </button>
+              <figcaption>Prototype</figcaption>
+            </figure>
+          </div>
+          <div class="code">
+            <pre><code class="language-javascript">chart(genome, {
+  coord: Coord.clock({ innerRadius: 0.4 }),
+  scales: { theta: "independent" },
+  axes: { theta: { at: "end" } },
+})
+  .flow(spread({ by: "chrom", dir: "theta", w: "length", spacing: 0.02 }))
+  .mark(
+    spread({ dir: "r" }, [
+      chart()
+        .flow(scatter({ theta: "pos", r: "value" }))
+        .mark(circle({ r: 1.5 })),
+      chart()
+        .flow(spread({ by: "bin", dir: "theta" }))
+        .mark(rect({ fill: "heat" })),
+      chart()
+        .flow(spread({ by: "bin", dir: "theta" }))
+        .mark(rect({ h: "density" })),
+      rect({ fill: "chrom" }).label("chrom"),
+    ]),
+  );
+
+// The links are a sibling chart with no coord, in an outer layer, so they
+// are drawn on the page (see Decisions).
+chart(links)
+  .flow(resolve(["source", "target"], { from: selectAll("anchors") }))
+  .mark(line({ from: "source", to: "target", curve: Curve.bezier() }));</code></pre>
+          </div>
+        </article>
+
+        <article class="card">
+          <h2>
+            Text that runs along or bends
+            <span class="badge decided">Decided</span>
+          </h2>
+          <p>
+            One embedding option on every mark and group, in place of methods on
+            text. The <a href="#examples">warped text example</a> shows the
+            proposed spelling.
           </p>
           <div class="figs row3">
             <figure>
@@ -2212,92 +2389,39 @@ chart(leftStepTable(), { coord: Coord.spiral({ pitch: 1 }) })
           </div>
         </article>
 
-        <article class="fork">
-          <h2><span class="n">2</span>The guide rule and its options</h2>
-          <p>
-            <code>axes</code> and <code>grid</code> keyed by coordinate names,
-            <code>at</code> for where an axis sits, and a map's grid called
-            <code>grid</code>.
-          </p>
-          <div class="figs">
-            <figure>
-              <button
-                type="button"
-                class="tile"
-                aria-label="Enlarge: Clock, prototype"
-              >
-                <img
-                  src="img/guides-clock.png"
-                  width="232"
-                  height="259"
-                  alt="Clock, prototype"
-                  loading="lazy"
-                />
-              </button>
-              <figcaption>Clock, prototype</figcaption>
-            </figure>
-            <figure>
-              <button type="button" class="tile" aria-label="Enlarge: Today">
-                <img
-                  src="img/guides-clock-today.png"
-                  width="314"
-                  height="304"
-                  alt="Today"
-                  loading="lazy"
-                />
-              </button>
-              <figcaption>Today</figcaption>
-            </figure>
-          </div>
-        </article>
-
-        <article class="fork">
-          <h2><span class="n">3</span>Length along a path</h2>
-          <p class="rec">
-            <strong class="label">Recommended:</strong> fitted like any axis.
-          </p>
-          <p>The other choice is a landmark option on <code>along</code>.</p>
-        </article>
-
-        <article class="fork">
+        <article class="card">
           <h2>
-            <span class="n">4</span>A link between two marks under a coord
+            The embedding option only adds
+            <span class="badge decided">Decided</span>
           </h2>
-          <p class="rec">
-            <strong class="label">Recommended:</strong>
-            <code>line({ from, to })</code> is drawn on the page between the two
-            placed ends, because it relates two marks and is not a set of points
-            in the coord's space. <code>line({ x, y })</code> stays bent. Circos
-            links and radar charts (#863) then need no option.
+          <p>
+            <code>embed</code> lists coordinates to embed on top of what the
+            layout infers, and asking for less is an error. A group or outline
+            that must stay flat under a coord is a place where the coord stops,
+            which is a scope boundary and not an embedding setting.
           </p>
-          <div class="figs">
-            <figure>
-              <button
-                type="button"
-                class="tile"
-                aria-label="Enlarge: Prototype"
-              >
-                <img
-                  src="img/circos-genome.png"
-                  width="530"
-                  height="516"
-                  alt="Prototype"
-                  loading="lazy"
-                />
-              </button>
-              <figcaption>Prototype</figcaption>
-            </figure>
-          </div>
         </article>
 
-        <article class="fork">
-          <h2><span class="n">5</span>Which examples to build first</h2>
-          <p class="rec">
-            <strong class="label">Recommended</strong> order: placed text, then
-            guides, then ternary (it needs only those two and an affine map),
-            then the fitted coords (<code>along</code>, <code>envelope</code>,
-            <code>spiral</code>), then the Denes solids.
+        <h2 class="group">Still open</h2>
+
+        <article class="card">
+          <h2>
+            <span class="n">1</span>Where a coord stops
+            <span class="badge open">Open</span>
+          </h2>
+          <p>
+            How to write a flat group or outline under a coord. It goes to the
+            scale scopes proposal, with the balloon chart and the glyph as its
+            examples.
           </p>
+        </article>
+
+        <article class="card">
+          <h2>
+            <span class="n">2</span>The spelling of <code>embed</code>
+            <span class="badge open">Open</span>
+          </h2>
+          <p>To be settled with renders.</p>
         </article>
       </section>
     </main>
@@ -2315,9 +2439,10 @@ chart(leftStepTable(), { coord: Coord.spiral({ pitch: 1 }) })
     <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
     <script>
       (function () {
-        var tabs = ["examples", "design", "guides", "background", "forks"];
+        var tabs = ["examples", "design", "guides", "background", "decisions"];
         function show() {
           var id = location.hash.slice(1);
+          if (id === "forks") id = "decisions";
           if (tabs.indexOf(id) < 0) id = "examples";
           document.querySelectorAll("section[data-tab]").forEach(function (s) {
             s.classList.toggle("active", s.dataset.tab === id);

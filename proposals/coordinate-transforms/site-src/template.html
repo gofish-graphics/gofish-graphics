@@ -1,0 +1,1675 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Coordinate Transforms Proposal</title>
+    <meta
+      name="claude:search"
+      content="An API design proposal for coordinate transforms in the GoFish visualization library. It walks through seven examples with reference and prototype pictures and the proposed code for each. It sets out one contract for a coordinate transform, one rule for drawing axes and grid lines under any coordinate transform, the six questions the maintainer decided on 2026-12-09, and the two that are still open."
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,500;6..72,600&family=Source+Sans+3:ital,wght@0,400;0,600;1,400&family=JetBrains+Mono:wght@400;500&display=swap"
+    />
+    <style>
+      /* Layout: sticky tab bar over one centered column (prose at 65ch, figures and code up to 68rem); examples split by rules, decisions as bordered cards. */
+      :root {
+        color-scheme: light dark;
+        --bg: #f6f7f9;
+        --surface: #ffffff;
+        --surface-2: #eef0f4;
+        --ink: #1c2027;
+        --ink-2: #4a515d;
+        --ink-3: #6b7280;
+        --rule: #d9dde4;
+        --rule-strong: #b9bfca;
+        --accent: #1d5fd1;
+        --accent-ink: #ffffff;
+        --accent-soft: #e3ecfb;
+        --tile-bg: #ffffff;
+        --tile-border: #cfd4dc;
+        --code-bg: #f1f3f6;
+        --code-ink: #24292f;
+        --code-kw: #a3207a;
+        --code-str: #1f7a3a;
+        --code-num: #9a5b00;
+        --code-com: #6e7781;
+        --code-fn: #1d5fd1;
+        --code-attr: #7a4bc2;
+        --overlay: rgba(20, 24, 30, 0.82);
+        --font-display:
+          "Newsreader", "Iowan Old Style", "Palatino Linotype", Palatino,
+          Georgia, serif;
+        --font-body:
+          "Source Sans 3", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+        --font-mono:
+          "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+        --measure: 65ch;
+        --wide: 68rem;
+        --gutter: clamp(16px, 4vw, 40px);
+      }
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-theme="light"]) {
+          --bg: #14171c;
+          --surface: #1b1f26;
+          --surface-2: #232832;
+          --ink: #e6e8ec;
+          --ink-2: #b4bac4;
+          --ink-3: #8c93a0;
+          --rule: #2e343f;
+          --rule-strong: #444c59;
+          --accent: #7eaaf7;
+          --accent-ink: #0d1424;
+          --accent-soft: #1e2a40;
+          --tile-bg: #ffffff;
+          --tile-border: #3a414d;
+          --code-bg: #1d222a;
+          --code-ink: #dde1e7;
+          --code-kw: #f08ccf;
+          --code-str: #8fd19e;
+          --code-num: #f2b86b;
+          --code-com: #8a93a1;
+          --code-fn: #8ab4ff;
+          --code-attr: #c3a6ff;
+          --overlay: rgba(0, 0, 0, 0.85);
+        }
+      }
+      :root[data-theme="dark"] {
+        --bg: #14171c;
+        --surface: #1b1f26;
+        --surface-2: #232832;
+        --ink: #e6e8ec;
+        --ink-2: #b4bac4;
+        --ink-3: #8c93a0;
+        --rule: #2e343f;
+        --rule-strong: #444c59;
+        --accent: #7eaaf7;
+        --accent-ink: #0d1424;
+        --accent-soft: #1e2a40;
+        --tile-bg: #ffffff;
+        --tile-border: #3a414d;
+        --code-bg: #1d222a;
+        --code-ink: #dde1e7;
+        --code-kw: #f08ccf;
+        --code-str: #8fd19e;
+        --code-num: #f2b86b;
+        --code-com: #8a93a1;
+        --code-fn: #8ab4ff;
+        --code-attr: #c3a6ff;
+        --overlay: rgba(0, 0, 0, 0.85);
+      }
+      :root[data-theme="light"] {
+        color-scheme: light;
+      }
+      :root[data-theme="dark"] {
+        color-scheme: dark;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+      html {
+        -webkit-text-size-adjust: 100%;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: var(--font-body);
+        font-size: 1.0625rem;
+        line-height: 1.6;
+      }
+      h1,
+      h2,
+      h3 {
+        text-wrap: balance;
+        color: var(--ink);
+      }
+      h1,
+      h2 {
+        font-family: var(--font-display);
+        font-weight: 600;
+        letter-spacing: -0.01em;
+      }
+      h1 {
+        font-size: clamp(1.9rem, 4vw, 2.6rem);
+        line-height: 1.15;
+        margin: 0 0 0.75rem;
+      }
+      h2 {
+        font-size: 1.65rem;
+        line-height: 1.25;
+        margin: 0 0 1rem;
+      }
+      h3 {
+        font-family: var(--font-body);
+        font-size: 1.15rem;
+        font-weight: 600;
+        margin: 2rem 0 0.75rem;
+      }
+      p,
+      ul,
+      ol,
+      dl {
+        max-width: var(--measure);
+      }
+      p {
+        margin: 0 0 1rem;
+      }
+      a {
+        color: var(--accent);
+        text-underline-offset: 0.18em;
+      }
+      :focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+        border-radius: 2px;
+      }
+      code {
+        font-family: var(--font-mono);
+        font-size: 0.86em;
+        background: var(--surface-2);
+        padding: 0.08em 0.3em;
+        border-radius: 3px;
+      }
+      strong {
+        font-weight: 600;
+      }
+
+      /* Tab bar */
+      .bar {
+        position: sticky;
+        top: 0;
+        z-index: 10;
+        background: var(--bg);
+        border-bottom: 1px solid var(--rule);
+      }
+      .bar nav {
+        max-width: var(--wide);
+        margin: 0 auto;
+        padding: 0 var(--gutter);
+        display: flex;
+        gap: 0.25rem;
+        overflow-x: auto;
+        scrollbar-width: none;
+      }
+      .bar a {
+        flex: none;
+        padding: 0.85rem 0.8rem 0.7rem;
+        color: var(--ink-2);
+        text-decoration: none;
+        font-weight: 600;
+        font-size: 0.98rem;
+        border-bottom: 3px solid transparent;
+      }
+      .bar a:hover {
+        color: var(--ink);
+      }
+      .bar a[aria-current="page"] {
+        color: var(--ink);
+        border-bottom-color: var(--accent);
+      }
+
+      main {
+        max-width: var(--wide);
+        margin: 0 auto;
+        padding: 2.25rem var(--gutter) 5rem;
+      }
+      section[data-tab] {
+        display: none;
+      }
+      section[data-tab].active {
+        display: block;
+      }
+      .lede {
+        font-size: 1.12rem;
+        color: var(--ink);
+      }
+      .status {
+        color: var(--ink-3);
+        font-size: 0.95rem;
+      }
+
+      /* Example cards: separated by rules, not boxes */
+      .example {
+        border-top: 1px solid var(--rule-strong);
+        padding-top: 2rem;
+        margin-top: 2.75rem;
+      }
+      .example > h2 {
+        margin-bottom: 1.25rem;
+      }
+      .example h2 .n {
+        color: var(--ink-3);
+        font-weight: 500;
+        margin-right: 0.35em;
+      }
+
+      /* Figures */
+      .figs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 1.25rem;
+        align-items: flex-start;
+        margin: 0 0 1.25rem;
+      }
+      .figs.ref > figure:first-child {
+        flex: 1 1 18rem;
+        max-width: 30rem;
+      }
+      .figs.ref > figure:not(:first-child) {
+        flex: 1 1 18rem;
+        max-width: 34rem;
+      }
+      figure {
+        margin: 0;
+        min-width: 0;
+        max-width: 100%;
+      }
+      .tile {
+        display: inline-block;
+        max-width: 100%;
+        padding: 6px;
+        margin: 0;
+        background: var(--tile-bg);
+        border: 1px solid var(--tile-border);
+        border-radius: 2px;
+        cursor: zoom-in;
+        font: inherit;
+        line-height: 0;
+      }
+      .tile img {
+        display: block;
+        max-width: 100%;
+        height: auto;
+      }
+      figcaption {
+        font-size: 0.88rem;
+        color: var(--ink-3);
+        margin-top: 0.4rem;
+        max-width: 34rem;
+        line-height: 1.45;
+      }
+
+      .grid6 {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 1rem;
+        margin: 0 0 1.5rem;
+      }
+      .grid4 {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 1rem;
+        margin: 0 0 1.5rem;
+      }
+      .grid6 figure,
+      .grid4 figure {
+        display: flex;
+        flex-direction: column;
+      }
+      .grid6 .tile,
+      .grid4 .tile {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 100%;
+        aspect-ratio: 5 / 4;
+      }
+      .grid6 .tile img,
+      .grid4 .tile img {
+        max-height: 100%;
+        width: auto;
+        object-fit: contain;
+      }
+      .grid6 figcaption,
+      .grid4 figcaption {
+        text-align: center;
+        color: var(--ink-2);
+        font-weight: 600;
+      }
+
+      /* Code */
+      .code {
+        overflow-x: auto;
+        background: var(--code-bg);
+        border: 1px solid var(--rule);
+        border-radius: 4px;
+        margin: 0 0 1.25rem;
+      }
+      .code pre {
+        margin: 0;
+        padding: 0.9rem 1rem;
+        font-family: var(--font-mono);
+        font-size: 0.84rem;
+        line-height: 1.55;
+        color: var(--code-ink);
+      }
+      .code pre code {
+        background: none;
+        padding: 0;
+        font-size: inherit;
+        border-radius: 0;
+      }
+      .hljs-keyword,
+      .hljs-literal,
+      .hljs-built_in.hljs-keyword {
+        color: var(--code-kw);
+      }
+      .hljs-string,
+      .hljs-regexp {
+        color: var(--code-str);
+      }
+      .hljs-number {
+        color: var(--code-num);
+      }
+      .hljs-comment {
+        color: var(--code-com);
+        font-style: italic;
+      }
+      .hljs-title,
+      .hljs-title.function_,
+      .hljs-built_in {
+        color: var(--code-fn);
+      }
+      .hljs-attr,
+      .hljs-property,
+      .hljs-params,
+      .hljs-variable,
+      .hljs-subst {
+        color: var(--code-attr);
+      }
+      .hljs-params {
+        color: inherit;
+      }
+      .codepair {
+        position: relative;
+      }
+      .toggle {
+        display: flex;
+        gap: 0;
+        margin: 0 0 -1px;
+      }
+      .toggle button {
+        font: 600 0.82rem var(--font-body);
+        color: var(--ink-2);
+        background: transparent;
+        border: 1px solid var(--rule);
+        border-bottom: none;
+        padding: 0.3rem 0.8rem;
+        cursor: pointer;
+      }
+      .toggle button + button {
+        border-left: none;
+      }
+      .toggle button:first-child {
+        border-radius: 4px 0 0 0;
+      }
+      .toggle button:last-child {
+        border-radius: 0 4px 0 0;
+      }
+      .toggle button[aria-pressed="true"] {
+        background: var(--code-bg);
+        color: var(--ink);
+        box-shadow: inset 0 2px 0 var(--accent);
+      }
+      .codepair .code {
+        border-top-left-radius: 0;
+      }
+      .codepair[data-lang="js"] .lang-py,
+      .codepair[data-lang="py"] .lang-js {
+        display: none;
+      }
+
+      /* Tables */
+      .table-wrap {
+        overflow-x: auto;
+        margin: 0 0 1.5rem;
+      }
+      table {
+        border-collapse: collapse;
+        font-size: 0.95rem;
+        min-width: 36rem;
+        width: 100%;
+      }
+      th,
+      td {
+        text-align: left;
+        vertical-align: top;
+        padding: 0.55rem 0.75rem;
+        border-bottom: 1px solid var(--rule);
+      }
+      th {
+        font-weight: 600;
+        color: var(--ink-2);
+        border-bottom: 2px solid var(--rule-strong);
+      }
+      td:first-child {
+        font-weight: 600;
+      }
+      .example table {
+        min-width: 28rem;
+      }
+
+      details {
+        margin: 0.5rem 0 1rem;
+        max-width: var(--measure);
+        border-left: 2px solid var(--rule-strong);
+        padding: 0.1rem 0 0.1rem 1rem;
+      }
+      summary {
+        cursor: pointer;
+        font-weight: 600;
+        color: var(--ink-2);
+        padding: 0.2rem 0;
+      }
+      details[open] summary {
+        margin-bottom: 0.5rem;
+      }
+
+      dl dt {
+        font-weight: 600;
+        margin-top: 0.9rem;
+      }
+      dl dd {
+        margin: 0.15rem 0 0;
+      }
+      ul,
+      ol {
+        padding-left: 1.3rem;
+      }
+      li {
+        margin: 0 0 0.55rem;
+      }
+
+      .part {
+        margin-top: 3rem;
+      }
+
+      /* Decisions: bordered cards */
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--rule);
+        border-radius: 6px;
+        padding: 1.4rem 1.5rem 0.6rem;
+        margin: 0 0 1.5rem;
+      }
+      .card h2 {
+        font-size: 1.35rem;
+      }
+      .card h2 .n {
+        color: var(--ink-3);
+        font-weight: 500;
+        margin-right: 0.35em;
+      }
+      .rec {
+        border-left: 3px solid var(--accent);
+        background: var(--accent-soft);
+        padding: 0.7rem 0.9rem;
+        border-radius: 0 4px 4px 0;
+      }
+      .badge {
+        display: inline-block;
+        vertical-align: 0.2em;
+        margin-left: 0.5em;
+        font: 600 0.72rem var(--font-body);
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        padding: 0.15rem 0.5rem;
+        border-radius: 999px;
+      }
+      .badge.decided {
+        background: var(--accent-soft);
+        color: var(--accent);
+      }
+      .badge.open {
+        background: var(--surface-2);
+        color: var(--ink-2);
+      }
+      .group {
+        margin: 2.25rem 0 1rem;
+      }
+
+      /* Overlay */
+      .overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 50;
+        background: var(--overlay);
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        cursor: zoom-out;
+      }
+      .overlay.open {
+        display: flex;
+      }
+      .overlay img {
+        max-width: min(100%, 1400px);
+        max-height: 100%;
+        width: auto;
+        height: auto;
+        background: #fff;
+        padding: 10px;
+        border-radius: 2px;
+      }
+
+      .row3 {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+      @media (max-width: 720px) {
+        .row3 {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .grid6 {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .grid4 {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .card {
+          padding: 1.1rem 1rem 0.4rem;
+        }
+      }
+      @media (max-width: 440px) {
+        body {
+          font-size: 1rem;
+        }
+        .bar nav {
+          gap: 0;
+          padding: 0 8px;
+        }
+        .bar a {
+          padding: 0.8rem 0.45rem 0.65rem;
+          font-size: 0.88rem;
+        }
+        .figs > figure {
+          flex-basis: 100%;
+        }
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        .bar a {
+          transition:
+            color 120ms,
+            border-color 120ms;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="bar">
+      <nav aria-label="Sections">
+        <a href="#examples">Examples</a>
+        <a href="#design">Design</a>
+        <a href="#guides">Axes and grids</a>
+        <a href="#background">Background</a>
+        <a href="#decisions">Decisions</a>
+      </nav>
+    </header>
+    <main>
+      <section data-tab="examples">
+        <h1>Coordinate transforms: one design across seven examples</h1>
+        <p class="lede">
+          Seven examples (Du Bois's bars, the equal-area bottle, warped text,
+          the Denes solids, the snail periodic table, Circos plots and ternary
+          plots) need the same five things from a coordinate transform, and
+          today each prototype built them by hand. This proposal gives a
+          coordinate transform one contract with five parts, and one rule for
+          each part. The recommendation is to keep the `Coord` family small
+          (`polar`, `clock`, `spiral`, `ternary`, `geo`, plus `along` and
+          `envelope`, which take a shape) and to spend the effort on the five
+          rules, because they are what every example is missing.
+        </p>
+        <p class="status">
+          Status: proposal. Josh decided the guide rule, length along a path,
+          the build order, the rule for lines that connect marks, the embedding
+          option and the rule that it only adds on 2026-12-09. Two questions are
+          still open (see <a href="#decisions">Decisions</a>). No library code
+          is changed. Every picture marked "prototype" was drawn by the real
+          engine with a coordinate transform defined in the story file, and the
+          notes under it say what was done by hand.
+        </p>
+
+        <article class="example">
+          <h2>Du Bois</h2>
+          <div class="figs ref">
+            {{img:ref-dubois-furniture.jpg|Reference: W.E.B. Du Bois, "Assessed
+            value of household and kitchen furniture owned by Georgia Negroes",
+            1900. Library of Congress, no known restrictions.}}
+            {{img:dubois-furniture-spiral.png|Prototype}}
+          </div>
+          {{codepair:0:1}}
+          <p>
+            Prototype from the folded bars proposal. It is a plain bar chart
+            under a path coord.
+          </p>
+          <p>
+            `spiral` is any open shape, here a line through computed points. A
+            bar's length is arc length along the path, so equal values have
+            equal lengths on every lap. This is why the Du Bois spiral is
+            `Coord.along` and not `Coord.spiral`: under `Coord.spiral` a value
+            is an angle, and the same value is longer on an outer lap.
+          </p>
+          <p>
+            The folded bar plates are not a coord. The folded bars proposal
+            recommends `stack({ dir: "x", wrap: { at: 63012 } })` for them, and
+            this proposal does not change that.
+          </p>
+          <div class="figs">
+            {{img:dubois-wrap-occupations.png|Prototype of the wrapped stack}}
+          </div>
+          <div class="figs">{{img:along-air-conditioners.png|Prototype}}</div>
+          {{code:2}}
+          <p>
+            The same coord draws a bar that runs around the frame of the chart.
+            The path is an unsized rounded rectangle, which fills the coord's
+            box.
+          </p>
+        </article>
+
+        <article class="example">
+          <h2>Equal-area bottle</h2>
+          <div class="figs">{{img:envelope-bottles.png|Prototype}}</div>
+          {{codepair:3:4}}
+          <p>
+            Prototype, drawn through a real envelope coord defined in the story.
+            The liquid is an ordinary `rect` with `h: "amount"`. With `y:
+            "length"` the level is a share of the height. With `y: "area"` the
+            filled area is the share, so the neck, which holds little, fills
+            last.
+          </p>
+          <div class="figs">{{img:envelope-stacked.png|Prototype}}</div>
+          <p>
+            A stack inside the same coord still adds amounts, because the coord
+            moves levels and the stack never sees it.
+          </p>
+          <div class="figs">
+            {{img:envelope-grid-length.png|Prototype, `y: "length"`}}
+            {{img:envelope-grid-area.png|Prototype, `y: "area"`}}
+          </div>
+          <p>
+            The grid lines of the two coords show the difference. Each cell on
+            the right holds the same area.
+          </p>
+          <p>
+            `"area"` is the same option as on the clock, where equal radial
+            steps hold equal areas. Its key is the coordinate's name, so it
+            reads `Coord.clock({ r: "area" })` and `Coord.envelope(shape, { y:
+            "area" })`.
+          </p>
+          <details>
+            <summary>What the prototype did by hand</summary>
+            <p>
+              Done by hand in the prototype: `ref("glass")` is emulated by
+              giving the polygon and the coord the same outline, because a ref
+              across a coord boundary reads the wrong box today (#605). A coord
+              nested below the root is also drawn in the wrong place today, so
+              each glass is its own render.
+            </p>
+          </details>
+        </article>
+
+        <article class="example">
+          <h2>Warped text</h2>
+          <div class="figs">
+            {{img:text-placed.png|Placed, prototype}}
+            {{img:text-placed-today.png|Today}}
+          </div>
+          <div class="figs">
+            {{img:text-along-rigid.png|Runs along, prototype}}
+            {{img:text-along-bent.png|Bent, prototype}}
+          </div>
+          <div class="figs">
+            {{img:text-envelope.png|Bent in four envelopes, prototype}}
+          </div>
+          <p>
+            Text has three behaviors under a coord, and they are the same three
+            a `rect` already has.
+          </p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Behavior</th>
+                  <th>A rect does this when</th>
+                  <th>Text</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Placed</td>
+                  <td>it has two pixel sizes</td>
+                  <td>upright at the moved anchor</td>
+                </tr>
+                <tr>
+                  <td>Runs along</td>
+                  <td>
+                    it has one pixel size and one data size, and is drawn as a
+                    stroked midline
+                  </td>
+                  <td>each glyph placed and turned, as SVG `textPath` does</td>
+                </tr>
+                <tr>
+                  <td>Bent</td>
+                  <td>it has two data sizes</td>
+                  <td>the outlines go through the coord</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            Placed. On the left the labels sit at their bars. On the right is
+            today's engine, where text and labels ignore the coord (#952) and
+            pile up.
+          </p>
+          <p>Runs along. Each glyph is rigid and turned to the path.</p>
+          <p>
+            Bent along the same path. Letters widen on the outside of a curve.
+          </p>
+          <p>
+            Bent into an envelope between two curves. The four shapes copy
+            Illustrator's warp presets.
+          </p>
+          <p>
+            Proposed spelling. Embedding stays derived from the layout by
+            default, and one option on every mark and group adds to it. It names
+            the coordinates the mark lives in, using the coord's own names. Josh
+            picked this direction on 2026-12-09. The word `embed` and the list
+            form are a first guess.
+          </p>
+          {{code:5}}
+          <p>
+            The option can only add. Asking for less embedding than the layout
+            infers is an error that names the relation that needs it, because a
+            child pulled out of a row that must hold under the coord makes the
+            layout mean nothing. This is Josh's point, and he confirmed the rule
+            on 2026-12-09.
+          </p>
+          <p>
+            The same option replaces `emX` and `emY`. A group or an outline that
+            must stay flat under a coord (`layer`'s `box: true`, #1280, and the
+            `glyph` mark, #1339) is not an embedding setting. The coord stops at
+            that node, which is a scope boundary, and it is left to the scale
+            scopes proposal.
+          </p>
+          <details>
+            <summary>Costs</summary>
+            <p>
+              Costs. Placed needs about 15 lines and a layout fix, so a label's
+              pixel width is not counted in radians. Runs along needs no
+              outlines in SVG (`textPath`) and per-glyph advances elsewhere.
+              Bent needs glyph outlines, which no browser API gives, so the
+              engine would load and parse a font file (opentype.js is 49 KB
+              gzipped, plus the font).
+            </p>
+          </details>
+        </article>
+
+        <article class="example">
+          <h2>Funny coordinate systems: the lemon, the hot dog and the egg</h2>
+          <div class="figs">
+            {{img:denes-lemon-back.png|The lemon, prototype}}
+            {{img:denes-hotdog-back.png|The hot dog, prototype}}
+            {{img:denes-egg-back.png|The egg, prototype}}
+          </div>
+          {{code:6}}
+          <p>
+            Agnes Denes's map projections (1973 to 1979) draw the globe on a
+            solid. Her drawings are in copyright, so the page links to them
+            instead of showing them:
+            <a
+              href="https://www.nga.gov/artworks/127416-map-projections-hot-dog"
+              >The Hot Dog</a
+            >,
+            <a href="https://www.nga.gov/artworks/127426-map-projections-egg"
+              >The Egg</a
+            >,
+            <a href="https://whitney.org/collection/works/13878">The Snail</a>.
+          </p>
+          <p>
+            Prototypes through today's `Coord.geo` with a function projection.
+            The dashed lines are the back of the solid.
+          </p>
+          <details>
+            <summary>What the prototype did by hand</summary>
+            <p>
+              Done by hand in the prototype: the story cuts every line where
+              `facing` changes sign, computes the outline, and generates the
+              grid lines. Land is outlined and not filled, because filling needs
+              the cut pieces joined along the outline. With `facing` and
+              `outline` in the projection contract, the engine does all three,
+              the way d3-geo does for the sphere with `clipAngle(90)` and its
+              `Sphere` outline.
+            </p>
+          </details>
+          <details>
+            <summary>Scope</summary>
+            <p>
+              Scope. Convex solids (lemon, hot dog, egg) need only `facing`. The
+              doughnut and the snail also hide one part behind another, which
+              needs depth. The cube and the other unfolded solids need cuts
+              along their edges. Both are left to #1344.
+            </p>
+          </details>
+        </article>
+
+        <article class="example">
+          <h2>Snail periodic table</h2>
+          <div class="figs ref">
+            {{img:ref-benfey.png|Reference: Benfey's periodic snail, Wikimedia
+            Commons.}} {{img:periodic-spiral.png|Prototype}}
+          </div>
+          {{code:7}}
+          <p>
+            Prototype from the spiral periodic table proposal (#1347). The
+            layout is the ordinary `table`, and only the coord differs from the
+            flat table.
+          </p>
+          <p>
+            `pitch: 1` means the radius gains one table row per turn. It is in
+            steps of the row axis, which is why the map has to be built after
+            the scales are solved.
+          </p>
+          <div class="figs">
+            {{img:periodic-race-track.png|Race track, prototype}}
+          </div>
+          {{code:8}}
+          <p>
+            Benfey's lobes need a path made of pieces. That question is
+            unchanged from #1347 and is not decided here.
+          </p>
+        </article>
+
+        <article class="example">
+          <h2>Circos</h2>
+          <div class="figs ref">
+            {{img:ref-pycirclize.png|Reference: pyCirclize example, MIT
+            license.}} {{img:circos-genome.png|Prototype}}
+          </div>
+          <div class="figs">
+            {{img:circos-native.png|Prototype, ordinary operators only}}
+          </div>
+          {{code:9}}
+          <p>
+            Prototype under `Coord.clock()`. Every position in this picture was
+            computed in the story.
+          </p>
+          <p>
+            The same data with ordinary operators and no computed positions. The
+            sectors, gaps, ideogram ring, bars and heat ring work today. The
+            sector tick scales, the scatter ring, the links and the names do
+            not.
+          </p>
+          <p>Circos needs no new coord. It needs the rules.</p>
+          <p>What each missing part waits on:</p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Part</th>
+                  <th>Waits on</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>A tick scale on each sector, starting at 0</td>
+                  <td>
+                    The guide rule, plus a scale per sector (the scale scopes
+                    proposal, draft PR #1445)
+                  </td>
+                </tr>
+                <tr>
+                  <td>Scatter ring at genomic positions</td>
+                  <td>A scale per sector</td>
+                </tr>
+                <tr>
+                  <td>Chromosome names and tick labels</td>
+                  <td>Text is placed (#952)</td>
+                </tr>
+                <tr>
+                  <td>Links through the center</td>
+                  <td>
+                    A line written in an outer layer with no coord (see
+                    <a href="#decisions">Decisions</a>), and refs across a coord
+                    boundary (#605)
+                  </td>
+                </tr>
+                <tr>
+                  <td>A heat ring beside a category color</td>
+                  <td>More than one color scale in a render</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+
+        <article class="example">
+          <h2>Ternary</h2>
+          <div class="figs ref">
+            {{img:ref-usda-soil.jpg|Reference: USDA soil texture triangle,
+            public domain.}} {{img:ternary-soil.png|Prototype}}
+          </div>
+          {{codepair:10:11}}
+          <p>
+            Prototype through a ternary coord defined in the story. Every guide
+            is an ordinary mark at data coordinates: a grid line is a `line`
+            between two points with the same clay share.
+          </p>
+          <p>
+            The map is affine, so nothing bends. What is new is a third
+            coordinate. The box has two dimensions and three names, and `c` is
+            the whole minus `a` and `b`. Each point is divided by its own sum,
+            which is what barycentric coordinates mean, so percent data and raw
+            counts both work with no option. `a` is the top corner, `b` the
+            bottom left and `c` the bottom right, the letters Plotly uses.
+          </p>
+          <details>
+            <summary>What the prototype did by hand</summary>
+            <p>
+              Done by hand in the prototype: positions are written with two of
+              the three shares, and the data window is widened by hand so the
+              labels are not dropped.
+            </p>
+          </details>
+        </article>
+      </section>
+
+      <section data-tab="design">
+        <h2>The contract</h2>
+        <p>
+          A coord answers five questions. Today the record in
+          `coordinateTransforms/coord.tsx` answers the first one and part of the
+          second.
+        </p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Part</th>
+                <th>Question</th>
+                <th>Today</th>
+                <th>Proposed rule</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Map</td>
+                <td>Where does a point go?</td>
+                <td>`transform`, chosen before the scales are solved</td>
+                <td>
+                  Built after the scales are solved, so its options can be in
+                  data units or steps (#1400, wall 1)
+                </td>
+              </tr>
+              <tr>
+                <td>Coordinates</td>
+                <td>
+                  What are the coordinates called, and what does each one keep?
+                </td>
+                <td>`aliases` and `axisTraits` for two axes</td>
+                <td>
+                  Two or three names. Each says whether it has a zero and
+                  whether it cycles, as today. A bounded coordinate can also
+                  keep `"length"` or `"area"`
+                </td>
+              </tr>
+              <tr>
+                <td>Shape</td>
+                <td>What shape does the coord read?</td>
+                <td>Nothing. Prototypes pass points or functions</td>
+                <td>
+                  An operand: an inline shape, or a `ref` to a shape drawn
+                  elsewhere
+                </td>
+              </tr>
+              <tr>
+                <td>Guides</td>
+                <td>How are axes and grid lines drawn?</td>
+                <td>
+                  Polar rings drawn by hand in `lower`. Any other coord throws
+                </td>
+                <td>
+                  A grid line is a line of constant coordinate, drawn through
+                  the coord like any line. An axis is the grid line on an edge
+                  of the box
+                </td>
+              </tr>
+              <tr>
+                <td>Visible part</td>
+                <td>Where is the map defined and facing the reader?</td>
+                <td>Nothing. A mark is drawn whole or dropped whole</td>
+                <td>
+                  The coord gives a signed `facing` value and an outline. The
+                  engine cuts marks where `facing` changes sign
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          The sixth rule is about marks, not coords: a mark under a coord is
+          placed, runs along, or is bent. The layout infers which, and one
+          `embed` option on any mark or group can add to what is inferred. It is
+          the rule the text example needs.
+        </p>
+
+        <div class="part">
+          <h2>The family</h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Coord</th>
+                  <th>Made from</th>
+                  <th>Coordinates</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>`Coord.polar()`, `Coord.clock()`</td>
+                  <td>options</td>
+                  <td>`theta`, `r`</td>
+                  <td>exists</td>
+                </tr>
+                <tr>
+                  <td>`Coord.spiral({ period, pitch })`</td>
+                  <td>options</td>
+                  <td>`theta`, `r`</td>
+                  <td>
+                    proposed in #1347 (snail periodic table), not signed off
+                  </td>
+                </tr>
+                <tr>
+                  <td>`Coord.ternary()`</td>
+                  <td>options</td>
+                  <td>`a`, `b`, `c`</td>
+                  <td>new here (#1345)</td>
+                </tr>
+                <tr>
+                  <td>`Coord.geo(projection)`</td>
+                  <td>a projection</td>
+                  <td>`lon`, `lat`</td>
+                  <td>
+                    exists. The projection contract grows by `facing` and
+                    `outline`
+                  </td>
+                </tr>
+                <tr>
+                  <td>`Coord.along(path, options)`</td>
+                  <td>a shape</td>
+                  <td>`x` along the path, `y` to its left</td>
+                  <td>name chosen by Josh on 2026-11-11 over `Coord.bend`</td>
+                </tr>
+                <tr>
+                  <td>`Coord.envelope(shape, options)`</td>
+                  <td>a shape</td>
+                  <td>`x` across, `y` up</td>
+                  <td>
+                    name chosen by Josh on 2026-11-07. The positional shape is
+                    new here
+                  </td>
+                </tr>
+                <tr>
+                  <td>a user's own function</td>
+                  <td>a function</td>
+                  <td>any</td>
+                  <td>
+                    waits on #1101 (one way to extend every strategy family)
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            `Coord.wavy()` stays as it is. A log coord is out of scope here. It
+            belongs to the scale transforms proposal, which is still open.
+          </p>
+        </div>
+
+        <div class="part">
+          <h2>Terms</h2>
+          <dl>
+            <dt>Coordinate transform (coord).</dt>
+            <dd>
+              A map from a box of coordinates to the page. Under `Coord.clock()`
+              the box is angle by radius.
+            </dd>
+            <dt>Coordinate.</dt>
+            <dd>
+              One named number a coord reads, e.g., `theta`, `r`, `lon`. A coord
+              usually has two. A ternary coord has three names for a
+              two-dimensional box.
+            </dd>
+            <dt>Guide.</dt>
+            <dd>An axis, its ticks and tick labels, or a grid line.</dd>
+            <dt>Grid line.</dt>
+            <dd>The set of points where one coordinate has one value.</dd>
+            <dt>Operand.</dt>
+            <dd>
+              A shape that a coord reads to build its map and never draws.
+            </dd>
+            <dt>Placed, runs along, bent.</dt>
+            <dd>
+              The three things that can happen to a mark inside a coord. Placed
+              means its anchor point goes through the coord and the mark is
+              drawn flat there. Runs along means its parts are each placed and
+              turned to follow one coordinate. Bent means its whole outline goes
+              through the coord.
+            </dd>
+          </dl>
+        </div>
+      </section>
+
+      <section data-tab="guides">
+        <h2>Axes and grid lines</h2>
+        <p>One rule draws the guides of every coord.</p>
+        <p>
+          Each picture below was drawn by one 65-line helper that knows nothing
+          about any coord. It makes rows for `line` and `text` marks and puts
+          them in the same layer as the data.
+        </p>
+        <div class="grid6">
+          {{img:guides-cartesian.png|No coord}} {{img:guides-clock.png|Clock}}
+          {{img:guides-spiral.png|Spiral}} {{img:guides-along.png|Along a path}}
+          {{img:guides-envelope.png|Envelope}} {{img:guides-wavy.png|Wavy}}
+        </div>
+        <h3>With bars:</h3>
+        <div class="grid4">
+          {{img:guides-clock-bars.png|Clock}}
+          {{img:guides-spiral-bars.png|Spiral}}
+          {{img:guides-along-bars.png|Along a path}}
+          {{img:guides-envelope-bars.png|Envelope}}
+        </div>
+        <h3>Today's built-in polar axes, for comparison:</h3>
+        <div class="figs">
+          {{img:guides-clock-today.png|Today}} {{img:guides-clock.png|Clock}}
+        </div>
+        <p>
+          The same rule gives the three axes of the ternary plot, the graticule
+          of the Denes solids, and the tick scale on each Circos sector.
+        </p>
+        <ul>
+          <li>
+            A grid line is a line of constant coordinate. It is drawn through
+            the coord like any `line` mark, so it bends the same way the data
+            bends.
+          </li>
+          <li>
+            An axis is the grid line on one edge of the coord's box, with ticks
+            and tick labels.
+          </li>
+          <li>
+            A tick is a straight segment on the page with a fixed length in
+            pixels. It leaves the axis in the direction the other coordinate's
+            grid line takes at that point. Where grid lines cross at right
+            angles, as under polar, that is square to the axis. Under ternary a
+            tick continues its grid line.
+          </li>
+          <li>
+            A tick label is text, so it is placed: upright, a fixed distance
+            past the end of its tick.
+          </li>
+        </ul>
+        <p>
+          Proposed options. They are the options a Cartesian chart has, keyed by
+          the coord's own coordinate names.
+        </p>
+        {{code:12}}
+        <ul>
+          <li>
+            `at` says where the axis sits along the other coordinate: `"start"`,
+            `"end"`, or a value. `r: { at: 0 }` puts the radius axis on the
+            spoke at `theta` 0. matplotlib calls this a floating axis.
+          </li>
+          <li>
+            With no `at`, an axis sits on the edge whose outward side is free.
+            That is the start edge on a flat chart, the outer ring for `theta`,
+            and the outer edge of a spiral's band.
+          </li>
+          <li>
+            `grid` takes `true` or an object keyed the same way. A map's grid is
+            its graticule, with no second word.
+          </li>
+          <li>
+            Guides become ordinary nodes, so they take room in layout (#1290,
+            which asks for coord axes to be elaborated as nodes).
+          </li>
+        </ul>
+        <p>Things the helper had to decide that the engine should decide:</p>
+        <ul>
+          <li>
+            How many ticks fit depends on the length of the bent axis on the
+            page, not on the data. Five labels fit a flat y axis and do not fit
+            a spiral band 25 pixels thick.
+          </li>
+          <li>
+            On an axis that cycles, the first and last tick land on one point.
+            One rule, "drop a label that lands on an earlier label", handled it
+            with no knowledge of cycles.
+          </li>
+        </ul>
+      </section>
+
+      <section data-tab="background">
+        <h2>Where the earlier proposals disagreed</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Question</th>
+                <th>Earlier answers</th>
+                <th>This proposal</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Name of the path coord</td>
+                <td>
+                  `Coord.bend({ along })` in #1284 and the bottle proposal.
+                  `Coord.along(path)` in the spiral and folded bars proposals
+                </td>
+                <td>
+                  `Coord.along(path, options)`. Josh chose it on 2026-11-11
+                </td>
+              </tr>
+              <tr>
+                <td>How the path is given</td>
+                <td>
+                  A ref to a hidden line. A points array. An inline shape. A
+                  function of the pixel box
+                </td>
+                <td>
+                  One operand rule: an inline shape or a `ref`. An inline shape
+                  is laid out in the coord's own box, so an unsized `rect` is
+                  the frame. This removes the function of the box
+                </td>
+              </tr>
+              <tr>
+                <td>How the envelope's shape is given</td>
+                <td>`{ of: ref }`, `{ top, bottom }`, `{ left, right }`</td>
+                <td>
+                  Positional, like `along`: `Coord.envelope(shape, options)`. `{
+                  top, bottom }` and `{ left, right }` stay for two open curves
+                </td>
+              </tr>
+              <tr>
+                <td>Length along the path</td>
+                <td>
+                  Data stretched over the whole path (spiral). A landmark
+                  option, `at: 22` data units at the first corner (folded bars)
+                </td>
+                <td>
+                  Decided on 2026-12-09. `x` is arc length, and the path axis is
+                  fitted like any axis. `along` has no rule of its own. A fixed
+                  scale comes from a general axis domain option
+                </td>
+              </tr>
+              <tr>
+                <td>Which side `y` grows on</td>
+                <td>
+                  Left of travel (spiral). Right of travel, on a y-down screen
+                  (folded bars)
+                </td>
+                <td>
+                  Left of travel in a y-up frame. Then `along` a straight line
+                  from left to right is the plain chart, and `along` a clockwise
+                  circle is the clock
+                </td>
+              </tr>
+              <tr>
+                <td>Key of the `"area"` option</td>
+                <td>
+                  `{ y: "area" }` on envelope. `{ radius: "area" }` on clock
+                </td>
+                <td>
+                  The coordinate's own name: `{ y: "area" }`, `{ r: "area" }`
+                </td>
+              </tr>
+              <tr>
+                <td>Spiral: a coord or a path</td>
+                <td>`Coord.spiral`. `Coord.along(spiralPath)`</td>
+                <td>
+                  Both, and they differ. `Coord.spiral` gives equal angles
+                  (periodic table, seasons). `Coord.along` gives equal lengths
+                  (Du Bois)
+                </td>
+              </tr>
+              <tr>
+                <td>Text and circles</td>
+                <td>"Placed, not bent" assumed everywhere</td>
+                <td>
+                  Not true today: text is not moved at all. Rule 6 makes it true
+                  and adds the other two behaviors
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="part">
+          <h2>Precedent</h2>
+          <ul>
+            <li>
+              <strong>matplotlib `axisartist.GridHelperCurveLinear`</strong> is
+              the closest precedent for the guide rule. The user gives a forward
+              and an inverse function. The library finds the coordinate range in
+              view, draws lines of constant coordinate as the grid, and adds a
+              "floating axis" on any such line with
+              `new_floating_axis(nth_coord, value)`.
+            </li>
+            <li>
+              <strong>pgf's curvilinear library</strong> is the precedent for
+              `along`. Its `\pgfpointcurvilinearbezierorthogonal{x}{y}` maps (x,
+              y) to the point at distance x along a curve, moved y along the
+              normal. Its source notes that along a circle this is the polar
+              coordinate system.
+            </li>
+            <li>
+              <strong>d3-geo</strong> is the precedent for the visible part. A
+              projection is a point function plus a clip, and the graticule is
+              ordinary lines sent through the projection. d3-geo draws no axes.
+            </li>
+            <li>
+              <strong>Illustrator and Inkscape</strong> give the names.
+              "Envelope" means fitting art between curves in both. "Along" is
+              the common word for a path (Inkscape's Pattern Along Path, TikZ's
+              text along path). Illustrator's type on a path has "Rainbow" (runs
+              along) and "Skew" (bent).
+            </li>
+            <li>
+              <strong>ggplot2</strong> bends lines by cutting them into short
+              pieces before the transform (`coord_munch`), has `coord_radial`
+              with `guide_axis_theta`, and does not bend text. geomtextpath
+              places and turns each letter.
+            </li>
+            <li>
+              <strong>Plotly carpet plots</strong> are the only surveyed system
+              where a user defines a new coordinate system and gets axes and
+              grid lines with no extra code. The system is given as a sampled
+              grid.
+            </li>
+            <li>
+              <strong>Ternary.</strong> ggtern and mpltern name the three axes
+              by corner (T, L, R). Plotly names them `a`, `b`, `c` and takes a
+              `sum` option. Vega-Lite computes x and y by hand and draws the
+              grid as hand-written rules.
+            </li>
+            <li>
+              <strong>Circos, circlize and pyCirclize</strong> all use sectors
+              by tracks, where each cell has its own data coordinates. Links are
+              curves drawn on the page between two cells. circlize has `straight
+              = TRUE` and SPSS's GPL has `preserveStraightLines()` for a line
+              that must not bend.
+            </li>
+            <li>
+              No surveyed system draws the Du Bois bars, the equal-area bottle,
+              the Denes solids or the snail periodic table without custom code.
+            </li>
+          </ul>
+          <p>The full survey, with sources, is in `research/precedent.md`.</p>
+        </div>
+
+        <div class="part">
+          <h2>What the engine needs, in order</h2>
+          <p>
+            This extends #1400, which lists the walls every path coord prototype
+            hit.
+          </p>
+          <ol>
+            <li>
+              Text and labels are placed (#952). Three of the seven examples
+              need it, and so do the guides.
+            </li>
+            <li>
+              Guides by the one rule, as nodes, under every coord (#1290). This
+              removes the polar axis code in `coord.tsx` and the error under
+              fitted coords, and gives maps a graticule.
+            </li>
+            <li>
+              The map is built after the scales are solved, and ordinal content
+              works under every coord (#1400 walls 1 to 3, #816).
+            </li>
+            <li>
+              A coord nested in another layout is drawn in the right place, and
+              a ref reads a shape across a coord boundary (#605).
+              `Coord.envelope(ref(...))` needs both.
+            </li>
+            <li>
+              `Coord.along`, `Coord.envelope`, `Coord.spiral` and
+              `Coord.ternary`, as ordinary records on the new contract.
+            </li>
+            <li>
+              The visible part: one cutter for `facing`, for the frame, and for
+              map windows (#855). Then filled land on the Denes solids.
+            </li>
+            <li>
+              Text outlines, for bent text (`embed: ["x", "y"]` on a `text`).
+            </li>
+          </ol>
+          <p>Two bugs were found while prototyping and are not filed yet:</p>
+          <ul>
+            <li>
+              A coord with `fit` nested inside a `layer` or a `spread` is drawn
+              at the bottom of the canvas (`coord.tsx` near lines 654 and 672).
+            </li>
+            <li>
+              The adaptive resampler never splits a segment whose two ends map
+              to the same point, so a full ring given as one segment draws
+              nothing (`adaptive-resampling.ts` lines 96 to 117).
+            </li>
+          </ul>
+        </div>
+
+        <div class="part">
+          <h2>Files</h2>
+          <ul>
+            <li>
+              Prototype stories:
+              `packages/gofish-graphics/stories/_proposals/coords/`
+            </li>
+            <li>Images: `proposals/coordinate-transforms/img/`</li>
+            <li>
+              Precedent survey:
+              `proposals/coordinate-transforms/research/precedent.md`
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <section data-tab="decisions">
+        <h1>Decisions</h1>
+        <p>Josh decided six questions on 2026-12-09. Two are still open.</p>
+
+        <h2 class="group">Decided by Josh on 2026-12-09</h2>
+
+        <article class="card">
+          <h2>
+            The guide rule and its options
+            <span class="badge decided">Decided</span>
+          </h2>
+          <p>
+            `axes` and `grid` keyed by coordinate names, `at` for where an axis
+            sits, and a map's grid called `grid`. He asked for ticks that are
+            straight and square to the axis, which is the tick rule on the
+            <a href="#guides">Axes and grids</a> tab.
+          </p>
+          <div class="figs">
+            {{img:guides-clock.png|Clock, prototype}}
+            {{img:guides-clock-today.png|Today}}
+          </div>
+        </article>
+
+        <article class="card">
+          <h2>
+            Length along a path <span class="badge decided">Decided</span>
+          </h2>
+          <p>
+            Fitted like any axis. `Coord.along` has no rule of its own, and its
+            `x` is arc length by default. A fixed scale comes from a general
+            axis domain option.
+          </p>
+        </article>
+
+        <article class="card">
+          <h2>Build order <span class="badge decided">Decided</span></h2>
+          <p>
+            Placed text, then guides, then ternary, then the fitted coords
+            (`along`, `envelope`, `spiral`), then the Denes solids.
+          </p>
+        </article>
+
+        <article class="card">
+          <h2>
+            Lines that connect marks <span class="badge decided">Decided</span>
+          </h2>
+          <p>
+            A line is drawn in the coord of the layer it is written in. Inside
+            the polar chart it is bent. Written in an outer layer with no coord,
+            reading the polar chart's marks through `selectAll` or `ref`, it is
+            straight. Nothing new is added for links. It needs #605, so that a
+            ref across a coord boundary gives the mark's position on the page.
+            Circos links and radar charts (#863) are written this way.
+          </p>
+          <div class="figs">{{img:circos-genome.png|Prototype}}</div>
+          {{code:9}}
+        </article>
+
+        <article class="card">
+          <h2>
+            Text that runs along or bends
+            <span class="badge decided">Decided</span>
+          </h2>
+          <p>
+            One embedding option on every mark and group, in place of methods on
+            text. The <a href="#examples">warped text example</a> shows the
+            proposed spelling.
+          </p>
+          <div class="figs row3">
+            {{img:text-placed.png|Placed, prototype}}
+            {{img:text-along-rigid.png|Runs along, prototype}}
+            {{img:text-along-bent.png|Bent, prototype}}
+          </div>
+        </article>
+
+        <article class="card">
+          <h2>
+            The embedding option only adds
+            <span class="badge decided">Decided</span>
+          </h2>
+          <p>
+            `embed` lists coordinates to embed on top of what the layout infers,
+            and asking for less is an error. A group or outline that must stay
+            flat under a coord is a place where the coord stops, which is a
+            scope boundary and not an embedding setting.
+          </p>
+        </article>
+
+        <h2 class="group">Still open</h2>
+
+        <article class="card">
+          <h2>
+            <span class="n">1</span>Where a coord stops
+            <span class="badge open">Open</span>
+          </h2>
+          <p>
+            How to write a flat group or outline under a coord. It goes to the
+            scale scopes proposal, with the balloon chart and the glyph as its
+            examples.
+          </p>
+        </article>
+
+        <article class="card">
+          <h2>
+            <span class="n">2</span>The spelling of `embed`
+            <span class="badge open">Open</span>
+          </h2>
+          <p>To be settled with renders.</p>
+        </article>
+      </section>
+    </main>
+
+    <div
+      class="overlay"
+      id="overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Enlarged image"
+    >
+      <img alt="" />
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+    <script>
+      (function () {
+        var tabs = ["examples", "design", "guides", "background", "decisions"];
+        function show() {
+          var id = location.hash.slice(1);
+          if (id === "forks") id = "decisions";
+          if (tabs.indexOf(id) < 0) id = "examples";
+          document.querySelectorAll("section[data-tab]").forEach(function (s) {
+            s.classList.toggle("active", s.dataset.tab === id);
+          });
+          document.querySelectorAll(".bar a").forEach(function (a) {
+            if (a.getAttribute("href") === "#" + id)
+              a.setAttribute("aria-current", "page");
+            else a.removeAttribute("aria-current");
+          });
+        }
+        window.addEventListener("hashchange", function () {
+          show();
+          window.scrollTo(0, 0);
+        });
+        show();
+
+        document.querySelectorAll(".codepair").forEach(function (pair) {
+          pair.querySelectorAll(".toggle button").forEach(function (b) {
+            b.addEventListener("click", function () {
+              pair.dataset.lang = b.dataset.set;
+              pair.querySelectorAll(".toggle button").forEach(function (o) {
+                o.setAttribute("aria-pressed", String(o === b));
+              });
+            });
+          });
+        });
+
+        var overlay = document.getElementById("overlay");
+        var big = overlay.querySelector("img");
+        var opener = null;
+        function close() {
+          if (!overlay.classList.contains("open")) return;
+          overlay.classList.remove("open");
+          big.removeAttribute("src");
+          if (opener) opener.focus();
+        }
+        document.addEventListener("click", function (e) {
+          var tile = e.target.closest(".tile");
+          if (tile) {
+            var img = tile.querySelector("img");
+            opener = tile;
+            big.src = img.getAttribute("src");
+            big.alt = img.alt;
+            overlay.classList.add("open");
+            overlay.focus();
+          }
+        });
+        overlay.tabIndex = -1;
+        overlay.addEventListener("click", close);
+        document.addEventListener("keydown", function (e) {
+          if (e.key === "Escape") close();
+        });
+
+        if (window.hljs) {
+          document.querySelectorAll("pre code").forEach(function (el) {
+            hljs.highlightElement(el);
+          });
+        }
+      })();
+    </script>
+  </body>
+</html>
