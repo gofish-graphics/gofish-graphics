@@ -86,10 +86,31 @@ export const CANVAS_FRAME: YFrame = DOWN;
  *  cycle with `_node.ts`). */
 type SpacedNode = ScopeSpaced & {
   type?: string;
-  /** On a layer that reports no y type: the y type of the owners it holds
-   *  (`GoFishNode._heldY`). */
-  _heldY?: UnderlyingSpace;
   axisDir?: 0 | 1;
+  children?: readonly unknown[];
+};
+
+/** Whether a y space says which way y runs: anything but no type at all. */
+const runs = (space: UnderlyingSpace | undefined): boolean =>
+  space !== undefined && !isUNDEFINED(space);
+
+/**
+ * The y space a node lays its content out in: its type in its own scope
+ * (`scopeSpaceOf`), or, where that is no type, the y space of the first of
+ * its children whose y runs some way, so a node over owners runs y as they
+ * do. A spread that orders its children along y runs y down whatever they
+ * hold, and a coordinate space is a box, so neither reads its children.
+ */
+const ySpaceOf = (node: SpacedNode): UnderlyingSpace | undefined => {
+  const own = scopeSpaceOf(node, 1);
+  if (runs(own) || node.axisDir === 1 || node.type === "coord") return own;
+  for (const c of node.children ?? []) {
+    if (typeof c !== "object" || c === null || (c as SpacedNode).type === "ref")
+      continue;
+    const held = ySpaceOf(c as SpacedNode);
+    if (runs(held)) return held;
+  }
+  return own;
 };
 
 /** A node whose y frame is resolved: a `GoFishNode`, or a `ref`, which
@@ -107,17 +128,13 @@ export type FramedNode = { readonly yFrame: YFrame };
  * its content's type, which it keeps (`_ownScale`). Such a node is the
  * outermost ring of a chart's chrome (`wrapPreservingIdentity` moves its
  * `scales` there), so the chrome inside it reports the content's type and
- * reads the same frame. A layer that holds owners and reports no y type
- * reads its direction from their types (`_heldY`): an owner shares no
- * domain upward, but its y still runs its way.
+ * reads the same frame. A node that holds owners and reports no y type
+ * reads its direction from their types ({@link ySpaceOf}): an owner shares
+ * no domain upward, but its y still runs its way.
  */
 export const yFrameIn = (node: SpacedNode, parent: YFrame): YFrame => {
   if (parent.inCoord || node.type === "coord") return COORD;
-  const reported = scopeSpaceOf(node, 1);
-  const space =
-    reported === undefined || isUNDEFINED(reported)
-      ? (node._heldY ?? reported)
-      : reported;
+  const space = ySpaceOf(node);
   if (space !== undefined && isCONTINUOUS(space)) return UP;
   // A discrete y: an ordinal space, or a spread that orders its children
   // along y (whose space is UNDEFINED when they carry no keys).
@@ -143,17 +160,14 @@ export const inCoordinateSpace = (node: FramedNode): boolean =>
  * in this order.
  */
 export const wrapperDirection = (
-  node: {
-    parent?: FramedNode;
-    _underlyingSpace?: Size<UnderlyingSpace>;
-  } & Pick<SpacedNode, "_ownScale" | "_heldY">
+  node: { parent?: FramedNode } & SpacedNode
 ): AxisDirection =>
   yFrameIn(
     {
       type: "layer",
       _underlyingSpace: node._underlyingSpace,
       _ownScale: node._ownScale,
-      _heldY: node._heldY,
+      children: [node],
     },
     node.parent?.yFrame ?? CANVAS_FRAME
   ).direction;
