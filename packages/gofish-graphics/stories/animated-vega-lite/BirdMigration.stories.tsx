@@ -87,8 +87,8 @@ export const B_HoverHighlight: StoryObj<Args> = {
     // any row gives its `species`.
     const hot = (d: any) => hover.datum()?.[0]?.species === d?.[0]?.species;
 
-    basemap({ w: args.w, h: args.h })
-      .layer(
+    layer([
+      basemap({ w: args.w, h: args.h }).layer(
         chart(birds)
           .flow(
             group({ by: "species" }),
@@ -101,20 +101,22 @@ export const B_HoverHighlight: StoryObj<Args> = {
               opacity: live((d) => (hot(d) ? 1 : 0.5)),
             })
           )
-      )
+      ),
       // Readout instead of a cursor-following tooltip: the tooltip the plan
       // prefers — a one-row `chart(hover)` placed at the pointer's data
       // position — needs `pointer().dataPos()` to invert a NON-affine
       // projection, which the interaction layer's affine frame scales cannot
       // express today. See the report / the plan note.
-      .layer(
-        text({
-          text: live(() => hover.datum()?.[0]?.species ?? ""),
-          fontSize: 14,
-          fill: "#333",
-        })
-      )
-      .render(container);
+      // The readout is a sibling of the map, outside its projection, so it
+      // sits in the corner of the page and not at a point on the map.
+      text({
+        text: live(() => hover.datum()?.[0]?.species ?? ""),
+        fontSize: 14,
+        fill: "#333",
+      }),
+      // The legend is a render option, so the map's own `legend: false` does
+      // not reach a render whose root is this layer.
+    ]).render(container, { legend: false });
 
     return container;
   },
