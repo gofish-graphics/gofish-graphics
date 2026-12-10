@@ -21,6 +21,8 @@ import {
   windingAt,
 } from "../geometry/plane";
 import { estimateTextDimensions } from "../shapes/text";
+import { cubicAt } from "../../path";
+import { ringExtent } from "../geometry/box";
 
 type Pt = readonly [number, number];
 
@@ -477,16 +479,9 @@ function pathContains(d: string, half: number): (q: Pt) => boolean {
       let prev = a;
       for (let k = 1; k <= n; k++) {
         const t = k / n;
-        const s = 1 - t;
         const q: Pt = [
-          s * s * s * a[0] +
-            3 * s * s * t * c1[0] +
-            3 * s * t * t * c2[0] +
-            t * t * t * b[0],
-          s * s * s * a[1] +
-            3 * s * s * t * c1[1] +
-            3 * s * t * t * c2[1] +
-            t * t * t * b[1],
+          cubicAt(a[0], c1[0], c2[0], b[0], t),
+          cubicAt(a[1], c1[1], c2[1], b[1], t),
         ];
         to(prev, q);
         prev = q;
@@ -499,14 +494,7 @@ function pathContains(d: string, half: number): (q: Pt) => boolean {
   });
   if (rings.length === 0 && strokes.length === 0) return () => false;
   // The box of the ink, to turn most points away at once.
-  let [minX, minY, maxX, maxY] = [Infinity, Infinity, -Infinity, -Infinity];
-  for (const line of [...rings, ...strokes])
-    for (const [x, y] of line) {
-      minX = Math.min(minX, x);
-      maxX = Math.max(maxX, x);
-      minY = Math.min(minY, y);
-      maxY = Math.max(maxY, y);
-    }
+  const { minX, maxX, minY, maxY } = ringExtent(rings.concat(strokes).flat());
   const pad = half + ON_EDGE;
   const onRing = (q: Pt, ring: Pt[]) =>
     ring.some(

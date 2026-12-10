@@ -467,7 +467,7 @@ const EXIT_MAX_STEPS = 4096;
  * that is a point), then halves the last step. A mark that drew nothing
  * across its box is the point at its center: `t` is 0.
  */
-export function exitAlong(
+function exitAlong(
   space: CoordinateTransform,
   m: readonly [number, number],
   d: readonly [number, number],
@@ -505,11 +505,12 @@ export function exitAlong(
     if (contains(at(t, 0))) return true;
     if (!(wide > 0)) return false;
     let length = 0;
-    for (let k = 0; k < 8; k++)
-      length += dist(
-        at(t, -wide + (wide * k) / 4),
-        at(t, -wide + (wide * (k + 1)) / 4)
-      );
+    let prev = at(t, -wide);
+    for (let k = 1; k <= 8; k++) {
+      const next = at(t, -wide + (wide * k) / 4);
+      length += dist(prev, next);
+      prev = next;
+    }
     const n = Math.min(EXIT_MAX_STEPS, Math.ceil(length / EXIT_STEP) || 1);
     for (let k = 0; k <= n; k++)
       if (contains(at(t, -wide + (2 * wide * k) / n))) return true;
