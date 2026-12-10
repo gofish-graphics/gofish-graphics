@@ -270,13 +270,14 @@ async function main() {
   }
 
   console.log(
-    "\n# content that does not fill a sized box sits beside its axes"
+    "\n# content that does not fill a sized box sits at the start of its axis order"
   );
   {
     // Circles sized by area keep one data unit as long on y as on x
     // (#1087), so on y they fill only part of the 200 px plot, though the
-    // scope there is solved. They stand on the plot's bottom edge, with
-    // the x axis directly beneath them, and the plot stays 200 px.
+    // scope there is solved. Their y points up, so the start of its order
+    // is the bottom: they stand on the plot's bottom edge, with the x axis
+    // directly beneath them, and the plot stays 200 px.
     const lakes = ["A", "B", "C"].map((lake, i) => ({
       lake,
       count: [40, 90, 60][i],
@@ -312,26 +313,29 @@ async function main() {
     );
   }
   {
-    // The same rule where the content maps no domain on y (#1320): a
-    // scatter that maps x only has its 50 px plot, and its points sit on
-    // the plot's bottom edge, beside the x axis.
+    // The same rule where the content maps no domain on y and its y reads
+    // top-down: a scatter that maps x only has its 50 px plot, and its
+    // points sit at the start of that order, the plot's top edge, with the
+    // leftover between them and the x axis below the plot.
     const node = await chart([{ v: 1 }, { v: 5 }], { w: 100, h: 50 })
       .flow(scatter({ x: "v" }))
       .mark(circle({ r: 3 }))
       .resolve();
     const data = await runLayout({ axes: true }, node);
     const drawn = items({ items: lowerToDisplayList(data.child) });
-    const bottoms = drawn
+    const tops = drawn
       .filter((i) => i.kind === "ellipse")
-      .map((c) => c.cy + c.rx);
+      .map((c) => c.cy - c.rx);
     // The x axis line: a 1 px rule across the plot.
     const line = drawn.find((i) => i.kind === "rect" && i.h === 1);
+    const top = Math.min(...tops);
     check(
-      "a scatter that maps x only: its points stand just above its x axis",
-      bottoms.length === 2 &&
+      "a scatter that maps x only: its points sit at the top of its 50 px plot",
+      tops.length === 2 &&
         line !== undefined &&
-        bottoms.every((b) => line.y! - b >= 0 && line.y! - b < 8),
-      { bottoms, axis: line?.y }
+        tops.every((t) => close(t, top)) &&
+        line.y! - top >= 50,
+      { tops, axis: line?.y }
     );
   }
 

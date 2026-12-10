@@ -368,39 +368,28 @@ console.log("# space: one seating rule");
   );
 }
 
-console.log("# space: equal measure seats the content beside its x axis");
+console.log(
+  "# space: equal measure seats the content at the start of its axis order"
+);
 {
   // x and y share a declared unit, so both take the binding σ (x's, 100).
   // y has 100 px left over. Its content has no data 0, so the scope seats
-  // its box beside the continuous x axis, at the bottom of the screen (#1320,
-  // decided 2026-12-09): at the start where y grows upward (its start is the
-  // bottom), after the leftover where it reads top-down.
+  // its box at the start edge of its axis order, the leftover after it: at
+  // the bottom where y grows upward, at the top where it reads top-down.
+  // The rule does not read the direction, nor the space on x.
   const scopes = new ScopeRegistry();
   const u = declared("plane");
   const x = CONTINUOUS(interval(0, 4), "pinned", u);
   const y = CONTINUOUS(interval(0, 2), "none", u);
-  const yAt = (direction: 1 | -1) =>
-    scopes.equalizeMeasure("t", [
-      {
-        space: x,
-        claim: impliedExtent(x)!,
-        box: 400,
-        sigma: 100,
-        direction: 1,
-      },
-      { space: y, claim: impliedExtent(y)!, box: 300, sigma: 150, direction },
-    ])![1].solution;
-  const up = seatInScope(yAt(-1), y).seat;
-  const down = seatInScope(yAt(1), y).seat;
+  const solved = scopes.equalizeMeasure("t", [
+    { space: x, claim: impliedExtent(x)!, box: 400, sigma: 100 },
+    { space: y, claim: impliedExtent(y)!, box: 300, sigma: 150 },
+  ])![1].solution;
+  const seat = seatInScope(solved, y).seat;
   ok(
-    "a y-up content's box starts at the start edge, so it sits at the bottom",
-    yAt(-1).sigma === 100 && up.px === 0 && up.anchor === "min",
-    JSON.stringify(up)
-  );
-  ok(
-    "a top-down content's box starts past the leftover, so it sits at the bottom",
-    down.px === 100 && down.anchor === "min",
-    JSON.stringify(down)
+    "the content's box starts at the start edge, the leftover after it",
+    solved.sigma === 100 && seat.px === 0 && seat.anchor === "min",
+    JSON.stringify(seat)
   );
 }
 
@@ -418,8 +407,8 @@ console.log("# space: a one-value axis does not bind equal measure");
   const yClaim = Extent(Pwl.affine(5, 3), Pwl.affine(-5, 3));
   const ySolved = scopes.solveScope(meta, y, yClaim, 200)!;
   const [ex, ey] = scopes.equalizeMeasure("t", [
-    { space: x, claim: impliedExtent(x)!, box: 300, sigma: 30, direction: 1 },
-    { space: y, claim: yClaim, box: 200, sigma: ySolved.sigma, direction: -1 },
+    { space: x, claim: impliedExtent(x)!, box: 300, sigma: 30 },
+    { space: y, claim: yClaim, box: 200, sigma: ySolved.sigma },
   ])!;
   ok(
     "the axis with a data width keeps its σ, and the one-value axis takes it",
@@ -435,8 +424,8 @@ console.log("# space: a one-value axis does not bind equal measure");
   ok(
     "two one-value axes leave both scopes as solved",
     scopes.equalizeMeasure("t", [
-      { space: y, claim: yClaim, box: 300, sigma: 0, direction: 1 },
-      { space: y, claim: yClaim, box: 200, sigma: 0, direction: -1 },
+      { space: y, claim: yClaim, box: 300, sigma: 0 },
+      { space: y, claim: yClaim, box: 200, sigma: 0 },
     ]) === undefined
   );
 }

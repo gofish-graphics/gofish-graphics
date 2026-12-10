@@ -36,11 +36,7 @@ import { envFlag, room } from "../../util";
 import type { GoFishNode, RenderSession } from "../_node";
 import { fixedOverflow, warnLayout } from "../layoutWarnings";
 import { reachPast, type PlotForms } from "./plotForms";
-import {
-  defaultAxisSide,
-  fromFrameStart,
-  type AxisDirection,
-} from "../axisDirection";
+import { fromFrameStart, type AxisDirection } from "../axisDirection";
 
 export type ScopeKind = "root" | "sized" | "coord" | "recenter";
 
@@ -156,26 +152,6 @@ export const seatInBand = (
   anchor: seat.anchor,
 });
 
-/** How many of the `leftover` pixels a box of a stated size has past its
- *  content on `axis` lie before the content in its axis order. The one rule
- *  for where content that does not fill its box sits, whether or not the
- *  box solved a scope (#1320): beside the axis that runs across it, on the
- *  edge that axis seats on by default (`defaultAxisSide`). So on x the
- *  content sits at the left, beside the y axis; on y it sits beside the x
- *  axis, at the bottom under a continuous x and at the start of its y order
- *  under a category x (the bottom of a bar chart, the top of a heatmap).
- *  `cross` is the node's space on the other axis, and `direction` its y
- *  direction. */
-export const leftoverBefore = (
-  axis: 0 | 1,
-  cross: UnderlyingSpace | undefined,
-  direction: AxisDirection,
-  leftover: number
-): number =>
-  defaultAxisSide(axis === 0 ? 1 : 0, cross, direction) === "end"
-    ? leftover
-    : 0;
-
 /** The pixel of data 0 in a box whose claim starts `offset` px above its low
  *  edge: a claim is measured from data 0, so data 0 sits `claim.descent(σ)`
  *  above that. */
@@ -185,8 +161,7 @@ const originPxAt = (claim: Extent, sigma: number, offset = 0): number =>
 /** One axis of a scope root that {@link ScopeRegistry.equalizeMeasure}
  *  equalizes (#582): the scope's type and size claim, its box, the σ it
  *  solved there (the quantity the two axes must agree on when they share a
- *  measure), and the direction of its axis order (`1` when it starts at the
- *  screen's left or top, `-1` when it starts at the bottom). */
+ *  measure). */
 export type EqualMeasureAxis = {
   space: UnderlyingSpace | undefined;
   /** The tied unit the axis maps alone (`KeyedDomains.tiedUnitOf`). */
@@ -194,7 +169,6 @@ export type EqualMeasureAxis = {
   claim: Extent;
   box: number;
   sigma: number;
-  direction: 1 | -1;
 };
 
 /** An axis {@link ScopeRegistry.equalizeMeasure} equalized: its solution
@@ -441,15 +415,13 @@ export class ScopeRegistry {
    * Shared-measure scale equality (#582) at a node with a literal size on
    * both axes, by {@link equalizeMeasure}: the two scopes it solved in the
    * claim walk are equalized, and their claims hold the leftover pixels, so
-   * the node still claims its size. `yDirection` is the direction of its
-   * axis order on y. Call it after both axes' {@link solveFixed}; a no-op
-   * unless both are in one declared unit, or map one tied unit alone
-   * (`tiedUnit`, `KeyedDomains.tiedUnitOf`).
+   * the node still claims its size. Call it after both axes'
+   * {@link solveFixed}; a no-op unless both are in one declared unit, or map
+   * one tied unit alone (`tiedUnit`, `KeyedDomains.tiedUnitOf`).
    */
   equalizeFixed(
     node: object,
     rootKey: string,
-    yDirection: 1 | -1,
     tiedUnit?: (axis: 0 | 1) => string | undefined
   ): void {
     const solves = this.fixed.get(node);
@@ -462,7 +434,6 @@ export class ScopeRegistry {
           claim: s.claim,
           box: s.box,
           sigma: s.solution.sigma,
-          direction: axis === 0 ? 1 : yDirection,
         }
       );
     };
@@ -658,11 +629,11 @@ export class ScopeRegistry {
    * A scope root's size is its box, and it reports that box whatever σ it
    * maps its content at, so the other axis's content no longer fills its
    * box. Its claim takes the leftover pixels where any box of a stated size
-   * puts them ({@link leftoverBefore}), so the content sits beside its
-   * axes. The content sits past the leftover
-   * before it by its seat (`seatInScope`): its `originPx` follows from that
-   * claim, and a scope with no data 0 starts its content's box there
-   * (`startPx`).
+   * puts them: after the content, which sits at the start of its axis order
+   * (left on x; bottom on a y that points up, top on a y that points down).
+   * The content sits past any leftover before it by its seat
+   * (`seatInScope`): its `originPx` follows from that claim, and a scope
+   * with no data 0 starts its content's box there (`startPx`).
    *
    * Only an axis with a data width binds. A one-value axis (a one-point
    * chart, every mark at one `datum`) has no width for σ to scale: it takes
@@ -697,12 +668,8 @@ export class ScopeRegistry {
       const leftover = Math.max(0, box - Pwl.at(claim.width, shared));
       // The leftover pixels before the content along the axis order: half
       // of them on a one-value axis, whose value stays at the middle of its
-      // box (`solveScope`), else as in any box of a stated size
-      // (`leftoverBefore`).
-      const cross = axis === 0 ? ay : ax;
-      const before = isOneValue(space)
-        ? leftover / 2
-        : leftoverBefore(axis, cross.space, ay.direction, leftover);
+      // box (`solveScope`), else none, as in any box of a stated size.
+      const before = isOneValue(space) ? leftover / 2 : 0;
       const filled =
         leftover === 0
           ? claim

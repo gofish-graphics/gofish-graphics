@@ -861,9 +861,9 @@ export async function layout(
   // `w`/`h` that share a measure and so cannot render as an ellipse. Only a
   // DECLARED unit counts (`sharesDeclaredMeasure`). The root is equalized
   // by the registry's one operation (`ScopeRegistry.equalizeMeasure`), as a
-  // chart with a size of its own is (`equalizeFixed`): its canvas stays its
-  // box, and the content sits at its top-left. Skipped when an axis has no
-  // solved scope to equate.
+  // node with a size of its own is (`equalizeFixed`): its canvas stays its
+  // box, and the content sits at the start of each axis order, the leftover
+  // after it. Skipped when an axis has no solved scope to equate.
   const equalized = scopes.equalizeMeasure(
     "root",
     ([0, 1] as const).map((axis): EqualMeasureAxis | undefined => {
@@ -877,7 +877,6 @@ export async function layout(
             claim,
             box: canvas[axis],
             sigma: scope.sigma,
-            direction: axis === 0 ? 1 : rootYDirection,
           };
     }) as [EqualMeasureAxis | undefined, EqualMeasureAxis | undefined]
   );

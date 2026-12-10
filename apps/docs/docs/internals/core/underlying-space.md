@@ -1900,11 +1900,10 @@ and a chart with a literal size on both axes both go through it. The chart
 solves its two scopes in the claim walk (`solveFixed`) and equalizes them
 there (`equalizeFixed`) before either claim is read. Both take the smaller σ,
 and on the other axis the scope root keeps its box: its claim takes the
-leftover pixels on the side away from its axes, so the content sits beside
-them and the root still claims its size. That is the one rule for content
+leftover pixels after the content, which sits at the start of its axis
+order, and the root still claims its size. That is the one rule for content
 that does not fill a box of a stated size, whether or not the box solved a
-scope (`leftoverBefore`, see
-[Passes](/internals/layout/passes)). The content sits past the
+scope (see [Passes](/internals/layout/passes)). The content sits past any
 leftover before it by its seat (`seatInScope`): its data 0 where the scope has
 one, else its box, which starts `startPx` from the scope's start edge. Only an axis with a data width binds: a one-value
 axis (a one-point chart) has no width for σ to scale, so it takes the other

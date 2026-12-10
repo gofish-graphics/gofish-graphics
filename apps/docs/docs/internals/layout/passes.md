@@ -637,8 +637,8 @@ under it). An axis that also maps another unit (a marginal
 histogram's count beside the scatter's) is not one measure with the other
 axis, so a tied unit the two merely both contain does not equalize them. The
 binding axis fills, and on the other the box keeps
-its size and the content sits beside its axes, as in any box of a stated size
-(`leftoverBefore`, below). Stage 6c makes this a named `equalizeMeasure` operation
+its size and the content sits at the start of its axis order, the leftover
+after it, as in any box of a stated size (below). Stage 6c makes this a named `equalizeMeasure` operation
 _on_ the scope registry rather than an inline rewrite, so it is the one
 post-solve σ adjustment on the registry's books and `GOFISH_DUMP_SCOPES` records
 the final σ. A chart with a size of its own on both axes makes the same
@@ -1016,20 +1016,19 @@ fixed-size nodes report their size).
   what it holds, as its claim does, whether or not its content fills it
   (#1320): a scatter that maps x only is still `h` tall, and its x axis
   sits below that.
-- **Content that does not fill a box of a stated size.** It sits beside
-  the axis that runs across it, on the edge that axis seats on by default
-  (`leftoverBefore` in `solver/scopes.ts`, which reads `defaultAxisSide`).
-  On x it sits at the left, beside the y axis. On y it sits beside the x
-  axis: at the bottom under a continuous x, and at the start of its y
-  order under a category x (the bottom of a bar chart, the top of a
-  heatmap). One rule covers both ways content can leave part of a size
+- **Content that does not fill a box of a stated size.** It sits at the
+  start of its axis order, and the leftover goes after it: at the left on
+  x, at the bottom on a y that points up, and at the top on a y that points
+  down. Where the axes seat (`defaultAxisSide`) plays no part in it. One
+  rule covers both ways content can leave part of a size
   over: content that maps no domain there, which solves no scope, and
   content whose scope is solved at a σ that leaves room over, where equal
   measure (`equalizeMeasure`) takes the other axis's σ (circles sized by
   area in `chart({ w: 500, h: 200 })` stand on the plot's bottom, with the
-  x axis beneath them). Josh decided this on 2026-12-09. A one-value
+  x axis beneath them). A one-value
   domain is the exception: its value maps to the middle of the box, as
-  in d3. An explicit `axes.y.side` on the render is not read by this rule
+  in d3. Josh decided this on 2026-12-10, as the rule with no
+  conditionals. An explicit `axes.y.side` on the render is not read by this rule
   (#1452). A chart's chrome goes around
   the chart's frame (`frameChart`, #1257), so it is no part of those forms:
   the ticks read their datums in the frame (`position`'s `in`), and the size
