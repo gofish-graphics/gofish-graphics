@@ -11,8 +11,11 @@ import {
   text,
   field,
   Color,
+  layer,
 } from "../../src/lib";
 import { seafood } from "../../src/data/catch";
+import { countryPopulations } from "../../src/data/countryPopulations";
+import { hierarchy, treemap, treemapSquarify } from "d3-hierarchy";
 
 const meta: Meta = {
   title: "Proposals/Scale Ranges Themes",
@@ -340,4 +343,210 @@ export const HighlightDark: StoryObj = {
       paper: "#16161d",
       chrome: "#c9c9d3",
     }),
+};
+
+// ─── D. Text size that follows a data column (depth) ────────────────────────
+
+/** The proposed `Font.modular({ size, ratio })`, computed by hand: the font
+ *  at a depth is `size * ratio ** depth`; weight 600 at depth 0 and 1, 400
+ *  below. */
+const modular = (size: number, ratio: number) => (depth: number) => ({
+  fontSize: size * ratio ** depth,
+  fontWeight: depth <= 1 ? 600 : 400,
+});
+
+type Tree = { name: string; pop?: number; children?: Tree[] };
+/** World > continent > region > country, from the bubble treemap data. */
+const worldTree = (): Tree => {
+  const byKey = <T,>(xs: T[], k: (x: T) => string) => {
+    const m = new Map<string, T[]>();
+    xs.forEach((x) => m.set(k(x), [...(m.get(k(x)) ?? []), x]));
+    return [...m];
+  };
+  return {
+    name: "World",
+    children: byKey(countryPopulations, (d) => d.continent).map(([c, cs]) => ({
+      name: c,
+      children: byKey(cs, (d) => d.region).map(([r, rs]) => ({
+        name: r,
+        children: rs.map((d) => ({ name: d.country, pop: d.pop })),
+      })),
+    })),
+  };
+};
+
+const measureCtx = document.createElement("canvas").getContext("2d")!;
+const textWidth = (s: string, size: number, weight: number) => {
+  measureCtx.font = `${weight} ${size}px system-ui, sans-serif`;
+  return measureCtx.measureText(s).width;
+};
+
+/** PROTOTYPE: today's `tile` has one `padding` for every edge and every
+ *  level, so it cannot leave a header strip sized by depth above each
+ *  group's children. The treemap is laid out by hand with d3-hierarchy
+ *  (`paddingTop` = the depth's line height) and drawn as positioned rects
+ *  and texts in one `layer`. */
+const nestedLevels = (size: number, ratio: number) => {
+  const font = modular(size, ratio);
+  const W = 860;
+  const H = 560;
+  const fills = ["#f4f4f6", "#e9edf3", "#dde5ef", "#ffffff"];
+  const root = treemap<Tree>()
+    .size([W - 1, H - 1])
+    .tile(treemapSquarify)
+    .paddingTop((n) => Math.ceil(font(n.depth).fontSize * 1.45) + 2)
+    .paddingInner(3)
+    .paddingRight(4)
+    .paddingBottom(4)
+    .paddingLeft(4)
+    .round(true)(
+    hierarchy(worldTree())
+      .sum((d) => d.pop ?? 0)
+      .sort((a, b) => b.value! - a.value!)
+  );
+  const marks: any[] = [];
+  root.each((n) => {
+    const { fontSize, fontWeight } = font(n.depth);
+    const w = n.x1 - n.x0;
+    const h = n.y1 - n.y0;
+    const leaf = !n.children;
+    // A literal y in a layer reads top-down, as d3 does.
+    marks.push(
+      rect({
+        x: n.x0,
+        y: n.y0,
+        w,
+        h,
+        fill: leaf ? "#ffffff" : fills[n.depth],
+        stroke: leaf ? "#b9c3d1" : "#8792a3",
+        strokeWidth: leaf ? 0.75 : 1,
+      })
+    );
+    const pad = leaf ? 3 : 5;
+    const lineH = fontSize * 1.3;
+    if (
+      textWidth(n.data.name, fontSize, fontWeight) + 2 * pad <= w &&
+      lineH + 2 <= h
+    )
+      marks.push(
+        text({
+          x: n.x0 + pad,
+          y: n.y0 + (leaf ? 2 : 3),
+          text: n.data.name,
+          fontSize,
+          fontWeight,
+          fill: leaf ? "#444" : "#1d2433",
+        })
+      );
+  });
+  const container = initializeContainer();
+  container.style.display = "inline-block";
+  layer(marks).render(container, { w: W, h: H });
+  return container;
+};
+
+/* PROPOSED:
+chart(tree, { scales: { depth: Font.modular({ size: 20, ratio: 0.8 }) } })
+  // ... the nested layout (World > continent > region > country) ...
+  .mark(text({ text: "name", font: "depth" }));
+// depth 0 -> 20 px, 1 -> 16, 2 -> 12.8, 3 -> 10.2
+*/
+export const NestedLevels: StoryObj = {
+  render: () => nestedLevels(20, 0.8),
+};
+
+/* PROPOSED: the same figure; only the one statement changes:
+chart(tree, { scales: { depth: Font.modular({ size: 16, ratio: 0.9 }) } })
+// depth 0 -> 16 px, 1 -> 14.4, 2 -> 13.0, 3 -> 11.7
+*/
+export const NestedLevelsTight: StoryObj = {
+  render: () => nestedLevels(16, 0.9),
+};
+
+/** One outline column: a heading row, then its subtree, each row indented
+ *  by depth. Today a row is a spread of a blank spacer (the indent) and a
+ *  text, because a text in a spread takes no x offset of its own. */
+const outlineRows = (node: Tree, depth: number, font: ReturnType<typeof modular>): any[] => {
+  const { fontSize, fontWeight } = font(depth);
+  const indent = Math.max(0, depth - 1) * 14;
+  const row = spread({ dir: "x", spacing: 0, alignment: "end" }, [
+    rect({ w: indent, h: 1, fill: "none" }),
+    text({
+      text: node.name,
+      fontSize,
+      fontWeight,
+      fill: depth >= 3 ? "#444" : "#1d2433",
+    }),
+  ]);
+  return [row, ...(node.children ?? []).flatMap((c) => outlineRows(c, depth + 1, font))];
+};
+
+/* PROPOSED: the same scale on a second layout:
+chart(tree, { scales: { depth: Font.modular({ size: 20, ratio: 0.8 }) } })
+  // ... an outline: one row per node, indented by depth ...
+  .mark(text({ text: "name", font: "depth" }));
+*/
+export const NestedOutline: StoryObj = {
+  render: () => {
+    const font = modular(20, 0.8);
+    const world = worldTree();
+    const container = initializeContainer();
+    container.style.display = "inline-block";
+    spread({ dir: "y", spacing: 8, alignment: "start" }, [
+      text({ text: world.name, ...font(0), fill: "#1d2433" }),
+      spread(
+        { dir: "x", spacing: 36, alignment: "start" },
+        world.children!.map((c) =>
+          spread({ dir: "y", spacing: 3, alignment: "start" }, outlineRows(c, 1, font))
+        )
+      ),
+    ]).render(container);
+    return container;
+  },
+};
+
+/* PROPOSED: the theme's five text roles, and the same five generated by
+   a ratio from the body size:
+theme({ text: { title: { size: 18, weight: 600 }, subtitle: 14, body: 12, label: 11, caption: 10 } })
+theme({ text: Font.modular({ body: 12, ratio: 1.2 }) })
+// caption 8.3, label 10, body 12, subtitle 14.4, title 17.3
+*/
+export const TextLevelsLadder: StoryObj = {
+  render: () => {
+    const column = (
+      head: string,
+      rows: [string, number][]
+    ) =>
+      spread({ dir: "y", spacing: 10, alignment: "start" }, [
+        text({ text: head, fontSize: 11, fontWeight: 600, fill: "#767676" }),
+        ...rows.map(([role, size]) =>
+          text({
+            text: `${role}, ${+size.toFixed(1)} px${role === "title" ? ", weight 600" : ""}`,
+            fontSize: size,
+            fontWeight: role === "title" ? 600 : 400,
+            fill: "#1d2433",
+          })
+        ),
+      ]);
+    const r = 1.2;
+    const container = initializeContainer();
+    container.style.display = "inline-block";
+    spread({ dir: "x", spacing: 48, alignment: "start" }, [
+      column("hand-tuned", [
+        ["title", 18],
+        ["subtitle", 14],
+        ["body", 12],
+        ["label", 11],
+        ["caption", 10],
+      ]),
+      column("ratio 1.2", [
+        ["title", 12 * r ** 2],
+        ["subtitle", 12 * r],
+        ["body", 12],
+        ["label", 12 / r],
+        ["caption", 12 / r ** 2],
+      ]),
+    ]).render(container);
+    return container;
+  },
 };
