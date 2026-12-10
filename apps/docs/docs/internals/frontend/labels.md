@@ -381,10 +381,12 @@ folds a step to a point (the center of a polar space, along the angle), there
 is no direction, and the move's own direction is kept.
 
 An axis's tick label under a coord is placed by the same rule: its mark is
-its tick, a segment the tick draws, and its one move runs along the tick,
-`LABEL_TICK_GAP` pixels past it (`axes/coordGuides.tsx`). An axis title is not
-placed against a mark: it sits past the tick labels of its whole axis, so its
-coord gives its page point (`at`).
+its tick, a segment, and its one move runs along the tick, `LABEL_TICK_GAP`
+pixels past it (`axes/coordGuides.tsx`). The guides need that point before
+the tick is drawn, to drop labels that overlap, so they place the label
+against the segment the tick will draw and hand the label its page point
+(`at`). An axis title is not placed against a mark: it sits past the tick
+labels of its whole axis, and its page point comes the same way.
 
 The room a label takes is still claimed in the space's frame, before it is
 placed, so under a coord it is the room the label takes in the unbent layout,

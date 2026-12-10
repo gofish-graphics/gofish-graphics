@@ -91,7 +91,7 @@ import {
 } from "./elaborate";
 import type { BoundingBox } from "../../util/bbox";
 import { segDist } from "../geometry/plane";
-import { pathLength } from "../labels/collide";
+import { halfAlong, pathLength } from "../labels/collide";
 
 /** A chart's `grid` option: `true` for a grid line at every tick of every
  *  continuous axis, or per coordinate, keyed by the coordinate's name. */
@@ -417,15 +417,11 @@ function tickSegment(
   return [a, [a[0] + u[0] * opts.length, a[1] + u[1] * opts.length]];
 }
 
-/** An upright box's half extent along the unit vector `u`. */
-const halfAlong = (half: HalfSize, u: Pt): number =>
-  Math.abs(u[0]) * half.hx + Math.abs(u[1]) * half.hy;
-
 /**
  * Where a tick's label lands on the page `space` maps into, before the tick
  * is drawn: by the rule every label inside a coordinate space is placed by
  * (`placeOnPage`), against the segment the tick draws there. The label
- * lowers by the same rule against the tick as it lowered.
+ * lowers here too (`at`).
  */
 function tickLabelCenter(
   opts: TickOptions,
@@ -798,14 +794,9 @@ export function coordGuides(read: GuideRead[], frame: GuideFrame): Guides {
         },
         node: tick,
       },
-      // Read when the label lowers, once the tick is in the coord's frame.
-      get moves() {
-        return [tickMove(tickOptions, tick)];
-      },
-      at:
-        center === undefined
-          ? undefined
-          : (space, half) => placed.center(space, half),
+      // A tick label lowers where the guides placed it: against its tick by
+      // `tickLabelCenter`, or past its axis's tick labels for a title.
+      at: (space, half) => placed.center(space, half),
     });
     if (center !== undefined) placed.center = center(tick, placed.label);
     labels.push(placed);

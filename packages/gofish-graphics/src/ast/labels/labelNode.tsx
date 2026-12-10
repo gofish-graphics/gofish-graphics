@@ -23,7 +23,7 @@ import {
   turnedBox,
   turnedCorners,
 } from "../geometry/plane";
-import type { HalfSize } from "./collide";
+import { halfAlong, type HalfSize } from "./collide";
 import type { LabelBackdrop } from "./autoLabelColor";
 
 /** A text outline painted behind the glyphs (SVG `paint-order: stroke`),
@@ -395,7 +395,7 @@ export function placeOnPage(
   for (const { dir, outside, gap } of moves) {
     const u = pageDirection(space, m, [dir[0], dir[1]]);
     const r = reach(p, u) ?? 0;
-    const own = Math.abs(u[0]) * half.hx + Math.abs(u[1]) * half.hy;
+    const own = halfAlong(half, u);
     const t = outside ? r + gap + own : r - gap - own;
     placed[0] += u[0] * t;
     placed[1] += u[1] * t;

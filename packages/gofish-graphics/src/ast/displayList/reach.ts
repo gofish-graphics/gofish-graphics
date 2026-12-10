@@ -11,7 +11,7 @@
 
 import type { DisplayList } from "gofish-ir";
 import { outlineOverhang } from "../_node";
-import { turnPoint } from "../geometry/plane";
+import { turnedCorners } from "../geometry/plane";
 import { estimateTextDimensions } from "../shapes/text";
 
 type Pt = readonly [number, number];
@@ -119,17 +119,17 @@ function textReach(item: DisplayList.TextItem, p: Pt, u: Pt): number {
       : base === "central" || base === "middle"
         ? -m.height / 2
         : -m.ascent;
-  let best = -Infinity;
-  for (const [dx, dy] of [
-    [x0, y0],
-    [x0 + m.width, y0],
-    [x0, y0 + m.height],
-    [x0 + m.width, y0 + m.height],
-  ] as const) {
-    const q = turnPoint([dx, dy], item.rotate ?? 0, [item.x, item.y]);
-    best = Math.max(best, dot([q[0] - p[0], q[1] - p[1]], u));
-  }
-  return best;
+  const box = {
+    minX: x0,
+    minY: y0,
+    maxX: x0 + m.width,
+    maxY: y0 + m.height,
+  };
+  return Math.max(
+    ...turnedCorners(box, item.rotate ?? 0, [item.x, item.y]).map((q) =>
+      dot([q[0] - p[0], q[1] - p[1]], u)
+    )
+  );
 }
 
 /** The SVG path commands and how many numbers each takes. */
