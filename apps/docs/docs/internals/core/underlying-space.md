@@ -8,6 +8,7 @@ covers:
   - packages/gofish-graphics/src/ast/fun.ts
   - packages/gofish-graphics/src/ast/extent.ts
   - packages/gofish-graphics/src/ast/keyedDomains.ts
+  - packages/gofish-graphics/src/ast/scaleScopes.ts
   - packages/gofish-graphics/src/ast/_node.ts
   - packages/gofish-graphics/src/ast/graphicalOperators/alignment.ts
   - packages/gofish-graphics/src/ast/graphicalOperators/layer.tsx
@@ -804,9 +805,11 @@ placedSpace`), so a free root renders an absolute axis, niced about its 0;
   the axis's frame seats the free content's baseline at its data 0 (the
   content is left unpinned and the frame's map places it).
 
-A coordinate space is a σ-scope root like any other, so it reports nothing
-upward on either axis: to its parent it is a pixel box. It keeps its own type
-for its own scope, solves that scope in `layout`, and draws its own axes and
+A coordinate space reports nothing upward on either axis: to its parent it is
+a pixel box. Its content is local on both axes, and its fit maps the domain of
+the scope around it (`KeyedDomains.scope`, widened and niced like an axis
+drawn over it) into its budget, so repeated coordinate spaces of one spec
+share their domains. It solves its own σ in `layout`, and draws its own axes and
 their titles in `lower` (see
 [Flattening the Scenegraph](/internals/layout/coord-flattening)). An UNDEFINED
 child carries no opinion in every fold, alignments included.
@@ -1635,8 +1638,10 @@ A data size is one of two things, by one rule (#972).
   `cx` or `x` in another unit). Every size in a
   glyph unit is a glyph size (`GoFishNode.isGlyph`), so `circle({ area })`
   placed on x only is a glyph on y too: it is given one size, in one unit,
-  on both axes, and one unit has one σ. A glyph size is a scale of its own,
-  keyed by its unit. No axis's σ scales it, and a coordinate transform does
+  on both axes, and one unit has one σ in each scale scope. A glyph size is
+  a scale of its own, keyed by its unit in the scope that owns the unit
+  (`KeyedDomains.glyphUnitKey`), so a chart with `scales` that owns the
+  unit sizes its glyphs over its own domain. No axis's σ scales it, and a coordinate transform does
   not warp it. A bubble in a scatter and a circle in a 2D histogram's cell
   are glyphs.
 - A **length of the space**. Every other data size is a length along its
@@ -1674,7 +1679,7 @@ reach past the plot. `circle({ w: "value" })` there is given its width on x,
 where a year places it, so it is a glyph, and its height is the same glyph
 size.
 
-Each glyph unit has one σ, found as the shared-measure σ is (#582): every
+Each glyph unit has one σ in each scope, found as the shared-measure σ is (#582): every
 glyph bounds it, and it is the smallest bound
 (`ScopeRegistry.glyphSigma`). A glyph's bound is the σ at which its own
 domain fills its room. A glyph in a cell has the cell for its room, which is
@@ -1682,7 +1687,7 @@ data on the axis that places it, so its pixels are known at its frame's σ;
 the largest σ that fits every glyph in its cell is
 `k = min_i(cell_i / d_i)`. A glyph at a point has the glyph range for its
 room, the same for every glyph, so the points bound σ by the range over the
-widest glyph of the unit (`KeyedDomains.unitWidth`). The range is one
+widest glyph of the unit in the scope (`KeyedDomains.unitWidth`). The range is one
 internal constant (`GLYPH_ROOM_PX`), a placeholder until chart options can
 set the range of a non-spatial scale. When no room bounds σ, every glyph of
 the unit is 0 wide and is drawn 0 wide at any σ, so σ is 0. The registry
@@ -1881,7 +1886,9 @@ the one σ its scope solves, which its map shares, and the #582 equal measure
 operation _on_ the registry, so the dump records the FINAL σ. Two axes share
 a unit when both their spaces are in one declared unit, or when each maps
 keyed domains of one unit and no other, and a mark ties that unit
-(`KeyedDomains.tiedUnitOf`). An axis that also maps another unit is
+(`KeyedDomains.tiedUnitOf`). The domains an axis maps are those of the
+set the node is in and of every set under it, not the whole scope's, so a
+glyph of another unit beside it does not untie it. An axis that also maps another unit is
 not in one measure with the other axis: a marginal histogram's counts on
 the top (y) and the right (x) sit beside the scatter's beak lengths, so the
 two count scales stay apart. An aspect-locked mark whose size is data,
@@ -1893,18 +1900,23 @@ a row of `circle({ h: "value" })` in a spread fits both axes at
 `σ = min(H / max v, W / Σv)`, and the value axis reads that σ. The aspect
 lock gives the other axis the same data length (`elaborateOwnDims`'s
 `dataSize`), so
-both axes claim it. The render root
-and a chart with a literal size on both axes both go through it. The chart
-solves its two scopes in the claim walk (`solveFixed`) and equalizes them
-there (`equalizeFixed`) before either claim is read. Both take the smaller σ,
-and on the other axis the scope root keeps its box: its claim takes the
-leftover pixels after the content in screen terms, so the content sits at the
-box's top-left and the root still claims its size. The content sits past the
-leftover before it by its seat (`seatInScope`): its data 0 where the scope has
-one, else its box, which starts `startPx` from the scope's start edge. This
-placement is provisional. Only an axis with a data width binds: a one-value
+both axes claim it. The render root, a chart with a literal size on both
+axes, and a node that solves both its axes in layout (a chart with `scales`
+and no size of its own, `solveLayerScales`) all go through it. The chart
+with a size solves its two scopes in the claim walk (`solveFixed`) and
+equalizes them there (`equalizeFixed`) before either claim is read. Both take the smaller σ,
+and on the other axis the scope root's box is its content's size at that σ:
+a stated size there is one the content fits inside, and the root claims no
+room its content does not use (see [Passes](/internals/layout/passes) for
+the rule for content that does not fill a box of a stated size). The
+content sits in its box by its seat (`seatInScope`): its data 0 where the
+scope has one, else its box, which starts `startPx` from the scope's start
+edge. Only an axis with a data width binds: a one-value
 axis (a one-point chart) has no width for σ to scale, so it takes the other
-axis's σ and keeps its value at the middle of its box.
+axis's σ and keeps its box, its value at the middle of it, with half the
+leftover pixels on each side. A root given its size only at render
+(`.render(el, { w, h })`) keeps that size as its picture, and its content
+sits at the top of the canvas.
 
 ### Nicing is a keyed-domain operation, applied on demand
 
@@ -1998,14 +2010,64 @@ does not flow into it. Units meet through the one join, `joinUnits`, with
 
 After the type walk, one pass builds the **keyed domain table**
 (`KeyedDomains` in `keyedDomains.ts`), once per render, before chrome and
-labels are elaborated: per space root (the render root, each coordinate
-transform), per axis and per unit after unification, the union of the
+labels are elaborated: per space root, per axis and per unit after
+unification, the union of the
 intervals at the top of every sharing set with that unit. The top of a set is
-where it stops: a child its parent detaches or nests, or the space root. A
+where it stops: a child its parent detaches or nests, or the space root. The
+space root is a function of the unit: the nearest scope around the set that
+owns the unit. The render root owns every unit; a chart or a layer with
+`scales` (`scaleScopes.ts`) owns the units it names. A key names a unit
+by a column, quantity or declared unit name of its class, or of the unit it
+is the square root of (`UnitVar.rootOf`, `unitVarNames`), so `rain` names the
+`√rain` an area channel draws. Nothing else starts a
+scope: a coordinate transform, a size, a slot and a child placed at a datum
+give their content an origin and a range over the scope's domains.
+Such a chart keeps its content's type on an owned axis (`_ownScale`) and
+reports nothing upward there; it is a σ scope
+on that axis (`isScope`), so with no size of its own it fills the room it is
+given (`undefined` claim), and with one it maps its own domain into it. Given
+no room there, it maps its domain into the default canvas and grows to hold
+its claim, as the render root does with no render size
+(`solveLayerScales`). Its
+axes, title and y direction read the owned type (`scopeSpace`, `yFrameIn`).
+Reporting no type upward gives up the domain, not the direction: a layer
+that reports no y type and orders nothing along y keeps the y type of the
+owners it holds (`_heldY`) and reads its direction from it, so a layer of
+owners seats its category axis where a layer of sharing charts does. Its
+`scales` moves to the outermost ring of chrome around it, so the
+scope holds its tick labels. That ring is the chart's box (`_chartRing`),
+for a chart and for a layer with `scales` alike. Where an owner puts its
+plot is one rule (`rangeOf`), the same with axes or without and at any
+depth, since chrome only adds around the plot. With a size of its own on
+the axis, its plot is that size. Otherwise, where its parent maps a domain
+there from siblings that share it (the parent's `scopeSpace`, which an
+owner parent keeps though it reports none), its plot is the plot that
+domain takes in the parent's σ, about the parent's data 0 (`aroundPlot`).
+That data 0 is its origin: its frame is measured from it
+(`solveLayerScales`), its parent seats it there as a free magnitude
+(`seatSpace`), and its baseline is there. Otherwise (along a chain, among
+owners, beside content with no data there) it fills the room it is given
+less its chrome, and with no data 0 to share its baseline is its start
+(`baselineIsStart`). In every case its zero is wherever its own domain
+puts it inside the plot: only the boxes line up, not the values.
+An overlaid child that no chain holds is
+given the room from its own start, where its claim puts it about the
+layer's origin, to the end of the layer's plot, so its plot ends where its
+neighbors' plots do however far its own chrome reaches before the origin,
+and content that claims none of the layer's σ still fills the plot. A
 child nested while it stays in its parent's set (placed at a datum, or the
 content of a data-valued box) measures its own extent from the datum or the
-box, so its domains are keyed in a frame of its own and never widen its
-parent's, even in the same unit.
+box, as does the content of a coordinate transform. Its values are **local**:
+measured from its own origin, so they never widen its parent's domain. The
+local values of a unit share one domain in the scope (the key's `/local`
+suffix), so the glyphs of a scatter or the columns of a mosaic are drawn to
+one domain, each at its own range. Where the scope's axis maps the same unit,
+the local domain also holds the axis's domain of positions (`joinLocal`), so
+a mosaic column's bars of rain are drawn over the whole rain axis, and the
+glyphs of a scatter over a rain axis share one domain that covers it. The
+positions' domain stays their own: a local value never moves where a
+position lands. `/local` is orthogonal to `/width`: `/width` says
+the values are lengths with no origin, `/local` says where the origin is.
 
 Every reader of a plan asks the same question of it: what is this child's
 place in its parent on this axis? `childRole` (`constraints/compose.ts`, next
@@ -2057,9 +2119,14 @@ claim is not room its parent can scale. The node claims the content's claim
 at the σ it solves, which sums to the size (`fixedClaim` in `layer.tsx`).
 Where its scope has a data 0, the claim keeps the content's split about it,
 since the node reports its content's type upward and a parent reads that
-type's claim from its data 0. Where the scope has none, the node places its
+type's claim from its data 0, which its frame puts `originPx` past the
+box's low edge (a one-value domain's in the middle of the box). Where the
+scope has none, the node places its
 content's box at its start edge (#1032), so the claim runs from there. It solves that σ once, through the
-registry (`solveFixed`), and its layout reuses the solution. A claim that is only pixels over
+registry (`solveFixed`), and its layout reuses the solution: its laid-out
+box is the box it solved, from its frame's 0, whatever its marks cover, so
+a glyph whose bars fill only part of a shared domain keeps its whole size
+and stands on its own baseline. A claim that is only pixels over
 a type wider than one value maps no domain (`mapsDomain` in `extent.ts`): it
 needs no canvas at the root, and a sized node has nothing to solve from it. A **data-valued** `w`/`h` (a field name, a `field(...)`
 expression, a per-entry array) is a value in its parent's unit, so the node
@@ -3363,8 +3430,8 @@ to a theming API than to axis inference: a discrete color or symbol
 channel resolves by looking up a category in an inherited theme scope,
 with local operators or marks able to override the palette.
 
-The current code does this with a `unit.color` map on `scaleContext`
-(seeded by `resolveColorScale` in `_node.ts`), which is enough for
+The current code does this with one color scale per unit in each color
+scope (made by `resolveColorScale` in `_node.ts`), which is enough for
 GoFish today but is not yet a general theming system. Future work. See
 [Color Scale Resolution](/internals/layout/color-scales) for what is
 implemented today.

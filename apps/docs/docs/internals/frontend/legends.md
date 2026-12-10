@@ -35,11 +35,13 @@ functions a future public API can override.
 
 A legend is the outermost ring of the chrome of the node that owns the color
 encoding (see [Axes](/internals/frontend/axes#the-elaboration-pass) for how
-`elaborateChrome` builds the rings). The color scale is resolved once for the
-whole render, by a walk from the chart root (`resolveColorScale`), so the root
-owns it. `layout()` builds `legendRing(scale, root)` when the scale has
-something to show (a non-empty categorical color map, or a continuous color
-scale) and stamps it on the root's chrome request, before chrome elaboration
+`elaborateChrome` builds the rings). The color scales are resolved once for
+the whole render, by a walk from the chart root (`resolveColorScale`), and the
+root owns every scale no chart below it owns, one per column its values come
+from (see [Color Scales](/internals/layout/color-scales)). `layout()` builds
+`legendRing({ colors, lengths }, root)` over those of the root's scales that
+have something to show (a non-empty categorical color map, or a resolved
+continuous color scale) and stamps it on the root's chrome request, before chrome elaboration
 wraps any node of the tree; `elaborateChrome` seats it as the root's outermost
 ring. The
 `axes` option plays no part in the color entry, so a color legend appears
@@ -52,9 +54,9 @@ entries the root gets no legend ring, and nothing reserves the column's
 width. The scale still colors the marks. A chart with 72 categories can keep its colors and drop a swatch
 column that would be taller than the chart.
 
-`legendRing` reads the resolved `scaleContext.unit` (the `color` map for a
+`legendRing` reads each resolved color scale (the `color` map for a
 categorical scale, or the `scaleFn` and `domain` for a continuous one) and
-builds `legendColumn` or `legendColorbar` from it. The color scale is resolved
+builds a `legendColumn` or a `legendColorbar` from it, one entry per scale. The color scale is resolved
 before chrome is elaborated and is not resolved again afterward. Chrome adds no
 data colors: legend fills are literal color strings (each colorbar band is
 `scaleFn(value)`, baked at elaboration time), never `isValue` data references.
@@ -73,8 +75,9 @@ label. Every swatch of the column is one size, so every label starts at one x. T
 [Axis direction](/internals/layout/passes#axis-direction)): the entries are listed
 top to bottom in the order they are given.
 
-A swatch's fill is the entry's key as a data value (`datum(key)`), so it
-resolves through the color scale as a mark's fill does. An entry whose paint is
+A swatch's fill is the paint the legend's own scale maps the entry to: a
+color is drawn as it is, since the legend reads the scale it describes and
+needs no binding. An entry whose paint is
 a pattern is filled with the pattern the scale built for it (`swatchFill`; see
 [Rendering: Pattern paints](/internals/core/rendering#pattern-paints)), copied
 with `anchor: "box"`, and `resolvePaint` reads that anchor as it does a mark's.
@@ -84,10 +87,11 @@ on the page, while the marks keep the palette's own anchor.
 The column's swatches are one size (`legendColumn`): the largest any entry
 needs each way. An entry's need is its paint's (`swatchSize`): 10×10 px for a
 color, and for a pattern at least two of its tiles each way, so a coarse
-pattern still reads as a pattern. A render has one color scale, so one swatch
-column; the length entries above it are drawn apart and do not join its size. The tile is known only once the
-pattern is laid out; `layoutPatterns` lays out every pattern a palette holds
-right after the color scale is resolved, before the legend is built.
+pattern still reads as a pattern. Each color scale a scope owns has its own
+swatch column, sized apart; the length entries above them are drawn apart and
+do not join their size. The tile is known only once the pattern is laid out;
+`layoutPatterns` lays out every pattern a scale maps a value to right after
+the color pass, before any legend is built.
 
 The order is the one the plot lays its color series out in down the screen,
 when it lays them out along y, and the color scale's own otherwise. The legend
@@ -193,10 +197,19 @@ stacks share the root's space share one entry.
 
 The entry is drawn at the root's σ, so two cases are not covered yet
 (TODO(#1322)). A length scale that a coordinate transform maps, such as a
-polar stream, is mapped in the coord's units, not in pixels of the page, so
-`lengthScales` skips a coord's space root. And where sized panels map one
-domain at different σs, there is no one σ to show: the root fits its own,
-and the entry is drawn at it.
+polar stream, is mapped in the coord's units, not in pixels of the page, and
+a local domain (a glyph's, a mosaic column's, a coord's content) is drawn at
+each part's own range, so `lengthScales` skips every local domain. And where
+sized panels map one domain at different σs, there is no one σ to show: the
+root fits its own, and the entry is drawn at it.
+
+A chart or layer below the root that owns color scales (`scales`) draws their
+color entries beside itself: the render's legend pass gives its node a
+`legendRing` of its own (`ownColorScales`, in `gofish.tsx`). Its own `legend`
+option (`_chartLegend`, on a chart or a `layer`) turns it off, and so does the
+render's, which reaches every legend under it. It has no length entries.
+Where such a legend goes, and whether panels that own the same scale share
+one, is the legends step (TODO(#1322)).
 
 ## Sizing: the legend takes room
 

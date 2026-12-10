@@ -2,6 +2,7 @@
 // @wiki Axes — /internals/frontend/axes
 // </gofish-wiki>
 
+import type { Size } from "../dims";
 import { breadthFirst, GoFishNode } from "../_node";
 import { Rect } from "../shapes/rect";
 import { Text, estimateTextDimensions } from "../shapes/text";
@@ -9,6 +10,7 @@ import { FALLBACK_FONT_FAMILY } from "../shapes/fontUtils";
 import { Spread } from "../graphicalOperators/spread";
 import { ref } from "../shapes/ref";
 import { Constraint } from "../constraints";
+import { startsScope } from "../scaleScopes";
 import {
   axisName,
   type AlignAnchor,
@@ -40,6 +42,7 @@ import {
 } from "../underlyingSpace";
 import type { AxesOptions, AxisOptions } from "../gofish";
 import {
+  defaultAxisSide,
   orientSide,
   wrapperDirection,
   type AxisDirection,
@@ -65,23 +68,6 @@ import {
   nominalMs,
   zoned,
 } from "../calendar";
-
-/**
- * The edge an axis on `dim` seats on when its `side` is not given, in the
- * owner's axis order (`"start"` or `"end"`). A continuous x axis sits at the
- * bottom of the screen (`crossDirection` is its owner's y direction). Every
- * other axis takes `"start"` in
- * its frame: a y axis sits on the left, and a category x axis sits at the
- * start of its y (the bottom of a bar chart, the top of a heatmap).
- */
-export function defaultAxisSide(
-  dim: 0 | 1,
-  space: UnderlyingSpace | undefined,
-  crossDirection: AxisDirection
-): "start" | "end" {
-  if (dim === 1 || space === undefined || !isCONTINUOUS(space)) return "start";
-  return orientSide("end", crossDirection);
-}
 
 /**
  * Axis elaboration: turn an inferred axis into ordinary GoFish shapes +
@@ -1294,7 +1280,9 @@ function elaborationsFor(
     ],
     issues: [...below.issues],
   };
-  const space = node._underlyingSpace;
+  // The types its axes are over: on an axis whose scale it owns, its
+  // content's (`GoFishNode.scopeSpace`).
+  const space = node.scopeSpaces();
   const owns = (dim: 0 | 1) => (dim === 0 ? node.axis.x : node.axis.y) === true;
   // A node that draws no axis elaborates nothing.
   if (!space || (!owns(0) && !owns(1)))
@@ -1652,11 +1640,7 @@ export async function elaborateChrome(
   node._chromeRequest = undefined;
   const titles = ([0, 1] as const).map((dim) =>
     owned[dim] && request !== undefined
-      ? chartAxisTitle(
-          request.axes,
-          dim,
-          spaceTitle(node._underlyingSpace?.[dim])
-        )
+      ? chartAxisTitle(request.axes, dim, spaceTitle(node.scopeSpace(dim)))
       : undefined
   ) as [string | undefined, string | undefined];
   const legend = request?.legend;
@@ -1724,8 +1708,11 @@ export async function elaborateChrome(
     { carryEffect: true }
   );
   // A chart is placed whole, its chrome with it (#1241): its outermost ring
-  // is its box (`GoFishNode._chartRing`).
-  if (node._chartBox !== undefined) root._chartRing = true;
+  // is its box (`GoFishNode._chartRing`). So is a layer that owns scales,
+  // which draws its axes around itself as a chart does (its `scales` moved
+  // to that ring, `wrapPreservingIdentity`).
+  if (node._chartBox !== undefined || startsScope(root._scales))
+    root._chartRing = true;
 
   return { node: root, changed: true, fold };
 }

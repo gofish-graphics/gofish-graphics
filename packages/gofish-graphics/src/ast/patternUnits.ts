@@ -35,9 +35,7 @@ import {
   tileOf,
   type PaintsFound,
   type ResolvedPattern,
-  type ScalePatterns,
 } from "./paint";
-import type { Color as ColorConfig } from "../families/color";
 import type { MaybeValue } from "./data";
 
 /** A color option of a pattern, as a mark's `fill` takes it. */
@@ -137,58 +135,54 @@ export async function resolvePattern(
   });
 }
 
-/** Lay out a unit in a render session that shares the color scale, and
- *  lower it: `layout()` itself, which the caller passes. */
+/** Lay out a unit in a render session of its own, and lower it: `layout()`
+ *  itself, which the caller passes. */
 export type LayOutUnit = (
   unit: GoFishNode,
   session: RenderSession
 ) => Promise<DisplayList.DisplayItem[]>;
 
-/** Lay out one pattern's unit, and cut its items into one tile. */
+/** Lay out one pattern's unit, and cut its items into one tile. The unit's
+ *  nodes took the color scopes of the node it paints in the render's color
+ *  pass, so its data paints are drawn in that node's scales. */
 async function layOutPattern(
   p: ResolvedPattern,
-  session: RenderSession,
   layOut: LayOutUnit
 ): Promise<void> {
-  const items = await layOut(p.unit, {
-    tokenContext: new Map(),
-    scaleContext: session.scaleContext,
-  });
+  const items = await layOut(p.unit, { tokenContext: new Map() });
   p.tile = tileOf(items.map(strip), p.pattern.spacing);
 }
 
-/** The patterns a color config's palette holds. */
-const palettePatterns = (config: ColorConfig | undefined): Pattern[] =>
-  config?._tag === "palette" && typeof config.values !== "string"
-    ? Object.values(config.values).filter(isPattern)
-    : [];
-
 /**
- * Lay out every pattern the render paints with, once the color scale is
+ * Lay out every pattern the render paints with, once the color scales are
  * resolved and before anything is lowered: each pattern the tree paints
- * with, as the color walk found them (`found`), and each pattern of a
- * palette the render applies (the scale's own config and the configs in
- * `found`), built with no rows into the scale's `patterns` map, which
- * `resolvePaint` reads for a value the scale maps to a pattern. A pattern
- * the walk reached twice (a unit's own layout walks it too) is laid out
- * once: it has its tile.
+ * with, as the color pass found them (`found.patterns`), and each pattern a
+ * categorical scale maps a value to (a palette of patterns), built with no
+ * rows into that scale's `patterns` map, which `resolvePaint` reads for a
+ * value the scale maps to a pattern. A palette's pattern is built per scale,
+ * as a palette's color is assigned per scale. A pattern reached twice (one
+ * value shared by several marks) is laid out once: it has its tile. A
+ * palette pattern's unit has no rows, so it reads no field: drawing a
+ * palette's pattern in another column's colors needs ranges keyed by unit
+ * (#1324).
  */
 export async function layoutPatterns(
   found: PaintsFound,
-  session: RenderSession,
   layOut: LayOutUnit
 ): Promise<void> {
-  for (const p of found.patterns)
-    if (p.tile === undefined) await layOutPattern(p, session, layOut);
-  const scale = session.scaleContext.unit as {
-    colorConfig?: ColorConfig;
-    patterns?: ScalePatterns;
-  };
-  for (const config of [scale?.colorConfig, ...found.configs])
-    for (const value of palettePatterns(config)) {
-      if (scale.patterns?.has(value)) continue;
+  // A palette's patterns first: built with no rows, they read no data, and
+  // a unit of the tree may draw in them (`Pattern.lines({ color: "sex" })`
+  // under a palette of patterns).
+  for (const scale of found.scales)
+    for (const value of scale.color?.values() ?? []) {
+      if (!isPattern(value) || scale.patterns?.has(value)) continue;
       const built = await resolvePattern(value);
       (scale.patterns ??= new Map()).set(value, built);
-      await layOutPattern(built, session, layOut);
+      await layOutPattern(built, layOut);
     }
+  // The walk lists a pattern before the patterns its unit paints with, so
+  // the tree's are laid out last first: a unit's own patterns are tiled
+  // before the unit is.
+  for (const p of [...found.patterns].reverse())
+    if (p.tile === undefined) await layOutPattern(p, layOut);
 }

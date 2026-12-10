@@ -12,7 +12,7 @@ import { slotOf } from "../constraints/shared";
 import { fmtNum, type ChromeRing } from "../elaborationUtils";
 import { ticks as d3Ticks, tickStep } from "d3-array";
 import { datum } from "../data";
-import type { CategoricalScale, ContinuousColorScale } from "../gofish";
+import type { CategoricalScale, ColorScale } from "../gofish";
 import { orientSide, wrapperDirection } from "../axisDirection";
 import { keysDownTheScreen } from "../constraints/distribute";
 import {
@@ -79,12 +79,16 @@ function swatchSize(built: ResolvedPattern | undefined): Size {
   };
 }
 
-/** What a swatch is filled with: a color entry's key, through the color
- *  scale as a mark's fill is; a pattern entry's built pattern, anchored to
- *  the swatch's own box, as a mark's `anchor: "box"` pattern is, so every
- *  swatch starts with a whole tile at its corner. */
-function swatchFill(key: any, built: ResolvedPattern | undefined): PaintValue {
-  if (built === undefined) return datum(key);
+/** What a swatch is filled with: the paint its scale maps the entry to. A
+ *  color is drawn as it is (the legend reads its own scale, so it needs no
+ *  binding); a pattern is the one the scale built for the entry, anchored
+ *  to the swatch's own box, as a mark's `anchor: "box"` pattern is, so
+ *  every swatch starts with a whole tile at its corner. */
+function swatchFill(
+  paint: PalettePaint,
+  built: ResolvedPattern | undefined
+): PaintValue {
+  if (built === undefined) return paint as string;
   return resolvedPattern({
     ...built,
     pattern: { ...built.pattern, anchor: "box" },
@@ -115,6 +119,7 @@ export async function legendColumn(
 ): Promise<GoFishNode> {
   const entries = [...colorMap].map(([key, paint]) => ({
     key,
+    paint,
     built: builtPattern(paint, patterns),
   }));
   const sizes = entries.map((e) => swatchSize(e.built));
@@ -123,8 +128,8 @@ export async function legendColumn(
     w: Math.max(SWATCH_SIZE, ...sizes.map((s) => s.w)),
     h: Math.max(SWATCH_SIZE, ...sizes.map((s) => s.h)),
   };
-  const rows = entries.map(({ key, built }) =>
-    legendRow(key, swatchFill(key, built), size)
+  const rows = entries.map(({ key, paint, built }) =>
+    legendRow(key, swatchFill(paint, built), size)
   );
   // `Spread` returns a PromiseWithRender — await the real node.
   const col = (await (Spread as any)(
@@ -356,8 +361,9 @@ async function lengthEntryNode(e: LengthEntry): Promise<GoFishNode> {
  * axes/elaborate.tsx): one column of entries, one per scale that has no
  * place in the plot, seated just right of the box inside the ring (the
  * owner with its axes and titles) and top-aligned with it. Length entries
- * head the column (`lengthEntryNode`), and the color scale's swatch column,
- * or its colorbar for a continuous (gradient) scale, hangs below them.
+ * head the column (`lengthEntryNode`), and each color scale's swatch
+ * column, or its colorbar for a continuous (gradient) scale, hangs below
+ * them, in the order the scales were first seen.
  *
  * `owner` is the node the legend describes, without its chrome: a
  * categorical legend lists its entries in the order `owner` lays them down
@@ -366,22 +372,20 @@ async function lengthEntryNode(e: LengthEntry): Promise<GoFishNode> {
  */
 export async function legendRing(
   scales: {
-    color?: CategoricalScale | ContinuousColorScale;
+    colors: ColorScale[];
     lengths: LengthEntry[];
   },
   owner: GoFishNode
 ): Promise<ChromeRing | undefined> {
-  const { color, lengths } = scales;
-  const entries = [
-    ...(await Promise.all(lengths.map(lengthEntryNode))),
-    ...(color === undefined
-      ? []
-      : [
-          "scaleFn" in color
-            ? await legendColorbar(color.scaleFn, color.domain)
-            : await legendColumn(legendEntries(color, owner), color.patterns),
-        ]),
-  ];
+  const { colors, lengths } = scales;
+  const entries = await Promise.all(lengths.map(lengthEntryNode));
+  // One entry per color scale: a scope keys a scale per unit.
+  for (const color of colors)
+    entries.push(
+      "scaleFn" in color
+        ? await legendColorbar(color.scaleFn, color.domain)
+        : await legendColumn(legendEntries(color, owner), color.patterns)
+    );
   if (entries.length === 0) return undefined;
   // The legend tops out with the content.
   const top = orientSide<"start" | "end">("start", wrapperDirection(owner));

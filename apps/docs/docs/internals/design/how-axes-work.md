@@ -209,7 +209,8 @@ constraints that place nodes, not cut at every `chart()` boundary (see
 [Measure-keyed domains](/internals/design/measure-keyed-domains)). The rule below is
 the first form of #1114. Rules 2 and 4 hold as built. Rules 1 and 3 do not: two
 separate charts that plot the same column share a domain wherever they sit, unless a
-`layer({ coord })` starts a new space. The note's section 10 says why.
+chart or `layer` names their unit in `scales` (until 2026-12-08 a `layer({ coord })`
+also started a new space; it no longer does). The note's section 10 says why.
 
 ### The problem
 

@@ -69,7 +69,7 @@ Color.gradient(stops); // constructor
 
 - `string` → named scheme stops, interpolate in CIE Lab (D65 white point, CSS Color 4 conversions) via culori
 - `string[]` → use as stops, interpolate in CIE Lab (D65 white point, CSS Color 4 conversions) via culori
-- A gradient becomes a single **continuous color scale** — `createGradientScale(config, [min, max])` returns a reusable `(value) => string` (stops parsed once, `t = (value - min) / (max - min)` clamped to `[0, 1]`, each lookup computed afresh so a value's color never depends on earlier lookups; a `NaN` value gives `#cccccc`). This one `scaleFn` is the source of truth for the encoding: both the mark fills (`resolveColorChannel`) and the [colorbar legend](/internals/frontend/legends) read it, so a value and its swatch on the bar always agree. `min`/`max` span the full subtree domain.
+- A gradient becomes a single **continuous color scale** — `createGradientScale(config, [min, max])` returns a reusable `(value) => string` (stops parsed once, `t = (value - min) / (max - min)` clamped to `[0, 1]`, each lookup computed afresh so a value's color never depends on earlier lookups; a `NaN` value gives `#cccccc`). This one `scaleFn` is the source of truth for the encoding: both the mark fills (`resolveColorChannel`) and the [colorbar legend](/internals/frontend/legends) read it, so a value and its swatch on the bar always agree. `min`/`max` span every value of the scale in its scope, wherever the statement is (see below).
 
 ### Named scheme registry (`colorSchemes.ts`)
 
@@ -82,27 +82,88 @@ Color.gradient(stops); // constructor
 
 ### Two-pass color resolution (`_node.ts` `resolveColorScale()`)
 
-1. `collectColorValues()` walks subtree, collects unique fill values in encounter order. When every value was read from a column whose levels the chart's `schema` declares (`HasLevels`, from `Domain.discrete`, carried on the value as `DatumValueImpl.fieldType`), and those columns' levels are the same list, compared by value, the palette branch lists them in the levels' order instead, so the legend follows the declared order even when the first row lacks a level (see [Column types](/internals/core/underlying-space#column-types-the-chart-schema)). TODO(#984): a diverging palette driven by `HasMidpoint`.
+1. `collectColorValues()` walks the render root once per pass, the first time a statement needs it, and collects each scale's unique values in encounter order, the columns they come from, and their declared levels; `colorValuesOf(scale)` reads them. However many charts state a color, the pass reads each paint once, so its work grows with the figure. When every value was read from a column whose levels the chart's `schema` declares (`HasLevels`, from `Domain.discrete`, carried on the value as `DatumValueImpl.fieldType`), and those columns' levels are the same list, compared by value, the palette branch lists them in the levels' order instead, so the legend follows the declared order even when the first row lacks a level (see [Column types](/internals/core/underlying-space#column-types-the-chart-schema)). TODO(#984): a diverging palette driven by `HasMidpoint`.
 2. Dispatch on `_tag`:
-   - `"gradient"` → compute numeric min/max, build one continuous scale via `createGradientScale(config, [min, max])` and store it (with the domain) on `scaleContext.unit` as a `ContinuousColorScale`. First writer wins: the root resolves the full-subtree domain, and deeper re-entries are skipped (a `resolved` flag) so they can't shrink it. No per-value color map is enumerated for gradients.
-   - `"palette"` → assign `assignPaletteColor(config, key, index)` per value into the `color` map (`CategoricalScale`)
-3. Falls back to `color6` cycling when no `colorConfig` is set
+   - `"gradient"` → compute numeric min/max, build one continuous scale via `createGradientScale(config, [min, max])` and store it (with the domain) on the color scale as a `ContinuousColorScale`. The domain is collected over the scale's scope, not over the chart that states the gradient: every value that scale maps, which is every value of its column under the chart that owns it (see below). So sibling charts that each state one gradient share one extent, whatever their order (#1422). No per-value color map is enumerated for gradients. A gradient maps numbers: a scale with no numeric value (a categorical column the statement reaches) is left categorical, has no colorbar, and takes `color6` as a scale no statement reaches does, so its values are drawn as colors and listed in the legend.
+   - `"palette"` → assign `assignPaletteColor(config, key, index)` per value into the `color` map (`CategoricalScale`). The values are collected over the scale's scope too, so a value's index, and its color, is its place among every value of the scale, and sibling charts that each state one palette give two keys two colors.
+3. Falls back to `color6` cycling for every scale no statement gave a range, whether or not a `colorConfig` is set
 
-A color value may be a pattern (`Pattern.lines({ color: "sex" })`, see
-[Rendering: Pattern paints](/internals/core/rendering#pattern-paints)).
-A node takes its `fill` and `stroke` as its `paints`, and one walk reads them
-all: `forEachColorSeed()` hands the scale one paint of the node's own, its
-first that is data (the fill before the stroke; a data stroke beside a data
-fill is drawn as its value says), and each pattern's background when that is
-data, and
-`forEachColorChild()` hands the walk each child and the unit of each of the
-node's `patterns`, so the unit's own colors join the scale like any mark's. A
-node with no pattern allocates nothing for this. The same walk gathers the
-patterns and the applied `colorConfig`s into `PaintsFound` for
-`layoutPatterns`. Under a node that resolved its subtree with the scale's own
-config, the walk only gathers (`covered`). A palette may also hold patterns
-(`Color.palette([Pattern.lines, Pattern.dots])`): `assignPaletteColor` returns
-the pattern as the key's paint, and the `color` map holds it (`PalettePaint`).
+A color scale belongs to a scope and to a unit. The scope is the chart that
+owns the values' scale: the nearest chart around the node that holds them
+whose `scales` names their column or quantity, or is `"independent"`
+(which owns every color, one read through a function included, `colorOwner`), else the render root
+(`GoFishNode.colorScopeOf`, `scaleScopes.ts`). Within a scope, the values of each unit have a scale of
+their own (`colorKey`). The unit is the one the column's schema declares, by
+its name, or, for a unit of levels, by its levels, which compare by value as
+the legend's order does (#1197); a column with no declared unit is its own
+unit (#1114). So a domain never mixes units, two charts that state different
+gradients on different columns each map their own column over its own
+extent, and two columns of one unit of levels share one scale and one
+legend entry. The pass makes every scale
+before it applies any statement.
+
+Every paint a node has takes part: a node lists its paints (`paints`: a
+shape's fill and stroke), and the pass binds each data-valued one, on the
+node that holds it, to the scale of its unit in that node's scope
+(`GoFishNode.colorScaleOf`). The nodes of a pattern's unit hold their
+paints in the scope of the node the pattern paints. Shapes read their paint
+with `resolvePaint(fill, node, pageBox)` (`paint.ts`), which reads that
+binding. The binding is per node, so one paint object held by nodes in two
+scopes (one `datum("x")` in two charts that each own their colors) is drawn
+by each scope's own scale. A value borrowed from another node is drawn with
+the node it is borrowed from: a connector borrows the color value of the
+first mark it connects (its `color`), and draws in that mark's color even
+when the mark is inside a chart that owns its color scale and the connector
+is not. A node made after the pass (a chrome ring) changes nothing.
+
+A fill and a stroke follow one rule: every data paint takes a scale. A
+function's values are data like a column's, so a stroke
+`d => d.rain > 50 ? "black" : "white"` maps `"black"` and `"white"` to
+palette colors and lists them in the legend. (A value that is already a
+hex, `rgb` or `hsl` color is drawn as it is, as the default range skips it.)
+A literal color is given as a constant (`stroke: "black"`), which no scale reads. A function reads no
+column, so its values have a scale of their own in the scope, apart from a
+column's even when they are the same categories: `fill: "station"` beside
+`stroke: d => d.station` lists each station twice. Reading both from the
+column (`stroke: "station"`) gives them one scale.
+
+A statement (a chart's `color`, its node's `colorConfig`) is applied where it
+is made, to the scales of the values under it. Ranges are not keyed by unit
+yet (#1324): the first statement to reach a scale gives its range, a
+palette's or a gradient's, and a `resolved` flag on the scale keeps a later
+one from changing it. So two charts that state different ranges on one
+column (two gradients, or a palette and a gradient) both draw the first. A
+scope's legend draws one entry per scale it owns, the render root's beside
+the whole graphic and a nested chart's beside that chart, unless its `legend`
+or the render's turns color off. A gradient that maps no value has no entry.
+Two units colored in one scope each cycle `color6`, or take the palette, from
+its start, so their colors can repeat; where the legends go and how scales of
+several columns share colors is left to the legends step (#1322).
+
+A paint may be a pattern (`Pattern.lines({ color: "sex" })`, see
+[Rendering: Pattern paints](/internals/core/rendering#pattern-paints)), and a
+pattern goes through the same binding as a color. A node's `patterns` are the
+patterns among its `paints`. A pattern's unit, built over the node's rows, and
+its background are part of that node's drawing, so their data paints are the
+node's own (`dataPaints`): the pass binds them in the scope of the node the
+pattern paints, as it binds the node's fill. So `Pattern.lines({ color: "sex" })`
+under a chart that owns `sex` draws its lines in that chart's `sex` scale. A
+node with no pattern allocates nothing for this.
+
+A palette may also hold patterns (`Color.palette([Pattern.lines, Pattern.dots])`):
+`assignPaletteColor` returns the pattern as the key's paint, and the scale's
+`color` map holds it (`PalettePaint`). A palette of patterns is a range like a
+palette of colors, so it is keyed and scoped the same way: a chart that owns
+`sex` restarts the palette over its own values, and sibling charts that state
+one palette of patterns on a shared scale give one key one pattern. The pass
+returns every scale it made and every pattern the tree paints with
+(`PaintsFound`). Right after it, `layoutPatterns` builds, for each scale, the
+patterns its `color` map maps a value to, with no rows, into that scale's own
+`patterns` map, which `resolvePaint` reads, and the legend of the scope that
+owns the scale draws them as swatches. A palette pattern's unit has no rows,
+so a field name inside it does not read a field; that needs ranges keyed by
+unit (#1324).
+
 A node's `color`, the one color that stands for it for a `ref` and for a
 connector's default paint, is not read from its paints: each mark declares
 it, as a color and never a pattern (`colorOf` in `paint.ts`). A shape
@@ -110,11 +171,6 @@ declares its data fill, else its stroke (`shapeColor`); a text its fill; a
 tween its data fill. A mark whose declared paint is a pattern has no color,
 so a line over it falls back to black. A tooltip's swatch does not read it:
 it takes the drawn item's stroke (`interaction/tooltipFocus.ts`).
-The pattern built from it lives in the scale's own `patterns` map, which
-`layoutPatterns` fills from the palette's entries, right after the walk, and
-`resolvePaint` reads. Its unit is built with no rows, so a field
-name inside a palette pattern does not read a field; that needs a scale per
-field (#1324).
 
 The scale also records which data fields it maps, not only which values: every
 branch reads the field off each colored node's color value (`getValueField`)

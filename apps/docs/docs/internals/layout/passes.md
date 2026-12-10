@@ -46,9 +46,8 @@ The rendering process begins with the `gofish()` function in `src/ast/gofish.tsx
 ```tsx
 const runGofish = async (): Promise<LayoutData> => {
   const session: RenderSession = {
-    scopeContext: new Map(),
-    scaleContext: { unit: { color: new Map() } },
-    keyContext: {},
+    tokenContext: new Map(),
+    colorConfig,
   };
 
   try {
@@ -64,8 +63,6 @@ const runGofish = async (): Promise<LayoutData> => {
 
     return {
       ...layoutResult,
-      scaleContext: session.scaleContext,
-      keyContext: session.keyContext,
     };
   } finally {
     // session is per-run and naturally discarded here
@@ -92,11 +89,10 @@ The layout phase is handled by the `layout()` function, which performs multiple 
 
 **Location**: `src/ast/gofish.tsx:272-275`
 
-Three per-run session contexts are initialized:
+Two per-run session contexts are initialized:
 
-- **`scopeContext`**: Manages variable scoping and data bindings (type: `Map`)
-- **`scaleContext`**: Stores computed color scales and scale mappings (type: `{ unit: { color: Map<any, string> } }`)
-- **`keyContext`**: Maps string keys to nodes for axis labeling (type: `{ [key: string]: GoFishNode }`)
+- **`tokenContext`**: Maps `createName` tokens to the nodes refs resolve against (type: `Map`)
+- **`colorConfig`**: The render's own color statement, applied at the root unless the root states one of its own
 
 These are attached to the render session and propagated to the node tree, rather than stored as module-global mutable state. This establishes clean state for the rendering process and ensures no interference between multiple chart renders.
 
@@ -109,35 +105,36 @@ without one never loads the polyfill.
 
 ### Pass 2: Color Scale Resolution
 
-**Location**: `src/ast/gofish.tsx:172`
+**Location**: `layoutOnce` in `src/ast/gofish.tsx`, once per render, before `layout()`
 
 ```typescript
-const found: PaintsFound = { patterns: [], configs: [] };
-child.resolveColorScale(found);
+await layoutPatterns(root.resolveColorScale(), layOutUnit);
 ```
 
 **Implementation**: `src/ast/_node.ts:175-192`
 
 This pass traverses the tree and:
 
-- Identifies color encodings (e.g., `fill: "category"` in bar charts)
-- Assigns colors from the `color6` palette
-- Stores mappings in `scaleContext.unit.color`
+- Identifies color encodings (e.g., `fill: "category"` in bar charts), on every paint a node has (its fill and its stroke)
+- Makes one color scale per unit in each color scope (the render root, and a chart or layer that owns a scale with `scales`), and binds each data-valued paint, on the node that holds it, to its scale in that node's scope (`GoFishNode.colorScaleOf`)
+- Gives each scale its range: a `color` statement's palette or gradient, else the `color6` palette. A scale the statement does not reach (a categorical scale under a gradient) takes `color6` too
 
 **Example**: In a bar chart with `fill: "category"`, each unique category value gets assigned a color from the palette.
 
-**Patterns.** Right after it, `layout()` calls `layoutPatterns`
-(`src/ast/patternUnits.ts`) once. A pattern `fill` or `stroke` was already built
-over the mark's rows when the mark read its channels; its unit is an ordinary
-node among its node's `patterns`, and its colors joined the scale through
-`forEachColorChild()` in `_node.ts`. The color walk gathered every such
-pattern, and every `colorConfig` a node applied, into `found`, so this step
-walks no tree: it lays out the unit of each gathered pattern with `layout()`
-itself in a session that shares the scale, lowers it, and stores the tile on
-the pattern for the shapes' `lower` to read. It then builds each pattern a
-palette holds (the scale's own config and the gathered ones) from the
-palette's entries, and lays it out the same way, so the legend and every
-lowering find it built (see
+**Patterns.** Right after it, `layoutPatterns` (`src/ast/patternUnits.ts`)
+runs once. A pattern `fill` or `stroke` was already built over the mark's rows
+when the mark read its channels; its unit is an ordinary node among its node's
+`patterns`, and the color pass bound the unit's data paints in the scope of
+that node (`dataPaints()` in `_node.ts`). The pass returned every pattern the
+tree paints with and every scale it made (`PaintsFound`), so this step walks
+no tree. It first builds each pattern a scale's `color` map maps a value to (a
+palette of patterns), with no rows, into that scale's `patterns` map, then lays
+out the unit of each gathered pattern, the patterns a unit paints with before
+the unit. Each unit is laid out with `layout()` itself in a session of its own
+(its nodes hold their bindings from the color pass), and lowered, and the tile
+is stored on the pattern
+for the shapes' `lower` to read. `layout()` runs no color pass of its own, so
+a unit draws in the scales of the node it paints (see
 [Rendering: Pattern paints](/internals/core/rendering#pattern-paints)).
 
 ### Pass 3: Reference Resolution
@@ -572,7 +569,13 @@ A `ref` stores a pixel copy of its target, so it is read through its parent's vi
 like any child. An elaboration wrapper (axes, labels, titles, a legend) builds its
 constraints before its own space is resolved, so it reads its direction off
 `wrapperDirection(node)`: the direction of a layer that reports the wrapped node's
-spaces and takes its parent. A side named on the screen (the top, the bottom) is
+spaces and takes its parent. A node that owns its content's scale on y
+(`scales`) reports nothing there, so its direction reads the type it keeps
+(`_ownScale`), and a layer that reports no y type and orders nothing along
+y reads the y type of the owners it holds (`_heldY`, set by `layer`'s type
+hook). Its `scales` moves to the outermost ring of its chrome, so
+that ring is the node that keeps the type, and the chrome inside it reports
+the same type and reads the same frame. A side named on the screen (the top, the bottom) is
 turned into the side in a frame's axis order by `orientSide("start" | "end",
 direction)`. Geometry a node keeps for its own `lower` (a connector's paths, an
 arrow, a polygon's vertices, a tween's run) is in its axis order too; `lower`
@@ -638,28 +641,32 @@ in one TIED unit: an aspect-locked mark whose size is data (`circle({ r })`,
 `circle({ h })`, an `ellipse` with `aspectRatio`) draws one value of its unit as
 a length on both axes, so it ties the unit (`tieUnit` in the type walk, #1087), and
 the axes equalize when each maps that unit and no other
-(`KeyedDomains.tiedUnitOf`). An axis that also maps another unit (a marginal
+(`KeyedDomains.tiedUnitOf`: the domains of the node's own set and the sets
+under it). An axis that also maps another unit (a marginal
 histogram's count beside the scatter's) is not one measure with the other
 axis, so a tied unit the two merely both contain does not equalize them. The
-binding axis fills, and on the other the box keeps
-its size and the content sits at its top-left, the leftover empty after it in
-screen terms (its claim takes the leftover at its far end, or at its start for a
-y that grows upward). Stage 6c makes this a named `equalizeMeasure` operation
+binding axis fills, and on the other the box is the content's size at
+the shared σ, so a stated size there is one the content fits inside (below).
+A one-value axis keeps its box, its value at the middle of it.
+A root given its size only at render (`.render(el, { w, h })`) keeps that
+size as its picture, and its content sits at the top of the canvas. Stage 6c makes this a named `equalizeMeasure` operation
 _on_ the scope registry rather than an inline rewrite, so it is the one
 post-solve σ adjustment on the registry's books and `GOFISH_DUMP_SCOPES` records
 the final σ. A chart with a size of its own on both axes makes the same
-adjustment to its own scopes through it (`equalizeFixed`). Where the leftover
-goes is provisional, to be revisited once real use suggests a preference.
+adjustment to its own scopes through it (`equalizeFixed`), and so does a
+node that solves both its axes in layout (`solveLayerScales`), such as a
+chart with `scales` and no size of its own.
 (After the scope dump, `GOFISH_DUMP_SHARING` prints each layer's sharing sets,
 see [Underlying Space](/internals/core/underlying-space). It only reads the tree.)
 It is type equality, not a knob, and a single-coordinate-space coupling
 — it does not reach sizes solved in separate nested operator scopes. A chart
 with a literal `w` and `h` (`chart(data, { w, h })`) is a sized node that solves
 its own scopes in the claim walk, so it applies the same equality there
-(`ScopeRegistry.equalizeFixed`): both axes take the smaller σ, and the chart
-still claims its size, its content at that σ at the box's top-left. (Its layout
-box is still the hull of its content, so a chart rendered alone draws only the
-content's width.)
+(`ScopeRegistry.equalizeFixed`): both axes take the smaller σ, and on the
+axis that did not bind the chart claims its content's size at that σ, beside
+its axes. Its layout box is the box it solved (`fixedSolve`), so a chart
+with circles sized by area in `chart({ w: 500, h: 200 })` is as tall as its
+tallest circle, with no empty band above it.
 After layout it
 reads the chart's _final_ extent back off the root via `child.dims[i].size`, so an
 unsized axis still yields a concrete SVG size (e.g. a no-width bar chart gets
@@ -991,14 +998,20 @@ fixed-size nodes report their size).
   both reach the domain's ends, so its axes frame the domain's corner, and
   the room handed to it counts the domain as plot, not as dressing.
 - **The layout.** A ring lays its content out in the room its chrome leaves
-  (`plotRooms` in `layer`), and seats it at its origin on both axes, as any
-  layer seats a child it pins at a literal pixel. A chart is placed whole, its chrome
+  (`plotRooms` in `layer`), and seats it at its data 0 on both axes, where
+  its frame puts a child of the content's type (`seatInScope`). That is the
+  ring's own origin, except in a ring that solves a scope of its own (one
+  that owns a scale, whose frame is measured from its parent's data 0 where
+  it takes its range from its siblings, `GoFishNode.rangeOf`). A chart is placed whole, its chrome
   with it: on an axis with no data 0 (a spread of bands) it has no baseline
   to share, so a baseline alignment seats it by its start in reading order
   (`GoFishNode.baselineIsStart`: the chart's box reports its start as its
   baseline through `localAnchor`, and the claim walk's stand-in through
   `ClaimChild.startBaseline`, #1241), and a caption above a bar chart starts where the
   chart's tick labels do. On an axis with a data 0 it keeps that baseline.
+  A node that owns its content's scale on an axis reports no type there,
+  and has a data 0 to share only where it takes its range from its
+  siblings; anywhere else its baseline is its start, chrome or none.
   Every other box keeps its own origin (a layer of literal positions, a
   rotated label's pivot). Which origin a pinned content's own constants are
   about (a noise offset, a label slot) is still open (#1239): the claim walk
@@ -1013,11 +1026,32 @@ fixed-size nodes report their size).
   no domain is fitted by the same fit, which solves no scope there, and
   claims the size and the reach of what dresses it where its plot fills
   the size. Layout lays the node out at the box its claim solved
-  (`ScopeRegistry.fixedBox`), and its box covers that size from the
-  start of what it holds, as its claim does, whether or not its content
-  fills it (#1320): a
-  scatter that maps x only is still `h` tall, and its x axis sits below
-  that. A chart's chrome goes around
+  (`ScopeRegistry.fixedBox`), and its box covers that size around
+  what it holds, as its claim does, whether or not its content fills it
+  (#1320): a scatter that maps x only is still `h` tall, and its x axis
+  sits below that.
+- **Content that does not fill a box of a stated size.** The box is its
+  stated size. Content that maps data on an axis sits at the start of its
+  axis order there, and the leftover goes after it: at the left on x, at
+  the bottom on a y that points up, and at the top on a y that points
+  down. Content that maps no data on an axis solves no scope there and
+  has no axis order there, so it reads in screen order: from the left on
+  x, and from the top on y, even where the box inherits a y that points up
+  (a legend column in `layer({ h: 200 })` beside a bar chart starts at the
+  top of its box). Where the axes seat (`defaultAxisSide`) plays no part
+  in any of this. A
+  one-value domain is the exception: its value maps to the middle of the
+  box, as in d3. Equal-measured content (`equalizeMeasure`) is the other
+  exception: on the axis that did not bind, the box is the content's size
+  at the shared σ, so the stated size is one the content fits inside and
+  keeps no room it does not use (circles sized by area in
+  `chart({ w: 500, h: 200 })` make a plot as tall as the tallest circle,
+  with the x axis beneath them). Josh decided the start of the axis order
+  on 2026-12-10, as the rule with no conditionals, and revised it the same
+  day in two ways: content that maps no data reads in screen order, and
+  equal measure shrinks the box on the axis that did not bind. An
+  explicit `axes.y.side` on the render is not read by this rule
+  (#1452). A chart's chrome goes around
   the chart's frame (`frameChart`, #1257), so it is no part of those forms:
   the ticks read their datums in the frame (`position`'s `in`), and the size
   is the plot alone. What dresses the content inside the frame still is: a
@@ -1048,7 +1082,7 @@ fixed-size nodes report their size).
   rings are never plot, so a grouped bar chart's inner row of category
   labels adds around the outer chart's plot, as its own axes do. A chart's
   outer box is the exception (`_chartRing`, which chrome elaboration sets
-  on the ring it wraps a `chart()` in): the outermost ring
+  on the ring it wraps a `chart()` or a layer with `scales` in): the outermost ring
   around a `chart()` with no size of its own is its parent's plot whole,
   axes included, since a parent lays a chart out by its outer box. So a
   chart in a spread beside a caption or another chart keeps its axes
@@ -1072,7 +1106,9 @@ fixed-size nodes report their size).
   overlaps where it does not fit (#1171); a label past the first or last
   row reaches past the chain, into the chart's margin. A part that is a
   share and a scope of its own (a facet panel) has its share as its plot,
-  and its chrome adds around it (`aroundShare` in `solver/plotForms.ts`). A chain edge
+  and its chrome adds around it (`aroundShare` in `solver/plotForms.ts`). A part
+  that owns the scale of an axis its siblings share has their plot on that axis
+  as its plot, and its chrome adds around it the same way (`aroundPlot`). A chain edge
   between two parts of the plot lays them by their plots. An edge to a
   part that is no part of the plot (dressing, ink, a ring's chrome) lays
   that part by its whole box and the other end by its box without its

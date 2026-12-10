@@ -4,6 +4,7 @@
 // @wiki Architecture Overview — /internals/overview/architecture
 // </gofish-wiki>
 
+import { checkScaleKeys } from "./scaleScopes";
 import { createResource, Show, Suspense, type JSX } from "solid-js";
 import { type ColorConfig, type GradientScale } from "./colorSchemes";
 import { render as solidRender } from "solid-js/web";
@@ -13,6 +14,7 @@ import {
   breadthFirst,
   debugUnderlyingSpaceTree,
   GoFishNode,
+  type ColorUnit,
   type RenderSession,
 } from "./_node";
 import type { GoFishAST } from "./_ast";
@@ -20,7 +22,7 @@ import { resolveReferences } from "./_ref";
 import { axisScale, pxOf, type AxisMap, type AxisScale } from "./domain";
 import { lowerToDisplayList } from "./displayList/lower";
 import { layoutPatterns } from "./patternUnits";
-import type { PaintsFound, PalettePaint, ScalePatterns } from "./paint";
+import type { PalettePaint, ScalePatterns } from "./paint";
 import { paintDocument } from "./displayList/paintSVG";
 import type { InteractionRuntime } from "../interaction/runtime";
 import { renderWithInteraction } from "../interaction/renderTerminal";
@@ -128,17 +130,17 @@ export type ContinuousColorScale = {
   /** The data fields the scale maps from (see `CategoricalScale.fields`). */
   fields?: Set<string>;
   /**
-   * Internal: set once the gradient domain has been resolved over the full
-   * subtree (first writer wins), so deeper nodes don't recompute a narrower one.
+   * Internal: set once the gradient domain has been resolved over every
+   * value the scale maps (the first statement to reach the scale gives its
+   * range), so a later statement does not resolve it again.
    */
   resolved?: boolean;
 };
 
 export type Scale = CategoricalScale | ContinuousScale | ContinuousColorScale;
 
-export type ScaleContext = {
-  [measure: string]: Scale;
-};
+/** A color scale, as a legend entry draws it. */
+export type ColorScale = CategoricalScale | ContinuousColorScale;
 
 export const isCategoricalScale = (
   s: Scale | undefined
@@ -159,6 +161,17 @@ export type AxesOptions = boolean | { x?: AxisOptions; y?: AxisOptions };
  *  `y`, or under a coord its coordinates' names (`theta`, `r`; `lon`,
  *  `lat`), which `axes/coordGuides.tsx` reads. */
 export type CoordAxesOptions = boolean | Partial<Record<string, AxisOptions>>;
+
+/** Whether a color scale has anything for a legend to show: keys, or a
+ *  gradient's extent. A gradient that maps no value (every value is owned
+ *  by a chart's own scale, `scales`) has none. */
+const drawsLegend = (scale: ColorUnit): scale is ColorUnit & ColorScale =>
+  (scale.color !== undefined && scale.color.size > 0) ||
+  (scale.scaleFn !== undefined && scale.resolved === true);
+
+/** The color scales a node owns that its legend draws. */
+const legendScales = (node: GoFishNode): ColorScale[] =>
+  node.ownColorScales().filter(drawsLegend);
 
 /**
  * Which legend entries a chart draws. A legend holds the guides of the
@@ -211,7 +224,7 @@ export function readLegendOptions(
  *  bottom of a continuous y, which grows upward) or `"end"` (the far side).
  *  Frame-relative, matching the start/end vocabulary of alignment/distribute.
  *  When OMITTED, a continuous/difference X-axis defaults to the visual BOTTOM
- *  (see `defaultAxisSide` in `axes/elaborate.tsx`); an explicit `side`
+ *  (see `defaultAxisSide` in `axisDirection.ts`); an explicit `side`
  *  overrides that with the literal frame-relative seating. */
 export type AxisOptions =
   | boolean
@@ -419,7 +432,8 @@ export const axesEnabled = (
 };
 
 /** A pattern's unit, laid out by this same pipeline in `session` (which
- *  shares the render's color scale) and lowered (`ast/patternUnits.ts`). */
+ *  shares the render's paint bindings) and lowered
+ *  (`ast/patternUnits.ts`). */
 const layOutUnit = async (
   unit: GoFishNode,
   session: RenderSession
@@ -488,14 +502,18 @@ export async function layout(
     debugInputSceneGraph(child);
   }
 
+  // The render root owns every scale: no chart is around it to share with,
+  // so a `scales` on it owns nothing it does not own already. Read as a
+  // scope, it would report its content upward to nothing and fit it twice,
+  // so it is taken off the root, and its keys are checked after the type
+  // walk as a nested chart's are.
+  const rootScaleOption = child._scales;
+  child._scales = undefined;
+
   const __tResolve = perfNow();
-  const found: PaintsFound = { patterns: [], configs: [] };
-  child.resolveColorScale(found);
-  // Every pattern the render paints with, the tree's and its palettes', is
-  // laid out once the color scale is final: its unit by this same
-  // pipeline, in a session that shares the scale, and lowered into one tile
-  // (`ast/paint.ts`).
-  await layoutPatterns(found, contexts.session, layOutUnit);
+  // The color scales are made already: the color pass is the render's
+  // (`layoutOnce`), so a pattern's unit laid out here draws in the scales
+  // of the node it paints.
   // Resolve axis names (polar theta/r, geo lon/lat, …) BEFORE space inference
   // reads the dims: run each node's deferred axis-scope work (a mark's `dims`,
   // spread's `dir`, scatter's `dims`). Top-down + scope-bounded (see resolveAliases).
@@ -504,6 +522,7 @@ export async function layout(
   // installed included (one round of the fixed point; see `reresolve`).
   resolveReferences(child);
   child.resolveUnderlyingSpace();
+  checkScaleKeys(child, rootScaleOption);
   perfAdd("resolve", perfNow() - __tResolve);
 
   // Re-resolve after an elaboration pass rewrote `child`. The inserted nodes
@@ -583,11 +602,9 @@ export async function layout(
     Boolean(enabled.get(0)),
     Boolean(enabled.get(1)),
   ]);
-  const unitScale = contexts.session.scaleContext.unit;
-  const hasLegend =
-    legendRead.color &&
-    ((isCategoricalScale(unitScale) && unitScale.color.size > 0) ||
-      isContinuousColorScale(unitScale));
+  // The root's color scales, one per unit its values come from, each with
+  // its own entry.
+  const colorScales = legendRead.color ? legendScales(child) : [];
   const lengths = ([0, 1] as const).flatMap((dim) => {
     const opt = legendRead.lengths[dim];
     if (opt === false) return [];
@@ -603,16 +620,25 @@ export async function layout(
     });
   });
   child._chromeRequest = {
-    legend: await legendRing(
-      {
-        color: hasLegend
-          ? (unitScale as CategoricalScale | ContinuousColorScale)
-          : undefined,
-        lengths,
-      },
-      child
-    ),
+    legend: await legendRing({ colors: colorScales, lengths }, child),
   };
+  // A nested chart that owns color scales (`scales`) draws their legend
+  // beside itself, unless its own `legend`, or the render's, turns color
+  // off.
+  // TODO(#1322): where such a legend goes is designed in the legends step.
+  // Every color scale a drawn legend shows, the root's and each nested
+  // owner's.
+  const drawnColorScales = [...colorScales];
+  for (const n of legendRead.color ? breadthFirst(child) : []) {
+    if (n === child) continue;
+    if (!readLegendOptions(n._chartLegend, [false, false]).color) continue;
+    const own = legendScales(n);
+    if (own.length === 0) continue;
+    drawnColorScales.push(...own);
+    n._chromeRequest = {
+      legend: await legendRing({ colors: own, lengths: [] }, n),
+    };
+  }
   // Each node titles only the axes it draws.
   for (const n of breadthFirst(child)) {
     if (n !== child && n._chartAxes === undefined) continue;
@@ -669,11 +695,11 @@ export async function layout(
     debugUnderlyingSpaceTree(child);
   }
 
-  // Each glyph unit's bounds on its σ (#972), from every glyph's room in the
-  // final tree, before the claim walk reads them.
+  // Each glyph unit's bounds on its σ (#972), per scale scope, from every
+  // glyph's room in the final tree, before the claim walk reads them.
   scopes.fitGlyphs(
     [...breadthFirst(child)].flatMap((n) => n.glyphRooms()),
-    (unit) => keyedDomains.unitWidth(unit)
+    (key) => keyedDomains.unitWidth(key)
   );
 
   // Author each dim's `embedded` flag (point/line/area) now that underlying
@@ -801,6 +827,41 @@ export async function layout(
           : (given[axis] ?? DEFAULT_CANVAS_SIZE),
     };
   });
+  // Shared-measure scale equality (#582): when x and y carry the SAME unit
+  // of measure, "1 unit on x" and "1 unit on y" are the same quantity, so
+  // their data→pixel scales must be equal — a circle stays circular, a 45°
+  // line looks 45°. This is type equality, not an opt-in knob: it follows
+  // from the measures matching, the same way `circle({ r })` lowers to a
+  // `w`/`h` that share a measure and so cannot render as an ellipse. Only a
+  // DECLARED unit counts (`sharesDeclaredMeasure`). The root is equalized
+  // by the registry's one operation (`ScopeRegistry.equalizeMeasure`), as a
+  // node with a size of its own is (`equalizeFixed`): on the axis that did
+  // not bind, its box is its content's at the shared σ. Skipped when an axis
+  // has no solved scope to equate.
+  const equalized = scopes.equalizeMeasure(
+    "root",
+    ([0, 1] as const).map((axis): EqualMeasureAxis | undefined => {
+      const scope = rootSizes[axis].scope;
+      const claim = rootClaims[axis];
+      return scope === undefined || claim === undefined
+        ? undefined
+        : {
+            space: rootSpaces[axis],
+            tiedUnit: () => keyedDomains.tiedUnitOf(root, axis),
+            claim,
+            box: given[axis] ?? rootSizes[axis].px,
+            sigma: scope.sigma,
+          };
+    }) as [EqualMeasureAxis | undefined, EqualMeasureAxis | undefined]
+  );
+  if (equalized !== undefined)
+    for (const axis of [0, 1] as const) {
+      rootSizes[axis] = {
+        scope: equalized[axis].solution,
+        px: equalized[axis].box,
+      };
+      rootClaims[axis] = equalized[axis].claim;
+    }
   // The size handed to `root.layout`: a claim that maps a domain
   // (`mapsDomain`) is data to scale into the root's size. Any other axis is
   // laid out *unsized*: a box of literal size keeps its pixels, marks keep
@@ -819,7 +880,7 @@ export async function layout(
   const layoutH =
     given[1] ??
     (mapsDomain(niceUnderlyingSpaceY, rootClaims[1]) ? canvas[1] : UNSIZED);
-  let rootScopes: Size<ScopeSolution | undefined> = [
+  const rootScopes: Size<ScopeSolution | undefined> = [
     rootSizes[0].scope,
     rootSizes[1].scope,
   ];
@@ -835,39 +896,6 @@ export async function layout(
   // origin and only add chrome around it.
   const rootYDirection = yDirection(root.dressedBox());
 
-  // Shared-measure scale equality (#582): when x and y carry the SAME unit
-  // of measure, "1 unit on x" and "1 unit on y" are the same quantity, so
-  // their data→pixel scales must be equal — a circle stays circular, a 45°
-  // line looks 45°. This is type equality, not an opt-in knob: it follows
-  // from the measures matching, the same way `circle({ r })` lowers to a
-  // `w`/`h` that share a measure and so cannot render as an ellipse. Only a
-  // DECLARED unit counts (`sharesDeclaredMeasure`). The root is equalized
-  // by the registry's one operation (`ScopeRegistry.equalizeMeasure`), as a
-  // chart with a size of its own is (`equalizeFixed`): its canvas stays its
-  // box, and the content sits at its top-left. Skipped when an axis has no
-  // solved scope to equate.
-  const equalized = scopes.equalizeMeasure(
-    "root",
-    ([0, 1] as const).map((axis): EqualMeasureAxis | undefined => {
-      const scope = rootScopes[axis];
-      const claim = rootClaims[axis];
-      return scope === undefined || claim === undefined
-        ? undefined
-        : {
-            space: rootSpaces[axis],
-            tiedUnit: () => keyedDomains.tiedUnitOf(root, axis),
-            claim,
-            box: canvas[axis],
-            sigma: scope.sigma,
-            direction: axis === 0 ? 1 : rootYDirection,
-          };
-    }) as [EqualMeasureAxis | undefined, EqualMeasureAxis | undefined]
-  );
-  if (equalized !== undefined) {
-    rootScopes = [equalized[0].solution, equalized[1].solution];
-    rootClaims[0] = equalized[0].claim;
-    rootClaims[1] = equalized[1].claim;
-  }
   const rootScaleFactors: Size<number | undefined> = [
     rootScopes[0]?.sigma,
     rootScopes[1]?.sigma,
@@ -1059,13 +1087,12 @@ export async function layout(
     child: root,
     width: svgDim(0, w),
     height: svgDim(1, h),
-    // The fields a rendered legend shows: the color scale's fields when the
-    // legend was drawn, none when it was suppressed or had nothing to show.
-    legendFields: hasLegend
-      ? new Set(
-          (unitScale as { fields?: Set<string> } | undefined)?.fields ?? []
-        )
-      : new Set<string>(),
+    // The fields a rendered legend shows, the root's or a nested owner's:
+    // the fields of the color scales whose legends were drawn, none where
+    // a legend was suppressed or had nothing to show.
+    legendFields: new Set(
+      drawnColorScales.flatMap((s) => [...(s.fields ?? [])])
+    ),
     warnings: contexts.session.warnings ?? [],
   };
 }
@@ -1277,23 +1304,9 @@ async function layoutOnce(
     legend,
     colorConfig,
   } = options;
-  // Seed the unit color scale by config kind. A gradient is a continuous
-  // color scale (its `scaleFn`/`domain` are finalized in resolveColorScale
-  // once the data domain is known); anything else is categorical. A
-  // node-local gradient `colorConfig` (set by ChartBuilder) upgrades the
-  // categorical seed in place during resolveColorScale.
   const session: RenderSession = {
     tokenContext: new Map(),
-    scaleContext: {
-      unit:
-        colorConfig?._tag === "gradient"
-          ? {
-              scaleFn: () => "#cccccc",
-              domain: [0, 1] as [number, number],
-              colorConfig,
-            }
-          : { color: new Map(), colorConfig },
-    },
+    colorConfig,
   };
   // Reset the per-pass accumulator at the start of every render so the bench
   // harness reads a clean slate (the `lower`/`paint` passes land later, during
@@ -1317,6 +1330,17 @@ async function layoutOnce(
       perfAdd("fonts", perfNow() - __tFonts);
     }
 
+    // The color pass is run once per render, over the whole tree, before
+    // layout: it makes the scales of every data paint in the scope of the
+    // node that holds it, and gives each node of a pattern's unit the
+    // scopes of the node the pattern paints. Every pattern the render
+    // paints with, the tree's and its scales' palettes', is then laid out by
+    // this same pipeline (`layout`, which runs no color pass of its own),
+    // and lowered into one tile (`ast/paint.ts`).
+    const root = await child;
+    root.setRenderSession(session);
+    await layoutPatterns(root.resolveColorScale(), layOutUnit);
+
     const laidOut = await layout(
       {
         w,
@@ -1330,13 +1354,12 @@ async function layoutOnce(
         labelRowSettings,
         interaction: options.interaction,
       },
-      child,
+      root,
       contexts
     );
     return laidOut;
   } finally {
     if (debug) {
-      console.log("scaleContext", session.scaleContext);
       console.log("tokenContext", session.tokenContext);
     }
   }

@@ -2349,7 +2349,7 @@ for the API.
               "$ref": "#/$defs/Pattern"
             }
           ],
-          "description": "Fill paint: a color, a field name for the color scale, or a pattern (`Pattern.lines()`)."
+          "description": "Fill paint: a color, a field name or accessor for a color scale, or a pattern (`Pattern.lines()`). A CSS color name read from data is a category like any other, so give a literal color as a constant."
         },
         "stroke": {
           "anyOf": [
@@ -2360,7 +2360,7 @@ for the API.
               "$ref": "#/$defs/Pattern"
             }
           ],
-          "description": "Stroke paint: a color, a field name for the color scale, or a pattern. Defaults to `fill`."
+          "description": "Stroke paint: a color, a field name or accessor for a color scale, or a pattern, as for `fill`. Defaults to `fill`."
         },
         "strokeWidth": {
           "$ref": "#/$defs/Number",
@@ -2553,7 +2553,7 @@ for the API.
               "$ref": "#/$defs/Pattern"
             }
           ],
-          "description": "Fill paint: a color, a field name for the color scale, or a pattern (`Pattern.lines()`)."
+          "description": "Fill paint: a color, a field name or accessor for a color scale, or a pattern (`Pattern.lines()`). A CSS color name read from data is a category like any other, so give a literal color as a constant."
         },
         "stroke": {
           "anyOf": [
@@ -2564,7 +2564,7 @@ for the API.
               "$ref": "#/$defs/Pattern"
             }
           ],
-          "description": "Stroke paint: a color, a field name for the color scale, or a pattern. Defaults to `fill`."
+          "description": "Stroke paint: a color, a field name or accessor for a color scale, or a pattern, as for `fill`. Defaults to `fill`."
         },
         "strokeWidth": {
           "$ref": "#/$defs/Number",
@@ -2724,7 +2724,7 @@ for the API.
               "$ref": "#/$defs/Pattern"
             }
           ],
-          "description": "Fill paint: a color, a field name for the color scale, or a pattern (`Pattern.lines()`)."
+          "description": "Fill paint: a color, a field name or accessor for a color scale, or a pattern (`Pattern.lines()`). A CSS color name read from data is a category like any other, so give a literal color as a constant."
         },
         "stroke": {
           "anyOf": [
@@ -2735,7 +2735,7 @@ for the API.
               "$ref": "#/$defs/Pattern"
             }
           ],
-          "description": "Stroke paint: a color, a field name for the color scale, or a pattern. Defaults to `fill`."
+          "description": "Stroke paint: a color, a field name or accessor for a color scale, or a pattern, as for `fill`. Defaults to `fill`."
         },
         "strokeWidth": {
           "$ref": "#/$defs/Number",
@@ -2885,7 +2885,7 @@ for the API.
               "$ref": "#/$defs/Pattern"
             }
           ],
-          "description": "Fill paint: a color, a field name for the color scale, or a pattern (`Pattern.lines()`)."
+          "description": "Fill paint: a color, a field name or accessor for a color scale, or a pattern (`Pattern.lines()`). A CSS color name read from data is a category like any other, so give a literal color as a constant."
         },
         "stroke": {
           "anyOf": [
@@ -2896,7 +2896,7 @@ for the API.
               "$ref": "#/$defs/Pattern"
             }
           ],
-          "description": "Stroke paint: a color, a field name for the color scale, or a pattern. Defaults to `fill`."
+          "description": "Stroke paint: a color, a field name or accessor for a color scale, or a pattern, as for `fill`. Defaults to `fill`."
         },
         "strokeWidth": {
           "$ref": "#/$defs/Number",
@@ -3041,7 +3041,7 @@ for the API.
               "$ref": "#/$defs/Pattern"
             }
           ],
-          "description": "Fill paint: a color, a field name for the color scale, or a pattern (`Pattern.lines()`).",
+          "description": "Fill paint: a color, a field name or accessor for a color scale, or a pattern (`Pattern.lines()`). A CSS color name read from data is a category like any other, so give a literal color as a constant.",
           "default": "black"
         },
         "stroke": {
@@ -3053,7 +3053,7 @@ for the API.
               "$ref": "#/$defs/Pattern"
             }
           ],
-          "description": "Stroke paint: a color, a field name for the color scale, or a pattern."
+          "description": "Stroke paint: a color, a field name or accessor for a color scale, or a pattern, as for `fill`."
         },
         "strokeWidth": {
           "$ref": "#/$defs/Number",
@@ -3359,7 +3359,7 @@ for the API.
               "$ref": "#/$defs/Pattern"
             }
           ],
-          "description": "Fill paint: a color, a field name for the color scale, or a pattern (`Pattern.lines()`).",
+          "description": "Fill paint: a color, a field name or accessor for a color scale, or a pattern (`Pattern.lines()`). A CSS color name read from data is a category like any other, so give a literal color as a constant.",
           "default": "black"
         },
         "stroke": {
@@ -3371,7 +3371,7 @@ for the API.
               "$ref": "#/$defs/Pattern"
             }
           ],
-          "description": "Stroke paint: a color, a field name for the color scale, or a pattern. Defaults to `fill`."
+          "description": "Stroke paint: a color, a field name or accessor for a color scale, or a pattern, as for `fill`. Defaults to `fill`."
         },
         "strokeWidth": {
           "$ref": "#/$defs/Number",
@@ -3546,7 +3546,7 @@ for the API.
               "$ref": "#/$defs/Pattern"
             }
           ],
-          "description": "Fill paint: a color, a field name for the color scale, or a pattern (`Pattern.lines()`)."
+          "description": "Fill paint: a color, a field name or accessor for a color scale, or a pattern (`Pattern.lines()`). A CSS color name read from data is a category like any other, so give a literal color as a constant."
         },
         "stroke": {
           "anyOf": [
@@ -3557,7 +3557,7 @@ for the API.
               "$ref": "#/$defs/Pattern"
             }
           ],
-          "description": "Stroke paint: a color, a field name for the color scale, or a pattern. Defaults to `fill`."
+          "description": "Stroke paint: a color, a field name or accessor for a color scale, or a pattern, as for `fill`. Defaults to `fill`."
         },
         "strokeWidth": {
           "$ref": "#/$defs/Number",
@@ -4506,6 +4506,20 @@ for the API.
       "required": ["type"],
       "description": "A length, as `percent(n)` or `fr(k)` builds it: a percent of the room it is laid out in plus pixels (`percent(n).offset(px)`), or a weight of `fr` shares of its nearest scope."
     },
+    "Scales": {
+      "anyOf": [
+        {
+          "enum": ["shared", "independent"]
+        },
+        {
+          "type": "object",
+          "additionalProperties": {
+            "enum": ["shared", "independent"]
+          }
+        }
+      ],
+      "description": "Who owns a scale: \"shared\", \"independent\", or one of those per unit, keyed by the unit's column, quantity or declared name."
+    },
     "Color": {
       "anyOf": [
         {
@@ -4629,6 +4643,11 @@ for the API.
           "$ref": "#/$defs/Number",
           "description": "Room in pixels between a non-linear coordinate space's drawing (a polar disc, a map) and the edge of the chart's box. It has no effect on a chart in linear coordinates.",
           "default": 30
+        },
+        "scales": {
+          "$ref": "#/$defs/Scales",
+          "description": "Which scales this chart owns apart from the chart around it: \"shared\" (every scale is the one around it), \"independent\" (it owns the scale of every unit its marks use), or one entry per unit, keyed by a column, a quantity or a declared unit's name ({ rain: \"independent\" }). A chart that owns a unit's scale takes that unit's domain over its own marks only, maps it onto the room it is given, and draws its own axis and legend for it. The render root owns every scale; nothing else does, so a glyph at a datum, a mosaic column or a chart with a `coord` shares the domain around it.",
+          "default": "shared"
         },
         "effect": {
           "anyOf": [

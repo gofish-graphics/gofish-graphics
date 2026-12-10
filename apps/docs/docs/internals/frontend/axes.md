@@ -72,7 +72,8 @@ Nothing records the boxes inside it. Each ring is marked `GoFishNode._chromeRing
   down to the content, the node without chrome. The render root reads its
   axis direction off it.
 - Each ring is an ordinary layer (#1257): it seats its content at its
-  origin, claims the hull of its children, and hands its content what its
+  data 0 (its origin, unless it owns a scale and solves a scope of its
+  own), claims the hull of its children, and hands its content what its
   chrome leaves of its room. Its plot is its content's plot. There is no
   separate record of how far the chrome reaches. See
   [Chrome around a chart](/internals/layout/passes#chrome-around-a-chart).
@@ -161,7 +162,7 @@ custom domain, is #1301.
 
 Each axis seats in a gutter on one cross-edge, chosen in the owner's **axis order**
 (`"start"` or `"end"`, see [Axis direction](/internals/layout/passes#axis-direction)).
-The default is `defaultAxisSide` (`axes/elaborate.tsx`), read off the owner's
+The default is `defaultAxisSide` (`axisDirection.ts`), read off the owner's
 `axisDirection` on the cross axis:
 
 - a continuous **x-axis renders at the visual bottom**: the `start` of a
@@ -169,6 +170,11 @@ The default is `defaultAxisSide` (`axes/elaborate.tsx`), read off the owner's
   top-down (a horizontal bar's category y, a faceted stack's facet y);
 - every other axis takes `start` in its frame: a y-axis on the left, and a category
   x-axis at the start of its y (the bottom of a bar chart, the top of a heatmap).
+
+This default does not decide where content that does not fill a box of a
+stated size sits: content that maps data there sits at the start of its axis
+order, and content that maps none reads from the top or the left, whichever
+side its axes take (see [Passes](/internals/layout/passes)).
 
 The public `axes: { x: { side: "start" | "end" } }` option is the **override**:
 when specified it is honored **literally** (frame-relative: `"start"`=near,
@@ -659,7 +665,13 @@ that is a chart of its own is inside that content, below the node that
 claimed the axis, so it does not draw a second one. A chart nested in
 another chart's content is still a boundary, but it draws only an axis no
 node above it claimed: the outer chart claims each axis its type covers
-first, and a continuous axis has one owner.
+first, and a continuous axis has one owner. A chart that owns its content's
+scale on a dim (`scales`, see [the space root](/internals/core/underlying-space))
+is the exception: its domain is not the one above it, so it claims that
+continuous axis even under a chart that claimed the same unit, unless a
+coordinate space or an operator's `axes` override above it holds that dim. It titles and ticks the type it keeps for its
+own scope (`scopeSpace`). A `layer` with `scales` is an axis boundary like
+a chart, and reads its own `axes`.
 
 Each chart's `axes` option applies at that chart. `frameChart` stamps it on
 the chart's node (`_chartAxes`, default `true`), and `resolveAxes` carries

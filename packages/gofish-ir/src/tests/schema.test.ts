@@ -615,6 +615,7 @@ check(
         "grid",
         "legend",
         "padding",
+        "scales",
         "effect",
         "schema",
       ])

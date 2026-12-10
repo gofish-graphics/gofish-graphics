@@ -17,7 +17,9 @@ import type { GoFishAST } from "./_ast";
  * and left on the node it would instead reorder the node against the
  * chrome beside it (a label would paint under its mark, and before it). Its
  * `.hidden()` moves with it the same way, so a hidden mark's label, and a
- * hidden chart's axes and legend, are hidden with it. Used by the chart
+ * hidden chart's axes and legend, are hidden with it. Its `scales` moves
+ * with it too: the scope it starts holds its chrome, so the room it fits
+ * its domain to counts its tick labels, as a facet panel's does. Used by the chart
  * chrome pass (axes, titles, legend) and the label and tooltip pass.
  *
  * With `carryEffect`, the node's effect (`_filter`) moves to the wrapper
@@ -53,6 +55,7 @@ const MOVED_FIELDS = [
   ["__gfVisible", undefined],
   ["_zOrder", undefined],
   ["_hidden", false],
+  ["_scales", undefined],
 ] as const satisfies readonly (readonly [keyof GoFishNode, unknown])[];
 
 /** The effect, moved too with `carryEffect`. */

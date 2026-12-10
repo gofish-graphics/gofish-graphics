@@ -93,6 +93,9 @@ wholly above its baseline.
 `g` reaches a value. A share's dressing uses it, since the dressing is a function of the
 content's σ, and the share is the content's plot. Below `g(0)` it is `f(0)`, where `g`
 is flat it jumps as `solve` does, and past a `g` that ends flat it stays constant.
+`compose(f, g)` is `f` after `g`: the value of `f` at `g`'s value. A scope that owns
+its axis uses it to read its dressing, a function of its plot's width, at the plot
+width its parent gives a sharing sibling (`aroundPlot`).
 
 `print` renders a value as its equation: `40σ + 16`, or `max(σ + 30, 2σ)` for a value
 that bends upward, matching the forms in the

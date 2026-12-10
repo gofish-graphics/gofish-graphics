@@ -270,9 +270,16 @@ where that meets the canvas:
 
 `coord.layout` is a **scale scope**, exactly like the root fits content to the
 canvas (gofish.tsx) — here the angular/radial budget plays the canvas role. Its
-`fitAxis(axis, budget)` solves the coord's own scope on that axis with the
-same scope fit the root uses (`ScopeRegistry.fit`): σ from the coord's claim
-(its children's claims overlaid, or a declared window's width) against the
+`fitAxis(axis, budget)` solves the coord's own σ on that axis with the
+same scope fit the root uses (`ScopeRegistry.fit`). The coord is not a scope
+of domains: unless it has `scales`, its content's values are local and their
+domain is the one of the scope around it (`contentOn` reads it through
+`sharedDomain`, which reads `KeyedDomains.scope`, widened and niced like an
+axis over it), so repeated coords of one spec share it; a coordinate with a
+declared `window` keeps the window. The shape a space reads (`operand`) is
+fit to its room as a chart is fit to its canvas, in no scope around it.
+σ comes from that claim (its children's claims overlaid, or the window's
+width) against the
 budget, so the children fill the ring, and, for a pinned axis, the map onto
 the budget that its children share. A free child is seated at the scope's
 `originPx`. A claim with no σ in it (a pie of literal angles) maps no data,

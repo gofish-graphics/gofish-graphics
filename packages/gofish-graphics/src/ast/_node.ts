@@ -11,6 +11,12 @@
 import type { ScopeRegistry } from "./solver/scopes";
 import type { LocalSpan } from "./constraints/placementProgramLowerer";
 import { LayerContext } from "./marks/markResult";
+import {
+  colorOwner,
+  scopeSpaceOf,
+  startsScope,
+  type Scales,
+} from "./scaleScopes";
 import type { SplitBy } from "./datumProjection";
 import {
   Anchor,
@@ -84,6 +90,7 @@ import { hasUnits, tieUnit, Units, withUnits } from "./measure";
 import { orderByLevels, type HasLevels } from "./schema";
 import {
   hasOrigin,
+  CONTINUOUS,
   isCONTINUOUS,
   isORDINAL,
   isUNDEFINED,
@@ -99,7 +106,7 @@ import {
   type CONTINUOUS_TYPE,
   unitKeyOf,
 } from "./underlyingSpace";
-import { impliedExtents, Extent, padExtent } from "./extent";
+import { impliedExtent, impliedExtents, Extent, padExtent } from "./extent";
 import * as Pwl from "./solver/pwl";
 import {
   DEFAULT_CANVAS_SIZE,
@@ -113,11 +120,11 @@ import {
 } from "./length";
 import type { Placement } from "./constraints/claimPlacement";
 import type { LayerPlan } from "./solver/plan";
-import { aroundShare, plotForms } from "./solver/plotForms";
+import { aroundPlot, aroundShare, plotForms } from "./solver/plotForms";
 import { toJSON, width as intervalWidth } from "../util/interval";
 import type { AxisMap, AxisScale } from "./domain";
 import { envFlag } from "../util";
-import type { AxesOptions, AxisOptions, ScaleContext } from "./gofish";
+import type { AxesOptions, AxisOptions, LegendOptions } from "./gofish";
 import type { LabelRow } from "./axes/elaborate";
 import type { Ring } from "./geometry/ring";
 import type { ChromeRing } from "./elaborationUtils";
@@ -165,8 +172,10 @@ import {
   isResolvedPattern,
   type PageBox,
   type PaintsFound,
+  type PaintValue,
   type ResolvedPattern,
   type PalettePaint,
+  type ScalePatterns,
 } from "./paint";
 import { withKindValues } from "./strategyKind";
 import { packEnclose } from "d3-hierarchy";
@@ -180,9 +189,79 @@ import {
   type Outline,
 } from "./geometry";
 
+/** A color scale as the color pass builds it (`resolveColorScale`): a
+ *  categorical scale (a `color` Map) or a continuous one (a `scaleFn` over a
+ *  numeric `domain`), filled in place, so shapes read the one object at
+ *  render time. */
+export type ColorUnit = {
+  /** A categorical scale's map from each value to its paint: a color, or a
+   *  pattern from a palette of patterns. */
+  color?: Map<any, PalettePaint>;
+  colorConfig?: ColorConfig;
+  scaleFn?: (v: number) => string;
+  domain?: [number, number];
+  /** Set once a statement gave the scale its range: the first statement to
+   *  reach a scale gives it, a palette's or a gradient's. */
+  resolved?: boolean;
+  fields?: Set<string>;
+  /** The patterns built from the palette patterns `color` maps to, one per
+   *  pattern value, laid out before anything lowers through the scale
+   *  (`layoutPatterns`). */
+  patterns?: ScalePatterns;
+};
+
+/** The unit a color value comes from, which keys its scale within a scope
+ *  (`GoFishNode.resolveColorScale`): the unit its column's schema declares
+ *  (by its name, or, for a unit of levels, by the levels, which compare by
+ *  value since each column read from the wire has its own copy, #1197),
+ *  else its column, since a bare column is its own unit (#1114). Values
+ *  with no column (a function accessor, a hand-made `datum`) share the key
+ *  "". */
+const colorKey = (value: unknown): string => {
+  if (!isValue(value)) return "";
+  const type = getValueFieldType(value);
+  if (type?.HasUnit !== undefined) return `unit:${type.HasUnit.unit}`;
+  if (type?.HasLevels !== undefined)
+    return `levels:${JSON.stringify(type.HasLevels.levels)}`;
+  const field = getValueField(value);
+  return field === undefined ? "" : `column:${field}`;
+};
+
+/** The values a color scale maps, in first-seen order (`seen` is their
+ *  membership index), the columns they are read from, and the levels each
+ *  value's column declares (`HasLevels`), `undefined` for a column with
+ *  none. */
+type ColorValues = {
+  values: unknown[];
+  seen: Set<unknown>;
+  fields: Set<string>;
+  orders: Set<HasLevels | undefined>;
+};
+
+const emptyColorValues = (): ColorValues => ({
+  values: [],
+  seen: new Set(),
+  fields: new Set(),
+  orders: new Set(),
+});
+
+/** Add `fields` to the columns `unit` maps (`ColorUnit.fields`), after the
+ *  ones it has. */
+const mergeFields = (unit: ColorUnit, fields: Iterable<string>): void => {
+  unit.fields ??= new Set();
+  for (const field of fields) unit.fields.add(field);
+};
+
+/** A data-valued paint: a color read from data, which a color scale
+ *  maps. */
+export type DataPaint = Exclude<MaybeValue<string>, string>;
+
 export type RenderSession = {
   tokenContext: TokenContext;
-  scaleContext: ScaleContext;
+  /** The render's own color statement (its `colorConfig`), applied at the
+   *  render root unless the root states one of its own. The color scales
+   *  live on the scopes that own them (`GoFishNode.ownColorScales`). */
+  colorConfig?: ColorConfig;
   /** The render's union-find of unknown units (measure.ts): the unit
    *  variable of each quantity and what it is bound to, for the whole
    *  figure. Created on first use by the type walk
@@ -264,6 +343,10 @@ type ClaimMemo = {
   /** Per axis, whether its claim is one share of the scope around it, a σ
    *  weight ({@link GoFishNode.isShare}); set with its claim. */
   shares?: [boolean, boolean];
+  /** Per axis, its claim where it takes its range from the siblings it
+   *  owns a scale across ({@link GoFishNode.rangeOf}); set with its
+   *  claim. */
+  ranges?: Size<Extent | undefined>;
   /** A layer's plan per axis ({@link ClaimWalk.plan}); set with its
    *  claim. */
   plans: [LayerPlan | undefined, LayerPlan | undefined];
@@ -485,7 +568,7 @@ export type Lower = (
 ) => DisplayList.DisplayItem[];
 
 /** The paints and patterns of a node that has none, shared. */
-const NO_PAINTS: readonly unknown[] = Object.freeze([]);
+const NO_PAINTS: readonly (PaintValue | undefined)[] = Object.freeze([]);
 const NO_PATTERNS: readonly ResolvedPattern[] = Object.freeze([]);
 
 /** A node's box (`intrinsicDims` placed at `transform`) as it is drawn on
@@ -913,26 +996,23 @@ export class GoFishNode {
   private _bbox?: [BBox<number>?, BBox<number>?];
   public renderData?: any;
   public coordinateTransform?: CoordinateTransform;
-  /** The paints this node draws with, its `fill` and `stroke` as its mark
-   *  read them (`PaintValue`s, `ast/paint.ts`). The first that is data
-   *  seeds the color scale ({@link forEachColorSeed}). */
-  private readonly _paints: readonly unknown[];
-  /** The patterns among its paints, each built over its rows where its mark
-   *  read its channels. Their units are part of its drawing: their colors
-   *  and data backgrounds join the color scale with its own
-   *  ({@link forEachColorChild}), and `layoutPatterns` lays them out. */
-  public readonly patterns: readonly ResolvedPattern[];
   /** The color that stands for this node, read by a `ref` and by a
-   *  connector's default paint, as its mark declares it: a shape's data
-   *  fill, else its stroke (`shapeColor`); a text's fill. A color, never a
-   *  pattern: a mark whose paint there is a pattern has none (`colorOf`). */
+   *  connector's default paint (a connector draws in the color of the first
+   *  mark it connects), as its mark declares it: a shape's data fill, else
+   *  its stroke (`shapeColor`); a text's fill. A color, never a pattern: a
+   *  mark whose paint there is a pattern has none (`colorOf`). */
   public color?: MaybeValue<string>;
-  /** Its first paint that is data, the fill before the stroke: the one
-   *  paint of its own it puts in the color scale. A data stroke beside a
-   *  data fill is drawn as its value says, not through the scale. */
-  private get dataPaint(): MaybeValue<string> | undefined {
-    return this._paints.find(isValue) as MaybeValue<string> | undefined;
-  }
+  /** Every paint of this node, its `fill` and `stroke` as its mark read
+   *  them (`PaintValue`s, `ast/paint.ts`): a color, or a pattern built over
+   *  its rows. The color pass binds every data value among them to its
+   *  scale (`resolveColorScale`), a pattern's data background and the data
+   *  paints of its unit included ({@link dataPaints}). */
+  public readonly paints: readonly (PaintValue | undefined)[];
+  /** The patterns among its paints, each built over its rows where its mark
+   *  read its channels. Their units are part of its drawing: their data
+   *  paints are bound in this node's scope ({@link dataPaints}), and
+   *  `layoutPatterns` lays them out. */
+  public readonly patterns: readonly ResolvedPattern[];
   /** The style of the first item this node painted itself that puts down
    *  paint (a fill or a stroke), at rest, before any paint-time animation.
    *  Cleared by every `layout()` and set by the node's first lowering after
@@ -1001,6 +1081,22 @@ export class GoFishNode {
    *  drawn (`isAxisBoundary`), around it, sized or not (#1257). Undefined on
    *  every other node. */
   public _chartBox?: true;
+  /** Set on a chart's node, or a `layer`, that owns scales apart from what
+   *  is around it (`scales`, `scaleScopes.ts`): a scale scope for the units
+   *  it names. Undefined on every other node. */
+  public _scales?: Scales;
+  /** Per axis, on a node with {@link _scales}: the type of its content
+   *  where it owns that content's scale, which it keeps for its own scope
+   *  (its σ solve, its axis) and does not report upward. Undefined where it
+   *  owns none ({@link ownsScaleOn}). */
+  public _ownScale?: [UnderlyingSpace | undefined, UnderlyingSpace | undefined];
+  /** On a layer that reports no y type and orders nothing along y: the y
+   *  type of the owners it holds (an owner's {@link _ownScale}, or what a
+   *  layer it holds holds), which it reads its y direction from. An owner
+   *  shares no domain upward, but its y still runs its way, and so does
+   *  the y of the layer that overlays it: direction and domain are two
+   *  things (`yFrameIn`). */
+  public _heldY?: UnderlyingSpace;
   /** Set on what holds a `chart()`'s marks: the node its mark resolves to,
    *  apart from the transitions it draws over them, and the layer its frame
    *  holds, every tier of a `.layer()` chain included (`frameChart`). A
@@ -1027,6 +1123,10 @@ export class GoFishNode {
    *  setting is the render's `axes`, which is this one unless the render
    *  gives its own. Undefined on every other node. */
   public _chartAxes?: AxesOptions;
+  /** Set on the node a `chart()` resolves to: the chart's own `legend`
+   *  option. A nested chart reads it for the legend of a color scale it
+   *  owns (`scales`). Undefined on every other node. */
+  public _chartLegend?: LegendOptions;
   /**
    * Set by chrome elaboration (`elaborateChrome` in axes/elaborate.tsx) on
    * each ring of chrome it wraps around a node: a layer whose first child
@@ -1198,10 +1298,8 @@ export class GoFishNode {
       geometry?: GeometryFn;
       /** See {@link GoFishNode.color}. */
       color?: MaybeValue<string>;
-      /** The paints the node draws with, its `fill` and `stroke` as its
-       *  mark read them: the data among them seeds the color scale, and the
-       *  patterns among them are its {@link GoFishNode.patterns}. */
-      paints?: readonly unknown[];
+      /** See {@link GoFishNode.paints}. */
+      paints?: readonly (PaintValue | undefined)[];
       /** See {@link GoFishNode.strokeOverhang}. */
       strokeOverhang?: number;
       /** Where a `.label()` with no `placement` goes on this node: a
@@ -1234,10 +1332,10 @@ export class GoFishNode {
     this.type = type;
     this.args = args;
     this.color = color;
-    this._paints = paints ?? NO_PAINTS;
+    this.paints = paints ?? NO_PAINTS;
     // A node with no pattern, nearly every one, allocates nothing here.
-    this.patterns = this._paints.some(isResolvedPattern)
-      ? this._paints.filter(isResolvedPattern)
+    this.patterns = this.paints.some(isResolvedPattern)
+      ? this.paints.filter(isResolvedPattern)
       : NO_PATTERNS;
     this.strokeOverhang = strokeOverhang ?? 0;
     this.labelPlacement = labelPlacement;
@@ -1263,188 +1361,281 @@ export class GoFishNode {
     return this;
   }
 
-  /** Collect the distinct color values in this subtree, in first-seen order.
-   *  `seen` is the membership index for `out` (which keeps the order).
-   *  `orders` collects the levels of the column each value was read from
-   *  (`HasLevels`, from the chart's `schema`), or `undefined` for a value
-   *  from a column without declared levels. */
-  private collectColorValues(
-    out: any[],
-    seen: Set<any> = new Set(),
-    fields?: Set<string>,
-    orders?: Set<HasLevels | undefined>
-  ): void {
-    this.forEachColorSeed((seed) => {
-      const val = getValue(seed);
-      if (!seen.has(val)) {
-        seen.add(val);
-        out.push(val);
-      }
-      const field = getValueField(seed);
-      if (field !== undefined) fields?.add(field);
-      orders?.add(getValueFieldType(seed)?.HasLevels);
-    });
-    this.forEachColorChild((child) =>
-      child.collectColorValues(out, seen, fields, orders)
-    );
+  /** The data-valued paints of this node's drawing, which the color pass
+   *  binds in this node's scope: the data values among its `paints`, and
+   *  for each pattern it paints with, its background when that is data and
+   *  the data paints of its unit, which is part of its drawing. A node with
+   *  no pattern lists its own. The keys of `scales` name these
+   *  (`scaleScopes.ts`). */
+  public dataPaints(): DataPaint[] {
+    return this.paintHolders().flatMap((h) => h.heldDataPaints());
   }
 
-  /** Visit the values this node itself puts in the color scale: its data
-   *  paint ({@link dataPaint}), then the background of each pattern it
-   *  paints with, when that is data. A pattern's unit adds its own
-   *  ({@link forEachColorChild}). */
-  private forEachColorSeed(visit: (seed: MaybeValue<string>) => void): void {
-    const paint = this.dataPaint;
-    if (paint !== undefined) visit(paint);
+  /** The nodes whose data paints are this node's drawing ({@link
+   *  dataPaints}): itself, and each node of the unit of each pattern it
+   *  paints with, with theirs. */
+  private paintHolders(): GoFishNode[] {
+    if (this.patterns.length === 0) return [this];
+    const out: GoFishNode[] = [this];
     for (const p of this.patterns)
-      if (isValue(p.background)) visit(p.background);
+      for (const n of breadthFirst(p.unit)) out.push(...n.paintHolders());
+    return out;
   }
 
-  /** Visit the nodes whose colors join this node's in the color scale: its
-   *  children, then the units of the patterns it paints with, which are
-   *  part of its drawing (`ast/paint.ts`). */
-  private forEachColorChild(visit: (child: GoFishNode) => void): void {
-    for (const child of this.children)
-      if (child instanceof GoFishNode) visit(child);
-    for (const p of this.patterns) visit(p.unit);
+  /** The data paints this node holds itself, which it resolves when it is
+   *  drawn (`resolvePaint`): the data values among its `paints`, and the
+   *  data background of each pattern it paints with. */
+  private heldDataPaints(): DataPaint[] {
+    const own = this.paints.filter((p): p is DataPaint => isValue(p));
+    for (const p of this.patterns)
+      if (isValue(p.background)) own.push(p.background as DataPaint);
+    return own;
+  }
+
+  /** Each data paint of this node's drawing ({@link dataPaints}) with the
+   *  scale the color pass gave it ({@link colorScaleOf}), as the pass
+   *  bound them. */
+  private boundPaints(): [DataPaint, ColorUnit][] {
+    return this.paintHolders().flatMap((h) => [...(h._paintScales ?? [])]);
+  }
+
+  /** The values each color scale maps, collected in one walk of this
+   *  subtree in first-seen order ({@link ColorValues}). The color pass
+   *  reads them from the render root once ({@link colorValuesOf}). */
+  private collectColorValues(): Map<ColorUnit, ColorValues> {
+    const out = new Map<ColorUnit, ColorValues>();
+    const visit = (n: GoFishNode) => {
+      for (const [paint, scale] of n.boundPaints()) {
+        let v = out.get(scale);
+        if (v === undefined) out.set(scale, (v = emptyColorValues()));
+        const val = getValue(paint);
+        if (!v.seen.has(val)) {
+          v.seen.add(val);
+          v.values.push(val);
+        }
+        const field = getValueField(paint);
+        if (field !== undefined) v.fields.add(field);
+        v.orders.add(getValueFieldType(paint)?.HasLevels);
+      }
+      for (const child of n.children)
+        if (child instanceof GoFishNode) visit(child);
+    };
+    visit(this);
+    return out;
+  }
+
+  /** On the render root, during the color pass: the values each scale
+   *  maps, collected on first use ({@link collectColorValues}). */
+  private _colorValues?: Map<ColorUnit, ColorValues>;
+
+  /** The values `scale` maps, wherever they are under the render root:
+   *  a scale's domain, whatever node states its range. */
+  private colorValuesOf(scale: ColorUnit): ColorValues {
+    const root = this._colorScopes!.at(-1)!;
+    root._colorValues ??= root.collectColorValues();
+    return root._colorValues.get(scale) ?? emptyColorValues();
+  }
+
+  /** On a color scope (the render root, and a chart or layer that owns
+   *  scales, `scales`): its color scales, one per unit its values come
+   *  from ({@link colorKey}), in first-seen order. Made by
+   *  {@link resolveColorScale}. */
+  private _colorScales?: Map<string, ColorUnit>;
+  /** The color scales this node owns (the render root's, or those its
+   *  `scales` names), once the color pass made them: what its legend
+   *  draws. */
+  public ownColorScales(): ColorUnit[] {
+    return [...(this._colorScales?.values() ?? [])];
+  }
+  /** Set by {@link resolveColorScale} on every node it visits: the color
+   *  scopes around this node, nearest first, itself included, out to the
+   *  render root. */
+  private _colorScopes?: readonly GoFishNode[];
+
+  /** The color scope a color value of this node is mapped in: the nearest
+   *  scope around it that owns the value's scale (`scales`,
+   *  `scaleScopes.ts`), else the render root, which owns every scale. */
+  private colorScopeOf(value: unknown): GoFishNode {
+    const scopes = this._colorScopes!;
+    return colorOwner(scopes, value) ?? scopes.at(-1)!;
+  }
+
+  /** Set by {@link resolveColorScale} on every node that holds data
+   *  paints ({@link heldDataPaints}): the scale each is drawn with. */
+  private _paintScales?: Map<DataPaint, ColorUnit>;
+
+  /** The color scale a data paint this node holds is drawn with: the scale
+   *  of its unit ({@link colorKey}) in the color scope of the node whose
+   *  drawing it is ({@link colorScopeOf}), as the color pass found it. A
+   *  node of a pattern's unit holds its paints in the scope of the node the
+   *  pattern paints. Undefined for a paint the pass did not see on this
+   *  node (a node made after it, or a paint borrowed from another node,
+   *  which is drawn with the node it is borrowed from). */
+  public colorScaleOf(paint: DataPaint): ColorUnit | undefined {
+    return this._paintScales?.get(paint);
   }
 
   /**
-   * Resolve the color scale over this subtree: its colors, its patterns'
-   * backgrounds and their units' colors, with each node's own `colorConfig`
-   * over its subtree. The same walk gathers into `found` what
-   * `layoutPatterns` lays out next: every pattern the subtree paints with,
-   * and every palette a node's `colorConfig` holds.
+   * Resolve the color scales of this subtree. A color scale belongs to a
+   * scope (the render root, or a chart whose `scales` names the values'
+   * column) and to a unit: within a scope, the values of each column have
+   * a scale of their own ({@link colorKey}), so a domain never mixes
+   * columns. Every data-valued paint of every node (its `paints`: a fill,
+   * a stroke) is bound here, once per node that holds it, to the scale of
+   * its unit in that node's scope, and is drawn through that scale
+   * ({@link colorScaleOf}, read by `resolvePaint`, `ast/paint.ts`): so one
+   * paint object held by nodes in two scopes is drawn by each scope's own
+   * scale. A color statement (a chart's `color`,
+   * `colorConfig`) gives the range of the scales of the values under it;
+   * the domain is every value of that unit in its scope, wherever the
+   * statement is, so sibling charts that state one gradient or one
+   * palette on one column share one extent and one assignment (#1422).
+   *
+   * A pattern is a paint like a color. The data paints of a pattern's unit
+   * and its data background are the drawing of the node it paints, so they
+   * are bound in that node's scope ({@link dataPaints}). A palette of
+   * patterns is the range of a categorical scale, keyed and scoped like a
+   * palette of colors. The walk returns what `layoutPatterns` lays out
+   * next: every pattern the tree paints with, its units' own included, and
+   * every scale it made, whose palette patterns are built per scale.
    */
-  public resolveColorScale(found: PaintsFound, covered = false): void {
-    for (const p of this.patterns) found.patterns.push(p);
-    // Under a node that resolved its whole subtree with the scale's own
-    // config, the walk only gathers (a `colorConfig` there is not applied,
-    // as before the walk went on to gather).
-    if (covered) {
-      this.forEachColorChild((child) => child.resolveColorScale(found, true));
-      return;
-    }
-    const scaleContext = this.getRenderSession().scaleContext;
-    // The unit scale is either a categorical scale (a `color` Map) or a
-    // continuous color scale (a `scaleFn` over a numeric `domain`). It is
-    // mutated in place here (shapes read the same `scaleContext.unit` object at
-    // render time), so we keep a loose shape.
-    const unit = scaleContext.unit as {
-      color?: Map<any, PalettePaint>;
-      colorConfig?: ColorConfig;
-      scaleFn?: (v: number) => string;
-      domain?: [number, number];
-      resolved?: boolean;
-      fields?: Set<string>;
+  public resolveColorScale(): PaintsFound {
+    const session = this.getRenderSession();
+    this._colorValues = undefined;
+    const found: PaintsFound = { patterns: [], scales: [] };
+    const gather = (patterns: readonly ResolvedPattern[]) => {
+      for (const p of patterns) {
+        found.patterns.push(p);
+        for (const n of breadthFirst(p.unit)) gather(n.patterns);
+      }
     };
-
-    // If this node carries its own colorConfig (set by ChartBuilder.resolve()),
-    // temporarily apply it for this subtree, then restore for siblings.
-    if (this.colorConfig) {
-      found.configs.push(this.colorConfig);
-      const saved = unit.colorConfig;
-      unit.colorConfig = this.colorConfig;
-      this._applyColorConfig(unit);
-      unit.colorConfig = saved;
-      // Recurse so children can override with their own configs
-      this.forEachColorChild((child) => child.resolveColorScale(found));
-      return;
-    }
-
-    if (unit.colorConfig) {
-      this._applyColorConfig(unit);
-      this.forEachColorChild((child) => child.resolveColorScale(found, true));
-    } else {
-      // No colorConfig — single-pass: cycle color6, skip literal CSS colors
-      const scale = unit.color;
-      if (scale)
-        this.forEachColorSeed((seed) => {
-          const color = getValue(seed);
-          const isLiteralColor =
-            typeof color === "string" &&
-            (color.startsWith("#") ||
-              color.startsWith("rgb") ||
-              color.startsWith("hsl"));
-          if (!isLiteralColor && !scale.has(color)) {
-            scale.set(color, color6[scale.size % 6]);
+    // Every scale exists before any statement is applied, so a statement
+    // maps each value it reaches into the scale that owns it.
+    for (const n of breadthFirst(this)) {
+      const outer = n === this ? [] : n.parent!._colorScopes!;
+      const isScope = n === this || startsScope(n._scales);
+      n._colorScales = isScope ? new Map() : undefined;
+      n._colorScopes = isScope ? [n, ...outer] : outer;
+      gather(n.patterns);
+      for (const h of n.paintHolders()) {
+        const held = h.heldDataPaints();
+        h._paintScales = held.length > 0 ? new Map() : undefined;
+        for (const paint of held) {
+          const scales = n.colorScopeOf(paint)._colorScales!;
+          const key = colorKey(paint);
+          let unit = scales.get(key);
+          if (unit === undefined) {
+            scales.set(key, (unit = { color: new Map() }));
+            found.scales.push(unit);
           }
-          // The scale describes which fields it maps, not just which values:
-          // a color read from a named field carries that field (its provenance).
-          const field = getValueField(seed);
-          if (!isLiteralColor && field !== undefined)
-            (unit.fields ??= new Set()).add(field);
-        });
-      this.forEachColorChild((child) => child.resolveColorScale(found));
+          h._paintScales!.set(paint, unit);
+        }
+      }
     }
+    const config = session.colorConfig;
+    // The render's own statement is applied at the root, unless the root
+    // states one of its own.
+    if (this.colorConfig === undefined && config !== undefined)
+      this._applyColorConfig(config);
+    this.resolveColorScaleUnder();
+    return found;
   }
 
-  private _applyColorConfig(unit: {
-    color?: Map<any, PalettePaint>;
-    colorConfig?: ColorConfig;
-    scaleFn?: (v: number) => string;
-    domain?: [number, number];
-    resolved?: boolean;
-    fields?: Set<string>;
-  }): void {
-    const colorConfig = unit.colorConfig!;
+  /** {@link resolveColorScale} over this subtree: apply each statement
+   *  where it is made, then give each value no statement gave a color the
+   *  default range. */
+  private resolveColorScaleUnder(): void {
+    // A statement is applied where it is made; below it, every value it
+    // reaches is already in its scale's domain.
+    if (this.colorConfig !== undefined)
+      this._applyColorConfig(this.colorConfig);
+    // A value whose scale no statement gave a color for it (none around
+    // it, or a gradient, which maps only numbers) takes the default range:
+    // cycle color6, skip literal CSS colors.
+    for (const [paint, unit] of this.boundPaints()) {
+      const color: unknown = getValue<string>(paint);
+      const isLiteralColor =
+        typeof color === "string" &&
+        (color.startsWith("#") ||
+          color.startsWith("rgb") ||
+          color.startsWith("hsl"));
+      if (isLiteralColor || !unit.color) continue;
+      if (!unit.color.has(color))
+        unit.color.set(color, color6[unit.color.size % 6]);
+      // The scale describes which fields it maps, not just which values:
+      // a color read from a named field carries that field (its
+      // provenance).
+      const field = getValueField(paint);
+      if (field !== undefined) (unit.fields ??= new Set()).add(field);
+    }
+    this.children.forEach((child) => {
+      if (child instanceof GoFishNode) child.resolveColorScaleUnder();
+    });
+  }
 
-    if (colorConfig._tag === "gradient") {
-      // First writer wins: the first node to resolve a gradient (the root,
-      // which sees the whole subtree) sets the domain over every value. Deeper
-      // nodes re-entering this pass would otherwise recompute a narrower domain
-      // from their own subtree and clobber it.
-      if (unit.resolved) return;
-      const orderedKeys: any[] = [];
-      this.collectColorValues(
-        orderedKeys,
-        new Set(),
-        (unit.fields ??= new Set())
-      );
-      const numericKeys = orderedKeys.filter((k) => typeof k === "number");
-      const min = numericKeys.length > 0 ? Math.min(...numericKeys) : 0;
-      const max = numericKeys.length > 0 ? Math.max(...numericKeys) : 1;
-      // Upgrade the shared unit scale to a continuous color scale: one scaleFn
-      // over [min, max], the source of truth for both mark fills and the
-      // colorbar legend. The per-value `color` Map is not used for gradients.
-      unit.scaleFn = createGradientScale(colorConfig, [min, max]);
-      unit.domain = [min, max];
-      unit.resolved = true;
-      delete unit.color;
-    } else {
-      const seenKeys: any[] = [];
-      const orders = new Set<HasLevels | undefined>();
-      this.collectColorValues(
-        seenKeys,
-        new Set(),
-        (unit.fields ??= new Set()),
-        orders
-      );
-      // The domain lists its values in first-seen order, or in the order of
-      // their columns' levels when every value comes from a column with
-      // declared levels and those levels are the same list, so the legend
-      // follows the order the schema declares. Levels compare by value: each
-      // column read from the wire has its own copy of its unit's levels.
-      // TODO(#996): a diverging palette driven by HasMidpoint.
-      const [order] = orders;
-      const oneOrder =
-        order !== undefined &&
-        [...orders].every(
-          (o) =>
-            o !== undefined &&
-            o.levels.length === order.levels.length &&
-            o.levels.every((level, i) => level === order.levels[i])
-        );
-      const orderedKeys = oneOrder
-        ? orderByLevels([...unit.fields].join(", "), order, seenKeys)
-        : seenKeys;
-      if (!(unit.color instanceof Map)) unit.color = new Map();
-      const color = unit.color;
-      orderedKeys.forEach((key, i) => {
-        if (!color.has(key)) {
-          color.set(key, assignPaletteColor(colorConfig, String(key), i));
-        }
-      });
+  /** The color scales of the values in this subtree. */
+  private colorScalesUnder(): Set<ColorUnit> {
+    const out = new Set<ColorUnit>();
+    for (const n of breadthFirst(this))
+      for (const [, scale] of n.boundPaints()) out.add(scale);
+    return out;
+  }
+
+  /** Give the color scales of the values under this node the range
+   *  `colorConfig` states. */
+  private _applyColorConfig(colorConfig: ColorConfig): void {
+    // A scale's domain is every value it maps, wherever it is in the
+    // scale's scope, so it is read from the render root, collected once per
+    // pass (`colorValuesOf`), whatever node states the range.
+    for (const unit of this.colorScalesUnder()) {
+      // The first statement to reach a scale gives its range, a palette's
+      // or a gradient's.
+      if (unit.resolved) continue;
+      const { values, fields, orders } = this.colorValuesOf(unit);
+      if (colorConfig._tag === "gradient") {
+        const numericKeys = values.filter((k) => typeof k === "number");
+        // A gradient maps numbers: a scale with no numeric value stays
+        // categorical.
+        if (numericKeys.length === 0) continue;
+        const min = Math.min(...numericKeys);
+        const max = Math.max(...numericKeys);
+        // Upgrade the scale to a continuous color scale: one scaleFn over
+        // [min, max], the source of truth for both mark fills and the
+        // colorbar legend. The per-value `color` Map is not used for
+        // gradients.
+        unit.scaleFn = createGradientScale(colorConfig, [min, max]);
+        unit.domain = [min, max];
+        unit.resolved = true;
+        mergeFields(unit, fields);
+        delete unit.color;
+      } else {
+        mergeFields(unit, fields);
+        // The domain lists its values in first-seen order, or in the order
+        // of their columns' levels when every value comes from a column
+        // with declared levels and those levels are the same list, so the
+        // legend follows the order the schema declares. Levels compare by
+        // value: each column read from the wire has its own copy of its
+        // unit's levels.
+        // TODO(#996): a diverging palette driven by HasMidpoint.
+        const [order] = orders;
+        const oneOrder =
+          order !== undefined &&
+          [...orders].every(
+            (o) =>
+              o !== undefined &&
+              o.levels.length === order.levels.length &&
+              o.levels.every((level, i) => level === order.levels[i])
+          );
+        const orderedKeys = oneOrder
+          ? orderByLevels([...unit.fields!].join(", "), order, values)
+          : values;
+        const color = (unit.color ??= new Map());
+        unit.resolved = true;
+        orderedKeys.forEach((key, i) => {
+          if (!color.has(key))
+            color.set(key, assignPaletteColor(colorConfig, String(key), i));
+        });
+      }
     }
   }
 
@@ -1651,18 +1842,29 @@ export class GoFishNode {
     frame?: readonly [number | undefined, number | undefined]
   ): number {
     return getScopeRegistry(this.getRenderSession()).glyphSigma(
-      this.unitKeyAt(dim)!,
+      this.glyphUnitKey(dim),
       frame
     );
   }
 
+  /** The key of this glyph's unit on `dim` in the scale scope that owns it
+   *  there (`KeyedDomains.glyphUnitKey`): the glyphs of one unit in one
+   *  scope share one σ. */
+  private glyphUnitKey(dim: 0 | 1): string {
+    return this.getRenderSession().keyedDomains!.glyphUnitKey(
+      this,
+      dim,
+      this.unitKeyAt(dim)!
+    );
+  }
+
   /** This node's glyph rooms (#972): on each axis where it is a glyph
-   *  (`isGlyph`), its unit's key and the room it is placed in there
+   *  (`isGlyph`), its unit's key in its scope and the room it is placed in there
    *  (`ScopeRegistry.fitGlyphs`). */
   public glyphRooms(): [string, GlyphRoom][] {
     return ([0, 1] as const)
       .filter((dim) => this.isGlyph(dim))
-      .map((dim) => [this.unitKeyAt(dim)!, this.glyphRoom(dim)]);
+      .map((dim) => [this.glyphUnitKey(dim), this.glyphRoom(dim)]);
   }
 
   /** `claim` with its glyph and follows axes in pixels (#972): a glyph at a
@@ -1718,7 +1920,33 @@ export class GoFishNode {
    * A nested chart draws only an axis no node above it claimed.
    */
   private isAxisBoundary(): boolean {
-    return this._chartBox !== undefined || this.parent === undefined;
+    return (
+      this._chartBox !== undefined ||
+      startsScope(this._scales) ||
+      this.parent === undefined
+    );
+  }
+
+  /** Whether this node owns the scale of its content on `axis` (`scales`):
+   *  its content's values there are in a scale of its own, which it fits and
+   *  draws the axis of. */
+  public ownsScaleOn(axis: 0 | 1): boolean {
+    return this._ownScale?.[axis] !== undefined;
+  }
+
+  /** The type of what this node draws on `axis` in its own scope, which its
+   *  axis is drawn over: the type it reports upward, or, where it owns its
+   *  content's scale ({@link ownsScaleOn}), its content's, which it does not
+   *  report. */
+  public scopeSpace(axis: 0 | 1): UnderlyingSpace | undefined {
+    return scopeSpaceOf(this, axis);
+  }
+
+  /** {@link scopeSpace} on both axes, once its types are resolved. */
+  public scopeSpaces(): Size<UnderlyingSpace> | undefined {
+    return (
+      this._underlyingSpace && [scopeSpaceOf(this, 0)!, scopeSpaceOf(this, 1)!]
+    );
   }
 
   /**
@@ -1787,6 +2015,7 @@ export class GoFishNode {
     // (`warnFlexibleSizes`).
     const scopePlot: Size<Extent | undefined | null> = [null, null];
     const shares: [boolean, boolean] = [false, false];
+    const ranges: Size<Extent | undefined> = [undefined, undefined];
     this._claimMemo.fills = ([0, 1] as const).map((dim) => {
       const own = this.ownsScope(dim);
       const scope = !own && this.isScope(dim);
@@ -1802,7 +2031,7 @@ export class GoFishNode {
       const forms =
         scope && extent[dim] !== undefined
           ? plotForms(extent[dim], (this._plotExtent ?? extent)[dim], (claim) =>
-              this.widenToDomain(dim, this._underlyingSpace?.[dim], claim)
+              this.widenToDomain(dim, this.scopeSpace(dim), claim)
             )
           : undefined;
       if (scope) extent[dim] = undefined;
@@ -1824,10 +2053,21 @@ export class GoFishNode {
         extent[dim] = share?.whole ?? Extent(weight);
         if (scope) scopePlot[dim] = share?.plot ?? extent[dim];
         shares[dim] = true;
-      } else if (scope) scopePlot[dim] = undefined;
+      } else if (scope) {
+        // A node that owns its content's scale on an axis that runs across
+        // its siblings takes its range from them: its plot is theirs, and
+        // its chrome reaches past it (`rangeOf`).
+        const range =
+          fills && forms !== undefined ? this.rangeOf(dim) : undefined;
+        const around = range && aroundPlot(forms!, range);
+        extent[dim] = around?.whole;
+        scopePlot[dim] = around?.plot;
+        ranges[dim] = around?.whole;
+      }
       return fills;
     }) as [boolean, boolean];
     this._claimMemo.shares = shares;
+    this._claimMemo.ranges = ranges;
     // A node reads the room it is given where something in it fills that
     // room: it fills, or it has no scope of its own and some child reads
     // the room it hands that child.
@@ -1951,6 +2191,11 @@ export class GoFishNode {
    */
   public isScope(axis: 0 | 1): boolean {
     if (this.ownsScope(axis)) return true;
+    // A node that owns its content's scale (`scales`) maps none of its
+    // values into its parent's σ, so the room it is given there is fixed
+    // from outside its content: its share along a chain, its siblings' plot
+    // across them ({@link rangeOf}), and the whole room among owners.
+    if (this.ownsScaleOn(axis)) return true;
     if (this.children.length === 0 || this.parent === undefined) return false;
     if (this.shareOf(axis) !== undefined) return true;
     const space = this._underlyingSpace?.[axis];
@@ -2018,6 +2263,76 @@ export class GoFishNode {
   public isShare(axis: 0 | 1): boolean {
     this.resolveExtent();
     return this._claimMemo.shares?.[axis] === true;
+  }
+
+  /**
+   * The range this node takes from its parent on `axis`. This is the one
+   * rule for where a node that owns its content's scale there
+   * ({@link ownsScaleOn}, an owner) puts its plot; chrome only adds
+   * around it, so the rule is the same with axes or without, at any depth:
+   *
+   *   - an owner with a size of its own there maps its domain into that
+   *     size;
+   *   - an owner whose parent maps a domain there, from siblings that share
+   *     it, takes its range from them: its plot is the plot that domain
+   *     takes, in the σ of the scope around it, about its parent's data 0,
+   *     which is its origin and its baseline;
+   *   - any other owner (along a chain, among owners, beside content that
+   *     carries no data there) fills the room it is given, less its chrome,
+   *     and shares no data 0 with its parent: its baseline is its start
+   *     ({@link baselineIsStart}).
+   *
+   * In each case its zero sits in its plot where its own domain puts it.
+   * The parent's domain is its scope's type ({@link scopeSpace}), which an
+   * owner parent keeps though it reports none. This returns that plot,
+   * the domain its parent maps there, or undefined where it takes none.
+   */
+  private rangeOf(axis: 0 | 1): Extent | undefined {
+    const parent = this.parent;
+    if (!this.ownsScaleOn(axis) || parent === undefined) return undefined;
+    const space = parent.scopeSpace(axis);
+    const implied = space && impliedExtent(space);
+    return implied && parent.widenToDomain(axis, space, implied);
+  }
+
+  /** This node's claim on `axis` where it takes its range from its
+   *  siblings ({@link rangeOf}): its plot with its chrome around it, about
+   *  its origin, its parent's data 0. */
+  private rangedClaim(axis: 0 | 1): Extent | undefined {
+    this.resolveExtent();
+    return this._claimMemo.ranges?.[axis];
+  }
+
+  /** The type its parent seats this node by on `axis` (`seatInScope`): the
+   *  type it reports, or, where it takes its range from its siblings
+   *  ({@link rangeOf}), a free magnitude's, since its origin, its baseline,
+   *  is its parent's data 0 though it reports no type there. */
+  public seatSpace(axis: 0 | 1): UnderlyingSpace | undefined {
+    const reported = this._underlyingSpace?.[axis];
+    const parent = this.parent?.scopeSpace(axis);
+    return this.ownsScaleOn(axis) &&
+      this.rangedClaim(axis) !== undefined &&
+      parent !== undefined &&
+      isCONTINUOUS(parent)
+      ? CONTINUOUS(parent.dataInterval, "free")
+      : reported;
+  }
+
+  /** Where this node takes its range from its siblings ({@link rangeOf}),
+   *  its box on `axis` at the σ `sigma` it is handed: its size, and how far
+   *  its origin is past its start. Its frame is measured from that origin
+   *  (`layer`), so its parent seats it by its baseline at its data 0. */
+  public rangedBox(
+    axis: 0 | 1,
+    sigma: number | undefined
+  ): { size: number; origin: number } | undefined {
+    const claim = this.rangedClaim(axis);
+    return claim === undefined || sigma === undefined
+      ? undefined
+      : {
+          size: Pwl.at(claim.width, sigma),
+          origin: Pwl.at(claim.descent, sigma),
+        };
   }
 
   /** This node's own size on `axis` in pixels when it is a length known
@@ -2285,16 +2600,20 @@ export class GoFishNode {
 
   /**
    * Whether this node's baseline on `axis` is its start, not its data 0:
-   * it is a chart's box ({@link _chartRing}), placed whole, its chrome with
-   * it (#1257), and it has no data 0 there to share, so it sits by its
-   * start in reading order (#1241). On an axis with a data 0 it keeps that
-   * baseline. Every other box keeps its own origin (a layer of literal
-   * positions, a rotated label's pivot). Read by {@link localAnchor} and by
-   * the claim walk's stand-in for the node (`ClaimChild.startBaseline`).
+   * it has no data 0 there to share with its parent, so it sits by its
+   * start in reading order (#1241). That is an owner of its content's scale
+   * there that takes no range from its siblings ({@link rangeOf}), chrome
+   * or none; and a chart's box ({@link _chartRing}), placed whole, its
+   * chrome with it (#1257), whose type there has no data 0. Every other box
+   * keeps its own origin (a layer of literal positions, a rotated label's
+   * pivot). Either way it is the type its parent seats it by
+   * ({@link seatSpace}) that has no data 0. Read by {@link localAnchor} and by the claim walk's stand-in
+   * for the node (`ClaimChild.startBaseline`).
    */
   public baselineIsStart(axis: 0 | 1): boolean {
     return (
-      this._chartRing === true && !hasOrigin(this._underlyingSpace?.[axis])
+      (this.ownsScaleOn(axis) || this._chartRing === true) &&
+      !hasOrigin(this.seatSpace(axis))
     );
   }
 
@@ -2627,7 +2946,9 @@ export class GoFishNode {
       if (next === claimed) next = new Map(claimed);
       next.set(dim, sig);
     };
-    const space = this._underlyingSpace;
+    // The types it draws axes over: on an axis whose scale it owns, its
+    // content's (`scopeSpace`).
+    const space = this.scopeSpaces();
     const ticksOf = (dim: 0 | 1): AxisTicks =>
       enabled.get(dim) || DEFAULT_AXIS_TICKS;
     // A continuous axis is named by the keyed domain it is drawn over.
@@ -2696,8 +3017,15 @@ export class GoFishNode {
             sig = mySig;
         } else if (axisOver(this.placedSpace(s, dim)) !== undefined) {
           // Continuous: single-owner — only the root-most unclaimed chart
-          // boundary claims (`isAxisBoundary`).
-          if (prior === undefined && this.isAxisBoundary())
+          // boundary claims (`isAxisBoundary`). A chart that owns the scale
+          // (`scales`) draws its axis even under an ancestor's, since it is
+          // a different scale; a coordinate space's opaque claim still
+          // holds.
+          if (
+            (prior === undefined ||
+              (this.ownsScaleOn(dim) && prior !== AXIS_CLAIM_OPAQUE)) &&
+            this.isAxisBoundary()
+          )
             sig = continuousSig(dim) ?? AXIS_CLAIM_OPAQUE;
         }
         // A node owns the axis whether or not its chart draws it: an axis
@@ -3083,7 +3411,7 @@ export class GoFishNode {
    */
   public domainSpan(axis: 0 | 1): [number, number] | undefined {
     const frame = this.layoutFrames?.[axis];
-    const space = this.coveredDomain(axis, this._underlyingSpace?.[axis]);
+    const space = this.coveredDomain(axis, this.scopeSpace(axis));
     if (frame === undefined || space === undefined) return undefined;
     const niced = this.tryGetRenderSession()!.keyedDomains!.scope(
       this,

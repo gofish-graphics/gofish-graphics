@@ -169,6 +169,8 @@ export const Rect = ({
         opacity,
         dims,
       },
+      // The color it lends (a connector's), and the paints the color pass
+      // binds to their scales.
       color: shapeColor(fill, stroke),
       paints: [fill, stroke],
       strokeOverhang: outlineOverhang(stroke, strokeWidth),

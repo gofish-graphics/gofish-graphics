@@ -7,7 +7,8 @@
 // After the type walk, one pass per render builds the keyed domain table:
 // for each space root, each axis and each unit (after unification), the
 // domain is the union of the intervals at the top of every sharing set with
-// that unit in the space. A sized node maps its keyed domain into its own size
+// that unit in the space. The space root of a unit is a function of the
+// unit: the nearest scale scope around a set that owns it (`Scope`). A sized node maps its keyed domain into its own size
 // (`layer.tsx`, the render root in `gofish.tsx`), so values of one unit land on
 // one domain wherever they sit, and values of different units never merge.
 // See apps/docs/docs/internals/design/measure-keyed-domains.md, section 5.
@@ -28,18 +29,26 @@ import {
   type AxisTicks,
   type UnderlyingSpace,
 } from "./underlyingSpace";
-import type { Size } from "./dims";
+import {
+  ownedUnitKeys,
+  scopeSpaceOf,
+  startsScope,
+  type Scales,
+  type ScopeSpaced,
+} from "./scaleScopes";
 import { mapsDomain, niceScope, widenScope, type Extent } from "./extent";
 
 /** The part of a node the table reads (duck-typed: `_node.ts` imports this
  *  module). */
-export type KeyedNode = {
+export type KeyedNode = ScopeSpaced & {
   readonly uid: string;
   type: string;
   children: readonly unknown[];
-  _underlyingSpace?: Size<UnderlyingSpace>;
   /** Set on a coordinate transform: the space it opens for its subtree. */
   _space?: unknown;
+  /** Set on a chart or layer that owns scales apart from what is around it
+   *  (`scaleScopes.ts`). */
+  _scales?: Scales;
   axisDemand: [AxisTicks | undefined, AxisTicks | undefined];
   sharing(): SharingPlan;
 };
@@ -50,15 +59,50 @@ const isKeyedNode = (n: unknown): n is KeyedNode =>
   typeof (n as KeyedNode).sharing === "function" &&
   Array.isArray((n as KeyedNode).children);
 
-/** Where a node sits on one axis: the frame its domains are keyed in (a
- *  space root, or a child nested in its parent's set, whose extent is in a
- *  frame of its own), and the top of the sharing set it belongs to (itself,
- *  when its parent detaches or nests it). */
-type Seat = { spaceRoot: KeyedNode; top: KeyedNode; topType?: UnderlyingSpace };
+/**
+ * A scale scope on one axis: a node whose own domains are keyed under it,
+ * the units it owns there, and the scope around it, which owns every other
+ * unit. A unit's domain in a scope is keyed under the nearest scope that
+ * owns the unit ({@link rootFor}), its space root for that unit.
+ *
+ * The render root owns every unit.
+ */
+type Scope = {
+  root: KeyedNode;
+  owns: "all" | ReadonlySet<string>;
+  outer?: Scope;
+};
+
+/** The space root of unit `unit` (a `unitKeyOf` key, or undefined for
+ *  values with no unit) seen from `scope`: the nearest scope that owns it.
+ *  Values with no unit are in the nearest scope that owns every unit. */
+const rootFor = (scope: Scope, unit: string | undefined): KeyedNode => {
+  for (let s: Scope | undefined = scope; s !== undefined; s = s.outer)
+    if (s.owns === "all" || (unit !== undefined && s.owns.has(unit)))
+      return s.root;
+  // The outermost scope is the render root's, which owns every unit.
+  throw new Error("keyed domains: a scope chain with no root");
+};
+
+/** Where a node sits on one axis: the scope its domains are keyed in, the
+ *  top of the sharing set it belongs to (itself, when its parent detaches or
+ *  nests it), and whether its positions are measured from an origin of its
+ *  own (`local`: it, or a node around it, is nested in its parent's set). */
+type Seat = {
+  scope: Scope;
+  top: KeyedNode;
+  topType?: UnderlyingSpace;
+  local?: boolean;
+};
 
 /** What a domain is: the unit it is in (`unitKeyOf`), when its values have
- *  one, and whether it holds data positions or only widths. */
-type DomainId = { unit?: string; kind: "position" | "width" };
+ *  one, whether it holds data positions or only widths, and whether they
+ *  are measured from local origins ({@link Seat}). */
+type DomainId = {
+  unit?: string;
+  kind: "position" | "width";
+  local: boolean;
+};
 
 /** A keyed domain: its interval, what it is ({@link DomainId}), whether
  *  some mark ties its unit (`tieUnit`, #1087), and the type of the first
@@ -69,21 +113,40 @@ type KeyedDomain = DomainId & {
   space: UnderlyingSpace;
 };
 
-/** What the domain of a space is ({@link DomainId}), and its key: its
- *  unit's representative, or, for values with no unit (literals), the top
- *  of their set, which is a key of its own. */
+/** The key of a domain from its parts: what names its values (its unit's
+ *  representative, or, for values with no unit, the top of their set),
+ *  and the parts of its {@link DomainId}. Keys are only ever built here,
+ *  never read back apart. */
+const domainKey = (
+  name: string,
+  { kind, local }: Pick<DomainId, "kind" | "local">
+): string =>
+  name + (local ? "/local" : "") + (kind === "width" ? "/width" : "");
+
+/** The key of a unit in a scope: the unit (`unitKeyOf`) and its space root
+ *  there ({@link rootFor}). Built only here. */
+const scopedUnitKey = (spaceRoot: KeyedNode, unit: string): string =>
+  `${spaceRoot.uid}/${unit}`;
+
+/** What the domain of a space is ({@link DomainId}), and its key
+ *  ({@link domainKey}). */
 const domainId = (
   space: UnderlyingSpace | undefined,
-  top: KeyedNode
+  seat: Seat
 ): DomainId & { key: string } => {
   const unit = unitKeyOf(space);
-  const key = unit ?? `set:${top.uid}`;
+  const local = seat.local === true;
+  // Values measured from local origins (a glyph placed at a datum, the
+  // content of a data-valued box) share one domain in their scope, kept
+  // apart from the domain of positions on the axis: they are not
+  // positions in the scope's frame.
   // An origin-less space (a middle alignment) has only widths, no data
   // positions, so its domain is the unit's domain of widths, kept apart
   // from the domain of positions (`domainOver`).
-  return domainOver(placeBaseline(space)) === "widths"
-    ? { unit, kind: "width", key: `${key}/width` }
-    : { unit, kind: "position", key };
+  const kind =
+    domainOver(placeBaseline(space)) === "widths" ? "width" : "position";
+  const key = domainKey(unit ?? `set:${seat.top.uid}`, { kind, local });
+  return { unit, kind, local, key };
 };
 
 /**
@@ -95,6 +158,8 @@ const domainId = (
  * wrapper) has no seat of its own and reads the seat of the content it wraps.
  */
 export class KeyedDomains {
+  /** The render root the table was built from, which owns every unit. */
+  private root?: KeyedNode;
   private readonly seats = new Map<KeyedNode, [Seat, Seat]>();
   private readonly domains = new Map<
     KeyedNode,
@@ -108,15 +173,44 @@ export class KeyedDomains {
   /** The table of the tree under `root`, the render root. */
   static build(root: KeyedNode): KeyedDomains {
     const table = new KeyedDomains();
+    table.root = root;
     table.walk(
       root,
       ([0, 1] as const).map((axis) => ({
-        spaceRoot: root,
+        scope: { root, owns: "all" },
         top: root,
         topType: root._underlyingSpace?.[axis],
       })) as [Seat, Seat]
     );
+    table.joinLocal();
     return table;
+  }
+
+  /**
+   * The local domain of a unit holds the unit's domain of positions on the
+   * axis, where the axis maps the unit (a mosaic column's bars of rain over
+   * the column widths' rain, a scatter's glyphs of rain over a rain axis):
+   * so every node that maps the local domain into its own range (a glyph,
+   * a column) maps the same domain, and that domain covers the axis's. The
+   * positions keep their own domain: a value measured from a local origin
+   * never moves where a position lands (a Gantt bar's width does not pull
+   * 0 into the axis of its start days). Run once the walk has seen every
+   * value, since whether the axis maps a unit is known only then.
+   */
+  private joinLocal(): void {
+    for (const axes of this.domains.values())
+      for (const domains of axes)
+        for (const [key, local] of domains) {
+          if (!local.local || local.unit === undefined) continue;
+          const onAxis = domains.get(
+            domainKey(local.unit, { kind: local.kind, local: false })
+          );
+          if (onAxis === undefined) continue;
+          domains.set(key, {
+            ...local,
+            interval: Interval.union(local.interval, onAxis.interval),
+          });
+        }
   }
 
   /** The per-axis maps of `spaceRoot` in `table`, made on first write. */
@@ -135,12 +229,21 @@ export class KeyedDomains {
     if (space === undefined || !isCONTINUOUS(space)) return;
     const iv = space.dataInterval;
     if (!Interval.isFinite(iv)) return;
-    const { key, ...id } = domainId(space, seat.top);
-    const domains = KeyedDomains.entry(this.domains, seat.spaceRoot);
+    const { key, ...id } = domainId(space, seat);
+    const domains = KeyedDomains.entry(
+      this.domains,
+      rootFor(seat.scope, id.unit)
+    );
     const prior = domains[axis].get(key);
     const tied =
       space.measure?.unit !== undefined && isTiedUnit(space.measure.unit);
     this.anyTied ||= tied;
+    // A domain with no unit keeps no unit tied (`tiedUnitOf`).
+    if (id.unit !== undefined) {
+      let added = this.added.get(seat.top);
+      if (added === undefined) this.added.set(seat.top, (added = [[], []]));
+      added[axis].push({ domains: domains[axis], key });
+    }
     domains[axis].set(key, {
       ...id,
       tied,
@@ -169,7 +272,7 @@ export class KeyedDomains {
    *  before any solve reads the demand. */
   recordDemand(node: KeyedNode, axis: 0 | 1): void {
     const ticks = node.axisDemand[axis];
-    const space = node._underlyingSpace?.[axis];
+    const space = scopeSpaceOf(node, axis);
     if (ticks === undefined || space === undefined || !isCONTINUOUS(space))
       return;
     const key = this.keyOf(node, axis, space, true);
@@ -177,7 +280,8 @@ export class KeyedDomains {
     KeyedDomains.entry(this.demand, key.spaceRoot)[axis].set(key.key, ticks);
   }
 
-  private walk(node: KeyedNode, seats: [Seat, Seat]): void {
+  private walk(node: KeyedNode, parentSeats: [Seat, Seat]): void {
+    const seats = this.scaleScope(node, parentSeats);
     this.seats.set(node, seats);
     for (const axis of [0, 1] as const) {
       const seat = seats[axis];
@@ -185,16 +289,24 @@ export class KeyedDomains {
     }
 
     if (node._space !== undefined) {
-      // A coordinate transform starts a new space. Its children share both
-      // axes (the coord overlays them), so the coord is the top of its own
-      // set there, over the union of its children's types.
+      // A coordinate transform gives its content an origin and a range (for
+      // an angle, the full turn) over the domains of the scope around it, as
+      // a child placed at a datum has: its content is measured from the
+      // transform's own origin (`local`). Its children share both axes (the
+      // coord overlays them), so the coord is the top of their set, over the
+      // union of their types.
       const children = node.children.filter(isKeyedNode);
       const childTypes = children.map(
         (c) => c._underlyingSpace ?? ([undefined, undefined] as any)
       );
       const inner = ([0, 1] as const).map((axis) => {
         const type = unionChildSpaces(childTypes, axis);
-        const seat: Seat = { spaceRoot: node, top: node, topType: type };
+        const seat: Seat = {
+          scope: seats[axis].scope,
+          top: node,
+          topType: type,
+          local: true,
+        };
         this.addTop(seat, axis, type);
         return seat;
       }) as [Seat, Seat];
@@ -211,25 +323,48 @@ export class KeyedDomains {
       if (role(0) === "shared" && role(1) === "shared")
         return this.walk(child, seats);
       // A child nested while it stays in its parent's set (placed at a
-      // datum, or the content of a data-valued box) has its own extent in a
-      // frame of its own, measured from the datum or the box, not in its
-      // parent's frame. So it keys its domains in that frame: its interval
-      // never joins its parent's domain, even when the two share a unit. A
-      // child in a set of its own (a detached child, a spread slot) is
-      // measured in the space's frame, so its domains join the space's.
+      // datum, or the content of a data-valued box) measures its positions
+      // from an origin of its own, the datum or the box, so its interval
+      // never joins its parent's domain of positions, even in one unit. It
+      // starts no scope: its values share one domain with every other
+      // value of the unit measured from a local origin in the scope
+      // (`local`), and it draws that domain at a range of its own. A child
+      // in a set of its own (a detached child, a spread slot) is measured
+      // in the space's frame, so its domains join the space's.
       const childSeats = ([0, 1] as const).map(
         (axis): Seat =>
           role(axis) === "shared"
             ? seats[axis]
             : {
-                spaceRoot:
-                  role(axis) === "nested" ? child : seats[axis].spaceRoot,
+                scope: seats[axis].scope,
                 top: child,
                 topType: child._underlyingSpace?.[axis],
+                local: role(axis) === "nested" || seats[axis].local === true,
               }
       ) as [Seat, Seat];
       this.walk(child, childSeats);
     });
+  }
+
+  /**
+   * The seats of a node that owns scales apart from what is around it
+   * (`scales`, `scaleScopes.ts`): on each axis, a scope that owns the units
+   * it names, inside the scope it sits in. Where it owns its content's
+   * scale, it is the top of a set of its own there, over its content's
+   * type, which it reports nothing of upward: so its content's interval is
+   * keyed at it and never joins the domain around it. Elsewhere it stays in
+   * the set it sits in. Any other node keeps the seats it is given.
+   */
+  private scaleScope(node: KeyedNode, seats: [Seat, Seat]): [Seat, Seat] {
+    if (!startsScope(node._scales)) return seats;
+    const owns = ownedUnitKeys(node);
+    return ([0, 1] as const).map((axis): Seat => {
+      const scope: Scope = { root: node, owns, outer: seats[axis].scope };
+      const own = node._ownScale?.[axis];
+      return own === undefined
+        ? { ...seats[axis], scope }
+        : { scope, top: node, topType: own };
+    }) as [Seat, Seat];
   }
 
   /**
@@ -259,42 +394,80 @@ export class KeyedDomains {
     spaceRoot: KeyedNode,
     axis: 0 | 1
   ): { interval: Interval.Interval; space: UnderlyingSpace }[] {
-    // TODO(#1322): a coordinate transform maps its domains into its own
-    // coordinates (a polar stream's thickness runs along the radius), not
-    // into pixels of the page, so a bracket in the legend cannot show one.
-    // Until an entry can be drawn in a coord's units, a coord has none.
-    if (spaceRoot._space !== undefined) return [];
+    // A local domain is drawn at each part's own range, not at the space
+    // root's, so a bracket in the legend cannot show it. TODO(#1322): a
+    // coordinate transform's content (a polar stream's thickness along the
+    // radius) is such a domain, and has no entry until one can be drawn in
+    // the transform's units.
     const domains = this.domains.get(spaceRoot)?.[axis];
     return [...(domains?.values() ?? [])]
-      .filter((d) => d.kind === "width")
+      .filter((d) => d.kind === "width" && !d.local)
       .map(({ interval, space }) => ({ interval, space }));
   }
 
   /** Whether some keyed domain's unit is tied (`tieUnit`). */
   private anyTied = false;
 
-  /** The tied unit a node's space maps alone on `axis` (#1087): its space
-   *  root's keyed domains there, positions and widths, are all in one unit,
-   *  and some mark ties it (`tieUnit`). Undefined otherwise. An axis that
-   *  also maps another unit (a marginal histogram's count beside the
-   *  scatter's beak length) is not in one measure with the other axis. */
+  /** Per top of a set, on each axis: where the domains in a unit it added
+   *  to are, each by its table and key, read at their final state. */
+  private readonly added = new Map<
+    KeyedNode,
+    [
+      { domains: Map<string, KeyedDomain>; key: string }[],
+      { domains: Map<string, KeyedDomain>; key: string }[],
+    ]
+  >();
+
+  /** The tied unit a node maps alone on `axis` (#1087): the keyed domains
+   *  the sets under it add to there, positions and widths, measured as the
+   *  node is (from a local origin or not), are all in one unit, and some
+   *  mark ties it (`tieUnit`). Undefined otherwise. Only what the node
+   *  itself maps counts: a glyph of another unit beside it in its scope
+   *  does not untie it, while an axis of the node that also maps another
+   *  unit (a marginal histogram's count beside the scatter's beak length)
+   *  is not in one measure with the other axis. */
   tiedUnitOf(node: KeyedNode, axis: 0 | 1): string | undefined {
     if (!this.anyTied) return undefined;
     const seat = this.seatOf(node, axis);
-    const domains = seat && this.domains.get(seat.spaceRoot)?.[axis];
+    if (seat === undefined) return undefined;
     let one: KeyedDomain | undefined;
-    for (const d of domains?.values() ?? []) {
-      if (d.unit === undefined) continue;
-      if (one !== undefined && one.unit !== d.unit) return undefined;
-      one = d;
-    }
+    // Whether the domains the set topped by `n` adds to keep one unit.
+    const oneUnit = (n: KeyedNode): boolean => {
+      for (const { domains, key } of this.added.get(n)?.[axis] ?? []) {
+        const d = domains.get(key)!;
+        if (d.unit === undefined || d.local !== (seat.local === true)) continue;
+        if (one !== undefined && one.unit !== d.unit) return false;
+        one = d;
+      }
+      return true;
+    };
+    // The set the node is in, whose top may be above it, and every set
+    // under it.
+    const under = (n: KeyedNode): boolean =>
+      (n === seat.top || oneUnit(n)) &&
+      n.children.every((c) => !isKeyedNode(c) || under(c));
+    if (!oneUnit(seat.top) || !under(node)) return undefined;
     return one?.tied === true ? one.unit : undefined;
   }
 
-  /** The width of the widest keyed domain of `unit` (`unitKey`), in any
-   *  space and on either axis: the widest glyph of a glyph unit (#972). */
-  unitWidth(unit: string): number {
-    return (this.unitWidths ??= this.widestByUnit()).get(unit) ?? 0;
+  /** The key of the glyph unit of `node` on `axis` (#972): its unit
+   *  (`unitKeyOf`) in the scope that owns it there, so the glyphs of a unit
+   *  in each scale scope are sized over that scope's domain, as every other
+   *  value of the unit there is. The table's root owns a node it never
+   *  seated. */
+  glyphUnitKey(node: KeyedNode, axis: 0 | 1, unit: string): string {
+    const seat = this.seatOf(node, axis);
+    return scopedUnitKey(
+      seat === undefined ? this.root! : rootFor(seat.scope, unit),
+      unit
+    );
+  }
+
+  /** The width of the widest keyed domain of a unit in a scope (a key from
+   *  {@link glyphUnitKey}), on either axis: the widest glyph of a glyph unit
+   *  there (#972). */
+  unitWidth(key: string): number {
+    return (this.unitWidths ??= this.widestByUnit()).get(key) ?? 0;
   }
 
   /** The memo of {@link unitWidth}: the table is built once and never
@@ -303,14 +476,16 @@ export class KeyedDomains {
 
   private widestByUnit(): Map<string, number> {
     const widths = new Map<string, number>();
-    for (const axes of this.domains.values())
+    for (const [spaceRoot, axes] of this.domains)
       for (const domains of axes)
-        for (const { unit, interval } of domains.values())
-          if (unit !== undefined)
-            widths.set(
-              unit,
-              Math.max(widths.get(unit) ?? 0, Interval.width(interval))
-            );
+        for (const { unit, interval } of domains.values()) {
+          if (unit === undefined) continue;
+          const key = scopedUnitKey(spaceRoot, unit);
+          widths.set(
+            key,
+            Math.max(widths.get(key) ?? 0, Interval.width(interval))
+          );
+        }
     return widths;
   }
 
@@ -398,15 +573,19 @@ export class KeyedDomains {
     space: UnderlyingSpace | undefined,
     viaSet: boolean
   ): { spaceRoot: KeyedNode; key: string } | undefined {
-    const seat = this.seatOf(node, axis);
-    if (seat === undefined) return undefined;
-    if (spaceUnit(space)?.unit !== undefined)
-      return { spaceRoot: seat.spaceRoot, key: domainId(space, seat.top).key };
-    if (!viaSet) return undefined;
-    return {
-      spaceRoot: seat.spaceRoot,
-      key: domainId(seat.topType, seat.top).key,
+    const at = this.seatOf(node, axis);
+    if (at === undefined) return undefined;
+    // The content of a data-valued box or of a coordinate transform
+    // (`viaSet` off) is nested in it, so it is measured from the node's own
+    // origin.
+    const seat: Seat = viaSet ? at : { ...at, local: true };
+    const keyIn = (type: UnderlyingSpace | undefined) => {
+      const { key, unit } = domainId(type, seat);
+      return { spaceRoot: rootFor(seat.scope, unit), key };
     };
+    if (spaceUnit(space)?.unit !== undefined) return keyIn(space);
+    if (!viaSet) return undefined;
+    return keyIn(seat.topType);
   }
 
   /** Each keyed domain: its space root, axis, key and domain, and whether an

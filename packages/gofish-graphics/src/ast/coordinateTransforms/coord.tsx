@@ -447,6 +447,22 @@ export const coord = createNodeOperator(
       return largest;
     };
 
+    // The content's domain on `axis`, with its claim: the domain of its unit
+    // in the scope around the coord, widened and niced as every sized node's
+    // is (`KeyedDomains.scope`), so coords that share a unit draw one domain
+    // across their own ranges. A declared window (geo's lon/lat box) is the
+    // domain the author asked for, and stays.
+    const sharedDomain = (
+      axis: 0 | 1,
+      space: UnderlyingSpace | undefined,
+      claim: Extent | undefined
+    ): [UnderlyingSpace | undefined, Extent | undefined] => {
+      const keyed = coordNode.tryGetRenderSession()?.keyedDomains;
+      return keyed === undefined || coordinates[axis].window !== undefined
+        ? [space, claim]
+        : keyed.scope(coordNode, axis, space, claim, false);
+    };
+
     const coordNode = new GoFishNode(
       {
         type: "coord",
@@ -473,11 +489,11 @@ export const coord = createNodeOperator(
               : { ...union, coordinateTransform: coordTransform };
           };
           // The coord roots its own σ-scope on both axes, resolved against
-          // the budget it is given (`layout`): its children's data lives in
-          // the coordinate space, not in its parent's. Like every σ-scope
-          // root it keeps its type for its own scope (its axes and their
-          // titles are drawn here, in `lower`) and reports nothing upward:
-          // to its parent it is a pixel box.
+          // the budget it is given (`layout`): its children's positions are
+          // in the coordinate space, not in its parent's. Their domains are
+          // the scope's around it (`keyedDomains.ts`). It keeps its type for
+          // its axes and their titles, drawn here, in `lower`, and reports
+          // nothing upward: to its parent it is a pixel box.
           spaceRef.current = [axisSpace(0), axisSpace(1)];
           return [UNDEFINED, UNDEFINED];
         },
@@ -526,7 +542,7 @@ export const coord = createNodeOperator(
           const claim = (axis: 0 | 1) =>
             unionChildExtents(childExtents, childSpaces, axis, resolved[axis]);
           const r = claim(1);
-          const theta = claim(0);
+          const theta = sharedDomain(0, resolved[0], claim(0))[1];
           if (r === undefined || !Pwl.isConstant(r.width) || !theta)
             return [undefined, undefined];
           // The angle fills the angular budget, as `layout` fits it.
@@ -682,6 +698,34 @@ export const coord = createNodeOperator(
     };
 
     /**
+     * The content's type and claim on `axis`: its children's claims
+     * overlaid as its type overlays their data, or, on an axis pinned to a
+     * declared window, the window's own data width; each over the domain of
+     * its unit in the scope around the coord (`sharedDomain`).
+     */
+    function contentOn(
+      node: GoFishNode,
+      axis: 0 | 1
+    ): [UnderlyingSpace | undefined, Extent | undefined] {
+      const own = spaceRef.current?.[axis];
+      const content = ofContent(node.children);
+      return sharedDomain(
+        axis,
+        own,
+        own === undefined
+          ? undefined
+          : coordinates[axis].window !== undefined
+            ? impliedExtent(own)
+            : unionChildExtents(
+                content.map((c) => c.resolveExtent()),
+                content.map((c) => c.resolveUnderlyingSpace()),
+                axis,
+                own
+              )
+      );
+    }
+
+    /**
      * Fit one axis of the coord to `budget`, as the root fits content to
      * the canvas: its σ and its scope.
      */
@@ -689,12 +733,14 @@ export const coord = createNodeOperator(
       node: GoFishNode,
       axis: 0 | 1,
       budget: number,
-      // What is fit: the content, by default, in the space's own
-      // type; or the shape the space reads (`operand`), fit to the
-      // room as a chart is fit to its canvas.
-      of: readonly GoFishAST[] = ofContent(node.children),
-      resolved: UnderlyingSpace | undefined = spaceRef.current?.[axis],
-      coordinate: Pick<Coordinate, "traits" | "window"> = coordinates[axis],
+      // What is fit, its type and claim: the content, by default; or the
+      // shape the space reads (`operand`), fit to the room as a chart is
+      // fit to its canvas.
+      [resolved, content]: [
+        UnderlyingSpace | undefined,
+        Extent | undefined,
+      ] = contentOn(node, axis),
+      traits: AxisTraits = coordinates[axis].traits ?? {},
       rootKey: string = node.key ?? node.type
     ): [number | undefined, ScopeSolution | undefined] {
       // Stage 6b: a coord boundary is a σ-scope root — it re-roots σ for
@@ -704,20 +750,6 @@ export const coord = createNodeOperator(
       // The coord roots its axis's scope like the chart root: one σ
       // from the coord's own type and claim against its budget, and,
       // when the type has an origin, the frame its children sit in.
-      // The coord's own claim: its children's claims overlaid as its
-      // type overlays their data, or, on an axis pinned to a declared
-      // window, the window's own data width.
-      const content =
-        resolved === undefined
-          ? undefined
-          : coordinate.window !== undefined
-            ? impliedExtent(resolved)
-            : unionChildExtents(
-                of.map((c) => c.resolveExtent()),
-                of.map((c) => c.resolveUnderlyingSpace()),
-                axis,
-                resolved
-              );
       // The axis's traits decide the fit (`AxisTraits`). An axis
       // with none fits the content's claim alone. One with `HasZero`
       // fits the hull of that claim and the point where the content's
@@ -726,7 +758,6 @@ export const coord = createNodeOperator(
       // offset outward is a gap inside the budget, and one inward is
       // taken up. One with `HasCycle` seats data 0 at its start
       // (`dataZero` below).
-      const traits = coordinate.traits ?? {};
       const claim =
         traits.HasZero === undefined ||
         content === undefined ||
@@ -778,12 +809,21 @@ export const coord = createNodeOperator(
         room,
         read: readOperand(operand, room, (axis, r) => {
           const space = operand.resolveUnderlyingSpace()[axis];
+          // The shape's own type and claim, in no scope around it.
+          const claim =
+            space === undefined
+              ? undefined
+              : unionChildExtents(
+                  [operand.resolveExtent()],
+                  [operand.resolveUnderlyingSpace()],
+                  axis,
+                  space
+                );
           const [sigma, scope] = fitAxis(
             node,
             axis,
             r,
-            [operand],
-            space,
+            [space, claim],
             {},
             `${node.key ?? node.type}:operand`
           );
