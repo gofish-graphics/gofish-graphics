@@ -620,18 +620,16 @@
           plots) need the same five things from a coordinate transform, and
           today each prototype built them by hand. This proposal gives a
           coordinate transform one contract with five parts, and one rule for
-          each part. The recommendation is to keep the <code>Coord</code> family
-          small (<code>polar</code>, <code>clock</code>, <code>spiral</code>,
-          <code>ternary</code>, <code>geo</code>, plus <code>along</code> and
-          <code>envelope</code>, which take a shape) and to spend the effort on
-          the five rules, because they are what every example is missing.
+          each part. The recommendation is to keep the <code>Coord</code> family small
+          (<code>polar</code>, <code>clock</code>, <code>spiral</code>, <code>ternary</code>, <code>geo</code>, plus <code>along</code> and
+          <code>envelope</code>, which take a shape) and to spend the effort on the five
+          rules, because they are what every example is missing.
         </p>
         <p class="status">
           Status: proposal. Josh decided the guide rule, length along a path,
           the build order, the rule for lines that connect marks, the embedding
-          option and the rule that it only adds on 2026-12-09. Two questions are
-          still open (see <a href="#decisions">Decisions</a>). No library code
-          is changed. Every picture marked "prototype" was drawn by the real
+          option and the rule that it only adds on 2026-12-09, and six more points on 2026-12-10. Three questions are
+          still open (see <a href="#decisions">Decisions</a>). The build is draft PR #1455. Every picture marked "prototype" was drawn by the real
           engine with a coordinate transform defined in the story file, and the
           notes under it say what was done by hand.
         </p>
@@ -639,123 +637,43 @@
         <article class="example">
           <h2>Du Bois</h2>
           <div class="figs ref">
-            <figure>
-              <button
-                type="button"
-                class="tile"
-                aria-label='Enlarge: Reference: W.E.B. Du Bois, "Assessed value of household and kitchen furniture owned by Georgia Negroes", 1900. Library of Congress, no known restrictions.'
-              >
-                <img
-                  src="img/ref-dubois-furniture.jpg"
-                  width="709"
-                  height="900"
-                  alt='Reference: W.E.B. Du Bois, "Assessed value of household and kitchen furniture owned by Georgia Negroes", 1900. Library of Congress, no known restrictions.'
-                  loading="lazy"
-                />
-              </button>
-              <figcaption>
-                Reference: W.E.B. Du Bois, "Assessed value of household and
-                kitchen furniture owned by Georgia Negroes", 1900. Library of
-                Congress, no known restrictions.
-              </figcaption>
-            </figure>
-            <figure>
-              <button
-                type="button"
-                class="tile"
-                aria-label="Enlarge: Prototype"
-              >
-                <img
-                  src="img/dubois-furniture-spiral.png"
-                  width="379"
-                  height="430"
-                  alt="Prototype"
-                  loading="lazy"
-                />
-              </button>
-              <figcaption>Prototype</figcaption>
-            </figure>
+            <figure><button type="button" class="tile" aria-label="Enlarge: Reference: W.E.B. Du Bois, &quot;Assessed
+            value of household and kitchen furniture owned by Georgia Negroes&quot;,
+            1900. Library of Congress, no known restrictions."><img src="img/ref-dubois-furniture.jpg" width="709" height="900" alt="Reference: W.E.B. Du Bois, &quot;Assessed
+            value of household and kitchen furniture owned by Georgia Negroes&quot;,
+            1900. Library of Congress, no known restrictions." loading="lazy"></button><figcaption>Reference: W.E.B. Du Bois, "Assessed
+            value of household and kitchen furniture owned by Georgia Negroes",
+            1900. Library of Congress, no known restrictions.</figcaption></figure>
+            <figure><button type="button" class="tile" aria-label="Enlarge: Prototype"><img src="img/dubois-furniture-spiral.png" width="379" height="430" alt="Prototype" loading="lazy"></button><figcaption>Prototype</figcaption></figure>
           </div>
-          <div class="codepair" data-lang="js">
-            <div class="toggle" role="group" aria-label="Code language">
-              <button type="button" data-set="js" aria-pressed="true">JS</button
-              ><button type="button" data-set="py" aria-pressed="false">
-                Python
-              </button>
-            </div>
-            <div class="lang-js">
-              <div class="code">
-                <pre><code class="language-javascript">chart(furniture, { coord: Coord.along(spiral), color: years })
+          <div class="codepair" data-lang="js"><div class="toggle" role="group" aria-label="Code language"><button type="button" data-set="js" aria-pressed="true">JS</button><button type="button" data-set="py" aria-pressed="false">Python</button></div><div class="lang-js"><div class="code"><pre><code class="language-javascript">chart(furniture, { coord: Coord.along(spiral), color: years })
   .flow(spread({ by: "year", dir: "y" }))
-  .mark(rect({ w: "value", h: 8, fill: "year" }));</code></pre>
-              </div>
-            </div>
-            <div class="lang-py">
-              <div class="code">
-                <pre><code class="language-python">chart(furniture, coord=Coord.along(spiral), color=years).flow(
+  .mark(rect({ w: "value", h: 8, fill: "year" }));</code></pre></div></div><div class="lang-py"><div class="code"><pre><code class="language-python">chart(furniture, coord=Coord.along(spiral), color=years).flow(
     spread(by="year", dir="y")
-).mark(rect(w="value", h=8, fill="year"))</code></pre>
-              </div>
-            </div>
-          </div>
+).mark(rect(w="value", h=8, fill="year"))</code></pre></div></div></div>
           <p>
             Prototype from the folded bars proposal. It is a plain bar chart
             under a path coord.
           </p>
           <p>
-            <code>spiral</code> is any open shape, here a line through computed
-            points. A bar's length is arc length along the path, so equal values
-            have equal lengths on every lap. This is why the Du Bois spiral is
-            <code>Coord.along</code> and not <code>Coord.spiral</code>: under
-            <code>Coord.spiral</code> a value is an angle, and the same value is
-            longer on an outer lap.
+            <code>spiral</code> is any open shape, here a line through computed points. A
+            bar's length is arc length along the path, so equal values have
+            equal lengths on every lap. This is why the Du Bois spiral is
+            <code>Coord.along</code> and not <code>Coord.spiral</code>: under <code>Coord.spiral</code> a value
+            is an angle, and the same value is longer on an outer lap.
           </p>
           <p>
             The folded bar plates are not a coord. The folded bars proposal
-            recommends <code>stack({ dir: "x", wrap: { at: 63012 } })</code> for
-            them, and this proposal does not change that.
+            recommends <code>stack({ dir: "x", wrap: { at: 63012 } })</code> for them, and
+            this proposal does not change that.
           </p>
           <div class="figs">
-            <figure>
-              <button
-                type="button"
-                class="tile"
-                aria-label="Enlarge: Prototype of the wrapped stack"
-              >
-                <img
-                  src="img/dubois-wrap-occupations.png"
-                  width="663"
-                  height="628"
-                  alt="Prototype of the wrapped stack"
-                  loading="lazy"
-                />
-              </button>
-              <figcaption>Prototype of the wrapped stack</figcaption>
-            </figure>
+            <figure><button type="button" class="tile" aria-label="Enlarge: Prototype of the wrapped stack"><img src="img/dubois-wrap-occupations.png" width="663" height="628" alt="Prototype of the wrapped stack" loading="lazy"></button><figcaption>Prototype of the wrapped stack</figcaption></figure>
           </div>
-          <div class="figs">
-            <figure>
-              <button
-                type="button"
-                class="tile"
-                aria-label="Enlarge: Prototype"
-              >
-                <img
-                  src="img/along-air-conditioners.png"
-                  width="627"
-                  height="498"
-                  alt="Prototype"
-                  loading="lazy"
-                />
-              </button>
-              <figcaption>Prototype</figcaption>
-            </figure>
-          </div>
-          <div class="code">
-            <pre><code class="language-javascript">chart(airConditioners, { coord: Coord.along(rect({ rx: 24 })) })
+          <div class="figs"><figure><button type="button" class="tile" aria-label="Enlarge: Prototype"><img src="img/along-air-conditioners.png" width="627" height="498" alt="Prototype" loading="lazy"></button><figcaption>Prototype</figcaption></figure></div>
+          <div class="code"><pre><code class="language-javascript">chart(airConditioners, { coord: Coord.along(rect({ rx: 24 })) })
   .flow(spread({ by: "country", dir: "y" }))
-  .mark(rect({ w: "units", h: 16, fill: "#2171b5" }));</code></pre>
-          </div>
+  .mark(rect({ w: "units", h: 16, fill: "#2171b5" }));</code></pre></div>
           <p>
             The same coord draws a bar that runs around the frame of the chart.
             The path is an unsized rounded rectangle, which fills the coord's
@@ -765,136 +683,55 @@
 
         <article class="example">
           <h2>Equal-area bottle</h2>
-          <div class="figs">
-            <figure>
-              <button
-                type="button"
-                class="tile"
-                aria-label="Enlarge: Prototype"
-              >
-                <img
-                  src="img/envelope-bottles.png"
-                  width="612"
-                  height="245"
-                  alt="Prototype"
-                  loading="lazy"
-                />
-              </button>
-              <figcaption>Prototype</figcaption>
-            </figure>
-          </div>
-          <div class="codepair" data-lang="js">
-            <div class="toggle" role="group" aria-label="Code language">
-              <button type="button" data-set="js" aria-pressed="true">JS</button
-              ><button type="button" data-set="py" aria-pressed="false">
-                Python
-              </button>
-            </div>
-            <div class="lang-js">
-              <div class="code">
-                <pre><code class="language-javascript">layer([
+          <div class="figs"><figure><button type="button" class="tile" aria-label="Enlarge: Prototype"><img src="img/envelope-bottles.png" width="612" height="245" alt="Prototype" loading="lazy"></button><figcaption>Prototype</figcaption></figure></div>
+          <div class="codepair" data-lang="js"><div class="toggle" role="group" aria-label="Code language"><button type="button" data-set="js" aria-pressed="true">JS</button><button type="button" data-set="py" aria-pressed="false">Python</button></div><div class="lang-js"><div class="code"><pre><code class="language-javascript">layer([
   polygon({ d: BOTTLE, w: 120, h: 300, fill: "none", stroke: "#555" }).name(
-    "glass",
+    "glass"
   ),
   layer({ coord: Coord.envelope(ref("glass"), { y: "area" }) }, [
     rect({ h: "amount", fill: "#2f9e44" }),
   ]),
-]);</code></pre>
-              </div>
-            </div>
-            <div class="lang-py">
-              <div class="code">
-                <pre><code class="language-python">layer([
+]);</code></pre></div></div><div class="lang-py"><div class="code"><pre><code class="language-python">layer([
     polygon(d=BOTTLE, w=120, h=300, fill="none", stroke="#555").name("glass"),
     layer(
         [rect(h="amount", fill="#2f9e44")],
         coord=Coord.envelope(ref("glass"), y="area"),
     ),
-])</code></pre>
-              </div>
-            </div>
-          </div>
+])</code></pre></div></div></div>
           <p>
             Prototype, drawn through a real envelope coord defined in the story.
-            The liquid is an ordinary <code>rect</code> with
-            <code>h: "amount"</code>. With <code>y: "length"</code> the level is
-            a share of the height. With <code>y: "area"</code> the filled area
-            is the share, so the neck, which holds little, fills last.
+            The liquid is an ordinary <code>rect</code> with <code>h: "amount"</code>. With `y:
+            "length"<code> the level is a share of the height. With </code>y: "area"` the
+            filled area is the share, so the neck, which holds little, fills
+            last.
           </p>
-          <div class="figs">
-            <figure>
-              <button
-                type="button"
-                class="tile"
-                aria-label="Enlarge: Prototype"
-              >
-                <img
-                  src="img/envelope-stacked.png"
-                  width="248"
-                  height="279"
-                  alt="Prototype"
-                  loading="lazy"
-                />
-              </button>
-              <figcaption>Prototype</figcaption>
-            </figure>
-          </div>
+          <div class="figs"><figure><button type="button" class="tile" aria-label="Enlarge: Prototype"><img src="img/envelope-stacked.png" width="248" height="279" alt="Prototype" loading="lazy"></button><figcaption>Prototype</figcaption></figure></div>
           <p>
             A stack inside the same coord still adds amounts, because the coord
             moves levels and the stack never sees it.
           </p>
           <div class="figs">
-            <figure>
-              <button
-                type="button"
-                class="tile"
-                aria-label='Enlarge: Prototype, y: "length"'
-              >
-                <img
-                  src="img/envelope-grid-length.png"
-                  width="140"
-                  height="339"
-                  alt='Prototype, y: "length"'
-                  loading="lazy"
-                />
-              </button>
-              <figcaption>Prototype, <code>y: "length"</code></figcaption>
-            </figure>
-            <figure>
-              <button
-                type="button"
-                class="tile"
-                aria-label='Enlarge: Prototype, y: "area"'
-              >
-                <img
-                  src="img/envelope-grid-area.png"
-                  width="140"
-                  height="338"
-                  alt='Prototype, y: "area"'
-                  loading="lazy"
-                />
-              </button>
-              <figcaption>Prototype, <code>y: "area"</code></figcaption>
-            </figure>
+            <figure><button type="button" class="tile" aria-label="Enlarge: Prototype, y: &quot;length&quot;"><img src="img/envelope-grid-length.png" width="140" height="339" alt="Prototype, y: &quot;length&quot;" loading="lazy"></button><figcaption>Prototype, <code>y: "length"</code></figcaption></figure>
+            <figure><button type="button" class="tile" aria-label="Enlarge: Prototype, y: &quot;area&quot;"><img src="img/envelope-grid-area.png" width="140" height="338" alt="Prototype, y: &quot;area&quot;" loading="lazy"></button><figcaption>Prototype, <code>y: "area"</code></figcaption></figure>
           </div>
           <p>
             The grid lines of the two coords show the difference. Each cell on
             the right holds the same area.
           </p>
           <p>
-            <code>"area"</code> is the same option as on the clock, where equal
-            radial steps hold equal areas. Its key is the coordinate's name, so
-            it reads <code>Coord.clock({ r: "area" })</code> and
-            <code>Coord.envelope(shape, { y: "area" })</code>.
+            <code>"area"</code> is the same option as on the clock, where equal radial
+            steps hold equal areas. Its key is the coordinate's name, so it
+            reads <code>Coord.clock({ r: "area" })</code> and `Coord.envelope(shape, { y:
+            "area" })`.
           </p>
           <details>
             <summary>What the prototype did by hand</summary>
             <p>
-              Done by hand in the prototype: <code>ref("glass")</code> is
-              emulated by giving the polygon and the coord the same outline,
-              because a ref across a coord boundary reads the wrong box today
-              (#605). A coord nested below the root is also drawn in the wrong
-              place today, so each glass is its own render.
+              Done by hand in the prototype: <code>ref("glass")</code> is emulated by
+              giving the polygon and the coord the same outline, because a ref
+              across a coord boundary reads the wrong box today (#605). A coord
+              nested below the root is also drawn in the wrong place today, so
+              each glass is its own render.
             </p>
           </details>
         </article>
@@ -902,86 +739,15 @@
         <article class="example">
           <h2>Warped text</h2>
           <div class="figs">
-            <figure>
-              <button
-                type="button"
-                class="tile"
-                aria-label="Enlarge: Placed, prototype"
-              >
-                <img
-                  src="img/text-placed.png"
-                  width="278"
-                  height="246"
-                  alt="Placed, prototype"
-                  loading="lazy"
-                />
-              </button>
-              <figcaption>Placed, prototype</figcaption>
-            </figure>
-            <figure>
-              <button type="button" class="tile" aria-label="Enlarge: Today">
-                <img
-                  src="img/text-placed-today.png"
-                  width="278"
-                  height="246"
-                  alt="Today"
-                  loading="lazy"
-                />
-              </button>
-              <figcaption>Today</figcaption>
-            </figure>
+            <figure><button type="button" class="tile" aria-label="Enlarge: Placed, prototype"><img src="img/text-placed.png" width="278" height="246" alt="Placed, prototype" loading="lazy"></button><figcaption>Placed, prototype</figcaption></figure>
+            <figure><button type="button" class="tile" aria-label="Enlarge: Today"><img src="img/text-placed-today.png" width="278" height="246" alt="Today" loading="lazy"></button><figcaption>Today</figcaption></figure>
           </div>
           <div class="figs">
-            <figure>
-              <button
-                type="button"
-                class="tile"
-                aria-label="Enlarge: Runs along, prototype"
-              >
-                <img
-                  src="img/text-along-rigid.png"
-                  width="430"
-                  height="244"
-                  alt="Runs along, prototype"
-                  loading="lazy"
-                />
-              </button>
-              <figcaption>Runs along, prototype</figcaption>
-            </figure>
-            <figure>
-              <button
-                type="button"
-                class="tile"
-                aria-label="Enlarge: Bent, prototype"
-              >
-                <img
-                  src="img/text-along-bent.png"
-                  width="430"
-                  height="245"
-                  alt="Bent, prototype"
-                  loading="lazy"
-                />
-              </button>
-              <figcaption>Bent, prototype</figcaption>
-            </figure>
+            <figure><button type="button" class="tile" aria-label="Enlarge: Runs along, prototype"><img src="img/text-along-rigid.png" width="430" height="244" alt="Runs along, prototype" loading="lazy"></button><figcaption>Runs along, prototype</figcaption></figure>
+            <figure><button type="button" class="tile" aria-label="Enlarge: Bent, prototype"><img src="img/text-along-bent.png" width="430" height="245" alt="Bent, prototype" loading="lazy"></button><figcaption>Bent, prototype</figcaption></figure>
           </div>
           <div class="figs">
-            <figure>
-              <button
-                type="button"
-                class="tile"
-                aria-label="Enlarge: Bent in four envelopes, prototype"
-              >
-                <img
-                  src="img/text-envelope.png"
-                  width="760"
-                  height="690"
-                  alt="Bent in four envelopes, prototype"
-                  loading="lazy"
-                />
-              </button>
-              <figcaption>Bent in four envelopes, prototype</figcaption>
-            </figure>
+            <figure><button type="button" class="tile" aria-label="Enlarge: Bent in four envelopes, prototype"><img src="img/text-envelope.png" width="760" height="690" alt="Bent in four envelopes, prototype" loading="lazy"></button><figcaption>Bent in four envelopes, prototype</figcaption></figure>
           </div>
           <p>
             Text has three behaviors under a coord, and they are the same three
@@ -1008,10 +774,7 @@
                     it has one pixel size and one data size, and is drawn as a
                     stroked midline
                   </td>
-                  <td>
-                    each glyph placed and turned, as SVG
-                    <code>textPath</code> does
-                  </td>
+                  <td>each glyph placed and turned, as SVG <code>textPath</code> does</td>
                 </tr>
                 <tr>
                   <td>Bent</td>
@@ -1038,11 +801,10 @@
             Proposed spelling. Embedding stays derived from the layout by
             default, and one option on every mark and group adds to it. It names
             the coordinates the mark lives in, using the coord's own names. Josh
-            picked this direction on 2026-12-09. The word <code>embed</code> and
-            the list form are a first guess.
+            picked this direction on 2026-12-09. The word <code>embed</code> and the list
+            form are a first guess.
           </p>
-          <div class="code">
-            <pre><code class="language-javascript">// Placed: the derived default for text and labels. Nothing to write.
+          <div class="code"><pre><code class="language-javascript">// Placed: the derived default for text and labels. Nothing to write.
 chart(months, { coord: Coord.clock({ innerRadius: 0.25 }) })
   .flow(spread({ by: "month", dir: "theta" }))
   .mark(rect({ h: "rain" }).label("month"));
@@ -1055,8 +817,7 @@ layer({ coord: Coord.along(ref("road")) }, [
 // Bent: embedded on both.
 layer({ coord: Coord.envelope({ top: ref("upper"), bottom: ref("lower") }) }, [
   text({ text: "GOFISH", embed: ["x", "y"] }),
-]);</code></pre>
-          </div>
+]);</code></pre></div>
           <p>
             The option can only add. Asking for less embedding than the layout
             infers is an error that names the relation that needs it, because a
@@ -1065,22 +826,21 @@ layer({ coord: Coord.envelope({ top: ref("upper"), bottom: ref("lower") }) }, [
             on 2026-12-09.
           </p>
           <p>
-            The same option replaces <code>emX</code> and <code>emY</code>. A
-            group or an outline that must stay flat under a coord
-            (<code>layer</code>'s <code>box: true</code>, #1280, and the
-            <code>glyph</code> mark, #1339) is not an embedding setting. The
-            coord stops at that node, which is a scope boundary, and it is left
-            to the scale scopes proposal.
+            The same option replaces <code>emX</code> and <code>emY</code>. A group or an outline that
+            must stay flat under a coord (<code>layer</code>'s <code>box: true</code>, #1280, and the
+            <code>glyph</code> mark, #1339) is not an embedding setting. The coord stops at
+            that node, which is a scope boundary, and it is left to the scale
+            scopes proposal.
           </p>
           <details>
             <summary>Costs</summary>
             <p>
               Costs. Placed needs about 15 lines and a layout fix, so a label's
               pixel width is not counted in radians. Runs along needs no
-              outlines in SVG (<code>textPath</code>) and per-glyph advances
-              elsewhere. Bent needs glyph outlines, which no browser API gives,
-              so the engine would load and parse a font file (opentype.js is 49
-              KB gzipped, plus the font).
+              outlines in SVG (<code>textPath</code>) and per-glyph advances elsewhere.
+              Bent needs glyph outlines, which no browser API gives, so the
+              engine would load and parse a font file (opentype.js is 49 KB
+              gzipped, plus the font).
             </p>
           </details>
         </article>
@@ -1088,66 +848,19 @@ layer({ coord: Coord.envelope({ top: ref("upper"), bottom: ref("lower") }) }, [
         <article class="example">
           <h2>Funny coordinate systems: the lemon, the hot dog and the egg</h2>
           <div class="figs">
-            <figure>
-              <button
-                type="button"
-                class="tile"
-                aria-label="Enlarge: The lemon, prototype"
-              >
-                <img
-                  src="img/denes-lemon-back.png"
-                  width="420"
-                  height="420"
-                  alt="The lemon, prototype"
-                  loading="lazy"
-                />
-              </button>
-              <figcaption>The lemon, prototype</figcaption>
-            </figure>
-            <figure>
-              <button
-                type="button"
-                class="tile"
-                aria-label="Enlarge: The hot dog, prototype"
-              >
-                <img
-                  src="img/denes-hotdog-back.png"
-                  width="420"
-                  height="420"
-                  alt="The hot dog, prototype"
-                  loading="lazy"
-                />
-              </button>
-              <figcaption>The hot dog, prototype</figcaption>
-            </figure>
-            <figure>
-              <button
-                type="button"
-                class="tile"
-                aria-label="Enlarge: The egg, prototype"
-              >
-                <img
-                  src="img/denes-egg-back.png"
-                  width="420"
-                  height="420"
-                  alt="The egg, prototype"
-                  loading="lazy"
-                />
-              </button>
-              <figcaption>The egg, prototype</figcaption>
-            </figure>
+            <figure><button type="button" class="tile" aria-label="Enlarge: The lemon, prototype"><img src="img/denes-lemon-back.png" width="420" height="420" alt="The lemon, prototype" loading="lazy"></button><figcaption>The lemon, prototype</figcaption></figure>
+            <figure><button type="button" class="tile" aria-label="Enlarge: The hot dog, prototype"><img src="img/denes-hotdog-back.png" width="420" height="420" alt="The hot dog, prototype" loading="lazy"></button><figcaption>The hot dog, prototype</figcaption></figure>
+            <figure><button type="button" class="tile" aria-label="Enlarge: The egg, prototype"><img src="img/denes-egg-back.png" width="420" height="420" alt="The egg, prototype" loading="lazy"></button><figcaption>The egg, prototype</figcaption></figure>
           </div>
-          <div class="code">
-            <pre><code class="language-javascript">const lemon = {
+          <div class="code"><pre><code class="language-javascript">const lemon = {
   project: ([lon, lat]) =&gt; [x, y], // the point on the page
   facing: ([lon, lat]) =&gt; nz, // positive when the surface faces the reader
   outline: () =&gt; points, // the edge of the visible part
 };
 
 chart(world, { coord: Coord.geo(lemon), grid: true }).mark(
-  polygon({ lon: "lon", lat: "lat", fill: "none", stroke: "black" }),
-);</code></pre>
-          </div>
+  polygon({ lon: "lon", lat: "lat", fill: "none", stroke: "black" })
+);</code></pre></div>
           <p>
             Agnes Denes's map projections (1973 to 1979) draw the globe on a
             solid. Her drawings are in copyright, so the page links to them
@@ -1162,29 +875,28 @@ chart(world, { coord: Coord.geo(lemon), grid: true }).mark(
             <a href="https://whitney.org/collection/works/13878">The Snail</a>.
           </p>
           <p>
-            Prototypes through today's <code>Coord.geo</code> with a function
-            projection. The dashed lines are the back of the solid.
+            Prototypes through today's <code>Coord.geo</code> with a function projection.
+            The dashed lines are the back of the solid.
           </p>
           <details>
             <summary>What the prototype did by hand</summary>
             <p>
               Done by hand in the prototype: the story cuts every line where
-              <code>facing</code> changes sign, computes the outline, and
-              generates the grid lines. Land is outlined and not filled, because
-              filling needs the cut pieces joined along the outline. With
-              <code>facing</code> and <code>outline</code> in the projection
-              contract, the engine does all three, the way d3-geo does for the
-              sphere with <code>clipAngle(90)</code> and its
+              <code>facing</code> changes sign, computes the outline, and generates the
+              grid lines. Land is outlined and not filled, because filling needs
+              the cut pieces joined along the outline. With <code>facing</code> and
+              <code>outline</code> in the projection contract, the engine does all three,
+              the way d3-geo does for the sphere with <code>clipAngle(90)</code> and its
               <code>Sphere</code> outline.
             </p>
           </details>
           <details>
             <summary>Scope</summary>
             <p>
-              Scope. Convex solids (lemon, hot dog, egg) need only
-              <code>facing</code>. The doughnut and the snail also hide one part
-              behind another, which needs depth. The cube and the other unfolded
-              solids need cuts along their edges. Both are left to #1344.
+              Scope. Convex solids (lemon, hot dog, egg) need only <code>facing</code>. The
+              doughnut and the snail also hide one part behind another, which
+              needs depth. The cube and the other unfolded solids need cuts
+              along their edges. Both are left to #1344.
             </p>
           </details>
         </article>
@@ -1192,43 +904,12 @@ chart(world, { coord: Coord.geo(lemon), grid: true }).mark(
         <article class="example">
           <h2>Snail periodic table</h2>
           <div class="figs ref">
-            <figure>
-              <button
-                type="button"
-                class="tile"
-                aria-label="Enlarge: Reference: Benfey&#x27;s periodic snail, Wikimedia Commons."
-              >
-                <img
-                  src="img/ref-benfey.png"
-                  width="900"
-                  height="767"
-                  alt="Reference: Benfey&#x27;s periodic snail, Wikimedia Commons."
-                  loading="lazy"
-                />
-              </button>
-              <figcaption>
-                Reference: Benfey's periodic snail, Wikimedia Commons.
-              </figcaption>
-            </figure>
-            <figure>
-              <button
-                type="button"
-                class="tile"
-                aria-label="Enlarge: Prototype"
-              >
-                <img
-                  src="img/periodic-spiral.png"
-                  width="715"
-                  height="730"
-                  alt="Prototype"
-                  loading="lazy"
-                />
-              </button>
-              <figcaption>Prototype</figcaption>
-            </figure>
+            <figure><button type="button" class="tile" aria-label="Enlarge: Reference: Benfey&#x27;s periodic snail, Wikimedia
+            Commons."><img src="img/ref-benfey.png" width="900" height="767" alt="Reference: Benfey&#x27;s periodic snail, Wikimedia
+            Commons." loading="lazy"></button><figcaption>Reference: Benfey's periodic snail, Wikimedia
+            Commons.</figcaption></figure> <figure><button type="button" class="tile" aria-label="Enlarge: Prototype"><img src="img/periodic-spiral.png" width="715" height="730" alt="Prototype" loading="lazy"></button><figcaption>Prototype</figcaption></figure>
           </div>
-          <div class="code">
-            <pre><code class="language-javascript">const grid = table({
+          <div class="code"><pre><code class="language-javascript">const grid = table({
   by: { x: field("col").bin(Bin.step(1)), y: field("row").bin(Bin.step(1)) },
 });
 const cell = rect({ fill: field("block") }).label("symbol", {
@@ -1237,41 +918,23 @@ const cell = rect({ fill: field("block") }).label("symbol", {
 
 chart(leftStepTable(), { coord: Coord.spiral({ pitch: 1 }) })
   .flow(grid)
-  .mark(cell);</code></pre>
-          </div>
+  .mark(cell);</code></pre></div>
           <p>
             Prototype from the spiral periodic table proposal (#1347). The
-            layout is the ordinary <code>table</code>, and only the coord
-            differs from the flat table.
+            layout is the ordinary <code>table</code>, and only the coord differs from the
+            flat table.
           </p>
           <p>
-            <code>pitch: 1</code> means the radius gains one table row per turn.
-            It is in steps of the row axis, which is why the map has to be built
-            after the scales are solved.
+            <code>pitch: 1</code> means the radius gains one table row per turn. It is in
+            steps of the row axis, which is why the map has to be built after
+            the scales are solved.
           </p>
           <div class="figs">
-            <figure>
-              <button
-                type="button"
-                class="tile"
-                aria-label="Enlarge: Race track, prototype"
-              >
-                <img
-                  src="img/periodic-race-track.png"
-                  width="725"
-                  height="439"
-                  alt="Race track, prototype"
-                  loading="lazy"
-                />
-              </button>
-              <figcaption>Race track, prototype</figcaption>
-            </figure>
+            <figure><button type="button" class="tile" aria-label="Enlarge: Race track, prototype"><img src="img/periodic-race-track.png" width="725" height="439" alt="Race track, prototype" loading="lazy"></button><figcaption>Race track, prototype</figcaption></figure>
           </div>
-          <div class="code">
-            <pre><code class="language-javascript">chart(leftStepTable(), { coord: Coord.along(rect({ w: 480, h: 160, rx: 80 })) })
+          <div class="code"><pre><code class="language-javascript">chart(leftStepTable(), { coord: Coord.along(rect({ w: 480, h: 160, rx: 80 })) })
   .flow(grid)
-  .mark(cell);</code></pre>
-          </div>
+  .mark(cell);</code></pre></div>
           <p>
             Benfey's lobes need a path made of pieces. That question is
             unchanged from #1347 and is not decided here.
@@ -1281,61 +944,15 @@ chart(leftStepTable(), { coord: Coord.spiral({ pitch: 1 }) })
         <article class="example">
           <h2>Circos</h2>
           <div class="figs ref">
-            <figure>
-              <button
-                type="button"
-                class="tile"
-                aria-label="Enlarge: Reference: pyCirclize example, MIT license."
-              >
-                <img
-                  src="img/ref-pycirclize.png"
-                  width="900"
-                  height="900"
-                  alt="Reference: pyCirclize example, MIT license."
-                  loading="lazy"
-                />
-              </button>
-              <figcaption>
-                Reference: pyCirclize example, MIT license.
-              </figcaption>
-            </figure>
-            <figure>
-              <button
-                type="button"
-                class="tile"
-                aria-label="Enlarge: Prototype"
-              >
-                <img
-                  src="img/circos-genome.png"
-                  width="530"
-                  height="516"
-                  alt="Prototype"
-                  loading="lazy"
-                />
-              </button>
-              <figcaption>Prototype</figcaption>
-            </figure>
+            <figure><button type="button" class="tile" aria-label="Enlarge: Reference: pyCirclize example, MIT
+            license."><img src="img/ref-pycirclize.png" width="900" height="900" alt="Reference: pyCirclize example, MIT
+            license." loading="lazy"></button><figcaption>Reference: pyCirclize example, MIT
+            license.</figcaption></figure> <figure><button type="button" class="tile" aria-label="Enlarge: Prototype"><img src="img/circos-genome.png" width="530" height="516" alt="Prototype" loading="lazy"></button><figcaption>Prototype</figcaption></figure>
           </div>
           <div class="figs">
-            <figure>
-              <button
-                type="button"
-                class="tile"
-                aria-label="Enlarge: Prototype, ordinary operators only"
-              >
-                <img
-                  src="img/circos-native.png"
-                  width="541"
-                  height="521"
-                  alt="Prototype, ordinary operators only"
-                  loading="lazy"
-                />
-              </button>
-              <figcaption>Prototype, ordinary operators only</figcaption>
-            </figure>
+            <figure><button type="button" class="tile" aria-label="Enlarge: Prototype, ordinary operators only"><img src="img/circos-native.png" width="541" height="521" alt="Prototype, ordinary operators only" loading="lazy"></button><figcaption>Prototype, ordinary operators only</figcaption></figure>
           </div>
-          <div class="code">
-            <pre><code class="language-javascript">chart(genome, {
+          <div class="code"><pre><code class="language-javascript">chart(genome, {
   coord: Coord.clock({ innerRadius: 0.4 }),
   scales: { theta: "independent" },
   axes: { theta: { at: "end" } },
@@ -1344,7 +961,7 @@ chart(leftStepTable(), { coord: Coord.spiral({ pitch: 1 }) })
   .mark(
     spread({ dir: "r" }, [
       chart()
-        .flow(scatter({ theta: "pos", r: "value" }))
+        .flow(scatter({ dims: { theta: "pos", r: "value" } }))
         .mark(circle({ r: 1.5 })),
       chart()
         .flow(spread({ by: "bin", dir: "theta" }))
@@ -1353,18 +970,17 @@ chart(leftStepTable(), { coord: Coord.spiral({ pitch: 1 }) })
         .flow(spread({ by: "bin", dir: "theta" }))
         .mark(rect({ h: "density" })),
       rect({ fill: "chrom" }).label("chrom"),
-    ]),
+    ])
   );
 
 // The links are a sibling chart with no coord, in an outer layer, so they
 // are drawn on the page (see Decisions).
 chart(links)
   .flow(resolve(["source", "target"], { from: selectAll("anchors") }))
-  .mark(line({ from: "source", to: "target", curve: Curve.bezier() }));</code></pre>
-          </div>
+  .mark(line({ from: "source", to: "target", curve: Curve.bezier() }));</code></pre></div>
           <p>
-            Prototype under <code>Coord.clock()</code>. Every position in this
-            picture was computed in the story.
+            Prototype under <code>Coord.clock()</code>. Every position in this picture was
+            computed in the story.
           </p>
           <p>
             The same data with ordinary operators and no computed positions. The
@@ -1418,76 +1034,28 @@ chart(links)
         <article class="example">
           <h2>Ternary</h2>
           <div class="figs ref">
-            <figure>
-              <button
-                type="button"
-                class="tile"
-                aria-label="Enlarge: Reference: USDA soil texture triangle, public domain."
-              >
-                <img
-                  src="img/ref-usda-soil.jpg"
-                  width="900"
-                  height="891"
-                  alt="Reference: USDA soil texture triangle, public domain."
-                  loading="lazy"
-                />
-              </button>
-              <figcaption>
-                Reference: USDA soil texture triangle, public domain.
-              </figcaption>
-            </figure>
-            <figure>
-              <button
-                type="button"
-                class="tile"
-                aria-label="Enlarge: Prototype"
-              >
-                <img
-                  src="img/ternary-soil.png"
-                  width="398"
-                  height="379"
-                  alt="Prototype"
-                  loading="lazy"
-                />
-              </button>
-              <figcaption>Prototype</figcaption>
-            </figure>
+            <figure><button type="button" class="tile" aria-label="Enlarge: Reference: USDA soil texture triangle,
+            public domain."><img src="img/ref-usda-soil.jpg" width="900" height="891" alt="Reference: USDA soil texture triangle,
+            public domain." loading="lazy"></button><figcaption>Reference: USDA soil texture triangle,
+            public domain.</figcaption></figure> <figure><button type="button" class="tile" aria-label="Enlarge: Prototype"><img src="img/ternary-soil.png" width="398" height="379" alt="Prototype" loading="lazy"></button><figcaption>Prototype</figcaption></figure>
           </div>
-          <div class="codepair" data-lang="js">
-            <div class="toggle" role="group" aria-label="Code language">
-              <button type="button" data-set="js" aria-pressed="true">JS</button
-              ><button type="button" data-set="py" aria-pressed="false">
-                Python
-              </button>
-            </div>
-            <div class="lang-js">
-              <div class="code">
-                <pre><code class="language-javascript">chart(soils, { coord: Coord.ternary(), axes: true, grid: true })
-  .flow(scatter({ a: "clay", b: "sand", c: "silt" }))
-  .mark(circle({ r: 3, fill: "texture" }));</code></pre>
-              </div>
-            </div>
-            <div class="lang-py">
-              <div class="code">
-                <pre><code class="language-python">chart(soils, coord=Coord.ternary(), axes=True, grid=True).flow(
+          <div class="codepair" data-lang="js"><div class="toggle" role="group" aria-label="Code language"><button type="button" data-set="js" aria-pressed="true">JS</button><button type="button" data-set="py" aria-pressed="false">Python</button></div><div class="lang-js"><div class="code"><pre><code class="language-javascript">chart(soils, { coord: Coord.ternary(), axes: true, grid: true })
+  .flow(scatter({ dims: { a: "clay", b: "sand", c: "silt" } }))
+  .mark(circle({ r: 3, fill: "texture" }));</code></pre></div></div><div class="lang-py"><div class="code"><pre><code class="language-python">chart(soils, coord=Coord.ternary(), axes=True, grid=True).flow(
     scatter(a="clay", b="sand", c="silt")
-).mark(circle(r=3, fill="texture"))</code></pre>
-              </div>
-            </div>
-          </div>
+).mark(circle(r=3, fill="texture"))</code></pre></div></div></div>
           <p>
             Prototype through a ternary coord defined in the story. Every guide
-            is an ordinary mark at data coordinates: a grid line is a
-            <code>line</code> between two points with the same clay share.
+            is an ordinary mark at data coordinates: a grid line is a <code>line</code>
+            between two points with the same clay share.
           </p>
           <p>
             The map is affine, so nothing bends. What is new is a third
-            coordinate. The box has two dimensions and three names, and
-            <code>c</code> is the whole minus <code>a</code> and <code>b</code>.
-            Each point is divided by its own sum, which is what barycentric
-            coordinates mean, so percent data and raw counts both work with no
-            option. <code>a</code> is the top corner, <code>b</code> the bottom
-            left and <code>c</code> the bottom right, the letters Plotly uses.
+            coordinate. The box has two dimensions and three names, and <code>c</code> is
+            the whole minus <code>a</code> and <code>b</code>. Each point is divided by its own sum,
+            which is what barycentric coordinates mean, so percent data and raw
+            counts both work with no option. <code>a</code> is the top corner, <code>b</code> the
+            bottom left and <code>c</code> the bottom right, the letters Plotly uses.
           </p>
           <details>
             <summary>What the prototype did by hand</summary>
@@ -1504,8 +1072,8 @@ chart(links)
         <h2>The contract</h2>
         <p>
           A coord answers five questions. Today the record in
-          <code>coordinateTransforms/coord.tsx</code> answers the first one and
-          part of the second.
+          <code>coordinateTransforms/coord.tsx</code> answers the first one and part of the
+          second.
         </p>
         <div class="table-wrap">
           <table>
@@ -1521,9 +1089,7 @@ chart(links)
               <tr>
                 <td>Map</td>
                 <td>Where does a point go?</td>
-                <td>
-                  <code>transform</code>, chosen before the scales are solved
-                </td>
+                <td><code>transform</code>, chosen before the scales are solved</td>
                 <td>
                   Built after the scales are solved, so its options can be in
                   data units or steps (#1400, wall 1)
@@ -1534,9 +1100,7 @@ chart(links)
                 <td>
                   What are the coordinates called, and what does each one keep?
                 </td>
-                <td>
-                  <code>aliases</code> and <code>axisTraits</code> for two axes
-                </td>
+                <td><code>aliases</code> and <code>axisTraits</code> for two axes</td>
                 <td>
                   Two or three names. Each says whether it has a zero and
                   whether it cycles, as today. A bounded coordinate can also
@@ -1548,16 +1112,15 @@ chart(links)
                 <td>What shape does the coord read?</td>
                 <td>Nothing. Prototypes pass points or functions</td>
                 <td>
-                  An operand: an inline shape, or a <code>ref</code> to a shape
-                  drawn elsewhere
+                  An operand: an inline shape, or a <code>ref</code> to a shape drawn
+                  elsewhere
                 </td>
               </tr>
               <tr>
                 <td>Guides</td>
                 <td>How are axes and grid lines drawn?</td>
                 <td>
-                  Polar rings drawn by hand in <code>lower</code>. Any other
-                  coord throws
+                  Polar rings drawn by hand in <code>lower</code>. Any other coord throws
                 </td>
                 <td>
                   A grid line is a line of constant coordinate, drawn through
@@ -1570,9 +1133,8 @@ chart(links)
                 <td>Where is the map defined and facing the reader?</td>
                 <td>Nothing. A mark is drawn whole or dropped whole</td>
                 <td>
-                  The coord gives a signed <code>facing</code> value and an
-                  outline. The engine cuts marks where
-                  <code>facing</code> changes sign
+                  The coord gives a signed <code>facing</code> value and an outline. The
+                  engine cuts marks where <code>facing</code> changes sign
                 </td>
               </tr>
             </tbody>
@@ -1581,8 +1143,8 @@ chart(links)
         <p>
           The sixth rule is about marks, not coords: a mark under a coord is
           placed, runs along, or is bent. The layout infers which, and one
-          <code>embed</code> option on any mark or group can add to what is
-          inferred. It is the rule the text example needs.
+          <code>embed</code> option on any mark or group can add to what is inferred. It is
+          the rule the text example needs.
         </p>
 
         <div class="part">
@@ -1599,9 +1161,7 @@ chart(links)
               </thead>
               <tbody>
                 <tr>
-                  <td>
-                    <code>Coord.polar()</code>, <code>Coord.clock()</code>
-                  </td>
+                  <td><code>Coord.polar()</code>, <code>Coord.clock()</code></td>
                   <td>options</td>
                   <td><code>theta</code>, <code>r</code></td>
                   <td>exists</td>
@@ -1625,20 +1185,15 @@ chart(links)
                   <td>a projection</td>
                   <td><code>lon</code>, <code>lat</code></td>
                   <td>
-                    exists. The projection contract grows by
-                    <code>facing</code> and <code>outline</code>
+                    exists. The projection contract grows by <code>facing</code> and
+                    <code>outline</code>
                   </td>
                 </tr>
                 <tr>
                   <td><code>Coord.along(path, options)</code></td>
                   <td>a shape</td>
-                  <td>
-                    <code>x</code> along the path, <code>y</code> to its left
-                  </td>
-                  <td>
-                    name chosen by Josh on 2026-11-11 over
-                    <code>Coord.bend</code>
-                  </td>
+                  <td><code>x</code> along the path, <code>y</code> to its left</td>
+                  <td>name chosen by Josh on 2026-11-11 over <code>Coord.bend</code></td>
                 </tr>
                 <tr>
                   <td><code>Coord.envelope(shape, options)</code></td>
@@ -1661,9 +1216,8 @@ chart(links)
             </table>
           </div>
           <p>
-            <code>Coord.wavy()</code> stays as it is. A log coord is out of
-            scope here. It belongs to the scale transforms proposal, which is
-            still open.
+            <code>Coord.wavy()</code> stays as it is. A log coord is out of scope here. It
+            belongs to the scale transforms proposal, which is still open.
           </p>
         </div>
 
@@ -1672,14 +1226,14 @@ chart(links)
           <dl>
             <dt>Coordinate transform (coord).</dt>
             <dd>
-              A map from a box of coordinates to the page. Under
-              <code>Coord.clock()</code> the box is angle by radius.
+              A map from a box of coordinates to the page. Under <code>Coord.clock()</code>
+              the box is angle by radius.
             </dd>
             <dt>Coordinate.</dt>
             <dd>
-              One named number a coord reads, e.g., <code>theta</code>,
-              <code>r</code>, <code>lon</code>. A coord usually has two. A
-              ternary coord has three names for a two-dimensional box.
+              One named number a coord reads, e.g., <code>theta</code>, <code>r</code>, <code>lon</code>. A coord
+              usually has two. A ternary coord has three names for a
+              two-dimensional box.
             </dd>
             <dt>Guide.</dt>
             <dd>An axis, its ticks and tick labels, or a grid line.</dd>
@@ -1706,168 +1260,24 @@ chart(links)
         <p>One rule draws the guides of every coord.</p>
         <p>
           Each picture below was drawn by one 65-line helper that knows nothing
-          about any coord. It makes rows for <code>line</code> and
-          <code>text</code> marks and puts them in the same layer as the data.
+          about any coord. It makes rows for <code>line</code> and <code>text</code> marks and puts
+          them in the same layer as the data.
         </p>
         <div class="grid6">
-          <figure>
-            <button type="button" class="tile" aria-label="Enlarge: No coord">
-              <img
-                src="img/guides-cartesian.png"
-                width="349"
-                height="281"
-                alt="No coord"
-                loading="lazy"
-              />
-            </button>
-            <figcaption>No coord</figcaption>
-          </figure>
-          <figure>
-            <button type="button" class="tile" aria-label="Enlarge: Clock">
-              <img
-                src="img/guides-clock.png"
-                width="235"
-                height="265"
-                alt="Clock"
-                loading="lazy"
-              />
-            </button>
-            <figcaption>Clock</figcaption>
-          </figure>
-          <figure>
-            <button type="button" class="tile" aria-label="Enlarge: Spiral">
-              <img
-                src="img/guides-spiral.png"
-                width="262"
-                height="291"
-                alt="Spiral"
-                loading="lazy"
-              />
-            </button>
-            <figcaption>Spiral</figcaption>
-          </figure>
-          <figure>
-            <button
-              type="button"
-              class="tile"
-              aria-label="Enlarge: Along a path"
-            >
-              <img
-                src="img/guides-along.png"
-                width="356"
-                height="146"
-                alt="Along a path"
-                loading="lazy"
-              />
-            </button>
-            <figcaption>Along a path</figcaption>
-          </figure>
-          <figure>
-            <button type="button" class="tile" aria-label="Enlarge: Envelope">
-              <img
-                src="img/guides-envelope.png"
-                width="347"
-                height="293"
-                alt="Envelope"
-                loading="lazy"
-              />
-            </button>
-            <figcaption>Envelope</figcaption>
-          </figure>
-          <figure>
-            <button type="button" class="tile" aria-label="Enlarge: Wavy">
-              <img
-                src="img/guides-wavy.png"
-                width="340"
-                height="277"
-                alt="Wavy"
-                loading="lazy"
-              />
-            </button>
-            <figcaption>Wavy</figcaption>
-          </figure>
+          <figure><button type="button" class="tile" aria-label="Enlarge: No coord"><img src="img/guides-cartesian.png" width="349" height="281" alt="No coord" loading="lazy"></button><figcaption>No coord</figcaption></figure> <figure><button type="button" class="tile" aria-label="Enlarge: Clock"><img src="img/guides-clock.png" width="235" height="265" alt="Clock" loading="lazy"></button><figcaption>Clock</figcaption></figure>
+          <figure><button type="button" class="tile" aria-label="Enlarge: Spiral"><img src="img/guides-spiral.png" width="262" height="291" alt="Spiral" loading="lazy"></button><figcaption>Spiral</figcaption></figure> <figure><button type="button" class="tile" aria-label="Enlarge: Along a path"><img src="img/guides-along.png" width="356" height="146" alt="Along a path" loading="lazy"></button><figcaption>Along a path</figcaption></figure>
+          <figure><button type="button" class="tile" aria-label="Enlarge: Envelope"><img src="img/guides-envelope.png" width="347" height="293" alt="Envelope" loading="lazy"></button><figcaption>Envelope</figcaption></figure> <figure><button type="button" class="tile" aria-label="Enlarge: Wavy"><img src="img/guides-wavy.png" width="340" height="277" alt="Wavy" loading="lazy"></button><figcaption>Wavy</figcaption></figure>
         </div>
         <h3>With bars:</h3>
         <div class="grid4">
-          <figure>
-            <button type="button" class="tile" aria-label="Enlarge: Clock">
-              <img
-                src="img/guides-clock-bars.png"
-                width="249"
-                height="245"
-                alt="Clock"
-                loading="lazy"
-              />
-            </button>
-            <figcaption>Clock</figcaption>
-          </figure>
-          <figure>
-            <button type="button" class="tile" aria-label="Enlarge: Spiral">
-              <img
-                src="img/guides-spiral-bars.png"
-                width="267"
-                height="291"
-                alt="Spiral"
-                loading="lazy"
-              />
-            </button>
-            <figcaption>Spiral</figcaption>
-          </figure>
-          <figure>
-            <button
-              type="button"
-              class="tile"
-              aria-label="Enlarge: Along a path"
-            >
-              <img
-                src="img/guides-along-bars.png"
-                width="342"
-                height="148"
-                alt="Along a path"
-                loading="lazy"
-              />
-            </button>
-            <figcaption>Along a path</figcaption>
-          </figure>
-          <figure>
-            <button type="button" class="tile" aria-label="Enlarge: Envelope">
-              <img
-                src="img/guides-envelope-bars.png"
-                width="342"
-                height="286"
-                alt="Envelope"
-                loading="lazy"
-              />
-            </button>
-            <figcaption>Envelope</figcaption>
-          </figure>
+          <figure><button type="button" class="tile" aria-label="Enlarge: Clock"><img src="img/guides-clock-bars.png" width="249" height="245" alt="Clock" loading="lazy"></button><figcaption>Clock</figcaption></figure>
+          <figure><button type="button" class="tile" aria-label="Enlarge: Spiral"><img src="img/guides-spiral-bars.png" width="267" height="291" alt="Spiral" loading="lazy"></button><figcaption>Spiral</figcaption></figure>
+          <figure><button type="button" class="tile" aria-label="Enlarge: Along a path"><img src="img/guides-along-bars.png" width="342" height="148" alt="Along a path" loading="lazy"></button><figcaption>Along a path</figcaption></figure>
+          <figure><button type="button" class="tile" aria-label="Enlarge: Envelope"><img src="img/guides-envelope-bars.png" width="342" height="286" alt="Envelope" loading="lazy"></button><figcaption>Envelope</figcaption></figure>
         </div>
         <h3>Today's built-in polar axes, for comparison:</h3>
         <div class="figs">
-          <figure>
-            <button type="button" class="tile" aria-label="Enlarge: Today">
-              <img
-                src="img/guides-clock-today.png"
-                width="314"
-                height="304"
-                alt="Today"
-                loading="lazy"
-              />
-            </button>
-            <figcaption>Today</figcaption>
-          </figure>
-          <figure>
-            <button type="button" class="tile" aria-label="Enlarge: Clock">
-              <img
-                src="img/guides-clock.png"
-                width="235"
-                height="265"
-                alt="Clock"
-                loading="lazy"
-              />
-            </button>
-            <figcaption>Clock</figcaption>
-          </figure>
+          <figure><button type="button" class="tile" aria-label="Enlarge: Today"><img src="img/guides-clock-today.png" width="314" height="304" alt="Today" loading="lazy"></button><figcaption>Today</figcaption></figure> <figure><button type="button" class="tile" aria-label="Enlarge: Clock"><img src="img/guides-clock.png" width="235" height="265" alt="Clock" loading="lazy"></button><figcaption>Clock</figcaption></figure>
         </div>
         <p>
           The same rule gives the three axes of the ternary plot, the graticule
@@ -1876,8 +1286,8 @@ chart(links)
         <ul>
           <li>
             A grid line is a line of constant coordinate. It is drawn through
-            the coord like any <code>line</code> mark, so it bends the same way
-            the data bends.
+            the coord like any <code>line</code> mark, so it bends the same way the data
+            bends.
           </li>
           <li>
             An axis is the grid line on one edge of the coord's box, with ticks
@@ -1899,28 +1309,25 @@ chart(links)
           Proposed options. They are the options a Cartesian chart has, keyed by
           the coord's own coordinate names.
         </p>
-        <div class="code">
-          <pre><code class="language-javascript">chart(data, {
+        <div class="code"><pre><code class="language-javascript">chart(data, {
   coord: Coord.clock({ innerRadius: 0.3 }),
   axes: { theta: { at: "end" }, r: { at: 0 } },
   grid: true,
-});</code></pre>
-        </div>
+});</code></pre></div>
         <ul>
           <li>
-            <code>at</code> says where the axis sits along the other coordinate:
-            <code>"start"</code>, <code>"end"</code>, or a value.
-            <code>r: { at: 0 }</code> puts the radius axis on the spoke at
-            <code>theta</code> 0. matplotlib calls this a floating axis.
+            <code>at</code> says where the axis sits along the other coordinate: <code>"start"</code>,
+            <code>"end"</code>, or a value. <code>r: { at: 0 }</code> puts the radius axis on the
+            spoke at <code>theta</code> 0. matplotlib calls this a floating axis.
           </li>
           <li>
-            With no <code>at</code>, an axis sits on the edge whose outward side
-            is free. That is the start edge on a flat chart, the outer ring for
-            <code>theta</code>, and the outer edge of a spiral's band.
+            With no <code>at</code>, an axis sits on the edge whose outward side is free.
+            That is the start edge on a flat chart, the outer ring for <code>theta</code>,
+            and the outer edge of a spiral's band.
           </li>
           <li>
-            <code>grid</code> takes <code>true</code> or an object keyed the
-            same way. A map's grid is its graticule, with no second word.
+            <code>grid</code> takes <code>true</code> or an object keyed the same way. A map's grid is
+            its graticule, with no second word.
           </li>
           <li>
             Guides become ordinary nodes, so they take room in layout (#1290,
@@ -1957,13 +1364,11 @@ chart(links)
               <tr>
                 <td>Name of the path coord</td>
                 <td>
-                  <code>Coord.bend({ along })</code> in #1284 and the bottle
-                  proposal. <code>Coord.along(path)</code> in the spiral and
-                  folded bars proposals
+                  <code>Coord.bend({ along })</code> in #1284 and the bottle proposal.
+                  <code>Coord.along(path)</code> in the spiral and folded bars proposals
                 </td>
                 <td>
-                  <code>Coord.along(path, options)</code>. Josh chose it on
-                  2026-11-11
+                  <code>Coord.along(path, options)</code>. Josh chose it on 2026-11-11
                 </td>
               </tr>
               <tr>
@@ -1973,37 +1378,29 @@ chart(links)
                   function of the pixel box
                 </td>
                 <td>
-                  One operand rule: an inline shape or a <code>ref</code>. An
-                  inline shape is laid out in the coord's own box, so an unsized
-                  <code>rect</code> is the frame. This removes the function of
-                  the box
+                  One operand rule: an inline shape or a <code>ref</code>. An inline shape
+                  is laid out in the coord's own box, so an unsized <code>rect</code> is
+                  the frame. This removes the function of the box
                 </td>
               </tr>
               <tr>
                 <td>How the envelope's shape is given</td>
+                <td><code>{ of: ref }</code>, <code>{ top, bottom }</code>, <code>{ left, right }</code></td>
                 <td>
-                  <code>{ of: ref }</code>, <code>{ top, bottom }</code>,
-                  <code>{ left, right }</code>
-                </td>
-                <td>
-                  Positional, like <code>along</code>:
-                  <code>Coord.envelope(shape, options)</code>.
-                  <code>{ top, bottom }</code> and
-                  <code>{ left, right }</code> stay for two open curves
+                  Positional, like <code>along</code>: <code>Coord.envelope(shape, options)</code>. `{
+                  top, bottom }<code> and </code>{ left, right }` stay for two open curves
                 </td>
               </tr>
               <tr>
                 <td>Length along the path</td>
                 <td>
                   Data stretched over the whole path (spiral). A landmark
-                  option, <code>at: 22</code> data units at the first corner
-                  (folded bars)
+                  option, <code>at: 22</code> data units at the first corner (folded bars)
                 </td>
                 <td>
-                  Decided on 2026-12-09. <code>x</code> is arc length, and the
-                  path axis is fitted like any axis. <code>along</code> has no
-                  rule of its own. A fixed scale comes from a general axis
-                  domain option
+                  Decided on 2026-12-09. <code>x</code> is arc length, and the path axis is
+                  fitted like any axis. <code>along</code> has no rule of its own. A fixed
+                  scale comes from a general axis domain option
                 </td>
               </tr>
               <tr>
@@ -2013,32 +1410,27 @@ chart(links)
                   (folded bars)
                 </td>
                 <td>
-                  Left of travel in a y-up frame. Then <code>along</code> a
-                  straight line from left to right is the plain chart, and
-                  <code>along</code> a clockwise circle is the clock
+                  Left of travel in a y-up frame. Then <code>along</code> a straight line
+                  from left to right is the plain chart, and <code>along</code> a clockwise
+                  circle is the clock
                 </td>
               </tr>
               <tr>
                 <td>Key of the <code>"area"</code> option</td>
                 <td>
-                  <code>{ y: "area" }</code> on envelope.
-                  <code>{ radius: "area" }</code> on clock
+                  <code>{ y: "area" }</code> on envelope. <code>{ radius: "area" }</code> on clock
                 </td>
                 <td>
-                  The coordinate's own name: <code>{ y: "area" }</code>,
-                  <code>{ r: "area" }</code>
+                  The coordinate's own name: <code>{ y: "area" }</code>, <code>{ r: "area" }</code>
                 </td>
               </tr>
               <tr>
                 <td>Spiral: a coord or a path</td>
+                <td><code>Coord.spiral</code>. <code>Coord.along(spiralPath)</code></td>
                 <td>
-                  <code>Coord.spiral</code>.
-                  <code>Coord.along(spiralPath)</code>
-                </td>
-                <td>
-                  Both, and they differ. <code>Coord.spiral</code> gives equal
-                  angles (periodic table, seasons).
-                  <code>Coord.along</code> gives equal lengths (Du Bois)
+                  Both, and they differ. <code>Coord.spiral</code> gives equal angles
+                  (periodic table, seasons). <code>Coord.along</code> gives equal lengths
+                  (Du Bois)
                 </td>
               </tr>
               <tr>
@@ -2057,20 +1449,16 @@ chart(links)
           <h2>Precedent</h2>
           <ul>
             <li>
-              <strong
-                >matplotlib
-                <code>axisartist.GridHelperCurveLinear</code></strong
-              >
-              is the closest precedent for the guide rule. The user gives a
-              forward and an inverse function. The library finds the coordinate
-              range in view, draws lines of constant coordinate as the grid, and
-              adds a "floating axis" on any such line with
+              <strong>matplotlib <code>axisartist.GridHelperCurveLinear</code></strong> is
+              the closest precedent for the guide rule. The user gives a forward
+              and an inverse function. The library finds the coordinate range in
+              view, draws lines of constant coordinate as the grid, and adds a
+              "floating axis" on any such line with
               <code>new_floating_axis(nth_coord, value)</code>.
             </li>
             <li>
               <strong>pgf's curvilinear library</strong> is the precedent for
-              <code>along</code>. Its
-              <code>\pgfpointcurvilinearbezierorthogonal{x}{y}</code> maps (x,
+              <code>along</code>. Its <code>\pgfpointcurvilinearbezierorthogonal{x}{y}</code> maps (x,
               y) to the point at distance x along a curve, moved y along the
               normal. Its source notes that along a circle this is the polar
               coordinate system.
@@ -2089,9 +1477,9 @@ chart(links)
             </li>
             <li>
               <strong>ggplot2</strong> bends lines by cutting them into short
-              pieces before the transform (<code>coord_munch</code>), has
-              <code>coord_radial</code> with <code>guide_axis_theta</code>, and
-              does not bend text. geomtextpath places and turns each letter.
+              pieces before the transform (<code>coord_munch</code>), has <code>coord_radial</code>
+              with <code>guide_axis_theta</code>, and does not bend text. geomtextpath
+              places and turns each letter.
             </li>
             <li>
               <strong>Plotly carpet plots</strong> are the only surveyed system
@@ -2101,28 +1489,23 @@ chart(links)
             </li>
             <li>
               <strong>Ternary.</strong> ggtern and mpltern name the three axes
-              by corner (T, L, R). Plotly names them <code>a</code>,
-              <code>b</code>, <code>c</code> and takes a
-              <code>sum</code> option. Vega-Lite computes x and y by hand and
-              draws the grid as hand-written rules.
+              by corner (T, L, R). Plotly names them <code>a</code>, <code>b</code>, <code>c</code> and takes a
+              <code>sum</code> option. Vega-Lite computes x and y by hand and draws the
+              grid as hand-written rules.
             </li>
             <li>
               <strong>Circos, circlize and pyCirclize</strong> all use sectors
               by tracks, where each cell has its own data coordinates. Links are
-              curves drawn on the page between two cells. circlize has
-              <code>straight = TRUE</code> and SPSS's GPL has
-              <code>preserveStraightLines()</code> for a line that must not
-              bend.
+              curves drawn on the page between two cells. circlize has `straight
+              = TRUE<code> and SPSS's GPL has </code>preserveStraightLines()` for a line
+              that must not bend.
             </li>
             <li>
               No surveyed system draws the Du Bois bars, the equal-area bottle,
               the Denes solids or the snail periodic table without custom code.
             </li>
           </ul>
-          <p>
-            The full survey, with sources, is in
-            <code>research/precedent.md</code>.
-          </p>
+          <p>The full survey, with sources, is in <code>research/precedent.md</code>.</p>
         </div>
 
         <div class="part">
@@ -2138,8 +1521,8 @@ chart(links)
             </li>
             <li>
               Guides by the one rule, as nodes, under every coord (#1290). This
-              removes the polar axis code in <code>coord.tsx</code> and the
-              error under fitted coords, and gives maps a graticule.
+              removes the polar axis code in <code>coord.tsx</code> and the error under
+              fitted coords, and gives maps a graticule.
             </li>
             <li>
               The map is built after the scales are solved, and ordinal content
@@ -2151,26 +1534,22 @@ chart(links)
               <code>Coord.envelope(ref(...))</code> needs both.
             </li>
             <li>
-              <code>Coord.along</code>, <code>Coord.envelope</code>,
-              <code>Coord.spiral</code> and <code>Coord.ternary</code>, as
-              ordinary records on the new contract.
+              <code>Coord.along</code>, <code>Coord.envelope</code>, <code>Coord.spiral</code> and
+              <code>Coord.ternary</code>, as ordinary records on the new contract.
             </li>
             <li>
-              The visible part: one cutter for <code>facing</code>, for the
-              frame, and for map windows (#855). Then filled land on the Denes
-              solids.
+              The visible part: one cutter for <code>facing</code>, for the frame, and for
+              map windows (#855). Then filled land on the Denes solids.
             </li>
             <li>
-              Text outlines, for bent text (<code>embed: ["x", "y"]</code> on a
-              <code>text</code>).
+              Text outlines, for bent text (<code>embed: ["x", "y"]</code> on a <code>text</code>).
             </li>
           </ol>
           <p>Two bugs were found while prototyping and are not filed yet:</p>
           <ul>
             <li>
-              A coord with <code>fit</code> nested inside a
-              <code>layer</code> or a <code>spread</code> is drawn at the bottom
-              of the canvas (<code>coord.tsx</code> near lines 654 and 672).
+              A coord with <code>fit</code> nested inside a <code>layer</code> or a <code>spread</code> is drawn
+              at the bottom of the canvas (<code>coord.tsx</code> near lines 654 and 672).
             </li>
             <li>
               The adaptive resampler never splits a segment whose two ends map
@@ -2208,41 +1587,14 @@ chart(links)
             <span class="badge decided">Decided</span>
           </h2>
           <p>
-            <code>axes</code> and <code>grid</code> keyed by coordinate names,
-            <code>at</code> for where an axis sits, and a map's grid called
-            <code>grid</code>. He asked for ticks that are straight and square
-            to the axis, which is the tick rule on the
+            <code>axes</code> and <code>grid</code> keyed by coordinate names, <code>at</code> for where an axis
+            sits, and a map's grid called <code>grid</code>. He asked for ticks that are
+            straight and square to the axis, which is the tick rule on the
             <a href="#guides">Axes and grids</a> tab.
           </p>
           <div class="figs">
-            <figure>
-              <button
-                type="button"
-                class="tile"
-                aria-label="Enlarge: Clock, prototype"
-              >
-                <img
-                  src="img/guides-clock.png"
-                  width="235"
-                  height="265"
-                  alt="Clock, prototype"
-                  loading="lazy"
-                />
-              </button>
-              <figcaption>Clock, prototype</figcaption>
-            </figure>
-            <figure>
-              <button type="button" class="tile" aria-label="Enlarge: Today">
-                <img
-                  src="img/guides-clock-today.png"
-                  width="314"
-                  height="304"
-                  alt="Today"
-                  loading="lazy"
-                />
-              </button>
-              <figcaption>Today</figcaption>
-            </figure>
+            <figure><button type="button" class="tile" aria-label="Enlarge: Clock, prototype"><img src="img/guides-clock.png" width="235" height="265" alt="Clock, prototype" loading="lazy"></button><figcaption>Clock, prototype</figcaption></figure>
+            <figure><button type="button" class="tile" aria-label="Enlarge: Today"><img src="img/guides-clock-today.png" width="314" height="304" alt="Today" loading="lazy"></button><figcaption>Today</figcaption></figure>
           </div>
         </article>
 
@@ -2251,9 +1603,9 @@ chart(links)
             Length along a path <span class="badge decided">Decided</span>
           </h2>
           <p>
-            Fitted like any axis. <code>Coord.along</code> has no rule of its
-            own, and its <code>x</code> is arc length by default. A fixed scale
-            comes from a general axis domain option.
+            Fitted like any axis. <code>Coord.along</code> has no rule of its own, and its
+            <code>x</code> is arc length by default. A fixed scale comes from a general
+            axis domain option.
           </p>
         </article>
 
@@ -2261,8 +1613,7 @@ chart(links)
           <h2>Build order <span class="badge decided">Decided</span></h2>
           <p>
             Placed text, then guides, then ternary, then the fitted coords
-            (<code>along</code>, <code>envelope</code>, <code>spiral</code>),
-            then the Denes solids.
+            (<code>along</code>, <code>envelope</code>, <code>spiral</code>), then the Denes solids.
           </p>
         </article>
 
@@ -2273,32 +1624,13 @@ chart(links)
           <p>
             A line is drawn in the coord of the layer it is written in. Inside
             the polar chart it is bent. Written in an outer layer with no coord,
-            reading the polar chart's marks through <code>selectAll</code> or
-            <code>ref</code>, it is straight. Nothing new is added for links. It
-            needs #605, so that a ref across a coord boundary gives the mark's
-            position on the page. Circos links and radar charts (#863) are
-            written this way.
+            reading the polar chart's marks through <code>selectAll</code> or <code>ref</code>, it is
+            straight. Nothing new is added for links. It needs #605, so that a
+            ref across a coord boundary gives the mark's position on the page.
+            Circos links and radar charts (#863) are written this way.
           </p>
-          <div class="figs">
-            <figure>
-              <button
-                type="button"
-                class="tile"
-                aria-label="Enlarge: Prototype"
-              >
-                <img
-                  src="img/circos-genome.png"
-                  width="530"
-                  height="516"
-                  alt="Prototype"
-                  loading="lazy"
-                />
-              </button>
-              <figcaption>Prototype</figcaption>
-            </figure>
-          </div>
-          <div class="code">
-            <pre><code class="language-javascript">chart(genome, {
+          <div class="figs"><figure><button type="button" class="tile" aria-label="Enlarge: Prototype"><img src="img/circos-genome.png" width="530" height="516" alt="Prototype" loading="lazy"></button><figcaption>Prototype</figcaption></figure></div>
+          <div class="code"><pre><code class="language-javascript">chart(genome, {
   coord: Coord.clock({ innerRadius: 0.4 }),
   scales: { theta: "independent" },
   axes: { theta: { at: "end" } },
@@ -2307,7 +1639,7 @@ chart(links)
   .mark(
     spread({ dir: "r" }, [
       chart()
-        .flow(scatter({ theta: "pos", r: "value" }))
+        .flow(scatter({ dims: { theta: "pos", r: "value" } }))
         .mark(circle({ r: 1.5 })),
       chart()
         .flow(spread({ by: "bin", dir: "theta" }))
@@ -2316,15 +1648,14 @@ chart(links)
         .flow(spread({ by: "bin", dir: "theta" }))
         .mark(rect({ h: "density" })),
       rect({ fill: "chrom" }).label("chrom"),
-    ]),
+    ])
   );
 
 // The links are a sibling chart with no coord, in an outer layer, so they
 // are drawn on the page (see Decisions).
 chart(links)
   .flow(resolve(["source", "target"], { from: selectAll("anchors") }))
-  .mark(line({ from: "source", to: "target", curve: Curve.bezier() }));</code></pre>
-          </div>
+  .mark(line({ from: "source", to: "target", curve: Curve.bezier() }));</code></pre></div>
         </article>
 
         <article class="card">
@@ -2338,54 +1669,9 @@ chart(links)
             proposed spelling.
           </p>
           <div class="figs row3">
-            <figure>
-              <button
-                type="button"
-                class="tile"
-                aria-label="Enlarge: Placed, prototype"
-              >
-                <img
-                  src="img/text-placed.png"
-                  width="278"
-                  height="246"
-                  alt="Placed, prototype"
-                  loading="lazy"
-                />
-              </button>
-              <figcaption>Placed, prototype</figcaption>
-            </figure>
-            <figure>
-              <button
-                type="button"
-                class="tile"
-                aria-label="Enlarge: Runs along, prototype"
-              >
-                <img
-                  src="img/text-along-rigid.png"
-                  width="430"
-                  height="244"
-                  alt="Runs along, prototype"
-                  loading="lazy"
-                />
-              </button>
-              <figcaption>Runs along, prototype</figcaption>
-            </figure>
-            <figure>
-              <button
-                type="button"
-                class="tile"
-                aria-label="Enlarge: Bent, prototype"
-              >
-                <img
-                  src="img/text-along-bent.png"
-                  width="430"
-                  height="245"
-                  alt="Bent, prototype"
-                  loading="lazy"
-                />
-              </button>
-              <figcaption>Bent, prototype</figcaption>
-            </figure>
+            <figure><button type="button" class="tile" aria-label="Enlarge: Placed, prototype"><img src="img/text-placed.png" width="278" height="246" alt="Placed, prototype" loading="lazy"></button><figcaption>Placed, prototype</figcaption></figure>
+            <figure><button type="button" class="tile" aria-label="Enlarge: Runs along, prototype"><img src="img/text-along-rigid.png" width="430" height="244" alt="Runs along, prototype" loading="lazy"></button><figcaption>Runs along, prototype</figcaption></figure>
+            <figure><button type="button" class="tile" aria-label="Enlarge: Bent, prototype"><img src="img/text-along-bent.png" width="430" height="245" alt="Bent, prototype" loading="lazy"></button><figcaption>Bent, prototype</figcaption></figure>
           </div>
         </article>
 
@@ -2395,10 +1681,70 @@ chart(links)
             <span class="badge decided">Decided</span>
           </h2>
           <p>
-            <code>embed</code> lists coordinates to embed on top of what the
-            layout infers, and asking for less is an error. A group or outline
-            that must stay flat under a coord is a place where the coord stops,
-            which is a scope boundary and not an embedding setting.
+            <code>embed</code> lists coordinates to embed on top of what the layout infers,
+            and asking for less is an error. A group or outline that must stay
+            flat under a coord is a place where the coord stops, which is a
+            scope boundary and not an embedding setting.
+          </p>
+        </article>
+
+        <article class="card">
+          <h2>
+            Coordinate names go inside <code>dims</code>
+            <span class="badge decided">Decided</span>
+          </h2>
+          <p>
+            As approved in #838, e.g. <code>scatter({ dims: { a, b, c } })</code>. Decided 2026-12-10.
+          </p>
+        </article>
+
+        <article class="card">
+          <h2>
+            Axis titles under a coord
+            <span class="badge decided">Decided</span>
+          </h2>
+          <p>
+            At the middle of the axis, turned to run along it.
+          </p>
+        </article>
+
+        <article class="card">
+          <h2>
+            Room for guides
+            <span class="badge decided">Decided</span>
+          </h2>
+          <p>
+            Under a coord a chart's own <code>w</code> and <code>h</code> are its plot, as for a plain chart. The guides add room around it.
+          </p>
+        </article>
+
+        <article class="card">
+          <h2>
+            Operator <code>axes</code> under a coord
+            <span class="badge decided">Decided</span>
+          </h2>
+          <p>
+            Asking an operator for an axis under a coord is an error. Axes belong to the chart or layer.
+          </p>
+        </article>
+
+        <article class="card">
+          <h2>
+            Labels are placed on the page
+            <span class="badge decided">Decided</span>
+          </h2>
+          <p>
+            A label under a coord is placed against the outline its mark drew. Labeling does not read embedding.
+          </p>
+        </article>
+
+        <article class="card">
+          <h2>
+            An image's outline
+            <span class="badge decided">Decided</span>
+          </h2>
+          <p>
+            Traced from the picture's opaque pixels, so a bottle chart can use a picture. When the pixels cannot be read, other readers get the image's box and only a coord that needs the true shape reports an error.
           </p>
         </article>
 
@@ -2422,6 +1768,16 @@ chart(links)
             <span class="badge open">Open</span>
           </h2>
           <p>To be settled with renders.</p>
+        </article>
+
+        <article class="card">
+          <h2>
+            <span class="n">3</span>Containment
+            <span class="badge open">Open</span>
+          </h2>
+          <p>
+            Josh's observation on 2026-12-10: the bottle picture reads as a chart inside a bottle, but the spec reads as two siblings in a <code>layer</code> joined by a <code>ref</code>. <code>enclose</code> is the same relation with size flowing the other way: it fits a shape around children, and the bottle fits children into a shape with its own size. UnitoPia's containers hold packed units with no coordinate system, so the container is one idea and how its inside is filled is a second: by the coord the shape induces (<code>Coord.envelope</code>), or by <code>pack</code> inside the shape. Open: one operator with <code>enclose</code>, or a second one. To be drawn with hard cases after #1455.
+          </p>
         </article>
       </section>
     </main>

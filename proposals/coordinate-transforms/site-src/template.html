@@ -628,9 +628,8 @@
         <p class="status">
           Status: proposal. Josh decided the guide rule, length along a path,
           the build order, the rule for lines that connect marks, the embedding
-          option and the rule that it only adds on 2026-12-09. Two questions are
-          still open (see <a href="#decisions">Decisions</a>). No library code
-          is changed. Every picture marked "prototype" was drawn by the real
+          option and the rule that it only adds on 2026-12-09, and six more points on 2026-12-10. Three questions are
+          still open (see <a href="#decisions">Decisions</a>). The build is draft PR #1455. Every picture marked "prototype" was drawn by the real
           engine with a coordinate transform defined in the story file, and the
           notes under it say what was done by hand.
         </p>
@@ -1570,6 +1569,66 @@
           </p>
         </article>
 
+        <article class="card">
+          <h2>
+            Coordinate names go inside `dims`
+            <span class="badge decided">Decided</span>
+          </h2>
+          <p>
+            As approved in #838, e.g. `scatter({ dims: { a, b, c } })`. Decided 2026-12-10.
+          </p>
+        </article>
+
+        <article class="card">
+          <h2>
+            Axis titles under a coord
+            <span class="badge decided">Decided</span>
+          </h2>
+          <p>
+            At the middle of the axis, turned to run along it.
+          </p>
+        </article>
+
+        <article class="card">
+          <h2>
+            Room for guides
+            <span class="badge decided">Decided</span>
+          </h2>
+          <p>
+            Under a coord a chart's own `w` and `h` are its plot, as for a plain chart. The guides add room around it.
+          </p>
+        </article>
+
+        <article class="card">
+          <h2>
+            Operator `axes` under a coord
+            <span class="badge decided">Decided</span>
+          </h2>
+          <p>
+            Asking an operator for an axis under a coord is an error. Axes belong to the chart or layer.
+          </p>
+        </article>
+
+        <article class="card">
+          <h2>
+            Labels are placed on the page
+            <span class="badge decided">Decided</span>
+          </h2>
+          <p>
+            A label under a coord is placed against the outline its mark drew. Labeling does not read embedding.
+          </p>
+        </article>
+
+        <article class="card">
+          <h2>
+            An image's outline
+            <span class="badge decided">Decided</span>
+          </h2>
+          <p>
+            Traced from the picture's opaque pixels, so a bottle chart can use a picture. When the pixels cannot be read, other readers get the image's box and only a coord that needs the true shape reports an error.
+          </p>
+        </article>
+
         <h2 class="group">Still open</h2>
 
         <article class="card">
@@ -1590,6 +1649,16 @@
             <span class="badge open">Open</span>
           </h2>
           <p>To be settled with renders.</p>
+        </article>
+
+        <article class="card">
+          <h2>
+            <span class="n">3</span>Containment
+            <span class="badge open">Open</span>
+          </h2>
+          <p>
+            Josh's observation on 2026-12-10: the bottle picture reads as a chart inside a bottle, but the spec reads as two siblings in a `layer` joined by a `ref`. `enclose` is the same relation with size flowing the other way: it fits a shape around children, and the bottle fits children into a shape with its own size. UnitoPia's containers hold packed units with no coordinate system, so the container is one idea and how its inside is filled is a second: by the coord the shape induces (`Coord.envelope`), or by `pack` inside the shape. Open: one operator with `enclose`, or a second one. To be drawn with hard cases after #1455.
+          </p>
         </article>
       </section>
     </main>

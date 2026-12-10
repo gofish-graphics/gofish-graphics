@@ -342,7 +342,7 @@ chart(genome, {
   .mark(
     spread({ dir: "r" }, [
       chart()
-        .flow(scatter({ theta: "pos", r: "value" }))
+        .flow(scatter({ dims: { theta: "pos", r: "value" } }))
         .mark(circle({ r: 1.5 })),
       chart()
         .flow(spread({ by: "bin", dir: "theta" }))
@@ -385,7 +385,7 @@ points with the same clay share.
 
 ```js
 chart(soils, { coord: Coord.ternary(), axes: true, grid: true })
-  .flow(scatter({ a: "clay", b: "sand", c: "silt" }))
+  .flow(scatter({ dims: { a: "clay", b: "sand", c: "silt" } }))
   .mark(circle({ r: 3, fill: "texture" }));
 ```
 
@@ -581,12 +581,50 @@ Decided by Josh on 2026-12-09:
   group or outline that must stay flat under a coord is a place where the
   coord stops, which is a scope boundary and not an embedding setting.
 
+Decided by Josh on 2026-12-10:
+
+- **Coordinate names go inside `dims`**, as approved in #838, e.g.
+  `scatter({ dims: { a, b, c } })`.
+- **Axis titles under a coord.** At the middle of the axis, turned to run
+  along it.
+- **Room.** Under a coord a chart's own `w` and `h` are its plot, as for a
+  plain chart. The guides add room around it.
+- **Operator `axes` under a coord.** Asking an operator for an axis under a
+  coord is an error. Axes belong to the chart or layer.
+- **Labels.** A label under a coord is placed on the page against the
+  outline its mark drew. Labeling does not read embedding.
+- **An image's outline.** Traced from the picture's opaque pixels. When the
+  pixels cannot be read, other readers get the image's box and only a coord
+  that needs the true shape reports an error.
+
 Still open:
 
 1. **Where a coord stops.** How to write a flat group or outline under a
    coord. It goes to the scale scopes proposal, with the balloon chart and
    the glyph as its examples.
 2. **The spelling of `embed`.** To be settled with renders.
+3. **Containment.** Josh's observation on 2026-12-10: the bottle picture
+   reads as a chart inside a bottle, but the spec reads as two siblings in
+   a `layer` joined by a `ref`. The bottle gives the chart its room and its
+   shape. `enclose` is the same relation with size flowing the other way:
+   it fits a shape around children, and the bottle fits children into a
+   shape that has its own size. A sketch, with placeholder names:
+
+   ```js
+   enclose({ shape: image({ href: bottle, h: 240 }), fill: "area" }, [
+     chart(fill)
+       .flow(stack({ by: "part", dir: "y" }))
+       .mark(rect({ h: "amount", fill: "part" })),
+   ]);
+   ```
+
+   UnitoPia (Fu et al., "contain-and-fill") has containers that hold packed
+   units with no coordinate system. So the container is one idea and how
+   its inside is filled is a second: continuously, by the coord the shape
+   induces (`Coord.envelope`), or with units, by `pack` inside the shape.
+   Open: whether this is one operator with `enclose` or a second one. To be
+   drawn with hard cases (the bottle, a jar of packed units, a bubble set
+   with a chart inside, a container with two charts) after #1455.
 
 ## Files
 
