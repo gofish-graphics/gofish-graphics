@@ -148,9 +148,10 @@ export const IntersectPainted: StoryObj = {
   },
 };
 
-// An image has no outline, so a painted `intersect` fills its overlap
-// through the operands' alpha: the bottle's ink, cut by the rect, in one
-// color. A stroke here would be an error.
+// An image's paint is not just its outline (its edge is traced at half
+// opacity), so a painted `intersect` fills its overlap through the
+// operands' alpha: the bottle's ink, cut by the rect, in one color. A
+// stroke here would be an error.
 export const IntersectImageFill: StoryObj = {
   name: "Intersect, image filled",
   render: () => {

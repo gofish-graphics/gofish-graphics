@@ -1,10 +1,12 @@
 """Equivalent of CoordEnvelope.stories.tsx — Forward Syntax/Coord Envelope."""
 
 import math
+from urllib.parse import quote
 
 from gofish import (
     chart,
     create_name,
+    image,
     layer,
     polygon,
     rect,
@@ -146,4 +148,62 @@ def story_grid_by_length_and_area():
     return (
         spread([_bottle_grid("length"), _bottle_grid("area")], dir="x", spacing=20),
         {"w": 440, "h": 360},
+    )
+
+
+def _bottle_picture():
+    """The same bottle as a picture: an SVG of a glass bottle, its wall drawn
+    opaque and its inside a faint tint, on a clear background."""
+    def hundredths(v):
+        return math.floor(v * 100 + 0.5)
+
+    d = (
+        "".join(
+            f"{'M' if i == 0 else 'L'}{hundredths(x + 1.5)},{hundredths(y + 1.5)}"
+            for i, (x, y) in enumerate(_bottle(77, 237))
+        )
+        + "Z"
+    )
+    svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="240" viewBox="0 0 80 240">'
+        f'<path transform="scale(0.01)" d="{d}" fill="#cfe3d6" fill-opacity="0.15" stroke="#2f4a3a" stroke-width="300" stroke-linejoin="round"/>'
+        '<path d="M14,150 L14,215" stroke="white" stroke-opacity="0.4" stroke-width="5" stroke-linecap="round"/>'
+        '<rect x="28" y="1.5" width="24" height="16" rx="2" fill="#5a2a35"/>'
+        "</svg>"
+    )
+    # The same escaping as JS's encodeURIComponent.
+    return "data:image/svg+xml;charset=utf-8," + quote(svg, safe="-_.!~*'()")
+
+
+_BOTTLE_PICTURE = _bottle_picture()
+
+
+def _filled_picture(share):
+    """The picture filled to `share` of its volume: the coord reads the
+    outline traced from the picture's opaque pixels. The picture is painted
+    over the wine (`z_order`)."""
+    glass = create_name(f"picture-{share}")
+    return layer(
+        [
+            image(href=_BOTTLE_PICTURE, h=240).name(glass).z_order(1),
+            chart(
+                [
+                    {"part": "wine", "amount": share},
+                    {"part": "air", "amount": 100 - share},
+                ],
+                coord=Coord.envelope(ref(glass), y="area"),
+                axes=False,
+                legend=False,
+                color=Color.palette({"wine": "#8c1c3a", "air": "transparent"}),
+            )
+            .flow(stack(by="part", dir="y"))
+            .mark(rect(h="amount", fill="part")),
+        ]
+    )
+
+
+def story_picture_bottles_by_area():
+    return (
+        spread([_filled_picture(s) for s in _SHARES], dir="x", spacing=24),
+        {"w": 420, "h": 240, "legend": False},
     )

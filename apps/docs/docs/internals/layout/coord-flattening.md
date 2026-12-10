@@ -469,7 +469,14 @@ three more arguments.
 - `readOperand` (`operand.ts`) hands `fit` the shape's outlines, in a y-up
   frame in its own box: the node's own outlines, or, if it has only a box,
   its children's, each moved by its translate. A point outline (a `blank`) is
-  skipped.
+  skipped. An image's outline is the edge of what is opaque in its picture
+  (`shapes/imageOutline.ts`), so a coord reads an image as it reads a
+  polygon. The picture's pixels are traced the first time any reader asks
+  for its outline, once per `href`. A box that only stands in for a shape
+  (`Outline.bounds`) is never read. When the stand-in says why the shape
+  could not give its outline (`Outline.reason`: an image whose pixels cannot
+  be read), and nothing else is left to read, `readOperand` throws with that
+  reason.
 - **`scopes`** — the coord's solved position scopes, read lazily: a spiral's
   `period` and `pitch` are in data units, so its map needs the slope of each
   scale, which is only known after `fitAxis` runs. Reading `scopes` inside

@@ -9,6 +9,7 @@ import {
   chart,
   Color,
   createName,
+  image,
   layer,
   polygon,
   rect,
@@ -169,6 +170,66 @@ export const GridByLengthAndArea: StoryObj = {
       bottleGrid("length"),
       bottleGrid("area"),
     ]).render(container, { w: 440, h: 360 });
+    return container;
+  },
+};
+
+/** The same bottle as a picture: an SVG of a glass bottle, its wall drawn
+ *  opaque and its inside a faint tint, on a clear background. */
+const bottlePicture = (() => {
+  // The outline in hundredths of a pixel, whole numbers, so the Python
+  // port writes the same text.
+  const hundredths = (v: number) => Math.floor(v * 100 + 0.5);
+  const d =
+    bottle(77, 237)
+      .map(
+        ([x, y], i) =>
+          `${i === 0 ? "M" : "L"}${hundredths(x + 1.5)},${hundredths(y + 1.5)}`
+      )
+      .join("") + "Z";
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" width="80" height="240" viewBox="0 0 80 240">` +
+    `<path transform="scale(0.01)" d="${d}" fill="#cfe3d6" fill-opacity="0.15" stroke="#2f4a3a" stroke-width="300" stroke-linejoin="round"/>` +
+    `<path d="M14,150 L14,215" stroke="white" stroke-opacity="0.4" stroke-width="5" stroke-linecap="round"/>` +
+    `<rect x="28" y="1.5" width="24" height="16" rx="2" fill="#5a2a35"/>` +
+    `</svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+})();
+
+/** The picture filled to `share` of its volume: the coord reads the
+ *  outline traced from the picture's opaque pixels. The picture is painted
+ *  over the wine (`zOrder`), so the glass wall and the cap stay on top and
+ *  the wine shows through the picture's faint inside. */
+const filledPicture = (share: number) => {
+  const glass = createName(`picture-${share}`);
+  return layer([
+    image({ href: bottlePicture, h: 240 }).name(glass).zOrder(1),
+    chart(
+      [
+        { part: "wine", amount: share },
+        { part: "air", amount: 100 - share },
+      ],
+      {
+        coord: Coord.envelope(ref(glass), { y: "area" }),
+        axes: false,
+        legend: false,
+        color: Color.palette({ wine: "#8c1c3a", air: "transparent" }),
+      }
+    )
+      .flow(stack({ by: "part", dir: "y" }))
+      .mark(rect({ h: "amount", fill: "part" })),
+  ]);
+};
+
+/** Bottle pictures filled by area: the outline the coord fills is traced
+ *  from each picture's opaque pixels. */
+export const PictureBottlesByArea: StoryObj = {
+  render: () => {
+    const container = initializeContainer();
+    spread(
+      { dir: "x", spacing: 24 },
+      SHARES.map((s) => filledPicture(s))
+    ).render(container, { w: 420, h: 240, legend: false });
     return container;
   },
 };

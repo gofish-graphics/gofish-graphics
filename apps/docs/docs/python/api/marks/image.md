@@ -39,6 +39,19 @@ dimensions when not given:
 - **neither** — the image renders at its intrinsic pixel dimensions. GoFish
   reads these by probing the loaded image (or parsing an SVG `data:` URI).
 
+## Outline
+
+An image's outline is the edge of the opaque part of its picture: the pixels
+whose alpha is at least one half, traced and placed where the image is drawn.
+Anything that reads a shape's outline, such as
+[`Coord.envelope`](/python/api/coords/envelope) given a `ref` to the image,
+reads this one. Holes in the opaque part are not kept. A picture with no
+transparent pixel has the rectangle it is drawn in as its outline. GoFish
+reads the pixels only when something reads the outline. Reading them needs a
+browser and a picture from the page's own origin or a `data:` URL. When they
+cannot be read, the outline is the image's box, and `Coord.envelope` throws an
+error that names the image and the reason.
+
 ## Examples
 
 ```python

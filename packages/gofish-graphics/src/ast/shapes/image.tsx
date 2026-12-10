@@ -16,6 +16,8 @@ import { createMark } from "../withGoFish";
 import { MARK_CHANNELS } from "../markChannels.generated";
 import { attachCut } from "../graphicalOperators/cut";
 import type { DisplayList } from "gofish-ir";
+import { boxOfDims } from "../geometry";
+import { hasPicture, imageOutlines, rememberPicture } from "./imageOutline";
 import {
   lowerStyle,
   pixelBox,
@@ -29,7 +31,6 @@ type ImageDimensions = {
 };
 
 const imageDimensionsCache = new Map<string, ImageDimensions>();
-const pendingImageLoads = new Set<string>();
 
 const parseSvgLength = (value: string | undefined): number | undefined => {
   if (!value) return undefined;
@@ -99,54 +100,33 @@ const cacheImageDimensions = (
   }
 };
 
-const startImageProbe = (href: string): void => {
-  if (
-    typeof globalThis.Image === "undefined" ||
-    imageDimensionsCache.has(href) ||
-    pendingImageLoads.has(href)
-  ) {
-    return;
-  }
-
-  pendingImageLoads.add(href);
-  const image = new globalThis.Image();
-
-  image.onload = () => {
-    cacheImageDimensions(href, {
-      width: image.naturalWidth,
-      height: image.naturalHeight,
-    });
-    pendingImageLoads.delete(href);
-  };
-
-  image.onerror = () => {
-    pendingImageLoads.delete(href);
-  };
-
-  image.src = href;
-};
-
 const pendingImagePromises = new Map<string, Promise<void>>();
 
-export const ensureImageDimensions = (href: string): Promise<void> => {
-  if (imageDimensionsCache.has(href)) return Promise.resolve();
-  const svgDims = parseSvgDataUriDimensions(href);
-  if (svgDims) {
-    cacheImageDimensions(href, svgDims);
-    return Promise.resolve();
-  }
-  if (typeof globalThis.Image === "undefined") return Promise.resolve();
-
+/**
+ * Load the picture at `href`: its natural size, which layout reads, and
+ * the picture itself, kept so its outline can be traced if something reads
+ * it (`imageOutline.ts`). An SVG data URL's size is read from its text,
+ * which is how SVG sizes it.
+ */
+const ensurePicture = (href: string): Promise<void> => {
+  if (hasPicture(href)) return Promise.resolve();
   const existing = pendingImagePromises.get(href);
   if (existing) return existing;
+  if (!imageDimensionsCache.has(href)) {
+    const svgDims = parseSvgDataUriDimensions(href);
+    if (svgDims) cacheImageDimensions(href, svgDims);
+  }
+  if (typeof globalThis.Image === "undefined") return Promise.resolve();
 
   const promise = new Promise<void>((resolve) => {
     const img = new globalThis.Image();
     img.onload = () => {
-      cacheImageDimensions(href, {
-        width: img.naturalWidth,
-        height: img.naturalHeight,
-      });
+      if (!imageDimensionsCache.has(href))
+        cacheImageDimensions(href, {
+          width: img.naturalWidth,
+          height: img.naturalHeight,
+        });
+      rememberPicture(href, img);
       pendingImagePromises.delete(href);
       resolve();
     };
@@ -165,15 +145,8 @@ const resolveIntrinsicDimensions = (
 ): ImageDimensions | undefined => {
   const cached = imageDimensionsCache.get(href);
   if (cached) return cached;
-
-  const parsedSvgDimensions = parseSvgDataUriDimensions(href);
-  if (parsedSvgDimensions) {
-    cacheImageDimensions(href, parsedSvgDimensions);
-    return parsedSvgDimensions;
-  }
-
-  startImageProbe(href);
-  return undefined;
+  void ensurePicture(href);
+  return imageDimensionsCache.get(href);
 };
 
 const resolveRenderedDimensions = (
@@ -357,6 +330,26 @@ export const Image = ({
         if (Object.keys(style).length > 0) item.style = style;
         return [item];
       },
+      // Its outline is the edge of what is opaque in its picture, traced
+      // when it is first read (`imageOutline.ts`).
+      geometry: ({ intrinsicDims }, _children, node) => {
+        const box = boxOfDims(intrinsicDims, node.type);
+        return {
+          box,
+          outline: (tolerance) => {
+            // Its natural size, which the picture was sized by.
+            const natural = resolveIntrinsicDimensions(href);
+            return imageOutlines(
+              href,
+              [natural?.width ?? 0, natural?.height ?? 0],
+              box,
+              node.yFrame.direction,
+              preserveAspectRatio,
+              tolerance
+            );
+          },
+        };
+      },
     },
     []
   );
@@ -366,11 +359,11 @@ export const Image = ({
 
 const rawImage = createMark(Image, MARK_CHANNELS.image, "image");
 
-/** Wrap an image mark so it awaits intrinsic dimension loading before producing
+/** Wrap an image mark so it awaits its picture's loading before producing
  *  a node. Recursively wraps its modifiers so chained calls stay awaiting. */
 const withDimsAwait = (mark: any, href: unknown): any => {
   const wrapped: any = async (...args: any[]) => {
-    if (typeof href === "string") await ensureImageDimensions(href);
+    if (typeof href === "string") await ensurePicture(href);
     return mark(...args);
   };
   // Each modifier a mark carries (`.name`, `.hidden`, ...) returns a new
