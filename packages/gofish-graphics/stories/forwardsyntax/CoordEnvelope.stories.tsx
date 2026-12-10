@@ -78,11 +78,13 @@ const filledBottle = (share: number, measure: "length" | "area") => {
 const SHARES = [30, 60, 75, 100];
 
 // TODO(coord-transforms step 4, wall d): the coord should land on the
-// bottle it names (`placedFromRefs`), but the claim walk cannot say where a
-// literal polygon lands, since a polygon claims no box. Until it does, the
-// canvas is exactly as tall as the bottle, so the bottle (placed from the
-// top) and the coord (seated from the bottom) coincide. Gallery-tag these
-// once the coord lands on the bottle by itself.
+// bottle it names. The claim walk now knows where (a literal polygon claims
+// its box, so `placedFromRefs` is known), but layout seats the coord, whose
+// y runs up inside a layer that reads down, from the bottom of the room it
+// is given (`seatOf` in layer.tsx), not where its claim placed it. Until it
+// does, the canvas is exactly as tall as the bottle, so the bottle (placed
+// from the top) and the coord (seated from the bottom) coincide.
+// Gallery-tag these once the coord lands on the bottle by itself.
 export const BottlesByArea: StoryObj = {
   render: () => {
     const container = initializeContainer();

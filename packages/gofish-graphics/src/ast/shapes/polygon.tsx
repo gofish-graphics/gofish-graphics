@@ -1,4 +1,5 @@
 import { getColumnTypes, setColumnTypes } from "../schema";
+import { boxExtent, impliedExtents } from "../extent";
 import {
   callMark,
   datumOfInput,
@@ -108,6 +109,20 @@ export const Polygon = ({
         return [
           CONTINUOUS(interval(minX, maxX), "pinned"),
           CONTINUOUS(interval(minY, maxY), "pinned"),
+        ];
+      },
+      // A literal ring is a shape of known size, as a literal rect is: its
+      // box is the ring's extent, where its own coordinates put it, and it
+      // claims that box (#493), so whatever composes it leaves it room and a
+      // space that lands on it (`Coord.envelope(ref(...))`) has its box to
+      // read. A data-bound ring's size comes from the scales it is drawn
+      // through, so it claims what its space implies.
+      resolveExtent: (_ce, _cs, spaces) => {
+        if (dataBound) return impliedExtents(spaces);
+        const { minX, maxX, minY, maxY } = literalExtent!;
+        return [
+          boxExtent(spaces[0], -minX, maxX),
+          boxExtent(spaces[1], -minY, maxY),
         ];
       },
       // Its outline is drawn through the space, so its box embeds both axes.
