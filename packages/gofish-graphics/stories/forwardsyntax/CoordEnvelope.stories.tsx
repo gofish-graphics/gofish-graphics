@@ -16,6 +16,7 @@ import {
   ref,
   spread,
   stack,
+  text,
   Coord,
 } from "../../src/lib";
 
@@ -78,21 +79,28 @@ const filledBottle = (share: number, measure: "length" | "area") => {
 
 const SHARES = [30, 60, 75, 100];
 
-// TODO(coord-transforms step 4, wall d): the coord should land on the
-// bottle it names. The claim walk now knows where (a literal polygon claims
-// its box, so `placedFromRefs` is known), but layout seats the coord, whose
-// y runs up inside a layer that reads down, from the bottom of the room it
-// is given (`seatOf` in layer.tsx), not where its claim placed it. Until it
-// does, the canvas is exactly as tall as the bottle, so the bottle (placed
-// from the top) and the coord (seated from the bottom) coincide.
-// Gallery-tag these once the coord lands on the bottle by itself.
+/** `parts` in a row under a title. */
+const titled = (title: string, parts: ReturnType<typeof layer>[]) =>
+  spread({ dir: "y", spacing: 16, alignment: "middle" }, [
+    text({ text: title, fontSize: 14 }),
+    spread({ dir: "x", spacing: 24 }, parts),
+  ]);
+
 export const BottlesByArea: StoryObj = {
+  tags: ["gallery"],
+  parameters: {
+    gallery: {
+      title: "Bottles filled by area",
+      description:
+        "Four wine bottles filled to 30, 60, 75 and 100 percent of their volume, each fill a stack of wine and air in the coordinates of the bottle it lands on.",
+    },
+  },
   render: () => {
     const container = initializeContainer();
-    spread(
-      { dir: "x", spacing: 24 },
+    titled(
+      "Share of the bottle filled, by area",
       SHARES.map((s) => filledBottle(s, "area"))
-    ).render(container, { w: 420, h: 240, legend: false });
+    ).render(container, { w: 480, h: 340, legend: false });
     return container;
   },
 };
@@ -100,10 +108,10 @@ export const BottlesByArea: StoryObj = {
 export const BottlesByLength: StoryObj = {
   render: () => {
     const container = initializeContainer();
-    spread(
-      { dir: "x", spacing: 24 },
+    titled(
+      "Share of the bottle filled, by height",
       SHARES.map((s) => filledBottle(s, "length"))
-    ).render(container, { w: 420, h: 240, legend: false });
+    ).render(container, { w: 480, h: 340, legend: false });
     return container;
   },
 };
@@ -120,26 +128,28 @@ export const StackedByArea: StoryObj = {
       { part: "rum", amount: 25 },
       { part: "air", amount: 10 },
     ];
-    layer([
-      polygon({
-        points: bottle(120, 300),
-        fill: "white",
-        stroke: "#4a3b3b",
-        strokeWidth: 1.5,
-      }).name(glass),
-      chart(parts, {
-        coord: Coord.envelope(ref(glass), { y: "area" }),
-        axes: false,
-        color: Color.palette({
-          grenadine: "#b3123a",
-          juice: "#f2a33a",
-          rum: "#c9822f",
-          air: "white",
-        }),
-      })
-        .flow(stack({ by: "part", dir: "y" }))
-        .mark(rect({ h: "amount", fill: "part" })),
-    ]).render(container, { w: 260, h: 300, legend: false });
+    titled("A layered drink, by area", [
+      layer([
+        polygon({
+          points: bottle(120, 300),
+          fill: "white",
+          stroke: "#4a3b3b",
+          strokeWidth: 1.5,
+        }).name(glass),
+        chart(parts, {
+          coord: Coord.envelope(ref(glass), { y: "area" }),
+          axes: false,
+          color: Color.palette({
+            grenadine: "#b3123a",
+            juice: "#f2a33a",
+            rum: "#c9822f",
+            air: "white",
+          }),
+        })
+          .flow(stack({ by: "part", dir: "y" }))
+          .mark(rect({ h: "amount", fill: "part" })),
+      ]),
+    ]).render(container, { w: 320, h: 380, legend: false });
     return container;
   },
 };
@@ -224,12 +234,20 @@ const filledPicture = (share: number) => {
 /** Bottle pictures filled by area: the outline the coord fills is traced
  *  from each picture's opaque pixels. */
 export const PictureBottlesByArea: StoryObj = {
+  tags: ["gallery"],
+  parameters: {
+    gallery: {
+      title: "Bottle pictures filled by area",
+      description:
+        "Four pictures of a glass bottle filled to 30, 60, 75 and 100 percent of their volume, the outline each fill takes traced from the picture's opaque pixels.",
+    },
+  },
   render: () => {
     const container = initializeContainer();
-    spread(
-      { dir: "x", spacing: 24 },
+    titled(
+      "Bottle pictures, filled by area",
       SHARES.map((s) => filledPicture(s))
-    ).render(container, { w: 420, h: 240, legend: false });
+    ).render(container, { w: 480, h: 340, legend: false });
     return container;
   },
 };

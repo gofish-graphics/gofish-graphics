@@ -13,6 +13,7 @@ from gofish import (
     ref,
     spread,
     stack,
+    text,
     Color,
     Coord,
 )
@@ -72,17 +73,33 @@ def _filled_bottle(share, measure):
 _SHARES = [30, 60, 75, 100]
 
 
+def _titled(title, parts):
+    """`parts` in a row under a title."""
+    return spread(
+        [text(text=title, font_size=14), spread(parts, dir="x", spacing=24)],
+        dir="y",
+        spacing=16,
+        alignment="middle",
+    )
+
+
 def story_bottles_by_area():
     return (
-        spread([_filled_bottle(s, "area") for s in _SHARES], dir="x", spacing=24),
-        {"w": 420, "h": 240, "legend": False},
+        _titled(
+            "Share of the bottle filled, by area",
+            [_filled_bottle(s, "area") for s in _SHARES],
+        ),
+        {"w": 480, "h": 340, "legend": False},
     )
 
 
 def story_bottles_by_length():
     return (
-        spread([_filled_bottle(s, "length") for s in _SHARES], dir="x", spacing=24),
-        {"w": 420, "h": 240, "legend": False},
+        _titled(
+            "Share of the bottle filled, by height",
+            [_filled_bottle(s, "length") for s in _SHARES],
+        ),
+        {"w": 480, "h": 340, "legend": False},
     )
 
 
@@ -95,32 +112,37 @@ def story_stacked_by_area():
         {"part": "air", "amount": 10},
     ]
     return (
-        layer(
+        _titled(
+            "A layered drink, by area",
             [
-                polygon(
-                    points=_bottle(120, 300),
-                    fill="white",
-                    stroke="#4a3b3b",
-                    stroke_width=1.5,
-                ).name(glass),
-                chart(
-                    parts,
-                    coord=Coord.envelope(ref(glass), y="area"),
-                    axes=False,
-                    color=Color.palette(
-                        {
-                            "grenadine": "#b3123a",
-                            "juice": "#f2a33a",
-                            "rum": "#c9822f",
-                            "air": "white",
-                        }
-                    ),
+                layer(
+                    [
+                        polygon(
+                            points=_bottle(120, 300),
+                            fill="white",
+                            stroke="#4a3b3b",
+                            stroke_width=1.5,
+                        ).name(glass),
+                        chart(
+                            parts,
+                            coord=Coord.envelope(ref(glass), y="area"),
+                            axes=False,
+                            color=Color.palette(
+                                {
+                                    "grenadine": "#b3123a",
+                                    "juice": "#f2a33a",
+                                    "rum": "#c9822f",
+                                    "air": "white",
+                                }
+                            ),
+                        )
+                        .flow(stack(by="part", dir="y"))
+                        .mark(rect(h="amount", fill="part")),
+                    ]
                 )
-                .flow(stack(by="part", dir="y"))
-                .mark(rect(h="amount", fill="part")),
-            ]
+            ],
         ),
-        {"w": 260, "h": 300, "legend": False},
+        {"w": 320, "h": 380, "legend": False},
     )
 
 
@@ -204,6 +226,9 @@ def _filled_picture(share):
 
 def story_picture_bottles_by_area():
     return (
-        spread([_filled_picture(s) for s in _SHARES], dir="x", spacing=24),
-        {"w": 420, "h": 240, "legend": False},
+        _titled(
+            "Bottle pictures, filled by area",
+            [_filled_picture(s) for s in _SHARES],
+        ),
+        {"w": 480, "h": 340, "legend": False},
     )
