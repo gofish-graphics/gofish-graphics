@@ -484,23 +484,37 @@ three more arguments.
   could not give its outline (`Outline.reason`: an image whose pixels cannot
   be read), and nothing else is left to read, `readOperand` throws with that
   reason.
-- **`scopes`** — the coord's solved position scopes, read lazily: a spiral's
-  `period` and `pitch` are in data units, so its map needs the slope of each
-  scale, which is only known after `fitAxis` runs. Reading `scopes` inside
-  `fit` itself throws, so a map that needs it measures itself on its first
-  call (`fitPlane`).
+- **`scopes`** — a function from a budget to the coord's position scopes
+  solved at that budget: a spiral's `period` and `pitch` are in data units, so
+  its map needs the slope of each scale, and the slope depends on the budget
+  the spiral is trying. Solving a scope is pure, so `fit` may try several
+  budgets.
 - **`window`** is a getter, read only by a space that frames a data window
   (`geo`, `ternary`), so an ordinal axis under the others never asks for one.
 
-`fitPlane` is the one rule those three spaces share: sample the image of the
-budget rectangle on a 96x96 lattice, scale it into the room with one factor of
-at most 1, and center it in the box. A shape read where it was drawn keeps its
-map as it is. The box is the coord's size.
+None of the three scales its map. `placePlane` (`operand.ts`) moves the map
+so its plot starts at the origin, and reports the plot as the extent and the
+image of the budget rectangle (sampled on a 96x96 lattice by `planeImage`) as
+`image`, what the window draws past the plot. For `along` and `envelope` the
+plot is the shape's box, so the shape keeps its size, a pixel size in the
+content stays in pixels, and the band past the path takes room past the plot.
+A `spiral` has no shape: it bisects for the largest radius whose image fits
+the room, so its turns stay round and its `y` stays in pixels.
 
-`along` builds a band around a polyline (`pathBand`): x is arc length and y is
-the distance along the miter normal to the left of travel, in a y-up frame,
-with the ends extended straight. Its budget is the path's length by its
-`width`. `envelope` reads the shape's silhouette at 512 levels: each level is a
+`along` builds a band around a polyline (`pathBand`): y is the distance along
+the miter normal to the left of travel, in a y-up frame, and x is length along
+the line at that y, the path's offset curve, from the path's normal at its
+start, with the ends extended straight. On a piece of the polyline the line
+at `d` runs at `1 + d·c` per unit of the path, where `c` is how far the
+piece's two miters slide along it per unit (minus its turning), so its length
+to each corner is `cum + d·K` with `K` the running sum of the slides, and a
+point is found by bisection over the corners. A line that folds, inside a
+turn tighter than its distance, is measured by the length it draws, from a
+table per `d` (a few kept). Its budget is the shortest line in the band,
+`0` to `width` out (lengths are convex in `d`, so a golden-section search
+finds it), by its `width`. So along a straight line it is the plain chart,
+but along a circle it is not the clock: a bar out from the circle covers a
+smaller angle. `envelope` reads the shape's silhouette at 512 levels: each level is a
 span from its left edge to its right, x runs across the span and y up the
 levels; by `"area"`, the levels are respaced so equal steps of y hold equal
 area. `spiral` sends `(u, v)` to radius `v + pitch * turns` at angle
@@ -534,12 +548,15 @@ children apart in the layout frame, which is the screen only in a linear space,
 so it throws under any other transform (#1002).
 
 A coord with a size of its own on an axis, or with guides, has a plot on
-that axis: its size of its own, or else the room it is given. Its content
-is centered in the plot, and its box is the plot and all it draws past the
-plot, its guides and the labels its content draws on the page (`boxOnAxis`
-in `coord.tsx`), as a Cartesian chart's box is its plot and its axes. So
-`w`/`h` measure the plot, and the canvas grows by what the guides need.
-`fitInterior` fits and lays out the interior and returns its content's box
+that axis: its size of its own, or else the plot solved for its room
+(below). Its window, what it fits to its plot (the image of its budget, or
+a framed space's extent: a map's window, the shape it is built on), is
+centered in the plot, and its box is the plot and all it draws past the
+plot: its content, what its window draws past the plot, its guides, and
+the labels its content draws on the page (`boxOnAxis` in `coord.tsx`), as
+a Cartesian chart's box is its plot and its axes. So `w`/`h` measure the
+plot, and the canvas grows by what is drawn past it.
+`fitInterior` fits and lays out the interior and returns its window's box
 and the box of all it draws; the labels' part comes from `placedLabelsBox`,
 which lowers the interior once through the identity, since a label under a
 coord is placed only as it lowers (`placeOnPage`). With neither a size of
@@ -554,12 +571,21 @@ a `ref` operand reads its shape where it is laid out, after the claim, so it
 does not. The claim walk installs the walk's unit substitution, as the
 layout pass does, since this claim lays a scope out.
 
-With no size of its own the plot is the whole room, so its guides reach past
-that room (TODO #1290). The plot should shrink by the guides' reach, as a
-Cartesian plot gets the room less its chrome's reach (`plotRooms`). That
-reach is not linear in the plot's size: the tick count follows the length of
-the axis path and the labels sit around curves, so the plot size is a fixed
-point that one claim cannot compute.
+With no size of its own on an axis, the plot is the largest whose box fits
+the room (#1290), as a Cartesian plot gets the room less its chrome's reach
+(`plotRooms`). That reach is not linear in the plot's size: the tick count
+follows the length of the axis path and the labels sit around curves. So
+`solvePlot` measures the box at a trial plot (`measuredInterior`) as a pure
+function of the plot: the frame, its window's image, and the guides built
+before any content is laid out, an ordinal axis's keys at the centers of
+equal bands. It measures the room first, and if that does not fit takes a
+secant step per free axis, up to 8 rounds, keeping the largest plot that
+fits. Then the content is laid out once, at the solved plot. Nothing is laid
+out twice: the shape a space reads is laid out once, in the first room, and
+its outlines scale with the room on the axes it fills (`operandIn`). The
+labels the content draws are known only once it is laid out, so the solve
+leaves them out, as a Cartesian plot's fit leaves out its data labels; one
+that lands past the canvas is warned about (`drawnOverflow`).
 
 A coord's own `w`/`h` may be a length (#1176 step 6): it is laid out in its
 parent's room like any node's size, and a coord with a length size reports no

@@ -34,8 +34,7 @@ one turn.
 turns are as far apart as `y`'s whole range, so a bar on one turn reaches
 just to the turn outside it.
 
-The spiral is fitted into the chart's room with one scale factor, so it stays
-round.
+The spiral is drawn as large as fits the chart's room, and it stays round.
 
 ## See also
 

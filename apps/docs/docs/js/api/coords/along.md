@@ -1,9 +1,8 @@
 # Coord.along
 
-Lays a chart along a path. Inside an `along` coordinate space, `x` is length
-along the path, from its start, and `y` is the distance to the path's left. A
-straight path from left to right is the plain chart, and a clockwise circle
-from 12 o'clock is the clock.
+Lays a chart along a path. Inside an `along` coordinate space, `y` is the
+distance to the path's left, and `x` is length along the line at that `y`,
+from the path's start. A straight path from left to right is the plain chart.
 
 ::: gofish example:du-bois-furniture-spiral hidden
 :::
@@ -48,14 +47,20 @@ around.
 
 ## Length and left
 
-`x` is fitted like any axis: its data fills the path's length, and `y`'s data
-fills `width`. Left is taken in a frame where `y` runs up, so a bar grows to
-the left of travel. Past the ends of an open path, `x` goes on in a straight
-line.
+`x` is fitted like any axis: its data fills the shortest line in the band,
+and `y`'s data fills `width`. Left is taken in a frame where `y` runs up, so
+a bar grows to the left of travel. Past the ends of an open path, `x` goes on
+in a straight line.
 
-The band of the path and its width is fitted into the room with one scale
-factor, so the path keeps its shape. That factor also scales a size given in
-pixels, such as a bar's `h: 8`.
+A unit of `x` is a pixel on the page at every `y`. A line on the outside of a
+turn is longer than the path and one on the inside is shorter, so equal values
+draw equal lengths on every lane, and along a circle a bar farther out covers
+a smaller angle.
+
+The path is the chart's plot, and nothing is scaled to fit it: the path keeps
+its size and shape, a size given in pixels, such as a bar's `h: 8`, stays in
+pixels, and the band beside the path takes room past it. A path with no size
+of its own is sized so that it and its band fit the room.
 
 ## Bars and strokes
 

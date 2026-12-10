@@ -791,13 +791,15 @@ names (`theta`, `r`; `lon`, `lat`; `a`, `b`, `c`) or `x` and `y`. A coord's axes
 content is fit, lays them out in its own frame, and lowers grid lines under
 its content and axes, ticks and labels over it. They are not its children,
 so the type, claim and paint passes over its content never see them. With
-guides, the room a coord is given, or its size of its own, is its plot: its
-content is centered in it, and its box is the plot and what its guides (the
-`pageBox` they report) and its labels draw past it, as a chart's box is its
-plot and its axes. A coord with a size of its own claims that box, so the
-canvas grows around the plot. With none, its plot is all its room and its
-guides reach past it: shrinking the plot by their reach needs a fixed point
-(#1290). A chart's own axes are still elaborated by the Cartesian path
+guides, its size of its own, or else the plot solved for its room, is its
+plot: its window is centered in it, and its box is the plot and what its
+guides (the `pageBox` they report) and its labels draw past it, as a chart's
+box is its plot and its axes. A coord with a size of its own claims that
+box, so the canvas grows around the plot. With none, the plot is the largest
+whose box fits the room (#1290, `solvePlot` in `coord.tsx`), measured with
+guides built before the content is laid out: an ordinal axis's labels then
+sit at the centers of equal bands of its budget, an estimate of where its
+keys' content will be. A chart's own axes are still elaborated by the Cartesian path
 above, not by this rule.
 
 The title ring (`axisTitles`) centers each title on the axis shape it
