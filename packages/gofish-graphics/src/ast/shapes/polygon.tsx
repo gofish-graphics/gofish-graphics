@@ -76,10 +76,10 @@ export const Polygon = ({
   if (ring.length < 3) {
     throw new Error(`polygon requires at least 3 points, got ${ring.length}`);
   }
-  // The extent of the ring in the box's axes, read once the space the ring
-  // is written in is known (a data-bound ring may be written in a ternary
-  // space's three coordinates, `ringInScope`).
-  let extent = dataBound ? undefined : ringExtent(ring);
+  // A literal ring's extent. A data-bound ring's is read once the space it
+  // is written in is known (it may be in a ternary space's three
+  // coordinates, `ringInScope`).
+  const literalExtent = dataBound ? undefined : ringExtent(ring);
 
   // The vertices in LOCAL coordinates, in the polygon's own axis order, as
   // `layout` resolved them: the literal points, or — when data-bound — the
@@ -103,7 +103,7 @@ export const Polygon = ({
         _childNodes: readonly GoFishAST[]
       ): Size<UnderlyingSpace> => {
         if (!dataBound) return [UNDEFINED, UNDEFINED];
-        const { minX, maxX, minY, maxY } = (extent ??= ringExtent(ring));
+        const { minX, maxX, minY, maxY } = ringExtent(ring);
         return [
           CONTINUOUS(interval(minX, maxX), "pinned"),
           CONTINUOUS(interval(minY, maxY), "pinned"),
@@ -112,7 +112,7 @@ export const Polygon = ({
       // Its outline is drawn through the space, so its box embeds both axes.
       layout: (_size, scales) => {
         if (!dataBound) {
-          const { minX, maxX, minY, maxY } = extent!;
+          const { minX, maxX, minY, maxY } = literalExtent!;
           return {
             intrinsicDims: [
               { min: minX, size: maxX - minX, embedded: true },
@@ -195,7 +195,6 @@ export const Polygon = ({
   if (dataBound)
     node._elaborateInAxisScope = (outer) => {
       ring = ringInScope(ring, outer);
-      extent = undefined;
     };
   return node;
 };
@@ -208,19 +207,24 @@ export const Polygon = ({
  * box's axes, `x` and `y`, in every space.
  */
 const ringInScope = (ring: Ring, scope: AxisScope): Ring =>
-  ring.map((vertex) => {
-    const v = vertex as number[];
-    if (v.length === 2) return vertex;
-    if (scope.point === undefined || v.length !== scope.point.names.length)
-      throw new Error(
-        `polygon: a vertex of ${v.length} numbers, [${v.join(", ")}], but ` +
-          `a vertex here is [x, y]` +
-          (scope.point === undefined
-            ? "."
-            : ` or [${scope.point.names.join(", ")}].`)
-      );
-    return sharesOfWhole(v, scope.point.whole, "polygon") as [number, number];
-  });
+  ring.every((vertex) => (vertex as number[]).length === 2)
+    ? ring
+    : ring.map((vertex) => {
+        const v = vertex as number[];
+        if (v.length === 2) return vertex;
+        if (scope.point === undefined || v.length !== scope.point.names.length)
+          throw new Error(
+            `polygon: a vertex of ${v.length} numbers, [${v.join(", ")}], but ` +
+              `a vertex here is [x, y]` +
+              (scope.point === undefined
+                ? "."
+                : ` or [${scope.point.names.join(", ")}].`)
+          );
+        return sharesOfWhole(v, scope.point.whole, "polygon") as [
+          number,
+          number,
+        ];
+      });
 
 /** `fill`/`stroke` are color channels, as on `rect`: a field name (or
  *  `field(...)`) reads the row's value and goes through the chart's color

@@ -11,19 +11,12 @@
 
 // @ts-ignore -- dist may not exist at typecheck time; the test script builds first.
 import * as GoFish from "../../dist/index.js";
-import { check, items, report, textsOf } from "./testHelpers";
+import { check, items, report, textsOf, pointsOf, type Pt } from "./testHelpers";
 
 const { chart, layer, scatter, spread, circle, rect, polygon, Coord } =
   GoFish as any;
 import { linear } from "../ast/coordinateTransforms/linear";
 
-type Pt = [number, number];
-const pointsOf = (d: string): Pt[] => {
-  const nums = (d.match(/-?\d+(\.\d+)?(e-?\d+)?/g) ?? []).map(Number);
-  const out: Pt[] = [];
-  for (let i = 0; i + 1 < nums.length; i += 2) out.push([nums[i], nums[i + 1]]);
-  return out;
-};
 
 const points = [
   [0.5, 12],

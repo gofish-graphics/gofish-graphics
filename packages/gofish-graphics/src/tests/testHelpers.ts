@@ -82,3 +82,14 @@ export const declared = (name: string, unit = name): UnitRecord => {
 /** The units of a column `name` with no declared unit (inside `fresh`). */
 export const unknown = (name: string): UnitRecord =>
   quantityUnits({ name, column: name })!;
+
+/** A point of the page. */
+export type Pt = [number, number];
+
+/** The points of an SVG path's `d`, read as consecutive number pairs. */
+export const pointsOf = (d: string): Pt[] => {
+  const nums = (d.match(/-?\d+(\.\d+)?(e-?\d+)?/g) ?? []).map(Number);
+  const out: Pt[] = [];
+  for (let i = 0; i + 1 < nums.length; i += 2) out.push([nums[i], nums[i + 1]]);
+  return out;
+};

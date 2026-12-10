@@ -454,23 +454,23 @@ const pointOnAxes = (
       );
     return entry.center;
   });
-  const where = form.where;
-  let onAxes: [unknown, unknown];
-  if (form.perChild) {
-    const count = (values[0] as unknown[]).length;
-    const at = Array.from({ length: count }, (_, i) =>
-      values.some((v) => (v as unknown[])[i] === undefined)
-        ? undefined
-        : sharesOfWhole(
-            values.map((v) => (v as MaybeValue<number>[])[i]),
-            point.whole,
-            where
-          )
-    );
-    onAxes = [at.map((p) => p?.[0]), at.map((p) => p?.[1])];
-  } else {
-    onAxes = sharesOfWhole(values as MaybeValue<number>[], point.whole, where);
-  }
+  // A scatter's values are lists, one entry per child; any other's are one
+  // point, a list of one.
+  const lists = (
+    form.perChild ? values : values.map((v) => [v])
+  ) as MaybeValue<number>[][];
+  const at = lists[0].map((_, i) =>
+    lists.some((v) => v[i] === undefined)
+      ? undefined
+      : sharesOfWhole(
+          lists.map((v) => v[i]),
+          point.whole,
+          form.where
+        )
+  );
+  const onAxes = form.perChild
+    ? [at.map((p) => p?.[0]), at.map((p) => p?.[1])]
+    : at[0]!;
   const rest = Object.fromEntries(
     Object.entries(entries).filter(([name]) => !point.names.includes(name))
   );

@@ -36,7 +36,7 @@ import type { GoFishAST } from "../_ast";
 import { path, transformPath } from "../../path";
 import { FALLBACK_FONT_FAMILY } from "../shapes/fontUtils";
 import { LabelText, type LabelNode } from "../labels/labelNode";
-import type { HalfSize } from "../labels/collide";
+import type { HalfSize, Pt } from "../labels/collide";
 import { displayDims } from "../dims";
 import { boxExtent } from "../extent";
 import {
@@ -96,8 +96,6 @@ const MAX_TICKS = 10;
 const SAME_POINT = 1;
 /** Samples along an axis line for its page length and its shape. */
 const LINE_SAMPLES = 64;
-
-type Pt = [number, number];
 
 /** Where an axis sits along the coordinate before its own: its start edge,
  *  its end edge, or a data value of that coordinate (a floating axis). */
@@ -415,17 +413,14 @@ type PlacedLabel = {
 function coordinateGeometry(budget: [number, number], whole?: number) {
   /** All the coordinates where coordinate `i` is `ci` and coordinate `j`
    *  is `cj`. */
-  const valuesAt = (i: number, ci: number, j: number, cj: number) => {
+
+  /** The box point where coordinate `i` is `ci` and coordinate `j` is
+   *  `cj`. */
+  const pointAt = (i: number, ci: number, j: number, cj: number): Pt => {
     const v = [0, 0];
     v[i] = ci;
     v[j] = cj;
     if (whole !== undefined) v[3 - i - j] = whole - ci - cj;
-    return v;
-  };
-  /** The box point where coordinate `i` is `ci` and coordinate `j` is
-   *  `cj`. */
-  const pointAt = (i: number, ci: number, j: number, cj: number): Pt => {
-    const v = valuesAt(i, ci, j, cj);
     return [v[0], v[1]];
   };
   /** The direction in the box in which coordinate `i` stays and coordinate
@@ -438,7 +433,7 @@ function coordinateGeometry(budget: [number, number], whole?: number) {
   };
   /** The values coordinate `i` takes in the box where coordinate `j` is
    *  `cj`. */
-  const run = (i: number, _j: number, cj: number): [number, number] =>
+  const run = (i: number, cj: number): [number, number] =>
     whole === undefined
       ? [0, budget[i]]
       : [Math.max(0, -cj), Math.min(whole, whole - cj)];
@@ -459,11 +454,11 @@ export function coordGuides(read: GuideRead[], frame: GuideFrame): Guides {
   /** The line where coordinate `j` is `cj`, running over coordinate `i`:
    *  its two ends in the box. */
   const segment = (i: number, j: number, cj: number): [Pt, Pt] => {
-    const [lo, hi] = run(i, j, cj);
+    const [lo, hi] = run(i, cj);
     return [pointAt(i, lo, j, cj), pointAt(i, hi, j, cj)];
   };
   const lineOn = (k: number, j: number, e: number): Pt[] => {
-    const [lo, hi] = run(k, j, e);
+    const [lo, hi] = run(k, e);
     return Array.from({ length: LINE_SAMPLES + 1 }, (_, i) =>
       T.transform(pointAt(k, lo + ((hi - lo) * i) / LINE_SAMPLES, j, e))
     );
@@ -538,12 +533,12 @@ export function coordGuides(read: GuideRead[], frame: GuideFrame): Guides {
     // chart).
     const at: GuideAt =
       axis?.at ?? (traits[j].HasZero !== undefined ? "end" : "start");
-    const [jLo, jHi] = run(j, k, 0);
+    const [jLo, jHi] = run(j, 0);
     const edge =
       at === "start" ? jLo : at === "end" ? jHi : coordinateOf(j, at);
     const sign: 1 | -1 = at === "end" ? 1 : -1;
     const line = lineOn(k, j, edge);
-    const [lo, hi] = run(k, j, edge);
+    const [lo, hi] = run(k, edge);
 
     let ticks: { c: number; text: string }[] = [];
     const ordinal = isORDINAL(space);
@@ -695,7 +690,7 @@ export function coordGuides(read: GuideRead[], frame: GuideFrame): Guides {
       place(
         undefined,
         {
-          at: pointAt(k, run(k, j, edge)[1], j, edge),
+          at: pointAt(k, run(k, edge)[1], j, edge),
           dir: step(j, k, 1),
           length: 0,
           gap: TITLE_CONTENT_GAP,
@@ -757,11 +752,12 @@ export function coordGuides(read: GuideRead[], frame: GuideFrame): Guides {
   };
   const overlaps = (a: BoundingBox, b: BoundingBox) =>
     a.minX < b.maxX && b.minX < a.maxX && a.minY < b.maxY && b.minY < a.maxY;
-  const titleBoxes = labels.filter(({ axis }) => axis === undefined).map(boxOf);
+  const boxes = labels.map(boxOf);
+  const titleBoxes = boxes.filter((_, i) => labels[i].axis === undefined);
   const kept: { axis: number | undefined; box: BoundingBox }[] = [];
-  const drawn = labels.filter((placed) => {
+  const drawn = labels.filter((placed, i) => {
     const { tick, tickOptions, axis } = placed;
-    const own = boxOf(placed);
+    const own = boxes[i];
     if (
       kept.some((o) => o.axis === axis && overlaps(o.box, own)) ||
       (axis !== undefined && titleBoxes.some((t) => overlaps(t, own)))

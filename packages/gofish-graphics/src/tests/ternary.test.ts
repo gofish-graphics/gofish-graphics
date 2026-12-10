@@ -10,20 +10,13 @@
 
 // @ts-ignore -- dist may not exist at typecheck time; the test script builds first.
 import * as GoFish from "../../dist/index.js";
-import { check, items, report, textsOf } from "./testHelpers";
+import { check, items, report, textsOf, pointsOf, type Pt } from "./testHelpers";
 
 const { chart, scatter, circle, polygon, Coord, Serialize } = GoFish as any;
 
-type Pt = [number, number];
 const H = Math.sqrt(3) / 2;
 const near = (p: Pt, q: Pt, eps = 1e-6) =>
   Math.abs(p[0] - q[0]) < eps && Math.abs(p[1] - q[1]) < eps;
-const pointsOf = (d: string): Pt[] => {
-  const nums = (d.match(/-?\d+(\.\d+)?(e-?\d+)?/g) ?? []).map(Number);
-  const out: Pt[] = [];
-  for (let i = 0; i + 1 < nums.length; i += 2) out.push([nums[i], nums[i + 1]]);
-  return out;
-};
 
 function map() {
   const t = Coord.ternary();
