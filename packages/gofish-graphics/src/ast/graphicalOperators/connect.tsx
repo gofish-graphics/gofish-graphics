@@ -13,6 +13,7 @@ import type { BlendMode } from "../blendMode";
 import { projectBy, type SplitBy } from "../datumProjection";
 import { GoFishNode, defaultGeometry, outlineOverhang } from "../_node";
 import { outlinePaint, pathOutline } from "../geometry";
+import { shapeColor, resolvePaint, type PaintValue } from "../paint";
 import type { DisplayList } from "gofish-ir";
 import {
   lowerStyle,
@@ -29,7 +30,7 @@ import {
   union,
 } from "../../util/bbox";
 import { linear } from "../coordinateTransforms/linear";
-import { isValue, MaybeValue } from "../data";
+import { MaybeValue } from "../data";
 import { Domain, axisScale } from "../domain";
 import {
   UNDEFINED,
@@ -207,7 +208,7 @@ export const connect = createNodeOperator(
     }: {
       // Optional in anchor mode (source/target), where it is ignored.
       direction?: FancyDirection;
-      fill?: MaybeValue<string>;
+      fill?: PaintValue;
       // The single screen-space path-shaping key: a call in the Curve family
       // (`Curve.linear()`, `Curve.bezier()`, `Curve.orthogonal()`,
       // `Curve.arc({ direction })`, `Curve.perfectArrows({ bow })`, …).
@@ -215,7 +216,7 @@ export const connect = createNodeOperator(
       // ("ribbon") mode only honors `linear` (linear band) vs `bezier`
       // (S-curve band). Omitted, it is chosen below.
       curve?: Curve;
-      stroke?: MaybeValue<string>;
+      stroke?: PaintValue;
       strokeWidth?: number;
       strokeDasharray?: string;
       opacity?: number;
@@ -284,7 +285,7 @@ export const connect = createNodeOperator(
         // the time Connect sees them, field-valued paints have already been
         // resolved to `Value`s by `resolveGroupFill` (chart.ts), so
         // `isValue` distinguishes data-driven from a literal color.
-        color: isValue(fill) ? fill : stroke,
+        color: shapeColor(fill, stroke),
         paints: [fill, stroke],
         // Its outline is drawn in the stroke, or else in its fill color
         // (`lower`).
@@ -916,16 +917,14 @@ export const connect = createNodeOperator(
         // (connector beneath the marks) is the connect node's zOrder(-1),
         // resolved globally by the bake — not this method's concern.
         lower: (
-          { renderData, coordinateTransform, toPixel, local },
+          { pageBox, renderData, coordinateTransform, toPixel, local },
           _children,
           node
         ): DisplayList.DisplayItem[] => {
           const rawFill: MaybeValue<string> | undefined =
             fill ?? renderData.defaultColor;
-          const resolvedFill: string | undefined = node.resolveColor(
-            rawFill as MaybeValue<string>
-          );
-          const resolvedStroke: string | undefined = node.resolveColor(stroke);
+          const resolvedFill = resolvePaint(rawFill, node, pageBox);
+          const resolvedStroke = resolvePaint(stroke, node, pageBox);
 
           const style = lowerStyle({
             ...paintOf(resolvedFill, resolvedStroke),

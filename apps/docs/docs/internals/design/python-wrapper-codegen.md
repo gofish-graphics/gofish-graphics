@@ -234,7 +234,7 @@ const paint = group({
   stroke:      ch.color("Stroke color. Defaults to `fill`."),
   strokeWidth: { type: t.number, default: 0 },
   opacity:     { type: t.number, default: 1 },
-  effect:      { type: t.union(t.ref("Effect"), t.string),
+  effect:      { type: t.union(t.ref("Effect"), t.array(t.ref("Effect"))),
                  doc: "A filter over this whole drawing." },
 });
 
@@ -299,7 +299,7 @@ def rect(*, debug: Optional[bool] = None,
          dims: Optional[dict] = None,
          fill: Optional[str] = None, stroke: Optional[str] = None,
          stroke_width: Optional[float] = None, opacity: Optional[float] = None,
-         effect: Optional[dict | str] = None, key: Optional[str] = None,
+         effect: Optional[dict | list] = None, key: Optional[str] = None,
          rx: Optional[float] = None, ry: Optional[float] = None,
          aspect_ratio: Optional[float] = None,
          inset: Optional[float | LengthValue] = None) -> Mark:
@@ -442,17 +442,21 @@ gofish-python gen`, CI-checked for freshness). Net about -450 lines in
   now calls a generated `_chart_opts` core, so its keywords are checked as
   well, and so does the chart-tier `layer([chart1, chart2], **options)`.
   Keys that are data are never touched: a `record` type's keys (the
-  `schema` column names, `dims` axis names) and a field typed `any` (a
-  `palette` dict keyed by category, a `coord` config) pass through
+  `schema` column names, `dims` axis names, a palette's map keyed by
+  category) and a field typed `any` (a `coord` config) pass through
   unchanged. A union with several dict branches is allowed only when it is
-  tagged: each branch is an object with a `kind` literal or enum, the
-  `kind` values do not overlap, and `_to_wire` picks the branch by the
-  dict's `kind` (`tile`'s `tiling` strategies). A union whose dict branches
+  tagged (gofish-ir's `taggedBranches`): each branch is an object with a
+  required `kind` string literal (or each a `_tag` one, as a `Color` scale
+  is), not a ref to a named option type, the tag values do not overlap, and
+  `_to_wire` picks the branch by the dict's tag (`tile`'s `tiling`
+  strategies). A union whose dict branches
   mix a type with a Python class (`Length`, built by `percent(n)`) and
   types without one is told apart by class: a `LengthValue` takes the
   `Length` branch and a plain dict the other (spread's `spacing` routes a
-  dict as a `Spacing`). Any other such union fails
-  generation. The JSON Schema and the validator read the same `OPTION_TYPES`
+  dict as a `Spacing`). A union with one list branch beside its dict
+  branch routes a list to the list branch (`("either", ...)`), so a
+  palette's paints are checked as a list and as a map. Any other such union
+  fails generation. The JSON Schema and the validator read the same `OPTION_TYPES`
   entries, which replaced their hand-written axes shapes; those had fallen
   behind the JS type and lacked `side` and `labelAngle`. See
   [§ Generating the Python factory layer](/internals/frontend/serialization#generating-the-python-factory-layer).

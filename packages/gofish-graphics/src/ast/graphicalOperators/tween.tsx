@@ -65,6 +65,7 @@ import type { DisplayList } from "gofish-ir";
 import { GoFishAST } from "../_ast";
 import { GoFishNode, type Placeable, type ToPixel } from "../_node";
 import { GoFishRef } from "../_ref";
+import { resolvePaint } from "../paint";
 import {
   fadeItem,
   lowerStyle,
@@ -344,6 +345,7 @@ export const tween = createNodeOperator(
         type: "tween",
         // Its data-driven paints are bound to their color scales the same
         // way a leaf mark's are (see `connect`'s note).
+        // The color that stands for it: its data fill.
         color: isValue(fill) ? fill : undefined,
         paints: [fill, stroke],
         resolveUnderlyingSpace: (
@@ -512,12 +514,12 @@ export const tween = createNodeOperator(
           };
         },
         lower: (
-          { renderData, toPixel, local },
+          { pageBox, renderData, toPixel, local },
           _children,
           node
         ): DisplayList.DisplayItem[] => {
           const { run } = renderData as { run: Run };
-          const declaredStroke = node.resolveColor(stroke);
+          const declaredStroke = resolvePaint(stroke, node, pageBox);
 
           // The run was measured in this node's local frame and axis order;
           // `local` places it, so the interpolated point lands where the
@@ -533,9 +535,7 @@ export const tween = createNodeOperator(
            *  computation. Each keyframe's style is the one its own drawing
            *  has, with what the transition's options say over it. */
           const declaredFill =
-            fill === undefined
-              ? undefined
-              : node.resolveColor(fill as MaybeValue<string>);
+            fill === undefined ? undefined : resolvePaint(fill, node, pageBox);
           // A declared fill outlines the mark in the same paint unless a
           // stroke is declared too, as a mark's own fill does.
           const declared = lowerStyle({

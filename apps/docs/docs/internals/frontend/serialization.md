@@ -764,11 +764,25 @@ whose bin op is checked against `OPTION_TYPES.StructBinning`). `ChunkKey` is the
 consecutive rows; a split operator's `by` takes a field name, a
 `FieldAccessor`, or a `ChunkKey`. Such a value already carries its wire keys, so
 the Python generator passes it through. An authored ref may instead say that
-its value holds nodes (`holdsNodes`: `NodeSelectionIR`). The generator
+its value holds nodes (`holdsNodes`: `NodeSelectionIR`, and `MarkIR`, the unit of
+`Pattern.repeat`, a mark in JS and Python and its IR on the wire). The generator
 passes such a value through unchecked, and `Mark.to_dict` writes each mark in
 an option as its IR (`_marks_in_options` in `ast.py`: a `select_all(name)`
 becomes the `select` form, any other mark its `to_dict(payload)`, so the
-payload collects its callbacks too). One function, `pyType` in
+payload collects its callbacks too). In JS, `toJSON` writes a held mark as a
+placeholder while its walk over the options runs, then fills it with the
+mark's IR (`fillHeldMarks`, since `markToIR` is async), and `fromJSON`
+rebuilds a `MarkIR` with `mapMark`. A chart's options are walked the same
+way, by `CHART_OPTIONS`: its `color` is the `Color` option type, a union of
+a palette and a gradient told apart by `_tag`, whose palette `values` are a
+scheme name, a list of paints or a map of them, so a `Pattern.repeat` in a
+palette crosses as its unit's IR both ways (`wireFields` in `toJSON`,
+`resolveHeldNodes` in `fromJSON`; `mapHeldNodes` picks the list or the map
+by the value's shape, and a test over the tables, in `descriptors.test.ts`,
+checks that no untagged union has two node-holding branches of one shape). Python's `_marks_in_options` walks the chart's
+options as it walks a mark's. A strategy param that is a channel (a
+pattern's `color`) has no Python check either: it is read over the rows
+where JS reads it, as a mark's channel is. One function, `pyType` in
 `descriptors.ts`, gives the Python type of a field: the generated factory
 signatures (the strategy modules' too) annotate with it and the Python docs
 tables print it, so the two agree. A ref prints as its `pyClass` when it has
@@ -931,8 +945,9 @@ such as the `axes` override on `spread`/`stack`/`scatter`, is walked by the
 same generic interpreter against its `OPTION_TYPES` entry, and so is a
 chart's `options`, against `CHART_OPTIONS`. A nested object rejects a key it
 does not declare. A tagged union (every branch an object with a literal
-`kind`, as a strategy family is) is walked by the branch its `kind` picks, so
-an unknown kind gets its own error. Any other union accepts a value when any
+`kind`, as a strategy family is, or a literal `_tag`, as a `Color` scale
+is) is walked by the branch its tag picks, so an unknown kind gets its own
+error. Any other union accepts a value when any
 branch does, each branch checked into a probe context of its own, which is
 why the JSON Schema writes a union as `anyOf`, not `oneOf`.
 
@@ -971,7 +986,9 @@ generated core, so none renames by hand: `.label(accessor, **options)` on
 marks and operators calls `_label_opts`, built from `LABEL_OPTIONS` (the
 options of a `LabelSpecIR`, which the JSON Schema's `LabelIR` and the
 validator also read), and `line`/`ribbon`/`enclose` call `_line_opts`/`_ribbon_opts`/`_enclose_opts`.
-The operator form of `enclose` reuses `_enclose_opts`, since its fields are
+Every core is built from the construct's resolved fields (`resolveFields`),
+its own fields with the groups it includes, so a shared group such as
+`withEffect` reaches Python through the one path. The operator form of `enclose` reuses `_enclose_opts`, since its fields are
 the mark's: a childless `enclose(**opts)` is a `_FlowStepMark`, a bag mark
 that `.flow()` and `compose()` keep as a step. Its IR is the mark's in both
 places, modifiers included, and every modifier returns the same class, so a
@@ -997,16 +1014,23 @@ as in `chart()`.
 
 The conversion is driven by the declared type, never by the dict itself, so
 dicts whose keys are data keep them: a `record` type's keys (a `schema` keyed
-by column name, the axis names of `dims`) are never renamed, and a field
-typed `any` (`color=Color.palette({...})` keyed by category, `coord`) passes
+by column name, the axis names of `dims`, a palette's map keyed by
+category) are never renamed, and a field typed `any` (`coord`) passes
 through whole. A channel value built by `field(...)` or `datum(...)` is a
 dict already in wire form, so `_to_wire` passes it through by its class
 wherever it appears. That is how a `dims` entry works: `field("x")` passes
 through, and any other dict is an interval whose keys are checked
 (`dims={"theta": {"width": 2}}` is a `TypeError`). Two rules keep this
 honest. A union may have only one branch that a dict could match (a channel
-branch does not count, for the reason just given), or generation fails,
-since `_to_wire` would have to guess. A union whose dict branches mix named
+branch does not count, for the reason just given), and only one that a list
+could match, whether or not it has keys to rename, or generation fails,
+since `_to_wire` would have to guess. A
+union with both is an `("either", list_shape, dict_shape)` shape: a list
+takes the first, anything else the second, so a palette's paints are
+checked as a list (`Color.palette([...])`) and as a map, and so is an
+`effect` list. A tuple of another length than its type declares (a
+`spacing` pair given three items) is a `TypeError` naming its path and the
+expected length. A union whose dict branches mix named
 types with a Python class and types without one is told apart by class: the
 generator emits `("class", ((py_class, shape), ...), rest)`, an instance of
 a class takes its type's shape, and any other value takes `rest`. So
@@ -1014,11 +1038,17 @@ spread's `spacing`, a number, a length or a `Spacing`, walks a
 `LengthValue` (from `percent(n)` or `fr(k)`) as a `Length` and a plain dict
 as a `Spacing`; a length written by hand as a plain dict, or a `chunk(5)`,
 is a `TypeError` there. The other exception is a tagged union: when every dict branch is an
-object whose `kind` field is a literal or enum, and no two branches share a
-`kind` value (a strategy family: `tile`'s `tiling`, `{kind: "squarify",
+object whose required `kind` field is a string literal, and no two branches
+share a `kind` value (a strategy family: `tile`'s `tiling`, `{kind: "squarify",
 ratio?}` or `{kind: "slice"}` or ...; scatter's `overlap`; a `curve`), the generator emits a
 `("tagged", "kind", {kind_value: branch_shape})` shape, and `_to_wire` picks
-the branch by the dict's `kind`. A missing or unknown `kind`, or a key that
+the branch by the dict's `kind`. A union tagged by `_tag` instead (a chart's
+`color`, a `Color.palette` or a `Color.gradient`) is a `("tagged", "_tag",
+...)` shape the same way. The generator reads the tags with gofish-ir's
+`taggedBranches`, the rule validation and `mapHeldNodes` use; it does not
+look through a named option type's ref. A bare strategy kind (`Pattern.lines`) is
+callable but is a value, not a function, so a channel walk never makes it
+an accessor (`_is_function` in `ast.py`). A missing or unknown `kind`, or a key that
 branch does not declare (`ratio` on `slice`), is a `TypeError`. And a `t.ref` must name either an `OPTION_TYPES` entry or one of the
 few refs the generator lists as already in wire form (today
 `FieldAccessor`, built by `field(...)`, and `ChunkKey`, built by `chunk(...)`), or generation fails, so a new nested

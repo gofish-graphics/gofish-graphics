@@ -105,8 +105,8 @@ before it applies any statement.
 Every paint a node has takes part: a node lists its paints (`paints`: a
 shape's fill and stroke), and the pass binds each data-valued one, once, to
 the scale of its unit in the scope of the node that holds it
-(`RenderSession.paintScales`). Shapes read their color with
-`node.resolveColor(fill)`, which reads that binding. So a value is drawn in
+(`RenderSession.paintScales`). Shapes read their paint with
+`resolvePaint(fill, node, pageBox)` (`paint.ts`), which reads that binding. So a value is drawn in
 the color it was given where it was read, whatever node draws it: a
 connector borrows the color value of the first mark it connects (its
 `color`), and draws in that mark's color even when the mark is inside a
@@ -134,6 +134,38 @@ or the render's turns color off. A gradient that maps no value has no entry.
 Two units colored in one scope each cycle `color6`, or take the palette, from
 its start, so their colors can repeat; where the legends go and how scales of
 several columns share colors is left to the legends step (#1322).
+
+A paint may be a pattern (`Pattern.lines({ color: "sex" })`, see
+[Rendering: Pattern paints](/internals/core/rendering#pattern-paints)), and a
+pattern goes through the same binding as a color. A node's `patterns` are the
+patterns among its `paints`. A pattern's unit, built over the node's rows, and
+its background are part of that node's drawing, so their data paints are the
+node's own (`dataPaints`): the pass binds them in the scope of the node the
+pattern paints, as it binds the node's fill. So `Pattern.lines({ color: "sex" })`
+under a chart that owns `sex` draws its lines in that chart's `sex` scale. A
+node with no pattern allocates nothing for this.
+
+A palette may also hold patterns (`Color.palette([Pattern.lines, Pattern.dots])`):
+`assignPaletteColor` returns the pattern as the key's paint, and the scale's
+`color` map holds it (`PalettePaint`). A palette of patterns is a range like a
+palette of colors, so it is keyed and scoped the same way: a chart that owns
+`sex` restarts the palette over its own values, and sibling charts that state
+one palette of patterns on a shared scale give one key one pattern. The pass
+returns every scale it made and every pattern the tree paints with
+(`PaintsFound`). Right after it, `layoutPatterns` builds, for each scale, the
+patterns its `color` map maps a value to, with no rows, into that scale's own
+`patterns` map, which `resolvePaint` reads, and the legend of the scope that
+owns the scale draws them as swatches. A palette pattern's unit has no rows,
+so a field name inside it does not read a field; that needs ranges keyed by
+unit (#1324).
+
+A node's `color`, the one color that stands for it for a `ref` and for a
+connector's default paint, is not read from its paints: each mark declares
+it, as a color and never a pattern (`colorOf` in `paint.ts`). A shape
+declares its data fill, else its stroke (`shapeColor`); a text its fill; a
+tween its data fill. A mark whose declared paint is a pattern has no color,
+so a line over it falls back to black. A tooltip's swatch does not read it:
+it takes the drawn item's stroke (`interaction/tooltipFocus.ts`).
 
 The scale also records which data fields it maps, not only which values: every
 branch reads the field off each colored node's color value (`getValueField`)

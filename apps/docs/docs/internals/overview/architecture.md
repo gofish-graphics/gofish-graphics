@@ -63,7 +63,8 @@ turned into pixels in two sub-passes: **lower** — walk the baked scenegraph an
 flat [display list](/internals/core/rendering) of positioned primitives in absolute
 pixels — and **paint** — a single backend turns that IR into output (SVG today). No
 shape emits SVG itself; each owns a `lower()` that describes it as a backend-agnostic
-display-list item. The live SVG backend is reactive — it runs through **SolidJS** — so
+display-list item. A node's `effect` wraps its items in one filtered group, so it
+filters the node's drawing as one picture and never moves a box. The live SVG backend is reactive — it runs through **SolidJS** — so
 a chart can update without a full rebuild. The
 [`coord` operator](/internals/layout/coord-flattening) is the notable special case: it
 flattens its subtree into a flat, absolutely-positioned list before applying its

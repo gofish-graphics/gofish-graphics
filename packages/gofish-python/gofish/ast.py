@@ -15,6 +15,7 @@ import uuid
 from . import _nonfinite
 from .dist import DistAccessor
 from ._nonfinite import KEEP, encode_number
+from ._strategy import StrategyKind
 
 T = TypeVar("T")
 
@@ -346,8 +347,9 @@ def _wire_field(field: Any, payload: "_Payload") -> "FieldAccessor":
 def _is_function(v: Any) -> bool:
     """A Python function the user wrote: callable, and not a GoFish value. A
     mark is callable too (``mark(d)`` applies it, as in JS), but it is a mark,
-    not a function to call back."""
-    return callable(v) and not isinstance(v, _Root)
+    not a function to call back, and so is a strategy kind used bare
+    (``Pattern.lines``, which calling sets options on)."""
+    return callable(v) and not isinstance(v, (_Root, StrategyKind))
 
 
 def _holds_node(v: Any) -> bool:
@@ -1736,7 +1738,8 @@ class ChartBuilder(_Root):
             "data": data_ir,
             "operators": [op.to_dict(payload) for op in self.operators],
             "mark": mark_ir,
-            "options": self.options,
+            # A palette may hold a `Pattern.repeat`, whose unit is a mark.
+            "options": _marks_in_options(self.options, payload),
         }
         if self._z_order is not None:
             result["zOrder"] = self._z_order
@@ -4003,7 +4006,9 @@ def enclose(children: Optional[List["Mark"]] = None, **options: Any) -> Mark:
     shape out of the nodes it names, ``clearance`` away.
 
     Three forms: combinator form ``enclose([a, c], ...)`` (fresh children are
-    laid out as ``layer`` lays them out; ``ref(...)`` children and
+    laid out in the box it is handed less ``padding`` on each side, with
+    their baselines at its origin, which it passes up unchanged;
+    ``ref(...)`` children and
     ``.relate()`` operands are enclosed where they are); bag form
     ``chart(select_all("points")).flow(group(by="species"))
     .mark(enclose(...))``, one outline per group; and flow-step form

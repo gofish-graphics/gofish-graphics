@@ -137,15 +137,73 @@ export interface GroupItem extends BaseDisplayItem {
 }
 
 /**
- * A filter over a group's drawing. `css` is a CSS `filter` value
- * (`grayscale(1)`, `url(#shadow)`), which SVG takes as the `filter`
- * attribute. `luminanceToAlpha` has no CSS function, so a backend draws it
- * as an SVG `<filter>` def: an `feColorMatrix type="luminanceToAlpha"` in
- * sRGB, which makes each pixel black with an alpha of its luminance.
+ * A filter over a group's drawing: an SVG `<filter>`, its `primitives` in
+ * order, each reading the results of the ones before it, run in sRGB over
+ * `region`, a box in the page's pixels (`filterUnits="userSpaceOnUse"`). A
+ * backend draws it as a `<filter>` def (`display-list/filter.ts`), never as
+ * a CSS function, which WebKit ignores on SVG elements (#1330). The display
+ * list knows SVG primitives only, not the `Effect` strategies they come
+ * from.
  */
-export type DisplayFilter =
-  | { kind: "css"; value: string }
-  | { kind: "luminanceToAlpha" };
+export type DisplayFilter = {
+  region: { x: number; y: number; w: number; h: number };
+  primitives: FilterPrimitive[];
+};
+
+/**
+ * One SVG filter primitive: its element (`feGaussianBlur`), its attributes
+ * as SVG spells them (`stdDeviation`, `in`, `result`), and the elements it
+ * holds (`feMergeNode` in an `feMerge`, `feFuncA` in an
+ * `feComponentTransfer`).
+ */
+export interface FilterPrimitive {
+  tag: FilterPrimitiveTag;
+  attrs?: Record<string, string | number>;
+  children?: FilterPrimitive[];
+}
+
+/** The elements a {@link FilterPrimitive} may be: SVG's filter primitives
+ *  and the elements they hold (light sources, transfer functions, merge
+ *  nodes). `feImage` is left out: it loads a picture from a URL. */
+export const FILTER_PRIMITIVE_TAGS = [
+  "feBlend",
+  "feColorMatrix",
+  "feComponentTransfer",
+  "feComposite",
+  "feConvolveMatrix",
+  "feDiffuseLighting",
+  "feDisplacementMap",
+  "feDistantLight",
+  "feDropShadow",
+  "feFlood",
+  "feFuncA",
+  "feFuncB",
+  "feFuncG",
+  "feFuncR",
+  "feGaussianBlur",
+  "feMerge",
+  "feMergeNode",
+  "feMorphology",
+  "feOffset",
+  "fePointLight",
+  "feSpecularLighting",
+  "feSpotLight",
+  "feTile",
+  "feTurbulence",
+] as const;
+
+export type FilterPrimitiveTag = (typeof FILTER_PRIMITIVE_TAGS)[number];
+
+const FILTER_TAGS: ReadonlySet<unknown> = new Set(FILTER_PRIMITIVE_TAGS);
+
+/** Whether `tag` is an SVG filter primitive's element name
+ *  ({@link FILTER_PRIMITIVE_TAGS}). */
+export const isFilterPrimitiveTag = (tag: unknown): tag is FilterPrimitiveTag =>
+  FILTER_TAGS.has(tag);
+
+/** What an attribute name a {@link FilterPrimitive} sets must look like: a
+ *  letter, then letters, digits, `_`, `:` or `-`. */
+export const ATTRIBUTE_NAME = /^[A-Za-z][\w:-]*$/;
 
 /**
  * A region composite: a set operation over its operands' regions (#1267).
@@ -188,9 +246,68 @@ export interface CompositeOperand {
   shape?: DisplayItem[];
 }
 
+/**
+ * A paint that repeats a picture, the unit, across whatever it fills: SVG's
+ * `<pattern>`. The unit is lowered once, in tile pixels ((0, 0) is the
+ * tile's top-left corner); the tile is `w` by `h` pixels, so the unit repeats
+ * with that period. `origin` is where a tile corner sits in page pixels, and
+ * `angle` turns the whole repeat about it, in degrees, counterclockwise on
+ * screen. `background` fills each tile under the unit; omitted, the tile is
+ * clear between copies of the unit. Two items with equal patterns draw one
+ * continuous repeat across both.
+ */
+export interface PatternPaint {
+  kind: "pattern";
+  unit: DisplayItem[];
+  w: number;
+  h: number;
+  origin: [number, number];
+  angle?: number;
+  background?: string;
+}
+
+/** What a shape is filled or stroked with: a CSS color, or a pattern. */
+export type Paint = string | PatternPaint;
+
+export const isPatternPaint = (p: unknown): p is PatternPaint =>
+  typeof p === "object" && p !== null && (p as any).kind === "pattern";
+
+/** Walk `items` in drawing order, allocating nothing per item. For each
+ *  item: its fill's pattern, then its stroke's, passed to `v.pattern` with
+ *  a `walkUnit` that walks that pattern's unit (the visitor decides
+ *  whether to); then the item itself, to `v.item`; then the items nested
+ *  in it (a group's children; each composite operand's paint and shape,
+ *  then the composite's fill). */
+export function walkItems(
+  items: readonly DisplayItem[],
+  v: {
+    pattern(p: PatternPaint, walkUnit: () => void): void;
+    item(item: DisplayItem): void;
+  }
+): void {
+  const walk = (list: readonly DisplayItem[]): void => {
+    for (const item of list) {
+      const fill = item.style?.fill;
+      const stroke = item.style?.stroke;
+      if (isPatternPaint(fill)) v.pattern(fill, () => walk(fill.unit));
+      if (isPatternPaint(stroke)) v.pattern(stroke, () => walk(stroke.unit));
+      v.item(item);
+      if (item.kind === "group") walk(item.children);
+      else if (item.kind === "composite") {
+        for (const o of item.operands) {
+          walk(o.paint);
+          if (o.shape) walk(o.shape);
+        }
+        if (item.fill) walk(item.fill);
+      }
+    }
+  };
+  walk(items);
+}
+
 export interface Style {
-  fill?: string;
-  stroke?: string;
+  fill?: Paint;
+  stroke?: Paint;
   strokeWidth?: number;
   opacity?: number;
   fillOpacity?: number;

@@ -67,6 +67,7 @@ export {
   DESCRIPTOR_NAMESPACES,
   splitDottedName,
   optionsRequired,
+  taggedBranches,
   type ChannelInner,
   type FieldType,
   type FieldSpec,

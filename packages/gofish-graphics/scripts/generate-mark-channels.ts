@@ -36,11 +36,13 @@ function channelKind(type: FieldType, where: string): string {
   if (type.kind === "channel") return type.infer;
   if (type.kind === "record" && carriesChannel(type.valueType)) return "dims";
   // A union with a channel among its alternatives (`w`: a size channel or a
-  // Length) infers by that channel; its other alternatives pass through.
+  // Length) infers by that channel; its other alternatives pass through. A
+  // named type with channels of its own (a `Pattern`, beside `fill`'s color)
+  // is one of those: it reads its channels itself.
   if (type.kind === "union") {
     const kinds = new Set(
       type.options
-        .filter(carriesChannel)
+        .filter((m) => m.kind !== "ref" && carriesChannel(m))
         .map((m, i) => channelKind(m, `${where}|${i}`))
     );
     if (kinds.size === 1) return [...kinds][0];

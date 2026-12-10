@@ -83,20 +83,11 @@ const stageLabel = (stage: number, length: number) => {
 // translucent white circle, and the value centered on top.
 const CELL_SIZE = 34;
 const CELL_SPACING = 3;
-// Sorted-prefix (teal) border padding at a mid-row prefix boundary —
-// matches Bluefish's DashedBorder padding={4} (upstream
-// example-gallery/insertion-sort.tsx), which puts the vertical dash column
-// in the gap just past the last sorted cell.
+// Sorted-prefix (teal) border padding: upstream DashedBorder padding={4}.
 const BORDER_PADDING = 4;
-// Row outline padding — upstream ArrayOutline uses Background's default
+// Row outline padding: upstream ArrayOutline uses Background's default
 // padding of 10 (background.tsx).
 const OUTLINE_PADDING = 10;
-// In the original (Penrose-derived) rendering the teal dashes sit OUTSIDE
-// the black row outline on the top, bottom, and closed ends — the dash
-// band's inner edge is tangent to the outline's outer edge. Outline outer
-// edge = OUTLINE_PADDING + strokeWidth/2 = 11; dash band half-width = 2
-// (strokeWidth 4), so the dash box's edge sits at 13.
-const DASH_OVERHANG = OUTLINE_PADDING + 1 + 2;
 
 const ArrayEntry = createMark(
   ({
@@ -155,10 +146,8 @@ export const InsertionSort: StoryObj = {
         }).name(entryNames[stage][i])
       );
 
-      // Tier 1: the solid-bordered row of cells — a finished, fully-placed
-      // unit (enclose wraps a real stack of fresh children here, not refs).
-      // Tier 2: the dashed sorted-prefix border and the move arrow, both
-      // declared after the row so their ref()s resolve against placed cells.
+      // The solid-bordered row of cells, then the dashed sorted-prefix
+      // border and the move arrow, whose ref()s read the placed cells.
       // NB: `spreadX`, not `stackX` — `stack` is spacing-less by design
       // (StackOptions omits `spacing`; the option is silently dropped and
       // children touch), so the inter-cell gap needs spread.
@@ -175,62 +164,22 @@ export const InsertionSort: StoryObj = {
           },
           [spreadX({ spacing: CELL_SPACING, alignment: "middle" }, cells)]
         ).name(rowNames[stage]),
-        // Sorted-prefix border: tried `enclose({padding}, [ref(first),
-        // ref(last)])` first (the direct port of Bluefish's `<DashedBorder>
-        // <Ref .../><Ref .../></DashedBorder>`, which unions just the first
-        // and last cell's boxes). It renders, but always at a fixed
-        // ~cell-sized box regardless of `from` — enclose's layout body calls
-        // `child.layout(...)` and then unconditionally
-        // `place("x"/"y", 0, "baseline")` on every child (see enclose.tsx),
-        // collapsing every ref to the same local origin before measuring, so
-        // the two refs' *relative* offset (which is exactly what should
-        // determine the box's width) is discarded — enclose was written to
-        // lay out fresh children at a shared origin, not to wrap a already-
-        // placed range. See the friction log for the capability that would
-        // fix this (a size-only/no-reposition enclose mode).
-        //
-        // Workaround: the row's own geometry (ArrayOutline padding, cell
-        // size, inter-cell spacing) is fully known at authoring time, so the
-        // sorted-prefix box's *content* size is computed directly and handed
-        // to `enclose` as an invisible sizer child (enclose collapses every
-        // child to local (0, 0) anyway — see above — so the sizer only needs
-        // the right w/h, not x/y). `enclose`'s own `padding` then reproduces
-        // the same box the old manual `rect` computed, but now picks up
-        // `enclose`'s styling props — in particular `strokeDasharray`, which
-        // `rect` doesn't have — to match Bluefish's dashed sorted-prefix
-        // border (`rect` is still library-only for solid strokes; adding
-        // dash support there is out of scope for this story-only port).
+        // Sorted-prefix border, upstream DashedBorder: a <Background
+        // padding={4}> around refs to the first and last sorted cells, drawn
+        // as <Rect fill="none" stroke="teal" stroke-width={4} rx={12}
+        // stroke-dasharray="12" />.
         ...(from > 0
           ? [
-              // Upstream DashedBorder: <Rect fill="none" stroke="teal"
-              // stroke-width={4} rx={12} stroke-dasharray="12" />. The box
-              // overhangs the black outline (DASH_OVERHANG) on the top,
-              // bottom, and left, and — when the prefix spans the whole row
-              // (the terminal Sorted stage) — on the right too. At a mid-row
-              // prefix boundary the right edge instead dips inside to hug the
-              // last sorted cell at BORDER_PADDING, like the original; since
-              // enclose has a single scalar padding, that asymmetry is folded
-              // into the invisible sizer's width.
               enclose(
                 {
-                  padding: DASH_OVERHANG,
+                  padding: BORDER_PADDING,
                   shape: Shape.box({ rx: 12 }),
                   fill: "none",
                   stroke: "teal",
                   strokeWidth: 4,
                   strokeDasharray: "12",
                 },
-                [
-                  rect({
-                    w:
-                      from * CELL_SIZE +
-                      (from - 1) * CELL_SPACING +
-                      (from === ar.length ? 0 : BORDER_PADDING - DASH_OVERHANG),
-                    h: CELL_SIZE,
-                    fill: "none",
-                    stroke: "none",
-                  }),
-                ]
+                [ref(entryNames[stage][0]), ref(entryNames[stage][from - 1])]
               ),
             ]
           : []),

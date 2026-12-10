@@ -6,6 +6,7 @@ import { formatHex, parse, toLab65, type Color } from "../colorModes";
 import type {
   Color as ColorConfig,
   PaletteScale,
+  PalettePaint,
   GradientScale,
 } from "../families/color";
 
@@ -50,7 +51,7 @@ export function assignPaletteColor(
   config: PaletteScale,
   key: string,
   index: number
-): string {
+): PalettePaint {
   const values = config.values;
   if (typeof values === "string") {
     const scheme = schemes[values];
@@ -60,7 +61,7 @@ export function assignPaletteColor(
   if (Array.isArray(values)) {
     return values[index % values.length];
   }
-  return (values as Record<string, string>)[key] ?? "#ccc";
+  return values[key] ?? "#ccc";
 }
 
 /** The color a gradient returns for a missing (`NaN`) position. */

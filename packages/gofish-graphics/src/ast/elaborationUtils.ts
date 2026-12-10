@@ -19,15 +19,25 @@ import type { GoFishAST } from "./_ast";
  * `.hidden()` moves with it the same way, so a hidden mark's label, and a
  * hidden chart's axes and legend, are hidden with it. Its `scales` moves
  * with it too: the scope it starts holds its chrome, so the room it fits
- * its domain to counts its tick labels, as a facet panel's does. Shared
- * by the axis, legend and label elaboration passes. */
+ * its domain to counts its tick labels, as a facet panel's does. Used by the chart
+ * chrome pass (axes, titles, legend) and the label and tooltip pass.
+ *
+ * With `carryEffect`, the node's effect (`_filter`) moves to the wrapper
+ * too, so it filters what the wrapper adds: the chart chrome pass sets it,
+ * since a chart's effect covers its chrome. The label and tooltip pass does
+ * not: a chart's labels are drawn in a tier of their own inside the chart,
+ * so the effect of a mark, or of a layer inside the chart, leaves them out
+ * (a layer around the whole chart still covers them), and a tooltip is an
+ * overlay that is never filtered. */
 export async function wrapPreservingIdentity(
   node: GoFishNode,
-  build: (node: GoFishNode) => GoFishNode | Promise<GoFishNode>
+  build: (node: GoFishNode) => GoFishNode | Promise<GoFishNode>,
+  { carryEffect = false }: { carryEffect?: boolean } = {}
 ): Promise<GoFishNode> {
   const origKey = node.key;
   node.key = undefined;
-  const moved = MOVED_FIELDS.map(([field, unset]) => {
+  const fields = carryEffect ? [...MOVED_FIELDS, EFFECT] : MOVED_FIELDS;
+  const moved = fields.map(([field, unset]) => {
     const value = node[field];
     (node as any)[field] = unset;
     return [field, unset, value] as const;
@@ -47,6 +57,12 @@ const MOVED_FIELDS = [
   ["_hidden", false],
   ["_scales", undefined],
 ] as const satisfies readonly (readonly [keyof GoFishNode, unknown])[];
+
+/** The effect, moved too with `carryEffect`. */
+const EFFECT = ["_filter", undefined] as const satisfies readonly [
+  keyof GoFishNode,
+  unknown,
+];
 
 /** Builds a ring's constraints from handles: `at(node)` is the handle on
  *  one of the ring's shapes, and `inner` the handle on the box inside the

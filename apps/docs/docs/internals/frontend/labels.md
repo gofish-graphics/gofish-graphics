@@ -104,7 +104,10 @@ drawn over (`target`), and the tier to draw over one chart's selection
    holds it. `chartBuilder.ts` sets `_chartContent` on the node a chart's
    mark resolves to and on the layer its frame holds, so in a `.layer()`
    chain the home is the target's own tier, and the transitions a tier
-   draws over its marks (`time.transition()`) are outside it. Each home is
+   draws over its marks (`time.transition()`) are outside it. A label is an
+   annotation in this tier, not part of any mark's drawing, so the effect
+   of a mark or a layer inside the chart does not filter it; a chart's
+   effect does, since the tier is inside the chart. Each home is
    wrapped once in a `Layer` holding its original
    content plus one ref + `label` pair per (target × spec), drawn by
    `drawLabels`, and the
@@ -457,6 +460,10 @@ the stroke the glyphs sit in: the text is read against it, whatever lies under i
 The fill counts at the style's `opacity` times its `fillOpacity` times the fill's own
 alpha, so a streamgraph's ribbons at `opacity: 0.8` are read at their lighter seen
 colors. Overlapping marks under a translucent one are not composited.
+
+A pattern fill counts as its `background` (`visiblePaint`), since that is the
+color over the whole tile; the unit's ink is not composited. A pattern with no
+background adds nothing, so the label is read against the page.
 
 The label is white or a dark color, whichever has the larger APCA contrast |Lc|
 against that backdrop. A tie goes to the dark color. Inside the shape, the dark color

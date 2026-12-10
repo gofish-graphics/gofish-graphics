@@ -7,7 +7,11 @@
  */
 
 import type { DisplayItem, DisplayListDocument, Style } from "./schema.js";
-import { DISPLAY_ITEM_KINDS } from "./schema.js";
+import {
+  ATTRIBUTE_NAME,
+  DISPLAY_ITEM_KINDS,
+  isFilterPrimitiveTag,
+} from "./schema.js";
 
 export interface ValidationError {
   /** JSON-pointer-ish path to the offending value. */
@@ -40,10 +44,8 @@ function checkStyle(
     return;
   }
   const s = style as Record<keyof Style, unknown>;
-  for (const k of ["fill", "stroke"] as const) {
-    if (s[k] !== undefined && !isStr(s[k]))
-      errors.push({ path: `${path}.${k}`, message: `${k} must be a string` });
-  }
+  for (const k of ["fill", "stroke"] as const)
+    if (s[k] !== undefined) checkPaint(s[k], `${path}.${k}`, errors);
   for (const k of ["strokeWidth", "opacity", "fillOpacity"] as const) {
     if (s[k] !== undefined && !isNum(s[k]))
       errors.push({ path: `${path}.${k}`, message: `${k} must be a number` });
@@ -62,6 +64,57 @@ function checkStyle(
       path: `${path}.pointerEvents`,
       message: 'pointerEvents must be "none"',
     });
+}
+
+const PATTERN_KEYS = new Set([
+  "kind",
+  "unit",
+  "w",
+  "h",
+  "origin",
+  "angle",
+  "background",
+]);
+
+/** A paint: a CSS color string, or a `PatternPaint`. */
+function checkPaint(
+  paint: unknown,
+  path: string,
+  errors: ValidationError[]
+): void {
+  if (isStr(paint)) return;
+  if (!isObject(paint) || paint.kind !== "pattern") {
+    errors.push({
+      path,
+      message: 'a paint must be a string or a { kind: "pattern" } object',
+    });
+    return;
+  }
+  if (!Array.isArray(paint.unit))
+    errors.push({ path: `${path}.unit`, message: "unit must be an array" });
+  else paint.unit.forEach((c, i) => checkItem(c, `${path}.unit[${i}]`, errors));
+  for (const k of ["w", "h"] as const)
+    if (!isNum(paint[k]) || (paint[k] as number) <= 0)
+      errors.push({
+        path: `${path}.${k}`,
+        message: `${k} must be a number above 0`,
+      });
+  const o = paint.origin;
+  if (!Array.isArray(o) || o.length !== 2 || !o.every(isNum))
+    errors.push({
+      path: `${path}.origin`,
+      message: "origin must be [number, number]",
+    });
+  if (paint.angle !== undefined && !isNum(paint.angle))
+    errors.push({ path: `${path}.angle`, message: "angle must be a number" });
+  if (paint.background !== undefined && !isStr(paint.background))
+    errors.push({
+      path: `${path}.background`,
+      message: "background must be a string",
+    });
+  for (const k of Object.keys(paint))
+    if (!PATTERN_KEYS.has(k))
+      errors.push({ path: `${path}.${k}`, message: `unknown key ${k}` });
 }
 
 function checkBBox(
@@ -211,19 +264,8 @@ function checkItem(
         path: `${path}.transform`,
         message: "transform must be an object",
       });
-    const f = item.filter;
-    if (
-      f !== undefined &&
-      !(
-        isObject(f) &&
-        ((f.kind === "css" && isStr(f.value)) || f.kind === "luminanceToAlpha")
-      )
-    )
-      errors.push({
-        path: `${path}.filter`,
-        message:
-          'filter must be { kind: "css", value: string } or { kind: "luminanceToAlpha" }',
-      });
+    if (item.filter !== undefined)
+      checkFilter(item.filter, `${path}.filter`, errors);
     if (!Array.isArray(item.children))
       errors.push({
         path: `${path}.children`,
@@ -270,6 +312,52 @@ function checkItem(
   }
 
   checkBase(item, path, errors);
+}
+
+/** The keys a filter primitive and a filter may have, as the JSON schema
+ *  allows them (`additionalProperties: false`). */
+const PRIMITIVE_KEYS = new Set(["tag", "attrs", "children"]);
+const FILTER_KEYS = ["region", "primitives"];
+
+/** One SVG filter primitive: an element of `FILTER_PRIMITIVE_TAGS` with
+ *  attributes named as SVG names them, of string or number values, and
+ *  primitives inside it, and no other key. */
+const isFilterPrimitive = (p: unknown): boolean =>
+  isObject(p) &&
+  Object.keys(p).every((k) => PRIMITIVE_KEYS.has(k)) &&
+  isFilterPrimitiveTag(p.tag) &&
+  (p.attrs === undefined ||
+    (isObject(p.attrs) &&
+      Object.entries(p.attrs).every(
+        ([k, v]) => ATTRIBUTE_NAME.test(k) && (isStr(v) || isNum(v))
+      ))) &&
+  (p.children === undefined ||
+    (Array.isArray(p.children) && p.children.every(isFilterPrimitive)));
+
+/** An SVG filter: a region and primitives, and no other key. */
+function checkFilter(
+  f: unknown,
+  path: string,
+  errors: ValidationError[]
+): void {
+  if (isObject(f)) {
+    for (const k of Object.keys(f))
+      if (!FILTER_KEYS.includes(k))
+        errors.push({
+          path: `${path}.${k}`,
+          message: `unknown filter key; expected one of ${FILTER_KEYS.join(", ")}`,
+        });
+    checkBBox(f.region, `${path}.region`, errors);
+    if (!Array.isArray(f.primitives) || !f.primitives.every(isFilterPrimitive))
+      errors.push({
+        path: `${path}.primitives`,
+        message:
+          "primitives must be [{ tag, attrs?, children? }], each tag an SVG " +
+          "filter primitive and each attribute name an SVG name",
+      });
+    return;
+  }
+  errors.push({ path, message: "filter must be { region, primitives }" });
 }
 
 export function validate(doc: unknown): ValidationResult {

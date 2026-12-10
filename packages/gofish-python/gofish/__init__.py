@@ -78,6 +78,7 @@ from . import dist as Dist
 from . import domain as Domain
 from . import effect as Effect
 from . import overlap as Overlap
+from . import pattern as Pattern
 from . import placement as Placement
 from . import shape as Shape
 from . import spacing as Spacing
@@ -157,6 +158,7 @@ __all__ = [
     "Dist",
     "Effect",
     "Overlap",
+    "Pattern",
     "Placement",
     "Shape",
     "Spacing",

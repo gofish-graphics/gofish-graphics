@@ -85,7 +85,8 @@ interface SerializeTag {
 function wireOpts(
   kind: Frontend.NodeKind,
   type: string,
-  opts: AnyObject
+  opts: AnyObject,
+  held: HeldMarks
 ): AnyObject {
   const accepted = Frontend.acceptedFields(kind, type);
   if (accepted === undefined) {
@@ -94,22 +95,48 @@ function wireOpts(
         "table, so it has no IR form."
     );
   }
-  return wireFields(accepted, opts);
+  return wireFields(accepted, opts, held);
 }
 
 /** Of `opts`, the keys `accepted` declares, as the wire carries them: a
  *  function value is dropped, and a field whose declared type holds nodes
- *  (`enclose`'s `avoiding`) carries their references. */
+ *  (`enclose`'s `avoiding`) carries their references. A mark held as a
+ *  value (`Pattern.repeat`'s unit) is written as its IR once the async walk
+ *  reaches it: here it leaves an empty object in `held`, which
+ *  {@link fillHeldMarks} fills. */
 function wireFields(
   accepted: Readonly<Record<string, { type: Frontend.FieldType }>>,
-  opts: AnyObject
+  opts: AnyObject,
+  held: HeldMarks
 ): AnyObject {
   const out: AnyObject = {};
+  const heldToIR = holdInto(held);
   for (const [key, value] of Object.entries(opts)) {
     if (Object.hasOwn(accepted, key) && !hasNoWireForm(value))
-      out[key] = Frontend.mapHeldNodes(accepted[key].type, value, nodesToIR);
+      out[key] = Frontend.mapHeldNodes(accepted[key].type, value, heldToIR);
   }
   return out;
+}
+
+/** Marks held as option values, each with the object its IR goes in. */
+type HeldMarks = { mark: unknown; ir: AnyObject }[];
+
+/** The `Frontend.mapHeldNodes` callback that writes held nodes as they
+ *  cross the wire: refs at once, and a held mark as an empty object put in
+ *  `held` for {@link fillHeldMarks}. */
+const holdInto =
+  (held: HeldMarks) =>
+  (value: unknown, ref: string): unknown => {
+    if (ref !== "MarkIR") return nodesToIR(value);
+    const ir: AnyObject = {};
+    held.push({ mark: value, ir });
+    return ir;
+  };
+
+/** Write each held mark's IR into its place, in order. */
+async function fillHeldMarks(held: HeldMarks, tables: TableIds): Promise<void> {
+  for (const { mark, ir } of held)
+    Object.assign(ir, await markToIR(mark as Mark<any>, tables));
 }
 
 /**
@@ -119,13 +146,14 @@ function wireFields(
  * written as their references.
  */
 function wireLabels(
-  label: NonNullable<SerializeTag["label"]>
+  label: NonNullable<SerializeTag["label"]>,
+  held: HeldMarks
 ): Frontend.LabelSpecIR[] {
   return label.map(
     ({ accessor, ...opts }) =>
       ({
         accessor,
-        ...wireFields(Frontend.LABEL_OPTIONS, opts),
+        ...wireFields(Frontend.LABEL_OPTIONS, opts, held),
       }) as Frontend.LabelSpecIR
   );
 }
@@ -334,18 +362,20 @@ async function chartBuilderToChartIR(
       ir.operators.push(
         stepMark !== undefined
           ? ((await markToIR(stepMark, tables)) as Frontend.FlowStepMarkIR)
-          : operatorToIR(op)
+          : await operatorToIR(op, tables)
       );
     }
   }
   if (options && Object.keys(options).length > 0) {
-    // A schema crosses the wire as its records of traits, as Python writes
-    // it (`schemaToWire`).
-    ir.options = (
-      options.schema === undefined
-        ? options
-        : { ...options, schema: schemaToWire(options.schema) }
-    ) as AnyObject;
+    // A chart's options cross the wire as any construct's do, by their
+    // declared types (`Frontend.CHART_OPTIONS`: a palette's `Pattern.repeat`
+    // unit is a held mark), and a schema as its records of traits, as
+    // Python writes it (`schemaToWire`).
+    const held: HeldMarks = [];
+    ir.options = wireFields(Frontend.CHART_OPTIONS, options, held);
+    if (options.schema !== undefined)
+      ir.options.schema = schemaToWire(options.schema);
+    await fillHeldMarks(held, tables);
   }
   if (nodeZOrder !== undefined) {
     ir.zOrder = nodeZOrder;
@@ -383,7 +413,10 @@ function dataToIR(data: unknown, tables: TableIds): Frontend.DataIR {
   );
 }
 
-function operatorToIR(op: Operator<any, any>): Frontend.OperatorIR {
+async function operatorToIR(
+  op: Operator<any, any>,
+  tables: TableIds
+): Promise<Frontend.OperatorIR> {
   const tag = readTag(op);
   if (!tag) {
     // No tag — opaque user-supplied operator. The widget wire format
@@ -396,13 +429,16 @@ function operatorToIR(op: Operator<any, any>): Frontend.OperatorIR {
   // `markToIR` — see createOperator.ts's `attachChainedMethod` calls (its
   // `groupModifiers` list holds the `.name()` and `.label()` calls) and
   // `translateOperator`.
-  return {
+  const held: HeldMarks = [];
+  const ir = {
     type: tag.type,
-    ...wireOpts("operator", tag.type, tag.opts),
+    ...wireOpts("operator", tag.type, tag.opts, held),
     ...(tag.name !== undefined ? { name: tag.name } : {}),
-    ...(tag.label !== undefined ? { label: wireLabels(tag.label) } : {}),
+    ...(tag.label !== undefined ? { label: wireLabels(tag.label, held) } : {}),
     ...(tag.translate !== undefined ? { translate: tag.translate } : {}),
   } as Frontend.OperatorIR;
+  await fillHeldMarks(held, tables);
+  return ir;
 }
 
 /** A `.layer(...)` chain, wherever it sits: its tiers, each in its
@@ -455,16 +491,18 @@ async function markToIR(
   // Chained `.name()` / `.label()` calls land in dedicated tag slots; both
   // surface as top-level fields on the emitted leaf/combinator IR (matches
   // Python's `to_dict()` shape).
+  const held: HeldMarks = [];
   const chained: AnyObject = {};
   if (tag.name !== undefined) chained.name = tag.name;
-  if (tag.label !== undefined) chained.label = wireLabels(tag.label);
+  if (tag.label !== undefined) chained.label = wireLabels(tag.label, held);
   if (tag.hidden !== undefined) chained.hidden = tag.hidden;
   if (tag.tooltip !== undefined) chained.tooltip = tag.tooltip;
   if (tag.translate !== undefined) chained.translate = tag.translate;
 
   if (tag.__combinator) {
     const childrenResolved = await flatChildren(tag.children);
-    const options = wireOpts("combinator-mark", tag.type, tag.opts);
+    const options = wireOpts("combinator-mark", tag.type, tag.opts, held);
+    await fillHeldMarks(held, tables);
     // In order, so table ids are minted in walk order.
     const children: Frontend.MarkIR[] = [];
     for (const c of childrenResolved)
@@ -479,9 +517,11 @@ async function markToIR(
     return ir;
   }
   // Leaf mark — spread opts plus any chained name/label at the top level.
-  return {
+  const ir = {
     type: tag.type,
-    ...wireOpts("leaf-mark", tag.type, tag.opts),
+    ...wireOpts("leaf-mark", tag.type, tag.opts, held),
     ...chained,
   } as Frontend.LeafMarkIR;
+  await fillHeldMarks(held, tables);
+  return ir;
 }

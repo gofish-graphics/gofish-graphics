@@ -27,6 +27,7 @@
  *   draws it (`drawnRowPoints`), so a tooltip can focus one row of it.
  */
 import { color6 } from "../../color";
+import { shapeColor, resolvePaint, type PaintValue } from "../paint";
 import {
   curve as bezierCurve,
   mapPathPoints,
@@ -39,7 +40,6 @@ import {
 import { GoFishNode, outlineOverhang } from "../_node";
 import type { GoFishAST } from "../_ast";
 import type { Size } from "../dims";
-import { isValue, type MaybeValue } from "../data";
 import { pxOf, type AxisScale } from "../domain";
 import {
   breakpoints,
@@ -119,8 +119,8 @@ export type BandProps = {
    *  its values, as a rect's data size is (`magnitude`). */
   parameterQuantity?: Quantity;
   valueQuantity?: Quantity;
-  fill?: MaybeValue<string>;
-  stroke?: MaybeValue<string>;
+  fill?: PaintValue;
+  stroke?: PaintValue;
   strokeWidth?: number;
   strokeDasharray?: string;
   opacity?: number;
@@ -345,7 +345,7 @@ export const Band = ({
       type: closed ? "ribbon" : "line",
       // Labeled by its outline: a line at its end, a band inside itself.
       labelPlacement: "outline",
-      color: isValue(fill) ? fill : strokeColor,
+      color: shapeColor(fill, strokeColor),
       paints: [fill, stroke],
       strokeOverhang: outlineOverhang(strokeColor, strokeWidth),
       // A band of amounts can be moved by an offset that changes along its
@@ -455,14 +455,21 @@ export const Band = ({
         };
       },
       lower: (
-        { renderData, coordinateTransform, toPixel, local },
+        { toPageBox, renderData, coordinateTransform, toPixel, local },
         _children,
         node
       ): DisplayList.DisplayItem[] => {
-        const { path, points } = renderData as LaidOutBand;
-        const resolvedFill = node.resolveColor(fill);
+        const { path, points, edges } = renderData as LaidOutBand;
+        // What it draws is bounded by the hull of its edges (drawn in by
+        // `inset`).
+        const drawnPageBox = toPageBox(() => {
+          const [v0, v1] = hullOfEdges(edges);
+          const { min: u0, max: u1 } = edges.upper.domain;
+          return [local(point(u0, v0)), local(point(u1, v1))];
+        });
+        const resolvedFill = resolvePaint(fill, node, drawnPageBox);
         const resolvedStroke =
-          node.resolveColor(stroke) ?? resolvedFill ?? "black";
+          resolvePaint(stroke, node, drawnPageBox) ?? resolvedFill ?? "black";
         const placed = mapPathPoints(path, local);
         // Under a coordinate transform the exact path is resampled through
         // it, adaptively, to half a pixel; with none it is drawn as it is.

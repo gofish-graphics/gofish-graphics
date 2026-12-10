@@ -45,7 +45,8 @@ import { UnderlyingSpace } from "../underlyingSpace";
 import { createNodeOperator } from "../withGoFish";
 import { unionChildExtents, unionChildSpaces } from "./alignment";
 import { assertNoPaintOrder } from "../paintOrder";
-import { isValue, type MaybeValue } from "../data";
+import { shapeColor, resolvePaint } from "../paint";
+import { type MaybeValue } from "../data";
 import {
   boxOfDims,
   intersectRings,
@@ -316,7 +317,7 @@ function compositeNode(
     {
       type: operator,
       ...(painted && {
-        color: isValue(paint.fill) ? paint.fill : paint.stroke,
+        color: shapeColor(paint.fill, paint.stroke),
         paints: [paint.fill, paint.stroke],
       }),
       // A painted result strokes its own outline, which reaches past its
@@ -329,7 +330,7 @@ function compositeNode(
       resolveExtent: (childExtents, childSpaces, spaces) =>
         compositeClaim(sizing, childExtents, childSpaces, spaces),
       layout: (size, scales, layoutChildren) => {
-        placed = layoutComposite(size, scales, layoutChildren);
+        placed = layoutComposite(sizing, size, scales, layoutChildren);
         exact = undefined;
         const box = (axis: 0 | 1) => {
           const { min, max } = compositeBounds(sizing, placed, axis);
@@ -345,7 +346,14 @@ function compositeNode(
       // emits one composite item (or, for an exact painted result, one
       // path). Its items are in absolute pixels, like every other item.
       lower: (
-        { intrinsicDims, transform, coordinateTransform, toPixel, local },
+        {
+          pageBox,
+          intrinsicDims,
+          transform,
+          coordinateTransform,
+          toPixel,
+          local,
+        },
         _children,
         node
       ): DisplayList.DisplayItem[] => {
@@ -391,8 +399,8 @@ function compositeNode(
         // A new shape in the result's paint; the operands give shape only.
         const shapes = operands.map((o) => o.shape);
         const style = lowerStyle({
-          fill: node.resolveColor(drawn.fill) ?? "none",
-          stroke: node.resolveColor(drawn.stroke),
+          fill: resolvePaint(drawn.fill, node, pageBox) ?? "none",
+          stroke: resolvePaint(drawn.stroke, node, pageBox),
           strokeWidth: drawn.strokeWidth,
           ...opacity,
         });
@@ -476,13 +484,37 @@ function compositeNode(
  * places each child that did not place itself at its origin.
  */
 function layoutComposite(
+  sizing: Sizing,
   size: Size,
   scales: Size<AxisScale | undefined>,
   children: readonly GoFishAST[]
 ): Placeable[] {
-  const placed = children.map((child) => child.layout(size, scales));
-  placed.forEach(placeUnplacedChild);
-  return placed;
+  if (sizing !== "first" || children.length === 0) {
+    const placed = children.map((child) => child.layout(size, scales));
+    placed.forEach(placeUnplacedChild);
+    return placed;
+  }
+  // A result that lies inside its first operand (`atop`, `subtract`) is
+  // laid out in the first operand's box, as the file header says: each
+  // later operand is offered that box, and one that does not place itself
+  // is put at its corner. Offered the composite's whole room instead, a
+  // later operand that fills the room it is given misses the first under a
+  // stack or a polar coord.
+  const first = children[0].layout(size, scales);
+  placeUnplacedChild(first);
+  const box: Size = [
+    first.dims[0].size ?? size[0],
+    first.dims[1].size ?? size[1],
+  ];
+  const rest = children.slice(1).map((child) => {
+    const p = child.layout(box, scales);
+    if (p.dims[0].min === undefined)
+      p.place("x", first.dims[0].min ?? 0, "min");
+    if (p.dims[1].min === undefined)
+      p.place("y", first.dims[1].min ?? 0, "min");
+    return p;
+  });
+  return [first, ...rest];
 }
 
 /** union: A ∪ B ∪ .... */

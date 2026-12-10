@@ -106,10 +106,10 @@ without one never loads the polyfill.
 
 ### Pass 2: Color Scale Resolution
 
-**Location**: `src/ast/gofish.tsx:172`
+**Location**: `layoutOnce` in `src/ast/gofish.tsx`, once per render, before `layout()`
 
 ```typescript
-child.resolveColorScale();
+await layoutPatterns(root.resolveColorScale(), session, layOutUnit);
 ```
 
 **Implementation**: `src/ast/_node.ts:175-192`
@@ -121,6 +121,21 @@ This pass traverses the tree and:
 - Gives each scale its range: a `color` statement's palette or gradient, else the `color6` palette. A scale the statement does not reach (a categorical scale under a gradient) takes `color6` too
 
 **Example**: In a bar chart with `fill: "category"`, each unique category value gets assigned a color from the palette.
+
+**Patterns.** Right after it, `layoutPatterns` (`src/ast/patternUnits.ts`)
+runs once. A pattern `fill` or `stroke` was already built over the mark's rows
+when the mark read its channels; its unit is an ordinary node among its node's
+`patterns`, and the color pass bound the unit's data paints in the scope of
+that node (`dataPaints()` in `_node.ts`). The pass returned every pattern the
+tree paints with and every scale it made (`PaintsFound`), so this step walks
+no tree. It first builds each pattern a scale's `color` map maps a value to (a
+palette of patterns), with no rows, into that scale's `patterns` map, then lays
+out the unit of each gathered pattern, the patterns a unit paints with before
+the unit. Each unit is laid out with `layout()` itself in a session that shares
+the render's `paintScales`, and lowered, and the tile is stored on the pattern
+for the shapes' `lower` to read. `layout()` runs no color pass of its own, so
+a unit draws in the scales of the node it paints (see
+[Rendering: Pattern paints](/internals/core/rendering#pattern-paints)).
 
 ### Pass 3: Reference Resolution
 
@@ -1681,7 +1696,11 @@ here too: on an axis where the rect fills the space it was given (no size or
 span of its own), the drawn box moves in by `inset` pixels at each end. Layout
 never sees it, so the rect's box, which refs and constraints read, stays the
 space it was given. Its corner radii follow SVG's rule (`cornerRadii`): one of
-`rx` and `ry` given is both, neither is 0, and an explicit 0 stays 0.
+`rx` and `ry` given is both, neither is 0, and an explicit 0 stays 0. A pattern
+anchored to the box starts at the corner of the box drawn, not the space given:
+a shape that draws inside its layout box (an inset `rect` or `region`, a ribbon
+drawn in by its `inset`) resolves its paints over the box it draws, through the
+`toPageBox` its `lower` is given.
 
 A single backend then paints each item. `paintSVG`
 (`src/ast/displayList/paintSVG.tsx`) emits SolidJS JSX for the live path; its

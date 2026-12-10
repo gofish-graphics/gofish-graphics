@@ -28,7 +28,6 @@ import type {
   RelateFn,
 } from "../ast/constraints/relate";
 import type { GoFishNode } from "../ast/_node";
-import { palette, gradient } from "../families/color";
 import { ref } from "../ast/shapes/ref";
 import { GoFishRef } from "../ast/_ref";
 import { sealComponent } from "../ast/withGoFish";
@@ -91,10 +90,6 @@ export interface IRContext {
   relateScopes?: Readonly<Record<string, RelateEnv>>;
 }
 
-/** The part of an {@link IRContext} that rebuilding a held node list or a
- *  ref needs: tokens, and the scopes of the enclosing `.relate()` calls. */
-type HeldNodesContext = Pick<IRContext, "resolveToken" | "relateScopes">;
-
 /**
  * The operand a wire `(scope, name)` names: the one the `.relate()` call
  * with that scope id bound to the name, for the instance being rebuilt (see
@@ -104,7 +99,7 @@ type HeldNodesContext = Pick<IRContext, "resolveToken" | "relateScopes">;
 function relateOperandFor(
   scope: string,
   name: string,
-  ctx: HeldNodesContext
+  ctx: IRContext
 ): RelateOperand {
   const env = ctx.relateScopes?.[scope];
   if (!env)
@@ -286,12 +281,6 @@ export function resolveRefSelection(
 // Options resolution (color, coord, …)
 // ---------------------------------------------------------------------------
 
-function resolveColorConfig(colorSpec: Record<string, any>): any {
-  if (colorSpec._tag === "palette") return palette(colorSpec.values);
-  if (colorSpec._tag === "gradient") return gradient(colorSpec.stops);
-  return colorSpec;
-}
-
 function resolveCoordConfig(coordSpec: Record<string, any>): any {
   const { type, ...opts } = coordSpec;
   const coord = rebuild("coord", type, opts);
@@ -309,7 +298,8 @@ export const refOfSelect = (spec: { layer: string; mode?: string }) =>
 /**
  * The options of a construct with each field whose declared type names nodes
  * (`Frontend.NodeSelectionIR`, `enclose`'s `avoiding`) rebuilt as
- * the refs it stands for: a list of `{ type: "ref", selection }` becomes a
+ * the refs it stands for, and each held mark (`Pattern.repeat`'s unit) as
+ * its mark: a list of `{ type: "ref", selection }` becomes a
  * list of `ref(selection)`, and a `{ type: "select", layer, mode: "all" }`
  * becomes `selectAll(layer)`. The walk follows the descriptor table
  * (`Frontend.mapHeldNodes`); other fields are as given.
@@ -318,7 +308,7 @@ export function resolveNodeRefs(
   kind: Frontend.NodeKind,
   type: string,
   opts: Record<string, any>,
-  ctx: HeldNodesContext
+  ctx: IRContext
 ): Record<string, any> {
   const accepted = Frontend.acceptedFields(kind, type);
   if (accepted === undefined) return opts;
@@ -327,7 +317,7 @@ export function resolveNodeRefs(
 
 /** A `ref` from its IR. A `.relate()` operand (it carries `scope`) is the
  *  ref of the operand that `.relate()` call bound. */
-function refFromIR(r: Frontend.RefMarkIR, ctx: HeldNodesContext): GoFishRef {
+function refFromIR(r: Frontend.RefMarkIR, ctx: IRContext): GoFishRef {
   if (r.scope === undefined)
     return ref(resolveRefSelection(r.selection, ctx.resolveToken));
   return relateOperandFor(r.scope, r.selection as string, ctx).toRef();
@@ -339,10 +329,16 @@ function refFromIR(r: Frontend.RefMarkIR, ctx: HeldNodesContext): GoFishRef {
 function resolveHeldNodes(
   accepted: Readonly<Record<string, { type: Frontend.FieldType }>>,
   opts: Record<string, any>,
-  ctx: HeldNodesContext
+  ctx: IRContext
 ): Record<string, any> {
-  const nodes = (v: any): any =>
-    Array.isArray(v) ? v.map((r) => refFromIR(r, ctx)) : refOfSelect(v);
+  // A held mark (`Pattern.repeat`'s unit, in a paint or a palette) is
+  // rebuilt as any mark is.
+  const nodes = (v: any, held: string): any =>
+    held === "MarkIR"
+      ? mapMark(v, ctx)
+      : Array.isArray(v)
+        ? v.map((r) => refFromIR(r, ctx))
+        : refOfSelect(v);
   const out: Record<string, any> = { ...opts };
   for (const [key, value] of Object.entries(opts)) {
     const field = accepted[key];
@@ -352,15 +348,12 @@ function resolveHeldNodes(
   return out;
 }
 
-export function resolveOptions(raw: Record<string, any>): Record<string, any> {
+/** Options with a `coord` read back as the coordinate transform it
+ *  names. */
+export function resolveCoordOption(
+  raw: Record<string, any>
+): Record<string, any> {
   const resolved: Record<string, any> = { ...raw };
-  if (
-    resolved.color &&
-    typeof resolved.color === "object" &&
-    "_tag" in resolved.color
-  ) {
-    resolved.color = resolveColorConfig(resolved.color);
-  }
   if (
     resolved.coord &&
     typeof resolved.coord === "object" &&
@@ -698,7 +691,7 @@ function buildMark(markSpec: MarkSpec, ctx: IRContext): Mark<any> {
     const opts = resolveNodeRefs(
       "combinator-mark",
       spec.type,
-      resolveOptions(unwrapOpts(spec.options ?? {}, bridge)),
+      resolveCoordOption(unwrapOpts(spec.options ?? {}, bridge)),
       ctx
     );
     let mark = rebuild("combinator-mark", spec.type, opts, {
@@ -828,8 +821,15 @@ function chartFromIR(chartSpec: ChartSpec, ctx: IRContext): ChartBuilder<any> {
     if (op) operators.push(op);
   }
   const mark = mapMark(chartSpec.mark, ctx);
-  const resolvedOptions = resolveOptions(
-    ((chartSpec as any).options ?? {}) as Record<string, any>
+  // A chart's options are read like any construct's, by their declared
+  // types (`Frontend.CHART_OPTIONS`): a palette's `Pattern.repeat` unit is
+  // its mark again.
+  const resolvedOptions = resolveHeldNodes(
+    Frontend.CHART_OPTIONS,
+    resolveCoordOption(
+      ((chartSpec as any).options ?? {}) as Record<string, any>
+    ),
+    ctx
   );
   const chartData = dataFromIR(chartSpec.data, ctx);
 

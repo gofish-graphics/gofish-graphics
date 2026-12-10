@@ -58,46 +58,66 @@ const svgTitle = (text: string): Element => {
   return t;
 };
 
-/** Deterministic id counter for composite defs and the filter def — same
- *  scheme as gofish-ir's string backend so the two backends agree on id
- *  shape. A module-level counter (Math.random is non-reproducible), never
- *  reset, so ids are unique across every visualization on a page. */
-let compositeIdCounter = 0;
+/** Deterministic id counter for every def (composite, filter, pattern),
+ *  numbering them in one count as gofish-ir's string backend does. A
+ *  module-level counter (Math.random is non-reproducible), never reset, so
+ *  ids are unique across every visualization on a page. */
+let defIdCounter = 0;
 
-/** A render's display list painted, with the `luminanceToAlpha` filter's
- *  `<filter>` def written once ahead of it when an item uses it
- *  (`DisplayList.usesLuminanceToAlpha`), under an id of this render's own;
- *  gofish-ir's string backend writes the same def. */
+/** A render's display list painted, with a `<filter>` def for each
+ *  distinct filter and a `<pattern>` def for each distinct pattern
+ *  paint written once ahead of it, each under an id of this render's own;
+ *  gofish-ir's string backend writes the same defs. */
 export function paintDocument(
   items: readonly DisplayList.DisplayItem[],
   interactive?: boolean
 ): JSX.Element[] {
-  const filterId = `gf-luminance-to-alpha-${compositeIdCounter++}`;
-  const painted = items.map((item) => paintSVG(item, filterId, interactive));
-  if (!DisplayList.usesLuminanceToAlpha(items)) return painted;
-  const f = DisplayList.LUMINANCE_TO_ALPHA_FILTER;
+  // Each distinct filter and pattern paint is one def under an id of this
+  // render's own, so removing one chart from the page never breaks
+  // another's defs.
+  const found = DisplayList.documentDefs(
+    items,
+    (kind) => `gf-${kind}-${defIdCounter++}`
+  );
+  // A filter's primitives are written as the def's markup, which keeps
+  // them out of the template.
+  const filterDefs = found.filters.map(([id, f]) => (
+    <filter
+      id={id}
+      {...DisplayList.filterAttributes(f)}
+      innerHTML={DisplayList.filterMarkup(f.primitives)}
+    />
+  ));
+  const patternDefs = found.patterns.map(([id, p]) => (
+    <pattern id={id} {...DisplayList.patternAttributes(p)}>
+      {DisplayList.patternContent(p).map((c) => paintSVG(c, found, false))}
+    </pattern>
+  ));
+  const painted = items.map((item) => paintSVG(item, found, interactive));
+  if (filterDefs.length === 0 && patternDefs.length === 0) return painted;
   return [
     <defs>
-      <filter
-        id={filterId}
-        color-interpolation-filters={f.colorInterpolationFilters}
-      >
-        <feColorMatrix type={f.matrixType} />
-      </filter>
+      {filterDefs}
+      {patternDefs}
     </defs>,
     ...painted,
   ];
 }
+
+/** The defs of the render being painted (`paintDocument`), passed down
+ *  the painting so a live attribute, which Solid evaluates again after
+ *  other renders have painted, still reads its own render's ids. */
+type Defs = DisplayList.DocumentDefs;
 
 /** SolidJS `style` prop for the CSS-only bits (mix-blend-mode). */
 const cssStyle = (style: Style): Record<string, string> | undefined =>
   style?.mixBlendMode ? { "mix-blend-mode": style.mixBlendMode } : undefined;
 
 /** Presentation attributes shared by every primitive. */
-const styleProps = (style: Style) =>
+const styleProps = (style: Style, defs: Defs) =>
   ({
-    fill: style?.fill,
-    stroke: style?.stroke,
+    fill: DisplayList.paintAttribute(style?.fill, defs.patternIds),
+    stroke: DisplayList.paintAttribute(style?.stroke, defs.patternIds),
     "stroke-width": style?.strokeWidth,
     "stroke-dasharray": style?.strokeDasharray,
     opacity: style?.opacity,
@@ -120,11 +140,10 @@ const transformAttr = (
   return parts.length ? parts.join(" ") : undefined;
 };
 
-/** `item` painted. `filterId` is the id of its render's `luminanceToAlpha`
- *  filter def ({@link paintDocument}). */
+/** `item` painted. */
 function paintSVG(
   item: DisplayList.DisplayItem,
-  filterId: string,
+  defs: Defs,
   interactive?: boolean
 ): JSX.Element {
   // Live channels (a `live()` value baked at lower time): per-attribute
@@ -154,7 +173,7 @@ function paintSVG(
           rx={patched(live, "rx", item.rx)}
           ry={patched(live, "ry", item.ry)}
           data-gf-id={gfId}
-          {...styleProps(live ? mergedStyle(item, live) : item.style)}
+          {...styleProps(live ? mergedStyle(item, live) : item.style, defs)}
         >
           {title}
         </rect>
@@ -167,7 +186,7 @@ function paintSVG(
           rx={patched(live, "rx", item.rx)}
           ry={patched(live, "ry", item.ry)}
           data-gf-id={gfId}
-          {...styleProps(live ? mergedStyle(item, live) : item.style)}
+          {...styleProps(live ? mergedStyle(item, live) : item.style, defs)}
         >
           {title}
         </ellipse>
@@ -177,7 +196,7 @@ function paintSVG(
         <path
           d={patched(live, "d", item.d)}
           data-gf-id={gfId}
-          {...styleProps(live ? mergedStyle(item, live) : item.style)}
+          {...styleProps(live ? mergedStyle(item, live) : item.style, defs)}
         >
           {title}
         </path>
@@ -207,7 +226,7 @@ function paintSVG(
               ? `rotate(${item.rotate} ${item.x} ${item.y})`
               : undefined
           }
-          {...styleProps(live ? mergedStyle(item, live) : item.style)}
+          {...styleProps(live ? mergedStyle(item, live) : item.style, defs)}
         >
           {title}
           {
@@ -229,18 +248,16 @@ function paintSVG(
           preserveAspectRatio={
             item.preserveAspectRatio as JSX.ImageSVGAttributes<SVGImageElement>["preserveAspectRatio"]
           }
-          {...styleProps(live ? mergedStyle(item, live) : item.style)}
+          {...styleProps(live ? mergedStyle(item, live) : item.style, defs)}
         >
           {title}
         </image>
       );
     case "group": {
-      const children = item.children.map((c) =>
-        paintSVG(c, filterId, interactive)
-      );
-      // `luminanceToAlpha` refers to the SVG `<filter>` def the render
-      // writes once ({@link paintDocument}).
-      const filter = DisplayList.filterAttribute(item.filter, filterId);
+      const children = item.children.map((c) => paintSVG(c, defs, interactive));
+      // A filter refers to the `<filter>` def the render writes once
+      // ({@link paintDocument}).
+      const filter = DisplayList.filterAttribute(item.filter, defs.filterIds);
       return (
         <g transform={transformAttr(item.transform)} filter={filter}>
           {title}
@@ -271,10 +288,7 @@ function paintSVG(
       // child, as a primitive's is its element's.
       // gofish-ir's `render.ts` draws the same SVG.
       const { x, y, w, h } = item.bbox;
-      const plan = DisplayList.compositePlan(
-        item,
-        `gf-comp-${compositeIdCounter++}`
-      );
+      const plan = DisplayList.compositePlan(item, `gf-comp-${defIdCounter++}`);
       const drawn = plan.layers.map((l) => {
         let out: JSX.Element = <use href={`#${l.use}`} />;
         for (const m of [...l.masks].reverse())
@@ -294,9 +308,7 @@ function paintSVG(
           {title}
           <defs>
             {plan.defs.map((d) => (
-              <g id={d.id}>
-                {d.items.map((c) => paintSVG(c, filterId, false))}
-              </g>
+              <g id={d.id}>{d.items.map((c) => paintSVG(c, defs, false))}</g>
             ))}
             {plan.masks.map((m) => {
               const uses = m.uses.map((u) => (

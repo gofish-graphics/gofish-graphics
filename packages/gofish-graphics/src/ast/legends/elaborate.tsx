@@ -15,6 +15,14 @@ import { datum } from "../data";
 import type { CategoricalScale, ContinuousColorScale } from "../gofish";
 import { orientSide, wrapperDirection } from "../axisDirection";
 import { keysDownTheScreen } from "../constraints/distribute";
+import {
+  isPattern,
+  resolvedPattern,
+  type PaintValue,
+  type ResolvedPattern,
+  type PalettePaint,
+  type ScalePatterns,
+} from "../paint";
 
 /**
  * Legend elaboration: turn the resolved color scale into ordinary GoFish shapes
@@ -40,12 +48,60 @@ const LABEL_FONT_SIZE = 10;
 const LABEL_COLOR = "gray";
 const LEGEND_CONTENT_GAP = 20; // gap between content and the legend column
 
-/** One legend row: a color swatch followed by its label, aligned on a row. */
-function legendRow(key: any, color: string): GoFishNode {
+const SWATCH_TILES = 2; // a pattern swatch shows at least this many tiles each way
+
+type Size = { w: number; h: number };
+
+/** The pattern the scale built for a palette entry whose paint is a
+ *  pattern, or undefined for a color. The scale builds every pattern its
+ *  palette holds (`layoutPatterns`), so one it did not build fails here. */
+function builtPattern(
+  paint: PalettePaint,
+  patterns: ScalePatterns | undefined
+): ResolvedPattern | undefined {
+  if (!isPattern(paint)) return undefined;
+  const built = patterns?.get(paint);
+  if (built?.tile === undefined)
+    throw new Error(
+      "[gofish] a legend swatch's pattern was not built by the color scale"
+    );
+  return built;
+}
+
+/** The size a swatch needs: a color's (`built` undefined) is `SWATCH_SIZE`
+ *  square; a pattern's grows to show at least `SWATCH_TILES` of its tiles
+ *  each way, so a coarse pattern reads as a pattern and not as a glyph. */
+function swatchSize(built: ResolvedPattern | undefined): Size {
+  const tile = built?.tile;
+  return {
+    w: Math.max(SWATCH_SIZE, SWATCH_TILES * (tile?.w ?? 0)),
+    h: Math.max(SWATCH_SIZE, SWATCH_TILES * (tile?.h ?? 0)),
+  };
+}
+
+/** What a swatch is filled with: the paint its scale maps the entry to. A
+ *  color is drawn as it is (the legend reads its own scale, so it needs no
+ *  binding); a pattern is the one the scale built for the entry, anchored
+ *  to the swatch's own box, as a mark's `anchor: "box"` pattern is, so
+ *  every swatch starts with a whole tile at its corner. */
+function swatchFill(
+  paint: PalettePaint,
+  built: ResolvedPattern | undefined
+): PaintValue {
+  if (built === undefined) return paint as string;
+  return resolvedPattern({
+    ...built,
+    pattern: { ...built.pattern, anchor: "box" },
+  });
+}
+
+/** One entry: a swatch of `size` filled with `fill`, and its label after
+ *  it. */
+function legendRow(key: any, fill: PaintValue, size: Size): GoFishNode {
   return (Spread as any)(
     { dir: "x", spacing: SWATCH_LABEL_GAP, alignment: "middle" },
     [
-      Rect({ w: SWATCH_SIZE, h: SWATCH_SIZE, fill: color }),
+      Rect({ ...size, fill }),
       Text({ text: String(key), fontSize: LABEL_FONT_SIZE, fill: LABEL_COLOR }),
     ]
   ) as GoFishNode;
@@ -53,13 +109,27 @@ function legendRow(key: any, color: string): GoFishNode {
 
 /**
  * The swatch column: one row per entry of `colorMap`, in that order, top to
- * bottom (a `Spread({dir:"y"})` reads top-down).
+ * bottom (a `Spread({dir:"y"})` reads top-down). Every swatch of the column
+ * is one size, the largest any entry needs each way (`swatchSize`), so the
+ * swatches line up and the labels start at one x.
  */
 export async function legendColumn(
-  colorMap: Map<any, string>
+  colorMap: Map<any, PalettePaint>,
+  patterns?: ScalePatterns
 ): Promise<GoFishNode> {
-  const rows = [...colorMap.entries()].map(([key, color]) =>
-    legendRow(key, color)
+  const entries = [...colorMap].map(([key, paint]) => ({
+    key,
+    paint,
+    built: builtPattern(paint, patterns),
+  }));
+  const sizes = entries.map((e) => swatchSize(e.built));
+  // With SWATCH_SIZE in the max, an empty column is not -Infinity wide.
+  const size = {
+    w: Math.max(SWATCH_SIZE, ...sizes.map((s) => s.w)),
+    h: Math.max(SWATCH_SIZE, ...sizes.map((s) => s.h)),
+  };
+  const rows = entries.map(({ key, paint, built }) =>
+    legendRow(key, swatchFill(paint, built), size)
   );
   // `Spread` returns a PromiseWithRender — await the real node.
   const col = (await (Spread as any)(
@@ -98,7 +168,7 @@ function seriesDownTheScreen(
 function legendEntries(
   scale: CategoricalScale,
   content: GoFishNode
-): Map<any, string> {
+): Map<any, PalettePaint> {
   const colorMap = scale.color;
   const order = seriesDownTheScreen(content, scale.fields ?? new Set());
   if (order === undefined) return colorMap;
@@ -314,7 +384,7 @@ export async function legendRing(
     entries.push(
       "scaleFn" in color
         ? await legendColorbar(color.scaleFn, color.domain)
-        : await legendColumn(legendEntries(color, owner))
+        : await legendColumn(legendEntries(color, owner), color.patterns)
     );
   if (entries.length === 0) return undefined;
   // The legend tops out with the content.

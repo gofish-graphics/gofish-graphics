@@ -36,6 +36,7 @@ import {
   localAnchorPoint,
   anchorDetermined,
   translateForAnchor,
+  displayDims,
   Size,
   Transform,
   axisScopeFor,
@@ -57,7 +58,10 @@ import {
 import type { GoFishExportOptions, GoFishRenderOptions } from "./gofish";
 import { toDisplayList } from "./displayList/toDisplayList";
 import { markShapeOnly } from "./displayList/shapeOnly";
-import { lowerChildrenOffset } from "./displayList/lowerHelpers";
+import { lowerChildrenOffset, pixelBox } from "./displayList/lowerHelpers";
+import { computeTransformedBoundingBox } from "./coordinateTransforms/coordUtils";
+import { ringExtent } from "./geometry/box";
+import { filterOver, type NodeFilter } from "./drawEffect";
 import {
   BAKE_BOUNDARY_TYPES,
   COMPOSITE_TYPES,
@@ -81,7 +85,7 @@ import {
   baseEmbedded,
   valueUnitKey,
 } from "./data";
-import { color6, resolveColorChannel } from "../color";
+import { color6 } from "../color";
 import { hasUnits, tieUnit, Units, withUnits } from "./measure";
 import { orderByLevels, type HasLevels } from "./schema";
 import {
@@ -120,7 +124,7 @@ import { aroundPlot, aroundShare, plotForms } from "./solver/plotForms";
 import { toJSON, width as intervalWidth } from "../util/interval";
 import type { AxisMap, AxisScale } from "./domain";
 import { envFlag } from "../util";
-import type { AxesOptions, AxisOptions, LegendOptions, Scale } from "./gofish";
+import type { AxesOptions, AxisOptions, LegendOptions } from "./gofish";
 import type { LabelRow } from "./axes/elaborate";
 import type { Ring } from "./geometry/ring";
 import type { ChromeRing } from "./elaborationUtils";
@@ -164,6 +168,15 @@ import {
   type LabelSpec,
 } from "./labels/labelPlacement";
 import type { HiddenLabels } from "./labels/placeStep";
+import {
+  isResolvedPattern,
+  type PageBox,
+  type PaintsFound,
+  type PaintValue,
+  type ResolvedPattern,
+  type PalettePaint,
+  type ScalePatterns,
+} from "./paint";
 import { withKindValues } from "./strategyKind";
 import { packEnclose } from "d3-hierarchy";
 import type { KeyCell } from "./cells";
@@ -181,12 +194,18 @@ import {
  *  numeric `domain`), filled in place, so shapes read the one object at
  *  render time. */
 export type ColorUnit = {
-  color?: Map<any, string>;
+  /** A categorical scale's map from each value to its paint: a color, or a
+   *  pattern from a palette of patterns. */
+  color?: Map<any, PalettePaint>;
   colorConfig?: ColorConfig;
   scaleFn?: (v: number) => string;
   domain?: [number, number];
   resolved?: boolean;
   fields?: Set<string>;
+  /** The patterns built from the palette patterns `color` maps to, one per
+   *  pattern value, laid out before anything lowers through the scale
+   *  (`layoutPatterns`). */
+  patterns?: ScalePatterns;
 };
 
 /** The unit a color value comes from, which keys its scale within a scope
@@ -217,9 +236,9 @@ type ColorValues = {
   orders: Set<HasLevels | undefined>;
 };
 
-/** A data-valued paint: a color read from a column, which a color scale
+/** A data-valued paint: a color read from data, which a color scale
  *  maps. */
-export type PaintValue = Exclude<MaybeValue<string>, string>;
+export type DataPaint = Exclude<MaybeValue<string>, string>;
 
 export type RenderSession = {
   tokenContext: TokenContext;
@@ -230,7 +249,7 @@ export type RenderSession = {
   /** The color scale each data-valued paint is drawn with, bound once by
    *  the color pass (`GoFishNode.resolveColorScale`) in the scope of the
    *  node that holds it. */
-  paintScales?: WeakMap<PaintValue, ColorUnit>;
+  paintScales?: WeakMap<DataPaint, ColorUnit>;
   /** The render's union-find of unknown units (measure.ts): the unit
    *  variable of each quantity and what it is bound to, for the whole
    *  figure. Created on first use by the type walk
@@ -504,6 +523,7 @@ export type Lower = (
     coordinateTransform,
     toPixel,
     local,
+    pageBox,
   }: {
     intrinsicDims?: Dimensions;
     transform?: Transform;
@@ -511,10 +531,65 @@ export type Lower = (
     coordinateTransform?: CoordinateTransform;
     toPixel: ToPixel;
     local: ToPixel;
+    /** The node's box as it is drawn on the page ({@link pageBoxOf}),
+     *  computed on first call: a pattern anchored to the box reads it, as
+     *  the node's `effect` does for its filter region. */
+    pageBox: () => PageBox;
+    /** The page box of what the node draws, when that is not its layout
+     *  box: the bounds of `points` (where its parent placed them: the
+     *  `intrinsicDims` frame plus its translate) on the page, as `pageBox`
+     *  maps its layout box, read once on first call. A box-anchored paint
+     *  starts at the corner of the box a shape draws, so a shape that draws
+     *  inside its layout box (an inset `rect` or `region`, a ribbon drawn
+     *  in by its `inset`) resolves its paints over this box. */
+    toPageBox: (
+      points: () => readonly (readonly [number, number])[]
+    ) => () => PageBox;
   },
   children: DisplayList.DisplayItem[],
   node: GoFishNode
 ) => DisplayList.DisplayItem[];
+
+/** The paints and patterns of a node that has none, shared. */
+const NO_PAINTS: readonly (PaintValue | undefined)[] = Object.freeze([]);
+const NO_PATTERNS: readonly ResolvedPattern[] = Object.freeze([]);
+
+/** A node's box (`intrinsicDims` placed at `transform`) as it is drawn on
+ *  the page: through its space's coordinate transform, when it is in one,
+ *  then `toPixel`. A box a non-linear coord bends is bounded along its
+ *  edges, so a polar wedge's box holds the whole wedge. */
+function pageBoxOf(
+  intrinsicDims: Dimensions,
+  transform: Transform | undefined,
+  coordinateTransform: CoordinateTransform | undefined,
+  toPixel: ToPixel
+): PageBox {
+  const [x, y] = displayDims(intrinsicDims, transform);
+  return placedPageBox(
+    [
+      [x.min, y.min],
+      [x.min + x.size, y.min + y.size],
+    ],
+    coordinateTransform,
+    toPixel
+  );
+}
+
+/** The bounds of points in the frame a node's parent placed it in, on the
+ *  page: through the coordinate transform, when there is one, then
+ *  `toPixel`. */
+function placedPageBox(
+  placed: readonly (readonly [number, number])[],
+  coordinateTransform: CoordinateTransform | undefined,
+  toPixel: ToPixel
+): PageBox {
+  const { minX: x0, maxX: x1, minY: y0, maxY: y1 } = ringExtent(placed);
+  const b =
+    coordinateTransform === undefined
+      ? { minX: x0, maxX: x1, minY: y0, maxY: y1 }
+      : computeTransformedBoundingBox(x0, x1, y0, y1, coordinateTransform);
+  return pixelBox([b.minX, b.minY], [b.maxX, b.maxY], toPixel);
+}
 
 /**
  * A node's shape queries (see `geometry/index.ts`), computed from its laid-out
@@ -904,13 +979,23 @@ export class GoFishNode {
   private _bbox?: [BBox<number>?, BBox<number>?];
   public renderData?: any;
   public coordinateTransform?: CoordinateTransform;
-  /** The color a node lends what reads it (a connector draws in the
-   *  color of the first mark it connects): its fill when that is data, else
-   *  its stroke. */
+  /** The color that stands for this node, read by a `ref` and by a
+   *  connector's default paint (a connector draws in the color of the first
+   *  mark it connects), as its mark declares it: a shape's data fill, else
+   *  its stroke (`shapeColor`); a text's fill. A color, never a pattern: a
+   *  mark whose paint there is a pattern has none (`colorOf`). */
   public color?: MaybeValue<string>;
-  /** Every paint of this node (its fill, its stroke), whose data values
-   *  the color pass binds to their scales (`resolveColorScale`). */
-  public paints: readonly (MaybeValue<string> | undefined)[];
+  /** Every paint of this node, its `fill` and `stroke` as its mark read
+   *  them (`PaintValue`s, `ast/paint.ts`): a color, or a pattern built over
+   *  its rows. The color pass binds every data value among them to its
+   *  scale (`resolveColorScale`), a pattern's data background and the data
+   *  paints of its unit included ({@link dataPaints}). */
+  public readonly paints: readonly (PaintValue | undefined)[];
+  /** The patterns among its paints, each built over its rows where its mark
+   *  read its channels. Their units are part of its drawing: their data
+   *  paints are bound in this node's scope ({@link dataPaints}), and
+   *  `layoutPatterns` lays them out. */
+  public readonly patterns: readonly ResolvedPattern[];
   /** The style of the first item this node painted itself that puts down
    *  paint (a fill or a stroke), at rest, before any paint-time animation.
    *  Cleared by every `layout()` and set by the node's first lowering after
@@ -950,7 +1035,7 @@ export class GoFishNode {
   public _neverPaints = false;
   /** Set by an `effect` option (`drawEffect.ts`): the filter the node's
    *  whole drawing is drawn under. A filtered node is a bake boundary. */
-  public _filter: DisplayList.DisplayFilter | undefined = undefined;
+  public _filter: NodeFilter | undefined = undefined;
   private renderSession?: RenderSession;
   // Axis state per dimension. Set by `resolveAxes` and consumed by the axis
   // elaboration pass (`elaborateChrome`), which wraps owning nodes in a Layer of
@@ -1194,9 +1279,10 @@ export class GoFishNode {
       layout: Layout;
       lower?: Lower;
       geometry?: GeometryFn;
+      /** See {@link GoFishNode.color}. */
       color?: MaybeValue<string>;
       /** See {@link GoFishNode.paints}. */
-      paints?: readonly (MaybeValue<string> | undefined)[];
+      paints?: readonly (PaintValue | undefined)[];
       /** See {@link GoFishNode.strokeOverhang}. */
       strokeOverhang?: number;
       /** Where a `.label()` with no `placement` goes on this node: a
@@ -1229,7 +1315,11 @@ export class GoFishNode {
     this.type = type;
     this.args = args;
     this.color = color;
-    this.paints = paints ?? [];
+    this.paints = paints ?? NO_PAINTS;
+    // A node with no pattern, nearly every one, allocates nothing here.
+    this.patterns = this.paints.some(isResolvedPattern)
+      ? this.paints.filter(isResolvedPattern)
+      : NO_PATTERNS;
     this.strokeOverhang = strokeOverhang ?? 0;
     this.labelPlacement = labelPlacement;
     this.shearAxis = shearAxis;
@@ -1254,10 +1344,19 @@ export class GoFishNode {
     return this;
   }
 
-  /** The data-valued paints of this node (`paints`): its color values
-   *  that a color scale maps. */
-  private dataPaints(): PaintValue[] {
-    return this.paints.filter((p): p is PaintValue => isValue(p));
+  /** The data-valued paints of this node's drawing, which the color pass
+   *  binds in this node's scope: the data values among its `paints`, and
+   *  for each pattern it paints with, its background when that is data and
+   *  the data paints of its unit, which is part of its drawing. A node with
+   *  no pattern lists its own. */
+  private dataPaints(): DataPaint[] {
+    const own = this.paints.filter((p): p is DataPaint => isValue(p));
+    if (this.patterns.length === 0) return own;
+    for (const p of this.patterns) {
+      if (isValue(p.background)) own.push(p.background as DataPaint);
+      for (const n of breadthFirst(p.unit)) own.push(...n.dataPaints());
+    }
+    return own;
   }
 
   /** The values each color scale maps, collected in one walk of this
@@ -1331,20 +1430,6 @@ export class GoFishNode {
    *  render root. */
   private _colorScopes?: readonly GoFishNode[];
 
-  /** A color channel of this node, resolved through the color scale the
-   *  color pass bound its value to ({@link resolveColorScale}). A value
-   *  read from another node (a connector's color, borrowed from the first
-   *  mark it connects) is the same value, so it is drawn in the color it
-   *  has there. */
-  public resolveColor(
-    value: MaybeValue<string> | undefined
-  ): string | undefined {
-    const scale = isValue(value)
-      ? this.tryGetRenderSession()?.paintScales?.get(value as PaintValue)
-      : undefined;
-    return resolveColorChannel(value, scale as Scale | undefined);
-  }
-
   /** The color scope a color value of this node is mapped in: the nearest
    *  scope around it that owns the value's scale (`scales`,
    *  `scaleScopes.ts`), else the render root, which owns every scale. */
@@ -1361,16 +1446,31 @@ export class GoFishNode {
    * columns. Every data-valued paint of every node (its `paints`: a fill,
    * a stroke) is bound here, once, to the scale of its unit in the scope
    * of the node that holds it, and is drawn through that scale wherever it
-   * is read ({@link resolveColor}). A color statement (a chart's `color`,
+   * is read (`resolvePaint`, `ast/paint.ts`). A color statement (a chart's `color`,
    * `colorConfig`) gives the range of the scales of the values under it;
    * the domain is every value of that unit in its scope, wherever the
    * statement is, so sibling charts that state one gradient or one
    * palette on one column share one extent and one assignment (#1422).
+   *
+   * A pattern is a paint like a color. The data paints of a pattern's unit
+   * and its data background are the drawing of the node it paints, so they
+   * are bound in that node's scope ({@link dataPaints}); a palette of
+   * patterns is the range of a categorical scale, keyed and scoped like a
+   * palette of colors. The walk returns what `layoutPatterns` lays out
+   * next: every pattern the tree paints with, its units' own included, and
+   * every scale it made, whose palette patterns are built per scale.
    */
-  public resolveColorScale(): void {
+  public resolveColorScale(): PaintsFound {
     const session = this.getRenderSession();
     const bound = (session.paintScales = new WeakMap());
     this._colorValues = undefined;
+    const found: PaintsFound = { patterns: [], scales: [] };
+    const gather = (patterns: readonly ResolvedPattern[]) => {
+      for (const p of patterns) {
+        found.patterns.push(p);
+        for (const n of breadthFirst(p.unit)) gather(n.patterns);
+      }
+    };
     // Every scale exists before any statement is applied, so a statement
     // maps each value it reaches into the scale that owns it.
     for (const n of breadthFirst(this)) {
@@ -1378,11 +1478,15 @@ export class GoFishNode {
       const isScope = n === this || startsScope(n._scales);
       n._colorScales = isScope ? new Map() : undefined;
       n._colorScopes = isScope ? [n, ...outer] : outer;
+      gather(n.patterns);
       for (const paint of n.dataPaints()) {
         const scales = n.colorScopeOf(paint)._colorScales!;
         const key = colorKey(paint);
         let unit = scales.get(key);
-        if (unit === undefined) scales.set(key, (unit = { color: new Map() }));
+        if (unit === undefined) {
+          scales.set(key, (unit = { color: new Map() }));
+          found.scales.push(unit);
+        }
         bound.set(paint, unit);
       }
     }
@@ -1392,6 +1496,7 @@ export class GoFishNode {
     if (this.colorConfig === undefined && config !== undefined)
       this._applyColorConfig(config);
     this.resolveColorScaleUnder(config);
+    return found;
   }
 
   /** {@link resolveColorScale} under the statement `config` around this
@@ -3526,12 +3631,14 @@ export class GoFishNode {
     // Lowered as `INTERNAL_lower` lowers, ids and live channels included,
     // but without the visibility rule: the node painting the copy owns when
     // it shows.
-    return (transform, toPixel) =>
-      own
-        ? this.filtered(
-            this.lowerWith(own, transform, toPixel, undefined, false)
-          )
-        : [];
+    return (transform, toPixel) => {
+      if (!own) return [];
+      const pageBox = this.pageBox(transform, toPixel, undefined);
+      return this.filtered(
+        this.lowerWith(own, transform, toPixel, undefined, pageBox, false),
+        pageBox
+      );
+    };
   }
 
   /**
@@ -3655,6 +3762,7 @@ export class GoFishNode {
     }
 
     const transform = transformOverride ?? this._displayTransform;
+    const pageBox = this.pageBox(transform, toPixel, coordinateTransform);
     // The bake lowers the children of a node with no lowering of its own
     // directly, unless the node is filtered: then it lowers them here, where
     // it put them, to filter them as one picture.
@@ -3665,6 +3773,7 @@ export class GoFishNode {
         transform,
         toPixel,
         coordinateTransform,
+        pageBox,
         true
       );
     else if (this._filter !== undefined)
@@ -3674,26 +3783,62 @@ export class GoFishNode {
         `[gofish] node type "${this.type}" has no lower() yet — cannot ` +
           `emit the display list.`
       );
-    const drawn = this.filtered(items);
+    const drawn = this.filtered(items, pageBox);
     if (visibility === "shape") markShapeOnly(drawn);
     return drawn;
   }
 
+  /** This node's box on the page when it is drawn at `transform`
+   *  ({@link pageBoxOf}), computed once, on first call. Its `lower` and its
+   *  `effect` read the same one. */
+  private pageBox(
+    transform: Transform | undefined,
+    toPixel: ToPixel,
+    coordinateTransform: CoordinateTransform | undefined
+  ): () => PageBox {
+    let box: PageBox | undefined;
+    return () =>
+      (box ??= pageBoxOf(
+        this.intrinsicDims!,
+        transform,
+        coordinateTransform,
+        toPixel
+      ));
+  }
+
   /** The node's drawing under its `effect` option, which filters the whole
-   *  drawing as one picture. Both {@link INTERNAL_lower} and a lent drawing
-   *  ({@link INTERNAL_lendDrawing}) draw through it. */
+   *  drawing as one picture, over the node's box on the page (`pageBox`,
+   *  `filterOver`) grown by the outlines drawn past it
+   *  ({@link outlineReach}). Both {@link INTERNAL_lower} and a lent
+   *  drawing ({@link INTERNAL_lendDrawing}) draw through it. */
   private filtered(
-    items: DisplayList.DisplayItem[]
+    items: DisplayList.DisplayItem[],
+    pageBox: () => PageBox
   ): DisplayList.DisplayItem[] {
     if (items.length === 0 || this._filter === undefined) return items;
+    // TODO(#1437): the region is the node's layout box on the page grown by
+    // its outlines and a declared slack of a few pixels (`filterOver`), so
+    // ink further past the box (rotated tick labels, overflowing text) is
+    // clipped. The right region is the drawn items' own bounds, which needs
+    // text measured in the display list.
     return [
       {
         kind: "group",
         transform: {},
-        filter: this._filter,
+        filter: filterOver(this._filter, pageBox(), this.outlineReach()),
         children: items,
       },
     ];
+  }
+
+  /** How far the outlines of this node and the nodes under it are drawn
+   *  past their boxes, the most of any ({@link strokeOverhang}). */
+  private outlineReach(): number {
+    let reach = this.strokeOverhang;
+    for (const child of this.children)
+      if (child instanceof GoFishNode)
+        reach = Math.max(reach, child.outlineReach());
+    return reach;
   }
 
   /**
@@ -3710,6 +3855,7 @@ export class GoFishNode {
     transform: Transform | undefined,
     toPixel: ToPixel,
     coordinateTransform: CoordinateTransform | undefined,
+    pageBox: () => PageBox,
     withVisibility: boolean
   ): DisplayList.DisplayItem[] {
     const [tx, ty] = displayTranslate(transform);
@@ -3722,6 +3868,12 @@ export class GoFishNode {
         coordinateTransform,
         toPixel,
         local: ([x, y]) => [x + tx, direction * y + ty],
+        pageBox,
+        toPageBox: (points) => {
+          let box: PageBox | undefined;
+          return () =>
+            (box ??= placedPageBox(points(), coordinateTransform, toPixel));
+        },
       },
       [],
       this
@@ -3803,6 +3955,8 @@ export class GoFishNode {
 
   public setRenderSession(session: RenderSession): void {
     this.renderSession = session;
+    // A pattern's unit resolves its colors in this render's scale.
+    for (const p of this.patterns) p.unit.setRenderSession(session);
     this.children.forEach((child) => {
       if (
         "setRenderSession" in child &&

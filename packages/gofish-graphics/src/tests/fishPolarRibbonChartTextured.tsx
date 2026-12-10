@@ -16,6 +16,7 @@ import { polar_DEPRECATED } from "../ast/coordinateTransforms/polar_DEPRECATED";
 import { clock } from "../ast/coordinateTransforms/clock";
 import { stackY } from "../ast/graphicalOperators/stackY";
 import { ribbon, spreadX } from "../lib";
+import * as Effect from "../families/effect";
 // import { fishData } from "../data/fish";
 
 const fishColors = {
@@ -215,7 +216,7 @@ export const testFishPolarRibbonChartTextured = (
                   fill: fishColors[d.species as keyof typeof fishColors],
                   stroke: "black",
                   strokeWidth: 3,
-                  effect: "url(#filter-drop-shadow)",
+                  effect: Effect.shadow({ x: 4, y: 4, blur: 3, color: "black" }),
                 })
               )
               .value()

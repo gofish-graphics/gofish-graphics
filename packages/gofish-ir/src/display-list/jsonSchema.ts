@@ -5,13 +5,14 @@
  * `validate.ts` — the three must agree. This is the wire artifact consumed by
  * external tooling / language servers / cross-runtime hosts.
  */
+import { ATTRIBUTE_NAME, FILTER_PRIMITIVE_TAGS } from "./schema.js";
 
 const STYLE = {
   type: "object",
   additionalProperties: false,
   properties: {
-    fill: { type: "string" },
-    stroke: { type: "string" },
+    fill: { $ref: "#/$defs/Paint" },
+    stroke: { $ref: "#/$defs/Paint" },
     strokeWidth: { type: "number" },
     opacity: { type: "number" },
     fillOpacity: { type: "number" },
@@ -68,6 +69,28 @@ export const DISPLAY_LIST_JSON_SCHEMA = {
   },
   $defs: {
     Style: STYLE,
+    Paint: {
+      anyOf: [{ type: "string" }, { $ref: "#/$defs/PatternPaint" }],
+    },
+    PatternPaint: {
+      type: "object",
+      required: ["kind", "unit", "w", "h", "origin"],
+      additionalProperties: false,
+      properties: {
+        kind: { const: "pattern" },
+        unit: { type: "array", items: { $ref: "#/$defs/DisplayItem" } },
+        w: { type: "number", exclusiveMinimum: 0 },
+        h: { type: "number", exclusiveMinimum: 0 },
+        origin: {
+          type: "array",
+          items: { type: "number" },
+          minItems: 2,
+          maxItems: 2,
+        },
+        angle: { type: "number" },
+        background: { type: "string" },
+      },
+    },
     DisplayItem: {
       oneOf: [
         { $ref: "#/$defs/RectItem" },
@@ -94,26 +117,46 @@ export const DISPLAY_LIST_JSON_SCHEMA = {
           },
         },
         filter: {
-          oneOf: [
-            {
+          type: "object",
+          required: ["region", "primitives"],
+          additionalProperties: false,
+          properties: {
+            region: {
               type: "object",
-              required: ["kind", "value"],
+              required: ["x", "y", "w", "h"],
               additionalProperties: false,
               properties: {
-                kind: { const: "css" },
-                value: { type: "string" },
+                x: { type: "number" },
+                y: { type: "number" },
+                w: { type: "number" },
+                h: { type: "number" },
               },
             },
-            {
-              type: "object",
-              required: ["kind"],
-              additionalProperties: false,
-              properties: { kind: { const: "luminanceToAlpha" } },
+            primitives: {
+              type: "array",
+              items: { $ref: "#/$defs/FilterPrimitive" },
             },
-          ],
+          },
         },
         children: { type: "array", items: { $ref: "#/$defs/DisplayItem" } },
         ...BASE_PROPS,
+      },
+    },
+    FilterPrimitive: {
+      type: "object",
+      required: ["tag"],
+      additionalProperties: false,
+      properties: {
+        tag: { enum: [...FILTER_PRIMITIVE_TAGS] },
+        attrs: {
+          type: "object",
+          propertyNames: { pattern: ATTRIBUTE_NAME.source },
+          additionalProperties: { type: ["string", "number"] },
+        },
+        children: {
+          type: "array",
+          items: { $ref: "#/$defs/FilterPrimitive" },
+        },
       },
     },
     RectItem: {
