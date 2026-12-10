@@ -747,15 +747,14 @@ its transform, with no drawing code of any one space:
   the transform as a rect's midline is, so it bends with the space.
 - An axis is the grid line at an edge of the box, or at a value of the
   coordinate before its own, cyclically (`at`). In a box of two coordinates
-  that is the other coordinate. In a ternary space, whose three coordinates
-  are shares of a whole, the third is the whole less the other two, and a
-  line of constant coordinate runs only where all three are in the window,
-  so the axis of `a` is the side where `c` is 0, of `b` the side where `a` is
-  0, and of `c` the side where `b` is 0: the clockwise order of the USDA
-  soil triangle. Left out, it sits at the start edge, or at
-  the end edge when that coordinate has `HasZero` (its start is the point
-  the space grows from): a polar angle axis is the outer ring, and the
-  radius axis is the spoke at angle 0.
+  that is the other coordinate. A line of constant coordinate runs where
+  every coordinate is in its range, read off the space's coordinate map
+  (`coordinateMap.ts`). In a ternary space the third coordinate is `100 - a
+  - b`, so the axis of `a`is the side where`c`is 0, of`b`the side where`a`is 0, and of`c`the side where`b`is 0: the clockwise order of the
+USDA soil triangle. Left out, it sits at the start edge, or at
+the end edge when that coordinate has`HasZero` (its start is the point
+    the space grows from): a polar angle axis is the outer ring, and the
+    radius axis is the spoke at angle 0.
 - A tick is a straight segment of the page, 4 px long. It continues the grid
   line of its value out of the box: it leaves the axis the way its own
   coordinate's line of constant value runs there (`pageDirection`), which is

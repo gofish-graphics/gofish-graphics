@@ -41,9 +41,9 @@ export const ternary = (): CoordinateTransform => {
     coordinates: [
       { name: "a", window },
       { name: "b", window },
-      { name: "c", window },
+      // c is the whole less a and b.
+      { name: "c", window, of: { gradient: [-1, -1], offset: WHOLE } },
     ],
-    whole: WHOLE,
     // Used only before `fit` has run: the unit triangle.
     transform: unitPoint,
     domain: [

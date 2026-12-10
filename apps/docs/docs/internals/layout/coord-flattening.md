@@ -7,6 +7,7 @@ status: draft
 covers:
   - packages/gofish-graphics/src/ast/coordinateTransforms/coord.tsx
   - packages/gofish-graphics/src/ast/coordinateTransforms/bake.ts
+  - packages/gofish-graphics/src/ast/coordinateTransforms/coordinateMap.ts
   - packages/gofish-graphics/src/ast/paintOrder.ts
 ---
 
@@ -408,18 +409,35 @@ cannot ride `renderData` as the old `innerRadius` number did. `geo` memoizes its
 size hands back the SAME closure instead of a fresh one per frame.
 
 A `ternary` space is framed the same way, with a window of `[0, 100]` on
-each of its coordinates. It declares three coordinates and a `whole` (100),
-the one way a space may have three: the box has two dimensions, so three
-shares of a whole have only two degrees of freedom (barycentric coordinates
-are that domain fact, not a design choice). The first two, `a` and `b`, are
-the box's axes, and `c` is the whole less them. A point is written in all
-three and divided by their sum (`sharesOfWhole` in `dims.ts`, applied where
-a `dims` bag is merged and where a data `polygon` ring meets its scope), so
-under such a space the scope has no axis names of its own, only the `point`
-they are written in. Its `fit` is affine: the unit triangle's two sides and
-height, scaled into the box with one factor, so the triangle stays
-equilateral. For guides the third coordinate's space is its window, as the
-box's two are.
+each of its coordinates. How a space's coordinates sit in its box is one
+map (`coordinateMap.ts`). The first two coordinates are the box's axes, in
+order, since they are what the transform takes. A third coordinate is not
+free, because the box has two dimensions: it declares itself as an affine
+function of the box point (`of`, in data units), and the space then has one
+linear relation among its three coordinates, the null vector of their
+gradients. `ternary`'s `c` is `100 - a - b`, so the relation is
+`a + b + c = 100`. Two coordinates are the identity case, with no relation.
+
+Three places read the map:
+
+- A point (`pointOnAxes` in `dims.ts`, where a `dims` bag is merged) is
+  written in all three coordinates and scaled so the relation holds
+  (`pointOf`). Shares in percent and raw counts both work. Its first two
+  coordinates are then its box point. Under such a space the scope has no
+  axis names of its own, only the `point` they are written in.
+- A data `polygon` ring may list `[a, b, c]` vertices, placed the same way.
+- The guides solve for the box point where two coordinates hold given
+  values, and clip a line of constant coordinate to where every coordinate
+  is in its range: an axis's range is the box's side, and the third's is its
+  window.
+
+A coordinate that is not an axis has no content laid out along it, so its
+space is its window. That space is in the quantity its points were written
+with, which the scope reports back to the coord (`wrote`), so its axis is
+titled by the field bound to it, as the box's axes are. Its data-to-coordinate
+map follows from the axes it reads, which must share a scale. Its `fit` is
+affine: the unit triangle's two sides and height, scaled into the box with
+one factor, so the triangle stays equilateral.
 
 The axis and grid overlays `coord.lower` draws are the polar family's: they read
 `domain` as (theta, r) and tile ticks across the angular budget. Under a fitted

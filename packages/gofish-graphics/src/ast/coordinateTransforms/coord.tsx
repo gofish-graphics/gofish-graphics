@@ -43,6 +43,9 @@ import {
   type Guides,
 } from "../axes/coordGuides";
 import { createNodeOperator } from "../withGoFish";
+import { axisOfCoordinate, coordinateMap, type Affine } from "./coordinateMap";
+import { joinAllUnits, valueUnits } from "../underlyingSpace";
+import type { MaybeValue } from "../data";
 import { computeTransformedBoundingBox } from "./coordUtils";
 import { empty, union } from "../../util/bbox";
 import type { CoordAxesOptions } from "../gofish";
@@ -97,18 +100,14 @@ export type CoordinateTransform = {
    * options may use inside this space. Absent: the coordinates are `x` and
    * `y`, with no traits and no window.
    *
-   * Two coordinates are the box's two axes. Three are shares of a `whole`
-   * (ternary): the box has two dimensions, so the third is not free, and
-   * that is the one way a space may have three (a domain-inherent case,
-   * which is what barycentric coordinates are). The first two are the box's
-   * axes and the third is the whole less them. A point is written in all
-   * three and scaled so they add to the whole (`sharesOfWhole` in dims.ts),
-   * and each is read on [0, whole], so such a space frames its own window
-   * (`fit`) and its box is in data units.
+   * The first two coordinates are the box's two axes, in order: they are
+   * what `transform` takes. A third, if any, is a function of the box point
+   * ({@link Dependent}): the box has two dimensions, so a third coordinate
+   * is not free (a ternary space's `c` is 100 less `a` and `b`). The
+   * coordinates and the box are one map ({@link coordinateMap}), which places
+   * a point, a polygon's data ring and the guides.
    */
-  coordinates?: [Coordinate, Coordinate] | [Coordinate, Coordinate, Coordinate];
-  /** What three coordinates are shares of (see `coordinates`). */
-  whole?: number;
+  coordinates?: [Coordinate, Coordinate] | [Coordinate, Coordinate, Dependent];
   /**
    * Set by the polar family (`polar()`, `clock()`; see `polarPreset`): axis 0
    * is an angle θ and axis 1 a radius r. Polar geometry (petals, the arc
@@ -175,6 +174,19 @@ export type Coordinate = {
   window?: IntervalLib.Interval;
 };
 
+/**
+ * A coordinate that is not an axis of the box: an affine function of the box
+ * point, in data units (`of`), read on its own `window`, since no content
+ * is laid out along it to give it one. A point is written in every
+ * coordinate at once and scaled to satisfy the relation the three have
+ * (`pointOf` in coordinateMap.ts). Its data units are the box's, through the
+ * scopes' maps, so a space with one frames its own window (`fit`).
+ */
+export type Dependent = Coordinate & {
+  of: Affine;
+  window: IntervalLib.Interval;
+};
+
 /** A space's coordinates: the ones it declares, or `x` and `y`. */
 export const coordinatesOf = (t: CoordinateTransform): Coordinate[] =>
   t.coordinates ?? [{ name: "x" }, { name: "y" }];
@@ -228,11 +240,12 @@ export const coord = createNodeOperator(
     // The axes and grid lines the chart asked for, per coordinate, keyed by
     // the coordinate's names (`coordGuides`).
     const coordinates = coordinatesOf(coordTransform);
-    if ((coordinates.length === 3) !== (coordTransform.whole !== undefined))
-      throw new Error(
-        `[gofish] the "${coordTransform.type}" coordinate space: three ` +
-          `coordinates are shares of a whole, and only three have one.`
-      );
+    const dependents = coordinates.slice(2) as Dependent[];
+    const map = coordinateMap(dependents.map((c) => c.of));
+    // What each coordinate is written with, heard from the points placed in
+    // it (`PointCoordinates.wrote`): the quantity a coordinate that is not an
+    // axis reads, for its axis's title.
+    const written: MaybeValue<number>[][] = coordinates.map(() => []);
     const guideNames = coordinates.map((c) => c.name);
     const guideRead = readGuideOptions(axes, grid, guideNames);
     const guidesOn = guideRead.some((g) => g.on || g.grid);
@@ -586,17 +599,24 @@ export const coord = createNodeOperator(
                 transform: effectiveTransform,
                 stored: inPixels(effectiveTransform),
                 budget,
-                // A coordinate past the box's two axes (a ternary space's
-                // third) holds its window, as each of the box's does.
-                spaces: [
-                  ...(spaceRef.current ?? [UNDEFINED, UNDEFINED]),
-                  ...coordinates
-                    .slice(2)
-                    .map((c) => CONTINUOUS(c.window!, "pinned")),
-                ],
+                // An axis's coordinate holds what the content laid out on
+                // that axis; a coordinate that is not an axis holds its
+                // window, in the quantity its points were written with.
+                spaces: coordinates.map((c, k) => {
+                  const axis = axisOfCoordinate(k);
+                  return axis !== undefined
+                    ? (spaceRef.current?.[axis] ?? UNDEFINED)
+                    : CONTINUOUS(
+                        c.window!,
+                        "pinned",
+                        joinAllUnits(written[k].map(valueUnits), true, {
+                          where: `the "${c.name}" coordinate`,
+                        })
+                      );
+                }),
                 scopes: [scopeX, scopeY],
                 traits: coordinates.map((c) => c.traits ?? {}),
-                whole: coordTransform.whole,
+                map,
                 names: guideNames,
                 content: children,
               })
@@ -768,7 +788,15 @@ export const coord = createNodeOperator(
     // resolveAliases can rebind the axis-name scope for the coord's subtree.
     coordNode._space = {
       coordinates: coordTransform.coordinates?.map((c) => c.name),
-      whole: coordTransform.whole,
+      // Coordinates that are not each an axis take a point in all of them.
+      point:
+        map.dependency === undefined
+          ? undefined
+          : {
+              names: guideNames,
+              map,
+              wrote: (k, v) => written[k].push(v),
+            },
       type: coordTransform.type,
     };
     // The coord's own box lives in its parent's space, so its `dims` option

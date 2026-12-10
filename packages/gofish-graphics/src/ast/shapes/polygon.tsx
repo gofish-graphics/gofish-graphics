@@ -14,7 +14,8 @@ import {
   ringsEnclosingCircle,
 } from "../geometry";
 import { GoFishAST } from "../_ast";
-import { Size, sharesOfWhole, type AxisScope } from "../dims";
+import { Size, type AxisScope } from "../dims";
+import { pointOf } from "../coordinateTransforms/coordinateMap";
 import { UNDEFINED, UnderlyingSpace, CONTINUOUS } from "../underlyingSpace";
 import { createMark } from "../withGoFish";
 import { nameableMark, type NameableMark } from "../marks/createOperator";
@@ -42,8 +43,8 @@ export type PolygonProps = {
    *   - a `value([...])` (what a field-bound `points` produces) is in DATA
    *     coordinates, so the vertices go through the axis position scales and the
    *     polygon places itself, exactly as a data-positioned `rect` does. A
-   *     vertex is `[x, y]`, or, under a space whose coordinates are three
-   *     shares of a whole (ternary), `[a, b, c]` in those coordinates
+   *     vertex is `[x, y]`, or, under a space whose coordinates are not
+   *     each an axis (ternary), `[a, b, c]` in those coordinates
    *     ({@link ringInScope}).
    */
   points: MaybeValue<Ring>;
@@ -201,10 +202,10 @@ export const Polygon = ({
 
 /**
  * A data ring's vertices on the box's axes. Under a space whose coordinates
- * are three shares of a whole (ternary), a vertex of three numbers is a
- * point in those coordinates, scaled so they add to the whole
- * (`sharesOfWhole`), as a scatter's point is; a vertex of two is on the
- * box's axes, `x` and `y`, in every space.
+ * are not each an axis (ternary), a vertex of three numbers is a point in
+ * those coordinates, placed by the space's map (`pointOf`) as a scatter's
+ * point is; a vertex of two is on the box's axes, `x` and `y`, in every
+ * space.
  */
 const ringInScope = (ring: Ring, scope: AxisScope): Ring =>
   ring.every((vertex) => (vertex as number[]).length === 2)
@@ -220,10 +221,7 @@ const ringInScope = (ring: Ring, scope: AxisScope): Ring =>
                 ? "."
                 : ` or [${scope.point.names.join(", ")}].`)
           );
-        return sharesOfWhole(v, scope.point.whole, "polygon") as [
-          number,
-          number,
-        ];
+        return pointOf(scope.point.map, v, "polygon") as [number, number];
       });
 
 /** `fill`/`stroke` are color channels, as on `rect`: a field name (or

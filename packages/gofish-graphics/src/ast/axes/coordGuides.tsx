@@ -61,6 +61,13 @@ import type {
   CoordinateTransform,
 } from "../coordinateTransforms/coord";
 import {
+  axisOfCoordinate,
+  coordinateAt,
+  pointWhere,
+  stepWhere,
+  type CoordinateMap,
+} from "../coordinateTransforms/coordinateMap";
+import {
   AXIS_COLOR,
   LABEL_FONT_SIZE,
   LABEL_TICK_GAP,
@@ -363,8 +370,8 @@ export type GuideFrame = {
   traits: AxisTraits[];
   /** The coordinates' names (`theta`, `r`; `x`, `y` where none). */
   names: string[];
-  /** What three coordinates are shares of (a ternary space's). */
-  whole?: number;
+  /** How the coordinates sit in the box (`coordinateMap`). */
+  map: CoordinateMap;
   /** The coord's content, laid out and placed in its frame. */
   content: readonly GoFishAST[];
 };
@@ -405,38 +412,42 @@ type PlacedLabel = {
 };
 
 /**
- * The geometry of a coord's coordinates in its box, in coordinate units: the
- * box's axis k holds coordinate k. A third coordinate is a share of `whole`,
- * the whole less the first two, and every coordinate is read on
- * [0, whole] (a ternary space, whose box is in data units).
+ * The geometry of a coord's coordinates in its box, in coordinate units,
+ * read off its map (`coordinateMap`). `range(k)` is where coordinate k is
+ * in the box: an axis's is the box's side, `[0, budget]`, and a coordinate
+ * that is not an axis has its own window, since the box does not bound it.
  */
-function coordinateGeometry(budget: [number, number], whole?: number) {
-  /** All the coordinates where coordinate `i` is `ci` and coordinate `j`
-   *  is `cj`. */
-
+function coordinateGeometry(
+  map: CoordinateMap,
+  range: (k: number) => [number, number]
+) {
   /** The box point where coordinate `i` is `ci` and coordinate `j` is
    *  `cj`. */
-  const pointAt = (i: number, ci: number, j: number, cj: number): Pt => {
-    const v = [0, 0];
-    v[i] = ci;
-    v[j] = cj;
-    if (whole !== undefined) v[3 - i - j] = whole - ci - cj;
-    return [v[0], v[1]];
-  };
+  const pointAt = (i: number, ci: number, j: number, cj: number): Pt =>
+    pointWhere(map, i, ci, j, cj);
   /** The direction in the box in which coordinate `i` stays and coordinate
-   *  `j` grows by `s` (the third, if any, takes up the change). */
-  const step = (i: number, j: number, s: number): Pt => {
-    const d = [0, 0];
-    d[j] = s;
-    if (whole !== undefined) d[3 - i - j] = -s;
-    return [d[0], d[1]];
+   *  `j` grows by `s`. */
+  const step = (i: number, j: number, s: number): Pt => stepWhere(map, i, j, s);
+  /** The values coordinate `i` takes in the box along the line where
+   *  coordinate `j` is `cj`: where every coordinate is in its range. */
+  const run = (i: number, j: number, cj: number): [number, number] => {
+    const p0 = pointAt(i, 0, j, cj);
+    const d = step(j, i, 1);
+    let lo = -Infinity;
+    let hi = Infinity;
+    map.coordinates.forEach(({ gradient }, k) => {
+      // Coordinate k is `beta + alpha * t` where coordinate i is t.
+      const alpha = gradient[0] * d[0] + gradient[1] * d[1];
+      if (alpha === 0) return;
+      const beta = coordinateAt(map, k, p0);
+      const [L, H] = range(k);
+      const a = (L - beta) / alpha;
+      const b = (H - beta) / alpha;
+      lo = Math.max(lo, Math.min(a, b));
+      hi = Math.min(hi, Math.max(a, b));
+    });
+    return [lo, hi];
   };
-  /** The values coordinate `i` takes in the box where coordinate `j` is
-   *  `cj`. */
-  const run = (i: number, cj: number): [number, number] =>
-    whole === undefined
-      ? [0, budget[i]]
-      : [Math.max(0, -cj), Math.min(whole, whole - cj)];
   return { pointAt, step, run };
 }
 
@@ -450,15 +461,15 @@ export function coordGuides(read: GuideRead[], frame: GuideFrame): Guides {
   const { transform: T, budget, spaces, scopes, traits, names } = frame;
   const n = names.length;
   const before = (k: number): number => (k + n - 1) % n;
-  const { pointAt, step, run } = coordinateGeometry(budget, frame.whole);
+  const { map } = frame;
   /** The line where coordinate `j` is `cj`, running over coordinate `i`:
    *  its two ends in the box. */
   const segment = (i: number, j: number, cj: number): [Pt, Pt] => {
-    const [lo, hi] = run(i, cj);
+    const [lo, hi] = run(i, j, cj);
     return [pointAt(i, lo, j, cj), pointAt(i, hi, j, cj)];
   };
   const lineOn = (k: number, j: number, e: number): Pt[] => {
-    const [lo, hi] = run(k, e);
+    const [lo, hi] = run(k, j, e);
     return Array.from({ length: LINE_SAMPLES + 1 }, (_, i) =>
       T.transform(pointAt(k, lo + ((hi - lo) * i) / LINE_SAMPLES, j, e))
     );
@@ -471,30 +482,67 @@ export function coordGuides(read: GuideRead[], frame: GuideFrame): Guides {
     (n): n is GoFishNode => n instanceof GoFishNode
   );
   const dirY = nodes.length > 0 ? yDirection(nodes[0]) : 1;
+  // Only an axis of the box has bands: a coordinate that is not an axis
+  // has no content laid out along it.
   const keyCenter = (k: number, key: string): number | undefined => {
-    if (k > 1) return undefined;
+    const axis = axisOfCoordinate(k);
+    if (axis === undefined) return undefined;
     keys ??= Object.assign({}, ...nodes.map(collectKeyMap));
     const node = keys![key];
     if (node === undefined) return undefined;
-    let c = node.dims[k].center;
+    let c = node.dims[axis].center;
     if (c === undefined) return undefined;
     for (
       let p = node.parent;
       p !== undefined && p !== frame.coord;
       p = p.parent
     )
-      c += p.projectedTranslate(k as 0 | 1) ?? 0;
-    return k === 1 ? c * dirY : c;
+      c += p.projectedTranslate(axis) ?? 0;
+    return axis === 1 ? c * dirY : c;
   };
-  // The data-to-coordinate map of a continuous coordinate. A coordinate
-  // past the box's axes is a share of the whole, in data units, as the box
-  // of a space of shares is.
-  const frameOf = (k: number) =>
-    !isCONTINUOUS(spaces[k])
+  // The data-to-coordinate map of a continuous coordinate. An axis's is its
+  // scope's. A coordinate that is not an axis is `gradient · p + offset` in
+  // coordinates as in data, so its map has the scale of the axes it reads,
+  // which must share one, and the origin `gradient · O + offset (1 − σ)`.
+  const frameOf = (k: number) => {
+    if (!isCONTINUOUS(spaces[k])) return undefined;
+    const axis = axisOfCoordinate(k);
+    if (axis !== undefined) return scopeFrame(scopes[axis]);
+    const { gradient, offset } = map.coordinates[k];
+    let sigma: number | undefined;
+    let origin = offset;
+    for (const a of [0, 1] as const) {
+      if (gradient[a] === 0) continue;
+      const f = scopeFrame(scopes[a]);
+      if (f === undefined) return undefined;
+      if (sigma !== undefined && f.sigma !== sigma)
+        throw new Error(
+          `[gofish] the "${names[k]}" coordinate reads two axes of ` +
+            `different scales, so it has no one scale of its own.`
+        );
+      sigma = f.sigma;
+      origin += gradient[a] * f.originPx;
+    }
+    return sigma === undefined
       ? undefined
-      : k < 2
-        ? scopeFrame(scopes[k])
-        : { sigma: 1, originPx: 0 };
+      : { sigma, originPx: origin - offset * sigma };
+  };
+  // Where each coordinate is in the box (`coordinateGeometry`).
+  const range = (k: number): [number, number] => {
+    const axis = axisOfCoordinate(k);
+    if (axis !== undefined) return [0, budget[axis]];
+    const f = frameOf(k);
+    const w = spaces[k];
+    if (f === undefined || !isCONTINUOUS(w))
+      throw new Error(
+        `[gofish] the "${names[k]}" coordinate has no window in the box.`
+      );
+    return [
+      f.sigma * w.dataInterval.min + f.originPx,
+      f.sigma * w.dataInterval.max + f.originPx,
+    ];
+  };
+  const { pointAt, step, run } = coordinateGeometry(map, range);
   const mapOf = (k: number) => {
     const f = frameOf(k);
     return f === undefined
@@ -533,12 +581,12 @@ export function coordGuides(read: GuideRead[], frame: GuideFrame): Guides {
     // chart).
     const at: GuideAt =
       axis?.at ?? (traits[j].HasZero !== undefined ? "end" : "start");
-    const [jLo, jHi] = run(j, 0);
+    const [jLo, jHi] = run(j, k, 0);
     const edge =
       at === "start" ? jLo : at === "end" ? jHi : coordinateOf(j, at);
     const sign: 1 | -1 = at === "end" ? 1 : -1;
     const line = lineOn(k, j, edge);
-    const [lo, hi] = run(k, edge);
+    const [lo, hi] = run(k, j, edge);
 
     let ticks: { c: number; text: string }[] = [];
     const ordinal = isORDINAL(space);
@@ -690,7 +738,7 @@ export function coordGuides(read: GuideRead[], frame: GuideFrame): Guides {
       place(
         undefined,
         {
-          at: pointAt(k, run(k, edge)[1], j, edge),
+          at: pointAt(k, run(k, j, edge)[1], j, edge),
           dir: step(j, k, 1),
           length: 0,
           gap: TITLE_CONTENT_GAP,

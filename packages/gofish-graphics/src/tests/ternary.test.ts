@@ -22,8 +22,10 @@ function map() {
   const t = Coord.ternary();
   check("the type is ternary", t.type === "ternary");
   check(
-    "three coordinates a, b, c, shares of 100",
-    t.coordinates.map((c: any) => c.name).join() === "a,b,c" && t.whole === 100
+    "three coordinates a, b, c, and c is 100 less a and b",
+    t.coordinates.map((c: any) => c.name).join() === "a,b,c" &&
+      JSON.stringify(t.coordinates[2].of) ===
+        JSON.stringify({ gradient: [-1, -1], offset: 100 })
   );
   const fitted = t.fit({ size: [200, 200], padding: 0 });
   const s = 200; // width-bound: 200 * H < 200
@@ -203,9 +205,23 @@ async function guides() {
   );
   const texts = textsOf(dl);
   check(
-    "the axes are titled by their fields, and c by its name",
+    "the axes are titled by their fields",
     ["a", "b", "c"].every((t) => texts.includes(t)),
     texts
+  );
+  const soil = await chart([{ clay: 20, sand: 30, silt: 50 }], {
+    coord: Coord.ternary(),
+    axes: true,
+  })
+    .flow(scatter({ dims: { a: "clay", b: "sand", c: "silt" } }))
+    .mark(circle({ r: 2 }))
+    .toDisplayList({ w: 400, h: 400 });
+  const soilTexts = textsOf(soil);
+  check(
+    "every axis is titled by the field bound to its coordinate, c too",
+    ["clay", "sand", "silt"].every((t) => soilTexts.includes(t)) &&
+      !soilTexts.includes("c"),
+    soilTexts
   );
 }
 
@@ -249,7 +265,7 @@ async function roundTrip() {
     JSON.stringify(doc.root).slice(0, 300)
   );
   const rebuilt = Serialize.rebuild("coord", "ternary", {});
-  check("rebuild gives Coord.ternary()", rebuilt.type === "ternary" && rebuilt.whole === 100);
+  check("rebuild gives Coord.ternary()", rebuilt.type === "ternary" && rebuilt.coordinates.length === 3);
   const direct = await c.toDisplayList({ w: 300, h: 300 });
   const back = await Serialize.buildIR(JSON.parse(JSON.stringify(doc))).toDisplayList({ w: 300, h: 300 });
   check(

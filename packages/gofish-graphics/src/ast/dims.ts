@@ -1,5 +1,9 @@
 import { Frontend } from "gofish-ir";
-import { getValue, isValue, scaleValue, type MaybeValue } from "./data";
+import { isValue, scaleValue, type MaybeValue } from "./data";
+import {
+  pointOf,
+  type CoordinateMap,
+} from "./coordinateTransforms/coordinateMap";
 import { computeAesthetic } from "../util";
 import {
   heldLength,
@@ -169,43 +173,21 @@ export type AxisScope = {
    *  (`"polar"`, `"geo"`, ...), if any: there the layout frame is not the
    *  screen. */
   readonly warpedBy?: string;
-  /** The coordinates of a space whose coordinates are not its box's axes
-   *  (a ternary space's three), and the whole they are shares of. A point
-   *  there is written in all of them ({@link sharesOfWhole}). */
+  /** The coordinates of a space whose coordinates are not each an axis of
+   *  its box (a ternary space's three): a point there is written in all of
+   *  them. */
   readonly point?: PointCoordinates;
 };
 
-/** A space's coordinates that are shares of a whole: their names, in order,
- *  and the whole. */
+/** A space's coordinates when they are not each an axis of its box: their
+ *  names, in order, the map that places a point written in all of them
+ *  ({@link pointOf}), and where the space hears what each coordinate was
+ *  written with (`wrote`): the values give the coordinates past the box's
+ *  axes their quantity, so their axes are titled as the box's are. */
 export type PointCoordinates = {
   readonly names: readonly string[];
-  readonly whole: number;
-};
-
-/**
- * A point given in coordinates that are shares of a whole, as a point of the
- * box: each coordinate scaled by the whole over their sum, so the shares
- * add to the whole (what barycentric coordinates mean, so percents and raw
- * counts both work), and the first two of them, which are the box's axes.
- * A data value keeps its quantity and field (`scaleValue`). Coordinates that
- * add to zero, or to no finite number, have no point.
- */
-export const sharesOfWhole = (
-  values: readonly MaybeValue<number>[],
-  whole: number,
-  where: string
-): [MaybeValue<number>, MaybeValue<number>] => {
-  const sum = values.reduce<number>(
-    (s, v) => s + (isValue(v) ? (getValue(v) as number) : v),
-    0
-  );
-  if (!(Number.isFinite(sum) && sum !== 0))
-    throw new Error(
-      `${where}: the coordinates of a point add to ${sum}, so they are no ` +
-        `shares of a whole.`
-    );
-  const k = whole / sum;
-  return [scaleValue(k, values[0]), scaleValue(k, values[1])];
+  readonly map: CoordinateMap;
+  readonly wrote: (k: number, value: MaybeValue<number>) => void;
 };
 
 /** The scope outside every coordinate space. */
@@ -216,15 +198,15 @@ export const BASE_AXIS_SCOPE: AxisScope = { names: { x: 0, y: 1 } };
  *  `y`), and the transform's type. */
 export type SpaceDeclaration = {
   coordinates?: readonly string[];
-  /** Set when the coordinates are three shares of this whole: then they are
-   *  not each an axis, and a point is written in all of them. */
-  whole?: number;
+  /** Set when the coordinates are not each an axis (three of a plane):
+   *  then a point is written in all of them. */
+  point?: PointCoordinates;
   type: string;
 };
 
 /** The scope inside a coordinate space: `x`/`y` plus the names of the
  *  coordinates its transform declares, coordinate k on axis k, or, for
- *  coordinates that are shares of a whole, the {@link PointCoordinates} a
+ *  coordinates that are not each an axis, the {@link PointCoordinates} a
  *  point is written in. Every space
  *  establishes its own names, so the innermost one wins and an outer space's
  *  names are not visible inside it. `warpedBy` is the space's own type
@@ -233,14 +215,10 @@ export const axisScopeFor = (
   space: SpaceDeclaration,
   outer: AxisScope
 ): AxisScope => {
-  const { coordinates = [], whole } = space;
+  const { coordinates = [], point } = space;
   const warpedBy = space.type === "linear" ? outer.warpedBy : space.type;
-  if (whole !== undefined)
-    return {
-      names: BASE_AXIS_SCOPE.names,
-      warpedBy,
-      point: { names: coordinates, whole },
-    };
+  if (point !== undefined)
+    return { names: BASE_AXIS_SCOPE.names, warpedBy, point };
   let names = BASE_AXIS_SCOPE.names;
   if (coordinates.length > 0) {
     const own: Record<string, Direction> = { ...BASE_AXIS_SCOPE.names };
@@ -264,9 +242,9 @@ export const resolveAxisName = (
   if (scope.point?.names.includes(name))
     throw new Error(
       `${where}: "${name}" is a coordinate of this space, but not an axis of ` +
-        `its box: its coordinates are shares of ${scope.point.whole}, so a ` +
-        `point is written in all of ${scope.point.names.join(", ")} at once, ` +
-        `and an axis is x or y.`
+        `its box: its coordinates are not independent, so a point is ` +
+        `written in all of ${scope.point.names.join(", ")} at once, and an ` +
+        `axis is x or y.`
     );
   const names = Object.keys(scope.names).join(", ");
   throw new Error(
@@ -414,9 +392,9 @@ export const mergeAxisDims = (
 };
 
 /**
- * A `dims` bag with a point written in coordinates that are shares of a
- * whole ({@link PointCoordinates}) rewritten onto the box's axes, `x` and
- * `y` ({@link sharesOfWhole}). Such a point names all of its coordinates,
+ * A `dims` bag with a point written in coordinates that are not each an axis
+ * ({@link PointCoordinates}) rewritten onto the box's axes, `x` and `y`
+ * ({@link pointOf}). Such a point names all of its coordinates,
  * each as a point (a bare value, or `{ center }`): one alone has no place,
  * since where it lands depends on the others. Any other bag is returned as
  * it is.
@@ -435,8 +413,8 @@ const pointOnAxes = (
     throw new Error(
       `${form.where}: ${given.join(", ")} without ` +
         `${point.names.filter((n) => !given.includes(n)).join(", ")}. ` +
-        `This space's coordinates are shares of ${point.whole}, so a point ` +
-        `is written in all of ${all}.`
+        `This space's coordinates are not independent, so a point is ` +
+        `written in all of ${all}.`
     );
   for (const name of ["x", "y"])
     if (entries[name] !== undefined)
@@ -449,25 +427,24 @@ const pointOnAxes = (
     const keys = Object.keys(entry);
     if (keys.length !== 1 || keys[0] !== "center")
       throw new Error(
-        `${form.where}.${name}: a coordinate that is a share of a whole is ` +
-          `a point, a bare value or { center }.`
+        `${form.where}.${name}: a coordinate that is not an axis is a ` +
+          `point, a bare value or { center }.`
       );
     return entry.center;
   });
-  // A scatter's values are lists, one entry per child; any other's are one
-  // point, a list of one.
+  // A scatter's values are lists, one entry per child (its form says so,
+  // `perChild`: a value there is a column, and the rewrite is per row, so
+  // the form, not this space, decides the shape); any other's are one point,
+  // a list of one.
   const lists = (
     form.perChild ? values : values.map((v) => [v])
   ) as MaybeValue<number>[][];
-  const at = lists[0].map((_, i) =>
-    lists.some((v) => v[i] === undefined)
-      ? undefined
-      : sharesOfWhole(
-          lists.map((v) => v[i]),
-          point.whole,
-          form.where
-        )
-  );
+  const at = lists[0].map((_, i) => {
+    if (lists.some((v) => v[i] === undefined)) return undefined;
+    const row = lists.map((v) => v[i]);
+    row.forEach((v, k) => point.wrote(k, v));
+    return pointOf(point.map, row, form.where);
+  });
   const onAxes = form.perChild
     ? [at.map((p) => p?.[0]), at.map((p) => p?.[1])]
     : at[0]!;
