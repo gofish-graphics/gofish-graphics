@@ -183,7 +183,29 @@ export type CoordinateTransform = {
      * past the path, which is the plot. Absent: the extent holds it.
      */
     image?: BoundingBox;
+    /** Which way the surface faces the reader at a point of the budget
+     *  ({@link CoordinateTransform.facing}). */
+    facing?: (point: [number, number]) => number;
+    /** The edge of what is seen, in the budget
+     *  ({@link CoordinateTransform.outline}). */
+    outline?: [number, number][];
   };
+  /**
+   * Which way the space's surface faces the reader at a point, in the
+   * frame `transform` reads (a geo projection onto a solid): positive where
+   * it faces the reader, negative where it faces away. What is drawn
+   * through the space is cut where it changes sign, and only the part that
+   * faces the reader is drawn (`adaptiveResamplePath`); a mark placed at a
+   * point that faces away is not drawn. Set by `fit`. Absent: every point
+   * faces the reader.
+   */
+  facing?: (point: [number, number]) => number;
+  /**
+   * The edge of what is seen, a closed ring of points in the frame
+   * `transform` reads, in order around it. A closed shape that `facing`
+   * cuts is joined along it, and the space's grid draws it. Set by `fit`.
+   */
+  outline?: [number, number][];
   /**
    * The shape the space reads to build its map, and never draws
    * (`Coord.along(path)`, `Coord.envelope(shape)`): an inline shape (a
@@ -286,13 +308,18 @@ const boxOnAxis = (
  * plane point comes back in y-down pixels too. The one place a coordinate
  * space's handedness meets the canvas's.
  */
-export const inPixels = (t: CoordinateTransform): CoordinateTransform => ({
-  ...t,
-  transform: ([x, y]) => {
-    const [px, py] = t.transform([x, -y]);
-    return [px, -py];
-  },
-});
+export const inPixels = (t: CoordinateTransform): CoordinateTransform => {
+  const { facing, outline } = t;
+  return {
+    ...t,
+    transform: ([x, y]) => {
+      const [px, py] = t.transform([x, -y]);
+      return [px, -py];
+    },
+    facing: facing && (([x, y]) => facing([x, -y])),
+    outline: outline?.map(([x, y]) => [x, -y]),
+  };
+};
 
 export const coord = createNodeOperator(
   (
@@ -919,6 +946,8 @@ export const coord = createNodeOperator(
         effectiveTransform = {
           ...coordTransform,
           transform: fitted.transform,
+          facing: fitted.facing,
+          outline: fitted.outline,
         };
       } else {
         const outerR = Math.min(origW, origH) / 2 - padding;
@@ -1270,6 +1299,34 @@ export const coord = createNodeOperator(
         return false;
       };
 
+      // A mark placed at a point (no axis embedded: a dot, a text) is drawn
+      // flat there, so it is not cut: where the space faces away at that
+      // point (`facing`), it is behind the surface and is not drawn. What
+      // bends through the space is cut as it is drawn
+      // (`adaptiveResamplePath`).
+      const { facing } = pixelTransform;
+      const facesAway = (d: {
+        node: GoFishAST;
+        transform: { translate: (number | undefined)[] };
+      }): boolean => {
+        if (facing === undefined || !(d.node instanceof GoFishNode))
+          return false;
+        const dims = d.node.intrinsicDims;
+        if (
+          dims === undefined ||
+          d.node.children.length > 0 ||
+          !AXES.every((a) => dims[a]?.embedded === false)
+        )
+          return false;
+        const center = AXES.map(
+          (a) =>
+            (d.transform.translate[a] ?? 0) +
+            (dims[a].min ?? 0) +
+            (dims[a].size ?? 0) / 2
+        ) as [number, number];
+        return facing(center) <= 0;
+      };
+
       const guides = guidesRef.current;
       session.toPixel = contentToPixel;
       try {
@@ -1281,7 +1338,7 @@ export const coord = createNodeOperator(
         // boundary (a filtered node, a compositor, ...), which lowers its
         // own subtree.
         for (const d of bakeChildren(node)) {
-          if (outsideFrame(d) || readNotDrawn(d.node)) continue;
+          if (outsideFrame(d) || facesAway(d) || readNotDrawn(d.node)) continue;
           items.push(...d.node.INTERNAL_lower(pixelTransform, d.transform));
         }
         for (const g of guides?.over ?? [])

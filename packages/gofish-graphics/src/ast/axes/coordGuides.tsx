@@ -111,6 +111,8 @@ const MAX_TICKS = 10;
 const SAME_POINT = 1;
 /** Samples along an axis line for its page length and its shape. */
 const LINE_SAMPLES = 64;
+/** Lines across a grid drawn with no axis, measured to find the longest. */
+const ACROSS_SAMPLES = 8;
 
 /** Where an axis sits along the coordinate before its own: its start edge,
  *  its end edge, or a data value of that coordinate (a floating axis). */
@@ -374,6 +376,27 @@ function GuideLine(opts: { from: Pt; to: Pt; color: string }): GoFishNode {
       );
     },
     opts.color
+  );
+}
+
+/**
+ * The edge of what a space shows ({@link CoordinateTransform.outline}),
+ * drawn as it is on the page: it is where the surface turns away, so it is
+ * not cut there as the lines drawn through the space are. Its points are in
+ * the frame the space is stored in, measured from the coord's origin, where
+ * the node sits.
+ */
+function GuideOutline(): GoFishNode {
+  return guideNode(
+    "guideOutline",
+    [0, 0],
+    (_p, _self, space, toPixel) =>
+      space.outline &&
+      pathToPixelSVG(
+        path(space.outline.map(space.transform), { closed: true }),
+        toPixel
+      ),
+    AXIS_COLOR
   );
 }
 
@@ -683,10 +706,28 @@ export function coordGuides(read: GuideRead[], frame: GuideFrame): Guides {
     const at: GuideAt =
       axis?.at ?? (traits[j].HasZero !== undefined ? "end" : "start");
     const [jLo, jHi] = run(j, k, 0);
-    const edge =
-      at === "start" ? jLo : at === "end" ? jHi : coordinateOf(j, at);
+    let edge = at === "start" ? jLo : at === "end" ? jHi : coordinateOf(j, at);
     const sign: 1 | -1 = at === "end" ? 1 : -1;
-    const line = lineOn(k, j, edge);
+    let line = lineOn(k, j, edge);
+    // An edge that is one point on the page (a pole of a solid, where every
+    // meridian meets) has no room for an axis and its ticks: with no `at`,
+    // the axis sits midway across the other coordinate instead (the
+    // equator).
+    if (axis?.at === undefined && pathLength(line, false) < SAME_POINT) {
+      edge = (jLo + jHi) / 2;
+      line = lineOn(k, j, edge);
+    }
+    // A grid drawn with no axis sits on no edge: its lines are counted
+    // where they spread farthest apart, along the longest line across them
+    // (a solid's equator, or its long side). Where every line across is as
+    // long (a flat chart, the spokes of a polar one), that is the edge.
+    if (!on)
+      for (let i = 1; i <= ACROSS_SAMPLES; i++) {
+        const e = jLo + ((jHi - jLo) * i) / ACROSS_SAMPLES;
+        const l = lineOn(k, j, e);
+        if (pathLength(l, false) > pathLength(line, false) + SAME_POINT)
+          [edge, line] = [e, l];
+      }
     const [lo, hi] = run(k, j, edge);
 
     let ticks: { c: number; text: string }[] = [];
@@ -763,6 +804,10 @@ export function coordGuides(read: GuideRead[], frame: GuideFrame): Guides {
     lineOf(segment(before(k), k, c), GRID_COLOR)
   );
   const over = plans.map((p) => lineOf(segment(p.k, p.on, p.edge), AXIS_COLOR));
+  // A space with an edge to what is seen (a solid's silhouette) draws it
+  // with its grid, over the content, as an axis line.
+  if (T.outline !== undefined && read.some((r) => r.grid))
+    over.push(GuideOutline());
 
   // Ticks and labels. A tick whose segment would lie along another axis's
   // line says nothing (the radius axis's last tick, at the outer ring of a

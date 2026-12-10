@@ -12,6 +12,7 @@
 
 import { CoordinateTransform } from "./ast/coordinateTransforms/coord";
 import { catmullRomPath } from "./spline";
+import { cutAtHorizon } from "./ast/coordinateTransforms/horizon";
 import {
   Path,
   PathSegment,
@@ -114,7 +115,7 @@ function resampleLineSegment(
   transform: (p: Point) => Point,
   options: ResamplingOptions,
   depth: number,
-  result: Point[]
+  result: Sample[]
 ): void {
   if (depth <= 0) return;
   const sMid = lineSourceMidpoint(seg);
@@ -136,7 +137,7 @@ function resampleLineSegment(
     depth - 1,
     result
   );
-  result.push(pMid);
+  result.push({ src: sMid, out: pMid });
   resampleLineSegment(
     segment(sMid, seg.points[1]),
     transform,
@@ -155,7 +156,7 @@ function resampleBezierCurve(
   transform: (p: Point) => Point,
   options: ResamplingOptions,
   depth: number,
-  result: Point[]
+  result: Sample[]
 ): void {
   if (depth <= 0) return;
   // subdivideCurve1 gives the midpoint AND the sub-curves in one operation,
@@ -173,8 +174,29 @@ function resampleBezierCurve(
   )
     return;
   resampleBezierCurve(leftCurve, transform, options, depth - 1, result);
-  result.push(pMid);
+  result.push({ src: leftCurve.end, out: pMid });
   resampleBezierCurve(rightCurve, transform, options, depth - 1, result);
+}
+
+/** A point of a resampled segment: where it is in source space and where
+ *  the transform puts it. */
+export type Sample = { src: Point; out: Point };
+
+/** The samples of one segment: its ends, and between them the points the
+ *  adaptive test split it at, in order. */
+function sampleSegment(
+  seg: PathSegment,
+  transform: (p: Point) => Point,
+  opts: ResamplingOptions
+): Sample[] {
+  const start = seg.type === "line" ? seg.points[0] : seg.start;
+  const end = seg.type === "line" ? seg.points[1] : seg.end;
+  const samples: Sample[] = [{ src: start, out: transform(start) }];
+  if (seg.type === "line")
+    resampleLineSegment(seg, transform, opts, opts.maxDepth, samples);
+  else resampleBezierCurve(seg, transform, opts, opts.maxDepth, samples);
+  samples.push({ src: end, out: transform(end) });
+  return samples;
 }
 
 /**
@@ -184,6 +206,11 @@ function resampleBezierCurve(
  *
  * Each input segment is processed independently to preserve piecewise smoothness
  * and prevent smoothing across segment boundaries.
+ *
+ * Under a space that faces the reader on one side only (`facing`), the
+ * path is cut where it turns away, and only the part seen is drawn
+ * (`cutAtHorizon`): the result then has gaps, each piece starting where
+ * the one before it did not end.
  */
 export function adaptiveResamplePath(
   path: Path,
@@ -192,38 +219,11 @@ export function adaptiveResamplePath(
 ): Path {
   const opts = { ...DEFAULT_OPTIONS, ...options };
   const transform = (p: Point) => space.transform(p);
-
-  if (path.length === 0) {
-    return [];
-  }
-
-  const outputSegments: PathSegment[] = [];
-
-  // Process each input segment independently
-  for (let i = 0; i < path.length; i++) {
-    const seg = path[i];
-    const segmentPoints: Point[] = [];
-
-    // Add start point (transformed)
-    const startPoint = seg.type === "line" ? seg.points[0] : seg.start;
-    segmentPoints.push(transform(startPoint));
-
-    // Resample this segment only, collecting points into segmentPoints
-    if (seg.type === "line") {
-      resampleLineSegment(seg, transform, opts, opts.maxDepth, segmentPoints);
-    } else {
-      resampleBezierCurve(seg, transform, opts, opts.maxDepth, segmentPoints);
-    }
-
-    // Add end point (transformed)
-    const endPoint = seg.type === "line" ? seg.points[1] : seg.end;
-    segmentPoints.push(transform(endPoint));
-
-    // Thread this segment's points with a centripetal Catmull-Rom (within
-    // this segment only). This preserves boundaries - no smoothing across
-    // segments
-    outputSegments.push(...catmullRomPath(segmentPoints));
-  }
-
-  return outputSegments;
+  const pieces = path.map((seg) => sampleSegment(seg, transform, opts));
+  if (space.facing !== undefined)
+    return cutAtHorizon(path, pieces, space, transform);
+  // Thread each segment's points with a centripetal Catmull-Rom (within
+  // that segment only). This preserves boundaries - no smoothing across
+  // segments.
+  return pieces.flatMap((samples) => catmullRomPath(samples.map((s) => s.out)));
 }
