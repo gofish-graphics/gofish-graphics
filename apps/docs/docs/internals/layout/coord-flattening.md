@@ -554,21 +554,12 @@ a `ref` operand reads its shape where it is laid out, after the claim, so it
 does not. The claim walk installs the walk's unit substitution, as the
 layout pass does, since this claim lays a scope out.
 
-With no size of its own on an axis, the room it is given is its box there,
-and the plot is what the room leaves past what the coord draws, as a
+With no size of its own the plot is the whole room, so its guides reach past
+that room (TODO #1290). The plot should shrink by the guides' reach, as a
 Cartesian plot gets the room less its chrome's reach (`plotRooms`). That
 reach is not linear in the plot's size: the tick count follows the length of
-the axis path and the labels sit around curves, so one claim cannot compute
-it. It is measured instead (`fitInRoom`): the coord is fit with the whole
-room as its plot, the plot shrinks by what its box takes past the room, and
-it is fit again while the box still takes more, up to four fits. What the
-coord draws past its plot shrinks or stays as the plot does, so this settles
-in one or two. A box that still takes more than the room says so by its
-size. The same function fits a coord with a size of its own in the claim,
-where the room is the plot on both axes and the box grows past it, so a
-coord sized on one axis only has a plot of its own on that axis and one its
-room leaves on the other. Each fit lays the interior out again, which a
-node allows: layout writes a node's box afresh each time it runs.
+the axis path and the labels sit around curves, so the plot size is a fixed
+point that one claim cannot compute.
 
 A coord's own `w`/`h` may be a length (#1176 step 6): it is laid out in its
 parent's room like any node's size, and a coord with a length size reports no
