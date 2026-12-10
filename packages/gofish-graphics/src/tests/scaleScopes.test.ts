@@ -1281,6 +1281,42 @@ async function main() {
     );
   }
 
+  // A key names its column: an area channel's length is in the root of the
+  // column's unit, and a key that names the column owns it.
+  {
+    const areas = (opts: object) =>
+      chart(rain, { w: 300, h: 160 })
+        .flow(spread({ by: "station", dir: "x" }))
+        .mark((d: typeof rain) =>
+          chart(d, { axes: false, ...opts })
+            .flow(spread({ by: "quarter", dir: "x" }))
+            .mark(
+              circle({
+                area: "rain",
+                fill: d[0].station === "A" ? "a" : "c",
+              })
+            )
+        )
+        .toDisplayList({ axes: false, legend: false });
+    // Its draw, ids left out.
+    const drawn = async (opts: object) =>
+      JSON.stringify(items(await areas(opts)), (k, v) =>
+        k === "id" ? undefined : v
+      );
+    let message = "";
+    let owned = "";
+    try {
+      owned = await drawn({ scales: { rain: "independent" } });
+    } catch (e: any) {
+      message = String(e.message);
+    }
+    check(
+      'a key names the column an area channel reads, and owns what "independent" owns',
+      message === "" && owned === (await drawn({ scales: "independent" })),
+      message
+    );
+  }
+
   // When two charts state different ranges for one column, the first wins,
   // a palette and a gradient alike.
   {

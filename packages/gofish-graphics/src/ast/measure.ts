@@ -340,6 +340,10 @@ export class UnitVar {
   /** @internal at a root: whether some mark draws one value of the class as
    *  a length on both axes ({@link tieUnit}). */
   tied?: boolean;
+  /** @internal at a root: the units the class is the square root of (an
+   *  area channel's length, {@link sqrtQuantity}), whose names it answers
+   *  to as a key of `scales` ({@link unitVarNames}). */
+  rootOf: UnitVar[] = [];
   constructor(
     readonly name: string,
     column?: string
@@ -367,13 +371,18 @@ const findRoot = (v: UnitVar): UnitVar => {
 };
 
 /** The names a unit variable's class answers to: its quantity names, its
- *  columns, and its declared unit's name, if any. A key of a chart's
- *  `scales` names a unit by one of them (`scaleScopes.ts`). */
+ *  columns, its declared unit's name, if any, and the names of each unit it
+ *  is the square root of, so an area channel's length answers to the column
+ *  it reads. A key of a chart's `scales` names a unit by one of them
+ *  (`scaleScopes.ts`). */
 export const unitVarNames = (v: UnitVar): string[] => {
   const root = findRoot(v);
-  return unionInOrder(
-    unionInOrder([...root.names], root.columns),
-    root.unit === undefined ? [] : [root.unit.unit]
+  return root.rootOf.reduce(
+    (names, of) => unionInOrder(names, unitVarNames(of)),
+    unionInOrder(
+      unionInOrder([...root.names], root.columns),
+      root.unit === undefined ? [] : [root.unit.unit]
+    )
   );
 };
 
@@ -512,7 +521,7 @@ export class Units {
       const root = findRoot(v);
       root.columns = unionInOrder(root.columns, [q.column]);
     }
-    return v;
+    return withRootOf(v, q);
   }
 }
 
@@ -529,7 +538,18 @@ const withTraits = (q: Quantity, traits: UnitTraits): Quantity => ({
 export const unitOf = (q: Quantity): UnitVar => {
   if (q.unit === undefined) return currentUnits().variable(q);
   currentUnits().meet(q);
-  return declaredVar(q.name ?? q.unit.unit, q.unit, q.column);
+  return withRootOf(declaredVar(q.name ?? q.unit.unit, q.unit, q.column), q);
+};
+
+/** `v`, the unit of quantity `q`, with the unit `q` is the square root of
+ *  among its class's {@link UnitVar.rootOf}, when it is one. */
+const withRootOf = (v: UnitVar, q: Quantity): UnitVar => {
+  if (q.rootOf === undefined) return v;
+  const root = findRoot(v);
+  const of = unitOf(q.rootOf);
+  if (!root.rootOf.some((u) => sameUnitVar(u, of)))
+    root.rootOf = [...root.rootOf, of];
+  return v;
 };
 
 let current: Units | undefined;
@@ -587,6 +607,7 @@ export function unify(a: UnitVar, b: UnitVar, site: MeasureSite): UnitVar {
   ra.names = unionInOrder(ra.names, rb.names);
   ra.columns = unionInOrder(ra.columns, rb.columns);
   ra.tied ||= rb.tied;
+  ra.rootOf = unionInOrder(ra.rootOf, rb.rootOf);
   return ra;
 }
 
