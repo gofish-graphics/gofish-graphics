@@ -622,9 +622,9 @@ export async function layout(
   const drawnColorScales = [...colorScales];
   for (const n of legendRead.color ? breadthFirst(child) : []) {
     if (n === child) continue;
+    if (!readLegendOptions(n._chartLegend, [false, false]).color) continue;
     const own = legendScales(n);
     if (own.length === 0) continue;
-    if (!readLegendOptions(n._chartLegend, [false, false]).color) continue;
     drawnColorScales.push(...own);
     n._chromeRequest = {
       legend: await legendRing({ colors: own, lengths: [] }, n),
