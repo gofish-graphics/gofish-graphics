@@ -270,14 +270,13 @@ async function main() {
   }
 
   console.log(
-    "\n# content that does not fill a sized box sits at the start of its axis order"
+    "\n# equal measure: a sized box is its content's size on the axis that did not bind"
   );
   {
     // Circles sized by area keep one data unit as long on y as on x
-    // (#1087), so on y they fill only part of the 200 px plot, though the
-    // scope there is solved. Their y points up, so the start of its order
-    // is the bottom: they stand on the plot's bottom edge, with the x axis
-    // directly beneath them, and the plot stays 200 px.
+    // (#1087), so x binds and on y they need only part of the 200 px. The
+    // `h` is a size they fit inside: the plot is as tall as the tallest
+    // circle, not 200 px, and the x axis sits directly beneath them.
     const lakes = ["A", "B", "C"].map((lake, i) => ({
       lake,
       count: [40, 90, 60][i],
@@ -297,9 +296,15 @@ async function main() {
     const bottoms = circles.map((c) => c.cy + c.rx);
     const labels = drawn.filter((i) => /^[ABC]$/.test(i.text ?? ""));
     const bottom = Math.max(...bottoms);
-    check("the plot is 200 px tall", close(plot.dims[1].size, 200), {
-      plot: plot.dims[1].size,
-    });
+    // The plot is y's claim at x's σ: its domain, the tallest circle's
+    // diameter in √count (2·√(90/π) ≈ 10.70), niced to [0, 11].
+    const tallest = Math.max(...circles.map((c) => 2 * c.ry));
+    const plotPx = (tallest / (2 * Math.sqrt(90 / Math.PI))) * 11;
+    check(
+      "the plot is its niced y domain at x's σ, less than 200 px",
+      close(plot.dims[1].size, plotPx) && plotPx < 200,
+      { plot: plot.dims[1].size, expected: plotPx }
+    );
     check(
       "every circle stands on one bottom edge",
       circles.length === 3 && bottoms.every((b) => close(b, bottom)),
@@ -313,10 +318,10 @@ async function main() {
     );
   }
   {
-    // Content that maps no data on y keeps its sized box, and has no axis
-    // order there, so it reads in screen order. A scatter that maps x only
-    // has its 50 px plot, and its points sit at its top edge, with the
-    // leftover between them and the x axis below.
+    // Not equal measure: content that maps no data on y keeps its sized
+    // box, and has no axis order there, so it reads in screen order. A
+    // scatter that maps x only has its 50 px plot, and its points sit at
+    // its top edge, with the leftover between them and the x axis below.
     const node = await chart([{ v: 1 }, { v: 5 }], { w: 100, h: 50 })
       .flow(scatter({ x: "v" }))
       .mark(circle({ r: 3 }))

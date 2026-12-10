@@ -46,9 +46,9 @@ export type ScopeKind = "root" | "sized" | "coord" | "recenter";
  *  `px(d) = sigma·d + originPx`. A scope with no data 0 (an origin-less
  *  `none` scope has only differences; an ordinal one has no data
  *  coordinates) has a slope and no `originPx`: it places its content's box
- *  instead, which starts `startPx` from the scope's start edge. That is 0
- *  where the content fills the box; equal measure can leave it short of the
- *  box ({@link ScopeRegistry.equalizeMeasure}). */
+ *  instead, which starts `startPx` from the scope's start edge, 0 but on a
+ *  one-value axis under equal measure, whose content is centered in its box
+ *  ({@link ScopeRegistry.equalizeMeasure}). */
 export type ScopeSolution =
   | { sigma: number; originPx: number }
   | { sigma: number; originPx: undefined; startPx: number };
@@ -172,8 +172,12 @@ export type EqualMeasureAxis = {
 };
 
 /** An axis {@link ScopeRegistry.equalizeMeasure} equalized: its solution
- *  at the shared σ, and its claim with the box's leftover pixels in it. */
-export type EqualizedAxis = { solution: ScopeSolution; claim: Extent };
+ *  at the shared σ, its claim, and its box at that σ. */
+export type EqualizedAxis = {
+  solution: ScopeSolution;
+  claim: Extent;
+  box: number;
+};
 
 /** Identity of the scope being solved — its root node label and the axis. */
 export interface ScopeMeta {
@@ -416,8 +420,9 @@ export class ScopeRegistry {
   /**
    * Shared-measure scale equality (#582) at a node with a literal size on
    * both axes, by {@link equalizeMeasure}: the two scopes it solved in the
-   * claim walk are equalized, and their claims hold the leftover pixels, so
-   * the node still claims its size. Call it after both axes'
+   * claim walk are equalized, and on the axis that did not bind, its box is
+   * its content's at the shared σ, so its size is one it fits inside. Call
+   * it after both axes'
    * {@link solveFixed}; a no-op unless both are in one declared unit, or map
    * one tied unit alone (`tiedUnit`, `KeyedDomains.tiedUnitOf`).
    */
@@ -433,12 +438,13 @@ export class ScopeRegistry {
       tiedUnit
     );
     if (equalized === undefined) return;
-    for (const axis of [0, 1] as const) solves![axis]!.solve = equalized[axis];
+    for (const axis of [0, 1] as const)
+      solves![axis] = { box: equalized[axis].box, solve: equalized[axis] };
   }
 
   /**
    * {@link equalizeMeasure} over the two scopes a node solved, one per axis:
-   * each solve with its solution and claim equalized, or undefined when
+   * each solve with its solution, claim and box equalized, or undefined when
    * equal measure leaves them as they are.
    */
   equalizeSolves(
@@ -649,19 +655,15 @@ export class ScopeRegistry {
    * quantity, so their data→pixel scales must be EQUAL — a circle stays
    * circular. Both axes take ONE shared σ, the binding (smaller) one.
    *
-   * A scope root's size is its box, and it reports that box whatever σ it
-   * maps its content at, so the other axis's content no longer fills its
-   * box. Its claim takes the leftover pixels where any box of a stated size
-   * puts them: after the content, which sits at the start of its axis order
-   * (left on x; bottom on a y that points up, top on a y that points down).
-   * The content sits past any leftover before it by its seat
-   * (`seatInScope`): its `originPx` follows from that claim, and a scope
-   * with no data 0 starts its content's box there (`startPx`).
+   * At the shared σ the content of the axis that did not bind no longer
+   * fills its box, so its box is its content's at that σ: a stated size is
+   * one the content fits inside, and keeps no room it does not use.
    *
    * Only an axis with a data width binds. A one-value axis (a one-point
    * chart, every mark at one `datum`) has no width for σ to scale: it takes
-   * the other axis's σ, so data-sized marks on it keep that scale, and its
-   * value stays at the middle of its box, as {@link solveScope} maps it.
+   * the other axis's σ, so data-sized marks on it keep that scale, and it
+   * keeps its box, its value at the middle of it, as {@link solveScope}
+   * maps it: its claim takes half the leftover pixels on each side.
    * When both axes are one value, nothing binds and neither changes.
    *
    * It lives on the registry, so every slope a render produces is
@@ -688,36 +690,37 @@ export class ScopeRegistry {
     const shared = Math.min(...binding.map((a) => a.sigma)); // binding axis wins
     const equalize = (info: EqualMeasureAxis, axis: 0 | 1): EqualizedAxis => {
       const { claim, box, space } = info;
-      const leftover = Math.max(0, box - Pwl.at(claim.width, shared));
-      // The leftover pixels before the content along the axis order: half
-      // of them on a one-value axis, whose value stays at the middle of its
-      // box (`solveScope`), else none, as in any box of a stated size.
-      const before = isOneValue(space) ? leftover / 2 : 0;
-      const filled =
-        leftover === 0
-          ? claim
-          : Extent(
-              Pwl.addConstant(claim.ascent, leftover - before),
-              Pwl.addConstant(claim.descent, before)
-            );
+      const content = Pwl.at(claim.width, shared);
       if (DUMP_SCOPES)
         this.entries.push({
           kind: "recenter",
           rootKey,
           axis,
           allocated: box,
-          frame: `equal(σ=${shared}) +${leftover}px`,
+          frame: `equal(σ=${shared}) content=${content}px`,
           sigma: shared,
           hasMap: space !== undefined && hasOrigin(space),
         });
+      // A one-value axis keeps its box, its value at the middle of it, so
+      // its claim takes half the leftover on each side; any other axis's
+      // box is its content's.
+      const half = isOneValue(space) ? Math.max(0, box - content) / 2 : 0;
+      const filled =
+        half === 0
+          ? claim
+          : Extent(
+              Pwl.addConstant(claim.ascent, half),
+              Pwl.addConstant(claim.descent, half)
+            );
       return {
         claim: filled,
-        // The content sits after `before` by its seat (`seatInScope`): its
+        box: Math.min(box, content + 2 * half),
+        // The content sits after `half` by its seat (`seatInScope`): its
         // data 0 at the claim's descent where the scope has one, else its
         // box.
         solution: hasOrigin(space)
           ? { sigma: shared, originPx: originPxAt(filled, shared) }
-          : { sigma: shared, originPx: undefined, startPx: before },
+          : { sigma: shared, originPx: undefined, startPx: half },
       };
     };
     return [equalize(ax, 0), equalize(ay, 1)];

@@ -636,9 +636,11 @@ the axes equalize when each maps that unit and no other
 under it). An axis that also maps another unit (a marginal
 histogram's count beside the scatter's) is not one measure with the other
 axis, so a tied unit the two merely both contain does not equalize them. The
-binding axis fills, and on the other the box keeps
-its size and the content sits at the start of its axis order, the leftover
-after it, as in any box of a stated size (below). Stage 6c makes this a named `equalizeMeasure` operation
+binding axis fills, and on the other the box is the content's size at
+the shared σ, so a stated size there is one the content fits inside (below).
+A one-value axis keeps its box, its value at the middle of it.
+A root given its size only at render (`.render(el, { w, h })`) keeps that
+size as its picture, and its content sits at the top of the canvas. Stage 6c makes this a named `equalizeMeasure` operation
 _on_ the scope registry rather than an inline rewrite, so it is the one
 post-solve σ adjustment on the registry's books and `GOFISH_DUMP_SCOPES` records
 the final σ. A chart with a size of its own on both axes makes the same
@@ -651,10 +653,11 @@ It is type equality, not a knob, and a single-coordinate-space coupling
 — it does not reach sizes solved in separate nested operator scopes. A chart
 with a literal `w` and `h` (`chart(data, { w, h })`) is a sized node that solves
 its own scopes in the claim walk, so it applies the same equality there
-(`ScopeRegistry.equalizeFixed`): both axes take the smaller σ, and the chart
-still claims its size, its content at that σ beside its axes. Its layout
-box is the box it solved (`fixedSolve`), so a chart rendered alone keeps its
-whole `w` and `h` even where its content draws less.
+(`ScopeRegistry.equalizeFixed`): both axes take the smaller σ, and on the
+axis that did not bind the chart claims its content's size at that σ, beside
+its axes. Its layout box is the box it solved (`fixedSolve`), so a chart
+with circles sized by area in `chart({ w: 500, h: 200 })` is as tall as its
+tallest circle, with no empty band above it.
 After layout it
 reads the chart's _final_ extent back off the root via `child.dims[i].size`, so an
 unsized axis still yields a concrete SVG size (e.g. a no-width bar chart gets
@@ -1022,19 +1025,23 @@ fixed-size nodes report their size).
   stated size. Content that maps data on an axis sits at the start of its
   axis order there, and the leftover goes after it: at the left on x, at
   the bottom on a y that points up, and at the top on a y that points
-  down. This covers content whose scope is solved at a σ that leaves room
-  over, where equal measure (`equalizeMeasure`) takes the other axis's σ
-  (circles sized by area in `chart({ w: 500, h: 200 })` stand on the
-  plot's bottom, with the x axis beneath them). Content that maps no data
-  on an axis solves no scope there and has no axis order there, so it
-  reads in screen order: from the left on x, and from the top on y, even
-  where the box inherits a y that points up (a legend column in
-  `layer({ h: 200 })` beside a bar chart starts at the top of its box).
-  Where the axes seat (`defaultAxisSide`) plays no part in either case. A
+  down. Content that maps no data on an axis solves no scope there and
+  has no axis order there, so it reads in screen order: from the left on
+  x, and from the top on y, even where the box inherits a y that points up
+  (a legend column in `layer({ h: 200 })` beside a bar chart starts at the
+  top of its box). Where the axes seat (`defaultAxisSide`) plays no part
+  in any of this. A
   one-value domain is the exception: its value maps to the middle of the
-  box, as in d3. Josh decided this on 2026-12-10, as the rule with no
-  conditionals, and on the same day decided that content with no data
-  reads in screen order. An explicit `axes.y.side` on the render is not read by this rule
+  box, as in d3. Equal-measured content (`equalizeMeasure`) is the other
+  exception: on the axis that did not bind, the box is the content's size
+  at the shared σ, so the stated size is one the content fits inside and
+  keeps no room it does not use (circles sized by area in
+  `chart({ w: 500, h: 200 })` make a plot as tall as the tallest circle,
+  with the x axis beneath them). Josh decided the start of the axis order
+  on 2026-12-10, as the rule with no conditionals, and revised it the same
+  day in two ways: content that maps no data reads in screen order, and
+  equal measure shrinks the box on the axis that did not bind. An
+  explicit `axes.y.side` on the render is not read by this rule
   (#1452). A chart's chrome goes around
   the chart's frame (`frameChart`, #1257), so it is no part of those forms:
   the ticks read their datums in the frame (`position`'s `in`), and the size

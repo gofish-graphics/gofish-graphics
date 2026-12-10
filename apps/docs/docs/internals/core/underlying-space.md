@@ -1902,15 +1902,18 @@ axes, and a node that solves both its axes in layout (a chart with `scales`
 and no size of its own, `solveLayerScales`) all go through it. The chart
 with a size solves its two scopes in the claim walk (`solveFixed`) and
 equalizes them there (`equalizeFixed`) before either claim is read. Both take the smaller σ,
-and on the other axis the scope root keeps its box: its claim takes the
-leftover pixels after the content, which sits at the start of its axis
-order, and the root still claims its size. That is the one rule for content
-that does not fill a box of a stated size, whether or not the box solved a
-scope (see [Passes](/internals/layout/passes)). The content sits past any
-leftover before it by its seat (`seatInScope`): its data 0 where the scope has
-one, else its box, which starts `startPx` from the scope's start edge. Only an axis with a data width binds: a one-value
+and on the other axis the scope root's box is its content's size at that σ:
+a stated size there is one the content fits inside, and the root claims no
+room its content does not use (see [Passes](/internals/layout/passes) for
+the rule for content that does not fill a box of a stated size). The
+content sits in its box by its seat (`seatInScope`): its data 0 where the
+scope has one, else its box, which starts `startPx` from the scope's start
+edge. Only an axis with a data width binds: a one-value
 axis (a one-point chart) has no width for σ to scale, so it takes the other
-axis's σ and keeps its value at the middle of its box.
+axis's σ and keeps its box, its value at the middle of it, with half the
+leftover pixels on each side. A root given its size only at render
+(`.render(el, { w, h })`) keeps that size as its picture, and its content
+sits at the top of the canvas.
 
 ### Nicing is a keyed-domain operation, applied on demand
 

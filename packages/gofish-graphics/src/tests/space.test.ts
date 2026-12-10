@@ -369,26 +369,30 @@ console.log("# space: one seating rule");
 }
 
 console.log(
-  "# space: equal measure seats the content at the start of its axis order"
+  "# space: equal measure makes the box its content's size on the axis that did not bind"
 );
 {
   // x and y share a declared unit, so both take the binding σ (x's, 100).
-  // y has 100 px left over. Its content has no data 0, so the scope seats
-  // its box at the start edge of its axis order, the leftover after it: at
-  // the bottom where y grows upward, at the top where it reads top-down.
-  // The rule does not read the direction, nor the space on x.
+  // At that σ y's content is 200 px of its 300 px box: its box becomes
+  // 200 px, with no leftover, and the scope seats its content's box (it has
+  // no data 0) at the start edge. x, which binds, keeps its 400 px.
   const scopes = new ScopeRegistry();
   const u = declared("plane");
   const x = CONTINUOUS(interval(0, 4), "pinned", u);
   const y = CONTINUOUS(interval(0, 2), "none", u);
-  const solved = scopes.equalizeMeasure("t", [
+  const [ex, ey] = scopes.equalizeMeasure("t", [
     { space: x, claim: impliedExtent(x)!, box: 400, sigma: 100 },
     { space: y, claim: impliedExtent(y)!, box: 300, sigma: 150 },
-  ])![1].solution;
-  const seat = seatInScope(solved, y).seat;
+  ])!;
+  const seat = seatInScope(ey.solution, y).seat;
   ok(
-    "the content's box starts at the start edge, the leftover after it",
-    solved.sigma === 100 && seat.px === 0 && seat.anchor === "min",
+    "the axis that did not bind has its content's box at the shared σ",
+    ey.solution.sigma === 100 && ey.box === 200 && ex.box === 400,
+    `${ex.box}, ${ey.box}`
+  );
+  ok(
+    "the content's box starts at the start edge",
+    seat.px === 0 && seat.anchor === "min",
     JSON.stringify(seat)
   );
 }
@@ -414,6 +418,11 @@ console.log("# space: a one-value axis does not bind equal measure");
     "the axis with a data width keeps its σ, and the one-value axis takes it",
     ySolved.sigma === 0 && ex.solution.sigma === 30 && ey.solution.sigma === 30,
     `${ex.solution.sigma}, ${ey.solution.sigma}`
+  );
+  ok(
+    "the one-value axis keeps its box",
+    ey.box === 200,
+    String(ey.box)
   );
   ok(
     "the one value stays at the middle of its box",

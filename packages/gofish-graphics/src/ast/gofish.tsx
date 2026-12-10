@@ -818,6 +818,41 @@ export async function layout(
           : (given[axis] ?? DEFAULT_CANVAS_SIZE),
     };
   });
+  // Shared-measure scale equality (#582): when x and y carry the SAME unit
+  // of measure, "1 unit on x" and "1 unit on y" are the same quantity, so
+  // their data→pixel scales must be equal — a circle stays circular, a 45°
+  // line looks 45°. This is type equality, not an opt-in knob: it follows
+  // from the measures matching, the same way `circle({ r })` lowers to a
+  // `w`/`h` that share a measure and so cannot render as an ellipse. Only a
+  // DECLARED unit counts (`sharesDeclaredMeasure`). The root is equalized
+  // by the registry's one operation (`ScopeRegistry.equalizeMeasure`), as a
+  // node with a size of its own is (`equalizeFixed`): on the axis that did
+  // not bind, its box is its content's at the shared σ. Skipped when an axis
+  // has no solved scope to equate.
+  const equalized = scopes.equalizeMeasure(
+    "root",
+    ([0, 1] as const).map((axis): EqualMeasureAxis | undefined => {
+      const scope = rootSizes[axis].scope;
+      const claim = rootClaims[axis];
+      return scope === undefined || claim === undefined
+        ? undefined
+        : {
+            space: rootSpaces[axis],
+            tiedUnit: () => keyedDomains.tiedUnitOf(root, axis),
+            claim,
+            box: given[axis] ?? rootSizes[axis].px,
+            sigma: scope.sigma,
+          };
+    }) as [EqualMeasureAxis | undefined, EqualMeasureAxis | undefined]
+  );
+  if (equalized !== undefined)
+    for (const axis of [0, 1] as const) {
+      rootSizes[axis] = {
+        scope: equalized[axis].solution,
+        px: equalized[axis].box,
+      };
+      rootClaims[axis] = equalized[axis].claim;
+    }
   // The size handed to `root.layout`: a claim that maps a domain
   // (`mapsDomain`) is data to scale into the root's size. Any other axis is
   // laid out *unsized*: a box of literal size keeps its pixels, marks keep
@@ -836,7 +871,7 @@ export async function layout(
   const layoutH =
     given[1] ??
     (mapsDomain(niceUnderlyingSpaceY, rootClaims[1]) ? canvas[1] : UNSIZED);
-  let rootScopes: Size<ScopeSolution | undefined> = [
+  const rootScopes: Size<ScopeSolution | undefined> = [
     rootSizes[0].scope,
     rootSizes[1].scope,
   ];
@@ -852,38 +887,6 @@ export async function layout(
   // origin and only add chrome around it.
   const rootYDirection = yDirection(root.dressedBox());
 
-  // Shared-measure scale equality (#582): when x and y carry the SAME unit
-  // of measure, "1 unit on x" and "1 unit on y" are the same quantity, so
-  // their data→pixel scales must be equal — a circle stays circular, a 45°
-  // line looks 45°. This is type equality, not an opt-in knob: it follows
-  // from the measures matching, the same way `circle({ r })` lowers to a
-  // `w`/`h` that share a measure and so cannot render as an ellipse. Only a
-  // DECLARED unit counts (`sharesDeclaredMeasure`). The root is equalized
-  // by the registry's one operation (`ScopeRegistry.equalizeMeasure`), as a
-  // node with a size of its own is (`equalizeFixed`): its canvas stays its
-  // box, and the content sits at the start of each axis order, the leftover
-  // after it. Skipped when an axis has no solved scope to equate.
-  const equalized = scopes.equalizeMeasure(
-    "root",
-    ([0, 1] as const).map((axis): EqualMeasureAxis | undefined => {
-      const scope = rootScopes[axis];
-      const claim = rootClaims[axis];
-      return scope === undefined || claim === undefined
-        ? undefined
-        : {
-            space: rootSpaces[axis],
-            tiedUnit: () => keyedDomains.tiedUnitOf(root, axis),
-            claim,
-            box: canvas[axis],
-            sigma: scope.sigma,
-          };
-    }) as [EqualMeasureAxis | undefined, EqualMeasureAxis | undefined]
-  );
-  if (equalized !== undefined) {
-    rootScopes = [equalized[0].solution, equalized[1].solution];
-    rootClaims[0] = equalized[0].claim;
-    rootClaims[1] = equalized[1].claim;
-  }
   const rootScaleFactors: Size<number | undefined> = [
     rootScopes[0]?.sigma,
     rootScopes[1]?.sigma,

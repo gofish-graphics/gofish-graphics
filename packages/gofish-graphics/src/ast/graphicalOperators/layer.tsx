@@ -965,9 +965,8 @@ export const layer = createNodeOperatorSequential(
           // A literal size on both axes over one declared unit keeps one
           // data unit the same length on x and y (#582): both scopes take
           // the binding σ (`equalizeFixed`), so both are solved before
-          // either claim is read. The node still claims its size: its
-          // content sits at the start of each axis order, and the leftover
-          // after it stays empty.
+          // either claim is read. On the axis that did not bind, the node
+          // claims its content's size at that σ, which fits inside its own.
           const keyed: KeyedDomains | undefined = session?.keyedDomains;
           const scopes = getScopeRegistry(session);
           const fixedPx = ([0, 1] as const).map((axis) => {
@@ -1820,14 +1819,13 @@ export const layer = createNodeOperatorSequential(
             // box that scope solved (`ScopeRegistry.solveFixed`), whose low
             // edge is its frame's 0 (`originPx` is measured from there): a
             // glyph whose marks fill only part of a shared domain keeps its
-            // whole size, so it sits on its own baseline. Content that
-            // leaves part of that box over (under equal measure, #582) sits
-            // at the start of its axis order (left on x; bottom on a y that
-            // points up, top on a y that points down), the leftover after
-            // it. Where its content maps no domain it solves none, and its
-            // box covers its size from the screen start of what it holds
-            // (below). The size is the literal one: what reaches past it (a
-            // stroke) adds around it, as it does for any box.
+            // whole size, so it sits on its own baseline. Under equal
+            // measure (#582) that box is its content's on the axis that did
+            // not bind (`ScopeRegistry.equalizeMeasure`). Where its content
+            // maps no domain it solves none, and its box covers its size
+            // from the screen start of what it holds (below). The size is
+            // the literal one: what reaches past it (a stroke) adds around
+            // it, as it does for any box.
             const px = node.fixedSize(axis);
             if (typeof px !== "number") return [lo, hi];
             const solved = scopes.fixedSolve(node, axis);
