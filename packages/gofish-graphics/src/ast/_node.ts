@@ -2293,7 +2293,8 @@ export class GoFishNode {
   public seatSpace(axis: 0 | 1): UnderlyingSpace | undefined {
     const reported = this._underlyingSpace?.[axis];
     const parent = this.parent?.scopeSpace(axis);
-    return this._claimMemo.ranges?.[axis] !== undefined &&
+    return this.ownsScaleOn(axis) &&
+      this.rangedClaim(axis) !== undefined &&
       parent !== undefined &&
       isCONTINUOUS(parent)
       ? CONTINUOUS(parent.dataInterval, "free")
@@ -2588,13 +2589,14 @@ export class GoFishNode {
    * or none; and a chart's box ({@link _chartRing}), placed whole, its
    * chrome with it (#1257), whose type there has no data 0. Every other box
    * keeps its own origin (a layer of literal positions, a rotated label's
-   * pivot). Read by {@link localAnchor} and by the claim walk's stand-in
+   * pivot). Either way it is the type its parent seats it by
+   * ({@link seatSpace}) that has no data 0. Read by {@link localAnchor} and by the claim walk's stand-in
    * for the node (`ClaimChild.startBaseline`).
    */
   public baselineIsStart(axis: 0 | 1): boolean {
-    if (this.ownsScaleOn(axis)) return this.rangedClaim(axis) === undefined;
     return (
-      this._chartRing === true && !hasOrigin(this._underlyingSpace?.[axis])
+      (this.ownsScaleOn(axis) || this._chartRing === true) &&
+      !hasOrigin(this.seatSpace(axis))
     );
   }
 

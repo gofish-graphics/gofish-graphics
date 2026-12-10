@@ -206,8 +206,9 @@ const chainsOf = (
 };
 
 /** The literal seats of a ring's children (`seating`), with its content,
- *  its first child, seated where its frame puts a child of the content's
- *  type (`seatInScope`), on each axis where that frame has a data 0. */
+ *  its first child, seated where its frame puts a child of the type it is
+ *  seated by (`seatSpace`, `seatInScope`), on each axis where that frame
+ *  has a data 0. */
 const seatedAtDataZero = (
   seats: Map<string, [number | undefined, number | undefined]>,
   content: GoFishAST | undefined,
@@ -215,9 +216,11 @@ const seatedAtDataZero = (
 ): Map<string, [number | undefined, number | undefined]> => {
   const at = content && seats.get(content.uid);
   if (at === undefined) return seats;
-  const space = (content as GoFishNode)._underlyingSpace;
   const seat = ([0, 1] as const).map((axis) => {
-    const s = seatInScope(scopes[axis], space?.[axis]).seat;
+    const s = seatInScope(
+      scopes[axis],
+      (content as GoFishNode).seatSpace(axis)
+    ).seat;
     return s.anchor === "baseline" ? s.px : at[axis];
   });
   if (seat[0] === at[0] && seat[1] === at[1]) return seats;
