@@ -1018,19 +1018,23 @@ fixed-size nodes report their size).
   what it holds, as its claim does, whether or not its content fills it
   (#1320): a scatter that maps x only is still `h` tall, and its x axis
   sits below that.
-- **Content that does not fill a box of a stated size.** It sits at the
-  start of its axis order, and the leftover goes after it: at the left on
-  x, at the bottom on a y that points up, and at the top on a y that points
-  down. Where the axes seat (`defaultAxisSide`) plays no part in it. One
-  rule covers both ways content can leave part of a size
-  over: content that maps no domain there, which solves no scope, and
-  content whose scope is solved at a σ that leaves room over, where equal
-  measure (`equalizeMeasure`) takes the other axis's σ (circles sized by
-  area in `chart({ w: 500, h: 200 })` stand on the plot's bottom, with the
-  x axis beneath them). A one-value
-  domain is the exception: its value maps to the middle of the box, as
-  in d3. Josh decided this on 2026-12-10, as the rule with no
-  conditionals. An explicit `axes.y.side` on the render is not read by this rule
+- **Content that does not fill a box of a stated size.** The box is its
+  stated size. Content that maps data on an axis sits at the start of its
+  axis order there, and the leftover goes after it: at the left on x, at
+  the bottom on a y that points up, and at the top on a y that points
+  down. This covers content whose scope is solved at a σ that leaves room
+  over, where equal measure (`equalizeMeasure`) takes the other axis's σ
+  (circles sized by area in `chart({ w: 500, h: 200 })` stand on the
+  plot's bottom, with the x axis beneath them). Content that maps no data
+  on an axis solves no scope there and has no axis order there, so it
+  reads in screen order: from the left on x, and from the top on y, even
+  where the box inherits a y that points up (a legend column in
+  `layer({ h: 200 })` beside a bar chart starts at the top of its box).
+  Where the axes seat (`defaultAxisSide`) plays no part in either case. A
+  one-value domain is the exception: its value maps to the middle of the
+  box, as in d3. Josh decided this on 2026-12-10, as the rule with no
+  conditionals, and on the same day decided that content with no data
+  reads in screen order. An explicit `axes.y.side` on the render is not read by this rule
   (#1452). A chart's chrome goes around
   the chart's frame (`frameChart`, #1257), so it is no part of those forms:
   the ticks read their datums in the frame (`position`'s `in`), and the size

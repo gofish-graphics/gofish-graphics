@@ -171,7 +171,8 @@ The default is `defaultAxisSide` (`axisDirection.ts`), read off the owner's
   x-axis at the start of its y (the bottom of a bar chart, the top of a heatmap).
 
 This default does not decide where content that does not fill a box of a
-stated size sits: that content sits at the start of its axis order, whichever
+stated size sits: content that maps data there sits at the start of its axis
+order, and content that maps none reads from the top or the left, whichever
 side its axes take (see [Passes](/internals/layout/passes)).
 
 The public `axes: { x: { side: "start" | "end" } }` option is the **override**:

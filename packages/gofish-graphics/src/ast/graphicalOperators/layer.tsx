@@ -1820,19 +1820,25 @@ export const layer = createNodeOperatorSequential(
             // box that scope solved (`ScopeRegistry.solveFixed`), whose low
             // edge is its frame's 0 (`originPx` is measured from there): a
             // glyph whose marks fill only part of a shared domain keeps its
-            // whole size, so it sits on its own baseline. Where its content
-            // maps no domain it solves none, and its box covers its size
-            // from what it holds. Either way, content that leaves part of the
-            // size over sits at the start of its axis order (left on x;
-            // bottom on a y that points up, top on a y that points down),
-            // the leftover after it. The size is the literal one: what
-            // reaches past it (a stroke) adds around it, as it does for any
-            // box.
+            // whole size, so it sits on its own baseline. Content that
+            // leaves part of that box over (under equal measure, #582) sits
+            // at the start of its axis order (left on x; bottom on a y that
+            // points up, top on a y that points down), the leftover after
+            // it. Where its content maps no domain it solves none, and its
+            // box covers its size from the screen start of what it holds
+            // (below). The size is the literal one: what reaches past it (a
+            // stroke) adds around it, as it does for any box.
             const px = node.fixedSize(axis);
             if (typeof px !== "number") return [lo, hi];
             const solved = scopes.fixedSolve(node, axis);
             if (solved !== undefined)
               return [Math.min(lo, 0), Math.max(hi, solved.box)];
+            // Content that maps no data on an axis has no axis order there,
+            // so it reads in screen order: from the left, and from the top.
+            // On a y that points up (`direction === -1`) the top is the high
+            // end, so the box reaches down from the top of what it holds.
+            if (axis === 1 && direction === -1)
+              return [Math.min(lo, hi - px), hi];
             return [lo, Math.max(hi, lo + px)];
           });
           const [minX, maxX] = hull[0];

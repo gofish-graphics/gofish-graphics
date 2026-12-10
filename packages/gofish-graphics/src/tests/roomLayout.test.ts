@@ -313,10 +313,10 @@ async function main() {
     );
   }
   {
-    // The same rule where the content maps no domain on y and its y reads
-    // top-down: a scatter that maps x only has its 50 px plot, and its
-    // points sit at the start of that order, the plot's top edge, with the
-    // leftover between them and the x axis below the plot.
+    // Content that maps no data on y keeps its sized box, and has no axis
+    // order there, so it reads in screen order. A scatter that maps x only
+    // has its 50 px plot, and its points sit at its top edge, with the
+    // leftover between them and the x axis below.
     const node = await chart([{ v: 1 }, { v: 5 }], { w: 100, h: 50 })
       .flow(scatter({ x: "v" }))
       .mark(circle({ r: 3 }))
@@ -336,6 +336,32 @@ async function main() {
         tops.every((t) => close(t, top)) &&
         line.y! - top >= 50,
       { tops, axis: line?.y }
+    );
+  }
+  {
+    // The same rule where the box inherits a y that points up: beside a bar
+    // chart in a spread along x, a 200 px box holds a 12 px swatch that maps
+    // no data. It has no axis order on y, so it reads from the top of the
+    // box, not from the bottom where the bars start.
+    const rects = await rectsOf(
+      spread({ dir: "x", spacing: 16, alignment: "end" }, [
+        chart([{ v: 3 }, { v: 7 }], { w: 100, h: 200, axes: false })
+          .flow(spread({ dir: "x", spacing: 8 }))
+          .mark(rect({ h: "v" })),
+        layer({ w: 40, h: 200 }, [rect({ w: 12, h: 12 })]),
+      ])
+    );
+    const swatch = rects.find((r) => r.w === 12 && r.h === 12);
+    const bars = rects.filter((r) => r !== swatch);
+    // Both boxes end at the same bottom edge, so the 200 px box's top is
+    // 200 px above the bars' baseline.
+    const base = Math.max(...bars.map((r) => r.y! + r.h!));
+    check(
+      "a swatch in a sized box beside bars sits at the box's top",
+      bars.length === 2 &&
+        swatch !== undefined &&
+        close(swatch.y, base - 200),
+      { swatch: swatch?.y, boxTop: base - 200 }
     );
   }
 
