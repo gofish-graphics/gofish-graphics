@@ -138,7 +138,7 @@ def _bottle_grid(measure):
             h=340,
         )
         .flow(stack(by="part", dir="y"))
-        .mark(rect(h="amount", fill="none", stroke="#4a3b3b"))
+        .mark(rect(h="amount", fill="none", stroke="#4a3b3b", stroke_width=1.5))
     )
 
 

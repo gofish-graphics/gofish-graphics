@@ -156,7 +156,9 @@ const bottleGrid = (measure: "length" | "area") =>
     h: 340,
   })
     .flow(stack({ by: "part", dir: "y" }))
-    .mark(rect({ h: "amount", fill: "none", stroke: "#4a3b3b" }));
+    .mark(
+      rect({ h: "amount", fill: "none", stroke: "#4a3b3b", strokeWidth: 1.5 })
+    );
 
 export const GridByLengthAndArea: StoryObj = {
   render: () => {
