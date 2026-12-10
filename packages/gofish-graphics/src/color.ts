@@ -12,7 +12,7 @@ import {
   isValue,
   type MaybeValue,
 } from "./ast/data";
-import type { Scale } from "./ast/gofish";
+import type { ColorUnit } from "./ast/_node";
 import { parse, to8Bit, toRgb } from "./colorModes";
 export const rgbToString = (rgb: ColorCoords) =>
   `rgb(${rgb.map((x) => Math.round(x * 255)).join(", ")})`;
@@ -97,19 +97,19 @@ export const applyColorOps = (color: string, ops: ColorOp[]): string => {
  * `text`, and `connect` render paths so a new color-channel mark gets
  * scale-lookup + color ops for free.
  *
- * `unitScale` is the (type-only imported) unit `Scale`; only the color members
- * carry `color`/`scaleFn`, so we narrow structurally.
+ * `unitScale` is the color scale the color pass bound the value to: a
+ * categorical one carries `color`, a continuous one `scaleFn`.
  */
 export const resolveColorChannel = (
   value: MaybeValue<string> | undefined,
-  unitScale: Scale | undefined
+  unitScale: ColorUnit | undefined
 ): string | undefined => {
   if (!isValue(value)) return value as string | undefined;
   const raw = getValue(value);
   let scaled: unknown;
-  if (unitScale && "scaleFn" in unitScale && typeof raw === "number") {
+  if (unitScale?.scaleFn !== undefined && typeof raw === "number") {
     scaled = unitScale.scaleFn(raw);
-  } else if (unitScale && "color" in unitScale) {
+  } else if (unitScale?.color !== undefined) {
     scaled = unitScale.color.get(raw) ?? raw;
   } else {
     scaled = raw;

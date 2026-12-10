@@ -68,8 +68,8 @@ so you don't thread the data through a callback:
 ```python
 chart(catch_locations).flow(scatter(by="lake", x="x", y="y")).mark(
     chart(coord=Coord.clock())  # no data -> inherits this lake's partition
-    .flow(stack(by="species", dir="x", h=20))
-    .mark(rect(w="count", fill="species"))
+    .flow(stack(by="species", dir="x", h=20, size=field("count").normalize()))
+    .mark(rect(fill="species"))
 )
 ```
 
@@ -87,8 +87,8 @@ marks and a chart. Here each lake draws a stem and a polar flower on top of it:
 ```python
 flower = (
     chart(coord=Coord.polar(), axes=False)  # no data -> inherits this lake's rows
-    .flow(stack(by="species", dir="x", h=40))
-    .mark(petal(w="count", fill="species"))
+    .flow(stack(by="species", dir="x", h=40, size=field("count").normalize()))
+    .mark(petal(fill="species"))
 )
 
 chart(stem_data, axes=False).flow(scatter(by="lake", x="x")).mark(

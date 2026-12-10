@@ -38,7 +38,10 @@ The maintainer approved each of these points. This note does not reopen them.
 2. **The constraints decide whether two children share an axis,** in the same
    way the rest of the underlying space type is inferred.
 3. **Axes are drawn only at `chart()` boundaries.**
-4. **A coordinate transform starts a new space.**
+4. **A coordinate transform starts a new space.** Reversed on 2026-12-08 (the
+   scale scopes proposal): a coordinate transform gives its content an origin
+   and a range, the full turn for an angle, over the domains of the scope
+   around it. Only the render root and a chart with `scales` start a scope.
 5. **Every node maps its keyed domain into its own size.** That size is its slot
    or its fixed `w`/`h`. A size never splits a domain.
 6. **Keyed domains are read through one accessor,** the space's merged unit. The
@@ -70,9 +73,21 @@ The maintainer approved each of these points. This note does not reopen them.
   unknown with a declared unit binds the unknown to that unit.
 - A **keyed domain** is the domain of one unit on one axis of one space. Its key
   is the axis and the unit after unification.
-- A **space root** is a node that starts a new space. The render root is one,
-  and every coordinate transform node (`coord`, or a `frame` with a `coord`
-  option) is one. Keyed domains are collected per space root.
+- A **space root** is a node that starts a new space for a unit. The render
+  root is one for every unit. A chart or layer with `scales` is one for the
+  units it names. Nothing else is: a coordinate transform, a size, a slot and
+  a child placed at a datum give their content an origin and a range over
+  the domain of the space root around them. Keyed domains are collected per
+  space root.
+- A **local** value is one measured from an origin that is not the axis's: a
+  glyph's values from its datum, a mosaic column's content from the column's
+  edge, a coordinate transform's content from the transform's origin. On an
+  axis, a space has two domains of a unit: the domain of its positions on
+  the axis, and the local domain, which every local value of the unit shares
+  and which also holds the positions' domain where the axis maps the unit.
+  So every glyph and every mosaic column maps one domain, which covers the
+  axis's, and a local value never moves where a position lands: a Gantt
+  bar's width does not pull 0 into the axis of its start days.
 - A **sized node** is a node whose size on an axis is given to it rather than
   computed from σ. Section 5 lists them.
 - **σ** (sigma) is the number of pixels per data unit, as in the underlying
@@ -171,7 +186,7 @@ The marginal histogram needs this order (section 6).
 | `ref`                                                | The target's type takes part where the ref sits.                                                                                                                                                                                |
 | relate drawing clauses (`arrow`, `background`)       | Nothing. They read positions and carry no data.                                                                                                                                                                                 |
 | Porter-Duff operators, `enclose`                     | Like a layer.                                                                                                                                                                                                                   |
-| `coord`, `layer({ coord })`                          | A space root. It reports nothing upward, as today, and each instance starts its own space, so repeated instances of one spec do not share.                                                                                      |
+| `coord`, `layer({ coord })`                          | Nests its content on both axes, which are local. It reports nothing upward, and its fit maps the content's keyed domain into its budget, so repeated instances of one spec share. It is a space root only with `scales`.        |
 | `chart()`                                            | Nothing. A chart is a frame with one child. A chart draws axes (section 5), and its `w`/`h` is a literal size.                                                                                                                  |
 | render root                                          | A space root, and a sized node on each axis the render sizes. On any other axis it maps its keyed domain at the σ the nodes with a literal size below solve it at (section 5).                                                  |
 
@@ -580,14 +595,13 @@ chart(stemData, { axes: false })
   );
 ```
 
-Each flower is a coordinate transform, so each flower is its own space, and its
-angle domain is that flower's total count. The stems are nested at their datum
-x and share y, so all stems use one `"count"` domain. The stems' `"count"` and
-the petals' `"count"` are one unit, but they are in different spaces, so they
-are different domains.
-
-Expected result: the render is unchanged, with one full circle per flower. On
-`main` the low-level version gives the same result for the same reason.
+Each flower is a coordinate transform. Before 2026-12-08 each flower was its own
+space, and its angle domain was that flower's total count. Now the flowers'
+petals are local values of `"count"` on the angle axis, which the outer x axis
+does not map, so they share one domain, the largest flower's total, and a
+smaller flower draws part of a turn. The story writes the petals as shares,
+`stack({ ..., size: field("count").normalize() })`, so every flower is a full
+turn again.
 
 ### Gapminder kinematics rows
 
@@ -609,23 +623,22 @@ const sparkRow = (samples, clock, w) =>
 ```
 
 Every row plots the same column, `"value"`, whether it holds position, velocity
-or acceleration. The rows are not separated by their columns. Each `sparkRow` is
-a `frame` with `coord: linear()`, which is a coordinate transform, so each
-row is its own space. The public `Coord.linear` was removed
-([#1158](https://github.com/gofish-graphics/gofish-graphics/issues/1158) tracks
-bringing it back), so the story borrows the internal identity transform `linear` until
-[#1115](https://github.com/gofish-graphics/gofish-graphics/issues/1115) and
-[#1122](https://github.com/gofish-graphics/gofish-graphics/issues/1122). The step column is a separate `sparkRow`, so it is its own
-space too. Inside a row the two overlaid frames share both axes and read the
+or acceleration. The rows are not separated by their columns. Until 2026-12-08
+each `sparkRow` was a `frame` with `coord: linear()`, the internal identity
+transform, because a coordinate transform then started a new space. Now a
+coordinate transform shares the domains around it, and each `sparkRow` is a
+`layer` with `scales: "independent"`, so each row owns its scales. The step
+column is a separate `sparkRow`, so it owns its scales too. Inside a row the two overlaid frames share both axes and read the
 same rows, so they get one domain.
 
-Expected result: unchanged. Without the `linear()` frame the decided rules
-would share the rows. The rows are a spread on y of charts with the same column,
+Expected result before 2026-12-08: unchanged. Without the `linear()` frame the
+decided rules would share the rows. The rows are a spread on y of charts with the same column,
 so their keys are equal, and the step column sits beside the others on the
 shared cross axis.
 
-The frame stays for now. It separates the rows by putting them in different
-spaces, not by saying that their units differ. A unit that comes from a key
+Since 2026-12-08 each row is a `layer({ scales: "independent" })` instead of
+the frame. It still separates the rows by giving each its own scales, not by
+saying that their units differ. A unit that comes from a key
 column, e.g. a `quantity` column that names what each `value` row measures, is
 [#1122](https://github.com/gofish-graphics/gofish-graphics/issues/1122).
 
@@ -677,13 +690,24 @@ under question 1. Each decision is marked **Decided**. The others stay open.
    public `Coord.linear` was removed, and
    [#1158](https://github.com/gofish-graphics/gofish-graphics/issues/1158)
    tracks bringing it back. Is that the opt-out, or is a
-   named one needed?
+   named one needed? Answered on 2026-12-08 by the scale scopes proposal: the
+   opt-out is `scales` on a chart or a `layer`, and a coordinate transform no
+   longer starts a space.
 
    **Decided** for long-format data: the Gapminder kinematics rows plot one
    `value` column for several quantities, and they keep the
    `layer({ coord: linear() })` for now, with the internal identity transform. A unit that comes from a key
    column is
    [#1122](https://github.com/gofish-graphics/gofish-graphics/issues/1122).
+
+   `scales` on `chart` and `layer` is the named opt-out:
+   `chart({ scales: { rain: "independent" } })` starts a space root for
+   `rain` only. Since a coordinate transform no longer starts a space, the
+   Gapminder rows use it: `layer({ scales: "independent", axes: false })`.
+   Each row moves by 0.5 px more than the one above it, because the coord
+   frame's box held the half stroke of its line on each side and the layer's
+   box is its size; and the lines are drawn as straight segments, where the
+   coord frame resampled them into curves.
 
 2. **Which keyed domain an axis draws when a chart holds several.** Before #1115
    and #528, a chart's axis can show one key. For nested keys (the mosaic) this
@@ -800,6 +824,63 @@ Two alternatives inform the open questions.
   histogram then puts a count and a beak depth in one domain, which today is a
   `MeasureClash`. It is the reason open question 2 exists, because a key per
   unit means an axis can hold more than one.
+
+## 11. Where the statement goes {#where-the-statement-goes}
+
+In GoFish, `scales` is written on the chart that owns the scale. A typical
+visualization library puts the same statement one level up, on the thing that
+makes the panels. ggplot2 puts it on the facet call,
+`facet_wrap(scales = "free_y")`. Vega-Lite and Altair put `resolve` on the
+composite view. matplotlib puts `sharey` on `subplots`, and Plotly puts
+`shared_yaxes` on `make_subplots`.
+
+Here each panel of a row of small multiples gets its own y scale for rain. In
+ggplot2 the statement is on the facet call:
+
+```r
+ggplot(rain, aes(quarter, rain)) +
+  geom_col() +
+  facet_wrap(~station, scales = "free_y")
+```
+
+In GoFish it is on the panel's chart:
+
+```js
+chart(rain, { w: 520, h: 160 })
+  .flow(spread({ by: "station", dir: "x", spacing: 40 }))
+  .mark(
+    chart({ scales: { rain: "independent" } })
+      .flow(spread({ by: "quarter", dir: "x" }))
+      .mark(rect({ h: "rain" }))
+  );
+```
+
+In most of those libraries the author does not write the panels. A facet call
+or a subplot grid makes them, so the parent is the only node that can hold an
+option. In GoFish each panel is a chart the author writes, so the panel can
+hold the option itself. There are five reasons to put it there.
+
+- **Scales are scoped to subtrees.** A scale's scope is the subtree whose
+  values make the scale's domain, and the chart is the root of that subtree.
+  So the statement sits on the node where the union of the values stops,
+  which is also the node that draws their axis.
+- **One panel can be singled out.** A zoomed inset beside two runs owns its
+  time scale, and the two runs share theirs. That is one option on one chart.
+  A statement on the parent is about every child, so it would need a function
+  of each child's rows or a list by position, and no option takes either.
+- **"Every panel" needs no option on the parent.** In the flow form, the chart
+  in `.mark()` is a template that the split calls once for each panel, so a
+  statement in it is already about every panel.
+- **It follows the `chart` boundaries.** A chart already carries `coord`,
+  `axes` and `color`, and `scales` goes on the same node. A `layer` with one
+  child holds them around a node the author did not write.
+- **It is where other systems put a scope.** CSS puts `counter-reset` and
+  `isolation: isolate` on the element whose subtree they change. UI
+  frameworks such as React put a context provider around the subtree. A
+  Typst `set` rule holds until the end of the block it is in.
+
+The words are not new. "Independent" is the word Vega-Lite, Altair and Tableau
+use, and "shared" is the word Vega-Lite and Altair use.
 
 ## Related
 

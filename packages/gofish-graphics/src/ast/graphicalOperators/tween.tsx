@@ -343,8 +343,8 @@ export const tween = createNodeOperator(
     const self: GoFishNode = new GoFishNode(
       {
         type: "tween",
-        // Data-driven paint is registered for the shared color scale the same
-        // way a leaf mark's is — see `connect`'s identical note.
+        // Its data-driven paints are bound to their color scales the same
+        // way a leaf mark's are (see `connect`'s note).
         // The color that stands for it: its data fill.
         color: isValue(fill) ? fill : undefined,
         paints: [fill, stroke],

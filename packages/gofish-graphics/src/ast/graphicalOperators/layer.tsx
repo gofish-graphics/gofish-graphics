@@ -13,6 +13,7 @@ import {
   getScopeRegistry,
   seatInBand,
   seatInScope,
+  type ScopeSolution,
   type FixedSolve,
 } from "../solver/scopes";
 import { isToken } from "../createName";
@@ -28,6 +29,8 @@ import { Extent, impliedExtent, padExtent, shiftExtent } from "../extent";
 import * as Pwl from "../solver/pwl";
 import type { KeyedDomains } from "../keyedDomains";
 import { isValue } from "../data";
+import { Frontend } from "gofish-ir";
+import { ownsSpace, startsScope, type Scales } from "../scaleScopes";
 import { computeSize, foldFinite, room } from "../../util";
 import { axisScale, type AxisMap } from "../domain";
 import { CoordinateTransform } from "../coordinateTransforms/coord";
@@ -36,7 +39,7 @@ import { bakeChildren } from "../coordinateTransforms/bake";
 import { applyFilter, displayFilter, type WithEffect } from "../drawEffect";
 import { createNodeOperatorSequential } from "../withGoFish";
 import { GoFishAST } from "../_ast";
-import type { AxesOptions } from "../gofish";
+import type { AxesOptions, LegendOptions } from "../gofish";
 import { NestedOperand, nestedGap } from "../constraints/nestedOperand";
 import { fromFrameStart, orientView, rawPlaceable } from "../axisDirection";
 import {
@@ -202,12 +205,40 @@ const chainsOf = (
   return chains;
 };
 
+/** The literal seats of a ring's children (`seating`), with its content,
+ *  its first child, seated where its frame puts a child of the type it is
+ *  seated by (`seatSpace`, `seatInScope`), on each axis where that frame
+ *  has a data 0. */
+const seatedAtDataZero = (
+  seats: Map<string, [number | undefined, number | undefined]>,
+  content: GoFishAST | undefined,
+  scopes: Size<ScopeSolution | undefined>
+): Map<string, [number | undefined, number | undefined]> => {
+  const at = content && seats.get(content.uid);
+  if (at === undefined) return seats;
+  const seat = ([0, 1] as const).map((axis) => {
+    const s = seatInScope(
+      scopes[axis],
+      (content as GoFishNode).seatSpace(axis)
+    ).seat;
+    return s.anchor === "baseline" ? s.px : at[axis];
+  });
+  if (seat[0] === at[0] && seat[1] === at[1]) return seats;
+  return new Map(seats).set(content!.uid, [seat[0], seat[1]]);
+};
+
 export type LayerOptions = {
   key?: string;
   /** Lays the children out in this coordinate space: the layer is then the
    *  space's box (`coord`), and takes its `axes` and `padding`. */
   coord?: CoordinateTransform;
+  /** The scales this layer owns apart from what is around it
+   *  (`scaleScopes.ts`); a chart's `scales` reaches its frame here. */
+  scales?: Scales;
   axes?: AxesOptions;
+  /** The legend of the color scales the layer owns (`scales`), as a
+   *  chart's `legend`. */
+  legend?: LegendOptions;
   padding?: number;
   transform?: { scale?: { x?: number; y?: number } };
   box?: boolean;
@@ -228,28 +259,37 @@ export const layer = createNodeOperatorSequential(
     // `effect` filters the layer's whole drawing (`drawEffect.ts`), with a
     // coord or without. It is checked once, here.
     const filter = displayFilter(options.effect, "layer({ effect })");
+    // The scales it owns apart from what is around it (`scaleScopes.ts`).
+    // `"shared"`, what an omitted option means, owns nothing. A record is
+    // kept even when it owns nothing, so its keys are checked.
+    if (options.scales !== undefined)
+      Frontend.checkOption("Scales", options.scales, "scales");
 
     // With a coord, the layer is the coordinate space's box: the space takes
     // the layer's dims (`w`, `h`, `dims`, ...), key, axes and padding (#535).
     // `transform` (a pixel scale) and `box` have no counterpart in a space.
     if (options.coord !== undefined) {
+      // A coordinate space shares its scales like any other chart, and owns
+      // the ones it names in `scales`.
       const {
         coord: coordTransform,
         transform: _transform,
         box: _box,
         effect: _effect,
+        scales: _scales,
+        legend,
         ...rest
       } = options;
       // A coordinate space lays out nodes. A `ref` stand-in's place is its
       // target's, which only a layer plans (`planPlacement`), so the space
       // gets the nodes alone.
-      return applyFilter(
-        await coord(
-          { ...rest, transform: coordTransform },
-          children.filter((c): c is GoFishNode => c instanceof GoFishNode)
-        ),
-        filter
+      const space = await coord(
+        { ...rest, transform: coordTransform },
+        children.filter((c): c is GoFishNode => c instanceof GoFishNode)
       );
+      space._scales = options.scales;
+      space._chartLegend = legend;
+      return applyFilter(space, filter);
     }
 
     // A length for its own size (`w: percent(30)`, `w: fr(2)`, #1176 step
@@ -765,12 +805,41 @@ export const layer = createNodeOperatorSequential(
           // a leaf in its parent's set exactly like a rect with `w: "count"`.
           // Its content is nested in that box (see `resolveSharing`). A
           // literal size carries no data, so it changes nothing here.
-          return ([0, 1] as const).map((axis) => {
+          // On an axis whose content's scale the layer owns (`scales`), it
+          // keeps its content's type for its own scope and reports nothing
+          // upward, as a coordinate space does: its parent maps none of its
+          // values, and to its parent it is a box (`scaleScopes.ts`).
+          const ownScale = ([0, 1] as const).map((axis) =>
+            !isValue(dataSize(axis)) &&
+            ownsSpace(node._scales, layerTypes!.resolved[axis])
+              ? layerTypes!.resolved[axis]
+              : undefined
+          ) as [UnderlyingSpace | undefined, UnderlyingSpace | undefined];
+          node._ownScale = ownScale;
+          const reported = ([0, 1] as const).map((axis) => {
             const dsize = dataSize(axis);
+            if (ownScale[axis] !== undefined) return UNDEFINED;
             return isValue(dsize)
               ? magnitude(dsize)
               : layerTypes!.resolved[axis];
           }) as Size<UnderlyingSpace>;
+          // A layer that reports no y type and orders nothing along y
+          // overlays its children's y, so it reads its direction from the
+          // y type of the owners it holds, which they do not report
+          // (`yFrameIn`). Undefined where it holds none.
+          node._heldY = undefined;
+          if (isUNDEFINED(reported[1]) && node.axisDir !== 1)
+            for (const c of _childNodes) {
+              const held =
+                c instanceof GoFishNode
+                  ? (c._ownScale?.[1] ?? c._heldY)
+                  : undefined;
+              if (held !== undefined) {
+                node._heldY = held;
+                break;
+              }
+            }
+          return reported;
         },
         // The claim half: the nest padding on the children's claims, then
         // the layer's plan on each axis.
@@ -896,9 +965,8 @@ export const layer = createNodeOperatorSequential(
           // A literal size on both axes over one declared unit keeps one
           // data unit the same length on x and y (#582): both scopes take
           // the binding σ (`equalizeFixed`), so both are solved before
-          // either claim is read. The node still claims its size: its
-          // content sits at the box's top-left, and the leftover stays
-          // empty.
+          // either claim is read. On the axis that did not bind, the node
+          // claims its content's size at that σ, which fits inside its own.
           const keyed: KeyedDomains | undefined = session?.keyedDomains;
           const scopes = getScopeRegistry(session);
           const fixedPx = ([0, 1] as const).map((axis) => {
@@ -935,7 +1003,6 @@ export const layer = createNodeOperatorSequential(
             scopes.equalizeFixed(
               node,
               node.key ?? node.type,
-              node.yFrame.direction,
               keyed && ((axis) => keyed.tiedUnitOf(node, axis))
             );
           // Where the scope seats its content (`seatInScope`, as `layout`
@@ -953,10 +1020,12 @@ export const layer = createNodeOperatorSequential(
             const solved = scopes.fixedSolve(node, axis);
             if (solved === undefined)
               return Extent(Pwl.constant(scopes.fixedBox(node, axis) ?? px));
-            // Its box, with what of it is below its origin.
+            // Its box, with what of it is below its origin: by its
+            // baseline, its data 0, which its frame puts `originPx` past the
+            // box's low edge (a one-value domain's is centered in the box,
+            // `solveScope`); by its box, its box's start.
             const below =
-              Pwl.at(solved.claim.descent, solved.solution.sigma) -
-              seatShift(solved);
+              seatShift(solved) === 0 ? (solved.solution.originPx ?? 0) : 0;
             return Extent(
               Pwl.constant(solved.box - below),
               Pwl.constant(below)
@@ -975,6 +1044,10 @@ export const layer = createNodeOperatorSequential(
             if (isValue(dataSize(axis))) return impliedExtent(spaces[axis]);
             const px = fixedPx[axis];
             if (px !== undefined) return at(axis, fixedClaim(axis, px));
+            // Content whose scale the layer owns is in a σ of its own, which
+            // the layer solves in the room it is given (`isScope`): its
+            // claim is its content's, which `GoFishNode.resolveExtent`
+            // reads as a scope's (the room it takes around its plot).
             return at(axis, resolved[axis]);
           }) as [Extent | undefined, Extent | undefined];
           // A ring's plot is the plot of what it dresses, its first child,
@@ -1047,8 +1120,16 @@ export const layer = createNodeOperatorSequential(
           // around it, and a literal size is laid out at the box its claim
           // solved (`ScopeRegistry.fixedBox`).
           const sized = getScopeRegistry(node.tryGetRenderSession());
+          // A node that takes its range from its siblings (it owns a scale
+          // across them, `GoFishNode.rangeOf`) is laid out at its claim, at
+          // the σ it is handed, as they are, and its origin is their data 0.
+          const ranged = ([0, 1] as const).map((axis) =>
+            node.rangedBox(axis, inheritedScaleFactors[axis])
+          );
           size = ([0, 1] as const).map((axis) => {
             const fixed = node.fixedSize(axis);
+            const range = ranged[axis];
+            if (fixed === undefined && range !== undefined) return range.size;
             return fixed === undefined
               ? size[axis]
               : ((typeof fixed === "number"
@@ -1072,6 +1153,7 @@ export const layer = createNodeOperatorSequential(
           const scopes = getScopeRegistry(node.tryGetRenderSession());
           const layerScales = solveLayerScales(
             [node.fixedSize(0) !== undefined, node.fixedSize(1) !== undefined],
+            [node.ownsScaleOn(0), node.ownsScaleOn(1)],
             layerTypes?.resolved,
             contentExtents,
             node._underlyingSpace,
@@ -1086,7 +1168,9 @@ export const layer = createNodeOperatorSequential(
               ],
             scopes,
             node,
-            [scopes.fixedSolve(node, 0), scopes.fixedSolve(node, 1)]
+            [scopes.fixedSolve(node, 0), scopes.fixedSolve(node, 1)],
+            [ranged[0]?.origin, ranged[1]?.origin],
+            keyed && ((axis) => keyed.tiedUnitOf(node, axis))
           );
           const childScaleFactors = layerScales.sigmas;
           // Every reference as the last `resolveReferences` round resolved
@@ -1166,9 +1250,12 @@ export const layer = createNodeOperatorSequential(
             i: number,
             axis: 0 | 1
           ): { px: number; anchor: "baseline" | "min" } => {
+            const child = children[i];
             const { seat } = seatInScope(
               layerScales.scopes[axis],
-              cp.spaceOn?.(axis)
+              child instanceof GoFishNode
+                ? child.seatSpace(axis)
+                : cp.spaceOn?.(axis)
             );
             // A scope's seat is in this layer's axis order. With no scope a
             // child's baseline is at its own axis start, which, for a child
@@ -1218,8 +1305,19 @@ export const layer = createNodeOperatorSequential(
           }
           // Where a literal position pins each child's origin, read once. A
           // ring seats its content as any layer seats a child: at its data 0
-          // (#1257, #1239).
-          const literalSeatsByKey = seating().seats;
+          // (#1257, #1239), where its frame puts it (`seatInScope`). That is
+          // its own origin, the pixel its literal pin names, except in a
+          // ring that solves a scope of its own (an owner, whose frame is
+          // measured from its parent's data 0 where it takes its range from
+          // its siblings, `GoFishNode.rangeOf`).
+          const literalSeatsByKey =
+            node._chromeRing === true
+              ? seatedAtDataZero(
+                  seating().seats,
+                  node.children[0],
+                  layerScales.scopes
+                )
+              : seating().seats;
 
           // The σ this layer hands its children on `axis`; 0 where it has
           // none (a scope no data sizes), so its children's claims are
@@ -1274,12 +1372,37 @@ export const layer = createNodeOperatorSequential(
           // on an axis with no room (an unsized render) the members keep
           // their needs. The chains are read once per claim (`chainsOf`).
           // A member of two chains on one axis takes the first one's room.
+          //
+          // A part of the plot that no constraint places sits at this
+          // layer's origin with the others it overlays: where it reads its
+          // room and has a claim, its room runs from its own start, where
+          // its claim puts it about that origin, to the end of the plot's
+          // room. So it ends where the plot does whatever its own chrome
+          // reaches before the origin (an overlaid chart whose tick labels
+          // are narrower than its neighbor's), and content that claims none
+          // of this σ (a region beside a ref) still fills the plot.
           const chainRoomsOn = (
             axis: 0 | 1
           ): Map<number, number> | undefined => {
             if (!Number.isFinite(size[axis])) return undefined;
             const chains = chainsOf(node, axis, { operands, keyOf });
-            if (chains.length === 0) return undefined;
+            const inChain = new Set(
+              chains.flatMap((flex) => flex.map((m) => m.child))
+            );
+            const overlaid: number[] = [];
+            for (let i = 0; !ring && i < node.children.length; i++) {
+              const c = node.children[i];
+              if (
+                !constrainedChildren.has(i) &&
+                inPlot(i, axis) &&
+                c instanceof GoFishNode &&
+                c.readsRoom(axis) &&
+                c.resolveExtent()[axis] !== undefined &&
+                !inChain.has(i)
+              )
+                overlaid.push(i);
+            }
+            if (chains.length === 0 && overlaid.length === 0) return undefined;
             const sigma = sigmaOf(axis);
             const need = (i: number) => {
               if (inkChildren[axis].has(i)) return 0;
@@ -1303,6 +1426,21 @@ export const layer = createNodeOperatorSequential(
                     need(child) + (total > 0 ? (slack * weight) / total : 0)
                   );
             }
+            const plot = node._claimMemo.plans[axis]?.plotWhole ?? whole;
+            const descentOf = (e: Extent | undefined) =>
+              e === undefined ? 0 : Pwl.at(e.descent, sigma);
+            const plotDescent = descentOf(plot);
+            for (const i of overlaid)
+              rooms.set(
+                i,
+                room(
+                  plotRooms[axis] +
+                    descentOf(
+                      (node.children[i] as GoFishNode).resolveExtent()[axis]
+                    ) -
+                    plotDescent
+                )
+              );
             return rooms;
           };
           const chainRooms = [chainRoomsOn(0), chainRoomsOn(1)];
@@ -1675,22 +1813,31 @@ export const layer = createNodeOperatorSequential(
           const hull = ([0, 1] as const).map((axis) => {
             const lo = foldFinite(mins[axis], Math.min);
             const hi = foldFinite(maxs[axis], Math.max);
-            // A node with a literal size whose content maps no domain there
-            // solves no scope, and its plot is still its size (#1032: `w`/`h`
-            // are the plot), as its claim is (`fixedClaim`). Its box covers
-            // that size from the start of what it holds, in its axis order,
-            // whether or not that fills it (#1320). The size is the literal
-            // one: what reaches past it (a stroke) adds around it, as it
-            // does for any box.
+            // A node with a literal size has that size as its plot (#1032:
+            // `w`/`h` are the plot) whatever its marks cover, as its claim
+            // has (`fixedClaim`). Where it solved a scope, its box is the
+            // box that scope solved (`ScopeRegistry.solveFixed`), whose low
+            // edge is its frame's 0 (`originPx` is measured from there): a
+            // glyph whose marks fill only part of a shared domain keeps its
+            // whole size, so it sits on its own baseline. Under equal
+            // measure (#582) that box is its content's on the axis that did
+            // not bind (`ScopeRegistry.equalizeMeasure`). Where its content
+            // maps no domain it solves none, and its box covers its size
+            // from the screen start of what it holds (below). The size is
+            // the literal one: what reaches past it (a stroke) adds around
+            // it, as it does for any box.
             const px = node.fixedSize(axis);
-            if (
-              typeof px !== "number" ||
-              scopes.fixedSolve(node, axis) !== undefined
-            )
-              return [lo, hi];
-            return axis === 1 && direction === -1
-              ? [Math.min(lo, hi - px), hi]
-              : [lo, Math.max(hi, lo + px)];
+            if (typeof px !== "number") return [lo, hi];
+            const solved = scopes.fixedSolve(node, axis);
+            if (solved !== undefined)
+              return [Math.min(lo, 0), Math.max(hi, solved.box)];
+            // Content that maps no data on an axis has no axis order there,
+            // so it reads in screen order: from the left, and from the top.
+            // On a y that points up (`direction === -1`) the top is the high
+            // end, so the box reaches down from the top of what it holds.
+            if (axis === 1 && direction === -1)
+              return [Math.min(lo, hi - px), hi];
+            return [lo, Math.max(hi, lo + px)];
           });
           const [minX, maxX] = hull[0];
           const [minY, maxY] = hull[1];
@@ -1784,6 +1931,13 @@ export const layer = createNodeOperatorSequential(
     own.bind(node);
     // A size of its own makes it a scope of its own there.
     node.ownsScopeOn = (axis) => node.fixedSize(axis) !== undefined;
+    // Like a chart, a layer that owns scales draws their axes and its color
+    // legend, by its own `axes` and `legend` options.
+    node._scales = options.scales;
+    if (startsScope(options.scales)) {
+      node._chartAxes = options.axes ?? true;
+      node._chartLegend = options.legend;
+    }
     // Default zBelow(connector, operand) for relational marks (line/ribbon/…)
     // found anywhere in this layer's subtree, kept apart so a later
     // `.relate()` keeps them (see `applyRelationalZBelowDefaults`).

@@ -171,3 +171,7 @@ packages/gofish-graphics/stories/forwardsyntax/LabelPlacement.stories.tsx::Arrow
 # path, so it would only throw: there is no chart to byte-match. NoSchema and
 # UsdStacks are ported.
 packages/gofish-graphics/stories/forwardsyntax/Bar/StackNeedsCanSum.stories.tsx::CelsiusRefused
+
+# Scale scopes: the mark is a JS function that picks each panel's options
+# from its rows.
+packages/gofish-graphics/stories/forwardsyntax/ScaleScopes.stories.tsx::ZoomedInset

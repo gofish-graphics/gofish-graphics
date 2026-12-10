@@ -955,22 +955,17 @@ console.log("\n# literal paints stand for their mark");
   );
 }
 
-console.log("\n# a node seeds the color scale with one paint, its fill first");
+// Every data paint takes a scale, a stroke as much as a fill; a literal
+// color is a constant (the scale-scopes decision of 2026-12-09).
+console.log("\n# a constant stroke beside a data fill is drawn as it is");
 {
   const dl = await chart(rows, { w: 200, h: 200, axes: false })
     .flow(spread({ by: "cat", dir: "x" }), stack({ by: "sex", dir: "y" }))
-    .mark(
-      rect({
-        h: "count",
-        fill: "sex",
-        stroke: (_d: any) => "black",
-        strokeWidth: 1,
-      })
-    )
+    .mark(rect({ h: "count", fill: "sex", stroke: "black", strokeWidth: 1 }))
     .toDisplayList();
   const bars = rectsOf(dl).filter((r: any) => r.style?.strokeWidth === 1);
   check(
-    "a data stroke beside a data fill is drawn as its value",
+    "a constant stroke beside a data fill is drawn as it is",
     bars.length === 4 && bars.every((r: any) => r.style.stroke === "black"),
     bars.map((r: any) => r.style)
   );
@@ -985,6 +980,179 @@ console.log("\n# a node seeds the color scale with one paint, its fill first");
     "the legend lists the fill's values only",
     !legend.includes("black") && legend.includes("m") && legend.includes("f"),
     legend
+  );
+}
+
+console.log("\n# a data stroke beside a data fill takes a scale of its own");
+{
+  const dl = await chart(rows, { w: 200, h: 200, axes: false })
+    .flow(spread({ by: "cat", dir: "x" }), stack({ by: "sex", dir: "y" }))
+    .mark(
+      rect({
+        h: "count",
+        fill: "sex",
+        stroke: (_d: any) => "black",
+        strokeWidth: 1,
+      })
+    )
+    .toDisplayList();
+  const bars = rectsOf(dl).filter((r: any) => r.style?.strokeWidth === 1);
+  check(
+    "the stroke's value maps through its scale",
+    bars.length === 4 &&
+      bars.every((r: any) => r.style.stroke !== "black") &&
+      new Set(bars.map((r: any) => r.style.stroke)).size === 1,
+    bars.map((r: any) => r.style)
+  );
+  const legend = textsOf(dl);
+  check(
+    "the legend lists both scales' values",
+    legend.includes("black") && legend.includes("m") && legend.includes("f"),
+    legend
+  );
+}
+
+// Patterns under scale scopes: a pattern is a paint like a color, so it goes
+// through the per-scope, per-unit paint binding a color does.
+
+/** The pattern of a patterned item: "lines" (turned 45 degrees) or "dots"
+ *  (not turned), as `Pattern.lines` and `Pattern.dots` draw them. */
+const patternName = (item: any) =>
+  isPattern(item?.style?.fill)
+    ? item.style.fill.angle === 45
+      ? "lines"
+      : "dots"
+    : undefined;
+/** The bars a mark drew: the rects that carry a datum. */
+const barsOf = (dl: any) => rectsOf(dl).filter((r: any) => r.datum?.[0]);
+
+console.log("\n# a palette of patterns restarts in a chart that owns its scale");
+{
+  const panels = [
+    { cat: "a", sex: "f", count: 30 },
+    { cat: "a", sex: "m", count: 20 },
+    { cat: "b", sex: "m", count: 40 },
+  ];
+  const draw = (scales: any, legend = false) =>
+    chart(panels, {
+      w: 300,
+      h: 100,
+      axes: false,
+      legend,
+      color: Color.palette([Pattern.lines, Pattern.dots]),
+    })
+      .flow(spread({ by: "cat", dir: "x", spacing: 40 }))
+      .mark(
+        chart({ scales })
+          .flow(stack({ by: "sex", dir: "y" }))
+          .mark(rect({ h: "count", fill: "sex" }))
+      )
+      .toDisplayList({ w: 300, h: 100 });
+  const named = (dl: any) =>
+    barsOf(dl).map((r: any) => [r.datum[0].cat + r.datum[0].sex, patternName(r)]);
+  const owned = new Map(named(await draw({ sex: "independent" })));
+  check(
+    "owned: panel b's only value takes the palette's first pattern",
+    owned.get("af") === "lines" &&
+      owned.get("am") === "dots" &&
+      owned.get("bm") === "lines",
+    [...owned]
+  );
+  const shared = new Map(named(await draw("shared")));
+  check(
+    "shared: one value has one pattern in every panel",
+    shared.get("af") === "lines" &&
+      shared.get("am") === "dots" &&
+      shared.get("bm") === "dots",
+    [...shared]
+  );
+  const withLegend = await draw({ sex: "independent" }, true);
+  const swatches = rectsOf(withLegend).filter(
+    (r: any) => !r.datum?.[0] && isPattern(r.style?.fill)
+  );
+  check(
+    "each owner's legend draws its own pattern swatches, 2 and 1",
+    swatches.length === 3 &&
+      swatches.map(patternName).sort().join() === "dots,lines,lines",
+    swatches.map(patternName)
+  );
+  check(
+    "a swatch's pattern starts at its own corner",
+    swatches.every(originAtCorner),
+    swatches.map((r: any) => [cornerOf(r), r.style.fill.origin])
+  );
+}
+
+console.log("\n# a pattern fill and a data stroke on another column take two scales");
+{
+  const dl = await chart(rows, { w: 200, h: 100, axes: false })
+    .flow(spread({ by: "cat", dir: "x" }), stack({ by: "sex", dir: "y" }))
+    .mark(
+      rect({
+        h: "count",
+        fill: Pattern.lines({ color: "sex" }),
+        stroke: "cat",
+        strokeWidth: 2,
+      })
+    )
+    .toDisplayList();
+  const bars = barsOf(dl);
+  const strokeOf = new Map(bars.map((r: any) => [r.datum[0].cat, r.style.stroke]));
+  /** The colors a patterned bar's tile is drawn in. */
+  const unitColors = (r: any) => {
+    const out = new Set<string>();
+    const walk = (is: any[]) => {
+      for (const i of is) {
+        if (i.style?.fill && typeof i.style.fill === "string")
+          out.add(i.style.fill);
+        if (i.children) walk(i.children);
+      }
+    };
+    walk(r.style.fill.unit);
+    return [...out];
+  };
+  const lineOf = new Map(
+    bars.map((r: any) => [r.datum[0].sex, unitColors(r).join()])
+  );
+  check(
+    "the strokes take the cat scale from its start",
+    strokeOf.get("a") === "#4190c5" && strokeOf.get("b") === "#f2cf57",
+    [...strokeOf]
+  );
+  check(
+    "the pattern's lines take the sex scale from its start",
+    lineOf.get("f") === "#4190c5" && lineOf.get("m") === "#f2cf57",
+    [...lineOf]
+  );
+}
+
+console.log("\n# sibling charts that state one palette of patterns share it");
+{
+  const palette = Color.palette([Pattern.lines, Pattern.dots]);
+  const panel = (data: any[]) =>
+    chart(data, { w: 80, h: 80, axes: false, color: palette })
+      .flow(spread({ by: "cat", dir: "x" }))
+      .mark(rect({ h: "count", fill: "sex" }));
+  const dl = await spread({ dir: "x", spacing: 20 }, [
+    panel([{ cat: "a", sex: "f", count: 30 }]),
+    panel([
+      { cat: "a", sex: "m", count: 20 },
+      { cat: "b", sex: "f", count: 40 },
+    ]),
+  ]).toDisplayList({ w: 220, h: 100, legend: false });
+  const bySex = new Map<string, Set<string>>();
+  for (const r of barsOf(dl) as any[]) {
+    const sex = r.datum[0].sex;
+    if (!bySex.has(sex)) bySex.set(sex, new Set());
+    bySex.get(sex)!.add(patternName(r)!);
+  }
+  check(
+    "one key, one pattern, in either chart",
+    bySex.get("f")?.size === 1 &&
+      bySex.get("m")?.size === 1 &&
+      [...bySex.get("f")!][0] === "lines" &&
+      [...bySex.get("m")!][0] === "dots",
+    [...bySex].map(([k, v]) => [k, [...v]])
   );
 }
 

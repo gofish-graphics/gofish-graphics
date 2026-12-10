@@ -92,7 +92,9 @@ so adding it would count it twice (#574). See
 
 **Chrome is ordinary content.** Axes, axis titles, the legend column (its
 length entries, swatches or colorbar) are elaborated as ordinary y-down shapes, in rings around the node that
-owns them (the root, for titles and the legend). Their seating constraints run in
+owns them: the root, for titles and the legend, and a chart or layer that
+owns a scale (`scales`), for that scale's axis and, for a color scale, its
+own legend beside itself. Their seating constraints run in
 the ring's axis order like any other constraint, and the sides are chosen with the
 same `axisDirection` (a title follows its axis line; the legend tops out with the
 content: the `end` of a y that grows upward, the `start` of one that reads top-down).
@@ -413,20 +415,21 @@ unit's items are painted inside the def by the same item painter, so a unit can
 hold any primitive.
 
 The paint is built before lowering. A node takes its `fill` and `stroke` as
-its `paints`, and the patterns among them are its `patterns`. The walk that
-resolves the color scale gathers every node's patterns and every `colorConfig`
-a node applies (`PaintsFound`), and right after it `layout()` calls
-`layoutPatterns` (`ast/patternUnits.ts`) once: each gathered pattern has its
-unit laid out by `layout()` itself in a session that shares the scale, and
-lowered with `lowerToDisplayList`. Every mark lays out its own unit; marks whose
-tiles come out equal share one def through `patternKey`. The same pass builds
-each pattern a palette holds (the scale's own config and the gathered ones),
-from the palette's entries rather than from the values mapped so far, with no
-rows, into the scale's `patterns` map, kept apart from its `color` map. So the
-legend, whose pattern swatches are sized from the tiles and filled with the
-built patterns anchored to each swatch's box, and every lowering find them
-built. A unit's layout runs the same pass; a pattern it reaches
-again already has its tile. `tileOf` (`ast/paint.ts`) cuts the tile from the
+its `paints`, and the patterns among them are its `patterns`. The color pass,
+which runs once per render before `layout()`, binds the data paints of each
+pattern's unit in the scope of the node the pattern paints, and returns every
+pattern the tree paints with and every color scale it made (`PaintsFound`).
+Right after it `layoutPatterns` (`ast/patternUnits.ts`) runs once. It builds
+each pattern a scale maps a value to (a palette of patterns), from the values
+the scale maps, with no rows, into that scale's `patterns` map, kept apart from
+its `color` map. Then each gathered pattern has its unit laid out by `layout()`
+itself in a session of its own (the unit's nodes hold their bindings from the
+color pass), and lowered with
+`lowerToDisplayList`. Every mark lays out its own unit; marks whose tiles come
+out equal share one def through `patternKey`. So the legend of each scope,
+whose pattern swatches are sized from the tiles and filled with the built
+patterns anchored to each swatch's box, and every lowering find them built.
+`tileOf` (`ast/paint.ts`) cuts the tile from the
 unit's ink (`inkOf`, a `BoundingBox` from `util/bbox.ts`), half of each stroke
 included by the rule a mark's outline follows (`outlinePaint`), plus the
 pattern's spacing, and shifts it so the ink starts on a whole pixel. Text in a
@@ -435,7 +438,8 @@ whose ink is not finite, because a position or size in it is not a finite
 number. A shape's `lower` then calls `resolvePaint` with the box it draws on
 the page: the `pageBox` its `lower` is given, or, for a shape drawn in by an
 `inset`, that box through `toPageBox`. It returns the color, or the tile with
-its origin (a palette's pattern through the scale's `patterns` map): `[0, 0]`
+its origin (a palette's pattern through the `patterns` map of the scale the
+value is bound to): `[0, 0]`
 for `anchor: "page"`, the corner of the box the shape draws for
 `anchor: "box"`. Under a coordinate transform that corner is the corner of the
 box's bounds on the page, so for a wedge or a band it is the corner of the

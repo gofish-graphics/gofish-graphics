@@ -32,11 +32,10 @@
  * is what a shape imports.
  */
 import { Frontend, type DisplayList } from "gofish-ir";
-import type { Pattern, RepeatPattern } from "../families/pattern";
-import type { Color as ColorConfig } from "../families/color";
 import { resolveColorChannel } from "../color";
+import type { Pattern, RepeatPattern } from "../families/pattern";
 import { isValue, type MaybeValue } from "./data";
-import type { GoFishNode } from "./_node";
+import type { ColorUnit, DataPaint, GoFishNode } from "./_node";
 import { outlinePaint } from "./geometry/outline";
 import {
   bbox,
@@ -45,7 +44,6 @@ import {
   union,
   type BoundingBox,
 } from "../util/bbox";
-import type { Scale } from "./gofish";
 
 const RESOLVED = Symbol("gofish.resolvedPattern");
 
@@ -109,13 +107,13 @@ export type { PalettePaint } from "../families/color";
  *  by the pattern value the palette holds. */
 export type ScalePatterns = Map<Pattern, ResolvedPattern>;
 
-/** What the walk that resolves the color scale
+/** What the walk that resolves the color scales
  *  (`GoFishNode.resolveColorScale`) gathers for `layoutPatterns`: every
- *  pattern the tree paints with, and the color config of each node that
- *  applies its own, whose palette may hold patterns. */
+ *  pattern the tree paints with, its units' own included, and every color
+ *  scale it made, whose palette may map values to patterns. */
 export type PaintsFound = {
   patterns: ResolvedPattern[];
-  configs: ColorConfig[];
+  scales: ColorUnit[];
 };
 
 /** Whether a channel spec is a color channel, the channels a pattern may
@@ -289,16 +287,14 @@ export function resolvePaint(
   node: GoFishNode,
   pageBox: () => PageBox
 ): DisplayList.Paint | undefined {
-  const unitScale = node.getRenderSession().scaleContext?.unit as
-    | (Scale & { patterns?: ScalePatterns })
-    | undefined;
+  const scale = scaleOf(value, node);
   const given: unknown = isResolvedPattern(value)
     ? value
-    : resolveColorChannel(value, unitScale);
+    : resolveColorChannel(value, scale);
   // A palette's pattern, as the scale maps a value to it, is drawn with the
-  // pattern the scale built from it. (A legend swatch is handed that built
+  // pattern that scale built from it. (A legend swatch is handed that built
   // pattern itself, anchored to its box: `swatchFill` in `legends/`.)
-  const paint = isPattern(given) ? unitScale?.patterns?.get(given) : given;
+  const paint = isPattern(given) ? scale?.patterns?.get(given) : given;
   if (isPattern(given) && paint === undefined)
     throw new Error(
       "[gofish] a pattern reached a paint that takes colors only: a pattern " +
@@ -315,7 +311,7 @@ export function resolvePaint(
   const background =
     paint.background === undefined
       ? undefined
-      : resolveColorChannel(paint.background, unitScale);
+      : resolveColorChannel(paint.background, scaleOf(paint.background, node));
   return {
     kind: "pattern",
     unit: paint.tile.unit,
@@ -326,3 +322,14 @@ export function resolvePaint(
     ...(background !== undefined ? { background } : {}),
   };
 }
+
+/** The color scale a data paint of `node` is drawn with, in the scope of
+ *  `node` (`GoFishNode.colorScaleOf`). A value borrowed from another node
+ *  (a connector's color, from the first mark it connects) is resolved with
+ *  the node it is borrowed from, so it is drawn in the color it has
+ *  there. */
+const scaleOf = (
+  value: PaintValue | undefined,
+  node: GoFishNode
+): ColorUnit | undefined =>
+  isValue(value) ? node.colorScaleOf(value as DataPaint) : undefined;

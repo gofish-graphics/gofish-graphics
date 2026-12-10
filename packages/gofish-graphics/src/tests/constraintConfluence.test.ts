@@ -1409,6 +1409,7 @@ console.log("# constraint confluence: sized nodes solve, the rest inherit");
     const solved: (0 | 1)[] = [];
     const scales = solveLayerScales(
       ownSize,
+      [false, false],
       spaces,
       claims,
       spaces,

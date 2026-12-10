@@ -280,9 +280,11 @@ export const connect = createNodeOperator(
         type: "connect",
         // Labeled by its outline: a line at its end, a band inside itself.
         labelPlacement: "outline",
-        // By the time Connect sees them, field-valued paints have already
-        // been resolved to `Value`s by `resolveGroupFill` (chart.ts), so the
-        // color scale tells data-driven paint from a literal color.
+        // The color it lends, and its paints, whose data values the color
+        // pass binds to their scales (`GoFishNode.resolveColorScale`). By
+        // the time Connect sees them, field-valued paints have already been
+        // resolved to `Value`s by `resolveGroupFill` (chart.ts), so
+        // `isValue` distinguishes data-driven from a literal color.
         color: shapeColor(fill, stroke),
         paints: [fill, stroke],
         // Its outline is drawn in the stroke, or else in its fill color
@@ -295,6 +297,10 @@ export const connect = createNodeOperator(
           return [UNDEFINED, UNDEFINED];
         },
         layout: (size, scales, children, node) => {
+          // The color it borrows when it sets none: its first operand's,
+          // drawn in the scale of the node it is borrowed from (`lender`).
+          const lender =
+            children[0] === undefined ? undefined : targetOf(children[0]);
           const defaultColor = children[0]?.color ?? "black";
 
           const paths: Path[] = [];
@@ -514,7 +520,7 @@ export const connect = createNodeOperator(
             return {
               intrinsicDims: boxDims(pathBounds(paths.flat())),
               transform: { translate: [0, 0] },
-              renderData: { paths, defaultColor },
+              renderData: { paths, defaultColor, lender },
             };
           }
           /** A line's path, one step from each point to the next: one
@@ -905,6 +911,7 @@ export const connect = createNodeOperator(
             renderData: {
               paths: mergedPaths,
               defaultColor,
+              lender,
               timeRun,
             },
           };
@@ -919,9 +926,14 @@ export const connect = createNodeOperator(
           _children,
           node
         ): DisplayList.DisplayItem[] => {
-          const rawFill: MaybeValue<string> | undefined =
-            fill ?? renderData.defaultColor;
-          const resolvedFill = resolvePaint(rawFill, node, pageBox);
+          const resolvedFill =
+            fill !== undefined
+              ? resolvePaint(fill, node, pageBox)
+              : resolvePaint(
+                  renderData.defaultColor as MaybeValue<string>,
+                  renderData.lender ?? node,
+                  pageBox
+                );
           const resolvedStroke = resolvePaint(stroke, node, pageBox);
 
           const style = lowerStyle({

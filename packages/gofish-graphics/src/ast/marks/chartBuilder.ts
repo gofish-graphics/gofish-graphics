@@ -1,4 +1,5 @@
 import { Frontend } from "gofish-ir";
+import type { Scales } from "../scaleScopes";
 import { GoFishNode } from "../_node";
 import { checkLengths, type LengthValue } from "../length";
 import { CoordinateTransform } from "../coordinateTransforms/coord";
@@ -99,6 +100,16 @@ export type ChartOptions = {
    *  (`drawEffect.ts`): an `Effect` strategy or a list of them. It moves
    *  onto the chart's outermost chrome ring. */
   effect?: EffectValue;
+  /**
+   * Which scales this chart owns apart from the chart around it
+   * (`scaleScopes.ts`). `"shared"`, the default, owns none; `"independent"`
+   * owns every unit's; a record owns the units it names `"independent"`,
+   * keyed by a column, a quantity or a declared unit's name:
+   * `{ rain: "independent" }`. A chart that owns a unit's scale fits that
+   * unit's domain over its own marks, in the room it is given, and draws its
+   * own axis for it. A key that names no unit under the chart is an error.
+   */
+  scales?: Scales;
   /**
    * Column types, keyed by column name: the traits each column has (#984),
    * e.g. `{ response: Unit({ domain: Domain.discrete(LEVELS), traits: [Trait.diverging()] }) }`.
@@ -1185,6 +1196,7 @@ const CHART_OPTION_KEYS = new Set([
   "axes",
   "legend",
   "padding",
+  "scales",
   "effect",
   "schema",
 ]);
@@ -1238,6 +1250,7 @@ async function frameChart(
   );
   node._chartBox = true;
   node._chartAxes = options.axes ?? true;
+  node._chartLegend = options.legend;
   return node;
 }
 

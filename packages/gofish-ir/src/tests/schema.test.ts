@@ -614,6 +614,7 @@ check(
         "axes",
         "legend",
         "padding",
+        "scales",
         "effect",
         "schema",
       ])

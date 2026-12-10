@@ -368,38 +368,32 @@ console.log("# space: one seating rule");
   );
 }
 
-console.log("# space: equal measure seats the content at its box's top-left");
+console.log(
+  "# space: equal measure makes the box its content's size on the axis that did not bind"
+);
 {
   // x and y share a declared unit, so both take the binding σ (x's, 100).
-  // y has 100 px left over. Its content has no data 0, so the scope seats
-  // its box: after the leftover where y grows upward (its start is the
-  // bottom), at the start where it reads top-down.
+  // At that σ y's content is 200 px of its 300 px box: its box becomes
+  // 200 px, with no leftover, and the scope seats its content's box (it has
+  // no data 0) at the start edge. x, which binds, keeps its 400 px.
   const scopes = new ScopeRegistry();
   const u = declared("plane");
   const x = CONTINUOUS(interval(0, 4), "pinned", u);
   const y = CONTINUOUS(interval(0, 2), "none", u);
-  const yAt = (direction: 1 | -1) =>
-    scopes.equalizeMeasure("t", [
-      {
-        space: x,
-        claim: impliedExtent(x)!,
-        box: 400,
-        sigma: 100,
-        direction: 1,
-      },
-      { space: y, claim: impliedExtent(y)!, box: 300, sigma: 150, direction },
-    ])![1].solution;
-  const up = seatInScope(yAt(-1), y).seat;
-  const down = seatInScope(yAt(1), y).seat;
+  const [ex, ey] = scopes.equalizeMeasure("t", [
+    { space: x, claim: impliedExtent(x)!, box: 400, sigma: 100 },
+    { space: y, claim: impliedExtent(y)!, box: 300, sigma: 150 },
+  ])!;
+  const seat = seatInScope(ey.solution, y).seat;
   ok(
-    "a y-up content's box starts past the leftover, so it sits at the top",
-    yAt(-1).sigma === 100 && up.px === 100 && up.anchor === "min",
-    JSON.stringify(up)
+    "the axis that did not bind has its content's box at the shared σ",
+    ey.solution.sigma === 100 && ey.box === 200 && ex.box === 400,
+    `${ex.box}, ${ey.box}`
   );
   ok(
-    "a top-down content's box starts at the start edge",
-    down.px === 0 && down.anchor === "min",
-    JSON.stringify(down)
+    "the content's box starts at the start edge",
+    seat.px === 0 && seat.anchor === "min",
+    JSON.stringify(seat)
   );
 }
 
@@ -417,13 +411,18 @@ console.log("# space: a one-value axis does not bind equal measure");
   const yClaim = Extent(Pwl.affine(5, 3), Pwl.affine(-5, 3));
   const ySolved = scopes.solveScope(meta, y, yClaim, 200)!;
   const [ex, ey] = scopes.equalizeMeasure("t", [
-    { space: x, claim: impliedExtent(x)!, box: 300, sigma: 30, direction: 1 },
-    { space: y, claim: yClaim, box: 200, sigma: ySolved.sigma, direction: -1 },
+    { space: x, claim: impliedExtent(x)!, box: 300, sigma: 30 },
+    { space: y, claim: yClaim, box: 200, sigma: ySolved.sigma },
   ])!;
   ok(
     "the axis with a data width keeps its σ, and the one-value axis takes it",
     ySolved.sigma === 0 && ex.solution.sigma === 30 && ey.solution.sigma === 30,
     `${ex.solution.sigma}, ${ey.solution.sigma}`
+  );
+  ok(
+    "the one-value axis keeps its box",
+    ey.box === 200,
+    String(ey.box)
   );
   ok(
     "the one value stays at the middle of its box",
@@ -434,8 +433,8 @@ console.log("# space: a one-value axis does not bind equal measure");
   ok(
     "two one-value axes leave both scopes as solved",
     scopes.equalizeMeasure("t", [
-      { space: y, claim: yClaim, box: 300, sigma: 0, direction: 1 },
-      { space: y, claim: yClaim, box: 200, sigma: 0, direction: -1 },
+      { space: y, claim: yClaim, box: 300, sigma: 0 },
+      { space: y, claim: yClaim, box: 200, sigma: 0 },
     ]) === undefined
   );
 }
@@ -1104,7 +1103,9 @@ console.log("# space: a wiggle stack's 0");
   const gap = (samples: number) => {
     const us = Array.from({ length: samples + 1 }, (_, j) => (2 * j) / samples);
     const bottoms = d3Wiggle(curves.map((c) => us.map(c)));
-    return Math.max(...us.map((u, j) => Math.abs(bottoms[j] + exactZero.at(u))));
+    return Math.max(
+      ...us.map((u, j) => Math.abs(bottoms[j] + exactZero.at(u)))
+    );
   };
   const coarse = gap(50);
   const fine = gap(5000);
@@ -1139,7 +1140,10 @@ console.log("# space: a wiggle stack's 0");
     "over boxes the wiggle is the start",
     JSON.stringify(
       chainFold(
-        [F.constant({ ascent: 3, descent: 0 }), F.constant({ ascent: 2, descent: 0 })],
+        [
+          F.constant({ ascent: 3, descent: 0 }),
+          F.constant({ ascent: 2, descent: 0 }),
+        ],
         { kind: "wiggle" }
       ).at(0)
     ) === JSON.stringify({ ascent: 5, descent: 0 })
@@ -1163,7 +1167,10 @@ console.log("# space: a wiggle stack's 0");
     JSON.stringify(boxAndBand)
   );
   const middled = chainFold(
-    [F.constant({ ascent: 3, descent: 0 }), F.constant({ ascent: 2, descent: 0 })],
+    [
+      F.constant({ ascent: 3, descent: 0 }),
+      F.constant({ ascent: 2, descent: 0 }),
+    ],
     { kind: "middle" }
   ).at(0);
   ok(
@@ -1171,7 +1178,10 @@ console.log("# space: a wiggle stack's 0");
     middled.ascent === 2.5 && middled.descent === 2.5
   );
   const ended = chainFold(
-    [F.constant({ ascent: 3, descent: 0 }), F.constant({ ascent: 2, descent: 0 })],
+    [
+      F.constant({ ascent: 3, descent: 0 }),
+      F.constant({ ascent: 2, descent: 0 }),
+    ],
     { kind: "end" }
   ).at(0);
   ok(
@@ -1179,11 +1189,14 @@ console.log("# space: a wiggle stack's 0");
     ended.ascent === 0 && ended.descent === 5
   );
   const anchored = chainFold(
-    [F.constant({ ascent: 3, descent: 1 }), F.constant({ ascent: 2, descent: 0 })],
+    [
+      F.constant({ ascent: 3, descent: 1 }),
+      F.constant({ ascent: 2, descent: 0 }),
+    ],
     { kind: "at", part: 0, point: "start" }
   ).at(0);
   ok(
-    "at(part, \"start\") is the start of the part's box, below its tail",
+    'at(part, "start") is the start of the part\'s box, below its tail',
     anchored.ascent === 5 && anchored.descent === 0,
     JSON.stringify(anchored)
   );

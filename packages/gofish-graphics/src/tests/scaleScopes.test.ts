@@ -1,0 +1,1465 @@
+/**
+ * Scale scopes (`chart({ scales })`): a chart that makes a unit
+ * "independent" fits that unit's domain over its own marks. Small figures
+ * rendered to a display list, checking where the marks land.
+ *
+ * Run: `tsx src/tests/scaleScopes.test.ts` (wired as
+ * `pnpm test:scale-scopes`).
+ */
+import {
+  chart,
+  spread,
+  stack,
+  scatter,
+  rect,
+  circle,
+  Color,
+  join,
+  layer,
+  line,
+  selectAll,
+  Pattern,
+  datum,
+} from "../lib";
+import { check, items, report } from "./testHelpers";
+import { GoFishNode } from "../ast/_node";
+
+declare const process: { exit(code: number): never };
+
+const rain = [
+  { station: "A", quarter: "Q1", rain: 80, temp: 10 },
+  { station: "A", quarter: "Q2", rain: 40, temp: 20 },
+  { station: "C", quarter: "Q1", rain: 8, temp: 12 },
+  { station: "C", quarter: "Q2", rain: 4, temp: 24 },
+];
+
+const fills = (dl: any, fill: string) =>
+  items(dl).filter((i: any) => i.style?.fill === fill) as any[];
+
+/** Bars of one station per panel, each panel a nested chart with `opts`. */
+const panels = (opts: object) =>
+  chart(rain, { h: 160 })
+    .flow(spread({ by: "station", dir: "x" }))
+    .mark((d: typeof rain) =>
+      chart(d, opts)
+        .flow(spread({ by: "quarter", dir: "x" }))
+        .mark(rect({ h: "rain", fill: d[0].station === "A" ? "a" : "c" }))
+    );
+
+async function main() {
+  // Shared (the default): one rain domain, so C's bars are a tenth of A's.
+  {
+    const dl = await panels({}).toDisplayList({ w: 300, h: 220 });
+    const [a] = fills(dl, "a");
+    const [c] = fills(dl, "c");
+    check(
+      "shared: the panels share one rain domain",
+      Math.abs(c.h / a.h - 8 / 80) < 1e-6,
+      { a: a.h, c: c.h }
+    );
+  }
+
+  // Independent: each panel fits rain over its own bars, so each panel's
+  // tallest bar fills it, and the two tallest bars are the same height.
+  for (const opts of [
+    { scales: "independent" },
+    { scales: { rain: "independent" } },
+  ]) {
+    const dl = await panels(opts).toDisplayList({ w: 300, h: 220 });
+    const a = fills(dl, "a");
+    const c = fills(dl, "c");
+    const name = JSON.stringify(opts.scales);
+    check(
+      `independent ${name}: each panel's tallest bar is as tall`,
+      Math.abs(
+        Math.max(...a.map((r) => r.h)) - Math.max(...c.map((r) => r.h))
+      ) < 1e-6,
+      { a: a.map((r) => r.h), c: c.map((r) => r.h) }
+    );
+    check(
+      `independent ${name}: a panel keeps its own proportions`,
+      Math.abs(c[1].h / c[0].h - 4 / 8) < 1e-6,
+      c.map((r) => r.h)
+    );
+  }
+
+  // A key splits by unit: owning rain leaves temp shared, so the x positions
+  // of temp agree across the panels while rain is fit per panel.
+  {
+    const dl = await chart(rain, { w: 400, h: 160 })
+      .flow(spread({ by: "station", dir: "x" }))
+      .mark((d: typeof rain) =>
+        chart(d, { scales: { rain: "independent" } })
+          .flow(scatter({ by: "quarter", x: "temp", y: "rain" }))
+          .mark(circle({ r: 2, fill: d[0].station === "A" ? "a" : "c" }))
+      )
+      .toDisplayList({ w: 400, h: 200 });
+    const a = fills(dl, "a");
+    const c = fills(dl, "c");
+    const ys = (cs: any[]) => cs.map((p) => p.cy ?? p.y);
+    const xs = (cs: any[]) => cs.map((p) => p.cx ?? p.x);
+    // Each panel's rain spans its own height: the low and high points sit
+    // the same distance apart in both panels.
+    const span = (v: number[]) => Math.abs(v[0] - v[1]);
+    check(
+      "owned rain: each panel fits its own rain",
+      Math.abs(span(ys(a)) - span(ys(c))) < 1e-6,
+      { a: ys(a), c: ys(c) }
+    );
+    // temp is shared: the step from temp 10 to 20 in A is the step from 12
+    // to 24 in C scaled by 10/12.
+    const dxA = xs(a)[1] - xs(a)[0];
+    const dxC = xs(c)[1] - xs(c)[0];
+    check(
+      "owned rain: temp stays shared across the panels",
+      Math.abs(dxC / dxA - 12 / 10) < 1e-6,
+      { dxA, dxC }
+    );
+  }
+
+  // A key that names no unit is a loud error naming the key and the units.
+  {
+    let message = "";
+    try {
+      await panels({ scales: { snow: "independent" } }).toDisplayList({
+        w: 300,
+        h: 220,
+      });
+    } catch (e: any) {
+      message = String(e.message);
+    }
+    check(
+      "unknown key: the error names the key and the units",
+      message.includes('"snow"') && message.includes('"rain"'),
+      message
+    );
+    // A column the panels only split by has no scale to own, and the error
+    // says what can be owned.
+    let ordinal = "";
+    try {
+      await chart(rain, { w: 300, h: 140 })
+        .flow(spread({ by: "station", dir: "x" }))
+        .mark(
+          chart({ scales: { quarter: "independent" } })
+            .flow(spread({ by: "quarter", dir: "x" }))
+            .mark(rect({ h: "rain" }))
+        )
+        .toDisplayList();
+    } catch (e: any) {
+      ordinal = String(e.message);
+    }
+    check(
+      "a key that names only a split column: the error says what can be owned",
+      ordinal.includes('"quarter"') &&
+        ordinal.includes("continuous position or size") &&
+        ordinal.includes("color"),
+      ordinal
+    );
+  }
+
+  // The root's `scales` is checked like a nested chart's: an unknown key is
+  // an error, and "independent" owns nothing the root does not own already.
+  {
+    const root = (scales: any) =>
+      chart(rain, { w: 300, h: 140, scales })
+        .flow(spread({ by: "station", dir: "x" }))
+        .mark(rect({ h: "rain" }))
+        .toDisplayList({ axes: false });
+    let message = "";
+    try {
+      await root({ snow: "independent" });
+    } catch (e: any) {
+      message = String(e.message);
+    }
+    check(
+      "root: an unknown key is an error",
+      message.includes('"snow"') && message.includes('"rain"'),
+      message
+    );
+    const drawn = async (scales: any) =>
+      JSON.stringify(items(await root(scales)), (k, v) =>
+        k === "id" ? undefined : v
+      );
+    const same = (await drawn("independent")) === (await drawn(undefined));
+    check('root: "independent" draws what the default draws', same);
+  }
+
+  // #1422: sibling charts that each state one gradient share one extent,
+  // whatever order they are drawn in.
+  {
+    const blues = Color.gradient(["#ffffff", "#0000ff"]);
+    const panel = (s: string) =>
+      chart(
+        rain.filter((d) => d.station === s),
+        { w: 60, h: 60, color: blues }
+      )
+        .flow(spread({ by: "quarter", dir: "x" }))
+        .mark(rect({ h: "rain", fill: "rain" }));
+    const colors = async (order: string[]) => {
+      const dl = await spread(
+        { dir: "x", spacing: 10 },
+        order.map(panel)
+      ).toDisplayList({ w: 200, h: 140 });
+      const byRain = new Map<number, string>();
+      for (const i of items(dl) as any[])
+        if (i.kind === "rect" && i.datum?.[0]?.rain !== undefined)
+          byRain.set(i.datum[0].rain, i.style?.fill);
+      return byRain;
+    };
+    const cFirst = await colors(["C", "A"]);
+    const aFirst = await colors(["A", "C"]);
+    check(
+      "#1422: the colors do not depend on the order of the charts",
+      [...cFirst].every(([r, c]) => aFirst.get(r) === c),
+      { cFirst: [...cFirst], aFirst: [...aFirst] }
+    );
+    check(
+      "#1422: the extent spans every chart, 4 to 80",
+      cFirst.get(4) === "#ffffff" && cFirst.get(80) === "#0000ff",
+      [...cFirst]
+    );
+  }
+
+  // An independent color: each chart maps temp over its own extent.
+  {
+    const dl = await chart(rain, {
+      color: Color.gradient(["#ffffff", "#0000ff"]),
+    })
+      .flow(spread({ by: "station", dir: "y" }))
+      .mark(
+        chart({ scales: { temp: "independent" } })
+          .flow(spread({ by: "quarter", dir: "x" }))
+          .mark(rect({ w: 10, h: 10, fill: "temp" }))
+      )
+      .toDisplayList({ w: 100, h: 160 });
+    const fillOf = (temp: number) =>
+      (items(dl) as any[]).find((i) => i.datum?.[0]?.temp === temp)?.style
+        ?.fill;
+    check(
+      "independent color: each chart's lowest and highest temp end the gradient",
+      fillOf(10) === "#ffffff" &&
+        fillOf(20) === "#0000ff" &&
+        fillOf(12) === "#ffffff" &&
+        fillOf(24) === "#0000ff",
+      [10, 20, 12, 24].map(fillOf)
+    );
+  }
+
+  // Sized glyphs placed at datums share one domain, as panels do, and a
+  // glyph that owns its unit fits it over its own bars.
+  {
+    const places = [
+      { station: "A", east: 10, north: 10 },
+      { station: "C", east: 90, north: 90 },
+    ];
+    const glyphs = (opts: object) =>
+      chart(places, { w: 300, h: 200 })
+        .flow(scatter({ by: "station", x: "east", y: "north" }))
+        .mark(
+          chart({ w: 40, h: 40, axes: false, ...opts })
+            .flow(
+              join(rain, { on: "station" }),
+              spread({ by: "quarter", dir: "x" })
+            )
+            .mark(rect({ h: "rain" }))
+        )
+        .toDisplayList();
+    // The first bar of a station's glyph.
+    const bar = (dl: any, station: string) =>
+      (items(dl) as any[]).find(
+        (i) => i.kind === "rect" && i.datum?.[0]?.station === station
+      );
+    const shared = await glyphs({});
+    const a = bar(shared, "A");
+    const c = bar(shared, "C");
+    check(
+      "glyphs at datums share one domain: C's bars are a tenth of A's",
+      Math.abs(c.h / a.h - 8 / 80) < 1e-6 && Math.abs(a.h - 40) < 1e-6,
+      { a: a.h, c: c.h }
+    );
+    const own = await glyphs({ scales: { rain: "independent" } });
+    check(
+      "a glyph that owns rain fills its 40 px with its own tallest bar",
+      Math.abs(bar(own, "A").h - 40) < 1e-6 &&
+        Math.abs(bar(own, "C").h - 40) < 1e-6,
+      [bar(own, "A").h, bar(own, "C").h]
+    );
+  }
+
+  // A glyph's stated size is its box whatever its marks cover, so glyphs at
+  // one datum height stand on one baseline: a dry station's short bars sit
+  // at the bottom of its box, not centered on the datum.
+  {
+    const level = [
+      { station: "A", east: 10, north: 50 },
+      { station: "C", east: 90, north: 50 },
+    ];
+    for (const opts of [{}, { scales: { rain: "independent" } }]) {
+      const dl = await chart(level, { w: 300, h: 200 })
+        .flow(scatter({ by: "station", x: "east", y: "north" }))
+        .mark(
+          chart({ w: 40, h: 40, axes: false, ...opts })
+            .flow(
+              join(rain, { on: "station" }),
+              spread({ by: "quarter", dir: "x" })
+            )
+            .mark(rect({ h: "rain" }))
+        )
+        .layer(
+          chart([
+            { east: 0, north: 0 },
+            { east: 100, north: 100 },
+          ])
+            .flow(scatter({ x: "east", y: "north" }))
+            .mark(rect({ w: 0, h: 0 }))
+        )
+        .toDisplayList();
+      const bottoms = (items(dl) as any[])
+        .filter((i) => i.kind === "rect" && i.datum?.[0]?.quarter)
+        .map((r) => r.y + r.h);
+      check(
+        `glyphs at one height stand on one baseline (${JSON.stringify(opts)})`,
+        bottoms.length === 4 &&
+          bottoms.every((b) => Math.abs(b - bottoms[0]) < 1e-6),
+        bottoms
+      );
+    }
+  }
+
+  // A nested chart that owns a color scale draws its own legend beside
+  // itself, unless its `legend` turns color off.
+  {
+    const legends = async (legend: boolean | undefined) => {
+      const dl = await chart(rain, { w: 300, h: 140 })
+        .flow(spread({ by: "station", dir: "x" }))
+        .mark(
+          chart({
+            scales: { quarter: "independent" },
+            color: Color.palette("tableau10"),
+            axes: false,
+            ...(legend === undefined ? {} : { legend }),
+          })
+            .flow(spread({ by: "quarter", dir: "x" }))
+            .mark(rect({ h: "rain", fill: "quarter" }))
+        )
+        .toDisplayList({ axes: false });
+      return (items(dl) as any[]).filter(
+        (i) => i.kind === "text" && i.text === "Q1"
+      ).length;
+    };
+    check(
+      "a nested owner of a color scale draws its own legend",
+      (await legends(undefined)) === 2,
+      await legends(undefined)
+    );
+    check(
+      "legend: false on the nested chart turns it off",
+      (await legends(false)) === 0,
+      await legends(false)
+    );
+    // The render's `legend: false` turns off every legend under it.
+    const q1s = (dl: any) =>
+      (items(dl) as any[]).filter((i) => i.kind === "text" && i.text === "Q1")
+        .length;
+    const offAtRoot = await chart(rain, { w: 300, h: 140 })
+      .flow(spread({ by: "station", dir: "x" }))
+      .mark(
+        chart({ scales: { quarter: "independent" }, axes: false })
+          .flow(spread({ by: "quarter", dir: "x" }))
+          .mark(rect({ h: "rain", fill: "quarter" }))
+      )
+      .toDisplayList({ axes: false, legend: false });
+    check(
+      "legend: false on the render turns off a nested owner's legend",
+      q1s(offAtRoot) === 0,
+      q1s(offAtRoot)
+    );
+    // A layer that owns a color scale has a `legend` option, as a chart has.
+    const layers = (legend?: boolean) =>
+      spread(
+        { dir: "x", spacing: 20 },
+        ["A", "C"].map((s) =>
+          layer(
+            {
+              scales: "independent",
+              axes: false,
+              ...(legend === undefined ? {} : { legend }),
+            },
+            [
+              chart(rain.filter((d) => d.station === s))
+                .flow(spread({ by: "quarter", dir: "x" }))
+                .mark(rect({ h: "rain", fill: "quarter" })),
+            ]
+          )
+        )
+      ).toDisplayList({ w: 300, h: 140, axes: false });
+    check(
+      "a layer that owns a color scale draws its legend",
+      q1s(await layers()) === 2,
+      q1s(await layers())
+    );
+    check(
+      "legend: false on the layer turns it off",
+      q1s(await layers(false)) === 0,
+      q1s(await layers(false))
+    );
+  }
+
+  // Two levels of owners: a mark's color is mapped by the scale of the
+  // nearest chart around it that owns its column, past a chart between
+  // them that owns another unit.
+  {
+    const dl = await chart(rain, { w: 300, h: 160 })
+      .flow(spread({ by: "station", dir: "x" }))
+      .mark(
+        chart({
+          scales: { temp: "independent" },
+          color: Color.gradient(["#ffffff", "#0000ff"]),
+        })
+          .flow(spread({ by: "quarter", dir: "x" }))
+          .mark(
+            chart({ scales: { rain: "independent" } }).mark(
+              rect({ h: "rain", fill: "temp" })
+            )
+          )
+      )
+      .toDisplayList();
+    const fillOf = (temp: number) =>
+      (items(dl) as any[]).find(
+        (i) => i.kind === "rect" && i.datum?.[0]?.temp === temp
+      )?.style?.fill;
+    check(
+      "two levels of owners: the outer owner's gradient colors the marks",
+      fillOf(10) === "#ffffff" &&
+        fillOf(20) === "#0000ff" &&
+        fillOf(12) === "#ffffff" &&
+        fillOf(24) === "#0000ff",
+      [10, 20, 12, 24].map(fillOf)
+    );
+  }
+
+  // A chart that owns a scale but is given no size on that axis still maps
+  // its data, as the same chart without `scales` does.
+  {
+    const dl = await chart(rain)
+      .flow(spread({ by: "station", dir: "x" }))
+      .mark(
+        chart({ scales: { rain: "independent" } })
+          .flow(spread({ by: "quarter", dir: "x" }))
+          .mark(rect({ h: "rain" }))
+      )
+      .toDisplayList();
+    const h = (r: number) =>
+      (items(dl) as any[]).find(
+        (i) => i.kind === "rect" && i.datum?.[0]?.rain === r
+      )?.h;
+    check(
+      "an owner with no size maps its data: each panel keeps its proportions",
+      Math.abs(h(40) / h(80) - 0.5) < 1e-6 &&
+        Math.abs(h(4) / h(8) - 0.5) < 1e-6 &&
+        Math.abs(h(80) - h(8)) < 1e-6,
+      [80, 40, 8, 4].map(h)
+    );
+  }
+
+  // Glyphs at datums of an axis that maps their unit share one domain of
+  // it, as glyphs over an axis of another unit do.
+  {
+    const places = [
+      { station: "A", east: 10, rain: 2 },
+      { station: "C", east: 90, rain: 20 },
+    ];
+    const dl = await chart(places, { w: 300, h: 200 })
+      .flow(scatter({ by: "station", x: "east", y: "rain" }))
+      .mark(
+        chart({ w: 40, h: 40, axes: false })
+          .flow(
+            join(rain, { on: "station" }),
+            spread({ by: "quarter", dir: "x" })
+          )
+          .mark(rect({ h: "rain" }))
+      )
+      .toDisplayList();
+    const bar = (station: string) =>
+      (items(dl) as any[]).find(
+        (i) =>
+          i.kind === "rect" &&
+          i.datum?.[0]?.station === station &&
+          i.datum?.[0]?.quarter === "Q1"
+      );
+    const a = bar("A");
+    const c = bar("C");
+    check(
+      "glyphs over an axis of their unit share one domain: C's bars are a tenth of A's",
+      Math.abs(c.h / a.h - 8 / 80) < 1e-6,
+      { a: a.h, c: c.h }
+    );
+  }
+
+  // Sibling charts that state different gradients on different columns:
+  // each gradient maps only the values of the column it reaches, over that
+  // column's extent.
+  {
+    const d = [
+      { quarter: "Q1", rain: 4, pop: 1e6 },
+      { quarter: "Q2", rain: 80, pop: 9e6 },
+    ];
+    const dl = await spread({ dir: "x", spacing: 10 }, [
+      chart(d, { w: 60, h: 60, color: Color.gradient(["#eeeeff", "#0000ff"]) })
+        .flow(spread({ by: "quarter", dir: "x" }))
+        .mark(rect({ h: 20, fill: "rain" })),
+      chart(d, { w: 60, h: 60, color: Color.gradient(["#ffeeee", "#ff0000"]) })
+        .flow(spread({ by: "quarter", dir: "x" }))
+        .mark(rect({ h: 20, fill: "pop" })),
+    ]).toDisplayList({ w: 200, h: 100 });
+    const fills = (items(dl) as any[])
+      .filter((i) => i.kind === "rect" && i.datum?.[0]?.quarter !== undefined)
+      .map((i) => i.style?.fill);
+    check(
+      "sibling gradients on different columns: each maps its own column",
+      JSON.stringify(fills) ===
+        JSON.stringify(["#eeeeff", "#0000ff", "#ffeeee", "#ff0000"]),
+      fills
+    );
+  }
+
+  // The keys of `scales` are checked once per spec, over every instance
+  // of it: a glyph drawn at a station with no rows has no mark, and the
+  // spec's other instances read the scale it names. A key no instance
+  // reads is still an error.
+  {
+    const places = [
+      { station: "A", east: 10, north: 10 },
+      { station: "C", east: 50, north: 50 },
+      { station: "D", east: 90, north: 90 },
+    ];
+    const glyphs = (scales: object) =>
+      chart(places, { w: 300, h: 200 })
+        .flow(scatter({ by: "station", x: "east", y: "north" }))
+        .mark(
+          chart({ w: 40, h: 40, axes: false, scales })
+            .flow(
+              join(rain, { on: "station" }),
+              spread({ by: "quarter", dir: "x" })
+            )
+            .mark(rect({ h: "rain" }))
+        )
+        .toDisplayList();
+    let message = "";
+    let bars = 0;
+    try {
+      bars = items(await glyphs({ rain: "independent" })).filter(
+        (i) => i.kind === "rect" && i.datum?.[0]?.rain !== undefined
+      ).length;
+    } catch (e: any) {
+      message = String(e.message);
+    }
+    check(
+      "an instance with no rows: the spec's key is checked over every instance",
+      message === "" && bars === 4,
+      { message, bars }
+    );
+    let typo = "";
+    try {
+      await glyphs({ snow: "independent" });
+    } catch (e: any) {
+      typo = String(e.message);
+    }
+    check(
+      "an instance with no rows: a key no instance reads is still an error",
+      typo.includes('"snow"') && typo.includes('"rain"'),
+      typo
+    );
+    // Every instance empty: the key names no scale under the spec.
+    let empty = "";
+    try {
+      await chart(places, { w: 300, h: 200 })
+        .flow(scatter({ by: "station", x: "east", y: "north" }))
+        .mark(
+          chart({ w: 40, h: 40, axes: false, scales: { rain: "independent" } })
+            .flow(
+              join(
+                rain.filter(() => false),
+                { on: "station" }
+              ),
+              spread({ by: "quarter", dir: "x" })
+            )
+            .mark(rect({ h: "rain" }))
+        )
+        .toDisplayList();
+    } catch (e: any) {
+      empty = String(e.message);
+    }
+    check(
+      "every instance empty: the key is an error",
+      empty.includes('"rain"') && empty.includes("no scale under it"),
+      empty
+    );
+  }
+
+  // A root `layer`'s unknown key is reported as a layer's.
+  {
+    let message = "";
+    try {
+      await layer({ scales: { snow: "independent" } }, [
+        chart(rain)
+          .flow(spread({ by: "quarter", dir: "x" }))
+          .mark(rect({ h: "rain" })),
+      ]).toDisplayList({ w: 100, h: 100 });
+    } catch (e: any) {
+      message = String(e.message);
+    }
+    check(
+      "a root layer's unknown key names the layer",
+      message.startsWith("layer:"),
+      message
+    );
+  }
+
+  // A connector that takes its color from marks inside a chart that owns
+  // their color scale draws in the color those marks are drawn in: a
+  // value is mapped by the scale it was bound to where it was read.
+  {
+    const dl = await chart(rain, { w: 300, h: 160 })
+      .flow(spread({ by: "station", dir: "x" }))
+      .mark(
+        chart({ scales: "independent", axes: false })
+          .flow(spread({ by: "quarter", dir: "x" }))
+          .mark(rect({ h: "rain", fill: "quarter" }).name("bars"))
+      )
+      .layer(chart(selectAll("bars")).mark(line()))
+      .toDisplayList({ axes: false, legend: false });
+    const strokes = (items(dl) as any[])
+      .filter((i) => i.kind === "path")
+      .map((i) => i.style?.stroke);
+    const q1 = (items(dl) as any[]).find(
+      (i) => i.kind === "rect" && i.datum?.[0]?.quarter === "Q1"
+    )?.style?.fill;
+    check(
+      "a connector borrows the color its first mark is drawn in",
+      strokes.length > 0 && strokes.every((s) => s === q1),
+      { strokes, q1 }
+    );
+  }
+
+  // Every data-valued paint takes part in the color pass: a stroke on
+  // another column than the fill is mapped by a scale of its own column.
+  {
+    const dl = await chart(rain, {
+      w: 200,
+      h: 100,
+      color: Color.gradient(["#ffffff", "#0000ff"]),
+    })
+      .flow(spread({ by: "quarter", dir: "x" }))
+      .mark(rect({ h: "rain", fill: "temp", stroke: "rain" }))
+      .toDisplayList({ legend: false });
+    // One bar per quarter: Q1 is the wetter, Q2 the drier.
+    const strokeOf = (q: string) =>
+      (items(dl) as any[]).find(
+        (i) => i.kind === "rect" && i.datum?.[0]?.quarter === q
+      )?.style?.stroke;
+    check(
+      "a stroke on another column is mapped by its column's gradient",
+      strokeOf("Q1") === "#0000ff" && strokeOf("Q2") === "#ffffff",
+      ["Q1", "Q2"].map(strokeOf)
+    );
+  }
+
+  // A gradient maps numbers: a color scale with no numeric value under it
+  // stays categorical, and draws no 0 to 1 colorbar.
+  {
+    const dl = await chart(rain, {
+      w: 200,
+      h: 100,
+      color: Color.gradient(["#ffffff", "#0000ff"]),
+    })
+      .flow(spread({ by: "quarter", dir: "x" }))
+      .mark(rect({ h: "rain", fill: "temp" }))
+      .layer(
+        chart(rain)
+          .flow(scatter({ by: "quarter", x: "temp", y: "rain" }))
+          .mark(circle({ r: 3, fill: "quarter" }))
+      )
+      .toDisplayList({ axes: false });
+    const texts = (items(dl) as any[])
+      .filter((i) => i.kind === "text")
+      .map((i) => i.text);
+    check(
+      "a gradient over a categorical column adds no 0 to 1 colorbar",
+      !texts.includes("0.2") && texts.includes("12"),
+      texts
+    );
+  }
+
+  // A categorical paint under a gradient statement takes the default
+  // categorical colors, as it does with no statement: the gradient gives it
+  // no range, and its values are not colors.
+  {
+    const dl = await chart(rain, {
+      w: 200,
+      h: 100,
+      color: Color.gradient(["#ffffff", "#0000ff"]),
+    })
+      .flow(spread({ by: "station", dir: "x" }))
+      .mark(rect({ h: "rain", fill: "rain", stroke: "station" }))
+      .toDisplayList({ legend: false });
+    const strokes = (items(dl) as any[])
+      .filter((i) => i.kind === "rect" && i.datum)
+      .map((i) => i.style?.stroke);
+    check(
+      "a categorical stroke under a gradient is drawn in palette colors",
+      strokes.length === 2 &&
+        strokes.every((s) => typeof s === "string" && s.startsWith("#")) &&
+        strokes[0] !== strokes[1],
+      strokes
+    );
+  }
+
+  // Every data paint takes a scale, a fill and a stroke alike, whatever its
+  // values are: a function that returns CSS names returns categories, so
+  // they take palette colors and legend entries. A literal color is given
+  // as a constant.
+  {
+    const a = rain.filter((d) => d.station === "A");
+    const dl = await chart(a, { w: 200, h: 100 })
+      .flow(spread({ by: "quarter", dir: "x" }))
+      .mark(
+        rect({
+          h: "rain",
+          fill: "quarter",
+          stroke: (d: (typeof rain)[number]) =>
+            d.rain > 50 ? "black" : "white",
+        })
+      )
+      .toDisplayList({ axes: false });
+    const strokes = (items(dl) as any[])
+      .filter((i) => i.kind === "rect" && i.datum)
+      .map((i) => i.style?.stroke);
+    const texts = (items(dl) as any[])
+      .filter((i) => i.kind === "text")
+      .map((i) => i.text);
+    check(
+      "a stroke function that returns CSS names takes palette colors",
+      strokes.length === 2 &&
+        strokes.every((s) => typeof s === "string" && s.startsWith("#")) &&
+        strokes[0] !== strokes[1],
+      strokes
+    );
+    check(
+      "a stroke function that returns CSS names gets legend entries",
+      texts.includes("black") && texts.includes("white"),
+      texts
+    );
+    // A function reads no column, so its values have a scale of their own
+    // in the scope (`colorKey`: no unit, no column), apart from a column's
+    // even where both return the same categories: two legend entries each.
+    const twice = await chart(a, { w: 200, h: 100 })
+      .flow(spread({ by: "quarter", dir: "x" }))
+      .mark(
+        rect({
+          h: "rain",
+          fill: "quarter",
+          stroke: (d: (typeof rain)[number]) => d.quarter,
+        })
+      )
+      .toDisplayList({ axes: false });
+    const q1 = (items(twice) as any[]).filter(
+      (i) => i.kind === "text" && i.text === "Q1"
+    ).length;
+    check(
+      "a function's values and a column's are two scales, even when equal",
+      q1 === 2,
+      q1
+    );
+    // The same stroke read from the column shares the fill's scale.
+    const once = await chart(a, { w: 200, h: 100 })
+      .flow(spread({ by: "quarter", dir: "x" }))
+      .mark(rect({ h: "rain", fill: "quarter", stroke: "quarter" }))
+      .toDisplayList({ axes: false });
+    const q1once = (items(once) as any[]).filter(
+      (i) => i.kind === "text" && i.text === "Q1"
+    ).length;
+    check(
+      "a stroke read from the fill's column shares its scale",
+      q1once === 1,
+      q1once
+    );
+  }
+
+  // `scales: "independent"` owns every color scale under the chart, a
+  // color read through a function included: each panel restarts the
+  // palette, as it does for the same colors read from a column. C's
+  // quarters are other values than A's, so a shared scale would give them
+  // other colors.
+  const halves = rain.map((d) =>
+    d.station === "C" ? { ...d, quarter: d.quarter === "Q1" ? "Q3" : "Q4" } : d
+  );
+  for (const fill of ["quarter", (d: any) => d.quarter]) {
+    const dl = await chart(halves, { w: 300, h: 160 })
+      .flow(spread({ by: "station", dir: "x" }))
+      .mark(
+        chart({ scales: "independent", axes: false, legend: false })
+          .flow(spread({ by: "quarter", dir: "x" }))
+          .mark(rect({ h: "rain", fill: fill as any }))
+      )
+      .toDisplayList({ legend: false });
+    const fillOf = (station: string, quarter: string) =>
+      (items(dl) as any[]).find(
+        (i) =>
+          i.kind === "rect" &&
+          i.datum?.[0]?.station === station &&
+          i.datum?.[0]?.quarter === quarter
+      )?.style?.fill;
+    check(
+      `"independent" owns a color read ${typeof fill === "string" ? "from a column" : "through a function"}`,
+      fillOf("A", "Q1") === fillOf("C", "Q3") &&
+        fillOf("A", "Q2") === fillOf("C", "Q4"),
+      [
+        fillOf("A", "Q1"),
+        fillOf("A", "Q2"),
+        fillOf("C", "Q3"),
+        fillOf("C", "Q4"),
+      ]
+    );
+  }
+
+  // Sibling charts that each state one palette share one assignment: a
+  // key's color is its place among every key of the scale, so two keys
+  // never take one color.
+  {
+    const p = (d: { k: string; v: number }[]) =>
+      chart(d, { w: 60, h: 60, color: Color.palette("tableau10") })
+        .flow(spread({ by: "k", dir: "x" }))
+        .mark(rect({ h: "v", fill: "k" }));
+    const dl = await spread({ dir: "x", spacing: 10 }, [
+      p([
+        { k: "a", v: 1 },
+        { k: "b", v: 2 },
+      ]),
+      p([
+        { k: "c", v: 1 },
+        { k: "a", v: 2 },
+      ]),
+    ]).toDisplayList({ w: 200, h: 100, legend: false });
+    const fillOf = new Map<string, Set<string>>();
+    for (const i of items(dl) as any[])
+      if (i.kind === "rect" && i.datum?.[0]?.k !== undefined) {
+        const k = i.datum[0].k;
+        if (!fillOf.has(k)) fillOf.set(k, new Set());
+        fillOf.get(k)!.add(i.style?.fill);
+      }
+    const colors = [...fillOf.values()].map((s) => [...s]);
+    check(
+      "sibling palettes: each key has one color, and no two keys share one",
+      colors.every((c) => c.length === 1) &&
+        new Set(colors.map((c) => c[0])).size === colors.length,
+      [...fillOf].map(([k, s]) => [k, [...s]])
+    );
+  }
+
+  // Where an owner puts its plot (`GoFishNode.rangeOf`), as a matrix: each
+  // figure, with the owners' axes on and off, with the sharing sibling's
+  // domain from 0 and reaching below it, laid out at a render size and
+  // inside a chart with a size of its own. In every cell the owner's plot
+  // box is the sharing sibling's where there is one, nothing draws past the
+  // canvas, and the layout warns of nothing.
+  {
+    const from0 = rain;
+    const below0 = [
+      { station: "A", quarter: "Q1", rain: 80, temp: 10 },
+      { station: "A", quarter: "Q2", rain: -20, temp: 20 },
+      ...rain.filter((d) => d.station === "C"),
+    ];
+    const owns = { scales: { rain: "independent" } };
+    // The rendered display list and what the layout warned.
+    const drawn = async (node: any, w: number, h: number) => {
+      const warnings: string[] = [];
+      const warn = console.warn;
+      console.warn = (...a: unknown[]) => void warnings.push(a.join(" "));
+      try {
+        return { dl: await node.toDisplayList({ w, h }), warnings };
+      } finally {
+        console.warn = warn;
+      }
+    };
+    // A panel's plot box on y: from the bottom of its lowest bar to the top
+    // of its tallest (each panel's extreme values are its domain's ends).
+    const plotY = (dl: any, s: string): [number, number] | undefined => {
+      const r = fills(dl, s);
+      return r.length === 0
+        ? undefined
+        : [
+            Math.min(...r.map((b) => b.y)),
+            Math.max(...r.map((b) => b.y + b.h)),
+          ];
+    };
+    // Every box and every text's glyph box (its baseline less the ascent of
+    // its font) is inside the canvas.
+    const inside = (dl: any, w: number, h: number) =>
+      (items(dl) as any[]).every((i) =>
+        i.kind === "text"
+          ? i.y - 0.8 * i.fontSize >= -0.5 && i.y <= h + 0.5
+          : i.kind !== "rect" ||
+            (i.x >= -0.5 &&
+              i.y >= -0.5 &&
+              i.x + i.w <= w + 0.5 &&
+              i.y + i.h <= h + 0.5)
+      );
+    type Cell = {
+      // The figure, from the rows and the options its owners get.
+      figure: (rows: typeof rain, owner: object) => any;
+      // Whether a sharing sibling (station A) sits beside the owner C.
+      shared: boolean;
+    };
+    const bars = (rows: typeof rain, s: string, opts: object = {}) =>
+      chart(
+        rows.filter((d) => d.station === s),
+        opts
+      )
+        .flow(spread({ by: "quarter", dir: "x" }))
+        .mark(rect({ h: "rain", fill: s }));
+    const figures: [string, Cell][] = [
+      [
+        "owner beside a sharing sibling",
+        {
+          shared: true,
+          figure: (rows, owner) =>
+            spread({ dir: "x", spacing: 30 }, [
+              bars(rows, "A"),
+              bars(rows, "C", owner),
+            ]),
+        },
+      ],
+      [
+        "owner layered over a sharing sibling",
+        {
+          shared: true,
+          figure: (rows, owner) =>
+            layer([bars(rows, "A"), bars(rows, "C", owner)]),
+        },
+      ],
+      [
+        "all owners",
+        {
+          shared: false,
+          figure: (rows, owner) =>
+            spread({ dir: "x", spacing: 30 }, [
+              bars(rows, "A", owner),
+              bars(rows, "C", owner),
+            ]),
+        },
+      ],
+      [
+        "owner beside a plain rect",
+        {
+          shared: false,
+          figure: (rows, owner) =>
+            spread({ dir: "x", spacing: 20 }, [
+              bars(rows, "A", owner),
+              rect({ w: 10, h: 10, fill: "zz" }),
+            ]),
+        },
+      ],
+      [
+        "owner nested under an owner",
+        {
+          shared: true,
+          figure: (rows, owner) =>
+            spread({ dir: "y", spacing: 20 }, [
+              layer({ ...owner, scales: "independent" } as any, [
+                bars(rows, "A"),
+                bars(rows, "C", owner),
+              ]),
+              rect({ w: 10, h: 10, fill: "zz" }),
+            ]),
+        },
+      ],
+    ];
+    const sizes: [string, (node: any, rows: typeof rain) => any][] = [
+      ["render size", (node) => node],
+      [
+        "chart size",
+        (node, rows) => chart(rows, { w: 200, h: 200 }).mark(() => node),
+      ],
+    ];
+    for (const [figure, cell] of figures)
+      for (const axes of [true, false])
+        for (const [domain, rows] of [
+          ["from 0", from0],
+          ["below 0", below0],
+        ] as const)
+          for (const [size, wrap] of sizes) {
+            const name = `${figure}, axes ${axes ? "on" : "off"}, domain ${domain}, ${size}`;
+            const owner = axes ? owns : { ...owns, axes: false };
+            const { dl, warnings } = await drawn(
+              wrap(cell.figure(rows, owner), rows),
+              300,
+              300
+            );
+            if (cell.shared) {
+              const a = plotY(dl, "A")!;
+              const c = plotY(dl, "C")!;
+              check(
+                `${name}: the owner's plot box is its sharing sibling's`,
+                Math.abs(a[0] - c[0]) < 1e-6 && Math.abs(a[1] - c[1]) < 1e-6,
+                { a, c }
+              );
+            }
+            check(
+              `${name}: nothing draws past the canvas`,
+              inside(dl, 300, 300),
+              items(dl)
+            );
+            check(
+              `${name}: the layout warns of nothing`,
+              !warnings.some((m) => m.includes("[gofish:layout]")),
+              warnings
+            );
+          }
+
+    // With only its x axis off, the owner's chrome below its plot is
+    // shorter than its siblings': its plot box is still theirs.
+    for (const [name, node] of [
+      [
+        "beside",
+        spread({ dir: "x", spacing: 30 }, [
+          bars(rain, "A"),
+          bars(rain, "C", { ...owns, axes: { x: false, y: true } }),
+        ]),
+      ],
+      [
+        "over",
+        layer([
+          bars(rain, "A"),
+          bars(rain, "C", { ...owns, axes: { x: false, y: true } }),
+        ]),
+      ],
+    ] as const) {
+      const { dl, warnings } = await drawn(node, 600, 200);
+      const a = plotY(dl, "A")!;
+      const c = plotY(dl, "C")!;
+      check(
+        `owner ${name}, no x axis on the owner: its plot box is its sharing sibling's`,
+        Math.abs(a[0] - c[0]) < 1e-6 && Math.abs(a[1] - c[1]) < 1e-6,
+        { a, c }
+      );
+      check(
+        `owner ${name}, no x axis on the owner: nothing draws past the canvas`,
+        inside(dl, 600, 200) &&
+          !warnings.some((m) => m.includes("[gofish:layout]")),
+        warnings
+      );
+    }
+
+    // Owners spread along y fill the room their parent gives them, and
+    // their chrome is counted in it.
+    {
+      const { dl, warnings } = await drawn(
+        spread({ dir: "y", spacing: 30 }, [
+          bars(rain, "A", owns),
+          bars(rain, "C", owns),
+        ]),
+        300,
+        300
+      );
+      check(
+        "owners spread on y: nothing draws past the canvas",
+        inside(dl, 300, 300) &&
+          !warnings.some((m) => m.includes("[gofish:layout]")),
+        warnings
+      );
+    }
+
+    // An owner shares no y domain upward, but its y still grows upward: a
+    // layer of bar charts seats its category axis below the bars whether
+    // all, one or none of the charts own their rain.
+    const below: Record<string, number> = {};
+    for (const [name, a, c] of [
+      ["all own", owns, owns],
+      ["one owns", {}, owns],
+      ["none own", {}, {}],
+    ] as const) {
+      const dl = await layer([
+        bars(rain, "A", a),
+        bars(rain, "C", c),
+      ]).toDisplayList({ w: 300, h: 200, axes: true, legend: false });
+      const bottom = Math.max(
+        ...[...fills(dl, "A"), ...fills(dl, "C")].map((b) => b.y + b.h)
+      );
+      const q1 = (items(dl) as any[]).find(
+        (i) => i.kind === "text" && i.text === "Q1"
+      );
+      below[name] = q1.y - bottom;
+      check(
+        `layer of charts, ${name}: the category axis is below the bars`,
+        q1.y > bottom,
+        { label: q1.y, bottom }
+      );
+    }
+    check(
+      "layer of charts: the category axis sits as far below the bars whoever owns",
+      Math.abs(below["all own"] - below["none own"]) < 1e-6 &&
+        Math.abs(below["one owns"] - below["none own"]) < 1e-6,
+      below
+    );
+  }
+
+  // A domain key is built from its parts, never edited as a string: glyphs
+  // sized by a column whose name holds "/local" share the axis's domain of
+  // that column as any other column's glyphs do.
+  for (const col of ["v", "v/locale", "price/local_currency"]) {
+    const pts = [
+      { k: "a", x: 1, [col]: 100 },
+      { k: "b", x: 3, [col]: 60 },
+    ];
+    const parts = [
+      { k: "a", q: "Q1", [col]: 10 },
+      { k: "a", q: "Q2", [col]: 40 },
+      { k: "b", q: "Q1", [col]: 20 },
+      { k: "b", q: "Q2", [col]: 5 },
+    ];
+    const dl = await chart(pts, { w: 300, h: 200 })
+      .flow(scatter({ by: "k", x: "x", y: col }))
+      .mark(
+        chart({ w: 40, h: 40, axes: false })
+          .flow(join(parts, { on: "k" }), spread({ by: "q", dir: "x" }))
+          .mark(rect({ h: col, fill: "glyph" }))
+      )
+      .toDisplayList({ w: 300, h: 200 });
+    const hs = fills(dl, "glyph").map((r) => r.h);
+    check(
+      `column ${JSON.stringify(col)}: the glyphs share the axis's domain`,
+      [4, 16, 8, 2].every((h, i) => Math.abs(hs[i] - h) < 1e-6),
+      hs
+    );
+  }
+
+  // The color pass reads each scale's values once per render, however many
+  // charts state a color: its work grows with the figure, not with the
+  // figure times the statements in it. Counted, not timed: the paints the
+  // pass reads at n glyphs and at 4n.
+  {
+    const proto = GoFishNode.prototype as any;
+    const resolve = proto.resolveColorScale;
+    const dataPaints = proto.dataPaints;
+    let inPass = false;
+    let reads = 0;
+    proto.resolveColorScale = function (...a: unknown[]) {
+      inPass = true;
+      try {
+        return resolve.apply(this, a);
+      } finally {
+        inPass = false;
+      }
+    };
+    proto.dataPaints = function (...a: unknown[]) {
+      if (inPass) reads++;
+      return dataPaints.apply(this, a);
+    };
+    const species = ["s1", "s2", "s3", "s4", "s5"];
+    const readsAt = async (n: number) => {
+      const pts = Array.from({ length: n }, (_, i) => ({
+        id: `p${i}`,
+        x: i % 37,
+        y: (i * 7) % 41,
+      }));
+      const rows = pts.flatMap((p, i) =>
+        species.map((s, j) => ({
+          id: p.id,
+          species: s,
+          count: 1 + ((i + j) % 5),
+        }))
+      );
+      reads = 0;
+      await chart(pts, { w: 600, h: 400 })
+        .flow(scatter({ by: "id", x: "x", y: "y" }))
+        .mark(
+          chart({
+            w: 12,
+            h: 12,
+            axes: false,
+            color: Color.palette("tableau10"),
+          })
+            .flow(join(rows, { on: "id" }), stack({ by: "species", dir: "x" }))
+            .mark(rect({ w: "count", fill: "species" }))
+        )
+        .toDisplayList({ w: 600, h: 400, axes: false, legend: false });
+      return reads;
+    };
+    try {
+      const small = await readsAt(50);
+      const large = await readsAt(200);
+      check(
+        "color pass: the paints read grow with the glyphs, not their square",
+        large <= 4.5 * small,
+        { small, large }
+      );
+    } finally {
+      proto.resolveColorScale = resolve;
+      proto.dataPaints = dataPaints;
+    }
+  }
+
+  // A sized glyph whose marks lock their aspect (#1087) keeps the tie
+  // with glyphs of another unit beside it on the same axis: only the
+  // domains the glyph itself maps decide whether its axes are one measure.
+  {
+    const pts = [
+      { id: "a", x: 1, y: 1 },
+      { id: "b", x: 5, y: 4 },
+    ];
+    const sizes = [
+      { id: "a", k: "p", km: 10 },
+      { id: "a", k: "q", km: 30 },
+      { id: "b", k: "p", km: 20 },
+      { id: "b", k: "q", km: 5 },
+    ];
+    const counts = [
+      { id: "a", c: "u", count: 3 },
+      { id: "a", c: "v", count: 9 },
+      { id: "b", c: "u", count: 6 },
+      { id: "b", c: "v", count: 2 },
+    ];
+    const locked = () =>
+      chart({ w: 80, h: 30, axes: false })
+        .flow(
+          join(sizes, { on: "id" }),
+          spread({ by: "k", dir: "x", spacing: 0 })
+        )
+        .mark(rect({ w: "km", aspectRatio: 1, fill: "locked" }));
+    const counted = () =>
+      chart({ w: 20, h: 20, axes: false })
+        .flow(
+          join(counts, { on: "id" }),
+          spread({ by: "c", dir: "x", spacing: 0 })
+        )
+        .mark(rect({ w: "count", h: 5, fill: "counted" }));
+    const boxes = async (mark: any) =>
+      fills(
+        await chart(pts, { w: 400, h: 300, axes: false })
+          .flow(scatter({ by: "id", x: "x", y: "y" }))
+          .mark(mark)
+          .toDisplayList({ w: 400, h: 300 }),
+        "locked"
+      ).map((r) => [r.w, r.h]);
+    const alone = await boxes(locked());
+    const beside = await boxes(layer([locked(), counted()]));
+    check(
+      "a tied glyph beside a glyph of another unit keeps its aspect",
+      beside.every(([w, h]) => Math.abs(w - h) < 1e-6) &&
+        beside.every(
+          ([w, h], i) =>
+            Math.abs(w - alone[i][0]) < 1e-6 && Math.abs(h - alone[i][1]) < 1e-6
+        ),
+      { alone, beside }
+    );
+  }
+
+  // A key may name a column a mark reads only through a pattern: its color
+  // or its data background is a color scale under the chart.
+  for (const fill of [
+    Pattern.lines({ color: "quarter" }),
+    Pattern.lines({ background: "quarter" }),
+  ]) {
+    let message = "";
+    try {
+      await chart(rain, { w: 300, h: 160 })
+        .flow(spread({ by: "station", dir: "x" }))
+        .mark(
+          chart({ scales: { quarter: "independent" } })
+            .flow(spread({ by: "quarter", dir: "x" }))
+            .mark(rect({ h: "rain", fill }))
+        )
+        .toDisplayList({ legend: false });
+    } catch (e: any) {
+      message = String(e.message);
+    }
+    check(
+      "a key may name a column read only through a pattern",
+      message === "",
+      message
+    );
+  }
+
+  // A key names its column: an area channel's length is in the root of the
+  // column's unit, and a key that names the column owns it.
+  {
+    const areas = (opts: object) =>
+      chart(rain, { w: 300, h: 160 })
+        .flow(spread({ by: "station", dir: "x" }))
+        .mark((d: typeof rain) =>
+          chart(d, { axes: false, ...opts })
+            .flow(spread({ by: "quarter", dir: "x" }))
+            .mark(
+              circle({
+                area: "rain",
+                fill: d[0].station === "A" ? "a" : "c",
+              })
+            )
+        )
+        .toDisplayList({ axes: false, legend: false });
+    // Its draw, ids left out.
+    const drawn = async (opts: object) =>
+      JSON.stringify(items(await areas(opts)), (k, v) =>
+        k === "id" ? undefined : v
+      );
+    let message = "";
+    let owned = "";
+    try {
+      owned = await drawn({ scales: { rain: "independent" } });
+    } catch (e: any) {
+      message = String(e.message);
+    }
+    check(
+      'a key names the column an area channel reads, and owns what "independent" owns',
+      message === "" && owned === (await drawn({ scales: "independent" })),
+      message
+    );
+  }
+
+  // A glyph size is owned like a position: each panel that owns rain fits
+  // its circles' radii over its own rain.
+  {
+    const dots = (opts: object) =>
+      chart(rain, { w: 300, h: 160 })
+        .flow(spread({ by: "station", dir: "x" }))
+        .mark((d: typeof rain) =>
+          chart(d, opts)
+            .flow(scatter({ by: "quarter", x: "temp", y: "temp" }))
+            .mark(circle({ r: "rain", fill: d[0].station === "A" ? "a" : "c" }))
+        )
+        .toDisplayList({ axes: false, legend: false });
+    const radii = (dl: any) =>
+      ["a", "c"].map((f) =>
+        Math.max(
+          ...(items(dl) as any[])
+            .filter((i) => i.style?.fill === f)
+            .map((i) => i.w ?? 2 * i.rx ?? 2 * i.r)
+        )
+      );
+    const shared = radii(await dots({}));
+    for (const scales of ["independent", { rain: "independent" }]) {
+      const own = radii(await dots({ scales }));
+      check(
+        `glyph sizes: ${JSON.stringify(scales)} fits each panel's radii over its own rain`,
+        Math.abs(own[0] - own[1]) < 1e-6 && Math.abs(shared[1] - own[1]) > 1,
+        { shared, own }
+      );
+    }
+  }
+
+  // An owner with no size of its own keeps one unit the same length on x
+  // and y, as the render root and a sized owner do (#582).
+  {
+    const sites = [
+      { g: "a", id: 1, east: 0, north: 0 },
+      { g: "a", id: 2, east: 10, north: 40 },
+      { g: "b", id: 3, east: 0, north: 0 },
+      { g: "b", id: 4, east: 20, north: 10 },
+    ];
+    const dl = await chart(sites, {
+      w: 400,
+      h: 300,
+      schema: { east: "km", north: "km" },
+    })
+      .flow(spread({ by: "g", dir: "x", spacing: 20 }))
+      .mark((d: typeof sites) =>
+        chart(d, { scales: "independent", axes: false })
+          .flow(scatter({ by: "id", x: "east", y: "north" }))
+          .mark(rect({ w: 2, h: 2, fill: d[0].g }))
+      )
+      .toDisplayList({ axes: false, legend: false });
+    const perKm = (g: string) => {
+      const [p, q] = (items(dl) as any[])
+        .filter((i) => i.kind === "rect" && i.style?.fill === g)
+        .sort((u, v) => u.x - v.x);
+      const s = sites.filter((r) => r.g === g);
+      return [
+        Math.abs(q.x - p.x) / Math.abs(s[1].east - s[0].east),
+        Math.abs(q.y - p.y) / Math.abs(s[1].north - s[0].north),
+      ];
+    };
+    for (const g of ["a", "b"]) {
+      const [x, y] = perKm(g);
+      check(
+        `an unsized owner keeps one km as long on x as on y (${g})`,
+        Math.abs(x - y) < 1e-6,
+        { x, y }
+      );
+    }
+  }
+
+  // When two charts state different ranges for one column, the first wins,
+  // a palette and a gradient alike.
+  {
+    const two = (first: any, second: any) =>
+      layer([
+        chart(rain, { w: 100, h: 100, color: first })
+          .flow(spread({ by: "quarter", dir: "x" }))
+          .mark(rect({ h: "rain", fill: "temp" })),
+        chart(rain, { w: 100, h: 100, color: second })
+          .flow(spread({ by: "station", dir: "x" }))
+          .mark(rect({ h: "rain", fill: "temp" })),
+      ]).toDisplayList({ axes: false, legend: false });
+    const palette = Color.palette(["red", "green", "blue", "black"]);
+    const gradient = Color.gradient(["#ffffff", "#0000ff"]);
+    const fillsOf = (dl: any) =>
+      new Set(
+        (items(dl) as any[])
+          .filter((i) => i.kind === "rect")
+          .map((i) => i.style?.fill)
+      );
+    const pg = fillsOf(await two(palette, gradient));
+    check(
+      "a palette stated first wins over a later gradient",
+      [...pg].every((f) => ["red", "green", "blue", "black"].includes(f)),
+      [...pg]
+    );
+    const gp = fillsOf(await two(gradient, palette));
+    check(
+      "a gradient stated first wins over a later palette",
+      [...gp].every((f) => !["red", "green", "blue", "black"].includes(f)),
+      [...gp]
+    );
+  }
+
+  // One paint object in two color scopes is mapped in each by that
+  // scope's own scale.
+  {
+    const x = datum("x");
+    const dl = await layer([
+      chart(rain.slice(0, 2), { w: 100, h: 100, scales: "independent" })
+        .flow(spread({ by: "quarter", dir: "x" }))
+        .mark(
+          layer([
+            rect({ w: 10, h: 10, fill: datum("y") }),
+            rect({ w: 5, h: 5, fill: x }),
+          ])
+        ),
+      chart(rain.slice(0, 2), { w: 100, h: 100, scales: "independent" })
+        .flow(spread({ by: "quarter", dir: "x" }))
+        .mark(rect({ w: 5, h: 5, fill: x })),
+    ]).toDisplayList({ axes: false, legend: false });
+    const small = (items(dl) as any[]).filter(
+      (i) => i.kind === "rect" && i.w === 5
+    );
+    const big = (items(dl) as any[]).find(
+      (i) => i.kind === "rect" && i.w === 10
+    );
+    check(
+      "one paint object in two scopes: each scope maps it by its own scale",
+      small.length === 4 &&
+        new Set(small.map((i) => i.style?.fill)).size === 2 &&
+        small.every((i) => i.style?.fill !== undefined) &&
+        big?.style?.fill !== undefined,
+      small.map((i) => i.style?.fill)
+    );
+  }
+
+  report();
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

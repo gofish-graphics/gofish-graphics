@@ -1490,6 +1490,11 @@ export const CHART_OPTIONS: FieldGroup = group({
     default: 30,
     doc: "Room in pixels between a non-linear coordinate space's drawing (a polar disc, a map) and the edge of the chart's box. It has no effect on a chart in linear coordinates.",
   },
+  scales: {
+    type: t.ref("Scales"),
+    default: "shared",
+    doc: 'Which scales this chart owns apart from the chart around it: "shared" (every scale is the one around it), "independent" (it owns the scale of every unit its marks use), or one entry per unit, keyed by a column, a quantity or a declared unit\'s name ({ rain: "independent" }). A chart that owns a unit\'s scale takes that unit\'s domain over its own marks only, maps it onto the room it is given, and draws its own axis and legend for it. The render root owns every scale; nothing else does, so a glyph at a datum, a mosaic column or a chart with a `coord` shares the domain around it.',
+  },
   effect: {
     type: EFFECT_TYPE,
     doc: "A filter over the whole figure, its axes, titles and legend included, drawn after layout so no box moves: an `Effect` strategy, or a list of them applied in order (`[Effect.roughen(), Effect.threshold()]`).",
@@ -1611,6 +1616,13 @@ export const OPTION_TYPES: Readonly<Record<string, FieldSpec>> = {
         doc: "Shares of the room the nearest scope divides.",
       },
     }),
+  },
+  Scales: {
+    doc: 'Who owns a scale: "shared", "independent", or one of those per unit, keyed by the unit\'s column, quantity or declared name.',
+    type: t.union(
+      t.enum("shared", "independent"),
+      t.record(t.enum("shared", "independent"))
+    ),
   },
   Color: {
     doc: "A color scale, as the Color family makes it: a palette, which gives each value a paint, or a gradient over a numeric value.",
@@ -1825,9 +1837,9 @@ export const lengthBoxDims: FieldGroup = group({
 
 /** The docs of a mark's `fill` and `stroke`, as every mark states them. */
 const FILL_DOC =
-  "Fill paint: a color, a field name for the color scale, or a pattern (`Pattern.lines()`).";
+  "Fill paint: a color, a field name or accessor for a color scale, or a pattern (`Pattern.lines()`). A CSS color name read from data is a category like any other, so give a literal color as a constant.";
 const STROKE_DOC =
-  "Stroke paint: a color, a field name for the color scale, or a pattern. Defaults to `fill`.";
+  "Stroke paint: a color, a field name or accessor for a color scale, or a pattern, as for `fill`. Defaults to `fill`.";
 
 /** `rect`'s and `region`'s paint group. ellipse/petal/circle support a
  *  different set (ellipse and circle add fillOpacity) and declare their
@@ -2455,7 +2467,7 @@ export const LEAF_MARKS: Record<string, ConstructDescriptor> = {
         default: "black",
       },
       stroke: ch.paint(
-        "Stroke paint: a color, a field name for the color scale, or a pattern."
+        "Stroke paint: a color, a field name or accessor for a color scale, or a pattern, as for `fill`."
       ),
       strokeWidth: {
         type: t.number,
@@ -2787,9 +2799,18 @@ export const COMBINATOR_MARKS: Record<string, ConstructDescriptor> = {
         type: t.any,
         doc: "Coordinate transform (`Coord.polar()`, `Coord.clock()`, `Coord.wavy()`, ...) the children are drawn in. Given one, the layer becomes that coordinate boundary.",
       },
+      scales: {
+        type: t.ref("Scales"),
+        default: "shared",
+        doc: "Which scales this layer owns apart from what is around it, as a chart's `scales`: the layer then takes those units' domains over its own children only, maps them onto its room, and draws their axes.",
+      },
       axes: {
         type: t.ref("AxesOptions"),
-        doc: "Draw the coordinate axes of this layer's `coord`. Ignored on a layer with no `coord`.",
+        doc: "Draw the axes of this layer's `coord`, or of the scales it owns (`scales`). Ignored on a layer with neither.",
+      },
+      legend: {
+        type: t.ref("LegendOptions"),
+        doc: "Draw the legend of the color scales this layer owns (`scales`), as a chart's `legend`. Ignored on a layer that owns none.",
       },
       padding: {
         type: t.number,
