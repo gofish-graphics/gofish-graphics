@@ -177,7 +177,7 @@ const TOLERANCE = 0.25;
 /**
  * A placed operand's region as one exact ring in the composite's frame, or
  * undefined when it has none: its outline must be one closed loop that
- * traces its shape (not a box standing in for an image, a text or a group,
+ * traces its shape (not a box standing in for a text or a group,
  * `Outline.bounds`). An outline of no pieces is exact and empty (a cell its
  * inset leaves nothing of): the empty ring.
  */

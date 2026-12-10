@@ -46,7 +46,7 @@ export type OutlinePart = { name: string; from: number; to: number };
  * only along its band; what is behind its inside shows through.
  *
  * An outline that only stands in for its shape says so with `bounds`: the
- * box of a node whose definition gives no outline (an image, a group), or a
+ * box of a node whose definition gives no outline (a group), or a
  * text's glyph box. It lies around the ink without tracing it. A path boolean (`intersect` with paint)
  * reads only outlines that trace their shape.
  *
