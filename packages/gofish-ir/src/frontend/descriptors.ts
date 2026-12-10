@@ -3038,6 +3038,55 @@ export const COORDS: Record<string, ConstructDescriptor> = {
       },
     },
   }),
+  along: coordTransform("along", {
+    doc: "Coordinates along a path: x is length along it, from its start, and y the distance to its left (in a frame where y runs up), so a straight path from left to right is the plain chart and a clockwise circle is the clock. The path is a shape the coord reads and never draws: a mark laid out in the coord's room, or a `ref` to one drawn elsewhere. Its first outline is the path. The band of the path and its width is fit into the room.",
+    positional: "path",
+    fields: {
+      path: {
+        type: t.ref("MarkIR"),
+        required: true,
+        doc: "The path: a mark whose first outline is an open path (a `line`) or a closed one (a rect, an ellipse, a polygon, read from its first point), or a `ref` to one.",
+      },
+      width: {
+        type: t.num({ exclusiveMin: 0, finite: true }),
+        doc: "How far y reaches across the path, in pixels: the room y's data is fit to. Omitted, the height of the coord's room.",
+      },
+    },
+  }),
+  envelope: coordTransform("envelope", {
+    doc: "Coordinates inside a closed shape: each row of the shape is the whole of x, and y runs up it by length or by the area under it. The shape is read, never drawn: a mark laid out in the coord's room, or a `ref` to one drawn elsewhere.",
+    positional: "shape",
+    fields: {
+      shape: {
+        type: t.ref("MarkIR"),
+        required: true,
+        doc: "The shape: a mark that draws a closed outline (a polygon, an ellipse, a rect), or a `ref` to one.",
+      },
+      x: {
+        type: t.enum("length", "area"),
+        default: "length",
+        doc: 'How x measures its data. "area": equal steps of x fill equal areas, and the shape is cut into columns. Not with y "area".',
+      },
+      y: {
+        type: t.enum("length", "area"),
+        default: "length",
+        doc: 'How y measures its data. "area": equal steps of y fill equal areas, as a liquid fills a glass. Not with x "area".',
+      },
+    },
+  }),
+  spiral: coordTransform("spiral", {
+    doc: "An Archimedean spiral: x runs clockwise from 12 o'clock and y out from the center, each turn farther out than the one before. The spiral is fit into the room.",
+    fields: {
+      pitch: {
+        type: t.num({ exclusiveMin: 0, finite: true }),
+        doc: "How far apart the turns are, in data units of y. Omitted, the whole room y's data is fit to, so a turn sits just outside the one before.",
+      },
+      period: {
+        type: t.num({ exclusiveMin: 0, finite: true }),
+        doc: "How much of x one turn is, in data units. Omitted, all of x is one turn.",
+      },
+    },
+  }),
   ternary: coordTransform("ternary", {
     doc: "Ternary coordinates: three shares of a whole, a at the top corner, b at the bottom left and c at the bottom right. A point is written in all three (`dims` with a, b and c) and divided by its own sum, so its shares add to 100 percent. The triangle keeps its shape. No options.",
     fields: {},

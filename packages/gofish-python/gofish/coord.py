@@ -14,7 +14,9 @@ Mirrors JS ``gofish-graphics/coord``.
 import math
 from typing import Any, Dict, Optional
 
-__all__ = ["polar", "clock", "wavy", "geo", "ternary"]
+from .ast import Mark
+
+__all__ = ["polar", "clock", "wavy", "geo", "along", "envelope", "spiral", "ternary"]
 
 
 def polar(*, inner_radius: Optional[float] = None, central_angle: Optional[float] = None, baseline_angle: Optional[float] = None, direction: Optional[float] = None, center: Optional[tuple] = None) -> Dict[str, Any]:
@@ -189,6 +191,90 @@ def geo(projection: str, /, *, lon: Optional[tuple] = None, lat: Optional[tuple]
         ("projection", projection),
         ("lon", lon),
         ("lat", lat),
+    ]:
+        if _v is not None:
+            out[_k] = _v
+    return out
+
+
+def along(path: Mark, /, *, width: Optional[float] = None) -> Dict[str, Any]:
+    """Coordinates along a path: x is length along it, from its start, and y the distance to its left (in a frame where y runs up), so a straight path from left to right is the plain chart and a clockwise circle is the clock. The path is a shape the coord reads and never draws: a mark laid out in the coord's room, or a `ref` to one drawn elsewhere. Its first outline is the path. The band of the path and its width is fit into the room.
+
+    Args:
+        path: The path: a mark whose first outline is an open path (a `line`) or a closed one (a rect, an ellipse, a polygon, read from its first point), or a `ref` to one.
+        width: How far y reaches across the path, in pixels: the room y's data is fit to. Omitted, the height of the coord's room.
+    """
+    if width is not None:
+        if not (isinstance(width, (int, float)) and not isinstance(width, bool)):
+            raise TypeError(f"Coord.along(width=...) must be a finite number > 0, got {type(width).__name__}")
+        if not math.isfinite(width):
+            raise ValueError(f"Coord.along(width=...) must be finite, got {width!r}")
+        if width <= 0:
+            raise ValueError(f"Coord.along(width=...) must be > 0, got {width!r}")
+    out: Dict[str, Any] = {"type": "along"}
+    for _k, _v in [
+        ("path", path),
+        ("width", width),
+    ]:
+        if _v is not None:
+            out[_k] = _v
+    return out
+
+
+def envelope(shape: Mark, /, *, x: Optional[str] = None, y: Optional[str] = None) -> Dict[str, Any]:
+    """Coordinates inside a closed shape: each row of the shape is the whole of x, and y runs up it by length or by the area under it. The shape is read, never drawn: a mark laid out in the coord's room, or a `ref` to one drawn elsewhere.
+
+    Args:
+        shape: The shape: a mark that draws a closed outline (a polygon, an ellipse, a rect), or a `ref` to one.
+        x: How x measures its data. "area": equal steps of x fill equal areas, and the shape is cut into columns. Not with y "area". Default "length".
+        y: How y measures its data. "area": equal steps of y fill equal areas, as a liquid fills a glass. Not with x "area". Default "length".
+    """
+    if x is not None:
+        if not isinstance(x, str):
+            raise TypeError(f"Coord.envelope(x=...) must be one of \"length\", \"area\", got {type(x).__name__}")
+        if x not in ("length", "area"):
+            raise ValueError(f"Coord.envelope(x=...) must be one of \"length\", \"area\", got {x!r}")
+    if y is not None:
+        if not isinstance(y, str):
+            raise TypeError(f"Coord.envelope(y=...) must be one of \"length\", \"area\", got {type(y).__name__}")
+        if y not in ("length", "area"):
+            raise ValueError(f"Coord.envelope(y=...) must be one of \"length\", \"area\", got {y!r}")
+    out: Dict[str, Any] = {"type": "envelope"}
+    for _k, _v in [
+        ("shape", shape),
+        ("x", x),
+        ("y", y),
+    ]:
+        if _v is not None:
+            out[_k] = _v
+    return out
+
+
+def spiral(*, pitch: Optional[float] = None, period: Optional[float] = None) -> Dict[str, Any]:
+    """An Archimedean spiral: x runs clockwise from 12 o'clock and y out from the center, each turn farther out than the one before. The spiral is fit into the room.
+
+    Args:
+        pitch: How far apart the turns are, in data units of y. Omitted, the whole room y's data is fit to, so a turn sits just outside the one before.
+        period: How much of x one turn is, in data units. Omitted, all of x is one turn.
+    """
+    if pitch is not None:
+        if not (isinstance(pitch, (int, float)) and not isinstance(pitch, bool)):
+            raise TypeError(f"Coord.spiral(pitch=...) must be a finite number > 0, got {type(pitch).__name__}")
+        if not math.isfinite(pitch):
+            raise ValueError(f"Coord.spiral(pitch=...) must be finite, got {pitch!r}")
+        if pitch <= 0:
+            raise ValueError(f"Coord.spiral(pitch=...) must be > 0, got {pitch!r}")
+    if period is not None:
+        if not (isinstance(period, (int, float)) and not isinstance(period, bool)):
+            raise TypeError(f"Coord.spiral(period=...) must be a finite number > 0, got {type(period).__name__}")
+        if not math.isfinite(period):
+            raise ValueError(f"Coord.spiral(period=...) must be finite, got {period!r}")
+        if period <= 0:
+            raise ValueError(f"Coord.spiral(period=...) must be > 0, got {period!r}")
+    out: Dict[str, Any] = {"type": "spiral"}
+    for _k, _v in [
+        ("pitch", pitch),
+        ("period", period),
     ]:
         if _v is not None:
             out[_k] = _v

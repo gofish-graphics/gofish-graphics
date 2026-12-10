@@ -1,4 +1,5 @@
 import { CoordinateTransform } from "./coord";
+import { withWire, type CoordWire } from "../wire";
 import { fitPlane, flipToPlane, type PlanePoint } from "./operand";
 
 /** How a coordinate of an envelope measures its data: by length along it,
@@ -58,40 +59,43 @@ export const envelope = (
   // default, columns for `x: "area"`.
   const across: 0 | 1 = x === "area" ? 0 : 1;
   const byArea = x === "area" || y === "area";
-  return {
-    type: "envelope",
-    operand: shape,
-    // Used only before `fit` runs.
-    transform: (p) => p,
-    domain: [
-      { min: 0, max: 100, size: 100 },
-      { min: 0, max: 100, size: 100 },
-    ],
-    fit: ({ size, padding, operand }) => {
-      const { outlines, size: box, placed } = operand!;
-      const ring = outlines.find((o) => o.closed);
-      if (ring === undefined)
-        throw new Error(
-          "[gofish] Coord.envelope(shape): the shape draws no closed " +
-            "outline to fill: give it a closed shape, such as a polygon, " +
-            "an ellipse or a rect."
-        );
-      const cut = silhouette(flipToPlane(ring.points, box[1]), across);
-      const level = byArea ? areaLevels(cut) : (t: number) => t * cut.length;
-      const budget: [number, number] = [box[0], box[1]];
-      const along: 0 | 1 = across === 1 ? 0 : 1;
-      // (u, v): the level `across` the cut, then the share of that level's
-      // span along it.
-      const map = (u: number, v: number): PlanePoint => {
-        const uv = [u, v];
-        const h = level(uv[across] / budget[across]);
-        const [lo, hi] = cut.span(h);
-        const s = lo + (uv[along] / budget[along]) * (hi - lo);
-        return across === 1 ? [s, cut.start + h] : [cut.start + h, s];
-      };
-      return { budget, ...fitPlane(map, budget, size, padding, placed) };
+  return withWire<CoordinateTransform, CoordWire>(
+    {
+      type: "envelope",
+      operand: shape,
+      // Used only before `fit` runs.
+      transform: (p) => p,
+      domain: [
+        { min: 0, max: 100, size: 100 },
+        { min: 0, max: 100, size: 100 },
+      ],
+      fit: ({ size, padding, operand }) => {
+        const { outlines, size: box, placed } = operand!;
+        const ring = outlines.find((o) => o.closed);
+        if (ring === undefined)
+          throw new Error(
+            "[gofish] Coord.envelope(shape): the shape draws no closed " +
+              "outline to fill: give it a closed shape, such as a polygon, " +
+              "an ellipse or a rect."
+          );
+        const cut = silhouette(flipToPlane(ring.points, box[1]), across);
+        const level = byArea ? areaLevels(cut) : (t: number) => t * cut.length;
+        const budget: [number, number] = [box[0], box[1]];
+        const along: 0 | 1 = across === 1 ? 0 : 1;
+        // (u, v): the level `across` the cut, then the share of that level's
+        // span along it.
+        const map = (u: number, v: number): PlanePoint => {
+          const uv = [u, v];
+          const h = level(uv[across] / budget[across]);
+          const [lo, hi] = cut.span(h);
+          const s = lo + (uv[along] / budget[along]) * (hi - lo);
+          return across === 1 ? [s, cut.start + h] : [cut.start + h, s];
+        };
+        return { budget, ...fitPlane(map, budget, size, padding, placed) };
+      },
     },
-  };
+    { kind: "coord", type: "envelope", opts: { shape, ...opts } }
+  );
 };
 
 /**

@@ -1,4 +1,5 @@
 import { CoordinateTransform } from "./coord";
+import { withWire, type CoordWire } from "../wire";
 import { fitPlane, flipToPlane, type PlanePoint } from "./operand";
 
 export type AlongOptions = {
@@ -44,31 +45,34 @@ export const along = (
       `Coord.along(path, { width }): width is a length in pixels greater ` +
         `than 0, but it is ${String(width)}.`
     );
-  return {
-    type: "along",
-    operand: path,
-    // Used only before `fit` runs.
-    transform: (p) => p,
-    domain: [
-      { min: 0, max: 100, size: 100 },
-      { min: 0, max: 100, size: 100 },
-    ],
-    fit: ({ size, padding, operand }) => {
-      const { outlines, size: box } = operand!;
-      const [first] = outlines;
-      const points = flipToPlane(first.points, box[1]);
-      if (first.closed) points.push(points[0]);
-      const band = pathBand(points);
-      const budget: [number, number] = [
-        band.length,
-        width ?? Math.max(size[1] - 2 * padding, 1),
-      ];
-      return {
-        budget,
-        ...fitPlane(band.at, budget, size, padding, operand!.placed),
-      };
+  return withWire<CoordinateTransform, CoordWire>(
+    {
+      type: "along",
+      operand: path,
+      // Used only before `fit` runs.
+      transform: (p) => p,
+      domain: [
+        { min: 0, max: 100, size: 100 },
+        { min: 0, max: 100, size: 100 },
+      ],
+      fit: ({ size, padding, operand }) => {
+        const { outlines, size: box } = operand!;
+        const [first] = outlines;
+        const points = flipToPlane(first.points, box[1]);
+        if (first.closed) points.push(points[0]);
+        const band = pathBand(points);
+        const budget: [number, number] = [
+          band.length,
+          width ?? Math.max(size[1] - 2 * padding, 1),
+        ];
+        return {
+          budget,
+          ...fitPlane(band.at, budget, size, padding, operand!.placed),
+        };
+      },
     },
-  };
+    { kind: "coord", type: "along", opts: { path, ...opts } }
+  );
 };
 
 /**

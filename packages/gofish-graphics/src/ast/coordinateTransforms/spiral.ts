@@ -1,4 +1,5 @@
 import { CoordinateTransform } from "./coord";
+import { withWire, type CoordWire } from "../wire";
 import { fitPlane } from "./operand";
 
 export type SpiralOptions = {
@@ -35,38 +36,41 @@ export const spiral = (opts: SpiralOptions = {}): CoordinateTransform => {
         `Coord.spiral({ ${name} }): ${name} is a length in data units ` +
           `greater than 0, but it is ${String(v)}.`
       );
-  return {
-    type: "spiral",
-    // Used only before `fit` runs.
-    transform: (p) => p,
-    domain: [
-      { min: 0, max: 2 * Math.PI, size: 2 * Math.PI },
-      { min: 0, max: 100, size: 100 },
-    ],
-    fit: ({ size, padding, scopes }) => {
-      const radius = Math.max(Math.min(size[0], size[1]) / 2 - padding, 1);
-      const budget: [number, number] = [2 * Math.PI, radius];
-      /** The scale of `axis` from data units to the budget's. */
-      const sigma = (axis: 0 | 1, option: string): number => {
-        const s = scopes()[axis]?.sigma;
-        if (s === undefined)
-          throw new Error(
-            `Coord.spiral({ ${option} }): ${option} is in data units, but ` +
-              `nothing in the spiral places data on ${axis === 0 ? "x" : "y"}.`
-          );
-        return s;
-      };
-      const map = (u: number, v: number): [number, number] => {
-        const turns =
-          period === undefined
-            ? u / (2 * Math.PI)
-            : u / (period * sigma(0, "period"));
-        const out = pitch === undefined ? radius : pitch * sigma(1, "pitch");
-        const r = v + out * turns;
-        const a = 2 * Math.PI * turns;
-        return [r * Math.sin(a), r * Math.cos(a)];
-      };
-      return { budget, ...fitPlane(map, budget, size, padding, false) };
+  return withWire<CoordinateTransform, CoordWire>(
+    {
+      type: "spiral",
+      // Used only before `fit` runs.
+      transform: (p) => p,
+      domain: [
+        { min: 0, max: 2 * Math.PI, size: 2 * Math.PI },
+        { min: 0, max: 100, size: 100 },
+      ],
+      fit: ({ size, padding, scopes }) => {
+        const radius = Math.max(Math.min(size[0], size[1]) / 2 - padding, 1);
+        const budget: [number, number] = [2 * Math.PI, radius];
+        /** The scale of `axis` from data units to the budget's. */
+        const sigma = (axis: 0 | 1, option: string): number => {
+          const s = scopes()[axis]?.sigma;
+          if (s === undefined)
+            throw new Error(
+              `Coord.spiral({ ${option} }): ${option} is in data units, but ` +
+                `nothing in the spiral places data on ${axis === 0 ? "x" : "y"}.`
+            );
+          return s;
+        };
+        const map = (u: number, v: number): [number, number] => {
+          const turns =
+            period === undefined
+              ? u / (2 * Math.PI)
+              : u / (period * sigma(0, "period"));
+          const out = pitch === undefined ? radius : pitch * sigma(1, "pitch");
+          const r = v + out * turns;
+          const a = 2 * Math.PI * turns;
+          return [r * Math.sin(a), r * Math.cos(a)];
+        };
+        return { budget, ...fitPlane(map, budget, size, padding, false) };
+      },
     },
-  };
+    { kind: "coord", type: "spiral", opts }
+  );
 };
