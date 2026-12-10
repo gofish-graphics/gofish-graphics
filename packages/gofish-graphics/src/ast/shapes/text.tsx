@@ -178,7 +178,7 @@ export const Text = ({
    *  labels). */
   textAnchor?: "start" | "middle" | "end";
 } & FancyDims<MaybeValue<number>>) => {
-  // `embedded` is authored by the resolveEmbedding pass — see rect.tsx.
+  // A text is placed, never bent, so its laid-out box embeds neither axis.
   const dims = elaborateDims(fancyDims);
 
   const dominantBaseline = "auto";
@@ -305,12 +305,12 @@ export const Text = ({
           {
             min: minX,
             size: maxX - minX,
-            embedded: dims[0].embedded,
+            embedded: false,
           },
           {
             min: 0,
             size: height,
-            embedded: dims[1].embedded,
+            embedded: false,
           },
         ];
         // The glyph anchor in screen pixels below the origin: the box's top

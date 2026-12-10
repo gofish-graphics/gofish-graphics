@@ -120,14 +120,8 @@ export const Ellipse = ({
 
         return {
           intrinsicDims: [
-            {
-              min: 0,
-              size: w,
-            },
-            {
-              min: 0,
-              size: h,
-            },
+            { min: 0, size: w, embedded: dims[0].embedded },
+            { min: 0, size: h, embedded: dims[1].embedded },
           ],
           transform: {
             translate: [x, y],
@@ -145,8 +139,8 @@ export const Ellipse = ({
       ): DisplayList.DisplayItem[] => {
         const space = coordinateTransform ?? linear();
 
-        // Ellipse reads embedding from the closure `dims` (elaborateDims), not
-        // from intrinsicDims (whose entries carry no `embedded` flag here).
+        // Ellipse draws by its own `dims`' flag (`resolveEmbedding`), which
+        // its laid-out box records too; connect's `embed()` sets only the box.
         const isXEmbedded = dims[0].embedded;
         const isYEmbedded = dims[1].embedded;
 

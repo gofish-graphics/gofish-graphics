@@ -235,7 +235,7 @@ export const Image = ({
 } & FancyDims<number | LengthValue>) => {
   // A length for its own size (`w: percent(30)`, `w: fr(2)`) is laid out in
   // the room it is given, known only once it is in its tree (#1176 step 6).
-  // `embedded` is authored by the resolveEmbedding pass — see rect.tsx.
+  // An image is placed, never bent, so its laid-out box embeds neither axis.
   const own = elaborateOwnDims<number>(fancyDims);
   const { dims, dataSize } = own;
 
@@ -302,12 +302,12 @@ export const Image = ({
             {
               min: 0,
               size: resolvedDimensions.width,
-              embedded: dims[0].embedded,
+              embedded: false,
             },
             {
               min: 0,
               size: resolvedDimensions.height,
-              embedded: dims[1].embedded,
+              embedded: false,
             },
           ],
           transform: {

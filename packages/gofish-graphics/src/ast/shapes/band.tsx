@@ -370,6 +370,7 @@ export const Band = ({
         );
         return axis === 0 ? [parameter, values] : [values, parameter];
       },
+      // Its path is drawn through the space, so its box embeds both axes.
       layout: (_size, scales: Size<AxisScale | undefined>) => {
         const along = scales[axis]?.map;
         if (along === undefined)
@@ -424,8 +425,8 @@ export const Band = ({
         const [vMin, vMax] = hullOfEdges(px);
         const width = px.upper.domain.max - px.upper.domain.min;
         const dims: any = {};
-        dims[axis] = { min: 0, size: width };
-        dims[across] = { min: vMin, size: vMax - vMin };
+        dims[axis] = { min: 0, size: width, embedded: true };
+        dims[across] = { min: vMin, size: vMax - vMin, embedded: true };
         const translate: [number | undefined, number | undefined] = [
           undefined,
           undefined,

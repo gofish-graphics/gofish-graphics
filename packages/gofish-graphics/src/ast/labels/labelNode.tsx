@@ -167,14 +167,15 @@ export function LabelText(opts: LabelNodeOptions): LabelNode {
         const { hx, hy } = halfSize(baseAngle);
         return [boxExtent(spaces[0], hx, hx), boxExtent(spaces[1], hy, hy)];
       },
+      // A label is placed, never bent: its box embeds neither axis.
       layout: () => {
         state.angle = baseAngle;
         state.hidden = false;
         const { hx, hy } = halfSize(baseAngle);
         return {
           intrinsicDims: [
-            { min: -hx, size: 2 * hx },
-            { min: -hy, size: 2 * hy },
+            { min: -hx, size: 2 * hx, embedded: false },
+            { min: -hy, size: 2 * hy, embedded: false },
           ],
           transform: { translate: [undefined, undefined] },
         };

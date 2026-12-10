@@ -102,12 +102,13 @@ export const Polygon = ({
               CONTINUOUS(interval(minY, maxY), "pinned"),
             ]
           : [UNDEFINED, UNDEFINED],
+      // Its outline is drawn through the space, so its box embeds both axes.
       layout: (_size, scales) => {
         if (!dataBound) {
           return {
             intrinsicDims: [
-              { min: minX, size: maxX - minX },
-              { min: minY, size: maxY - minY },
+              { min: minX, size: maxX - minX, embedded: true },
+              { min: minY, size: maxY - minY, embedded: true },
             ],
             // translate is set by the parent's constraint placement.
             transform: { translate: [undefined, undefined] },
@@ -133,8 +134,8 @@ export const Polygon = ({
         localRef.current = mapped;
         return {
           intrinsicDims: [
-            { min: 0, size: hiX - tx },
-            { min: 0, size: hiY - ty },
+            { min: 0, size: hiX - tx, embedded: true },
+            { min: 0, size: hiY - ty, embedded: true },
           ],
           transform: { translate: [tx, ty] },
         };

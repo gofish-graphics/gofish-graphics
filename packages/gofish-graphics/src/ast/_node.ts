@@ -716,6 +716,10 @@ const reportConflict = (type: string, dir: 0 | 1, c: BBoxConflict): void => {
   );
 };
 
+/** How far apart two children's centers may be and still sit at one point
+ *  (`groupEmbeds`): float noise, far below a pixel or a step of any space. */
+const COINCIDENT = 1e-9;
+
 /** Axis-claim signature for a dimension owned by a continuous axis or an
  *  explicit `axes:` override — opaque because (unlike an ordinal's keys) it
  *  carries no grouping identity to nest against, so it blocks descendant
@@ -2479,6 +2483,13 @@ export class GoFishNode {
    * mapped point (a scatter bubble). Embedding and sizing ask the one
    * question, so a glyph is never warped and never a length of the space.
    *
+   * Every node's laid-out box records its embedding (`intrinsicDims`, read
+   * through `dims`, and so through a `ref`): a mark states it in the box its
+   * layout returns (a rect, ellipse or petal its own flag from here, a
+   * placed text or image `false`, an outline drawn through the space
+   * `true`), and a group derives its own from its children
+   * ({@link groupEmbeds}).
+   *
    * The glyph revocation only fires INSIDE a coord. Runs AFTER `resolveUnderlyingSpace`, BEFORE `layout`/render;
    * like {@link resolveAliases} it mutates the shared `args.dims` element so the
    * captured render closure observes it.
@@ -2784,6 +2795,14 @@ export class GoFishNode {
     );
 
     this.intrinsicDims = orientDims(elaborateDims(intrinsicDims), direction);
+    // A group's box records its embedding as its children give it (a mark
+    // states its own in the box it returns): see `groupEmbeds`.
+    if (this.children.length > 0)
+      for (const dir of [0, 1] as const)
+        this.intrinsicDims[dir] = {
+          ...this.intrinsicDims[dir],
+          embedded: this.groupEmbeds(dir),
+        };
     this.transform = orientTransform(elaborateTransform(transform), direction);
     this.renderData = renderData;
     this._geometry = undefined;
@@ -2810,6 +2829,25 @@ export class GoFishNode {
       this._clearTranslateIfSolved(dir);
     }
     return orientView(this, parentDirection);
+  }
+
+  /**
+   * Whether this group's laid-out box embeds axis `dir`: whether it is a
+   * stretch of the space there, as a mark's own extent is when its size is a
+   * length of the space (`resolveEmbedding`). It is when a child's box
+   * embeds the axis, or when the group places its children at more than one
+   * point along it (a spread or a scatter of dots spans the space between
+   * them). Otherwise every child is drawn at its own size around one point,
+   * and so is the group, as a dot is. Read after the children are placed.
+   */
+  private groupEmbeds(dir: Direction): boolean {
+    const boxes = this.children.map((c) => c.dims[dir]);
+    if (boxes.some((d) => d.embedded === true)) return true;
+    // A child its group leaves unplaced on the axis sits at no point there.
+    const centers = boxes.flatMap((d) =>
+      d.center === undefined ? [] : [d.center]
+    );
+    return Math.max(...centers) - Math.min(...centers) > COINCIDENT;
   }
 
   /**
