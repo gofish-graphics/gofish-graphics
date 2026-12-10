@@ -137,7 +137,7 @@ const wave = chart(
   .flow(scatter({ x: "x", y: "y" }))
   .mark(line());
 
-export const BarsOnAWave: StoryObj = {
+export const WaveBars: StoryObj = {
   render: () => {
     const container = initializeContainer();
     chart(bars, {

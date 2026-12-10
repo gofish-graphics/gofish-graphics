@@ -8,6 +8,10 @@ covers:
   - packages/gofish-graphics/src/ast/coordinateTransforms/coord.tsx
   - packages/gofish-graphics/src/ast/coordinateTransforms/bake.ts
   - packages/gofish-graphics/src/ast/coordinateTransforms/coordinateMap.ts
+  - packages/gofish-graphics/src/ast/coordinateTransforms/operand.ts
+  - packages/gofish-graphics/src/ast/coordinateTransforms/along.ts
+  - packages/gofish-graphics/src/ast/coordinateTransforms/envelope.ts
+  - packages/gofish-graphics/src/ast/coordinateTransforms/spiral.ts
   - packages/gofish-graphics/src/ast/paintOrder.ts
 ---
 
@@ -444,6 +448,49 @@ The axis and grid overlays `coord.lower` draws are the polar family's: they read
 `domain` as (theta, r) and tile ticks across the angular budget. Under a fitted
 space those would draw rings at 2π radians of longitude, so `lower` throws there
 instead — a geo graticule is its own piece of work.
+
+## A space built on a shape it reads
+
+`Coord.along(path)` and `Coord.envelope(shape)` build their map from a shape,
+and `Coord.spiral()` from its data units. All three use the same `fit`, with
+three more arguments.
+
+- **`operand`** — a transform may name a shape (`CoordinateTransform.operand`).
+  `layer` turns it into a node and hands it to `coord`, which keeps it as its
+  first child: it is resolved, laid out and placed like any child, but
+  `ofContent` leaves it out of the content's space, extent and layout, and
+  `lower` drops its display items, so it is read and never drawn. An inline
+  shape is laid out in the room inside the padding, and its own data is fit
+  with the coord's `fitAxis` under a scope of its own (`<key>:operand`), so a
+  line chart used as a path is fit to the room as it would be drawn there. A
+  `ref` is read where its target was drawn, with no padding, and the coord's
+  `placedFromRefs` asks the claim walk where that target lands, so the coord
+  lands on it.
+- `readOperand` (`operand.ts`) hands `fit` the shape's outlines, in a y-up
+  frame in its own box: the node's own outlines, or, if it has only a box,
+  its children's, each moved by its translate. A point outline (a `blank`) is
+  skipped.
+- **`scopes`** — the coord's solved position scopes, read lazily: a spiral's
+  `period` and `pitch` are in data units, so its map needs the slope of each
+  scale, which is only known after `fitAxis` runs. Reading `scopes` inside
+  `fit` itself throws, so a map that needs it measures itself on its first
+  call (`fitPlane`).
+- **`window`** is a getter, read only by a space that frames a data window
+  (`geo`, `ternary`), so an ordinal axis under the others never asks for one.
+
+`fitPlane` is the one rule those three spaces share: sample the image of the
+budget rectangle on a 96x96 lattice, scale it into the room with one factor of
+at most 1, and center it in the box. A shape read where it was drawn keeps its
+map as it is. The box is the coord's size.
+
+`along` builds a band around a polyline (`pathBand`): x is arc length and y is
+the distance along the miter normal to the left of travel, in a y-up frame,
+with the ends extended straight. Its budget is the path's length by its
+`width`. `envelope` reads the shape's silhouette at 512 levels: each level is a
+span from its left edge to its right, x runs across the span and y up the
+levels; by `"area"`, the levels are respaced so equal steps of y hold equal
+area. `spiral` sends `(u, v)` to radius `v + pitch * turns` at angle
+`2π * turns`, clockwise from 12, with `turns = u / period`.
 
 ## Current limitations
 

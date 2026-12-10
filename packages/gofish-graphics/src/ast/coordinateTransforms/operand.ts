@@ -1,3 +1,7 @@
+// <gofish-wiki> AUTO-GENERATED — see covers: in the essay; run `pnpm --filter docs sync-backlinks`
+// @wiki Flattening the Scenegraph — /internals/layout/coord-flattening
+// </gofish-wiki>
+
 /**
  * How a coordinate space reads the shape it is built from, its operand
  * (`CoordinateTransform.operand`: `Coord.along(path)`,

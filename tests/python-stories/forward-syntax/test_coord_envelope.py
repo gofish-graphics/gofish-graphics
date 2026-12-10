@@ -1,0 +1,149 @@
+"""Equivalent of CoordEnvelope.stories.tsx — Forward Syntax/Coord Envelope."""
+
+import math
+
+from gofish import (
+    chart,
+    create_name,
+    layer,
+    polygon,
+    rect,
+    ref,
+    spread,
+    stack,
+    Color,
+    Coord,
+)
+
+
+def _smooth(a, b, h):
+    t = max(0, min(1, (h - a) / (b - a)))
+    return t * t * (3 - 2 * t)
+
+
+def _bottle_half(h):
+    """A wine bottle's half width at height `h` (0 at the bottom, 1 at the
+    top), as a share of its width."""
+    body = 0.44 + math.sqrt(min(1, h / 0.03)) * 0.06
+    lip = 0.025 if h > 0.93 else 0
+    return body + (0.14 - body) * _smooth(0.52, 0.72, h) + lip
+
+
+def _bottle(w, h, n=120):
+    """A `w` by `h` outline of the bottle, in pixels, y down."""
+    right = []
+    left = []
+    for i in range(n + 1):
+        t = i / n
+        right.append([(0.5 + _bottle_half(t)) * w, (1 - t) * h])
+        left.append([(0.5 - _bottle_half(t)) * w, (1 - t) * h])
+    return right + left[::-1]
+
+
+def _filled_bottle(share, measure):
+    glass = create_name(f"bottle-{measure}-{share}")
+    fill = [
+        {"part": "wine", "amount": share},
+        {"part": "air", "amount": 100 - share},
+    ]
+    return layer(
+        [
+            polygon(
+                points=_bottle(80, 240),
+                fill="white",
+                stroke="#4a3b3b",
+                stroke_width=1.5,
+            ).name(glass),
+            chart(
+                fill,
+                coord=Coord.envelope(ref(glass), y=measure),
+                axes=False,
+                legend=False,
+                color=Color.palette({"wine": "#8c1c3a", "air": "white"}),
+            )
+            .flow(stack(by="part", dir="y"))
+            .mark(rect(h="amount", fill="part")),
+        ]
+    )
+
+
+_SHARES = [30, 60, 75, 100]
+
+
+def story_bottles_by_area():
+    return (
+        spread([_filled_bottle(s, "area") for s in _SHARES], dir="x", spacing=24),
+        {"w": 420, "h": 240, "legend": False},
+    )
+
+
+def story_bottles_by_length():
+    return (
+        spread([_filled_bottle(s, "length") for s in _SHARES], dir="x", spacing=24),
+        {"w": 420, "h": 240, "legend": False},
+    )
+
+
+def story_stacked_by_area():
+    glass = create_name("layered")
+    parts = [
+        {"part": "grenadine", "amount": 20},
+        {"part": "juice", "amount": 45},
+        {"part": "rum", "amount": 25},
+        {"part": "air", "amount": 10},
+    ]
+    return (
+        layer(
+            [
+                polygon(
+                    points=_bottle(120, 300),
+                    fill="white",
+                    stroke="#4a3b3b",
+                    stroke_width=1.5,
+                ).name(glass),
+                chart(
+                    parts,
+                    coord=Coord.envelope(ref(glass), y="area"),
+                    axes=False,
+                    color=Color.palette(
+                        {
+                            "grenadine": "#b3123a",
+                            "juice": "#f2a33a",
+                            "rum": "#c9822f",
+                            "air": "white",
+                        }
+                    ),
+                )
+                .flow(stack(by="part", dir="y"))
+                .mark(rect(h="amount", fill="part")),
+            ]
+        ),
+        {"w": 260, "h": 300, "legend": False},
+    )
+
+
+def _bottle_grid(measure):
+    """The grid of a bottle's own coordinates. The bottle is inline, inside
+    the coord, where y runs up, so its points are turned over."""
+    return (
+        chart(
+            [{"part": "bottle", "amount": 100}],
+            coord=Coord.envelope(
+                polygon(points=[[x, 300 - y] for x, y in _bottle(100, 300)]),
+                y=measure,
+            ),
+            axes={"x": False, "y": {"title": f"share by {measure}"}},
+            grid=True,
+            w=200,
+            h=340,
+        )
+        .flow(stack(by="part", dir="y"))
+        .mark(rect(h="amount", fill="none", stroke="#4a3b3b"))
+    )
+
+
+def story_grid_by_length_and_area():
+    return (
+        spread([_bottle_grid("length"), _bottle_grid("area")], dir="x", spacing=20),
+        {"w": 440, "h": 360},
+    )
