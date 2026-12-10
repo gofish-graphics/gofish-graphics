@@ -509,14 +509,6 @@ export const coord = createNodeOperator(
           // For each child placeable, compute its transformed bounding box and union them
           let screenBbox = empty();
 
-          // Track coordinate-space bounding box (before transformation)
-          let coordSpaceBbox: {
-            thetaMin: number;
-            thetaMax: number;
-            rMin: number;
-            rMax: number;
-          } | null = null;
-
           // A space with a declared window (geo's lon/lat box) is FRAMED by that
           // window: its box is the window's projected extent, not the union of
           // whatever its children happen to draw. A country outside the window
@@ -529,27 +521,6 @@ export const coord = createNodeOperator(
             const coordMaxX = childPlaceable.dims[0].max!;
             const coordMinY = childPlaceable.dims[1].min!;
             const coordMaxY = childPlaceable.dims[1].max!;
-
-            // Track coordinate-space bounds (theta = X, radius = Y for polar/clock)
-            if (coordSpaceBbox === null) {
-              coordSpaceBbox = {
-                thetaMin: coordMinX,
-                thetaMax: coordMaxX,
-                rMin: coordMinY,
-                rMax: coordMaxY,
-              };
-            } else {
-              coordSpaceBbox.thetaMin = Math.min(
-                coordSpaceBbox.thetaMin,
-                coordMinX
-              );
-              coordSpaceBbox.thetaMax = Math.max(
-                coordSpaceBbox.thetaMax,
-                coordMaxX
-              );
-              coordSpaceBbox.rMin = Math.min(coordSpaceBbox.rMin, coordMinY);
-              coordSpaceBbox.rMax = Math.max(coordSpaceBbox.rMax, coordMaxY);
-            }
 
             if (!framesOwnWindow) {
               screenBbox = union(
@@ -585,6 +556,7 @@ export const coord = createNodeOperator(
             ? coordGuides(guideRead, {
                 coord: node,
                 transform: effectiveTransform,
+                stored: inPixels(effectiveTransform),
                 budget,
                 spaces: spaceRef.current ?? [UNDEFINED, UNDEFINED],
                 scopes: [scopeX, scopeY],
@@ -670,7 +642,6 @@ export const coord = createNodeOperator(
             intrinsicDims,
             transform: { translate: [undefined, undefined] },
             renderData: {
-              coordinateSpaceBbox: coordSpaceBbox,
               contentOffset: [translateX, -translateY] as [number, number],
             },
           };
