@@ -276,6 +276,18 @@ const bars = [
   { k: "C", v: 2 },
 ];
 
+/** A chart's display list, with the layout warnings it gave. */
+const drawn = async (c: any, size: { w: number; h: number }) => {
+  const warnings: string[] = [];
+  const warn = console.warn;
+  console.warn = (...args: unknown[]) => void warnings.push(args.join(" "));
+  try {
+    return { list: await c.toDisplayList(size), warnings };
+  } finally {
+    console.warn = warn;
+  }
+};
+
 async function charts() {
   const straight = chart(
     [
@@ -309,6 +321,95 @@ async function charts() {
       ),
     { a, b }
   );
+
+  // A path with a size of its own is the plot, and the content along it
+  // keeps its pixel sizes in any room: a bar 8 px across more, centered on
+  // a circle, draws a ring 8 px wider, in a small room and in a large one.
+  const ringWidth = async (size: { w: number; h: number }, h: number) => {
+    const { list } = await drawn(
+      chart([{ k: "A", v: 1 }], {
+        coord: Coord.along(ellipse({ w: 100, h: 100 }), { width: 30 }),
+        axes: false,
+        padding: 0,
+      })
+        .flow(spread({ by: "k", dir: "x", spacing: 0 }))
+        .mark(rect({ w: "v", h })),
+      size
+    );
+    const [box] = items(list).map(bboxOf);
+    return box[2] - box[0];
+  };
+  const widths = [];
+  for (const size of [
+    { w: 200, h: 200 },
+    { w: 600, h: 400 },
+  ])
+    widths.push(
+      (await ringWidth(size, 16)) - (await ringWidth(size, 8)),
+      await ringWidth(size, 8)
+    );
+  check(
+    "along a sized path, a bar 8 px more across draws a ring 8 px wider, in a small room and a large one alike",
+    Math.abs(widths[0] - 8) < 0.5 &&
+      Math.abs(widths[2] - 8) < 0.5 &&
+      Math.abs(widths[1] - widths[3]) < 1e-6,
+    widths
+  );
+
+  // A coord with no size of its own solves its plot so all it draws fits
+  // the room: its guides and their labels too.
+  const regions = [
+    "Northern Region",
+    "Southern Region",
+    "Eastern Seaboard",
+    "Western Plains",
+    "Central Valley",
+  ].map((k, i) => ({ k, v: [1234567, 2345678, 987654, 3456789, 1500000][i] }));
+  const wave = chart(
+    Array.from({ length: 101 }, (_, i) => ({
+      x: i / 10,
+      y: Math.sin(i / 10),
+    })),
+    { axes: false }
+  )
+    .flow(scatter({ x: "x", y: "y" }))
+    .mark(line());
+  for (const [name, c, size] of [
+    [
+      "clock",
+      chart(regions, { coord: Coord.clock(), axes: true })
+        .flow(spread({ by: "k", dir: "x", spacing: 0 }))
+        .mark(rect({ h: "v" })),
+      { w: 200, h: 200 },
+    ],
+    [
+      "ternary",
+      chart(
+        [
+          { a: 20, b: 30, c: 50 },
+          { a: 60, b: 20, c: 20 },
+        ],
+        { coord: Coord.ternary(), axes: true }
+      )
+        .flow(scatter({ dims: { a: "a", b: "b", c: "c" } }))
+        .mark(rect({ w: 4, h: 4 })),
+      { w: 300, h: 260 },
+    ],
+    [
+      "along",
+      chart(bars, { coord: Coord.along(wave, { width: 40 }), axes: true })
+        .flow(spread({ by: "k", dir: "x" }))
+        .mark(rect({ h: "v" })),
+      { w: 400, h: 200 },
+    ],
+  ] as const) {
+    const { warnings } = await drawn(c, size);
+    check(
+      `${name} with no size of its own fits all it draws in a ${size.w} by ${size.h} room`,
+      !warnings.some((w) => w.includes("past the canvas")),
+      warnings
+    );
+  }
 
   for (const coord of [
     Coord.along(ellipse({}), { width: 30 }),
