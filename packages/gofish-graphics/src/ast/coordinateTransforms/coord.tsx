@@ -376,6 +376,10 @@ export const coord = createNodeOperator(
           // A length's box is its pixels where its room is known before the
           // solve, and the room it is given where it is a share of its scope
           // (`fixedSize`).
+          const sized = [
+            node.fixedSize(0) !== undefined,
+            node.fixedSize(1) !== undefined,
+          ];
           size = [
             computeSize(node.fixedSize(0), scales?.[0]?.sigma ?? 1, size[0]) ??
               size[0],
@@ -638,15 +642,19 @@ export const coord = createNodeOperator(
             maxY: screenBboxMaxY,
           } = screenBbox;
 
-          // With guides and no placed min, the coord fills the box it is
-          // given and centers its content and guides in it: the padding is
-          // their room. TODO(#1290): a coord's guides should claim their
-          // room, as a Cartesian chart's axes do, instead of sitting in the
-          // padding. Otherwise (a placed min, or no guides, e.g. pie glyphs
-          // in a scatter) the coord is the tight box of its content.
-          const fills = dims[0].min === undefined && guidesOn;
-          const intrinsicW = fills ? origW : screenBboxMaxX - screenBboxMinX;
-          const intrinsicH = fills ? origH : screenBboxMaxY - screenBboxMinY;
+          // With guides, or a size of its own on an axis, and no placed
+          // min, the coord fills the box it is given on that axis and
+          // centers its content and guides in it: the padding is their
+          // room, and a size of its own is its box, as a layer's is (#535),
+          // so its parent places the box it claims. TODO(#1290): a coord's
+          // guides should claim their room, as a Cartesian chart's axes do,
+          // instead of sitting in the padding. Otherwise (a placed min, or
+          // no guides and no size, e.g. pie glyphs in a scatter) the coord
+          // is the tight box of its content.
+          const fillsX = dims[0].min === undefined && (guidesOn || sized[0]);
+          const fillsY = dims[1].min === undefined && (guidesOn || sized[1]);
+          const intrinsicW = fillsX ? origW : screenBboxMaxX - screenBboxMinX;
+          const intrinsicH = fillsY ? origH : screenBboxMaxY - screenBboxMinY;
           const centered = (room: number, min: number, max: number) =>
             (room - (max - min)) / 2 - min;
           const translateX =
@@ -655,7 +663,7 @@ export const coord = createNodeOperator(
                   dims[0].min,
                   dims[1].min ?? 0,
                 ])[0] - screenBboxMinX
-              : fills
+              : fillsX
                 ? centered(origW, screenBboxMinX, screenBboxMaxX)
                 : -screenBboxMinX;
           const translateY =
@@ -664,7 +672,7 @@ export const coord = createNodeOperator(
                   dims[0].min ?? 0,
                   dims[1].min,
                 ])[1] - screenBboxMinY
-              : fills
+              : fillsY
                 ? centered(origH, screenBboxMinY, screenBboxMaxY)
                 : -screenBboxMinY;
 

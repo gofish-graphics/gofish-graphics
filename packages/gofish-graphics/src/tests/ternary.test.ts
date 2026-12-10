@@ -328,9 +328,46 @@ async function roundTrip() {
   );
 }
 
+/** A coord that frames its own window, with a size of its own, nested in a
+ *  layer beside a shape of that size: its box is its size, its drawing is
+ *  centered in it, and it sits where the layer places its box, not at the
+ *  bottom of the canvas. */
+async function nestedInLayer() {
+  const rows = [{ a: 1, b: 1, c: 1 }];
+  const ternaryChart = () =>
+    chart(rows, { coord: Coord.ternary(), w: 200, h: 200 })
+      .flow(scatter({ dims: { a: "a", b: "b", c: "c" } }))
+      .mark(circle({ r: 3, fill: "red" }));
+  const centroid = async (root: any, w: number) => {
+    const dl = await root.toDisplayList({ w, h: 200 });
+    const dot = items(dl).find((it) => it.kind === "ellipse");
+    return [dot?.cx, dot?.cy] as Pt;
+  };
+  // The triangle is 140 wide (200 less the padding twice) and 140·√3/2
+  // high; centered in the 200 box, its centroid sits a third of its height
+  // above its bottom edge.
+  const side = 140;
+  const expected: Pt = [100, 100 + (side * H) / 2 - (side * H) / 3];
+  const alone = await centroid(ternaryChart(), 200);
+  check("alone: the drawing is centered in its box", near(alone, expected));
+  const nested = await centroid(
+    GoFish.layer([
+      GoFish.rect({ w: 200, h: 200, fill: "none", stroke: "black" }),
+      ternaryChart(),
+    ]),
+    200
+  );
+  check(
+    "nested in a layer: drawn where it is drawn alone",
+    near(nested, expected),
+    nested
+  );
+}
+
 async function main() {
   console.log("\n# Coord.ternary()");
   map();
+  await nestedInLayer();
   await normalization();
   await guides();
   await polygonShares();

@@ -472,6 +472,13 @@ only correct in some spaces reads it there: `scatter`'s `overlap` keeps
 children apart in the layout frame, which is the screen only in a linear space,
 so it throws under any other transform (#1002).
 
+A coord with a size of its own on an axis, or with guides, is that box on
+that axis, and centers its drawing in it, so its parent places the box it
+claims. Before this, a fitted space with a size of its own drew a box
+smaller than its claim, and a layer that placed the claimed box put the
+drawing at its bottom. With neither, a coord is the tight box of its
+drawing (pie glyphs in a scatter).
+
 A coord's own `w`/`h` may be a length (#1176 step 6): it is laid out in its
 parent's room like any node's size, and a coord with a length size reports no
 claim of its own (`resolveExtent` returns undefined), so its parent's room
