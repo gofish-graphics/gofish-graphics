@@ -4,7 +4,7 @@
 
 import { CoordinateTransform } from "./coord";
 import { withWire, type CoordWire } from "../wire";
-import { fitPlane } from "./operand";
+import { placePlane, planeImage } from "./operand";
 
 export type SpiralOptions = {
   /**
@@ -26,8 +26,8 @@ export type SpiralOptions = {
  * farther out than the one before.
  *
  * Its options are in data units, read from the scopes its content is fit
- * with, so its map is built after they are solved. The whole spiral is
- * then fit into the room.
+ * with. The spiral is never scaled, so a pixel on `y` stays a pixel: its
+ * radial budget is the largest whose whole spiral fits the room.
  */
 export const spiral = (opts: SpiralOptions = {}): CoordinateTransform => {
   const { pitch, period } = opts;
@@ -50,35 +50,59 @@ export const spiral = (opts: SpiralOptions = {}): CoordinateTransform => {
         { min: 0, max: 100, size: 100 },
       ],
       fit: ({ size, padding, scopes }) => {
-        const radius = Math.max(Math.min(size[0], size[1]) / 2 - padding, 1);
-        const budget: [number, number] = [2 * Math.PI, radius];
-        // The scopes the content is fit to the budget with: an option in
-        // data units reads its axis's scale from data units to the
-        // budget's.
-        const solved =
-          period === undefined && pitch === undefined
-            ? undefined
-            : scopes(budget);
-        const sigma = (axis: 0 | 1, option: string): number => {
-          const s = solved?.[axis]?.sigma;
-          if (s === undefined)
-            throw new Error(
-              `Coord.spiral({ ${option} }): ${option} is in data units, but ` +
-                `nothing in the spiral places data on ${axis === 0 ? "x" : "y"}.`
-            );
-          return s;
+        const room: [number, number] = [
+          Math.max(size[0] - 2 * padding, 1),
+          Math.max(size[1] - 2 * padding, 1),
+        ];
+        /** The spiral whose radial budget is `radius`: its budget, and its
+         *  map, which reads the scopes its content is fit to that budget
+         *  with, since an option in data units is scaled by them. */
+        const at = (radius: number) => {
+          const budget: [number, number] = [2 * Math.PI, radius];
+          const solved =
+            period === undefined && pitch === undefined
+              ? undefined
+              : scopes(budget);
+          const sigma = (axis: 0 | 1, option: string): number => {
+            const s = solved?.[axis]?.sigma;
+            if (s === undefined)
+              throw new Error(
+                `Coord.spiral({ ${option} }): ${option} is in data units, but ` +
+                  `nothing in the spiral places data on ${axis === 0 ? "x" : "y"}.`
+              );
+            return s;
+          };
+          // A turn and the distance between turns, in budget units.
+          const turn =
+            period === undefined ? 2 * Math.PI : period * sigma(0, "period");
+          const out = pitch === undefined ? radius : pitch * sigma(1, "pitch");
+          const map = (u: number, v: number): [number, number] => {
+            const turns = u / turn;
+            const r = v + out * turns;
+            const a = 2 * Math.PI * turns;
+            return [r * Math.sin(a), r * Math.cos(a)];
+          };
+          return { budget, map };
         };
-        // A turn and the distance between turns, in budget units.
-        const turn =
-          period === undefined ? 2 * Math.PI : period * sigma(0, "period");
-        const out = pitch === undefined ? radius : pitch * sigma(1, "pitch");
-        const map = (u: number, v: number): [number, number] => {
-          const turns = u / turn;
-          const r = v + out * turns;
-          const a = 2 * Math.PI * turns;
-          return [r * Math.sin(a), r * Math.cos(a)];
+        // The spiral is not scaled to fit, so a pixel on y stays a pixel:
+        // its radial budget is the largest whose whole spiral fits the
+        // room, found by bisection (the spiral grows with its budget).
+        const fits = (radius: number) => {
+          const { budget, map } = at(radius);
+          const b = planeImage(map, budget, 48);
+          return b.maxX - b.minX <= room[0] && b.maxY - b.minY <= room[1];
         };
-        return { budget, ...fitPlane(map, budget, size, padding, false) };
+        let lo = 0;
+        let hi = Math.min(room[0], room[1]) / 2;
+        if (fits(hi)) lo = hi;
+        else
+          for (let i = 0; i < 30 && hi - lo > 1e-3; i++) {
+            const mid = (lo + hi) / 2;
+            if (fits(mid)) lo = mid;
+            else hi = mid;
+          }
+        const { budget, map } = at(Math.max(lo, 1e-3));
+        return { budget, ...placePlane(map, budget) };
       },
     },
     { kind: "coord", type: "spiral", opts }

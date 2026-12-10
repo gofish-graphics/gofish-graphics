@@ -153,10 +153,11 @@ export type CoordinateTransform = {
     readonly window: [IntervalLib.Interval, IntervalLib.Interval];
     /** The shape the space reads ({@link CoordinateTransform.operand}): the
      *  outlines it draws, in its own box (pixels, y down, the box's top-left
-     *  corner at 0), and the box's size; `placed` when the shape is drawn
-     *  elsewhere (a `ref`), so the space lands on it: `size` is then its
-     *  box, with no padding. Absent for a space that reads none. */
-    operand?: { outlines: Outline[]; size: [number, number]; placed: boolean };
+     *  corner at 0), and the box's size. The box is the space's plot: an
+     *  inline shape is laid out in the room inside the padding, and a
+     *  shape drawn elsewhere (a `ref`) is its box there, which the space
+     *  lands on. Absent for a space that reads none. */
+    operand?: { outlines: Outline[]; size: [number, number] };
     /** The scopes that fit the content to `budget` on each axis, solved
      *  when called: a space whose map reads its content's scales (an
      *  option in data units) builds the map from them. */
@@ -176,6 +177,12 @@ export type CoordinateTransform = {
      * centering would be computed against a box smaller than what is drawn.
      */
     extent: { width: number; height: number };
+    /**
+     * The image of the whole budget under `transform`, in pixels, where it
+     * reaches past `extent`: the band of an `along` beside its path, drawn
+     * past the path, which is the plot. Absent: the extent holds it.
+     */
+    image?: BoundingBox;
   };
   /**
    * The shape the space reads to build its map, and never draws
@@ -409,6 +416,13 @@ export const coord = createNodeOperator(
         )[axis];
         return { size: hi - lo, offset: at - lo, start: 0 };
       });
+    /** A box on the plane grown by the largest outline drawn inside. */
+    const withOutline = (b: BoundingBox): BoundingBox => ({
+      minX: b.minX - outline,
+      maxX: b.maxX + outline,
+      minY: b.minY - outline,
+      maxY: b.maxY + outline,
+    });
     const largestOutline = (): number => {
       if (framesOwnWindow) return 0;
       let largest = 0;
@@ -633,6 +647,8 @@ export const coord = createNodeOperator(
       /** A fitted space's own measurement of its window in pixels, the
        *  box the framed screen bbox IS (see `fit`'s `extent`). */
       extent?: { width: number; height: number };
+      /** What its window draws past `extent` (see `fit`'s `image`). */
+      image?: BoundingBox;
       landsOn?: Interior["landsOn"];
       sigmas: [number | undefined, number | undefined];
       scopes: [ScopeSolution | undefined, ScopeSolution | undefined];
@@ -737,6 +753,7 @@ export const coord = createNodeOperator(
       /** A fitted space's own measurement of its window in pixels — the box
        *  the framed screen bbox below IS (see `fit`'s `extent`). */
       let fittedExtent: { width: number; height: number } | undefined;
+      let image: BoundingBox | undefined;
       let landsOn: Interior["landsOn"];
       // `framesOwnWindow`, re-tested so TS narrows `fit` for the call below.
       if (coordTransform.fit) {
@@ -790,11 +807,12 @@ export const coord = createNodeOperator(
           get window(): [IntervalLib.Interval, IntervalLib.Interval] {
             return [windowOf(0), windowOf(1)];
           },
-          operand: read && { ...read, placed: onRef },
+          operand: read,
           scopes: (b) => [fitAxis(node, 0, b[0])[1], fitAxis(node, 1, b[1])[1]],
         });
         budget = fitted.budget;
         fittedExtent = fitted.extent;
+        image = fitted.image;
         if (onRef) landsOn = read;
         effectiveTransform = {
           ...coordTransform,
@@ -832,6 +850,7 @@ export const coord = createNodeOperator(
         budget,
         transform: effectiveTransform,
         extent: fittedExtent,
+        image,
         landsOn,
         sigmas: [sfX, sfY],
         scopes: [scopeX, scopeY],
@@ -958,15 +977,13 @@ export const coord = createNodeOperator(
       // content.
       guidesRef.current = guidesAt(node, frame, children);
       // The box holds the outlines drawn inside it (`outline`).
-      const content = {
-        minX: screenBbox.minX - outline,
-        maxX: screenBbox.maxX + outline,
-        minY: screenBbox.minY - outline,
-        maxY: screenBbox.maxY + outline,
-      };
-      // What the coord draws past its content on the page: its guides, and
-      // the labels its content draws, each where it is drawn.
+      const content = withOutline(screenBbox);
+      // What the coord draws past its content on the page: what its window
+      // draws past its plot, its guides, and the labels its content draws,
+      // each where it is drawn.
       let drawn = union(content, placedLabelsBox(node));
+      if (frame.image !== undefined)
+        drawn = union(drawn, withOutline(frame.image));
       if (guidesRef.current !== undefined)
         drawn = union(drawn, guidesRef.current.pageBox);
       return { transform: effectiveTransform, content, drawn, landsOn };

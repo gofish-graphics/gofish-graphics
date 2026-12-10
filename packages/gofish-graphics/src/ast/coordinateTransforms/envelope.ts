@@ -4,7 +4,7 @@
 
 import { CoordinateTransform } from "./coord";
 import { withWire, type CoordWire } from "../wire";
-import { fitPlane, flipToPlane, type PlanePoint } from "./operand";
+import { placePlane, flipToPlane, type PlanePoint } from "./operand";
 import { ringExtent } from "../geometry/box";
 
 /** How a coordinate of an envelope measures its data: by length along it,
@@ -74,8 +74,8 @@ export const envelope = (
         { min: 0, max: 100, size: 100 },
         { min: 0, max: 100, size: 100 },
       ],
-      fit: ({ size, padding, operand }) => {
-        const { outlines, size: box, placed } = operand!;
+      fit: ({ operand }) => {
+        const { outlines, size: box } = operand!;
         const ring = outlines.find((o) => o.closed);
         if (ring === undefined)
           throw new Error(
@@ -96,7 +96,16 @@ export const envelope = (
           const s = lo + (uv[along] / budget[along]) * (hi - lo);
           return across === 1 ? [s, cut.start + h] : [cut.start + h, s];
         };
-        return { budget, ...fitPlane(map, budget, size, padding, placed) };
+        // The shape is the plot.
+        return {
+          budget,
+          ...placePlane(map, budget, {
+            minX: 0,
+            minY: 0,
+            maxX: box[0],
+            maxY: box[1],
+          }),
+        };
       },
     },
     { kind: "coord", type: "envelope", opts: { shape, ...opts } }

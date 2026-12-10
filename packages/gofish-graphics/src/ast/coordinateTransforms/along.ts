@@ -4,7 +4,7 @@
 
 import { CoordinateTransform } from "./coord";
 import { withWire, type CoordWire } from "../wire";
-import { fitPlane, flipToPlane, type PlanePoint } from "./operand";
+import { placePlane, flipToPlane, type PlanePoint } from "./operand";
 
 export type AlongOptions = {
   /**
@@ -69,9 +69,16 @@ export const along = (
           band.length,
           width ?? Math.max(size[1] - 2 * padding, 1),
         ];
+        // The path is the plot: its box is what the coord fits, and the
+        // band beside it is drawn past it, in pixels.
         return {
           budget,
-          ...fitPlane(band.at, budget, size, padding, operand!.placed),
+          ...placePlane(band.at, budget, {
+            minX: 0,
+            minY: 0,
+            maxX: box[0],
+            maxY: box[1],
+          }),
         };
       },
     },

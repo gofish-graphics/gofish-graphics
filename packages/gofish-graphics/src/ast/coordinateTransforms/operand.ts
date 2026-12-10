@@ -21,6 +21,7 @@ import { GoFishRef } from "../_ref";
 import { translateOutline, type Outline } from "../geometry/outline";
 import type { AxisScale } from "../domain";
 import { displayTranslate } from "../dims";
+import type { BoundingBox } from "../../util/bbox";
 
 /** How far the samples of a curved operand may stray from it, in pixels. */
 const TOLERANCE = 0.1;
@@ -79,63 +80,64 @@ export const flipToPlane = (
   height: number
 ): PlanePoint[] => points.map(([x, y]) => [x, height - y]);
 
-/**
- * The fit every space built on a plane map shares (`along`, `envelope`,
- * `spiral`): the map's image of the whole budget, scaled uniformly to fit
- * the room inside the padding and centered in the box, so what the content
- * may fill is drawn whole. A map in pixels whose image already fits is
- * kept as it is (a straight path across the room is the plain chart). The
- * map of a shape drawn elsewhere (`placed`, a `ref`) is kept where it is,
- * since the space lands on that shape.
- */
-export const fitPlane = (
+/** The box of a plane map's image of its whole budget, sampled on a
+ *  lattice. */
+export const planeImage = (
   map: (u: number, v: number) => PlanePoint,
   budget: [number, number],
-  size: [number, number],
-  padding: number,
-  placed: boolean
+  N = 96
+): BoundingBox => {
+  const box = {
+    minX: Infinity,
+    minY: Infinity,
+    maxX: -Infinity,
+    maxY: -Infinity,
+  };
+  for (let i = 0; i <= N; i++)
+    for (let j = 0; j <= N; j++) {
+      const [x, y] = map((i / N) * budget[0], (j / N) * budget[1]);
+      box.minX = Math.min(box.minX, x);
+      box.minY = Math.min(box.minY, y);
+      box.maxX = Math.max(box.maxX, x);
+      box.maxY = Math.max(box.maxY, y);
+    }
+  return box;
+};
+
+/**
+ * The fit every space built on a plane map shares (`along`, `envelope`,
+ * `spiral`). The map is never scaled: a pixel of the map is a pixel on
+ * the page, so a size or an offset in pixels stays one. The space sizes
+ * its map to its plot instead (an inline shape is laid out in the plot's
+ * room, a spiral solves its budget). The transform puts the low corner of
+ * `plot`, the box on the plane the coord fits to its plot (the shape the
+ * space is built on, or the map's image), at 0, and `extent` is that box.
+ * `image` is the image of the whole budget in the same frame, which may
+ * reach past it: the band of an `along` beside its path.
+ */
+export const placePlane = (
+  map: (u: number, v: number) => PlanePoint,
+  budget: [number, number],
+  plot?: BoundingBox
 ): {
   transform: (p: [number, number]) => [number, number];
   extent: { width: number; height: number };
+  image: BoundingBox;
 } => {
-  const extent = { width: size[0], height: size[1] };
-  if (placed) return { transform: ([u, v]) => map(u, v), extent };
-  // Measured once the map is first called: a map may read the scopes its
-  // content is fit with, which are solved after `fit` returns.
-  let fitted: [k: number, ox: number, oy: number] | undefined;
-  const measure = (): [number, number, number] => {
-    const N = 96;
-    let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
-    for (let i = 0; i <= N; i++)
-      for (let j = 0; j <= N; j++) {
-        const [x, y] = map((i / N) * budget[0], (j / N) * budget[1]);
-        [x0, y0, x1, y1] = [
-          Math.min(x0, x),
-          Math.min(y0, y),
-          Math.max(x1, x),
-          Math.max(y1, y),
-        ];
-      }
-    const room = [size[0] - 2 * padding, size[1] - 2 * padding];
-    const k = Math.min(
-      1,
-      room[0] / Math.max(x1 - x0, 1e-9),
-      room[1] / Math.max(y1 - y0, 1e-9)
-    );
-    // Center the image in the box.
-    return [
-      k,
-      size[0] / 2 - (k * (x0 + x1)) / 2,
-      size[1] / 2 - (k * (y0 + y1)) / 2,
-    ];
-  };
+  const image = planeImage(map, budget);
+  const box = plot ?? image;
   return {
     transform: ([u, v]) => {
-      const [k, ox, oy] = (fitted ??= measure());
       const [x, y] = map(u, v);
-      return [ox + k * x, oy + k * y];
+      return [x - box.minX, y - box.minY];
     },
-    extent,
+    extent: { width: box.maxX - box.minX, height: box.maxY - box.minY },
+    image: {
+      minX: image.minX - box.minX,
+      maxX: image.maxX - box.minX,
+      minY: image.minY - box.minY,
+      maxY: image.maxY - box.minY,
+    },
   };
 };
 
