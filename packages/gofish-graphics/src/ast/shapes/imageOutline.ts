@@ -47,24 +47,26 @@ type Traced = OutlinePoint[][] | "whole";
 
 const traced = new Map<string, Traced>();
 
-/** The error for a picture whose outline cannot be read, `why`. */
-const unreadable = (href: string, why: string): Error =>
-  new Error(
-    `[gofish] image(${
-      href.startsWith("data:")
-        ? `a ${href.slice(5, href.search(/[;,]/))} data URL`
-        : JSON.stringify(href)
-    }): its outline is traced from its picture, ${why}`
-  );
+/** Why a picture's outline cannot be read: `why`, naming the image. */
+const unreadable = (href: string, why: string): { unreadable: string } => ({
+  unreadable: `image(${
+    href.startsWith("data:")
+      ? `a ${href.slice(5, href.search(/[;,]/))} data URL`
+      : JSON.stringify(href)
+  }): its outline is traced from its picture, ${why}`,
+});
 
 /** The picture at `href`, of natural size `size`, traced (see
- *  {@link Traced}), read once. */
-export function tracePicture(href: string, size: [number, number]): Traced {
+ *  {@link Traced}), read once; or why its pixels cannot be read. */
+export function tracePicture(
+  href: string,
+  size: [number, number]
+): Traced | { unreadable: string } {
   const done = traced.get(href);
   if (done !== undefined) return done;
   const img = pictures.get(href);
   if (img === undefined)
-    throw unreadable(
+    return unreadable(
       href,
       typeof document === "undefined"
         ? "which did not load: reading an image's outline needs a browser."
@@ -82,7 +84,7 @@ export function tracePicture(href: string, size: [number, number]): Traced {
   try {
     rgba = ctx.getImageData(0, 0, w, h).data;
   } catch {
-    throw unreadable(
+    return unreadable(
       href,
       "whose pixels the browser does not let a page read for an image from " +
         "another origin. Serve the image from the page's own origin, or " +
@@ -135,7 +137,10 @@ export function pictureRect(
  * draws the picture, within `tolerance` of the traced edge and clipped to
  * the box, the largest first. A picture with no clear pixel is the
  * rectangle it is drawn in, exactly, its edges named in the image's axis
- * order (`direction`), as a rect's are.
+ * order (`direction`), as a rect's are. A picture whose pixels cannot be
+ * read (not loaded, no browser, from another origin) is its box standing
+ * in for it (`bounds`), as a node with no outline of its own is, with the
+ * `reason`.
  */
 export function imageOutlines(
   href: string,
@@ -146,6 +151,10 @@ export function imageOutlines(
   tolerance: number
 ): Outline[] {
   const t = tracePicture(href, size);
+  if (t !== "whole" && !Array.isArray(t))
+    return [
+      { ...boxOutline(box, direction), bounds: true, reason: t.unreadable },
+    ];
   const r = pictureRect(
     [box.max[0] - box.min[0], box.max[1] - box.min[1]],
     size[0] / size[1],

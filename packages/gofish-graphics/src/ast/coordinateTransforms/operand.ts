@@ -39,9 +39,17 @@ export const readOperand = (
   operand.layout(room, [fit(0, room[0]), fit(1, room[1])]);
   const { box } = operand.geometry();
   const [x0, y0] = box.min;
-  const outlines = drawnOutlines(operand).map((o) =>
+  // A space reads the shape its operand traces, never a box standing in
+  // for it: a shape that has one but could not give it says why.
+  const reasons: string[] = [];
+  const outlines = drawnOutlines(operand, reasons).map((o) =>
     translateOutline(o, [-x0, -y0])
   );
+  if (outlines.length === 0 && reasons.length > 0)
+    throw new Error(
+      `[gofish] a coordinate space reads the outline of its shape: ` +
+        reasons[0]
+    );
   if (outlines.length === 0)
     throw new Error(
       "[gofish] a coordinate space's shape draws nothing to read: give it a " +
@@ -129,16 +137,18 @@ const isPoint = (o: Outline): boolean =>
 
 /** The outlines `n` draws, in its own local frame: its own, or, where its
  *  own only bound what it draws, its children's, each moved by its
- *  translate. */
-const drawnOutlines = (n: GoFishAST): Outline[] => {
+ *  translate. Why a stand-in it skips stood in is added to `reasons`. */
+const drawnOutlines = (n: GoFishAST, reasons: string[]): Outline[] => {
   const node = n instanceof GoFishRef ? n.targetNode : n;
   if (!(node instanceof GoFishNode)) return [];
   const own = node.geometry().outline(TOLERANCE);
-  if (!own.every((o) => o.bounds) || node.children.length === 0)
+  if (!own.every((o) => o.bounds) || node.children.length === 0) {
+    for (const o of own) if (o.bounds && o.reason) reasons.push(o.reason);
     return own.filter((o) => !o.bounds && !isPoint(o));
+  }
   return node.children.flatMap((c) => {
     const t = c instanceof GoFishNode ? c.transform?.translate : undefined;
-    return drawnOutlines(c).map((o) =>
+    return drawnOutlines(c, reasons).map((o) =>
       translateOutline(o, [t?.[0] ?? 0, t?.[1] ?? 0])
     );
   });

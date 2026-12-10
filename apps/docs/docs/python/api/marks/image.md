@@ -48,7 +48,9 @@ Anything that reads a shape's outline, such as
 reads this one. Holes in the opaque part are not kept. A picture with no
 transparent pixel has the rectangle it is drawn in as its outline. GoFish
 reads the pixels only when something reads the outline. Reading them needs a
-picture from the page's own origin or a `data:` URL.
+browser and a picture from the page's own origin or a `data:` URL. When they
+cannot be read, the outline is the image's box, and `Coord.envelope` throws an
+error that names the image and the reason.
 
 ## Examples
 

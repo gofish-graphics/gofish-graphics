@@ -291,11 +291,65 @@ async function charts() {
   });
 }
 
+/** A picture whose pixels cannot be read (here, there is no browser, so
+ *  it never loads): its outline is its box standing in for it, as an image's
+ *  was before it was traced; a reader that needs the traced shape throws. */
+async function unreadable() {
+  const box = { min: [0, 0], max: [40, 30] } as any;
+  const [o] = imageOutlines("nowhere.png", [40, 30], box, 1, "none", 0.1);
+  check(
+    "an unreadable picture's outline is its box, standing in, with why",
+    o.bounds === true &&
+      o.points.join(";") === "0,0;40,0;40,30;0,30" &&
+      /image\("nowhere\.png"\).*did not load/.test(o.reason ?? ""),
+    o
+  );
+
+  let labeled: any;
+  let threw: unknown;
+  try {
+    labeled = await chart([{ name: "a" }])
+      .mark(image({ href: "nowhere.png", w: 60, h: 40 }).label("name"))
+      .toDisplayList({ w: 200, h: 100 });
+  } catch (e) {
+    threw = e;
+  }
+  check(
+    "a label on an unreadable image is placed, as on its box",
+    threw === undefined && items(labeled).some((it) => it.kind === "text"),
+    threw
+  );
+
+  let message = "";
+  try {
+    const glass = createName("unread");
+    await layer([
+      image({ href: "nowhere.png", w: 80, h: 240 }).name(glass),
+      chart([{ part: "wine", amount: 50 }], {
+        coord: Coord.envelope(ref(glass), { y: "area" }),
+        axes: false,
+      })
+        .flow(stack({ by: "part", dir: "y" }))
+        .mark(rect({ h: "amount", fill: "part" })),
+    ]).toDisplayList({ w: 80, h: 240 });
+  } catch (e) {
+    message = String((e as Error).message);
+  }
+  check(
+    "an envelope over an unreadable image throws, naming it and why",
+    /coordinate space reads the outline of its shape: image\("nowhere\.png"\).*did not load/.test(
+      message
+    ),
+    message
+  );
+}
+
 async function main() {
   knownMasks();
   areaFill();
   opaqueBox();
   await charts();
+  await unreadable();
   report();
 }
 
