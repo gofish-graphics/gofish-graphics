@@ -16,7 +16,15 @@ import { layer as Layer } from "../ast/graphicalOperators/layer";
 import { toDisplayList } from "../ast/displayList/toDisplayList";
 import type { GoFishNode } from "../ast/_node";
 import { pointInRing } from "../ast/geometry/plane";
-import { chart, circle, Coord, rect, spread } from "../lib";
+import {
+  chart,
+  circle,
+  Coord,
+  createMark,
+  rect,
+  scatter,
+  spread,
+} from "../lib";
 
 let passed = 0;
 let failed = 0;
@@ -152,14 +160,14 @@ console.log("# an outset label under clock clears its wedge by its gap");
 
 console.log("# an outset label under wavy clears its bar");
 {
-  // The bar's top edge is a wave, so parts of it beside the label's anchor
-  // come a little nearer than the gap; none reaches the label.
+  // The bar's top edge is a wave. The label clears the highest point of the
+  // bar along "out" by the gap, so no part of the bar comes nearer than it.
   const gaps = await labelGaps(Coord.wavy(), "outset");
   ok("four labels", gaps.length === 4, JSON.stringify(gaps));
   for (const { text, gap } of gaps)
     ok(
-      `label ${text} is off its bar, about 6 px away`,
-      gap > 3 && gap < 6.2,
+      `label ${text} is off its bar, at least 6 px away`,
+      gap > 5.95 && gap < 12,
       `gap ${gap}`
     );
 }
@@ -171,11 +179,10 @@ console.log("# a centered label under clock is inside its wedge");
     ok(`label ${text}'s center is inside its wedge`, inside);
 }
 
-console.log("# an outset label on a dot under clock clears the dot's box");
+console.log("# an outset label on a dot under clock clears the dot");
 {
-  // A dot is drawn at its point at its own size, so the label's anchor is
-  // its center and the dot's half box is in pixels, measured along the
-  // direction "out" takes there.
+  // A dot is drawn at its point at its own size: the label clears the
+  // circle it draws by the gap, along the direction "out" takes there.
   const R = 5;
   const node = (await chart(wedges, {
     coord: Coord.clock({ innerRadius: 0.3 }),
@@ -197,22 +204,25 @@ console.log("# an outset label on a dot under clock clears the dot's box");
       y0: t.y - 0.8 * 11,
       y1: t.y + 0.2 * 11,
     };
-    // The gap from the label's box to the dot's box. The boxes are 6 px
-    // apart along "out", so straight across they are 6 px apart when "out"
-    // is along an axis and up to 6√2 px apart when it is diagonal.
-    const gap = Math.hypot(
-      Math.max(box.x0 - (dot.cx + R), 0, dot.cx - R - box.x1),
-      Math.max(box.y0 - (dot.cy + R), 0, dot.cy - R - box.y1)
-    );
+    // The gap from the label's box to the dot's circle. They are 6 px apart
+    // along "out", so straight across they are 6 px apart when "out" is
+    // along an axis, and further when it is diagonal.
+    const gap =
+      Math.hypot(
+        Math.max(box.x0 - dot.cx, 0, dot.cx - box.x1),
+        Math.max(box.y0 - dot.cy, 0, dot.cy - box.y1)
+      ) - R;
     ok(
-      `label ${t.text} clears its dot's box by 6 px along "out"`,
-      gap > 5.95 && gap < 6 * Math.SQRT2 + 0.05,
+      `label ${t.text} clears its dot by 6 px along "out"`,
+      gap > 5.95 && gap < 6 * Math.SQRT2 + R,
       `gap ${gap}`
     );
   }
 }
 
-console.log("# a label on a group of dots under clock clears the dot beside it");
+console.log(
+  "# a label on a group of dots under clock clears the dot beside it"
+);
 {
   // Each key's dots are spread out along the radius, so the group spans
   // the space there and sits at one point around the circle (its dots
@@ -262,6 +272,161 @@ console.log("# a label on a group of dots under clock clears the dot beside it")
         `gap ${gap}`
       );
     }
+  }
+}
+
+/** A label's glyph box from its text item (fallback-measured, 11 px). */
+const labelBox = (t: any) => ({
+  x0: t.x,
+  x1: t.x + t.text.length * 11 * 0.6,
+  y0: t.y - 0.8 * 11,
+  y1: t.y + 0.2 * 11,
+});
+
+console.log("# through the identity, a label lands where the layout seats it");
+{
+  // A coordinate space whose transform is the identity: a label in it is
+  // placed against what its mark drew, and lands where the layout seats
+  // the same label with no space, for every position.
+  const identity = {
+    type: "identity",
+    transform: ([x, y]: [number, number]) => [x, y] as [number, number],
+    domain: [
+      { min: 0, max: 100, size: 100 },
+      { min: 0, max: 100, size: 100 },
+    ],
+  };
+  const positions = ["center", "outset", "inset"].concat(
+    ...["outset", "inset"].flatMap((side) =>
+      ["top", "bottom", "left", "right"].flatMap((edge) =>
+        ["", "-start", "-end"].map((align) => `${side}-${edge}${align}`)
+      )
+    )
+  );
+  /** The label's box less the mark's, side by side. */
+  const offsets = async (placement: string, coord?: any) => {
+    const node = (await chart([{ k: "a" }], { coord, w: 300, h: 300 })
+      .flow(spread({ by: "k", dir: "x" }))
+      .mark(
+        rect({ w: 40, h: 30, fill: "red" }).label("k", {
+          placement,
+        } as any)
+      )
+      .resolve()) as GoFishNode;
+    const all = items(await node.toDisplayList({ w: 300, h: 300 }));
+    const mark = all.find((i) => i.kind === "rect" && i.style?.fill === "red");
+    const b = labelBox(all.find((i) => i.kind === "text"));
+    return [
+      b.x0 - mark.x,
+      b.x1 - (mark.x + mark.w),
+      b.y0 - mark.y,
+      b.y1 - (mark.y + mark.h),
+    ];
+  };
+  for (const placement of positions) {
+    const plain = await offsets(placement);
+    const placed = await offsets(placement, identity);
+    ok(
+      `${placement}: the same seat`,
+      plain.every((v, i) => Math.abs(v - placed[i]) < 1e-9),
+      `${plain} vs ${placed}`
+    );
+  }
+}
+
+console.log("# a label on a glyph under clock clears what the glyph drew");
+{
+  // A glyph of a dot and a square, side by side along the radius: its
+  // label clears the outer of the two by the gap.
+  const groups = [
+    { g: "A", a: 1, r: 6 },
+    { g: "B", a: 2, r: 9 },
+    { g: "C", a: 3, r: 5 },
+  ];
+  const Glyph = createMark(() =>
+    spread({ dir: "y", spacing: 3 }, [
+      circle({ r: 5, fill: "red" }),
+      rect({ w: 10, h: 10, fill: "blue" }),
+    ])
+  );
+  const node = (await chart(groups, {
+    coord: Coord.clock({ innerRadius: 0.2 }),
+    w: 240,
+    h: 240,
+  })
+    .flow(
+      scatter({ by: "g", x: "a", y: "r" }).label("g", { placement: "outset" })
+    )
+    .mark(Glyph())
+    .resolve()) as GoFishNode;
+  const all = items(await node.toDisplayList({ w: 240, h: 240 }));
+  const labels = all.filter((i) => i.kind === "text");
+  const squares = all.filter(
+    (i) => i.kind === "rect" && i.style?.fill === "blue"
+  );
+  const dots = all.filter((i) => i.kind === "ellipse");
+  ok("three labels", labels.length === 3);
+  for (const t of labels) {
+    const b = labelBox(t);
+    const near = (x: number, y: number) =>
+      Math.hypot(
+        Math.max(b.x0 - x, 0, x - b.x1),
+        Math.max(b.y0 - y, 0, y - b.y1)
+      );
+    // The nearer of its glyph's two shapes.
+    const gapTo = (q: any) =>
+      q.kind === "ellipse"
+        ? near(q.cx, q.cy) - q.rx
+        : Math.hypot(
+            Math.max(b.x0 - (q.x + q.w), 0, q.x - b.x1),
+            Math.max(b.y0 - (q.y + q.h), 0, q.y - b.y1)
+          );
+    // The shapes carry no rows; the glyphs draw in the order of the groups.
+    const i = groups.findIndex(({ g }) => g === t.text);
+    const gap = Math.min(gapTo(squares[i]), gapTo(dots[i]));
+    ok(
+      `label ${t.text} clears its glyph by about 6 px`,
+      gap > 5.95 && gap < 6 * Math.SQRT2 + 5,
+      `gap ${gap}`
+    );
+  }
+}
+
+console.log(
+  "# an outset label on a bar of pixel width under clock clears its end"
+);
+{
+  // The bar is a length of the radius and 8 px wide: it draws a stroked
+  // line out along the radius, and its label sits 6 px past its outer end.
+  const node = (await chart(wedges, {
+    coord: Coord.clock({ innerRadius: 0.3 }),
+    w: 200,
+    h: 200,
+  })
+    .flow(spread({ by: "k", dir: "x", spacing: 0.1 }))
+    .mark(rect({ w: 8, h: "v", fill: "k" }).label("k", { placement: "outset" }))
+    .resolve()) as GoFishNode;
+  const all = items(await node.toDisplayList({ w: 200, h: 200 }));
+  const bars = all.filter((i) => i.kind === "path" && i.datum);
+  const labels = all.filter((i) => i.kind === "text").slice(0, wedges.length);
+  ok("four labels", labels.length === 4);
+  for (const t of labels) {
+    const bar = bars.find((m) => m.datum?.[0]?.k === t.text);
+    const line = points(bar.d);
+    const b = labelBox(t);
+    const gap = Math.min(
+      ...[line[0], line[line.length - 1]].map(([x, y]) =>
+        Math.hypot(
+          Math.max(b.x0 - x, 0, x - b.x1),
+          Math.max(b.y0 - y, 0, y - b.y1)
+        )
+      )
+    );
+    ok(
+      `label ${t.text} sits about 6 px past its bar's end`,
+      gap > 5.95 && gap < 6 * Math.SQRT2 + 4,
+      `gap ${gap}`
+    );
   }
 }
 

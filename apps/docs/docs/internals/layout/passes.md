@@ -486,17 +486,14 @@ The revocation is coord-scoped, so Cartesian behavior matches the former
 construction-time inference. (Route A, relational, measure-free embedding, is
 not yet implemented; tracked under #618.)
 
-Every node's laid-out box records its embedding too (`intrinsicDims[k].embedded`,
+A mark's laid-out box records its embedding too (`intrinsicDims[k].embedded`,
 read through `dims`, so a `ref` reads its target's). A mark states it in the box
 its layout returns: a rect, ellipse or petal copies its own flag from this pass,
 a text, image or label records `false` (they are placed, never bent), and a
 polygon, region or band records `true` (its outline is drawn through the
-space). A group (any node with children) derives its own after its children
-are placed (`groupEmbeds`): it embeds an axis when a child's box does, or when
-it places its children at more than one point along the axis, so a spread of
-dots spans the space between them while a dot with its text on it is a point.
-A group's box still holds its end children's own sizes, which are pixels; the
-record says only that the box is a stretch of the space.
+space). A group's box records none. Only a rect's own lowering reads the
+record; a label under a coord is placed against what its mark drew instead
+(see [Labels](/internals/frontend/labels)).
 
 ### Pass 9: Layout Calculation
 

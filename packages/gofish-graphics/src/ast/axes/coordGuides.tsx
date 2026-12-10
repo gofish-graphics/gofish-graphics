@@ -17,9 +17,9 @@
  *   in the direction its own coordinate's line of constant value takes at
  *   that point (`pageDirection`), which is square to the axis where grid
  *   lines cross at right angles.
- * - A tick label is a label (`LabelText`) whose mark is its tick, and the
- *   tick places it (`tickLabelCenter`): upright, a gap past the end of the
- *   tick, along the tick.
+ * - A tick label is a label (`LabelText`) whose mark is its tick, placed
+ *   as every label inside a coordinate space is (`placeOnPage`): upright, a
+ *   gap past the segment the tick draws, along the tick.
  * - An axis title is a label at the middle of its axis line, by length on
  *   the page, turned to run along the axis there and kept readable (never
  *   upside down). It sits outward of the axis, a gap past its tick labels.
@@ -39,7 +39,13 @@ import { GoFishNode } from "../_node";
 import type { GoFishAST } from "../_ast";
 import { path, transformPath } from "../../path";
 import { FALLBACK_FONT_FAMILY } from "../shapes/fontUtils";
-import { LabelText, type LabelNode } from "../labels/labelNode";
+import {
+  LabelText,
+  placeOnPage,
+  type LabelMove,
+  type LabelNode,
+} from "../labels/labelNode";
+import { itemsReach } from "../displayList/reach";
 import type { HalfSize, Pt } from "../labels/collide";
 import { displayDims } from "../dims";
 import { boxExtent } from "../extent";
@@ -85,7 +91,7 @@ import {
 } from "./elaborate";
 import type { BoundingBox } from "../../util/bbox";
 import { segDist } from "../geometry/plane";
-import { pathLength } from "../labels/collide";
+import { halfAlong, pathLength } from "../labels/collide";
 
 /** A chart's `grid` option: `true` for a grid line at every tick of every
  *  continuous axis, or per coordinate, keyed by the coordinate's name. */
@@ -317,7 +323,7 @@ function halfwayAlong(line: Pt[]): number {
 
 /** Where a tick runs from its point: along `dir`, a direction in the
  *  coord's coordinates (math-handed), `length` pixels. Its label sits `gap`
- *  pixels past the tick's point. */
+ *  pixels past the tick's end. */
 type TickOptions = { at: Pt; dir: Pt; length: number; gap: number };
 
 /**
@@ -330,16 +336,36 @@ function GuideTick(opts: TickOptions): GoFishNode {
   return guideNode(
     "guideTick",
     opts.at,
-    (p, self, space, toPixel) => {
-      if (opts.length === 0) return undefined;
-      const [a, b] = tickSegment(opts, self, p, space);
-      const [ax, ay] = toPixel(a);
-      const [bx, by] = toPixel(b);
-      return `M${ax},${ay} L${bx},${by}`;
-    },
+    (p, self, space, toPixel) => tickPath(opts, self, p, space, toPixel),
     AXIS_COLOR
   );
 }
+
+/** The path data of a tick (`GuideTick`) at its point `p` in the frame the
+ *  node is stored in, through `toPixel`; undefined for a tick of length 0,
+ *  which draws nothing. */
+function tickPath(
+  opts: TickOptions,
+  tick: GoFishNode,
+  p: Pt,
+  space: CoordinateTransform,
+  toPixel: (p: Pt) => Pt = (q) => q
+): string | undefined {
+  if (opts.length === 0) return undefined;
+  const [a, b] = tickSegment(opts, tick, p, space);
+  const [ax, ay] = toPixel(a);
+  const [bx, by] = toPixel(b);
+  return `M${ax},${ay} L${bx},${by}`;
+}
+
+/** The move a tick's label takes from its tick (`placeOnPage`): `gap`
+ *  pixels past it, along the tick's direction, turned into the frame the
+ *  tick is stored in. */
+const tickMove = ({ dir, gap }: TickOptions, tick: GoFishNode): LabelMove => ({
+  dir: [dir[0], dir[1] * yDirection(tick)],
+  outside: true,
+  gap,
+});
 
 /**
  * A line of constant coordinate: the segment from `from` to `to` in the
@@ -391,14 +417,11 @@ function tickSegment(
   return [a, [a[0] + u[0] * opts.length, a[1] + u[1] * opts.length]];
 }
 
-/** An upright box's half extent along the unit vector `u`. */
-const halfAlong = (half: HalfSize, u: Pt): number =>
-  Math.abs(u[0]) * half.hx + Math.abs(u[1]) * half.hy;
-
 /**
- * Where a tick's label lands on the page `space` maps into: upright, `gap`
- * pixels past the tick's point along the tick's direction, and its half box
- * past that, measured along the same direction.
+ * Where a tick's label lands on the page `space` maps into, before the tick
+ * is drawn: by the rule every label inside a coordinate space is placed by
+ * (`placeOnPage`), against the segment the tick draws there. The label
+ * lowers here too (`at`).
  */
 function tickLabelCenter(
   opts: TickOptions,
@@ -408,10 +431,12 @@ function tickLabelCenter(
 ): Pt {
   const t = tick.dims;
   const p: Pt = [t[0].center!, t[1].center!];
-  const u = tickDirection(opts, tick, p, space);
-  const a = space.transform(p);
-  const reach = opts.gap + halfAlong(half, u);
-  return [a[0] + u[0] * reach, a[1] + u[1] * reach];
+  const d = tickPath(opts, tick, p, space);
+  const drawn: DisplayList.DisplayItem[] =
+    d === undefined ? [] : [{ kind: "path", d }];
+  return placeOnPage(space, p, [tickMove(opts, tick)], half, (q, u) =>
+    itemsReach(drawn, q, u)
+  );
 }
 
 /** What a coord hands its guides once it has fit its content. Each array
@@ -767,8 +792,11 @@ export function coordGuides(read: GuideRead[], frame: GuideFrame): Guides {
         get dims() {
           return tick.dims;
         },
-        placeLabel: (space, half) => placed.center(space, half),
+        node: tick,
       },
+      // A tick label lowers where the guides placed it: against its tick by
+      // `tickLabelCenter`, or past its axis's tick labels for a title.
+      at: (space, half) => placed.center(space, half),
     });
     if (center !== undefined) placed.center = center(tick, placed.label);
     labels.push(placed);
@@ -785,13 +813,13 @@ export function coordGuides(read: GuideRead[], frame: GuideFrame): Guides {
     // axis at each tick: the title sits past the farthest.
     let reach = 0;
     const reachOf = ({ label, tickOptions }: PlacedLabel) => {
-      const { at, dir, gap } = tickOptions;
+      const { at, dir, length, gap } = tickOptions;
       const half = label.halfSize(0);
       const u = pageDirection(T, at, dir);
       const t = pageDirection(T, at, along);
       let n: Pt = [-t[1], t[0]];
       if (n[0] * u[0] + n[1] * u[1] < 0) n = [-n[0], -n[1]];
-      const d = gap + halfAlong(half, u);
+      const d = length + gap + halfAlong(half, u);
       reach = Math.max(
         reach,
         d * (u[0] * n[0] + u[1] * n[1]) + halfAlong(half, n)
@@ -827,7 +855,7 @@ export function coordGuides(read: GuideRead[], frame: GuideFrame): Guides {
       reachOf(
         place(
           k,
-          { at, dir: out, length: TICK_LEN, gap: TICK_LEN + LABEL_TICK_GAP },
+          { at, dir: out, length: TICK_LEN, gap: LABEL_TICK_GAP },
           text,
           tickFont
         )

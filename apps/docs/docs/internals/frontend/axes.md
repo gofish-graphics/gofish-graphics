@@ -759,11 +759,13 @@ the end edge when that coordinate has`HasZero` (its start is the point
   line of its value out of the box: it leaves the axis the way its own
   coordinate's line of constant value runs there (`pageDirection`), which is
   square to the axis where grid lines cross at right angles.
-- A tick label is a label (`LabelText`) whose mark is its tick, and the tick
-  places it (`placeLabel`): upright, a gap past the tick's end, along the
-  tick. A tick is a segment with a direction, not a box, so it does not go
-  through `placedCenter` (see [Labels](/internals/frontend/labels)), which
-  splits an offset per axis.
+- A tick label is a label (`LabelText`) whose mark is its tick, placed by the
+  rule every label inside a coordinate space is placed by (`placeOnPage`, see
+  [Labels](/internals/frontend/labels)): upright, `LABEL_TICK_GAP` pixels
+  past the segment the tick draws, along the tick. The guides place it before
+  the tick is drawn, against the segment the tick will draw
+  (`tickLabelCenter`), so they can drop labels that overlap and measure how
+  far the labels reach, and the label lowers at that point (`at`).
 - A title is a label at the middle of its axis line, by length on the page.
   It is turned to run along the axis there and kept readable: its turn is
   in [-90°, 90°), so it never reads right to left, and on a vertical axis it
