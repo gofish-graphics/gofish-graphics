@@ -5,7 +5,6 @@
 import type { Meta, StoryObj } from "@storybook/html";
 import { initializeContainer } from "../helper";
 import {
-  blank,
   chart,
   Color,
   ellipse,
@@ -93,28 +92,22 @@ export const FurnitureSpiral: StoryObj = {
     // Outward from the path is up in the coord, so the first year, on the
     // outside, is last in its lanes; down the page, it is first.
     const lanes = spread({ by: "year", dir: "y", spacing: 4, reverse: true });
-    const labelRows = spread({ by: "year", dir: "y", spacing: 4 });
-    // The labels end where the lanes start, over the coord's box.
-    spread({ dir: "x", spacing: -237, alignment: "start" }, [
-      chart(furniture, { axes: false })
-        .flow(labelRows)
-        .mark(
-          blank({ w: 0, h: 8 }).label(yearValue, {
-            position: "outset-left",
-            fontSize: 10,
-          })
-        ),
-      chart(furniture, {
-        coord: Coord.along(spiral, { width: PITCH }),
-        w: span("x"),
-        h: span("y"),
-        padding: 0,
-        color: YEARS,
-        legend: false,
-      })
-        .flow(lanes)
-        .mark(rect({ w: "value", h: 8, fill: "year" })),
-    ]).render(container, { legend: false });
+    chart(furniture, {
+      coord: Coord.along(spiral, { width: PITCH }),
+      w: span("x"),
+      h: span("y"),
+      padding: 0,
+      color: YEARS,
+      legend: false,
+    })
+      .flow(lanes)
+      .mark(
+        rect({ w: "value", h: 8, fill: "year" }).label(yearValue, {
+          placement: "outset-left",
+          fontSize: 10,
+        })
+      )
+      .render(container, { legend: false });
     return container;
   },
 };
