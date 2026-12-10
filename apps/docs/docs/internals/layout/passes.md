@@ -642,7 +642,9 @@ after it, as in any box of a stated size (below). Stage 6c makes this a named `e
 _on_ the scope registry rather than an inline rewrite, so it is the one
 post-solve σ adjustment on the registry's books and `GOFISH_DUMP_SCOPES` records
 the final σ. A chart with a size of its own on both axes makes the same
-adjustment to its own scopes through it (`equalizeFixed`).
+adjustment to its own scopes through it (`equalizeFixed`), and so does a
+node that solves both its axes in layout (`solveLayerScales`), such as a
+chart with `scales` and no size of its own.
 (After the scope dump, `GOFISH_DUMP_SHARING` prints each layer's sharing sets,
 see [Underlying Space](/internals/core/underlying-space). It only reads the tree.)
 It is type equality, not a knob, and a single-coordinate-space coupling

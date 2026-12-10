@@ -1348,6 +1348,47 @@ async function main() {
     }
   }
 
+  // An owner with no size of its own keeps one unit the same length on x
+  // and y, as the render root and a sized owner do (#582).
+  {
+    const sites = [
+      { g: "a", id: 1, east: 0, north: 0 },
+      { g: "a", id: 2, east: 10, north: 40 },
+      { g: "b", id: 3, east: 0, north: 0 },
+      { g: "b", id: 4, east: 20, north: 10 },
+    ];
+    const dl = await chart(sites, {
+      w: 400,
+      h: 300,
+      schema: { east: "km", north: "km" },
+    })
+      .flow(spread({ by: "g", dir: "x", spacing: 20 }))
+      .mark((d: typeof sites) =>
+        chart(d, { scales: "independent", axes: false })
+          .flow(scatter({ by: "id", x: "east", y: "north" }))
+          .mark(rect({ w: 2, h: 2, fill: d[0].g }))
+      )
+      .toDisplayList({ axes: false, legend: false });
+    const perKm = (g: string) => {
+      const [p, q] = (items(dl) as any[])
+        .filter((i) => i.kind === "rect" && i.style?.fill === g)
+        .sort((u, v) => u.x - v.x);
+      const s = sites.filter((r) => r.g === g);
+      return [
+        Math.abs(q.x - p.x) / Math.abs(s[1].east - s[0].east),
+        Math.abs(q.y - p.y) / Math.abs(s[1].north - s[0].north),
+      ];
+    };
+    for (const g of ["a", "b"]) {
+      const [x, y] = perKm(g);
+      check(
+        `an unsized owner keeps one km as long on x as on y (${g})`,
+        Math.abs(x - y) < 1e-6,
+        { x, y }
+      );
+    }
+  }
+
   // When two charts state different ranges for one column, the first wins,
   // a palette and a gradient alike.
   {

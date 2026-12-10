@@ -18,6 +18,7 @@ import {
   frameOf,
   scopeFrame,
   seatInScope,
+  type EqualMeasureAxis,
   type FixedSolve,
   type ScopeRegistry,
   type ScopeSolution,
@@ -314,7 +315,10 @@ export type LayerScales = {
  * the domain and nices it when an axis is drawn over it
  * (`KeyedDomains.scope`), and the result is fitted once to its size through
  * the registry (`ScopeRegistry.fit`, which warns when its fixed parts need
- * more than the size). Its frame is the solved scope's. Every other axis inherits σ, and its frame follows from its type
+ * more than the size). Its frame is the solved scope's. A node that solves
+ * both axes here keeps equal measure (#582) through the registry's one
+ * operation (`ScopeRegistry.equalizeMeasure`), as the render root does.
+ * Every other axis inherits σ, and its frame follows from its type
  * ({@link frameOf}).
  */
 export function solveLayerScales(
@@ -349,7 +353,10 @@ export function solveLayerScales(
   // range from its siblings has its origin at their data 0
   // (`GoFishNode.rangeOf`), so the frame of the scope it solves is measured
   // from there.
-  origin: Size<number | undefined> = [undefined, undefined]
+  origin: Size<number | undefined> = [undefined, undefined],
+  // Per axis: the tied unit the layer maps alone there
+  // (`KeyedDomains.tiedUnitOf`), for equal measure.
+  tiedUnit?: (axis: 0 | 1) => string | undefined
 ): LayerScales {
   const frames: [AxisMap | undefined, AxisMap | undefined] = [
     undefined,
@@ -361,6 +368,13 @@ export function solveLayerScales(
     undefined,
   ];
 
+  // Per axis: the scope the layer solves there, and whether it solves it
+  // here (else a literal size solved it in the claim walk).
+  const solves: [FixedSolve | undefined, FixedSolve | undefined] = [
+    undefined,
+    undefined,
+  ];
+  const solvedHere = [false, false];
   for (const axis of [0, 1] as const) {
     const content = contentSpaces?.[axis];
     const sized =
@@ -380,40 +394,62 @@ export function solveLayerScales(
         : undefined;
     // A claim that maps no domain (content that is only fixed boxes) has
     // nothing to solve: the layer inherits.
-    if (sized && room !== undefined && mapsDomain(content, claim)) {
-      // A literal size was solved once in the claim walk (`solveFixed`);
-      // any other sized node solves here, against the size it is given.
-      const solve = (): FixedSolve | undefined => {
-        const [space, nicedClaim] = scope(axis, content, claim);
-        const fitted = scopes.fit(
-          { kind: "sized", rootKey: node.key ?? node.type, axis },
-          node,
-          space,
-          nicedClaim,
-          { px: room, limit: given }
-        );
-        const solution = fitted?.scope;
-        return (
-          solution &&
-          nicedClaim && {
-            key: undefined,
-            solution,
-            claim: nicedClaim,
-            space,
-            // The size it is given, whatever its content claims (`fit`),
-            // or the box the default canvas grew to.
-            box: given ? layerSize[axis] : fitted!.box,
-          }
-        );
+    if (!sized || room === undefined || !mapsDomain(content, claim)) continue;
+    // A literal size was solved once in the claim walk (`solveFixed`); any
+    // other sized node solves here, against the size it is given.
+    if (fixed[axis] !== undefined) {
+      solves[axis] = fixed[axis];
+      continue;
+    }
+    const [space, nicedClaim] = scope(axis, content, claim);
+    const fitted = scopes.fit(
+      { kind: "sized", rootKey: node.key ?? node.type, axis },
+      node,
+      space,
+      nicedClaim,
+      { px: room, limit: given }
+    );
+    const solution = fitted?.scope;
+    solvedHere[axis] = true;
+    solves[axis] = solution &&
+      nicedClaim && {
+        key: undefined,
+        solution,
+        claim: nicedClaim,
+        space,
+        // The size it is given, whatever its content claims (`fit`), or
+        // the box the default canvas grew to.
+        box: given ? layerSize[axis] : fitted!.box,
       };
-      const s = fixed[axis] ?? solve();
-      const solved = s?.solution && fromOrigin(s.solution, origin[axis] ?? 0);
-      if (solved !== undefined) {
-        sigmas[axis] = solved.sigma;
-        frames[axis] = scopeFrame(solved);
-        seatScopes[axis] = solved;
-        continue;
-      }
+  }
+  // Equal measure (#582): a node that solves both axes here keeps one data
+  // unit the same length on x and y where both are in one declared unit or
+  // one tied unit, as the render root and a node with a literal size on
+  // both do (`equalizeFixed`, whose solves arrive here equalized).
+  if (solvedHere[0] && solvedHere[1] && solves[0] && solves[1]) {
+    const axisOf = (axis: 0 | 1): EqualMeasureAxis => ({
+      space: solves[axis]!.space,
+      tiedUnit: tiedUnit && (() => tiedUnit(axis)),
+      claim: solves[axis]!.claim,
+      box: solves[axis]!.box,
+      sigma: solves[axis]!.solution.sigma,
+    });
+    const equalized = scopes.equalizeMeasure(node.key ?? node.type, [
+      axisOf(0),
+      axisOf(1),
+    ]);
+    if (equalized !== undefined)
+      for (const axis of [0, 1] as const)
+        solves[axis] = { ...solves[axis]!, ...equalized[axis] };
+  }
+  for (const axis of [0, 1] as const) {
+    const s = solves[axis];
+    const solved = s?.solution && fromOrigin(s.solution, origin[axis] ?? 0);
+    if (solved !== undefined) {
+      sigmas[axis] = solved.sigma;
+      frames[axis] = scopeFrame(solved);
+      seatScopes[axis] = solved;
+      continue;
     }
     frames[axis] = frameOf(reported?.[axis], {
       sigma: sigmas[axis],

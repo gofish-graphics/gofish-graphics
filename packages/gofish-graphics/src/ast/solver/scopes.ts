@@ -622,8 +622,9 @@ export class ScopeRegistry {
 
   /**
    * Equal measure (#582), the one post-solve σ adjustment, for every scope
-   * root that solves both axes: the render root, and a node with a literal
-   * size on both ({@link equalizeFixed}). When x and y carry the SAME
+   * root that solves both axes: the render root, a node with a literal
+   * size on both ({@link equalizeFixed}), and a node that solves both in
+   * layout (`solveLayerScales`). When x and y carry the SAME
    * declared unit of measure, "1 unit on x" and "1 unit on y" are the same
    * quantity, so their data→pixel scales must be EQUAL — a circle stays
    * circular. Both axes take ONE shared σ, the binding (smaller) one.

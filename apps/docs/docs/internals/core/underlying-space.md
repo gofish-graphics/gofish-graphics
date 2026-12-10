@@ -1897,10 +1897,11 @@ a row of `circle({ h: "value" })` in a spread fits both axes at
 `σ = min(H / max v, W / Σv)`, and the value axis reads that σ. The aspect
 lock gives the other axis the same data length (`elaborateOwnDims`'s
 `dataSize`), so
-both axes claim it. The render root
-and a chart with a literal size on both axes both go through it. The chart
-solves its two scopes in the claim walk (`solveFixed`) and equalizes them
-there (`equalizeFixed`) before either claim is read. Both take the smaller σ,
+both axes claim it. The render root, a chart with a literal size on both
+axes, and a node that solves both its axes in layout (a chart with `scales`
+and no size of its own, `solveLayerScales`) all go through it. The chart
+with a size solves its two scopes in the claim walk (`solveFixed`) and
+equalizes them there (`equalizeFixed`) before either claim is read. Both take the smaller σ,
 and on the other axis the scope root keeps its box: its claim takes the
 leftover pixels after the content, which sits at the start of its axis
 order, and the root still claims its size. That is the one rule for content

@@ -1167,7 +1167,8 @@ export const layer = createNodeOperatorSequential(
             scopes,
             node,
             [scopes.fixedSolve(node, 0), scopes.fixedSolve(node, 1)],
-            [ranged[0]?.origin, ranged[1]?.origin]
+            [ranged[0]?.origin, ranged[1]?.origin],
+            keyed && ((axis) => keyed.tiedUnitOf(node, axis))
           );
           const childScaleFactors = layerScales.sigmas;
           // Every reference as the last `resolveReferences` round resolved
