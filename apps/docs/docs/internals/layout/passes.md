@@ -209,9 +209,9 @@ The `computeIntrinsicSize()` function returns a size claim: a `Pwl.Value`, a pie
 (`resolveAliases`)
 
 `x`/`y`/`w`/`h` mean axis 0 and axis 1 in every coordinate space. A coordinate
-transform may also declare **names** for its two axes in its `aliases` field:
-`Coord.polar()`/`Coord.clock()` declare `{ x: "theta", y: "r" }` and `Coord.geo()` declares
-`{ x: "lon", y: "lat" }`. That declaration is the only source of the names. They are
+transform may also declare its **coordinates**, each with a name, in its
+`coordinates` field, coordinate k on axis k: `Coord.polar()`/`Coord.clock()` declare
+`theta` and `r`, and `Coord.geo()` declares `lon` and `lat`. That declaration is the only source of the names. They are
 used in two places, and in both the meaning of a name depends on where the node sits,
 which a factory does not know when it runs:
 
@@ -241,8 +241,8 @@ starting at `{ x: 0, y: 1 }`. Every `coord` replaces the scope for its subtree w
 `x`, `y`, and the names its transform declares. Most transforms (`linear`, `wavy`)
 declare none, so inside them only `x`/`y` are visible:
 a name has a meaning only inside the space that declares it, and the innermost coord
-wins. A coord declares its space on its node (`_space`: the transform's `aliases`
-and `type`). The scope also carries `warpedBy`, the type of the nearest enclosing
+wins. A coord declares its space on its node (`_space`: the names of the
+transform's coordinates, and its `type`). The scope also carries `warpedBy`, the type of the nearest enclosing
 space that is not linear, for work that is only correct in a linear one (scatter's
 `overlap`). The walk is synchronous: it queues each node's hook with its two scopes, in
 pre-order. The pass then runs the queue one hook at a time, in

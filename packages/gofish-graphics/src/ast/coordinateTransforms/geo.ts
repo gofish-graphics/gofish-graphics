@@ -86,19 +86,19 @@ export type GeoOptions = {
  * so the map keeps its aspect ratio.
  *
  * `lon`/`lat` fix the window; omitted, it is the union of the data extents in
- * scope (`dataWindow` leaves that axis to the children, as `coord` computes it).
+ * scope (a coordinate with no `window` is left to the children, as `coord` computes it).
  */
 export const geo = (
   projection: Projection,
   opts: GeoOptions = {}
 ): CoordinateTransform => {
   const project = projectionOf(projection);
-  const lonWindow: Interval | null = opts.lon
+  const lonWindow: Interval | undefined = opts.lon
     ? interval(opts.lon[0], opts.lon[1])
-    : null;
-  const latWindow: Interval | null = opts.lat
+    : undefined;
+  const latWindow: Interval | undefined = opts.lat
     ? interval(opts.lat[0], opts.lat[1])
-    : null;
+    : undefined;
 
   // `fit` is called on every layout pass, and both its results — the projected
   // extent and the budget-to-pixels closure — depend only on the pixel box, the
@@ -109,8 +109,10 @@ export const geo = (
 
   const space: CoordinateTransform = {
     type: "geo",
-    aliases: { x: "lon", y: "lat" },
-    dataWindow: [lonWindow, latWindow],
+    coordinates: [
+      { name: "lon", window: lonWindow },
+      { name: "lat", window: latWindow },
+    ],
     // Used only before `fit` has run (e.g. a bare `transform` call in a test):
     // the unfitted projection of absolute degrees.
     transform: project,

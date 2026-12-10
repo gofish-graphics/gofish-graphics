@@ -58,7 +58,7 @@ export type XYWHDims<T = number> = {
 /**
  * A mark's `dims` option: axis name → value or interval. The legal names are
  * `x`/`y` (always) plus the names the enclosing coordinate space declares in
- * its `aliases` (polar: `theta`/`r`; geo: `lon`/`lat`). A bare value is a
+ * as its coordinates (polar: `theta`/`r`; geo: `lon`/`lat`). A bare value is a
  * position with the same anchor as `x` (`min`); an interval object names its
  * anchors. The channel kind follows from the structure: `size` is a size
  * channel, and a bare value or `min`/`center`/`max` is a position channel. A
@@ -171,29 +171,29 @@ export type AxisScope = {
 /** The scope outside every coordinate space. */
 export const BASE_AXIS_SCOPE: AxisScope = { names: { x: 0, y: 1 } };
 
-/** What a `coord` node declares about the space it opens: the names its
- *  transform gives the axes (none for most spaces) and the transform's type. */
+/** What a `coord` node declares about the space it opens: the names of
+ *  its coordinates, in order (none for most spaces, which have only `x` and
+ *  `y`), and the transform's type. */
 export type SpaceDeclaration = {
-  aliases?: { x?: string; y?: string };
+  coordinates?: readonly string[];
   type: string;
 };
 
-/** The scope inside a coordinate space: `x`/`y` plus the names its transform
- *  declares in `aliases`. Every space establishes its own names, so the
- *  innermost one wins and an outer space's names are not visible inside it.
- *  `warpedBy` is the space's own type unless it is linear, in which case the
- *  outer scope's carries through. */
+/** The scope inside a coordinate space: `x`/`y` plus the names of the
+ *  coordinates its transform declares, coordinate k on axis k. Every space
+ *  establishes its own names, so the innermost one wins and an outer space's
+ *  names are not visible inside it. `warpedBy` is the space's own type
+ *  unless it is linear, in which case the outer scope's carries through. */
 export const axisScopeFor = (
   space: SpaceDeclaration,
   outer: AxisScope
 ): AxisScope => {
-  const { aliases = {} } = space;
+  const { coordinates = [] } = space;
   const warpedBy = space.type === "linear" ? outer.warpedBy : space.type;
   let names = BASE_AXIS_SCOPE.names;
-  if (aliases.x !== undefined || aliases.y !== undefined) {
+  if (coordinates.length > 0) {
     const own: Record<string, Direction> = { ...BASE_AXIS_SCOPE.names };
-    if (aliases.x !== undefined) own[aliases.x] = 0;
-    if (aliases.y !== undefined) own[aliases.y] = 1;
+    coordinates.forEach((name, k) => (own[name] = k as Direction));
     names = own;
   }
   return names === BASE_AXIS_SCOPE.names && warpedBy === undefined

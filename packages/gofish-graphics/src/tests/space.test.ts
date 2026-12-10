@@ -319,7 +319,7 @@ console.log("# space: an axis is named by the innermost coordinate space");
   const linear = new GoFishNode({ type: "coord", layout }, [leaf]);
   linear._space = { type: "linear" };
   const polar = new GoFishNode({ type: "coord", layout }, [linear]);
-  polar._space = { type: "polar", aliases: { x: "theta", y: "r" } };
+  polar._space = { type: "polar", coordinates: ["theta", "r"] };
   ok(
     "inside polar, the axes are theta and r",
     linear.parent === polar &&
@@ -728,7 +728,7 @@ console.log("# space: a measure clash says what to do");
     },
     [overlayNode]
   );
-  polar._space = { aliases: { x: "theta", y: "r" }, type: "polar" };
+  polar._space = { coordinates: ["theta", "r"], type: "polar" };
   const inPolar = throws(() => overlayNode.resolveUnderlyingSpace());
   ok(
     "inside a coordinate space the axis takes the space's name",

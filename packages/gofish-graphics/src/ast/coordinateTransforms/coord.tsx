@@ -90,12 +90,14 @@ export type CoordinateTransform = {
   // inferDomain: ({ width, height }: { width: number; height: number }) => Interval[];
   domain: [Interval, Interval];
   /**
-   * Axis names this space declares for its subtree (e.g. polar:
-   * `{ x: "theta", y: "r" }`, geo: `{ x: "lon", y: "lat" }`), on top of the
-   * `x`/`y` every space has. The only source of the names a mark's `dims`
-   * option and an operator's `dir` may use inside this space.
+   * The coordinates this space declares for its subtree, in axis order
+   * (polar: `theta`, `r`; geo: `lon`, `lat`), each a {@link Coordinate}.
+   * Their names are, on top of the `x`/`y` every space has, the only names
+   * a mark's `dims` option, an operator's `dir` and the `axes` and `grid`
+   * options may use inside this space. Absent: the coordinates are `x` and
+   * `y`, with no traits and no window.
    */
-  aliases?: { x?: string; y?: string };
+  coordinates?: [Coordinate, Coordinate];
   /**
    * Set by the polar family (`polar()`, `clock()`; see `polarPreset`): axis 0
    * is an angle θ and axis 1 a radius r. Polar geometry (petals, the arc
@@ -103,23 +105,10 @@ export type CoordinateTransform = {
    */
   polar?: true;
   /**
-   * The traits each axis of the space's domain has ({@link AxisTraits}),
-   * the one thing that decides how the coord fits its content to that axis.
-   * Absent ⇒ neither axis has any. The polar family declares θ
-   * `{ HasCycle: { period: 2π } }` and r `{ HasZero: {} }`.
-   */
-  axisTraits?: [AxisTraits, AxisTraits];
-  /**
    * Donut-hole radius as a fraction [0,1) of the outer radius (polar family).
    * Default 0 (filled disc). `coord.layout` insets the radial range by this.
    */
   innerRadius?: number;
-  /**
-   * A data window this space imposes on an axis, replacing the union of its
-   * children's POSITION domains (e.g. `geo`'s explicit lon/lat box). `null`
-   * leaves that axis to the children.
-   */
-  dataWindow?: [IntervalLib.Interval | null, IntervalLib.Interval | null];
   /**
    * How the space turns its pixel allocation into the coordinate budget its
    * children lay out in. Absent ⇒ the polar-family rule: an angular budget
@@ -152,6 +141,32 @@ export type CoordinateTransform = {
     extent: { width: number; height: number };
   };
 };
+
+/**
+ * One coordinate of a space: its name, its traits, and the data window the
+ * space imposes on it.
+ */
+export type Coordinate = {
+  /** The name the coordinate is written by inside the space (`theta`). */
+  name: string;
+  /**
+   * What the coord's fit must preserve on this coordinate ({@link
+   * AxisTraits}), the one thing that decides how the coord fits its content
+   * to it. Absent: none. The polar family declares θ
+   * `{ HasCycle: { period: 2π } }` and r `{ HasZero: {} }`.
+   */
+  traits?: AxisTraits;
+  /**
+   * A data window the space imposes on this coordinate, replacing the union
+   * of its children's POSITION domains (e.g. `geo`'s explicit lon/lat box).
+   * Absent: the children's.
+   */
+  window?: IntervalLib.Interval;
+};
+
+/** A space's coordinates: the ones it declares, or `x` and `y`. */
+export const coordinatesOf = (t: CoordinateTransform): Coordinate[] =>
+  t.coordinates ?? [{ name: "x" }, { name: "y" }];
 
 /** The two axes, for the loops that walk both. */
 const AXES = [0, 1] as const;
@@ -201,10 +216,8 @@ export const coord = createNodeOperator(
     const framesOwnWindow = coordTransform.fit !== undefined;
     // The axes and grid lines the chart asked for, per coordinate, keyed by
     // the coordinate's names (`coordGuides`).
-    const guideNames: [string, string] = [
-      coordTransform.aliases?.x ?? "x",
-      coordTransform.aliases?.y ?? "y",
-    ];
+    const coordinates = coordinatesOf(coordTransform);
+    const guideNames = coordinates.map((c) => c.name) as [string, string];
     const guideRead = readGuideOptions(axes, grid, guideNames);
     const guidesOn = guideRead.some((g) => g.on || g.grid);
     const guidesRef: { current: Guides | undefined } = { current: undefined };
@@ -259,7 +272,6 @@ export const coord = createNodeOperator(
           // A space may DECLARE its own data window per axis (geo's lon/lat
           // box), in which case it replaces the children's union — the window
           // is the frame the user asked for, not a summary of what is in it.
-          const declared = coordTransform.dataWindow;
 
           // Per axis, the coord's fold is the overlay fold every layer uses
           // (`unionChildSpaces`), carrying this coord's transform, with one
@@ -268,7 +280,7 @@ export const coord = createNodeOperator(
           const axisSpace = (axis: 0 | 1): UnderlyingSpace => {
             const union = unionChildSpaces(children, axis);
             if (!isCONTINUOUS(union)) return union;
-            const window = declared?.[axis];
+            const window = coordinates[axis].window;
             return window
               ? CONTINUOUS(window, "pinned", union.measure, coordTransform)
               : { ...union, coordinateTransform: coordTransform };
@@ -363,7 +375,7 @@ export const coord = createNodeOperator(
           if (coordTransform.fit) {
             const windowOf = (axis: 0 | 1): IntervalLib.Interval => {
               const resolved = spaceRef.current?.[axis];
-              const declared = coordTransform.dataWindow?.[axis];
+              const declared = coordinates[axis].window;
               const iv =
                 declared ??
                 (resolved !== undefined
@@ -410,7 +422,7 @@ export const coord = createNodeOperator(
           transformRef.current = effectiveTransform;
           // `fit` is THE discriminator for "this space frames its own window"
           // (see `frameRef`): a fitted space's budget IS the frame, the polar
-          // family's budget is its content. `dataWindow` is only the carrier of
+          // family's budget is its content. A coordinate's `window` only carries
           // a DECLARED window — its presence says nothing about framing.
           frameRef.current = framesOwnWindow ? budget : null;
           size = budget;
@@ -436,7 +448,7 @@ export const coord = createNodeOperator(
             const content =
               resolved === undefined
                 ? undefined
-                : coordTransform.dataWindow?.[axis] !== undefined
+                : coordinates[axis].window !== undefined
                   ? impliedExtent(resolved)
                   : unionChildExtents(
                       children.map((c) => c.resolveExtent()),
@@ -452,7 +464,7 @@ export const coord = createNodeOperator(
             // offset outward is a gap inside the budget, and one inward is
             // taken up. One with `HasCycle` seats data 0 at its start
             // (`dataZero` below).
-            const traits = coordTransform.axisTraits?.[axis] ?? {};
+            const traits = coordinates[axis].traits ?? {};
             const claim =
               traits.HasZero === undefined ||
               content === undefined ||
@@ -560,7 +572,10 @@ export const coord = createNodeOperator(
                 budget,
                 spaces: spaceRef.current ?? [UNDEFINED, UNDEFINED],
                 scopes: [scopeX, scopeY],
-                traits: coordTransform.axisTraits ?? [{}, {}],
+                traits: coordinates.map((c) => c.traits ?? {}) as [
+                  AxisTraits,
+                  AxisTraits,
+                ],
                 names: guideNames,
                 content: children,
               })
@@ -728,10 +743,10 @@ export const coord = createNodeOperator(
       },
       children
     );
-    // Declare this space's axis names (e.g. polar `{ x: "theta", y: "r" }`) so
+    // Declare this space's coordinate names (e.g. polar `theta`, `r`) so
     // resolveAliases can rebind the axis-name scope for the coord's subtree.
     coordNode._space = {
-      aliases: coordTransform.aliases,
+      coordinates: coordTransform.coordinates?.map((c) => c.name),
       type: coordTransform.type,
     };
     // The coord's own box lives in its parent's space, so its `dims` option

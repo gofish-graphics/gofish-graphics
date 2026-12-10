@@ -1163,8 +1163,8 @@ export class GoFishNode {
    */
   public _elaborateInAxisScope?: AxisScopeHook;
   /**
-   * The space a `coord` node opens for its subtree: the transform's axis
-   * names (`aliases`, e.g. `{ x: "theta", y: "r" }`) and its type. Read by
+   * The space a `coord` node opens for its subtree: the names of the
+   * transform's coordinates (e.g. `["theta", "r"]`) and its type. Read by
    * {@link resolveAliases} to rebind the axis scope while walking into this
    * coord.
    */
@@ -2411,8 +2411,8 @@ export class GoFishNode {
 
   /**
    * Top-down pass that gives axis NAMES their meaning. `x`/`y` mean axis 0/1
-   * everywhere; a coordinate space adds the names its transform declares in
-   * `aliases` (polar `theta`/`r`, geo `lon`/`lat`). Mirrors {@link resolveAxes}:
+   * everywhere; a coordinate space adds the names of the coordinates its
+   * transform declares (polar `theta`/`r`, geo `lon`/`lat`). Mirrors {@link resolveAxes}:
    * it carries the scope downward, and every `coord` rebinds it for its
    * subtree to the names it declares (the innermost coord wins; one that
    * declares no names leaves only `x`/`y`).

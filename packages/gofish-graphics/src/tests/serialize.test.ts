@@ -1801,8 +1801,8 @@ async function main() {
     const geoDirect = GoFish.Coord.geo("mercator", geoWindow);
     check(
       "a rebuilt geo keeps its lon/lat window",
-      JSON.stringify(geoRebuilt.dataWindow) ===
-        JSON.stringify(geoDirect.dataWindow)
+      JSON.stringify(geoRebuilt.coordinates) ===
+        JSON.stringify(geoDirect.coordinates)
     );
     check(
       "a rebuilt geo projects with its projection",

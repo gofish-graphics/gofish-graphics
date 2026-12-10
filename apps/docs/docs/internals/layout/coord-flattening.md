@@ -278,8 +278,8 @@ so comparing the claim's fixed pixels with it would warn falsely. Whether a
 coord's budget is a limit, and in which units, is still open.
 
 The fit departs from the root only where the coordinate space's domain has
-structure that layout must keep. The transform declares it per axis as
-`axisTraits`, a record keyed by trait name in the style of a column type
+structure that layout must keep. The transform declares it per coordinate,
+as the `traits` of each entry of its `coordinates`, a record keyed by trait name in the style of a column type
 (`ColumnType` in `schema.ts`, whose `HasZero` and `HasCycle` these anticipate;
 whether columns get them too is #1195). Each trait is an independent fact, and
 `fitAxis` reads nothing else. An axis with no traits (both axes of `linear`,
@@ -366,11 +366,12 @@ nicing, no zero included and no padding.
 
 Rather than special-case that, a transform may supply two things:
 
-- **`dataWindow`** — a data interval per axis that REPLACES the union of the
+- **`window`** — a data interval on a coordinate (an entry of `coordinates`)
+  that REPLACES the union of the
   children's POSITION domains in `coord.resolveUnderlyingSpace`. A window is the
   frame the author asked for, not a summary of what happens to be inside it. It
   is only ever read as that window: whether a space frames itself is `fit`'s
-  business, never `dataWindow`'s presence (see below).
+  business, never a `window`'s presence (see below).
 - **`fit`** — given the coord's pixel allocation, its padding and the resolved
   window, it returns the budget the children lay out in, the transform from that
   budget to pixels, and the window's EXTENT in pixels under that transform.
