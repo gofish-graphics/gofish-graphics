@@ -1,0 +1,1376 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Scale Ranges and Themes</title>
+    <meta
+      name="claude:search"
+      content="An API design proposal for GoFish, a visualization library. It covers the ranges of color, size and font scales and how a theme is built from those ranges plus default options for each kind of mark. The page is a gallery of examples, each with its picture and the proposed JavaScript and Python code, followed by the rules, the precedent in other systems and the API changes."
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Fraunces:opsz,wght@9..144,600&display=swap"
+      rel="stylesheet"
+    />
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/python.min.js"></script>
+    <style>
+      :root {
+        --bg: #f6f7f9;
+        --panel: #ffffff;
+        --ink: #1d2330;
+        --muted: #5b6475;
+        --line: #dfe3ea;
+        --accent: #2f5fb3;
+        --code-bg: #f1f3f7;
+        --kw: #8a3ab9;
+        --str: #1f7a3a;
+        --num: #b5530b;
+        --com: #7b8494;
+        --display: "Fraunces", Georgia, serif;
+        --body: "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif;
+        --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-theme="light"]) {
+          --bg: #14171d;
+          --panel: #1c2029;
+          --ink: #e6e9ef;
+          --muted: #9aa3b4;
+          --line: #2e3442;
+          --accent: #8db3ff;
+          --code-bg: #232835;
+          --kw: #d3a6ff;
+          --str: #8fd9a0;
+          --num: #ffb37a;
+          --com: #8590a3;
+          color-scheme: dark;
+        }
+      }
+      :root[data-theme="dark"] {
+        --bg: #14171d;
+        --panel: #1c2029;
+        --ink: #e6e9ef;
+        --muted: #9aa3b4;
+        --line: #2e3442;
+        --accent: #8db3ff;
+        --code-bg: #232835;
+        --kw: #d3a6ff;
+        --str: #8fd9a0;
+        --num: #ffb37a;
+        --com: #8590a3;
+        color-scheme: dark;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font: 15px/1.55 var(--body);
+      }
+      main {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding: 32px 20px 80px;
+        display: grid;
+        gap: 28px;
+      }
+      main > * {
+        min-width: 0;
+      }
+      h1 {
+        font: 600 34px/1.15 var(--display);
+        margin: 0;
+        text-wrap: balance;
+      }
+      h2 {
+        font: 600 24px/1.2 var(--display);
+        margin: 8px 0 0;
+        text-wrap: balance;
+      }
+      h3 {
+        font: 600 17px/1.3 var(--body);
+        margin: 0;
+        text-wrap: balance;
+      }
+      p,
+      li {
+        max-width: 72ch;
+      }
+      p {
+        margin: 0;
+      }
+      a {
+        color: var(--accent);
+      }
+      .lede {
+        display: grid;
+        gap: 10px;
+      }
+      .summary {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-left: 4px solid var(--accent);
+        border-radius: 8px;
+        padding: 16px 20px;
+        display: grid;
+        gap: 8px;
+      }
+      .panel {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 18px 20px;
+        display: grid;
+        gap: 12px;
+        min-width: 0;
+      }
+      ul,
+      ol {
+        margin: 0;
+        padding-left: 22px;
+        display: grid;
+        gap: 4px;
+      }
+      code {
+        font: 13px/1.5 var(--mono);
+        background: var(--code-bg);
+        padding: 1px 4px;
+        border-radius: 4px;
+      }
+      pre {
+        margin: 0;
+        overflow-x: auto;
+        background: var(--code-bg);
+        border-radius: 6px;
+        padding: 12px 14px;
+        max-width: 100%;
+      }
+      pre code {
+        background: none;
+        padding: 0;
+        font-size: 12.5px;
+        display: block;
+        white-space: pre;
+      }
+      .hljs-keyword,
+      .hljs-built_in,
+      .hljs-literal {
+        color: var(--kw);
+      }
+      .hljs-string {
+        color: var(--str);
+      }
+      .hljs-number {
+        color: var(--num);
+      }
+      .hljs-comment {
+        color: var(--com);
+        font-style: italic;
+      }
+      .hljs-title,
+      .hljs-attr,
+      .hljs-property {
+        color: var(--ink);
+        font-weight: 500;
+      }
+      .cards {
+        display: grid;
+        gap: 22px;
+      }
+      .card {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 18px;
+        display: grid;
+        gap: 12px;
+        min-width: 0;
+      }
+      .card > * {
+        min-width: 0;
+      }
+      .step {
+        display: grid;
+        gap: 10px;
+        min-width: 0;
+      }
+      .step + .step {
+        border-top: 1px solid var(--line);
+        padding-top: 14px;
+      }
+      .side {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+        gap: 16px;
+        align-items: start;
+      }
+      .side > * {
+        min-width: 0;
+        display: grid;
+        gap: 10px;
+      }
+      figure {
+        margin: 0;
+        display: grid;
+        gap: 6px;
+        align-content: start;
+        justify-items: start;
+      }
+      figure img {
+        max-width: 100%;
+        height: auto;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: #fff;
+      }
+      figure.wide img {
+        width: 100%;
+      }
+      figcaption {
+        font-size: 13px;
+        color: var(--muted);
+      }
+      figcaption .how {
+        font-size: 12px;
+      }
+      .label {
+        font: 600 13px/1.3 var(--body);
+        color: var(--muted);
+      }
+      details {
+        border-top: 1px solid var(--line);
+        padding-top: 8px;
+      }
+      details.code {
+        border-top: 0;
+        padding-top: 0;
+      }
+      details.code pre {
+        margin-top: 6px;
+      }
+      summary {
+        cursor: pointer;
+        color: var(--muted);
+        font-size: 13px;
+      }
+      details.panel > summary {
+        font: 600 20px/1.2 var(--display);
+        color: var(--ink);
+      }
+      details.panel[open] > summary {
+        margin-bottom: 4px;
+      }
+      summary:focus-visible,
+      a:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+      .note {
+        font-size: 13.5px;
+        color: var(--muted);
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        font-size: 14px;
+      }
+      th,
+      td {
+        text-align: left;
+        vertical-align: top;
+        padding: 8px 10px;
+        border-bottom: 1px solid var(--line);
+      }
+      th {
+        font-weight: 600;
+        color: var(--muted);
+        font-size: 12.5px;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+      .tablewrap {
+        overflow-x: auto;
+        max-width: 100%;
+      }
+      .tablewrap table {
+        min-width: 760px;
+      }
+      main,
+      .card,
+      .step,
+      .panel,
+      .summary,
+      .side > *,
+      figure,
+      details.code {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .answers {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+        gap: 14px;
+      }
+      .answer {
+        border-left: 4px solid var(--accent);
+        padding: 2px 0 2px 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header class="lede">
+        <h1>Scale ranges and themes</h1>
+        <p class="note">
+          API proposal for
+          <a
+            href="https://github.com/gofish-graphics/gofish-graphics/issues/1324"
+            >#1324</a
+          >
+          (ranges of color and size scales) and the themes part of
+          <a
+            href="https://github.com/gofish-graphics/gofish-graphics/issues/1396"
+            >#1396</a
+          >
+          (themes and textures). It replaces the 11-05 Scale Ranges page and
+          part 3 of the 11-22 Patterns, Effects and Themes page. Nothing here is
+          built.
+        </p>
+      </header>
+
+      <section class="summary">
+        <p>
+          <strong>Summary.</strong> A theme is not a new mechanism. It is a set
+          of scale ranges, and a "role" such as a title size or a muted color is
+          a value of an ordinary unit that the user writes by hand instead of
+          reading from a column. One new primitive is needed: a hand-written
+          value that carries a unit. <code>scales</code> stays a separate
+          option, because it speaks about a scale's domain and a range speaks
+          about where the domain goes.
+        </p>
+        <p>
+          <strong>Recommendation.</strong> <code>color</code>,
+          <code>size</code> and <code>font</code> on a chart or layer give
+          ranges, keyed by unit. <code>theme</code> is an object that holds the
+          same three keys plus default options for each kind of mark. The
+          nearest statement around a mark wins. There are no special role names:
+          <code>ink</code> and <code>title</code> are levels of units that the
+          default theme declares with the public API.
+        </p>
+      </section>
+
+      <section class="panel" id="model">
+        <h2>The model: one table</h2>
+        <p>
+          Every channel value that is not a plain literal goes through a scale.
+          A scale has a domain and a range, and both are settled inside a scope.
+        </p>
+        <div class="tablewrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Value written on the mark</th>
+                <th>Domain</th>
+                <th>Who shares the domain</th>
+                <th>Range</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>A column: <code>fill: "species"</code></td>
+                <td>Collected from the data</td>
+                <td><code>scales</code> (default: everyone under the root)</td>
+                <td>
+                  <code>color</code>, <code>size</code>, <code>font</code>,
+                  keyed by unit
+                </td>
+              </tr>
+              <tr>
+                <td>
+                  A hand-written value of a unit: <code>fill: muted</code>,
+                  <code>font: title</code>
+                </td>
+                <td>Declared on the unit</td>
+                <td>Nothing to share: the list is fixed</td>
+                <td>
+                  The same <code>color</code>, <code>size</code>,
+                  <code>font</code>, keyed by unit
+                </td>
+              </tr>
+              <tr>
+                <td>
+                  A relative length: <code>fr(1)</code>,
+                  <code>percent(50)</code>, <code>em(1.2)</code>
+                </td>
+                <td>None</td>
+                <td>None</td>
+                <td>The scope's room, or its body text size</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="answers">
+          <p class="answer">
+            This is the answer to "how does this overlap with
+            <code>scales</code>". They do not overlap. <code>scales</code> is
+            the domain column of this table, and it only has something to say
+            about the first row. Ranges and themes are the range column, and
+            they apply to the first two rows in the same way.
+          </p>
+          <p class="answer">
+            It is also the answer to the semantic font sizes. A title size is
+            the second row: a discrete scale whose domain was declared instead
+            of collected. <code>fr()</code> is the third row: a number in a unit
+            whose pixel size the scope sets.
+          </p>
+        </div>
+      </section>
+
+      <h2>Examples</h2>
+
+      <div class="cards">
+        <article class="card" id="ex1">
+          <h3>1. Two color scales on one chart (decided 11-05)</h3>
+          <figure>
+            <img src="img/two-color.png" alt="two color scales" />
+            <figcaption>
+              <span class="how">Colors computed by hand.</span>
+            </figcaption>
+          </figure>
+          <pre><code class="language-js">chart(gapminder, {
+  color: {
+    Region: Color.palette("tableau10"),
+    band: Color.palette({ "70+ years": "#222", "under 70": "#bbb" }),
+  },
+})
+  .flow(scatter({ by: "Country", x: "FertilityRate", y: "LifeExpectancy" }))
+  .mark(
+    circle({
+      area: "Population",
+      fill: "Region",
+      stroke: "band",
+      strokeWidth: 2,
+    })
+  );</code></pre>
+          <details class="code">
+            <summary>Python</summary>
+            <pre><code class="language-python">(
+    chart(
+        gapminder,
+        color={
+            "Region": Color.palette("tableau10"),
+            "band": Color.palette({"70+ years": "#222", "under 70": "#bbb"}),
+        },
+    )
+    .flow(scatter(by="Country", x="FertilityRate", y="LifeExpectancy"))
+    .mark(circle(area="Population", fill="Region", stroke="band", stroke_width=2))
+)</code></pre>
+          </details>
+          <p>
+            Today a chart has one color statement for every color scale, so this
+            picture needs colors computed by hand.
+          </p>
+        </article>
+
+        <article class="card" id="ex2">
+          <h3>2. A role is a value of a unit</h3>
+          <div class="step">
+            <figure>
+              <img src="img/highlight-light.png" alt="highlight, light" />
+              <figcaption>
+                Light.
+                <span class="how"
+                  >Real marks and labels with the colors written out by hand;
+                  axis colors and the page color applied after rendering.</span
+                >
+              </figcaption>
+            </figure>
+            <pre><code class="language-js">const Tone = Unit("tone", {
+  domain: Domain.discrete(["ink", "muted", "accent", "paper"]),
+});
+const { muted, accent } = Tone.levels;
+
+chart(totals, {
+  color: { top: Color.palette({ yes: accent, no: muted }) },
+})
+  .flow(spread({ by: "lake", dir: "x" }))
+  .mark(rect({ h: "count", fill: "top" }).label("count"));</code></pre>
+            <details class="code">
+              <summary>Python</summary>
+              <pre><code class="language-python">Tone = Unit("tone", domain=Domain.discrete(["ink", "muted", "accent", "paper"]))
+muted, accent = Tone.levels.muted, Tone.levels.accent
+
+(
+    chart(totals, color={"top": Color.palette({"yes": accent, "no": muted})})
+    .flow(spread(by="lake", dir="x"))
+    .mark(rect(h="count", fill="top").label("count"))
+)</code></pre>
+            </details>
+            <p>
+              <code>Tone</code> is declared with today's <code>Unit</code>.
+              <code>Tone.levels.muted</code> is the new primitive: a value of
+              the unit <code>tone</code> that no column supplied. It is short
+              for <code>datum("muted", Tone)</code>. Today
+              <code>datum(x)</code> cannot carry a unit.
+            </p>
+            <p>
+              The palette for <code>top</code> holds two of those values. A
+              palette entry is a paint, and a value of a unit is a paint that
+              the scope resolves, as a pattern is.
+            </p>
+          </div>
+          <div class="step">
+            <figure>
+              <img src="img/highlight-dark.png" alt="highlight, dark" />
+              <figcaption>
+                Dark.
+                <span class="how"
+                  >Real marks and labels with the colors written out by hand;
+                  axis colors and the page color applied after rendering.</span
+                >
+              </figcaption>
+            </figure>
+            <pre><code class="language-js">const dark = {
+  color: {
+    tone: Color.palette({
+      ink: "#c9c9d3",
+      muted: "#4a4a57",
+      accent: "#ffac8a",
+      paper: "#16161d",
+    }),
+  },
+};
+
+chart(totals, {
+  theme: dark,
+  color: { top: Color.palette({ yes: accent, no: muted }) },
+})
+  // the same flow and mark</code></pre>
+            <details class="code">
+              <summary>Python</summary>
+              <pre><code class="language-python">dark = {
+    "color": {
+        "tone": Color.palette(
+            {
+                "ink": "#c9c9d3",
+                "muted": "#4a4a57",
+                "accent": "#ffac8a",
+                "paper": "#16161d",
+            }
+        )
+    }
+}
+
+chart(totals, theme=dark, color={"top": Color.palette({"yes": accent, "no": muted})})
+# the same flow and mark</code></pre>
+            </details>
+            <p>
+              The range of <code>tone</code> is set with the same unit-keyed
+              <code>color</code> as example 1. The chart code does not change.
+            </p>
+            <p>
+              GoFish ships <code>Tone</code> and declares it this way. The
+              default theme refers to its levels (text is <code>ink</code>, axes
+              and legends are <code>muted</code>, a label's halo is
+              <code>paper</code>), so a dark theme sets one palette and the axes
+              follow. <code>ink</code> is not a name the engine knows. A user
+              who wants a fifth level, or a second unit of their own roles,
+              declares it the same way.
+            </p>
+          </div>
+        </article>
+
+        <article class="card" id="ex3">
+          <h3>3. Text styles are a scale with ordered levels</h3>
+          <div class="step">
+            <figure>
+              <img src="img/type-default.png" alt="text roles, default" />
+              <figcaption>
+                Default.
+                <span class="how"
+                  >A real render; text sizes written by hand.</span
+                >
+              </figcaption>
+            </figure>
+            <pre><code class="language-js">const { title, subtitle, caption } = TextStyle.levels;
+const { muted } = Tone.levels;
+
+spread({ dir: "y", spacing: 6, alignment: "start" }, [
+  text({ text: "Seafood catch by lake", font: title }),
+  text({
+    text: "Fish counted in six lakes, by species",
+    font: subtitle,
+    fill: muted,
+  }),
+  chart(seafood)
+    .flow(
+      spread({ by: "lake", dir: "x" }).label(field("count").sum()),
+      stack({ by: "species", dir: "y" })
+    )
+    .mark(rect({ h: "count", fill: "species" })),
+  text({ text: "Source: example data", font: caption, fill: muted }),
+]);</code></pre>
+            <details class="code">
+              <summary>Python</summary>
+              <pre><code class="language-python">title, subtitle, caption = (
+    TextStyle.levels.title,
+    TextStyle.levels.subtitle,
+    TextStyle.levels.caption,
+)
+
+spread(
+    [
+        text(text="Seafood catch by lake", font=title),
+        text(text="Fish counted in six lakes, by species", font=subtitle, fill=muted),
+        (
+            chart(seafood)
+            .flow(
+                spread(by="lake", dir="x").label(field("count").sum()),
+                stack(by="species", dir="y"),
+            )
+            .mark(rect(h="count", fill="species"))
+        ),
+        text(text="Source: example data", font=caption, fill=muted),
+    ],
+    dir="y",
+    spacing=6,
+    alignment="start",
+)</code></pre>
+            </details>
+            <p>
+              <code>TextStyle</code> is a unit GoFish declares,
+              <code
+                >Unit("textStyle", { domain: Domain.discrete(["caption",
+                "label", "body", "subtitle", "title"]) })</code
+              >, with its five levels in order. The default range gives today's
+              sizes: tick and legend labels are <code>caption</code> (10 px),
+              axis titles and data labels are <code>label</code> (11 px), a text
+              mark is <code>body</code> (12 px). No picture moves. The two new
+              levels are <code>subtitle</code> (14 px) and
+              <code>title</code> (18 px, weight 600).
+            </p>
+            <p>
+              The <code>font</code> option replaces <code>fontSize</code>,
+              <code>fontFamily</code>, <code>fontWeight</code> and
+              <code>fontStyle</code> on <code>text</code> and on
+              <code>.label()</code>. It takes a value of a text unit, or a
+              literal <code>{ size, family, weight, style }</code>.
+            </p>
+          </div>
+          <div class="step">
+            <figure>
+              <img src="img/type-large.png" alt="text roles, large" />
+              <figcaption>
+                Large.
+                <span class="how"
+                  >Title, subtitle, caption and data labels real at the scaled
+                  sizes; axis and legend text scaled after layout, so its gaps
+                  are slightly tighter than a real run would give.</span
+                >
+              </figcaption>
+            </figure>
+            <pre><code class="language-js">chart(seafood, { font: { textStyle: Font.modular({ body: 15, ratio: 1.2 }) } });</code></pre>
+            <details class="code">
+              <summary>Python</summary>
+              <pre><code class="language-python">chart(seafood, font={"textStyle": Font.modular(body=15, ratio=1.2)})</code></pre>
+            </details>
+            <p>
+              One statement rescales every text in the figure, the axes
+              included. <code>Font.modular</code> places level
+              <code>n</code> steps above <code>body</code> at
+              <code>body * ratio^n</code>, the way matplotlib's
+              <code>small</code>, <code>large</code>, <code>x-large</code> work
+              (exactly 1.2 per step).
+            </p>
+          </div>
+          <div class="step">
+            <figure>
+              <img src="img/type-print.png" alt="text roles, print" />
+              <figcaption>
+                Print.
+                <span class="how"
+                  >Font and colors of the marks and our own text are real; the
+                  axis and legend font and colors and the page color are applied
+                  after rendering.</span
+                >
+              </figcaption>
+            </figure>
+            <pre><code class="language-js">const print = {
+  color: {
+    tone: Color.palette({
+      ink: "#3b2a1e",
+      muted: "#8a7c6d",
+      accent: "#c27a54",
+      paper: "#f6f1e7",
+    }),
+    species: Color.palette([
+      "#5b7a8c",
+      "#c9a35a",
+      "#8c6d8a",
+      "#c27a54",
+      "#7d8f5c",
+    ]),
+  },
+  font: {
+    textStyle: Font.styles({
+      title: { size: 18, weight: 600, family: "Georgia, serif" },
+      subtitle: { size: 14, family: "Georgia, serif" },
+      body: { size: 12, family: "Georgia, serif" },
+      label: { size: 11, family: "Georgia, serif" },
+      caption: { size: 10, family: "Georgia, serif" },
+    }),
+  },
+  rect: { stroke: Tone.levels.paper, strokeWidth: 1 },
+};</code></pre>
+            <p>
+              <code>Font.styles</code> is the hand-tuned table (SwiftUI and
+              Material tune each role by hand). <code>Font.modular</code> and
+              <code>Font.styles</code> are the two members of a
+              <code>Font</code> family, the way <code>Color.gradient</code> and
+              <code>Color.palette</code> are for colors.
+            </p>
+          </div>
+        </article>
+
+        <article class="card" id="ex4">
+          <h3>4. Because it is a scale, a column can use it</h3>
+          <pre><code class="language-js">// an outline: the depth column picks the text style
+chart(outline, { schema: { depth: TextStyle } })
+  .flow(spread({ by: "id", dir: "y" }))
+  .mark(text({ text: "name", font: "depth" }));</code></pre>
+          <p>
+            No surveyed system lets data map onto its text roles or color roles.
+            Here it needs nothing extra, because a role scale is a scale.
+            <code>stories/bluefish/OhmParseTree</code> keeps
+            <code>BIG_FONT</code>, <code>LABEL_FONT</code> and
+            <code>NOTE_FONT</code> constants for this today. (No picture yet.)
+          </p>
+        </article>
+
+        <article class="card" id="ex5">
+          <h3>5. A theme is ranges plus default options</h3>
+          <figure class="wide">
+            <img src="img/themes-grid.png" alt="one chart, four themes" />
+            <figcaption>
+              <span class="how"
+                >From the 11-22 page, with the chrome styling edited into the
+                SVG.</span
+              >
+            </figcaption>
+          </figure>
+          <pre><code class="language-js">const cogra = {
+  color: {
+    tone: Color.palette({
+      ink: "black",
+      muted: "black",
+      accent: "black",
+      paper: "white",
+    }),
+  },
+  rect: { stroke: Tone.levels.ink, strokeWidth: 1 },
+};
+
+chart(seafood, {
+  theme: cogra,
+  color: Color.palette([
+    "white",
+    Pattern.lines(),
+    Pattern.lines({ angle: -45 }),
+    Pattern.cross(),
+    Pattern.dots(),
+  ]),
+})
+  .flow(spread({ by: "lake", dir: "x" }), stack({ by: "species", dir: "y" }))
+  .mark(rect({ h: "count", fill: "species" }));</code></pre>
+          <p>A theme has two kinds of keys.</p>
+          <ul>
+            <li>
+              <code>color</code>, <code>size</code>, <code>font</code>: ranges.
+              They are the chart options of the same name.
+              <code>chart(d, { color: X })</code> means
+              <code>chart(d, { theme: { color: X } })</code>.
+            </li>
+            <li>
+              A mark's or chrome part's name (<code>rect</code>,
+              <code>text</code>, <code>axis</code>, <code>legend</code>,
+              <code>label</code>): default options for every one of that kind in
+              scope, written with that thing's own options. An option written on
+              the mark always wins.
+            </li>
+          </ul>
+          <p>
+            The exported <code>defaultTheme</code> is the whole list of style
+            defaults, written only with values a user can write. This picture is
+            from the 11-22 page; the axis lines and inside ticks of the "cogra"
+            panel were edited into the SVG by hand, because an axis has no style
+            options today.
+          </p>
+        </article>
+
+        <article class="card" id="ex6">
+          <h3>6. A theme on part of a figure</h3>
+          <figure class="wide">
+            <img
+              src="img/scoped-theme.png"
+              alt="three panels, the middle one dark"
+            />
+            <figcaption>
+              <span class="how"
+                >From the 11-22 page, with the chrome styling edited into the
+                SVG.</span
+              >
+            </figcaption>
+          </figure>
+          <pre><code class="language-js">spread({ dir: "x", spacing: 36 }, [
+  panel("Lake A"),
+  layer({ theme: [dark, { color: Color.palette(lighter) }] }, [panel("Lake B")]),
+  panel("Lake C"),
+]);</code></pre>
+          <p>
+            The nearest statement wins. The middle panel's
+            <code>tone</code> palette comes from its layer, and the layer paints
+            its <code>paper</code>. The theme is a list: example 2's
+            <code>dark</code>, then a lighter default palette for the panel,
+            which is why its species colors are lighter. The domain of
+            <code>species</code> is still shared, so each species keeps its
+            place in the palette and the three panels agree on which bar is
+            which.
+          </p>
+        </article>
+
+        <article class="card" id="ex7">
+          <h3>7. A range and <code>scales</code> on the same chart</h3>
+          <div class="step">
+            <figure>
+              <img src="img/rain-shared.png" alt="rain, shared" />
+              <figcaption>
+                Shared. <span class="how">Drawn by main today.</span>
+              </figcaption>
+            </figure>
+            <pre><code class="language-js">chart(cityRain, { color: { rain: Color.gradient(["#eef4fa", "#08306b"]) } })
+  .flow(spread({ by: "city", dir: "x", spacing: 24 }))
+  .mark(
+    chart()
+      .flow(spread({ by: "month", dir: "y", spacing: 2 }))
+      .mark(rect({ w: 56, h: 20, fill: "rain" }))
+  );</code></pre>
+          </div>
+          <div class="step">
+            <figure>
+              <img src="img/rain-own.png" alt="rain, each city its own" />
+              <figcaption>
+                Each city its own. <span class="how">Drawn by main today.</span>
+              </figcaption>
+            </figure>
+            <pre><code class="language-js">  .mark(
+    chart({ scales: { rain: "independent" } })
+      // the same flow and mark
+  );</code></pre>
+          </div>
+          <p>
+            Both pictures are drawn by main today, with the range written
+            unkeyed (<code>color: Color.gradient(...)</code>).
+          </p>
+          <p>
+            <code>color</code> says where the values go.
+            <code>scales</code> says whose values count. Each is written once
+            and neither implies the other (decided 12-04: a range written on a
+            nested chart is drawn over the shared values).
+          </p>
+        </article>
+
+        <article class="card" id="ex8">
+          <h3>8. A pattern's color from another field</h3>
+          <figure>
+            <img
+              src="img/color-and-pattern.png"
+              alt="pattern by sex, color by species"
+              width="640"
+            />
+            <figcaption>
+              <span class="how"
+                >Drawn by main today from a function mark with a ternary.</span
+              >
+            </figcaption>
+          </figure>
+          <pre><code class="language-js">chart(penguins, {
+  color: {
+    sex: Color.palette({
+      Female: Pattern.solid({ color: "species" }),
+      Male: Pattern.lines({ color: "species" }),
+    }),
+  },
+})
+  .flow(spread({ by: "species", dir: "x" }), spread({ by: "sex", dir: "x" }))
+  .mark(rect({ h: field("body mass").mean(), fill: "sex" }));</code></pre>
+          <p>
+            <code>fill: "sex"</code> is replaced by the entry for
+            <code>sex</code>, and the <code>color: "species"</code> inside it
+            goes through the <code>species</code> scale. This is the same rule
+            as example 2: a palette entry may hold a value that another scale
+            resolves. A loop is an error. Today the story writes this with a
+            function mark and a ternary.
+          </p>
+        </article>
+
+        <article class="card" id="ex9">
+          <h3>9. Glyph sizes</h3>
+          <div class="side">
+            <div>
+              <figure>
+                <img src="img/size-fit.png" alt="Size.fit" />
+                <figcaption>
+                  <code>Size.fit()</code>, the default: no
+                  <code>size</code> option.
+                  <span class="how">Drawn by main today.</span>
+                </figcaption>
+              </figure>
+            </div>
+            <div>
+              <figure>
+                <img src="img/size-max.png" alt="Size.max(60)" />
+                <figcaption>
+                  <code>Size.max(60)</code>.
+                  <span class="how">Sizes computed by hand.</span>
+                </figcaption>
+              </figure>
+              <pre><code class="language-js">chart(gapminder, { size: { Population: Size.max(60) } })
+  .flow(scatter({ by: "Country", x: "FertilityRate", y: "LifeExpectancy" }))
+  .mark(circle({ area: "Population", fill: "Region", opacity: 0.7 }));</code></pre>
+              <details class="code">
+                <summary>Python</summary>
+                <pre><code class="language-python">(
+    chart(gapminder, size={"Population": Size.max(60)})
+    .flow(scatter(by="Country", x="FertilityRate", y="LifeExpectancy"))
+    .mark(circle(area="Population", fill="Region", opacity=0.7))
+)</code></pre>
+              </details>
+            </div>
+          </div>
+          <p>
+            Unchanged from the 11-05 page. <code>Size.fit()</code> is the
+            default and names what main does today (the largest glyph fills its
+            room, 30 px at a point). <code>Size.max(n)</code> gives the largest
+            value a box of <code>n</code>. <code>Size.at(value, n)</code> gives
+            a chosen value a box of <code>n</code>, so sizes compare across
+            charts. All three start at zero, so area stays in proportion to the
+            value.
+          </p>
+        </article>
+      </div>
+
+      <section class="panel" id="rules">
+        <h2>Rules</h2>
+        <ol>
+          <li>
+            A range statement is <code>color</code>, <code>size</code> or
+            <code>font</code> on a chart or layer, or the same key inside a
+            <code>theme</code>. Its value is a scale
+            (<code>Color.palette(...)</code>: the default for every unit it
+            fits), a record keyed by unit, or a list of these.
+          </li>
+          <li>
+            The nearest statement that names a unit wins, then the nearest
+            unkeyed one that fits, then <code>defaultTheme</code>. A palette
+            fits a discrete unit and a gradient fits a continuous one, as today.
+          </li>
+          <li>
+            A range never starts a scope. Only <code>scales</code> splits a
+            domain. A role unit has a declared domain, so
+            <code>scales</code> has nothing to split there.
+          </li>
+          <li>
+            A key matches the way a <code>scales</code> key does: a column, a
+            quantity, or a declared unit name. An unknown key is an error.
+          </li>
+          <li>
+            <code>theme</code> takes one theme or a list; later entries win
+            (decided 11-22).
+          </li>
+          <li>
+            A value of a unit may stand wherever a literal of its range may: in
+            a channel, in a palette entry, in a theme's default options.
+          </li>
+        </ol>
+      </section>
+
+      <section class="panel" id="fork">
+        <h2>The fork: where a unit's range is written</h2>
+        <div class="side">
+          <div>
+            <p class="label">Recommended, and what the examples use</p>
+            <pre><code class="language-js">chart(rain, {
+  scales: { rain: "independent" },
+  color: { rain: Color.gradient("blues") },
+});</code></pre>
+          </div>
+          <div>
+            <p class="label">
+              Runner-up: one record per unit holds everything about its scale
+            </p>
+            <pre><code class="language-js">chart(rain, {
+  scales: { rain: { share: "independent", color: Color.gradient("blues") } },
+});</code></pre>
+          </div>
+        </div>
+        <p>
+          The runner-up has one place per unit, and a hand-set domain (<a
+            href="https://github.com/gofish-graphics/gofish-graphics/issues/1301"
+            >#1301</a
+          >) would sit there too. I recommend the first for three reasons. A
+          range inherits (the nearest one wins) and sharing does not, so one
+          record would hold two kinds of statement with different rules. A theme
+          is made of ranges and never of sharing, so
+          <code>theme.color</code> and <code>chart.color</code> can be one thing
+          only if ranges have their own key. And every system surveyed keeps
+          sharing apart from ranges and from themes (Vega-Lite
+          <code>resolve</code> beside <code>scale.range</code> and
+          <code>config</code>; ggplot2 <code>facet_wrap(scales =)</code> beside
+          <code>scale_*</code> and <code>theme()</code>).
+        </p>
+      </section>
+
+      <section class="panel" id="fr">
+        <h2>What <code>fr()</code> has to do with it</h2>
+        <p>
+          <code>fr(1)</code> is a length in a unit whose pixel size the scope
+          solves. A data length (<code>h: "count"</code>) is the same: a number
+          in a unit, and the scope decides how many pixels one of it is.
+          <code>em(1.2)</code> would be the text version: 1.2 times the scope's
+          <code>body</code> size, so
+          <code>font: { size: em(1.2) }</code> follows the theme where
+          <code>{ size: 14 }</code> does not. Typst and CSS have exactly this
+          (<code>1em</code>), ggplot2 has <code>rel()</code>, and SwiftUI has
+          <code>@ScaledMetric</code>. It is the continuous companion of the
+          named levels: <code>title</code> is a named point,
+          <code>em(k)</code> is any point. I recommend adding
+          <code>em</code> with the <code>font</code> option and nothing more in
+          this round.
+        </p>
+      </section>
+
+      <section class="panel" id="precedent">
+        <h2>Precedent</h2>
+        <div class="tablewrap">
+          <table>
+            <thead>
+              <tr>
+                <th>System</th>
+                <th>Role as a value the element holds</th>
+                <th>Defaults per kind of element</th>
+                <th>Who resolves</th>
+                <th>Can a user add roles</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>SwiftUI</td>
+                <td>
+                  <code>.font(.headline)</code>,
+                  <code>.foregroundStyle(.secondary)</code>
+                </td>
+                <td>views read the environment</td>
+                <td>the environment, per subtree</td>
+                <td>no new text styles; new environment keys yes</td>
+              </tr>
+              <tr>
+                <td>CSS</td>
+                <td>
+                  <code>font-size: large</code>, <code>var(--x)</code>,
+                  <code>Canvas</code>, <code>1.2em</code>
+                </td>
+                <td>selectors</td>
+                <td>the cascade, per subtree</td>
+                <td>custom properties yes</td>
+              </tr>
+              <tr>
+                <td>Typst</td>
+                <td><code>1.5em</code></td>
+                <td><code>set text(...)</code>, <code>show heading</code></td>
+                <td>the enclosing block</td>
+                <td>through <code>set</code> and <code>show</code></td>
+              </tr>
+              <tr>
+                <td>Material 3</td>
+                <td>
+                  system tokens (<code>md.sys.typescale.title-large</code>)
+                </td>
+                <td>component tokens that point at system tokens</td>
+                <td>CSS custom properties</td>
+                <td>yes</td>
+              </tr>
+              <tr>
+                <td>ggplot2 4.0</td>
+                <td>
+                  <code>rel(1.2)</code>; <code>ink</code>, <code>paper</code>,
+                  <code>accent</code>
+                </td>
+                <td>the theme's element tree</td>
+                <td>the plot's theme, not a panel</td>
+                <td>no</td>
+              </tr>
+              <tr>
+                <td>matplotlib</td>
+                <td>
+                  <code>'large'</code>, <code>'x-small'</code> (1.2 per step)
+                </td>
+                <td>rcParams</td>
+                <td>a <code>with</code> block</td>
+                <td>no</td>
+              </tr>
+              <tr>
+                <td>Vega</td>
+                <td>
+                  <code>"range": "category"</code>,
+                  <code>"style": "guide-title"</code>
+                </td>
+                <td><code>config.axis</code>, <code>config.title</code></td>
+                <td>top-level config only</td>
+                <td>yes: new named ranges and styles</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p>Three things to take from it.</p>
+        <ul>
+          <li>
+            Every system with both layers writes the per-kind defaults in terms
+            of roles, and resolves the roles last. The theme here has the same
+            two layers.
+          </li>
+          <li>
+            Vega's named ranges are the closest to "a role is a value in a
+            domain that the context maps". No system goes further and lets data
+            map onto its roles.
+          </li>
+          <li>
+            ggplot2 4.0's <code>ink</code>, <code>paper</code>,
+            <code>accent</code> are fixed arguments of the theme constructors.
+            That is the closed list the 11-22 page copied, and what this
+            proposal replaces with a declared unit.
+          </li>
+        </ul>
+        <p>
+          Type scales are hand-tuned tables in SwiftUI, Material and Tailwind,
+          and an exact ratio only in matplotlib. So both
+          <code>Font.styles</code> and <code>Font.modular</code> have precedent.
+        </p>
+      </section>
+
+      <section class="panel" id="changes">
+        <h2>What this changes in the API</h2>
+        <ul>
+          <li>
+            <code>chart</code> and <code>layer</code> take <code>color</code>,
+            <code>size</code>, <code>font</code> and <code>theme</code>. Today
+            <code>layer</code> takes no <code>color</code>.
+          </li>
+          <li>
+            <code>color</code> also takes a record keyed by unit, and a list.
+          </li>
+          <li>
+            <code>Unit(...).levels</code> gives the values of a unit with
+            declared levels; <code>datum(x, unit)</code> is the long form.
+          </li>
+          <li>
+            New families: <code>Size</code> (<code>fit</code>, <code>max</code>,
+            <code>at</code>) and <code>Font</code> (<code>styles</code>,
+            <code>modular</code>). New exported units: <code>Tone</code> and
+            <code>TextStyle</code>. New length: <code>em</code>.
+          </li>
+          <li>
+            <code>text</code> and <code>.label()</code>:
+            <code>font</code> replaces <code>fontSize</code>,
+            <code>fontFamily</code>, <code>fontWeight</code>,
+            <code>fontStyle</code>.
+          </li>
+          <li>
+            A nested chart's statement wins over an outer one for the marks
+            inside it. Today the first statement to reach a shared scale wins,
+            which is the outer one.
+          </li>
+          <li>
+            Not in this round: new axis and legend options (tick side, a
+            baseline on an ordinal axis). Axes and legends follow
+            <code>tone</code> and <code>textStyle</code>; their own options come
+            with legends (<a
+              href="https://github.com/gofish-graphics/gofish-graphics/issues/1322"
+              >#1322</a
+            >).
+          </li>
+        </ul>
+      </section>
+
+      <details class="panel" id="terms">
+        <summary>Terms</summary>
+        <ul>
+          <li>
+            <strong>Unit.</strong> What a column's values are measured in, or
+            the list of levels they take. GoFish already has it:
+            <code>Unit("USD")</code>,
+            <code>Unit({ domain: Domain.discrete([...]) })</code>.
+          </li>
+          <li>
+            <strong>Scale.</strong> The mapping from the values of one unit to
+            something drawn. Its <strong>domain</strong> is the values it maps.
+            Its <strong>range</strong> is where they go: positions, colors,
+            glyph sizes, fonts.
+          </li>
+          <li>
+            <strong>Scope.</strong> The subtree that shares one scale. The
+            render root is a scope, and so is a chart or layer that names a unit
+            in <code>scales</code> (decided in
+            <a
+              href="https://github.com/gofish-graphics/gofish-graphics/pull/1445"
+              >#1445</a
+            >).
+          </li>
+          <li>
+            <strong>Role.</strong> A value that names a job instead of a look:
+            "title", "muted". The context decides the look. SwiftUI's
+            <code>.headline</code> and CSS's <code>large</code> are roles.
+          </li>
+          <li>
+            <strong>Glyph.</strong> A mark placed at a datum, whose own size is
+            in another unit.
+          </li>
+        </ul>
+      </details>
+
+      <details class="panel" id="smaller">
+        <summary>Smaller choices, made</summary>
+        <p>Each is decided as stated unless Josh says otherwise.</p>
+        <ul>
+          <li>
+            The names of the levels (<code>ink</code>, <code>muted</code>,
+            <code>accent</code>, <code>paper</code>; <code>caption</code>,
+            <code>label</code>, <code>body</code>, <code>subtitle</code>,
+            <code>title</code>) are the default theme's, not the engine's. They
+            are the easiest thing here to rename.
+          </li>
+          <li>
+            <code>Size.max</code> takes numbers only. There is no minimum
+            visible size. <code>size:</code> for a unit that runs along an axis
+            is an error that points to <code>h</code> or <code>w</code>.
+          </li>
+          <li>
+            <code>Color.by</code> (one unit, two ranges split by a group) is
+            dropped.
+          </li>
+          <li>
+            A legend is drawn for a scale whose domain came from data. A role
+            scale gets no legend.
+          </li>
+          <li>
+            A scope that sets <code>paper</code> in <code>tone</code> paints it
+            behind its own box.
+          </li>
+          <li>
+            User-written range members (a custom <code>Font</code> or
+            <code>Size</code> strategy) wait for
+            <a
+              href="https://github.com/gofish-graphics/gofish-graphics/issues/1101"
+              >#1101</a
+            >.
+          </li>
+        </ul>
+      </details>
+
+      <details class="panel" id="related">
+        <summary>Related issues</summary>
+        <ul>
+          <li>
+            <a
+              href="https://github.com/gofish-graphics/gofish-graphics/issues/1324"
+              >#1324</a
+            >
+            scale ranges, keyed by data type.
+            <a
+              href="https://github.com/gofish-graphics/gofish-graphics/issues/1396"
+              >#1396</a
+            >
+            themes and textures (Arnav's ask).
+            <a
+              href="https://github.com/gofish-graphics/gofish-graphics/issues/222"
+              >#222</a
+            >
+            theming.
+            <a
+              href="https://github.com/gofish-graphics/gofish-graphics/issues/380"
+              >#380</a
+            >
+            theming and scales.
+          </li>
+          <li>
+            <a
+              href="https://github.com/gofish-graphics/gofish-graphics/issues/1056"
+              >#1056</a
+            >
+            and PR
+            <a
+              href="https://github.com/gofish-graphics/gofish-graphics/pull/1445"
+              >#1445</a
+            >: scale scopes and the <code>scales</code> option.
+          </li>
+          <li>
+            <a
+              href="https://github.com/gofish-graphics/gofish-graphics/issues/1322"
+              >#1322</a
+            >
+            legends.
+            <a
+              href="https://github.com/gofish-graphics/gofish-graphics/issues/1279"
+              >#1279</a
+            >
+            open interfaces for axes and legends.
+          </li>
+          <li>
+            <a
+              href="https://github.com/gofish-graphics/gofish-graphics/issues/641"
+              >#641</a
+            >
+            emphasis, which example 2 covers.
+            <a
+              href="https://github.com/gofish-graphics/gofish-graphics/issues/1216"
+              >#1216</a
+            >
+            label colors assume a white page, which <code>paper</code> fixes.
+          </li>
+          <li>
+            <a
+              href="https://github.com/gofish-graphics/gofish-graphics/issues/1464"
+              >#1464</a
+            >
+            two color columns in one chart get the same palette colors.
+            <a
+              href="https://github.com/gofish-graphics/gofish-graphics/issues/1441"
+              >#1441</a
+            >
+            a stroke on another field than the fill never reaches the color
+            scale.
+          </li>
+          <li>
+            <a
+              href="https://github.com/gofish-graphics/gofish-graphics/issues/1301"
+              >#1301</a
+            >
+            hand-set domains.
+            <a
+              href="https://github.com/gofish-graphics/gofish-graphics/issues/1101"
+              >#1101</a
+            >
+            user-written strategies.
+          </li>
+        </ul>
+      </details>
+    </main>
+    <script>
+      document
+        .querySelectorAll("pre code")
+        .forEach((el) => hljs.highlightElement(el));
+    </script>
+  </body>
+</html>
