@@ -77,7 +77,8 @@ Color.gradient(stops); // constructor
 
 - `string` → named scheme stops, interpolate in CIE Lab (D65 white point, CSS Color 4 conversions) via culori
 - `string[]` → use as stops, interpolate in CIE Lab (D65 white point, CSS Color 4 conversions) via culori
-- A gradient becomes a single **continuous color scale** — `createGradientScale(config, [min, max])` returns a reusable `(value) => string` (stops parsed once, `t = (value - min) / (max - min)` clamped to `[0, 1]`, each lookup computed afresh so a value's color never depends on earlier lookups; a `NaN` value gives `#cccccc`). This one `scaleFn` is the source of truth for the encoding: both the mark fills (`resolveColorChannel`) and the [colorbar legend](/internals/frontend/legends) read it, so a value and its swatch on the bar always agree. `min`/`max` span every value of the scale in its scope, wherever the statement is (see below).
+- A gradient becomes a single **continuous color scale** — `createGradientScale(config, [min, max])` returns a reusable `(value) => string` (stops parsed once, `t = (value - min) / (max - min)` clamped to `[0, 1]`, each lookup computed afresh so a value's color never depends on earlier lookups; a `NaN` value gives `#cccccc`). This one `scaleFn` is the source of truth for the encoding: both the mark fills (`resolveColorChannel`) and the [colorbar legend](/internals/frontend/legends) read it, so a value and its swatch on the bar always agree. `min`/`max` span every value of the scale in its scope, wherever the statement is (see below), and the keyed domains of its unit there (see [One domain per field](#one-domain-per-field)).
+- A gradient with a `midpoint` (`Color.gradient(stops, { midpoint: 0 })`) puts its middle stop at the midpoint: `t = 0.5 + (value - midpoint) / (2 · reach)`, where `reach` is the larger of the domain's distances from the midpoint. Both sides change at one rate per unit of data, so the farther side reaches its end stop and the nearer one stops short. The domain is not widened, so the colorbar shows the domain only. TODO(#996): a default midpoint from `HasMidpoint`, which only a unit of levels carries today, so no numeric column can give one.
 
 ### Named scheme registry (`colorSchemes.ts`)
 
@@ -92,7 +93,7 @@ Color.gradient(stops); // constructor
 
 1. `collectColorValues()` walks the render root once per pass, the first time a statement needs it, and collects each scale's unique values in encounter order, the columns they come from, and their declared levels; `colorValuesOf(scale)` reads them. However many charts state a color, the pass reads each paint once, so its work grows with the figure. When every value was read from a column whose levels the chart's `schema` declares (`HasLevels`, from `Domain.discrete`, carried on the value as `DatumValueImpl.fieldType`), and those columns' levels are the same list, compared by value, the palette branch lists them in the levels' order instead, so the legend follows the declared order even when the first row lacks a level (see [Column types](/internals/core/underlying-space#column-types-the-chart-schema)). TODO(#984): a diverging palette driven by `HasMidpoint`.
 2. Dispatch on `_tag`:
-   - `"gradient"` → compute numeric min/max, build one continuous scale via `createGradientScale(config, [min, max])` and store it (with the domain) on the color scale as a `ContinuousColorScale`. The domain is collected over the scale's scope, not over the chart that states the gradient: every value that scale maps, which is every value of its column under the chart that owns it (see below). So sibling charts that each state one gradient share one extent, whatever their order (#1422). No per-value color map is enumerated for gradients. A gradient maps numbers: a scale with no numeric value (a categorical column the statement reaches) is left categorical, has no colorbar, and takes `color6` as a scale no statement reaches does, so its values are drawn as colors and listed in the legend.
+   - `"gradient"` → mark the scale as a gradient (`colorConfig`, `resolved`). Its domain and `scaleFn` are fit later, by `fitColorDomains` (see [One domain per field](#one-domain-per-field)), and stored on the color scale as a `ContinuousColorScale`. The domain is collected over the scale's scope, not over the chart that states the gradient: every value that scale maps, which is every value of its column under the chart that owns it (see below). So sibling charts that each state one gradient share one extent, whatever their order (#1422). No per-value color map is enumerated for gradients. A gradient maps numbers: a scale with no numeric value (a categorical column the statement reaches) is left categorical, has no colorbar, and takes `color6` as a scale no statement reaches does, so its values are drawn as colors and listed in the legend.
    - `"palette"` → assign `assignPaletteColor(config, key, index)` per value into the `color` map (`CategoricalScale`). The values are collected over the scale's scope too, so a value's index, and its color, is its place among every value of the scale, and sibling charts that each state one palette give two keys two colors.
 3. Falls back to `color6` cycling for every scale no statement gave a range, whether or not a chart states a color
 
@@ -202,6 +203,29 @@ title reads it yet; `label.angle: "auto"` uses it to decide whether a hidden
 category row is still named somewhere (see
 [Axes](/internals/frontend/axes#automatic-label-angle-label-angle-auto)).
 
+### One domain per field
+
+A unit has one domain in a scope, for position, size and color alike. A
+gradient's domain is the union of the numbers it colors and the keyed domains
+of its unit in its scope (`KeyedDomains.unitDomain`, matched by the unit's
+names, `unitVarNames`). So a column that is both a bar's height and its fill
+takes a gradient from 0, where the bars start, and a stacked column's domain
+holds the stack's sum. A column that is only a fill keeps its values' extent.
+
+The color pass runs before `layout()`, and the keyed domains are built inside
+it, after the type walk. So the color pass only marks a scale as a gradient,
+and `fitColorDomains` (`_node.ts`), called in `layout()` right after
+`KeyedDomains.refreshDemand` (`gofish.tsx`) and before the legend reads the
+scales, fits each gradient's domain and builds its `scaleFn`. It reads the
+keyed-domain table and does not walk the marks again.
+
+The domain statement of the unit's entry in the owning scope's `scales`
+(`statedDomain`, `domainRule` in `scaleScopes.ts`) applies here as it does to
+position: a stated pair is the domain, and a value past it takes the end
+color, since `t` is clamped. `Domain.extent().nice()` rounds the domain
+outward with d3's `nice` to 10 ticks; the default and `Domain.extent()` do
+not round a gradient.
+
 ### Color ops and spectral mixing (`color.ts` `mix()`)
 
 `lighten(t)` and `darken(t)` mix the resolved color `t` toward white or black
@@ -254,9 +278,8 @@ already recorded the subtree's color encodings in the render session.
 
 - **Named sub-scales** (`named({ groupA: Color.gradient(...), groupB: Color.gradient(...) })`) — apply different scales to different data groups; requires `colorGroup: keyof T` on marks and per-group domain resolution
 - **`schemeColors(name): string[]`** — expose raw colors from a named scheme so users can subset or extend (e.g. `Color.palette(schemeColors("tableau10").slice(0, 5))`)
-- **Diverging scales** with `mid` domain pinning (3-stop gradient with pinned midpoint)
 - **Redundant encoding** (`fill` + position driven by the same field)
 - **Make HSL values data-driven in `fill`** — currently only hex/rgb literals pass through; HSL strings should also be recognized and passed through without scale lookup
 - **Nested/hierarchical schemes** per discrete group
 - **Multiple color scales** per layered chart
-- **`x`/`y` scale params** on `chart()` — `type: "log" | "band"`, explicit `domain: [min, max]` for cross-chart comparisons (currently always linear, always inferred)
+- **`x`/`y` scale params** on `chart()` — `type: "log" | "band"` (an explicit `domain: [min, max]` is the `scales` entry's `domain`)

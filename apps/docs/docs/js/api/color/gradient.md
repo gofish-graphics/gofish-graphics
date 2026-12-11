@@ -2,13 +2,14 @@
 
 ```ts
 Color.gradient(stops);
+Color.gradient(stops, { midpoint });
 ```
 
 Creates a continuous color scale. Pass it as the `color` of an entry in a
 chart's [`scales`](/js/api/core/chart#scales): one column's
 (`{ rain: { color } }`), or every numeric column's
-(`{ continuous: { color } }`). Colors are interpolated across the numeric
-range of the `fill` field. The legend for a gradient renders as a **continuous
+(`{ continuous: { color } }`). Colors are interpolated across the domain of
+the field's unit (see [Scales](/js/api/core/chart#scales)). The legend for a gradient renders as a **continuous
 colorbar** (a gradient bar with tick labels), not per-value swatches — so a
 heatmap with many distinct values still gets one compact legend.
 
@@ -31,6 +32,23 @@ chart(data, {
 ```
 
 **Built-in schemes:** `"viridis"`, `"blues"`, `"reds"`
+
+| Option     | Type     | Behavior                                                                                                                                                                       |
+| ---------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `midpoint` | `number` | The value the middle stop sits at. Both sides change color at one rate per unit of data, so the side farther from the midpoint reaches its end stop and the other stops short. |
+
+```ts
+// Anomalies from -1.2 to 0.5: white at 0, the blue end at -1.2
+chart(anomalies, {
+  scales: {
+    continuous: {
+      color: Color.gradient(["#2166ac", "#ffffff", "#b2182b"], { midpoint: 0 }),
+    },
+  },
+});
+```
+
+The colorbar shows the domain only, here -1.2 to 0.5.
 
 See also [`palette`](/js/api/color/palette) for categorical data, and
 [`assignGradientColor`](/js/api/color/assign-gradient-color) to precompute a

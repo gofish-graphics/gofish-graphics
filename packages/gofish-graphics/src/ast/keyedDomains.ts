@@ -11,6 +11,10 @@
 // unit: the nearest scale scope around a set that owns it (`Scope`). A sized node maps its keyed domain into its own size
 // (`layer.tsx`, the render root in `gofish.tsx`), so values of one unit land on
 // one domain wherever they sit, and values of different units never merge.
+// The owning entry's `domain` in the space root's `scales` is each domain's
+// rule: a stated pair replaces the collected interval, and the rule says
+// whether the domain is rounded (`scope`). A gradient reads the same table
+// for its unit (`unitDomain`), so a field has one domain in a scope.
 // See apps/docs/docs/internals/design/measure-keyed-domains.md, section 5.
 //
 // This module reads only the resolved types and the sharing plans

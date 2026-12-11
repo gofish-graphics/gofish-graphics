@@ -2013,10 +2013,11 @@ intervals at the top of every sharing set with that unit. The top of a set is
 where it stops: a child its parent detaches or nests, or the space root. The
 space root is a function of the unit: the nearest scope around the set that
 owns the unit. The render root owns every unit; a chart or a layer with
-`scales` (`scaleScopes.ts`) owns the units whose entry states
-`domain: "independent"` (`{ rain: { domain: "independent" } }`), or every
-unit with `scales: "independent"`. An entry is a record of the parts of the
-unit's scale it states; one that states only a `color` owns nothing. A key names a unit
+`scales` (`scaleScopes.ts`) owns the units whose entry states a `domain`
+(`{ rain: { domain: "independent" } }`, `{ pct: { domain: [0, 100] } }`,
+`Domain.extent()`; `ownedKeys`), or every unit with `scales: "independent"`.
+An entry is a record of the parts of the unit's scale it states; one that
+states only a `color` owns nothing. A key names a unit
 by a column, quantity or declared unit name of its class, or of the unit it
 is the square root of (`UnitVar.rootOf`, `unitVarNames`), so `rain` names the
 `√rain` an area channel draws. Nothing else starts a
@@ -2111,6 +2112,18 @@ arithmetic as nicing: only the data part widens, so pixel overhead keeps its
 pixels), then niced on demand, then solved. The widen-then-nice is one method,
 `KeyedDomains.scope`, read by every sized layer's solve, by the render root,
 and by the axis drawn over the domain.
+
+The owning entry's `domain` is the domain's rule (`domainRule` in
+`scaleScopes.ts`, read once per keyed domain by `KeyedDomains.build` from the
+space root's `scales`). A stated pair replaces the collected interval, and
+`KeyedDomains.widen` sets the claim's data part to exactly it (`setScope` in
+`extent.ts`) instead of widening: a value past it stays in the claim, so a bar
+longer than the domain is drawn past the axis end, and σ fits the whole claim
+into the room. A pair is never niced, nor is `Domain.extent()`;
+`Domain.extent().nice()` is niced even with no axis (to 10 ticks), and the
+default (`"independent"`, or no statement) is niced on demand as above. The
+same keyed domains give a gradient its domain (`KeyedDomains.unitDomain`, see
+[Color Scales](/internals/layout/color-scales#one-domain-per-field)).
 
 A **literal** `w`/`h` carries no data, so the node reports its content's type
 upward unchanged, and its keyed domain is shared as the sharing sets say. Its
@@ -2562,7 +2575,10 @@ domain is a `Domain` value (a bare list, an interval or any kind but
 `discrete` is an error: an interval domain, `Domain.continuous`, is a
 follow-up); a domain lists at least one level and no level twice
 (`Domain.discrete`, which `unitTypeOf` calls again on a domain written as a
-record); a trait appears once;
+record); `Domain.extent()` is a `scales` entry's domain, not a unit's, so
+it is an error here too (it is a frozen `{ kind: "extent" }` whose `.nice()`
+gives the wire form `{ kind: "extent", rounded: true }`; the key is not
+`nice`, since the method has that name); a trait appears once;
 `Trait.ordered` and `Trait.diverging` need a domain of levels (an order
 over the reals waits for `Domain.continuous`, so no domain is "not
 supported yet"); `Trait.summable` needs a name, since adding up is a trait

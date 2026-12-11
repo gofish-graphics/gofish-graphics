@@ -9,7 +9,9 @@
 // record of the parts it states (`{ domain?, color? }`), or the string
 // `"independent"` for every unit. It may own the scales of some units apart
 // from the chart around it: `scales: { rain: { domain: "independent" } }`.
-// Everything it does not name is shared with the chart around it, and the
+// Any entry with a `domain` owns the unit's scale; a pair (`[0, 100]`) or
+// `Domain.extent()` also states how the domain is made (`domainRule`), on
+// every channel that reads the unit. Everything it does not name is shared with the chart around it, and the
 // render root owns every scale. An entry's `color` gives the range of the
 // unit's color scale (`GoFishNode.resolveColorScale`), and the two kind keys
 // `discrete` and `continuous` give the color range of every unit with no

@@ -253,6 +253,7 @@ gives a chart a scale of its own for some units.
 | omitted, `"shared"` (default)         | no scale                            |
 | `"independent"`                       | the scale of every unit it uses     |
 | `{ rain: { domain: "independent" } }` | the scale of `rain`; the rest share |
+| `{ pct: { domain: [0, 100] } }`       | the scale of `pct`, over 0 to 100   |
 
 A record has one entry per unit, and each entry is a record of the parts of
 the unit's scale the chart states: `domain` and `color`. A part an entry
@@ -265,6 +266,26 @@ chart(rain, {
     rain: { domain: "independent", color: Color.gradient("blues") },
   },
 });
+```
+
+An entry's `domain` is one of these, and any of them owns the unit's scale:
+
+| `domain`                 | The domain                                            |
+| ------------------------ | ----------------------------------------------------- |
+| `"independent"`          | the unit's values under the chart, rounded on an axis |
+| `[low, high]`            | exactly `low` to `high`, not rounded                  |
+| `Domain.extent()`        | the unit's values under the chart, not rounded        |
+| `Domain.extent().nice()` | the unit's values under the chart, rounded outward    |
+
+A stated pair is the domain of every channel the unit is on: an axis runs
+over exactly it, and a gradient spans it. A value past it is not an error. A
+bar longer than the domain is drawn past the axis end, and a color past an
+end of a gradient takes that end's color.
+
+```ts
+chart(scores, { scales: { pct: { domain: [0, 100] } } })
+  .flow(spread({ by: "student", dir: "x" }))
+  .mark(rect({ h: "pct", fill: "pct" }));
 ```
 
 The two keys `discrete` and `continuous` name a kind of values, not a unit.
@@ -291,7 +312,8 @@ chart is an error that names the key and the scales there.
 A chart that owns a unit's scale is that scale's scope:
 
 - **Domain.** The domain is every value of the unit under the chart, and
-  only those. The chart around it does not see them.
+  only those, unless the entry states a pair. The chart around it does not
+  see them.
 - **Range.** The chart maps that domain onto its plot box: its size, where
   it has one. With no size of its own, on an axis that runs across siblings
   that share the unit (beside them in a `spread`, over them in a `layer`), its
@@ -319,6 +341,11 @@ of their own. A color statement (an entry's `color`) gives the range of the
 scales of the values under it. It does not give their domain: two charts
 that state one gradient on one column share one extent. When two charts
 state different ranges for one column, the first wins.
+
+A unit has one domain in a scope, for position, size and color alike. A
+gradient spans every value of its unit in the scope, so a column that is
+both a bar's height and its fill takes a gradient from 0, where the bars
+start.
 
 ```ts
 chart(rain, { w: 520, h: 160 })

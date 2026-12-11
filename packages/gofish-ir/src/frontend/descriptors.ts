@@ -2833,7 +2833,7 @@ export const COMBINATOR_MARKS: Record<string, ConstructDescriptor> = {
       scales: {
         type: t.ref("Scales"),
         default: "shared",
-        doc: "This layer's scales, as a chart's `scales`: an entry's `domain: \"independent\"` makes the layer take that unit's domain over its own children only, map it onto its room, and draw its axis; an entry's `color` gives the unit's color range.",
+        doc: "This layer's scales, as a chart's `scales`: an entry's `domain` (\"independent\", a pair [low, high], or Domain.extent()) makes the layer own that unit's domain, take it over its own children only unless it states it, map it onto its room, and draw its axis; an entry's `color` gives the unit's color range.",
       },
       axes: {
         type: t.ref("AxesOptions"),

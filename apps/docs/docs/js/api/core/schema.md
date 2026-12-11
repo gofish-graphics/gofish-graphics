@@ -14,6 +14,8 @@ Unit(name, { domain, traits }); // a unit with a domain and traits
 Unit({ domain, traits }); // a unit with no name: a type of levels
 
 Domain.discrete(levels); // the values are `levels`: HasLevels
+Domain.extent(); // a scale's domain is its values' extent, not rounded
+Domain.extent().nice(); // the same, rounded outward to round ticks
 
 Trait.ordered(); // the levels are ordered, first to last (HasOrder)
 Trait.diverging(); // the order has a midpoint (HasMidpoint), at n / 2; implies Trait.ordered()
@@ -100,6 +102,9 @@ A column record takes the keys `name` and `unit`. Any other key is an error.
   Text levels in a named unit are an error.
 - `domain` takes a `Domain` value. A bare list, or an interval, is an error.
   A domain that is an interval of numbers is not supported yet.
+- `Domain.extent()` is not a unit's domain: it is the `domain` of an entry
+  in a chart's [`scales`](/js/api/core/chart#scales), where a pair of numbers
+  states an interval.
 - `Trait.diverging()` implies `Trait.ordered()`. Listing both is the same
   unit.
 - A trait listed twice is an error. `Trait.ordered()` and

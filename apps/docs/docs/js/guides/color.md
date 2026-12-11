@@ -54,7 +54,7 @@ const scores = [
 ];
 
 gf.chart(scores, {
-  color: gf.Color.gradient(["#f7fbff", "#08519c"]),
+  scales: { continuous: { color: gf.Color.gradient(["#f7fbff", "#08519c"]) } },
   axes: true,
 })
   .flow(gf.spread({ by: "label", dir: "x" }))
@@ -83,7 +83,9 @@ const scores = [
 ];
 
 gf.chart(scores, {
-  color: gf.Color.gradient(["#f7fbff", "#42c663", "#6b0808"]),
+  scales: {
+    continuous: { color: gf.Color.gradient(["#f7fbff", "#42c663", "#6b0808"]) },
+  },
   axes: true,
 })
   .flow(gf.spread({ by: "label", dir: "x" }))
