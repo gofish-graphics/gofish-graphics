@@ -385,6 +385,9 @@ export const coord = createNodeOperator(
     // apply. One test, so those four cannot drift apart. (`coordTransform.fit` is
     // re-tested where the call needs the narrowing.)
     const framesOwnWindow = coordTransform.fit !== undefined;
+    // A space whose operand is a `ref` lands on a shape drawn elsewhere: its
+    // plot is that shape's box, and it reads the shape where it is laid out.
+    const onRef = operand instanceof GoFishRef;
     // The axes and grid lines the chart asked for, per coordinate, keyed by
     // the coordinate's names (`coordGuides`).
     const coordinates = coordinatesOf(coordTransform);
@@ -566,7 +569,7 @@ export const coord = createNodeOperator(
             resolved !== null &&
             typeof w === "number" &&
             typeof h === "number" &&
-            !(operand instanceof GoFishRef)
+            !onRef
           ) {
             const room: [number, number] = [w, h];
             claimed = { room, interior: fitInterior(coordNode, room) };
@@ -646,7 +649,6 @@ export const coord = createNodeOperator(
           // largest whose box fits the room it is given (`solvePlot`). A
           // space that lands on a shape drawn elsewhere has that shape's box.
           const room: [number, number] = [origW, origH];
-          const onRef = operand instanceof GoFishRef;
           const free: [boolean, boolean] = [
             !sized[0] && !onRef,
             !sized[1] && !onRef,
@@ -741,6 +743,8 @@ export const coord = createNodeOperator(
       landsOn?: Interior["landsOn"];
       sigmas: [number | undefined, number | undefined];
       scopes: [ScopeSolution | undefined, ScopeSolution | undefined];
+      /** The box on the plane of its window (`windowBox`). */
+      window: BoundingBox;
     };
 
     /**
@@ -876,7 +880,7 @@ export const coord = createNodeOperator(
           return axisScale(sigma, seatInScope(scope, space).childMap);
         }),
         fills: AXES.map((axis) => {
-          if (operand instanceof GoFishRef) return false;
+          if (onRef) return false;
           const claim = operand.resolveExtent()[axis];
           return claim === undefined || !Pwl.isConstant(claim.width);
         }) as [boolean, boolean],
@@ -947,7 +951,6 @@ export const coord = createNodeOperator(
                 Math.max(origW - 2 * padding, 1),
                 Math.max(origH - 2 * padding, 1),
               ]);
-        const onRef = operand instanceof GoFishRef;
         const fitted = coordTransform.fit({
           size: onRef ? read!.size : [origW, origH],
           padding: onRef ? 0 : padding,
@@ -1011,6 +1014,7 @@ export const coord = createNodeOperator(
         landsOn,
         sigmas: [sfX, sfY],
         scopes: [scopeX, scopeY],
+        window: windowBox(budget, effectiveTransform, fittedExtent),
       };
     }
 
@@ -1026,7 +1030,6 @@ export const coord = createNodeOperator(
       return coordGuides(guideRead, {
         coord: node,
         transform,
-        stored: inPixels(transform),
         budget,
         // An axis's coordinate holds what the content laid out on that
         // axis; a coordinate that is not an axis holds its window, in the
@@ -1062,7 +1065,7 @@ export const coord = createNodeOperator(
      * in it, as a plain chart's data labels are not in its plot's fit.
      */
     function measuredInterior(node: GoFishNode, frame: Frame): Interior {
-      return interiorOf(frame, windowBox(frame), guidesAt(node, frame));
+      return interiorOf(frame, frame.window, guidesAt(node, frame));
     }
 
     /** The interior of a frame whose content draws `content` (math-handed),
@@ -1079,7 +1082,7 @@ export const coord = createNodeOperator(
       if (guides !== undefined) drawn = union(drawn, guides.pageBox);
       return {
         transform: frame.transform,
-        window: windowBox(frame),
+        window: frame.window,
         drawn,
         landsOn: frame.landsOn,
       };
@@ -1088,7 +1091,11 @@ export const coord = createNodeOperator(
     /** The box on the plane of a frame's window, what the coord fits to
      *  its plot (`Interior`): a framed space's extent, or the image of
      *  its budget, with the outlines drawn inside. */
-    function windowBox({ budget, transform, extent }: Frame): BoundingBox {
+    function windowBox(
+      budget: [number, number],
+      transform: CoordinateTransform,
+      extent: Frame["extent"]
+    ): BoundingBox {
       return withOutline(
         extent !== undefined
           ? { minX: 0, maxX: extent.width, minY: 0, maxY: extent.height }
@@ -1215,7 +1222,7 @@ export const coord = createNodeOperator(
       // child's transformed box. Either way it holds the outlines drawn
       // inside it (`outline`).
       let content = empty();
-      if (framesOwnWindow) content = windowBox(frame);
+      if (framesOwnWindow) content = frame.window;
       else {
         for (const { dims } of childPlaceables)
           content = union(

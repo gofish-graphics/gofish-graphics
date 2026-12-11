@@ -21,7 +21,8 @@ import { GoFishRef } from "../_ref";
 import { translateOutline, type Outline } from "../geometry/outline";
 import type { AxisScale } from "../domain";
 import { displayTranslate } from "../dims";
-import type { BoundingBox } from "../../util/bbox";
+import { empty, type BoundingBox } from "../../util/bbox";
+import type { PlanePoint } from "../geometry/plane";
 
 /** How far the samples of a curved operand may stray from it, in pixels. */
 const TOLERANCE = 0.1;
@@ -70,9 +71,6 @@ export const readOperand = (
   };
 };
 
-/** A point of the plane a space maps to, whose y runs up. */
-export type PlanePoint = [number, number];
-
 /** Outline points of a box of height `height` (pixels, y down) as points
  *  of the plane, whose y runs up from the box's bottom edge. */
 export const flipToPlane = (
@@ -87,12 +85,7 @@ export const planeImage = (
   budget: [number, number],
   N = 96
 ): BoundingBox => {
-  const box = {
-    minX: Infinity,
-    minY: Infinity,
-    maxX: -Infinity,
-    maxY: -Infinity,
-  };
+  const box = empty();
   // v outermost: a map that caches per v (`along`'s folded lines) reads
   // each v once.
   for (let j = 0; j <= N; j++)

@@ -4,7 +4,8 @@
 
 import { CoordinateTransform } from "./coord";
 import { withWire, type CoordWire } from "../wire";
-import { placePlane, flipToPlane, type PlanePoint } from "./operand";
+import { placePlane, flipToPlane } from "./operand";
+import type { PlanePoint } from "../geometry/plane";
 import { hasVector } from "../underlyingSpace";
 
 export type AlongOptions = {

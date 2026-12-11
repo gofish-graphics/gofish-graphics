@@ -4,7 +4,8 @@
 
 import { CoordinateTransform } from "./coord";
 import { withWire, type CoordWire } from "../wire";
-import { placePlane, flipToPlane, type PlanePoint } from "./operand";
+import { placePlane, flipToPlane } from "./operand";
+import type { PlanePoint } from "../geometry/plane";
 import { ringExtent } from "../geometry/box";
 
 /** How a coordinate of an envelope measures its data: by length along it,

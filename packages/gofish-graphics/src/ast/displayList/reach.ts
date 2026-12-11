@@ -21,7 +21,7 @@ import {
   windingAt,
 } from "../geometry/plane";
 import { estimateTextDimensions } from "../shapes/text";
-import { cubicAt } from "../../path";
+import { cubicAt, lerpPoint } from "../../path";
 import { ringExtent } from "../geometry/box";
 
 type Pt = readonly [number, number];
@@ -212,10 +212,10 @@ function walkPath(d: string, { line, cubic, end }: PathVisitor): void {
       case "t": {
         const b = pt();
         if (lower === "t") {
-          const c: Pt = ctrl
+          const c: [number, number] = ctrl
             ? [2 * cur[0] - ctrl[0], 2 * cur[1] - ctrl[1]]
             : cur;
-          cubic(cur, lerp(cur, c, 2 / 3), lerp(b, c, 2 / 3), b);
+          cubic(cur, lerpPoint(cur, c, 2 / 3), lerpPoint(b, c, 2 / 3), b);
           ctrl = [c[0], c[1]];
         } else {
           line(cur, b);
@@ -259,7 +259,7 @@ function walkPath(d: string, { line, cubic, end }: PathVisitor): void {
       case "q": {
         const c = pt();
         const b = pt();
-        cubic(cur, lerp(cur, c, 2 / 3), lerp(b, c, 2 / 3), b);
+        cubic(cur, lerpPoint(cur, c, 2 / 3), lerpPoint(b, c, 2 / 3), b);
         cur = b;
         ctrl = c;
         break;
@@ -327,11 +327,6 @@ function pathReach(d: string, p: Pt, u: Pt, half: number): number | undefined {
   return best;
 }
 
-const lerp = (a: Pt, b: Pt, t: number): Pt => [
-  a[0] + (b[0] - a[0]) * t,
-  a[1] + (b[1] - a[1]) * t,
-];
-
 /** The most a cubic Bézier with these values at its four control points
  *  takes strictly inside (0, 1), where its derivative is zero; -Infinity
  *  where it does not turn. */
@@ -341,12 +336,6 @@ function cubicTurns(p0: number, p1: number, p2: number, p3: number): number {
   const a = p1 - p0 - 2 * (p2 - p1) + (p3 - p2);
   const b = 2 * (p2 - p1 - (p1 - p0));
   const c = p1 - p0;
-  const value = (t: number) => {
-    const s = 1 - t;
-    return (
-      s * s * s * p0 + 3 * s * s * t * p1 + 3 * s * t * t * p2 + t * t * t * p3
-    );
-  };
   const roots: number[] = [];
   if (Math.abs(a) < 1e-12) {
     if (Math.abs(b) > 1e-12) roots.push(-c / b);
@@ -357,7 +346,8 @@ function cubicTurns(p0: number, p1: number, p2: number, p3: number): number {
       roots.push((-b + r) / (2 * a), (-b - r) / (2 * a));
     }
   }
-  for (const t of roots) if (t > 0 && t < 1) best = Math.max(best, value(t));
+  for (const t of roots)
+    if (t > 0 && t < 1) best = Math.max(best, cubicAt(p0, p1, p2, p3, t));
   return best;
 }
 

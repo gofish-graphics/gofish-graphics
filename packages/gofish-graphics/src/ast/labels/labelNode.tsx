@@ -474,11 +474,11 @@ function exitAlong(
   size: readonly [number, number],
   contains: (p: [number, number]) => boolean
 ): number {
-  const e = [-d[1], d[0]];
-  const hw = [Math.abs(size[0]) / 2, Math.abs(size[1]) / 2];
+  const e: [number, number] = [-d[1], d[0]];
+  const hw = { hx: Math.abs(size[0]) / 2, hy: Math.abs(size[1]) / 2 };
   // How far the box runs from m along d, and across it.
-  const far = hw[0] * Math.abs(d[0]) + hw[1] * Math.abs(d[1]);
-  const wide = hw[0] * Math.abs(e[0]) + hw[1] * Math.abs(e[1]);
+  const far = halfAlong(hw, d);
+  const wide = halfAlong(hw, e);
   const at = (t: number, s: number) =>
     space.transform([m[0] + t * d[0] + s * e[0], m[1] + t * d[1] + s * e[1]]);
   const dist = (a: [number, number], b: [number, number]) =>

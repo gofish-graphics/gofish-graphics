@@ -3,6 +3,7 @@
 // </gofish-wiki>
 
 import { CoordinateTransform } from "./coord";
+import type { ScopeSolution } from "../solver/scopes";
 import { withWire, type CoordWire } from "../wire";
 import { placePlane, planeImage } from "./operand";
 
@@ -54,28 +55,35 @@ export const spiral = (opts: SpiralOptions = {}): CoordinateTransform => {
           Math.max(size[0] - 2 * padding, 1),
           Math.max(size[1] - 2 * padding, 1),
         ];
+        /** The σ the content is fit with on `axis`, which an option in
+         *  data units is scaled by. */
+        const sigma = (
+          solved: ScopeSolution | undefined,
+          axis: 0 | 1,
+          option: string
+        ): number => {
+          if (solved?.sigma === undefined)
+            throw new Error(
+              `Coord.spiral({ ${option} }): ${option} is in data units, but ` +
+                `nothing in the spiral places data on ${axis === 0 ? "x" : "y"}.`
+            );
+          return solved.sigma;
+        };
+        // A turn, in budget units. The angle's budget is always a turn, so
+        // its scope is fit once.
+        const turn =
+          period === undefined
+            ? 2 * Math.PI
+            : period * sigma(scopes([2 * Math.PI, 1])[0], 0, "period");
         /** The spiral whose radial budget is `radius`: its budget, and its
-         *  map, which reads the scopes its content is fit to that budget
-         *  with, since an option in data units is scaled by them. */
+         *  map. */
         const at = (radius: number) => {
           const budget: [number, number] = [2 * Math.PI, radius];
-          const solved =
-            period === undefined && pitch === undefined
-              ? undefined
-              : scopes(budget);
-          const sigma = (axis: 0 | 1, option: string): number => {
-            const s = solved?.[axis]?.sigma;
-            if (s === undefined)
-              throw new Error(
-                `Coord.spiral({ ${option} }): ${option} is in data units, but ` +
-                  `nothing in the spiral places data on ${axis === 0 ? "x" : "y"}.`
-              );
-            return s;
-          };
-          // A turn and the distance between turns, in budget units.
-          const turn =
-            period === undefined ? 2 * Math.PI : period * sigma(0, "period");
-          const out = pitch === undefined ? radius : pitch * sigma(1, "pitch");
+          // The distance between turns, in budget units.
+          const out =
+            pitch === undefined
+              ? radius
+              : pitch * sigma(scopes(budget)[1], 1, "pitch");
           const map = (u: number, v: number): [number, number] => {
             const turns = u / turn;
             const r = v + out * turns;

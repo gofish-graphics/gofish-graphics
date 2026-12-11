@@ -66,9 +66,10 @@ import {
 } from "../displayList/lowerHelpers";
 import { fmtNum } from "../elaborationUtils";
 import type { CoordAxesOptions, AxisOptions } from "../gofish";
-import type {
-  AxisTraits,
-  CoordinateTransform,
+import {
+  inPixels,
+  type AxisTraits,
+  type CoordinateTransform,
 } from "../coordinateTransforms/coord";
 import {
   axisOfCoordinate,
@@ -89,7 +90,7 @@ import {
   axisTitle,
   collectKeyMap,
 } from "./elaborate";
-import type { BoundingBox } from "../../util/bbox";
+import { empty, type BoundingBox } from "../../util/bbox";
 import { segDist } from "../geometry/plane";
 import { halfAlong, pathLength } from "../labels/collide";
 
@@ -115,10 +116,6 @@ const SAME_POINT = 1;
 const LINE_SAMPLES = 64;
 /** Lines across a grid drawn with no axis, measured to find the longest. */
 const ACROSS_SAMPLES = 8;
-
-/** Where an axis sits along the coordinate before its own: its start edge,
- *  its end edge, or a data value of that coordinate (a floating axis). */
-export type GuideAt = "start" | "end" | number | string;
 
 /** One coordinate's guide options, as read. */
 type GuideRead = {
@@ -269,8 +266,14 @@ function outward(
   p: Pt,
   space: CoordinateTransform
 ): Pt {
-  const u = tickDirection(opts, tick, p, space);
-  const t = pageDirection(space, p, [along[0], along[1] * yDirection(tick)]);
+  return normalToward(
+    pageDirection(space, p, [along[0], along[1] * yDirection(tick)]),
+    tickDirection(opts, tick, p, space)
+  );
+}
+
+/** The normal of the page direction `t` on the side `u` points to. */
+function normalToward(t: Pt, u: Pt): Pt {
   const n: Pt = [-t[1], t[0]];
   return n[0] * u[0] + n[1] * u[1] < 0 ? [-n[0], -n[1]] : n;
 }
@@ -474,9 +477,6 @@ export type GuideFrame = {
   coord: GoFishNode;
   /** The transform the coord lowers through, math-handed (y up). */
   transform: CoordinateTransform;
-  /** The same transform as the coord's interior lowers through it, its
-   *  geometry stored y-down (`inPixels`). */
-  stored: CoordinateTransform;
   /** The box in coordinates: `[0, budget[k]]` on each axis. */
   budget: [number, number];
   spaces: UnderlyingSpace[];
@@ -584,6 +584,9 @@ export function coordGuides(read: GuideRead[], frame: GuideFrame): Guides {
   const n = names.length;
   const before = (k: number): number => (k + n - 1) % n;
   const { map } = frame;
+  // The transform as the coord's interior lowers through it, its geometry
+  // stored y-down.
+  const stored = inPixels(T);
   /** The line where coordinate `j` is `cj`, running over coordinate `i`:
    *  its two ends in the box. */
   const segment = (i: number, j: number, cj: number): [Pt, Pt] => {
@@ -709,7 +712,7 @@ export function coordGuides(read: GuideRead[], frame: GuideFrame): Guides {
     // the space grows out of (the polar center, or the rim of a donut's
     // hole), so the axis sits on its end edge (the outer ring of a polar
     // chart).
-    const at: GuideAt =
+    const at: NonNullable<Exclude<AxisOptions, boolean>["at"]> =
       axis?.at ?? (traits[j].HasZero !== undefined ? "end" : "start");
     const [jLo, jHi] = run(j, k, 0);
     let edge = at === "start" ? jLo : at === "end" ? jHi : coordinateOf(j, at);
@@ -885,9 +888,7 @@ export function coordGuides(read: GuideRead[], frame: GuideFrame): Guides {
       const { at, dir, length, gap } = tickOptions;
       const half = label.halfSize(0);
       const u = pageDirection(T, at, dir);
-      const t = pageDirection(T, at, along);
-      let n: Pt = [-t[1], t[0]];
-      if (n[0] * u[0] + n[1] * u[1] < 0) n = [-n[0], -n[1]];
+      const n = normalToward(pageDirection(T, at, along), u);
       const d = length + gap + halfAlong(half, u);
       reach = Math.max(
         reach,
@@ -954,18 +955,12 @@ export function coordGuides(read: GuideRead[], frame: GuideFrame): Guides {
 
   // Lay them out in the coord's frame, each at its tick's point (lines and
   // ticks place themselves; a label is drawn where its tick places it).
-  const guides = [
-    ...under,
-    ...over,
-    ...labels.map(({ tick }) => tick),
-    ...labels.map(({ label }) => label.node),
-  ];
-  for (const node of guides) {
+  const marks = [...under, ...over, ...labels.map(({ tick }) => tick)];
+  for (const node of [...marks, ...labels.map(({ label }) => label.node)]) {
     node.parent = frame.coord;
     node.resolveUnderlyingSpace();
   }
-  for (const node of guides)
-    if (node.type !== "label") node.layout(budget, [undefined, undefined]);
+  for (const node of marks) node.layout(budget, [undefined, undefined]);
   for (const { label, tickOptions } of labels) {
     const placeable = label.node.layout(budget, [undefined, undefined]);
     placeable.place("x", tickOptions.at[0], "center");
@@ -977,12 +972,7 @@ export function coordGuides(read: GuideRead[], frame: GuideFrame): Guides {
   // title, for a title) is not drawn, nor is its tick: the ends of an axis
   // that cycles can hold two ticks a few pixels apart (0 and 650 on a turn
   // of 655).
-  const box: BoundingBox = {
-    minX: Infinity,
-    maxX: -Infinity,
-    minY: Infinity,
-    maxY: -Infinity,
-  };
+  const box = empty();
   const add = ([x, y]: Pt) => {
     // Stored y runs down; the plane's runs up.
     box.minX = Math.min(box.minX, x);
@@ -992,7 +982,7 @@ export function coordGuides(read: GuideRead[], frame: GuideFrame): Guides {
   };
   const boxOf = ({ label, angle, center }: PlacedLabel): BoundingBox => {
     const half = label.halfSize(angle);
-    const [cx, cy] = center(frame.stored, half);
+    const [cx, cy] = center(stored, half);
     return {
       minX: cx - half.hx,
       maxX: cx + half.hx,
@@ -1015,7 +1005,7 @@ export function coordGuides(read: GuideRead[], frame: GuideFrame): Guides {
       tickOptions,
       tick,
       [t[0].center!, t[1].center!],
-      frame.stored
+      stored
     );
     add(a);
     add(b);
