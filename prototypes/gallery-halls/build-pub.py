@@ -10,8 +10,12 @@ pub/ holds a handful of files instead of one image per work:
   index.html     this folder's page with THUMB_PACKS flipped to true
   halls.json     copied as is
   manifest.json  copied as is
-  teasers.json   {"teasers": {id: data URI}, "packs": {hall: [file, ...]}}:
-                 small corridor teasers (TEASER_PX), loaded at boot
+  teasers.json   {"teasers": {id: data URI}, "packs": {hall: [file, ...]},
+                 "corridor": {hall: file}}: small corridor teasers
+                 (TEASER_PX), loaded at boot
+  corr-<hall>.json
+                 {id: data URI} for the same teasers, sharp (CORRIDOR_PX),
+                 fetched as the visitor nears that hall's door
   pack-<hall>-<n>.json
                  {id: data URI} for one hall's frames (FULL_PX, at most
                  PACK_SIZE per file), fetched only while a hall needs them
@@ -35,7 +39,8 @@ PUB = HERE / "pub"
 THUMBS = HERE / "thumbs"
 TEASER_PX = 240  # longest side of a corridor teaser
 TEASERS_PER_HALL = 4  # the corridor shows at most 3, picking from the first few
-FULL_PX = 640  # longest side of a frame in a hall
+CORRIDOR_PX = 800  # the sharp corridor teasers: up to ~780 device px on screen
+FULL_PX = 900  # longest side of a frame in a hall (the thumbnails' own size)
 PACK_SIZE = 18  # at most this many images per pack file
 FLAG_OFF = "const THUMB_PACKS = false;"
 FLAG_ON = "const THUMB_PACKS = true;"
@@ -101,12 +106,17 @@ def main() -> None:
             continue
         by_hall.setdefault(p["hall"], []).append(p["id"])
 
-    teasers, packs = {}, {}
+    teasers, packs, corridor = {}, {}, {}
     with tempfile.TemporaryDirectory() as t:
         tmp = Path(t)
         for hall, ids in by_hall.items():
             for pid in ids[:TEASERS_PER_HALL]:
                 teasers[pid] = encode(THUMBS / f"{pid}.png", TEASER_PX, tmp)
+            if ids:
+                name = f"corr-{hall}.json"
+                sharp = {pid: encode(THUMBS / f"{pid}.png", CORRIDOR_PX, tmp) for pid in ids[:TEASERS_PER_HALL]}
+                (PUB / name).write_text(json.dumps(sharp, separators=(",", ":")))
+                corridor[hall] = name
             files = []
             for n in range(math.ceil(len(ids) / PACK_SIZE)):
                 chunk = ids[n * PACK_SIZE : (n + 1) * PACK_SIZE]
@@ -116,7 +126,7 @@ def main() -> None:
                 files.append(name)
             packs[hall] = files
     (PUB / "teasers.json").write_text(
-        json.dumps({"teasers": teasers, "packs": packs}, separators=(",", ":"))
+        json.dumps({"teasers": teasers, "packs": packs, "corridor": corridor}, separators=(",", ":"))
     )
 
     files = sorted(PUB.iterdir())

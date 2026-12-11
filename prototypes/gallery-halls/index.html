@@ -151,12 +151,6 @@
         cursor: pointer;
         transition: border-color 0.2s ease;
       }
-      .chip .n {
-        font-family: "Spline Sans Mono", monospace;
-        font-weight: 500;
-        font-size: 11px;
-        color: var(--ink-soft);
-      }
       .chip:hover,
       .dir-corridor:hover {
         border-color: var(--accent);
@@ -166,9 +160,6 @@
         background: var(--accent);
         border-color: var(--accent-deep);
         color: #fff;
-      }
-      .chip[aria-current="page"] .n {
-        color: rgba(255, 255, 255, 0.82);
       }
       .dir-corridor {
         font-family: "Fraunces", serif;
@@ -277,10 +268,6 @@
       .corridor-view.moving {
         pointer-events: none;
       }
-      .corridor-view.turning .corr-hint,
-      .corridor-view.turning .corr-vignette {
-        display: none;
-      }
       /* the doorways as buttons for the keyboard, visually hidden (the canvas
          shows their focus as a ring around the door) */
       .door-keys button {
@@ -304,10 +291,11 @@
           rgba(38, 26, 14, 0.22) 100%
         );
       }
+      /* just above the folded map */
       .corr-hint {
         position: absolute;
         left: 50%;
-        bottom: 16px;
+        bottom: 112px;
         transform: translateX(-50%);
         font-family: "Architects Daughter", cursive;
         font-size: 0.95rem;
@@ -324,10 +312,8 @@
         display: none;
       }
       @media (max-width: 640px) {
-        /* left-aligned, clear of the folded map at the right */
         .corr-hint {
-          left: 12px;
-          transform: none;
+          bottom: 88px;
         }
         .corr-hint .wide {
           display: none;
@@ -357,8 +343,61 @@
       .face {
         position: absolute;
         inset: 0;
+        isolation: isolate; /* its visitors stay under the search view */
         overflow: hidden;
         background: var(--desk);
+      }
+      /* visitors: silhouettes standing on the floor, inside the scrolling
+         track; they never take the pointer */
+      .figures {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        z-index: 6;
+        overflow: hidden;
+      }
+      .figure {
+        position: absolute;
+        bottom: var(--stand, 0px);
+        color: #1d1813;
+        will-change: transform;
+      }
+      .figure .lean {
+        transform-origin: 50% 100%;
+      }
+      .figure svg {
+        display: block;
+        overflow: visible;
+      }
+      .figure .shadow {
+        position: absolute;
+        left: 50%;
+        bottom: -6px;
+        transform: translateX(-50%);
+        width: 64%;
+        height: 16px;
+        border-radius: 50%;
+        background: radial-gradient(
+          ellipse at center,
+          rgba(20, 14, 8, 0.4),
+          rgba(20, 14, 8, 0) 70%
+        );
+      }
+      /* hall to hall: the dark of a doorway, behind the two walls */
+      .veil {
+        position: absolute;
+        inset: 0;
+        background:
+          radial-gradient(
+            70% 45% at 50% 100%,
+            rgba(255, 206, 128, 0.75) 0%,
+            rgba(214, 150, 70, 0.4) 40%,
+            rgba(120, 80, 40, 0) 80%
+          ),
+          linear-gradient(180deg, #1d1813, #2e2216 70%, #4a3420);
+      }
+      .room.moving {
+        pointer-events: none;
       }
       /* the shared crossfade (reduced motion, search, first paint) */
       .fading {
@@ -821,16 +860,17 @@
          ===================================================================== */
       .map-folded {
         position: fixed;
-        right: 8px;
+        left: 50%;
         bottom: 0;
         z-index: 45;
-        width: 124px;
-        height: 114px;
+        width: 160px;
+        height: 100px;
+        margin-left: -80px;
         padding: 0;
         border: 0;
         background: none;
         cursor: pointer;
-        transform-origin: 70% 100%;
+        transform-origin: 50% 100%;
         transition: transform 0.25s var(--spring);
       }
       .map-folded svg {
@@ -840,29 +880,28 @@
         overflow: visible;
         filter: drop-shadow(0 4px 6px rgba(20, 12, 6, 0.35));
       }
+      /* in a hall, a little smaller, clear of the plaques */
+      .in-hall .map-folded {
+        transform: scale(0.82);
+      }
       .map-folded:hover,
       .map-folded:focus-visible {
-        transform: translateY(-6px) rotate(-2deg);
+        transform: translateY(-6px);
       }
-      .map-folded .map-tag {
-        position: absolute;
-        left: 22px;
-        bottom: 6px;
-        font-family: "Architects Daughter", cursive;
-        font-size: 13px;
-        color: var(--paper);
-        background: rgba(38, 28, 18, 0.72);
-        border-radius: 10px;
-        padding: 1px 8px;
+      .in-hall .map-folded:hover,
+      .in-hall .map-folded:focus-visible {
+        transform: translateY(-6px) scale(0.82);
       }
       .map-folded[aria-expanded="true"] {
         transform: translateY(105%);
       }
       @media (max-width: 640px) {
-        .map-folded {
-          width: 98px;
-          height: 90px;
-          right: 4px;
+        .map-folded,
+        .in-hall .map-folded {
+          width: 124px;
+          height: 78px;
+          margin-left: -62px;
+          transform: none;
         }
       }
 
@@ -916,24 +955,60 @@
         box-shadow:
           0 2px 4px rgba(0, 0, 0, 0.2),
           0 24px 60px rgba(20, 12, 6, 0.45);
-        /* folded: small, tipped back, down at the hand */
-        transform-origin: 88% 100%;
-        transform: translate(30%, 48%) rotateX(64deg) rotateZ(-7deg) scale(0.16);
+        /* folded: one panel of the three, small, down at the hands; it
+           widens into the whole sheet as it rises (set from the script) */
+        transform-origin: 50% 100%;
+        translate: 0 var(--fold-y, 60vh);
+        scale: var(--fold-sx, 0.05) var(--fold-sy, 0.14);
         opacity: 0;
         transition:
-          transform var(--map-ms) var(--ease-out),
+          translate var(--map-ms) var(--ease-out),
+          scale var(--map-ms) var(--ease-out),
           opacity calc(var(--map-ms) * 0.5) ease;
+      }
+      /* the two hands holding the raised sheet at its lower corners */
+      .map-hands {
+        position: absolute;
+        width: 160px;
+        height: 100px;
+        left: var(--hl, 0px);
+        top: var(--hy, 0px);
+        margin: -92px 0 0 -52px; /* (52, 92) is the paper corner */
+        z-index: 2;
+        pointer-events: none;
+        translate: 0 120px;
+        opacity: 0;
+        transition:
+          translate var(--map-ms) var(--ease-out),
+          opacity calc(var(--map-ms) * 0.6) ease;
+      }
+      .map-hands.r {
+        left: var(--hr, 0px);
+        margin-left: -108px;
+        transform: scaleX(-1);
+      }
+      .map-sheet.open .map-hands {
+        translate: none;
+        opacity: 1;
+      }
+      @media (max-width: 640px) {
+        .map-hands {
+          display: none;
+        }
       }
       .map-sheet.open .map-backdrop {
         opacity: 1;
       }
       .map-sheet.open .map-paper {
-        transform: none;
+        translate: none;
+        scale: none;
         opacity: 1;
       }
       @media (prefers-reduced-motion: reduce) {
-        .map-paper {
-          transform: none;
+        .map-paper,
+        .map-hands {
+          translate: none;
+          scale: none;
         }
       }
       @media (max-width: 640px) {
@@ -1112,9 +1187,11 @@
         margin-top: auto;
         padding-top: 4px;
       }
-      .map-room.here .mr-count::after {
-        content: ", you are here";
-        font-weight: 500;
+      .mr-count {
+        display: none;
+      }
+      .map-room.here .mr-count {
+        display: block;
       }
       /* wide screens: the name beside the row of works */
       @media (min-width: 641px) {
@@ -1278,83 +1355,96 @@
       aria-expanded="false"
       aria-controls="map"
     >
-      <svg viewBox="0 0 120 110" aria-hidden="true">
-        <!-- fingers and palm behind the paper -->
+      <svg viewBox="0 0 160 100" aria-hidden="true">
+        <!-- the sides of both hands; the fingers are behind the paper -->
         <g fill="#1d1813">
-          <rect
-            x="92"
-            y="40"
-            width="26"
-            height="12"
-            rx="6"
-            transform="rotate(-14 105 46)"
-          />
-          <rect
-            x="94"
-            y="54"
-            width="25"
-            height="12"
-            rx="6"
-            transform="rotate(-8 106 60)"
-          />
-          <rect
-            x="94"
-            y="68"
-            width="22"
-            height="12"
-            rx="6"
-            transform="rotate(-2 105 74)"
-          />
+          <path d="M22 100 C22 89 28 79 38 73 L56 66 L56 100 Z" />
           <path
-            d="M70 110 C72 92 82 78 98 74 C110 72 120 80 120 92 L120 110 Z"
+            d="M22 100 C22 89 28 79 38 73 L56 66 L56 100 Z"
+            transform="matrix(-1 0 0 1 160 0)"
           />
         </g>
-        <!-- the folded map, a little tilted -->
-        <g transform="rotate(-7 58 52)">
+        <!-- an accordion fold in thirds, the back panels fanned out a little -->
+        <g stroke="#2c2620" stroke-width="1.6" stroke-linejoin="round">
+          <rect
+            x="52"
+            y="8"
+            width="56"
+            height="84"
+            rx="1"
+            fill="#e0d5bf"
+            transform="rotate(9 80 92)"
+          />
+          <rect
+            x="52"
+            y="8"
+            width="56"
+            height="84"
+            rx="1"
+            fill="#ebe2d0"
+            transform="rotate(4.5 80 92)"
+          />
+          <rect x="52" y="8" width="56" height="84" rx="1" fill="#f7f2e9" />
+        </g>
+        <!-- the cover: the word and a tiny floor plan -->
+        <text
+          x="80"
+          y="31"
+          text-anchor="middle"
+          font-family="Fraunces, serif"
+          font-weight="700"
+          font-size="15"
+          fill="#26211b"
+        >
+          Map
+        </text>
+        <g fill="none" stroke="#6e6457" stroke-width="1.1">
+          <rect x="62" y="40" width="12" height="9" />
+          <rect x="62" y="52" width="12" height="9" />
+          <rect x="86" y="46" width="12" height="9" />
+        </g>
+        <rect x="77" y="38" width="6" height="34" fill="#7a6850" />
+        <circle cx="80" cy="66" r="2.6" fill="#2f9e6e" />
+        <!-- the two thumbs in front, each from its own palm heel -->
+        <g fill="#1d1813">
           <path
-            d="M14 14 L102 10 L104 88 L16 92 Z"
-            fill="#f7f2e9"
-            stroke="#2c2620"
-            stroke-width="2"
-            stroke-linejoin="round"
+            d="M38 100 C39 93 44 87 51 83 C57 80 63 77 67 75 C71 73 75 75 74 79 C73 82 66 86 59 90 C54 93 52 96 52 100 Z"
           />
           <path
-            d="M44 13 L46 90 M74 11.6 L75.6 88.6"
-            stroke="rgba(60,44,26,0.35)"
-            stroke-width="1.6"
-          />
-          <path
-            d="M16 52 L103 49"
-            stroke="rgba(60,44,26,0.22)"
-            stroke-width="1.2"
-          />
-          <rect x="54" y="18" width="10" height="66" fill="#7a6850" />
-          <g fill="none" stroke="#2c2620" stroke-width="1.3">
-            <rect x="24" y="20" width="26" height="18" />
-            <rect x="24" y="42" width="26" height="18" />
-            <rect x="24" y="64" width="26" height="18" />
-            <rect x="68" y="30" width="28" height="18" />
-            <rect x="68" y="52" width="28" height="18" />
-          </g>
-          <circle
-            cx="59"
-            cy="72"
-            r="4"
-            fill="#2f9e6e"
-            stroke="#fff"
-            stroke-width="1.2"
+            d="M38 100 C39 93 44 87 51 83 C57 80 63 77 67 75 C71 73 75 75 74 79 C73 82 66 86 59 90 C54 93 52 96 52 100 Z"
+            transform="matrix(-1 0 0 1 160 0)"
           />
         </g>
-        <!-- the thumb in front -->
-        <path
-          d="M80 110 C78 100 74 94 66 88 C60 84 60 78 66 77 C74 76 84 84 92 92 L96 110 Z"
-          fill="#1d1813"
-        />
       </svg>
-      <span class="map-tag">Map</span>
     </button>
     <div class="map-sheet" id="map" hidden>
       <div class="map-backdrop" id="map-backdrop"></div>
+      <svg
+        class="map-hands"
+        id="map-hands"
+        viewBox="0 0 160 100"
+        aria-hidden="true"
+      >
+        <g fill="#1d1813">
+          <path d="M22 100 C22 89 28 79 38 73 L56 66 L56 100 Z" />
+          <path
+            d="M38 100 C39 93 44 87 51 83 C57 80 63 77 67 75 C71 73 75 75 74 79 C73 82 66 86 59 90 C54 93 52 96 52 100 Z"
+          />
+        </g>
+      </svg>
+      <svg
+        class="map-hands r"
+        id="map-hands-r"
+        viewBox="0 0 160 100"
+        aria-hidden="true"
+      >
+        <g fill="#1d1813">
+          <path d="M22 100 C22 89 28 79 38 73 L56 66 L56 100 Z" />
+          <path
+            d="M38 100 C39 93 44 87 51 83 C57 80 63 77 67 75 C71 73 75 75 74 79 C73 82 66 86 59 90 C54 93 52 96 52 100 Z"
+          />
+        </g>
+      </svg>
       <section
         class="map-paper"
         id="map-paper"
@@ -1390,7 +1480,9 @@
       const THUMB_PACKS = false;
       const DEFAULT_SIZE = { w: 400, h: 300 }; // a piece with no manifest entry
       const ENTER_MS = 700; // corridor -> hall dolly (longer for far doors)
-      const TURN_MS = 450; // hall -> hall corner turn
+      const MOVE_MS = 550; // hall -> hall through a doorway
+      const JUMP_MS = 380; // hall -> hall with no door in view
+      const PREP_MS = 250; // most a move waits for the next hall's frames
       const FADE_MS = 200; // reduced-motion crossfade
       const reduceMotion = matchMedia(
         "(prefers-reduced-motion: reduce)"
@@ -1491,7 +1583,6 @@
           if (hall) hall.pieces.push(piece);
         });
       }
-      const worksLabel = (n) => n + (n === 1 ? " work" : " works");
 
       // =======================================================================
       // THUMBNAILS. Locally each piece has ./thumbs/<id>.png. The hosted copy
@@ -1500,6 +1591,7 @@
       // or a search needs them, turned into blob: URLs, and revoked after.
       //   init()            load what the corridor needs
       //   teaser(id)        URL for a corridor teaser, or "" if there is none
+      //   sharp(hall, id)   promise of a URL for a sharp corridor teaser
       //   src(id)           URL for a hall frame, or "" until its pack arrives
       //   need(ids, drop)   fetch these halls' packs; with drop, free the rest
       // =======================================================================
@@ -1510,8 +1602,12 @@
         return {
           init: async () => {},
           teaser: url,
+          sharp: async (hall, id) => url(id),
           src: url,
           need() {},
+          loaded: async () => {},
+          hold() {},
+          release() {},
         };
       }
 
@@ -1521,6 +1617,9 @@
         const byHall = new Map(); // hall id -> ids whose URLs are in `full`
         const loading = new Map(); // hall id -> promise
         let packs = {}; // hall id -> [pack file names]
+        let corridor = {}; // hall id -> its sharp teasers' file
+        const sharpOf = new Map(); // hall id -> promise of {id: blob URL}
+        let held = null; // ids that arrived during a move, filled after it
 
         function blobURL(dataURI) {
           const comma = dataURI.indexOf(",");
@@ -1532,6 +1631,10 @@
         }
         // fill frames that are waiting for (or showing a teaser of) these ids
         function fill(ids) {
+          if (held) {
+            ids.forEach((id) => held.add(id));
+            return;
+          }
           const set = new Set(ids);
           for (const img of document.querySelectorAll("img[data-thumb]")) {
             const id = img.dataset.thumb;
@@ -1577,11 +1680,40 @@
           async init() {
             const json = await fetch("./teasers.json").then((r) => r.json());
             packs = json.packs;
+            corridor = json.corridor || {};
             for (const [id, uri] of Object.entries(json.teasers))
               teasers.set(id, blobURL(uri));
           },
           teaser: (id) => teasers.get(id) || "",
+          // the sharp teasers stay for the visit: a few small files in all
+          sharp(hall, id) {
+            if (!corridor[hall]) return Promise.resolve("");
+            if (!sharpOf.has(hall))
+              sharpOf.set(
+                hall,
+                fetch("./" + corridor[hall])
+                  .then((r) => r.json())
+                  .then((j) =>
+                    Object.fromEntries(
+                      Object.entries(j).map(([k, v]) => [k, blobURL(v)])
+                    )
+                  )
+                  .catch(() => ({}))
+              );
+            return sharpOf.get(hall).then((m) => m[id] || "");
+          },
           src: (id) => full.get(id) || teasers.get(id) || "",
+          // settles when a hall's packs are in (or failed)
+          loaded: (hall) => loading.get(hall) || Promise.resolve(),
+          // a move is running: touch no frames until it ends
+          hold() {
+            held ||= new Set();
+          },
+          release() {
+            const ids = held ? [...held] : [];
+            held = null;
+            if (ids.length) fill(ids);
+          },
           need(halls, dropOthers) {
             const list = halls.filter(Boolean);
             if (dropOthers)
@@ -1663,6 +1795,50 @@
             ],
             11
           ),
+        pondering: () =>
+          '<g transform="rotate(8 60 26)">' +
+          headC(58, 25, 14) +
+          "</g>" +
+          torso(50, 0) +
+          limb(
+            [
+              [56, 124],
+              [54, 172],
+              [54, 220],
+            ],
+            16
+          ) +
+          limb(
+            [
+              [66, 124],
+              [70, 172],
+              [72, 220],
+            ],
+            16
+          ) +
+          limb(
+            [
+              [44, 56],
+              [30, 88],
+              [84, 96],
+            ],
+            11
+          ) +
+          limb(
+            [
+              [80, 54],
+              [92, 88],
+              [70, 38],
+            ],
+            11
+          ) +
+          limb(
+            [
+              [70, 38],
+              [66, 34],
+            ],
+            10
+          ),
         pointing: () =>
           headC(58, 26, 14) +
           torso(50, 2) +
@@ -1697,6 +1873,176 @@
               [112, 16],
             ],
             11
+          ) +
+          limb(
+            [
+              [112, 16],
+              [115, 8],
+            ],
+            6
+          ),
+        lookup: () =>
+          '<g transform="rotate(-7 60 28)">' +
+          headC(60, 26, 14) +
+          "</g>" +
+          torso(50, 0) +
+          limb(
+            [
+              [57, 124],
+              [55, 172],
+              [55, 220],
+            ],
+            16
+          ) +
+          limb(
+            [
+              [66, 124],
+              [68, 172],
+              [69, 220],
+            ],
+            16
+          ) +
+          limb(
+            [
+              [44, 58],
+              [46, 92],
+              [52, 112],
+            ],
+            11
+          ) +
+          limb(
+            [
+              [78, 58],
+              [76, 92],
+              [70, 112],
+            ],
+            11
+          ),
+        child: () =>
+          headC(60, 30, 16) +
+          '<path d="M44,56 C44,50 52,48 60,48 C68,48 76,50 76,56 C76,78 73,96 71,112 C70,118 50,118 49,112 C47,96 44,78 44,56 Z" fill="currentColor"/>' +
+          limb(
+            [
+              [55, 116],
+              [54, 150],
+              [54, 188],
+            ],
+            14
+          ) +
+          limb(
+            [
+              [66, 116],
+              [68, 150],
+              [69, 188],
+            ],
+            14
+          ) +
+          limb(
+            [
+              [46, 60],
+              [42, 86],
+              [44, 104],
+            ],
+            9
+          ) +
+          limb(
+            [
+              [75, 60],
+              [80, 86],
+              [80, 104],
+            ],
+            9
+          ),
+        sitting: () =>
+          headC(60, 40, 14) +
+          '<path d="M44,64 C44,58 52,56 60,56 C68,56 76,58 76,64 C76,86 74,104 72,120 C71,126 49,126 48,120 C46,104 44,86 44,64 Z" fill="currentColor"/>' +
+          limb(
+            [
+              [52, 124],
+              [54, 150],
+              [80, 150],
+            ],
+            16
+          ) +
+          limb(
+            [
+              [80, 150],
+              [82, 186],
+              [84, 220],
+            ],
+            16
+          ) +
+          limb(
+            [
+              [66, 124],
+              [66, 150],
+              [88, 150],
+            ],
+            16
+          ) +
+          limb(
+            [
+              [88, 150],
+              [90, 186],
+              [92, 220],
+            ],
+            16
+          ) +
+          limb(
+            [
+              [46, 70],
+              [44, 100],
+              [52, 126],
+            ],
+            11
+          ) +
+          limb(
+            [
+              [76, 70],
+              [80, 100],
+              [76, 126],
+            ],
+            11
+          ) +
+          '<rect x="36" y="150" width="72" height="9" rx="3" fill="currentColor" opacity="0.85"/>' +
+          '<rect x="40" y="159" width="6" height="58" fill="currentColor" opacity="0.85"/>' +
+          '<rect x="98" y="159" width="6" height="58" fill="currentColor" opacity="0.85"/>',
+        puzzled: () =>
+          '<g transform="rotate(6 60 28)">' +
+          headC(60, 26, 14) +
+          "</g>" +
+          torso(50, 0) +
+          limb(
+            [
+              [57, 124],
+              [55, 172],
+              [55, 220],
+            ],
+            16
+          ) +
+          limb(
+            [
+              [66, 124],
+              [68, 172],
+              [69, 220],
+            ],
+            16
+          ) +
+          limb(
+            [
+              [44, 58],
+              [42, 92],
+              [50, 114],
+            ],
+            11
+          ) +
+          limb(
+            [
+              [78, 58],
+              [70, 80],
+              [58, 40],
+            ],
+            11
           ),
       };
       function figureSVG(pose, h) {
@@ -1722,7 +2068,7 @@
       let T = null; // the three module
       const G = {}; // corridor geometry in world units (plain numbers)
       const cam = { walk: 0, target: 0, x: 0, z: 0, yaw: 0, anim: null };
-      const C3 = { ready: false, hits: [], visitors: [], signs: [] };
+      const C3 = { ready: false, hits: [], arts: [], visitors: [], signs: [] };
       const use3D = () => !LITE && C3.ready;
       const phone = () =>
         matchMedia("(pointer: coarse)").matches ||
@@ -1741,7 +2087,7 @@
           DH = 470, // doorway height
           R = 46; // wall thickness, the doorway's reveal
         const D0 = 650,
-          GAP = 380; // first door, distance between doors
+          GAP = 580; // first door, distance between doors (either side)
         const ez0 = portrait ? P + 260 : P; // phones start a little further back
         const ZNEAR = ez0 - 30; // corridor mouth, just behind the eye
         const doors = data.halls.map((hall, i) => ({
@@ -1859,12 +2205,17 @@
       function initRenderer() {
         const canvas = el("canvas", "corr-canvas", corrScene);
         canvas.setAttribute("aria-hidden", "true");
-        const r = new T.WebGLRenderer({ canvas, antialias: true });
+        // multisampling only below 2x: at 2x the pixels are small enough, and
+        // 4x samples of a 2x screen would cost some 300 MB
+        const r = new T.WebGLRenderer({
+          canvas,
+          antialias: Math.min(devicePixelRatio || 1, phone() ? 1.5 : 2) < 2, // as sizeRenderer
+        });
         r.setClearColor(PAPER);
         r.toneMapping = T.NoToneMapping; // colors as painted, fog to paper
         C3.renderer = r;
         C3.canvas = canvas;
-        C3.aniso = Math.min(8, r.capabilities.getMaxAnisotropy());
+        C3.aniso = r.capabilities.getMaxAnisotropy();
         C3.camera = new T.PerspectiveCamera(50, 1, 20, 9000);
         canvas.addEventListener("webglcontextlost", (ev) => {
           ev.preventDefault();
@@ -1887,9 +2238,8 @@
       }
       function teardown3D() {
         C3.ready = false;
-        if (C3.junction) disposeTree(C3.junction, junctionKeep());
         if (C3.scene) disposeTree(C3.scene);
-        C3.junction = C3.scene = C3.active = null;
+        C3.scene = C3.active = null;
         if (C3.renderer) C3.renderer.dispose();
         if (C3.canvas) C3.canvas.remove();
         C3.renderer = C3.canvas = null;
@@ -2218,6 +2568,7 @@
         S.fog = new T.Fog(PAPER, FOG_NEAR, FOG_FAR);
         C3.scene = C3.active = S;
         C3.hits = [];
+        C3.arts = [];
         C3.visitors = [];
         C3.signs = [];
         C3.hover = null;
@@ -2350,9 +2701,13 @@
         for (const side of [-1, 1]) {
           const mine = doors.filter((d) => d.side === side);
           mine.forEach((d, j) => {
+            // a hall's pictures hang just past its door, packed close; the
+            // bare wall before the next door is at least 3 times that gap
             const next = mine[j + 1];
-            const from = d.d + DW / 2 + 70;
-            const to = next ? next.d - DW / 2 - 70 : L - 90;
+            const gap = DW / 4,
+              casing = DW / 2 + 14;
+            const from = d.d + casing + gap;
+            const to = (next ? next.d - casing : L - 90) - 3 * gap;
             buildTeasers(S, VC, d, from, to, lights);
           });
         }
@@ -2527,7 +2882,7 @@
         hit.userData = { hall: d.hall.id };
         S.add(hit);
         C3.hits.push(hit);
-        Object.assign(d, { glow, ring, focused: false });
+        Object.assign(d, { glow, ring, focused: false, outlines: [] });
       }
 
       // A blade sign hangs from the ceiling rail and faces down the corridor.
@@ -2538,9 +2893,7 @@
         const W = G.portrait ? 236 : 330;
         const B = 4,
           PADX = 20,
-          PADT = 16,
-          PADB = 18,
-          CT = 20;
+          PADT = 16;
         // the name wraps at word breaks; a word too long for the board
         // shrinks the type until it fits
         const [, mx] = canvas2d(1, 1);
@@ -2555,8 +2908,9 @@
           NAME -= 2;
         }
         const LH = NAME * 1.02;
+        // the name centered: as much paper above its capitals as below
         const h = Math.ceil(
-          B + PADT + lines.length * LH + 10 + CT * 1.25 + PADB + B
+          2 * (B + PADT) + (lines.length - 1) * LH + NAME * 0.86
         );
         const [c, x] = canvas2d(W * scale, h * scale);
         x.scale(scale, scale);
@@ -2579,12 +2933,6 @@
         lines.forEach((ln, i) =>
           x.fillText(ln, B + PADX, B + PADT + NAME * 0.78 + i * LH)
         );
-        const cy = B + PADT + lines.length * LH + 10 + CT * 0.95;
-        x.font = `400 ${CT}px "Spline Sans Mono", monospace`;
-        x.fillStyle = "#1f7a52";
-        x.fillText(worksLabel(d.hall.pieces.length), B + PADX, cy);
-        x.textAlign = "right";
-        x.fillText(d.side < 0 ? "←" : "→", W - B - PADX, cy);
 
         const left = d.side < 0 ? -HW + 44 : HW - 44 - W;
         const TOP = 318;
@@ -2606,12 +2954,13 @@
         const outline = quadMesh(
           W + 10,
           h + 10,
-          basic({ color: 0x1f7a52, side: T.FrontSide })
+          basic({ color: 0x2f9e6e, side: T.FrontSide })
         );
         outline.position.set(left + W / 2, TOP - h / 2, d.z - 1.5);
         outline.visible = false;
         S.add(outline);
-        board.userData = { hall: d.hall.id, outline };
+        board.userData = { hall: d.hall.id };
+        d.outlines.push(outline);
         C3.hits.push(board);
         C3.signs.push({ z: d.z, parts: [board, back] });
         // the rod and two chains
@@ -2648,7 +2997,7 @@
         const avail = to - from;
         if (avail < 160) return;
         const TH = G.portrait ? 160 : 200,
-          GAPX = 44,
+          GAPX = 22,
           MAT = 9,
           TILT = (14 * Math.PI) / 180;
         const chosen = [];
@@ -2667,7 +3016,7 @@
         }
         if (!chosen.length) return;
         const sx = d.side;
-        let cursor = from + (avail - used) / 2;
+        let cursor = from;
         const m = new T.Matrix4();
         for (const { p, w, aw, fs } of chosen) {
           const h = TH + 2 * (MAT + fs.b);
@@ -2712,8 +3061,17 @@
             basic({ color: 0xffffff, side: T.FrontSide })
           );
           art.position.z = 5.8;
+          art.userData.teaser = p.id;
           group.add(art);
           loadTeaser(art, thumbs.teaser(p.id), aw, TH);
+          C3.arts.push({
+            mesh: art,
+            id: p.id,
+            hall: d.hall.id,
+            aw,
+            ah: TH,
+            z: ZNEAR - cursor,
+          });
           const shadow = quadMesh(w + 34, h + 34, lights.shadow);
           shadow.position.set(7, -11, -3);
           group.add(shadow);
@@ -2723,16 +3081,19 @@
           group.add(outline);
           const hit = quadMesh(w, h, hitMat());
           hit.position.z = 6;
-          hit.userData = { hall: d.hall.id, outline };
+          hit.userData = { hall: d.hall.id };
+          d.outlines.push(outline);
           group.add(hit);
           C3.hits.push(hit);
           S.add(group);
           cursor += w * Math.cos(TILT) + GAPX;
         }
-        // a light wash on the wall, a fixture on the rail, a pool on the floor
-        const mid = from + (avail - used) / 2 + used / 2;
+        // one light for the door and its pictures: a wash on the wall, a
+        // fixture on the rail, a pool on the floor
+        const start = d.d - G.DW / 2 - 14;
+        const mid = (start + from + used) / 2;
         const z = ZNEAR - mid;
-        const ww = Math.max(used * 1.5, 360);
+        const ww = from + used - start + 160;
         const wash = quadMesh(ww, H - 40, lights.wash);
         wash.rotation.y = (-sx * Math.PI) / 2;
         wash.position.set(sx * (HW - 1.5), CEIL - 30 - (H - 40) / 2, z);
@@ -2755,28 +3116,95 @@
           f === "y-" ? 0xffe9b0 : q[1] > CEIL - 20 ? 0x4a4038 : 0x5b5048
         );
       }
-      function loadTeaser(mesh, url, aw, ah) {
-        if (!url) return;
+      // A teaser's picture, drawn on white into a canvas whose longer side is
+      // at most `px` (and no larger than the image).
+      function teaserCanvas(img, aw, ah, px) {
+        const s = Math.min(
+          px / Math.max(aw, ah),
+          Math.max(img.naturalWidth / aw, img.naturalHeight / ah)
+        );
+        const [c, x] = canvas2d(aw * s, ah * s);
+        x.fillStyle = "#fff";
+        x.fillRect(0, 0, c.width, c.height);
+        const f = Math.min(
+          c.width / img.naturalWidth,
+          c.height / img.naturalHeight
+        );
+        const w = img.naturalWidth * f,
+          h = img.naturalHeight * f;
+        x.drawImage(img, (c.width - w) / 2, (c.height - h) / 2, w, h);
+        return c;
+      }
+      function loadImage(url) {
         const img = new Image();
         img.decoding = "async";
-        img.onload = () => {
-          if (!C3.ready || !mesh.parent) return; // the scene went away
-          const s = Math.min(340 / aw, 340 / ah, 1.6);
-          const [c, x] = canvas2d(aw * s, ah * s);
-          x.fillStyle = "#fff";
-          x.fillRect(0, 0, c.width, c.height);
-          const f = Math.min(
-            c.width / img.naturalWidth,
-            c.height / img.naturalHeight
-          );
-          const w = img.naturalWidth * f,
-            h = img.naturalHeight * f;
-          x.drawImage(img, (c.width - w) / 2, (c.height - h) / 2, w, h);
-          mesh.material.map = texture(c, mesh);
-          mesh.material.needsUpdate = true;
-          requestRender();
-        };
         img.src = url;
+        return img.decode().then(() => img);
+      }
+      // the small teaser first, at once; a sharp one replaces it near its door
+      function loadTeaser(mesh, url, aw, ah) {
+        if (!url) return;
+        loadImage(url).then(
+          (img) => {
+            if (!C3.ready || !mesh.parent || mesh.userData.sharp) return;
+            setArt(mesh, teaserCanvas(img, aw, ah, 340));
+          },
+          () => {}
+        );
+      }
+      function setArt(mesh, canvas) {
+        const old = mesh.material.map;
+        mesh.material.map = texture(canvas, mesh);
+        mesh.material.needsUpdate = true;
+        if (old) {
+          old.dispose();
+          const list = mesh.userData.textures;
+          list.splice(list.indexOf(old), 1);
+        }
+        requestRender();
+      }
+
+      // Sharp teasers: the doors within reach (a couple ahead, one behind)
+      // get theirs, nearest first, one at a time; past the reach they go
+      // back to small. SHARP_PX is about the largest a teaser is seen.
+      const SHARP_PX = () => (phone() ? 400 : 800);
+      const sharpen = { busy: false, last: null };
+      function sharpenNear() {
+        if (!C3.ready || sharpen.busy || C3.active !== C3.scene) return;
+        const reach = 2.6 * G.GAP;
+        let best = null;
+        for (const a of C3.arts) {
+          const dz = cam.z - a.z; // ahead is positive
+          const near = dz > -0.8 * G.GAP && dz < reach;
+          if (near && !a.mesh.userData.sharp && !a.failed) {
+            if (!best || Math.abs(dz) < Math.abs(cam.z - best.z)) best = a;
+          } else if (!near && a.mesh.userData.sharp) {
+            // far again: back to a small copy drawn from the sharp one
+            const src = a.mesh.material.map.image;
+            const k = 340 / Math.max(src.width, src.height);
+            const [c, x] = canvas2d(src.width * k, src.height * k);
+            x.drawImage(src, 0, 0, c.width, c.height);
+            a.mesh.userData.sharp = false;
+            setArt(a.mesh, c);
+          }
+        }
+        if (!best) return;
+        sharpen.busy = true;
+        const a = best;
+        thumbs
+          .sharp(a.hall, a.id)
+          .then((url) => (url ? loadImage(url) : null))
+          .then((img) => {
+            if (!img) return (a.failed = true);
+            if (!C3.ready || !a.mesh.parent) return;
+            a.mesh.userData.sharp = true;
+            setArt(a.mesh, teaserCanvas(img, a.aw, a.ah, SHARP_PX()));
+          })
+          .catch(() => (a.failed = true))
+          .finally(() => {
+            sharpen.busy = false;
+            requestAnimationFrame(sharpenNear); // the next, a frame later
+          });
       }
 
       // Visitors: flat silhouettes that keep facing the camera.
@@ -2836,20 +3264,12 @@
           b = "gallery";
         const wa = x.measureText(a).width,
           wb = x.measureText(b).width;
-        const y = c.height / 2 - 30 * u;
+        const y = c.height / 2;
         x.textAlign = "left";
         x.fillStyle = "#26211b";
         x.fillText(a, (c.width - wa - wb) / 2, y);
         x.fillStyle = "#1f7a52";
         x.fillText(b, (c.width - wa - wb) / 2 + wa, y);
-        x.textAlign = "center";
-        x.font = `${44 * u * (G.portrait ? 0.7 : 1)}px "Architects Daughter", cursive`;
-        x.fillStyle = "#6e6457";
-        x.fillText(
-          `${data.halls.length} halls, ${data.pieces.length} works`,
-          c.width / 2,
-          y + 18 * u + 44 * u
-        );
         paintBaseboard(x, c.width, c.height, u);
         return c;
       }
@@ -2969,82 +3389,6 @@
         return c;
       }
 
-      // ---- the junction: a small room the corner turn happens in ----
-      // Its two walls carry the hall names; the camera turns 90 degrees
-      // from the one to the other.
-      function buildJunction(fromId, toId, dir) {
-        const { FLOOR, CEIL, H, P } = G;
-        const S = new T.Scene();
-        S.background = new T.Color(PAPER);
-        const h = P; // half the room's side: the wall ahead fills the view
-        const named = (hall) => {
-          const u = 1024 / (2 * h);
-          const [c, x] = canvas2d(1024, H * u);
-          tilePaper(x, c.width, c.height, u);
-          x.textAlign = "center";
-          x.fillStyle = "#26211b";
-          const size = 104 * u * (G.portrait ? 0.7 : 1);
-          x.font = `700 ${size}px Fraunces, serif`;
-          const lines = wrapLines(x, hall.name, c.width * 0.8);
-          const y0 = c.height * 0.44 - ((lines.length - 1) * size * 1.04) / 2;
-          lines.forEach((ln, i) =>
-            x.fillText(ln, c.width / 2, y0 + i * size * 1.04)
-          );
-          x.font = `400 ${30 * u}px "Spline Sans Mono", monospace`;
-          x.fillStyle = "#1f7a52";
-          x.fillText(
-            `${worksLabel(hall.pieces.length)}, hall ${hall.index + 1} of ${data.halls.length}`,
-            c.width / 2,
-            y0 + (lines.length - 1) * size * 1.04 + 70 * u
-          );
-          paintBaseboard(x, c.width, c.height, u);
-          return basic({ map: texture(c, S) });
-        };
-        const plain = C3.mats.wall;
-        const wall = (mat, x, z, ry) => {
-          const m = quadMesh(2 * h, H, mat);
-          m.position.set(x, (FLOOR + CEIL) / 2, z);
-          m.rotation.y = ry;
-          S.add(m);
-        };
-        wall(named(data.hallById.get(fromId)), 0, -h, 0);
-        wall(named(data.hallById.get(toId)), dir * h, 0, -dir * (Math.PI / 2));
-        wall(plain, 0, h, Math.PI);
-        wall(plain, -dir * h, 0, dir * (Math.PI / 2));
-        for (const [y, mat] of [
-          [FLOOR, C3.mats.floor],
-          [CEIL, C3.mats.ceil],
-        ])
-          S.add(
-            new T.Mesh(
-              sheet(
-                [-h, y, h],
-                [2 * h, 0, 0],
-                [0, 0, -2 * h],
-                8,
-                8,
-                (p) =>
-                  y === FLOOR
-                    ? [p[0] / 480, p[2] / 1920]
-                    : [p[0] / 300, p[2] / 300],
-                (p) => {
-                  const e =
-                    Math.min(h - Math.abs(p[0]), h - Math.abs(p[2])) / h;
-                  return lerp(
-                    y === FLOOR ? 0.6 : 0.88,
-                    1,
-                    clamp(e / 0.25, 0, 1)
-                  );
-                }
-              ),
-              mat
-            )
-          );
-        return S;
-      }
-      // the junction borrows the corridor's wall, floor and ceiling
-      const junctionKeep = () => new Set(Object.values(C3.mats));
-
       // ---- camera ----
       function applyCam() {
         if (!C3.ready) return;
@@ -3061,6 +3405,7 @@
             m.visible = o > 0;
           }
         }
+        if (!cam.anim) sharpenNear();
         requestRender();
       }
       function kickCam() {
@@ -3132,7 +3477,7 @@
             C3.camera
           );
           const hit = ray.intersectObjects(C3.hits, false)[0];
-          return hit && hit.object.userData.hall ? hit.object.userData : null;
+          return (hit && hit.object.userData.hall) || null; // a hall id
         };
         cv.addEventListener("pointermove", (ev) => {
           if (ev.pointerType === "touch") return;
@@ -3154,30 +3499,30 @@
           down = null;
           if (!d || cam.anim || state.busy) return;
           if (Math.hypot(ev.clientX - d.x, ev.clientY - d.y) > 8) return; // a drag
-          const u = pick(ev.clientX, ev.clientY);
-          if (u) go(u.hall);
+          const hall = pick(ev.clientX, ev.clientY);
+          if (hall) go(hall);
         });
       }
-      function setHover(u) {
-        if (u === C3.hover) return;
-        if (C3.hover) showHover(C3.hover, false);
-        C3.hover = u;
-        if (u) showHover(u, true);
-        if (C3.canvas) C3.canvas.style.cursor = u ? "pointer" : "";
-        requestRender();
-      }
-      function showHover(u, on) {
-        const d = doorOf(u.hall);
-        if (d && d.glow) d.glow.visible = on || d.focused;
-        if (u.outline) u.outline.visible = on;
+      // A hall's doorway, sign and pictures are one thing: hovering any of
+      // them (or focusing the door's key) lights them all, the same way.
+      function setHover(hall) {
+        if (hall === C3.hover) return;
+        C3.hover = hall;
+        if (C3.canvas) C3.canvas.style.cursor = hall ? "pointer" : "";
+        lightGroups();
       }
       function setFocusRing(target) {
         if (!C3.ready) return;
+        for (const d of G.doors) d.focused = d === target;
+        lightGroups();
+      }
+      function lightGroups() {
+        if (!C3.ready) return;
         for (const d of G.doors) {
-          d.focused = d === target;
+          const on = d.focused || C3.hover === d.hall.id;
           d.ring.visible = d.focused;
-          d.glow.visible =
-            d.focused || (C3.hover && C3.hover.hall === d.hall.id);
+          d.glow.visible = on;
+          for (const o of d.outlines) o.visible = on;
         }
         requestRender();
       }
@@ -3190,7 +3535,7 @@
         for (const d of G.doors) {
           const b = el("button", "", box);
           b.type = "button";
-          b.textContent = `Enter the ${d.hall.name} hall, ${worksLabel(d.hall.pieces.length)}`;
+          b.textContent = `Enter the ${d.hall.name} hall`;
           b.addEventListener("click", () => go(d.hall.id));
           b.addEventListener("focus", () => {
             focusDoor(d);
@@ -3274,6 +3619,223 @@
       // A HALL WALL (also the search results wall)
       // spec: {title, blurb, count, pieces, showHall, back:{label, go}, next:{label, go}}
       // =======================================================================
+      // ---- visitors (as in the docs gallery) ----
+      // A fixed crowd per hall: about one visitor per `pitch` of wall, now and
+      // then a pair, a child or one on a bench; seeded by the hall, so the
+      // same people stand in the same places on every visit.
+      const STAND_POSES = [
+        "leaning",
+        "pondering",
+        "pointing",
+        "lookup",
+        "leaning",
+        "pondering",
+      ];
+      function crowdFor(seed, wallStart, wallEnd, e) {
+        let hsh = 0x6d2b79f5;
+        for (const ch of String(seed))
+          hsh = Math.imul(hsh ^ ch.charCodeAt(0), 0x9e3779b1);
+        const r = mulberry32(hsh >>> 0);
+        const cap = e.mobile ? 3 : 80;
+        const pitch = e.mobile ? 520 : 640;
+        const crowd = [];
+        let bench = false;
+        for (let i = 0; crowd.length < cap; i++) {
+          const baseX = wallStart + (i + 0.5) * pitch;
+          if (baseX > wallEnd) break;
+          const x = baseX + (r() - 0.5) * 120;
+          const depth = r();
+          const h = Math.round(
+            (e.mobile ? 150 : 185) + depth * (e.mobile ? 40 : 85)
+          );
+          const op = +(0.84 + depth * 0.16).toFixed(3);
+          let pose = STAND_POSES[Math.floor(r() * STAND_POSES.length)];
+          if (!bench && i > 0 && r() < 0.5) {
+            pose = "sitting";
+            bench = true;
+          }
+          crowd.push({ x, h, op, pose });
+          if (pose !== "sitting" && crowd.length < cap && r() < 0.2) {
+            const d2 = r();
+            crowd.push({
+              x: x + 52 + r() * 46,
+              h: Math.round((e.mobile ? 150 : 175) + d2 * (e.mobile ? 35 : 75)),
+              op: +(0.84 + d2 * 0.16).toFixed(3),
+              pose: STAND_POSES[Math.floor(r() * STAND_POSES.length)],
+            });
+          }
+          if (crowd.length < cap && r() < 0.16)
+            crowd.push({
+              x: x - 40 - r() * 28,
+              h: Math.round((e.mobile ? 96 : 112) + r() * 22),
+              op: 0.9,
+              pose: "child",
+            });
+        }
+        return crowd;
+      }
+      // No visitor may stand in front of the middle of a plaque that reaches
+      // below their head, where it is read: they step to its nearer edge
+      // (overlapping at most its outer fifth), or leave when no spot is free.
+      function clearPlaques(figs, boxes, e, x0, x1) {
+        const out = [];
+        for (const f of figs) {
+          const half = (f.h * 120) / 230 / 2 - 6; // the body, not the canvas
+          const top = e.sh - e.floorH + 0.1 * f.h - f.h;
+          const mid = (b) => [b.x + 0.2 * b.boxW, b.x + 0.8 * b.boxW];
+          const blocks = (x) =>
+            boxes.find((b) => {
+              const [l, r] = mid(b);
+              return b.y + b.totalH > top + 10 && x + half > l && x - half < r;
+            });
+          let x = f.x;
+          for (let k = 0; k < 4; k++) {
+            const b = blocks(x);
+            if (!b) break;
+            const [l, r] = mid(b);
+            const L = l - half - 2,
+              R = r + half + 2;
+            x = Math.abs(L - f.x) <= Math.abs(R - f.x) && L > x0 ? L : R;
+          }
+          if (!blocks(x) && x > x0 && x < x1) out.push({ ...f, x });
+        }
+        return out;
+      }
+      // The pointer is one more visitor: figures near it step aside (eased,
+      // leaning a little into the step), and step clear of a work while it
+      // is hovered so its plaque can be read. Touch never moves them.
+      const REP = reduceMotion
+        ? {
+            radius: 150,
+            maxDisp: 44,
+            lerp: 0.08,
+            lean: 0,
+            bandMargin: 30,
+            edgeMargin: 14,
+            headTol: 10,
+          }
+        : {
+            radius: 172,
+            maxDisp: 94,
+            lerp: 0.12,
+            lean: 2.2,
+            bandMargin: 40,
+            edgeMargin: 18,
+            headTol: 10,
+          };
+      const smoothstep = (e0, e1, x) => {
+        const t = clamp((x - e0) / (e1 - e0), 0, 1);
+        return t * t * (3 - 2 * t);
+      };
+      function addFigures(face, track, scroller, figs) {
+        const host = el("div", "figures", track);
+        const state = figs.map((v) => {
+          const f = el("div", "figure", host);
+          f.style.left = Math.round(v.x) + "px";
+          f.style.opacity = String(v.op);
+          f.style.setProperty(
+            "--stand",
+            `calc(var(--floor-h) - ${Math.round(v.h * 0.1)}px)`
+          );
+          f.style.transform = "translateX(-50%)";
+          f.innerHTML = `<div class="shadow"></div><div class="lean">${figureSVG(v.pose, v.h)}</div>`;
+          return {
+            el: f,
+            lean: f.lastChild,
+            restX: v.x,
+            halfW: (v.h * 120) / 230 / 2,
+            disp: 0,
+            prev: 0,
+          };
+        });
+        let px = 0,
+          py = 0,
+          active = false,
+          raf = 0,
+          reading = null; // the hovered work: [left, right, bottom (client)]
+        const tick = () => {
+          raf = 0;
+          let busy = false;
+          const ptx = active
+            ? scroller.scrollLeft + px - scroller.getBoundingClientRect().left
+            : -1e9;
+          for (const f of state) {
+            let prox = 0;
+            const dx = f.restX - ptx;
+            if (active && Math.abs(dx) < REP.radius) {
+              const fallX = 1 - Math.abs(dx) / REP.radius;
+              const r = f.el.getBoundingClientRect();
+              let vFall = 1;
+              if (py < r.top || py > r.bottom)
+                vFall =
+                  1 -
+                  smoothstep(
+                    0,
+                    REP.bandMargin,
+                    py < r.top ? r.top - py : py - r.bottom
+                  );
+              prox = Math.sign(dx || 1) * REP.maxDisp * fallX * fallX * vFall;
+            }
+            let clear = 0;
+            if (
+              reading &&
+              f.restX + f.halfW > reading[0] &&
+              f.restX - f.halfW < reading[1]
+            ) {
+              const fc = f.el.getBoundingClientRect();
+              if (fc.height > 0 && reading[2] > fc.top + REP.headTol) {
+                const toLeft = f.restX - reading[0] <= reading[1] - f.restX;
+                clear =
+                  (toLeft
+                    ? reading[0] - REP.edgeMargin - f.halfW
+                    : reading[1] + REP.edgeMargin + f.halfW) - f.restX;
+              }
+            }
+            const tgt = Math.abs(clear) > Math.abs(prox) ? clear : prox;
+            f.disp += (tgt - f.disp) * REP.lerp;
+            if (Math.abs(f.disp - f.prev) > 0.05) {
+              f.el.style.transform = `translateX(calc(-50% + ${f.disp.toFixed(1)}px))`;
+              if (REP.lean)
+                f.lean.style.transform = `rotate(${clamp((f.disp - f.prev) * REP.lean, -5, 5).toFixed(2)}deg)`;
+            }
+            f.prev = f.disp;
+            if (Math.abs(tgt - f.disp) > 0.1) busy = true;
+          }
+          // only while something moves, and only while this wall is shown
+          if ((busy || active) && face.isConnected)
+            raf = requestAnimationFrame(tick);
+        };
+        const kick = () => raf || (raf = requestAnimationFrame(tick));
+        scroller.addEventListener("pointermove", (ev) => {
+          if (ev.pointerType === "touch") return;
+          px = ev.clientX;
+          py = ev.clientY;
+          active = true;
+          kick();
+        });
+        scroller.addEventListener("pointerleave", () => {
+          active = false;
+          reading = null;
+          kick();
+        });
+        track.addEventListener("pointerover", (ev) => {
+          const piece = ev.target.closest && ev.target.closest(".piece");
+          if (!piece || ev.pointerType === "touch") return;
+          const r = piece.getBoundingClientRect(),
+            sr = scroller.getBoundingClientRect();
+          const left = r.left - sr.left + scroller.scrollLeft;
+          reading = [left, left + r.width, r.bottom];
+          kick();
+        });
+        track.addEventListener("pointerout", (ev) => {
+          const piece = ev.target.closest && ev.target.closest(".piece");
+          if (piece && !piece.contains(ev.relatedTarget)) {
+            reading = null;
+            kick();
+          }
+        });
+      }
+
       function hallEnv() {
         const vw = stage.clientWidth,
           sh = stage.clientHeight;
@@ -3398,7 +3960,7 @@
           "div",
           "lettering",
           ent,
-          `<h1>${esc(spec.title)}</h1><p class="sub">${esc(spec.blurb)}</p><p class="count">${esc(spec.count)}</p>`
+          `<h1>${esc(spec.title)}</h1><p class="sub">${esc(spec.blurb)}</p>${spec.count ? `<p class="count">${esc(spec.count)}</p>` : ""}`
         );
         if (spec.back) ent.appendChild(doorway(spec.back, e));
 
@@ -3455,6 +4017,32 @@
         if (spec.next) endEl.appendChild(doorway(spec.next, e));
         track.style.width =
           Math.max(endLeft + e.endW + (e.mobile ? 20 : 60), e.vw) + "px";
+
+        // visitors along the wall of works (or one puzzled by an empty wall)
+        const figs = spec.pieces.length
+          ? clearPlaques(
+              crowdFor(
+                spec.seed || spec.title,
+                e.entranceW,
+                layout.artRight,
+                e
+              ),
+              layout.boxes,
+              e,
+              e.entranceW,
+              layout.artRight
+            )
+          : spec.puzzled
+            ? [
+                {
+                  x: endLeft + e.endW * 0.8,
+                  h: e.mobile ? 190 : 240,
+                  op: 1,
+                  pose: "puzzled",
+                },
+              ]
+            : [];
+        if (figs.length) addFigures(face, track, scroller, figs, layout.boxes);
 
         // vertical wheel walks the wall sideways
         scroller.addEventListener(
@@ -3532,12 +4120,10 @@
         const face = buildFace({
           title: "The GoFish gallery",
           blurb: "A corridor of halls. Pick a doorway to enter one.",
-          count: `${data.halls.length} halls, ${worksLabel(data.pieces.length)}`,
           pieces: [],
           doors: data.halls.map((h) => ({
             label: h.name,
-            sub: worksLabel(h.pieces.length),
-            aria: `Enter the ${h.name} hall, ${worksLabel(h.pieces.length)}`,
+            aria: `Enter the ${h.name} hall`,
             go: () => go(h.id),
           })),
           endTitle: "End of the corridor",
@@ -3557,7 +4143,7 @@
         return {
           title: hall.name,
           blurb: hall.blurb,
-          count: `${worksLabel(hall.pieces.length)}, hall ${hall.index + 1} of ${data.halls.length}`,
+          seed: hall.id,
           pieces: hall.pieces,
           back: {
             label: "← Corridor",
@@ -3589,6 +4175,7 @@
         query: "",
         searchHalls: [], // halls with search results on screen
         fromMap: false, // the move was picked on the map
+        moveAnims: [], // the running hall-to-hall animations
       };
 
       function currentFace() {
@@ -3629,7 +4216,11 @@
 
       async function transitionTo(target) {
         if (state.busy) {
+          // a repeat of where we are going (the hash echoing a click) is no
+          // request; any other waits, and the running move hurries for it
+          if (target === state.view && state.pending === undefined) return;
           state.pending = target;
+          for (const a of state.moveAnims) a.updatePlaybackRate(3);
           return;
         }
         if (target === state.view) return;
@@ -3640,10 +4231,12 @@
         syncThumbs(false);
         setHover(null);
         try {
-          if (reduceMotion || !use3D()) await crossfade(from, target);
+          if (reduceMotion) await crossfade(from, target);
+          else if (from !== null && target !== null)
+            await hallMove(from, target);
+          else if (!use3D()) await crossfade(from, target);
           else if (from === null) await enterHall(target);
-          else if (target === null) await exitHall(from);
-          else await cornerTurn(from, target);
+          else await exitHall(from);
         } finally {
           state.busy = false;
           state.fromMap = false;
@@ -3659,9 +4252,13 @@
       // Corridor -> hall: fly to the door and through it, then the hall fades up.
       async function enterHall(id) {
         const d = doorOf(id);
-        setFace(buildFace(hallSpec(id)));
         hallView.style.opacity = "0";
         hallView.hidden = false;
+        resetRoom();
+        const face = buildFace(hallSpec(id));
+        await prepareFace(face, id, false);
+        face.style.visibility = "";
+        thumbs.hold();
         corridorView.classList.add("moving");
         // From the map the door may be far ahead or behind: start the flight
         // from a short way in front of it (the folding map hides the cut).
@@ -3679,6 +4276,7 @@
         hallView.style.opacity = "";
         corridorView.hidden = true;
         corridorView.classList.remove("moving");
+        thumbs.release();
       }
 
       // Hall -> corridor: the same flight in reverse, backing out of the door.
@@ -3702,64 +4300,140 @@
         corridorView.classList.remove("moving");
       }
 
-      // Hall -> hall: a corner turn. The hall fades out onto a small 3D
-      // junction room whose walls carry the two halls' names; the camera
-      // turns 90 degrees (right to a later hall, left to an earlier one) and
-      // the next hall fades in.
-      async function cornerTurn(fromId, toId) {
+      // Set a node's scale and opacity each frame for `dur` ms after `delay`;
+      // f(t in 0..1) -> [scale, opacity]. Speed up with updatePlaybackRate.
+      function tween(node, dur, delay, f) {
+        let rate = 1,
+          t = -delay,
+          last = null;
+        const set = (u) => {
+          const [sc, op] = f(u);
+          node.style.transform = `scale(${sc})`;
+          node.style.opacity = String(op);
+        };
+        set(0);
+        const finished = new Promise((done) => {
+          const step = (now) => {
+            if (last !== null) t += (now - last) * rate;
+            last = now;
+            const u = clamp(t / dur, 0, 1);
+            if (t >= 0) set(u);
+            if (u < 1) requestAnimationFrame(step);
+            else done();
+          };
+          requestAnimationFrame(step);
+        });
+        return { finished, updatePlaybackRate: (r) => (rate = r) };
+      }
+
+      // A hall face made ready before any move shows it: laid out (hidden) at
+      // the end it is entered from, with the frames of its first screenful
+      // loaded and decoded. PREP_MS caps the wait, so a slow network never
+      // holds up a move; frames not ready yet keep their paper placeholder.
+      async function prepareFace(face, hallId, atEnd) {
+        face.style.visibility = "hidden";
+        room.appendChild(face);
+        const sc = face._scroller;
+        sc.scrollLeft = atEnd ? sc.scrollWidth : 0;
+        const deadline = wait(PREP_MS);
+        await Promise.race([thumbs.loaded(hallId), deadline]);
+        const box = room.getBoundingClientRect();
+        const first = [...face.querySelectorAll(".art img")].filter((img) => {
+          const r = img.getBoundingClientRect();
+          return r.right > box.left && r.left < box.right;
+        });
+        for (const img of first) img.loading = "eager";
+        await Promise.race([
+          Promise.all(
+            first.map((img) =>
+              img.getAttribute("src") ? img.decode().catch(() => {}) : null
+            )
+          ),
+          deadline,
+        ]);
+      }
+
+      // Hall -> hall: walk through a doorway. The wall scales up around the
+      // door it is left by while fading onto the dark of the doorway; the next
+      // hall steps out of its own door, settling from a slight zoom. With no
+      // door in view the move is shorter and grows from the screen edge on
+      // the side the next hall lies. Only transform and opacity change.
+      async function hallMove(fromId, toId) {
         const dir =
           data.hallById.get(toId).index > data.hallById.get(fromId).index
             ? 1
             : -1;
         const old = currentFace();
         const face = buildFace(hallSpec(toId));
-        face.style.visibility = "hidden";
-        room.appendChild(face);
-        const saved = { x: cam.x, z: cam.z, yaw: cam.yaw };
-        C3.junction = buildJunction(fromId, toId, dir);
-        C3.active = C3.junction;
-        corridorView.hidden = false;
-        corridorView.classList.add("moving", "turning");
-        Object.assign(cam, { x: 0, z: 0, yaw: 0 });
-        applyCam();
-        renderNow(); // the junction is in place before the hall fades
-        let swapped = false;
-        const swap = () => {
-          if (swapped) return;
-          swapped = true;
-          old && old.remove();
-          face.style.visibility = "";
+        await prepareFace(face, toId, dir < 0);
+        const box = room.getBoundingClientRect();
+        const mid = box.height * 0.55;
+        // a door's opening, if its middle is on screen: [x, y] in the room
+        const doorAt = (f, sel) => {
+          const r = f && f.querySelector(sel)?.getBoundingClientRect();
+          if (!r || !r.width) return null;
+          const cx = r.left + r.width / 2;
+          if (cx < box.left || cx > box.right) return null;
+          return [cx - box.left, r.top + r.height * 0.6 - box.top];
         };
-        await runCam(
-          (t) => ({
-            x: 0,
-            z: 0,
-            yaw: dir * 90 * easeInOut(clamp((t - 0.1) / 0.8, 0, 1)),
-          }),
-          TURN_MS * ANIM_SCALE,
-          false,
-          (t) => {
-            if (t < 0.5)
-              hallView.style.opacity = String(
-                1 - smooth(clamp(t / 0.25, 0, 1))
-              );
-            else {
-              swap();
-              hallView.style.opacity = String(
-                smooth(clamp((t - 0.72) / 0.28, 0, 1))
-              );
-            }
-          }
+        const outDoor = doorAt(
+          old,
+          dir > 0 ? ".endwall .opening" : ".entrance .opening"
         );
-        swap();
-        hallView.style.opacity = "";
-        corridorView.hidden = true;
-        corridorView.classList.remove("moving", "turning");
-        C3.active = C3.scene;
-        disposeTree(C3.junction, junctionKeep());
-        C3.junction = null;
-        Object.assign(cam, saved);
-        applyCam();
+        const inDoor = doorAt(
+          face,
+          dir > 0 ? ".entrance .opening" : ".endwall .opening"
+        );
+        const from = outDoor || [dir > 0 ? box.width : 0, mid];
+        const to = inDoor || [dir > 0 ? 0 : box.width, mid];
+        const T = (outDoor ? MOVE_MS : JUMP_MS) * ANIM_SCALE;
+
+        const veil = el("div", "veil");
+        room.insertBefore(veil, room.firstChild);
+        room.classList.add("moving");
+        thumbs.hold();
+        // promote both walls and paint the new one (still transparent) a
+        // couple of frames before anything moves, so the first frame of the
+        // move has no painting to do
+        face.style.transformOrigin = `${to[0]}px ${to[1]}px`;
+        face.style.opacity = "0";
+        face.style.visibility = "";
+        face.style.willChange = "transform, opacity";
+        if (old) {
+          old.style.transformOrigin = `${from[0]}px ${from[1]}px`;
+          old.style.willChange = "transform, opacity";
+        }
+        await nextFrame();
+        await nextFrame();
+        performance.mark("hall-move"); // a test hook: where the move starts
+        // driven from rAF, not WAAPI: Chrome rasterizes a scale animation at
+        // its largest scale up front (an 80 ms frame), but a will-change
+        // layer whose transform is set frame by frame keeps its raster
+        const outS = outDoor ? 2.2 : 1.6;
+        const anims = [
+          tween(face, T * 0.58, T * 0.42, (t) => {
+            const e = 1 - (1 - t) ** 3;
+            return [1.12 - 0.12 * e, e];
+          }),
+        ];
+        if (old)
+          anims.push(
+            tween(old, T * 0.6, 0, (t) => [
+              1 + (outS - 1) * t ** 1.6,
+              t < 0.5 ? 1 - t / 5 : 0.9 * (1 - (t - 0.5) / 0.5) ** 1.5,
+            ])
+          );
+        state.moveAnims = anims;
+        if (state.pending !== undefined)
+          anims.forEach((a) => a.updatePlaybackRate(3));
+        await Promise.all(anims.map((a) => a.finished));
+        state.moveAnims = [];
+        old && old.remove();
+        face.style.transform = face.style.opacity = "";
+        face.style.transformOrigin = face.style.willChange = "";
+        veil.remove();
+        room.classList.remove("moving");
+        thumbs.release();
       }
 
       // Reduced motion: no camera moves, a short crossfade between views.
@@ -3779,9 +4453,10 @@
             setFace(face);
             hallView.hidden = false;
           } else {
+            await prepareFace(face, to, false);
             face.style.opacity = "0";
+            face.style.visibility = "";
             face.classList.add("fading");
-            room.appendChild(face);
             await nextFrame();
             await nextFrame();
             face.style.opacity = "";
@@ -3828,15 +4503,16 @@
         });
         state.searchHalls = [...new Set(hits.map((p) => p.hall))];
         syncThumbs(true); // frames fill in as their halls' packs arrive
-        const halls = state.searchHalls.length;
         const face = buildFace({
           title: "Search results",
           blurb: `Works whose title or description mentions “${q}”.`,
           count: hits.length
-            ? `${worksLabel(hits.length)} in ${halls} ${halls === 1 ? "hall" : "halls"}`
+            ? `${hits.length} ${hits.length === 1 ? "result" : "results"}`
             : "No works match",
           pieces: hits,
           showHall: true,
+          seed: "search:" + q,
+          puzzled: true,
           back: { label: "← Clear search", go: () => closeSearch(true) },
           endTitle: hits.length ? "End of the results" : "Nothing here yet",
           endNote: hits.length
@@ -3909,16 +4585,13 @@
           const b = el("button", "map-room " + side, mapPlan);
           b.type = "button";
           b.style.gridRow = `${rows - h.index - 1} / span 2`;
-          b.setAttribute(
-            "aria-label",
-            `${h.name} hall, ${worksLabel(h.pieces.length)}`
-          );
+          b.setAttribute("aria-label", `${h.name} hall`);
           const shown = h.pieces
             .filter((p) => p.hasThumb && thumbs.teaser(p.id))
             .slice(0, 4);
           b.innerHTML =
             `<span class="mr-name">${esc(h.name)}</span>` +
-            `<span class="mr-count">${worksLabel(h.pieces.length)}</span>` +
+            `<span class="mr-count">You are here</span>` +
             `<span class="mr-thumbs">${shown
               .map(
                 (p) =>
@@ -3989,9 +4662,27 @@
           0,
           target.offsetTop + mapPlan.offsetTop - mapPaper.clientHeight / 2
         );
+        placeFold();
         void mapPaper.offsetWidth;
         requestAnimationFrame(() => mapSheet.classList.add("open"));
         (map.rooms.get(state.view) || map.spine).focus({ preventScroll: true });
+      }
+      // The folded sheet sits on the folded map in the hands: one panel's
+      // width, at the bottom of the screen. The raised sheet's hands hold its
+      // lower corners. Measured without transforms (offset*).
+      function placeFold() {
+        const top = mapSheet.getBoundingClientRect().top;
+        const w = mapPaper.offsetWidth,
+          h = mapPaper.offsetHeight,
+          left = mapPaper.offsetLeft,
+          bottom = top + mapPaper.offsetTop + h;
+        const cover = innerWidth <= 640 ? 44 : 56; // the cover panel, px
+        mapPaper.style.setProperty("--fold-sx", (cover / w).toFixed(4));
+        mapPaper.style.setProperty("--fold-sy", ((cover * 1.5) / h).toFixed(4));
+        mapPaper.style.setProperty("--fold-y", innerHeight - 8 - bottom + "px");
+        mapSheet.style.setProperty("--hl", left + "px");
+        mapSheet.style.setProperty("--hr", left + w + "px");
+        mapSheet.style.setProperty("--hy", mapPaper.offsetTop + h + "px");
       }
       function closeMap(refocus) {
         if (!map.open) return;
@@ -4016,12 +4707,7 @@
       // =======================================================================
       function buildDirectory() {
         for (const h of data.halls) {
-          const a = el(
-            "a",
-            "chip",
-            chipsNav,
-            `${esc(h.name)} <span class="n">${h.pieces.length}</span>`
-          );
+          const a = el("a", "chip", chipsNav, esc(h.name));
           a.href = "#" + h.id;
           a.dataset.id = h.id;
           a.addEventListener("click", (ev) => {
@@ -4036,6 +4722,7 @@
       }
       function markDirectory() {
         markMap();
+        document.body.classList.toggle("in-hall", state.view !== null);
         const searching = !!state.query;
         const target = state.view;
         corridorBtn.toggleAttribute("aria-current", false);
