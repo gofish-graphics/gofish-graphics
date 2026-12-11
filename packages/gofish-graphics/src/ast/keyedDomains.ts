@@ -21,6 +21,7 @@
 // (`GoFishNode.sharing()`), never a claim or a pixel.
 
 import * as Interval from "../util/interval";
+import { getValueScale } from "./data";
 import { childRole, type SharingPlan } from "./constraints/compose";
 import { unionChildSpaces } from "./graphicalOperators/alignment";
 import { isTiedUnit, rootDepth, unitVarNames, type UnitVar } from "./measure";
@@ -65,6 +66,10 @@ export type KeyedNode = ScopeSpaced & {
    *  (`scaleScopes.ts`). */
   _scales?: Scales;
   axisDemand: [AxisTicks | undefined, AxisTicks | undefined];
+  /** Set on a node with a size of its own: per axis, what its size is
+   *  (`dims.ts`), whose factor (`getValueScale`) says how long it draws a
+   *  value of its unit. */
+  ownDims?: readonly ({ size?: unknown } | undefined)[];
   sharing(): SharingPlan;
 };
 
@@ -133,7 +138,9 @@ type KeyedDomain = DomainId & {
 };
 
 /** What sizes the glyphs of one unit in one scope
- *  ({@link KeyedDomains.glyphScale}). */
+ *  ({@link KeyedDomains.glyphScale}). `statedTop` is how long the top of
+ *  the domain the scope states is drawn, in the unit
+ *  (`KeyedDomains.drawnTop`). */
 export type GlyphScale = {
   width: number;
   statedTop?: number;
@@ -383,6 +390,41 @@ export class KeyedDomains {
     });
   }
 
+  /** The largest factor a mark of each unit in each scope draws a value
+   *  at ({@link drawnTop}), by the unit's key in its scope
+   *  (`scopedUnitKey`). */
+  private readonly factors = new Map<string, number>();
+
+  /** Record the factor `node`'s own size on `axis` draws a value of its
+   *  unit at (`getValueScale`: a circle of `r` is `2r` across), in the
+   *  scope that owns the unit there. */
+  private addFactor(node: KeyedNode, seat: Seat, axis: 0 | 1): void {
+    const size = node.ownDims?.[axis]?.size;
+    const unit = unitKeyOf(node._underlyingSpace?.[axis]);
+    if (size === undefined || unit === undefined) return;
+    const key = scopedUnitKey(rootFor(seat.scope, unit), unit);
+    this.factors.set(
+      key,
+      Math.max(this.factors.get(key) ?? 1, getValueScale(size))
+    );
+  }
+
+  /** How long the top of the domain `d` of `spaceRoot` states is drawn,
+   *  in its unit: the stated top, its end farthest from 0, which is in
+   *  the values a channel reads, times the largest factor a mark of the
+   *  unit in the scope draws a value at ({@link addFactor}). A glyph and
+   *  a length of the space read it alike. Undefined when the scope states
+   *  no domain for the unit. */
+  private drawnTop(spaceRoot: KeyedNode, d: KeyedDomain): number | undefined {
+    const stated = d.rule.values;
+    if (stated === undefined) return undefined;
+    const factor =
+      d.unit === undefined
+        ? 1
+        : (this.factors.get(scopedUnitKey(spaceRoot, d.unit)) ?? 1);
+    return Math.max(Math.abs(stated[0]), Math.abs(stated[1])) * factor;
+  }
+
   /** Record the axes drawn over each keyed domain, from the `axisDemand`
    *  stamps `resolveAxes` left on the seated nodes ({@link recordDemand}).
    *  The types are the ones the table was built from, so this reads only the
@@ -417,6 +459,7 @@ export class KeyedDomains {
     for (const axis of [0, 1] as const) {
       const seat = seats[axis];
       if (seat.top === node) this.addTop(seat, axis, seat.topType);
+      this.addFactor(node, seat, axis);
     }
 
     if (node._space !== undefined) {
@@ -627,10 +670,9 @@ export class KeyedDomains {
 
   /** What sizes the glyphs of a unit in a scope (a key from
    *  {@link glyphUnitKey}, #972): the width of its widest keyed domain
-   *  there, on either axis, which is its widest glyph; the top of the
-   *  domain its scope states, if it states one (in the unit's values, so
-   *  a glyph of a value at the top is that times the factor its mark
-   *  draws a value at); and the `size` its scope states, if any. */
+   *  there, on either axis, which is its widest glyph; how long the top of
+   *  the domain its scope states is drawn, if it states one
+   *  ({@link drawnTop}); and the `size` its scope states, if any. */
   glyphScale(key: string): GlyphScale {
     return (
       (this.glyphScales ??= this.glyphScalesByUnit()).get(key) ?? {
@@ -656,13 +698,9 @@ export class KeyedDomains {
             prior.width = width;
             continue;
           }
-          const stated = d.rule.values;
           scales.set(key, {
             width,
-            statedTop:
-              stated === undefined
-                ? undefined
-                : Math.max(Math.abs(stated[0]), Math.abs(stated[1])),
+            statedTop: this.drawnTop(spaceRoot, d),
             size: statedSize(this.scalesOf(spaceRoot), domainNames(d))?.size,
           });
         }
@@ -670,14 +708,12 @@ export class KeyedDomains {
   }
 
   /** The σ the `size` a scope states fixes for the keyed domain a node
-   *  maps on `axis` ({@link domainOf}): the size over the top of the
-   *  domain, its end farthest from 0, so a value at the top is drawn that
-   *  many pixels long. Undefined when the scope that owns the domain's unit
-   *  states no size for it, or the domain is all 0. TODO(#1324): a stated
-   *  domain's top is in the channel's values, and a length of the space
-   *  drawn at a factor of its value (a circle in a row, `2r`) is that
-   *  factor longer at it; only a glyph's room carries the factor
-   *  (`glyphScale`), so here the top is drawn the factor too long. */
+   *  maps on `axis` ({@link domainOf}): the size over how long the top of
+   *  the domain is drawn, so a mark of the top value is that many pixels
+   *  long. The top is the stated one, drawn at its marks' factor
+   *  ({@link drawnTop}), or else the collected domain's end farthest from
+   *  0, which the marks already drew at it. Undefined when the scope that
+   *  owns the domain's unit states no size for it, or the domain is all 0. */
   statedSigma(
     node: KeyedNode,
     axis: 0 | 1,
@@ -689,7 +725,9 @@ export class KeyedDomains {
     const d = this.domains.get(key.spaceRoot)?.[axis].get(key.key);
     if (d === undefined) return undefined;
     const size = statedSize(this.scalesOf(key.spaceRoot), domainNames(d));
-    const top = Math.max(Math.abs(d.interval.min), Math.abs(d.interval.max));
+    const top =
+      this.drawnTop(key.spaceRoot, d) ??
+      Math.max(Math.abs(d.interval.min), Math.abs(d.interval.max));
     return size === undefined || !(top > 0) ? undefined : size.size / top;
   }
 

@@ -2400,6 +2400,25 @@ async function sizes() {
     near(Math.max(...freeRow), 40),
     freeRow
   );
+  const statedRow = rowSizes(
+    await row({ count: { domain: [0, 160], size: 40 } })
+  );
+  check(
+    "on a row with a stated domain the stated top is size wide: 40 of 160 is half",
+    near(Math.max(...statedRow), 20) && near(Math.min(...statedRow), 10),
+    statedRow
+  );
+  const statedRowR = rowSizes(
+    await chart(lakes, { w: 400, h: 200, scales: { count: { domain: [0, 80], size: 40 } } })
+      .flow(spread({ by: "lake", dir: "x", spacing: 8 }))
+      .mark(circle({ r: "count" }))
+      .toDisplayList({ axes: false, legend: false })
+  );
+  check(
+    "and with r: a circle of the stated top is size across",
+    near(Math.max(...statedRowR), 20),
+    statedRowR
+  );
 
   const bars = (scales: any, size: object = { w: 300, h: 200 }) =>
     chart(lakes, { ...size, scales })

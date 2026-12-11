@@ -1687,9 +1687,12 @@ room, the same for every glyph, so the points bound σ by the range over the
 glyph of the top of the unit's domain in the scope
 (`KeyedDomains.glyphScale`). That glyph is the widest one, or, where the
 scope states the domain, the glyph a value at the stated top would be: the
-top times the largest factor the unit's marks draw a value at (a circle's
-diameter is `2r`, or `2/√π · √area`; `getValueScale`, which `scaleValue`
-records on the value it scales). The range is the `size` the scope's
+top times the largest factor the unit's marks in the scope draw a value at
+(a circle's diameter is `2r`, or `2/√π · √area`; `getValueScale`, which
+`scaleValue` records on the value it scales). The keyed domain table records
+that factor per unit and scope as it walks the tree (`KeyedDomains.addFactor`),
+and one function reads it (`KeyedDomains.drawnTop`), for a glyph and for a
+length of the space alike. The range is the `size` the scope's
 `scales` entry states for the unit (`{ Population: { size: 60 } }`), and
 with none an internal constant (`GLYPH_ROOM_PX`, 30 px), the fallback for a
 glyph with nothing to fill. A stated `size` bounds the unit's σ even where
@@ -2029,7 +2032,11 @@ unit its key names, so a unit that is the square root of that one (an area
 channel's length) takes the square roots of its ends (`rootDepth`,
 `statedRule`). An entry's `size` fixes the unit's σ in the scope that owns
 it: the top of the domain, its end farthest from 0, is drawn that many
-pixels long (`KeyedDomains.statedSigma`). Every sized site that maps a
+pixels long (`KeyedDomains.statedSigma`). A stated top is in the values a
+channel reads, so it is drawn at the largest factor the unit's marks draw a
+value at (`KeyedDomains.drawnTop`, the same rule a glyph's room reads): a
+row of circles with `{ count: { domain: [0, 200], size: 40 } }` draws a
+circle of 200 fish 40 px across. Every sized site that maps a
 domain of the unit (the render root, a node with a literal size, a node
 that solves its scales in layout) takes that σ instead of solving one
 (`ScopeRegistry.fit`'s `stated`), so its claim is only pixels, laid out and
@@ -2038,10 +2045,7 @@ that shares the unit's domain with the chart around it, which sizes every
 mark of the unit at one σ, so it is an error (`checkScaleKeys`), except on
 the render root, which owns every unit. The table keeps each scope root's
 `scales` as it was built (`scopeScales`), since chrome elaboration later
-moves them onto the ring around the chart. TODO(#1324): a length of the
-space (a circle in a row) with a stated domain maps the stated top without
-its mark's factor, which only a glyph's room carries, so a row of circles
-with both `domain` and `size` draws its top circle the factor too wide. A key names a unit
+moves them onto the ring around the chart. A key names a unit
 by a column, quantity or declared unit name of its class, or of the unit it
 is the square root of (`UnitVar.rootOf`, `unitVarNames`), so `rain` names the
 `√rain` an area channel draws. Nothing else starts a

@@ -84,7 +84,6 @@ import { CoordinateTransform } from "./coordinateTransforms/coord";
 import {
   getValue,
   getValueField,
-  getValueScale,
   getValueFieldType,
   isValue,
   MaybeValue,
@@ -1967,10 +1966,8 @@ export class GoFishNode {
     const p = this.parent;
     const i = p?.indexOfChild(this);
     const span = i === undefined ? undefined : p!.sharing().cells?.[dim].get(i);
-    const scale = getValueScale(this.ownDims?.[dim]?.size);
-    if (span === undefined) return { kind: "point", scale };
+    if (span === undefined) return { kind: "point" };
     return {
-      scale,
       kind: "cell",
       axis: dim,
       span,

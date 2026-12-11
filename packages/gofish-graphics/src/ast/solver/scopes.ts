@@ -251,13 +251,10 @@ const GLYPH_ROOM_PX = 30;
 
 /** One glyph's room on one axis ({@link ScopeRegistry.fitGlyphs}): the
  *  point it is placed at, or the cell it is placed in, which is `span` data
- *  wide on `axis`, with `width` the width of the glyph's own domain. `scale`
- *  is the factor its mark draws a value at (`getValueScale`: a circle's
- *  diameter is `2r`). */
-export type GlyphRoom = { scale: number } & (
+ *  wide on `axis`, with `width` the width of the glyph's own domain. */
+export type GlyphRoom =
   | { kind: "point" }
-  | { kind: "cell"; axis: 0 | 1; span: number; width: number }
-);
+  | { kind: "cell"; axis: 0 | 1; span: number; width: number };
 
 /** The bounds a glyph unit's rooms set on its σ ({@link
  *  ScopeRegistry.fitGlyphs}): the bound its points set (`Infinity`: none
@@ -294,8 +291,7 @@ export class ScopeRegistry {
    *  whose scope states a `size`, is bounded so that a glyph of the top
    *  of its domain is that size, else {@link GLYPH_ROOM_PX}, long. The top
    *  is its widest glyph, or, where the scope states the domain, a glyph
-   *  of the stated top: the top times the largest factor its marks draw a
-   *  value at. See
+   *  of the stated top (`KeyedDomains.drawnTop`). See
    *  [glyph sizes](/internals/core/underlying-space#glyph-sizes-and-lengths-of-the-space). */
   fitGlyphs(
     rooms: Iterable<readonly [string, GlyphRoom]>,
@@ -303,7 +299,6 @@ export class ScopeRegistry {
   ): void {
     const atPoint = new Set<string>();
     const glyphs = new Map<string, GlyphUnit>();
-    const factors = new Map<string, number>();
     for (const [unit, room] of rooms) {
       let g = glyphs.get(unit);
       if (g === undefined)
@@ -311,7 +306,6 @@ export class ScopeRegistry {
           unit,
           (g = { pointSigma: Infinity, cellFit: [Infinity, Infinity] })
         );
-      factors.set(unit, Math.max(factors.get(unit) ?? 0, room.scale));
       if (room.kind === "point") atPoint.add(unit);
       else if (!(room.span >= 0 && room.width >= 0))
         throw new Error(
@@ -328,8 +322,7 @@ export class ScopeRegistry {
     for (const [unit, g] of glyphs) {
       const { width, statedTop, size } = scaleOf(unit);
       if (!atPoint.has(unit) && size === undefined) continue;
-      const top =
-        statedTop === undefined ? width : statedTop * factors.get(unit)!;
+      const top = statedTop ?? width;
       if (!(top >= 0))
         throw new Error(
           `[gofish:layout] the glyph unit "${unit}" has a domain ${top} ` +

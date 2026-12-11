@@ -1180,3 +1180,12 @@ export const RowMax: StoryObj = {
       lakeRow({ count: { size: 40 } }).render(container)
     ),
 };
+
+// `domain: [0, 200], size: 40`: a circle of 200 fish is 40 px across, so
+// Lake B's 137 fish are 40 * sqrt(137 / 200) = 33 px across.
+export const RowAt: StoryObj = {
+  render: () =>
+    corpus((container) =>
+      lakeRow({ count: { domain: [0, 200], size: 40 } }).render(container)
+    ),
+};
