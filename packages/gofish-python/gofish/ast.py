@@ -2606,6 +2606,10 @@ def _check_levels_fit(who: str, column_type: Dict[str, Any]) -> None:
     schema.ts, which explains the rule."""
     for level in column_type.get("HasLevels", {}).get("levels", []):
         for cls, accepts in _ACCEPTS.items():
+            # In a named unit of levels the levels are the unit's values, so
+            # its HasUnit accepts what the levels do (JS ``rejectingTrait``).
+            if cls == "HasUnit":
+                continue
             if cls in column_type and not accepts(level, column_type[cls]):
                 raise TypeError(
                     f"{who} has the level {_show_level(level)}, which is not "
@@ -2764,6 +2768,14 @@ def _unit_type_of(name: Optional[str], domain: Any, traits: Any) -> Dict[str, An
     return type_
 
 
+
+class UnitValue(dict):
+    """A value of a unit written by hand, ``Tone("muted")``: the
+    ``{type: "unitValue", unit, value}`` wire shape, where ``unit`` is the
+    unit's type. A dict subclass, so it crosses the IR bridge unchanged and
+    an option's key renaming passes it through as a channel value."""
+
+
 class Unit:
     """A unit: ``Unit(name, domain=..., traits=[...])``, or
     ``Unit(domain=..., traits=[...])`` with no name. Mirrors JS ``Unit``::
@@ -2821,6 +2833,25 @@ class Unit:
 
     def __setattr__(self, key: str, value: Any) -> None:
         raise AttributeError("Unit is immutable.")
+
+    def __call__(self, value: Union[str, int, float]) -> "UnitValue":
+        """A value of the unit that no column supplied, written by hand:
+        ``Tone("muted")``, ``USD(1200)``. A channel takes it where it takes
+        a field, and it maps through the scale of its unit. Mirrors JS
+        ``unitValue`` in schema.ts, and raises its messages."""
+        name = self.name
+        who = "Unit" if name is None else f"Unit({json.dumps(name)})"
+        levels = self._type.get("HasLevels", {}).get("levels")
+        if levels is not None and value not in levels:
+            shown = ", ".join(_show_level(v) for v in levels)
+            raise ValueError(
+                f"{who}({_show_level(value)}): the unit's values are {shown}."
+            )
+        if levels is None and not _is_number(value):
+            raise ValueError(
+                f"{who}({_show_level(value)}): a value of the unit is a number."
+            )
+        return UnitValue(type="unitValue", unit=self.type, value=value)
 
     @staticmethod
     def time(zone: str = "UTC") -> "Unit":

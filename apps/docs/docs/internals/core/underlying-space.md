@@ -2616,7 +2616,24 @@ for `Domain.continuous`, so no domain is "not supported yet"), and
 `Trait.diverging` needs a domain or a midpoint; `Trait.summable` needs a name, since adding up is a trait
 of a unit and a unit is known by its name. A unit with no name writes no
 `HasUnit`, so its columns are typed one by one, as before the unit existed.
-Two units of one name with different domains are not compared yet.
+Two units of one name with different domains are not compared yet. A named
+unit of levels (`Unit("tone", { domain: Domain.discrete([...]) })`) has
+its levels for values: its `HasUnit` names them, so a `scales` key can name
+the unit, and it accepts what the levels do (`rejectingTrait` skips it).
+
+A unit is also a function (#1324 step 3.1). `UnitDefinition`'s constructor
+returns a function with the class's prototype, so `instanceof` still holds,
+and calling it with a value gives a value of the unit that no column
+supplied (`unitValue`): `Tone("muted")`, `USD(1200)`. It is a
+`DatumValueImpl` with the unit's type as its `fieldType` and no `field`
+(`isUnitValue` reads exactly that), and, for a named unit, the unit as its
+quantity, so on a size channel it joins the unit's columns in the type walk
+and is drawn at their σ, with no rule of its own. On the wire it is
+`{ type: "unitValue", unit, value }`, the unit's type record and the value
+(`toJSON`; `unwrapOpts` reads it back). A color scale takes it in by its
+unit's key, like a column in the unit, but adds the unit's declared levels
+to the domain instead of the value (see
+[Color scales](/internals/layout/color-scales#values-of-a-unit-written-by-hand)).
 
 A column type is a record keyed by trait name (`ColumnType`), and the engine
 reads only the traits, never the definition. Seven column traits exist, and

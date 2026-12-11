@@ -92,7 +92,7 @@ import {
 } from "./data";
 import { color6 } from "../color";
 import { hasUnits, tieUnit, Units, withUnits } from "./measure";
-import { orderByLevels, type HasLevels } from "./schema";
+import { isUnitValue, orderByLevels, type HasLevels } from "./schema";
 import {
   hasOrigin,
   CONTINUOUS,
@@ -214,6 +214,10 @@ export type ColorUnit = {
    *  pattern value, laid out before anything lowers through the scale
    *  (`layoutPatterns`). */
   patterns?: ScalePatterns;
+  /** Set when no value read from data reached the scale's domain, only
+   *  values of a unit written by hand (`Tone("muted")`): the unit declared
+   *  its values, and the scale gets no legend. */
+  declared?: true;
 };
 
 /** The domain of a color scale: the values of one unit ({@link colorKey})
@@ -229,6 +233,10 @@ type ColorDomain = ColorValues & {
    *  ({@link rangeKey}), in first-seen order: ranges equal by value are
    *  one scale. */
   drawn: Map<string, ColorUnit>;
+  /** Whether a value read from data reached it, not only values of a unit
+   *  written by hand (`Tone("muted")`): a legend is drawn only for a scale
+   *  whose domain came from data. */
+  fromData?: boolean;
 };
 
 /** Ids for the parts of a range that have no value to compare (a
@@ -367,7 +375,10 @@ const drawnScale = (
   const key = config === undefined ? DEFAULT_RANGE : rangeKey(config);
   const known = domain.drawn.get(key);
   if (known !== undefined) return known;
-  const unit: ColorUnit = { fields: new Set(domain.fields) };
+  const unit: ColorUnit = {
+    fields: new Set(domain.fields),
+    ...(domain.fromData ? {} : { declared: true as const }),
+  };
   if (config === undefined) {
     const color = (unit.color = new Map());
     for (const value of domain.values)
@@ -1547,14 +1558,25 @@ export class GoFishNode {
 
   /** Add the value of every data paint of this subtree to its domain, in
    *  first-seen order: a node's own before its children's, the children
-   *  in order. */
+   *  in order. A value of a unit written by hand (`Tone("muted")`,
+   *  `isUnitValue`) adds the values its unit declares, its levels in
+   *  order, and never itself: the unit declares its values, so there is
+   *  nothing to collect. A domain any other value reaches came from data
+   *  (`fromData`). */
   private collectColorValues(): void {
+    const add = (domain: ColorDomain, val: unknown) => {
+      if (domain.seen.has(val)) return;
+      domain.seen.add(val);
+      domain.values.push(val);
+    };
     const visit = (n: GoFishNode) => {
       for (const [paint, domain] of n.paintDomains()) {
-        const val = getValue(paint);
-        if (!domain.seen.has(val)) {
-          domain.seen.add(val);
-          domain.values.push(val);
+        if (isUnitValue(paint))
+          for (const level of paint.fieldType!.HasLevels?.levels ?? [])
+            add(domain, level);
+        else {
+          add(domain, getValue(paint));
+          domain.fromData = true;
         }
         const field = getValueField(paint);
         if (field !== undefined) domain.fields.add(field);

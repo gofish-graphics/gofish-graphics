@@ -1044,6 +1044,7 @@ export type ChannelValue =
   | FieldAccessor
   | DistAccessor
   | DatumValue
+  | UnitValue
   | BridgeLambdaSentinel;
 
 /** The parameters of each distribution family, by name, as
@@ -1205,6 +1206,16 @@ export interface DatumValue {
    *  `datum(v).lighten(t)` / `.darken(t)`. */
   colorOps?: ColorOp[];
   [key: string]: unknown;
+}
+
+/** A value of a unit written by hand, the unit called with a value
+ *  (`Tone("muted")`, `USD(1200)`): it maps through the scale of its unit,
+ *  as a value of a column in the unit would. `unit` is the unit's type, as
+ *  a schema's wire record writes it (`{ HasUnit, HasLevels, ... }`). */
+export interface UnitValue {
+  type: "unitValue";
+  unit: { [trait: string]: unknown };
+  value: string | number;
 }
 
 /** Python-bridge sentinel for a remote callable. The JS side issues an RPC for each datum. */

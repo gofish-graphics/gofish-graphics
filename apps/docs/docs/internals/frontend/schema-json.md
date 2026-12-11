@@ -997,9 +997,29 @@ for the API.
           "$ref": "#/$defs/DatumValue"
         },
         {
+          "$ref": "#/$defs/UnitValue"
+        },
+        {
           "$ref": "#/$defs/BridgeLambdaSentinel"
         }
       ]
+    },
+    "UnitValue": {
+      "description": "A value of a unit written by hand, the unit called with a value (Tone(\"muted\"), USD(1200)): it maps through the scale of its unit. unit is the unit's type, as a schema's wire record writes it.",
+      "type": "object",
+      "required": ["type", "unit", "value"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "unitValue"
+        },
+        "unit": {
+          "type": "object"
+        },
+        "value": {
+          "type": ["string", "number"]
+        }
+      }
     },
     "DatumValue": {
       "description": "A data value, emitted by datum(v): it maps through the scale of the slot it is in. A channel value, a cut slice weight, or a Constraint.position coordinate.",

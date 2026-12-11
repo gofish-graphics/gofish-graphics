@@ -883,6 +883,19 @@ function walkChannelValue(value: unknown, path: string, ctx: Context): void {
     walkDatumValue(obj, path, ctx);
     return;
   }
+  if (obj.type === "unitValue") {
+    if (!isObject(obj.unit))
+      ctx.errors.push({
+        path: `${path}.unit`,
+        message: "a unit value's unit must be the unit's type record",
+      });
+    if (typeof obj.value !== "string" && typeof obj.value !== "number")
+      ctx.errors.push({
+        path: `${path}.value`,
+        message: "a unit value's value must be a string or a number",
+      });
+    return;
+  }
   if (obj.type === "field") {
     walkFieldAccessor(obj, path, ctx);
     return;

@@ -554,18 +554,14 @@ async function main() {
       SrcUnit.duration.type.HasUnit?.traits?.CanSum !== undefined &&
         SrcUnit.duration.name === "duration"
     );
-    // The levels-fit rule: text levels are not amounts, numbers are.
-    const textUnit = await errorOf(() =>
+    // In a named unit of levels the levels are the unit's values, so text
+    // levels take a name (`Unit("tone", { domain })`, #1324).
+    check(
+      "a record with text levels and a unit names the levels",
       columnTypeOf("r", {
         HasLevels: { levels: LEVELS5 },
         HasUnit: { unit: "pts" },
-      })
-    );
-    check(
-      "a record with text levels and a unit is an error",
-      textUnit ===
-        `schema: column "r" has the level "SD", which is not a value HasUnit accepts.`,
-      textUnit
+      }).HasUnit?.unit === "pts"
     );
     check(
       "numeric levels take a unit",
@@ -709,12 +705,6 @@ async function main() {
         () => Unit("USD", { levels: [1] } as any),
         `Unit("USD") has the unknown option "levels". A unit takes domain ` +
           `and traits.`,
-      ],
-      [
-        "text levels in a named unit",
-        () => Unit("pts", { domain: Domain.discrete(["low", "high"]) }),
-        `Unit("pts") has the level "low", which is not a value HasUnit ` +
-          `accepts.`,
       ],
       [
         "a level listed twice",

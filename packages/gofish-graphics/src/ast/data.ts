@@ -89,6 +89,14 @@ type DatumValue = {
   field?: string;
 };
 
+/** The WIRE shape of a value of a unit written by hand (`Tone("muted")`):
+ *  the unit's type, as a schema's wire record writes it, and the value. */
+export type UnitValueWire = {
+  type: "unitValue";
+  unit: ColumnType;
+  value: unknown;
+};
+
 /**
  * Datum wrapper instance, as built by `datum(...)` / `value(...)` in JS. A
  * class (not a plain object) so `.offset(px)` can CHAIN while the serialized
@@ -163,7 +171,12 @@ export class DatumValueImpl {
     );
   }
 
-  toJSON(): DatumValue {
+  toJSON(): DatumValue | UnitValueWire {
+    // A value of a unit written by hand (`Tone("muted")`, schema.ts's
+    // `unitValue`) has a unit's type and no column: the wire carries the
+    // type, since no schema declares it.
+    if (this.field === undefined && this.fieldType !== undefined)
+      return { type: "unitValue", unit: this.fieldType, value: this.datum };
     return {
       type: this.type,
       datum: this.datum,

@@ -13,6 +13,7 @@ Unit(name); // a unit
 Unit(name, { domain, traits }); // a unit with a domain and traits
 Unit({ domain, traits }); // a unit with no name: a type of levels
 Unit({ traits: [Trait.diverging(0)] }); // a unit with no name: numbers that diverge from 0
+unit(value); // a value of the unit that no column supplied: Tone("muted"), USD(1200)
 
 Domain.discrete(levels); // the values are `levels`: HasLevels
 Domain.extent(); // a scale's domain is its values' extent, not rounded
@@ -99,9 +100,19 @@ A column record takes the keys `name` and `unit`. Any other key is an error.
   diverge from a value, which needs neither. A unit with a domain and no name
   types its columns' levels and adds no unit to an axis title. Two such
   units are not compared with each other.
-- A named unit with a domain is a unit whose amounts are its levels, so its
-  levels must be numbers: `Unit("stars", { domain: Domain.discrete([1, 2, 3]) })`.
-  Text levels in a named unit are an error.
+- A named unit with a domain is a unit whose values are its levels, and the
+  name keys its scale in a chart's [`scales`](/js/api/core/chart#scales):
+  `Unit("stars", { domain: Domain.discrete([1, 2, 3]) })`,
+  `Unit("tone", { domain: Domain.discrete(["ink", "muted"]) })`.
+- A unit is also a function. Called with a value, it gives a value of the
+  unit that no column supplied: `Tone("muted")`, `USD(1200)`. A channel
+  takes it where it takes a field (`fill: Tone("muted")`,
+  `h: USD(1200)`). It is drawn through the scale of its unit, found the way
+  a field's scale is, so a color comes from the unit's `scales` entry and a
+  length shares the unit's scale with its columns. It adds nothing to the
+  scale's domain: a unit of levels declares its values. A scale that only
+  such values reach draws no legend. A value the unit does not have (not one
+  of its levels, or not a number in a unit of amounts) is an error.
 - `domain` takes a `Domain` value. A bare list, or an interval, is an error.
   A domain that is an interval of numbers is not supported yet.
 - `Domain.extent()` is not a unit's domain: it is the `domain` of an entry

@@ -215,6 +215,19 @@ title reads it yet; `label.angle: "auto"` uses it to decide whether a hidden
 category row is still named somewhere (see
 [Axes](/internals/frontend/axes#automatic-label-angle-label-angle-auto)).
 
+### Values of a unit written by hand
+
+A value of a unit written by hand (`fill: Tone("muted")`, schema.ts's
+`unitValue`) is keyed by its unit (`colorKey` reads its type's `HasUnit`)
+and answers to the unit's name (`colorNames` reads its quantity), so it is
+drawn through the same scale as a column in the unit, found by the same
+walk. `collectColorValues` adds the unit's declared levels to the domain
+for it, in order, and never the value: the unit declares its values, so
+there is nothing to collect, and a palette list gives each level its place
+in the declaration. A domain that a value read from data reaches is marked
+`fromData`; a scale drawn over one that none reaches is `declared`, and
+`drawsLegend` (`gofish.tsx`) draws no legend for it.
+
 ### One domain per field
 
 A unit has one domain in a scope, for position, size and color alike. A

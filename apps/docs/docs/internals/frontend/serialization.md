@@ -412,13 +412,17 @@ per-option plumbing, and the descriptor's `positional` field goes first
 across the wire when those options are left out.
 
 Channel values (`h`, `w`, `fill`, …) accept bare primitives (the
-shorthand path) or one of three explicit tagged objects:
+shorthand path) or one of four explicit tagged objects:
 
 - `field(name)` → `{type: "field", name}` — per-row accessor, scaled.
 - `datum(x)` → `{type: "datum", datum: x, measure?}` — inline value, scaled.
+- `unit(x)`, a unit called with a value (`Tone("muted")`) →
+  `{type: "unitValue", unit, value: x}`, where `unit` is the unit's type
+  record: a value of the unit no column supplied, scaled by the unit's
+  scale. `unwrapOpts` (`fromJSON.ts`) reads it back with `unitValue`.
 - `literal(x)` → `{type: "literal", value: x}` — inline constant, not scaled.
 
-These three mirror Vega-Lite's `field` / `datum` / `value` trichotomy.
+`field`, `datum` and `literal` mirror Vega-Lite's `field` / `datum` / `value` trichotomy.
 
 ### Non-finite numbers
 

@@ -1178,6 +1178,27 @@ class TestSchema:
         }
         assert repr(stars) == "Unit('stars', domain=Domain.discrete([1, 2, 3, 4, 5]), traits=[Trait.ordered()])"
 
+    def test_unit_called_with_a_value(self):
+        # A unit called with a value is a value of the unit that no column
+        # supplied: JS `unitValue`, the same wire node.
+        mood = Unit("mood", domain=Domain.discrete(["calm", "quiet"]))
+        node = (
+            chart([{"k": "a", "v": 1}])
+            .flow(spread(by="k", dir="x"))
+            .mark(rect(h="v", fill=mood("quiet")))
+            .to_ir()["root"]["mark"]
+        )
+        assert node["fill"] == {
+            "type": "unitValue",
+            "unit": mood.type,
+            "value": "quiet",
+        }
+        with pytest.raises(ValueError, match=r'the unit\'s values are "calm", "quiet"'):
+            mood("loud")
+        assert Unit("USD")(1200)["value"] == 1200
+        with pytest.raises(ValueError, match=r"a value of the unit is a number"):
+            Unit("USD")("lots")
+
     def test_unit_is_a_definition(self):
         usd = Unit("USD")
         assert usd.name == "USD" and repr(usd) == "Unit('USD')"
@@ -1279,11 +1300,6 @@ class TestSchema:
                 lambda: Unit("USD", traits=["summable"]),  # type: ignore[list-item]
                 'Unit("USD") has the trait \'summable\'. A unit\'s traits are '
                 "Trait.ordered(), Trait.diverging() and Trait.summable().",
-            ),
-            (
-                lambda: Unit("pts", domain=Domain.discrete(["low", "high"])),
-                'Unit("pts") has the level "low", which is not a value HasUnit '
-                "accepts.",
             ),
             (
                 lambda: Domain.discrete(["a", "b", "a"]),

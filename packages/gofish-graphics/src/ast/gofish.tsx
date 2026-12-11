@@ -153,10 +153,12 @@ export type PixelPosScales = [
 export type AxesOptions = boolean | { x?: AxisOptions; y?: AxisOptions };
 
 /** Whether a color scale has anything for a legend to show: keys, or a
- *  gradient's extent. */
+ *  gradient's extent, over a domain that came from data (a scale of only
+ *  values of a unit written by hand, `Tone("muted")`, gets no legend). */
 const drawsLegend = (scale: ColorUnit): scale is ColorUnit & ColorScale =>
-  (scale.color !== undefined && scale.color.size > 0) ||
-  scale.scaleFn !== undefined;
+  scale.declared !== true &&
+  ((scale.color !== undefined && scale.color.size > 0) ||
+    scale.scaleFn !== undefined);
 
 /** The color scales a node owns that its legend draws. */
 const legendScales = (node: GoFishNode): ColorScale[] =>

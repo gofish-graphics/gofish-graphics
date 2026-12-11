@@ -5,7 +5,7 @@
 import type { StackBaseline } from "./constraints/distribute";
 import type { Baseline } from "../families/baseline";
 import { loadTemporal, temporal } from "./calendar";
-import { tagArray } from "./data";
+import { DatumValueImpl, tagArray } from "./data";
 import { DURATION, INSTANT, meetInto, type UnitOccurrence } from "./measure";
 import { discrete } from "../families/domain";
 import { isDistData } from "./dist";
@@ -247,7 +247,10 @@ const isDate = (v: unknown): boolean =>
 
 const TRAITS = Object.keys(ACCEPTS) as (keyof ColumnType)[];
 
-/** The first trait of `type` that does not accept `v` ({@link ACCEPTS}). */
+/** The first trait of `type` that does not accept `v` ({@link ACCEPTS}).
+ *  In a named unit of levels (`Unit("tone", { domain:
+ *  Domain.discrete([...]) })`) the levels are the unit's values, so its
+ *  `HasUnit` names them and accepts what the levels do. */
 const rejectingTrait = (
   type: ColumnType,
   v: unknown
@@ -255,6 +258,7 @@ const rejectingTrait = (
   TRAITS.find(
     (k) =>
       type[k] !== undefined &&
+      !(k === "HasUnit" && type.HasLevels !== undefined) &&
       !(ACCEPTS[k] as (v: unknown, c: unknown) => boolean)(v, type[k])
   );
 
@@ -340,12 +344,35 @@ export type UnitType = Pick<
  * `Unit.time()`): the traits every column in the unit has (`type`). It is
  * immutable, and is meant to be declared once and used by every column in
  * the unit.
+ *
+ * A unit is also a function: called with a value, it gives a value of the
+ * unit that no column supplied (`Tone("muted")`, `USD(1200)`), which a
+ * channel takes where it takes a field ({@link unitValue}).
  */
 export class UnitDefinition {
-  constructor(readonly type: UnitType) {
+  declare readonly type: UnitType;
+  constructor(type: UnitType) {
     for (const c of Object.values(type)) freezeDeep(c);
     Object.freeze(type);
-    Object.freeze(this);
+    // The instance is the function that makes the unit's values, with this
+    // class's prototype, so it is still a `UnitDefinition`.
+    const unit = ((value: Level) =>
+      unitValue(unit as unknown as UnitDefinition, value)) as unknown as {
+      type: UnitType;
+    };
+    Object.setPrototypeOf(unit, new.target.prototype);
+    // A function's own `name` and `length` would hide the unit's.
+    delete (unit as { name?: unknown }).name;
+    delete (unit as { length?: unknown }).length;
+    Object.defineProperty(unit, "type", { value: type, enumerable: true });
+    Object.freeze(unit);
+    return unit as unknown as UnitDefinition;
+  }
+
+  /** The definition whose traits are `type`, typed as the function it is
+   *  ({@link Unit}). */
+  static of(type: UnitType): Unit {
+    return new UnitDefinition(type) as Unit;
   }
 
   /** The unit's name, if it has one: two units are the same when their
@@ -363,8 +390,54 @@ function freezeDeep(value: unknown): void {
   Object.freeze(value);
 }
 
-/** A unit definition ({@link UnitDefinition}). */
-export type Unit = UnitDefinition;
+/** A unit definition ({@link UnitDefinition}), which is also the function
+ *  that makes its values ({@link unitValue}). */
+export type Unit = UnitDefinition & ((value: Level) => DatumValueImpl);
+
+/** How a value of a unit is written in a message. */
+const levelText = (v: unknown): string => JSON.stringify(v) ?? String(v);
+
+/**
+ * `unit(value)`: a value of `unit` that no column supplied, written by hand
+ * (`Tone("muted")`, `USD(1200)`). A channel takes it where it takes a
+ * field's value: it is looked up in the scale of its unit, found by the same
+ * walk as any mark's scale, and is drawn as a value of a column in the unit
+ * would be. It never joins the domain the scale collects from the data: the
+ * unit declares its values. It records the unit's type and no column
+ * (`getValueFieldType`, {@link isUnitValue}), and, for a unit with a name,
+ * the unit as its quantity, so a size channel joins it to the unit's
+ * columns. The value must be one the unit has: one of its levels, or a
+ * number.
+ */
+export function unitValue(unit: UnitDefinition, value: Level): DatumValueImpl {
+  const type = unit.type;
+  const who = unitWho(unit.name);
+  const levels = type.HasLevels?.levels;
+  if (levels !== undefined && !levels.includes(value))
+    throw new Error(
+      `${who}(${levelText(value)}): the unit's values are ` +
+        `${levels.map(levelText).join(", ")}.`
+    );
+  if (levels === undefined && rejectingTrait(type, value) !== undefined)
+    throw new Error(
+      `${who}(${levelText(value)}): a value of the unit is a number.`
+    );
+  return new DatumValueImpl(
+    value,
+    type.HasUnit === undefined ? undefined : { unit: type.HasUnit },
+    undefined,
+    undefined,
+    undefined,
+    type
+  );
+}
+
+/** Whether `v` is a value of a unit written by hand ({@link unitValue}):
+ *  it has a unit's type and was read from no column. */
+export const isUnitValue = (v: unknown): v is DatumValueImpl =>
+  v instanceof DatumValueImpl &&
+  v.field === undefined &&
+  v.fieldType !== undefined;
 
 /** How the unit `name` is written in a message. */
 const unitWho = (name: string | undefined): string =>
@@ -380,14 +453,14 @@ const unitWho = (name: string | undefined): string =>
  * but no name is a type of levels for the columns that use it, with no
  * unit for an axis to show.
  */
-export function Unit(name: string, options?: UnitOptions): UnitDefinition;
-export function Unit(options: UnitOptions): UnitDefinition;
+export function Unit(name: string, options?: UnitOptions): Unit;
+export function Unit(options: UnitOptions): Unit;
 export function Unit(
   nameOrOptions: string | UnitOptions,
   options?: UnitOptions
-): UnitDefinition {
+): Unit {
   if (typeof nameOrOptions === "string")
-    return new UnitDefinition(unitTypeOf(nameOrOptions, options ?? {}));
+    return UnitDefinition.of(unitTypeOf(nameOrOptions, options ?? {}));
   // Python's `Unit` raises the same message, with code spelled in Python.
   if (
     options !== undefined ||
@@ -398,7 +471,7 @@ export function Unit(
     throw new Error(
       `Unit: the name must be a string, got ${String(nameOrOptions)}`
     );
-  return new UnitDefinition(unitTypeOf(undefined, nameOrOptions));
+  return UnitDefinition.of(unitTypeOf(undefined, nameOrOptions));
 }
 
 /** The traits of the unit `name` with `options` ({@link UnitType}),
@@ -518,12 +591,12 @@ function unitTypeOf(name: string | undefined, options: UnitOptions): UnitType {
  *  milliseconds, and an axis over it is a time axis. Instants do not add up;
  *  a difference of two is in {@link Unit.duration}. A column of JS `Date`
  *  values is in `Unit.time()` without a schema entry. */
-Unit.time = ({ zone = "UTC" }: { zone?: string } = {}): UnitDefinition =>
-  new UnitDefinition({ HasUnit: { ...INSTANT, zone } });
+Unit.time = ({ zone = "UTC" }: { zone?: string } = {}): Unit =>
+  UnitDefinition.of({ HasUnit: { ...INSTANT, zone } });
 
 /** The unit of a span of time, a difference of two instants
  *  ({@link Unit.time}). Durations add up. */
-Unit.duration = new UnitDefinition({ HasUnit: DURATION });
+Unit.duration = UnitDefinition.of({ HasUnit: DURATION });
 
 /** A column record in `chart`'s `schema`: the quantity the column's values
  *  are amounts of (`name`, `HasQuantity`), and the unit they are in

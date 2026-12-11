@@ -39,7 +39,7 @@ import {
 } from "../ast/marks/createOperator";
 import { Frontend } from "gofish-ir";
 import { RESOLVE_ROWS } from "../ast/channels";
-import { applySchema } from "../ast/schema";
+import { applySchema, UnitDefinition, unitValue } from "../ast/schema";
 import {
   callBridge,
   callForRows,
@@ -213,6 +213,10 @@ export function unwrapOpts(value: any, bridge?: DeriveBridge): any {
   if (Array.isArray(value)) {
     return value.map((item) => unwrapOpts(item, bridge));
   }
+  // A value of a unit written by hand (`Tone("muted")`): the unit's wire
+  // type and the value.
+  if (value.type === "unitValue")
+    return unitValue(UnitDefinition.of(value.unit), value.value);
   if (typeof value.__gofish_lambda === "string") {
     if (bridge === undefined) {
       throw new Error(
