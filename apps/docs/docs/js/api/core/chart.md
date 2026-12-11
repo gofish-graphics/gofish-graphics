@@ -32,8 +32,9 @@ never mistaken for data.
 `data` (`T`) is the dataset to visualize.
 
 `options` holds the chart-level options. See [Axes](#axes) for the full `axes`
-shape, [Legend](#legend) for `legend`, [`Color.palette()`](/js/api/color/palette) and
-[`Color.gradient()`](/js/api/color/gradient) for `color`, and
+shape, [Legend](#legend) for `legend`, [Scales](#scales) for `scales` (with
+[`Color.palette()`](/js/api/color/palette) and
+[`Color.gradient()`](/js/api/color/gradient) for the `color` of an entry), and
 [`Schema`](/js/api/core/schema) for `schema`.
 
 ::: gofish-ref ChartOptions
@@ -247,11 +248,39 @@ Every chart shares its scales with the chart around it, and the render root
 owns them all: one domain per unit for position, size and color. `scales`
 gives a chart a scale of its own for some units.
 
-| Value                         | The chart owns                      |
-| ----------------------------- | ----------------------------------- |
-| omitted, `"shared"` (default) | no scale                            |
-| `"independent"`               | the scale of every unit it uses     |
-| `{ rain: "independent" }`     | the scale of `rain`; the rest share |
+| Value                                 | The chart owns                      |
+| ------------------------------------- | ----------------------------------- |
+| omitted, `"shared"` (default)         | no scale                            |
+| `"independent"`                       | the scale of every unit it uses     |
+| `{ rain: { domain: "independent" } }` | the scale of `rain`; the rest share |
+
+A record has one entry per unit, and each entry is a record of the parts of
+the unit's scale the chart states: `domain` and `color`. A part an entry
+leaves out is the one around it, so an entry that states only a `color` owns
+no scale. An entry holds both parts at once:
+
+```ts
+chart(rain, {
+  scales: {
+    rain: { domain: "independent", color: Color.gradient("blues") },
+  },
+});
+```
+
+The two keys `discrete` and `continuous` name a kind of values, not a unit.
+Their `color` is the color range of every unit that states none of its own:
+`discrete` takes a palette and `continuous` a gradient. A unit of numbers takes
+the `continuous` color when the chart states one, and the `discrete` color
+otherwise; any other unit takes the `discrete` color.
+
+```ts
+chart(seafood, { scales: { discrete: { color: Color.palette("tableau10") } } });
+chart(scores, { scales: { continuous: { color: Color.gradient("blues") } } });
+chart(seafood, { scales: { species: { color: Color.palette("tableau10") } } });
+```
+
+A column or unit named `discrete` or `continuous` cannot be a key: naming one
+is an error.
 
 A chart owns two kinds of scale. A continuous position or size is keyed by
 its unit: a column, a quantity or a declared unit's name. A color is keyed by
@@ -286,7 +315,7 @@ the column's schema declares, else the column. So a domain never mixes
 units. Every color read from data takes a scale, a fill's and a stroke's
 alike: `stroke: d => d.rain > 50 ? "black" : "white"` draws in palette colors and has legend entries. A literal color is
 given as a constant. A function reads no column, so its values have a scale
-of their own. A color statement (`color`) gives the range of the
+of their own. A color statement (an entry's `color`) gives the range of the
 scales of the values under it. It does not give their domain: two charts
 that state one gradient on one column share one extent. When two charts
 state different ranges for one column, the first wins.
@@ -295,7 +324,7 @@ state different ranges for one column, the first wins.
 chart(rain, { w: 520, h: 160 })
   .flow(spread({ by: "station", dir: "x", spacing: 40 }))
   .mark(
-    chart({ scales: { rain: "independent" } })
+    chart({ scales: { rain: { domain: "independent" } } })
       .flow(spread({ by: "quarter", dir: "x" }))
       .mark(rect({ h: "rain" }))
   )

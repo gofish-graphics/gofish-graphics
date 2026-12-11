@@ -434,7 +434,7 @@ These are unconstrained `.layer` tiers, so they share both axes.
 
 ```ts
 // llm-bench reference create/hexbin (branch worktree-llm-benchmark-design)
-chart(cells, { color: ORANGES })
+chart(cells, { scales: { continuous: { color: ORANGES } } })
   .flow(group({ by: "key" }))
   .mark(polygon({ points: "ring", fill: "count" }))
   .layer(
@@ -701,7 +701,7 @@ under question 1. Each decision is marked **Decided**. The others stay open.
    [#1122](https://github.com/gofish-graphics/gofish-graphics/issues/1122).
 
    `scales` on `chart` and `layer` is the named opt-out:
-   `chart({ scales: { rain: "independent" } })` starts a space root for
+   `chart({ scales: { rain: { domain: "independent" } } })` starts a space root for
    `rain` only. Since a coordinate transform no longer starts a space, the
    Gapminder rows use it: `layer({ scales: "independent", axes: false })`.
    Each row moves by 0.5 px more than the one above it, because the coord
@@ -849,7 +849,7 @@ In GoFish it is on the panel's chart:
 chart(rain, { w: 520, h: 160 })
   .flow(spread({ by: "station", dir: "x", spacing: 40 }))
   .mark(
-    chart({ scales: { rain: "independent" } })
+    chart({ scales: { rain: { domain: "independent" } } })
       .flow(spread({ by: "quarter", dir: "x" }))
       .mark(rect({ h: "rain" }))
   );

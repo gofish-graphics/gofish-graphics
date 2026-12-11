@@ -177,7 +177,10 @@ is the middle of its Neutral bar, and the rows keep the gaps between their
 bars:
 
 ```ts
-chart(survey, { color: likertColors, axes: { x: false, y: true } })
+chart(survey, {
+  scales: { discrete: { color: likertColors } },
+  axes: { x: false, y: true },
+})
   .flow(
     spread({ by: "question", dir: "y" }),
     spread({

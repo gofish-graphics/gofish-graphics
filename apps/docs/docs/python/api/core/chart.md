@@ -33,8 +33,8 @@ supports (pandas, polars, pyarrow, a DuckDB relation, ...), or
 [`select_all()` / `ref()`](#cross-chart-references) for a layer reference.
 
 The chart-level options are keyword arguments. Any other keyword raises a
-`TypeError`. See [Axes](#axes) for the full `axes` shape and
-[`Schema`](/python/api/core/schema) for `schema`.
+`TypeError`. See [Axes](#axes) for the full `axes` shape, [Scales](#scales)
+for `scales`, and [`Schema`](/python/api/core/schema) for `schema`.
 
 ::: gofish-ref ChartOptions
 :::
@@ -42,8 +42,8 @@ The chart-level options are keyword arguments. Any other keyword raises a
 Chart-level options are passed as keyword arguments:
 
 ```python
-chart(data, color=Color.palette("tableau10"))
-chart(data, color=Color.gradient("blues"), coord=Coord.clock())
+chart(data, scales={"discrete": {"color": Color.palette("tableau10")}})
+chart(data, scales={"continuous": {"color": Color.gradient("blues")}}, coord=Coord.clock())
 ```
 
 Returns a `ChartBuilder` with [`.flow()`](/python/api/core/flow),
@@ -51,7 +51,7 @@ Returns a `ChartBuilder` with [`.flow()`](/python/api/core/flow),
 
 ::: tip
 Chart **size** is set on [`.render()`](/python/api/core/render), not `chart()` —
-`render(w=500, h=300)`. `coord` and `color` are `chart()` options; `axes` can be
+`render(w=500, h=300)`. `coord` and `scales` are `chart()` options; `axes` can be
 set on either, as in JS. `padding` is a `chart()` option only: the room
 between a polar chart's circle and the edge of its box.
 :::
@@ -254,11 +254,35 @@ Every chart shares its scales with the chart around it, and the render root
 owns them all: one domain per unit for position, size and color. `scales`
 gives a chart a scale of its own for some units.
 
-| Value                         | The chart owns                      |
-| ----------------------------- | ----------------------------------- |
-| omitted, `"shared"` (default) | no scale                            |
-| `"independent"`               | the scale of every unit it uses     |
-| `{ rain: "independent" }`     | the scale of `rain`; the rest share |
+| Value                                 | The chart owns                      |
+| ------------------------------------- | ----------------------------------- |
+| omitted, `"shared"` (default)         | no scale                            |
+| `"independent"`                       | the scale of every unit it uses     |
+| `{"rain": {"domain": "independent"}}` | the scale of `rain`; the rest share |
+
+A dict has one entry per unit, and each entry is a dict of the parts of the
+unit's scale the chart states: `"domain"` and `"color"`. A part an entry
+leaves out is the one around it, so an entry that states only a `"color"`
+owns no scale. An entry holds both parts at once:
+
+```python
+chart(rain, scales={"rain": {"domain": "independent", "color": Color.gradient("blues")}})
+```
+
+The two keys `"discrete"` and `"continuous"` name a kind of values, not a
+unit. Their `"color"` is the color range of every unit that states none of
+its own: `"discrete"` takes a palette and `"continuous"` a gradient. A unit of
+numbers takes the `"continuous"` color when the chart states one, and the
+`"discrete"` color otherwise; any other unit takes the `"discrete"` color.
+
+```python
+chart(seafood, scales={"discrete": {"color": Color.palette("tableau10")}})
+chart(scores, scales={"continuous": {"color": Color.gradient("blues")}})
+chart(seafood, scales={"species": {"color": Color.palette("tableau10")}})
+```
+
+A column or unit named `discrete` or `continuous` cannot be a key: naming one
+is an error.
 
 A chart owns two kinds of scale. A continuous position or size is keyed by
 its unit: a column, a quantity or a declared unit's name. A color is keyed by
@@ -293,7 +317,7 @@ the column's schema declares, else the column. So a domain never mixes
 units. Every color read from data takes a scale, a fill's and a stroke's
 alike: `stroke=lambda d: "black" if d["rain"] > 50 else "white"` draws in palette colors and has legend entries. A literal color is
 given as a constant. A function reads no column, so its values have a scale
-of their own. A color statement (`color=`) gives the range of the
+of their own. A color statement (an entry's `"color"`) gives the range of the
 scales of the values under it. It does not give their domain: two charts
 that state one gradient on one column share one extent. When two charts
 state different ranges for one column, the first wins.
@@ -303,7 +327,7 @@ state different ranges for one column, the first wins.
     chart(rain, w=520, h=160)
     .flow(spread(by="station", dir="x", spacing=40))
     .mark(
-        chart(scales={"rain": "independent"})
+        chart(scales={"rain": {"domain": "independent"}})
         .flow(spread(by="quarter", dir="x"))
         .mark(rect(h="rain"))
     )

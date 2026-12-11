@@ -17,19 +17,27 @@ covers:
 
 ```ts
 // Palette — discrete colors, cycles by index or maps by key
-chart(data, { color: Color.palette("tableau10") });
-chart(data, { color: Color.palette(["#e41a1c", "#377eb8", "#4daf4a"]) });
-chart(data, { color: Color.palette({ Salmon: "#e15759" }) }); // unmapped → "#ccc"
+chart(data, { scales: { discrete: { color: Color.palette("tableau10") } } });
+chart(data, {
+  scales: {
+    discrete: { color: Color.palette(["#e41a1c", "#377eb8", "#4daf4a"]) },
+  },
+});
+chart(data, {
+  scales: { discrete: { color: Color.palette({ Salmon: "#e15759" }) } },
+}); // unmapped → "#ccc"
 
 // Gradient — continuous, interpolates in CIE Lab (D65) via culori
-chart(data, { color: Color.gradient("blues") });
-chart(data, { color: Color.gradient(["#f7fbff", "#6b0808"]) });
+chart(data, { scales: { continuous: { color: Color.gradient("blues") } } });
+chart(data, {
+  scales: { continuous: { color: Color.gradient(["#f7fbff", "#6b0808"]) } },
+});
 ```
 
 Combined with marks:
 
 ```ts
-chart(seafood, { color: Color.palette("tableau10") })
+chart(seafood, { scales: { discrete: { color: Color.palette("tableau10") } } })
   .flow(
     spread("lake", { dir: "x" }),
     spread("species", { dir: "x", spacing: 0 })
@@ -86,7 +94,7 @@ Color.gradient(stops); // constructor
 2. Dispatch on `_tag`:
    - `"gradient"` → compute numeric min/max, build one continuous scale via `createGradientScale(config, [min, max])` and store it (with the domain) on the color scale as a `ContinuousColorScale`. The domain is collected over the scale's scope, not over the chart that states the gradient: every value that scale maps, which is every value of its column under the chart that owns it (see below). So sibling charts that each state one gradient share one extent, whatever their order (#1422). No per-value color map is enumerated for gradients. A gradient maps numbers: a scale with no numeric value (a categorical column the statement reaches) is left categorical, has no colorbar, and takes `color6` as a scale no statement reaches does, so its values are drawn as colors and listed in the legend.
    - `"palette"` → assign `assignPaletteColor(config, key, index)` per value into the `color` map (`CategoricalScale`). The values are collected over the scale's scope too, so a value's index, and its color, is its place among every value of the scale, and sibling charts that each state one palette give two keys two colors.
-3. Falls back to `color6` cycling for every scale no statement gave a range, whether or not a `colorConfig` is set
+3. Falls back to `color6` cycling for every scale no statement gave a range, whether or not a chart states a color
 
 A color scale belongs to a scope and to a unit. The scope is the chart that
 owns the values' scale: the nearest chart around the node that holds them
@@ -127,11 +135,19 @@ column's even when they are the same categories: `fill: "station"` beside
 `stroke: d => d.station` lists each station twice. Reading both from the
 column (`stroke: "station"`) gives them one scale.
 
-A statement (a chart's `color`, its node's `colorConfig`) is applied where it
-is made, to the scales of the values under it. Ranges are not keyed by unit
-yet (#1324): the first statement to reach a scale gives its range, a
-palette's or a gradient's, and a `resolved` flag on the scale keeps a later
-one from changing it. So two charts that state different ranges on one
+A statement is a `color` in a chart's or a layer's `scales`
+(`GoFishNode.applyScaleColors`, read off the node's `_scales`). It is applied
+where it is made, to the scales of the values under it. Each scale takes the
+`color` of the entry its values answer to (a key that names their column,
+quantity or declared unit: `scales: { species: { color: P } }`, matched
+through the names the pass records on the scale, `ColorUnit.names`), else the
+color of the kind key for its values: `continuous` (a gradient) for a scale
+with a numeric value, when the chart states one, else `discrete` (a palette).
+A scale of numbers with no `continuous` color is categorical, as one no
+statement reaches is. The first statement to reach a scale gives its range,
+a palette's or a gradient's, and a `resolved` flag on the scale keeps a later
+one from changing it (#1324 step 1c will honor a nested statement for its own
+subtree). So two charts that state different ranges on one
 column (two gradients, or a palette and a gradient) both draw the first. A
 scope's legend draws one entry per scale it owns, the render root's beside
 the whole graphic and a nested chart's beside that chart, unless its `legend`
@@ -229,7 +245,7 @@ already recorded the subtree's color encodings in the render session.
 | `src/color.ts`            | `resolveColorChannel` — shared categorical/continuous lookup + color ops for mark fills; the public `mix` (see above)              |
 | `src/colorModes.ts`       | Registers the culori color modes (`culori/fn`) and exports the parse/convert/hex helpers, `blend`, and `apcaContrast` (colorjs.io) |
 | `src/ast/shapes/rect.tsx` | Resolves fill/stroke via `resolveColorChannel`                                                                                     |
-| `src/ast/marks/chart.ts`  | `ChartOptions.color?: ColorConfig`; passes `colorConfig` to render                                                                 |
+| `src/ast/scaleScopes.ts`  | `Scales` (one record per unit, `{ domain?, color? }`, and the kind keys `discrete` and `continuous`); `checkScalesShape`           |
 | `src/lib.ts`              | Exports `palette`, `gradient`, `assignGradientColor`, `ColorConfig`, `PaletteScale`, `GradientScale`                               |
 
 ---

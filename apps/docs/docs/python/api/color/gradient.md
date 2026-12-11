@@ -4,7 +4,10 @@
 Color.gradient(stops)
 ```
 
-Creates a continuous color scale. Colors are interpolated across the numeric
+Creates a continuous color scale. Pass it as the `"color"` of an entry in a
+chart's [`scales`](/python/api/core/chart#scales): one column's
+(`{"rain": {"color": ...}}`), or every numeric column's
+(`{"continuous": {"color": ...}}`). Colors are interpolated across the numeric
 range of the `fill` field.
 
 | `stops` type | Behavior                                       |
@@ -16,12 +19,12 @@ range of the `fill` field.
 from gofish import chart, spread, rect, Color
 
 # Named scheme
-chart(data, color=Color.gradient("viridis")).flow(
+chart(data, scales={"continuous": {"color": Color.gradient("viridis")}}).flow(
     spread(by="category", dir="x")
 ).mark(rect(h="value", fill="temperature"))
 
 # Custom stops
-chart(data, color=Color.gradient(["#f7fbff", "#08306b"]))
+chart(data, scales={"continuous": {"color": Color.gradient(["#f7fbff", "#08306b"])}})
 ```
 
 **Built-in schemes:** `"viridis"`, `"blues"`, `"reds"`

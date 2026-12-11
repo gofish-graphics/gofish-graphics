@@ -2013,7 +2013,10 @@ intervals at the top of every sharing set with that unit. The top of a set is
 where it stops: a child its parent detaches or nests, or the space root. The
 space root is a function of the unit: the nearest scope around the set that
 owns the unit. The render root owns every unit; a chart or a layer with
-`scales` (`scaleScopes.ts`) owns the units it names. A key names a unit
+`scales` (`scaleScopes.ts`) owns the units whose entry states
+`domain: "independent"` (`{ rain: { domain: "independent" } }`), or every
+unit with `scales: "independent"`. An entry is a record of the parts of the
+unit's scale it states; one that states only a `color` owns nothing. A key names a unit
 by a column, quantity or declared unit name of its class, or of the unit it
 is the square root of (`UnitVar.rootOf`, `unitVarNames`), so `rain` names the
 `√rain` an area channel draws. Nothing else starts a
