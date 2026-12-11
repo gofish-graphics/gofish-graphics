@@ -175,3 +175,9 @@ packages/gofish-graphics/stories/forwardsyntax/Bar/StackNeedsCanSum.stories.tsx:
 # Scale scopes: the mark is a JS function that picks each panel's options
 # from its rows.
 packages/gofish-graphics/stories/forwardsyntax/ScaleScopes.stories.tsx::ZoomedInset
+
+# Coord Solids: each story's projection is an object { project, facing,
+# outline } built by a JS helper (stories/forwardsyntax/solids.ts). A
+# projection object holds functions, which have no wire form; Python names a
+# projection by its string only. The library ships no named solids.
+packages/gofish-graphics/stories/forwardsyntax/CoordSolids.stories.tsx

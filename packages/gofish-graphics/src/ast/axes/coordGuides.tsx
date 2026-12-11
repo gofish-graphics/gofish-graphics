@@ -35,7 +35,7 @@
  * axes.
  */
 
-import { ticks as d3Ticks } from "d3-array";
+import { ticksIn } from "../steps";
 import type { DisplayList } from "gofish-ir";
 import { GoFishNode } from "../_node";
 import type { GoFishAST } from "../_ast";
@@ -52,9 +52,11 @@ import {
   isCONTINUOUS,
   isORDINAL,
   isUNDEFINED,
+  spaceSteps,
   spaceTitle,
   type UnderlyingSpace,
 } from "../underlyingSpace";
+import type { HasUnit } from "../schema";
 import { scopeFrame, type ScopeSolution } from "../solver/scopes";
 import { yDirection } from "../axisDirection";
 import {
@@ -481,6 +483,10 @@ export type GuideFrame = {
   /** The scope the coord solved on each axis: its data-to-coordinate map. */
   scopes: [ScopeSolution | undefined, ScopeSolution | undefined];
   traits: AxisTraits[];
+  /** The unit each coordinate is in, when the space declares one
+   *  (`Coordinate.unit`): its steps tick an axis whose content has none of
+   *  its own. */
+  units: (HasUnit | undefined)[];
   /** The coordinates' names (`theta`, `r`; `x`, `y` where none). */
   names: string[];
   /** How the coordinates sit in the box (`coordinateMap`). */
@@ -574,7 +580,7 @@ function coordinateGeometry(
  * cyclically: in a box of two coordinates that is the other one.
  */
 export function coordGuides(read: GuideRead[], frame: GuideFrame): Guides {
-  const { transform: T, budget, spaces, scopes, traits, names } = frame;
+  const { transform: T, budget, spaces, scopes, traits, units, names } = frame;
   const n = names.length;
   const before = (k: number): number => (k + n - 1) % n;
   const { map } = frame;
@@ -739,7 +745,9 @@ export function coordGuides(read: GuideRead[], frame: GuideFrame): Guides {
         if (c !== undefined) ticks.push({ c, text: key });
       }
     } else if (map !== undefined) {
-      // The ticks are the round values of the data the axis holds. On an
+      // The ticks are the round values of the data the axis holds, on the
+      // steps of its unit: the content's, else the coordinate's (degrees
+      // on a geo space), else the decimal steps (`ticksIn`). On an
       // axis that cycles, the data may start anywhere in the turn and run
       // past its end, around again (a domain-inherent case: a coordinate
       // past one period is the same point as one inside it). Its ticks are
@@ -760,7 +768,12 @@ export function coordGuides(read: GuideRead[], frame: GuideFrame): Guides {
       const eps = 1e-9 * Math.max(1, Math.abs(hi));
       const inTurn = (c: number) =>
         cycle === undefined ? c : ((c % cycle) + cycle) % cycle;
-      ticks = d3Ticks(Math.min(vLo, vHi), Math.max(vLo, vHi), count)
+      ticks = ticksIn(
+        Math.min(vLo, vHi),
+        Math.max(vLo, vHi),
+        count,
+        spaceSteps(space) ?? units[k]?.steps
+      )
         .map((v) => ({ c: map(v), text: fmtNum(v) }))
         .filter(({ c }) => inTurn(c) >= lo - eps && inTurn(c) <= hi + eps);
     }

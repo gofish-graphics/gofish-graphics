@@ -1,14 +1,23 @@
 /**
- * `Coord.geo` on a solid (`solid.ts`) and the cut at the horizon
- * (`horizon.ts`): where known points land on each solid, which way they
- * face, the outline against the silhouette, what a chart draws on the far
- * side, and the IR round trip.
+ * `Coord.geo` with a projection that faces the reader (`{ project, facing,
+ * outline }`) and the cut at the horizon (`horizon.ts`). The surfaces are the
+ * story helper's solids of revolution (stories/forwardsyntax/solids.ts): the
+ * library ships none, so the helper is checked here as well, for where known
+ * points land, which way they face, and the outline against the silhouette.
+ * Then what a chart draws on the far side, the error for `facing` without
+ * `outline`, and that a projection by name crosses the wire.
  *
  * Run: `pnpm build && tsx src/tests/solids.test.ts` (wired as
  * `pnpm test:solids`).
  */
 import { Frontend } from "gofish-ir";
-import { solidProjection } from "../ast/coordinateTransforms/solid";
+import {
+  solid,
+  lemon,
+  hotDog,
+  egg,
+  type SolidView,
+} from "../../stories/forwardsyntax/solids";
 // @ts-ignore -- dist may not exist at typecheck time; the test script builds first.
 import * as GoFish from "../../dist/index.js";
 import { check, items, report, type Pt } from "./testHelpers";
@@ -16,7 +25,8 @@ import { check, items, report, type Pt } from "./testHelpers";
 const { chart, circle, polygon, line, scatter, group, Coord, Serialize } =
   GoFish as any;
 
-const SOLIDS = ["lemon", "hotDog", "egg"] as const;
+const PROFILES = { lemon, hotDog, egg };
+const SOLIDS = Object.keys(PROFILES) as (keyof typeof PROFILES)[];
 const near = (p: Pt, q: Pt, eps = 1e-6) =>
   Math.abs(p[0] - q[0]) < eps && Math.abs(p[1] - q[1]) < eps;
 
@@ -31,7 +41,7 @@ function knownPoints() {
     egg: [1, 1.32],
   } as const;
   for (const name of SOLIDS) {
-    const s = solidProjection(name);
+    const s = solid(PROFILES[name]);
     const [r, half] = sizes[name];
     check(`${name}: (0, 0) is the middle`, near(s.project([0, 0]), [0, 0]));
     check(
@@ -53,15 +63,16 @@ function knownPoints() {
       `${name}: (90, 0) is on the edge`,
       Math.abs(s.facing([90, 0])) < 1e-6
     );
-    // `spin` turns the solid: the longitude facing the reader is -spin.
-    const spun = solidProjection(name, { spin: 40 });
+    // `rotate` turns the solid as d3-geo turns the globe: the longitude
+    // facing the reader is -lambda.
+    const spun = solid(PROFILES[name], { rotate: [40, 0] });
     check(
-      `${name}: spin 40 puts longitude -40 in the middle`,
+      `${name}: rotate [40, 0] puts longitude -40 in the middle`,
       near(spun.project([-40, 0]), [0, 0]) && spun.facing([-40, 0]) > 0.9
     );
     // `axis` [90, 0] lays the solid's axis along the equator: the point at
     // longitude 90 is its north end.
-    const laid = solidProjection(name, { axis: [90, 0] });
+    const laid = solid(PROFILES[name], { axis: [90, 0] });
     check(
       `${name}: axis [90, 0] draws longitude 90 at the north end`,
       near(laid.project([90, 0]), [0, half], 1e-4)
@@ -74,12 +85,12 @@ function knownPoints() {
  *  surface does, within a pixel at 400 pixels of height. */
 function outlineIsSilhouette() {
   const views = [
-    { spin: 20, tilt: 18 },
-    { axis: [90, 0] as Pt, spin: 110, tilt: 12, roll: -90 },
-    { spin: 10, tilt: 25, roll: -12 },
-  ];
+    { rotate: [20, -18] },
+    { axis: [90, 0], rotate: [110, -12, -90] },
+    { rotate: [10, -25, -12] },
+  ] satisfies SolidView[];
   SOLIDS.forEach((name, i) => {
-    const s = solidProjection(name, views[i]);
+    const s = solid(PROFILES[name], views[i]);
     const ring = s.outline().map(s.project);
     const surface: Pt[] = [];
     for (let lon = -180; lon < 180; lon += 0.5)
@@ -142,7 +153,7 @@ function outlineIsSilhouette() {
  *  shape across it is joined along the outline, and grid draws the
  *  outline, closed. */
 async function drawn() {
-  const coord = () => Coord.geo("egg");
+  const coord = () => Coord.geo(solid(egg));
   const dots = [
     { lon: 0, lat: 0 },
     { lon: 180, lat: 0 },
@@ -237,22 +248,46 @@ async function drawn() {
   );
 }
 
-/** The solid's options cross the wire and render as the chart does. */
-async function roundTrip() {
+/** `facing` says where to cut, and the cut pieces of a closed shape are
+ *  joined along `outline`: a projection with the one and not the other is
+ *  an error that says so. A flat projection object needs neither. */
+function facingNeedsOutline() {
+  const { project, facing } = solid(egg);
+  let error = "";
+  try {
+    Coord.geo({ project, facing });
+  } catch (e) {
+    error = (e as Error).message;
+  }
+  check(
+    "a projection with facing and no outline is an error",
+    error.includes("a projection with `facing` needs an `outline`"),
+    error
+  );
+  let flat = "";
+  try {
+    Coord.geo({ project });
+  } catch (e) {
+    flat = (e as Error).message;
+  }
+  check("a projection object with project alone is fine", flat === "", flat);
+}
+
+/** A projection by name crosses the wire as its call, window and all, and
+ *  renders as the chart does; one given as an object has no wire form. */
+async function namedProjectionRoundTrip() {
   const c = chart([{ ring: [[0, 0], [30, 0], [30, 30]] }], {
-    coord: Coord.geo("hotDog", { axis: [90, 0], spin: 110, tilt: 12, roll: -90 }),
+    coord: Coord.geo("equalEarth", { lon: [-10, 40], lat: [-5, 35] }),
     grid: true,
   }).mark(polygon({ points: "ring", fill: "#eee" }));
   const doc = await c.toJSON();
   const ir = (doc.root as any).options?.coord;
   check(
-    "the IR names the solid and its view",
+    "the IR names the projection and its window",
     ir?.type === "geo" &&
-      ir.projection === "hotDog" &&
-      ir.spin === 110 &&
-      ir.tilt === 12 &&
-      ir.roll === -90 &&
-      JSON.stringify(ir.axis) === "[90,0]",
+      ir.projection === "equalEarth" &&
+      JSON.stringify(ir.lon) === "[-10,40]" &&
+      JSON.stringify(ir.lat) === "[-5,35]",
     ir
   );
   const r = Frontend.validate(doc);
@@ -264,25 +299,14 @@ async function roundTrip() {
   ).toDisplayList({ w: 300, h: 300 });
   const direct = await c.toDisplayList({ w: 300, h: 300 });
   check("the IR renders as the chart does", noIds(back) === noIds(direct));
-
-  let error = "";
-  try {
-    Coord.geo("equalEarth", { tilt: 10 });
-  } catch (e) {
-    error = (e as Error).message;
-  }
-  check(
-    "turning a projection that is not a solid is an error",
-    error.includes('"tilt"'),
-    error
-  );
 }
 
 async function main() {
   knownPoints();
   outlineIsSilhouette();
   await drawn();
-  await roundTrip();
+  facingNeedsOutline();
+  await namedProjectionRoundTrip();
   report();
 }
 

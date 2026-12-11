@@ -1,26 +1,21 @@
-// <gofish-wiki> AUTO-GENERATED — see covers: in the essay; run `pnpm --filter docs sync-backlinks`
-// @wiki Flattening the Scenegraph — /internals/layout/coord-flattening
-// </gofish-wiki>
-
 /**
  * The globe drawn on a solid of revolution seen from outside, after Ágnes
  * Dénes's "Isometric Systems in Isotropic Space: Map Projections"
- * (1973-79): the lemon, the hot dog and the egg (#1344).
+ * (1973-79): the lemon, the hot dog and the egg (#1344). The Coord Solids
+ * stories draw with it; the library ships no solids.
  *
- * A solid is data: a profile, its radius from its own axis and its height
- * as functions of `t` from its south pole (-1) to its north pole (1),
- * swept around the axis by longitude. Latitude is `t` times 90 degrees. The
- * solid is turned (`SolidView`) and seen along the page's normal, so a
- * point's place on the page is its position with depth dropped. What the
- * projection knows beyond its point map is the rest of the geo projection
- * contract (`Projection` in geo.ts): which way the surface at a point faces
- * (`facing`, the depth of its outward normal) and the edge of the part seen
- * (`outline`, the silhouette). Nothing here is drawn: a geo coord reads the
- * contract, and its cutter and guides draw.
+ * `solid(profile, view)` returns a projection for `Coord.geo` in the
+ * `{ project, facing, outline }` form: where a point lands on the page,
+ * which way the surface faces the reader there (`facing`, the depth of the
+ * outward normal), and the edge of the part seen (`outline`, the
+ * silhouette). The coord does the drawing: it cuts lines and shapes where
+ * `facing` changes sign, and `grid` draws the outline.
  *
- * The three profiles are convex, so the part seen is one piece and the
- * silhouette is one closed curve. A solid that hides one part of itself
- * behind another (a doughnut, a snail) needs depth as well, and is #1344.
+ * A profile is the solid's radius from its own axis and its height, as
+ * functions of `t` from its south pole (-1) to its north pole (1), swept
+ * around the axis by longitude. Latitude is `t` times 90 degrees. The three
+ * profiles here are convex, so the part seen is one piece and the
+ * silhouette is one closed curve.
  */
 
 type Pt = [number, number];
@@ -29,28 +24,25 @@ type V3 = [number, number, number];
 const RAD = Math.PI / 180;
 
 /** A profile: radius from the axis and height, for `t` in [-1, 1]. */
-type Profile = (t: number) => { rho: number; z: number };
+export type Profile = (t: number) => { rho: number; z: number };
 
-/** The names of the solids, each one profile. */
-export type SolidName = "lemon" | "hotDog" | "egg";
-
-/** How the solid is turned before it is seen. All angles in degrees. */
+/** How the solid is turned before it is seen, in the convention of d3-geo's
+ *  `projection.rotate` (which Observable Plot and Vega also use). */
 export type SolidView = {
-  /** The turn of the solid about its own axis: the longitude facing the
-   *  reader is `-spin` (before `tilt`). Default 0. */
-  spin?: number;
-  /** How far the north end tips toward the reader. Default 0. */
-  tilt?: number;
-  /** The turn of the picture in its plane, counter-clockwise. Default 0. */
-  roll?: number;
+  /** `[lambda, phi, gamma]` in degrees: the turn about the solid's axis
+   *  (yaw; longitude `-lambda` faces the reader), then the tip toward or
+   *  away from the reader (pitch; a negative `phi` tips the north end
+   *  toward the reader), then the turn of the picture in its plane (roll,
+   *  counter-clockwise). Default `[0, 0, 0]`. */
+  rotate?: [number, number] | [number, number, number];
   /** Where the solid's axis leaves the globe, `[lon, lat]`: the point drawn
    *  at its north end. Default the north pole, `[0, 90]`; `[90, 0]` lays
    *  the axis along the equator. */
   axis?: Pt;
 };
 
-/** A geo projection that draws on a solid: the contract of `Projection`
- *  with its two optional parts given. */
+/** A projection for `Coord.geo` that draws on a surface seen from one
+ *  side. */
 export type SolidProjection = {
   project: (lonLat: Pt) => Pt;
   facing: (lonLat: Pt) => number;
@@ -62,7 +54,7 @@ export type SolidProjection = {
 /** The lemon: an arc of a unit circle whose center sits 0.62 past the axis,
  *  swept around it, pointed at both poles. */
 const LEMON_OFFSET = 0.62;
-const lemon: Profile = (t) => {
+export const lemon: Profile = (t) => {
   const a = t * Math.acos(LEMON_OFFSET);
   return { rho: Math.cos(a) - LEMON_OFFSET, z: Math.sin(a) };
 };
@@ -71,7 +63,7 @@ const lemon: Profile = (t) => {
  *  constant speed along the profile. */
 const HOT_DOG_RADIUS = 0.5;
 const HOT_DOG_HALF = 0.85;
-const hotDog: Profile = (t) => {
+export const hotDog: Profile = (t) => {
   const r = HOT_DOG_RADIUS;
   const s = t * ((Math.PI / 2) * r + HOT_DOG_HALF);
   if (Math.abs(s) <= HOT_DOG_HALF) return { rho: r, z: s };
@@ -85,19 +77,13 @@ const hotDog: Profile = (t) => {
 /** The egg: an ovoid, wider toward its north end. */
 const EGG_BULGE = 0.22;
 const EGG_LENGTH = 1.32;
-const egg: Profile = (t) => {
+export const egg: Profile = (t) => {
   const a = (t * Math.PI) / 2;
   return {
     rho: Math.cos(a) * (1 + EGG_BULGE * Math.sin(a)),
     z: EGG_LENGTH * Math.sin(a),
   };
 };
-
-const PROFILES: Record<SolidName, Profile> = { lemon, hotDog, egg };
-
-/** Whether `name` names a solid. */
-export const isSolidName = (name: unknown): name is SolidName =>
-  typeof name === "string" && Object.keys(PROFILES).includes(name);
 
 // ─── the globe's own frame ─────────────────────────────────────────────────
 
@@ -143,25 +129,28 @@ const H = 1e-4;
 const BISECT = 50;
 
 /**
- * The solid `name`, turned by `view`, as a geo projection: the point map,
- * which way the surface faces the reader at a point, and its silhouette.
+ * The solid of revolution `profile`, turned by `view`, as a `Coord.geo`
+ * projection: the point map, which way the surface faces the reader at a
+ * point, and its silhouette.
  *
- * The page's x runs right and its y up, as every projection's do; the view
- * starts with the solid's north end up and longitude `-spin` facing the
- * reader, longitude growing to the right.
+ * The page's x runs right and its y up, as every projection's do; unturned,
+ * the solid's north end is up and longitude 0 faces the reader, longitude
+ * growing to the right.
  */
-export function solidProjection(
-  name: SolidName,
+export function solid(
+  profile: Profile,
   view: SolidView = {}
 ): SolidProjection {
-  const profile = PROFILES[name];
-  const spin = (view.spin ?? 0) * RAD;
-  const tilt = (view.tilt ?? 0) * RAD;
-  const roll = (view.roll ?? 0) * RAD;
+  const [lambda = 0, phi = 0, gamma = 0] = view.rotate ?? [];
+  // Yaw about the solid's axis, then pitch (a negative phi tips the north
+  // end toward the reader), then roll in the page's plane.
+  const yaw = lambda * RAD;
+  const pitch = -phi * RAD;
+  const roll = gamma * RAD;
   const axis = view.axis ?? [0, 90];
   const turned = axis[1] !== 90;
   const { fwd, inv } = aspect(axis);
-  const [ct, st] = [Math.cos(tilt), Math.sin(tilt)];
+  const [ct, st] = [Math.cos(pitch), Math.sin(pitch)];
   const [cr, sr] = [Math.cos(roll), Math.sin(roll)];
 
   // The solid's frame (z its axis, x longitude 0) to the view's (x right,
@@ -193,7 +182,7 @@ export function solidProjection(
   const onSolid = (ll: Pt): { p: V3; n: V3 } => {
     const [lon, lat] = turned ? fwd(ll) : ll;
     const t = lat / 90;
-    const lam = lon * RAD + spin;
+    const lam = lon * RAD + yaw;
     const { rho, z } = profile(t);
     const [nh, nz] = profileNormal(t);
     const [c, s] = [Math.cos(lam), Math.sin(lam)];
@@ -234,7 +223,7 @@ export function solidProjection(
         const a = (2 * Math.PI * i) / OUTLINE_POINTS;
         const [bx, by, bz] = toSolid([Math.cos(a), Math.sin(a), 0]);
         const t = tOfAngle(Math.atan2(bz, Math.hypot(bx, by)));
-        const own: Pt = [(Math.atan2(by, bx) - spin) / RAD, t * 90];
+        const own: Pt = [(Math.atan2(by, bx) - yaw) / RAD, t * 90];
         const [lon, lat] = turned ? inv(own) : own;
         // Longitude in [-180, 180).
         return [((((lon + 180) % 360) + 360) % 360) - 180, lat];

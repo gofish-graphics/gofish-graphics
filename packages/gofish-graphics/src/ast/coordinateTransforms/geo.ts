@@ -5,12 +5,7 @@
 import { CoordinateTransform } from "./coord";
 import { interval, type Interval } from "../../util/interval";
 import { withWire, type CoordWire } from "../wire";
-import {
-  isSolidName,
-  solidProjection,
-  type SolidName,
-  type SolidView,
-} from "./solid";
+import { DEGREE } from "../measure";
 
 /** What `fit` returns — the budget plus the budget-to-pixels map. */
 type Fitted = ReturnType<NonNullable<CoordinateTransform["fit"]>>;
@@ -23,7 +18,8 @@ type LonLat = [number, number];
 /**
  * What a projection says about the globe. `project` takes longitude and
  * latitude in degrees to a point on the plane (x right, y up). A projection
- * onto a solid seen from one side says two things more:
+ * onto a surface seen from one side (a solid of revolution, say) says two
+ * things more:
  *
  * - `facing`: a signed number, positive where the surface at a point faces
  *   the reader and negative where it faces away. The coord draws only where
@@ -42,15 +38,12 @@ export type ProjectionContract = {
 
 /**
  * A map projection: by name, as a function `[lon, lat] => [x, y]` (a d3-geo
- * projection is one), or as a {@link ProjectionContract}. The flat maps by
- * name are `"equalEarth"` and `"mercator"`. The solids by name, `"lemon"`,
- * `"hotDog"` and `"egg"`, draw the globe on a solid seen from one side
- * (`solid.ts`), turned by the `spin`, `tilt`, `roll` and `axis` options.
+ * projection is one), or as a {@link ProjectionContract}. The maps by name
+ * are `"equalEarth"` and `"mercator"`.
  */
 export type Projection =
   | "equalEarth"
   | "mercator"
-  | SolidName
   | ((lonLat: LonLat) => [number, number])
   | ProjectionContract;
 
@@ -89,21 +82,7 @@ const mercatorRaw = ([lon, lat]: LonLat): [number, number] => {
   ];
 };
 
-/** The options only a solid reads. */
-const VIEW_OPTIONS = ["spin", "tilt", "roll", "axis"] as const;
-
-const projectionOf = (
-  projection: Projection,
-  view: SolidView
-): ProjectionContract => {
-  if (isSolidName(projection)) return solidProjection(projection, view);
-  const turned = VIEW_OPTIONS.filter((k) => view[k] !== undefined);
-  if (turned.length > 0)
-    throw new Error(
-      `[gofish] geo(...): ${turned.map((k) => `"${k}"`).join(", ")} turn ` +
-        `a solid, and this projection is not one: use "lemon", "hotDog" ` +
-        `or "egg", or turn the globe in a projection of your own.`
-    );
+const projectionOf = (projection: Projection): ProjectionContract => {
   if (projection === "equalEarth") return { project: equalEarthRaw };
   if (projection === "mercator") return { project: mercatorRaw };
   if (typeof projection === "function") return { project: projection };
@@ -122,7 +101,7 @@ const projectionOf = (
   }
   throw new Error(
     `[gofish] geo(...): unknown projection ${JSON.stringify(projection)}: ` +
-      `use "equalEarth", "mercator", "lemon", "hotDog", "egg", a function ` +
+      `use "equalEarth", "mercator", a function ` +
       `[lon, lat] => [x, y], or { project, facing, outline }.`
   );
 };
@@ -134,7 +113,7 @@ export type GeoOptions = {
   /** Latitude window in degrees. Defaults to the data's own extent, or,
    *  under a projection with an outline, the whole globe. */
   lat?: [number, number];
-} & SolidView;
+};
 
 /**
  * Geographic coordinate transform: children lay out in DEGREES (alias `lon` on
@@ -163,8 +142,8 @@ export const geo = (
   projection: Projection,
   opts: GeoOptions = {}
 ): CoordinateTransform => {
-  const { lon: lonOpt, lat: latOpt, ...view } = opts;
-  const contract = projectionOf(projection, view);
+  const { lon: lonOpt, lat: latOpt } = opts;
+  const contract = projectionOf(projection);
   const { project, facing } = contract;
   const outline = contract.outline?.();
   const whole = outline !== undefined;
@@ -188,8 +167,8 @@ export const geo = (
   const space: CoordinateTransform = {
     type: "geo",
     coordinates: [
-      { name: "lon", window: lonWindow },
-      { name: "lat", window: latWindow },
+      { name: "lon", window: lonWindow, unit: DEGREE },
+      { name: "lat", window: latWindow, unit: DEGREE },
     ],
     // Used only before `fit` has run (e.g. a bare `transform` call in a test):
     // the unfitted projection of absolute degrees.

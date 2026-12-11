@@ -3045,37 +3045,17 @@ export const COORDS: Record<string, ConstructDescriptor> = {
     positional: "projection",
     fields: {
       projection: {
-        type: t.enum("equalEarth", "mercator", "lemon", "hotDog", "egg"),
+        type: t.enum("equalEarth", "mercator"),
         required: true,
-        doc: 'The map projection, by name. Flat maps: "equalEarth" or "mercator" (latitude clamped to ±85°). Solids, the globe drawn on a solid seen from one side, after Ágnes Dénes\'s map projections: "lemon", "hotDog" or "egg". Only the side that faces the reader is drawn: lines and shapes are cut where the surface turns away, and `grid` draws the solid\'s outline. In JS it may also be a function [lon, lat] => [x, y], such as a d3-geo projection, or an object { project, facing, outline }; neither can cross the wire.',
+        doc: 'The map projection, by name: "equalEarth" or "mercator" (latitude clamped to ±85°). In JS it may also be a function [lon, lat] => [x, y], such as a d3-geo projection, or an object { project, facing, outline } for a surface seen from one side; neither can cross the wire.',
       },
       lon: {
         type: t.tuple(t.number, t.number),
-        doc: "Longitude window in degrees. Omitted, the extent of the data in scope, or, on a solid, the whole globe.",
+        doc: "Longitude window in degrees. Omitted, the extent of the data in scope, or, for a projection with an outline, the whole globe.",
       },
       lat: {
         type: t.tuple(t.number, t.number),
-        doc: "Latitude window in degrees. Omitted, the extent of the data in scope, or, on a solid, the whole globe.",
-      },
-      spin: {
-        type: t.num({ finite: true }),
-        default: 0,
-        doc: "Solids only. Degrees the solid turns about its own axis: the longitude facing the reader is -spin.",
-      },
-      tilt: {
-        type: t.num({ finite: true }),
-        default: 0,
-        doc: "Solids only. Degrees the north end of the solid tips toward the reader.",
-      },
-      roll: {
-        type: t.num({ finite: true }),
-        default: 0,
-        doc: "Solids only. Degrees the picture turns in its plane, counter-clockwise.",
-      },
-      axis: {
-        type: t.tuple(t.number, t.number),
-        default: [0, 90],
-        doc: "Solids only. Where the solid's own axis leaves the globe, [lon, lat]: the point drawn at its north end. [90, 0] lays the axis along the equator.",
+        doc: "Latitude window in degrees. Omitted, the extent of the data in scope, or, for a projection with an outline, the whole globe.",
       },
     },
   }),

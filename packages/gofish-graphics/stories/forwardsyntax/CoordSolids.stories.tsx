@@ -1,14 +1,16 @@
 /**
  * The world drawn on a solid seen from one side, after Ágnes Dénes's "Map
- * Projections" (1973-79): `Coord.geo` with a solid for its projection. The
- * coord draws only the side that faces the reader, cutting the land and the
- * grid where the surface turns away, and `grid` draws the graticule and the
- * solid's outline.
+ * Projections" (1973-79): `Coord.geo` with a projection object
+ * `{ project, facing, outline }` that `solid` (./solids.ts) builds for a
+ * solid of revolution. The coord draws only the side that faces the reader,
+ * cutting the land and the grid where the surface turns away, and `grid`
+ * draws the graticule and the solid's outline.
  */
 import type { Meta, StoryObj } from "@storybook/html";
 import { initializeContainer } from "../helper";
 import { world110m } from "../../src/data/world110m";
 import { chart, polygon, Coord } from "../../src/lib";
+import { solid, lemon, hotDog, egg } from "./solids";
 
 const meta: Meta = {
   title: "Forward Syntax/Coord Solids",
@@ -26,7 +28,7 @@ export const Lemon: StoryObj<Args> = {
   render: (args: Args) => {
     const container = initializeContainer();
     chart(world110m, {
-      coord: Coord.geo("lemon", { spin: 20, tilt: 18 }),
+      coord: Coord.geo(solid(lemon, { rotate: [20, -18] })),
       grid: true,
       w: args.w,
       h: args.h,
@@ -49,12 +51,9 @@ export const HotDog: StoryObj<Args> = {
   render: (args: Args) => {
     const container = initializeContainer();
     chart(world110m, {
-      coord: Coord.geo("hotDog", {
-        axis: [90, 0],
-        spin: 110,
-        tilt: 12,
-        roll: -90,
-      }),
+      coord: Coord.geo(
+        solid(hotDog, { rotate: [110, -12, -90], axis: [90, 0] })
+      ),
       grid: true,
       w: args.w,
       h: args.h,
@@ -85,7 +84,7 @@ export const Egg: StoryObj<Args> = {
   render: (args: Args) => {
     const container = initializeContainer();
     chart(world110m, {
-      coord: Coord.geo("egg", { spin: 10, tilt: 25, roll: -12 }),
+      coord: Coord.geo(solid(egg, { rotate: [10, -25, -12] })),
       grid: true,
       w: args.w,
       h: args.h,
