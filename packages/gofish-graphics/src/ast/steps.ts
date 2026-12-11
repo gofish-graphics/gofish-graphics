@@ -11,11 +11,11 @@ import { ticks as d3Ticks, nice as d3Nice, tickStep } from "d3-array";
  * ones, 1, 2 and 5 times a power of ten, which is d3's rule, and these
  * functions are then exactly d3's `ticks` and `nice`.
  *
- * A unit's steps cover a range of sizes. A span whose decimal step falls
- * outside it (finer than the unit's first step, or coarser than its last)
- * takes the decimal step: degrees below 1 go by 0.5, 0.2, 0.1. Inside it,
- * the step is the unit's step nearest to the span over the tick count on a
- * log scale, as d3 picks the nearest of 1, 2 and 5.
+ * The step is the unit's step nearest to the span over the tick count on a
+ * log scale, as d3 picks the nearest of 1, 2 and 5. Finer than the unit's
+ * first step, the decimal steps apply: degrees below 1 go by 0.5, 0.2, 0.1.
+ * Coarser than its last, the steps are the last one times 1, 2, 5, 10 and
+ * so on: degrees go by 90, then 180, 450, 900.
  */
 
 /** The unit's step for `count` ticks over `[lo, hi]`, or undefined where
@@ -28,8 +28,9 @@ function unitStep(
 ): number | undefined {
   const raw = (hi - lo) / count;
   if (!(raw > 0) || !Number.isFinite(raw)) return undefined;
-  const decimal = Math.abs(tickStep(lo, hi, count));
-  if (decimal < steps[0] || decimal > steps[steps.length - 1]) return undefined;
+  if (Math.abs(tickStep(lo, hi, count)) < steps[0]) return undefined;
+  const last = steps[steps.length - 1];
+  if (raw > last) return last * Math.abs(tickStep(0, raw / last, 1));
   return steps.reduce((best, s) =>
     Math.abs(Math.log(s / raw)) < Math.abs(Math.log(best / raw)) ? s : best
   );
@@ -57,10 +58,9 @@ export function niceIn(
   count: number,
   steps?: readonly number[]
 ): [number, number] {
-  if (steps === undefined) return d3Nice(lo, hi, count) as [number, number];
   let previous: number | undefined;
   for (let k = 0; k < 10; k++) {
-    const step = unitStep(lo, hi, count, steps);
+    const step = steps && unitStep(lo, hi, count, steps);
     if (step === undefined) return d3Nice(lo, hi, count) as [number, number];
     if (step === previous) break;
     [lo, hi] = [Math.floor(lo / step) * step, Math.ceil(hi / step) * step];

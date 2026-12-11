@@ -376,8 +376,8 @@ export const cellPartition = (
 
 /** Nice the interval a space renders an axis over (issue #659): a pinned
  *  domain's `[min, max]`, rounded outward to
- *  the axis's ticks (`ticks`): round bounds for `ticks.count` on a numeric
- *  axis, on its unit's steps ({@link spaceSteps}, `niceIn`), or the cells of the axis's inner row on a time axis (a calendar
+ *  the axis's ticks (`ticks`): round bounds for `ticks.count` on a
+ *  numeric axis, on its unit's steps ({@link spaceSteps}, `niceIn`), or the cells of the axis's inner row on a time axis (a calendar
  *  space, {@link axisTickPartition}), so a scope solved with
  *  the niced space sizes content, maps positions, and (via the same interval)
  *  ticks the axis all off ONE rounded interval. The niced claim widens by the
@@ -795,9 +795,13 @@ export const unitKeyOf = (
  *  instants: the zone of its unit. */
 export const spaceZone = (
   space: UnderlyingSpace | undefined
-): string | undefined => {
+): string | undefined => spaceRootUnit(space)?.zone;
+
+/** The declared unit a space's class is bound to, if any: what
+ *  {@link spaceZone} and {@link spaceSteps} read. */
+const spaceRootUnit = (space: UnderlyingSpace | undefined) => {
   const unit = space && isCONTINUOUS(space) ? space.measure?.unit : undefined;
-  return unit && rootUnit(unit)?.zone;
+  return unit && rootUnit(unit);
 };
 
 /** The steps an axis over a space ticks at: those of its unit, when its
@@ -805,10 +809,7 @@ export const spaceZone = (
  *  the decimal steps. */
 export const spaceSteps = (
   space: UnderlyingSpace | undefined
-): readonly number[] | undefined => {
-  const unit = space && isCONTINUOUS(space) ? space.measure?.unit : undefined;
-  return unit && rootUnit(unit)?.steps;
-};
+): readonly number[] | undefined => spaceRootUnit(space)?.steps;
 
 /**
  * THE title a space gives its axis, in the SI style `Quantity (unit)`: its

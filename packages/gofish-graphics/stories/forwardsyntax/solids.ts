@@ -142,13 +142,15 @@ export function solid(
   view: SolidView = {}
 ): SolidProjection {
   const [lambda = 0, phi = 0, gamma = 0] = view.rotate ?? [];
-  const spin = lambda * RAD;
-  const tilt = -phi * RAD;
+  // Yaw about the solid's axis, then pitch (a negative phi tips the north
+  // end toward the reader), then roll in the page's plane.
+  const yaw = lambda * RAD;
+  const pitch = -phi * RAD;
   const roll = gamma * RAD;
   const axis = view.axis ?? [0, 90];
   const turned = axis[1] !== 90;
   const { fwd, inv } = aspect(axis);
-  const [ct, st] = [Math.cos(tilt), Math.sin(tilt)];
+  const [ct, st] = [Math.cos(pitch), Math.sin(pitch)];
   const [cr, sr] = [Math.cos(roll), Math.sin(roll)];
 
   // The solid's frame (z its axis, x longitude 0) to the view's (x right,
@@ -180,7 +182,7 @@ export function solid(
   const onSolid = (ll: Pt): { p: V3; n: V3 } => {
     const [lon, lat] = turned ? fwd(ll) : ll;
     const t = lat / 90;
-    const lam = lon * RAD + spin;
+    const lam = lon * RAD + yaw;
     const { rho, z } = profile(t);
     const [nh, nz] = profileNormal(t);
     const [c, s] = [Math.cos(lam), Math.sin(lam)];
@@ -221,7 +223,7 @@ export function solid(
         const a = (2 * Math.PI * i) / OUTLINE_POINTS;
         const [bx, by, bz] = toSolid([Math.cos(a), Math.sin(a), 0]);
         const t = tOfAngle(Math.atan2(bz, Math.hypot(bx, by)));
-        const own: Pt = [(Math.atan2(by, bx) - spin) / RAD, t * 90];
+        const own: Pt = [(Math.atan2(by, bx) - yaw) / RAD, t * 90];
         const [lon, lat] = turned ? inv(own) : own;
         // Longitude in [-180, 180).
         return [((((lon + 180) % 360) + 360) % 360) - 180, lat];

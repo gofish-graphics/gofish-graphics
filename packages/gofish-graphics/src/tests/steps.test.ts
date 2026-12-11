@@ -59,6 +59,11 @@ function degrees() {
     "nice widens to the degree step",
     same(niceIn(-172, 168, 10, s), [-180, 180])
   );
+  check(
+    "the whole globe in 4 ticks goes by 90, not 100",
+    stepOf(-180, 180, 4) === 90 && same(niceIn(-172, 168, 4, s), [-180, 180])
+  );
+  check("above 90 the steps are 90 times 1, 2, 5", stepOf(0, 3000, 4) === 900);
 }
 
 /** The graticule of a geo space ticks on the degree: a lon axis over 150

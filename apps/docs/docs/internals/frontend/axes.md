@@ -874,8 +874,9 @@ unit carries them (`HasUnit.steps`; the engine's `DEGREE` in `measure.ts`),
 and `spaceSteps` reads them off a space's measure. `ticksIn` and `niceIn`
 (`steps.ts`) take them: the step is the unit's step nearest, on a log scale,
 to the span over the tick count, as d3 picks the nearest of 1, 2 and 5.
-Where d3's decimal step falls outside the unit's steps (finer than 1
-degree, or coarser than 90), the decimal step applies. With no steps the
+Where d3's decimal step is finer than the unit's first step (finer than 1
+degree), the decimal step applies. Coarser than the last step, the steps
+are the last one times 1, 2, 5 and 10: degrees go by 90, 180, 450. With no steps the
 two functions are d3's `ticks` and `nice`, so an axis in any other unit is
 unchanged.
 

@@ -16,7 +16,6 @@ import {
   lemon,
   hotDog,
   egg,
-  type Profile,
   type SolidView,
 } from "../../stories/forwardsyntax/solids";
 // @ts-ignore -- dist may not exist at typecheck time; the test script builds first.
@@ -26,10 +25,8 @@ import { check, items, report, type Pt } from "./testHelpers";
 const { chart, circle, polygon, line, scatter, group, Coord, Serialize } =
   GoFish as any;
 
-const PROFILES: Record<string, Profile> = { lemon, hotDog, egg };
-const SOLIDS = ["lemon", "hotDog", "egg"] as const;
-const solidProjection = (name: (typeof SOLIDS)[number], view?: SolidView) =>
-  solid(PROFILES[name], view);
+const PROFILES = { lemon, hotDog, egg };
+const SOLIDS = Object.keys(PROFILES) as (keyof typeof PROFILES)[];
 const near = (p: Pt, q: Pt, eps = 1e-6) =>
   Math.abs(p[0] - q[0]) < eps && Math.abs(p[1] - q[1]) < eps;
 
@@ -44,7 +41,7 @@ function knownPoints() {
     egg: [1, 1.32],
   } as const;
   for (const name of SOLIDS) {
-    const s = solidProjection(name);
+    const s = solid(PROFILES[name]);
     const [r, half] = sizes[name];
     check(`${name}: (0, 0) is the middle`, near(s.project([0, 0]), [0, 0]));
     check(
@@ -68,14 +65,14 @@ function knownPoints() {
     );
     // `rotate` turns the solid as d3-geo turns the globe: the longitude
     // facing the reader is -lambda.
-    const spun = solidProjection(name, { rotate: [40, 0] });
+    const spun = solid(PROFILES[name], { rotate: [40, 0] });
     check(
       `${name}: rotate [40, 0] puts longitude -40 in the middle`,
       near(spun.project([-40, 0]), [0, 0]) && spun.facing([-40, 0]) > 0.9
     );
     // `axis` [90, 0] lays the solid's axis along the equator: the point at
     // longitude 90 is its north end.
-    const laid = solidProjection(name, { axis: [90, 0] });
+    const laid = solid(PROFILES[name], { axis: [90, 0] });
     check(
       `${name}: axis [90, 0] draws longitude 90 at the north end`,
       near(laid.project([90, 0]), [0, half], 1e-4)
@@ -93,7 +90,7 @@ function outlineIsSilhouette() {
     { rotate: [10, -25, -12] },
   ] satisfies SolidView[];
   SOLIDS.forEach((name, i) => {
-    const s = solidProjection(name, views[i]);
+    const s = solid(PROFILES[name], views[i]);
     const ring = s.outline().map(s.project);
     const surface: Pt[] = [];
     for (let lon = -180; lon < 180; lon += 0.5)
