@@ -21,7 +21,7 @@ import { GoFishRef } from "../_ref";
 import { translateOutline, type Outline } from "../geometry/outline";
 import type { AxisScale } from "../domain";
 import { displayTranslate } from "../dims";
-import type { BoundingBox } from "../../util/bbox";
+import { union, type BoundingBox } from "../../util/bbox";
 
 /** How far the samples of a curved operand may stray from it, in pixels. */
 const TOLERANCE = 0.1;
@@ -132,14 +132,9 @@ export const placePlane = (
   extent: { width: number; height: number };
   image: BoundingBox;
 } => {
-  const image = planeImage(map, budget);
-  if (lane !== undefined) {
-    const lanes = planeImage(lane, budget);
-    image.minX = Math.min(image.minX, lanes.minX);
-    image.minY = Math.min(image.minY, lanes.minY);
-    image.maxX = Math.max(image.maxX, lanes.maxX);
-    image.maxY = Math.max(image.maxY, lanes.maxY);
-  }
+  const image = lane
+    ? union(planeImage(map, budget), planeImage(lane, budget))
+    : planeImage(map, budget);
   const box = plotSize
     ? { minX: 0, minY: 0, maxX: plotSize[0], maxY: plotSize[1] }
     : image;
@@ -151,7 +146,7 @@ export const placePlane = (
     };
   return {
     transform: placed(map),
-    ...(lane !== undefined ? { lane: placed(lane) } : {}),
+    lane: lane && placed(lane),
     extent: { width: box.maxX - box.minX, height: box.maxY - box.minY },
     image: {
       minX: image.minX - box.minX,

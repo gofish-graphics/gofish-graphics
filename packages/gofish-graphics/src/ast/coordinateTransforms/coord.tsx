@@ -180,8 +180,7 @@ export type CoordinateTransform = {
   }) => {
     budget: [number, number];
     transform: (point: [number, number]) => [number, number];
-    /** The lanes of the `x` axis ({@link CoordinateTransform.lane}), in
-     *  the frame `transform` maps to. */
+    /** {@link CoordinateTransform.lane}, in the frame `transform` maps to. */
     lane?: (point: [number, number]) => [number, number];
     /**
      * The window's extent in PIXELS under `transform` — the very measurement
