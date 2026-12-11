@@ -691,7 +691,7 @@ export async function layout(
   // glyph's room in the final tree, before the claim walk reads them.
   scopes.fitGlyphs(
     [...breadthFirst(child)].flatMap((n) => n.glyphRooms()),
-    (key) => keyedDomains.unitWidth(key)
+    (key) => keyedDomains.glyphScale(key)
   );
 
   // Author each dim's `embedded` flag (point/line/area) now that underlying
@@ -787,8 +787,16 @@ export async function layout(
     const fitsSlot =
       given[axis] !== undefined &&
       mapsDomain(root0._underlyingSpace?.[axis], contentExtent[axis]);
+    // A σ the scope states (a `scales` entry's `size`) is the σ, wherever
+    // the root is fit.
+    const stated =
+      key === undefined
+        ? undefined
+        : keyedDomains.statedSigma(root, axis, root._underlyingSpace![axis]);
     const keyed =
-      key === undefined || fitsSlot ? undefined : scopes.keyedSigma(key, axis);
+      key === undefined || fitsSlot || stated !== undefined
+        ? undefined
+        : scopes.keyedSigma(key, axis);
     const allocated = given[axis] ?? DEFAULT_CANVAS_SIZE;
     // A root whose nodes with a literal size map its keyed domain maps it
     // at their σ, unless it fits its content to the render's slot. Any
@@ -806,10 +814,14 @@ export async function layout(
             scope: scopes.scopeAt(meta, space, claim, keyed),
             box: Pwl.at(claim!.width, keyed),
           }
-        : scopes.fit(meta, root, space, claim, {
-            px: allocated,
-            limit: given[axis] !== undefined,
-          });
+        : scopes.fit(
+            meta,
+            root,
+            space,
+            claim,
+            { px: allocated, limit: given[axis] !== undefined },
+            stated
+          );
     const px = fitted?.box;
     return {
       scope: fitted?.scope,

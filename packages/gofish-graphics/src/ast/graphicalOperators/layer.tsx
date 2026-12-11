@@ -1003,7 +1003,8 @@ export const layer = createNodeOperatorSequential(
               plotForms(resolved[axis], plot[axis], (claim) =>
                 widen(axis, claim)
               ),
-              px
+              px,
+              keyed?.statedSigma(node, axis, t.resolved[axis])
             );
           }
           if (fixedPx[0] !== undefined && fixedPx[1] !== undefined)
@@ -1177,7 +1178,10 @@ export const layer = createNodeOperatorSequential(
             node,
             [scopes.fixedSolve(node, 0), scopes.fixedSolve(node, 1)],
             [ranged[0]?.origin, ranged[1]?.origin],
-            keyed && ((axis) => keyed.tiedUnitOf(node, axis))
+            keyed && ((axis) => keyed.tiedUnitOf(node, axis)),
+            keyed &&
+              ((axis, space) =>
+                keyed.statedSigma(node, axis, space, viaSet(axis)))
           );
           const childScaleFactors = layerScales.sigmas;
           // Every reference as the last `resolveReferences` round resolved

@@ -1498,12 +1498,12 @@ async function main() {
       shared
     );
     const unknown = await errorOf(() =>
-      bars({ rain: { domain: "independent", size: 3 } })
+      bars({ rain: { domain: "independent", width: 3 } })
     );
     check(
       "an unknown key in an entry is an error naming the allowed keys",
-      unknown.includes('has the key "size"') &&
-        unknown.includes('"domain" and "color"'),
+      unknown.includes('has the key "width"') &&
+        unknown.includes('"domain", "color", "size"'),
       unknown
     );
     const kindDomain = await errorOf(() =>
@@ -1672,6 +1672,7 @@ async function main() {
   await oneDomainPerField();
   await midpoints();
   await nestedRanges();
+  await sizes();
 
   report();
 }
@@ -2247,6 +2248,178 @@ async function nestedRanges() {
     )?.style?.fill;
     check("a field's own entry comes before a nearer kind key", fill === grays[0], fill);
   }
+}
+
+/** A `scales` entry's `size`: the top of the field's domain is drawn that
+ *  many pixels long, at a point, with a stated domain, on a row and on
+ *  bars, and the errors. */
+async function sizes() {
+  const towns = [
+    { town: "A", x: 1, y: 1, pop: 100 },
+    { town: "B", x: 2, y: 3, pop: 400 },
+    { town: "C", x: 3, y: 2, pop: 25 },
+  ];
+  const bubbles = (scales?: any, mark: any = circle({ area: "pop" })) =>
+    chart(towns, { w: 300, h: 200, scales })
+      .flow(scatter({ by: "town", x: "x", y: "y" }))
+      .mark(mark)
+      .toDisplayList({ axes: false, legend: false });
+  const diameters = (dl: any): Map<string, number> =>
+    new Map(
+      (items(dl) as any[])
+        .filter((i) => i.kind === "ellipse")
+        .map((i) => [i.datum[0].town, 2 * i.rx])
+    );
+
+  const fit = diameters(await bubbles());
+  check(
+    "with no size the largest glyph at a point is 30 pixels wide",
+    near(fit.get("B")!, 30),
+    fit
+  );
+  const sized = diameters(await bubbles({ pop: { size: 60 } }));
+  check(
+    "size: 60 draws the top of the domain 60 pixels wide",
+    near(sized.get("B")!, 60),
+    sized
+  );
+  check(
+    "other values keep area semantics: a quarter of the area, half as wide",
+    near(sized.get("A")!, 30) && near(sized.get("C")!, 15),
+    sized
+  );
+  const stated = diameters(
+    await bubbles({ pop: { domain: [0, 1600], size: 60 } })
+  );
+  check(
+    "with a stated domain the stated top is drawn 60 wide, past the data",
+    near(stated.get("B")!, 30) && near(stated.get("A")!, 15),
+    stated
+  );
+  const statedOnly = diameters(await bubbles({ pop: { domain: [0, 400] } }));
+  check(
+    "a stated domain equal to the data's draws what the collected one does",
+    near(statedOnly.get("B")!, fit.get("B")!),
+    statedOnly
+  );
+  const radii = diameters(
+    await bubbles({ pop: { domain: [0, 800], size: 60 } }, circle({ r: "pop" }))
+  );
+  check(
+    "a circle's r: the top of the domain is the diameter that size",
+    near(radii.get("B")!, 30),
+    radii
+  );
+
+  const lakes = [
+    { lake: "A", count: 10 },
+    { lake: "B", count: 40 },
+    { lake: "C", count: 20 },
+  ];
+  const row = (scales: any, size: object = { w: 400, h: 200 }) =>
+    chart(lakes, { ...size, scales })
+      .flow(spread({ by: "lake", dir: "x", spacing: 8 }))
+      .mark(circle({ area: "count" }))
+      .toDisplayList({ axes: false, legend: false });
+  const rowSizes = (dl: any) =>
+    (items(dl) as any[]).filter((i) => i.kind === "ellipse").map((i) => 2 * i.rx);
+  const sizedRow = rowSizes(await row({ count: { size: 40 } }));
+  check(
+    "on a row of circles the largest is size wide, in a chart with a size",
+    near(Math.max(...sizedRow), 40) && near(Math.min(...sizedRow), 20),
+    sizedRow
+  );
+  const freeRow = rowSizes(await row({ count: { size: 40 } }, {}));
+  check(
+    "and in a chart with none",
+    near(Math.max(...freeRow), 40),
+    freeRow
+  );
+
+  const bars = (scales: any, size: object = { w: 300, h: 200 }) =>
+    chart(lakes, { ...size, scales })
+      .flow(spread({ by: "lake", dir: "x", spacing: 8 }))
+      .mark(rect({ h: "count" }))
+      .toDisplayList({ axes: false, legend: false });
+  const heights = (dl: any) =>
+    (items(dl) as any[])
+      .filter((i) => i.kind === "rect" && i.datum?.[0]?.lake !== undefined)
+      .map((i) => i.h);
+  const sizedBars = heights(await bars({ count: { size: 40 } }));
+  check(
+    "on bars the top of the domain is size tall: count 40 is 40 pixels",
+    near(sizedBars[0], 10) && near(sizedBars[1], 40),
+    sizedBars
+  );
+  const warned: string[] = [];
+  const warn = console.warn;
+  console.warn = (...args: unknown[]) => void warned.push(args.join(" "));
+  let tall: number[];
+  try {
+    tall = heights(await bars({ count: { size: 400 } }));
+  } finally {
+    console.warn = warn;
+  }
+  check(
+    "a size longer than the chart's room draws past it, and the layout warns",
+    near(Math.max(...tall), 400) &&
+      warned.some((w) => w.includes("overflows on y")),
+    { tall, warned }
+  );
+
+  const kindSize = await thrown(() =>
+    bars({ continuous: { size: 40 } } as any)
+  );
+  check(
+    "a size under a kind key is an error",
+    kindSize.includes('"continuous" names a kind of values') &&
+      kindSize.includes("{ <field>: { size: 40 } }"),
+    kindSize
+  );
+  const badSize = await thrown(() => bars({ count: { size: 0 } }));
+  check(
+    "a size that is not a number above 0 is an error",
+    badSize.includes("scales.count.size is 0"),
+    badSize
+  );
+  const nested = await thrown(() =>
+    chart(lakes, { w: 300, h: 200 })
+      .flow(spread({ by: "lake", dir: "x" }))
+      .mark(chart({ scales: { count: { size: 40 } } }).mark(rect({ h: "count" })))
+      .toDisplayList({ axes: false, legend: false })
+  );
+  check(
+    "a nested size over the domain around it is an error",
+    nested.includes("states a size but no domain") &&
+      nested.includes("State `size` on the chart that owns the field's values"),
+    nested
+  );
+  for (const panel of [{}, { w: 50, h: 100 }]) {
+    const owned = heights(
+      await chart(lakes, { w: 300, h: 200 })
+        .flow(spread({ by: "lake", dir: "x" }))
+        .mark(
+          chart({
+            ...panel,
+            scales: { count: { domain: "independent", size: 40 } },
+          }).mark(rect({ h: "count" }))
+        )
+        .toDisplayList({ axes: false, legend: false })
+    );
+    check(
+      `a nested chart that owns the domain states its own size (${"w" in panel ? "sized" : "unsized"})`,
+      owned.every((h) => near(h, 40)),
+      owned
+    );
+  }
+  const shared = heights(
+    await bars({ count: { domain: [0, 80], size: 40, color: Color.gradient(["#fff", "#000"]) } })
+  );
+  check(
+    "size, domain and color share one entry",
+    near(shared[1], 20),
+    shared
+  );
 }
 
 main().catch((e) => {

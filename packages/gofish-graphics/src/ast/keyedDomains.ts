@@ -23,7 +23,7 @@
 import * as Interval from "../util/interval";
 import { childRole, type SharingPlan } from "./constraints/compose";
 import { unionChildSpaces } from "./graphicalOperators/alignment";
-import { isTiedUnit, unitVarNames } from "./measure";
+import { isTiedUnit, rootDepth, unitVarNames, type UnitVar } from "./measure";
 import {
   DEFAULT_AXIS_TICKS,
   domainOver,
@@ -36,10 +36,11 @@ import {
 } from "./underlyingSpace";
 import {
   domainRule,
+  isKindKey,
   ownedUnitKeys,
   scopeSpaceOf,
   startsScope,
-  statedDomain,
+  statedSize,
   type DomainRule,
   type Scales,
   type ScopeSpaced,
@@ -131,13 +132,47 @@ type KeyedDomain = DomainId & {
   rule: DomainRule;
 };
 
+/** What sizes the glyphs of one unit in one scope
+ *  ({@link KeyedDomains.glyphScale}). */
+export type GlyphScale = {
+  width: number;
+  statedTop?: number;
+  size?: number;
+};
+
 /** The rule of a domain no `scales` entry states. */
 const DEFAULT_RULE: DomainRule = domainRule(undefined);
 
+/** A keyed domain's unit variable, when its values have one. */
+const domainVar = (d: KeyedDomain): UnitVar | undefined =>
+  isCONTINUOUS(d.space) ? d.space.measure?.unit : undefined;
+
 /** The names a keyed domain's unit answers to as a key of `scales`. */
 const domainNames = (d: KeyedDomain): string[] => {
-  const v = isCONTINUOUS(d.space) ? d.space.measure?.unit : undefined;
+  const v = domainVar(d);
   return v === undefined ? [] : unitVarNames(v);
+};
+
+/** The domain `scales` states for a keyed domain's unit, in the unit's own
+ *  values: the `domain` of the first entry one of its names keys, read in
+ *  the values of the unit that name answers to, so a unit that is the
+ *  square root of it (an area channel's length) takes the square roots of
+ *  its ends (`rootDepth`). A negative end of such a domain is a root of
+ *  nothing, and is taken as 0. The default rule when no entry states one. */
+const statedRule = (scales: Scales | undefined, d: KeyedDomain): DomainRule => {
+  const v = domainVar(d);
+  if (typeof scales !== "object") return DEFAULT_RULE;
+  for (const name of v === undefined ? [] : unitVarNames(v)) {
+    if (isKindKey(name)) continue;
+    const domain = scales[name]?.domain;
+    if (domain === undefined) continue;
+    const rule = domainRule(domain);
+    const depth = rootDepth(v!, name) ?? 0;
+    if (rule.values === undefined || depth === 0) return rule;
+    const root = (x: number) => Math.pow(Math.max(0, x), 1 / 2 ** depth);
+    return { ...rule, values: [root(rule.values[0]), root(rule.values[1])] };
+  }
+  return DEFAULT_RULE;
 };
 
 /** The key of a domain from its parts: what names its values (its unit's
@@ -219,10 +254,19 @@ export class KeyedDomains {
   /** The render root's own `scales` option. */
   private rootScales?: Scales;
 
-  /** The `scales` of a space root: its own, or, for the render root, the
-   *  option the render took off it. */
+  /** The `scales` of each scope's root as the table was built: chrome
+   *  elaboration later moves a chart's `scales` onto the ring around it
+   *  (`wrapPreservingIdentity`), so they are read from here after. */
+  private readonly scopeScales = new Map<KeyedNode, Scales | undefined>();
+
+  /** The `scales` of a space root: its own, as it was when the table was
+   *  built, or, for the render root, the option the render took off it. */
   scalesOf(spaceRoot: KeyedNode): Scales | undefined {
-    return spaceRoot === this.root ? this.rootScales : spaceRoot._scales;
+    return spaceRoot === this.root
+      ? this.rootScales
+      : this.scopeScales.has(spaceRoot)
+        ? this.scopeScales.get(spaceRoot)
+        : spaceRoot._scales;
   }
 
   /**
@@ -239,7 +283,7 @@ export class KeyedDomains {
       if (typeof scales !== "object") continue;
       for (const domains of axes)
         for (const [key, d] of domains) {
-          const rule = domainRule(statedDomain(scales, domainNames(d)));
+          const rule = statedRule(scales, d);
           const values = rule.values;
           domains.set(key, {
             ...d,
@@ -444,6 +488,7 @@ export class KeyedDomains {
    */
   private scaleScope(node: KeyedNode, seats: [Seat, Seat]): [Seat, Seat] {
     if (!startsScope(node._scales)) return seats;
+    this.scopeScales.set(node, node._scales);
     const owns = ownedUnitKeys(node);
     return ([0, 1] as const).map((axis): Seat => {
       const scope: Scope = { root: node, owns, outer: seats[axis].scope };
@@ -580,30 +625,72 @@ export class KeyedDomains {
     );
   }
 
-  /** The width of the widest keyed domain of a unit in a scope (a key from
-   *  {@link glyphUnitKey}), on either axis: the widest glyph of a glyph unit
-   *  there (#972). */
-  unitWidth(key: string): number {
-    return (this.unitWidths ??= this.widestByUnit()).get(key) ?? 0;
+  /** What sizes the glyphs of a unit in a scope (a key from
+   *  {@link glyphUnitKey}, #972): the width of its widest keyed domain
+   *  there, on either axis, which is its widest glyph; the top of the
+   *  domain its scope states, if it states one (in the unit's values, so
+   *  a glyph of a value at the top is that times the factor its mark
+   *  draws a value at); and the `size` its scope states, if any. */
+  glyphScale(key: string): GlyphScale {
+    return (
+      (this.glyphScales ??= this.glyphScalesByUnit()).get(key) ?? {
+        width: 0,
+      }
+    );
   }
 
-  /** The memo of {@link unitWidth}: the table is built once and never
-   *  changes after, so each unit's widest domain is found in one scan. */
-  private unitWidths?: Map<string, number>;
+  /** The memo of {@link glyphScale}: the table is built once and never
+   *  changes after, so each unit's scale is found in one scan. */
+  private glyphScales?: Map<string, GlyphScale>;
 
-  private widestByUnit(): Map<string, number> {
-    const widths = new Map<string, number>();
+  private glyphScalesByUnit(): Map<string, GlyphScale> {
+    const scales = new Map<string, GlyphScale>();
     for (const [spaceRoot, axes] of this.domains)
       for (const domains of axes)
-        for (const { unit, interval } of domains.values()) {
-          if (unit === undefined) continue;
-          const key = scopedUnitKey(spaceRoot, unit);
-          widths.set(
-            key,
-            Math.max(widths.get(key) ?? 0, Interval.width(interval))
-          );
+        for (const d of domains.values()) {
+          if (d.unit === undefined) continue;
+          const key = scopedUnitKey(spaceRoot, d.unit);
+          const prior = scales.get(key);
+          const width = Math.max(prior?.width ?? 0, Interval.width(d.interval));
+          if (prior !== undefined) {
+            prior.width = width;
+            continue;
+          }
+          const stated = d.rule.values;
+          scales.set(key, {
+            width,
+            statedTop:
+              stated === undefined
+                ? undefined
+                : Math.max(Math.abs(stated[0]), Math.abs(stated[1])),
+            size: statedSize(this.scalesOf(spaceRoot), domainNames(d))?.size,
+          });
         }
-    return widths;
+    return scales;
+  }
+
+  /** The σ the `size` a scope states fixes for the keyed domain a node
+   *  maps on `axis` ({@link domainOf}): the size over the top of the
+   *  domain, its end farthest from 0, so a value at the top is drawn that
+   *  many pixels long. Undefined when the scope that owns the domain's unit
+   *  states no size for it, or the domain is all 0. TODO(#1324): a stated
+   *  domain's top is in the channel's values, and a length of the space
+   *  drawn at a factor of its value (a circle in a row, `2r`) is that
+   *  factor longer at it; only a glyph's room carries the factor
+   *  (`glyphScale`), so here the top is drawn the factor too long. */
+  statedSigma(
+    node: KeyedNode,
+    axis: 0 | 1,
+    space: UnderlyingSpace | undefined,
+    viaSet: boolean = true
+  ): number | undefined {
+    const key = this.keyOf(node, axis, space, viaSet);
+    if (key === undefined) return undefined;
+    const d = this.domains.get(key.spaceRoot)?.[axis].get(key.key);
+    if (d === undefined) return undefined;
+    const size = statedSize(this.scalesOf(key.spaceRoot), domainNames(d));
+    const top = Math.max(Math.abs(d.interval.min), Math.abs(d.interval.max));
+    return size === undefined || !(top > 0) ? undefined : size.size / top;
   }
 
   /** The ticks of an axis some node draws over the same keyed domain, or

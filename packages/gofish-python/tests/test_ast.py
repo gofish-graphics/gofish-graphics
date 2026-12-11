@@ -533,6 +533,15 @@ class TestColorConfig:
         assert scales["x"] == {"domain": [0, 100]}
         assert scales["y"] == {"domain": {"kind": "extent", "rounded": True}}
 
+    def test_size_in_chart_options(self):
+        """An entry's size crosses the wire beside its domain and color."""
+        c = chart(
+            [{"x": 1, "pop": 2}],
+            scales={"pop": {"domain": [0, 1e9], "size": 60, "color": Color.gradient("blues")}},
+        ).mark(circle(area="pop"))
+        entry = c.to_ir()["root"]["options"]["scales"]["pop"]
+        assert entry["size"] == 60 and entry["domain"] == [0, 1e9]
+
 
 class TestDataUtilities:
     """Test normalize() and repeat() utilities."""

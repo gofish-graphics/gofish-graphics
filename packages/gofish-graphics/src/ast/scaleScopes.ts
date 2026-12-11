@@ -87,6 +87,9 @@ export type ScaleEntry = {
   domain?: DomainStatement;
   /** The range of the unit's color scale: a palette or a gradient. */
   color?: ColorRange;
+  /** How long, in pixels, the top of the unit's domain is drawn: it fixes
+   *  the unit's pixels per unit of data in the scope that owns the unit. */
+  size?: number;
 };
 
 /** The color range of every unit of a kind of values that states no color
@@ -110,7 +113,7 @@ const KIND_KEYS: ReadonlySet<string> = new Set(["discrete", "continuous"]);
 /** Whether a key of `scales` names a kind of values, not a unit. */
 export const isKindKey = (key: string): boolean => KIND_KEYS.has(key);
 
-const ENTRY_KEYS = ["domain", "color"];
+const ENTRY_KEYS = ["domain", "color", "size"];
 
 /**
  * Check the shape of a `scales` option before anything reads it, with an
@@ -137,16 +140,31 @@ export const checkScalesShape = (scales: unknown, where: string): void => {
     if (typeof entry !== "object" || entry === null || Array.isArray(entry))
       throw new Error(
         `${at} is ${JSON.stringify(entry)}. An entry is a record of the ` +
-          `parts it states: { domain?, color? }.`
+          `parts it states: { domain?, color?, size? }.`
       );
     for (const part of Object.keys(entry))
       if (!ENTRY_KEYS.includes(part))
         throw new Error(
           `${at} has the key "${part}". An entry takes ` +
-            `${ENTRY_KEYS.map((k) => `"${k}"`).join(" and ")}.`
+            `${ENTRY_KEYS.map((k) => `"${k}"`).join(", ")}.`
         );
-    const { domain, color } = entry as ScaleEntry;
+    const { domain, color, size } = entry as ScaleEntry;
+    if (
+      size !== undefined &&
+      !(typeof size === "number" && Number.isFinite(size) && size > 0)
+    )
+      throw new Error(
+        `${at}.size is ${JSON.stringify(size)}. A size is a number of ` +
+          `pixels above 0: how long the top of the domain is drawn.`
+      );
     if (isKindKey(key)) {
+      if (size !== undefined)
+        throw new Error(
+          `${at} states a size. "${key}" names a kind of values, not a ` +
+            `unit, so it takes only a color. A size is the length of one ` +
+            `field's values: state it on the field's own entry, ` +
+            `{ <field>: { size: ${size} } }.`
+        );
       if (domain !== undefined)
         throw new Error(
           `${at} states a domain. "${key}" names a kind of values, not a ` +
@@ -227,6 +245,22 @@ export const statedDomain = (
     if (isKindKey(name)) continue;
     const domain = scales[name]?.domain;
     if (domain !== undefined) return domain as DomainStatement;
+  }
+  return undefined;
+};
+
+/** The size `scales` states for the unit that answers to `names`: the
+ *  `size` of the first entry a name keys, as {@link statedDomain} reads a
+ *  domain, with that name. Undefined when it states none. */
+export const statedSize = (
+  scales: Scales | undefined,
+  names: Iterable<string>
+): { size: number; name: string } | undefined => {
+  if (typeof scales !== "object") return undefined;
+  for (const name of names) {
+    if (isKindKey(name)) continue;
+    const size = scales[name]?.size;
+    if (size !== undefined) return { size, name };
   }
   return undefined;
 };
@@ -463,6 +497,21 @@ export const checkScaleKeys = (
   };
   add(root, rootScales);
   for (const n of subtree(root)) if (n !== root) add(n, n._scales);
+  // A size fixes a unit's pixels per unit of data in the scope that owns
+  // the unit, which is one σ for every mark of the unit there: a chart that
+  // shares the domain around it cannot set a σ of its own for part of it.
+  for (const [scales, { where }] of specs)
+    if (scales !== rootScales)
+      for (const [key, entry] of Object.entries(scales))
+        if (entry?.size !== undefined && entry.domain === undefined)
+          throw new Error(
+            `${where}: scales.${key} states a size but no domain, so the ` +
+              `values of "${key}" are owned by a chart around it, which ` +
+              `sizes them all at one scale. State \`size\` on the chart ` +
+              `that owns the field's values, or give this entry a domain ` +
+              `({ domain: "independent", size: ${entry.size} }) so this ` +
+              `chart owns them.`
+          );
   for (const [scales, { where, named }] of specs)
     for (const key of Object.keys(scales)) {
       // A kind key names no unit, so a unit named the same would make it

@@ -23,6 +23,7 @@ import {
 import { penguins } from "../../src/data/penguins";
 import { seafood } from "../../src/data/catch";
 import { countryPopulations } from "../../src/data/countryPopulations";
+import { gapminderCountries } from "../../src/data/gapminderCountries";
 import { hierarchy, treemap, treemapSquarify } from "d3-hierarchy";
 
 const meta: Meta = {
@@ -1107,5 +1108,75 @@ export const OutlierClamped: StoryObj = {
         .flow(spread({ by: "k", dir: "x", spacing: 4 }))
         .mark(rect({ h: "v", fill: "vClamped" }))
         .render(container)
+    ),
+};
+
+// ─── Size (#1324 step 2c) ────────────────────────────────────────────────────
+//
+// A `scales` entry's `size` is how many pixels long the top of the field's
+// domain is drawn.
+
+const bubbles = (data: typeof gapminderCountries, scales?: object) =>
+  chart(data, { w: 600, h: 400, scales })
+    .flow(scatter({ by: "Country", x: "FertilityRate", y: "LifeExpectancy" }))
+    .mark(circle({ area: "Population", fill: "Region", opacity: 0.7 }));
+
+// The largest bubble, China, is 30 px across: the fallback for a glyph at a
+// point, which has nothing to fill.
+export const SizeFit: StoryObj = {
+  render: () =>
+    corpus((container) => bubbles(gapminderCountries).render(container)),
+};
+
+// `size: 60`: China is 60 px across.
+export const SizeMax: StoryObj = {
+  render: () =>
+    corpus((container) =>
+      bubbles(gapminderCountries, { Population: { size: 60 } }).render(
+        container
+      )
+    ),
+};
+
+const africa = gapminderCountries.filter(
+  (d) => d.Region === "Sub-Saharan Africa"
+);
+
+// `size: 60` on Africa: the largest country shown is 60 px, so filtering
+// regrows every bubble.
+export const SizeMaxAfrica: StoryObj = {
+  render: () =>
+    corpus((container) =>
+      bubbles(africa, { Population: { size: 60 } }).render(container)
+    ),
+};
+
+// `domain: [0, 1e9], size: 60`: one billion people is 60 px across,
+// whatever is shown.
+export const SizeAtAfrica: StoryObj = {
+  render: () =>
+    corpus((container) =>
+      bubbles(africa, {
+        Population: { domain: [0, 1e9], size: 60 },
+      }).render(container)
+    ),
+};
+
+const lakeRow = (scales?: object) =>
+  chart(seafood, { w: 480, h: 160, scales })
+    .flow(spread({ by: "lake", dir: "x", spacing: 8 }))
+    .mark(circle({ area: "count", fill: "lake" }));
+
+// Default: the row of circles grows until it fills the chart.
+export const RowFit: StoryObj = {
+  render: () => corpus((container) => lakeRow().render(container)),
+};
+
+// `size: 40`: the largest circle is 40 px across, whatever the chart's
+// width.
+export const RowMax: StoryObj = {
+  render: () =>
+    corpus((container) =>
+      lakeRow({ count: { size: 40 } }).render(container)
     ),
 };
