@@ -10,7 +10,7 @@ import type {
   GradientScale,
 } from "../families/color";
 
-// The color scale a chart's `color` option takes, made by the `Color` family
+// The color range a `scales` entry's `color` takes, made by the `Color` family
 // (`families/color.ts`); internally it is called a color config.
 export type { ColorConfig, PaletteScale, GradientScale };
 

@@ -11,7 +11,6 @@ import type { JSX } from "solid-js";
 import { GoFishAST } from "./_ast";
 import { breadthFirst, GoFishNode } from "./_node";
 import type { AxesOptions, View } from "./gofish";
-import type { ColorConfig } from "./colorSchemes";
 import _, { ListOfRecursiveArraysOrValues } from "lodash";
 import { ChartBuilder, LayerBuilder } from "./marks/chart";
 // From markResult, which imports neither chartBuilder nor createOperator, so
@@ -62,7 +61,6 @@ export interface RenderOptions {
   debug?: boolean;
   defs?: JSX.Element[];
   axes?: AxesOptions;
-  colorConfig?: ColorConfig;
 }
 
 /**

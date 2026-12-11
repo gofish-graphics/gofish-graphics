@@ -589,7 +589,7 @@ def test_data_keyed_dicts_are_untouched():
     node = (
         chart(
             [{"myCategory": "fooBar", "v": 1}],
-            color=Color.palette(colors),
+            scales={"discrete": {"color": Color.palette(colors)}},
             schema={"myCategory": Unit(domain=Domain.discrete(["fooBar", "baz_qux"]), traits=[Trait.ordered()])},
         )
         .flow(
@@ -599,7 +599,7 @@ def test_data_keyed_dicts_are_untouched():
         .mark(rect(h="v", fill="myCategory"))
         .to_ir()["root"]
     )
-    assert node["options"]["color"]["values"] == colors
+    assert node["options"]["scales"]["discrete"]["color"]["values"] == colors
     assert list(node["options"]["schema"]) == ["myCategory"]
     assert node["operators"][0]["right"] == [{"myCategory": "fooBar", "otherCol": 2}]
 

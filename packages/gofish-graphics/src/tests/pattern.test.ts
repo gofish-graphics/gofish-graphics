@@ -256,7 +256,7 @@ console.log("\n# a palette may hold patterns");
     w: 200,
     h: 200,
     axes: false,
-    color: Color.palette([Pattern.lines, Pattern.dots]),
+    scales: { discrete: { color: Color.palette([Pattern.lines, Pattern.dots]) } },
   })
     .flow(spread({ by: "cat", dir: "x" }), stack({ by: "sex", dir: "y" }))
     .mark(rect({ h: "count", fill: "sex" }))
@@ -283,11 +283,11 @@ console.log("\n# a legend's swatches are one size, each pattern from its corner"
     w: 200,
     h: 200,
     axes: false,
-    color: Color.palette({
+    scales: { discrete: { color: Color.palette({
       f: Pattern.lines({ gap: 8 }),
       m: "steelblue",
       x: Pattern.dots({ gap: 3 }),
-    }),
+    }) } },
   })
     .flow(spread({ by: "cat", dir: "x" }), stack({ by: "sex", dir: "y" }))
     .mark(rect({ h: "count", fill: "sex" }))
@@ -652,10 +652,10 @@ console.log("\n# a palette's repeated mark round-trips through the IR");
     w: 200,
     h: 200,
     axes: false,
-    color: Color.palette([
+    scales: { discrete: { color: Color.palette([
       Pattern.repeat(circle({ r: 2, fill: "red" }), { spacing: 2 }),
       Pattern.lines,
-    ]),
+    ]) } },
   })
     .flow(spread({ by: "cat", dir: "x" }))
     .mark(rect({ h: "count", fill: "cat" }));
@@ -700,25 +700,29 @@ console.log("\n# a palette with no values is a named error");
       data: { type: "table", id: "t0" },
       operators: [],
       mark: { type: "rect" },
-      options: { color: { _tag: "palette" } },
+      options: { scales: { discrete: { color: { _tag: "palette" } } } },
     },
     tables: { t0: [] },
   };
   const wire = errorOf(() => Serialize.buildIR(ir));
   check(
     "from the IR",
-    wire.includes("[gofish] chart({ color })") && wire.includes("values"),
+    wire.includes("[gofish] chart({ scales })") && wire.includes("values"),
     wire
   );
-  const js = errorOf(() => chart(rows, { color: { _tag: "palette" } }));
+  const js = errorOf(() =>
+    chart(rows, {
+      scales: { discrete: { color: { _tag: "palette" } as any } },
+    })
+  );
   check(
     "and from JS",
-    js.includes("[gofish] chart({ color })") && js.includes("values"),
+    js.includes("[gofish] chart({ scales })") && js.includes("values"),
     js
   );
   check(
-    "a null color is no color option",
-    errorOf(() => chart(rows, { color: null })) === ""
+    "a null scales is no scales option",
+    errorOf(() => chart(rows, { scales: null as any })) === ""
   );
 }
 
@@ -793,7 +797,7 @@ console.log("\n# a pattern's unit may read a value the palette maps to a pattern
       h: 100,
       axes: false,
       legend: false,
-      color: Color.palette([Pattern.dots, Pattern.cross]),
+      scales: { discrete: { color: Color.palette([Pattern.dots, Pattern.cross]) } },
     })
       .flow(spread({ by: "cat", dir: "x" }))
       .mark(rect({ h: "count", fill: Pattern.lines({ color: "sex" }) }))
@@ -1039,7 +1043,7 @@ console.log("\n# a palette of patterns restarts in a chart that owns its scale")
       h: 100,
       axes: false,
       legend,
-      color: Color.palette([Pattern.lines, Pattern.dots]),
+      scales: { discrete: { color: Color.palette([Pattern.lines, Pattern.dots]) } },
     })
       .flow(spread({ by: "cat", dir: "x", spacing: 40 }))
       .mark(
@@ -1050,7 +1054,7 @@ console.log("\n# a palette of patterns restarts in a chart that owns its scale")
       .toDisplayList({ w: 300, h: 100 });
   const named = (dl: any) =>
     barsOf(dl).map((r: any) => [r.datum[0].cat + r.datum[0].sex, patternName(r)]);
-  const owned = new Map(named(await draw({ sex: "independent" })));
+  const owned = new Map(named(await draw({ sex: { domain: "independent" } })));
   check(
     "owned: panel b's only value takes the palette's first pattern",
     owned.get("af") === "lines" &&
@@ -1066,7 +1070,7 @@ console.log("\n# a palette of patterns restarts in a chart that owns its scale")
       shared.get("bm") === "dots",
     [...shared]
   );
-  const withLegend = await draw({ sex: "independent" }, true);
+  const withLegend = await draw({ sex: { domain: "independent" } }, true);
   const swatches = rectsOf(withLegend).filter(
     (r: any) => !r.datum?.[0] && isPattern(r.style?.fill)
   );
@@ -1130,7 +1134,7 @@ console.log("\n# sibling charts that state one palette of patterns share it");
 {
   const palette = Color.palette([Pattern.lines, Pattern.dots]);
   const panel = (data: any[]) =>
-    chart(data, { w: 80, h: 80, axes: false, color: palette })
+    chart(data, { w: 80, h: 80, axes: false, scales: { discrete: { color: palette } } })
       .flow(spread({ by: "cat", dir: "x" }))
       .mark(rect({ h: "count", fill: "sex" }));
   const dl = await spread({ dir: "x", spacing: 20 }, [

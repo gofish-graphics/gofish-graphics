@@ -1,5 +1,5 @@
 /**
- * The `Color` family: the color scales of a chart's `color` option.
+ * The `Color` family: the color ranges a `scales` entry's `color` takes.
  *
  * `lib.ts` binds this module as `Color` (`Color.palette("tableau10")`), and
  * `gofish-graphics/color` exports the same module. A scale is a plain object
@@ -22,7 +22,7 @@ export type PaletteScale = {
 /** A continuous scale: a scheme name or a list of color stops. */
 export type GradientScale = { _tag: "gradient"; stops: string | string[] };
 
-/** A color scale: what a chart's `color` option takes. */
+/** A color range: what a `scales` entry's `color` takes. */
 export type Color = PaletteScale | GradientScale;
 
 /** A discrete color scale. */

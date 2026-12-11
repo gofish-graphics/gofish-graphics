@@ -489,26 +489,26 @@ def test_a_palettes_repeated_mark_crosses_the_wire():
 
     spec = chart(
         [{"cat": "a"}],
-        color=Color.palette([Pattern.repeat(circle(r=2, fill="red"))]),
+        scales={"discrete": {"color": Color.palette([Pattern.repeat(circle(r=2, fill="red"))])}},
     ).mark(rect(w=10, h=10, fill="cat"))
     doc = json.loads(json.dumps(spec.to_ir()))
-    color = doc["root"]["options"]["color"]
+    color = doc["root"]["options"]["scales"]["discrete"]["color"]
     assert color["values"][0]["unit"] == {"type": "circle", "r": 2, "fill": "red"}
 
 
 def test_a_palettes_bare_kinds_cross_as_values():
-    # A chart's `color` is typed as the Color family, so its palette's paints
+    # A `scales` entry's `color` is typed as the Color family, so its palette's paints
     # are read as paints: a bare kind is a pattern, never an accessor.
     from gofish import Color, Pattern, rect
 
     spec = chart(
         [{"cat": "a"}],
-        color=Color.palette([Pattern.lines, Pattern.dots(gap=4), "red"]),
+        scales={"discrete": {"color": Color.palette([Pattern.lines, Pattern.dots(gap=4), "red"])}},
     ).mark(rect(w=10, h=10, fill="cat"))
-    values = spec.to_ir()["root"]["options"]["color"]["values"]
+    values = spec.to_ir()["root"]["options"]["scales"]["discrete"]["color"]["values"]
     assert values == [{"kind": "lines"}, {"kind": "dots", "gap": 4}, "red"]
     with pytest.raises(TypeError, match="'rainbow'"):
-        chart([{"cat": "a"}], color={"_tag": "rainbow"})
+        chart([{"cat": "a"}], scales={"discrete": {"color": {"_tag": "rainbow"}}})
 
 
 def test_a_spacing_pair_of_the_wrong_length_is_an_error():
@@ -524,10 +524,10 @@ def test_a_spacing_pair_of_the_wrong_length_is_an_error():
 def test_a_palettes_paints_are_checked_as_a_list_and_as_a_map():
     from gofish import Color
 
-    with pytest.raises(TypeError, match=r"color\['values'\]\[0\]\['kind'\].*'nope'"):
-        chart([{"cat": "a"}], color=Color.palette([{"kind": "nope"}]))
-    with pytest.raises(TypeError, match=r"color\['values'\]\['a'\]\['kind'\].*'nope'"):
-        chart([{"cat": "a"}], color=Color.palette({"a": {"kind": "nope"}}))
+    with pytest.raises(TypeError, match=r"\['color'\]\['values'\]\[0\]\['kind'\].*'nope'"):
+        chart([{"cat": "a"}], scales={"discrete": {"color": Color.palette([{"kind": "nope"}])}})
+    with pytest.raises(TypeError, match=r"\['color'\]\['values'\]\['a'\]\['kind'\].*'nope'"):
+        chart([{"cat": "a"}], scales={"discrete": {"color": Color.palette({"a": {"kind": "nope"}})}})
 
 
 def test_effect_takes_the_effect_family_only():

@@ -12,7 +12,9 @@ import type { ScopeRegistry } from "./solver/scopes";
 import type { LocalSpan } from "./constraints/placementProgramLowerer";
 import { LayerContext } from "./marks/markResult";
 import {
+  colorNames,
   colorOwner,
+  isKindKey,
   scopeSpaceOf,
   startsScope,
   type Scales,
@@ -204,6 +206,9 @@ export type ColorUnit = {
    *  reach a scale gives it, a palette's or a gradient's. */
   resolved?: boolean;
   fields?: Set<string>;
+  /** The names its values answer to as a key of `scales` (`colorNames`):
+   *  what a `scales` entry's `color` matches. */
+  names?: Set<string>;
   /** The patterns built from the palette patterns `color` maps to, one per
    *  pattern value, laid out before anything lowers through the scale
    *  (`layoutPatterns`). */
@@ -258,10 +263,6 @@ export type DataPaint = Exclude<MaybeValue<string>, string>;
 
 export type RenderSession = {
   tokenContext: TokenContext;
-  /** The render's own color statement (its `colorConfig`), applied at the
-   *  render root unless the root states one of its own. The color scales
-   *  live on the scopes that own them (`GoFishNode.ownColorScales`). */
-  colorConfig?: ColorConfig;
   /** The render's union-find of unknown units (measure.ts): the unit
    *  variable of each quantity and what it is bound to, for the whole
    *  figure. Created on first use by the type walk
@@ -1015,7 +1016,6 @@ export class GoFishNode {
    *  (not yet lowered, silenced, or no own paint, as on a compositor). Its
    *  labels lower after it and read it (see `autoLabelColorForStyle`). */
   public paintedStyle?: DisplayList.Style;
-  public colorConfig?: ColorConfig;
   public _labels?: LabelSpec[];
   /** Where a `.label()` with no `placement` goes (see the constructor). */
   public labelPlacement?: LabelPlacement | "outline";
@@ -1480,8 +1480,8 @@ export class GoFishNode {
    * its unit in that node's scope, and is drawn through that scale
    * ({@link colorScaleOf}, read by `resolvePaint`, `ast/paint.ts`): so one
    * paint object held by nodes in two scopes is drawn by each scope's own
-   * scale. A color statement (a chart's `color`,
-   * `colorConfig`) gives the range of the scales of the values under it;
+   * scale. A color statement (a `color` in a chart's or layer's `scales`,
+   * `applyScaleColors`) gives the range of the scales of the values under it;
    * the domain is every value of that unit in its scope, wherever the
    * statement is, so sibling charts that state one gradient or one
    * palette on one column share one extent and one assignment (#1422).
@@ -1495,7 +1495,6 @@ export class GoFishNode {
    * every scale it made, whose palette patterns are built per scale.
    */
   public resolveColorScale(): PaintsFound {
-    const session = this.getRenderSession();
     this._colorValues = undefined;
     const found: PaintsFound = { patterns: [], scales: [] };
     const gather = (patterns: readonly ResolvedPattern[]) => {
@@ -1520,18 +1519,14 @@ export class GoFishNode {
           const key = colorKey(paint);
           let unit = scales.get(key);
           if (unit === undefined) {
-            scales.set(key, (unit = { color: new Map() }));
+            scales.set(key, (unit = { color: new Map(), names: new Set() }));
             found.scales.push(unit);
           }
+          for (const name of colorNames(paint)) unit.names!.add(name);
           h._paintScales!.set(paint, unit);
         }
       }
     }
-    const config = session.colorConfig;
-    // The render's own statement is applied at the root, unless the root
-    // states one of its own.
-    if (this.colorConfig === undefined && config !== undefined)
-      this._applyColorConfig(config);
     this.resolveColorScaleUnder();
     return found;
   }
@@ -1542,8 +1537,7 @@ export class GoFishNode {
   private resolveColorScaleUnder(): void {
     // A statement is applied where it is made; below it, every value it
     // reaches is already in its scale's domain.
-    if (this.colorConfig !== undefined)
-      this._applyColorConfig(this.colorConfig);
+    this.applyScaleColors(this._scales);
     // A value whose scale no statement gave a color for it (none around
     // it, or a gradient, which maps only numbers) takes the default range:
     // cycle color6, skip literal CSS colors.
@@ -1576,61 +1570,88 @@ export class GoFishNode {
     return out;
   }
 
-  /** Give the color scales of the values under this node the range
-   *  `colorConfig` states. */
-  private _applyColorConfig(colorConfig: ColorConfig): void {
-    // A scale's domain is every value it maps, wherever it is in the
-    // scale's scope, so it is read from the render root, collected once per
-    // pass (`colorValuesOf`), whatever node states the range.
+  /** Give the color scales of the values under this node the ranges its
+   *  `scales` states: a scale takes the `color` of the entry its values
+   *  answer to ({@link ColorUnit.names}), else the kind key's for its
+   *  values (`continuous` for a scale of numbers, if it states one, else
+   *  `discrete`). A scale of numbers with no `continuous` color is
+   *  categorical, as one with no statement at all is. */
+  private applyScaleColors(scales: Scales | undefined): void {
+    if (typeof scales !== "object") return;
+    const keyed = Object.entries(scales).filter(
+      ([key, entry]) => !isKindKey(key) && entry?.color !== undefined
+    );
+    const discrete = scales.discrete?.color;
+    const continuous = scales.continuous?.color;
+    if (keyed.length === 0 && !discrete && !continuous) return;
     for (const unit of this.colorScalesUnder()) {
       // The first statement to reach a scale gives its range, a palette's
       // or a gradient's.
+      // TODO(#1324 step 1c): a nested definition will be honored for its
+      // own subtree: the nearest definition that states a color wins, not
+      // the first to reach the scale.
       if (unit.resolved) continue;
-      const { values, fields, orders } = this.colorValuesOf(unit);
-      if (colorConfig._tag === "gradient") {
-        const numericKeys = values.filter((k) => typeof k === "number");
-        // A gradient maps numbers: a scale with no numeric value stays
-        // categorical.
-        if (numericKeys.length === 0) continue;
-        const min = Math.min(...numericKeys);
-        const max = Math.max(...numericKeys);
-        // Upgrade the scale to a continuous color scale: one scaleFn over
-        // [min, max], the source of truth for both mark fills and the
-        // colorbar legend. The per-value `color` Map is not used for
-        // gradients.
-        unit.scaleFn = createGradientScale(colorConfig, [min, max]);
-        unit.domain = [min, max];
-        unit.resolved = true;
-        mergeFields(unit, fields);
-        delete unit.color;
-      } else {
-        mergeFields(unit, fields);
-        // The domain lists its values in first-seen order, or in the order
-        // of their columns' levels when every value comes from a column
-        // with declared levels and those levels are the same list, so the
-        // legend follows the order the schema declares. Levels compare by
-        // value: each column read from the wire has its own copy of its
-        // unit's levels.
-        // TODO(#996): a diverging palette driven by HasMidpoint.
-        const [order] = orders;
-        const oneOrder =
-          order !== undefined &&
-          [...orders].every(
-            (o) =>
-              o !== undefined &&
-              o.levels.length === order.levels.length &&
-              o.levels.every((level, i) => level === order.levels[i])
-          );
-        const orderedKeys = oneOrder
-          ? orderByLevels([...unit.fields!].join(", "), order, values)
-          : values;
-        const color = (unit.color ??= new Map());
-        unit.resolved = true;
-        orderedKeys.forEach((key, i) => {
-          if (!color.has(key))
-            color.set(key, assignPaletteColor(colorConfig, String(key), i));
-        });
-      }
+      const own = keyed.find(([key]) => unit.names?.has(key))?.[1]?.color;
+      const range =
+        own ??
+        (continuous !== undefined &&
+        this.colorValuesOf(unit).values.some((v) => typeof v === "number")
+          ? continuous
+          : discrete);
+      if (range !== undefined) this.applyColorRange(unit, range);
+    }
+  }
+
+  /** Give the color scale `unit` the range `colorConfig`. A gradient maps
+   *  numbers, so it leaves a scale with none categorical. */
+  private applyColorRange(unit: ColorUnit, colorConfig: ColorConfig): void {
+    // A scale's domain is every value it maps, wherever it is in the
+    // scale's scope, so it is read from the render root, collected once per
+    // pass (`colorValuesOf`), whatever node states the range.
+    const { values, fields, orders } = this.colorValuesOf(unit);
+    if (colorConfig._tag === "gradient") {
+      const numericKeys = values.filter((k) => typeof k === "number");
+      // A gradient maps numbers: a scale with no numeric value stays
+      // categorical.
+      if (numericKeys.length === 0) return;
+      const min = Math.min(...numericKeys);
+      const max = Math.max(...numericKeys);
+      // Upgrade the scale to a continuous color scale: one scaleFn over
+      // [min, max], the source of truth for both mark fills and the
+      // colorbar legend. The per-value `color` Map is not used for
+      // gradients.
+      unit.scaleFn = createGradientScale(colorConfig, [min, max]);
+      unit.domain = [min, max];
+      unit.resolved = true;
+      mergeFields(unit, fields);
+      delete unit.color;
+    } else {
+      mergeFields(unit, fields);
+      // The domain lists its values in first-seen order, or in the order
+      // of their columns' levels when every value comes from a column
+      // with declared levels and those levels are the same list, so the
+      // legend follows the order the schema declares. Levels compare by
+      // value: each column read from the wire has its own copy of its
+      // unit's levels.
+      // TODO(#996): a diverging palette driven by HasMidpoint.
+      const [order] = orders;
+      const oneOrder =
+        order !== undefined &&
+        [...orders].every(
+          (o) =>
+            o !== undefined &&
+            o.levels.length === order.levels.length &&
+            o.levels.every((level, i) => level === order.levels[i])
+        );
+      const orderedKeys = oneOrder
+        ? orderByLevels([...unit.fields!].join(", "), order, values)
+        : values;
+      const color = (unit.color ??= new Map());
+      unit.resolved = true;
+      orderedKeys.forEach((key, i) => {
+        if (!color.has(key))
+          color.set(key, assignPaletteColor(colorConfig, String(key), i));
+      });
     }
   }
 

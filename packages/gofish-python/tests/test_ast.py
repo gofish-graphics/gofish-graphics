@@ -505,9 +505,9 @@ class TestColorConfig:
 
     def test_palette_in_chart_options(self):
         """Test palette flows through chart options to IR."""
-        c = chart([{"x": 1}], color=Color.palette("tableau10")).mark(rect(h="x"))
+        c = chart([{"x": 1}], scales={"discrete": {"color": Color.palette("tableau10")}}).mark(rect(h="x"))
         node = c.to_ir()["root"]
-        assert node["options"]["color"] == {"_tag": "palette", "values": "tableau10"}
+        assert node["options"]["scales"]["discrete"]["color"] == {"_tag": "palette", "values": "tableau10"}
 
 
 class TestDataUtilities:
@@ -793,7 +793,7 @@ class TestChartBuilder:
         """Test a full chart spec round-trips to IR correctly."""
         data = [{"cat": "a", "grp": "x", "value": 1}]
         c = (
-            chart(data, color=Color.palette("tableau10"))
+            chart(data, scales={"discrete": {"color": Color.palette("tableau10")}})
             .facet(by="cat", dir="x")
             .stack(by="grp", dir="y")
             .mark(rect(h="value", fill="grp").name("bars"))
@@ -801,7 +801,7 @@ class TestChartBuilder:
         node = c.to_ir()["root"]
 
         assert node["data"] == {"type": "table", "id": "t0"}
-        assert node["options"]["color"] == {"_tag": "palette", "values": "tableau10"}
+        assert node["options"]["scales"]["discrete"]["color"] == {"_tag": "palette", "values": "tableau10"}
         assert len(node["operators"]) == 2
         assert node["operators"][0]["type"] == "spread"
         assert node["operators"][1]["type"] == "stack"

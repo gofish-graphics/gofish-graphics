@@ -1227,7 +1227,6 @@ export type GoFishRenderOptions = {
    *  scales with no origin). Default true; `false` draws none. See
    *  `ChartOptions.legend`. */
   legend?: LegendOptions;
-  colorConfig?: ColorConfig;
   /**
    * Interaction runtime (see src/interaction/). When present, the render pass
    * publishes each lowered frame to it, emits `data-gf-id` hit-test hooks, and
@@ -1284,20 +1283,9 @@ async function layoutOnce(
   child: GoFishNode | Promise<GoFishNode>,
   labelRowSettings?: LabelRowSettings
 ): Promise<LayoutData> {
-  const {
-    w,
-    h,
-    x,
-    y,
-    transform,
-    debug = false,
-    axes,
-    legend,
-    colorConfig,
-  } = options;
+  const { w, h, x, y, transform, debug = false, axes, legend } = options;
   const session: RenderSession = {
     tokenContext: new Map(),
-    colorConfig,
   };
   // Reset the per-pass accumulator at the start of every render so the bench
   // harness reads a clean slate (the `lower`/`paint` passes land later, during

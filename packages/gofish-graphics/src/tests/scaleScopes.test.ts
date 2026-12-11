@@ -63,7 +63,7 @@ async function main() {
   // tallest bar fills it, and the two tallest bars are the same height.
   for (const opts of [
     { scales: "independent" },
-    { scales: { rain: "independent" } },
+    { scales: { rain: { domain: "independent" } } },
   ]) {
     const dl = await panels(opts).toDisplayList({ w: 300, h: 220 });
     const a = fills(dl, "a");
@@ -89,7 +89,7 @@ async function main() {
     const dl = await chart(rain, { w: 400, h: 160 })
       .flow(spread({ by: "station", dir: "x" }))
       .mark((d: typeof rain) =>
-        chart(d, { scales: { rain: "independent" } })
+        chart(d, { scales: { rain: { domain: "independent" } } })
           .flow(scatter({ by: "quarter", x: "temp", y: "rain" }))
           .mark(circle({ r: 2, fill: d[0].station === "A" ? "a" : "c" }))
       )
@@ -121,7 +121,7 @@ async function main() {
   {
     let message = "";
     try {
-      await panels({ scales: { snow: "independent" } }).toDisplayList({
+      await panels({ scales: { snow: { domain: "independent" } } }).toDisplayList({
         w: 300,
         h: 220,
       });
@@ -140,7 +140,7 @@ async function main() {
       await chart(rain, { w: 300, h: 140 })
         .flow(spread({ by: "station", dir: "x" }))
         .mark(
-          chart({ scales: { quarter: "independent" } })
+          chart({ scales: { quarter: { domain: "independent" } } })
             .flow(spread({ by: "quarter", dir: "x" }))
             .mark(rect({ h: "rain" }))
         )
@@ -167,7 +167,7 @@ async function main() {
         .toDisplayList({ axes: false });
     let message = "";
     try {
-      await root({ snow: "independent" });
+      await root({ snow: { domain: "independent" } });
     } catch (e: any) {
       message = String(e.message);
     }
@@ -191,7 +191,7 @@ async function main() {
     const panel = (s: string) =>
       chart(
         rain.filter((d) => d.station === s),
-        { w: 60, h: 60, color: blues }
+        { w: 60, h: 60, scales: { continuous: { color: blues } } }
       )
         .flow(spread({ by: "quarter", dir: "x" }))
         .mark(rect({ h: "rain", fill: "rain" }));
@@ -223,11 +223,11 @@ async function main() {
   // An independent color: each chart maps temp over its own extent.
   {
     const dl = await chart(rain, {
-      color: Color.gradient(["#ffffff", "#0000ff"]),
+      scales: { continuous: { color: Color.gradient(["#ffffff", "#0000ff"]) } },
     })
       .flow(spread({ by: "station", dir: "y" }))
       .mark(
-        chart({ scales: { temp: "independent" } })
+        chart({ scales: { temp: { domain: "independent" } } })
           .flow(spread({ by: "quarter", dir: "x" }))
           .mark(rect({ w: 10, h: 10, fill: "temp" }))
       )
@@ -277,7 +277,7 @@ async function main() {
       Math.abs(c.h / a.h - 8 / 80) < 1e-6 && Math.abs(a.h - 40) < 1e-6,
       { a: a.h, c: c.h }
     );
-    const own = await glyphs({ scales: { rain: "independent" } });
+    const own = await glyphs({ scales: { rain: { domain: "independent" } } });
     check(
       "a glyph that owns rain fills its 40 px with its own tallest bar",
       Math.abs(bar(own, "A").h - 40) < 1e-6 &&
@@ -294,7 +294,7 @@ async function main() {
       { station: "A", east: 10, north: 50 },
       { station: "C", east: 90, north: 50 },
     ];
-    for (const opts of [{}, { scales: { rain: "independent" } }]) {
+    for (const opts of [{}, { scales: { rain: { domain: "independent" } } }]) {
       const dl = await chart(level, { w: 300, h: 200 })
         .flow(scatter({ by: "station", x: "east", y: "north" }))
         .mark(
@@ -334,8 +334,9 @@ async function main() {
         .flow(spread({ by: "station", dir: "x" }))
         .mark(
           chart({
-            scales: { quarter: "independent" },
-            color: Color.palette("tableau10"),
+            scales: {
+              quarter: { domain: "independent", color: Color.palette("tableau10") },
+            },
             axes: false,
             ...(legend === undefined ? {} : { legend }),
           })
@@ -364,7 +365,7 @@ async function main() {
     const offAtRoot = await chart(rain, { w: 300, h: 140 })
       .flow(spread({ by: "station", dir: "x" }))
       .mark(
-        chart({ scales: { quarter: "independent" }, axes: false })
+        chart({ scales: { quarter: { domain: "independent" } }, axes: false })
           .flow(spread({ by: "quarter", dir: "x" }))
           .mark(rect({ h: "rain", fill: "quarter" }))
       )
@@ -413,12 +414,13 @@ async function main() {
       .flow(spread({ by: "station", dir: "x" }))
       .mark(
         chart({
-          scales: { temp: "independent" },
-          color: Color.gradient(["#ffffff", "#0000ff"]),
+          scales: {
+            temp: { domain: "independent", color: Color.gradient(["#ffffff", "#0000ff"]) },
+          },
         })
           .flow(spread({ by: "quarter", dir: "x" }))
           .mark(
-            chart({ scales: { rain: "independent" } }).mark(
+            chart({ scales: { rain: { domain: "independent" } } }).mark(
               rect({ h: "rain", fill: "temp" })
             )
           )
@@ -444,7 +446,7 @@ async function main() {
     const dl = await chart(rain)
       .flow(spread({ by: "station", dir: "x" }))
       .mark(
-        chart({ scales: { rain: "independent" } })
+        chart({ scales: { rain: { domain: "independent" } } })
           .flow(spread({ by: "quarter", dir: "x" }))
           .mark(rect({ h: "rain" }))
       )
@@ -505,10 +507,10 @@ async function main() {
       { quarter: "Q2", rain: 80, pop: 9e6 },
     ];
     const dl = await spread({ dir: "x", spacing: 10 }, [
-      chart(d, { w: 60, h: 60, color: Color.gradient(["#eeeeff", "#0000ff"]) })
+      chart(d, { w: 60, h: 60, scales: { continuous: { color: Color.gradient(["#eeeeff", "#0000ff"]) } } })
         .flow(spread({ by: "quarter", dir: "x" }))
         .mark(rect({ h: 20, fill: "rain" })),
-      chart(d, { w: 60, h: 60, color: Color.gradient(["#ffeeee", "#ff0000"]) })
+      chart(d, { w: 60, h: 60, scales: { continuous: { color: Color.gradient(["#ffeeee", "#ff0000"]) } } })
         .flow(spread({ by: "quarter", dir: "x" }))
         .mark(rect({ h: 20, fill: "pop" })),
     ]).toDisplayList({ w: 200, h: 100 });
@@ -548,7 +550,7 @@ async function main() {
     let message = "";
     let bars = 0;
     try {
-      bars = items(await glyphs({ rain: "independent" })).filter(
+      bars = items(await glyphs({ rain: { domain: "independent" } })).filter(
         (i) => i.kind === "rect" && i.datum?.[0]?.rain !== undefined
       ).length;
     } catch (e: any) {
@@ -561,7 +563,7 @@ async function main() {
     );
     let typo = "";
     try {
-      await glyphs({ snow: "independent" });
+      await glyphs({ snow: { domain: "independent" } });
     } catch (e: any) {
       typo = String(e.message);
     }
@@ -576,7 +578,7 @@ async function main() {
       await chart(places, { w: 300, h: 200 })
         .flow(scatter({ by: "station", x: "east", y: "north" }))
         .mark(
-          chart({ w: 40, h: 40, axes: false, scales: { rain: "independent" } })
+          chart({ w: 40, h: 40, axes: false, scales: { rain: { domain: "independent" } } })
             .flow(
               join(
                 rain.filter(() => false),
@@ -601,7 +603,7 @@ async function main() {
   {
     let message = "";
     try {
-      await layer({ scales: { snow: "independent" } }, [
+      await layer({ scales: { snow: { domain: "independent" } } }, [
         chart(rain)
           .flow(spread({ by: "quarter", dir: "x" }))
           .mark(rect({ h: "rain" })),
@@ -648,7 +650,7 @@ async function main() {
     const dl = await chart(rain, {
       w: 200,
       h: 100,
-      color: Color.gradient(["#ffffff", "#0000ff"]),
+      scales: { continuous: { color: Color.gradient(["#ffffff", "#0000ff"]) } },
     })
       .flow(spread({ by: "quarter", dir: "x" }))
       .mark(rect({ h: "rain", fill: "temp", stroke: "rain" }))
@@ -671,7 +673,7 @@ async function main() {
     const dl = await chart(rain, {
       w: 200,
       h: 100,
-      color: Color.gradient(["#ffffff", "#0000ff"]),
+      scales: { continuous: { color: Color.gradient(["#ffffff", "#0000ff"]) } },
     })
       .flow(spread({ by: "quarter", dir: "x" }))
       .mark(rect({ h: "rain", fill: "temp" }))
@@ -698,7 +700,7 @@ async function main() {
     const dl = await chart(rain, {
       w: 200,
       h: 100,
-      color: Color.gradient(["#ffffff", "#0000ff"]),
+      scales: { continuous: { color: Color.gradient(["#ffffff", "#0000ff"]) } },
     })
       .flow(spread({ by: "station", dir: "x" }))
       .mark(rect({ h: "rain", fill: "rain", stroke: "station" }))
@@ -828,7 +830,7 @@ async function main() {
   // never take one color.
   {
     const p = (d: { k: string; v: number }[]) =>
-      chart(d, { w: 60, h: 60, color: Color.palette("tableau10") })
+      chart(d, { w: 60, h: 60, scales: { discrete: { color: Color.palette("tableau10") } } })
         .flow(spread({ by: "k", dir: "x" }))
         .mark(rect({ h: "v", fill: "k" }));
     const dl = await spread({ dir: "x", spacing: 10 }, [
@@ -870,7 +872,7 @@ async function main() {
       { station: "A", quarter: "Q2", rain: -20, temp: 20 },
       ...rain.filter((d) => d.station === "C"),
     ];
-    const owns = { scales: { rain: "independent" } };
+    const owns = { scales: { rain: { domain: "independent" } } };
     // The rendered display list and what the layout warned.
     const drawn = async (node: any, w: number, h: number) => {
       const warnings: string[] = [];
@@ -1178,7 +1180,7 @@ async function main() {
             w: 12,
             h: 12,
             axes: false,
-            color: Color.palette("tableau10"),
+            scales: { discrete: { color: Color.palette("tableau10") } },
           })
             .flow(join(rows, { on: "id" }), stack({ by: "species", dir: "x" }))
             .mark(rect({ w: "count", fill: "species" }))
@@ -1266,7 +1268,7 @@ async function main() {
       await chart(rain, { w: 300, h: 160 })
         .flow(spread({ by: "station", dir: "x" }))
         .mark(
-          chart({ scales: { quarter: "independent" } })
+          chart({ scales: { quarter: { domain: "independent" } } })
             .flow(spread({ by: "quarter", dir: "x" }))
             .mark(rect({ h: "rain", fill }))
         )
@@ -1306,7 +1308,7 @@ async function main() {
     let message = "";
     let owned = "";
     try {
-      owned = await drawn({ scales: { rain: "independent" } });
+      owned = await drawn({ scales: { rain: { domain: "independent" } } });
     } catch (e: any) {
       message = String(e.message);
     }
@@ -1338,7 +1340,7 @@ async function main() {
         )
       );
     const shared = radii(await dots({}));
-    for (const scales of ["independent", { rain: "independent" }]) {
+    for (const scales of ["independent", { rain: { domain: "independent" } }]) {
       const own = radii(await dots({ scales }));
       check(
         `glyph sizes: ${JSON.stringify(scales)} fits each panel's radii over its own rain`,
@@ -1394,10 +1396,10 @@ async function main() {
   {
     const two = (first: any, second: any) =>
       layer([
-        chart(rain, { w: 100, h: 100, color: first })
+        chart(rain, { w: 100, h: 100, scales: { temp: { color: first } } })
           .flow(spread({ by: "quarter", dir: "x" }))
           .mark(rect({ h: "rain", fill: "temp" })),
-        chart(rain, { w: 100, h: 100, color: second })
+        chart(rain, { w: 100, h: 100, scales: { temp: { color: second } } })
           .flow(spread({ by: "station", dir: "x" }))
           .mark(rect({ h: "rain", fill: "temp" })),
       ]).toDisplayList({ axes: false, legend: false });
@@ -1453,6 +1455,195 @@ async function main() {
         small.every((i) => i.style?.fill !== undefined) &&
         big?.style?.fill !== undefined,
       small.map((i) => i.style?.fill)
+    );
+  }
+
+  // #1324 step 1a: an entry of `scales` is a record of the parts it states.
+  {
+    const errorOf = async (f: () => unknown) => {
+      try {
+        await f();
+        return "";
+      } catch (e: any) {
+        return String(e.message);
+      }
+    };
+    const bars = (scales: any) =>
+      chart(rain, { w: 200, h: 100, scales })
+        .flow(spread({ by: "quarter", dir: "x" }))
+        .mark(rect({ h: "rain", fill: "station" }))
+        .toDisplayList({ axes: false, legend: false });
+
+    const indep = await errorOf(() => bars({ rain: "independent" }));
+    check(
+      'a string entry "independent" is an error that shows the record',
+      indep.includes('scales.rain is the string "independent"') &&
+        indep.includes('{ rain: { domain: "independent" } }'),
+      indep
+    );
+    const shared = await errorOf(() => bars({ rain: "shared" }));
+    check(
+      'a string entry "shared" is an error that says to delete it',
+      shared.includes('scales.rain is the string "shared"') &&
+        shared.includes("delete the entry"),
+      shared
+    );
+    const unknown = await errorOf(() =>
+      bars({ rain: { domain: "independent", size: 3 } })
+    );
+    check(
+      "an unknown key in an entry is an error naming the allowed keys",
+      unknown.includes('has the key "size"') &&
+        unknown.includes('"domain" and "color"'),
+      unknown
+    );
+    const kindDomain = await errorOf(() =>
+      bars({ discrete: { domain: "independent" } })
+    );
+    check(
+      "a kind key takes no domain",
+      kindDomain.includes("scales.discrete states a domain"),
+      kindDomain
+    );
+    const kindTag = await errorOf(() =>
+      bars({ discrete: { color: Color.gradient("blues") } })
+    );
+    check(
+      "discrete takes a palette, continuous a gradient",
+      kindTag.includes('"discrete" takes a palette'),
+      kindTag
+    );
+    const nested = await errorOf(() =>
+      chart(rain)
+        .flow(spread({ by: "station", dir: "x" }))
+        .mark(
+          chart({ scales: { rain: "independent" } as any })
+            .flow(spread({ by: "quarter", dir: "x" }))
+            .mark(rect({ h: "rain" }))
+        )
+        .toDisplayList()
+    );
+    check(
+      "a nested chart's string entry is an error too",
+      nested.includes('chart: scales.rain is the string "independent"'),
+      nested
+    );
+    const onLayer = await errorOf(() =>
+      layer({ scales: { rain: "independent" } as any }, [
+        chart(rain).mark(rect({ h: "rain" })),
+      ]).toDisplayList()
+    );
+    check(
+      "a layer's string entry is an error naming the layer",
+      onLayer.includes('layer: scales.rain is the string "independent"'),
+      onLayer
+    );
+    const colorOption = await errorOf(() =>
+      chart(rain, { color: Color.palette("tableau10") } as any)
+    );
+    check(
+      "the chart's color option is gone, and the error points to scales",
+      colorOption.includes("the color option is gone") &&
+        colorOption.includes("discrete"),
+      colorOption
+    );
+
+    // A column named like a kind key makes the key mean two things.
+    const kinds = rain.map((d) => ({ ...d, discrete: d.station }));
+    const collision = await errorOf(() =>
+      chart(kinds, {
+        scales: { discrete: { color: Color.palette("tableau10") } },
+      })
+        .flow(spread({ by: "quarter", dir: "x" }))
+        .mark(rect({ h: "rain", fill: "discrete" }))
+        .toDisplayList()
+    );
+    check(
+      'a column named "discrete" collides with the kind key',
+      collision.includes('names "discrete", which is both a kind of values'),
+      collision
+    );
+    check(
+      "a kind key with no column of its name is no error",
+      (await errorOf(() =>
+        bars({ discrete: { color: Color.palette("tableau10") } })
+      )) === ""
+    );
+  }
+
+  // The kind keys: a bare color range for every unit of that kind of
+  // values, and an entry's own color before it.
+  {
+    const red = Color.palette(["red", "green"]);
+    const blue = Color.gradient(["#ffffff", "#0000ff"]);
+    const fillsBy = async (scales: any, fill: string) => {
+      const dl = await chart(rain, { w: 200, h: 100, scales })
+        .flow(spread({ by: "station", dir: "x" }), stack({ by: "quarter", dir: "y" }))
+        .mark(rect({ h: "rain", fill }))
+        .toDisplayList({ axes: false, legend: false });
+      return (items(dl) as any[])
+        .filter((i) => i.kind === "rect")
+        .map((i) => i.style?.fill);
+    };
+    const tempFills = (scales: any) => fillsBy(scales, "temp");
+    const p = await tempFills({ discrete: { color: red } });
+    check(
+      "discrete alone colors numbers from its palette, as a bare palette did",
+      p.every((f) => f === "red" || f === "green"),
+      p
+    );
+    const g = await tempFills({ continuous: { color: blue } });
+    check(
+      "continuous colors numbers along its gradient",
+      g.includes("#ffffff") && g.includes("#0000ff"),
+      g
+    );
+    const both = await tempFills({
+      discrete: { color: red },
+      continuous: { color: blue },
+    });
+    check(
+      "with both, numbers take the continuous range",
+      both.includes("#ffffff") && both.includes("#0000ff"),
+      both
+    );
+    const words = await fillsBy(
+      { discrete: { color: red }, continuous: { color: blue } },
+      "station"
+    );
+    check(
+      "with both, strings take the discrete range",
+      words.every((f) => f === "red" || f === "green"),
+      words
+    );
+    const gOnWords = await fillsBy({ continuous: { color: blue } }, "station");
+    check(
+      "continuous alone leaves strings on the default range",
+      gOnWords.every((f) => f !== "red" && f !== "#ffffff"),
+      gOnWords
+    );
+    const own = await tempFills({
+      temp: { color: red },
+      continuous: { color: blue },
+    });
+    check(
+      "an entry's own color comes before its kind's",
+      own.every((f) => f === "red" || f === "green"),
+      own
+    );
+    // A layer states a color as a chart does.
+    const dl = await layer({ scales: { temp: { color: blue } } }, [
+      chart(rain, { w: 200, h: 100 })
+        .flow(spread({ by: "station", dir: "x" }))
+        .mark(rect({ w: 10, h: 10, fill: "temp" })),
+    ]).toDisplayList({ axes: false, legend: false });
+    const layered = (items(dl) as any[])
+      .filter((i) => i.kind === "rect")
+      .map((i) => i.style?.fill);
+    check(
+      "a layer's entry gives its unit's color range",
+      layered.includes("#ffffff") && layered.includes("#0000ff"),
+      layered
     );
   }
 

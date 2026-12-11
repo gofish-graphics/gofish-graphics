@@ -1472,10 +1472,6 @@ export const CHART_OPTIONS: FieldGroup = group({
     type: t.any,
     doc: "Coordinate transform for the whole chart, made by a call in the Coord family: Coord.polar(), Coord.clock(), Coord.wavy(), ...",
   },
-  color: {
-    type: t.ref("Color"),
-    doc: "Color scale for every mark, made by a call in the Color family: Color.palette(...) or Color.gradient(...).",
-  },
   axes: {
     type: t.ref("AxesOptions"),
     default: true,
@@ -1493,7 +1489,7 @@ export const CHART_OPTIONS: FieldGroup = group({
   scales: {
     type: t.ref("Scales"),
     default: "shared",
-    doc: 'Which scales this chart owns apart from the chart around it: "shared" (every scale is the one around it), "independent" (it owns the scale of every unit its marks use), or one entry per unit, keyed by a column, a quantity or a declared unit\'s name ({ rain: "independent" }). A chart that owns a unit\'s scale takes that unit\'s domain over its own marks only, maps it onto the room it is given, and draws its own axis and legend for it. The render root owns every scale; nothing else does, so a glyph at a datum, a mosaic column or a chart with a `coord` shares the domain around it.',
+    doc: 'This chart\'s scales: "shared" (every scale is the one around it), "independent" (it owns the scale of every unit its marks use), or a record with one entry per unit, keyed by a column, a quantity or a declared unit\'s name, that states the parts of the unit\'s scale it sets: { rain: { domain: "independent" } } owns the domain, { species: { color: Color.palette("tableau10") } } gives the color range. A part an entry leaves out is the one around it. The keys `discrete` and `continuous` give the color range of every unit that states none: a palette for discrete values, a gradient for numbers. A chart that owns a unit\'s domain takes it over its own marks only, maps it onto the room it is given, and draws its own axis and legend for it. The render root owns every scale; nothing else does, so a glyph at a datum, a mosaic column or a chart with a `coord` shares the domain around it.',
   },
   effect: {
     type: EFFECT_TYPE,
@@ -1618,11 +1614,24 @@ export const OPTION_TYPES: Readonly<Record<string, FieldSpec>> = {
     }),
   },
   Scales: {
-    doc: 'Who owns a scale: "shared", "independent", or one of those per unit, keyed by the unit\'s column, quantity or declared name.',
+    doc: 'A chart\'s or layer\'s scales: "shared" or "independent" for every unit, or one entry per unit, keyed by the unit\'s column, quantity or declared name, beside the kind keys `discrete` and `continuous`.',
     type: t.union(
       t.enum("shared", "independent"),
-      t.record(t.enum("shared", "independent"))
+      t.record(t.ref("ScaleEntry"))
     ),
+  },
+  ScaleEntry: {
+    doc: "The parts of one unit's scale a chart states. A part left out is the one around it.",
+    type: t.object({
+      domain: {
+        type: t.literal("independent"),
+        doc: "The unit's domain: \"independent\", the values of the chart's own marks. Left out, the values around it.",
+      },
+      color: {
+        type: t.ref("Color"),
+        doc: "The unit's color range, made by a call in the Color family: Color.palette(...) or Color.gradient(...). Under `discrete` a palette, under `continuous` a gradient.",
+      },
+    }),
   },
   Color: {
     doc: "A color scale, as the Color family makes it: a palette, which gives each value a paint, or a gradient over a numeric value.",
@@ -2802,7 +2811,7 @@ export const COMBINATOR_MARKS: Record<string, ConstructDescriptor> = {
       scales: {
         type: t.ref("Scales"),
         default: "shared",
-        doc: "Which scales this layer owns apart from what is around it, as a chart's `scales`: the layer then takes those units' domains over its own children only, maps them onto its room, and draws their axes.",
+        doc: "This layer's scales, as a chart's `scales`: an entry's `domain: \"independent\"` makes the layer take that unit's domain over its own children only, map it onto its room, and draw its axis; an entry's `color` gives the unit's color range.",
       },
       axes: {
         type: t.ref("AxesOptions"),

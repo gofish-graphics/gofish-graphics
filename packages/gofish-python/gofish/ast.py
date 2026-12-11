@@ -1566,7 +1566,7 @@ class ChartBuilder(_Root):
         Args:
             data: Input data, or a `_RefProxy` (`ref(name)` /
                 `select_all(name)`) for cross-chart references
-            options: Chart options (w, h, coord, color, etc.)
+            options: Chart options (w, h, coord, scales, etc.)
             operators: List of operators to apply
         """
         self.data = data
@@ -3050,8 +3050,8 @@ def assign_gradient_color(gradient_config: dict, t: float) -> str:
 
     Python-side counterpart of `assignGradientColor` (colorSchemes.ts). Meant for
     use inside a `derive()` callback that needs to precompute a literal hex fill
-    (a raw `fill` channel) rather than going through the JS-side `color:
-    Color.gradient(...)` chart option. Gives the same hex as the JS function: evenly
+    (a raw `fill` channel) rather than going through a gradient in the chart's
+    `scales` option. Gives the same hex as the JS function: evenly
     spaced stops mixed linearly in CIE Lab (D65 white point, CSS Color 4
     conversions), clipped to the sRGB gamut and rounded to 8 bits per channel.
 
@@ -4174,8 +4174,8 @@ def chart(
     Chart-level options are keyword arguments (the JS options object
     ``chart(data, { axes, coord, ... })`` becomes kwargs):
 
-        chart(data, color=Color.palette("tableau10"))
-        chart(data, color=Color.gradient("blues"), coord=Coord.clock())
+        chart(data, scales={"discrete": {"color": Color.palette("tableau10")}})
+        chart(data, scales={"continuous": {"color": Color.gradient("blues")}}, coord=Coord.clock())
 
     Axes are a chart option (``.render(axes=...)`` can also set them, as in
     JS). ``axes`` accepts:
@@ -4210,7 +4210,7 @@ def chart(
         data: Input data, or `ref(name)` / `select_all(name)` for cross-chart
             layer references
         **options: Chart options as keywords — ``w``, ``h``, ``coord``,
-            ``color``, ``axes``, ``legend``, ``padding``, ``schema``. Any
+            ``axes``, ``legend``, ``padding``, ``scales``, ``effect``, ``schema``. Any
             other keyword raises TypeError.
 
     Returns:
