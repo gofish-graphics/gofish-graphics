@@ -160,8 +160,8 @@ export type CoordinateTransform = {
       UnderlyingSpace | undefined,
     ];
     /** The room the content claims on `axis` when it is all pixels, with no
-     *  data in it (a lane of pixel bars); undefined when it scales with the
-     *  data, or claims none. */
+     *  data in it (a lane of pixel bars); 0 when it claims none (no rows);
+     *  undefined when it scales with the data. */
     pixels: (axis: 0 | 1) => number | undefined;
     /** The shape the space reads ({@link CoordinateTransform.operand}): the
      *  outlines it draws, in its own box (pixels, y down, the box's top-left
@@ -961,7 +961,8 @@ export const coord = createNodeOperator(
           spaces: [spaceRef.current?.[0], spaceRef.current?.[1]],
           pixels: (axis) => {
             const claim = contentOn(node, axis)[1];
-            return claim !== undefined && Pwl.isConstant(claim.width)
+            if (claim === undefined) return 0;
+            return Pwl.isConstant(claim.width)
               ? Pwl.at(claim.width, 0)
               : undefined;
           },

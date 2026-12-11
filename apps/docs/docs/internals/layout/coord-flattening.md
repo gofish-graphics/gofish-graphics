@@ -574,8 +574,9 @@ window's image, goes through that one map.
 x holds lengths when its resolved space has the `HasVector` trait
 (`hasVector`, see [Underlying Space](../core/underlying-space.md)), which
 `fit` reads from the coord's space and nothing else. `width` defaults
-to the pixels the content takes on y, when it has no data there; with data on
-y it is required, since the room is the path's.
+to the pixels the content takes on y, when it has no data there, and to 0
+when the content claims nothing on y (no rows), so it draws nothing; with
+data on y it is required, since the room is the path's.
 
 The path is read, not drawn, so its data are its own: the keyed domains walk
 an inline operand as the root of a scope of its own (`SpaceDeclaration.operand`),

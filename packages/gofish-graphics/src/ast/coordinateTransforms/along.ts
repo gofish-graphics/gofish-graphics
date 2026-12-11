@@ -75,8 +75,9 @@ export const along = (
         const points = flipToPlane(first.points, box[1]);
         if (first.closed) points.push(points[0]);
         const band = pathBand(points);
-        // The band is as wide as its content's pixels; data on `y` has no
-        // width of its own, and the room is the path's, so it needs one.
+        // The band is as wide as its content's pixels (none when it claims
+        // none, so it draws nothing); data on `y` has no width of its own,
+        // and the room is the path's, so it needs one.
         const w = width ?? pixels(1);
         if (w === undefined)
           throw new Error(

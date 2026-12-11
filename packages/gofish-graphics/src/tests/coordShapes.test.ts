@@ -628,6 +628,39 @@ async function charts() {
     offLine
   );
 
+  // With no rows, the content claims nothing on y, so the band has no
+  // width and draws nothing, as a clock over no rows does; with data on y
+  // it still needs a width.
+  let empty: any;
+  let emptyError = "";
+  try {
+    empty = await chart([], { coord: ring({ width: undefined }) })
+      .flow(spread({ by: "c", dir: "x" }))
+      .mark(rect({ h: "v" }))
+      .toDisplayList({ w: 300, h: 300 });
+  } catch (e) {
+    emptyError = (e as Error).message;
+  }
+  check(
+    "along over no rows draws nothing",
+    emptyError === "" && items(empty).length === 0,
+    emptyError
+  );
+  let dataError = "";
+  try {
+    await chart([{ c: "a", v: 1 }], { coord: ring({ width: undefined }) })
+      .flow(spread({ by: "c", dir: "x" }))
+      .mark(rect({ h: "v" }))
+      .toDisplayList({ w: 300, h: 300 });
+  } catch (e) {
+    dataError = (e as Error).message;
+  }
+  check(
+    "along with data on y and no width is still an error",
+    dataError.includes("give { width }"),
+    dataError
+  );
+
   // A coord with no size of its own solves its plot so all it draws fits
   // the room: its guides and their labels too.
   const regions = [
