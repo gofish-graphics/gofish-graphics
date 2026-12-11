@@ -144,7 +144,7 @@ one of which takes arguments, gets one **strategy family** (#1013): `Overlap`
 `struct({ x, y }).bin(...)`), `Calendar` (the cells of a time column's
 `field(x).bin(...)`, and a time axis's `levels`, #1057),
 `Coord` (a chart's or a layer's `coord`), `Color`
-(a chart's `color`), `Spacing` (`spread`'s and `Constraint.distribute`'s
+(the `color` of a `scales` entry), `Spacing` (`spread`'s and `Constraint.distribute`'s
 `spacing`, which also takes a bare amount for `Spacing.box(amount)`),
 `Baseline` (`stack`'s `baseline`, #1375), `Animation` (`.transition()`'s `enter`, `exit` and `update`) and `Pattern` (a paint of `fill` or `stroke`, beside a color, and an entry of `Color.palette`). Each family is one module with a lowercase file name,
 `src/families/<name>.ts`, which `lib.ts` binds under the capitalized name with

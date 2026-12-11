@@ -390,8 +390,8 @@ async function main() {
     await throws("a rect's inset of fr", () =>
       rect({ w: 10, h: 10, inset: fr(1) as any }).toDisplayList({})
     );
-    await throws("a text's fontSize", async () =>
-      text({ text: "a", fontSize: percent(10) as any })
+    await throws("a text's font size", () =>
+      text({ text: "a", font: { size: percent(10) as any } }).toDisplayList({})
     );
     await throws("a chart's padding", async () =>
       chart(rows, { padding: percent(5) as any })

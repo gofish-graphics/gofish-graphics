@@ -172,7 +172,7 @@ def three_point_topology(
             x = (i - 1) * SPACING
             labels.append(
                 position(
-                    [text(text=p, font_style="italic")],
+                    [text(text=p, font={"style": "italic"})],
                     x=x - 4,
                     y=10,
                 )

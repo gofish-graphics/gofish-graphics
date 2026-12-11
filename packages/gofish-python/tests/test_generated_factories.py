@@ -79,8 +79,8 @@ def test_repeated_label_calls_append():
     `labelModifier` accumulation."""
     mark = (
         text(text="hi")
-        .label("name", placement="center", color="white", font_weight="bold")
-        .label("count", placement="outset-top", font_size=9)
+        .label("name", placement="center", color="white", font={"weight": "bold"})
+        .label("count", placement="outset-top", font={"size": 9})
     )
     d = ir(mark)
     assert d["label"] == [
@@ -88,9 +88,9 @@ def test_repeated_label_calls_append():
             "accessor": "name",
             "placement": "center",
             "color": "white",
-            "fontWeight": "bold",
+            "font": {"weight": "bold"},
         },
-        {"accessor": "count", "placement": "outset-top", "fontSize": 9},
+        {"accessor": "count", "placement": "outset-top", "font": {"size": 9}},
     ]
 
 
@@ -487,10 +487,10 @@ def test_wire_does_not_copy_options_without_accessors():
 
 def test_snake_case_kwargs_serialize_to_camel_case_wire_keys():
     # Python kwargs are snake_case; the IR keeps the camelCase wire keys.
-    assert ir(text(text="hi", font_size=12, text_anchor="start")) == {
+    assert ir(text(text="hi", font={"size": 12}, text_anchor="start")) == {
         "type": "text",
         "text": "hi",
-        "fontSize": 12,
+        "font": {"size": 12},
         "textAnchor": "start",
     }
     assert ir(stack([], dir="x", em_x=True, key="k"))["options"] == {
@@ -498,14 +498,14 @@ def test_snake_case_kwargs_serialize_to_camel_case_wire_keys():
         "emX": True,
         "key": "k",
     }
-    assert ir(text(text="hi").label("n", font_size=9))["label"] == [
-        {"accessor": "n", "fontSize": 9}
+    assert ir(text(text="hi").label("n", font={"size": 9}))["label"] == [
+        {"accessor": "n", "font": {"size": 9}}
     ]
 
 
 def test_camel_case_kwargs_are_rejected():
     with pytest.raises(TypeError):
-        text(text="hi", fontSize=12)
+        text(text="hi", textAnchor="start")
     with pytest.raises(TypeError):
         stack([], dir="x", emX=True)
 
@@ -589,7 +589,7 @@ def test_data_keyed_dicts_are_untouched():
     node = (
         chart(
             [{"myCategory": "fooBar", "v": 1}],
-            color=Color.palette(colors),
+            scales={"discrete": {"color": Color.palette(colors)}},
             schema={"myCategory": Unit(domain=Domain.discrete(["fooBar", "baz_qux"]), traits=[Trait.ordered()])},
         )
         .flow(
@@ -599,7 +599,7 @@ def test_data_keyed_dicts_are_untouched():
         .mark(rect(h="v", fill="myCategory"))
         .to_ir()["root"]
     )
-    assert node["options"]["color"]["values"] == colors
+    assert node["options"]["scales"]["discrete"]["color"]["values"] == colors
     assert list(node["options"]["schema"]) == ["myCategory"]
     assert node["operators"][0]["right"] == [{"myCategory": "fooBar", "otherCol": 2}]
 

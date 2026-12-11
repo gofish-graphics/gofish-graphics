@@ -58,11 +58,11 @@ def _panel(effect, name):
                 w=160,
                 h=110,
                 axes=False,
-                color=Color.gradient(["#fde68a", "#f97316", "#7c2d12"]),
+                scales={"continuous": {"color": Color.gradient(["#fde68a", "#f97316", "#7c2d12"])}},
             )
             .flow(spread(by="k", dir="x", spacing=6))
             .mark(rect(h="v", fill="v", stroke="black", stroke_width=1, effect=effect)),
-            text(text=name, font_size=12, fill="black"),
+            text(text=name, font={"size": 12}, fill="black"),
         ],
         dir="y",
         spacing=12,
@@ -126,13 +126,13 @@ def story_sketch():
             METHODS,
             w=360,
             h=260,
-            color=Color.palette(
+            scales={"discrete": {"color": Color.palette(
                 [
                     Pattern.lines(gap=6),
                     Pattern.cross(angle=0, gap=8),
                     Pattern.dots(gap=6, r=1.5),
                 ]
-            ),
+            )}},
         )
         .flow(
             spread(by="region", dir="x", spacing=24),
@@ -157,13 +157,13 @@ def story_scan():
             METHODS,
             w=360,
             h=260,
-            color=Color.palette(
+            scales={"discrete": {"color": Color.palette(
                 [
                     Pattern.lines(gap=5),
                     Pattern.cross(angle=0, gap=7),
                     Pattern.dots(gap=6, r=1.4),
                 ]
-            ),
+            )}},
             effect=[Effect.roughen(), Effect.threshold(level=0.25)],
         )
         .flow(
@@ -184,9 +184,9 @@ def story_vintage_rose():
             w=400,
             h=400,
             padding=20,
-            color=Color.palette(
+            scales={"discrete": {"color": Color.palette(
                 {"Disease": "#8fa9b8", "Wounds": "#d9908a", "Other": "#4a4a48"}
-            ),
+            )}},
         )
         .flow(
             spread(by="Month", dir="x", spacing=0),
@@ -225,9 +225,9 @@ def story_paper_cutout():
             schema={"date": Unit.time()},
             axes={"x": {"title": False}},
             legend={"y": {"title": "unemployed (thousands)"}},
-            color=Color.palette(
+            scales={"discrete": {"color": Color.palette(
                 ["#264653", "#2a9d8f", "#8ab17d", "#e9c46a", "#f4a261", "#e76f51"]
-            ),
+            )}},
         )
         .flow(stack(by="series", dir="y", baseline=Baseline.wiggle()))
         .mark(

@@ -306,7 +306,7 @@ export const spread = createOperator<any, SpreadOptions>(Spread as any, {
           baseline,
           glue ? "stack" : "spread"
         ),
-        hasMidpoint: type?.HasMidpoint !== undefined,
+        hasMidpoint: levels !== undefined && type?.HasMidpoint !== undefined,
       },
     };
   },

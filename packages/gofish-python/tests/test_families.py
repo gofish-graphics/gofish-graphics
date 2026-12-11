@@ -301,7 +301,7 @@ def test_placement_at_a_label_crosses_as_its_plain_object():
             placement=Placement.along(at=0.6, side=["above", "below"], orient="sloped"),
             halo={"color": "#fafafa", "width": 2},
             background={"fill": "#eee", "padding": [3, 2]},
-            font_weight=600,
+            font={"weight": 600},
         )
     )["label"][0]
     assert spec == {
@@ -314,7 +314,7 @@ def test_placement_at_a_label_crosses_as_its_plain_object():
         },
         "halo": {"color": "#fafafa", "width": 2},
         "background": {"fill": "#eee", "padding": [3, 2]},
-        "fontWeight": 600,
+        "font": {"weight": 600},
     }
     # A bare kind is its call; a position string is as it was.
     assert ir(circle(r=3).label("c", placement=Placement.end))["label"][0][
@@ -489,26 +489,26 @@ def test_a_palettes_repeated_mark_crosses_the_wire():
 
     spec = chart(
         [{"cat": "a"}],
-        color=Color.palette([Pattern.repeat(circle(r=2, fill="red"))]),
+        scales={"discrete": {"color": Color.palette([Pattern.repeat(circle(r=2, fill="red"))])}},
     ).mark(rect(w=10, h=10, fill="cat"))
     doc = json.loads(json.dumps(spec.to_ir()))
-    color = doc["root"]["options"]["color"]
+    color = doc["root"]["options"]["scales"]["discrete"]["color"]
     assert color["values"][0]["unit"] == {"type": "circle", "r": 2, "fill": "red"}
 
 
 def test_a_palettes_bare_kinds_cross_as_values():
-    # A chart's `color` is typed as the Color family, so its palette's paints
+    # A `scales` entry's `color` is typed as the Color family, so its palette's paints
     # are read as paints: a bare kind is a pattern, never an accessor.
     from gofish import Color, Pattern, rect
 
     spec = chart(
         [{"cat": "a"}],
-        color=Color.palette([Pattern.lines, Pattern.dots(gap=4), "red"]),
+        scales={"discrete": {"color": Color.palette([Pattern.lines, Pattern.dots(gap=4), "red"])}},
     ).mark(rect(w=10, h=10, fill="cat"))
-    values = spec.to_ir()["root"]["options"]["color"]["values"]
+    values = spec.to_ir()["root"]["options"]["scales"]["discrete"]["color"]["values"]
     assert values == [{"kind": "lines"}, {"kind": "dots", "gap": 4}, "red"]
     with pytest.raises(TypeError, match="'rainbow'"):
-        chart([{"cat": "a"}], color={"_tag": "rainbow"})
+        chart([{"cat": "a"}], scales={"discrete": {"color": {"_tag": "rainbow"}}})
 
 
 def test_a_spacing_pair_of_the_wrong_length_is_an_error():
@@ -524,10 +524,10 @@ def test_a_spacing_pair_of_the_wrong_length_is_an_error():
 def test_a_palettes_paints_are_checked_as_a_list_and_as_a_map():
     from gofish import Color
 
-    with pytest.raises(TypeError, match=r"color\['values'\]\[0\]\['kind'\].*'nope'"):
-        chart([{"cat": "a"}], color=Color.palette([{"kind": "nope"}]))
-    with pytest.raises(TypeError, match=r"color\['values'\]\['a'\]\['kind'\].*'nope'"):
-        chart([{"cat": "a"}], color=Color.palette({"a": {"kind": "nope"}}))
+    with pytest.raises(TypeError, match=r"\['color'\]\['values'\]\[0\]\['kind'\].*'nope'"):
+        chart([{"cat": "a"}], scales={"discrete": {"color": Color.palette([{"kind": "nope"}])}})
+    with pytest.raises(TypeError, match=r"\['color'\]\['values'\]\['a'\]\['kind'\].*'nope'"):
+        chart([{"cat": "a"}], scales={"discrete": {"color": Color.palette({"a": {"kind": "nope"}})}})
 
 
 def test_effect_takes_the_effect_family_only():
@@ -556,3 +556,35 @@ def test_shape_marks_take_effect(name):
     assert node["effect"] == [{"kind": "roughen"}, {"kind": "shadow", "y": 3}]
     node = ir(factory([circle(r=4)], effect=Effect.blur(2)))
     assert node["options"]["effect"] == {"kind": "blur", "radius": 2}
+
+
+# --- Font ---------------------------------------------------------------------
+
+
+def test_font_family_builds_its_wire_objects():
+    from gofish import Font, em, text, TextStyle, Theme
+
+    assert Font.modular(size=20, ratio=0.8, min=10) == {
+        "kind": "modular",
+        "size": 20,
+        "ratio": 0.8,
+        "min": 10,
+    }
+    assert Font.styles({"base": {"size": 15}, "title": {"size": em(2)}}) == {
+        "kind": "styles",
+        "styles": {"base": {"size": 15}, "title": {"size": {"type": "length", "em": 2}}},
+    }
+    with pytest.raises(ValueError):
+        Font.modular(size=20, ratio=0)
+    with pytest.raises(TypeError):
+        em("2")
+    with pytest.raises(TypeError):
+        em(1) + 4
+    style = ir(text(text="t", font=TextStyle("title")))["font"]
+    assert style["type"] == "unitValue" and style["value"] == "title"
+    assert ir(text(text="t", font="depth"))["font"] == "depth"
+    assert Theme.light["textStyle"] == Theme.dark["textStyle"]
+    assert Theme.light["textStyle"]["font"]["styles"]["title"] == {
+        "size": {"type": "length", "em": 1.5},
+        "weight": 600,
+    }

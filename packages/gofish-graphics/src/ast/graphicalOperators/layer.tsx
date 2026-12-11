@@ -30,7 +30,12 @@ import * as Pwl from "../solver/pwl";
 import type { KeyedDomains } from "../keyedDomains";
 import { isValue } from "../data";
 import { Frontend } from "gofish-ir";
-import { ownsSpace, startsScope, type Scales } from "../scaleScopes";
+import {
+  checkScalesShape,
+  ownsSpace,
+  startsScope,
+  type Scales,
+} from "../scaleScopes";
 import { computeSize, foldFinite, room } from "../../util";
 import { axisScale, type AxisMap } from "../domain";
 import { CoordinateTransform } from "../coordinateTransforms/coord";
@@ -262,8 +267,10 @@ export const layer = createNodeOperatorSequential(
     // The scales it owns apart from what is around it (`scaleScopes.ts`).
     // `"shared"`, what an omitted option means, owns nothing. A record is
     // kept even when it owns nothing, so its keys are checked.
-    if (options.scales !== undefined)
+    if (options.scales !== undefined) {
+      checkScalesShape(options.scales, "layer");
       Frontend.checkOption("Scales", options.scales, "scales");
+    }
 
     // With a coord, the layer is the coordinate space's box: the space takes
     // the layer's dims (`w`, `h`, `dims`, ...), key, axes and padding (#535).
@@ -996,7 +1003,8 @@ export const layer = createNodeOperatorSequential(
               plotForms(resolved[axis], plot[axis], (claim) =>
                 widen(axis, claim)
               ),
-              px
+              px,
+              keyed?.statedSigma(node, axis, t.resolved[axis])
             );
           }
           if (fixedPx[0] !== undefined && fixedPx[1] !== undefined)
@@ -1170,7 +1178,10 @@ export const layer = createNodeOperatorSequential(
             node,
             [scopes.fixedSolve(node, 0), scopes.fixedSolve(node, 1)],
             [ranged[0]?.origin, ranged[1]?.origin],
-            keyed && ((axis) => keyed.tiedUnitOf(node, axis))
+            keyed && ((axis) => keyed.tiedUnitOf(node, axis)),
+            keyed &&
+              ((axis, space) =>
+                keyed.statedSigma(node, axis, space, viaSet(axis)))
           );
           const childScaleFactors = layerScales.sigmas;
           // Every reference as the last `resolveReferences` round resolved

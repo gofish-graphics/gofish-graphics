@@ -31,7 +31,7 @@ gf.chart(data, { color: gf.Color.gradient(["#ffffcc", "#fd8d3c", "#bd0026"]) })
 ```python
 from gofish import chart, table, rect, Color
 
-chart(data, color=Color.gradient(["#ffffcc", "#fd8d3c", "#bd0026"]), axes=True).flow(
+chart(data, scales={"continuous": {"color": Color.gradient(["#ffffcc", "#fd8d3c", "#bd0026"])}}, axes=True).flow(
     table(by={"x": "hour", "y": "day"}, spacing=4)
 ).mark(rect(fill="value")).render(w=500, h=300)
 ```
@@ -53,7 +53,7 @@ Returns an `Operator` for use inside [`.flow()`](/python/api/core/flow).
 
 ```python
 # Heatmap: hour on x, day on y, colored by value
-chart(data, color=Color.gradient(["#ffffcc", "#fd8d3c", "#bd0026"])).flow(
+chart(data, scales={"continuous": {"color": Color.gradient(["#ffffcc", "#fd8d3c", "#bd0026"])}}).flow(
     table(by={"x": "hour", "y": "day"}, spacing=4)
 ).mark(rect(fill="value"))
 
@@ -75,7 +75,7 @@ field("date").bin(Calendar.weekday)})` is a calendar heatmap, one column per
   ordered. Sort your data first if you need a specific order.
 - Unlike nested [`spread`](/python/api/operators/spread) calls, `table` exposes
   ordinal axes on **both** dimensions, so axis labels render on x and y.
-- Pair `Color.gradient()` on the chart `color` option with `fill="fieldName"` on the
+- Pair `Color.gradient()` as a `scales` entry's `"color"` with `fill="fieldName"` on the
   mark for heatmap coloring.
 
 ### Cell sizing

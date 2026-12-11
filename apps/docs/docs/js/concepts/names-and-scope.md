@@ -28,11 +28,11 @@ center one on the other.
 ```js
 const slot = gf.createMark(({ variable, value }) =>
   gf.spread({ dir: "x", alignment: "middle", spacing: 6 }, [
-    gf.text({ text: variable, fontSize: 16 }),
+    gf.text({ text: variable, font: { size: 16 } }),
     gf
       .layer([
         gf.rect({ w: 40, h: 40, fill: "#e2ebf6" }).name("box"),
-        gf.text({ text: value, fontSize: 16 }).name("value"),
+        gf.text({ text: value, font: { size: 16 } }).name("value"),
       ])
       .relate(({ box, value }) => [
         gf.Constraint.align({ x: "middle", y: "middle" }, [box, value]),
@@ -148,11 +148,11 @@ itself that it is willing to expose. Everything else stays a string.
 const slot = gf.createMark(({ variable, value }) => {
   const valueTag = gf.createName("value");
   return gf.spread({ dir: "x", alignment: "middle", spacing: 6 }, [
-    gf.text({ text: variable, fontSize: 16 }),
+    gf.text({ text: variable, font: { size: 16 } }),
     gf
       .layer([
         gf.rect({ w: 40, h: 40, fill: "#e2ebf6" }).name("box"),
-        gf.text({ text: value, fontSize: 16 }).name(valueTag),
+        gf.text({ text: value, font: { size: 16 } }).name(valueTag),
       ])
       .relate(({ box, value }) => [
         gf.Constraint.align({ x: "middle", y: "middle" }, [box, value]),

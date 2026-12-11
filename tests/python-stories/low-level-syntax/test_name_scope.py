@@ -59,7 +59,7 @@ def story_nested_operand():
                 stroke="none",
                 shape=Shape.box(rx=16),
             ).name("planets"),
-            text(text="Mercury", fill="#E94560", font_size=14).name("label"),
+            text(text="Mercury", fill="#E94560", font={"size": 14}).name("label"),
         ]).relate(lambda mercury, planets, label: [
             Constraint.align([mercury, label], x="middle"),
             Constraint.distribute([planets, label], dir="y", spacing=20),
@@ -114,7 +114,7 @@ def story_nested_callout():
                 rect(x=55, y=205, w=12, h=12, fill="#D1E4F6", stroke="#467DA8").name(
                     "density"
                 ),
-                text(x=73, y=205, text="standard normal", font_size=12).name("note"),
+                text(x=73, y=205, text="standard normal", font={"size": 12}).name("note"),
             ]).relate(lambda note: [
                 arrow([note, density], stroke="#C0392B", pad_end=2),
             ]),

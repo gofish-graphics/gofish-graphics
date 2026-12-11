@@ -19,7 +19,7 @@ from . import ast as _ast
 from .ast import Mark, _channel
 
 if TYPE_CHECKING:
-    from .ast import ChunkKey, DatumValue, DistAccessor, FieldAccessor, FieldPredicate, LengthValue, Mark, StructAccessor
+    from .ast import ChunkKey, DatumValue, DistAccessor, FieldAccessor, FieldPredicate, LengthValue, Mark, StructAccessor, UnitValue
 
 
 # --- Nested option dicts -----------------------------------------------------
@@ -38,9 +38,13 @@ _OPTION_TYPES: Dict[str, Any] = {
     "LengthEntryOptions": ("object", {"title": ("title", None)}),
     "AxisInterval": ("object", {"min": ("min", None), "center": ("center", None), "max": ("max", None), "size": ("size", None), "embedded": ("embedded", None)}),
     "FieldPredicate": ("object", {"field": ("field", None), "between": ("between", None), "closed": ("closed", None)}),
-    "Length": ("object", {"type": ("type", None), "percent": ("percent", None), "px": ("px", None), "fr": ("fr", None)}),
-    "Color": ("tagged", "_tag", {"palette": ("object", {"_tag": ("_tag", None), "values": ("values", ("either", ("array", ("ref", "Pattern")), ("record", ("ref", "Pattern"))))}), "gradient": ("object", {"_tag": ("_tag", None), "stops": ("stops", None)})}),
-    "ChartOptions": ("object", {"w": ("w", ("ref", "Length")), "h": ("h", ("ref", "Length")), "coord": ("coord", None), "color": ("color", ("ref", "Color")), "axes": ("axes", ("ref", "AxesOptions")), "legend": ("legend", ("ref", "LegendOptions")), "padding": ("padding", None), "scales": ("scales", None), "effect": ("effect", ("either", ("array", ("ref", "Effect")), ("ref", "Effect"))), "schema": ("schema", None)}),
+    "Length": ("object", {"type": ("type", None), "percent": ("percent", None), "px": ("px", None), "fr": ("fr", None), "em": ("em", None)}),
+    "FontSpec": ("object", {"size": ("size", ("ref", "Length")), "family": ("family", None), "weight": ("weight", None), "style": ("style", None)}),
+    "Scales": ("record", ("ref", "ScaleEntry")),
+    "ScaleEntry": ("object", {"domain": ("domain", ("ref", "ExtentDomain")), "color": ("color", ("ref", "Color")), "font": ("font", ("ref", "Font")), "size": ("size", None)}),
+    "ExtentDomain": ("object", {"kind": ("kind", None), "rounded": ("rounded", None)}),
+    "Color": ("tagged", "_tag", {"palette": ("object", {"_tag": ("_tag", None), "values": ("values", ("either", ("array", ("class", (("UnitValue", None),), ("ref", "Pattern"))), ("record", ("class", (("UnitValue", None),), ("ref", "Pattern")))))}), "gradient": ("object", {"_tag": ("_tag", None), "stops": ("stops", None)})}),
+    "ChartOptions": ("object", {"w": ("w", ("ref", "Length")), "h": ("h", ("ref", "Length")), "coord": ("coord", None), "axes": ("axes", ("ref", "AxesOptions")), "legend": ("legend", ("ref", "LegendOptions")), "padding": ("padding", None), "scales": ("scales", ("ref", "Scales")), "effect": ("effect", ("either", ("array", ("ref", "Effect")), ("ref", "Effect"))), "schema": ("schema", None)}),
     "AxisDimsValue": ("ref", "AxisInterval"),
     "Partition": ("tagged", "kind", {"second": ("object", {"kind": ("kind", None), "every": ("every", None)}), "minute": ("object", {"kind": ("kind", None), "every": ("every", None)}), "hour": ("object", {"kind": ("kind", None), "every": ("every", None)}), "day": ("object", {"kind": ("kind", None), "every": ("every", None)}), "weekday": ("object", {"kind": ("kind", None), "start": ("start", None)}), "week": ("object", {"kind": ("kind", None), "every": ("every", None), "start": ("start", None)}), "month": ("object", {"kind": ("kind", None), "every": ("every", None)}), "quarter": ("object", {"kind": ("kind", None), "every": ("every", None)}), "year": ("object", {"kind": ("kind", None), "every": ("every", None)}), "step": ("object", {"kind": ("kind", None), "size": ("size", None)}), "thresholds": ("object", {"kind": ("kind", None), "thresholds": ("thresholds", None)}), "quantiles": ("object", {"kind": ("kind", None), "quantiles": ("quantiles", None)})}),
     "StructBinning": ("tagged", "kind", {"hex": ("object", {"kind": ("kind", None), "radius": ("radius", ("object", {"x": ("x", None), "y": ("y", None)}))}), "voronoi": ("object", {"kind": ("kind", None), "seeds": ("seeds", None)})}),
@@ -53,6 +57,7 @@ _OPTION_TYPES: Dict[str, Any] = {
     "Shape": ("tagged", "kind", {"box": ("object", {"kind": ("kind", None), "rx": ("rx", None), "ry": ("ry", None)}), "oval": ("object", {"kind": ("kind", None)}), "fillet": ("object", {"kind": ("kind", None), "radius": ("radius", None), "neck": ("neck", None), "holes": ("holes", None)}), "blob": ("object", {"kind": ("kind", None), "convexity": ("convexity", None), "connection": ("connection", None), "neck": ("neck", None), "holes": ("holes", None), "separate": ("separate", None)})}),
     "Placement": ("tagged", "kind", {"around": ("object", {"kind": ("kind", None), "directions": ("directions", None), "side": ("side", None), "offset": ("offset", None)}), "along": ("object", {"kind": ("kind", None), "at": ("at", None), "side": ("side", None), "orient": ("orient", None), "offset": ("offset", None)}), "start": ("object", {"kind": ("kind", None), "offset": ("offset", None)}), "end": ("object", {"kind": ("kind", None), "offset": ("offset", None)}), "interior": ("object", {"kind": ("kind", None)})}),
     "Baseline": ("tagged", "kind", {"start": ("object", {"kind": ("kind", None)}), "end": ("object", {"kind": ("kind", None)}), "middle": ("object", {"kind": ("kind", None)}), "wiggle": ("object", {"kind": ("kind", None)}), "at": ("object", {"kind": ("kind", None), "part": ("part", None), "point": ("point", None)})}),
+    "Font": ("tagged", "kind", {"styles": ("object", {"kind": ("kind", None), "styles": ("styles", ("record", ("ref", "FontSpec")))}), "modular": ("object", {"kind": ("kind", None), "size": ("size", None), "ratio": ("ratio", None), "min": ("min", None)})}),
     "Spacing": ("tagged", "kind", {"box": ("object", {"kind": ("kind", None), "gap": ("gap", ("ref", "Length"))}), "pitch": ("object", {"kind": ("kind", None), "distance": ("distance", ("ref", "Length")), "at": ("at", None)})}),
     "Pattern": ("tagged", "kind", {"lines": ("object", {"kind": ("kind", None), "angle": ("angle", None), "gap": ("gap", None), "width": ("width", None), "color": ("color", None), "background": ("background", None), "anchor": ("anchor", None)}), "cross": ("object", {"kind": ("kind", None), "angle": ("angle", None), "gap": ("gap", None), "width": ("width", None), "color": ("color", None), "background": ("background", None), "anchor": ("anchor", None)}), "dots": ("object", {"kind": ("kind", None), "gap": ("gap", None), "r": ("r", None), "color": ("color", None), "background": ("background", None), "anchor": ("anchor", None)}), "solid": ("object", {"kind": ("kind", None), "color": ("color", None), "background": ("background", None), "anchor": ("anchor", None)}), "repeat": ("object", {"kind": ("kind", None), "unit": ("unit", None), "spacing": ("spacing", None), "angle": ("angle", None), "background": ("background", None), "anchor": ("anchor", None)})}),
 }
@@ -69,7 +74,8 @@ def _to_wire(shape: Any, value: Any, path: str) -> Any:
     axis names) and values of any other type pass through unchanged. A
     tagged union picks its branch by the dict's tag key (`kind`); a missing
     or unknown tag raises TypeError. A channel value built by field(...) or
-    datum(...) is a dict already in wire form, so it passes through too:
+    datum(...), or a unit called with a value, is a dict already in wire
+    form, so it passes through too:
     that is how a `dims` entry tells a channel value from an interval.
     A ("class", ...) shape routes an instance of a named type's class (a
     LengthValue from percent(n)) to that type's shape, and any other value
@@ -78,7 +84,7 @@ def _to_wire(shape: Any, value: Any, path: str) -> Any:
     """
     if shape is None or value is None:
         return value
-    if isinstance(value, (_ast.FieldAccessor, _ast.DatumValue)):
+    if isinstance(value, (_ast.FieldAccessor, _ast.DatumValue, _ast.UnitValue)):
         return value
     kind = shape[0]
     if kind == "ref":
@@ -347,7 +353,7 @@ def petal(*, debug: Optional[bool] = None, x: Optional[int | float | str] = None
             _kw[_k] = _v
     return Mark("petal", **_kw)
 
-def text(*, debug: Optional[bool] = None, x: Optional[int | float | str] = None, cx: Optional[int | float | str] = None, x2: Optional[int | float | str] = None, w: Optional[int | float | str] = None, em_x: Optional[bool] = None, y: Optional[int | float | str] = None, cy: Optional[int | float | str] = None, y2: Optional[int | float | str] = None, h: Optional[int | float | str] = None, em_y: Optional[bool] = None, dims: Optional[dict] = None, effect: Optional[dict | list] = None, key: Optional[str] = None, text: str, fill: Optional[str | dict] = None, stroke: Optional[str | dict] = None, stroke_width: Optional[float] = None, font_size: Optional[float] = None, font_family: Optional[str] = None, font_style: Optional[str] = None, font_weight: Optional[float | str] = None, debug_bounding_box: Optional[bool] = None, rotate: Optional[float] = None, text_anchor: Optional[str] = None) -> Mark:
+def text(*, debug: Optional[bool] = None, x: Optional[int | float | str] = None, cx: Optional[int | float | str] = None, x2: Optional[int | float | str] = None, w: Optional[int | float | str] = None, em_x: Optional[bool] = None, y: Optional[int | float | str] = None, cy: Optional[int | float | str] = None, y2: Optional[int | float | str] = None, h: Optional[int | float | str] = None, em_y: Optional[bool] = None, dims: Optional[dict] = None, effect: Optional[dict | list] = None, key: Optional[str] = None, text: str, fill: Optional[str | dict] = None, stroke: Optional[str | dict] = None, stroke_width: Optional[float] = None, font: Optional[str | dict] = None, debug_bounding_box: Optional[bool] = None, rotate: Optional[float] = None, text_anchor: Optional[str] = None) -> Mark:
     """A text label. Box geometry via the shared dims channels positions the text anchor.
 
     Args:
@@ -369,10 +375,7 @@ def text(*, debug: Optional[bool] = None, x: Optional[int | float | str] = None,
         fill: Fill paint: a color, a field name or accessor for a color scale, or a pattern (`Pattern.lines()`). A CSS color name read from data is a category like any other, so give a literal color as a constant. Default "black".
         stroke: Stroke paint: a color, a field name or accessor for a color scale, or a pattern, as for `fill`.
         stroke_width: Stroke width in pixels. Default 0.
-        font_size: Font size in pixels. Default 12.
-        font_family: Font family. Default "system-ui, sans-serif".
-        font_style: Raw CSS font-style (e.g. "italic").
-        font_weight: CSS font-weight (e.g. 300, 700, "bold").
+        font: The text's font: a text style (TextStyle("title")), a field name or accessor whose value the field's `font` range maps (a `scales` entry's Font.modular or Font.styles), or a literal font ({ size: 14, family: "Georgia, serif", weight: 600, style: "italic" }). A field the font leaves out is filled in from TextStyle("body"). Omitted, TextStyle("body"): 12 pixels, system-ui, in the default theme.
         debug_bounding_box: Draw the text's bounding box, for layout debugging. Default false.
         rotate: Rotation in degrees, clockwise on screen, about the text anchor. Default 0.
         text_anchor: Where the text anchor — the local origin `rotate` pivots about and `x` places — sits along the string: its first character, center, or last character. `cx` places the center of the text's box whatever the anchor. Default "start".
@@ -397,10 +400,7 @@ def text(*, debug: Optional[bool] = None, x: Optional[int | float | str] = None,
         ("fill", _channel(_to_wire(("ref", "Pattern"), fill, "fill"))),
         ("stroke", _channel(_to_wire(("ref", "Pattern"), stroke, "stroke"))),
         ("strokeWidth", stroke_width),
-        ("fontSize", font_size),
-        ("fontFamily", font_family),
-        ("fontStyle", font_style),
-        ("fontWeight", font_weight),
+        ("font", _channel(_to_wire(("ref", "FontSpec"), font, "font"))),
         ("debugBoundingBox", debug_bounding_box),
         ("rotate", rotate),
         ("textAnchor", text_anchor),
@@ -1076,7 +1076,7 @@ def _stack_combinator_opts(*, x: Optional[int | float | str] = None, cx: Optiona
             opts[_k] = _v
     return opts
 
-def _label_opts(*, placement: Optional[str | dict] = None, avoiding: Optional[Any] = None, halo: Optional[dict] = None, background: Optional[dict] = None, font_size: Optional[float] = None, color: Optional[str] = None, offset: Optional[float] = None, rotate: Optional[float] = None, font_family: Optional[str] = None, font_weight: Optional[float | str] = None, font_style: Optional[str] = None) -> Dict[str, Any]:
+def _label_opts(*, placement: Optional[str | dict] = None, avoiding: Optional[Any] = None, halo: Optional[dict] = None, background: Optional[dict] = None, font: Optional[UnitValue | dict] = None, color: Optional[str | UnitValue] = None, offset: Optional[float] = None, rotate: Optional[float] = None) -> Dict[str, Any]:
     """Options of one .label(accessor, **options) call.
 
     Args:
@@ -1084,13 +1084,10 @@ def _label_opts(*, placement: Optional[str | dict] = None, avoiding: Optional[An
         avoiding: Nodes a Placement label keeps off, beside the labeled marks and the other labels: a list of nodes or refs, or a `selectAll(name)` selection. A position string ignores it.
         halo: An outline drawn behind the glyphs, so a line under the label does not run through the text. An empty object draws the default halo.
         background: A filled box drawn behind the text. An empty object draws the default box. A Placement label counts the box as part of the label when it looks for a free spot.
-        font_size: Font size in pixels.
-        color: Label color. Omitted, it is chosen to contrast with the mark.
+        font: The label's font: a text style (TextStyle("title")), or a literal font ({ size: 14, weight: 600 }) filled in field by field from the label's own text style. Omitted, TextStyle("dataLabel").
+        color: Label color: a color, or a role (Tone("ink")), drawn with the color its scopes give it. Omitted, it is chosen to contrast with the mark.
         offset: Pixels between the mark and the label. At a position string it is the distance from the shape's edge, 6 when omitted. A Placement strategy's own `offset` overrides it; omitted in both, a Placement label is 3 pixels from the outline (4 for Placement.start and Placement.end).
         rotate: Rotation in degrees, clockwise on screen.
-        font_family: Font family of the label's text node. Omitted, the elaborator's own font family.
-        font_weight: Font weight, e.g. "bold" or a numeric weight.
-        font_style: Font style, e.g. "italic".
     """
     opts: Dict[str, Any] = {}
     for _k, _v in [
@@ -1098,13 +1095,10 @@ def _label_opts(*, placement: Optional[str | dict] = None, avoiding: Optional[An
         ("avoiding", avoiding),
         ("halo", _to_wire(("object", {"color": ("color", None), "width": ("width", None)}), halo, "halo")),
         ("background", _to_wire(("object", {"fill": ("fill", None), "padding": ("padding", None)}), background, "background")),
-        ("fontSize", font_size),
+        ("font", _to_wire(("class", (("UnitValue", None),), ("ref", "FontSpec")), font, "font")),
         ("color", color),
         ("offset", offset),
         ("rotate", rotate),
-        ("fontFamily", font_family),
-        ("fontWeight", font_weight),
-        ("fontStyle", font_style),
     ]:
         if _v is not None:
             opts[_k] = _v
@@ -1273,7 +1267,7 @@ def _layer_opts(*, x: Optional[int | float | str] = None, cx: Optional[int | flo
         effect: A filter over this whole drawing, drawn after layout so no box moves: an `Effect` strategy (`Effect.shadow()`), or a list of them applied in order (`[Effect.roughen(), Effect.shadow()]`).
         key: Internal per-node key override.
         coord: Coordinate transform (`Coord.polar()`, `Coord.clock()`, `Coord.wavy()`, ...) the children are drawn in. Given one, the layer becomes that coordinate boundary.
-        scales: Which scales this layer owns apart from what is around it, as a chart's `scales`: the layer then takes those units' domains over its own children only, maps them onto its room, and draws their axes. Default "shared".
+        scales: This layer's scales, as a chart's `scales`: an entry's `domain` ("independent", a pair [low, high], or Domain.extent()) makes the layer own that unit's domain, take it over its own children only unless it states it, map it onto its room, and draw its axis; an entry's `color` gives the unit's color range. Default "shared".
         axes: Draw the axes of this layer's `coord`, or of the scales it owns (`scales`). Ignored on a layer with neither.
         legend: Draw the legend of the color scales this layer owns (`scales`), as a chart's `legend`. Ignored on a layer that owns none.
         padding: Pixels the content of this layer's `coord` keeps from the edge of its box (a polar space's outer radius is half the shorter side less this). Ignored on a layer with no `coord`. Default 30.
@@ -1296,7 +1290,7 @@ def _layer_opts(*, x: Optional[int | float | str] = None, cx: Optional[int | flo
         ("effect", _to_wire(("either", ("array", ("ref", "Effect")), ("ref", "Effect")), effect, "effect")),
         ("key", key),
         ("coord", coord),
-        ("scales", scales),
+        ("scales", _channel(_to_wire(("ref", "Scales"), scales, "scales"))),
         ("axes", _to_wire(("ref", "AxesOptions"), axes, "axes")),
         ("legend", _to_wire(("ref", "LegendOptions"), legend, "legend")),
         ("padding", padding),
@@ -1383,18 +1377,17 @@ def _nest_constraint_opts(*, x: Optional[float] = None, y: Optional[float] = Non
             opts[_k] = _v
     return opts
 
-def _chart_opts(*, w: Optional[float | LengthValue] = None, h: Optional[float | LengthValue] = None, coord: Optional[Any] = None, color: Optional[dict] = None, axes: Optional[bool | dict] = None, legend: Optional[bool | dict] = None, padding: Optional[float] = None, scales: Optional[str | dict] = None, effect: Optional[dict | list] = None, schema: Optional[dict] = None) -> Dict[str, Any]:
+def _chart_opts(*, w: Optional[float | LengthValue] = None, h: Optional[float | LengthValue] = None, coord: Optional[Any] = None, axes: Optional[bool | dict] = None, legend: Optional[bool | dict] = None, padding: Optional[float] = None, scales: Optional[str | dict] = None, effect: Optional[dict | list] = None, schema: Optional[dict] = None) -> Dict[str, Any]:
     """Chart-level options for chart(data, **options).
 
     Args:
         w: Width of the chart's plot in pixels. Its axes, titles and legend, and labels placed beside its marks, add around it. Also `percent(n)`, n percent of the room it is laid out in (its parent's, or the canvas), or `fr(k)`, k shares of the room its nearest scope divides.
         h: Height of the chart's plot in pixels. Its axes, titles and legend, and labels placed beside its marks, add around it. Also `percent(n)`, n percent of the room it is laid out in (its parent's, or the canvas), or `fr(k)`, k shares of the room its nearest scope divides.
         coord: Coordinate transform for the whole chart, made by a call in the Coord family: Coord.polar(), Coord.clock(), Coord.wavy(), ...
-        color: Color scale for every mark, made by a call in the Color family: Color.palette(...) or Color.gradient(...).
         axes: Draw this chart's axes: a boolean for both axes, or per-axis options {x?, y?}. It applies at this chart: a nested chart reads its own, and draws only the axes of the domains it owns. A chart that turns an axis off hides it; no chart inside it draws that axis instead. Default true.
         legend: Draw this chart's legend: a boolean for every entry, or per-entry options {color?, x?, y?}. A legend holds the guides of the scales that have no place in the plot: the color scale, and a length scale (the widths of a space with no origin, such as a streamgraph's thickness), which gets a bracket of a round amount. Scales that have positions get axes instead. Omitted, the color entry is drawn, and a length entry is drawn along a dimension whose axes the chart draws (`axes`): it stands in for that dimension's axis. Turned off, the marks keep their colors and sizes and only the entry is dropped.
         padding: Room in pixels between a non-linear coordinate space's drawing (a polar disc, a map) and the edge of the chart's box. It has no effect on a chart in linear coordinates. Default 30.
-        scales: Which scales this chart owns apart from the chart around it: "shared" (every scale is the one around it), "independent" (it owns the scale of every unit its marks use), or one entry per unit, keyed by a column, a quantity or a declared unit's name ({ rain: "independent" }). A chart that owns a unit's scale takes that unit's domain over its own marks only, maps it onto the room it is given, and draws its own axis and legend for it. The render root owns every scale; nothing else does, so a glyph at a datum, a mosaic column or a chart with a `coord` shares the domain around it. Default "shared".
+        scales: This chart's scales: "shared" (every scale is the one around it), "independent" (it owns the scale of every unit its marks use), or a record with one entry per unit, keyed by a column, a quantity or a declared unit's name, that states the parts of the unit's scale it sets: { rain: { domain: "independent" } } owns the domain, { pct: { domain: [0, 100] } } owns it and states it, { species: { color: Color.palette("tableau10") } } gives the color range. { Population: { size: 60 } } draws the top of its domain 60 pixels long, in the chart that owns the domain. A part an entry leaves out is the one around it: a nested chart that states only a `color` draws its own marks in it over the domain around it, and the chart that owns the domain draws one legend entry per range its values are drawn in. A mark takes the nearest statement around it. The keys `discrete` and `continuous` give the color range of every unit that states none: `discrete` a palette for values that are not numbers, `continuous` a gradient for numbers. `discrete` never colors numbers; a column of numbers that wants a palette names itself ({ cyl: { color: Color.palette(...) } }). A unit has one domain in a scope, everything its marks occupy on any channel (a bar occupies 0 to its value, so a gradient over a field drawn as bars starts at 0). A chart that owns a unit's domain takes it over its own marks only, unless it states it, maps it onto the room it is given, and draws its own axis and legend for it. The render root owns every scale; nothing else does, so a glyph at a datum, a mosaic column or a chart with a `coord` shares the domain around it. Default "shared".
         effect: A filter over the whole figure, its axes, titles and legend included, drawn after layout so no box moves: an `Effect` strategy, or a list of them applied in order (`[Effect.roughen(), Effect.threshold()]`).
         schema: Column types, keyed by column name: a Unit (Unit("USD", { traits: [Trait.summable()] }), Unit({ domain: Domain.discrete(levels), traits: [Trait.ordered()] }), Unit.time() for a time), a unit's name ("km²"), or a column record { name, unit }.
     """
@@ -1403,11 +1396,10 @@ def _chart_opts(*, w: Optional[float | LengthValue] = None, h: Optional[float | 
         ("w", _to_wire(("ref", "Length"), w, "w")),
         ("h", _to_wire(("ref", "Length"), h, "h")),
         ("coord", coord),
-        ("color", _channel(_to_wire(("ref", "Color"), color, "color"))),
         ("axes", _to_wire(("ref", "AxesOptions"), axes, "axes")),
         ("legend", _to_wire(("ref", "LegendOptions"), legend, "legend")),
         ("padding", padding),
-        ("scales", scales),
+        ("scales", _channel(_to_wire(("ref", "Scales"), scales, "scales"))),
         ("effect", _to_wire(("either", ("array", ("ref", "Effect")), ("ref", "Effect")), effect, "effect")),
         ("schema", schema),
     ]:

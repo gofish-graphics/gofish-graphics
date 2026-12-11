@@ -33,8 +33,8 @@ supports (pandas, polars, pyarrow, a DuckDB relation, ...), or
 [`select_all()` / `ref()`](#cross-chart-references) for a layer reference.
 
 The chart-level options are keyword arguments. Any other keyword raises a
-`TypeError`. See [Axes](#axes) for the full `axes` shape and
-[`Schema`](/python/api/core/schema) for `schema`.
+`TypeError`. See [Axes](#axes) for the full `axes` shape, [Scales](#scales)
+for `scales`, and [`Schema`](/python/api/core/schema) for `schema`.
 
 ::: gofish-ref ChartOptions
 :::
@@ -42,8 +42,8 @@ The chart-level options are keyword arguments. Any other keyword raises a
 Chart-level options are passed as keyword arguments:
 
 ```python
-chart(data, color=Color.palette("tableau10"))
-chart(data, color=Color.gradient("blues"), coord=Coord.clock())
+chart(data, scales={"discrete": {"color": Color.palette("tableau10")}})
+chart(data, scales={"continuous": {"color": Color.gradient("blues")}}, coord=Coord.clock())
 ```
 
 Returns a `ChartBuilder` with [`.flow()`](/python/api/core/flow),
@@ -51,7 +51,7 @@ Returns a `ChartBuilder` with [`.flow()`](/python/api/core/flow),
 
 ::: tip
 Chart **size** is set on [`.render()`](/python/api/core/render), not `chart()` —
-`render(w=500, h=300)`. `coord` and `color` are `chart()` options; `axes` can be
+`render(w=500, h=300)`. `coord` and `scales` are `chart()` options; `axes` can be
 set on either, as in JS. `padding` is a `chart()` option only: the room
 between a polar chart's circle and the edge of its box.
 :::
@@ -254,11 +254,95 @@ Every chart shares its scales with the chart around it, and the render root
 owns them all: one domain per unit for position, size and color. `scales`
 gives a chart a scale of its own for some units.
 
-| Value                         | The chart owns                      |
-| ----------------------------- | ----------------------------------- |
-| omitted, `"shared"` (default) | no scale                            |
-| `"independent"`               | the scale of every unit it uses     |
-| `{ rain: "independent" }`     | the scale of `rain`; the rest share |
+| Value                                 | The chart owns                      |
+| ------------------------------------- | ----------------------------------- |
+| omitted, `"shared"` (default)         | no scale                            |
+| `"independent"`                       | the scale of every unit it uses     |
+| `{"rain": {"domain": "independent"}}` | the scale of `rain`; the rest share |
+| `{"pct": {"domain": [0, 100]}}`       | the scale of `pct`, over 0 to 100   |
+
+A dict has one entry per unit, and each entry is a dict of the parts of the
+unit's scale the chart states: `"domain"`, `"color"`, `"font"` and `"size"`. A part an entry
+leaves out is the one around it, so an entry that states only a `"color"`
+owns no scale. An entry holds both parts at once:
+
+```python
+chart(rain, scales={"rain": {"domain": "independent", "color": Color.gradient("blues")}})
+```
+
+`"font"` is the unit's font range, a value of the [`Font`](/python/api/font)
+family. A `text` or a label whose `font` reads the unit is drawn through it,
+and `"textStyle"` restyles every text that names a
+[`TextStyle`](/python/api/core/theme):
+
+```python
+chart(seafood, scales={"textStyle": {"font": Font.styles({"base": {"size": 15}})}})
+chart(tree, scales={"depth": {"font": Font.modular(size=20, ratio=0.8)}})
+```
+
+An entry's `"domain"` is one of these, and any of them owns the unit's scale:
+
+| `"domain"`               | The domain                                            |
+| ------------------------ | ----------------------------------------------------- |
+| `"independent"`          | the unit's values under the chart, rounded on an axis |
+| `[low, high]`            | exactly `low` to `high`, not rounded                  |
+| `Domain.extent()`        | the unit's values under the chart, not rounded        |
+| `Domain.extent().nice()` | the unit's values under the chart, rounded outward    |
+
+A stated pair is the domain of every channel the unit is on: an axis runs
+over exactly it, and a gradient spans it. A value past it is not an error. A
+bar longer than the domain is drawn past the axis end, and a color past an
+end of a gradient takes that end's color.
+
+```python
+(
+    chart(scores, scales={"pct": {"domain": [0, 100]}})
+    .flow(spread(by="student", dir="x"))
+    .mark(rect(h="pct", fill="pct"))
+)
+```
+
+An entry's `"size"` is how many pixels long the top of the unit's domain is
+drawn. It fixes the unit's pixels per unit of data in the chart that owns the
+domain, so every mark of the unit there is drawn at that scale. A bubble whose
+area is the top value is `"size"` wide, and every other bubble keeps its area
+in proportion to its value. A bar of the top value is `"size"` tall, whatever
+the chart's height, and a chart too small for it is drawn past its edge, with
+a layout warning. Without `"size"`, the glyphs at points are fit so the
+largest is 30 pixels wide, and lengths in the plot fill the room the chart is
+given.
+
+```python
+(
+    chart(gapminder, scales={"Population": {"size": 60}})
+    .flow(scatter(by="Country", x="FertilityRate", y="LifeExpectancy"))
+    .mark(circle(area="Population", fill="Region"))
+)
+```
+
+With a stated domain, the stated top is what is drawn `"size"` long, so
+`{"Population": {"domain": [0, 1e9], "size": 60}}` draws one billion people
+60 pixels wide whatever data is shown. Only the chart that owns the domain
+states a `"size"`: an entry with a `"size"` and no `"domain"` on a nested
+chart is an error, and so is a `"size"` under `"discrete"` or `"continuous"`.
+
+The two keys `"discrete"` and `"continuous"` name a kind of values, not a
+unit. Their `"color"` is the color range of every unit that states none of
+its own: `"discrete"` takes a palette and colors every unit whose values are
+not numbers, and `"continuous"` takes a gradient and colors every unit of
+numbers. `"discrete"` never colors numbers: a unit of numbers with no color of
+its own and no `"continuous"` color is drawn as with no statement. A column
+of numbers that wants a palette names itself, as `cyl` does below.
+
+```python
+chart(seafood, scales={"discrete": {"color": Color.palette("tableau10")}})
+chart(scores, scales={"continuous": {"color": Color.gradient("blues")}})
+chart(seafood, scales={"species": {"color": Color.palette("tableau10")}})
+chart(cars, scales={"cyl": {"color": Color.palette("tableau10")}})
+```
+
+A column or unit named `discrete` or `continuous` cannot be a key: naming one
+is an error.
 
 A chart owns two kinds of scale. A continuous position or size is keyed by
 its unit: a column, a quantity or a declared unit's name. A color is keyed by
@@ -269,7 +353,8 @@ chart is an error that names the key and the scales there.
 A chart that owns a unit's scale is that scale's scope:
 
 - **Domain.** The domain is every value of the unit under the chart, and
-  only those. The chart around it does not see them.
+  only those, unless the entry states a pair. The chart around it does not
+  see them.
 - **Range.** The chart maps that domain onto its plot box: its size, where
   it has one. With no size of its own, on an axis that runs across siblings
   that share the unit (beside them in a `spread`, over them in a `layer`), its
@@ -293,17 +378,53 @@ the column's schema declares, else the column. So a domain never mixes
 units. Every color read from data takes a scale, a fill's and a stroke's
 alike: `stroke=lambda d: "black" if d["rain"] > 50 else "white"` draws in palette colors and has legend entries. A literal color is
 given as a constant. A function reads no column, so its values have a scale
-of their own. A color statement (`color=`) gives the range of the
-scales of the values under it. It does not give their domain: two charts
-that state one gradient on one column share one extent. When two charts
-state different ranges for one column, the first wins.
+of their own.
+
+A color statement (an entry's `"color"`, or a kind key's) gives the range of
+the values under the chart that states it, and nothing else. A mark takes
+the nearest statement around it that names its unit, else the nearest kind
+key for its values, else the default. The domain stays the one around it:
+two charts that state one gradient on one column share one extent, and two
+charts that state different ranges draw one domain two ways. A palette gives
+a value the same slot in every range of its domain, so a nested chart that
+states another palette for `species` draws each species in the slot it has
+everywhere else, whatever order its marks come in.
+
+```python
+grays = Color.palette(["#4d4d4d", "#7a7a7a", "#a6a6a6", "#d0d0d0"])
+colors = Color.palette(["#4e79a7", "#f28e2b", "#e15759", "#76b7b2"])
+
+
+def panel(d):
+    palette = colors if d[0]["lake"] == "Lake B" else grays
+    return (
+        chart(d, scales={"species": {"color": palette}})
+        .flow(spread(by="species", dir="x", spacing=2))
+        .mark(rect(h="count", fill="species"))
+    )
+
+
+chart(catches, w=640, h=160).flow(
+    spread(by="lake", dir="x", spacing=30)
+).mark(panel)
+```
+
+The chart that owns the domain draws its legend, with one entry for each
+range its values are drawn in. Ranges equal by value are one range, so a
+chart that restates the range around it adds no entry, and a range no mark
+is drawn in has none.
+
+A unit has one domain in a scope, for position, size and color alike. A
+gradient spans every value of its unit in the scope, so a column that is
+both a bar's height and its fill takes a gradient from 0, where the bars
+start.
 
 ```python
 (
     chart(rain, w=520, h=160)
     .flow(spread(by="station", dir="x", spacing=40))
     .mark(
-        chart(scales={"rain": "independent"})
+        chart(scales={"rain": {"domain": "independent"}})
         .flow(spread(by="quarter", dir="x"))
         .mark(rect(h="rain"))
     )

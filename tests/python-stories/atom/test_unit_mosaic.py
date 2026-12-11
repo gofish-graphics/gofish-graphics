@@ -58,7 +58,7 @@ def story_default():
     return (
         chart(
             _mosaic_passengers(),
-            color=Color.palette(["#2b8cbe", "#ff8408"]),
+            scales={"survived": {"color": Color.palette(["#2b8cbe", "#ff8408"])}},
             axes=False,
         )
         .flow(

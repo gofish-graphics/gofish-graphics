@@ -87,8 +87,7 @@ def labeled_node(d):
             ).name("box"),
             text(
                 text=d["data"]["name"],
-                font_size=12,
-                font_family="ui-monospace, SFMono-Regular, Menlo, monospace",
+                font={"size": 12, "family": "ui-monospace, SFMono-Regular, Menlo, monospace"},
                 fill="#1d3557",
             ).name("label"),
         ],
@@ -161,8 +160,7 @@ def labeled_header(d):
             ).name("box"),
             text(
                 text=d["data"]["name"],
-                font_size=11,
-                font_family="ui-monospace, SFMono-Regular, Menlo, monospace",
+                font={"size": 11, "family": "ui-monospace, SFMono-Regular, Menlo, monospace"},
                 fill="#1d3557",
             ).name("label"),
         ],

@@ -412,13 +412,17 @@ per-option plumbing, and the descriptor's `positional` field goes first
 across the wire when those options are left out.
 
 Channel values (`h`, `w`, `fill`, …) accept bare primitives (the
-shorthand path) or one of three explicit tagged objects:
+shorthand path) or one of four explicit tagged objects:
 
 - `field(name)` → `{type: "field", name}` — per-row accessor, scaled.
 - `datum(x)` → `{type: "datum", datum: x, measure?}` — inline value, scaled.
+- `unit(x)`, a unit called with a value (`Tone("muted")`) →
+  `{type: "unitValue", unit, value: x}`, where `unit` is the unit's type
+  record: a value of the unit no column supplied, scaled by the unit's
+  scale. `unwrapOpts` (`fromJSON.ts`) reads it back with `unitValue`.
 - `literal(x)` → `{type: "literal", value: x}` — inline constant, not scaled.
 
-These three mirror Vega-Lite's `field` / `datum` / `value` trichotomy.
+`field`, `datum` and `literal` mirror Vega-Lite's `field` / `datum` / `value` trichotomy.
 
 ### Non-finite numbers
 
@@ -570,7 +574,7 @@ tagged-object form instead.
 chart(data).mark(
   layer([
     rect({ w: 100, h: 40, fill: "steelblue" }),
-    text({ text: "label", fontSize: 14 }),
+    text({ text: "label", font: { size: 14 } }),
   ])
 );
 ```
@@ -588,7 +592,7 @@ chart(data).mark(
       "__combinator": true,
       "children": [
         { "type": "rect", "w": 100, "h": 40, "fill": "steelblue" },
-        { "type": "text", "text": "label", "fontSize": 14 }
+        { "type": "text", "text": "label", "font": { "size": 14 } }
       ]
     }
   },
@@ -927,7 +931,7 @@ The high-level structure:
     "OperatorIR": { /* GENERATED oneOf: SpreadOperator | StackOperator | ... | TileOperator */ },
     "MarkIR":     { "oneOf": [LeafMarkIR, CombinatorMarkIR, RefMarkIR, OffsetMarkIR, CutMarkIR, ChartIR, LayerChainIR] },
     "LeafMarkIR": { /* GENERATED oneOf: RectMark | CircleMark | ... */ },
-    "LabelIR":      { "oneOf": [/* boolean shorthand, array of {accessor, position, fontSize, ...} specs */] },
+    "LabelIR":      { "oneOf": [/* boolean shorthand, array of {accessor, placement, font, ...} specs */] },
     "ConstraintIR": { /* GENERATED oneOf: AlignConstraint | DistributeConstraint | ... */ },
     "ChannelValue": { "oneOf": [/* primitives, field, datum, literal, bridge sentinels */] },
     "ChartOptions": { /* GENERATED from CHART_OPTIONS: w, h, coord, color, axes, ... */ },

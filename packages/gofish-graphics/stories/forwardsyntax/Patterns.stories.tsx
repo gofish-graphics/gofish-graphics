@@ -57,7 +57,7 @@ export const Grid: StoryObj = {
     const swatch = (fill: any, name: string) =>
       spread({ dir: "y", spacing: 6, alignment: "middle" }, [
         rect({ w: 64, h: 64, fill, stroke: "black", strokeWidth: 1 }),
-        text({ text: name, fontSize: 12 }),
+        text({ text: name, font: { size: 12 } }),
       ]);
     spread({ dir: "x", spacing: 16 }, [
       swatch(Pattern.lines, "lines"),
@@ -93,10 +93,10 @@ export const StackedBars: StoryObj = {
     chart(catches, {
       w: 360,
       h: 260,
-      color: Color.palette({
+      scales: { discrete: { color: Color.palette({
         wild: Pattern.lines({ gap: 7 }),
         farmed: Pattern.dots({ gap: 6, r: 1.5 }),
-      }),
+      }) } },
     })
       .flow(
         spread({ by: "lake", dir: "x", spacing: 0 }),
@@ -124,11 +124,11 @@ export const Palette: StoryObj = {
     chart(methods, {
       w: 360,
       h: 260,
-      color: Color.palette([
+      scales: { discrete: { color: Color.palette([
         Pattern.lines({ gap: 5 }),
         Pattern.cross({ angle: 0, gap: 7 }),
         Pattern.dots({ gap: 5, r: 1.2 }),
-      ]),
+      ]) } },
     })
       .flow(
         spread({ by: "region", dir: "x", spacing: 24 }),
@@ -184,12 +184,12 @@ export const Polar: StoryObj = {
       coord: Coord.clock(),
       w: 300,
       h: 300,
-      color: Color.palette([
+      scales: { discrete: { color: Color.palette([
         Pattern.lines,
         Pattern.cross({ angle: 0, gap: 8 }),
         Pattern.dots,
         Pattern.lines({ angle: -45, gap: 4 }),
-      ]),
+      ]) } },
     })
       .flow(stack({ by: "cat", dir: "x" }))
       .mark(rect({ w: "count", fill: "cat", stroke: "black", strokeWidth: 1 }))
@@ -227,10 +227,10 @@ export const PaletteRepeat: StoryObj = {
     chart(catches, {
       w: 360,
       h: 260,
-      color: Color.palette([
+      scales: { discrete: { color: Color.palette([
         Pattern.repeat(circle({ r: 2, fill: "black" }), { spacing: 3 }),
         Pattern.lines({ gap: 5 }),
-      ]),
+      ]) } },
     })
       .flow(spread({ by: "lake", dir: "x", spacing: 8 }), stack({ by: "kind", dir: "y" }))
       .mark(rect({ h: "count", fill: "kind", stroke: "black", strokeWidth: 1 }))
@@ -286,8 +286,7 @@ export const PatternText: StoryObj = {
       .mark(
         text({
           text: "GoFish",
-          fontSize: 72,
-          fontWeight: "bold",
+          font: { size: 72, weight: "bold" },
           fill: Pattern.lines({ gap: 3, width: 1.5 }),
         })
       )
@@ -401,13 +400,13 @@ export const StratigraphicColumn: StoryObj = {
       w: 200,
       h: 420,
       axes: { x: false, y: { title: "m" } },
-      color: Color.palette({
+      scales: { discrete: { color: Color.palette({
         conglomerate: Pattern.repeat(pebbles, { spacing: 1 }),
         sandstone: Pattern.dots({ gap: 5, r: 1 }),
         shale: Pattern.repeat(dashes, { spacing: 2 }),
         coal: Pattern.solid({ color: "black" }),
         limestone: Pattern.repeat(bricks),
-      }),
+      }) } },
     })
       .flow(stack({ by: "bed", dir: "y", alignment: "start" }))
       .mark(
@@ -455,10 +454,10 @@ export const ActualVersusProjected: StoryObj = {
     chart(sales, {
       w: 440,
       h: 260,
-      color: Color.palette({
+      scales: { discrete: { color: Color.palette({
         actual: Pattern.solid({ color: "#2f6690" }),
         projected: Pattern.lines({ color: "#2f6690", gap: 5, width: 1.5 }),
-      }),
+      }) } },
     })
       .flow(spread({ by: "year", dir: "x", spacing: 6 }))
       .mark(

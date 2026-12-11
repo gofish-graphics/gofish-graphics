@@ -61,18 +61,15 @@ function box(rows: readonly TooltipRow[]) {
       spread({ dir: "x", spacing: 10, alignment: "start" }, [
         spread(
           { dir: "y", spacing: rowGap, alignment: "end" },
-          rows.map(([name]) =>
-            text({ text: name, fontSize: FONT, fill: NAME_FILL })
-          )
+          rows.map(([name]) => text({ text: name, fill: NAME_FILL }))
         ),
         spread(
           { dir: "y", spacing: rowGap, alignment: "start" },
           rows.map(([, value]) =>
             text({
               text: value,
-              fontSize: FONT,
               fill: VALUE_FILL,
-              fontWeight: 600,
+              font: { weight: 600 },
             })
           )
         ),

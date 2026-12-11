@@ -36,7 +36,7 @@ chart(movies_raw).flow(
     )
 ).mark(
     circle(fill="Major Genre", stroke="gray", stroke_width=1).label(
-        "Major Genre", placement="center", color="white", font_size=12
+        "Major Genre", placement="center", color="white", font={"size": 12}
     )
 ).render(w=700, h=420)
 ```

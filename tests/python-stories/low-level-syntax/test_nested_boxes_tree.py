@@ -75,8 +75,7 @@ def buildSubtree(node, depth):
             ).name("box"),
             text(
                 text=node["name"],
-                font_size=11,
-                font_family="ui-monospace, SFMono-Regular, Menlo, monospace",
+                font={"size": 11, "family": "ui-monospace, SFMono-Regular, Menlo, monospace"},
                 fill="#1d3557",
             ).name("label"),
         ],

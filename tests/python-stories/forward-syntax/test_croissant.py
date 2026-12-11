@@ -188,7 +188,7 @@ def story_seattle_highs_by_month():
                         cx=field("date").median(),
                         y=6,
                         text="letter",
-                        font_size=11,
+                        font={"size": 11},
                         fill="#333",
                     ),
                 ]

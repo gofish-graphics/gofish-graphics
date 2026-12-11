@@ -67,7 +67,7 @@ export const Default: StoryObj = {
     const container = initializeContainer();
 
     chart(mosaicPassengers, {
-      color: Color.palette(["#2b8cbe", "#ff8408"]),
+      scales: { survived: { color: Color.palette(["#2b8cbe", "#ff8408"]) } },
       axes: false,
     })
       .flow(

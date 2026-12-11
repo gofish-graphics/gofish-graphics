@@ -1,0 +1,938 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Size Ranges</title>
+    <meta
+      name="claude:search"
+      content="An API design proposal for GoFish, a visualization library, on how a chart states the range of a size scale. It drops the Size family (fit, max, at): a size range is one length, size: 60, for the top of the field&#x27;s domain; pinning a value to a size is the field&#x27;s domain; and with no length the layout fits glyphs to their room, with a theme length for a glyph at a point. Includes renders, a channel table, precedent from Vega-Lite, Plot, ggplot2, D3, seaborn and Tableau, and a three-way fork."
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Fraunces:opsz,wght@9..144,600&display=swap"
+      rel="stylesheet"
+    />
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/python.min.js"></script>
+    <style>
+      :root {
+        --bg: #f6f7f9;
+        --panel: #ffffff;
+        --ink: #1d2330;
+        --muted: #5b6475;
+        --line: #dfe3ea;
+        --accent: #2f5fb3;
+        --code-bg: #f1f3f7;
+        --kw: #8a3ab9;
+        --str: #1f7a3a;
+        --num: #b5530b;
+        --com: #7b8494;
+        --display: "Fraunces", Georgia, serif;
+        --body: "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif;
+        --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-theme="light"]) {
+          --bg: #14171d;
+          --panel: #1c2029;
+          --ink: #e6e9ef;
+          --muted: #9aa3b4;
+          --line: #2e3442;
+          --accent: #8db3ff;
+          --code-bg: #232835;
+          --kw: #d3a6ff;
+          --str: #8fd9a0;
+          --num: #ffb37a;
+          --com: #8590a3;
+          color-scheme: dark;
+        }
+      }
+      :root[data-theme="dark"] {
+        --bg: #14171d;
+        --panel: #1c2029;
+        --ink: #e6e9ef;
+        --muted: #9aa3b4;
+        --line: #2e3442;
+        --accent: #8db3ff;
+        --code-bg: #232835;
+        --kw: #d3a6ff;
+        --str: #8fd9a0;
+        --num: #ffb37a;
+        --com: #8590a3;
+        color-scheme: dark;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font: 15px/1.55 var(--body);
+      }
+      main {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding: 32px 20px 80px;
+        display: grid;
+        gap: 28px;
+      }
+      main > * {
+        min-width: 0;
+      }
+      h1 {
+        font: 600 34px/1.15 var(--display);
+        margin: 0;
+        text-wrap: balance;
+      }
+      h2 {
+        font: 600 24px/1.2 var(--display);
+        margin: 8px 0 0;
+        text-wrap: balance;
+      }
+      h3 {
+        font: 600 17px/1.3 var(--body);
+        margin: 0;
+        text-wrap: balance;
+      }
+      p,
+      li {
+        max-width: 72ch;
+      }
+      p {
+        margin: 0;
+      }
+      a {
+        color: var(--accent);
+      }
+      .lede {
+        display: grid;
+        gap: 10px;
+      }
+      .summary {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-left: 4px solid var(--accent);
+        border-radius: 8px;
+        padding: 16px 20px;
+        display: grid;
+        gap: 8px;
+      }
+      .panel {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 18px 20px;
+        display: grid;
+        gap: 12px;
+        min-width: 0;
+      }
+      ul,
+      ol {
+        margin: 0;
+        padding-left: 22px;
+        display: grid;
+        gap: 4px;
+      }
+      code {
+        font: 13px/1.5 var(--mono);
+        background: var(--code-bg);
+        padding: 1px 4px;
+        border-radius: 4px;
+      }
+      pre {
+        margin: 0;
+        overflow-x: auto;
+        background: var(--code-bg);
+        border-radius: 6px;
+        padding: 12px 14px;
+        max-width: 100%;
+      }
+      pre code {
+        background: none;
+        padding: 0;
+        font-size: 12.5px;
+        display: block;
+        white-space: pre;
+      }
+      .hljs-keyword,
+      .hljs-built_in,
+      .hljs-literal {
+        color: var(--kw);
+      }
+      .hljs-string {
+        color: var(--str);
+      }
+      .hljs-number {
+        color: var(--num);
+      }
+      .hljs-comment {
+        color: var(--com);
+        font-style: italic;
+      }
+      .hljs-title,
+      .hljs-attr,
+      .hljs-property {
+        color: var(--ink);
+        font-weight: 500;
+      }
+      .cards {
+        display: grid;
+        gap: 22px;
+      }
+      .card {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 18px;
+        display: grid;
+        gap: 12px;
+        min-width: 0;
+      }
+      .card > * {
+        min-width: 0;
+      }
+      .step {
+        display: grid;
+        gap: 10px;
+        min-width: 0;
+      }
+      .step + .step {
+        border-top: 1px solid var(--line);
+        padding-top: 14px;
+      }
+      .side {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+        gap: 16px;
+        align-items: start;
+      }
+      .side > * {
+        min-width: 0;
+        display: grid;
+        gap: 10px;
+      }
+      figure {
+        margin: 0;
+        display: grid;
+        gap: 6px;
+        align-content: start;
+        justify-items: start;
+      }
+      figure img {
+        max-width: 100%;
+        height: auto;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: #fff;
+      }
+      figure.wide img {
+        width: 100%;
+      }
+      figcaption {
+        font-size: 13px;
+        color: var(--muted);
+      }
+      figcaption .how {
+        font-size: 12px;
+      }
+      .label {
+        font: 600 13px/1.3 var(--body);
+        color: var(--muted);
+      }
+      details {
+        border-top: 1px solid var(--line);
+        padding-top: 8px;
+      }
+      details.code {
+        border-top: 0;
+        padding-top: 0;
+      }
+      details.code pre {
+        margin-top: 6px;
+      }
+      summary {
+        cursor: pointer;
+        color: var(--muted);
+        font-size: 13px;
+      }
+      details.panel > summary {
+        font: 600 20px/1.2 var(--display);
+        color: var(--ink);
+      }
+      details.panel[open] > summary {
+        margin-bottom: 4px;
+      }
+      summary:focus-visible,
+      a:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+      .note {
+        font-size: 13.5px;
+        color: var(--muted);
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        font-size: 14px;
+      }
+      th,
+      td {
+        text-align: left;
+        vertical-align: top;
+        padding: 8px 10px;
+        border-bottom: 1px solid var(--line);
+      }
+      th {
+        font-weight: 600;
+        color: var(--muted);
+        font-size: 12.5px;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+      .tablewrap {
+        overflow-x: auto;
+        max-width: 100%;
+      }
+      .tablewrap table.mid {
+        min-width: 640px;
+      }
+      .tablewrap table.wide {
+        min-width: 1080px;
+      }
+      td code {
+        white-space: nowrap;
+      }
+      .tablewrap table.fork {
+        min-width: 1300px;
+      }
+      table.fork td:first-child {
+        min-width: 170px;
+      }
+      table.fork th.rec,
+      table.fork td.rec {
+        background: color-mix(in srgb, var(--accent) 8%, transparent);
+      }
+      main,
+      .card,
+      .step,
+      .panel,
+      .summary,
+      .side > *,
+      figure,
+      details.code,
+      .option {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .answer {
+        border-left: 4px solid var(--accent);
+        padding: 2px 0 2px 12px;
+      }
+      .options {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 14px;
+      }
+      .options.three {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+      @media (max-width: 960px) {
+        .options.three {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+      @media (max-width: 760px) {
+        .options {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+      .option {
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 14px 16px;
+        display: grid;
+        gap: 8px;
+      }
+      .option.rec {
+        border: 2px solid var(--accent);
+      }
+      .card > .head {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      .verdict {
+        font: 500 12px/1.2 var(--body);
+        padding: 3px 9px;
+        border-radius: 999px;
+        border: 1px solid var(--line);
+        color: var(--muted);
+        white-space: nowrap;
+      }
+      .verdict.r2 {
+        border-color: var(--accent);
+        color: var(--accent);
+        background: color-mix(in srgb, var(--accent) 8%, transparent);
+      }
+      .verdict.r1 {
+        white-space: normal;
+      }
+      .pair {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+        gap: 14px;
+        align-items: start;
+      }
+      table.tally th.rec,
+      table.tally td.rec {
+        background: color-mix(in srgb, var(--accent) 10%, transparent);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header class="lede">
+        <h1>Size ranges: one length, no <code>Size</code> family</h1>
+        <p class="note">
+          API proposal for the size part of
+          <a
+            href="https://github.com/gofish-graphics/gofish-graphics/issues/1324"
+            >#1324</a
+          >
+          (how a chart states the range of a color or size scale). It replaces
+          the glyph-size section of the Scale Ranges and Themes page. Nothing
+          here is built.
+        </p>
+      </header>
+
+      <section class="summary">
+        <p>
+          The earlier proposal gave size three strategies,
+          <code>Size.fit()</code>, <code>Size.max(n)</code> and
+          <code>Size.at(value, n)</code>. No other channel has anything like
+          them. This note removes the family. A size range is one length: what
+          the top of the field's domain is drawn as. <code>at</code> becomes the
+          field's <code>domain</code>, which every channel already reads.
+          <code>fit</code> is what happens when no length is stated: the layout
+          picks it, as it picks positions.
+        </p>
+        <p class="answer">
+          <strong>Recommendation.</strong> <code>size: 60</code> under a field
+          in <code>scales</code>. No <code>Size</code> family.
+        </p>
+      </section>
+
+      <section class="panel" id="questions">
+        <h2>Three questions</h2>
+        <ul>
+          <li>
+            <strong>Why did only size have <code>at</code>?</strong> Because
+            <code>at</code> was a stated domain under another name. Position and
+            color already get it from <code>domain</code>.
+          </li>
+          <li>
+            <strong>What does <code>fit</code> mean?</strong> No length is
+            stated, so the layout picks one. A row of circles grows until the
+            row fills the chart, as bars grow to fill its height. A glyph in a
+            cell grows until the largest fills its cell. A glyph at a point has
+            nothing to fill, so it takes a pixel length.
+          </li>
+          <li>
+            <strong>Why is size so different?</strong> It was the only channel
+            given a family, and each member mixed a domain with a length. Split
+            them and size reads like the other channels.
+          </li>
+        </ul>
+      </section>
+
+      <section class="panel" id="table">
+        <h2>What a range is, on every channel</h2>
+        <p>
+          A scale sends the ends of the domain somewhere and fills in between.
+        </p>
+        <div class="tablewrap">
+          <table class="mid">
+            <thead>
+              <tr>
+                <th>Channel</th>
+                <th>The domain's ends go to</th>
+                <th>Who states it</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Position</td>
+                <td>the two ends of the room</td>
+                <td>the layout</td>
+              </tr>
+              <tr>
+                <td>Color</td>
+                <td>the two ends of the gradient</td>
+                <td><code>color: Color.gradient(...)</code></td>
+              </tr>
+              <tr>
+                <td>Size</td>
+                <td>0, and one length</td>
+                <td>
+                  <code>size: 60</code>, or the layout when none is stated
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          A size range has only one free number, because 0 is always drawn as
+          nothing. That number is a length in pixels.
+        </p>
+      </section>
+
+      <section class="panel" id="terms">
+        <h2>Terms</h2>
+        <ul>
+          <li>
+            <strong>Glyph.</strong> A mark placed at a datum whose own size is
+            in another unit: a bubble on a scatterplot, a small chart at a
+            station on a map.
+          </li>
+          <li>
+            <strong>Domain.</strong> The values a field's scale maps. Decided
+            12-10: one per field, made of everything its marks occupy. A size is
+            an amount, so it occupies 0 to its value, and the domain of a sized
+            field starts at 0.
+          </li>
+          <li><strong>Range.</strong> Where the domain goes on one channel.</li>
+        </ul>
+      </section>
+
+      <h2 id="examples">The three old strategies, respelled</h2>
+      <div class="cards">
+        <article class="card" id="max">
+          <h3><code>Size.max(60)</code>: the largest glyph is 60 px</h3>
+          <div class="pair">
+            <figure>
+              <img
+                src="img/size-fit.png"
+                alt="Gapminder bubble chart, China 30 px across, most countries a few pixels"
+              />
+              <figcaption>
+                Default: the largest bubble, China, is 30 px across.
+              </figcaption>
+            </figure>
+            <figure>
+              <img
+                src="img/size-max.png"
+                alt="The same chart with China 60 px across"
+              />
+              <figcaption>
+                <code>size: 60</code>: China is 60 px across.
+              </figcaption>
+            </figure>
+          </div>
+          <pre><code class="language-js">chart(gapminder, { scales: { Population: { size: 60 } } })
+  .flow(scatter({ by: "Country", x: "FertilityRate", y: "LifeExpectancy" }))
+  .mark(circle({ area: "Population", fill: "Region", opacity: 0.7 }));</code></pre>
+          <details class="code">
+            <summary>Python</summary>
+            <pre><code class="language-python">chart(gapminder, scales={"Population": {"size": 60}}).flow(
+    scatter(by="Country", x="FertilityRate", y="LifeExpectancy")
+).mark(circle(area="Population", fill="Region", opacity=0.7))</code></pre>
+          </details>
+          <p>
+            The top of the domain is the largest population, so the largest
+            bubble is 60 px across. The length is the glyph's box side, a
+            circle's diameter, as <code>w</code> and <code>h</code> are.
+          </p>
+        </article>
+
+        <article class="card" id="at">
+          <h3><code>Size.at(1e9, 60)</code>: a stated value is 60 px</h3>
+          <div class="pair">
+            <figure>
+              <img
+                src="img/size-max-africa.png"
+                alt="Sub-Saharan Africa only; Nigeria 60 px across"
+              />
+              <figcaption>
+                <code>size: 60</code>: the largest country shown is 60 px, so
+                filtering to Africa regrows every bubble.
+              </figcaption>
+            </figure>
+            <figure>
+              <img
+                src="img/size-at-africa.png"
+                alt="Sub-Saharan Africa only; Nigeria about 20 px across"
+              />
+              <figcaption>
+                <code>domain: [0, 1e9], size: 60</code>: one billion people is
+                60 px whatever is shown.
+              </figcaption>
+            </figure>
+          </div>
+          <pre><code class="language-js">chart(africa, { scales: { Population: { domain: [0, 1e9], size: 60 } } })
+  .flow(scatter({ by: "Country", x: "FertilityRate", y: "LifeExpectancy" }))
+  .mark(circle({ area: "Population", fill: "Region", opacity: 0.7 }));</code></pre>
+          <details class="code">
+            <summary>Python</summary>
+            <pre><code class="language-python">chart(africa, scales={"Population": {"domain": [0, 1e9], "size": 60}}).flow(
+    scatter(by="Country", x="FertilityRate", y="LifeExpectancy")
+).mark(circle(area="Population", fill="Region", opacity=0.7))</code></pre>
+          </details>
+          <p>
+            This is why <code>at</code> existed only for size: it was a stated
+            domain under another name. Position and color get the same thing
+            from the same <code>domain</code>. A value above the stated domain
+            is drawn larger than 60 px, as a bar above a stated domain is drawn
+            taller.
+          </p>
+        </article>
+
+        <article class="card" id="fit">
+          <h3><code>Size.fit()</code>: no length stated</h3>
+          <div class="pair">
+            <figure>
+              <img
+                src="img/row-fit.png"
+                alt="Six large circles, one per lake, filling a row"
+              />
+              <figcaption>
+                Default: the row of circles grows until it fills the chart.
+              </figcaption>
+            </figure>
+            <figure>
+              <img
+                src="img/row-max.png"
+                alt="Six smaller circles, the largest 40 px across"
+              />
+              <figcaption>
+                <code>size: 40</code>: the largest circle is 40 px across,
+                whatever the chart's width.
+              </figcaption>
+            </figure>
+          </div>
+          <pre><code class="language-js">chart(seafood, { scales: { count: { size: 40 } } })
+  .flow(spread({ by: "lake", dir: "x", spacing: 8 }))
+  .mark(circle({ area: "count", fill: "lake" }));</code></pre>
+          <details class="code">
+            <summary>Python</summary>
+            <pre><code class="language-python">chart(seafood, scales={"count": {"size": 40}}).flow(
+    spread(by="lake", dir="x", spacing=8)
+).mark(circle(area="count", fill="lake"))</code></pre>
+          </details>
+          <p>
+            <code>fit</code> meant "as large as the layout allows". It is not a
+            length. It is what the layout does when no length is stated, and
+            main does it today in three ways:
+          </p>
+          <ul>
+            <li>
+              <strong>In a row.</strong> A circle in a <code>spread</code> is
+              not a glyph. Its size is a length of the row, and the layout picks
+              the pixels per unit so that the row fills the chart, as it picks
+              them so bars fill the chart's height.
+            </li>
+            <li>
+              <strong>In a cell.</strong> A glyph placed across a cell, such as
+              a <code>partition</code> cell, grows until the largest glyph fills
+              its cell.
+            </li>
+            <li>
+              <strong>At a point.</strong> A glyph on a scatterplot is placed at
+              a point. The layout gives it a position and no room, so there is
+              nothing to fill. Its largest glyph is 30 px, a placeholder in the
+              solver today.
+            </li>
+          </ul>
+          <p>
+            So the default is to leave <code>size</code> out, as position leaves
+            its range to the layout. At a point the 30 px placeholder becomes a
+            length from the theme:
+          </p>
+          <pre><code class="language-js">// part of Theme.light
+const light = {
+  continuous: { size: 30 },
+  // ... the other definitions
+};</code></pre>
+          <details class="code">
+            <summary>Python</summary>
+            <pre><code class="language-python"># part of Theme.light
+light = {
+    "continuous": {"size": 30},
+    # ... the other definitions
+}</code></pre>
+          </details>
+          <p>
+            The theme's length has to be a fallback for a glyph with nothing to
+            fill, not a range stated for every field. Otherwise the row of
+            circles above would stop filling the chart. (The
+            <code>continuous</code> key itself is still open on the parent
+            page.)
+          </p>
+          <p class="note">
+            No relative length names <code>fit</code>. An <code>fr(1)</code> is
+            one share of the nearest scope's pixels per unit, and where sizes
+            are data that share is one data unit, not a slot. A
+            <code>percent(100)</code> in a spread is a percent of the whole
+            spread, not of one part's band.
+          </p>
+        </article>
+      </div>
+
+      <section class="panel" id="why">
+        <h2>Why size looked different</h2>
+        <p>
+          It was the only channel given a family of strategies, and each
+          strategy mixed two things: which value is the anchor (a domain
+          question) and how long it is drawn (the range). With the domain stated
+          on the field, only the length is left. With no length, the layout
+          picks it, as it does for position.
+        </p>
+      </section>
+
+      <section class="panel" id="related">
+        <h2>Related cases</h2>
+        <ul>
+          <li>
+            <strong>A discrete field on size</strong> (small, medium, large): a
+            record of lengths, as <code>Color.palette</code> takes a record of
+            colors: <code>size: { small: 4, medium: 8, large: 16 }</code>.
+          </li>
+          <li>
+            <strong>Area or radius.</strong> Whether a circle's value is its
+            area or its radius is the mark's channel (<code>area</code> or
+            <code>r</code>, both on <code>circle</code> today;
+            <a
+              href="https://github.com/gofish-graphics/gofish-graphics/issues/972"
+              >#972</a
+            >
+            added area circles), not part of the range. <code>size: 60</code> is
+            the diameter of the largest circle either way.
+          </li>
+          <li>
+            <strong>A smallest size.</strong> Not offered. A range that starts
+            above 0 draws a value of 0 as something. A mark that must stay
+            visible gets a <code>min</code> on the mark.
+          </li>
+        </ul>
+      </section>
+
+      <section class="panel" id="precedent">
+        <h2>Precedent</h2>
+        <p>
+          Every system states size with two ends, or with one number when 0 is
+          fixed. Every system pins a value to a size across filtered views
+          through the domain. Only Observable Plot fits a size to its room, and
+          only for hexbins.
+        </p>
+        <div class="tablewrap">
+          <table class="wide">
+            <thead>
+              <tr>
+                <th>System</th>
+                <th>How size is stated</th>
+                <th>Lower bound above 0</th>
+                <th>Pin a value to a size across filtered views</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>
+                  <a href="https://vega.github.io/vega-lite/docs/scale.html"
+                    >Vega-Lite</a
+                  >
+                </td>
+                <td>
+                  <code>scale: { range: [min, max] }</code> or
+                  <code>rangeMax</code>. Size is the mark's pixel area. Default
+                  from <code>config.scale.minSize</code> (9) and
+                  <code>maxSize</code>.
+                </td>
+                <td>
+                  Yes, and on by default: <code>zero</code> is false for size.
+                </td>
+                <td><code>scale: { domain: [0, v] }</code></td>
+              </tr>
+              <tr>
+                <td>
+                  <a href="https://observablehq.com/plot/features/scales"
+                    >Observable Plot</a
+                  >
+                </td>
+                <td>
+                  <code>r: { range: [0, max] }</code>. Type <code>sqrt</code>.
+                  The domain starts at 0.
+                </td>
+                <td>Yes, through <code>range</code>.</td>
+                <td><code>r: { domain: [0, v] }</code></td>
+              </tr>
+              <tr>
+                <td>
+                  <a
+                    href="https://ggplot2.tidyverse.org/reference/scale_size.html"
+                    >ggplot2</a
+                  >
+                </td>
+                <td>
+                  <code>scale_size(range = c(1, 6))</code> by area.
+                  <code>scale_size_area(max_size = 6)</code>: one number, 0 is
+                  0. <code>scale_radius(range = c(1, 6))</code>.
+                </td>
+                <td>
+                  Yes in <code>scale_size</code>, no in
+                  <code>scale_size_area</code>.
+                </td>
+                <td><code>limits = c(0, v)</code></td>
+              </tr>
+              <tr>
+                <td><a href="https://d3js.org/d3-scale/pow">D3</a></td>
+                <td>
+                  <code>d3.scaleSqrt().domain([0, max]).range([0, r])</code>, by
+                  hand.
+                </td>
+                <td>Yes, any range.</td>
+                <td>The domain.</td>
+              </tr>
+              <tr>
+                <td>
+                  <a
+                    href="https://seaborn.pydata.org/generated/seaborn.scatterplot.html"
+                    >seaborn</a
+                  >
+                </td>
+                <td>
+                  <code>sizes=(min, max)</code>, or a list or dict for
+                  categories.
+                </td>
+                <td>Yes.</td>
+                <td><code>size_norm=(lo, hi)</code> in data units.</td>
+              </tr>
+              <tr>
+                <td>
+                  <a
+                    href="https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.scatter.html"
+                    >matplotlib</a
+                  >
+                </td>
+                <td>
+                  <code>s=</code> per point, in points squared. No size scale.
+                </td>
+                <td>Not a scale.</td>
+                <td>By hand.</td>
+              </tr>
+              <tr>
+                <td>
+                  <a
+                    href="https://help.tableau.com/current/pro/desktop/en-us/viewparts_marks_markproperties.htm"
+                    >Tableau</a
+                  >
+                </td>
+                <td>
+                  Edit Sizes: "Sizes vary" Automatically, By range, or From
+                  zero, with a range slider.
+                </td>
+                <td>Yes in By range. From zero fixes the low end at 0.</td>
+                <td>"End value for range".</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <ul class="note">
+          <li>
+            Vega-Lite: "the symbol size, or pixel area of the mark" (<a
+              href="https://vega.github.io/vega-lite/docs/encoding.html"
+              >encoding</a
+            >). <code>rangeMax</code> "Sets the maximum value in the scale
+            range". The page gives <code>minSize</code> 9 and no value for
+            <code>maxSize</code>.
+          </li>
+          <li>
+            Observable Plot: the r scale type "defaults to sqrt", and its
+            default range maps "a zero value ... to zero" and "the first
+            quartile of values ... to a radius of three pixels". The
+            <a href="https://observablehq.com/plot/transforms/hexbin"
+              >hexbin page</a
+            >: "the default range of the r scale is set such that the hexagons
+            do not overlap". That is the one fit-to-room default found. In the
+            source, the default largest radius is also capped at 30 px.
+          </li>
+          <li>
+            ggplot2: <code>scale_size_area()</code> "ensures that a value of 0
+            is mapped to a size of 0". In ggplot2 4.0 the default size palette
+            can come from the theme (<code>palette.size.continuous</code>), with
+            a fallback range of 1 to 6.
+          </li>
+          <li>
+            D3's page defines <code>scaleSqrt</code> as a pow scale with
+            exponent 0.5 and does not mention circles. Using it for circle area
+            is common practice, not stated there.
+          </li>
+        </ul>
+      </section>
+
+      <section class="panel" id="fork">
+        <h2>The fork</h2>
+        <div class="cards">
+          <div class="option rec">
+            <h3>1. One length</h3>
+            <p>
+              <code>size: 60</code>. <code>at</code> is <code>domain</code>.
+              <code>fit</code> is leaving <code>size</code> out.
+            </p>
+            <p class="note">Recommended.</p>
+            <pre><code class="language-js">chart(gapminder, { scales: { Population: { size: 60 } } });
+chart(africa, { scales: { Population: { domain: [0, 1e9], size: 60 } } });
+chart(seafood); // no size: the layout fits the row</code></pre>
+            <details class="code">
+              <summary>Python</summary>
+              <pre><code class="language-python">chart(gapminder, scales={"Population": {"size": 60}})
+chart(africa, scales={"Population": {"domain": [0, 1e9], "size": 60}})
+chart(seafood)  # no size: the layout fits the row</code></pre>
+            </details>
+          </div>
+          <div class="option">
+            <h3>2. Keep the <code>Size</code> family</h3>
+            <p>
+              <code>Size.max(60)</code>, <code>Size.fit()</code>,
+              <code>Size.at(1e9, 60)</code>. Three names for what
+              <code>domain</code>, a length, and the layout's default already
+              say.
+            </p>
+            <pre><code class="language-js">chart(gapminder, { scales: { Population: { size: Size.max(60) } } });
+chart(africa, { scales: { Population: { size: Size.at(1e9, 60) } } });
+chart(seafood, { scales: { count: { size: Size.fit() } } });</code></pre>
+            <details class="code">
+              <summary>Python</summary>
+              <pre><code class="language-python">chart(gapminder, scales={"Population": {"size": Size.max(60)}})
+chart(africa, scales={"Population": {"size": Size.at(1e9, 60)}})
+chart(seafood, scales={"count": {"size": Size.fit()}})</code></pre>
+            </details>
+          </div>
+          <div class="option">
+            <h3>3. A two-number range</h3>
+            <p>
+              <code>size: [0, 60]</code>, as other tools have. Allows a lower
+              bound above 0, which draws nothing as something.
+            </p>
+            <pre><code class="language-js">chart(gapminder, { scales: { Population: { size: [0, 60] } } });
+chart(africa, { scales: { Population: { domain: [0, 1e9], size: [0, 60] } } });
+chart(gapminder, { scales: { Population: { size: [6, 60] } } }); // 0 is 6 px</code></pre>
+            <details class="code">
+              <summary>Python</summary>
+              <pre><code class="language-python">chart(gapminder, scales={"Population": {"size": [0, 60]}})
+chart(africa, scales={"Population": {"domain": [0, 1e9], "size": [0, 60]}})
+chart(gapminder, scales={"Population": {"size": [6, 60]}})  # 0 is 6 px</code></pre>
+            </details>
+          </div>
+        </div>
+      </section>
+    </main>
+    <script>
+      document
+        .querySelectorAll("pre code")
+        .forEach((el) => hljs.highlightElement(el));
+    </script>
+  </body>
+</html>

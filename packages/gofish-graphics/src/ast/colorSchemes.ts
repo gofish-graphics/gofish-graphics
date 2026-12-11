@@ -10,7 +10,7 @@ import type {
   GradientScale,
 } from "../families/color";
 
-// The color scale a chart's `color` option takes, made by the `Color` family
+// The color range a `scales` entry's `color` takes, made by the `Color` family
 // (`families/color.ts`); internally it is called a color config.
 export type { ColorConfig, PaletteScale, GradientScale };
 
@@ -128,10 +128,19 @@ export function assignGradientColor(config: GradientScale, t: number): string {
  * This is the source of truth for a gradient color encoding — shared by the
  * mark fills (`resolveColorChannel`) and the colorbar legend, so a value and
  * its swatch on the bar always agree.
+ *
+ * Over a field that diverges from `midpoint` (its unit has
+ * `Trait.diverging(midpoint)`), the middle (t = 0.5) is at the midpoint, and
+ * each side maps at one rate, the one that takes the end of the domain
+ * farther from the midpoint to its end stop: so a unit of data is the same
+ * change of color on both sides, and the nearer end stops short of its
+ * stop. A value past either end of the domain takes the color at that end
+ * (`labGradient` clamps).
  */
 export function createGradientScale(
   config: GradientScale,
-  domain: [number, number]
+  domain: [number, number],
+  midpoint?: number
 ): (value: number) => string {
   const [min, max] = domain;
   const stops =
@@ -139,6 +148,15 @@ export function createGradientScale(
       ? (schemes[config.stops]?.colors ?? [config.stops])
       : config.stops;
   const interpolate = labGradient(stops);
+  const mid = midpoint;
+  if (mid !== undefined) {
+    const reach = Math.max(Math.abs(max - mid), Math.abs(mid - min));
+    // The domain at the midpoint alone: every value is the middle.
+    const at = (value: number) =>
+      reach === 0 ? 0.5 : 0.5 + (value - mid) / (2 * reach);
+    return (value: number) =>
+      interpolate(at(Math.max(min, Math.min(max, value))));
+  }
   return (value: number) =>
     interpolate(max === min ? 0 : (value - min) / (max - min));
 }

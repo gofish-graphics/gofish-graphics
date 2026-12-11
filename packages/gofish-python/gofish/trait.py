@@ -9,14 +9,16 @@ the wire: ``Unit`` turns each into the trait it declares (``HasOrder``,
 ``HasMidpoint``, ``CanSum``). Mirrors JS ``gofish-graphics/trait``.
 
 A trait may imply another, as a Swift protocol or a Lean class implies its
-parents: ``Trait.diverging()`` implies ``Trait.ordered()``, since a midpoint
-is a point along an order. Listing both is allowed.
+parents: over levels, ``Trait.diverging()`` implies ``Trait.ordered()``,
+since a midpoint is a point along an order. Listing both is allowed.
 
 - ``ordered()``: the unit's levels are ordered, first to last
   (``HasOrder``). It needs a domain of levels, ``Domain.discrete(levels)``.
-- ``diverging(midpoint=None)``: the order has a midpoint (``HasMidpoint``),
-  in edge coordinates over the levels, ``n / 2`` for ``n`` levels by
-  default. It implies ``ordered()``.
+- ``diverging(midpoint=None)``: the values diverge from a midpoint
+  (``HasMidpoint``). Over levels it is in edge coordinates over them,
+  ``n / 2`` for ``n`` levels by default, and it implies ``ordered()``. Over
+  numbers it is a value, ``diverging(0)``, and a gradient puts its middle
+  stop there.
 - ``summable()``: the unit's amounts add up (``CanSum``). It needs a name.
 """
 
@@ -34,14 +36,17 @@ def ordered() -> Dict[str, Any]:
 
 
 def diverging(midpoint: Optional[float] = None) -> Dict[str, Any]:
-    """The order of the unit's levels has a midpoint, ``midpoint`` in edge
-    coordinates over the levels: 0 is the first level's leading edge, ``n``
-    the last level's trailing edge, and level ``i`` spans ``[i, i + 1]``.
-    The default, ``n / 2``, is the middle of the middle level when ``n`` is
-    odd, the boundary between the two middle levels when it is even. A stack
-    over a column in the unit puts its 0 there. It implies
-    ``Trait.ordered()``, so it needs a domain of levels,
-    ``Domain.discrete(levels)``."""
+    """The unit's values diverge from a midpoint. Over a domain of levels
+    (``Domain.discrete(levels)``), ``midpoint`` is in edge coordinates over
+    them: 0 is the first level's leading edge, ``n`` the last level's
+    trailing edge, and level ``i`` spans ``[i, i + 1]``. The default,
+    ``n / 2``, is the middle of the middle level when ``n`` is odd, the
+    boundary between the two middle levels when it is even. A stack over a
+    column in the unit puts its 0 there, and it implies ``Trait.ordered()``.
+    Over numbers (a unit with no domain), ``midpoint`` is the value they
+    diverge from, and is required: ``Unit(traits=[Trait.diverging(0)])``. A
+    gradient over a column in the unit puts its middle stop there, with the
+    same change of color per unit of data on both sides."""
     if midpoint is None:
         return {"kind": "diverging"}
     return {"kind": "diverging", "midpoint": midpoint}

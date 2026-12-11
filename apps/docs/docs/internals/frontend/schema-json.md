@@ -817,13 +817,27 @@ for the API.
                 },
                 "description": "A filled box drawn behind the text. An empty object draws the default box. A Placement label counts the box as part of the label when it looks for a free spot."
               },
-              "fontSize": {
-                "$ref": "#/$defs/Number",
-                "description": "Font size in pixels."
+              "font": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/UnitValue"
+                  },
+                  {
+                    "$ref": "#/$defs/FontSpec"
+                  }
+                ],
+                "description": "The label's font: a text style (TextStyle(\"title\")), or a literal font ({ size: 14, weight: 600 }) filled in field by field from the label's own text style. Omitted, TextStyle(\"dataLabel\")."
               },
               "color": {
-                "type": "string",
-                "description": "Label color. Omitted, it is chosen to contrast with the mark."
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/$defs/UnitValue"
+                  }
+                ],
+                "description": "Label color: a color, or a role (Tone(\"ink\")), drawn with the color its scopes give it. Omitted, it is chosen to contrast with the mark."
               },
               "offset": {
                 "$ref": "#/$defs/Number",
@@ -832,25 +846,6 @@ for the API.
               "rotate": {
                 "$ref": "#/$defs/Number",
                 "description": "Rotation in degrees, clockwise on screen."
-              },
-              "fontFamily": {
-                "type": "string",
-                "description": "Font family of the label's text node. Omitted, the elaborator's own font family."
-              },
-              "fontWeight": {
-                "anyOf": [
-                  {
-                    "$ref": "#/$defs/Number"
-                  },
-                  {
-                    "type": "string"
-                  }
-                ],
-                "description": "Font weight, e.g. \"bold\" or a numeric weight."
-              },
-              "fontStyle": {
-                "type": "string",
-                "description": "Font style, e.g. \"italic\"."
               }
             }
           }
@@ -997,9 +992,29 @@ for the API.
           "$ref": "#/$defs/DatumValue"
         },
         {
+          "$ref": "#/$defs/UnitValue"
+        },
+        {
           "$ref": "#/$defs/BridgeLambdaSentinel"
         }
       ]
+    },
+    "UnitValue": {
+      "description": "A value of a unit written by hand, the unit called with a value (Tone(\"muted\"), USD(1200)): it maps through the scale of its unit. unit is the unit's type, as a schema's wire record writes it.",
+      "type": "object",
+      "required": ["type", "unit", "value"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "unitValue"
+        },
+        "unit": {
+          "type": "object"
+        },
+        "value": {
+          "type": ["string", "number"]
+        }
+      }
     },
     "DatumValue": {
       "description": "A data value, emitted by datum(v): it maps through the scale of the slot it is in. A channel value, a cut slice weight, or a Constraint.position coordinate.",
@@ -3060,30 +3075,16 @@ for the API.
           "description": "Stroke width in pixels.",
           "default": 0
         },
-        "fontSize": {
-          "$ref": "#/$defs/Number",
-          "description": "Font size in pixels.",
-          "default": 12
-        },
-        "fontFamily": {
-          "type": "string",
-          "description": "Font family.",
-          "default": "system-ui, sans-serif"
-        },
-        "fontStyle": {
-          "type": "string",
-          "description": "Raw CSS font-style (e.g. \"italic\")."
-        },
-        "fontWeight": {
+        "font": {
           "anyOf": [
             {
-              "$ref": "#/$defs/Number"
+              "$ref": "#/$defs/ChannelValue"
             },
             {
-              "type": "string"
+              "$ref": "#/$defs/FontSpec"
             }
           ],
-          "description": "CSS font-weight (e.g. 300, 700, \"bold\")."
+          "description": "The text's font: a text style (TextStyle(\"title\")), a field name or accessor whose value the field's `font` range maps (a `scales` entry's Font.modular or Font.styles), or a literal font ({ size: 14, family: \"Georgia, serif\", weight: 600, style: \"italic\" }). A field the font leaves out is filled in from TextStyle(\"body\"). Omitted, TextStyle(\"body\"): 12 pixels, system-ui, in the default theme."
         },
         "debugBoundingBox": {
           "type": "boolean",
@@ -4459,10 +4460,52 @@ for the API.
           "type": "number",
           "minimum": 0,
           "description": "Shares of the room the nearest scope divides."
+        },
+        "em": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "A font size: this many times the base size of the Font.styles table it is written in."
         }
       },
       "required": ["type"],
       "description": "A length, as `percent(n)` or `fr(k)` builds it: a percent of the room it is laid out in plus pixels (`percent(n).offset(px)`), or a weight of `fr` shares of its nearest scope."
+    },
+    "FontSpec": {
+      "type": "object",
+      "properties": {
+        "size": {
+          "anyOf": [
+            {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            {
+              "$ref": "#/$defs/Length"
+            }
+          ],
+          "description": "The size in pixels, or em(k) in a Font.styles table: k times the table's base size."
+        },
+        "family": {
+          "type": "string",
+          "description": "A CSS font family, e.g. \"Georgia, serif\"."
+        },
+        "weight": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "A CSS font weight, e.g. 600 or \"bold\"."
+        },
+        "style": {
+          "type": "string",
+          "description": "A CSS font style, e.g. \"italic\"."
+        }
+      },
+      "description": "A font, field by field. A field left out is filled in from the font around it: a mark's text style, or a Font.styles table's `base`."
     },
     "Scales": {
       "anyOf": [
@@ -4472,11 +4515,69 @@ for the API.
         {
           "type": "object",
           "additionalProperties": {
-            "enum": ["shared", "independent"]
+            "$ref": "#/$defs/ScaleEntry"
           }
         }
       ],
-      "description": "Who owns a scale: \"shared\", \"independent\", or one of those per unit, keyed by the unit's column, quantity or declared name."
+      "description": "A chart's or layer's scales: \"shared\" or \"independent\" for every unit, or one entry per unit, keyed by the unit's column, quantity or declared name, beside the kind keys `discrete` and `continuous`."
+    },
+    "ScaleEntry": {
+      "type": "object",
+      "properties": {
+        "domain": {
+          "anyOf": [
+            {
+              "const": "independent"
+            },
+            {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ]
+            },
+            {
+              "$ref": "#/$defs/ExtentDomain"
+            }
+          ],
+          "description": "The unit's domain, which the chart then owns, on every channel that reads the unit: \"independent\", what the chart's own marks occupy, rounded as by default (a position outward to its axis's ticks, a color not at all); a pair [low, high], exactly that interval, not rounded (a value past it is drawn past the axis end, and colored as the end); or Domain.extent(), what the chart's own marks occupy, not rounded, and Domain.extent().nice(), rounded outward. Left out, the domain around it."
+        },
+        "color": {
+          "$ref": "#/$defs/Color",
+          "description": "The unit's color range, made by a call in the Color family: Color.palette(...) or Color.gradient(...). Under `discrete` a palette, under `continuous` a gradient."
+        },
+        "font": {
+          "$ref": "#/$defs/Font",
+          "description": "The unit's font range, made by a call in the Font family: Font.styles(...), a table of named fonts for a unit of levels such as TextStyle, or Font.modular(...), a ratio for a numeric or ordered field. A Font.styles that leaves out a style, or a field of one, takes it from the Font.styles around it. A kind key takes none."
+        },
+        "size": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "How many pixels long the top of the unit's domain is drawn. It fixes the unit's pixels per unit of data in the chart that owns the unit's domain, so every mark of the unit there is drawn at that scale: a bubble whose area is the top value is that wide, and a bar of the top value is that tall. Other values keep the channel's meaning (an area stays proportional to its value). Without it, the glyphs at points are fit so the largest is 30 pixels wide, and lengths in the plot fill the room the chart is given. Only the chart that owns the domain states it, and a kind key takes none."
+        }
+      },
+      "description": "The parts of one unit's scale a chart states. A part left out is the one around it."
+    },
+    "ExtentDomain": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "extent",
+          "description": "The tag that marks an extent."
+        },
+        "rounded": {
+          "type": "boolean",
+          "description": "Set by `.nice()`: round the extent outward, to the ticks of an axis drawn over it, or to about 10 ticks. Omitted, not rounded."
+        }
+      },
+      "required": ["kind"],
+      "description": "Domain.extent(): the values a unit's marks occupy under the chart whose `scales` entry states it, on every channel. A bar occupies 0 to its value."
     },
     "Color": {
       "anyOf": [
@@ -4501,6 +4602,9 @@ for the API.
                       },
                       {
                         "$ref": "#/$defs/Pattern"
+                      },
+                      {
+                        "$ref": "#/$defs/UnitValue"
                       }
                     ]
                   }
@@ -4514,6 +4618,9 @@ for the API.
                       },
                       {
                         "$ref": "#/$defs/Pattern"
+                      },
+                      {
+                        "$ref": "#/$defs/UnitValue"
                       }
                     ]
                   }
@@ -4579,10 +4686,6 @@ for the API.
         "coord": {
           "description": "Coordinate transform for the whole chart, made by a call in the Coord family: Coord.polar(), Coord.clock(), Coord.wavy(), ..."
         },
-        "color": {
-          "$ref": "#/$defs/Color",
-          "description": "Color scale for every mark, made by a call in the Color family: Color.palette(...) or Color.gradient(...)."
-        },
         "axes": {
           "$ref": "#/$defs/AxesOptions",
           "description": "Draw this chart's axes: a boolean for both axes, or per-axis options {x?, y?}. It applies at this chart: a nested chart reads its own, and draws only the axes of the domains it owns. A chart that turns an axis off hides it; no chart inside it draws that axis instead.",
@@ -4599,7 +4702,7 @@ for the API.
         },
         "scales": {
           "$ref": "#/$defs/Scales",
-          "description": "Which scales this chart owns apart from the chart around it: \"shared\" (every scale is the one around it), \"independent\" (it owns the scale of every unit its marks use), or one entry per unit, keyed by a column, a quantity or a declared unit's name ({ rain: \"independent\" }). A chart that owns a unit's scale takes that unit's domain over its own marks only, maps it onto the room it is given, and draws its own axis and legend for it. The render root owns every scale; nothing else does, so a glyph at a datum, a mosaic column or a chart with a `coord` shares the domain around it.",
+          "description": "This chart's scales: \"shared\" (every scale is the one around it), \"independent\" (it owns the scale of every unit its marks use), or a record with one entry per unit, keyed by a column, a quantity or a declared unit's name, that states the parts of the unit's scale it sets: { rain: { domain: \"independent\" } } owns the domain, { pct: { domain: [0, 100] } } owns it and states it, { species: { color: Color.palette(\"tableau10\") } } gives the color range. { Population: { size: 60 } } draws the top of its domain 60 pixels long, in the chart that owns the domain. A part an entry leaves out is the one around it: a nested chart that states only a `color` draws its own marks in it over the domain around it, and the chart that owns the domain draws one legend entry per range its values are drawn in. A mark takes the nearest statement around it. The keys `discrete` and `continuous` give the color range of every unit that states none: `discrete` a palette for values that are not numbers, `continuous` a gradient for numbers. `discrete` never colors numbers; a column of numbers that wants a palette names itself ({ cyl: { color: Color.palette(...) } }). A unit has one domain in a scope, everything its marks occupy on any channel (a bar occupies 0 to its value, so a gradient over a field drawn as bars starts at 0). A chart that owns a unit's domain takes it over its own marks only, unless it states it, maps it onto the room it is given, and draws its own axis and legend for it. The render root owns every scale; nothing else does, so a glyph at a datum, a mosaic column or a chart with a `coord` shares the domain around it.",
           "default": "shared"
         },
         "effect": {
@@ -5916,6 +6019,51 @@ for the API.
         }
       ],
       "description": "Where a stack or a spread puts its own 0, the point its parent lines up with other baselines: the value of the `baseline` option of `stack` and `spread`. On a spread the start is its first child's start, the end its last child's end, and the gaps between children are part of the way; a spread's baseline only places it. For a stack, the parts are laid end to end from the start of the stack (the first part's tail) to its end (the last part's head), and the baseline is a place on that chain. With `start`, `end` and `at`, the stack's 0 is data 0, and a position on its axis is an amount from 0. With `middle` and `wiggle` it is not: a position on the stack's axis is no amount, and its axis shows only differences. The 0 is still the stack's baseline, which its parent lines up."
+    },
+    "Font": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "styles"
+            },
+            "styles": {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/FontSpec"
+              },
+              "description": "The fonts by value, and `base`."
+            }
+          },
+          "required": ["kind", "styles"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "modular"
+            },
+            "size": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "The size of the value 0, or of the first level, in pixels."
+            },
+            "ratio": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "How much each step is times the step before: below 1 shrinks, above 1 grows."
+            },
+            "min": {
+              "type": "number",
+              "minimum": 0,
+              "description": "The smallest size, in pixels. Omitted, no floor."
+            }
+          },
+          "required": ["kind", "size", "ratio"]
+        }
+      ],
+      "description": "The fonts a unit's values are drawn in: the value of a `scales` entry's `font`. `styles` is a table of named fonts for a unit of levels (TextStyle's caption, label, dataLabel, body, subtitle, title); `modular` is a rule for a numeric or ordered field of unknown depth."
     },
     "Spacing": {
       "anyOf": [

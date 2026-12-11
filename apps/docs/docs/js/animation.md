@@ -134,7 +134,7 @@ chart(gapminder, { legend: false })
       .mark(
         text({
           text: live(() => String(Math.floor(year()))),
-          fontSize: 48,
+          font: { size: 48 },
           fill: "#ccc",
         }).zOrder(-1)
       )

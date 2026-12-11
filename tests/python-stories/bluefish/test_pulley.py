@@ -72,7 +72,7 @@ def weight(width: float, height: float, label: str):
                 fill="#545454",
                 stroke="#545454",
             ).name("body"),
-            text(text=label, font_size=10, fill="white").name("label"),
+            text(text=label, font={"size": 10}, fill="white").name("label"),
         ]
     ).relate(
         lambda body, label: [
@@ -102,9 +102,9 @@ def story_pulley():
                         weight(width=3 * R + W2_JUT, height=30, label="W2").name(
                             "w2"
                         ),
-                        text(text="A", font_size=12).name("Alabel"),
-                        text(text="B", font_size=12).name("Blabel"),
-                        text(text="C", font_size=12).name("Clabel"),
+                        text(text="A", font={"size": 12}).name("Alabel"),
+                        text(text="B", font={"size": 12}).name("Blabel"),
+                        text(text="C", font={"size": 12}).name("Clabel"),
                     ]
                 ).relate(
                     lambda ceiling, A, B, C, w1, w2, Alabel, Blabel, Clabel: [

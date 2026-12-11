@@ -61,7 +61,7 @@ def story_default():
                 rect(h=1, fill="#666", w=175, y="amount").name("line"),
                 text(
                     text=lambda d: f"{d['amount']}%",
-                    font_size=35,
+                    font={"size": 35},
                     fill="#666",
                 ).name("label"),
             ]).relate(lambda bottle, line, label: [

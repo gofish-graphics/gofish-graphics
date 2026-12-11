@@ -1,0 +1,174 @@
+/**
+ * The built-in role units (`Tone`, `TextStyle`) and themes (`Theme.light`,
+ * `Theme.dark`): the defaults of marks and guides refer to roles, and a
+ * theme spread into a chart's `scales` states their colors there.
+ *
+ * Run: `tsx src/tests/roles.test.ts` (wired as `pnpm test:roles`).
+ */
+import {
+  chart,
+  spread,
+  rect,
+  text,
+  layer,
+  Color,
+  Tone,
+  TextStyle,
+  Theme,
+  Serialize,
+} from "../lib";
+import { check, items, report } from "./testHelpers";
+
+const rows = [
+  { k: "a", v: 10, yes: "y" },
+  { k: "b", v: 30, yes: "n" },
+];
+
+const bars = (scales?: object) =>
+  chart(rows, scales ? { scales } : {})
+    .flow(spread({ by: "k", dir: "x" }))
+    .mark(rect({ h: "v" }));
+
+const fillsOf = (dl: unknown, kind: string) =>
+  items(dl)
+    .filter((i) => i.kind === kind)
+    .map((i) => i.style?.fill);
+
+async function main() {
+  check(
+    "Tone and TextStyle are units of levels",
+    Tone.name === "tone" &&
+      TextStyle.name === "textStyle" &&
+      TextStyle("title").datum === "title"
+  );
+  check(
+    "a theme is a plain scales record",
+    typeof Theme.light === "object" && Theme.dark.tone.color._tag === "palette"
+  );
+
+  // With nothing stated, a render draws as main did.
+  const plain = await bars().toDisplayList({ w: 200, h: 100 });
+  const plainRects = fillsOf(plain, "rect").filter((f) => f !== "gray");
+  check(
+    "a rect with no fill draws the light accent, main's first color",
+    plainRects.includes("#4190c5"),
+    plainRects
+  );
+  const plainText = fillsOf(plain, "text");
+  check(
+    "axis text draws the light muted tone, gray",
+    plainText.length > 0 && plainText.every((f) => f === "gray"),
+    plainText
+  );
+
+  // A theme spread into the chart's scales.
+  const dark = await bars({ ...Theme.dark }).toDisplayList({ w: 200, h: 100 });
+  check(
+    "under Theme.dark a rect draws the dark accent",
+    fillsOf(dark, "rect").includes("#ffac8a"),
+    fillsOf(dark, "rect")
+  );
+  const darkText = fillsOf(dark, "text");
+  check(
+    "and the axis text the dark muted tone",
+    darkText.length > 0 && darkText.every((f) => f === "#8a8a99"),
+    darkText
+  );
+  check(
+    "a role is never a legend",
+    !items(dark).some((i) => i.kind === "text" && i.text === "accent")
+  );
+
+  // A text mark's fill is ink.
+  const label = await chart(rows, { scales: { ...Theme.dark } })
+    .flow(spread({ by: "k", dir: "x" }))
+    .mark(text({ text: "k" }))
+    .toDisplayList({ w: 200, h: 100 });
+  check(
+    "a text mark with no fill draws ink",
+    fillsOf(label, "text").includes("#c9c9d3"),
+    fillsOf(label, "text")
+  );
+
+  // One panel in the dark theme restyles that panel only.
+  const nested = await layer([
+    bars(),
+    bars({ ...Theme.dark }),
+  ]).toDisplayList({ w: 200, h: 100 });
+  const nestedRects = fillsOf(nested, "rect");
+  check(
+    "a theme on a nested chart restyles that chart only",
+    nestedRects.includes("#4190c5") && nestedRects.includes("#ffac8a"),
+    nestedRects
+  );
+
+  // A palette entry that is a role takes the role's color in its scope.
+  const highlight = (theme: object) =>
+    chart(rows, {
+      scales: {
+        ...theme,
+        yes: {
+          color: Color.palette({ y: Tone("accent"), n: Tone("muted") }),
+        },
+      },
+    })
+      .flow(spread({ by: "k", dir: "x" }))
+      .mark(rect({ h: "v", fill: "yes" }))
+      .toDisplayList({ w: 200, h: 100 });
+  const hl = fillsOf(await highlight(Theme.light), "rect");
+  check(
+    "a palette of roles draws the light theme's colors",
+    hl.includes("#4190c5") && hl.includes("gray"),
+    hl
+  );
+  const hd = fillsOf(await highlight(Theme.dark), "rect");
+  check(
+    "and the dark theme's under Theme.dark",
+    hd.includes("#ffac8a") && hd.includes("#8a8a99"),
+    hd
+  );
+
+  // The same chart over the wire, as Python sends it.
+  const wired = chart(rows, {
+    scales: {
+      ...Theme.dark,
+      yes: { color: Color.palette({ y: Tone("accent"), n: Tone("muted") }) },
+    },
+  })
+    .flow(spread({ by: "k", dir: "x" }))
+    .mark(rect({ h: "v", fill: "yes" }));
+  const doc = JSON.parse(JSON.stringify(await wired.toJSON()));
+  const rebuilt = fillsOf(
+    await Serialize.buildIR(doc).toDisplayList({ w: 200, h: 100 }),
+    "rect"
+  );
+  check(
+    "a palette of roles reads back from its IR",
+    rebuilt.includes("#ffac8a") && rebuilt.includes("#8a8a99"),
+    rebuilt
+  );
+
+  // A user's own tones.
+  const own = await bars({
+    tone: { color: Color.palette({ accent: "#0a0" }) },
+  }).toDisplayList({ w: 200, h: 100 });
+  check(
+    "a tone record states only the roles it names",
+    fillsOf(own, "rect").includes("#0a0"),
+    fillsOf(own, "rect")
+  );
+
+  // A chart whose marks all have fills still takes a theme.
+  const painted = await chart(rows, { scales: { ...Theme.dark } })
+    .flow(spread({ by: "k", dir: "x" }))
+    .mark(rect({ h: "v", fill: "#123" }))
+    .toDisplayList({ w: 200, h: 100 });
+  check("a theme on a chart with no role-filled mark is read", !!painted);
+
+  report();
+}
+
+main().catch((e) => {
+  console.error(e);
+  throw e;
+});

@@ -55,6 +55,7 @@ from .ast import (
     polygon,
     datum,
     percent,
+    em,
     fr,
     LengthValue,
     field,
@@ -77,6 +78,7 @@ from . import curve as Curve
 from . import dist as Dist
 from . import domain as Domain
 from . import effect as Effect
+from . import font as Font
 from . import overlap as Overlap
 from . import pattern as Pattern
 from . import placement as Placement
@@ -84,6 +86,8 @@ from . import shape as Shape
 from . import spacing as Spacing
 from . import tiling as Tiling
 from . import trait as Trait
+from . import theme as Theme
+from .roles import Tone, TextStyle
 
 __all__ = [
     "chart",
@@ -99,6 +103,9 @@ __all__ = [
     "Unit",
     "Domain",
     "Trait",
+    "Tone",
+    "TextStyle",
+    "Theme",
     "Calendar",
     "ref",
     "arrow",
@@ -141,6 +148,7 @@ __all__ = [
     "polygon",
     "datum",
     "percent",
+    "em",
     "fr",
     "LengthValue",
     "field",
@@ -157,6 +165,7 @@ __all__ = [
     "Curve",
     "Dist",
     "Effect",
+    "Font",
     "Overlap",
     "Pattern",
     "Placement",

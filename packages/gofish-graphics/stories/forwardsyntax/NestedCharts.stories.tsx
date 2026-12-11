@@ -116,7 +116,7 @@ export const CaptionedBarsPerGroup: StoryObj<Args> = {
           chart()
             .flow(spread({ by: "quarter", dir: "x", spacing: 4 }))
             .mark(rect({ w: 16, h: "sales", fill: "#08519c" })),
-          text({ text: "store", fontSize: 12 }),
+          text({ text: "store", font: { size: 12 } }),
         ])
       )
       .render(container);

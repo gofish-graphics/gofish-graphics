@@ -4,6 +4,8 @@
 // </gofish-wiki>
 
 import { isLength } from "./length";
+import { isFontSpec } from "./font";
+import type { FontSpec } from "../families/font";
 import { isPatternChannel, isResolvedPattern, type PaintValue } from "./paint";
 import type { Pattern } from "../families/pattern";
 import {
@@ -55,7 +57,14 @@ import type { LiveValue } from "../interaction/live";
  * structure ({@link axisSlotKind}); a {@link DimsChannelSpec} makes each slot
  * the channel of its top-level counterpart instead.
  */
-export type ChannelType = "size" | "area" | "pos" | "color" | "raw" | "dims";
+export type ChannelType =
+  | "size"
+  | "area"
+  | "pos"
+  | "color"
+  | "font"
+  | "raw"
+  | "dims";
 
 /**
  * Channel spec. The plain string form is the default (aggregate over all data
@@ -147,31 +156,39 @@ export type DeriveMarkProps<
                 // color — see src/interaction/live.ts).
                 | LiveValue
                 | undefined
-            : Channels[K] extends "raw" | { type: "raw" }
+            : Channels[K] extends "font" | { type: "font" }
               ?
-                  | string
-                  | number
                   | (keyof T & string)
                   | ((d: T) => string | number)
-                  | Value<string | number>
+                  | Value<unknown>
+                  | FontSpec
                   | FieldExpr
-                  | ValueExpr
-                  // `live(...)` reactive content (paint patch; the pipeline
-                  // measures the resolve-time value).
-                  | LiveValue
                   | undefined
-              : Channels[K] extends "dims" | { type: "dims" }
+              : Channels[K] extends "raw" | { type: "raw" }
                 ?
-                    | AxisDims<
-                        | number
-                        | (keyof T & string)
-                        | ((d: T) => number)
-                        | Value<number>
-                        | FieldExpr
-                        | ValueExpr
-                      >
+                    | string
+                    | number
+                    | (keyof T & string)
+                    | ((d: T) => string | number)
+                    | Value<string | number>
+                    | FieldExpr
+                    | ValueExpr
+                    // `live(...)` reactive content (paint patch; the pipeline
+                    // measures the resolve-time value).
+                    | LiveValue
                     | undefined
-                : ShapeProps[K]
+                : Channels[K] extends "dims" | { type: "dims" }
+                  ?
+                      | AxisDims<
+                          | number
+                          | (keyof T & string)
+                          | ((d: T) => number)
+                          | Value<number>
+                          | FieldExpr
+                          | ValueExpr
+                        >
+                      | undefined
+                  : ShapeProps[K]
     : ShapeProps[K];
 } & { debug?: boolean };
 
@@ -461,6 +478,31 @@ export const colorValue = (
   );
 
 /**
+ * Infer a font from a value of a unit (`TextStyle("title")`, which passes
+ * through), a literal font (`{ size: 14 }`, which passes through), or a
+ * field name, function accessor or `field(...)`, which reads the first row
+ * into a value of its column, as a color channel does, so the field's
+ * `font` range maps it. A string that names no field is an error: a font
+ * has no literal string.
+ */
+export const inferFont = <T extends Record<string, any>>(
+  accessor: unknown,
+  data: T[]
+): unknown => {
+  if (accessor === undefined) return undefined;
+  if (isValue(accessor as any) || isFontSpec(accessor)) return accessor;
+  const resolved = firstRowValue(accessor as any, data);
+  if (resolved.kind === "none") return undefined;
+  if (resolved.kind === "literal")
+    throw new Error(
+      `font: ${JSON.stringify(accessor)} names no field of the rows. A font ` +
+        `is a text style (TextStyle("title")), a field whose values a ` +
+        `scales entry's font maps, or a literal font ({ size: 14 }).`
+    );
+  return colorValue(resolved.value, resolved.field, data);
+};
+
+/**
  * Infer a raw scalar value from a field name, function accessor, or literal.
  * Same resolution as {@link inferColor} (plus numbers), with no aggregation —
  * suitable for text content, labels, unscaled identifiers. A Python accessor
@@ -618,6 +660,7 @@ export const CHANNEL_INFER: Record<
   area: (val, data, column) => sqrtArea(inferAreaSum(val, data, column)),
   pos: (val, data, column) => inferPos(val, data, column),
   color: (val, data) => inferColor(val, data),
+  font: (val, data) => inferFont(val, data),
   raw: (val, data) => inferRaw(val, data),
   // Each slot resolves its own column from `data`: the slots are separate
   // channels that happen to share one option.

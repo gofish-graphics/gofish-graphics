@@ -677,7 +677,8 @@ each inherent to what the origin states are:
   passes the question to its parent; a room-given node (a facet panel, a
   cell, a tile, a coord) is not asked, and a percent under one throws. So a
   percent is a constant at a scope, which acts as pixels, or a σ term in a
-  band, which is a share. The length stays in the node's own box as its
+  band, which is a share. (`em(k)` is a length only in a font scale; any
+  other slot rejects it with `rejectEm`.) The length stays in the node's own box as its
   size, a fourth kind beside pixels, data and none (`OwnSize` in
   `ast/dims.ts`), and each reader of that size says what a length is to it:
   the type pass reads no data in it (`sizeForType`), a layout reads the size
@@ -1684,9 +1685,19 @@ data on the axis that places it, so its pixels are known at its frame's σ;
 the largest σ that fits every glyph in its cell is
 `k = min_i(cell_i / d_i)`. A glyph at a point has the glyph range for its
 room, the same for every glyph, so the points bound σ by the range over the
-widest glyph of the unit in the scope (`KeyedDomains.unitWidth`). The range is one
-internal constant (`GLYPH_ROOM_PX`), a placeholder until chart options can
-set the range of a non-spatial scale. When no room bounds σ, every glyph of
+glyph of the top of the unit's domain in the scope
+(`KeyedDomains.glyphScale`). That glyph is the widest one, or, where the
+scope states the domain, the glyph a value at the stated top would be: the
+top times the largest factor the unit's marks in the scope draw a value at
+(a circle's diameter is `2r`, or `2/√π · √area`; `getValueScale`, which
+`scaleValue` records on the value it scales). The keyed domain table records
+that factor per unit and scope as it walks the tree (`KeyedDomains.addFactor`),
+and one function reads it (`KeyedDomains.drawnTop`), for a glyph and for a
+length of the space alike. The range is the `size` the scope's
+`scales` entry states for the unit (`{ Population: { size: 60 } }`), and
+with none an internal constant (`GLYPH_ROOM_PX`, 30 px), the fallback for a
+glyph with nothing to fill. A stated `size` bounds the unit's σ even where
+its glyphs are all in cells. When no room bounds σ, every glyph of
 the unit is 0 wide and is drawn 0 wide at any σ, so σ is 0. The registry
 builds each unit's bounds once, before the claim walk, from every glyph's
 room in the final tree (`ScopeRegistry.fitGlyphs`: the points' bound, and per
@@ -2013,7 +2024,29 @@ intervals at the top of every sharing set with that unit. The top of a set is
 where it stops: a child its parent detaches or nests, or the space root. The
 space root is a function of the unit: the nearest scope around the set that
 owns the unit. The render root owns every unit; a chart or a layer with
-`scales` (`scaleScopes.ts`) owns the units it names. A key names a unit
+`scales` (`scaleScopes.ts`) owns the units whose entry states a `domain`
+(`{ rain: { domain: "independent" } }`, `{ pct: { domain: [0, 100] } }`,
+`Domain.extent()`; `ownedKeys`), or every unit with `scales: "independent"`.
+An entry is a record of the parts of the unit's scale it states; one that
+states only a `color` owns nothing. A stated domain is in the values of the
+unit its key names, so a unit that is the square root of that one (an area
+channel's length) takes the square roots of its ends (`rootDepth`,
+`statedRule`). An entry's `size` fixes the unit's σ in the scope that owns
+it: the top of the domain, its end farthest from 0, is drawn that many
+pixels long (`KeyedDomains.statedSigma`). A stated top is in the values a
+channel reads, so it is drawn at the largest factor the unit's marks draw a
+value at (`KeyedDomains.drawnTop`, the same rule a glyph's room reads): a
+row of circles with `{ count: { domain: [0, 200], size: 40 } }` draws a
+circle of 200 fish 40 px across. Every sized site that maps a
+domain of the unit (the render root, a node with a literal size, a node
+that solves its scales in layout) takes that σ instead of solving one
+(`ScopeRegistry.fit`'s `stated`), so its claim is only pixels, laid out and
+warned about as one. A `size` in an entry with no `domain` is on a chart
+that shares the unit's domain with the chart around it, which sizes every
+mark of the unit at one σ, so it is an error (`checkScaleKeys`), except on
+the render root, which owns every unit. The table keeps each scope root's
+`scales` as it was built (`scopeScales`), since chrome elaboration later
+moves them onto the ring around the chart. A key names a unit
 by a column, quantity or declared unit name of its class, or of the unit it
 is the square root of (`UnitVar.rootOf`, `unitVarNames`), so `rain` names the
 `√rain` an area channel draws. Nothing else starts a
@@ -2108,6 +2141,18 @@ arithmetic as nicing: only the data part widens, so pixel overhead keeps its
 pixels), then niced on demand, then solved. The widen-then-nice is one method,
 `KeyedDomains.scope`, read by every sized layer's solve, by the render root,
 and by the axis drawn over the domain.
+
+The owning entry's `domain` is the domain's rule (`domainRule` in
+`scaleScopes.ts`, read once per keyed domain by `KeyedDomains.build` from the
+space root's `scales`). A stated pair replaces the collected interval, and
+`KeyedDomains.widen` sets the claim's data part to exactly it (`setScope` in
+`extent.ts`) instead of widening: a value past it stays in the claim, so a bar
+longer than the domain is drawn past the axis end, and σ fits the whole claim
+into the room. A pair is never niced, nor is `Domain.extent()`;
+`Domain.extent().nice()` is niced even with no axis (to 10 ticks), and the
+default (`"independent"`, or no statement) is niced on demand as above. The
+same keyed domains give a gradient its domain (`KeyedDomains.unitDomain`, see
+[Color Scales](/internals/layout/color-scales#one-domain-per-field)).
 
 A **literal** `w`/`h` carries no data, so the node reports its content's type
 upward unchanged, and its keyed domain is shared as the sharing sets say. Its
@@ -2542,30 +2587,54 @@ traits are read when the `Unit` is made (`unitTypeOf`) and never reach the
 wire, which carries only the traits they expand into
 (`UnitDefinition.type`, a `UnitType`):
 
-| Definition                   | Traits                                   |
-| ---------------------------- | ---------------------------------------- |
-| a name `u`                   | `HasUnit { unit: u, symbol: u, traits }` |
-| `Domain.discrete(levels)`    | `HasLevels { levels }`                   |
-| `Trait.ordered()`            | `HasOrder {}`                            |
-| `Trait.diverging(midpoint?)` | `HasOrder {}`, `HasMidpoint { at }`      |
-| `Trait.summable()`           | `CanSum` in `HasUnit.traits`             |
+| Definition                   | Traits                                          |
+| ---------------------------- | ----------------------------------------------- |
+| a name `u`                   | `HasUnit { unit: u, symbol: u, traits }`        |
+| `Domain.discrete(levels)`    | `HasLevels { levels }`                          |
+| `Trait.ordered()`            | `HasOrder {}`                                   |
+| `Trait.diverging(midpoint?)` | `HasMidpoint { at }`, over levels `HasOrder {}` |
+| `Trait.summable()`           | `CanSum` in `HasUnit.traits`                    |
 
-`Trait.diverging` implies `Trait.ordered`, as a Swift protocol or a Lean
-class implies its parents: a midpoint is a point along an order, so it
-writes `HasOrder` too, and listing both is the same unit.
+Over levels, `Trait.diverging` implies `Trait.ordered`, as a Swift
+protocol or a Lean class implies its parents: a midpoint is a point along
+an order, so it writes `HasOrder` too, and listing both is the same unit.
+Over numbers (no domain), which are already ordered, the midpoint is a
+value, which `Trait.diverging(0)` must give (#1324 step 2d).
 
-`unitTypeOf` checks the definition: a unit needs a name or a domain; a
+`unitTypeOf` checks the definition: a unit needs a name or a domain,
+unless it diverges from a value (`Unit({ traits: [Trait.diverging(0)] })`,
+a type of numbers with neither); a
 domain is a `Domain` value (a bare list, an interval or any kind but
 `discrete` is an error: an interval domain, `Domain.continuous`, is a
 follow-up); a domain lists at least one level and no level twice
 (`Domain.discrete`, which `unitTypeOf` calls again on a domain written as a
-record); a trait appears once;
-`Trait.ordered` and `Trait.diverging` need a domain of levels (an order
-over the reals waits for `Domain.continuous`, so no domain is "not
-supported yet"); `Trait.summable` needs a name, since adding up is a trait
+record); `Domain.extent()` is a `scales` entry's domain, not a unit's, so
+it is an error here too (it is a frozen `{ kind: "extent" }` whose `.nice()`
+gives the wire form `{ kind: "extent", rounded: true }`; the key is not
+`nice`, since the method has that name); a trait appears once;
+`Trait.ordered` needs a domain of levels (an order over the reals waits
+for `Domain.continuous`, so no domain is "not supported yet"), and
+`Trait.diverging` needs a domain or a midpoint; `Trait.summable` needs a name, since adding up is a trait
 of a unit and a unit is known by its name. A unit with no name writes no
 `HasUnit`, so its columns are typed one by one, as before the unit existed.
-Two units of one name with different domains are not compared yet.
+Two units of one name with different domains are not compared yet. A named
+unit of levels (`Unit("tone", { domain: Domain.discrete([...]) })`) has
+its levels for values: its `HasUnit` names them, so a `scales` key can name
+the unit, and it accepts what the levels do (`rejectingTrait` skips it).
+
+A unit is also a function (#1324 step 3.1). `UnitDefinition`'s constructor
+returns a function with the class's prototype, so `instanceof` still holds,
+and calling it with a value gives a value of the unit that no column
+supplied (`unitValue`): `Tone("muted")`, `USD(1200)`. It is a
+`DatumValueImpl` with the unit's type as its `fieldType` and no `field`
+(`isUnitValue` reads exactly that), and, for a named unit, the unit as its
+quantity, so on a size channel it joins the unit's columns in the type walk
+and is drawn at their σ, with no rule of its own. On the wire it is
+`{ type: "unitValue", unit, value }`, the unit's type record and the value
+(`toJSON`; `unwrapOpts` reads it back). A color scale takes it in by its
+unit's key, like a column in the unit, but adds the unit's declared levels
+to the domain instead of the value (see
+[Color scales](/internals/layout/color-scales#values-of-a-unit-written-by-hand)).
 
 A column type is a record keyed by trait name (`ColumnType`), and the engine
 reads only the traits, never the definition. Seven column traits exist, and
@@ -2587,16 +2656,22 @@ a unit has one trait of its own (`CanSum`):
   column says its groups are ordered (`SplitGroups.hasOrder`), so an
   ordinal axis starts an outer level's labels at their runs; over
   levels without it, which have no order, it centers them.
-- `HasMidpoint` (`{ at }`, from `Trait.diverging(midpoint)`): the order has a midpoint, the
+- `HasMidpoint` (`{ at }`, from `Trait.diverging(midpoint)`): the values
+  diverge from a midpoint. Over numbers (no `HasLevels`), `at` is a value:
+  a gradient over the column puts its middle stop there (`fitColorDomains`,
+  see [Color scales](/internals/layout/color-scales)), `checkMidpointValue`
+  requires a finite number, and nothing else reads it yet (`stackBaseline`
+  and the spread's `hasMidpoint` read it only over levels). Over levels the
+  order has a midpoint, the
   point `{ at }` along it in edge coordinates. Level `i` spans `[i, i + 1]`,
   so 0 is the first level's leading edge, `n` the last level's trailing
   edge, and 2.25 a quarter of the way into the third level (the `cutoff` of
   ggstats' `gglikert`). `Unit` writes the default `n / 2` into the
   record, so the wire form always carries a number: the middle of the
   middle level when the count is odd, the boundary between the two middle
-  levels when it is even. It requires `HasOrder`: `Trait.diverging`
-  writes both, and `columnTypeOf` rejects a wire record that has a
-  midpoint without an order. A midpoint that is
+  levels when it is even. Over levels it requires `HasOrder`:
+  `Trait.diverging` writes both, and `columnTypeOf` rejects a wire record
+  that has levels and a midpoint without an order. A midpoint that is
   not a finite number in `[0, n]` is an error from `checkMidpointOnOrder`,
   which `Unit` calls at once and `columnTypeOf` calls on a wire
   record; Python's `Unit` raises the same messages, with code spelled in Python. A stack over the column takes the

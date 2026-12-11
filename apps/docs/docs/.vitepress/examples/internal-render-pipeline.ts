@@ -5,7 +5,7 @@ const box = (label, fill, w) =>
       gf
         .rect({ w, h: 46, fill, rx: 6, stroke: "white", strokeWidth: 1.5 })
         .name("r"),
-      gf.text({ text: label, fill: "white", fontSize: 13 }).name("t"),
+      gf.text({ text: label, fill: "white", font: { size: 13 } }).name("t"),
     ])
     .relate(({ r, t }) => [
       gf.Constraint.align({ x: "middle", y: "middle" }, [r, t]),
@@ -27,7 +27,7 @@ const items = [];
 steps.forEach(([label, fill], i) => {
   items.push(box(label, fill, W));
   if (i < steps.length - 1) {
-    items.push(gf.text({ text: "↓", fontSize: 18, fill: "#aaa" }));
+    items.push(gf.text({ text: "↓", font: { size: 18 }, fill: "#aaa" }));
   }
 });
 

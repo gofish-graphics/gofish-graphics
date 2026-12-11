@@ -524,7 +524,8 @@ parts.push(
       `    axis names) and values of any other type pass through unchanged. A`,
       `    tagged union picks its branch by the dict's tag key (\`kind\`); a missing`,
       `    or unknown tag raises TypeError. A channel value built by field(...) or`,
-      `    datum(...) is a dict already in wire form, so it passes through too:`,
+      `    datum(...), or a unit called with a value, is a dict already in wire`,
+      `    form, so it passes through too:`,
       `    that is how a \`dims\` entry tells a channel value from an interval.`,
       `    A ("class", ...) shape routes an instance of a named type's class (a`,
       `    LengthValue from percent(n)) to that type's shape, and any other value`,
@@ -533,7 +534,7 @@ parts.push(
       `    """`,
       `    if shape is None or value is None:`,
       `        return value`,
-      `    if isinstance(value, (_ast.FieldAccessor, _ast.DatumValue)):`,
+      `    if isinstance(value, (_ast.FieldAccessor, _ast.DatumValue, _ast.UnitValue)):`,
       `        return value`,
       `    kind = shape[0]`,
       `    if kind == "ref":`,
@@ -799,6 +800,8 @@ function describeType(type: FieldType): string {
       ]
         .filter((b) => b !== "")
         .join(" and")}`;
+    case "record":
+      return "a dict";
     case "object":
       return `a dict with the keys ${Object.keys(type.fields).map(pyKwarg).join(", ")}`;
     case "tuple":
@@ -837,6 +840,7 @@ function pyTypeTest(type: FieldType, v: string): string {
     case "boolean":
       return `isinstance(${v}, bool)`;
     case "object":
+    case "record":
       return `isinstance(${v}, dict)`;
     case "array":
       return `isinstance(${v}, list)`;

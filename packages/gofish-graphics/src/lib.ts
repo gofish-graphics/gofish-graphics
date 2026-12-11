@@ -23,8 +23,9 @@ export { datum, field, literal } from "./ast/data";
 export type { FieldAccessor, LiteralValue } from "./ast/data";
 // `percent(n)` / `fr(n)` — lengths: a percent of the room a size or gap is
 // laid out in (`percent(30).offset(10)` adds pixels), or an `fr` weight, a
-// share of the nearest scope's room (#1176 step 6).
-export { percent, fr } from "./ast/length";
+// share of the nearest scope's room (#1176 step 6). `em(k)` is a font size,
+// k times the base size of the `Font.styles` table it is written in (#1324).
+export { percent, fr, em } from "./ast/length";
 export type { LengthValue, Length } from "./ast/length";
 // `chunk(size)` — a `by` key that groups consecutive rows `size` at a time
 // (a bin over row position).
@@ -129,6 +130,11 @@ export { pluck, projectPath as project } from "./ast/datumProjection";
 // `Domain` is the family of what a unit's values are (one choice), and
 // `Trait` the family of their traits (a set).
 export { Unit } from "./ast/schema";
+// The built-in role units, whose values name a job (`Tone("muted")`), and
+// the themes, plain `scales` records that state their ranges (#1324).
+export { Tone, TextStyle } from "./ast/roles";
+export * as Theme from "./ast/theme";
+export * as Font from "./families/font";
 export * as Domain from "./families/domain";
 export * as Trait from "./families/trait";
 export type {

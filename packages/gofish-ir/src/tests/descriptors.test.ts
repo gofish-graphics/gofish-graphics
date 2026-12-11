@@ -52,6 +52,7 @@ import type {
   ShapeIR,
   PlacementIR,
   SpacingIR,
+  FontIR,
   PatternIR,
   ConstraintIR,
   LabelSpecIR,
@@ -255,13 +256,10 @@ console.log("\n# LABEL_OPTIONS agree with schema.ts LabelSpecIR");
     avoiding: true,
     halo: true,
     background: true,
-    fontSize: true,
+    font: true,
     color: true,
     offset: true,
     rotate: true,
-    fontFamily: true,
-    fontWeight: true,
-    fontStyle: true,
   } satisfies Record<Exclude<keyof LabelSpecIR, "accessor">, true>).sort();
   const descriptorKeys = Object.keys(LABEL_OPTIONS).sort();
   check(
@@ -374,6 +372,10 @@ const SCHEMA_STRATEGY_KEYS: Record<
     box: { gap: true },
     pitch: { distance: true, at: true },
   } satisfies StrategyKeys<SpacingIR>,
+  Font: {
+    styles: { styles: true },
+    modular: { size: true, ratio: true, min: true },
+  } satisfies StrategyKeys<FontIR>,
   Pattern: {
     lines: {
       angle: true,

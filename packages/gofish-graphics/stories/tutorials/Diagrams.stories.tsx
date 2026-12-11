@@ -62,7 +62,7 @@ export const Diagrams: StoryObj = {
           ),
         ]
       ).name("planets"),
-      text({ text: "Mercury", fill: "#E94560", fontSize: 14 }).name("label"),
+      text({ text: "Mercury", fill: "#E94560", font: { size: 14 } }).name("label"),
     ])
       .relate(({ mercury, planets, label }) => [
         Constraint.align({ x: "middle" }, [mercury, label]),

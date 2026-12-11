@@ -532,7 +532,7 @@ check(
       w: 400,
       h: 300,
       coord: { type: "polar" },
-      color: { _tag: "palette", values: "tableau10" },
+      scales: { species: { color: { _tag: "palette", values: "tableau10" } } },
       axes: {
         x: { title: "Year", label: { angle: 45 }, side: "end" },
         y: true,
@@ -545,26 +545,73 @@ check(
 );
 
 check(
-  "a chart's color is a Color scale: a palette of paints, or a gradient",
+  "a scales entry's color is a Color scale: a palette of paints, or a gradient",
   validate(
     chartWithOptions({
-      color: {
-        _tag: "palette",
-        values: ["red", { kind: "repeat", unit: { type: "circle", r: 2 } }],
+      scales: {
+        s: {
+          color: {
+            _tag: "palette",
+            values: ["red", { kind: "repeat", unit: { type: "circle", r: 2 } }],
+          },
+        },
       },
     })
   ).valid &&
     validate(
-      chartWithOptions({ color: { _tag: "palette", values: { a: "red" } } })
+      chartWithOptions({
+        scales: { s: { color: { _tag: "palette", values: { a: "red" } } } },
+      })
     ).valid &&
     validate(
-      chartWithOptions({ color: { _tag: "gradient", stops: ["red", "blue"] } })
+      chartWithOptions({
+        scales: { s: { color: { _tag: "gradient", stops: ["red", "blue"] } } },
+      })
     ).valid
 );
 check(
+  "the chart color option is gone: its range is stated in scales",
+  !validate(
+    chartWithOptions({ color: { _tag: "palette", values: "tableau10" } })
+  ).valid
+);
+check(
   "a palette with no values, or an unknown scale, is rejected",
-  !validate(chartWithOptions({ color: { _tag: "palette" } })).valid &&
-    !validate(chartWithOptions({ color: { _tag: "rainbow" } })).valid
+  !validate(chartWithOptions({ scales: { s: { color: { _tag: "palette" } } } }))
+    .valid &&
+    !validate(
+      chartWithOptions({ scales: { s: { color: { _tag: "rainbow" } } } })
+    ).valid
+);
+
+check(
+  "a scales entry takes a font range: Font.styles with em sizes, or Font.modular",
+  validate(
+    chartWithOptions({
+      scales: {
+        textStyle: {
+          font: {
+            kind: "styles",
+            styles: {
+              base: { size: 15, family: "Georgia, serif" },
+              title: { size: { type: "length", em: 1.5 }, weight: 600 },
+            },
+          },
+        },
+        depth: { font: { kind: "modular", size: 20, ratio: 0.8, min: 10 } },
+      },
+    })
+  ).valid
+);
+check(
+  "a font range of an unknown kind, or a modular with no ratio, is rejected",
+  !validate(chartWithOptions({ scales: { d: { font: { kind: "ladder" } } } }))
+    .valid &&
+    !validate(
+      chartWithOptions({
+        scales: { d: { font: { kind: "modular", size: 20 } } },
+      })
+    ).valid
 );
 
 check(
@@ -610,7 +657,6 @@ check(
         "w",
         "h",
         "coord",
-        "color",
         "axes",
         "legend",
         "padding",
@@ -1223,7 +1269,7 @@ check(
   validate(
     chartWithLabel([
       { accessor: "amount", placement: "outset" },
-      { accessor: "count", placement: "center", fontWeight: "bold" },
+      { accessor: "count", placement: "center", font: { weight: "bold" } },
     ])
   ).valid
 );

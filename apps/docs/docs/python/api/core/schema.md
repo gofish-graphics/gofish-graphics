@@ -27,12 +27,16 @@ chart(
 Unit(name)                              # a unit
 Unit(name, domain=..., traits=[...])    # a unit with a domain and traits
 Unit(domain=..., traits=[...])          # a unit with no name: a type of levels
+Unit(traits=[Trait.diverging(0)])       # a unit with no name: numbers that diverge from 0
+unit(value)                             # a value of the unit that no column supplied: Tone("muted"), USD(1200)
 
 Domain.discrete(levels)                 # the values are `levels`: HasLevels
+Domain.extent()                         # a scale's domain is its values' extent, not rounded
+Domain.extent().nice()                  # the same, rounded outward to round ticks
 
 Trait.ordered()                         # the levels are ordered, first to last (HasOrder)
 Trait.diverging()                       # the order has a midpoint (HasMidpoint), at n / 2; implies Trait.ordered()
-Trait.diverging(midpoint)               # the same, at `midpoint`
+Trait.diverging(midpoint)               # the same, at `midpoint`; over numbers, the value they diverge from
 Trait.summable()                        # the unit's amounts add up (CanSum)
 
 Unit.time()                             # the unit of instants (a time), read in UTC
@@ -81,7 +85,7 @@ A column record takes the keys `"name"` and `"unit"`. Any other key raises a
 | ----------------------------- | ------------------------- | ------------------------------------------------------- |
 | `Domain.discrete(levels)`     | `HasLevels`               | The column's values are `levels`, listed in this order. |
 | `Trait.ordered()`             | `HasOrder`                | The levels are ordered, first to last.                  |
-| `Trait.diverging(midpoint)`   | `HasOrder`, `HasMidpoint` | The order has a midpoint, a point along it. See below.  |
+| `Trait.diverging(midpoint)`   | `HasOrder`, `HasMidpoint` | The values diverge from a midpoint. See below.          |
 | `Unit(name)`, `{"unit": ...}` | `HasUnit`                 | The column's values are amounts in the unit.            |
 | `Unit.time()`                 | `HasUnit`                 | The column's values are instants, read on a calendar.   |
 | `Unit.duration`               | `HasUnit`, `CanSum`       | The column's values are spans of time.                  |
@@ -91,32 +95,47 @@ A column record takes the keys `"name"` and `"unit"`. Any other key raises a
 
 ## Parameters
 
-| Parameter  | Type               | Description                                                                                                                                                                                                                  |
-| ---------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `name`     | `str`              | `Unit`'s name, e.g. `"USD"` or `"mm"`. Two units are the same when their names are equal. A record's `"name"` is its quantity, e.g. `"Pay"`, which titles the axis in place of the column's name.                            |
-| `domain`   | `Domain`           | Which values the unit has: `Domain.discrete(levels)`. Without it, a named unit's values are amounts (numbers).                                                                                                               |
-| `traits`   | `list[Trait]`      | The traits the unit's values have, as `Trait` values: `Trait.ordered()` declares `HasOrder`, `Trait.diverging()` declares `HasMidpoint` and `HasOrder`, and `Trait.summable()` declares `CanSum`. Each appears at most once. |
-| `levels`   | `list[str \| int]` | Every value the column takes, in the order to lay them out in.                                                                                                                                                               |
-| `midpoint` | `float`            | Where the midpoint lies along the order, from 0 (before the first level) to `n` (after the last). Default `n / 2`.                                                                                                           |
-| `zone`     | `str`              | The IANA time zone the column's instants are read in, e.g. `"America/New_York"`. Default `"UTC"`.                                                                                                                            |
-| `unit`     | `Unit \| str`      | A record's unit: a `Unit`, or a unit's name.                                                                                                                                                                                 |
+| Parameter  | Type               | Description                                                                                                                                                                                                                                |
+| ---------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `name`     | `str`              | `Unit`'s name, e.g. `"USD"` or `"mm"`. Two units are the same when their names are equal. A record's `"name"` is its quantity, e.g. `"Pay"`, which titles the axis in place of the column's name.                                          |
+| `domain`   | `Domain`           | Which values the unit has: `Domain.discrete(levels)`. Without it, a named unit's values are amounts (numbers).                                                                                                                             |
+| `traits`   | `list[Trait]`      | The traits the unit's values have, as `Trait` values: `Trait.ordered()` declares `HasOrder`, `Trait.diverging()` declares `HasMidpoint` (and `HasOrder` over levels), and `Trait.summable()` declares `CanSum`. Each appears at most once. |
+| `levels`   | `list[str \| int]` | Every value the column takes, in the order to lay them out in.                                                                                                                                                                             |
+| `midpoint` | `float`            | Over levels, where the midpoint lies along the order, from 0 (before the first level) to `n` (after the last), default `n / 2`. Over numbers, the value they diverge from, required.                                                       |
+| `zone`     | `str`              | The IANA time zone the column's instants are read in, e.g. `"America/New_York"`. Default `"UTC"`.                                                                                                                                          |
+| `unit`     | `Unit \| str`      | A record's unit: a `Unit`, or a unit's name.                                                                                                                                                                                               |
 
 ## Behavior
 
 **`Unit`.**
 
-- A unit needs a name, a domain, or both. A unit with a domain and no name
+- A unit needs a name, a domain, or both, except a unit of numbers that
+  diverge from a value, which needs neither. A unit with a domain and no name
   types its columns' levels and adds no unit to an axis title. Two such
   units are not compared with each other.
-- A named unit with a domain is a unit whose amounts are its levels, so its
-  levels must be numbers: `Unit("stars", domain=Domain.discrete([1, 2, 3]))`.
-  Text levels in a named unit are an error.
+- A named unit with a domain is a unit whose values are its levels, and the
+  name keys its scale in a chart's [`scales`](/python/api/core/chart#scales):
+  `Unit("stars", domain=Domain.discrete([1, 2, 3]))`,
+  `Unit("tone", domain=Domain.discrete(["ink", "muted"]))`.
+- A unit is also a function. Called with a value, it gives a value of the
+  unit that no column supplied: `Tone("muted")`, `USD(1200)`. A channel
+  takes it where it takes a field (`fill=Tone("muted")`,
+  `h=USD(1200)`). It is drawn through the scale of its unit, found the way
+  a field's scale is, so a color comes from the unit's `scales` entry and a
+  length shares the unit's scale with its columns. It adds nothing to the
+  scale's domain: a unit of levels declares its values. A scale that only
+  such values reach draws no legend. A value the unit does not have (not one
+  of its levels, or not a number in a unit of amounts) raises `ValueError`.
 - `domain` takes a `Domain` value. A bare list, or an interval, is an error.
   A domain that is an interval of numbers is not supported yet.
-- `Trait.diverging()` implies `Trait.ordered()`. Listing both is the same
-  unit.
-- A trait listed twice is an error. `Trait.ordered()` and
-  `Trait.diverging()` need a domain, and `Trait.summable()` needs a name.
+- `Domain.extent()` is not a unit's domain: it is the `"domain"` of an entry
+  in a chart's [`scales`](/python/api/core/chart#scales), where a pair of
+  numbers states an interval.
+- Over levels, `Trait.diverging()` implies `Trait.ordered()`. Listing both
+  is the same unit.
+- A trait listed twice is an error. `Trait.ordered()` needs a domain,
+  `Trait.diverging()` needs a domain or a midpoint, and `Trait.summable()`
+  needs a name.
   Each is checked when the `Unit` is made, with the same messages as in JS,
   with code spelled in Python.
 
@@ -137,11 +156,26 @@ A column record takes the keys `"name"` and `"unit"`. Any other key raises a
 - The groups of a split over the column are ordered. An outer level of an
   ordinal axis over them starts each label at its run. Over levels without
   `Trait.ordered()`, which are not ordered, it centers each label.
-- Only an ordered column can have a midpoint.
+- Only an ordered column of levels can have a midpoint along its order.
 
 **`HasMidpoint`.**
 
-- `midpoint` counts levels from the start of the order. Level `i` (counting
+- Over a unit of numbers (no domain), `midpoint` is the value they diverge
+  from, and must be given. A [`Color.gradient`](/python/api/color/gradient) over a column in the unit
+  puts its middle stop at the midpoint, with the same change of color per
+  unit of data on both sides. Its colorbar shows the data's domain only.
+  Nothing else reads it yet: a stack, a spread and an axis over the column
+  lay it out as any column of numbers.
+
+  ```python
+  chart(
+      anomalies,
+      schema={"anomaly": Unit(traits=[Trait.diverging(0)])},
+      scales={"anomaly": {"color": Color.gradient(["#2166ac", "#ffffff", "#b2182b"])}},
+  )
+  ```
+
+- Over levels, `midpoint` counts levels from the start of the order. Level `i` (counting
   from 0) spans `i` to `i + 1`, so 0 is the start of the first level, `n` is
   the end of the last, and 2.25 is a quarter of the way into the third level.
 - The default, `n / 2`, is the middle of the middle level when the number of

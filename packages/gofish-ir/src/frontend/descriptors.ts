@@ -50,7 +50,7 @@ export type ChannelInner = "number" | "string" | "boolean" | "color";
  *  factories' channel maps are generated from it
  *  (gofish-graphics' `markChannels.generated.ts`); the wire, the validator,
  *  the JSON Schema, and Python treat every kind alike. */
-export type ChannelInfer = "size" | "area" | "pos" | "color" | "raw";
+export type ChannelInfer = "size" | "area" | "pos" | "color" | "font" | "raw";
 
 /** The value a `literal` type admits: exactly one string, number, or boolean
  *  (`false` in `title: string | false`). */
@@ -480,25 +480,19 @@ export const LABEL_OPTIONS: FieldGroup = group({
     }),
     doc: "A filled box drawn behind the text. An empty object draws the default box. A Placement label counts the box as part of the label when it looks for a free spot.",
   },
-  fontSize: { type: t.number, doc: "Font size in pixels." },
+  font: {
+    type: t.union(t.ref("UnitValue"), t.ref("FontSpec")),
+    doc: 'The label\'s font: a text style (TextStyle("title")), or a literal font ({ size: 14, weight: 600 }) filled in field by field from the label\'s own text style. Omitted, TextStyle("dataLabel").',
+  },
   color: {
-    type: t.string,
-    doc: "Label color. Omitted, it is chosen to contrast with the mark.",
+    type: t.union(t.string, t.ref("UnitValue")),
+    doc: 'Label color: a color, or a role (Tone("ink")), drawn with the color its scopes give it. Omitted, it is chosen to contrast with the mark.',
   },
   offset: {
     type: t.number,
     doc: "Pixels between the mark and the label. At a position string it is the distance from the shape's edge, 6 when omitted. A Placement strategy's own `offset` overrides it; omitted in both, a Placement label is 3 pixels from the outline (4 for Placement.start and Placement.end).",
   },
   rotate: { type: t.number, doc: "Rotation in degrees, clockwise on screen." },
-  fontFamily: {
-    type: t.string,
-    doc: "Font family of the label's text node. Omitted, the elaborator's own font family.",
-  },
-  fontWeight: {
-    type: t.union(t.number, t.string),
-    doc: 'Font weight, e.g. "bold" or a numeric weight.',
-  },
-  fontStyle: { type: t.string, doc: 'Font style, e.g. "italic".' },
 });
 
 // ---------------------------------------------------------------------------
@@ -1300,6 +1294,41 @@ export const STRATEGIES = {
       },
     },
   },
+  Font: {
+    doc: "The fonts a unit's values are drawn in: the value of a `scales` entry's `font`. `styles` is a table of named fonts for a unit of levels (TextStyle's caption, label, dataLabel, body, subtitle, title); `modular` is a rule for a numeric or ordered field of unknown depth.",
+    kinds: {
+      styles: {
+        doc: "A table of named fonts, one per value of the unit, beside `base`, the font every entry is filled in from. An entry's size may be em(k), k times the base size, so one base size rescales every style. A table that leaves out an entry, or a field of one, takes it from the Font.styles around it.",
+        positional: ["styles"],
+        params: {
+          styles: {
+            type: t.record(t.ref("FontSpec")),
+            required: true,
+            doc: "The fonts by value, and `base`.",
+          },
+        },
+      },
+      modular: {
+        doc: "A modular scale: the value 0 (or the first level) is drawn at `size` pixels, and each step after it at `ratio` times the step before, never below `min`. For a field nested to a depth not known in advance.",
+        params: {
+          size: {
+            type: t.num({ exclusiveMin: 0, finite: true }),
+            required: true,
+            doc: "The size of the value 0, or of the first level, in pixels.",
+          },
+          ratio: {
+            type: t.num({ exclusiveMin: 0, finite: true }),
+            required: true,
+            doc: "How much each step is times the step before: below 1 shrinks, above 1 grows.",
+          },
+          min: {
+            type: t.num({ min: 0, finite: true }),
+            doc: "The smallest size, in pixels. Omitted, no floor.",
+          },
+        },
+      },
+    },
+  },
   Spacing: {
     doc: "How far apart `spread` sets its neighbors along `dir`: the value of its `spacing` option, beside a bare amount, which is `Spacing.box(amount)`. Also the `spacing` of `Constraint.distribute`.",
     kinds: {
@@ -1439,8 +1468,9 @@ function strategyType(
   return t.union(...kindBranches(family, only));
 }
 
-/** A paint a `Color.palette` holds: a color or a pattern. */
-const PALETTE_PAINT = t.union(t.string, t.ref("Pattern"));
+/** A paint a `Color.palette` holds: a color, a pattern, or a value of a
+ *  unit (`Tone("accent")`), drawn with the color its scope gives it. */
+const PALETTE_PAINT = t.union(t.string, t.ref("Pattern"), t.ref("UnitValue"));
 
 /** What an `effect` option takes: an `Effect` strategy or a list of them
  *  applied in order. */
@@ -1472,10 +1502,6 @@ export const CHART_OPTIONS: FieldGroup = group({
     type: t.any,
     doc: "Coordinate transform for the whole chart, made by a call in the Coord family: Coord.polar(), Coord.clock(), Coord.wavy(), ...",
   },
-  color: {
-    type: t.ref("Color"),
-    doc: "Color scale for every mark, made by a call in the Color family: Color.palette(...) or Color.gradient(...).",
-  },
   axes: {
     type: t.ref("AxesOptions"),
     default: true,
@@ -1493,7 +1519,7 @@ export const CHART_OPTIONS: FieldGroup = group({
   scales: {
     type: t.ref("Scales"),
     default: "shared",
-    doc: 'Which scales this chart owns apart from the chart around it: "shared" (every scale is the one around it), "independent" (it owns the scale of every unit its marks use), or one entry per unit, keyed by a column, a quantity or a declared unit\'s name ({ rain: "independent" }). A chart that owns a unit\'s scale takes that unit\'s domain over its own marks only, maps it onto the room it is given, and draws its own axis and legend for it. The render root owns every scale; nothing else does, so a glyph at a datum, a mosaic column or a chart with a `coord` shares the domain around it.',
+    doc: 'This chart\'s scales: "shared" (every scale is the one around it), "independent" (it owns the scale of every unit its marks use), or a record with one entry per unit, keyed by a column, a quantity or a declared unit\'s name, that states the parts of the unit\'s scale it sets: { rain: { domain: "independent" } } owns the domain, { pct: { domain: [0, 100] } } owns it and states it, { species: { color: Color.palette("tableau10") } } gives the color range. { Population: { size: 60 } } draws the top of its domain 60 pixels long, in the chart that owns the domain. A part an entry leaves out is the one around it: a nested chart that states only a `color` draws its own marks in it over the domain around it, and the chart that owns the domain draws one legend entry per range its values are drawn in. A mark takes the nearest statement around it. The keys `discrete` and `continuous` give the color range of every unit that states none: `discrete` a palette for values that are not numbers, `continuous` a gradient for numbers. `discrete` never colors numbers; a column of numbers that wants a palette names itself ({ cyl: { color: Color.palette(...) } }). A unit has one domain in a scope, everything its marks occupy on any channel (a bar occupies 0 to its value, so a gradient over a field drawn as bars starts at 0). A chart that owns a unit\'s domain takes it over its own marks only, unless it states it, maps it onto the room it is given, and draws its own axis and legend for it. The render root owns every scale; nothing else does, so a glyph at a datum, a mosaic column or a chart with a `coord` shares the domain around it.',
   },
   effect: {
     type: EFFECT_TYPE,
@@ -1615,14 +1641,78 @@ export const OPTION_TYPES: Readonly<Record<string, FieldSpec>> = {
         type: t.num({ min: 0, finite: true }),
         doc: "Shares of the room the nearest scope divides.",
       },
+      em: {
+        type: t.num({ exclusiveMin: 0, finite: true }),
+        doc: "A font size: this many times the base size of the Font.styles table it is written in.",
+      },
+    }),
+  },
+  FontSpec: {
+    doc: "A font, field by field. A field left out is filled in from the font around it: a mark's text style, or a Font.styles table's `base`.",
+    type: t.object({
+      size: {
+        type: t.union(
+          t.num({ exclusiveMin: 0, finite: true }),
+          t.ref("Length")
+        ),
+        doc: "The size in pixels, or em(k) in a Font.styles table: k times the table's base size.",
+      },
+      family: {
+        type: t.string,
+        doc: 'A CSS font family, e.g. "Georgia, serif".',
+      },
+      weight: {
+        type: t.union(t.number, t.string),
+        doc: 'A CSS font weight, e.g. 600 or "bold".',
+      },
+      style: { type: t.string, doc: 'A CSS font style, e.g. "italic".' },
     }),
   },
   Scales: {
-    doc: 'Who owns a scale: "shared", "independent", or one of those per unit, keyed by the unit\'s column, quantity or declared name.',
+    doc: 'A chart\'s or layer\'s scales: "shared" or "independent" for every unit, or one entry per unit, keyed by the unit\'s column, quantity or declared name, beside the kind keys `discrete` and `continuous`.',
     type: t.union(
       t.enum("shared", "independent"),
-      t.record(t.enum("shared", "independent"))
+      t.record(t.ref("ScaleEntry"))
     ),
+  },
+  ScaleEntry: {
+    doc: "The parts of one unit's scale a chart states. A part left out is the one around it.",
+    type: t.object({
+      domain: {
+        type: t.union(
+          t.literal("independent"),
+          t.tuple(t.num({ finite: true }), t.num({ finite: true })),
+          t.ref("ExtentDomain")
+        ),
+        doc: "The unit's domain, which the chart then owns, on every channel that reads the unit: \"independent\", what the chart's own marks occupy, rounded as by default (a position outward to its axis's ticks, a color not at all); a pair [low, high], exactly that interval, not rounded (a value past it is drawn past the axis end, and colored as the end); or Domain.extent(), what the chart's own marks occupy, not rounded, and Domain.extent().nice(), rounded outward. Left out, the domain around it.",
+      },
+      color: {
+        type: t.ref("Color"),
+        doc: "The unit's color range, made by a call in the Color family: Color.palette(...) or Color.gradient(...). Under `discrete` a palette, under `continuous` a gradient.",
+      },
+      font: {
+        type: t.ref("Font"),
+        doc: "The unit's font range, made by a call in the Font family: Font.styles(...), a table of named fonts for a unit of levels such as TextStyle, or Font.modular(...), a ratio for a numeric or ordered field. A Font.styles that leaves out a style, or a field of one, takes it from the Font.styles around it. A kind key takes none.",
+      },
+      size: {
+        type: t.num({ exclusiveMin: 0, finite: true }),
+        doc: "How many pixels long the top of the unit's domain is drawn. It fixes the unit's pixels per unit of data in the chart that owns the unit's domain, so every mark of the unit there is drawn at that scale: a bubble whose area is the top value is that wide, and a bar of the top value is that tall. Other values keep the channel's meaning (an area stays proportional to its value). Without it, the glyphs at points are fit so the largest is 30 pixels wide, and lengths in the plot fill the room the chart is given. Only the chart that owns the domain states it, and a kind key takes none.",
+      },
+    }),
+  },
+  ExtentDomain: {
+    doc: "Domain.extent(): the values a unit's marks occupy under the chart whose `scales` entry states it, on every channel. A bar occupies 0 to its value.",
+    type: t.object({
+      kind: {
+        type: t.literal("extent"),
+        required: true,
+        doc: "The tag that marks an extent.",
+      },
+      rounded: {
+        type: t.boolean,
+        doc: "Set by `.nice()`: round the extent outward, to the ticks of an axis drawn over it, or to about 10 ticks. Omitted, not rounded.",
+      },
+    }),
   },
   Color: {
     doc: "A color scale, as the Color family makes it: a palette, which gives each value a paint, or a gradient over a numeric value.",
@@ -1706,6 +1796,7 @@ export const AUTHORED_REFS: Readonly<
   DistAccessor: { pyClass: "DistAccessor", tag: "dist" },
   ChunkKey: { pyClass: "ChunkKey", tag: "chunk" },
   DatumValue: { pyClass: "DatumValue", tag: "datum" },
+  UnitValue: { pyClass: "UnitValue", tag: "unitValue" },
   LabelIR: {},
   TranslateIR: {},
   BridgeLambdaSentinel: {},
@@ -2474,19 +2565,9 @@ export const LEAF_MARKS: Record<string, ConstructDescriptor> = {
         default: 0,
         doc: "Stroke width in pixels.",
       },
-      fontSize: { type: t.number, default: 12, doc: "Font size in pixels." },
-      fontFamily: {
-        type: t.string,
-        default: "system-ui, sans-serif",
-        doc: "Font family.",
-      },
-      fontStyle: {
-        type: t.string,
-        doc: 'Raw CSS font-style (e.g. "italic").',
-      },
-      fontWeight: {
-        type: t.union(t.number, t.string),
-        doc: 'CSS font-weight (e.g. 300, 700, "bold").',
+      font: {
+        type: t.union(t.channel("string", "font"), t.ref("FontSpec")),
+        doc: 'The text\'s font: a text style (TextStyle("title")), a field name or accessor whose value the field\'s `font` range maps (a `scales` entry\'s Font.modular or Font.styles), or a literal font ({ size: 14, family: "Georgia, serif", weight: 600, style: "italic" }). A field the font leaves out is filled in from TextStyle("body"). Omitted, TextStyle("body"): 12 pixels, system-ui, in the default theme.',
       },
       debugBoundingBox: {
         type: t.boolean,
@@ -2802,7 +2883,7 @@ export const COMBINATOR_MARKS: Record<string, ConstructDescriptor> = {
       scales: {
         type: t.ref("Scales"),
         default: "shared",
-        doc: "Which scales this layer owns apart from what is around it, as a chart's `scales`: the layer then takes those units' domains over its own children only, maps them onto its room, and draws their axes.",
+        doc: "This layer's scales, as a chart's `scales`: an entry's `domain` (\"independent\", a pair [low, high], or Domain.extent()) makes the layer own that unit's domain, take it over its own children only unless it states it, map it onto its room, and draw its axis; an entry's `color` gives the unit's color range.",
       },
       axes: {
         type: t.ref("AxesOptions"),

@@ -168,7 +168,7 @@ is the middle of its Neutral bar, and the rows keep the gaps between their
 bars:
 
 ```python
-chart(survey, color=likert_colors, axes={"x": False, "y": True}).flow(
+chart(survey, scales={"discrete": {"color": likert_colors}}, axes={"x": False, "y": True}).flow(
     spread(by="question", dir="y"),
     spread(by="response", dir="x", spacing=3, baseline=Baseline.at("Neutral", 0.5)),
 ).mark(rect(w="count", fill="response"))

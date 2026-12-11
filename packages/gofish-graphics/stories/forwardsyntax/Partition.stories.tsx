@@ -56,7 +56,7 @@ export const MovieRatingsHeatmap: StoryObj<Args> = {
     const movies = (context.loaded.movies as any[]).filter(
       (d) => d["IMDB Rating"] != null && d["Rotten Tomatoes Rating"] != null
     );
-    chart(movies, { color: Color.gradient("blues"), axes: true, w: args.w, h: args.h })
+    chart(movies, { scales: { continuous: { color: Color.gradient("blues") } }, axes: true, w: args.w, h: args.h })
       .flow(
         partition({
           by: {
@@ -77,7 +77,7 @@ export const ProductForm: StoryObj<Args> = {
   args: { w: 320, h: 320 },
   render: (args: Args) => {
     const container = initializeContainer();
-    chart(measured, { color: Color.gradient("blues"), axes: true, w: args.w, h: args.h })
+    chart(measured, { scales: { continuous: { color: Color.gradient("blues") } }, axes: true, w: args.w, h: args.h })
       .flow(
         partition({
           by: {
@@ -96,7 +96,7 @@ export const NestedForm: StoryObj<Args> = {
   args: { w: 320, h: 320 },
   render: (args: Args) => {
     const container = initializeContainer();
-    chart(measured, { color: Color.gradient("blues"), axes: true, w: args.w, h: args.h })
+    chart(measured, { scales: { continuous: { color: Color.gradient("blues") } }, axes: true, w: args.w, h: args.h })
       .flow(
         partition({
           by: field("Flipper Length (mm)").bin(Binning.step(10)),
@@ -205,7 +205,7 @@ export const AirportHexbin: StoryObj<Args> = {
   render: (args: Args, context: any) => {
     const container = initializeContainer();
     chart(contiguous(context.loaded.airports), {
-      color: Color.gradient("blues"),
+      scales: { continuous: { color: Color.gradient("blues") } },
       axes: true,
       w: args.w,
       h: args.h,
@@ -241,7 +241,7 @@ export const CarHexbin: StoryObj<Args> = {
     const cars = (context.loaded.cars as any[]).filter(
       (d) => d.Miles_per_Gallon != null && d.Weight_in_lbs != null
     );
-    chart(cars, { color: Color.gradient("viridis"), axes: true, w: args.w, h: args.h })
+    chart(cars, { scales: { continuous: { color: Color.gradient("viridis") } }, axes: true, w: args.w, h: args.h })
       .flow(
         partition({
           by: struct({ x: "Miles_per_Gallon", y: "Weight_in_lbs" }).bin(
@@ -275,7 +275,7 @@ export const AirportsByNearestHub: StoryObj<Args> = {
     const airports = contiguous(context.loaded.airports);
     const hubs = airports.filter((d) => HUBS.includes(d.iata));
     layer({ w: args.w, h: args.h }, [
-      chart(airports, { color: Color.gradient("reds") })
+      chart(airports, { scales: { continuous: { color: Color.gradient("reds") } } })
         .flow(
           partition({
             by: struct({ x: "longitude", y: "latitude" }).bin(
@@ -335,7 +335,7 @@ export const AirportHexCounts: StoryObj<Args> = {
   render: (args: Args, context: any) => {
     const container = initializeContainer();
     const airports = contiguous(context.loaded.airports);
-    chart(airports, { color: Color.gradient("blues"), w: args.w, h: args.h })
+    chart(airports, { scales: { continuous: { color: Color.gradient("blues") } }, w: args.w, h: args.h })
       .flow(
         partition({
           by: struct({ x: "longitude", y: "latitude" }).bin(
@@ -346,7 +346,7 @@ export const AirportHexCounts: StoryObj<Args> = {
       .mark(
         layer([
           region({ fill: field("iata").count(), stroke: "white" }).name("cell"),
-          text({ text: field("iata").count(), fontSize: 10 }).name("count"),
+          text({ text: field("iata").count(), font: { size: 10 } }).name("count"),
         ]).relate(({ cell, count }) => [
           Constraint.align({ x: "middle", y: "middle" }, [cell, count]),
         ])
@@ -372,7 +372,7 @@ export const AirportHexCountsLabeled: StoryObj<Args> = {
   render: (args: Args, context: any) => {
     const container = initializeContainer();
     const airports = contiguous(context.loaded.airports);
-    chart(airports, { color: Color.gradient("blues"), w: args.w, h: args.h })
+    chart(airports, { scales: { continuous: { color: Color.gradient("blues") } }, w: args.w, h: args.h })
       .flow(
         partition({
           by: struct({ x: "longitude", y: "latitude" }).bin(

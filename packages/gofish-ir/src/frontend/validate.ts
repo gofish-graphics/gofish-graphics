@@ -664,6 +664,21 @@ function walkRefType(
     case "StructAccessor":
       walkStructAccessor(value, path, ctx);
       return;
+    case "UnitValue":
+      // On the wire a unit value is tagged "unitValue"; as JS authors it
+      // (`Tone("accent")`) it is a datum value that records its unit, as
+      // a channel takes it (`walkChannelValue`).
+      if (isObject(value) && value.type === "datum" && "fieldType" in value)
+        return;
+      if (!isObject(value) || value.type !== "unitValue") {
+        ctx.errors.push({
+          path,
+          message: `expected a value of a unit (Tone("accent")), got ${JSON.stringify(value)}`,
+        });
+        return;
+      }
+      walkChannelValue(value, path, ctx);
+      return;
     case "DistAccessor":
       if (!isObject(value) || value.type !== "dist") {
         ctx.errors.push({
@@ -881,6 +896,19 @@ function walkChannelValue(value: unknown, path: string, ctx: Context): void {
   if ("__gofish_lambda" in obj) return; // Python-bridge sentinel
   if (obj.type === "datum") {
     walkDatumValue(obj, path, ctx);
+    return;
+  }
+  if (obj.type === "unitValue") {
+    if (!isObject(obj.unit))
+      ctx.errors.push({
+        path: `${path}.unit`,
+        message: "a unit value's unit must be the unit's type record",
+      });
+    if (typeof obj.value !== "string" && typeof obj.value !== "number")
+      ctx.errors.push({
+        path: `${path}.value`,
+        message: "a unit value's value must be a string or a number",
+      });
     return;
   }
   if (obj.type === "field") {

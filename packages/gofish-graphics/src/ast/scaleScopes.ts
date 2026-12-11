@@ -4,10 +4,18 @@
 
 // ── Scale scopes (#1056, #581, #1129) ────────────────────────────────────────
 //
-// A chart (or, in the combinator form, a `layer`) may own the scales of some
-// units apart from the chart around it: `scales: { rain: "independent" }`,
-// or `scales: "independent"` for every unit. Everything it does not name is
-// shared with the chart around it, and the render root owns every scale.
+// A chart (or, in the combinator form, a `layer`) says everything about its
+// scales in one option, `scales`: a record with one entry per unit, each a
+// record of the parts it states (`{ domain?, color? }`), or the string
+// `"independent"` for every unit. It may own the scales of some units apart
+// from the chart around it: `scales: { rain: { domain: "independent" } }`.
+// Any entry with a `domain` owns the unit's scale; a pair (`[0, 100]`) or
+// `Domain.extent()` also states how the domain is made (`domainRule`), on
+// every channel that reads the unit. Everything it does not name is shared with the chart around it, and the
+// render root owns every scale. An entry's `color` gives the range of the
+// unit's color scale (`GoFishNode.resolveColorScale`), and the two kind keys
+// `discrete` and `continuous` give the color range of every unit with no
+// color of its own, by its kind of values (#1324).
 //
 // A chart that owns a unit's scale is a scale scope for it: the domain of
 // the unit is the union of what the marks under that chart need
@@ -28,15 +36,245 @@ import {
 } from "./underlyingSpace";
 import { unitVarNames, type Quantity, type UnitVar } from "./measure";
 import { getQuantity, getValueField, isValue } from "./data";
+import { ROLE_UNIT_NAMES } from "./roles";
 import type { Size } from "./dims";
+import type { Font as FontRange } from "../families/font";
+import type {
+  Color as ColorRange,
+  GradientScale,
+  PaletteScale,
+} from "../families/color";
 
-/** Whether a chart shares a scale with the chart around it or owns it. */
+/** Whether a chart shares every scale with the chart around it or owns
+ *  them all. */
 export type ScaleSharing = "shared" | "independent";
 
-/** A chart's `scales` option: one sharing for every unit, or one per unit,
- *  keyed by a column, quantity or declared unit name. A unit left out of
- *  the record is shared. */
-export type Scales = ScaleSharing | Record<string, ScaleSharing>;
+/** What a `scales` entry's `domain` states. The chart owns the unit's
+ *  domain, and the domain is
+ *  - `"independent"`: what the unit's marks under the chart occupy, rounded
+ *    as the default is (a position outward to the ticks of an axis drawn
+ *    over it, a color not at all);
+ *  - a pair of numbers: exactly that interval, on every channel;
+ *  - `Domain.extent()`: what the unit's marks under the chart occupy, not
+ *    rounded; `Domain.extent().nice()` rounds it outward. */
+export type DomainStatement =
+  | "independent"
+  | readonly [number, number]
+  | ExtentDomain
+  | Extent;
+
+/** An extent domain as it crosses the wire: the values a unit's marks
+ *  occupy under the chart that states it, rounded outward (`rounded`, which
+ *  `.nice()` sets) or not. The key is not `nice`, which on the value
+ *  `Domain.extent()` makes is the method. */
+export type ExtentDomain = {
+  readonly kind: "extent";
+  readonly rounded?: boolean;
+};
+
+/** `Domain.extent()`: the extent, not rounded, with `.nice()`, which
+ *  rounds it. */
+export type Extent = {
+  readonly kind: "extent";
+  /** The same extent, rounded outward (D3's `scale.nice()`): to the ticks
+   *  of an axis drawn over it, or to about 10 ticks. */
+  nice(): ExtentDomain;
+};
+
+/** One unit's entry in `scales`: the parts of its scale the chart states.
+ *  A part left out is the one around it: an entry with no `domain` uses
+ *  the values around it. */
+export type ScaleEntry = {
+  /** The unit's domain, which the chart then owns ({@link DomainStatement}). */
+  domain?: DomainStatement;
+  /** The range of the unit's color scale: a palette or a gradient. */
+  color?: ColorRange;
+  /** The range of the unit's font scale: `Font.styles` or `Font.modular`. */
+  font?: FontRange;
+  /** How long, in pixels, the top of the unit's domain is drawn: it fixes
+   *  the unit's pixels per unit of data in the scope that owns the unit. */
+  size?: number;
+};
+
+/** The color range of every unit of a kind of values that states no color
+ *  of its own: `discrete` takes a palette and colors values that are not
+ *  numbers, `continuous` takes a gradient and colors numbers. */
+export type KindEntries = {
+  discrete?: { color?: PaletteScale };
+  continuous?: { color?: GradientScale };
+};
+
+/** A chart's `scales` option: one sharing for every unit, or a record with
+ *  one entry per unit, keyed by a column, quantity or declared unit name,
+ *  beside the kind keys `discrete` and `continuous`. A unit left out of the
+ *  record is shared. */
+export type Scales =
+  | ScaleSharing
+  | (KindEntries & Record<string, ScaleEntry | undefined>);
+
+/** The keys of `scales` that name a kind of values, not a unit. */
+const KIND_KEYS: ReadonlySet<string> = new Set(["discrete", "continuous"]);
+/** Whether a key of `scales` names a kind of values, not a unit. */
+export const isKindKey = (key: string): boolean => KIND_KEYS.has(key);
+
+const ENTRY_KEYS = ["domain", "color", "font", "size"];
+
+/**
+ * Check the shape of a `scales` option before anything reads it, with an
+ * error a user can act on (the IR validator, which runs after, checks the
+ * rest). `where` names the construct (`chart`, `layer`). An entry is a
+ * record; main's string entries (`{ rain: "independent" }`) are an error
+ * that shows the new spelling.
+ */
+export const checkScalesShape = (scales: unknown, where: string): void => {
+  if (typeof scales !== "object" || scales === null || Array.isArray(scales))
+    return;
+  for (const [key, entry] of Object.entries(scales)) {
+    const at = `${where}: scales.${key}`;
+    if (entry === "independent")
+      throw new Error(
+        `${at} is the string "independent". An entry is a record of the ` +
+          `parts it states: write { ${key}: { domain: "independent" } }.`
+      );
+    if (entry === "shared")
+      throw new Error(
+        `${at} is the string "shared". An entry that states no domain ` +
+          `already uses the values around it: delete the entry.`
+      );
+    if (typeof entry !== "object" || entry === null || Array.isArray(entry))
+      throw new Error(
+        `${at} is ${JSON.stringify(entry)}. An entry is a record of the ` +
+          `parts it states: { domain?, color?, font?, size? }.`
+      );
+    for (const part of Object.keys(entry))
+      if (!ENTRY_KEYS.includes(part))
+        throw new Error(
+          `${at} has the key "${part}". An entry takes ` +
+            `${ENTRY_KEYS.map((k) => `"${k}"`).join(", ")}.`
+        );
+    const { domain, color, font, size } = entry as ScaleEntry;
+    if (
+      size !== undefined &&
+      !(typeof size === "number" && Number.isFinite(size) && size > 0)
+    )
+      throw new Error(
+        `${at}.size is ${JSON.stringify(size)}. A size is a number of ` +
+          `pixels above 0: how long the top of the domain is drawn.`
+      );
+    if (isKindKey(key)) {
+      if (size !== undefined)
+        throw new Error(
+          `${at} states a size. "${key}" names a kind of values, not a ` +
+            `unit, so it takes only a color. A size is the length of one ` +
+            `field's values: state it on the field's own entry, ` +
+            `{ <field>: { size: ${size} } }.`
+        );
+      if (font !== undefined)
+        throw new Error(
+          `${at} states a font. "${key}" names a kind of values, not a ` +
+            `unit, so it takes only a color. State the font on the unit ` +
+            `it is for: { <field>: { font: ... } }, or { textStyle: ` +
+            `{ font: Font.styles(...) } } for the text styles.`
+        );
+      if (domain !== undefined)
+        throw new Error(
+          `${at} states a domain. "${key}" names a kind of values, not a ` +
+            `unit, so it takes only a color: the range of every ${key} ` +
+            `unit that states no color of its own.`
+        );
+      const tag = key === "discrete" ? "palette" : "gradient";
+      if (color !== undefined && color._tag !== tag)
+        throw new Error(
+          `${at}.color is a ${color._tag}. "${key}" takes a ${tag} ` +
+            `(Color.${tag}(...)).`
+        );
+    } else if (domain !== undefined) checkDomain(domain, `${at}.domain`);
+  }
+};
+
+/** Check a `scales` entry's `domain` ({@link DomainStatement}). */
+const checkDomain = (domain: unknown, at: string): void => {
+  if (domain === "independent") return;
+  const takes =
+    `A domain takes "independent", a pair of numbers [low, high] with ` +
+    `low below high, or Domain.extent() (.nice() to round it).`;
+  if (Array.isArray(domain)) {
+    const [lo, hi] = domain;
+    if (
+      domain.length !== 2 ||
+      typeof lo !== "number" ||
+      typeof hi !== "number" ||
+      !Number.isFinite(lo) ||
+      !Number.isFinite(hi) ||
+      !(lo < hi)
+    )
+      throw new Error(`${at} is ${JSON.stringify(domain)}. ${takes}`);
+    return;
+  }
+  // `Domain.extent()`'s `nice` method is not one of its keys.
+  if (
+    typeof domain === "object" &&
+    domain !== null &&
+    (domain as ExtentDomain).kind === "extent" &&
+    Object.entries(domain).every(
+      ([k, v]) => k === "kind" || (k === "rounded" && typeof v === "boolean")
+    )
+  )
+    return;
+  throw new Error(`${at} is ${JSON.stringify(domain)}. ${takes}`);
+};
+
+/** A domain statement read ({@link DomainStatement}): the interval it
+ *  states, if any, and whether the domain is rounded outward. `"default"`
+ *  rounds a position to the ticks of an axis drawn over it, and a color
+ *  not at all. */
+export type DomainRule = {
+  values?: readonly [number, number];
+  nice: "default" | boolean;
+};
+
+/** Read a domain statement, or the default where none is made. */
+export const domainRule = (
+  statement: DomainStatement | undefined
+): DomainRule => {
+  if (statement === undefined || statement === "independent")
+    return { nice: "default" };
+  if (Array.isArray(statement))
+    return { values: statement as readonly [number, number], nice: false };
+  return { nice: (statement as ExtentDomain).rounded === true };
+};
+
+/** The first entry of `scales` that one of `names` keys and that states
+ *  `part`, with that name, in the order of `names`. Undefined when none
+ *  does (`scales` is not a record, or keys no such unit with that part). */
+export const statedEntry = (
+  scales: Scales | undefined,
+  names: Iterable<string>,
+  part: "domain" | "size"
+): { entry: ScaleEntry; name: string } | undefined => {
+  if (typeof scales !== "object") return undefined;
+  for (const name of names) {
+    if (isKindKey(name)) continue;
+    const entry = scales[name];
+    if (entry?.[part] !== undefined) return { entry, name };
+  }
+  return undefined;
+};
+
+/** The domain `scales` states for the unit that answers to `names`: the
+ *  `domain` of the first entry a name keys ({@link statedEntry}). */
+export const statedDomain = (
+  scales: Scales | undefined,
+  names: Iterable<string>
+): DomainStatement | undefined =>
+  statedEntry(scales, names, "domain")?.entry.domain;
+
+/** The size `scales` states for the unit that answers to `names`, as
+ *  {@link statedDomain} reads a domain. */
+export const statedSize = (
+  scales: Scales | undefined,
+  names: Iterable<string>
+): number | undefined => statedEntry(scales, names, "size")?.entry.size;
 
 /** The part of a node whose scope type {@link scopeSpaceOf} reads: the
  *  types it reports upward, and, per axis where it owns its content's scale
@@ -54,10 +292,11 @@ export type ScopedNode = ScopeSpaced & {
   _scales?: Scales;
   /** Whether it is a chart's box (else a `layer`), for an error's word. */
   _chartBox?: boolean;
-  /** A node's data-valued paints, the ones its patterns read included,
-   *  whose columns a key can name (`GoFishNode.dataPaints`, which the color
-   *  pass binds). */
-  dataPaints?(): readonly unknown[];
+  /** A node's data values that a range maps, whose columns a key can
+   *  name: its data-valued paints, the ones its patterns read included,
+   *  which the color pass binds, and a data-valued font
+   *  (`GoFishNode.scaledValues`). */
+  scaledValues?(): readonly unknown[];
 };
 
 /** The type a node draws on `axis` in its own scope, which its axis is
@@ -69,22 +308,22 @@ export const scopeSpaceOf = (
 ): UnderlyingSpace | undefined =>
   node._ownScale?.[axis] ?? node._underlyingSpace?.[axis];
 
-/** The keys of each `scales` record that name a unit as independent, made
- *  once per record. */
-const independentSets = new WeakMap<
-  Record<string, ScaleSharing>,
-  ReadonlySet<string>
->();
+/** The keys of each `scales` record that state a unit's domain, made once
+ *  per record. */
+const ownedSets = new WeakMap<object, ReadonlySet<string>>();
 
-/** The keys of `scales` that name a unit as independent. */
-const independentKeys = (scales: Scales | undefined): ReadonlySet<string> => {
+/** The keys of `scales` that state a unit's domain: the chart owns each of
+ *  those units, whatever domain it states. */
+const ownedKeys = (scales: Scales | undefined): ReadonlySet<string> => {
   if (typeof scales !== "object") return NONE;
-  let keys = independentSets.get(scales);
+  let keys = ownedSets.get(scales);
   if (keys === undefined)
-    independentSets.set(
+    ownedSets.set(
       scales,
       (keys = new Set(
-        Object.keys(scales).filter((k) => scales[k] === "independent")
+        Object.keys(scales).filter(
+          (k) => !isKindKey(k) && scales[k]?.domain !== undefined
+        )
       ))
     );
   return keys;
@@ -92,9 +331,9 @@ const independentKeys = (scales: Scales | undefined): ReadonlySet<string> => {
 const NONE: ReadonlySet<string> = new Set();
 
 /** Whether `scales` starts a scope at all: anything but `"shared"` and a
- *  record that names no unit as independent. */
+ *  record that states no unit's domain. */
 export const startsScope = (scales: Scales | undefined): boolean =>
-  scales === "independent" || independentKeys(scales).size > 0;
+  scales === "independent" || ownedKeys(scales).size > 0;
 
 /** Whether `scales` owns a unit that answers to `names`. */
 const ownsNames = (
@@ -102,7 +341,7 @@ const ownsNames = (
   names: readonly string[]
 ): boolean => {
   if (scales === "independent") return true;
-  const keys = independentKeys(scales);
+  const keys = ownedKeys(scales);
   return names.some((n) => keys.has(n));
 };
 
@@ -127,7 +366,7 @@ const quantityNames = (q: Quantity): string[] =>
 
 /** The names a mark's color value answers to as a key of `scales`: its
  *  column, and its quantity's names. None for a literal color. */
-const colorNames = (value: unknown): string[] => {
+export const colorNames = (value: unknown): string[] => {
   if (!isValue(value)) return [];
   const q = getQuantity(value);
   const field = getValueField(value);
@@ -225,7 +464,7 @@ const scaleNamesUnder = (node: ScopedNode, named: ScaleNames): void => {
       named.units.add(v);
       add(unitVarNames(v));
     }
-    for (const paint of n.dataPaints?.() ?? []) {
+    for (const paint of n.scaledValues?.() ?? []) {
       const names = colorNames(paint);
       if (names.length > 0) add(names);
     }
@@ -254,10 +493,7 @@ export const checkScaleKeys = (
   root: ScopedNode,
   rootScales: Scales | undefined
 ): void => {
-  const specs = new Map<
-    Record<string, ScaleSharing>,
-    { where: string; named: ScaleNames }
-  >();
+  const specs = new Map<object, { where: string; named: ScaleNames }>();
   const add = (node: ScopedNode, scales: Scales | undefined) => {
     if (scales === undefined || typeof scales !== "object") return;
     let spec = specs.get(scales);
@@ -273,9 +509,39 @@ export const checkScaleKeys = (
   };
   add(root, rootScales);
   for (const n of subtree(root)) if (n !== root) add(n, n._scales);
+  // A size fixes a unit's pixels per unit of data in the scope that owns
+  // the unit, which is one σ for every mark of the unit there: a chart that
+  // shares the domain around it cannot set a σ of its own for part of it.
+  for (const [scales, { where }] of specs)
+    if (scales !== rootScales)
+      for (const [key, entry] of Object.entries(scales))
+        if (entry?.size !== undefined && entry.domain === undefined)
+          throw new Error(
+            `${where}: scales.${key} states a size but no domain, so the ` +
+              `values of "${key}" are owned by a chart around it, which ` +
+              `sizes them all at one scale. State \`size\` on the chart ` +
+              `that owns the field's values, or give this entry a domain ` +
+              `({ domain: "independent", size: ${entry.size} }) so this ` +
+              `chart owns them.`
+          );
   for (const [scales, { where, named }] of specs)
     for (const key of Object.keys(scales)) {
-      if (named.names.has(key)) continue;
+      // A kind key names no unit, so a unit named the same would make it
+      // mean two things.
+      if (isKindKey(key)) {
+        if (named.names.has(key))
+          throw new Error(
+            `${where}: scales names "${key}", which is both a kind of ` +
+              `values (the color of every ${key} unit with none of its own) ` +
+              `and a scale under it. Rename the column or unit "${key}".`
+          );
+        continue;
+      }
+      // A role unit (`tone`, `textStyle`) is read under every chart: the
+      // defaults of its marks and of the guides elaborated after this check
+      // refer to it (`ast/roles.ts`), so a theme spread into any chart is
+      // read there.
+      if (named.names.has(key) || ROLE_UNIT_NAMES.includes(key)) continue;
       const units = [...named.firsts];
       throw new Error(
         `${where}: scales names "${key}", which is no scale under it. A ` +

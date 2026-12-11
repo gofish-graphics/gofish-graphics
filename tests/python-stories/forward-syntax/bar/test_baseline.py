@@ -40,7 +40,7 @@ def story_at_neutral():
         chart(
             SURVEY,
             schema={"response": Unit(domain=Domain.discrete(LEVELS))},
-            color=LIKERT_COLORS,
+            scales={"discrete": {"color": LIKERT_COLORS}},
             axes={"x": {"title": "Respondents"}, "y": True},
             w=640,
             h=300,

@@ -62,9 +62,7 @@ def boxed_symbol(label):
             ).name("box"),
             text(
                 text=label,
-                font_size=30,
-                font_family="serif",
-                font_style="italic",
+                font={"size": 30, "family": "serif", "style": "italic"},
                 fill="black",
             ).name("label"),
         ]
@@ -167,7 +165,7 @@ def story_quantum_circuit():
                             spacing=30,
                             alignment="start",
                         ),
-                        text(text="≡", font_size=40, font_weight=300),
+                        text(text="≡", font={"size": 40, "weight": 300}),
                         # Right circuit: H-CNOT-H. Both wires span 3 columns.
                         spread(
                             [

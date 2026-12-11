@@ -39,7 +39,7 @@ export const DataDrivenFill: StoryObj<Args> = {
       },
     ];
     chart(rows, {
-      color: Color.gradient(["#fff5eb", "#7f2704"]), axes: false,
+      scales: { continuous: { color: Color.gradient(["#fff5eb", "#7f2704"]) } }, axes: false,
       w: args.w,
       h: args.h,
     })

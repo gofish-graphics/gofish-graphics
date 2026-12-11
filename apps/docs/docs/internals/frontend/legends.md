@@ -90,8 +90,8 @@ color, and for a pattern at least two of its tiles each way, so a coarse
 pattern still reads as a pattern. Each color scale a scope owns has its own
 swatch column, sized apart; the length entries above them are drawn apart and
 do not join their size. The tile is known only once the pattern is laid out;
-`layoutPatterns` lays out every pattern a scale maps a value to right after
-the color pass, before any legend is built.
+`layoutPatterns` lays out every pattern a scale maps a value to once the
+gradients are fit, before any legend is built.
 
 The order is the one the plot lays its color series out in down the screen,
 when it lays them out along y, and the color scale's own otherwise. The legend
@@ -205,7 +205,11 @@ root fits its own, and the entry is drawn at it.
 
 A chart or layer below the root that owns color scales (`scales`) draws their
 color entries beside itself: the render's legend pass gives its node a
-`legendRing` of its own (`ownColorScales`, in `gofish.tsx`). Its own `legend`
+`legendRing` of its own (`ownColorScales`, in `gofish.tsx`). A scope draws one
+color entry per range each of its domains is drawn in (see
+[Color scales](/internals/layout/color-scales#color-resolution-node-ts-resolvecolorscale)),
+so a nested chart that states only a range adds an entry to the legend of the
+chart that owns the domain, not a legend of its own. Its own `legend`
 option (`_chartLegend`, on a chart or a `layer`) turns it off, and so does the
 render's, which reaches every legend under it. It has no length entries.
 Where such a legend goes, and whether panels that own the same scale share

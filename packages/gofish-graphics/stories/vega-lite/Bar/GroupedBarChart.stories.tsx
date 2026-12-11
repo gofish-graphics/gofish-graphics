@@ -37,7 +37,7 @@ export const Default: StoryObj<Args> = {
     const container = initializeContainer();
 
     chart(values, {
-      color: Color.palette("tableau10"),
+      scales: { discrete: { color: Color.palette("tableau10") } },
       w: args.w,
       h: args.h,
     })

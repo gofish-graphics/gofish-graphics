@@ -25,7 +25,7 @@ rows = [
         rows,
         w=240,
         h=200,
-        color=Color.palette({"wild": Pattern.lines, "farmed": Pattern.dots(r=1.5)}),
+        scales={"discrete": {"color": Color.palette({"wild": Pattern.lines, "farmed": Pattern.dots(r=1.5)})}},
     )
     .flow(spread(by="lake", dir="x"), stack(by="kind", dir="y"))
     .mark(rect(h="count", fill="kind", stroke="black", stroke_width=1))

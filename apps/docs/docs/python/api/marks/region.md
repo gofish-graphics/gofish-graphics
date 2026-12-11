@@ -21,7 +21,7 @@ is drawn as that outline; any other region is drawn as a rectangle.
 ```python
 from gofish import Binning, Color, chart, field, partition, region
 
-chart(movies, color=Color.gradient("blues"), axes=True).flow(
+chart(movies, scales={"continuous": {"color": Color.gradient("blues")}}, axes=True).flow(
     partition(
         by={
             "x": field("IMDB Rating").bin(Binning.step(0.5)),

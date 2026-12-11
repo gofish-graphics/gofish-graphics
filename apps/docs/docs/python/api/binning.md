@@ -19,7 +19,7 @@ group its cell, and [`region`](/python/api/marks/region) draws it.
 from gofish import Binning, Color, chart, field, partition, region, struct
 
 # airports: the airports of the contiguous United States
-chart(airports, color=Color.gradient("blues"), axes=True).flow(
+chart(airports, scales={"continuous": {"color": Color.gradient("blues")}}, axes=True).flow(
     partition(by=struct(x="longitude", y="latitude").bin(Binning.hex(radius=1)))
 ).mark(region(fill=field("longitude").count(), stroke="white")).render(w=600, h=360)
 ```
@@ -164,7 +164,7 @@ dict with a missing or unknown key raises a `TypeError`.
 :::
 
 ```python
-chart(cars, color=Color.gradient("viridis"), axes=True).flow(
+chart(cars, scales={"continuous": {"color": Color.gradient("viridis")}}, axes=True).flow(
     partition(
         by=struct(x="Miles_per_Gallon", y="Weight_in_lbs").bin(
             Binning.hex(radius={"x": 1.5, "y": 250})

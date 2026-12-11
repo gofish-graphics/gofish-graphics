@@ -386,6 +386,28 @@ export const unitVarNames = (v: UnitVar): string[] => {
   );
 };
 
+/** How many square roots a value of the unit `v` is from a value of the
+ *  unit `name` answers to ({@link unitVarNames}): 0 when `v`'s class answers
+ *  to it itself, 1 when a unit it is the square root of does (an area
+ *  channel's length answers to the area's column), and so on. Undefined
+ *  when no name of `v` is `name`. A `scales` entry states a domain in the
+ *  values of the unit its key names, and a unit that is a square root of
+ *  it takes that domain's square root. */
+export const rootDepth = (v: UnitVar, name: string): number | undefined => {
+  const root = findRoot(v);
+  if (
+    root.names.includes(name) ||
+    root.columns.includes(name) ||
+    root.unit?.unit === name
+  )
+    return 0;
+  for (const of of root.rootOf) {
+    const d = rootDepth(of, name);
+    if (d !== undefined) return d + 1;
+  }
+  return undefined;
+};
+
 /** A unit variable's representative in the union-find: its declared unit
  *  when its class is bound to one, else the unknown its class stands for
  *  (named by one of its quantities). */

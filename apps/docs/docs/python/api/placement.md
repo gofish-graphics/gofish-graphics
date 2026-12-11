@@ -22,7 +22,7 @@ from gofish import Placement, Unit, chart, group, line
             "symbol",
             placement=Placement.along(at=0.6, orient="sloped"),
             halo={},
-            font_weight=600,
+            font={"weight": 600},
         )
     )
     .render(w=560, h=320, axes=True, legend=False)

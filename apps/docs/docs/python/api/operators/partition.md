@@ -148,7 +148,7 @@ whose `fill` is a count.
 ```python
 from gofish import Binning, Color, chart, field, partition, region
 
-chart(movies, color=Color.gradient("blues"), axes=True).flow(
+chart(movies, scales={"continuous": {"color": Color.gradient("blues")}}, axes=True).flow(
     partition(
         by={
             "x": field("IMDB Rating").bin(Binning.step(0.5)),
@@ -203,7 +203,7 @@ hexagon is a group with no rows, so it is drawn with a count of 0.
 from gofish import Binning, Color, chart, field, partition, region, struct
 
 # airports: the airports of the contiguous United States
-chart(airports, color=Color.gradient("blues"), axes=True).flow(
+chart(airports, scales={"continuous": {"color": Color.gradient("blues")}}, axes=True).flow(
     partition(by=struct(x="longitude", y="latitude").bin(Binning.hex(radius=1)))
 ).mark(region(fill=field("longitude").count(), stroke="white")).render(w=600, h=360)
 ```
@@ -227,7 +227,7 @@ from gofish import Binning, Color, chart, circle, field, layer, partition, regio
 
 # hubs: twenty hub airports, from the same table
 layer([
-    chart(airports, color=Color.gradient("reds")).flow(
+    chart(airports, scales={"continuous": {"color": Color.gradient("reds")}}).flow(
         partition(by=struct(x="longitude", y="latitude").bin(Binning.voronoi(seeds=hubs)))
     ).mark(region(fill=field("iata").count(), stroke="white")),
     chart(hubs).flow(scatter(x="longitude", y="latitude")).mark(circle(r=3, fill="black")),

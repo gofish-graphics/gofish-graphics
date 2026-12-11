@@ -73,7 +73,7 @@ const Weight = createMark(
         fill: "#545454",
         stroke: "#545454",
       }).name("body"),
-      text({ text: label, fontSize: 10, fill: "white" }).name("label"),
+      text({ text: label, font: { size: 10 }, fill: "white" }).name("label"),
     ]).relate(({ body, label }) => [
       Constraint.align({ x: "middle", y: "middle" }, [body, label]),
     ])
@@ -108,9 +108,9 @@ export const Pulley: StoryObj<Args> = {
         PulleyCircle({ r }).name("C"),
         Weight({ width: 30, height: 30, label: "W1" }).name("w1"),
         Weight({ width: 3 * r + w2jut, height: 30, label: "W2" }).name("w2"),
-        text({ text: "A", fontSize: 12 }).name("Alabel"),
-        text({ text: "B", fontSize: 12 }).name("Blabel"),
-        text({ text: "C", fontSize: 12 }).name("Clabel"),
+        text({ text: "A", font: { size: 12 } }).name("Alabel"),
+        text({ text: "B", font: { size: 12 } }).name("Blabel"),
+        text({ text: "C", font: { size: 12 } }).name("Clabel"),
       ]).relate((c) => [
         // horizontal pulley cluster — each adjacent pair shares an edge:
         // B.start sits on A.middle (overlap by half a wheel), C.start on B.end.

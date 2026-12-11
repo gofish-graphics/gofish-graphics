@@ -37,10 +37,11 @@ gf.tile(
         rx: 3,
         ry: 3,
       })
-      .label("name", { placement: "center", color: "white", fontSize: 12 })(
-      d,
-      d.name
-    )
+      .label("name", {
+        placement: "center",
+        color: "white",
+        font: { size: 12 },
+      })(d, d.name)
   )
 ).render(root, { w: 520, h: 320 });
 ```

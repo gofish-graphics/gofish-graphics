@@ -99,14 +99,12 @@ export const ImageCutWithLabels: StoryObj<Args> = {
               layer([
                 d.name("slice"),
                 text({
-                  fontSize: 18,
-                  fontWeight: "bold",
+                  font: { size: 18, weight: "bold" },
                   fill: "#1c5e20",
                   text: d.datum[0].category,
                 }).name("label"),
                 text({
-                  fontSize: 36,
-                  fontFamily: "Impact",
+                  font: { size: 36, family: "Impact" },
                   fill: "#1c5e20",
                   text: `${d.datum[0].amount}`,
                 }).name("amount"),

@@ -53,7 +53,7 @@ export const Default: StoryObj<Args> = {
 
     // TODO: need a better way of aggregating by count or whatever.
     chart(context.loaded.weather as any[], {
-      color: Color.palette({ sun: "#e7ba52", fog: "#dfdfdf", drizzle: "#79a1d5", rain: "#1f77b4", snow: "#9467bd" }),
+      scales: { discrete: { color: Color.palette({ sun: "#e7ba52", fog: "#dfdfdf", drizzle: "#79a1d5", rain: "#1f77b4", snow: "#9467bd" }) } },
       w: args.w,
       h: args.h,
     })

@@ -47,7 +47,6 @@ The rendering process begins with the `gofish()` function in `src/ast/gofish.tsx
 const runGofish = async (): Promise<LayoutData> => {
   const session: RenderSession = {
     tokenContext: new Map(),
-    colorConfig,
   };
 
   try {
@@ -89,12 +88,15 @@ The layout phase is handled by the `layout()` function, which performs multiple 
 
 **Location**: `src/ast/gofish.tsx:272-275`
 
-Two per-run session contexts are initialized:
+One per-run session context is initialized:
 
 - **`tokenContext`**: Maps `createName` tokens to the nodes refs resolve against (type: `Map`)
-- **`colorConfig`**: The render's own color statement, applied at the root unless the root states one of its own
 
-These are attached to the render session and propagated to the node tree, rather than stored as module-global mutable state. This establishes clean state for the rendering process and ensures no interference between multiple chart renders.
+A chart's color statements are not on the session: they are the `color` of
+the entries of its `scales`, which stay on its node, and the color pass reads
+them there.
+
+It is attached to the render session and propagated to the node tree, rather than stored as module-global mutable state. This establishes clean state for the rendering process and ensures no interference between multiple chart renders.
 
 Calendar math (a time axis's cells) runs synchronously during elaboration,
 on the Temporal API that `applySchema` (`schema.ts`) loads when the chart's
@@ -108,7 +110,9 @@ without one never loads the polyfill.
 **Location**: `layoutOnce` in `src/ast/gofish.tsx`, once per render, before `layout()`
 
 ```typescript
-await layoutPatterns(root.resolveColorScale(), layOutUnit);
+const paints = root.resolveColorScale();
+// then, inside layout(), right after fitColorDomains:
+await layoutPatterns(paints, layOutUnit);
 ```
 
 **Implementation**: `src/ast/_node.ts:175-192`
@@ -117,12 +121,14 @@ This pass traverses the tree and:
 
 - Identifies color encodings (e.g., `fill: "category"` in bar charts), on every paint a node has (its fill and its stroke)
 - Makes one color scale per unit in each color scope (the render root, and a chart or layer that owns a scale with `scales`), and binds each data-valued paint, on the node that holds it, to its scale in that node's scope (`GoFishNode.colorScaleOf`)
-- Gives each scale its range: a `color` statement's palette or gradient, else the `color6` palette. A scale the statement does not reach (a categorical scale under a gradient) takes `color6` too
+- Gives each scale its range: the palette or gradient of a `color` in the `scales` of a chart or layer around it (its own entry's, else the `discrete` or `continuous` kind key's), else the `color6` palette. A scale the statement does not reach (a categorical scale under a gradient) takes `color6` too
+- Leaves a gradient's domain for later: `layout()` fits it with `fitColorDomains`, right after the keyed domains and the axis demand are known (`refreshDemand`), since a gradient spans the keyed domains of its unit too (see [Color Scales](/internals/layout/color-scales#one-domain-per-field))
 
 **Example**: In a bar chart with `fill: "category"`, each unique category value gets assigned a color from the palette.
 
-**Patterns.** Right after it, `layoutPatterns` (`src/ast/patternUnits.ts`)
-runs once. A pattern `fill` or `stroke` was already built over the mark's rows
+**Patterns.** `layout()` runs `layoutPatterns` (`src/ast/patternUnits.ts`)
+once, right after `fitColorDomains`, so a pattern drawn in a gradient has its
+domain. A pattern `fill` or `stroke` was already built over the mark's rows
 when the mark read its channels; its unit is an ordinary node among its node's
 `patterns`, and the color pass bound the unit's data paints in the scope of
 that node (`dataPaints()` in `_node.ts`). The pass returned every pattern the

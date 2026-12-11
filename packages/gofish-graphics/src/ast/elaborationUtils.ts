@@ -94,6 +94,8 @@ export async function wrapRing(
 ): Promise<GoFishNode> {
   const root = (await (layer as any)([inner, ...ring.nodes])) as GoFishNode;
   root._transparent = true;
+  // The ring's shapes are the content's chrome, drawn in its color scopes.
+  root.INTERNAL_dress(inner);
   // A ring's content is the box it dresses, seated in the ring's own frame:
   // it is the ring's own set on both axes, so the ring reports the content's
   // type (the literal pixel seat would otherwise detach it), and the keyed

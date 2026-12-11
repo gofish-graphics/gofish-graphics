@@ -18,11 +18,35 @@
  *    the list's order, and a value outside the list is an error. The levels
  *    are unordered (nominal) unless the unit lists `Trait.ordered()`.
  *
- * A domain that is an interval of numbers (`Domain.continuous`) comes later.
+ * A chart's `scales` entry states a field's domain in the chart
+ * (`scales: { pct: { domain: Domain.extent() } }`), and that crosses the
+ * wire as it is, a plain `{ kind: "extent", rounded? }` record:
+ *
+ *  - `extent()`: the values the field's marks occupy under the chart that
+ *    states it, on every channel. `.nice()` on it rounds them outward.
+ *
+ * A domain that is an interval of numbers (`Domain.continuous`) comes later;
+ * a `scales` entry states one as a pair, `domain: [0, 100]`.
  */
 import type { Level, LevelsDomain } from "../ast/schema";
+import type { Extent, ExtentDomain } from "../ast/scaleScopes";
 
 export type { Domain } from "../ast/schema";
+export type { Extent, ExtentDomain };
+
+const NICE: ExtentDomain = Object.freeze({ kind: "extent", rounded: true });
+
+/** The values a field's marks occupy under the chart whose `scales` entry
+ *  states it, on every channel, not rounded:
+ *  `scales: { v: { domain: Domain.extent() } }`. The chart owns the field's
+ *  scale, as `domain: "independent"` does. `.nice()` rounds it outward. The
+ *  method is not enumerable, so the value is the plain record
+ *  `{ kind: "extent" }` to JSON and to the IR. */
+export const extent = (): Extent => {
+  const value = { kind: "extent" } as Extent;
+  Object.defineProperty(value, "nice", { value: () => NICE });
+  return Object.freeze(value);
+};
 
 /** A finite set of levels: the values a column in the unit takes, listed in
  *  the order to lay them out in, with at least one level and no level listed

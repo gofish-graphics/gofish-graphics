@@ -16,7 +16,7 @@ def story_data_driven_fill():
     return (
         chart(
             ROWS,
-            color=Color.gradient(["#fff5eb", "#7f2704"]),
+            scales={"continuous": {"color": Color.gradient(["#fff5eb", "#7f2704"])}},
             axes=False,
             w=200,
             h=200,

@@ -33,7 +33,7 @@ def story_movie_ratings_heatmap():
         movies["IMDB Rating"].notna() & movies["Rotten Tomatoes Rating"].notna()
     ]
     return (
-        chart(movies, color=Color.gradient("blues"), axes=True, w=300, h=200)
+        chart(movies, scales={"continuous": {"color": Color.gradient("blues")}}, axes=True, w=300, h=200)
         .flow(
             partition(
                 by={
@@ -51,7 +51,7 @@ def story_movie_ratings_heatmap():
 # product form is defined as the nested one.
 def story_product_form():
     return (
-        chart(MEASURED, color=Color.gradient("blues"), axes=True, w=320, h=320)
+        chart(MEASURED, scales={"continuous": {"color": Color.gradient("blues")}}, axes=True, w=320, h=320)
         .flow(
             partition(
                 by={
@@ -67,7 +67,7 @@ def story_product_form():
 
 def story_nested_form():
     return (
-        chart(MEASURED, color=Color.gradient("blues"), axes=True, w=320, h=320)
+        chart(MEASURED, scales={"continuous": {"color": Color.gradient("blues")}}, axes=True, w=320, h=320)
         .flow(
             partition(by=field("Flipper Length (mm)").bin(Binning.step(10)), dir="x"),
             partition(by=field("Body Mass (g)").bin(Binning.step(500)), dir="y"),
@@ -141,7 +141,7 @@ def story_airport_hexbin():
     return (
         chart(
             _contiguous_airports(),
-            color=Color.gradient("blues"),
+            scales={"continuous": {"color": Color.gradient("blues")}},
             axes=True,
             w=600,
             h=360,
@@ -162,7 +162,7 @@ def story_car_hexbin():
     cars = read_json("cars.json")
     cars = cars[cars["Miles_per_Gallon"].notna() & cars["Weight_in_lbs"].notna()]
     return (
-        chart(cars, color=Color.gradient("viridis"), axes=True, w=480, h=360)
+        chart(cars, scales={"continuous": {"color": Color.gradient("viridis")}}, axes=True, w=480, h=360)
         .flow(
             partition(
                 by=struct(x="Miles_per_Gallon", y="Weight_in_lbs").bin(
@@ -184,7 +184,7 @@ def story_airports_by_nearest_hub():
     return (
         layer(
             [
-                chart(airports, color=Color.gradient("reds"))
+                chart(airports, scales={"continuous": {"color": Color.gradient("reds")}})
                 .flow(
                     partition(
                         by=struct(x="longitude", y="latitude").bin(
@@ -239,7 +239,7 @@ def story_penguin_beak_voronoi():
 def story_airport_hex_counts():
     airports = _contiguous_airports()
     return (
-        chart(airports, color=Color.gradient("blues"), w=600, h=360)
+        chart(airports, scales={"continuous": {"color": Color.gradient("blues")}}, w=600, h=360)
         .flow(
             partition(
                 by=struct(x="longitude", y="latitude").bin(Binning.hex(radius=3))
@@ -249,7 +249,7 @@ def story_airport_hex_counts():
             layer(
                 [
                     region(fill=field("iata").count(), stroke="white").name("cell"),
-                    text(text=field("iata").count(), font_size=10).name("count"),
+                    text(text=field("iata").count(), font={"size": 10}).name("count"),
                 ]
             ).relate(
                 lambda cell, count: [
@@ -266,7 +266,7 @@ def story_airport_hex_counts():
 def story_airport_hex_counts_labeled():
     airports = _contiguous_airports()
     return (
-        chart(airports, color=Color.gradient("blues"), w=600, h=360)
+        chart(airports, scales={"continuous": {"color": Color.gradient("blues")}}, w=600, h=360)
         .flow(
             partition(
                 by=struct(x="longitude", y="latitude").bin(Binning.hex(radius=3))

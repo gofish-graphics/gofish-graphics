@@ -23,6 +23,7 @@ import {
   type PalettePaint,
   type ScalePatterns,
 } from "../paint";
+import { DEFAULT_STYLE, DEFAULT_TONE } from "../roles";
 
 /**
  * Legend elaboration: turn the resolved color scale into ordinary GoFish shapes
@@ -44,8 +45,7 @@ import {
 const SWATCH_SIZE = 10;
 const SWATCH_LABEL_GAP = 5; // gap between a swatch and its label
 const ROW_GAP = 8; // vertical gap between legend rows
-const LABEL_FONT_SIZE = 10;
-const LABEL_COLOR = "gray";
+const LABEL_COLOR = DEFAULT_TONE.muted;
 const LEGEND_CONTENT_GAP = 20; // gap between content and the legend column
 
 const SWATCH_TILES = 2; // a pattern swatch shows at least this many tiles each way
@@ -102,7 +102,11 @@ function legendRow(key: any, fill: PaintValue, size: Size): GoFishNode {
     { dir: "x", spacing: SWATCH_LABEL_GAP, alignment: "middle" },
     [
       Rect({ ...size, fill }),
-      Text({ text: String(key), fontSize: LABEL_FONT_SIZE, fill: LABEL_COLOR }),
+      Text({
+        text: String(key),
+        font: DEFAULT_STYLE.caption,
+        fill: LABEL_COLOR,
+      }),
     ]
   ) as GoFishNode;
 }
@@ -238,7 +242,7 @@ export async function legendColorbar(
   const tickLabels = tickValues.map((v) =>
     Text({
       text: fmtNum(v),
-      fontSize: LABEL_FONT_SIZE,
+      font: DEFAULT_STYLE.caption,
       fill: LABEL_COLOR,
     })
   );
@@ -346,7 +350,7 @@ async function lengthEntryNode(e: LengthEntry): Promise<GoFishNode> {
   ]);
   const text = Text({
     text: e.label,
-    fontSize: LABEL_FONT_SIZE,
+    font: DEFAULT_STYLE.caption,
     fill: LABEL_COLOR,
   });
   // The label sits past the bracket's ticks, across from its middle.
