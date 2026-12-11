@@ -360,11 +360,14 @@ lowered in this render, the display items it returned, or for a group its
 children's: `INTERNAL_lower` records every node's on the render session
 (`drawn`), and the label reads its mark's there. The mark has lowered by
 then, because the label layer's content, which holds the mark, lowers before
-its labels, as the auto label color also relies on. A label is drawn exactly
-when its mark is: a mark its space did not draw (outside a framed window, or
-behind a solid that faces away there) drew nothing, and its label draws
-nothing either. The coord does not cull a label by its own laid-out box,
-which is not where it is drawn.
+its labels, as the auto label color also relies on. A label is drawn unless
+its space culled its mark: before its content lowers, the coord records the
+marks it leaves undrawn (outside a framed window, or behind a solid that faces
+away there) in the render session's `culled` set, and a label whose mark is
+among them draws nothing. A mark that draws nothing of its own, such as a
+`blank()` or a hidden mark, is not culled, so its label is drawn at its
+center. The coord does not cull a label by its own laid-out box, which is not
+where it is drawn.
 
 So a bar bent round a spiral (`Coord.along`) with an `"outset-left"` label
 gets its label just before the bar's start, along the spiral there, not

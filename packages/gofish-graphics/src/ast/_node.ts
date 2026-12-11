@@ -276,6 +276,12 @@ export type RenderSession = {
    *  label under a coordinate transform reads its mark's here, to place
    *  itself against what the mark drew (`labels/labelNode.tsx`). */
   drawn?: WeakMap<GoFishNode, DisplayList.DisplayItem[]>;
+  /** Set by a coordinate space while its content lowers: the nodes it
+   *  leaves undrawn, with their subtrees, because they lie past its frame
+   *  or face away from the reader. A label placed against its mark draws
+   *  nothing when its mark is among them (`labels/labelNode.tsx`); a mark
+   *  that draws nothing of its own (a blank, a hidden mark) is not. */
+  culled?: WeakSet<GoFishNode>;
   /** The σ-scope registry: the one place σ / posScale is derived,
    *  shared by every scope root in this render. Created on first use
    *  (`getScopeRegistry`). */

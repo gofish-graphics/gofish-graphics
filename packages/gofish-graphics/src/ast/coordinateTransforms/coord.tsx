@@ -1389,30 +1389,39 @@ export const coord = createNodeOperator(
         return facing(center) <= 0;
       };
 
+      // The children bake the way the root does (`bakeChildren`): in the
+      // shared paint order (#982), so a z constraint that parts at this
+      // coord takes effect here, and stopping at each bake boundary (a
+      // filtered node, a compositor, ...), which lowers its own subtree.
+      // What lies past the frame or faces away is culled, before anything
+      // lowers, so a label reads whether its mark was culled wherever the
+      // two fall in the paint order. A label is drawn on the page against
+      // its mark, not where it was laid out, so its own box says nothing of
+      // whether it is drawn: it is drawn unless its mark was culled
+      // (`labelNode.tsx`).
+      const culled = new WeakSet<GoFishNode>();
+      const drawn = bakeChildren(node).filter((d) => {
+        if (readNotDrawn(d.node)) return false;
+        if (d.node.type === "label") return true;
+        if (pastFrame(d) === undefined && !facesAway(d)) return true;
+        addSubtree(d.node, culled);
+        return false;
+      });
+
       const guides = guidesRef.current;
+      const outerCulled = session.culled;
       session.toPixel = contentToPixel;
+      session.culled = culled;
       try {
         for (const g of guides?.under ?? [])
           items.push(...g.INTERNAL_lower(pixelTransform));
-        // The children bake the way the root does (`bakeChildren`): in
-        // the shared paint order (#982), so a z constraint that parts at
-        // this coord takes effect here, and stopping at each bake
-        // boundary (a filtered node, a compositor, ...), which lowers its
-        // own subtree.
-        for (const d of bakeChildren(node)) {
-          // A label is drawn on the page against its mark, not where it was
-          // laid out, so its own box says nothing of whether it is drawn: it
-          // is drawn when its mark is (`labelNode.tsx`).
-          const byOwnBox = d.node.type !== "label";
-          if (byOwnBox && (pastFrame(d) !== undefined || facesAway(d)))
-            continue;
-          if (readNotDrawn(d.node)) continue;
+        for (const d of drawn)
           items.push(...d.node.INTERNAL_lower(pixelTransform, d.transform));
-        }
         for (const g of guides?.over ?? [])
           items.push(...g.INTERNAL_lower(pixelTransform));
       } finally {
         session.toPixel = outer;
+        session.culled = outerCulled;
       }
       return items;
     }
@@ -1447,3 +1456,10 @@ export const coord = createNodeOperator(
     return coordNode;
   }
 );
+
+/** Add `node` and every node under it to `set`. */
+function addSubtree(node: GoFishAST, set: WeakSet<GoFishNode>): void {
+  if (!(node instanceof GoFishNode)) return;
+  set.add(node);
+  for (const child of node.children) addSubtree(child, set);
+}

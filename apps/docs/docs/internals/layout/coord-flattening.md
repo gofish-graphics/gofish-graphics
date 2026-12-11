@@ -422,7 +422,8 @@ budget the space fits its content to (no declared window, as a spiral's
 turns), a mark past it is not meant to be dropped, so layout warns of it
 (`past-frame`, see [the layout passes](/internals/layout/passes)). A label is not culled by its
 own box, which is not where it is drawn: it is drawn on the page against its
-mark, and exactly when its mark is (see [Labels](/internals/frontend/labels)).
+mark, and unless the coord culled its mark, which it records before anything
+lowers (see [Labels](/internals/frontend/labels)).
 
 `layout` stashes the transform it resolved (the donut-hole shift, or the fitted
 map) in a closure ref that `lower` reads, because a fitted map is a closure and

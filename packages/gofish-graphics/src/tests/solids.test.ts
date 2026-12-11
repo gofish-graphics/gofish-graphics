@@ -343,6 +343,40 @@ async function labelsFollowTheirMarks() {
   );
 }
 
+/** A mark that draws nothing of its own (a blank) is not culled: under a
+ *  coord its label is drawn at its center, where a dot's centered label
+ *  is. */
+async function blankMarksKeepTheirLabels() {
+  const rows = [
+    { x: 1, y: 2, n: "A" },
+    { x: 2, y: 3, n: "B" },
+    { x: 3, y: 1, n: "C" },
+  ];
+  const labels = async (mark: any) =>
+    items(
+      await chart(rows, { coord: Coord.clock() })
+        .flow(scatter({ x: "x", y: "y" }))
+        .mark(mark)
+        .toDisplayList({ w: 300, h: 300 })
+    )
+      .filter((i: any) => i.kind === "text")
+      .map((i: any) => JSON.stringify([i.text, i.x, i.y, i.transform]));
+  const onBlank = await labels(
+    GoFish.blank().label("n", { placement: "center" })
+  );
+  const onDot = await labels(circle({ r: 3 }).label("n", { placement: "center" }));
+  check(
+    "each blank mark's label is drawn under a coord",
+    onBlank.length === 3,
+    JSON.stringify(onBlank)
+  );
+  check(
+    "a blank mark's label sits where a dot's centered label does",
+    JSON.stringify(onBlank) === JSON.stringify(onDot),
+    `${JSON.stringify(onBlank)} vs ${JSON.stringify(onDot)}`
+  );
+}
+
 async function main() {
   knownPoints();
   outlineIsSilhouette();
@@ -350,6 +384,7 @@ async function main() {
   facingNeedsOutline();
   await namedProjectionRoundTrip();
   await labelsFollowTheirMarks();
+  await blankMarksKeepTheirLabels();
   report();
 }
 

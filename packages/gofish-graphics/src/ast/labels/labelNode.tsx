@@ -223,13 +223,14 @@ export function LabelText(opts: LabelNodeOptions): LabelNode {
         self
       ) => {
         if (state.hidden) return [];
-        // A label placed against its mark's drawing is drawn exactly when
-        // its mark is: a mark its space did not draw (past a frame, behind
-        // a solid) drew nothing to place it against.
+        // A label placed against its mark's drawing is drawn unless its
+        // space culled its mark (past a frame, behind a solid): there is
+        // nothing there to place it against. A mark that draws nothing of
+        // its own (a blank, a hidden mark) still has a place, its center.
         if (
           coordinateTransform !== undefined &&
           opts.at === undefined &&
-          drawnBy(opts.mark.node, self.getRenderSession().drawn!).length === 0
+          culledMark(opts.mark.node, self.getRenderSession().culled)
         )
           return [];
         const [tx, ty] = displayTranslate(transform);
@@ -344,6 +345,23 @@ export function LabelText(opts: LabelNodeOptions): LabelNode {
     []
   );
   return { node, state, metrics, halfSize };
+}
+
+/**
+ * Whether the space the mark `node` is in left it undrawn: it is among the
+ * nodes the space culled, or it draws only its children and the space
+ * culled every one of them.
+ */
+function culledMark(
+  node: GoFishAST,
+  culled: WeakSet<GoFishNode> | undefined
+): boolean {
+  if (culled === undefined || !(node instanceof GoFishNode)) return false;
+  return (
+    culled.has(node) ||
+    (node.children.length > 0 &&
+      node.children.every((child) => culledMark(child, culled)))
+  );
 }
 
 /**
