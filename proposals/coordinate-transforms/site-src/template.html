@@ -1191,12 +1191,14 @@
             both go through it.
           </p>
           <p>
-            The rule is for coords whose coordinate is a length on a curve
-            (`along`, `spiral`). It is not for polar (decided by Josh on
-            2026-12-10). Along a path the coordinate is a length, so when `x`
-            holds lengths there is a choice of which curve to measure. Under
-            polar the coordinate is an angle, which is the same share of a turn
-            at every radius, so there is nothing to choose.
+            The rule is for coords whose coordinate is a length on a curve,
+            which today is `Coord.along` only. It is not for polar (decided by
+            Josh on 2026-12-10). Along a path the coordinate is a length, so
+            when `x` holds lengths there is a choice of which curve to measure.
+            Under polar the coordinate is an angle, which is the same share of a
+            turn at every radius, so there is nothing to choose.
+            `Coord.spiral` follows for the same reason: its first coordinate is
+            an angle, like polar, so the rule does not apply to it either.
           </p>
           <p>
             What `x` holds is a trait of the space, `HasVector`, which means
@@ -1752,10 +1754,13 @@
             <span class="badge decided">Decided</span>
           </h2>
           <p>
-            It applies to `along` and `spiral`, not to polar. Along a path the
-            coordinate is a length, so there is a choice of which curve to
-            measure. Under polar the coordinate is an angle, the same share of a
-            turn at every radius, so there is nothing to choose.
+            It applies to a coord whose coordinate is a length on a curve,
+            which today is `Coord.along` only. It does not apply to polar.
+            Along a path the coordinate is a length, so there is a choice of
+            which curve to measure. Under polar the coordinate is an angle, the
+            same share of a turn at every radius, so there is nothing to
+            choose. Josh did not rule on `Coord.spiral`; it follows because its
+            first coordinate is also an angle.
           </p>
         </article>
 
@@ -1881,13 +1886,14 @@
 
         <article class="card">
           <h2>
-            <span class="n">7</span>Should polar ever read `HasVector`?
+            <span class="n">7</span>Should polar or the spiral ever read
+            `HasVector`?
             <span class="badge open">Open</span>
           </h2>
           <p>
-            Rings of amounts spaced by pixels keep their angles under polar, not
-            their lengths. It is open whether polar should read the trait for
-            that case.
+            Rings of amounts spaced by pixels keep their angles under polar and
+            `Coord.spiral`, not their lengths. It is open whether either should
+            read the trait for that case.
           </p>
         </article>
       </section>

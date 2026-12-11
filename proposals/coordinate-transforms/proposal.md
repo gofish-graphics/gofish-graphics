@@ -441,11 +441,13 @@ transformation two ways, with the grid drawn by one map and the marks by
 another. A chart has one map, and its guides and its marks both go through
 it.
 
-The rule is for coords whose coordinate is a length on a curve (`along`,
-`spiral`). It is not for polar (decided by Josh on 2026-12-10). Along a
-path the coordinate is a length, so when `x` holds lengths there is a choice
-of which curve to measure. Under polar the coordinate is an angle, which is
-the same share of a turn at every radius, so there is nothing to choose.
+The rule is for coords whose coordinate is a length on a curve, which today
+is `Coord.along` only. It is not for polar (decided by Josh on 2026-12-10).
+Along a path the coordinate is a length, so when `x` holds lengths there is
+a choice of which curve to measure. Under polar the coordinate is an angle,
+which is the same share of a turn at every radius, so there is nothing to
+choose. `Coord.spiral` follows for the same reason: its first coordinate is
+an angle, like polar, so the rule does not apply to it either.
 
 What `x` holds is a trait of the space, `HasVector`, which means "the axis
 holds amounts added end to end". It was added in draft PR #1455 (decided by
@@ -658,11 +660,13 @@ Decided by Josh on 2026-12-10:
   lanes are true to length and grid lines lean on a bend. A mix counts as
   positions. He rejected a version in which the grid and the marks showed
   two different maps. See "Length along a path".
-- **The rule is for lengths on a curve.** It applies to `along` and
-  `spiral`, not to polar. Along a path the coordinate is a length, so there
+- **The rule is for lengths on a curve.** It applies to a coord whose
+  coordinate is a length on a curve, which today is `Coord.along` only. It
+  does not apply to polar. Along a path the coordinate is a length, so there
   is a choice of which curve to measure. Under polar the coordinate is an
   angle, the same share of a turn at every radius, so there is nothing to
-  choose.
+  choose. Josh did not rule on `Coord.spiral`; it follows because its first
+  coordinate is also an angle.
 - **`HasVector`.** The space gets a trait that says the axis holds amounts
   added end to end, added in #1455. A size channel sets it, a stack keeps
   it, a union keeps it only when every part has it, and positions never set
@@ -716,9 +720,10 @@ Still open:
    so an inset label and the automatic label color may be wrong for it.
 6. **Axis titles on a spiral.** An axis title on a spiral can sit on the
    next turn.
-7. **Should polar ever read `HasVector`?** Rings of amounts spaced by pixels
-   keep their angles under polar, not their lengths. It is open whether
-   polar should read the trait for that case.
+7. **Should polar or the spiral ever read `HasVector`?** Rings of amounts
+   spaced by pixels keep their angles under polar and `Coord.spiral`, not
+   their lengths. It is open whether either should read the trait for that
+   case.
 
 ## Files
 
