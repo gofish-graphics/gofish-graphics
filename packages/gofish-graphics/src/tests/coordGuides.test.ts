@@ -240,7 +240,8 @@ async function geo() {
   const grid = guidePaths(dl, "#e3e3e3");
   const texts = textsOf(dl);
   check("geo: grid lines are drawn", grid.length >= 4, grid.length);
-  check("geo: longitudes are labeled", texts.includes("-100"), texts);
+  // 80 degrees of longitude go by 15 (degree steps), not by 20.
+  check("geo: longitudes are labeled", texts.includes("-105"), texts);
   check("geo: latitudes are labeled", texts.includes("20"), texts);
 }
 
