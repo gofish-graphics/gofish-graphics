@@ -2,7 +2,6 @@
 
 ```ts
 Color.gradient(stops);
-Color.gradient(stops, { midpoint });
 ```
 
 Creates a continuous color scale. Pass it as the `color` of an entry in a
@@ -33,17 +32,20 @@ chart(data, {
 
 **Built-in schemes:** `"viridis"`, `"blues"`, `"reds"`
 
-| Option     | Type     | Behavior                                                                                                                                                                       |
-| ---------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `midpoint` | `number` | The value the middle stop sits at. Both sides change color at one rate per unit of data, so the side farther from the midpoint reaches its end stop and the other stops short. |
+A gradient takes no other options. Over a field whose unit diverges from a
+value (`Trait.diverging(midpoint)` in the chart's
+[`schema`](/js/api/core/schema)), the middle stop sits at the midpoint. Both
+sides change color at one rate per unit of data, so the side farther from the
+midpoint reaches its end stop and the other stops short. Over any other field,
+the stops are spread evenly over the domain. A second argument is an error
+that shows the type spelling.
 
 ```ts
 // Anomalies from -1.2 to 0.5: white at 0, the blue end at -1.2
 chart(anomalies, {
+  schema: { anomaly: Unit({ traits: [Trait.diverging(0)] }) },
   scales: {
-    continuous: {
-      color: Color.gradient(["#2166ac", "#ffffff", "#b2182b"], { midpoint: 0 }),
-    },
+    anomaly: { color: Color.gradient(["#2166ac", "#ffffff", "#b2182b"]) },
   },
 });
 ```

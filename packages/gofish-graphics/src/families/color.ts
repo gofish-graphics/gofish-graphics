@@ -19,22 +19,12 @@ export type PaletteScale = {
   values: string | PalettePaint[] | Record<string, PalettePaint>;
 };
 
-/** A continuous scale: a scheme name or a list of color stops, and the
- *  value its middle stop sits at, if it diverges from one. */
+/** A continuous scale: a scheme name or a list of color stops. A field
+ *  whose unit diverges from a value (`Trait.diverging(midpoint)`) puts the
+ *  middle stop there (`createGradientScale`). */
 export type GradientScale = {
   _tag: "gradient";
   stops: string | string[];
-  midpoint?: number;
-};
-
-/** A gradient's options. */
-export type GradientOptions = {
-  /** The value the middle stop sits at. Each side of it takes the same
-   *  change of color per unit of data, so the side that reaches farther
-   *  from the midpoint ends at its end stop, and the other side stops
-   *  short of its own. Omitted, the stops are spread evenly over the
-   *  domain. */
-  midpoint?: number;
 };
 
 /** A color range: what a `scales` entry's `color` takes. */
@@ -45,17 +35,20 @@ export const palette = (
   values: string | PalettePaint[] | Record<string, PalettePaint>
 ): PaletteScale => ({ _tag: "palette", values });
 
-/** A continuous color scale, centered on `midpoint` when it is given. */
+/** A continuous color scale over its stops. Where a field diverges from a
+ *  value is a fact about the field, so it is stated on its type, not here:
+ *  `Unit({ traits: [Trait.diverging(0)] })` in the chart's `schema`. */
 export const gradient = (
   stops: string | string[],
-  options: GradientOptions = {}
+  ...removed: never[]
 ): GradientScale => {
-  const { midpoint } = options;
-  if (midpoint === undefined) return { _tag: "gradient", stops };
-  if (typeof midpoint !== "number" || !Number.isFinite(midpoint))
+  if (removed.length > 0)
     throw new Error(
-      `Color.gradient: midpoint must be a finite number, got ` +
-        `${JSON.stringify(midpoint)}.`
+      `Color.gradient takes only its stops; it was given ` +
+        `${JSON.stringify(removed[0])}. A field's midpoint is stated on its ` +
+        `type: chart(data, { schema: { anomaly: Unit({ traits: ` +
+        `[Trait.diverging(0)] }) }, scales: { anomaly: { color: ` +
+        `Color.gradient([...]) } } }).`
     );
-  return { _tag: "gradient", stops, midpoint };
+  return { _tag: "gradient", stops };
 };

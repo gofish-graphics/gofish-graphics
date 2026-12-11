@@ -1685,10 +1685,6 @@ export const OPTION_TYPES: Readonly<Record<string, FieldSpec>> = {
           required: true,
           doc: "A scheme name, or a list of color stops.",
         },
-        midpoint: {
-          type: t.num({ finite: true }),
-          doc: "The value the middle stop sits at. Each side takes the same change of color per unit of data, so the side reaching farther from the midpoint ends at its end stop and the other stops short. Omitted, the stops are spread evenly over the domain.",
-        },
       })
     ),
   },

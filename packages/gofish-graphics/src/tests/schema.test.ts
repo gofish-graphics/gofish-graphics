@@ -621,17 +621,22 @@ async function main() {
     const errors: [string, () => unknown, string][] = [
       [
         "a unit with neither a name nor a domain",
-        () => Unit({ traits: [Trait.diverging()] } as any),
+        () => Unit({ traits: [Trait.ordered()] } as any),
         `Unit needs a name, a domain, or both: Unit("USD"), ` +
           `Unit({ domain: Domain.discrete(["low", "high"]) }).`,
       ],
       [
-        "a midpoint on a unit's amounts",
-        () => Unit("pp", { traits: [Trait.summable(), Trait.diverging(0)] }),
-        `Unit("pp"): Trait.diverging() needs a domain of levels to order: ` +
-          `Unit("pp", { domain: Domain.discrete(levels), traits: [Trait.diverging()] }). ` +
-          `A unit's amounts are numbers, which are already ordered; an order ` +
-          `over them comes with Domain.continuous, which is not supported yet.`,
+        "a diverging unit of amounts with no midpoint",
+        () => Unit("pp", { traits: [Trait.summable(), Trait.diverging()] }),
+        `Unit("pp"): Trait.diverging() on a unit of numbers needs the value ` +
+          `they diverge from: Trait.diverging(0). Only an order of levels has ` +
+          `a middle of its own.`,
+      ],
+      [
+        "a diverging unit of amounts with a midpoint that is no number",
+        () => Unit({ traits: [Trait.diverging(Infinity)] }),
+        `diverging: midpoint must be a finite number, the value the unit's ` +
+          `numbers diverge from.`,
       ],
       [
         "an order on a unit's amounts",

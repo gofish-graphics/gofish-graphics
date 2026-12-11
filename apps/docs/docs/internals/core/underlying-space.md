@@ -2582,19 +2582,23 @@ traits are read when the `Unit` is made (`unitTypeOf`) and never reach the
 wire, which carries only the traits they expand into
 (`UnitDefinition.type`, a `UnitType`):
 
-| Definition                   | Traits                                   |
-| ---------------------------- | ---------------------------------------- |
-| a name `u`                   | `HasUnit { unit: u, symbol: u, traits }` |
-| `Domain.discrete(levels)`    | `HasLevels { levels }`                   |
-| `Trait.ordered()`            | `HasOrder {}`                            |
-| `Trait.diverging(midpoint?)` | `HasOrder {}`, `HasMidpoint { at }`      |
-| `Trait.summable()`           | `CanSum` in `HasUnit.traits`             |
+| Definition                   | Traits                                          |
+| ---------------------------- | ----------------------------------------------- |
+| a name `u`                   | `HasUnit { unit: u, symbol: u, traits }`        |
+| `Domain.discrete(levels)`    | `HasLevels { levels }`                          |
+| `Trait.ordered()`            | `HasOrder {}`                                   |
+| `Trait.diverging(midpoint?)` | `HasMidpoint { at }`, over levels `HasOrder {}` |
+| `Trait.summable()`           | `CanSum` in `HasUnit.traits`                    |
 
-`Trait.diverging` implies `Trait.ordered`, as a Swift protocol or a Lean
-class implies its parents: a midpoint is a point along an order, so it
-writes `HasOrder` too, and listing both is the same unit.
+Over levels, `Trait.diverging` implies `Trait.ordered`, as a Swift
+protocol or a Lean class implies its parents: a midpoint is a point along
+an order, so it writes `HasOrder` too, and listing both is the same unit.
+Over numbers (no domain), which are already ordered, the midpoint is a
+value, which `Trait.diverging(0)` must give (#1324 step 2d).
 
-`unitTypeOf` checks the definition: a unit needs a name or a domain; a
+`unitTypeOf` checks the definition: a unit needs a name or a domain,
+unless it diverges from a value (`Unit({ traits: [Trait.diverging(0)] })`,
+a type of numbers with neither); a
 domain is a `Domain` value (a bare list, an interval or any kind but
 `discrete` is an error: an interval domain, `Domain.continuous`, is a
 follow-up); a domain lists at least one level and no level twice
@@ -2603,9 +2607,9 @@ record); `Domain.extent()` is a `scales` entry's domain, not a unit's, so
 it is an error here too (it is a frozen `{ kind: "extent" }` whose `.nice()`
 gives the wire form `{ kind: "extent", rounded: true }`; the key is not
 `nice`, since the method has that name); a trait appears once;
-`Trait.ordered` and `Trait.diverging` need a domain of levels (an order
-over the reals waits for `Domain.continuous`, so no domain is "not
-supported yet"); `Trait.summable` needs a name, since adding up is a trait
+`Trait.ordered` needs a domain of levels (an order over the reals waits
+for `Domain.continuous`, so no domain is "not supported yet"), and
+`Trait.diverging` needs a domain or a midpoint; `Trait.summable` needs a name, since adding up is a trait
 of a unit and a unit is known by its name. A unit with no name writes no
 `HasUnit`, so its columns are typed one by one, as before the unit existed.
 Two units of one name with different domains are not compared yet.
@@ -2630,16 +2634,22 @@ a unit has one trait of its own (`CanSum`):
   column says its groups are ordered (`SplitGroups.hasOrder`), so an
   ordinal axis starts an outer level's labels at their runs; over
   levels without it, which have no order, it centers them.
-- `HasMidpoint` (`{ at }`, from `Trait.diverging(midpoint)`): the order has a midpoint, the
+- `HasMidpoint` (`{ at }`, from `Trait.diverging(midpoint)`): the values
+  diverge from a midpoint. Over numbers (no `HasLevels`), `at` is a value:
+  a gradient over the column puts its middle stop there (`fitColorDomains`,
+  see [Color scales](/internals/layout/color-scales)), `checkMidpointValue`
+  requires a finite number, and nothing else reads it yet (`stackBaseline`
+  and the spread's `hasMidpoint` read it only over levels). Over levels the
+  order has a midpoint, the
   point `{ at }` along it in edge coordinates. Level `i` spans `[i, i + 1]`,
   so 0 is the first level's leading edge, `n` the last level's trailing
   edge, and 2.25 a quarter of the way into the third level (the `cutoff` of
   ggstats' `gglikert`). `Unit` writes the default `n / 2` into the
   record, so the wire form always carries a number: the middle of the
   middle level when the count is odd, the boundary between the two middle
-  levels when it is even. It requires `HasOrder`: `Trait.diverging`
-  writes both, and `columnTypeOf` rejects a wire record that has a
-  midpoint without an order. A midpoint that is
+  levels when it is even. Over levels it requires `HasOrder`:
+  `Trait.diverging` writes both, and `columnTypeOf` rejects a wire record
+  that has levels and a midpoint without an order. A midpoint that is
   not a finite number in `[0, n]` is an error from `checkMidpointOnOrder`,
   which `Unit` calls at once and `columnTypeOf` calls on a wire
   record; Python's `Unit` raises the same messages, with code spelled in Python. A stack over the column takes the

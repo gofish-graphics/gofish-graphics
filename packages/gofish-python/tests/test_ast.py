@@ -509,13 +509,23 @@ class TestColorConfig:
         node = c.to_ir()["root"]
         assert node["options"]["scales"]["discrete"]["color"] == {"_tag": "palette", "values": "tableau10"}
 
-    def test_gradient_midpoint(self):
-        """A gradient's midpoint crosses the wire as its own key."""
-        g = Color.gradient(["#00f", "#fff", "#f00"], midpoint=0)
-        assert g == {"_tag": "gradient", "stops": ["#00f", "#fff", "#f00"], "midpoint": 0}
-        assert Color.gradient("blues", midpoint=2.5)["midpoint"] == 2.5
-        with pytest.raises(ValueError, match="midpoint must be a finite number"):
-            Color.gradient("blues", midpoint=float("nan"))
+    def test_diverging_field(self):
+        """A field's midpoint is stated on its type, and crosses the wire as
+        its column type's HasMidpoint; the gradient takes only its stops."""
+        g = Color.gradient(["#00f", "#fff", "#f00"])
+        assert g == {"_tag": "gradient", "stops": ["#00f", "#fff", "#f00"]}
+        with pytest.raises(TypeError, match=r"Color.gradient takes only its stops"):
+            Color.gradient("blues", midpoint=0)
+        anomaly = Unit(traits=[Trait.diverging(0)])
+        c = chart(
+            [{"year": "a", "anomaly": -1.2}],
+            schema={"anomaly": anomaly},
+            scales={"anomaly": {"color": g}},
+        ).mark(rect(w=10, h=10, fill="anomaly"))
+        assert c.to_ir()["root"]["options"]["schema"]["anomaly"] == {
+            "HasMidpoint": {"at": 0}
+        }
+        assert repr(anomaly) == "Unit(traits=[Trait.diverging(0)])"
 
     def test_stated_domains_in_chart_options(self):
         """A pair, Domain.extent() and Domain.extent().nice() cross as plain
@@ -1202,16 +1212,20 @@ class TestSchema:
         "make, message",
         [
             (
-                lambda: Unit(traits=[Trait.diverging()]),
+                lambda: Unit(traits=[Trait.ordered()]),
                 'Unit needs a name, a domain, or both: Unit("USD"), '
                 'Unit(domain=Domain.discrete(["low", "high"])).',
             ),
             (
-                lambda: Unit("pp", traits=[Trait.summable(), Trait.diverging(0)]),
-                'Unit("pp"): Trait.diverging() needs a domain of levels to order: '
-                'Unit("pp", domain=Domain.discrete(levels), traits=[Trait.diverging()]). '
-                "A unit's amounts are numbers, which are already ordered; an order "
-                "over them comes with Domain.continuous, which is not supported yet.",
+                lambda: Unit("pp", traits=[Trait.summable(), Trait.diverging()]),
+                'Unit("pp"): Trait.diverging() on a unit of numbers needs the value '
+                "they diverge from: Trait.diverging(0). Only an order of levels has "
+                "a middle of its own.",
+            ),
+            (
+                lambda: Unit(traits=[Trait.diverging(float("inf"))]),
+                "diverging: midpoint must be a finite number, the value the unit's "
+                "numbers diverge from.",
             ),
             (
                 lambda: Unit("pts", traits=[Trait.ordered()]),

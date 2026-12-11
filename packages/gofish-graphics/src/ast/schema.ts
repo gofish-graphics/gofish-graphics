@@ -29,10 +29,12 @@ import { Frontend } from "gofish-ir";
  *    nominal: they keep the list's order for display, but an ordinal axis
  *    over them treats its groups as unordered (it centers its outer
  *    labels), and they cannot have a midpoint.
- *  - {@link HasMidpoint}: the order has a midpoint, a point along it.
- *    Declared with `Trait.diverging(midpoint?)` in the unit's `traits`,
- *    which implies `Trait.ordered()`. A stack over the column puts its
- *    origin (its 0) at the midpoint.
+ *  - {@link HasMidpoint}: the values diverge from a midpoint. Declared
+ *    with `Trait.diverging(midpoint?)` in the unit's `traits`. Over levels
+ *    it is a point along their order, it implies `Trait.ordered()`, and a
+ *    stack over the column puts its origin (its 0) at it. Over numbers it
+ *    is a value, `Trait.diverging(0)`, and a gradient over the column puts
+ *    its middle stop there.
  *  - {@link HasUnit}: the column's values are amounts. Declared with a
  *    unit in the column's entry: a {@link Unit} definition (`Unit("USD")`),
  *    which says what unit the values are in and what the unit can do (its
@@ -97,13 +99,18 @@ export type HasLevels = { levels: readonly Level[] };
  *  list. It requires {@link HasLevels}. */
 export type HasOrder = Record<string, never>;
 
-/** The trait of an ordered column whose order has a midpoint: the point `at`
- *  along the order, in edge coordinates. 0 is the first level's leading
- *  edge, `n` is the last level's trailing edge (`n` levels), and level `i`
- *  spans `[i, i + 1]`, so 2.25 has two levels and a quarter of the third
- *  before it. `Trait.diverging()` defaults it to `n / 2`: the middle of the
- *  middle level when `n` is odd, the boundary between the two middle levels
- *  when it is even. It requires {@link HasOrder}, and `0 <= at <= n`. */
+/** The trait of a column whose values diverge from a midpoint, `at`. Over
+ *  an order of levels, `at` is a point along the order, in edge
+ *  coordinates. 0 is the first level's leading edge, `n` is the last
+ *  level's trailing edge (`n` levels), and level `i` spans `[i, i + 1]`, so
+ *  2.25 has two levels and a quarter of the third before it.
+ *  `Trait.diverging()` defaults it to `n / 2`: the middle of the middle
+ *  level when `n` is odd, the boundary between the two middle levels when
+ *  it is even. It then requires {@link HasOrder}, and `0 <= at <= n`. Over
+ *  numbers (no {@link HasLevels}), `at` is a value, which a gradient over
+ *  the column puts its middle stop at. The two are told apart by whether
+ *  the column has levels, as an order of levels and an order of numbers
+ *  are two kinds of order. */
 export type HasMidpoint = { at: number };
 
 /** The trait of a column whose values are integers. It has no options. */
@@ -271,10 +278,11 @@ export type UnitTraits = { CanSum?: CanSum };
  *  domain of levels (`Domain.discrete(levels)`). */
 export type OrderedTrait = { readonly kind: "ordered" };
 
-/** A trait that the order of a unit's levels has a midpoint
- *  (`Trait.diverging(midpoint?)`): its columns have {@link HasMidpoint}. It
- *  implies {@link OrderedTrait}, so they have {@link HasOrder} too. Without
- *  `midpoint`, the midpoint is the middle of the order. */
+/** A trait that a unit's values diverge from a midpoint
+ *  (`Trait.diverging(midpoint?)`): its columns have {@link HasMidpoint}.
+ *  Over levels it implies {@link OrderedTrait}, so they have
+ *  {@link HasOrder} too, and without `midpoint` the midpoint is the middle
+ *  of the order. Over numbers `midpoint` is a value, and is required. */
 export type DivergingTrait = {
   readonly kind: "diverging";
   readonly midpoint?: number;
@@ -428,11 +436,6 @@ function unitTypeOf(name: string | undefined, options: UnitOptions): UnitType {
     );
   // A domain written as a record, not with `Domain`, gets the same checks.
   if (domain !== undefined) discrete(domain.levels);
-  if (name === undefined && domain === undefined)
-    throw new Error(
-      `Unit needs a name, a domain, or both: Unit("USD"), ` +
-        `Unit({ domain: Domain.discrete(["low", "high"]) }).`
-    );
   if (!Array.isArray(traits))
     throw new Error(`${who}: traits must be a list of Trait values.`);
   const kinds = new Set<Trait["kind"]>();
@@ -450,20 +453,33 @@ function unitTypeOf(name: string | undefined, options: UnitOptions): UnitType {
     kinds.add(kind as Trait["kind"]);
     if (kind === "diverging") midpoint = (trait as DivergingTrait).midpoint;
   }
-  // Trait.diverging() implies Trait.ordered(): a midpoint is a point along
-  // an order. Listing both is allowed.
-  const ordered = kinds.has("ordered") || kinds.has("diverging");
+  // A unit of numbers that diverge from a value needs neither a name nor
+  // levels: the midpoint is what it says.
+  if (name === undefined && domain === undefined && !kinds.has("diverging"))
+    throw new Error(
+      `Unit needs a name, a domain, or both: Unit("USD"), ` +
+        `Unit({ domain: Domain.discrete(["low", "high"]) }).`
+    );
+  // Over levels, Trait.diverging() implies Trait.ordered(): a midpoint is a
+  // point along an order. Listing both is allowed. Over numbers, which are
+  // already ordered, the midpoint is a value.
+  const ordered =
+    kinds.has("ordered") || (kinds.has("diverging") && domain !== undefined);
   // TODO(Domain.continuous): an order over numbers comes with
   // Domain.continuous. Until then, an order is an order of listed levels.
-  if (ordered && domain === undefined) {
-    const listed = kinds.has("diverging") ? "diverging" : "ordered";
+  if (kinds.has("ordered") && domain === undefined)
     throw new Error(
-      `${who}: Trait.${listed}() needs a domain of levels to order: ` +
-        `Unit(${name === undefined ? "" : `"${name}", `}{ domain: Domain.discrete(levels), traits: [Trait.${listed}()] }). ` +
+      `${who}: Trait.ordered() needs a domain of levels to order: ` +
+        `Unit(${name === undefined ? "" : `"${name}", `}{ domain: Domain.discrete(levels), traits: [Trait.ordered()] }). ` +
         `A unit's amounts are numbers, which are already ordered; an order ` +
         `over them comes with Domain.continuous, which is not supported yet.`
     );
-  }
+  if (kinds.has("diverging") && domain === undefined && midpoint === undefined)
+    throw new Error(
+      `${who}: Trait.diverging() on a unit of numbers needs the value they ` +
+        `diverge from: Trait.diverging(0). Only an order of levels has a ` +
+        `middle of its own.`
+    );
   if (kinds.has("summable") && name === undefined)
     throw new Error(
       `Unit: Trait.summable() needs a name. Whether amounts add up belongs ` +
@@ -486,9 +502,9 @@ function unitTypeOf(name: string | undefined, options: UnitOptions): UnitType {
     ...(ordered ? { HasOrder: {} } : {}),
   };
   if (kinds.has("diverging")) {
-    const levels = domain!.levels;
-    const at = midpoint ?? levels.length / 2;
-    checkMidpointOnOrder(levels, at);
+    const at = midpoint ?? domain!.levels.length / 2;
+    if (domain !== undefined) checkMidpointOnOrder(domain.levels, at);
+    else checkMidpointValue(at);
     type.HasMidpoint = { at };
   }
   checkLevelsFit(who, type);
@@ -712,6 +728,11 @@ export function columnTypeOf(column: string, entry: SchemaEntry): ColumnType {
         `Unit({ domain: Domain.discrete(levels), traits: [Trait.ordered()] }).`
     );
   if (type.HasMidpoint === undefined) return type;
+  // A column of numbers diverges from a value of its own.
+  if (type.HasLevels === undefined) {
+    checkMidpointValue(type.HasMidpoint.at);
+    return type;
+  }
   if (type.HasOrder === undefined)
     throw new Error(
       `${who} has HasMidpoint but no HasOrder. A midpoint is a point along ` +
@@ -736,6 +757,17 @@ function checkLevelsFit(who: string, type: ColumnType): void {
       );
     }
   }
+}
+
+/** The loud error for the midpoint of a unit of numbers that is not a
+ *  number: the value they diverge from must be finite. Python's `Unit`
+ *  raises the same message. */
+function checkMidpointValue(at: unknown): void {
+  if (typeof at !== "number" || !Number.isFinite(at))
+    throw new Error(
+      `diverging: midpoint must be a finite number, the value the unit's ` +
+        `numbers diverge from.`
+    );
 }
 
 /** The loud error for a midpoint off its order: `at` must be a finite number
@@ -1137,22 +1169,24 @@ export function stackBaseline(
 ): StackBaseline<number> | undefined {
   const by =
     column === undefined ? operator : `${operator}({ by: "${column}" })`;
-  if (type?.HasMidpoint !== undefined && given !== undefined)
+  // A midpoint of numbers is no point along an order of parts.
+  const midpoint = type?.HasLevels === undefined ? undefined : type.HasMidpoint;
+  if (midpoint !== undefined && given !== undefined)
     throw new Error(
       `${by}: it is given \`baseline\`, but its \`by\` column has ` +
         `HasMidpoint (declared with \`Trait.diverging()\`), which already ` +
         `puts its 0 at the midpoint of the column's order. Drop the ` +
         `\`baseline\`, or the trait.`
     );
-  if (type?.HasMidpoint !== undefined) {
+  if (midpoint !== undefined) {
     if (column === undefined || keys.length === 0) return undefined;
     return baselineAlongOrder(
       by,
-      type.HasLevels!,
+      type!.HasLevels!,
       split!,
       keys,
       reverse,
-      type.HasMidpoint.at,
+      midpoint.at,
       "HasMidpoint (declared with `Trait.diverging()`)"
     );
   }

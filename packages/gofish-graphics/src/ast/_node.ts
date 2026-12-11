@@ -290,14 +290,17 @@ const colorKey = (value: unknown): string => {
 };
 
 /** The values a color scale maps, in first-seen order (`seen` is their
- *  membership index), the columns they are read from, and the levels each
+ *  membership index), the columns they are read from, the levels each
  *  value's column declares (`HasLevels`), `undefined` for a column with
- *  none. */
+ *  none, and the value each value's column of numbers diverges from
+ *  (`HasMidpoint` on a unit with no levels, `Trait.diverging(midpoint)`),
+ *  `undefined` for a column with none. */
 type ColorValues = {
   values: unknown[];
   seen: Set<unknown>;
   fields: Set<string>;
   orders: Set<HasLevels | undefined>;
+  midpoints: Set<number | undefined>;
 };
 
 const emptyColorValues = (): ColorValues => ({
@@ -305,6 +308,7 @@ const emptyColorValues = (): ColorValues => ({
   seen: new Set(),
   fields: new Set(),
   orders: new Set(),
+  midpoints: new Set(),
 });
 
 /** Whether a `scales` option states a color: an entry's or a kind key's. */
@@ -376,7 +380,8 @@ const drawnScale = (
     unit.colorConfig = config;
     // Levels compare by value: each column read from the wire has its own
     // copy of its unit's levels.
-    // TODO(#996): a diverging palette driven by HasMidpoint.
+    // TODO(#996): a default diverging palette for a column with
+    // HasMidpoint, neutral at the midpoint.
     const { orders, values } = domain;
     const [order] = orders;
     const oneOrder =
@@ -1554,7 +1559,11 @@ export class GoFishNode {
         }
         const field = getValueField(paint);
         if (field !== undefined) domain.fields.add(field);
-        domain.orders.add(getValueFieldType(paint)?.HasLevels);
+        const type = getValueFieldType(paint);
+        domain.orders.add(type?.HasLevels);
+        domain.midpoints.add(
+          type?.HasLevels === undefined ? type?.HasMidpoint?.at : undefined
+        );
       }
       for (const child of n.children)
         if (child instanceof GoFishNode) visit(child);
@@ -1730,8 +1739,10 @@ export class GoFishNode {
    * drawn only as a fill keeps its own smallest to largest value. A domain
    * the scope states replaces that (`scales: { v: { domain: [0, 100] } }`),
    * and `Domain.extent().nice()` rounds it outward. Every gradient drawn
-   * over one domain spans the same interval, and each with a `midpoint`
-   * puts its middle stop there (`createGradientScale`).
+   * over one domain spans the same interval. Over a field of numbers that
+   * diverges from a value (`Trait.diverging(midpoint)` on its unit, in every
+   * column the domain reads), each puts its middle stop there
+   * (`createGradientScale`).
    */
   public fitColorDomains(keyed: KeyedDomains, rootScales?: Scales): void {
     for (const scope of breadthFirst(this)) {
@@ -1758,11 +1769,16 @@ export class GoFishNode {
               number,
             ];
         }
+        // A midpoint every column of the domain states; columns that state
+        // none, or different ones, give the gradient none.
+        const [midpoint] = d.midpoints;
+        const diverges = d.midpoints.size === 1 ? midpoint : undefined;
         for (const unit of gradients) {
           unit.domain = [...domain];
           unit.scaleFn = createGradientScale(
             unit.colorConfig as GradientScale,
-            domain
+            domain,
+            diverges
           );
         }
       }

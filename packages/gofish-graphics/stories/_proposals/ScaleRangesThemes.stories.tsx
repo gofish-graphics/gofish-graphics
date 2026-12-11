@@ -19,6 +19,8 @@ import {
   partition,
   Binning,
   Constraint,
+  Unit,
+  Trait,
 } from "../../src/lib";
 import { penguins } from "../../src/data/penguins";
 import { seafood } from "../../src/data/catch";
@@ -1004,16 +1006,15 @@ export const CorpusDiverging: StoryObj = {
     ),
 };
 
-// 9b. The gradient states its middle, so its middle stop falls on 0.
+// 9b. The field's type states its middle, so the middle stop falls on 0.
 export const CorpusDivergingPadded: StoryObj = {
   render: () =>
     corpus((container) =>
       chart(anomalies, {
+        schema: { anomaly: Unit({ traits: [Trait.diverging(0)] }) },
         scales: {
           anomaly: {
-            color: Color.gradient(["#2166ac", "#f7f7f7", "#b2182b"], {
-              midpoint: 0,
-            }),
+            color: Color.gradient(["#2166ac", "#f7f7f7", "#b2182b"]),
           },
         },
       })
@@ -1060,19 +1061,18 @@ export const DivergingBarsExtent: StoryObj = {
     ),
 };
 
-// 11b. The gradient states its middle: white lands on 0, and the legend
-// ends at the data's ends.
+// 11b. The field's type states its middle: white lands on 0, and the
+// legend ends at the data's ends.
 export const DivergingBarsSymmetric: StoryObj = {
   render: () =>
     corpus((container) =>
       chart(signedAnomaly, {
         w: 260,
         h: 160,
+        schema: { a: Unit({ traits: [Trait.diverging(0)] }) },
         scales: {
           continuous: {
-            color: Color.gradient(["#2166ac", "#f7f7f7", "#b2182b"], {
-              midpoint: 0,
-            }),
+            color: Color.gradient(["#2166ac", "#f7f7f7", "#b2182b"]),
           },
         },
       })

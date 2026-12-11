@@ -2655,6 +2655,20 @@ def _check_midpoint_on_order(levels: List[Any], at: Any) -> None:
 _TRAIT_KINDS = ("ordered", "diverging", "summable")
 
 
+def _check_midpoint_value(at: Any) -> None:
+    """The midpoint of a unit of numbers must be a finite number: JS
+    ``checkMidpointValue`` in schema.ts, with the same message."""
+    if (
+        isinstance(at, bool)
+        or not isinstance(at, (int, float))
+        or not math.isfinite(at)
+    ):
+        raise ValueError(
+            "diverging: midpoint must be a finite number, the value the "
+            "unit's numbers diverge from."
+        )
+
+
 def _unit_type_of(name: Optional[str], domain: Any, traits: Any) -> Dict[str, Any]:
     """The traits of the unit ``name`` with ``domain`` and ``traits``,
     checked: JS ``unitTypeOf`` in schema.ts, with the same messages, code
@@ -2675,11 +2689,6 @@ def _unit_type_of(name: Optional[str], domain: Any, traits: Any) -> Dict[str, An
         from .domain import discrete
 
         discrete(domain["levels"])
-    if name is None and domain is None:
-        raise TypeError(
-            'Unit needs a name, a domain, or both: Unit("USD"), '
-            'Unit(domain=Domain.discrete(["low", "high"])).'
-        )
     if traits is None:
         traits = []
     if not isinstance(traits, (list, tuple)):
@@ -2698,19 +2707,32 @@ def _unit_type_of(name: Optional[str], domain: Any, traits: Any) -> Dict[str, An
         kinds.append(kind)
         if kind == "diverging":
             midpoint = trait.get("midpoint")
-    # Trait.diverging() implies Trait.ordered(): a midpoint is a point along
-    # an order. Listing both is allowed.
-    ordered = "ordered" in kinds or "diverging" in kinds
+    # A unit of numbers that diverge from a value needs neither a name nor
+    # levels: the midpoint is what it says.
+    if name is None and domain is None and "diverging" not in kinds:
+        raise TypeError(
+            'Unit needs a name, a domain, or both: Unit("USD"), '
+            'Unit(domain=Domain.discrete(["low", "high"])).'
+        )
+    # Over levels, Trait.diverging() implies Trait.ordered(): a midpoint is a
+    # point along an order. Listing both is allowed. Over numbers, which are
+    # already ordered, the midpoint is a value.
+    ordered = "ordered" in kinds or ("diverging" in kinds and domain is not None)
     # TODO(Domain.continuous): an order over numbers comes with
     # Domain.continuous. Until then, an order is an order of listed levels.
-    if ordered and domain is None:
-        listed = "diverging" if "diverging" in kinds else "ordered"
+    if "ordered" in kinds and domain is None:
         named = "" if name is None else '"' + name + '", '
         raise TypeError(
-            f"{who}: Trait.{listed}() needs a domain of levels to order: "
-            f"Unit({named}domain=Domain.discrete(levels), traits=[Trait.{listed}()]). "
+            f"{who}: Trait.ordered() needs a domain of levels to order: "
+            f"Unit({named}domain=Domain.discrete(levels), traits=[Trait.ordered()]). "
             "A unit's amounts are numbers, which are already ordered; an order "
             "over them comes with Domain.continuous, which is not supported yet."
+        )
+    if "diverging" in kinds and domain is None and midpoint is None:
+        raise TypeError(
+            f"{who}: Trait.diverging() on a unit of numbers needs the value "
+            "they diverge from: Trait.diverging(0). Only an order of levels has "
+            "a middle of its own."
         )
     if "summable" in kinds and name is None:
         raise TypeError(
@@ -2730,9 +2752,13 @@ def _unit_type_of(name: Optional[str], domain: Any, traits: Any) -> Dict[str, An
     if ordered:
         type_["HasOrder"] = {}
     if "diverging" in kinds:
-        levels = domain["levels"]
-        at = len(levels) / 2 if midpoint is None else midpoint
-        _check_midpoint_on_order(levels, at)
+        if domain is None:
+            _check_midpoint_value(midpoint)
+            at = midpoint
+        else:
+            levels = domain["levels"]
+            at = len(levels) / 2 if midpoint is None else midpoint
+            _check_midpoint_on_order(levels, at)
         type_["HasMidpoint"] = {"at": at}
     _check_levels_fit(who, type_)
     return type_

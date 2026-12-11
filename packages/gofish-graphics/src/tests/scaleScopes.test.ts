@@ -21,6 +21,8 @@ import {
   Pattern,
   datum,
   Domain,
+  Unit,
+  Trait,
 } from "../lib";
 import { check, items, report } from "./testHelpers";
 import { GoFishNode } from "../ast/_node";
@@ -1963,61 +1965,124 @@ async function oneDomainPerField() {
   }
 }
 
-/** A gradient's midpoint. */
+/** A field whose type diverges from a value (#1324 step 2d): a gradient
+ *  over it puts its middle stop at the midpoint. */
 async function midpoints() {
   const stops = ["#2166ac", "#f7f7f7", "#b2182b"];
   const anomalies = [-1.2, -0.5, 0, 0.5].map((a, i) => ({ year: `y${i}`, a }));
-  const cells = (gradient: any, legend = false) =>
-    chart(anomalies, { scales: { a: { color: gradient } } })
+  const diverging = { a: Unit({ traits: [Trait.diverging(0)] }) };
+  const cells = (gradient: any, schema?: object, legend = false) =>
+    chart(anomalies, { schema, scales: { a: { color: gradient } } } as any)
       .flow(spread({ by: "year", dir: "x" }))
       .mark(rect({ w: 10, h: 10, fill: "a" }))
       .toDisplayList({ legend, axes: false });
-  const f = fillsByKey(await cells(Color.gradient(stops, { midpoint: 0 })), "a");
+  const f = fillsByKey(await cells(Color.gradient(stops), diverging), "a");
   const plain = fillsByKey(await cells(Color.gradient(stops)), "a");
   check(
-    "midpoint: the middle stop sits at the midpoint",
-    f.get(0) === "#f7f7f7" && plain.get(0) !== "#f7f7f7",
-    { midpoint: [...f], plain: [...plain] }
-  );
-  // Equal strength per unit: 0.5 is as far from white as -0.5, and the side
-  // reaching farther (-1.2) ends at its end stop while +0.5 stops short.
-  const over = createGradientScale(
-    { _tag: "gradient", stops, midpoint: 0 },
-    [-1.2, 0.5]
+    "a diverging field: the middle stop sits at the midpoint",
+    f.get(0) === "#f7f7f7",
+    [...f]
   );
   check(
-    "midpoint: the farther side reaches its end stop, the nearer stops short",
+    "a field with no trait: the gradient spans the domain end to end",
+    plain.get(0) !== "#f7f7f7" &&
+      plain.get(-1.2) === "#2166ac" &&
+      plain.get(0.5) === "#b2182b",
+    [...plain]
+  );
+  // Equal strength per unit on asymmetric data: the side reaching farther
+  // (-1.2) ends at its end stop, and +0.5 stops short.
+  const over = createGradientScale({ _tag: "gradient", stops }, [-1.2, 0.5], 0);
+  check(
+    "asymmetric data: the farther side reaches its end stop, the nearer stops short",
     f.get(-1.2) === "#2166ac" &&
       f.get(0.5) !== "#b2182b" &&
       f.get(0.5) === over(0.5),
     [...f]
   );
   const mirrored = createGradientScale(
-    { _tag: "gradient", stops: ["#000000", "#808080", "#000000"], midpoint: 0 },
-    [-1.2, 0.5]
+    { _tag: "gradient", stops: ["#000000", "#808080", "#000000"] },
+    [-1.2, 0.5],
+    0
   );
   check(
-    "midpoint: a unit of data is the same change of color on both sides",
+    "a unit of data is the same change of color on both sides",
     mirrored(0.5) === mirrored(-0.5),
     [mirrored(0.5), mirrored(-0.5)]
   );
-  const texts = textsOf(await cells(Color.gradient(stops, { midpoint: 0 }), true));
+  const texts = textsOf(await cells(Color.gradient(stops), diverging, true));
   check(
-    "midpoint: the colorbar shows only the domain",
+    "the colorbar shows only the domain",
     texts.includes("-1.2") && texts.includes("0.5") && !texts.includes("1.2"),
     texts
   );
-  check(
-    "midpoint with a named scheme",
-    (
-      await cells(Color.gradient("blues", { midpoint: 0 }))
-    ) !== undefined
+  const shifted = fillsByKey(
+    await cells(Color.gradient(stops), {
+      a: Unit({ traits: [Trait.diverging(-0.5)] }),
+    }),
+    "a"
   );
   check(
-    "midpoint must be a finite number",
-    (
-      await thrown(() => Color.gradient(stops, { midpoint: NaN }))
-    ).includes("midpoint must be a finite number")
+    "a midpoint other than 0",
+    shifted.get(-0.5) === "#f7f7f7",
+    [...shifted]
+  );
+  check(
+    "a diverging field with a named scheme",
+    (await cells(Color.gradient("blues"), diverging)) !== undefined
+  );
+  const kindKey = fillsByKey(
+    await chart(anomalies, {
+      schema: diverging,
+      scales: { continuous: { color: Color.gradient(stops) } },
+    })
+      .flow(spread({ by: "year", dir: "x" }))
+      .mark(rect({ w: 10, h: 10, fill: "a" }))
+      .toDisplayList({ legend: false, axes: false }),
+    "a"
+  );
+  check(
+    "a gradient under the continuous kind key reads the trait too",
+    kindKey.get(0) === "#f7f7f7",
+    [...kindKey]
+  );
+  const removed = await thrown(() =>
+    (Color.gradient as any)(stops, { midpoint: 0 })
+  );
+  check(
+    "Color.gradient's removed midpoint option is an error that shows the type spelling",
+    removed.includes("Color.gradient takes only its stops") &&
+      removed.includes("Unit({ traits: [Trait.diverging(0)] })"),
+    removed
+  );
+  const noValue = await thrown(() => Unit({ traits: [Trait.diverging()] }));
+  check(
+    "a unit of numbers that diverges needs its midpoint",
+    noValue.includes("needs the value they diverge from: Trait.diverging(0)"),
+    noValue
+  );
+  // A diverging unit of levels still centers a stack on its order.
+  const likert = Unit({
+    domain: Domain.discrete(["no", "meh", "yes"]),
+    traits: [Trait.diverging()],
+  });
+  const votes = [
+    { q: "A", r: "no", n: 2 },
+    { q: "A", r: "meh", n: 2 },
+    { q: "A", r: "yes", n: 4 },
+  ];
+  const bars = (items(
+    await chart(votes, { w: 200, h: 100, schema: { r: likert } })
+      .flow(stack({ by: "r", dir: "x" }))
+      .mark(rect({ w: "n", h: 10 }))
+      .toDisplayList({ legend: false, axes: false })
+  ) as any[]).filter((i) => i.kind === "rect" && i.datum?.[0]?.r !== undefined);
+  const meh = bars.find((b) => b.datum[0].r === "meh");
+  const no = bars.find((b) => b.datum[0].r === "no");
+  check(
+    "a diverging unit of levels still puts a stack's 0 at its midpoint",
+    meh !== undefined && no !== undefined && meh.x + meh.w / 2 > no.x,
+    bars.map((b) => [b.datum[0].r, b.x, b.w])
   );
 }
 
