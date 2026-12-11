@@ -13,7 +13,7 @@
     {
       "id": "points",
       "name": "Points and Distributions",
-      "blurb": "Scatter plots, swarms, violins, box plots and histograms."
+      "blurb": "Scatter plots, swarms, violins, croissants, box plots and histograms."
     },
     {
       "id": "grids",
@@ -28,7 +28,7 @@
     {
       "id": "coords",
       "name": "Coordinate Transforms",
-      "blurb": "Charts bent into polar, wavy and bottle-shaped space."
+      "blurb": "Visualizations bent into polar, wavy and bottle-shaped space."
     },
     {
       "id": "trees",
@@ -39,6 +39,11 @@
       "id": "diagrams",
       "name": "Diagrams",
       "blurb": "Diagrams built from the same operators: memory, circuits, graphs and sets."
+    },
+    {
+      "id": "annotations",
+      "name": "Annotations",
+      "blurb": "Labels, callouts and enclosures drawn over a visualization."
     },
     {
       "id": "motion",
@@ -53,27 +58,273 @@
   ],
   "pieces": [
     {
-      "id": "munkres-three-point-sets",
-      "title": "Munkres Three Point Sets",
-      "description": "Three points in a row with four of their subsets drawn as outlines: ellipses around all three and around each neighboring pair, and a spine that holds the outer two while routing under the middle one.",
+      "id": "stacked-bar-chart",
+      "title": "Stacked Bar Chart",
+      "description": "Fish catch counts per lake, with each bar split into stacked species segments.",
+      "hall": "bars"
+    },
+    {
+      "id": "population-pyramid",
+      "title": "Population Pyramid",
+      "description": "Women and men in each age band drawn outward from a shared center, so the two sides of the population compare at a glance.",
+      "hall": "bars"
+    },
+    {
+      "id": "grouped-bar-chart",
+      "title": "Grouped Bar Chart",
+      "description": "Fish catch counts per lake, with bars grouped side by side by species.",
+      "hall": "bars"
+    },
+    {
+      "id": "diverging-likert-chart",
+      "title": "Diverging Likert Chart",
+      "description": "Survey answers stacked in the order of the response scale, with every row centered on the middle of its Neutral bar.",
+      "hall": "bars"
+    },
+    {
+      "id": "streamgraph",
+      "title": "Streamgraph",
+      "description": "Unemployment in the six largest US industries from 2000 to 2010 as a streamgraph, the bands stacked about a baseline that moves to keep them as flat as it can.",
+      "hall": "lines"
+    },
+    {
+      "id": "bump-chart",
+      "title": "Bump Chart",
+      "description": "A bump chart tracing the popularity ranking of new-car colors from 2000 to 2015, with one colored line per color rising and falling through the yearly rank positions.",
+      "hall": "lines"
+    },
+    {
+      "id": "ridgeline-chart",
+      "title": "Ridgeline Chart",
+      "description": "A ridgeline chart of Seattle's daily high temperatures by month, with each month's density silhouette overlapping the row above, a thin rule under every baseline, and month names in the left margin instead of a shared y axis.",
+      "hall": "lines"
+    },
+    {
+      "id": "line-chart",
+      "title": "Line Chart",
+      "description": "A line chart tracing the average US price of gasoline year by year from 1956 to 2010, with the line ascending in chronological order to show how prices rose and fell over time.",
+      "hall": "lines"
+    },
+    {
+      "id": "scatter-plot-with-pie-glyphs",
+      "title": "Scatter Plot with Pie Glyphs",
+      "description": "A scatter plot placing each lake at its geographic location and drawing a miniature pie chart of its species composition as the point glyph.",
+      "hall": "points"
+    },
+    {
+      "id": "penguin-mass-beeswarm",
+      "title": "Penguin Mass Beeswarm",
+      "description": "A beeswarm of penguin body mass, one row per species, where each dot is one bird nudged up or down just enough to clear its neighbors, so the shape of every row shows how the masses are spread.",
+      "hall": "points"
+    },
+    {
+      "id": "croissant",
+      "title": "Croissant",
+      "description": "A croissant chart of the standard normal distribution: the density curve cut at its quintiles into five slices of equal probability, each with a dot at its median, in the colors of the paper's anatomy figure.",
+      "hall": "points"
+    },
+    {
+      "id": "violin-plot",
+      "title": "Violin Plot",
+      "description": "Body-mass distributions for three penguin species drawn as violins, where each silhouette's width shows the density of measurements at that value.",
+      "hall": "points"
+    },
+    {
+      "id": "activity-heatmap",
+      "title": "Activity Heatmap",
+      "description": "A day-by-hour grid of activity values where each cell is shaded along a yellow-to-red intensity gradient.",
+      "hall": "grids"
+    },
+    {
+      "id": "titanic-unit-mosaic",
+      "title": "Titanic Unit Mosaic",
+      "description": "The headline Atom unit mosaic: Titanic passengers as dots, blocked into class \u00d7 sex rows and survived columns, where each count-proportional cell is filled one dot per passenger and colored by survival.",
+      "hall": "grids"
+    },
+    {
+      "id": "hexbin-of-us-airports",
+      "title": "Hexbin of US Airports",
+      "description": "The airports of the contiguous United States binned into hexagons one degree of longitude and latitude in radius, each hexagon colored by how many airports fall in it.",
+      "hall": "grids"
+    },
+    {
+      "id": "waffle-chart",
+      "title": "Waffle Chart",
+      "description": "A waffle chart of fish catch across six lakes, where each catch becomes a colored square tiled into per-lake columns so the species mix reads as a grid of unit cells.",
+      "hall": "grids"
+    },
+    {
+      "id": "seattle-highs-calendar-heatmap",
+      "title": "Seattle Highs Calendar Heatmap",
+      "description": "Four years of Seattle weather, one square per day in a column per week and a row per day of the week, shaded by the day's high temperature, with each week under the month it starts in.",
+      "hall": "time"
+    },
+    {
+      "id": "circle-timeline",
+      "title": "Circle Timeline",
+      "description": "Quarterly sales as circles along a time axis, one row per product category, with each circle's area proportional to its sales.",
+      "hall": "time"
+    },
+    {
+      "id": "stacked-area-over-time",
+      "title": "Stacked Area over Time",
+      "description": "Quarterly sales of three product categories stacked as areas on a time axis, from 2016 to 2018.",
+      "hall": "time"
+    },
+    {
+      "id": "monthly-sales-on-a-time-axis",
+      "title": "Monthly Sales on a Time Axis",
+      "description": "Daily sales binned into calendar months, each bar as wide as its month, so February is narrower than March.",
+      "hall": "time"
+    },
+    {
+      "id": "nightingale-rose-chart",
+      "title": "Nightingale Rose Chart",
+      "description": "A recreation of Florence Nightingale's polar-area diagram of Crimean War mortality, with each month's wedge extending by cause of death (disease, wounds, and other).",
+      "hall": "coords"
+    },
+    {
+      "id": "polar-ribbon-chart",
+      "title": "Polar Ribbon Chart",
+      "description": "The lake-by-lake fish catch ribbons wrapped around a polar layout, coiling each species into a swirling spiral of nested colored bands.",
+      "hall": "coords"
+    },
+    {
+      "id": "what-s-in-a-bottle-of-wine",
+      "title": "What's in a Bottle of Wine",
+      "description": "A wine bottle sliced into proportional bands by ingredient and exploded into a vertical stack, with each slice labeled by category and its share of the bottle.",
+      "hall": "coords"
+    },
+    {
+      "id": "flower-chart",
+      "title": "Flower Chart",
+      "description": "A distribution rendered as a meadow, where each binned count grows a layered flower of colored petals atop a green stem.",
+      "hall": "coords"
+    },
+    {
+      "id": "gotree-sunburst",
+      "title": "GoTree: Sunburst",
+      "description": "A sunburst diagram drawing the hierarchy as nested arc wedges radiating from the root.",
+      "hall": "trees"
+    },
+    {
+      "id": "bubble-treemap",
+      "title": "Bubble Treemap",
+      "description": "Seventy countries as circles sized by population, packed by region and continent, with a contour of circular arcs around each region and a wider one around each continent.",
+      "hall": "trees"
+    },
+    {
+      "id": "gotree-node-link-tree",
+      "title": "GoTree: Node-Link Tree",
+      "description": "A classic top-down node-link tree diagram with depth-colored circular nodes connected to their children.",
+      "hall": "trees"
+    },
+    {
+      "id": "voronoi-treemap",
+      "title": "Voronoi Treemap",
+      "description": "Seventy countries as cells of a circle with areas proportional to population, nested in a cell for each region and a larger cell for each continent.",
+      "hall": "trees"
+    },
+    {
+      "id": "python-tutor-memory-diagram",
+      "title": "Python Tutor Memory Diagram",
+      "description": "A Python Tutor style runtime memory diagram showing a global frame of variables whose pointers fan out with arrows into a heap of linked tuples.",
       "hall": "diagrams"
     },
     {
-      "id": "penguins-four-shapes",
-      "title": "Penguins Four Shapes",
-      "description": "Penguin beak length against depth with one outline per species, drawn four ways: the padded box, the convex hull, a smooth blob, and the spine that only links the points.",
+      "id": "pulley-diagram",
+      "title": "Pulley Diagram",
+      "description": "A constraint-based physics diagram of three pulley wheels suspended from a ceiling bar by labeled ropes, lifting two hanging weights.",
       "hall": "diagrams"
     },
     {
-      "id": "chartaccent-sub-saharan-africa",
-      "title": "ChartAccent Sub-Saharan Africa",
-      "description": "Fertility rate against life expectancy for 191 countries, with a smooth outline that gathers the Sub-Saharan African countries into one region.",
+      "id": "quantum-circuit-equivalence",
+      "title": "Quantum Circuit Equivalence",
+      "description": "A quantum-circuit diagram showing a controlled-Z gate is equivalent to an H-CNOT-H sequence, with control dots wired to their gates and the CNOT called out in a highlighted box.",
       "hall": "diagrams"
     },
     {
       "id": "hyperedges-over-a-graph",
       "title": "Hyperedges over a Graph",
       "description": "A small node-link graph with three overlapping sets, each drawn as a smooth band along its own nodes and edges that steers around the nodes outside the set.",
+      "hall": "diagrams"
+    },
+    {
+      "id": "chartaccent-sub-saharan-africa",
+      "title": "ChartAccent Sub-Saharan Africa",
+      "description": "Fertility rate against life expectancy for 191 countries, with a smooth outline that gathers the Sub-Saharan African countries into one region.",
+      "hall": "annotations"
+    },
+    {
+      "id": "line-chart-with-end-labels",
+      "title": "Line Chart with End Labels",
+      "description": "Yearly average stock prices of five tech companies, each line named at its last point in place of a legend, with the crowded IBM and AMZN labels slid apart.",
+      "hall": "annotations"
+    },
+    {
+      "id": "penguins-four-shapes",
+      "title": "Penguins Four Shapes",
+      "description": "Penguin beak length against depth with one outline per species, drawn four ways: the padded box, the convex hull, a smooth blob, and the spine that only links the points.",
+      "hall": "annotations"
+    },
+    {
+      "id": "labeled-heatmap",
+      "title": "Labeled Heatmap",
+      "description": "A day-by-hour heatmap shaded along a blue gradient with each cell's value labeled in auto-contrasting text.",
+      "hall": "annotations"
+    },
+    {
+      "id": "gapminder-trails",
+      "title": "Gapminder Trails",
+      "description": "Five countries' fertility rate and life expectancy from 1955 to 2005, each a dot moving through the years that leaves a trail of its past years behind it.",
+      "hall": "motion"
+    },
+    {
+      "id": "bar-chart-race",
+      "title": "Bar Chart Race",
+      "description": "Twenty years of brand values as an animated bar chart race, in which every brand slides to its new rank as the years go by.",
+      "hall": "motion"
+    },
+    {
+      "id": "bird-migration-d-trails",
+      "title": "Bird Migration D: Trails",
+      "description": "Adding animated path trails for the previous twenty days, with the current day's positions at full opacity.",
+      "hall": "motion"
+    },
+    {
+      "id": "connected-scatter-plot-animated",
+      "title": "Connected Scatter Plot Animated",
+      "description": "Fifty-five years of miles driven per person against the price of gas, with the line drawn in year by year as the animation plays.",
+      "hall": "motion"
+    },
+    {
+      "id": "paper-cutout-streamgraph",
+      "title": "Paper Cutout Streamgraph",
+      "description": "Unemployment in the six largest US industries from 2000 to 2010 as a streamgraph whose bands each cast a soft shadow, as if cut from colored paper and layered.",
+      "hall": "color"
+    },
+    {
+      "id": "pattern-palette",
+      "title": "Pattern Palette",
+      "description": "Catch by fishing method in three regions, drawn in black and white with one pattern per method and a legend that shows each pattern.",
+      "hall": "color"
+    },
+    {
+      "id": "stratigraphic-column",
+      "title": "Stratigraphic Column",
+      "description": "A stratigraphic column of a sedimentary section, each bed as tall as it is thick and filled with the geologist's pattern for its rock: pebbles, sand dots, shale dashes, limestone bricks and black coal.",
+      "hall": "color"
+    },
+    {
+      "id": "sequential-color-gradient",
+      "title": "Sequential Color Gradient",
+      "description": "Ascending values as a bar chart whose fill interpolates along a sequential blues gradient.",
+      "hall": "color"
+    },
+    {
+      "id": "munkres-three-point-sets",
+      "title": "Munkres Three Point Sets",
+      "description": "Three points in a row with four of their subsets drawn as outlines: ellipses around all three and around each neighboring pair, and a spine that holds the outer two while routing under the middle one.",
       "hall": "diagrams"
     },
     {
@@ -101,46 +352,28 @@
       "hall": "lines"
     },
     {
-      "id": "activity-heatmap",
-      "title": "Activity Heatmap",
-      "description": "A day-by-hour grid of activity values where each cell is shaded along a yellow-to-red intensity gradient.",
-      "hall": "grids"
-    },
-    {
       "id": "connected-scatter-plot",
       "title": "Connected Scatter Plot",
       "description": "A connected scatter plot tracing gas price against miles driven over successive years, with a line threading the points in chronological order to reveal the path through time.",
       "hall": "lines"
     },
     {
-      "id": "scatter-plot-with-pie-glyphs",
-      "title": "Scatter Plot with Pie Glyphs",
-      "description": "A scatter plot placing each lake at its geographic location and drawing a miniature pie chart of its species composition as the point glyph.",
-      "hall": "points"
-    },
-    {
-      "id": "croissant",
-      "title": "Croissant",
-      "description": "A croissant chart of the standard normal distribution: the density curve cut at its quintiles into five slices of equal probability, each with a dot at its median, in the colors of the paper's anatomy figure.",
-      "hall": "coords"
-    },
-    {
       "id": "penguin-body-mass-croissant",
       "title": "Penguin Body Mass Croissant",
       "description": "A croissant chart of penguin body mass: ten equal-probability slices of a kernel density estimate, narrow under the lighter species' hump and wide across the heavier Gentoo shoulder.",
-      "hall": "coords"
+      "hall": "points"
     },
     {
       "id": "croissant-ridgeline-of-seattle-highs-by-month",
       "title": "Croissant Ridgeline of Seattle Highs by Month",
       "description": "A ridgeline of croissant charts, one per month of Seattle's daily high temperatures, each month's density cut at its own quintiles into five equal-probability slices.",
-      "hall": "coords"
+      "hall": "points"
     },
     {
       "id": "seattle-highs-cut-by-month",
       "title": "Seattle Highs Cut by Month",
       "description": "A 15-day rolling mean of Seattle's daily highs in 2012, drawn as an area and cut into calendar months, each month a slice as wide as its days with its initial at its median day.",
-      "hall": "coords"
+      "hall": "points"
     },
     {
       "id": "faceted-scatter-plot",
@@ -155,58 +388,28 @@
       "hall": "lines"
     },
     {
-      "id": "bubble-treemap",
-      "title": "Bubble Treemap",
-      "description": "Seventy countries as circles sized by population, packed by region and continent, with a contour of circular arcs around each region and a wider one around each continent.",
-      "hall": "trees"
-    },
-    {
-      "id": "penguin-mass-beeswarm",
-      "title": "Penguin Mass Beeswarm",
-      "description": "A beeswarm of penguin body mass, one row per species, where each dot is one bird nudged up or down just enough to clear its neighbors, so the shape of every row shows how the masses are spread.",
-      "hall": "points"
-    },
-    {
       "id": "scatter-plot-with-point-labels",
       "title": "Scatter Plot with Point Labels",
       "description": "Life expectancy against fertility for the 36 most populous countries in 2005, each dot labeled with its country in the first free spot around it, so no label covers another label or a dot.",
-      "hall": "points"
-    },
-    {
-      "id": "line-chart-with-end-labels",
-      "title": "Line Chart with End Labels",
-      "description": "Yearly average stock prices of five tech companies, each line named at its last point in place of a legend, with the crowded IBM and AMZN labels slid apart.",
-      "hall": "lines"
+      "hall": "annotations"
     },
     {
       "id": "line-chart-with-inline-labels",
       "title": "Line Chart with Inline Labels",
       "description": "The same stock prices with each name written on its own line, turned to follow it and outlined in white, sliding along the line wherever another line would cross it.",
-      "hall": "lines"
+      "hall": "annotations"
     },
     {
       "id": "streamgraph-with-band-labels",
       "title": "Streamgraph with Band Labels",
       "description": "Unemployment in the four largest US industries from 2000 to 2010 as a streamgraph, each industry named inside its band where the band is thickest.",
-      "hall": "lines"
+      "hall": "annotations"
     },
     {
       "id": "point-labels-avoiding-a-trend-line",
       "title": "Point Labels Avoiding a Trend Line",
       "description": "The countries' scatter with its least-squares trend line, each country label placed clear of the line as well as of the dots and the other labels.",
-      "hall": "points"
-    },
-    {
-      "id": "voronoi-treemap",
-      "title": "Voronoi Treemap",
-      "description": "Seventy countries as cells of a circle with areas proportional to population, nested in a cell for each region and a larger cell for each continent.",
-      "hall": "trees"
-    },
-    {
-      "id": "waffle-chart",
-      "title": "Waffle Chart",
-      "description": "A waffle chart of fish catch across six lakes, where each catch becomes a colored square tiled into per-lake columns so the species mix reads as a grid of unit cells.",
-      "hall": "grids"
+      "hall": "annotations"
     },
     {
       "id": "pie-chart",
@@ -224,12 +427,6 @@
       "id": "small-multiple-pie-charts",
       "title": "Small Multiple Pie Charts",
       "description": "One pie chart per lake, side by side, each breaking that lake's fish catch down by species.",
-      "hall": "coords"
-    },
-    {
-      "id": "nightingale-rose-chart",
-      "title": "Nightingale Rose Chart",
-      "description": "A recreation of Florence Nightingale's polar-area diagram of Crimean War mortality, with each month's wedge extending by cause of death (disease, wounds, and other).",
       "hall": "coords"
     },
     {
@@ -251,33 +448,15 @@
       "hall": "coords"
     },
     {
-      "id": "line-chart",
-      "title": "Line Chart",
-      "description": "A line chart tracing the average US price of gasoline year by year from 1956 to 2010, with the line ascending in chronological order to show how prices rose and fell over time.",
-      "hall": "lines"
-    },
-    {
       "id": "hatched-stacked-bars",
       "title": "Hatched Stacked Bars",
       "description": "Wild and farmed catch in four lakes as stacked bars told apart by hatching and dots instead of color, so the chart reads in black and white.",
       "hall": "color"
     },
     {
-      "id": "pattern-palette",
-      "title": "Pattern Palette",
-      "description": "Catch by fishing method in three regions, drawn in black and white with one pattern per method and a legend that shows each pattern.",
-      "hall": "color"
-    },
-    {
       "id": "color-and-pattern",
       "title": "Color and Pattern",
       "description": "Stacked catch by lake, where the lake sets the color and hatched or dotted fills tell wild fish from farmed fish.",
-      "hall": "color"
-    },
-    {
-      "id": "stratigraphic-column",
-      "title": "Stratigraphic Column",
-      "description": "A stratigraphic column of a sedimentary section, each bed as tall as it is thick and filled with the geologist's pattern for its rock: pebbles, sand dots, shale dashes, limestone bricks and black coal.",
       "hall": "color"
     },
     {
@@ -321,12 +500,6 @@
       "title": "Rating Histogram on a Continuous Axis",
       "description": "A histogram of movie ratings in half-point bins placed on a continuous rating axis, where the empty bin from 2 to 2.5 keeps its gap.",
       "hall": "points"
-    },
-    {
-      "id": "monthly-sales-on-a-time-axis",
-      "title": "Monthly Sales on a Time Axis",
-      "description": "Daily sales binned into calendar months, each bar as wide as its month, so February is narrower than March.",
-      "hall": "time"
     },
     {
       "id": "stacked-monthly-sales-on-a-time-axis",
@@ -377,40 +550,10 @@
       "hall": "time"
     },
     {
-      "id": "seattle-highs-calendar-heatmap",
-      "title": "Seattle Highs Calendar Heatmap",
-      "description": "Four years of Seattle weather, one square per day in a column per week and a row per day of the week, shaded by the day's high temperature, with each week under the month it starts in.",
-      "hall": "time"
-    },
-    {
-      "id": "what-s-in-a-bottle-of-wine",
-      "title": "What's in a Bottle of Wine",
-      "description": "A wine bottle sliced into proportional bands by ingredient and exploded into a vertical stack, with each slice labeled by category and its share of the bottle.",
-      "hall": "coords"
-    },
-    {
       "id": "mosaic-chart",
       "title": "Mosaic Chart",
       "description": "A mosaic plot of car counts by region of origin and cylinder count, where column widths show each region's share and stacked segments show the cylinder distribution within it.",
       "hall": "grids"
-    },
-    {
-      "id": "streamgraph",
-      "title": "Streamgraph",
-      "description": "Unemployment in the six largest US industries from 2000 to 2010 as a streamgraph, the bands stacked about a baseline that moves to keep them as flat as it can.",
-      "hall": "lines"
-    },
-    {
-      "id": "stacked-area-over-time",
-      "title": "Stacked Area over Time",
-      "description": "Quarterly sales of three product categories stacked as areas on a time axis, from 2016 to 2018.",
-      "hall": "time"
-    },
-    {
-      "id": "circle-timeline",
-      "title": "Circle Timeline",
-      "description": "Quarterly sales as circles along a time axis, one row per product category, with each circle's area proportional to its sales.",
-      "hall": "time"
     },
     {
       "id": "surplus-and-deficit-line",
@@ -422,12 +565,6 @@
       "id": "categorical-color-palette",
       "title": "Categorical Color Palette",
       "description": "Fish catch totals per species as a bar chart colored by a categorical tableau10 palette.",
-      "hall": "color"
-    },
-    {
-      "id": "sequential-color-gradient",
-      "title": "Sequential Color Gradient",
-      "description": "Ascending values as a bar chart whose fill interpolates along a sequential blues gradient.",
       "hall": "color"
     },
     {
@@ -464,19 +601,13 @@
       "id": "stacked-bar-with-centered-labels",
       "title": "Stacked Bar with Centered Labels",
       "description": "Catch counts by lake stacked by species, with each segment's value centered inside it in auto-contrasting text.",
-      "hall": "bars"
-    },
-    {
-      "id": "labeled-heatmap",
-      "title": "Labeled Heatmap",
-      "description": "A day-by-hour heatmap shaded along a blue gradient with each cell's value labeled in auto-contrasting text.",
-      "hall": "grids"
+      "hall": "annotations"
     },
     {
       "id": "normalized-stacked-bar-with-labels",
       "title": "Normalized Stacked Bar with Labels",
       "description": "US population by age group split into Male and Female shares, normalized so each horizontal bar spans 100% with raw counts labeled inside.",
-      "hall": "bars"
+      "hall": "annotations"
     },
     {
       "id": "ribbon-chart-with-flexible-gaps",
@@ -503,28 +634,10 @@
       "hall": "color"
     },
     {
-      "id": "paper-cutout-streamgraph",
-      "title": "Paper Cutout Streamgraph",
-      "description": "Unemployment in the six largest US industries from 2000 to 2010 as a streamgraph whose bands each cast a soft shadow, as if cut from colored paper and layered.",
-      "hall": "color"
-    },
-    {
-      "id": "ridgeline-chart",
-      "title": "Ridgeline Chart",
-      "description": "A ridgeline chart of Seattle's daily high temperatures by month, with each month's density silhouette overlapping the row above, a thin rule under every baseline, and month names in the left margin instead of a shared y axis.",
-      "hall": "lines"
-    },
-    {
       "id": "ribbon-chart",
       "title": "Ribbon Chart",
       "description": "A ribbon chart tracking fish catch by species across six lakes, where each species' band is reordered at every lake so the largest sits on top and ribbons cross as rankings change.",
       "hall": "lines"
-    },
-    {
-      "id": "polar-ribbon-chart",
-      "title": "Polar Ribbon Chart",
-      "description": "The lake-by-lake fish catch ribbons wrapped around a polar layout, coiling each species into a swirling spiral of nested colored bands.",
-      "hall": "coords"
     },
     {
       "id": "2d-histogram-of-movie-ratings",
@@ -536,12 +649,6 @@
       "id": "penguin-counts-by-flipper-length-and-body-mass",
       "title": "Penguin Counts by Flipper Length and Body Mass",
       "description": "Penguins binned by flipper length and body mass, with the number of penguins in each cell written at the cell's center.",
-      "hall": "grids"
-    },
-    {
-      "id": "hexbin-of-us-airports",
-      "title": "Hexbin of US Airports",
-      "description": "The airports of the contiguous United States binned into hexagons one degree of longitude and latitude in radius, each hexagon colored by how many airports fall in it.",
       "hall": "grids"
     },
     {
@@ -569,16 +676,10 @@
       "hall": "grids"
     },
     {
-      "id": "flower-chart",
-      "title": "Flower Chart",
-      "description": "A distribution rendered as a meadow, where each binned count grows a layered flower of colored petals atop a green stem.",
-      "hall": "coords"
-    },
-    {
       "id": "bar-chart-with-value-labels",
       "title": "Bar Chart with Value Labels",
       "description": "A bar chart of total fish catch per lake with each bar's total annotated above it.",
-      "hall": "bars"
+      "hall": "annotations"
     },
     {
       "id": "bar-chart",
@@ -587,27 +688,9 @@
       "hall": "bars"
     },
     {
-      "id": "grouped-bar-chart",
-      "title": "Grouped Bar Chart",
-      "description": "Fish catch counts per lake, with bars grouped side by side by species.",
-      "hall": "bars"
-    },
-    {
-      "id": "diverging-likert-chart",
-      "title": "Diverging Likert Chart",
-      "description": "Survey answers stacked in the order of the response scale, with every row centered on the middle of its Neutral bar.",
-      "hall": "bars"
-    },
-    {
       "id": "diverging-likert-chart-with-gaps",
       "title": "Diverging Likert Chart With Gaps",
       "description": "Survey answers laid out with a small gap between each response, every row centered on the middle of its Neutral bar.",
-      "hall": "bars"
-    },
-    {
-      "id": "population-pyramid",
-      "title": "Population Pyramid",
-      "description": "Women and men in each age band drawn outward from a shared center, so the two sides of the population compare at a glance.",
       "hall": "bars"
     },
     {
@@ -623,16 +706,10 @@
       "hall": "bars"
     },
     {
-      "id": "stacked-bar-chart",
-      "title": "Stacked Bar Chart",
-      "description": "Fish catch counts per lake, with each bar split into stacked species segments.",
-      "hall": "bars"
-    },
-    {
       "id": "stacked-bar-chart-with-labels",
       "title": "Stacked Bar Chart with Labels",
       "description": "A stacked bar chart of fish catch counts per lake, with each species segment labeled in place.",
-      "hall": "bars"
+      "hall": "annotations"
     },
     {
       "id": "titanic-unit-histogram",
@@ -651,12 +728,6 @@
       "title": "Titanic Fare Circle Treemap",
       "description": "Each Titanic passenger drawn as a circle sized by fare paid and colored by survival, packed into a squarified treemap and faceted by passenger class.",
       "hall": "trees"
-    },
-    {
-      "id": "titanic-unit-mosaic",
-      "title": "Titanic Unit Mosaic",
-      "description": "The headline Atom unit mosaic: Titanic passengers as dots, blocked into class \u00d7 sex rows and survived columns, where each count-proportional cell is filled one dot per passenger and colored by survival.",
-      "hall": "grids"
     },
     {
       "id": "titanic-survival-mosaic",
@@ -761,12 +832,6 @@
       "hall": "motion"
     },
     {
-      "id": "bird-migration-d-trails",
-      "title": "Bird Migration D: Trails",
-      "description": "Adding animated path trails for the previous twenty days, with the current day's positions at full opacity.",
-      "hall": "motion"
-    },
-    {
       "id": "bird-migration-e-controls",
       "title": "Bird Migration E: Controls",
       "description": "Adding an interactive slider to scrub through the animation, with a play/pause button; dragging the slider pauses the clock and seeking is exact.",
@@ -776,24 +841,6 @@
       "id": "gapminder-animated",
       "title": "Gapminder Animated",
       "description": "Fifty years of every country's fertility rate and life expectancy, played as an animation in which each country is one moving dot.",
-      "hall": "motion"
-    },
-    {
-      "id": "gapminder-trails",
-      "title": "Gapminder Trails",
-      "description": "Five countries' fertility rate and life expectancy from 1955 to 2005, each a dot moving through the years that leaves a trail of its past years behind it.",
-      "hall": "motion"
-    },
-    {
-      "id": "connected-scatter-plot-animated",
-      "title": "Connected Scatter Plot Animated",
-      "description": "Fifty-five years of miles driven per person against the price of gas, with the line drawn in year by year as the animation plays.",
-      "hall": "motion"
-    },
-    {
-      "id": "bar-chart-race",
-      "title": "Bar Chart Race",
-      "description": "Twenty years of brand values as an animated bar chart race, in which every brand slides to its new rank as the years go by.",
       "hall": "motion"
     },
     {
@@ -807,12 +854,6 @@
       "title": "Icicle Chart",
       "description": "Titanic passengers broken down by class and then survival as an icicle diagram, with nested rectangles in successive columns sized to encode each group's count.",
       "hall": "trees"
-    },
-    {
-      "id": "violin-plot",
-      "title": "Violin Plot",
-      "description": "Body-mass distributions for three penguin species drawn as violins, where each silhouette's width shows the density of measurements at that value.",
-      "hall": "points"
     },
     {
       "id": "balloon-chart",
@@ -857,12 +898,6 @@
       "hall": "trees"
     },
     {
-      "id": "bump-chart",
-      "title": "Bump Chart",
-      "description": "A bump chart tracing the popularity ranking of new-car colors from 2000 to 2015, with one colored line per color rising and falling through the yearly rank positions.",
-      "hall": "lines"
-    },
-    {
       "id": "sankey-tree",
       "title": "Sankey Tree",
       "description": "A branching flow diagram where the width of each tapering band encodes the magnitude of a quantity as it splits across successive tiers.",
@@ -899,12 +934,6 @@
       "hall": "diagrams"
     },
     {
-      "id": "quantum-circuit-equivalence",
-      "title": "Quantum Circuit Equivalence",
-      "description": "A quantum-circuit diagram showing a controlled-Z gate is equivalent to an H-CNOT-H sequence, with control dots wired to their gates and the CNOT called out in a highlighted box.",
-      "hall": "diagrams"
-    },
-    {
       "id": "three-point-set-topologies",
       "title": "Three-Point Set Topologies",
       "description": "Nine point-set topologies on the same three labeled points, each drawn as nested ellipse neighbourhood outlines around the points they contain.",
@@ -929,21 +958,9 @@
       "hall": "diagrams"
     },
     {
-      "id": "pulley-diagram",
-      "title": "Pulley Diagram",
-      "description": "A constraint-based physics diagram of three pulley wheels suspended from a ceiling bar by labeled ropes, lifting two hanging weights.",
-      "hall": "diagrams"
-    },
-    {
       "id": "insertion-sort",
       "title": "Insertion Sort",
       "description": "An insertion sort trace rendered as a stack of array stages, each with a dashed border around its sorted prefix and an arrow showing the element being moved into place.",
-      "hall": "diagrams"
-    },
-    {
-      "id": "python-tutor-memory-diagram",
-      "title": "Python Tutor Memory Diagram",
-      "description": "A Python Tutor style runtime memory diagram showing a global frame of variables whose pointers fan out with arrows into a heap of linked tuples.",
       "hall": "diagrams"
     },
     {
@@ -968,12 +985,6 @@
       "id": "gotree-spiral-layout",
       "title": "GoTree: Spiral Layout",
       "description": "A spiral tree layout distributing nodes along both angular and radial axes to wind the hierarchy outward.",
-      "hall": "trees"
-    },
-    {
-      "id": "gotree-sunburst",
-      "title": "GoTree: Sunburst",
-      "description": "A sunburst diagram drawing the hierarchy as nested arc wedges radiating from the root.",
       "hall": "trees"
     },
     {
@@ -1022,12 +1033,6 @@
       "id": "gotree-hv-drawing",
       "title": "GoTree: HV Drawing",
       "description": "An HV-drawing that alternates horizontal and vertical placement by depth to draw the tree as a compact staircase.",
-      "hall": "trees"
-    },
-    {
-      "id": "gotree-node-link-tree",
-      "title": "GoTree: Node-Link Tree",
-      "description": "A classic top-down node-link tree diagram with depth-colored circular nodes connected to their children.",
       "hall": "trees"
     },
     {
