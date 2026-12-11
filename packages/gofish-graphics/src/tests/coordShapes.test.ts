@@ -17,6 +17,7 @@ const {
   chart,
   rect,
   spread,
+  stack,
   scatter,
   line,
   ellipse,
@@ -61,12 +62,15 @@ function alongMap() {
     flat.budget[0] === 100
   );
   check(
-    "along a straight line left to right is the identity: (s, d) is (s, d)",
+    "along a straight line left to right is the identity: (s, d) is (s, d), in coordinates and in lanes",
     [
       [0, 0],
       [30, 10],
       [100, 50],
-    ].every(([s, d]) => near(flat.transform([s, d]), [s, d]))
+    ].every(
+      ([s, d]) =>
+        near(flat.transform([s, d]), [s, d]) && near(flat.lane([s, d]), [s, d])
+    )
   );
   // Arc length: a path of pieces 5 and 6 long.
   const bent = mapOn(
@@ -116,16 +120,23 @@ function alongMap() {
     2 * r,
     2 * r,
   ]);
+  const lanes = { transform: circle.lane };
   check(
-    "along a circle, x is length on the page at every y: 50 of x is 50 px at 0, 10 and 30 out",
-    [0, 10, 30].every((d) => within(drawnLength(circle, 10, 60, d), 50))
+    "along a circle, x is length along it, and a line of constant x is its normal: 60 of x is the same angle 0 and 20 out",
+    [0, 20].every(
+      (d) => Math.abs(angleAt(circle, [r, r], 60, d) - 60 / r) < 0.01
+    )
   );
   check(
-    "a line out from the circle is longer than it: 60 of x is a smaller angle 20 out",
-    Math.abs(angleAt(circle, [r, r], 60, 20) - 60 / (r + 20)) < 0.01
+    "a lane keeps length: 50 of x is 50 px in the lanes 0, 10 and 30 out",
+    [0, 10, 30].every((d) => within(drawnLength(lanes, 10, 60, d), 50))
   );
   check(
-    "x's budget is the shortest line in the band: out from the circle, the circle",
+    "a lane out from the circle is longer than it: 60 of x is a smaller angle 20 out",
+    Math.abs(angleAt(lanes, [r, r], 60, 20) - 60 / (r + 20)) < 0.01
+  );
+  check(
+    "x's budget is the shortest lane in the band: out from the circle, the circle",
     Math.abs(circle.budget[0] - 2 * Math.PI * r) < 0.05
   );
   // The same circle the other way round: y is in toward its center.
@@ -136,10 +147,38 @@ function alongMap() {
     [2 * r, 2 * r]
   );
   check(
-    "in toward the center, the lines are shorter: 50 of x is still 50 px, and the budget is the line 30 in",
-    [0, 10, 30].every((d) => within(drawnLength(inward, 10, 60, d), 50)) &&
-      Math.abs(inward.budget[0] - 2 * Math.PI * (r - 30)) < 0.05,
+    "in toward the center, the lanes are shorter: 50 of x is still 50 px, and the budget is the lane 30 in",
+    [0, 10, 30].every((d) =>
+      within(drawnLength({ transform: inward.lane }, 10, 60, d), 50)
+    ) && Math.abs(inward.budget[0] - 2 * Math.PI * (r - 30)) < 0.05,
     inward.budget
+  );
+
+  // A sine, sampled: a line of constant x meets it square, as the smooth
+  // curve's normal, within half a degree.
+  const W = 560;
+  const H = 230;
+  const sine: Pt[] = Array.from({ length: 201 }, (_, i) => {
+    const u = (8 * i) / 200;
+    return [(u / 8) * W, H / 2 - (H / 2) * Math.sin((Math.PI * u) / 4)];
+  });
+  const wave = mapOn(Coord.along({}, { width: 50 }), sine, false, [W, H]);
+  let worst = 0;
+  for (let x = 1; x < wave.budget[0] - 1; x += 0.37) {
+    const a = wave.transform([x, 0]);
+    const b = wave.transform([x, 40]);
+    // The sine's slope where the line meets it, in the plane, y up.
+    const u = (a[0] / W) * 8;
+    const slope = (H / 2) * (Math.PI / 4) * Math.cos((Math.PI * u) / 4) * (8 / W);
+    const turn =
+      Math.atan2(b[1] - a[1], b[0] - a[0]) - Math.atan2(slope, 1);
+    const deg = Math.abs((((turn * 180) / Math.PI + 540) % 360) - 180);
+    worst = Math.max(worst, Math.abs(deg - 90));
+  }
+  check(
+    "along a sine, a line of constant x is the sine's normal, within half a degree",
+    worst < 0.5,
+    worst
   );
 }
 
@@ -175,9 +214,9 @@ function alongSpiral() {
   }
   const spiral = mapOn(Coord.along({}, { width: 72 }), pts, false, [500, 500]);
   check(
-    "along a spiral, a unit of x is a pixel on the page at 0, 12, 36 and 72 out",
+    "along a spiral, a lane keeps length: a unit of x is a pixel on the page 0, 12, 36 and 72 out",
     [0, 12, 36, 72].every((d) =>
-      within(drawnLength(spiral, 200, 1200, d, 4000), 1000)
+      within(drawnLength({ transform: spiral.lane }, 200, 1200, d, 4000), 1000)
     )
   );
 }
@@ -332,6 +371,38 @@ const bboxOf = (i: any): number[] => {
   return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
 };
 
+/** The points of a path item's `d` (M, L, C, Z), its curves flattened. */
+const pathPoints = (d: string): Pt[] => {
+  const toks = d.match(/[MLCZ]|-?\d+(\.\d+)?(e-?\d+)?/g)!;
+  const out: Pt[] = [];
+  let cmd = "M";
+  for (let i = 0; i < toks.length; ) {
+    if (/[MLCZ]/.test(toks[i])) cmd = toks[i++];
+    if (cmd === "Z") {
+      out.push(out[0]);
+      continue;
+    }
+    const v = toks.slice(i, (i += cmd === "C" ? 6 : 2)).map(Number);
+    if (cmd !== "C") {
+      out.push([v[0], v[1]]);
+      continue;
+    }
+    const p = [out[out.length - 1], [v[0], v[1]], [v[2], v[3]], [v[4], v[5]]];
+    for (let k = 1; k <= 20; k++) {
+      const t = k / 20;
+      const w = [(1 - t) ** 3, 3 * (1 - t) ** 2 * t, 3 * (1 - t) * t * t, t ** 3];
+      out.push([0, 1].map((c) => w.reduce((a, wj, j) => a + wj * p[j][c], 0)) as Pt);
+    }
+  }
+  return out;
+};
+const polylineLength = (pts: Pt[]) =>
+  pts.reduce(
+    (a, p, i) =>
+      i === 0 ? 0 : a + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]),
+    0
+  );
+
 const bars = [
   { k: "A", v: 1 },
   { k: "B", v: 3 },
@@ -404,6 +475,108 @@ async function charts() {
       Math.abs(widths[2] - 8) < 0.5 &&
       Math.abs(widths[1] - widths[3]) < 1e-6,
     widths
+  );
+
+  // Bars placed across a circle only by pixels are in lanes, and a lane
+  // keeps length: a unit of value is as long in every lane.
+  const ring = (opts = {}) =>
+    Coord.along(ellipse({ w: 200, h: 200 }), { width: 40, ...opts });
+  const laneBars = await chart(
+    [
+      { k: "A", v: 30 },
+      { k: "B", v: 60 },
+      { k: "C", v: 90 },
+    ],
+    { coord: ring(), axes: false, padding: 0 }
+  )
+    .flow(spread({ by: "k", dir: "y", spacing: 4 }))
+    .mark(rect({ w: "v", h: 6 }))
+    .toDisplayList({ w: 300, h: 300 });
+  const perUnit = items(laneBars).map(
+    (i: any, k: number) => polylineLength(pathPoints(i.d)) / [30, 60, 90][k]
+  );
+  check(
+    "pixel lanes along a circle keep length: a unit of value is as long in each lane, within 0.5%",
+    perUnit.length === 3 &&
+      perUnit.every((u: number) => within(u, perUnit[0])),
+    perUnit
+  );
+
+  // Bars of data height stand on the circle in its coordinates: a line of
+  // constant x is the normal, so a bar's outer edge spans its inner edge's
+  // angle.
+  const standing = await chart(
+    ["A", "B", "C", "D"].map((k) => ({ k, v: 1 })),
+    { coord: ring(), axes: false, padding: 0 }
+  )
+    .flow(spread({ by: "k", dir: "x" }))
+    .mark(rect({ h: "v" }))
+    .toDisplayList({ w: 300, h: 300 });
+  const ringPts = items(standing).map((i: any) => pathPoints(i.d));
+  const all = ringPts.flat();
+  const center: Pt = [0, 1].map(
+    (c) =>
+      (Math.min(...all.map((p: Pt) => p[c])) +
+        Math.max(...all.map((p: Pt) => p[c]))) /
+      2
+  ) as Pt;
+  const spans = ringPts.map((pts: Pt[]) => {
+    const radius = (p: Pt) => Math.hypot(p[0] - center[0], p[1] - center[1]);
+    const mid = pts[Math.floor(pts.length / 2)];
+    const angle = (p: Pt) => {
+      const a =
+        Math.atan2(p[1] - center[1], p[0] - center[0]) -
+        Math.atan2(mid[1] - center[1], mid[0] - center[0]);
+      return Math.atan2(Math.sin(a), Math.cos(a));
+    };
+    const rs = pts.map(radius);
+    const [lo, hi] = [Math.min(...rs), Math.max(...rs)];
+    const span = (pick: (r: number) => boolean) => {
+      const as = pts.filter((p) => pick(radius(p))).map(angle);
+      return ((Math.max(...as) - Math.min(...as)) * 180) / Math.PI;
+    };
+    return [span((r) => r < lo + 0.5), span((r) => r > hi - 0.5)];
+  });
+  check(
+    "bars of data height along a circle have square sides: the outer edge spans the inner edge's angle, within half a degree",
+    spans.length === 4 &&
+      spans.every(([inner, outer]: number[]) => Math.abs(inner - outer) < 0.5),
+    spans
+  );
+
+  // A stack along x in a pixel lane is one parameterization of the lane
+  // from its start: each segment starts where the one before it ends.
+  const sine = chart(
+    Array.from({ length: 101 }, (_, i) => ({
+      x: i / 10,
+      y: Math.sin(i / 10),
+    })),
+    { axes: false }
+  )
+    .flow(scatter({ x: "x", y: "y" }))
+    .mark(line());
+  const stacked = await chart(
+    ["p", "q"].flatMap((lane) =>
+      ["A", "B", "C"].map((k, i) => ({ lane, k, v: [2, 3, 1][i] }))
+    ),
+    { coord: Coord.along(sine, { width: 50 }), axes: false, padding: 0 }
+  )
+    .flow(
+      spread({ by: "lane", dir: "y", spacing: 20 }),
+      stack({ by: "k", dir: "x" })
+    )
+    .mark(rect({ w: "v", h: 8 }))
+    .toDisplayList({ w: 400, h: 200 });
+  const segs = items(stacked).map((i: any) => pathPoints(i.d));
+  const joins = [0, 1, 3, 4].map((i) => {
+    const end = segs[i][segs[i].length - 1];
+    const start = segs[i + 1][0];
+    return Math.hypot(end[0] - start[0], end[1] - start[1]);
+  });
+  check(
+    "a stack in a pixel lane is continuous: each segment starts where the one before it ends",
+    segs.length === 6 && joins.every((d) => d < 0.01),
+    joins
   );
 
   // A coord with no size of its own solves its plot so all it draws fits

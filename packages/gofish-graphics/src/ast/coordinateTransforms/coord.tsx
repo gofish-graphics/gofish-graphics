@@ -95,6 +95,19 @@ export type AxisTraits = {
 export type CoordinateTransform = {
   type: string;
   transform: (point: [number, number]) => [number, number];
+  /**
+   * The map for a mark placed across `x` only by pixels: nothing from the
+   * mark up to the coord carries data on `y`, so its `y` is a pixel offset
+   * `d`, not a coordinate (a lane of a `spread` with pixel spacing, a bar
+   * of pixel thickness). Such a mark is in a lane, a copy of the `x` axis
+   * moved `d` pixels across, and a copy of an axis keeps that axis's
+   * measure: the point `(x, d)` is `x` along that lane as the `x` axis
+   * measures it. Absent: `transform`, which keeps it in every space whose
+   * `x` measures no length (polar's angle: a ring moved out by pixels
+   * keeps its angles). `Coord.along`'s `x` is length, so it gives one: a
+   * lane's `x` is its own length.
+   */
+  lane?: (point: [number, number]) => [number, number];
   // inferDomain: ({ width, height }: { width: number; height: number }) => Interval[];
   domain: [Interval, Interval];
   /**
@@ -167,6 +180,9 @@ export type CoordinateTransform = {
   }) => {
     budget: [number, number];
     transform: (point: [number, number]) => [number, number];
+    /** The lanes of the `x` axis ({@link CoordinateTransform.lane}), in
+     *  the frame `transform` maps to. */
+    lane?: (point: [number, number]) => [number, number];
     /**
      * The window's extent in PIXELS under `transform` — the very measurement
      * `fit` already had to take to compute its scale factor, handed back so the
@@ -309,13 +325,17 @@ const boxOnAxis = (
  * space's handedness meets the canvas's.
  */
 export const inPixels = (t: CoordinateTransform): CoordinateTransform => {
-  const { facing, outline } = t;
+  const { facing, outline, lane } = t;
+  const reflected =
+    (f: (p: [number, number]) => [number, number]) =>
+    ([x, y]: [number, number]): [number, number] => {
+      const [px, py] = f([x, -y]);
+      return [px, -py];
+    };
   return {
     ...t,
-    transform: ([x, y]) => {
-      const [px, py] = t.transform([x, -y]);
-      return [px, -py];
-    },
+    transform: reflected(t.transform),
+    lane: lane && reflected(lane),
     facing: facing && (([x, y]) => facing([x, -y])),
     outline: outline?.map(([x, y]) => [x, -y]),
   };
@@ -946,6 +966,7 @@ export const coord = createNodeOperator(
         effectiveTransform = {
           ...coordTransform,
           transform: fitted.transform,
+          lane: fitted.lane,
           facing: fitted.facing,
           outline: fitted.outline,
         };

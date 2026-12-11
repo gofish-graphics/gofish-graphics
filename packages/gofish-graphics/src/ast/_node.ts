@@ -3813,6 +3813,18 @@ export class GoFishNode {
     }
 
     const transform = transformOverride ?? this._displayTransform;
+    // A mark placed across `x` only by pixels is drawn in a lane of the
+    // space (`CoordinateTransform.lane`); a node with children lowers them
+    // through the space, and each picks for itself.
+    if (
+      coordinateTransform?.lane !== undefined &&
+      this.children.length === 0 &&
+      this.inPixelLane()
+    )
+      coordinateTransform = {
+        ...coordinateTransform,
+        transform: coordinateTransform.lane,
+      };
     const pageBox = this.pageBox(transform, toPixel, coordinateTransform);
     // The bake lowers the children of a node with no lowering of its own
     // directly, unless the node is filtered: then it lowers them here, where
@@ -3838,6 +3850,26 @@ export class GoFishNode {
     if (visibility === "shape") markShapeOnly(drawn);
     session.drawn?.set(this, drawn);
     return drawn;
+  }
+
+  /**
+   * Whether this node is placed across `x` only by pixels inside its
+   * coordinate space: nothing from it up to the space carries data on `y`
+   * (a continuous underlying space), so its `y` there is a pixel offset,
+   * not a coordinate ({@link CoordinateTransform.lane}). A label sits
+   * where its mark is, so it asks its mark.
+   */
+  private inPixelLane(): boolean {
+    if (this._attachedTo) return this._attachedTo.inPixelLane();
+    for (
+      let n: GoFishNode | undefined = this;
+      n && n.type !== "coord";
+      n = n.parent
+    ) {
+      const y = n._underlyingSpace?.[1];
+      if (y !== undefined && isCONTINUOUS(y)) return false;
+    }
+    return true;
   }
 
   /** This node's box on the page when it is drawn at `transform`

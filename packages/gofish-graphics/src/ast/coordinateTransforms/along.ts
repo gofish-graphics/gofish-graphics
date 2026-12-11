@@ -16,18 +16,25 @@ export type AlongOptions = {
 };
 
 /**
- * Coordinates along a path: `y` is the distance to its left, in a frame
- * whose y runs up (a path's left is the screen's left of travel when the
- * path runs up the page), and `x` is length along the line at that `y`,
- * the path's offset curve, from the path's normal at its start. So a unit
- * of `x` is a pixel on the page at every `y`: a line on the outside of a
- * turn is longer than the path, one on the inside shorter. Along a straight
- * line from left to right `y` is up, so it is the plain chart.
+ * Coordinates along a path: `x` is length along the path, and `y` is the
+ * distance to its left, in a frame whose y runs up (a path's left is the
+ * screen's left of travel when the path runs up the page). A line of
+ * constant `x` is the path's normal there, so a bar standing on the path
+ * has square sides. Along a straight line from left to right `y` is up, so
+ * it is the plain chart.
+ *
+ * A mark placed across the path only by pixels is in a lane
+ * ({@link CoordinateTransform.lane}): a copy of the path moved that many
+ * pixels to its left, which keeps the path's measure, length. Its `x` is
+ * length along the lane, from the path's normal at its start, so a lane
+ * on the outside of a turn is longer than the path and one on the inside
+ * shorter, and a unit of `x` is the same length on the page in every lane.
  *
  * Its content is fit to the path like any axis: the budget on `x` is the
- * length of the shortest line in its band, so the longest bar fits at
- * every `y`, and on `y` the `width` across. A path with ends goes on straight past them, along its
- * tangents, for content that reaches past the budget.
+ * length of the shortest lane in its band (the path is one), so the
+ * longest bar fits in every lane, and on `y` the `width` across. A path
+ * with ends goes on straight past them, along its tangents, for content
+ * that reaches past the budget.
  *
  * The path is the operand ({@link CoordinateTransform.operand}): an inline
  * shape, laid out in the coord's room (with no size of its own it fills
@@ -72,7 +79,7 @@ export const along = (
         // band beside it is drawn past it, in pixels.
         return {
           budget,
-          ...placePlane(band.at, budget, box),
+          ...placePlane(band.at, budget, box, band.lane),
         };
       },
     },
@@ -81,19 +88,21 @@ export const along = (
 };
 
 /**
- * A polyline as a band: the point `x` along the line at distance `d` to its
- * left. Each piece of that line is the piece of the path moved `d` along
- * its normal, and pieces meet at mitered corners, so the line is the
- * path's offset curve, and `x` is its own length, from the path's normal at
- * its start (`(1 - κd)` per unit of the path, κ its turning, summed over a
- * table of the path's corners and inverted by bisection). Past the ends the
- * lines go on along the first and last tangents.
+ * A polyline as a band. `at(s, d)` is the point `s` along the path, moved
+ * `d` along its normal there, to its left. The pieces of the line at
+ * distance `d` meet at mitered corners, so it is the path's offset curve,
+ * a lane, and `lane(x, d)` is the point `x` along it by its own length,
+ * from the path's normal at its start (`(1 - κd)` per unit of the path, κ
+ * its turning, summed over a table of the path's corners and inverted by
+ * bisection). Past the ends the band goes on along the first and last
+ * tangents.
  */
 export const pathBand = (
   input: readonly PlanePoint[]
 ): {
   shortest: (w: number) => number;
-  at: (x: number, d: number) => PlanePoint;
+  at: (s: number, d: number) => PlanePoint;
+  lane: (x: number, d: number) => PlanePoint;
 } => {
   // Repeated points have no direction.
   const P: PlanePoint[] = [];
@@ -235,5 +244,5 @@ export const pathBand = (
     }
     return Math.min(lengthOf(0), lengthOf(w), lengthOf((a + b) / 2));
   };
-  return { shortest, at: (x, d) => point(sAt(x, d), d) };
+  return { shortest, at: point, lane: (x, d) => point(sAt(x, d), d) };
 };

@@ -116,26 +116,42 @@ export const planeImage = (
  * that box: the box of the shape the space is built on, at 0 and
  * `plotSize`, or else the map's image.
  * `image` is the image of the whole budget in the same frame, which may
- * reach past it: the band of an `along` beside its path.
+ * reach past it: the band of an `along` beside its path. A space whose
+ * lanes keep a measure the map does not (`along`'s length) gives them as
+ * `lane` ({@link CoordinateTransform.lane}), placed the same way, and the
+ * image holds them too.
  */
 export const placePlane = (
   map: (u: number, v: number) => PlanePoint,
   budget: [number, number],
-  plotSize?: [number, number]
+  plotSize?: [number, number],
+  lane?: (u: number, v: number) => PlanePoint
 ): {
   transform: (p: [number, number]) => [number, number];
+  lane?: (p: [number, number]) => [number, number];
   extent: { width: number; height: number };
   image: BoundingBox;
 } => {
   const image = planeImage(map, budget);
+  if (lane !== undefined) {
+    const lanes = planeImage(lane, budget);
+    image.minX = Math.min(image.minX, lanes.minX);
+    image.minY = Math.min(image.minY, lanes.minY);
+    image.maxX = Math.max(image.maxX, lanes.maxX);
+    image.maxY = Math.max(image.maxY, lanes.maxY);
+  }
   const box = plotSize
     ? { minX: 0, minY: 0, maxX: plotSize[0], maxY: plotSize[1] }
     : image;
-  return {
-    transform: ([u, v]) => {
-      const [x, y] = map(u, v);
+  const placed =
+    (f: (u: number, v: number) => PlanePoint) =>
+    ([u, v]: [number, number]): [number, number] => {
+      const [x, y] = f(u, v);
       return [x - box.minX, y - box.minY];
-    },
+    };
+  return {
+    transform: placed(map),
+    ...(lane !== undefined ? { lane: placed(lane) } : {}),
     extent: { width: box.maxX - box.minX, height: box.maxY - box.minY },
     image: {
       minX: image.minX - box.minX,
