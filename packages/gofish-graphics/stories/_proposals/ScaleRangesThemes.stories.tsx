@@ -23,6 +23,8 @@ import {
   Trait,
   Tone,
   Theme,
+  TextStyle,
+  Font,
 } from "../../src/lib";
 import { penguins } from "../../src/data/penguins";
 import { seafood } from "../../src/data/catch";
@@ -35,185 +37,103 @@ const meta: Meta = {
 };
 export default meta;
 
-// ─── Helpers ─────────────────────────────────────────────────────────────────
+// ─── A. Text styles ──────────────────────────────────────────────────────────
 
-type Theme = {
-  body: number; // body size; every role scales by body / 12
-  fontFamily?: string;
-  ink: string;
-  muted: string;
-  paper?: string;
-  palette?: string[];
-  /** What today's gray chrome (tick labels, axis titles, legend labels,
-   *  axis lines and ticks) becomes. Default: the muted color. */
-  chrome?: string;
-};
-
-/** PROTOTYPE HACK: today's axes and legends take no font size, family or
- *  color, so once the chart is in the DOM, walk the SVG and restyle the
- *  chrome: scale the chrome text (today's 10 and 11 px) by `body / 12`, set
- *  every text's family, and repaint gray chrome. Layout ran with the old
- *  metrics, so each restyled chrome text is shifted to keep its anchor:
- *  numbers (y ticks) keep their right edge, legend labels their left edge,
- *  everything else its center. */
-const restyleChrome = (container: HTMLElement, t: Theme) => {
-  const k = t.body / 12;
-  const chrome = t.chrome ?? t.muted;
-  const isGray = (v: string | null) =>
-    v === "gray" || v === "grey" || v === "#808080";
-  const apply = () => {
-    container.querySelectorAll("text").forEach((el) => {
-      if (el.dataset.restyled) return;
-      el.dataset.restyled = "1";
-      const before = el.getBBox();
-      const fs = parseFloat(el.getAttribute("font-size") ?? "");
-      const isChrome = isGray(el.getAttribute("fill"));
-      if (k !== 1 && isChrome && (fs === 10 || fs === 11))
-        el.setAttribute("font-size", String(fs * k));
-      if (t.fontFamily) el.setAttribute("font-family", t.fontFamily);
-      if (isChrome) el.setAttribute("fill", chrome);
-      const after = el.getBBox();
-      if (el.getAttribute("transform")) return;
-      const prev = el.previousElementSibling;
-      const isLegend =
-        prev?.tagName === "rect" &&
-        prev.getAttribute("width") === "10" &&
-        prev.getAttribute("height") === "10";
-      const numeric = /^-?[\d.,]+$/.test((el.textContent ?? "").trim());
-      const dx = isLegend
-        ? before.x - after.x
-        : isChrome && numeric
-          ? before.x + before.width - (after.x + after.width)
-          : before.x + before.width / 2 - (after.x + after.width / 2);
-      const x = parseFloat(el.getAttribute("x") ?? "0");
-      el.setAttribute("x", String(x + dx));
-    });
-    // Grown chrome text may pass the canvas the layout measured.
-    container.querySelectorAll("svg").forEach((svg) => {
-      svg.style.overflow = "visible";
-      svg.style.marginRight = "24px";
-    });
-    container.querySelectorAll("rect, line, path").forEach((el) => {
-      if (isGray(el.getAttribute("fill"))) el.setAttribute("fill", chrome);
-      if (isGray(el.getAttribute("stroke"))) el.setAttribute("stroke", chrome);
-    });
-  };
-  new MutationObserver(apply).observe(container, {
-    childList: true,
-    subtree: true,
-  });
-  apply();
-  if (t.paper) {
-    container.style.background = t.paper;
-    container.style.padding = "16px";
-  }
-};
-
-/** The role table, at body 12: title 18/600, subtitle 14, body 12, label 11,
- *  caption 10. Every role scales with the body. */
-const roles = (body: number) => {
-  const k = body / 12;
-  return { title: 18 * k, subtitle: 14 * k, body: 12 * k, label: 11 * k, caption: 10 * k };
-};
-
-const seafoodFigure = (t: Theme, w: number) => {
-  const r = roles(t.body);
-  const fam = t.fontFamily ? { fontFamily: t.fontFamily } : {};
-  // Today a stack only adds data amounts; a column of texts and a chart is
-  // a spread with a pixel gap.
-  return spread({ dir: "y", spacing: 6 * (t.body / 12), alignment: "start" }, [
-    text({
-      text: "Seafood catch by lake",
-      fontSize: r.title,
-      fontWeight: 600,
-      fill: t.ink,
-      ...fam,
-    }),
-    text({
-      text: "Fish counted in six lakes, by species",
-      fontSize: r.subtitle,
-      fill: t.muted,
-      ...fam,
-    }),
-    chart(seafood, {
-      w,
-      h: 260,
-      ...(t.palette
-        ? { scales: { species: { color: Color.palette(t.palette) } } }
-        : {}),
-    })
-      .flow(
-        // On the spread the label is one per lake (the bar's total); on the
-        // stack it goes to every segment.
-        spread({ by: "lake", dir: "x" }).label(field("count").sum(), {
-          placement: "outset-top",
-          fontSize: r.label,
-          color: t.ink,
-          ...fam,
-        }),
-        stack({ by: "species", dir: "y" })
-      )
-      .mark(
-        rect({
-          h: "count",
-          fill: "species",
-          ...(t.paper ? { stroke: t.paper, strokeWidth: 1 } : {}),
-        })
-      ),
-    text({
-      text: "Source: example data",
-      fontSize: r.caption,
-      fill: t.muted,
-      ...fam,
-    }),
-  ]);
-};
-
-const renderFigure = (t: Theme, w: number) => {
+/** A titled figure: every text names a text style and a tone, and no font
+ *  size is written. The axes and the bar labels read the same styles. The
+ *  page color is the container's background, set by hand: a theme draws no
+ *  page yet. */
+const seafoodFigure = (scales: object, w: number, paper?: string) => {
   const container = initializeContainer();
   container.style.display = "inline-block";
-  seafoodFigure(t, w).render(container);
-  restyleChrome(container, t);
+  if (paper) {
+    container.style.background = paper;
+    container.style.padding = "16px";
+  }
+  layer({ scales }, [
+    spread({ dir: "y", spacing: 6, alignment: "start" }, [
+      text({
+        text: "Seafood catch by lake",
+        font: TextStyle("title"),
+        fill: Tone("ink"),
+      }),
+      text({
+        text: "Fish counted in six lakes, by species",
+        font: TextStyle("subtitle"),
+        fill: Tone("muted"),
+      }),
+      chart(seafood, { w, h: 260 })
+        .flow(
+          // On the spread the label is one per lake (the bar's total).
+          spread({ by: "lake", dir: "x" }).label(field("count").sum(), {
+            placement: "outset-top",
+            font: TextStyle("label"),
+            color: Tone("ink"),
+          }),
+          stack({ by: "species", dir: "y" })
+        )
+        .mark(
+          rect({
+            h: "count",
+            fill: "species",
+            ...(paper ? { stroke: Tone("paper"), strokeWidth: 1 } : {}),
+          })
+        ),
+      text({
+        text: "Source: example data",
+        font: TextStyle("caption"),
+        fill: Tone("muted"),
+      }),
+    ]),
+  ]).render(container);
   return container;
 };
 
-// ─── A. Text roles ───────────────────────────────────────────────────────────
-
-/* PROPOSED (theme: default):
-// every text is sized by role; no font size is written
-stack({ dir: "y", spacing: 6, alignment: "start" }, [
-  text({ text: "Seafood catch by lake", font: Font.title }),
-  text({ text: "Fish counted in six lakes, by species", font: Font.subtitle, fill: Color.muted }),
-  chart(seafood).flow(spread({ by: "lake", dir: "x" }), stack({ by: "species", dir: "y" }))
-    .mark(rect({ h: "count", fill: "species" })),
-  text({ text: "Source: example data", font: Font.caption, fill: Color.muted }),
-])
-*/
+// The default theme: base 12; title 18 at weight 600, subtitle 14, body 12,
+// label 11, caption 10.
 export const TypeDefault: StoryObj = {
-  render: () => renderFigure({ body: 12, ink: "#222", muted: "#767676" }, 420),
+  render: () => seafoodFigure({}, 420),
 };
 
-/* PROPOSED (theme: body 15; same code as TypeDefault): every role scales
-   by 15/12. */
+// The same code; one statement makes the base 15, and every style, the
+// axes' included, scales by 15/12.
 export const TypeLarge: StoryObj = {
-  render: () => renderFigure({ body: 15, ink: "#222", muted: "#767676" }, 520),
+  render: () =>
+    seafoodFigure(
+      { textStyle: { font: Font.styles({ base: { size: 15 } }) } },
+      520
+    ),
 };
 
-/* PROPOSED (theme: print; same code as TypeDefault): body 12, Georgia,
-   ink #3b2a1e, muted #8a7c6d, paper #f6f1e7, print palette, rect stroke =
-   paper. */
+// A print theme: Georgia for every style, warm tones, a print palette, and
+// the bars outlined in the page color.
 export const TypePrint: StoryObj = {
   render: () =>
-    renderFigure(
+    seafoodFigure(
       {
-        body: 12,
-        fontFamily: "Georgia, serif",
-        ink: "#3b2a1e",
-        muted: "#8a7c6d",
-        paper: "#f6f1e7",
-        palette: ["#5b7a8c", "#c9a35a", "#8c6d8a", "#c27a54", "#7d8f5c"],
+        tone: {
+          color: Color.palette({
+            ink: "#3b2a1e",
+            muted: "#8a7c6d",
+            accent: "#c27a54",
+            paper: "#f6f1e7",
+          }),
+        },
+        textStyle: {
+          font: Font.styles({ base: { family: "Georgia, serif" } }),
+        },
+        species: {
+          color: Color.palette([
+            "#5b7a8c",
+            "#c9a35a",
+            "#8c6d8a",
+            "#c27a54",
+            "#7d8f5c",
+          ]),
+        },
       },
-      420
+      420,
+      "#f6f1e7"
     ),
 };
 
@@ -339,12 +259,11 @@ export const HighlightDark: StoryObj = {
 
 // ─── D. Text size that follows a data column (depth) ────────────────────────
 
-/** The proposed `Font.modular({ size, ratio })`, computed by hand: the font
- *  at a depth is `size * ratio ** depth`; weight 600 at depth 0 and 1, 400
- *  below. */
-const modular = (size: number, ratio: number) => (depth: number) => ({
-  fontSize: size * ratio ** depth,
-  fontWeight: depth <= 1 ? 600 : 400,
+/** A node's depth in the tree, a unit whose values a `Font.modular` range
+ *  draws: depth 0 at `size`, each level `ratio` times the one above. */
+const Depth = Unit("depth");
+const depthFont = (size: number, ratio: number) => ({
+  depth: { font: Font.modular({ size, ratio }) },
 });
 
 type Tree = { name: string; pop?: number; children?: Tree[] };
@@ -368,25 +287,26 @@ const worldTree = (): Tree => {
 };
 
 const measureCtx = document.createElement("canvas").getContext("2d")!;
-const textWidth = (s: string, size: number, weight: number) => {
-  measureCtx.font = `${weight} ${size}px system-ui, sans-serif`;
+const textWidth = (s: string, size: number) => {
+  measureCtx.font = `${size}px system-ui, sans-serif`;
   return measureCtx.measureText(s).width;
 };
 
 /** PROTOTYPE: today's `tile` has one `padding` for every edge and every
  *  level, so it cannot leave a header strip sized by depth above each
- *  group's children. The treemap is laid out by hand with d3-hierarchy
- *  (`paddingTop` = the depth's line height) and drawn as positioned rects
- *  and texts in one `layer`. */
+ *  group's children. The treemap is laid out by hand with d3-hierarchy and
+ *  drawn as positioned rects and texts in one `layer`; the header strips
+ *  and the fit test repeat the modular rule (`size * ratio ** depth`) by
+ *  hand. The texts' sizes come from the `depth` range. */
 const nestedLevels = (size: number, ratio: number) => {
-  const font = modular(size, ratio);
+  const px = (depth: number) => size * ratio ** depth;
   const W = 860;
   const H = 560;
   const fills = ["#f4f4f6", "#e9edf3", "#dde5ef", "#ffffff"];
   const root = treemap<Tree>()
     .size([W - 1, H - 1])
     .tile(treemapSquarify)
-    .paddingTop((n) => Math.ceil(font(n.depth).fontSize * 1.45) + 2)
+    .paddingTop((n) => Math.ceil(px(n.depth) * 1.45) + 2)
     .paddingInner(3)
     .paddingRight(4)
     .paddingBottom(4)
@@ -398,7 +318,6 @@ const nestedLevels = (size: number, ratio: number) => {
   );
   const marks: any[] = [];
   root.each((n) => {
-    const { fontSize, fontWeight } = font(n.depth);
     const w = n.x1 - n.x0;
     const h = n.y1 - n.y0;
     const leaf = !n.children;
@@ -415,42 +334,36 @@ const nestedLevels = (size: number, ratio: number) => {
       })
     );
     const pad = leaf ? 3 : 5;
-    const lineH = fontSize * 1.3;
     if (
-      textWidth(n.data.name, fontSize, fontWeight) + 2 * pad <= w &&
-      lineH + 2 <= h
+      textWidth(n.data.name, px(n.depth)) + 2 * pad <= w &&
+      px(n.depth) * 1.3 + 2 <= h
     )
       marks.push(
         text({
           x: n.x0 + pad,
           y: n.y0 + (leaf ? 2 : 3),
           text: n.data.name,
-          fontSize,
-          fontWeight,
+          font: Depth(n.depth),
           fill: leaf ? "#444" : "#1d2433",
         })
       );
   });
   const container = initializeContainer();
   container.style.display = "inline-block";
-  layer(marks).render(container, { w: W, h: H });
+  layer({ scales: depthFont(size, ratio) }, marks).render(container, {
+    w: W,
+    h: H,
+  });
   return container;
 };
 
-/* PROPOSED:
-chart(tree, { scales: { depth: Font.modular({ size: 20, ratio: 0.8 }) } })
-  // ... the nested layout (World > continent > region > country) ...
-  .mark(text({ text: "name", font: "depth" }));
 // depth 0 -> 20 px, 1 -> 16, 2 -> 12.8, 3 -> 10.2
-*/
 export const NestedLevels: StoryObj = {
   render: () => nestedLevels(20, 0.8),
 };
 
-/* PROPOSED: the same figure; only the one statement changes:
-chart(tree, { scales: { depth: Font.modular({ size: 16, ratio: 0.9 }) } })
+// The same figure; only the one statement changes.
 // depth 0 -> 16 px, 1 -> 14.4, 2 -> 13.0, 3 -> 11.7
-*/
 export const NestedLevelsTight: StoryObj = {
   render: () => nestedLevels(16, 0.9),
 };
@@ -458,86 +371,61 @@ export const NestedLevelsTight: StoryObj = {
 /** One outline column: a heading row, then its subtree, each row indented
  *  by depth. Today a row is a spread of a blank spacer (the indent) and a
  *  text, because a text in a spread takes no x offset of its own. */
-const outlineRows = (node: Tree, depth: number, font: ReturnType<typeof modular>): any[] => {
-  const { fontSize, fontWeight } = font(depth);
+const outlineRows = (node: Tree, depth: number): any[] => {
   const indent = Math.max(0, depth - 1) * 14;
   const row = spread({ dir: "x", spacing: 0, alignment: "end" }, [
     rect({ w: indent, h: 1, fill: "none" }),
     text({
       text: node.name,
-      fontSize,
-      fontWeight,
+      font: Depth(depth),
       fill: depth >= 3 ? "#444" : "#1d2433",
     }),
   ]);
-  return [row, ...(node.children ?? []).flatMap((c) => outlineRows(c, depth + 1, font))];
+  return [row, ...(node.children ?? []).flatMap((c) => outlineRows(c, depth + 1))];
 };
 
-/* PROPOSED: the same scale on a second layout:
-chart(tree, { scales: { depth: Font.modular({ size: 20, ratio: 0.8 }) } })
-  // ... an outline: one row per node, indented by depth ...
-  .mark(text({ text: "name", font: "depth" }));
-*/
+// The same range on a second layout: an outline, one row per node.
 export const NestedOutline: StoryObj = {
   render: () => {
-    const font = modular(20, 0.8);
     const world = worldTree();
     const container = initializeContainer();
     container.style.display = "inline-block";
-    spread({ dir: "y", spacing: 8, alignment: "start" }, [
-      text({ text: world.name, ...font(0), fill: "#1d2433" }),
-      spread(
-        { dir: "x", spacing: 36, alignment: "start" },
-        world.children!.map((c) =>
-          spread({ dir: "y", spacing: 3, alignment: "start" }, outlineRows(c, 1, font))
-        )
-      ),
+    layer({ scales: depthFont(20, 0.8) }, [
+      spread({ dir: "y", spacing: 8, alignment: "start" }, [
+        text({ text: world.name, font: Depth(0), fill: "#1d2433" }),
+        spread(
+          { dir: "x", spacing: 36, alignment: "start" },
+          world.children!.map((c) =>
+            spread({ dir: "y", spacing: 3, alignment: "start" }, outlineRows(c, 1))
+          )
+        ),
+      ]),
     ]).render(container);
     return container;
   },
 };
 
-/* PROPOSED: the theme's five text roles, and the same five generated by
-   a ratio from the body size:
-theme({ text: { title: { size: 18, weight: 600 }, subtitle: 14, body: 12, label: 11, caption: 10 } })
-theme({ text: Font.modular({ body: 12, ratio: 1.2 }) })
-// caption 8.3, label 10, body 12, subtitle 14.4, title 17.3
-*/
+// The theme's text styles, and the same styles stated as a modular scale
+// from the smallest: each level 1.2 times the one below.
+const STYLES = ["title", "subtitle", "body", "dataLabel", "label", "caption"];
 export const TextLevelsLadder: StoryObj = {
   render: () => {
-    const column = (
-      head: string,
-      rows: [string, number][]
-    ) =>
-      spread({ dir: "y", spacing: 10, alignment: "start" }, [
-        text({ text: head, fontSize: 11, fontWeight: 600, fill: "#767676" }),
-        ...rows.map(([role, size]) =>
-          text({
-            text: `${role}, ${+size.toFixed(1)} px${role === "title" ? ", weight 600" : ""}`,
-            fontSize: size,
-            fontWeight: role === "title" ? 600 : 400,
-            fill: "#1d2433",
-          })
-        ),
+    const column = (head: string, scales: object) =>
+      layer({ scales }, [
+        spread({ dir: "y", spacing: 10, alignment: "start" }, [
+          text({ text: head, font: TextStyle("label"), fill: "#767676" }),
+          ...STYLES.map((style) =>
+            text({ text: style, font: TextStyle(style), fill: "#1d2433" })
+          ),
+        ]),
       ]);
-    const r = 1.2;
     const container = initializeContainer();
     container.style.display = "inline-block";
     spread({ dir: "x", spacing: 48, alignment: "start" }, [
-      column("hand-tuned", [
-        ["title", 18],
-        ["subtitle", 14],
-        ["body", 12],
-        ["label", 11],
-        ["caption", 10],
-      ]),
-      column("ratio 1.2", [
-        ["title", 12 * r ** 2],
-        ["subtitle", 12 * r],
-        ["body", 12],
-        ["label", 12 / r],
-        ["caption", 12 / r ** 2],
-      ]),
+      column("the theme", {}),
+      column("Font.modular, ratio 1.2", {
+        textStyle: { font: Font.modular({ size: 12 / 1.2 ** 3, ratio: 1.2 }) },
+      }),
     ]).render(container);
     return container;
   },
