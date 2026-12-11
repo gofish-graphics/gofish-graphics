@@ -1,6 +1,6 @@
 /**
  * `Coord.geo` with a projection that faces the reader (`{ project, facing,
- * outline }`) and the cut at the horizon (`horizon.ts`). The surfaces are the
+ * outline }`) and the cut at the horizon (`cut.ts`). The surfaces are the
  * story helper's solids of revolution (stories/forwardsyntax/solids.ts): the
  * library ships none, so the helper is checked here as well, for where known
  * points land, which way they face, and the outline against the silhouette.

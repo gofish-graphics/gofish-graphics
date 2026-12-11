@@ -12,7 +12,7 @@
 
 import { CoordinateTransform } from "./ast/coordinateTransforms/coord";
 import { catmullRomPath } from "./spline";
-import { cutAtHorizon } from "./ast/coordinateTransforms/horizon";
+import { cutPath } from "./ast/coordinateTransforms/cut";
 import {
   Path,
   PathSegment,
@@ -207,10 +207,10 @@ function sampleSegment(
  * Each input segment is processed independently to preserve piecewise smoothness
  * and prevent smoothing across segment boundaries.
  *
- * Under a space that faces the reader on one side only (`facing`), the
- * path is cut where it turns away, and only the part seen is drawn
- * (`cutAtHorizon`): the result then has gaps, each piece starting where
- * the one before it did not end.
+ * Under a space that faces the reader on one side only (`facing`), or one
+ * that frames its window (`frame`), the path is cut to what the space
+ * draws, the part seen inside its frame (`cutPath`): the result then has
+ * gaps, each piece starting where the one before it did not end.
  */
 export function adaptiveResamplePath(
   path: Path,
@@ -220,7 +220,8 @@ export function adaptiveResamplePath(
   const opts = { ...DEFAULT_OPTIONS, ...options };
   const transform = (p: Point) => space.transform(p);
   const pieces = path.map((seg) => sampleSegment(seg, transform, opts));
-  if (space.facing !== undefined) return cutAtHorizon(pieces, space, transform);
+  if (space.facing !== undefined || space.frame !== undefined)
+    return cutPath(pieces, space);
   // Thread each segment's points with a centripetal Catmull-Rom (within
   // that segment only). This preserves boundaries - no smoothing across
   // segments.

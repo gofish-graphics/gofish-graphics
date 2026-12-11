@@ -220,6 +220,15 @@ export type CoordinateTransform = {
    */
   outline?: [number, number][];
   /**
+   * The frame of a space that frames a window it declares (`geo`'s lon/lat
+   * box, `ternary`'s), in the plane `transform` maps to: the box of the
+   * window's image. What is drawn through the space is cut to it
+   * (`cutPath`), as a map is cut to its frame. Set by `coord`. Absent:
+   * nothing is cut there, as under a space whose frame is only the budget
+   * it fits its content to (`along`, `envelope`, `spiral`).
+   */
+  frame?: BoundingBox;
+  /**
    * The shape the space reads to build its map, and never draws
    * (`Coord.along(path)`, `Coord.envelope(shape)`): an inline shape (a
    * mark, or a chart that draws one), laid out in the coord's room, so a
@@ -340,7 +349,7 @@ export const whollyPastFrame = (
  * space's handedness meets the canvas's.
  */
 export const inPixels = (t: CoordinateTransform): CoordinateTransform => {
-  const { facing, outline } = t;
+  const { facing, outline, frame } = t;
   return {
     ...t,
     transform: ([x, y]) => {
@@ -349,6 +358,12 @@ export const inPixels = (t: CoordinateTransform): CoordinateTransform => {
     },
     facing: facing && (([x, y]) => facing([x, -y])),
     outline: outline?.map(([x, y]) => [x, -y]),
+    frame: frame && {
+      minX: frame.minX,
+      maxX: frame.maxX,
+      minY: -frame.maxY,
+      maxY: -frame.minY,
+    },
   };
 };
 
@@ -397,6 +412,14 @@ export const coord = createNodeOperator(
     // apply. One test, so those four cannot drift apart. (`coordTransform.fit` is
     // re-tested where the call needs the narrowing.)
     const framesOwnWindow = coordTransform.fit !== undefined;
+    // A space that frames a window it declares on an axis of its box (`geo`'s
+    // lon/lat box, `ternary`'s) cuts what it draws at that window's frame.
+    // One whose frame is only the budget it fits its content to (`along`,
+    // `envelope`, `spiral`) does not: what it draws past the budget's image
+    // (a band beside a path, a label) is meant to be drawn.
+    const framesDeclaredWindow =
+      framesOwnWindow &&
+      AXES.some((a) => coordinatesOf(coordTransform)[a].window !== undefined);
     // A space whose operand is a `ref` lands on a shape drawn elsewhere: its
     // plot is that shape's box, and it reads the shape where it is laid out.
     const onRef = operand instanceof GoFishRef;
@@ -1024,6 +1047,11 @@ export const coord = createNodeOperator(
       // mark say `w: datum(count)` and have the ring auto-fit.
       const [sfX, scopeX] = fitAxis(node, 0, budget[0]);
       const [sfY, scopeY] = fitAxis(node, 1, budget[1]);
+      const window = windowBox(budget, effectiveTransform, fittedExtent);
+      // A space that frames a window it declares cuts what it draws at the
+      // window's frame (`CoordinateTransform.frame`).
+      if (framesDeclaredWindow)
+        effectiveTransform = { ...effectiveTransform, frame: window };
       return {
         budget,
         transform: effectiveTransform,
@@ -1032,7 +1060,7 @@ export const coord = createNodeOperator(
         landsOn,
         sigmas: [sfX, sfY],
         scopes: [scopeX, scopeY],
-        window: windowBox(budget, effectiveTransform, fittedExtent),
+        window,
       };
     }
 
@@ -1232,13 +1260,13 @@ export const coord = createNodeOperator(
         return placeable;
       });
 
-      // A space with a declared window (geo's lon/lat box) is FRAMED by that
-      // window: its content's box is the window's extent, not the union of
-      // whatever its children happen to draw. A country outside the window
-      // still draws, and overhangs the box — the SVG viewport clips it, the
-      // way a map frame does. Without this the frame would silently zoom out
-      // to fit the rest of the world. Otherwise it is the union of each
-      // child's transformed box. Either way it holds the outlines drawn
+      // A space that frames its own window (geo's lon/lat box) is FRAMED by
+      // that window: its content's box is the window's extent, not the union
+      // of whatever its children happen to draw. A country partly outside a
+      // declared window is cut at its frame (`CoordinateTransform.frame`),
+      // the way a map frame cuts it. Without this the frame would silently
+      // zoom out to fit the rest of the world. Otherwise it is the union of
+      // each child's transformed box. Either way it holds the outlines drawn
       // inside it (`outline`).
       let content = empty();
       if (framesOwnWindow) content = frame.window;
@@ -1276,8 +1304,9 @@ export const coord = createNodeOperator(
      * lon/lat box) draws only what falls inside the frame: an item whose
      * coordinate-space box lies wholly outside the budget is skipped, the
      * way a map frame excludes the continents it is not showing. An item
-     * only PARTLY outside is still drawn whole and overhangs the frame:
-     * cutting it needs a polygon clipper, and nothing else needs one yet.
+     * only PARTLY outside is drawn, and what it draws through the space is
+     * cut at the frame of a window the space declares
+     * (`CoordinateTransform.frame`).
      */
     function pastFrame(d: {
       node: GoFishAST;

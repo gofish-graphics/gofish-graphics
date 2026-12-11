@@ -211,7 +211,7 @@ export const pathToSVGPath = (path: Path): string => {
   // window it does not reach is one — see `windowPath` in `timeWindow.ts`).
   if (path.length === 0) return "";
   // A segment that does not start where the one before it ended starts a
-  // new piece (a path cut at a space's horizon has gaps: `horizon.ts`).
+  // new piece (a path cut at a space's horizon or frame has gaps: `cut.ts`).
   let d = "";
   let end: Point | undefined;
   for (const seg of path) {

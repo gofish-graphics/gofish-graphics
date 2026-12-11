@@ -13,7 +13,7 @@ covers:
   - packages/gofish-graphics/src/ast/coordinateTransforms/envelope.ts
   - packages/gofish-graphics/src/ast/coordinateTransforms/spiral.ts
   - packages/gofish-graphics/src/ast/coordinateTransforms/geo.ts
-  - packages/gofish-graphics/src/ast/coordinateTransforms/horizon.ts
+  - packages/gofish-graphics/src/ast/coordinateTransforms/cut.ts
   - packages/gofish-graphics/src/ast/paintOrder.ts
 ---
 
@@ -351,8 +351,8 @@ content's coordinate box (`computeTransformedBoundingBox`), and samples fall
 between a curved edge's extremes (a disc sampled every 7.2° misses its leftmost
 point by 0.2% of its radius, enough to clip half of a 1.5 px outline there), so
 each edge's extreme on each axis is then found exactly from its best sample by
-a golden-section search. A space that frames its own window
-clips them with the rest of what the window leaves out. So its axes are its own to draw, and so are their titles, by
+a golden-section search. A space that frames a window it declares
+cuts them with the rest of what the window leaves out. So its axes are its own to draw, and so are their titles, by
 one rule for every space ([Axes under a coordinate space](/internals/frontend/axes#axes-under-a-coordinate-space)):
 a polar chart's radial axis is the spoke at θ = 0, and its title is placed
 at the spoke's middle, turned to run along it, past its tick labels. The title is the `axes` option's title,
@@ -416,8 +416,14 @@ children drew (so `layout` skips the per-child screen-bbox accumulation it would
 throw away), and `lower` skips any
 flattened item whose coordinate-space box lies wholly outside the budget — so a
 chart of the Americas is not silently zoomed out to fit Asia. An item only
-partly outside is still drawn whole and hangs over the frame; cutting it would
-need a polygon clipper, which does not exist yet. Where the frame is only the
+partly outside is drawn, and when the space declares its window on an axis
+(`geo`'s `lon`/`lat`, `ternary`'s), what it draws through the space is cut
+at the frame, the box of the window's image, wherever the coord sits: `coord`
+puts that box on the transform (`frame`), and the resampler cuts every path
+to it with the same cutter that cuts at a horizon (see below). Greenland is
+cut at the right edge of the bird migration map, as d3-geo's `clipExtent`
+cuts it. A mark placed at a point is not cut: it is drawn unless the item is
+wholly outside the budget, as above. Where the frame is only the
 budget the space fits its content to (no declared window, as a spiral's
 turns), a mark past it is not meant to be dropped, so layout warns of it
 (`past-frame`, see [the layout passes](/internals/layout/passes)). A label is not culled by its
@@ -480,14 +486,17 @@ Everything that draws through the transform reads them there, so no solid has
 code of its own:
 
 - The resampler (`adaptiveResamplePath`) keeps the source point of every
-  sample. When the transform has `facing`, it hands the samples to
-  `cutAtHorizon` (`horizon.ts`): a sign change of `facing` between two samples
-  is found by bisection along the source chord, and only the runs that face
-  the reader are kept. A closed path is joined back along the outline, as
-  d3-geo joins a ring clipped at the edge of a globe, walking the outline the
-  way the ring turns. A ring wholly behind draws the whole outline if it holds
-  `outline[0]`, and nothing otherwise. Grid lines go through the same
-  resampler, so they are cut as content is.
+  sample. When the transform has `facing` or a `frame`, it hands the samples
+  to `cutPath` (`cut.ts`), one cutter that cuts a path to a region and closes
+  a closed path again along the region's edge. It cuts first to the part
+  seen (`horizon`): a sign change of `facing` between two samples is found
+  by bisection along the source chord, and only the runs that face the
+  reader are kept. A closed path is joined back along the outline, as d3-geo
+  joins a ring clipped at the edge of a globe, walking the outline the way
+  the ring turns. A ring wholly behind draws the whole outline if it holds
+  `outline[0]`, and nothing otherwise. Then it cuts what is left, on the
+  page, to the frame (`frame`), the same way, joining along the frame's box.
+  Grid lines go through the same resampler, so they are cut as content is.
 - `lower` skips a placed mark (a leaf with no embedded dimension) whose center
   faces away, as it skips one outside the frame.
 - `fit`'s extent is the lattice points that face the reader and the outline
@@ -495,7 +504,7 @@ code of its own:
 
 The sign is read only at the resampled points, so a path that dips behind and
 back between two samples is not cut. This is a declared shortcut, noted in
-`horizon.ts`.
+`cut.ts`.
 
 ## A space built on a shape it reads
 
