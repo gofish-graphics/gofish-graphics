@@ -2633,22 +2633,50 @@
           );
         }
 
-        // the two side walls, each one shape with notches for its doorways
+        // the two side walls: plain rectangles, full height between the
+        // doorways and a lintel over each (a notched outline left to the
+        // triangulator came out with sliver triangles missing)
         for (const side of [-1, 1]) {
           const mine = doors.filter((d) => d.side === side);
-          const s = new T.Shape();
-          s.moveTo(0, FLOOR);
+          const rects = []; // [s0, s1, y0, y1] along the wall
+          let along = 0;
           for (const d of mine) {
-            s.lineTo(d.d - DW / 2, FLOOR);
-            s.lineTo(d.d - DW / 2, FLOOR + DH);
-            s.lineTo(d.d + DW / 2, FLOOR + DH);
-            s.lineTo(d.d + DW / 2, FLOOR);
+            rects.push([along, d.d - DW / 2, FLOOR, CEIL]);
+            rects.push([d.d - DW / 2, d.d + DW / 2, FLOOR + DH, CEIL]);
+            along = d.d + DW / 2;
           }
-          s.lineTo(L, FLOOR);
-          s.lineTo(L, CEIL);
-          s.lineTo(0, CEIL);
-          s.closePath();
-          const g = new T.ShapeGeometry(s);
+          rects.push([along, L, FLOOR, CEIL]);
+          const pos = [];
+          for (const [s0, s1, y0, y1] of rects)
+            pos.push(
+              s0,
+              y0,
+              0,
+              s1,
+              y0,
+              0,
+              s1,
+              y1,
+              0,
+              s0,
+              y0,
+              0,
+              s1,
+              y1,
+              0,
+              s0,
+              y1,
+              0
+            );
+          const g = new T.BufferGeometry();
+          g.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
+          g.setAttribute(
+            "uv",
+            new T.Float32BufferAttribute(
+              new Array((pos.length / 3) * 2).fill(0),
+              2
+            )
+          );
           const P = g.attributes.position,
             U = g.attributes.uv;
           for (let i = 0; i < P.count; i++) {
@@ -2962,17 +2990,17 @@
         board.userData = { hall: d.hall.id };
         d.outlines.push(outline);
         C3.hits.push(board);
-        C3.signs.push({ z: d.z, parts: [board, back] });
+        const RV = vcBuilder(); // the rod and chains fade with the board
         // the rod and two chains
         const [r0, r1] =
           d.side < 0 ? [left - 42, left + W - 18] : [left + 18, left + W + 42];
-        VC.box(r0, r1, TOP + 26, TOP + 34, d.z - 4, d.z + 4, (p, f) =>
+        RV.box(r0, r1, TOP + 26, TOP + 34, d.z - 4, d.z + 4, (p, f) =>
           f === "y-" ? 0x2f2822 : p[1] > TOP + 30 ? 0x6b6058 : 0x2f2822
         );
         for (const cx of d.side < 0
           ? [left + 40, left + W - 60]
           : [left + W - 43, left + 57])
-          VC.box(
+          RV.box(
             cx,
             cx + 3,
             TOP - 2,
@@ -2981,6 +3009,10 @@
             d.z + 1.5,
             () => 0x5e544b
           );
+        const rod = RV.mesh();
+        rod.material.transparent = true;
+        S.add(rod);
+        C3.signs.push({ z: d.z, parts: [board, back, rod] });
       }
 
       const FRAME_STYLE = {
@@ -3362,21 +3394,51 @@
         ]);
         return c;
       }
+      // The wall wash: a cone of light widening down the wall, computed per
+      // pixel so its sides fade out softly instead of ending in a clipped,
+      // stair-stepped edge (it is seen magnified and at grazing angles).
       function washCanvas() {
-        const [c, x] = canvas2d(128, 256);
-        x.beginPath();
-        x.moveTo(0.4 * 128, 0);
-        x.lineTo(0.6 * 128, 0);
-        x.lineTo(128, 256);
-        x.lineTo(0, 256);
-        x.closePath();
-        x.clip();
-        radial(x, 128, 256, 0.5, -0.04, 1.18, 0.85, [
-          [0, "rgba(255,238,194,0.7)"],
-          [0.26, "rgba(255,231,176,0.42)"],
-          [0.52, "rgba(255,226,166,0.2)"],
-          [0.88, "rgba(255,223,158,0)"],
-        ]);
+        const W = 128,
+          H = 256;
+        const [c, x] = canvas2d(W, H);
+        const img = x.createImageData(W, H);
+        const stops = [
+          [0, 0.7],
+          [0.26, 0.42],
+          [0.52, 0.2],
+          [0.88, 0],
+        ];
+        const ramp = (d) => {
+          for (let i = 1; i < stops.length; i++)
+            if (d <= stops[i][0]) {
+              const [d0, a0] = stops[i - 1],
+                [d1, a1] = stops[i];
+              return lerp(a0, a1, (d - d0) / (d1 - d0));
+            }
+          return 0;
+        };
+        const smooth = (e0, e1, v) => {
+          const t = clamp((v - e0) / (e1 - e0), 0, 1);
+          return t * t * (3 - 2 * t);
+        };
+        for (let j = 0; j < H; j++) {
+          const v = (j + 0.5) / H;
+          const hw = 0.1 + 0.4 * v, // the cone's half width here
+            soft = 0.06 + 0.16 * v;
+          for (let i = 0; i < W; i++) {
+            const u = (i + 0.5) / W;
+            const d = Math.hypot((u - 0.5) / 1.18, (v + 0.04) / 0.85);
+            const edge = 1 - smooth(hw - soft, hw, Math.abs(u - 0.5));
+            // nothing at the texture's border, so clamping adds no streaks
+            const border = Math.min(i, j, W - 1 - i, H - 1 - j) < 1 ? 0 : 1;
+            const k = (j * W + i) * 4;
+            img.data[k] = 255;
+            img.data[k + 1] = 232;
+            img.data[k + 2] = 178;
+            img.data[k + 3] = Math.round(255 * ramp(d) * edge * border);
+          }
+        }
+        x.putImageData(img, 0, 0);
         return c;
       }
       function shadowCanvas() {
