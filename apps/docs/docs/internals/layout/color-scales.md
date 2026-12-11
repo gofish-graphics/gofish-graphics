@@ -143,9 +143,11 @@ where it is made, to the scales of the values under it. Each scale takes the
 quantity or declared unit: `scales: { species: { color: P } }`, matched
 through the names the pass records on the scale, `ColorUnit.names`), else the
 color of the kind key for its values: `continuous` (a gradient) for a scale
-with a numeric value, when the chart states one, else `discrete` (a palette).
-A scale of numbers with no `continuous` color is categorical, as one no
-statement reaches is. The first statement to reach a scale gives its range,
+with a numeric value, `discrete` (a palette) for any other. `discrete` never
+colors numbers: a scale of numbers with no color of its own and no
+`continuous` color takes `color6`, as one no statement reaches does. A column
+of numbers that wants a palette names itself
+(`scales: { cyl: { color: Color.palette(...) } }`). The first statement to reach a scale gives its range,
 a palette's or a gradient's, and a `resolved` flag on the scale keeps a later
 one from changing it (#1324 step 1c will honor a nested statement for its own
 subtree). So two charts that state different ranges on one

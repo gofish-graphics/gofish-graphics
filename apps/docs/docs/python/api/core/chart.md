@@ -294,14 +294,17 @@ end of a gradient takes that end's color.
 
 The two keys `"discrete"` and `"continuous"` name a kind of values, not a
 unit. Their `"color"` is the color range of every unit that states none of
-its own: `"discrete"` takes a palette and `"continuous"` a gradient. A unit of
-numbers takes the `"continuous"` color when the chart states one, and the
-`"discrete"` color otherwise; any other unit takes the `"discrete"` color.
+its own: `"discrete"` takes a palette and colors every unit whose values are
+not numbers, and `"continuous"` takes a gradient and colors every unit of
+numbers. `"discrete"` never colors numbers: a unit of numbers with no color of
+its own and no `"continuous"` color is drawn as with no statement. A column
+of numbers that wants a palette names itself, as `cyl` does below.
 
 ```python
 chart(seafood, scales={"discrete": {"color": Color.palette("tableau10")}})
 chart(scores, scales={"continuous": {"color": Color.gradient("blues")}})
 chart(seafood, scales={"species": {"color": Color.palette("tableau10")}})
+chart(cars, scales={"cyl": {"color": Color.palette("tableau10")}})
 ```
 
 A column or unit named `discrete` or `continuous` cannot be a key: naming one

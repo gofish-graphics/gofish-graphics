@@ -1576,9 +1576,11 @@ export class GoFishNode {
   /** Give the color scales of the values under this node the ranges its
    *  `scales` states: a scale takes the `color` of the entry its values
    *  answer to ({@link ColorUnit.names}), else the kind key's for its
-   *  values (`continuous` for a scale of numbers, if it states one, else
-   *  `discrete`). A scale of numbers with no `continuous` color is
-   *  categorical, as one with no statement at all is. */
+   *  values: `continuous` for a scale of numbers, `discrete` for any other.
+   *  `discrete` never colors numbers: a scale of numbers with no color of
+   *  its own and no `continuous` color is drawn as one with no statement at
+   *  all is. A field of numbers that wants a palette names itself
+   *  (`scales: { cyl: { color: Color.palette(...) } }`). */
   private applyScaleColors(scales: Scales | undefined): void {
     if (typeof scales !== "object") return;
     const keyed = Object.entries(scales).filter(
@@ -1597,8 +1599,7 @@ export class GoFishNode {
       const own = keyed.find(([key]) => unit.names?.has(key))?.[1]?.color;
       const range =
         own ??
-        (continuous !== undefined &&
-        this.colorValuesOf(unit).values.some((v) => typeof v === "number")
+        (this.colorValuesOf(unit).values.some((v) => typeof v === "number")
           ? continuous
           : discrete);
       if (range !== undefined) this.applyColorRange(unit, range);

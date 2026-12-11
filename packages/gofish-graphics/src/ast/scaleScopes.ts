@@ -90,7 +90,8 @@ export type ScaleEntry = {
 };
 
 /** The color range of every unit of a kind of values that states no color
- *  of its own: `discrete` takes a palette, `continuous` a gradient. */
+ *  of its own: `discrete` takes a palette and colors values that are not
+ *  numbers, `continuous` takes a gradient and colors numbers. */
 export type KindEntries = {
   discrete?: { color?: PaletteScale };
   continuous?: { color?: GradientScale };

@@ -1592,11 +1592,23 @@ async function main() {
         .map((i) => i.style?.fill);
     };
     const tempFills = (scales: any) => fillsBy(scales, "temp");
+    // `discrete` never colors numbers: they are drawn as with no statement.
     const p = await tempFills({ discrete: { color: red } });
+    const none = await tempFills(undefined);
     check(
-      "discrete alone colors numbers from its palette, as a bare palette did",
-      p.every((f) => f === "red" || f === "green"),
-      p
+      "discrete alone leaves numbers as no statement draws them",
+      JSON.stringify(p) === JSON.stringify(none) &&
+        p.every((f) => f !== "red" && f !== "green"),
+      { p, none }
+    );
+    // A field of numbers that wants a palette names itself.
+    const named = await tempFills({ temp: { color: red } });
+    check(
+      "a palette in a numeric field's own entry colors its numbers",
+      named.every((f) => f === "red" || f === "green") &&
+        named.includes("red") &&
+        named.includes("green"),
+      named
     );
     const g = await tempFills({ continuous: { color: blue } });
     check(
