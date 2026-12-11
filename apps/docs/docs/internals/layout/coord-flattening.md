@@ -637,7 +637,10 @@ centered in the plot, and its box is the plot and all it draws past the
 plot: its content, what its window draws past the plot, its guides, and
 the labels its content draws on the page (`boxOnAxis` in `coord.tsx`), as
 a Cartesian chart's box is its plot and its axes. So `w`/`h` measure the
-plot, and the canvas grows by what is drawn past it.
+plot, and the canvas grows by what is drawn past it. The coord's `padding`
+is then only a margin the author asks for inside the plot, and it is 0 by
+default: a disc of `w: 300` is 300 px across, and its guides and labels take
+their own room around it.
 `fitInterior` fits and lays out the interior and returns its window's box
 and the box of all it draws; the labels' part comes from `placedLabelsBox`,
 which lowers the interior once through the identity, since a label under a

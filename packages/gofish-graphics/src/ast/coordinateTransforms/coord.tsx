@@ -374,7 +374,7 @@ export const coord = createNodeOperator(
       transform: coordTransform,
       grid,
       axes,
-      padding = 30,
+      padding = 0,
       operand,
       ...fancyDims
     }: {

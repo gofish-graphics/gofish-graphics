@@ -100,7 +100,8 @@ export type ChartOptions = {
    *   name, as an axis title is).
    */
   legend?: LegendOptions;
-  /** Extra padding (px) between the polar circle and the SVG edge. Default 30. */
+  /** A margin (px) between a coordinate space's drawing (a polar disc, a
+   *  map) and the edge of the chart's box. Default 0. */
   padding?: number;
   /** A filter over the whole figure, its axes, titles and legend included
    *  (`drawEffect.ts`): an `Effect` strategy or a list of them. It moves

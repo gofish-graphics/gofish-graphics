@@ -52,8 +52,8 @@ Returns a `ChartBuilder` with [`.flow()`](/python/api/core/flow),
 ::: tip
 Chart **size** is set on [`.render()`](/python/api/core/render), not `chart()` —
 `render(w=500, h=300)`. `coord` and `color` are `chart()` options; `axes` can be
-set on either, as in JS. `padding` is a `chart()` option only: the room
-between a polar chart's circle and the edge of its box.
+set on either, as in JS. `padding` is a `chart()` option only: a margin
+between a coordinate space's drawing and the edge of its box, 0 by default.
 :::
 
 ## Axes
@@ -189,10 +189,10 @@ a y that reads top-down, the bottom of a continuous y, which grows upward), `"en
 the far edge — e.g. `{"x": {"side": "end"}}`
 forces the x-axis onto the opposite edge from the default.
 
-For polar charts, combine with `coord` (and `padding` for label room):
+For polar charts, combine with `coord`:
 
 ```python
-chart(seafood, coord=Coord.clock(), axes=True, padding=80)
+chart(seafood, coord=Coord.clock(), axes=True)
 ```
 
 Under a `coord`, `axes` is keyed by the space's names for its coordinates

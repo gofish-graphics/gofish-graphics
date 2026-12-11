@@ -4641,8 +4641,8 @@ for the API.
         },
         "padding": {
           "$ref": "#/$defs/Number",
-          "description": "Room in pixels between a non-linear coordinate space's drawing (a polar disc, a map) and the edge of the chart's box. It has no effect on a chart in linear coordinates.",
-          "default": 30
+          "description": "A margin in pixels between a non-linear coordinate space's drawing (a polar disc, a map) and the edge of the chart's box. Under a coordinate space `w` and `h` are the size of its plot, and its axes and labels take their own room around it, so the default is none. It has no effect on a chart in linear coordinates.",
+          "default": 0
         },
         "scales": {
           "$ref": "#/$defs/Scales",

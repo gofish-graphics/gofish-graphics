@@ -80,7 +80,7 @@ def _lane_spiral():
     )
 
 
-_ON_LANE_SPIRAL = {"w": _lane_span("x"), "h": _lane_span("y"), "padding": 0}
+_ON_LANE_SPIRAL = {"w": _lane_span("x"), "h": _lane_span("y")}
 
 _DOTS = [{"lane": lane, "t": 5 * i} for lane in ["p", "q", "r"] for i in range(7)]
 

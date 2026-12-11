@@ -343,10 +343,10 @@ async function nestedInLayer() {
     const dot = items(dl).find((it) => it.kind === "ellipse");
     return [dot?.cx, dot?.cy] as Pt;
   };
-  // The triangle is 140 wide (200 less the padding twice) and 140·√3/2
+  // The triangle is 200 wide (the box, with no padding) and 200·√3/2
   // high; centered in the 200 box, its centroid sits a third of its height
   // above its bottom edge.
-  const side = 140;
+  const side = 200;
   const expected: Pt = [100, 100 + (side * H) / 2 - (side * H) / 3];
   const alone = await centroid(ternaryChart(), 200);
   check("alone: the drawing is centered in its box", near(alone, expected));

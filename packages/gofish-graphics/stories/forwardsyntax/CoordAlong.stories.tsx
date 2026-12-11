@@ -99,7 +99,6 @@ export const FurnitureSpiral: StoryObj = {
       coord: Coord.along(spiral, { width: PITCH }),
       w: span("x"),
       h: span("y"),
-      padding: 0,
       color: YEARS,
       legend: false,
     })
@@ -158,7 +157,7 @@ const laneSpiral = () =>
   chart(lanePts, { axes: false })
     .flow(scatter({ x: "x", y: "y" }))
     .mark(line({ stroke: "#bbb" }));
-const onLaneSpiral = { w: laneSpan("x"), h: laneSpan("y"), padding: 0 };
+const onLaneSpiral = { w: laneSpan("x"), h: laneSpan("y") };
 
 const dots = ["p", "q", "r"].flatMap((lane) =>
   Array.from({ length: 7 }, (_, i) => ({ lane, t: 5 * i }))

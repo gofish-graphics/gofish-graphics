@@ -4190,7 +4190,7 @@ def chart(
 
         chart(data, axes=True)
         chart(data, axes={"x": {"title": "Year"}, "y": True})
-        chart(data, coord=Coord.clock(), axes=True, padding=80)   # polar chart
+        chart(data, coord=Coord.clock(), axes=True)   # polar chart
 
     Per-operator overrides use the same shape on spread()/scatter():
 

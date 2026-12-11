@@ -155,13 +155,14 @@ async function labelGaps(
 console.log("# an outset label under clock clears its wedge by its gap");
 {
   // The default gap is 6 px. The wedge's outline is sampled, so the
-  // distance to its points is a little over the distance to the curve.
+  // distance to its points is a little over the distance to the curve,
+  // more so the larger the wedge (a 200 px disc, with no padding).
   const gaps = await labelGaps(Coord.clock({ innerRadius: 0.3 }), "outset");
   ok("four labels", gaps.length === 4, JSON.stringify(gaps));
   for (const { text, gap } of gaps)
     ok(
       `label ${text} sits 6 px past its wedge`,
-      gap > 5.95 && gap < 6.2,
+      gap > 5.95 && gap < 6.3,
       `gap ${gap}`
     );
 }

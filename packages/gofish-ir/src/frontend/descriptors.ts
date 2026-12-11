@@ -1496,8 +1496,8 @@ export const CHART_OPTIONS: FieldGroup = group({
   },
   padding: {
     type: t.number,
-    default: 30,
-    doc: "Room in pixels between a non-linear coordinate space's drawing (a polar disc, a map) and the edge of the chart's box. It has no effect on a chart in linear coordinates.",
+    default: 0,
+    doc: "A margin in pixels between a non-linear coordinate space's drawing (a polar disc, a map) and the edge of the chart's box. Under a coordinate space `w` and `h` are the size of its plot, and its axes and labels take their own room around it, so the default is none. It has no effect on a chart in linear coordinates.",
   },
   scales: {
     type: t.ref("Scales"),
@@ -2836,8 +2836,8 @@ export const COMBINATOR_MARKS: Record<string, ConstructDescriptor> = {
       },
       padding: {
         type: t.number,
-        default: 30,
-        doc: "Pixels the content of this layer's `coord` keeps from the edge of its box (a polar space's outer radius is half the shorter side less this). Ignored on a layer with no `coord`.",
+        default: 0,
+        doc: "A margin in pixels the content of this layer's `coord` keeps from the edge of its box (a polar space's outer radius is half the shorter side less this). Ignored on a layer with no `coord`.",
       },
       transform: {
         type: t.object({
