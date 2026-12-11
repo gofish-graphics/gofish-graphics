@@ -4,17 +4,23 @@ API proposal for #1324 (ranges of color and size scales) and the themes part
 of #1396 (themes and textures). It replaces the 11-05 Scale Ranges page and
 part 3 of the 11-22 Patterns, Effects and Themes page. Nothing here is built.
 
-**Summary.** A theme is a set of scale definitions. A scale definition is a
-record for one field: one `domain` and one range per channel. A role such as
-"muted" or "title" is a value of an ordinary unit, written `Tone("muted")`.
+**Summary.** A scale definition is a record for one field: one `domain` and
+one range per channel. A theme is a plain record of scale definitions that the
+user spreads into `scales`. A role such as "muted" or "title" is a value of an
+ordinary unit, written `Tone("muted")`, and the default options of marks and
+guides are fixed references to roles.
 
 **Decided (12-10).** A definition is a record, never a bare range. The field
 is outside and the channel inside: `Population: { domain, color, size }`. A
-hand-written value of a unit is the unit called: `Tone("muted")`.
+hand-written value of a unit is the unit called: `Tone("muted")`. Every part a
+nested definition leaves out is inherited (rule 2 below). There is no `theme`
+option: a theme is a record spread into `scales`, and GoFish exports its
+built-in themes as `Theme.light` and `Theme.dark`. A field has one domain
+in a scope: everything its marks occupy, on any channel (see "What a field's
+domain is").
 
-**Open, and what this page is for.** What a nested chart's definition means
-for the parts it leaves out. Twelve examples below are written under both
-rules. Recommendation: every part left out is inherited.
+**Open.** The `discrete` and `continuous` keys for a field's kind of values,
+and the channel words (see "Still open").
 
 ## Terms
 
@@ -31,6 +37,9 @@ rules. Recommendation: every part left out is inherited.
 
 ## The two rules
 
+Decided 12-10: rule 2. This section and the examples below are the record of
+why.
+
 A nested chart writes `scales: { species: { color: Color.palette("tableau10") } }`.
 It states a color range and no domain.
 
@@ -43,7 +52,7 @@ It states a color range and no domain.
 
 Under both rules, a stated domain (`domain: [0, 100]`) belongs to the chart
 that states it, the root inherits its domain from the data and its ranges from
-the theme, and a statement that equals what it would inherit changes nothing.
+`Theme.light`, and a statement that equals what it would inherit changes nothing.
 
 ## Examples that decide it
 
@@ -78,14 +87,18 @@ harmless. **Rule 2.**
 Caption: Drawn by main today. Main needs `"independent"` on every panel to get this, and the slots line up only because every lake lists the species in the same order.
 
 ```js
-// rule 2
-.mark((d) =>
-  chart(d, {
-    scales: { species: { color: d[0].lake === "Lake B" ? colors : grays } },
-  })
-    .flow(spread({ by: "species", dir: "x", spacing: 2 }))
-    .mark(rect({ h: "count", fill: "species" }))
-);
+const colors = Color.palette("tableau10");
+const grays = Color.palette(["#444", "#777", "#aaa", "#ddd"]);
+
+chart(panelRows)
+  .flow(spread({ by: "lake", dir: "x", spacing: 24 }))
+  .mark((d) =>
+    chart(d, {
+      scales: { species: { color: d[0].lake === "Lake B" ? colors : grays } },
+    })
+      .flow(spread({ by: "species", dir: "x", spacing: 2 }))
+      .mark(rect({ h: "count", fill: "species" }))
+  );
 
 // rule 1: every panel adds
 scales: { species: { domain: "inherited", color: ... } }
@@ -115,13 +128,23 @@ scales: { value: { domain: "inherited", color: Color.gradient("oranges") } }
 ![](img/scoped-theme.png)
 
 ```js
-layer({ theme: { scales: { species: { color: Color.palette(lighter) } } } }, [
-  ...
-]);
+const lighter = {
+  species: {
+    color: Color.palette([
+      "#5aa9e6",
+      "#f4d35e",
+      "#b38bdf",
+      "#ff9f6e",
+      "#5fd3a0",
+    ]),
+  },
+};
+
+layer({ scales: { ...lighter } }, [...]);
 ```
 
-A theme is a set of scale definitions. Under rule 1, putting a theme on one
-panel would split that panel's data from its neighbors for every field the
+A theme is a record of scale definitions, spread into the panel's `scales`.
+Under rule 1, putting a theme on one panel would split that panel's data from its neighbors for every field the
 theme names. Under rule 2 a theme only restyles. **Rule 2.**
 
 ### E. Free y: each panel its own axis
@@ -192,8 +215,10 @@ chart({ scales: { rain: { domain: "independent" } } }).mark(
 ```
 
 One domain for the field, so the panel's y axis and its gradient both become
-its own. Each channel still fits the values its own way: the axis starts at
-zero and the gradient at the smallest value. **Tie.**
+its own. The domain is everything the field's marks occupy: a bar occupies 0
+to its value, so the axis and the gradient both start at 0 (see "What a
+field's domain is"). Main today starts the gradient at the smallest value, as
+both pictures show. **Tie.**
 
 ### I. A zoomed inset
 
@@ -241,7 +266,8 @@ chart(anomalies, {
 });
 ```
 
-**Tie.**
+The gradient states its middle. Strength per unit is equal on both sides, and
+the legend shows only the domain, so no hidden cell is needed. **Tie.**
 
 ### L. A scatterplot with histograms in the margins
 
@@ -268,38 +294,100 @@ inherits the rest.** And it keeps what main does today (a range on a nested
 chart is drawn over the outer values, decided 12-04; restated palettes agree,
 #1422).
 
-**Recommendation: rule 2.**
+**Decided (12-10): rule 2.**
 
 ## How a mark finds its scale
 
 A mark with `fill: "rain"` walks up the tree and collects the `rain`
 definitions it meets. The nearest one that states each part wins:
 
-1. **Domain.** The nearest chart that says `domain: "independent"` or states
-   a domain owns the values. If none does, the root does.
+1. **Domain.** The nearest chart that states a domain for the field (values,
+   a strategy, or `"independent"`) owns it. If none does, the root does. The
+   domain is everything the field's marks occupy under that chart, on any
+   channel (see "What a field's domain is").
 2. **Each range.** The nearest definition that states that channel, else the
-   theme's default for the field's kind of values.
+   definition for the field's kind of values, `discrete` or `continuous`.
 3. **Guides.** The chart that owns the values draws the axis. A chart that
    states a color or size range draws the legend for it.
+
+## What a field's domain is
+
+Decided 12-10.
+
+A field has one domain in a scope: everything its marks occupy in that field,
+on any channel. A bar occupies 0 to its value, so a field drawn as bars has a
+domain from 0, and a fill from the same field starts at 0 too. A field used
+only as a fill or a position occupies just its values, so a heatmap is colored
+over its own range.
+
+![](img/one-domain-extent.png)
+Caption: Main today: axis 0 to 100, gradient 40 to 95.
+
+![](img/one-domain-zero.png)
+Caption: Under this rule: both from 0. Drawn on main with a hidden mark.
+
+```js
+chart(oneDomain)
+  .flow(spread({ by: "k", dir: "x", spacing: 4 }))
+  .mark(rect({ h: "v", fill: "v" }));
+```
+
+A stated `domain` replaces that for every channel. It takes literal values or
+a strategy. The default written out is `domain: Domain.extent().nice()`, where
+`Domain.extent()` is what the marks occupy under the chart that states it and
+`.nice()` rounds outward when a guide is drawn. `"independent"` is that
+default stated at a nested chart.
+
+A diverging gradient states its middle: `Color.gradient([...], { midpoint: 0 })`.
+Strength per unit is equal on both sides, and the legend shows only the
+domain.
+
+![](img/diverging-bars-extent.png)
+Caption: Main today: white at -0.35.
+
+![](img/diverging-bars-symmetric.png)
+Caption: With the middle at 0. Drawn on main with a hidden mark; the legend would end at 0.5.
+
+```js
+chart(anomalies, {
+  scales: {
+    a: {
+      color: Color.gradient(["#2166ac", "#f7f7f7", "#b2182b"], { midpoint: 0 }),
+    },
+  },
+})
+  .flow(spread({ by: "year", dir: "x", spacing: 2 }))
+  .mark(rect({ h: "a", fill: "a" }));
+```
+
+There is no option for capping a color.
+
+**What other tools do.** Every library surveyed colors over the data's
+smallest to largest value by default: Vega-Lite, Observable Plot, ggplot2,
+Plotly, Datawrapper. Plot starts radius and opacity at zero. The only gallery
+examples found with one field on both a length or size and a sequential color
+are matplotlib's "Histograms" and a Python Graph Gallery treemap, and both are
+near zero already. Where the rule is noticed is bars far from zero filled by
+the same field. There the user states the domain
+(`lifeExp: { domain: [70, 82] }`), and the bars still stand on zero, because
+that comes from their shape.
 
 ## Still open
 
 Two smaller forks, each mine and unsigned.
 
-**Where a range for every field goes.** A theme sets the default palette and
-the default gradient, for fields it cannot name. A record keyed by field has
-no place for it.
+**A definition for a field's kind of values.** A field with no definition of
+its own falls back to a definition for its kind of values. These are two
+built-in keys in `scales`, `discrete` and `continuous`, so a theme can set the
+default palette and gradient for fields it cannot name.
 
 ```js
-// recommended: a theme key, by kind of values
-theme: {
-  ranges: {
-    discrete: { color: Color.palette("tableau10") },
-    continuous: { color: Color.gradient("blues"), size: Size.fit() },
-  },
-}
-// alternative: a wildcard field
-scales: { "*": { color: Color.palette("tableau10") } }
+// part of Theme.light
+const light = {
+  discrete: { color: Color.palette("tableau10") },
+  continuous: { color: Color.gradient("blues"), size: Size.fit() },
+  // ... tone, textStyle
+};
 ```
 
 **The channel words.** `color`, `size`, `font`, with `fill` and `stroke` both
@@ -341,25 +429,23 @@ needs colors computed by hand.
 ![highlight, light](img/highlight-light.png)
 
 ```js
-// what GoFish's default theme declares, with the public API
+// part of Theme.light, written with the public API
 const Tone = Unit("tone", {
   domain: Domain.discrete(["ink", "muted", "accent", "paper"]),
 });
-const defaultTheme = {
-  scales: {
-    tone: {
-      color: Color.palette({
-        ink: "black",
-        muted: "gray",
-        accent: "#4190c5",
-        paper: "white",
-      }),
-    },
+const light = {
+  tone: {
+    color: Color.palette({
+      ink: "black",
+      muted: "gray",
+      accent: "#4190c5",
+      paper: "white",
+    }),
   },
-  text: { fill: Tone("ink") },
-  rect: { fill: Tone("accent") },
-  // ... axes and legends use Tone("muted"), a label's halo Tone("paper")
+  // ... textStyle, discrete, continuous
 };
+// fixed defaults, not part of any theme: a text's fill is Tone("ink"), a rect's
+// fill Tone("accent"), axis text TextStyle("label"), the page Tone("paper")
 ```
 
 ```js
@@ -383,8 +469,8 @@ chart(totals, {
 
 `Tone("muted")` is the new primitive: a value of the unit `tone` that no
 column supplied. Today only a column can carry a unit. The four names are a
-convention of the default theme. The engine does not know them, and a user who
-wants a fifth, or a unit of their own, declares it the same way.
+convention of the built-in themes. The engine does not know them, and a user
+who wants a fifth, or a unit of their own, declares it the same way.
 
 The palette for `top` holds two of those values. A palette entry is a paint,
 and a value of a unit is a paint that the scope resolves, as a pattern is.
@@ -392,31 +478,30 @@ and a value of a unit is a paint that the scope resolves, as a pattern is.
 ![highlight, dark](img/highlight-dark.png)
 
 ```js
+// part of Theme.dark
 const dark = {
-  scales: {
-    tone: {
-      color: Color.palette({
-        ink: "#c9c9d3",
-        muted: "#4a4a57",
-        accent: "#ffac8a",
-        paper: "#16161d",
-      }),
-    },
+  tone: {
+    color: Color.palette({
+      ink: "#c9c9d3",
+      muted: "#4a4a57",
+      accent: "#ffac8a",
+      paper: "#16161d",
+    }),
   },
 };
 
 chart(totals, {
-  theme: dark,
   scales: {
+    ...dark,
     top: { color: Color.palette({ yes: Tone("accent"), no: Tone("muted") }) },
   },
 });
 // the same flow and mark
 ```
 
-This is the chart above with its own `tone` entry taken out and the theme put
-in. One palette changes the bars, the labels and the axes, because the default
-options of all of them refer to `tone`.
+This is the chart above with its own `tone` entry taken out and `...dark`
+spread in. One palette changes the bars, the labels and the axes, because the
+fixed default options of all of them refer to `tone`.
 
 ### 3. Text styles are a scale with ordered values
 
@@ -445,66 +530,69 @@ spread({ dir: "y", spacing: 6, alignment: "start" }, [
 ```
 
 `TextStyle` is declared like `Tone`, as `Unit("textStyle", ...)`, with five
-values in order: `caption`, `label`, `body`, `subtitle`, `title`. Its default
-range is a hand-tuned table, written in `em` so that it follows the scope's
+values in order: `caption`, `label`, `body`, `subtitle`, `title`. Its range in
+`Theme.light` is a hand-tuned table, written in `em` so that it follows one
 base text size:
 
 ```js
-scales: {
-  textStyle: {
-    font: Font.styles({
-      caption: { size: em(0.83) }, // 10 px: tick and legend labels today
-      label: { size: em(0.92) }, // 11 px: axis titles and data labels today
-      body: { size: em(1) }, // 12 px: a text mark today
-      subtitle: { size: em(1.17) }, // 14 px
-      title: { size: em(1.5), weight: 600 }, // 18 px
-    }),
-  },
+textStyle: {
+  font: Font.styles({
+    caption: { size: em(0.83) }, // 10 px: tick and legend labels today
+    label: { size: em(0.92) }, // 11 px: axis titles and data labels today
+    body: { size: em(1) }, // 12 px: a text mark today
+    subtitle: { size: em(1.17) }, // 14 px
+    title: { size: em(1.5), weight: 600 }, // 18 px
+  }),
 }
 ```
 
 No picture moves. The `font` option replaces `fontSize`, `fontFamily`,
 `fontWeight` and `fontStyle` on `text` and on `.label()`. It takes a value of
 a unit, a column, or a literal `{ size, family, weight, style }`. A font is
-filled in field by field: what the mark or its text style leaves out (a
-family, say) comes from the scope's `text` default.
+filled in field by field: what the mark leaves out (a family, say) comes from
+its text style.
 
 ![text roles, large](img/type-large.png)
 
 ```js
-chart(seafood, { theme: { text: { font: { size: 15 } } } });
+chart(seafood, {
+  scales: { textStyle: { font: Font.styles({ base: { size: 15 } }) } },
+});
 ```
 
-The base text size is the `text` mark's default size, so one statement
-rescales every text in the figure, the axes included.
+`base` is the font the table's `em` sizes are measured from. A size or family given there applies to every style.
+
+The table is in `em`, so one base size rescales every style. Axis text is
+`TextStyle("label")`, so the axes follow.
 
 ![text roles, print](img/type-print.png)
 
 ```js
 const print = {
-  scales: {
-    tone: {
-      color: Color.palette({
-        ink: "#3b2a1e",
-        muted: "#8a7c6d",
-        accent: "#c27a54",
-        paper: "#f6f1e7",
-      }),
-    },
-    species: {
-      color: Color.palette([
-        "#5b7a8c",
-        "#c9a35a",
-        "#8c6d8a",
-        "#c27a54",
-        "#7d8f5c",
-      ]),
-    },
+  tone: {
+    color: Color.palette({
+      ink: "#3b2a1e",
+      muted: "#8a7c6d",
+      accent: "#c27a54",
+      paper: "#f6f1e7",
+    }),
   },
-  text: { font: { family: "Georgia, serif" } },
-  rect: { stroke: Tone("paper"), strokeWidth: 1 },
+  species: {
+    color: Color.palette([
+      "#5b7a8c",
+      "#c9a35a",
+      "#8c6d8a",
+      "#c27a54",
+      "#7d8f5c",
+    ]),
+  },
+  textStyle: { font: Font.styles({ base: { family: "Georgia, serif" } }) },
 };
+
+chart(seafood, { scales: { ...print } });
 ```
+
+A family given once to `Font.styles` applies to every style.
 
 ### 4. Because it is a scale, a column can use it
 
@@ -540,54 +628,52 @@ data.
 `Color.palette`: a rule over an ordered or numeric unit instead of a table. No
 surveyed system lets data map onto its text roles.
 
-### 5. A theme is `scales` plus default options
+### 5. A theme is a record of scale definitions
 
 ![one chart, four themes](img/themes-grid.png)
 
 ```js
 const cogra = {
-  ranges: {
-    discrete: {
-      color: Color.palette([
-        "white",
-        Pattern.lines(),
-        Pattern.lines({ angle: -45 }),
-        Pattern.cross(),
-        Pattern.dots(),
-      ]),
-    },
+  discrete: {
+    color: Color.palette([
+      "white",
+      Pattern.lines(),
+      Pattern.lines({ angle: -45 }),
+      Pattern.cross(),
+      Pattern.dots(),
+    ]),
   },
-  scales: {
-    tone: {
-      color: Color.palette({
-        ink: "black",
-        muted: "black",
-        accent: "black",
-        paper: "white",
-      }),
-    },
+  tone: {
+    color: Color.palette({
+      ink: "black",
+      muted: "black",
+      accent: "black",
+      paper: "white",
+    }),
   },
-  rect: { stroke: Tone("ink"), strokeWidth: 1 },
 };
 
-chart(seafood, { theme: cogra })
+chart(seafood, { scales: { ...cogra } })
   .flow(spread({ by: "lake", dir: "x" }), stack({ by: "species", dir: "y" }))
-  .mark(rect({ h: "count", fill: "species" }));
+  .mark(
+    rect({ h: "count", fill: "species", stroke: Tone("ink"), strokeWidth: 1 })
+  );
 ```
 
-A theme has three kinds of keys.
+A theme is a plain record, spread into `scales`. A spread is shallow: naming
+`tone` after `...dark` replaces dark's whole `tone` entry. GoFish exports its
+built-in themes as plain records, `Theme.light` and `Theme.dark`. A serialized
+chart keeps the merged definitions, not the theme's name.
 
-- `scales`: the chart option of the same name. `chart(d, { scales: X })` means
-  `chart(d, { theme: { scales: X } })`.
-- `ranges`: a range for every field of one kind of values, here the pattern
-  palette for every discrete field. Where this goes is still open (see "Still
-  open").
-- A mark's or chrome part's name (`rect`, `text`, `axis`, `legend`, `label`):
-  default options for every one of that kind in scope, written with that
-  thing's own options. An option written on the mark always wins.
+`discrete` is the definition for every field of discrete values, here the
+pattern palette (see "Still open").
 
-The exported `defaultTheme` is the whole list of style defaults, written only
-with values a user can write.
+Each mark's and guide's default options are fixed references to roles: a
+text's fill is `Tone("ink")`, axis text is `TextStyle("label")`, a rect's
+default fill is `Tone("accent")`, the page is `Tone("paper")`. A theme does not
+set them. A user who wants a different default wraps the mark in a function,
+or writes the option on the mark, as the `stroke` here. Finer control of axes
+and legends means more roles, not per-part options.
 
 ### 6. A pattern's color from another field
 
@@ -634,11 +720,11 @@ the value.
 Every channel value that is not a plain literal goes through a scale. A scale
 is a domain and one range per channel, found by walking up from the mark.
 
-| Value written on the mark                                                         | Domain                                                                                                              | Range                                                                    |
-| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| A column: `fill: "species"`                                                       | Collected from the data under the nearest chart that says `domain: "independent"` or states a domain, else the root | The nearest definition that states the channel, else the theme's default |
-| A hand-written value of a unit: `fill: Tone("muted")`, `font: TextStyle("title")` | Declared on the unit, so there is nothing to collect or share                                                       | The same lookup                                                          |
-| A relative length: `fr(1)`, `percent(50)`, `em(1.2)`                              | None                                                                                                                | The scope's room, or its base text size                                  |
+| Value written on the mark                                                         | Domain                                                                                                     | Range                                                                                          |
+| --------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| A column: `fill: "species"`                                                       | What the field's marks occupy, on any channel, under the nearest chart that states a domain, else the root | The nearest definition that states the channel, else the `discrete` or `continuous` definition |
+| A hand-written value of a unit: `fill: Tone("muted")`, `font: TextStyle("title")` | Declared on the unit, so there is nothing to collect or share                                              | The same lookup                                                                                |
+| A relative length: `fr(1)`, `percent(50)`, `em(1.2)`                              | None                                                                                                       | The scope's room, or its base text size                                                        |
 
 A semantic font size is the second row: a discrete scale whose domain was
 declared instead of collected. `fr()` is the third row: a number in a unit
@@ -691,6 +777,20 @@ scope's base, never from the parent's computed size, so they do not.
 
 ## Precedent
 
+**Two halves, brought together.** Design systems have roles that resolve by
+context: CSS `var(--accent)`, SwiftUI `.headline`, the tokens of Material,
+Tailwind and the W3C format. Visualization tools have scales from data to
+colors and sizes. Every system surveyed that has both writes them as two
+features. Here a role is a value of a unit, a theme is a scale for it, and
+data can be mapped onto roles. This was not found in about eighteen systems
+surveyed, which is not the same as not existing. It is the second time this
+has happened in GoFish: `fr()` and data-driven sizes are also one mechanism,
+a number in a unit whose pixel size the scope sets.
+
+The domain rule ("What a field's domain is") comes from keeping the
+specification consistent with itself and was tested on the examples on this
+page. Where it departs from other tools' defaults it is a judgment call.
+
 | System      | Role as a value the element holds                  | Defaults per kind of element                 | Who resolves                  | Can a user add roles                         |
 | ----------- | -------------------------------------------------- | -------------------------------------------- | ----------------------------- | -------------------------------------------- |
 | SwiftUI     | `.font(.headline)`, `.foregroundStyle(.secondary)` | views read the environment                   | the environment, per subtree  | no new text styles; new environment keys yes |
@@ -702,39 +802,47 @@ scope's base, never from the parent's computed size, so they do not.
 | Vega        | `"range": "category"`, `"style": "guide-title"`    | `config.axis`, `config.title`                | top-level config only         | yes: new named ranges and styles             |
 
 - Every system with both layers writes the per-kind defaults in terms of
-  roles, and resolves the roles last. The theme here has the same two layers.
+  roles, and resolves the roles last. Here the per-kind defaults are fixed
+  references to roles, and a theme sets only the roles' ranges.
 - Vega's named ranges are the closest to "a role is a value in a domain that
   the context maps". No system lets data map onto its roles.
 - ggplot2 4.0's `ink`, `paper`, `accent` are fixed arguments of its theme
-  constructors. Here the same four names are a convention of the default
-  theme, declared with `Unit`.
+  constructors. Here the same four names are a convention of the built-in
+  themes, declared with `Unit`.
 - Sharing is written apart from a range in every system surveyed (Vega-Lite
   `resolve` beside `scale.range`, ggplot2 `facet_wrap(scales =)` beside
-  `scale_*`), and never in a theme. This proposal departs from that: owning
-  the values is one part of a scale's definition, `domain: "independent"`,
-  written beside its ranges.
+  `scale_*`), and never in a theme. Here sharing is the `domain` entry of the
+  same record that holds the ranges, and a theme is that record.
+- Every library surveyed colors over the data's smallest to largest value by
+  default (see "What a field's domain is"). Coloring bars from 0 departs from
+  that.
 
 ## What this changes in the API
 
 - `scales` on `chart` and `layer` takes one record per field, with the field
   outside and the channel inside:
   `rain: { domain: [0, 800], color: Color.gradient("blues") }`
-  (decided 12-10). `domain` is `"independent"` or a
-  stated extent; `color`, `size` and `font` take a member of `Color`, `Size`
-  or `Font`.
+  (decided 12-10). `color`, `size` and `font` take a member of `Color`,
+  `Size` or `Font`. There is no list form.
+- `domain` takes literal values or a strategy. The default written out is
+  `Domain.extent().nice()`: what the field's marks occupy, on any channel,
+  rounded outward when a guide is drawn. `"independent"` is that default
+  stated at a nested chart.
 - Main's string values under a field key change: `rain: "independent"`
   becomes `rain: { domain: "independent" }`, and `"shared"` goes, because a
   record that states only a range already uses the outer values.
   `scales: "independent"` for the whole chart stays.
-- A part a definition leaves out is inherited (rule 2). This is the
-  recommendation, not yet decided. Under it, different ranges in nested
-  charts over shared values are drawn as stated; today the first statement to
-  reach a shared scale wins.
+- A part a definition leaves out is inherited (decided 12-10). Different
+  ranges in nested charts over shared values are drawn as stated; today the
+  first statement to reach a shared scale wins.
+- Bars filled by their own value are colored from 0, because the field's
+  domain starts where the bars do. This is the one visible change to charts
+  main draws today.
+- `Color.gradient` takes `midpoint`.
 - The chart's `color` option goes: `color: { X: P }` becomes
-  `scales: { X: { color: P } }`, and a range for every field moves to the
-  theme (see "Still open").
-- `theme` on `chart` and `layer`: `scales` plus default options per kind of
-  mark or chrome part; one theme or a list, later entries win (decided 11-22).
+  `scales: { X: { color: P } }`.
+- There is no `theme` option. A theme is a record spread into `scales`;
+  GoFish exports `Theme.light` and `Theme.dark`.
 - A unit can be called with a value: `Tone("muted")` (decided 12-10).
 - New families: `Size` (`fit`, `max`, `at`) and `Font` (`styles`, `modular`).
   New exported units: `Tone` and `TextStyle`. New length: `em`.
@@ -742,22 +850,26 @@ scope's base, never from the parent's computed size, so they do not.
   `fontWeight`, `fontStyle`.
 - Not in this round: new axis and legend options (tick side, a baseline on an
   ordinal axis), and per-channel sharing. Axes and legends follow `tone` and
-  `textStyle`; their own options come with legends (#1322).
+  `textStyle`; finer control comes as more roles, with legends (#1322).
 
 ## Smaller choices, made
 
 Each is decided as stated unless Josh says otherwise.
 
 - Decided 12-10 by Josh: a definition is a record, field outside and channel
-  inside, and a hand-written value of a unit is the unit called,
-  `Tone("muted")`. Which rule fills in the parts a nested definition leaves
-  out is the open question above; rule 2 is the recommendation.
+  inside; a hand-written value of a unit is the unit called,
+  `Tone("muted")`; every part a nested definition leaves out is inherited;
+  a theme is a record spread into `scales`, with no `theme` option; a field
+  has one domain in a scope, everything its marks occupy.
 - The names `ink`, `muted`, `accent`, `paper` and `caption`, `label`, `body`,
-  `subtitle`, `title` are the default theme's convention (Josh, 12-10: an
+  `subtitle`, `title` are the built-in themes' convention (Josh, 12-10: an
   accepted set of names that people customize, not built in).
+- The default options of marks and guides are fixed references to roles. A
+  theme does not set them.
 - `Size.max` takes numbers only. There is no minimum visible size. A `size`
   range for a field that runs along an axis is an error that points to `h` or
   `w`.
+- There is no option for capping a color.
 - `Color.by` (one unit, two ranges split by a group) is dropped.
 - A legend is drawn for a scale whose domain came from data. A role scale gets
   no legend.
