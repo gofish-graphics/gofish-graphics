@@ -516,7 +516,7 @@ console.log("\n# a tween between patterned keyframes");
       h: 200,
       axes: false,
       legend: false,
-      ...(color ? { color } : {}),
+      ...(color ? { scales: { discrete: { color } } } : {}),
     })
       .flow(group({ by: "year" }), scatter({ by: "id", x: "x", y: "y" }))
       .mark(rect({ w: 40, h: 40, fill }).name("kf"))
