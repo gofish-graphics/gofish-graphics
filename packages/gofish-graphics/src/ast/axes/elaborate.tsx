@@ -25,7 +25,7 @@ import {
 } from "../elaborationUtils";
 import { datum } from "../data";
 import { widenScope } from "../extent";
-import { ticks as d3Ticks, nice as d3Nice } from "d3-array";
+import { ticksIn } from "../steps";
 import {
   isORDINAL,
   isCONTINUOUS,
@@ -35,6 +35,7 @@ import {
   niceContinuous,
   spaceTitle,
   spaceZone,
+  spaceSteps,
   axisTickPartition,
   cellPartition,
   DEFAULT_AXIS_TICKS,
@@ -476,10 +477,11 @@ function elaborateContinuousAxis(
   crossDirection: AxisDirection,
   labelRotation: LabelRotation | undefined,
   mirrored: boolean,
-  depth: number
+  depth: number,
+  steps: readonly number[] | undefined
 ): AxisElaboration {
   const [niceMin, niceMax] = nice;
-  const tickValues = d3Ticks(niceMin, niceMax, ticks.count);
+  const tickValues = ticksIn(niceMin, niceMax, ticks.count, steps);
   const oblique = labelRotation?.trackAlign === "baseline";
   const tickText = (v: number) => fmtNum(mirrored ? Math.abs(v) : v);
   return positionAxis({
@@ -1466,7 +1468,8 @@ function elaborationsFor(
           crossDirection(dim),
           resolvedLabelRotation({ dim, kind: "continuous", depth: depth0 }),
           s.mirrored === true,
-          depth0
+          depth0,
+          spaceSteps(s)
         ),
         numericNames(dim)
       );

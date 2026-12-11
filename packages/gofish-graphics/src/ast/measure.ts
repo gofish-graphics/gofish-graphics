@@ -96,6 +96,18 @@ export const INSTANT = {
   difference: DURATION,
 } satisfies HasUnit;
 
+/** The unit of an angle in degrees, which a geo space's longitude and
+ *  latitude are in (`Coordinate.unit`, coord.tsx). Its ticks go by the
+ *  steps a reader counts degrees in, 15 and 30 and 45 rather than 20 and
+ *  50, as a time axis goes by days and months. Below one degree they are
+ *  decimal (`ticksIn` in steps.ts). Angles add up. */
+export const DEGREE = {
+  unit: "degree",
+  symbol: "°",
+  traits: { CanSum: {} },
+  steps: [1, 2, 5, 10, 15, 30, 45, 90],
+} satisfies HasUnit;
+
 /** The unit `.count()` and `.distinct()` declare. Counts add up. */
 export const COUNT = {
   unit: "count",

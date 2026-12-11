@@ -10,6 +10,7 @@ covers:
   - packages/gofish-graphics/src/ast/axes/timeRows.ts
   - packages/gofish-graphics/src/ast/axes/autoLabelAngle.ts
   - packages/gofish-graphics/src/ast/axes/coordGuides.tsx
+  - packages/gofish-graphics/src/ast/steps.ts
   - packages/gofish-graphics/src/ast/choice/choose.ts
   - packages/gofish-graphics/src/ast/_node.ts
 ---
@@ -448,8 +449,10 @@ origin-less space draws no axis: `domainOver(space)` reads it as `"widths"`,
 a length scale, whose guide is a length entry in the
 [legend](/internals/frontend/legends#length-entries):
 
-- **POSITION (continuous, numeric origin)** — `d3.nice` + `d3.ticks` over the
-  interval; an axis line
+- **POSITION (continuous, numeric origin)** — `niceIn` + `ticksIn`
+  (`steps.ts`) over the interval: d3's `nice` and `ticks`, on the decimal
+  steps, unless the axis's unit has steps of its own (`HasUnit.steps`, see
+  [Steps of a unit](#steps-of-a-unit)); an axis line
   (a 1px `rect` auto-spanning the domain via `datum` endpoints), and a
   `spread([text, tickMark])` per tick pinned with
   `Constraint.position({ [axis]: datum(v) })`. The gutter is negative space,
@@ -806,7 +809,10 @@ resampler as the content (see [Flattening the
 Scenegraph](/internals/layout/coord-flattening)).
 
 The ticks are the round values of the data the box holds, about one per
-30 px of the axis on the page, up to 10. On an axis that cycles they are one
+30 px of the axis on the page, up to 10, on the steps of the axis's unit:
+the content's unit, or, when that has no steps, the unit the coordinate
+declares (`Coordinate.unit`; geo's `lon` and `lat` are in degrees). On an
+axis that cycles they are one
 turn of data from where the data starts. A tick that lands where an earlier
 one did (the two ends of a turn) is drawn once, a tick whose segment lies
 along another axis's line (the radius axis's last tick, on the outer ring) is
@@ -859,6 +865,26 @@ titles, and the title centering never sees the legend column.
 The two builders `xAxisTitle` and `yAxisTitle` are pure, exported functions.
 They are the place to change how a title looks, like `legendColumn` for the
 legend.
+
+## Steps of a unit
+
+An amount in a unit may step by values of its own: degrees go by 1, 2, 5,
+10, 15, 30, 45 and 90, the way a time axis goes by days and months. The
+unit carries them (`HasUnit.steps`; the engine's `DEGREE` in `measure.ts`),
+and `spaceSteps` reads them off a space's measure. `ticksIn` and `niceIn`
+(`steps.ts`) take them: the step is the unit's step nearest, on a log scale,
+to the span over the tick count, as d3 picks the nearest of 1, 2 and 5.
+Where d3's decimal step falls outside the unit's steps (finer than 1
+degree, or coarser than 90), the decimal step applies. With no steps the
+two functions are d3's `ticks` and `nice`, so an axis in any other unit is
+unchanged.
+
+A numeric axis reads the steps of its space's unit, and so does its
+nicing (`niceContinuous`). A coord's guides read the content's unit, and
+fall back on the unit the coordinate declares, so a geo graticule goes by
+degrees whatever its data are in. The coordinate's unit is read by the
+guides only: it does not join the content's unit in the type walk, so it
+types no column and changes no keyed domain.
 
 ## What this replaced
 

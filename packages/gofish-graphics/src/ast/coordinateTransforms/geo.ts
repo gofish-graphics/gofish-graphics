@@ -5,6 +5,7 @@
 import { CoordinateTransform } from "./coord";
 import { interval, type Interval } from "../../util/interval";
 import { withWire, type CoordWire } from "../wire";
+import { DEGREE } from "../measure";
 
 /** What `fit` returns — the budget plus the budget-to-pixels map. */
 type Fitted = ReturnType<NonNullable<CoordinateTransform["fit"]>>;
@@ -166,8 +167,8 @@ export const geo = (
   const space: CoordinateTransform = {
     type: "geo",
     coordinates: [
-      { name: "lon", window: lonWindow },
-      { name: "lat", window: latWindow },
+      { name: "lon", window: lonWindow, unit: DEGREE },
+      { name: "lat", window: latWindow, unit: DEGREE },
     ],
     // Used only before `fit` has run (e.g. a bare `transform` call in a test):
     // the unfitted projection of absolute degrees.

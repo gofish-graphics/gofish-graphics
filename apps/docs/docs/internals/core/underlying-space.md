@@ -2215,6 +2215,12 @@ concrete units on one axis are a type error. The concrete units are:
   one `HasUnit` their class is bound to (`meetUnits` in `unify`) can read
   only one calendar, so two zones on one shared axis throw;
 - `"count"`, for `.count()` and `.distinct()`;
+- `"degree"` (`DEGREE`), the unit a geo space's longitude and latitude
+  are in (`Coordinate.unit`). It carries its own tick steps
+  (`HasUnit.steps`, read by `spaceSteps`): 1, 2, 5, 10, 15, 30, 45 and 90,
+  which an axis in it ticks and nices to (see
+  [Steps of a unit](/internals/frontend/axes#steps-of-a-unit)). No column
+  declares it yet;
 - `"duration"` (`Unit.duration`), for a difference of two instants, such
   as a size read from a time column. A unit names its own difference unit
   (`HasUnit.difference`): the instant names the duration, and

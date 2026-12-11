@@ -54,6 +54,7 @@ import { GoFishRef } from "../_ref";
 import type { Outline } from "../geometry/outline";
 import { empty, union, type BoundingBox } from "../../util/bbox";
 import type { CoordAxesOptions } from "../gofish";
+import type { HasUnit } from "../schema";
 
 /**
  * The traits one axis of a coordinate space's domain has: a record keyed by
@@ -237,6 +238,13 @@ export type Coordinate = {
    * Absent: the children's.
    */
   window?: IntervalLib.Interval;
+  /**
+   * The unit the coordinate's values are in, when the space says (geo's
+   * longitude and latitude are in degrees, `DEGREE`). Its guides tick on
+   * the unit's steps (`HasUnit.steps`) where the content's own unit has
+   * none. Absent: the content's unit alone.
+   */
+  unit?: HasUnit;
 };
 
 /**
@@ -1019,6 +1027,7 @@ export const coord = createNodeOperator(
         }),
         scopes,
         traits: coordinates.map((c) => c.traits ?? {}),
+        units: coordinates.map((c) => c.unit),
         map,
         names: guideNames,
         content,

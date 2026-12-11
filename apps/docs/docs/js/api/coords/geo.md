@@ -77,6 +77,10 @@ nicing, no zero included in the domain, and no padding: a longitude of −100 is
 what lets a country outline and a bird's flight path share one frame without
 either of them being re-scaled.
 
+The axes and grid lines of a `geo` space step by degrees: 1, 2, 5, 10, 15,
+30, 45 or 90 degrees, whichever gives about one tick per 30 pixels, and by
+decimal steps (0.5, 0.2, 0.1, and so on) below one degree.
+
 ## Axis names
 
 `x` and `y` always work, and inside a `geo` space they mean longitude and
