@@ -155,11 +155,14 @@ export type CoordinateTransform = {
     /** What the content holds on each axis, its resolved space: a space
      *  whose map depends on whether an axis holds lengths or positions
      *  (`along`) reads it. */
-    spaces: readonly [UnderlyingSpace | undefined, UnderlyingSpace | undefined];
-    /** The room the content claims on each axis when it is all pixels, with
-     *  no data in it (a lane of pixel bars); undefined when it scales with
-     *  the data, or claims none. */
-    readonly pixels: [number | undefined, number | undefined];
+    readonly spaces: readonly [
+      UnderlyingSpace | undefined,
+      UnderlyingSpace | undefined,
+    ];
+    /** The room the content claims on `axis` when it is all pixels, with no
+     *  data in it (a lane of pixel bars); undefined when it scales with the
+     *  data, or claims none. */
+    pixels: (axis: 0 | 1) => number | undefined;
     /** The shape the space reads ({@link CoordinateTransform.operand}): the
      *  outlines it draws, in its own box (pixels, y down, the box's top-left
      *  corner at 0), and the box's size. The box is the space's plot: an
@@ -953,14 +956,11 @@ export const coord = createNodeOperator(
             return [windowOf(0), windowOf(1)];
           },
           spaces: [spaceRef.current?.[0], spaceRef.current?.[1]],
-          get pixels(): [number | undefined, number | undefined] {
-            const pixelsOn = (axis: 0 | 1) => {
-              const claim = contentOn(node, axis)[1];
-              return claim !== undefined && Pwl.isConstant(claim.width)
-                ? Pwl.at(claim.width, 0)
-                : undefined;
-            };
-            return [pixelsOn(0), pixelsOn(1)];
+          pixels: (axis) => {
+            const claim = contentOn(node, axis)[1];
+            return claim !== undefined && Pwl.isConstant(claim.width)
+              ? Pwl.at(claim.width, 0)
+              : undefined;
           },
           operand: read,
           scopes: (b) => [fitAxis(node, 0, b[0])[1], fitAxis(node, 1, b[1])[1]],

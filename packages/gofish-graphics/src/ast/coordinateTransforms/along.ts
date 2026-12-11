@@ -91,7 +91,7 @@ export const along = (
         const band = pathBand(points);
         // The band is as wide as its content's pixels; data on `y` has no
         // width of its own, and the room is the path's, so it needs one.
-        const w = width ?? pixels[1];
+        const w = width ?? pixels(1);
         if (w === undefined)
           throw new Error(
             "[gofish] Coord.along(path): y holds data here, so give " +

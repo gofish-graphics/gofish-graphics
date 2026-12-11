@@ -53,7 +53,7 @@ const mapOn = (
         : undefined,
       undefined,
     ],
-    pixels: [undefined, box[1]],
+    pixels: (axis: 0 | 1) => (axis === 1 ? box[1] : undefined),
     scopes: () => scopes,
   });
 /** {@link mapOn}, with bars measured from 0 on `x`. */
@@ -66,28 +66,16 @@ const lengthsOn = (
 
 function alongMap() {
   // A straight path along the bottom of a 100 by 50 box, left to right.
-  const flat = mapOn(
-    Coord.along({}),
-    [
-      [0, 50],
-      [100, 50],
-    ],
-    false,
-    [100, 50]
-  );
+  const straight: Pt[] = [
+    [0, 50],
+    [100, 50],
+  ];
+  const flat = mapOn(Coord.along({}), straight, false, [100, 50]);
   check(
     "along a straight line: x's budget is its length",
     flat.budget[0] === 100
   );
-  const flatLengths = lengthsOn(
-    Coord.along({}),
-    [
-      [0, 50],
-      [100, 50],
-    ],
-    false,
-    [100, 50]
-  );
+  const flatLengths = lengthsOn(Coord.along({}), straight, false, [100, 50]);
   check(
     "along a straight line left to right is the identity: (s, d) is (s, d), for positions and for lengths",
     [
@@ -144,7 +132,7 @@ function alongMap() {
     const a = (2 * Math.PI * i) / n;
     return [r + r * Math.sin(a), r - r * Math.cos(a)];
   });
-  const circle = mapOn(Coord.along({}, { width: 30 }), ring, true, [
+  const ringMap = mapOn(Coord.along({}, { width: 30 }), ring, true, [
     2 * r,
     2 * r,
   ]);
@@ -155,7 +143,7 @@ function alongMap() {
   check(
     "along a circle, x of positions is length along it, and a line of constant x is its normal: 60 of x is the same angle 0 and 20 out",
     [0, 20].every(
-      (d) => Math.abs(angleAt(circle, [r, r], 60, d) - 60 / r) < 0.01
+      (d) => Math.abs(angleAt(ringMap, [r, r], 60, d) - 60 / r) < 0.01
     )
   );
   check(
@@ -168,7 +156,7 @@ function alongMap() {
   );
   check(
     "x's budget is the path for positions, and the shortest lane in the band for lengths: out from the circle, the circle both ways",
-    Math.abs(circle.budget[0] - 2 * Math.PI * r) < 0.05 &&
+    Math.abs(ringMap.budget[0] - 2 * Math.PI * r) < 0.05 &&
       Math.abs(lanes.budget[0] - 2 * Math.PI * r) < 0.05
   );
   // The same circle the other way round: y is in toward its center.
