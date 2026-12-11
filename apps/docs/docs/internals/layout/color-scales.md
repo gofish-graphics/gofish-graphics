@@ -89,13 +89,17 @@ Color.gradient(stops); // constructor
 | `blues`     | gradient |
 | `reds`      | gradient |
 
-### Two-pass color resolution (`_node.ts` `resolveColorScale()`)
+### Color resolution (`_node.ts` `resolveColorScale()`)
 
-1. `collectColorValues()` walks the render root once per pass, the first time a statement needs it, and collects each scale's unique values in encounter order, the columns they come from, and their declared levels; `colorValuesOf(scale)` reads them. However many charts state a color, the pass reads each paint once, so its work grows with the figure. When every value was read from a column whose levels the chart's `schema` declares (`HasLevels`, from `Domain.discrete`, carried on the value as `DatumValueImpl.fieldType`), and those columns' levels are the same list, compared by value, the palette branch lists them in the levels' order instead, so the legend follows the declared order even when the first row lacks a level (see [Column types](/internals/core/underlying-space#column-types-the-chart-schema)). TODO(#984): a diverging palette driven by `HasMidpoint`.
-2. Dispatch on `_tag`:
-   - `"gradient"` → mark the scale as a gradient (`colorConfig`, `resolved`). Its domain and `scaleFn` are fit later, by `fitColorDomains` (see [One domain per field](#one-domain-per-field)), and stored on the color scale as a `ContinuousColorScale`. The domain is collected over the scale's scope, not over the chart that states the gradient: every value that scale maps, which is every value of its column under the chart that owns it (see below). So sibling charts that each state one gradient share one extent, whatever their order (#1422). No per-value color map is enumerated for gradients. A gradient maps numbers: a scale with no numeric value (a categorical column the statement reaches) is left categorical, has no colorbar, and takes `color6` as a scale no statement reaches does, so its values are drawn as colors and listed in the legend.
-   - `"palette"` → assign `assignPaletteColor(config, key, index)` per value into the `color` map (`CategoricalScale`). The values are collected over the scale's scope too, so a value's index, and its color, is its place among every value of the scale, and sibling charts that each state one palette give two keys two colors.
-3. Falls back to `color6` cycling for every scale no statement gave a range, whether or not a chart states a color
+A color scale is a domain and a range, found apart. The domain is owned by a
+scope (below); the range is found from the mark.
+
+1. **Domains.** One breadth-first walk makes, on every scope, one `ColorDomain` per unit its values come from, and records on each node that holds data paints the domain of each paint (`_paintDomains`). The same walk records on each node the `scales` records around it that state a color, nearest first (`_colorStatements`); a node that states none shares its parent's list.
+2. **Values.** `collectColorValues()` walks the render root once, in pre-order, and collects each domain's unique values in encounter order, the columns they come from, and their declared levels. The pass reads each paint once, however many charts state a color, so its work grows with the figure.
+3. **Ranges.** Each paint takes the range `rangeAround(statements, domain)` gives: the nearest statement that names its unit, else the nearest kind key for its values, else none (the default). `drawnScale(domain, range)` makes one `ColorUnit` per domain and range, keyed by the range's value (`rangeKey`, its JSON with each function or class instance compared by identity), so equal ranges stated apart are one scale. The lookup is cached per list of statements and domain.
+   - `"gradient"` → the scale keeps the gradient (`colorConfig`) and no per-value map. Its domain and `scaleFn` are fit later, by `fitColorDomains` (see [One domain per field](#one-domain-per-field)), once per domain, so every gradient drawn over one domain spans one interval: sibling charts that each state one gradient share one extent, whatever their order (#1422), and two gradients stated on two groups of one field span the same values. A gradient maps numbers: over a domain with no number it is the default range.
+   - `"palette"` → `assignPaletteColor(config, key, index)` per value of the domain into the `color` map (`CategoricalScale`). The index is the value's place in the domain, so a value has one slot in every palette of its domain, whatever order the marks under each statement list it in. When every value was read from a column whose levels the chart's `schema` declares (`HasLevels`, from `Domain.discrete`, carried on the value as `DatumValueImpl.fieldType`), and those columns' levels are the same list, compared by value, the values are placed in the levels' order instead, so the legend follows the declared order even when the first row lacks a level (see [Column types](/internals/core/underlying-space#column-types-the-chart-schema)). TODO(#996): a diverging palette driven by `HasMidpoint`.
+   - none → `color6` cycled over the domain's values in first-seen order, skipping a value that is already a CSS color, which is drawn as itself.
 
 A color scale belongs to a scope and to a unit. The scope is the chart that
 owns the values' scale: the nearest chart around the node that holds them
@@ -108,8 +112,8 @@ the legend's order does (#1197); a column with no declared unit is its own
 unit (#1114). So a domain never mixes units, two charts that state different
 gradients on different columns each map their own column over its own
 extent, and two columns of one unit of levels share one scale and one
-legend entry. The pass makes every scale
-before it applies any statement.
+legend entry. The pass makes every domain
+before it reads any value.
 
 Every paint a node has takes part: a node lists its paints (`paints`: a
 shape's fill and stroke), and the pass binds each data-valued one, on the
@@ -136,28 +140,33 @@ column's even when they are the same categories: `fill: "station"` beside
 `stroke: d => d.station` lists each station twice. Reading both from the
 column (`stroke: "station"`) gives them one scale.
 
-A statement is a `color` in a chart's or a layer's `scales`
-(`GoFishNode.applyScaleColors`, read off the node's `_scales`). It is applied
-where it is made, to the scales of the values under it. Each scale takes the
-`color` of the entry its values answer to (a key that names their column,
-quantity or declared unit: `scales: { species: { color: P } }`, matched
-through the names the pass records on the scale, `ColorUnit.names`), else the
-color of the kind key for its values: `continuous` (a gradient) for a scale
-with a numeric value, `discrete` (a palette) for any other. `discrete` never
-colors numbers: a scale of numbers with no color of its own and no
-`continuous` color takes `color6`, as one no statement reaches does. A column
-of numbers that wants a palette names itself
-(`scales: { cyl: { color: Color.palette(...) } }`). The first statement to reach a scale gives its range,
-a palette's or a gradient's, and a `resolved` flag on the scale keeps a later
-one from changing it (#1324 step 1c will honor a nested statement for its own
-subtree). So two charts that state different ranges on one
-column (two gradients, or a palette and a gradient) both draw the first. A
-scope's legend draws one entry per scale it owns, the render root's beside
-the whole graphic and a nested chart's beside that chart, unless its `legend`
-or the render's turns color off. A gradient that maps no value has no entry.
-Two units colored in one scope each cycle `color6`, or take the palette, from
-its start, so their colors can repeat; where the legends go and how scales of
-several columns share colors is left to the legends step (#1322).
+A statement is a `color` in a chart's or a layer's `scales`. It gives the
+range of the values under the node that states it, and nothing else: the
+domain stays the one around it (#1324, "every part a definition leaves out is
+inherited"). A paint takes the `color` of the nearest entry its values answer
+to (a key that names their column, quantity or declared unit:
+`scales: { species: { color: P } }`, matched through the names the pass
+records on the domain, `ColorDomain.names`), else the color of the nearest
+kind key for its values: `continuous` (a gradient) for a domain with a numeric
+value, `discrete` (a palette) for any other. A unit's own entry comes before
+every kind key, however near the kind key. `discrete` never colors numbers: a
+domain of numbers with no color of its own and no `continuous` color takes
+`color6`, as one no statement reaches does. A column of numbers that wants a
+palette names itself (`scales: { cyl: { color: Color.palette(...) } }`). So a
+nested chart that states another palette for a shared column draws its own
+marks in it over the shared domain, and two charts that state different
+ranges on one column each draw their own marks in their own range.
+
+A scope's legend draws one entry per scale drawn over a domain it owns: one
+per range its values are drawn in, in first-seen order. A range no mark is
+drawn in has no entry, and a range restated equal by value is the same
+entry. The render root's legend sits beside the whole graphic and a nested
+owner's beside that chart, unless its `legend` or the render's turns color
+off. A nested chart that states only a range draws no legend of its own: its
+entry is in the legend of the chart that owns the domain. Two units colored
+in one scope each cycle `color6`, or take the palette, from its start, so
+their colors can repeat; where the legends go and how scales of several
+columns share colors is left to the legends step (#1322).
 
 A paint may be a pattern (`Pattern.lines({ color: "sex" })`, see
 [Rendering: Pattern paints](/internals/core/rendering#pattern-paints)), and a
@@ -191,9 +200,10 @@ tween its data fill. A mark whose declared paint is a pattern has no color,
 so a line over it falls back to black. A tooltip's swatch does not read it:
 it takes the drawn item's stroke (`interaction/tooltipFocus.ts`).
 
-The scale also records which data fields it maps, not only which values: every
-branch reads the field off each colored node's color value (`getValueField`)
-into `unit.fields` (a set, since one scale can be shared by several layers).
+The scale also records which data fields it maps, not only which values: the
+value walk reads the field off each colored node's color value
+(`getValueField`) into its domain's `fields`, which each scale drawn over the
+domain copies (a set, since one domain can be shared by several layers).
 The field is the value's provenance, `DatumValueImpl.field`: `inferColor` sets
 it when a color channel named a field (`fill: "product"`,
 `fill: field("product")`), and `offset`/`lighten`/`darken` keep it. A function

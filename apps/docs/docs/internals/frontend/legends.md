@@ -205,7 +205,11 @@ root fits its own, and the entry is drawn at it.
 
 A chart or layer below the root that owns color scales (`scales`) draws their
 color entries beside itself: the render's legend pass gives its node a
-`legendRing` of its own (`ownColorScales`, in `gofish.tsx`). Its own `legend`
+`legendRing` of its own (`ownColorScales`, in `gofish.tsx`). A scope draws one
+color entry per range each of its domains is drawn in (see
+[Color scales](/internals/layout/color-scales#color-resolution-node-ts-resolvecolorscale)),
+so a nested chart that states only a range adds an entry to the legend of the
+chart that owns the domain, not a legend of its own. Its own `legend`
 option (`_chartLegend`, on a chart or a `layer`) turns it off, and so does the
 render's, which reaches every legend under it. It has no length entries.
 Where such a legend goes, and whether panels that own the same scale share

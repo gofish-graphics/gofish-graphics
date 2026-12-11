@@ -344,10 +344,41 @@ the column's schema declares, else the column. So a domain never mixes
 units. Every color read from data takes a scale, a fill's and a stroke's
 alike: `stroke=lambda d: "black" if d["rain"] > 50 else "white"` draws in palette colors and has legend entries. A literal color is
 given as a constant. A function reads no column, so its values have a scale
-of their own. A color statement (an entry's `"color"`) gives the range of the
-scales of the values under it. It does not give their domain: two charts
-that state one gradient on one column share one extent. When two charts
-state different ranges for one column, the first wins.
+of their own.
+
+A color statement (an entry's `"color"`, or a kind key's) gives the range of
+the values under the chart that states it, and nothing else. A mark takes
+the nearest statement around it that names its unit, else the nearest kind
+key for its values, else the default. The domain stays the one around it:
+two charts that state one gradient on one column share one extent, and two
+charts that state different ranges draw one domain two ways. A palette gives
+a value the same slot in every range of its domain, so a nested chart that
+states another palette for `species` draws each species in the slot it has
+everywhere else, whatever order its marks come in.
+
+```python
+grays = Color.palette(["#4d4d4d", "#7a7a7a", "#a6a6a6", "#d0d0d0"])
+colors = Color.palette(["#4e79a7", "#f28e2b", "#e15759", "#76b7b2"])
+
+
+def panel(d):
+    palette = colors if d[0]["lake"] == "Lake B" else grays
+    return (
+        chart(d, scales={"species": {"color": palette}})
+        .flow(spread(by="species", dir="x", spacing=2))
+        .mark(rect(h="count", fill="species"))
+    )
+
+
+chart(catches, w=640, h=160).flow(
+    spread(by="lake", dir="x", spacing=30)
+).mark(panel)
+```
+
+The chart that owns the domain draws its legend, with one entry for each
+range its values are drawn in. Ranges equal by value are one range, so a
+chart that restates the range around it adds no entry, and a range no mark
+is drawn in has none.
 
 A unit has one domain in a scope, for position, size and color alike. A
 gradient spans every value of its unit in the scope, so a column that is
