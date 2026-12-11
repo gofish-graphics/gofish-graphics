@@ -377,7 +377,26 @@ async function cartesianUnchanged() {
   check("cartesian: no grid lines", guidePaths(dl, "#e3e3e3").length === 0);
 }
 
+async function oneValue() {
+  // A continuous axis over one value has a scope with no scale: it ticks
+  // the value, as a Cartesian axis over one value does.
+  const dl = await chart([{ x: 3, y: 5 }], {
+    coord: Coord.clock(),
+    axes: true,
+  })
+    .flow(scatter({ x: "x", y: "y" }))
+    .mark(circle({ r: 3 }))
+    .toDisplayList({ w: 300, h: 300 });
+  const texts = textsOf(dl);
+  check(
+    "one value: each axis ticks its value",
+    texts.includes("5") && texts.includes("3"),
+    JSON.stringify(texts)
+  );
+}
+
 await clock();
+await oneValue();
 await polarAt();
 await wavy();
 await geo();

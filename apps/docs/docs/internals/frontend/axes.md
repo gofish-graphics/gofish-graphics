@@ -813,7 +813,9 @@ The ticks are the round values of the data the box holds, about one per
 the content's unit, or, when that has no steps, the unit the coordinate
 declares (`Coordinate.unit`; geo's `lon` and `lat` are in degrees). On an
 axis that cycles they are one
-turn of data from where the data starts. A tick that lands where an earlier
+turn of data from where the data starts. Data of one value has no scale on
+the axis, so its tick is that value, as a Cartesian axis over one value
+draws. A tick that lands where an earlier
 one did (the two ends of a turn) is drawn once, a tick whose segment lies
 along another axis's line (the radius axis's last tick, on the outer ring) is
 not drawn, and a label that would overlap an earlier one of its axis is

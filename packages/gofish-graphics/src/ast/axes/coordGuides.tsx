@@ -756,14 +756,22 @@ export function coordGuides(read: GuideRead[], frame: GuideFrame): Guides {
       // past one period is the same point as one inside it). Its ticks are
       // then one axis's length of data from where the data starts, each
       // kept where it lands on the axis, a whole number of turns over.
+      // A scope over one value has no scale (σ 0): its axis ticks the data
+      // itself, as a Cartesian axis ticks its domain.
       const f = frameOf(k)!;
+      const scaled = f.sigma !== 0 && Number.isFinite(f.sigma);
       const cycle = traits[k].HasCycle?.period;
-      const start = isCONTINUOUS(space) ? space.dataInterval.min : undefined;
-      const vLo =
-        cycle !== undefined && start !== undefined
-          ? start
-          : (lo - f.originPx) / f.sigma;
-      const vHi = vLo + (hi - lo) / f.sigma;
+      const data = isCONTINUOUS(space) ? space.dataInterval : undefined;
+      let vLo: number;
+      let vHi: number;
+      if (!scaled && data !== undefined) [vLo, vHi] = [data.min, data.max];
+      else {
+        vLo =
+          cycle !== undefined && data !== undefined
+            ? data.min
+            : (lo - f.originPx) / f.sigma;
+        vHi = vLo + (hi - lo) / f.sigma;
+      }
       const count = Math.max(
         2,
         Math.min(MAX_TICKS, Math.round(pathLength(line, false) / PX_PER_TICK))
