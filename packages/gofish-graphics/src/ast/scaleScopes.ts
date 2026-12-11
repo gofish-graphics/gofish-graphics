@@ -244,37 +244,37 @@ export const domainRule = (
   return { nice: (statement as ExtentDomain).rounded === true };
 };
 
-/** The domain `scales` states for the unit that answers to `names`: the
- *  `domain` of the first entry a name keys. Undefined when it states none
- *  (`scales` is not a record, or keys no such unit with a domain). */
-export const statedDomain = (
+/** The first entry of `scales` that one of `names` keys and that states
+ *  `part`, with that name, in the order of `names`. Undefined when none
+ *  does (`scales` is not a record, or keys no such unit with that part). */
+export const statedEntry = (
   scales: Scales | undefined,
-  names: Iterable<string>
-): DomainStatement | undefined => {
+  names: Iterable<string>,
+  part: "domain" | "size"
+): { entry: ScaleEntry; name: string } | undefined => {
   if (typeof scales !== "object") return undefined;
   for (const name of names) {
     if (isKindKey(name)) continue;
-    const domain = scales[name]?.domain;
-    if (domain !== undefined) return domain as DomainStatement;
+    const entry = scales[name];
+    if (entry?.[part] !== undefined) return { entry, name };
   }
   return undefined;
 };
 
-/** The size `scales` states for the unit that answers to `names`: the
- *  `size` of the first entry a name keys, as {@link statedDomain} reads a
- *  domain, with that name. Undefined when it states none. */
+/** The domain `scales` states for the unit that answers to `names`: the
+ *  `domain` of the first entry a name keys ({@link statedEntry}). */
+export const statedDomain = (
+  scales: Scales | undefined,
+  names: Iterable<string>
+): DomainStatement | undefined =>
+  statedEntry(scales, names, "domain")?.entry.domain;
+
+/** The size `scales` states for the unit that answers to `names`, as
+ *  {@link statedDomain} reads a domain. */
 export const statedSize = (
   scales: Scales | undefined,
   names: Iterable<string>
-): { size: number; name: string } | undefined => {
-  if (typeof scales !== "object") return undefined;
-  for (const name of names) {
-    if (isKindKey(name)) continue;
-    const size = scales[name]?.size;
-    if (size !== undefined) return { size, name };
-  }
-  return undefined;
-};
+): number | undefined => statedEntry(scales, names, "size")?.entry.size;
 
 /** The part of a node whose scope type {@link scopeSpaceOf} reads: the
  *  types it reports upward, and, per axis where it owns its content's scale

@@ -37,10 +37,10 @@ import {
 } from "./underlyingSpace";
 import {
   domainRule,
-  isKindKey,
   ownedUnitKeys,
   scopeSpaceOf,
   startsScope,
+  statedEntry,
   statedSize,
   type DomainRule,
   type Scales,
@@ -168,18 +168,16 @@ const domainNames = (d: KeyedDomain): string[] => {
  *  nothing, and is taken as 0. The default rule when no entry states one. */
 const statedRule = (scales: Scales | undefined, d: KeyedDomain): DomainRule => {
   const v = domainVar(d);
-  if (typeof scales !== "object") return DEFAULT_RULE;
-  for (const name of v === undefined ? [] : unitVarNames(v)) {
-    if (isKindKey(name)) continue;
-    const domain = scales[name]?.domain;
-    if (domain === undefined) continue;
-    const rule = domainRule(domain);
-    const depth = rootDepth(v!, name) ?? 0;
-    if (rule.values === undefined || depth === 0) return rule;
-    const root = (x: number) => Math.pow(Math.max(0, x), 1 / 2 ** depth);
-    return { ...rule, values: [root(rule.values[0]), root(rule.values[1])] };
-  }
-  return DEFAULT_RULE;
+  const stated =
+    v === undefined
+      ? undefined
+      : statedEntry(scales, unitVarNames(v), "domain");
+  if (stated === undefined) return DEFAULT_RULE;
+  const rule = domainRule(stated.entry.domain);
+  const depth = rootDepth(v!, stated.name) ?? 0;
+  if (rule.values === undefined || depth === 0) return rule;
+  const root = (x: number) => Math.pow(Math.max(0, x), 1 / 2 ** depth);
+  return { ...rule, values: [root(rule.values[0]), root(rule.values[1])] };
 };
 
 /** The key of a domain from its parts: what names its values (its unit's
@@ -701,7 +699,7 @@ export class KeyedDomains {
           scales.set(key, {
             width,
             statedTop: this.drawnTop(spaceRoot, d),
-            size: statedSize(this.scalesOf(spaceRoot), domainNames(d))?.size,
+            size: statedSize(this.scalesOf(spaceRoot), domainNames(d)),
           });
         }
     return scales;
@@ -728,7 +726,7 @@ export class KeyedDomains {
     const top =
       this.drawnTop(key.spaceRoot, d) ??
       Math.max(Math.abs(d.interval.min), Math.abs(d.interval.max));
-    return size === undefined || !(top > 0) ? undefined : size.size / top;
+    return size === undefined || !(top > 0) ? undefined : size / top;
   }
 
   /** The ticks of an axis some node draws over the same keyed domain, or

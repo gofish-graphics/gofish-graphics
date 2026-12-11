@@ -347,24 +347,44 @@ const statesRange = (scales: Scales | undefined): boolean =>
       (entry as ScaleEntry | undefined)?.font !== undefined
   );
 
+/** The `part` each of `statements` (nearest first) states in an entry one
+ *  of `names` answers to, nearest first, at most one per statement: a
+ *  field's own entry, never a kind key. */
+function* partsAround<P extends "color" | "font">(
+  statements: readonly Scales[],
+  names: ReadonlySet<string>,
+  part: P
+): Generator<{ key: string; value: NonNullable<ScaleEntry[P]> }> {
+  for (const scales of statements) {
+    if (typeof scales !== "object") continue;
+    for (const [key, entry] of Object.entries(scales)) {
+      const value = (entry as ScaleEntry | undefined)?.[part];
+      if (!isKindKey(key) && value !== undefined && names.has(key)) {
+        yield { key, value: value as NonNullable<ScaleEntry[P]> };
+        break;
+      }
+    }
+  }
+}
+
+/** The font ranges already checked against the IR, so a range a theme
+ *  states is checked once, not once per text it sizes. */
+const checkedFonts = new WeakSet<object>();
+
 /** The font ranges `statements` (nearest first) state in an entry one of
- *  `names` answers to, nearest first: the walk {@link rangeAround} makes
- *  for a color, over the `font` part. There is no kind key for a font. */
+ *  `names` answers to, nearest first ({@link partsAround}). There is no
+ *  kind key for a font. */
 const fontRangesAround = (
   statements: readonly Scales[],
   names: ReadonlySet<string>
 ): FontRange[] => {
   const out: FontRange[] = [];
-  for (const scales of statements) {
-    if (typeof scales !== "object") continue;
-    for (const [key, entry] of Object.entries(scales)) {
-      const font = (entry as ScaleEntry | undefined)?.font;
-      if (!isKindKey(key) && font !== undefined && names.has(key)) {
-        Frontend.checkStrategy("Font", font, `scales.${key}.font`);
-        out.push(font);
-        break;
-      }
+  for (const { key, value: font } of partsAround(statements, names, "font")) {
+    if (!checkedFonts.has(font)) {
+      Frontend.checkStrategy("Font", font, `scales.${key}.font`);
+      checkedFonts.add(font);
     }
+    out.push(font);
   }
   return out;
 };
@@ -455,16 +475,8 @@ const rangeAround = (
   statements: readonly Scales[],
   domain: Pick<ColorDomain, "names" | "values">
 ): ColorConfig | undefined => {
-  for (const scales of statements) {
-    if (typeof scales !== "object") continue;
-    for (const [key, entry] of Object.entries(scales))
-      if (
-        !isKindKey(key) &&
-        entry?.color !== undefined &&
-        domain.names.has(key)
-      )
-        return entry.color as ColorConfig;
-  }
+  for (const { value } of partsAround(statements, domain.names, "color"))
+    return value as ColorConfig;
   const kind = hasNumbers(domain) ? "continuous" : "discrete";
   for (const scales of statements) {
     const color = typeof scales === "object" ? scales[kind]?.color : undefined;
@@ -1812,8 +1824,9 @@ export class GoFishNode {
       const isScope = n === this || startsScope(n._scales);
       n._colorScales = isScope ? new Map() : undefined;
       n._colorScopes = isScope ? [n, ...outer] : outer;
-      const around = parent?._statements ?? OUTERMOST_STATEMENTS;
-      n._statements = statesRange(n._scales) ? [n._scales!, ...around] : around;
+      // Made again each render: the parent's are already made (breadth first).
+      n._statements = undefined;
+      n.statements();
       gather(n.patterns);
       for (const h of n.paintHolders()) {
         const held = h.heldDataPaints();
@@ -1973,8 +1986,8 @@ export class GoFishNode {
 
   /**
    * Fit the domain of every gradient the color pass made in this render
-   * (this node is its root, whose own `scales`, which the render takes off
-   * it, are `rootScales`), once the keyed domains are built. A field has
+   * (this node is its root), once the keyed domains are built, reading each
+   * scope's `scales` from them (`KeyedDomains.scalesOf`). A field has
    * one domain in a scope, everything its marks occupy in that field on any
    * channel: so a gradient's domain is the union of the values it colors
    * and the keyed domains of its unit in the scope that owns it
@@ -1988,10 +2001,10 @@ export class GoFishNode {
    * column the domain reads), each puts its middle stop there
    * (`createGradientScale`).
    */
-  public fitColorDomains(keyed: KeyedDomains, rootScales?: Scales): void {
+  public fitColorDomains(keyed: KeyedDomains): void {
     for (const scope of breadthFirst(this)) {
       if (scope._colorScales === undefined) continue;
-      const scales = scope === this ? rootScales : scope._scales;
+      const scales = keyed.scalesOf(scope);
       for (const d of scope._colorScales.values()) {
         const gradients = [...d.drawn.values()].filter(
           (u) => u.colorConfig?._tag === "gradient"

@@ -32,7 +32,7 @@ const FONT_KEYS = ["size", "family", "weight", "style"] as const;
 
 /** The options `text` and `.label()` had before `font` (#1324), each with
  *  the key of `font` that replaces it. */
-export const REMOVED_FONT_OPTIONS = {
+const REMOVED_FONT_OPTIONS = {
   fontSize: "size",
   fontFamily: "family",
   fontWeight: "weight",

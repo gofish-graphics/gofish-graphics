@@ -3334,10 +3334,10 @@ def em(k: float) -> LengthValue:
     `em(k)`.
 
     Args:
-        k: The factor, a finite number, 0 or more.
+        k: The factor, a finite number above 0.
     """
-    if not _is_number(k) or not (0 <= k < float("inf")):
-        raise TypeError(f"em(k): k must be a finite number, 0 or more, got {k!r}")
+    if not _is_number(k) or not (0 < k < float("inf")):
+        raise TypeError(f"em(k): k must be a finite number above 0, got {k!r}")
     return LengthValue({"type": "length", "em": k})
 
 

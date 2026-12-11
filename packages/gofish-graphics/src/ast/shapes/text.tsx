@@ -171,7 +171,6 @@ export const Text = (
     stroke,
     strokeWidth = 0,
     font,
-
     debugBoundingBox = false,
     rotate = 0,
     textAnchor = "start",
@@ -345,8 +344,12 @@ export const Text = (
 
         const layout =
           (renderData as { layout?: TextLayout })?.layout ?? measure().layout;
-        const { size: fontSize, family: fontFamily } = layout.font;
-        const { style: fontStyle, weight: fontWeight } = layout.font;
+        const {
+          size: fontSize,
+          family: fontFamily,
+          style: fontStyle,
+          weight: fontWeight,
+        } = layout.font;
         // Debug bbox (rare): the true rotated footprint, dashed.
         if (debugBoundingBox) {
           const relRaw = {

@@ -561,7 +561,7 @@ export async function layout(
   // domains hold, or the domain the scope states. So it is fit here, after
   // the table, before the legend draws it. The color pass, which ran before
   // the type walk (`layoutOnce`), gave each scale its range.
-  child.fitColorDomains(keyedDomains, rootScaleOption);
+  child.fitColorDomains(keyedDomains);
 
   // Chrome elaboration (src/ast/axes/elaborate.tsx): every node that owns
   // chrome wraps itself in it, as ordinary shapes + constraints — its axes,

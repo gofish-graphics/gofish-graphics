@@ -17,6 +17,7 @@
 import { palette } from "../families/color";
 import { styles } from "../families/font";
 import { em } from "./length";
+import { FALLBACK_FONT_FAMILY } from "./shapes/fontUtils";
 import type { Scales } from "./scaleScopes";
 
 /** The text styles of the built-in themes: a hand-tuned table in `em`
@@ -26,7 +27,7 @@ import type { Scales } from "./scaleScopes";
  *  mark 12. A data label keeps its own family. */
 const textStyle = {
   font: styles({
-    base: { size: 12, family: "system-ui, sans-serif" },
+    base: { size: 12, family: FALLBACK_FONT_FAMILY },
     caption: { size: em(10 / 12) }, // 10 px
     label: { size: em(11 / 12) }, // 11 px
     dataLabel: { size: em(11 / 12), family: "source-sans-pro, sans-serif" },

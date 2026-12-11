@@ -42,12 +42,7 @@ export type StylesFont = { kind: "styles"; styles: Record<string, FontSpec> };
 
 /** `modular()`: a ratio from a starting size, with a floor. See
  *  {@link modular}. */
-export type ModularFont = {
-  kind: "modular";
-  size: number;
-  ratio: number;
-  min?: number;
-};
+export type ModularFont = Extract<Frontend.FontIR, { kind: "modular" }>;
 
 /** A font range: what a `scales` entry's `font` takes. */
 export type Font = StylesFont | ModularFont;

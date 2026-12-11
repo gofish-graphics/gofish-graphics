@@ -62,6 +62,4 @@ export const DEFAULT_TONE = {
   muted: Tone("muted"),
   /** The fill of a mark with none of its own. */
   accent: Tone("accent"),
-  /** The page behind a scope whose `scales` states a `tone`. */
-  paper: Tone("paper"),
 } as const;
