@@ -13,7 +13,6 @@ covers:
   - packages/gofish-graphics/src/ast/coordinateTransforms/envelope.ts
   - packages/gofish-graphics/src/ast/coordinateTransforms/spiral.ts
   - packages/gofish-graphics/src/ast/coordinateTransforms/geo.ts
-  - packages/gofish-graphics/src/ast/coordinateTransforms/solid.ts
   - packages/gofish-graphics/src/ast/coordinateTransforms/horizon.ts
   - packages/gofish-graphics/src/ast/paintOrder.ts
 ---
@@ -462,8 +461,9 @@ instead — a geo graticule is its own piece of work.
 ## A surface seen from one side
 
 A projection may describe a surface the reader sees from one side, such as
-the solids `Coord.geo("lemon" | "hotDog" | "egg")` draws (`solid.ts`). It then
-has two more parts besides `project`: `facing(p)`, positive where the surface
+the solids of revolution the Coord Solids stories build
+(`stories/forwardsyntax/solids.ts`; the library ships no solids). It then has
+two more parts besides `project`: `facing(p)`, positive where the surface
 at `p` faces the reader, and `outline()`, the edge of the part seen, as points
 of the window. `geo`'s `fit` hands both back in budget units, and `coord`
 puts them on the transform it lays content out in (`facing`, `outline`).
