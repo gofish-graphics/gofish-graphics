@@ -40,6 +40,7 @@ async function open(hash = "", opts = {}) {
   page.on("request", (r) => page._requests.push(r.url()));
   if (opts.slow) await page.addInitScript(`window.__animScale = ${opts.slow}`);
   if (opts.lite) await page.addInitScript(`window.__forceLite = true`);
+  page._slow = opts.slow || 1;
   await page.goto(base + hash, { waitUntil: "load" });
   await page.waitForFunction(() => window.__galleryReady, null, {
     timeout: 20000,
@@ -85,9 +86,7 @@ function layerEstimate() {
   };
   const world = document.getElementById("world");
   const list = world ? [...world.querySelectorAll("*")] : [];
-  const overlays = [
-    ...document.querySelectorAll("#corr-fog, .corr-vignette, #corr-hint"),
-  ];
+  const overlays = [...document.querySelectorAll(".corr-vignette, #corr-hint")];
   let px = 0,
     n = 0,
     biggest = [];
@@ -122,9 +121,19 @@ function layerEstimate() {
   };
 }
 
+// the map: raised over the current view, then folded again
+async function mapShot(page, name) {
+  await page.click("#map-btn");
+  await page.waitForTimeout(1200 * (page._slow || 1));
+  await snap(page, name);
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(900 * (page._slow || 1));
+}
+
 // 1. corridor on load, and its layer memory
 let page = await open("", { slow: 6 });
 await snap(page, "01-corridor-load");
+await mapShot(page, "01b-map-raised");
 const est = await page.evaluate(layerEstimate);
 console.log("   layer estimate:", JSON.stringify(est));
 const lite = await page.evaluate(() =>
@@ -152,6 +161,7 @@ await page.waitForTimeout(2600);
 await snap(page, "03-enter-mid");
 await page.waitForTimeout(5000);
 await snap(page, "04-hall-trees");
+await mapShot(page, "04b-map-in-hall");
 const imgs = await page.evaluate(
   () =>
     [...document.querySelectorAll("#room img")].filter(
@@ -204,6 +214,7 @@ await page.context().close();
 // 7. the lite corridor (the safety net), forced
 page = await open("", { lite: true });
 await snap(page, "09-lite-corridor");
+await mapShot(page, "09c-lite-map-raised");
 await page.evaluate(() => window.__gallery.go("bars"));
 await page.waitForTimeout(900);
 await snap(page, "10-lite-hall");

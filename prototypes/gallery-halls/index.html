@@ -560,13 +560,22 @@
         );
       }
 
-      /* screen-space fog: in a one-point corridor, depth is distance from the
-         vanishing point, so a radial haze around it fades far things to paper */
-      .corr-fog {
-        position: absolute;
-        inset: 0;
+      /* depth fog (see buildFog): paper overlays in front of the corridor's
+         surfaces, each with a gradient strip that slides with the camera */
+      .fogbox {
+        overflow: hidden;
         pointer-events: none;
       }
+      .fogstrip {
+        position: absolute;
+        left: 0;
+        top: 0;
+      }
+      .fogend {
+        background: #f7f2e9;
+        pointer-events: none;
+      }
+      /* a soft darkening at the screen's corners (not fog) */
       .corr-vignette {
         position: absolute;
         inset: 0;
@@ -597,6 +606,11 @@
         display: none;
       }
       @media (max-width: 640px) {
+        /* left-aligned, clear of the folded map at the right */
+        .corr-hint {
+          left: 12px;
+          transform: none;
+        }
         .corr-hint .wide {
           display: none;
         }
@@ -1111,7 +1125,7 @@
       }
 
       /* ---- the lighter 3D scene on phones: no blurred shadows in the 3D
-         world (each one grows its layer), the vignette rides on the fog ---- */
+         world (each one grows its layer) ---- */
       .light3d .casing {
         box-shadow: none;
       }
@@ -1123,13 +1137,9 @@
       .light3d .teaser {
         box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.18);
       }
-      .light3d .corr-vignette {
-        display: none;
-      }
 
       /* ---- the lite corridor (safety net): a flat wall of doorways ---- */
       .lite .corr-scene,
-      .lite .corr-fog,
       .lite .corr-vignette,
       .lite .corr-hint {
         display: none;
@@ -1153,6 +1163,403 @@
         font-size: 11px;
         color: var(--accent-deep);
         margin-top: 2px;
+      }
+
+      /* =====================================================================
+         THE MAP: folded in the visitor's hand at the bottom corner, raised
+         over the stage as a floor plan of the corridor and its halls.
+         ===================================================================== */
+      .map-folded {
+        position: fixed;
+        right: 8px;
+        bottom: 0;
+        z-index: 45;
+        width: 124px;
+        height: 114px;
+        padding: 0;
+        border: 0;
+        background: none;
+        cursor: pointer;
+        transform-origin: 70% 100%;
+        transition: transform 0.25s var(--spring);
+      }
+      .map-folded svg {
+        display: block;
+        width: 100%;
+        height: 100%;
+        overflow: visible;
+        filter: drop-shadow(0 4px 6px rgba(20, 12, 6, 0.35));
+      }
+      .map-folded:hover,
+      .map-folded:focus-visible {
+        transform: translateY(-6px) rotate(-2deg);
+      }
+      .map-folded .map-tag {
+        position: absolute;
+        left: 22px;
+        bottom: 6px;
+        font-family: "Architects Daughter", cursive;
+        font-size: 13px;
+        color: var(--paper);
+        background: rgba(38, 28, 18, 0.72);
+        border-radius: 10px;
+        padding: 1px 8px;
+      }
+      .map-folded[aria-expanded="true"] {
+        transform: translateY(105%);
+      }
+      @media (max-width: 640px) {
+        .map-folded {
+          width: 98px;
+          height: 90px;
+          right: 4px;
+        }
+      }
+
+      .map-sheet {
+        position: fixed;
+        top: var(--dir-h);
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 40;
+        perspective: 1400px;
+        --map-ms: 420ms;
+      }
+      .map-backdrop {
+        position: absolute;
+        inset: 0;
+        background: rgba(30, 20, 10, 0.5);
+        opacity: 0;
+        transition: opacity var(--map-ms) ease;
+      }
+      .map-paper {
+        position: absolute;
+        top: 14px;
+        max-height: calc(100% - 28px);
+        left: 0;
+        right: 0;
+        margin: 0 auto;
+        width: min(1180px, calc(100% - 28px));
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        padding: 18px 26px 20px;
+        border-radius: 3px;
+        background-color: var(--paper);
+        background-image:
+          linear-gradient(
+            90deg,
+            rgba(60, 44, 26, 0) 32.8%,
+            rgba(60, 44, 26, 0.07) 33.3%,
+            rgba(255, 255, 255, 0.35) 33.8%,
+            rgba(60, 44, 26, 0) 34.5%,
+            rgba(60, 44, 26, 0) 65.8%,
+            rgba(60, 44, 26, 0.07) 66.3%,
+            rgba(255, 255, 255, 0.35) 66.8%,
+            rgba(60, 44, 26, 0) 67.5%
+          ),
+          var(--paper-tex);
+        background-size:
+          100% 100%,
+          600px 600px;
+        background-attachment: local, local;
+        box-shadow:
+          0 2px 4px rgba(0, 0, 0, 0.2),
+          0 24px 60px rgba(20, 12, 6, 0.45);
+        /* folded: small, tipped back, down at the hand */
+        transform-origin: 88% 100%;
+        transform: translate(30%, 48%) rotateX(64deg) rotateZ(-7deg) scale(0.16);
+        opacity: 0;
+        transition:
+          transform var(--map-ms) var(--ease-out),
+          opacity calc(var(--map-ms) * 0.5) ease;
+      }
+      .map-sheet.open .map-backdrop {
+        opacity: 1;
+      }
+      .map-sheet.open .map-paper {
+        transform: none;
+        opacity: 1;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .map-paper {
+          transform: none;
+        }
+      }
+      @media (max-width: 640px) {
+        .map-paper {
+          top: 8px;
+          max-height: calc(100% - 16px);
+          width: calc(100% - 16px);
+          padding: 14px 12px 16px;
+        }
+      }
+      .map-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 10px;
+      }
+      .map-head h2 {
+        font-family: "Fraunces", serif;
+        font-weight: 800;
+        font-size: 28px;
+        letter-spacing: -0.02em;
+        margin: 0;
+      }
+      .map-head p {
+        font-family: "Architects Daughter", cursive;
+        color: var(--ink-soft);
+        font-size: 15px;
+        margin: 2px 0 0;
+      }
+      .map-close {
+        flex: none;
+        font-weight: 600;
+        font-size: 13px;
+        padding: 6px 12px;
+        border-radius: 999px;
+        border: 1px solid rgba(120, 95, 55, 0.45);
+        background: linear-gradient(180deg, #fdf9f0, #f0e7d4);
+        cursor: pointer;
+      }
+      .map-endwall,
+      .map-entrance {
+        text-align: center;
+        font-family: "Spline Sans Mono", monospace;
+        font-size: 11px;
+        color: var(--ink-soft);
+        letter-spacing: 0.04em;
+      }
+      .map-endwall {
+        width: 34%;
+        margin: 0 auto;
+        border-top: 3px solid #2c2620;
+        padding-top: 3px;
+      }
+      .map-entrance {
+        padding-top: 4px;
+      }
+      .map-plan {
+        position: relative;
+        display: grid;
+        grid-template-columns: 1fr var(--spine) 1fr;
+        grid-template-rows: repeat(var(--rows), var(--rowh));
+        column-gap: 0;
+        --spine: 64px;
+        --rowh: 52px;
+      }
+      .map-spine {
+        grid-column: 2;
+        grid-row: 1 / -1;
+        position: relative;
+        border: 0;
+        margin: 0;
+        padding: 0;
+        cursor: pointer;
+        background-color: #7a6850;
+        background-image:
+          repeating-linear-gradient(
+            90deg,
+            transparent 0 15px,
+            rgba(28, 18, 10, 0.35) 15px 16px
+          ),
+          linear-gradient(90deg, #6b5a47, #8a765a 50%, #6b5a47);
+      }
+      .map-spine span {
+        position: absolute;
+        left: 50%;
+        top: 10px;
+        transform: translateX(-50%);
+        writing-mode: vertical-rl;
+        transform-origin: center;
+        font-family: "Fraunces", serif;
+        font-weight: 700;
+        font-size: 13px;
+        letter-spacing: 0.08em;
+        color: var(--paper);
+      }
+      .map-spine:hover,
+      .map-spine.here {
+        background-color: #8a765a;
+      }
+      .map-room {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 2px;
+        margin: 3px 0;
+        padding: 8px 12px 10px;
+        border: 2.5px solid #2c2620;
+        background: rgba(255, 252, 245, 0.55);
+        text-align: left;
+        cursor: pointer;
+        min-width: 0;
+        transition: background-color 0.2s ease;
+      }
+      .map-room.l {
+        grid-column: 1;
+        border-right-width: 0;
+        box-shadow: inset -2.5px 0 0 #2c2620;
+      }
+      .map-room.r {
+        grid-column: 3;
+        border-left-width: 0;
+        box-shadow: inset 2.5px 0 0 #2c2620;
+      }
+      /* the doorway: a gap in the wall that faces the corridor */
+      .map-room::after {
+        content: "";
+        position: absolute;
+        top: calc(50% - 15px);
+        width: 4px;
+        height: 30px;
+        background: #7a6850;
+      }
+      .map-room.l::after {
+        right: -1px;
+      }
+      .map-room.r::after {
+        left: -1px;
+      }
+      .map-room:hover {
+        background: rgba(255, 252, 245, 0.95);
+      }
+      .map-room.here {
+        background: rgba(47, 158, 110, 0.14);
+        border-color: var(--accent-deep);
+      }
+      .map-room.here.l {
+        box-shadow: inset -2.5px 0 0 var(--accent-deep);
+      }
+      .map-room.here.r {
+        box-shadow: inset 2.5px 0 0 var(--accent-deep);
+      }
+      .map-spine:focus-visible,
+      .map-room:focus-visible {
+        outline: 3px solid var(--accent);
+        outline-offset: -3px;
+      }
+      .mr-name {
+        font-family: "Fraunces", serif;
+        font-weight: 700;
+        font-size: 17px;
+        line-height: 1.1;
+        color: var(--ink);
+      }
+      .mr-count {
+        font-family: "Spline Sans Mono", monospace;
+        font-size: 11px;
+        color: var(--accent-deep);
+      }
+      .mr-thumbs {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 6px;
+        width: 100%;
+        margin-top: auto;
+        padding-top: 4px;
+      }
+      .map-room.here .mr-count::after {
+        content: ", you are here";
+        font-weight: 500;
+      }
+      /* wide screens: the name beside the row of works */
+      @media (min-width: 641px) {
+        .map-room {
+          display: grid;
+          grid-template-columns: 150px 1fr;
+          grid-template-rows: auto 1fr;
+          column-gap: 12px;
+          align-items: start;
+        }
+        .mr-thumbs {
+          grid-column: 2;
+          grid-row: 1 / span 2;
+          align-self: center;
+          margin: 0;
+          padding: 0;
+        }
+      }
+      .mr-thumbs span {
+        display: block;
+        aspect-ratio: 4 / 3;
+        background: #fff;
+        border: 1px solid rgba(40, 28, 18, 0.35);
+        padding: 2px;
+      }
+      .mr-thumbs img {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+      }
+      .map-you {
+        position: absolute;
+        z-index: 2;
+        width: 0;
+        height: 0;
+        pointer-events: none;
+        transition: top 0.25s ease;
+      }
+      .map-you .dot {
+        position: absolute;
+        left: -9px;
+        top: -9px;
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        background: var(--accent);
+        border: 3px solid #fff;
+        box-shadow:
+          0 0 0 2px var(--accent-deep),
+          0 0 0 8px rgba(47, 158, 110, 0.25);
+      }
+      .map-you .lbl {
+        position: absolute;
+        left: 14px;
+        top: -10px;
+        white-space: nowrap;
+        font-family: "Architects Daughter", cursive;
+        font-size: 13px;
+        line-height: 1;
+        color: #fff;
+        background: var(--accent-deep);
+        border-radius: 9px;
+        padding: 3px 8px;
+      }
+      .map-you.in-room .lbl {
+        display: none;
+      }
+      @media (max-width: 640px) {
+        .map-head h2 {
+          font-size: 22px;
+        }
+        .map-head p {
+          font-size: 13px;
+        }
+        .map-plan {
+          --spine: 36px;
+          --rowh: 96px;
+        }
+        .map-room {
+          padding: 6px 7px 7px;
+        }
+        .mr-name {
+          font-size: 14px;
+        }
+        .mr-count {
+          font-size: 10px;
+        }
+        .mr-thumbs {
+          grid-template-columns: repeat(2, 1fr);
+          gap: 4px;
+        }
+        .map-spine span {
+          font-size: 11px;
+        }
       }
 
       /* ---- hall view responsive tweaks ---- */
@@ -1190,7 +1597,6 @@
         <div class="corr-scene" id="corr-scene">
           <div class="corr-world" id="world"></div>
         </div>
-        <div class="corr-fog" id="corr-fog"></div>
         <div class="corr-vignette"></div>
         <div class="corr-hint" id="corr-hint">
           <span class="wide"
@@ -1208,6 +1614,114 @@
         aria-label="Search results"
       ></section>
     </main>
+
+    <!-- the museum map the visitor holds: folded in a hand, raised on tap -->
+    <button
+      class="map-folded"
+      id="map-btn"
+      type="button"
+      aria-label="Open the map (M)"
+      aria-expanded="false"
+      aria-controls="map"
+    >
+      <svg viewBox="0 0 120 110" aria-hidden="true">
+        <!-- fingers and palm behind the paper -->
+        <g fill="#1d1813">
+          <rect
+            x="92"
+            y="40"
+            width="26"
+            height="12"
+            rx="6"
+            transform="rotate(-14 105 46)"
+          />
+          <rect
+            x="94"
+            y="54"
+            width="25"
+            height="12"
+            rx="6"
+            transform="rotate(-8 106 60)"
+          />
+          <rect
+            x="94"
+            y="68"
+            width="22"
+            height="12"
+            rx="6"
+            transform="rotate(-2 105 74)"
+          />
+          <path
+            d="M70 110 C72 92 82 78 98 74 C110 72 120 80 120 92 L120 110 Z"
+          />
+        </g>
+        <!-- the folded map, a little tilted -->
+        <g transform="rotate(-7 58 52)">
+          <path
+            d="M14 14 L102 10 L104 88 L16 92 Z"
+            fill="#f7f2e9"
+            stroke="#2c2620"
+            stroke-width="2"
+            stroke-linejoin="round"
+          />
+          <path
+            d="M44 13 L46 90 M74 11.6 L75.6 88.6"
+            stroke="rgba(60,44,26,0.35)"
+            stroke-width="1.6"
+          />
+          <path
+            d="M16 52 L103 49"
+            stroke="rgba(60,44,26,0.22)"
+            stroke-width="1.2"
+          />
+          <rect x="54" y="18" width="10" height="66" fill="#7a6850" />
+          <g fill="none" stroke="#2c2620" stroke-width="1.3">
+            <rect x="24" y="20" width="26" height="18" />
+            <rect x="24" y="42" width="26" height="18" />
+            <rect x="24" y="64" width="26" height="18" />
+            <rect x="68" y="30" width="28" height="18" />
+            <rect x="68" y="52" width="28" height="18" />
+          </g>
+          <circle
+            cx="59"
+            cy="72"
+            r="4"
+            fill="#2f9e6e"
+            stroke="#fff"
+            stroke-width="1.2"
+          />
+        </g>
+        <!-- the thumb in front -->
+        <path
+          d="M80 110 C78 100 74 94 66 88 C60 84 60 78 66 77 C74 76 84 84 92 92 L96 110 Z"
+          fill="#1d1813"
+        />
+      </svg>
+      <span class="map-tag">Map</span>
+    </button>
+    <div class="map-sheet" id="map" hidden>
+      <div class="map-backdrop" id="map-backdrop"></div>
+      <section
+        class="map-paper"
+        id="map-paper"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="map-title"
+      >
+        <header class="map-head">
+          <div>
+            <h2 id="map-title">Gallery map</h2>
+            <p>Tap a room to go there, or the corridor to go back to it.</p>
+          </div>
+          <button class="map-close" id="map-close" type="button">
+            Fold map
+          </button>
+        </header>
+        <div class="map-endwall">End of the corridor</div>
+        <div class="map-plan" id="map-plan"></div>
+        <div class="map-entrance">Entrance</div>
+      </section>
+    </div>
 
     <script>
       "use strict";
@@ -1237,6 +1751,7 @@
         matchMedia("(pointer: coarse)").matches ||
         Math.min(innerWidth, innerHeight) <= 640;
       const TEX_SCALE = 0.25;
+      const SHARP_SCALE = 0.5; // the teaser frames on phones
 
       // Safety net: if the last load (or a 3D move) never finished, the tab was
       // probably killed, so this session draws the lite corridor instead: a
@@ -1275,7 +1790,6 @@
       const corridorView = $("corridor-view");
       const corrScene = $("corr-scene");
       const world = $("world");
-      const fog = $("corr-fog");
       const hint = $("corr-hint");
       const hallView = $("hall-view");
       const room = $("room");
@@ -1594,6 +2108,9 @@
       // plane under it rasterizes at a fraction of its size. Signs stay in
       // #world at full size, so their lettering stays sharp.
       let scene = world;
+      // Parent of the teaser frames: #world, or on phones a half-size zoomed
+      // child, so the works stay legible while the plain planes stay cheap.
+      let sharpScene = world;
       let camRAF = 0;
 
       function buildCorridor() {
@@ -1623,6 +2140,7 @@
         const L = ZNEAR - ZEND; // corridor length
         const k = Math.max(vw / (2 * HW), vh / H);
         Object.assign(G, {
+          GAP,
           P,
           HW,
           CEIL,
@@ -1643,16 +2161,22 @@
         doors.forEach((d) => (d.d = ZNEAR - d.z)); // distance from the mouth
 
         world.innerHTML = "";
-        G.near = []; // signs and visitors, faded out as the eye reaches them
+        // signs, fixtures and visitors: fogged by distance, and (near: true)
+        // faded out as the eye reaches them
+        G.near = [];
+        G.fogAmt = 1; // 0..1, the fog's strength (it lifts while entering a hall)
         corrScene.style.perspective = P * k + "px";
         G.ts = lightScene() ? TEX_SCALE : 1;
         corridorView.classList.toggle("light3d", G.ts < 1);
-        scene = world;
-        if (G.ts < 1) {
-          scene = el("div", "p c3d", world);
-          scene.style.zoom = G.ts;
-          scene.style.transform = `scale3d(${1 / G.ts},${1 / G.ts},${1 / G.ts})`;
-        }
+        const zoomed = (z) => {
+          if (z === 1) return world;
+          const e = el("div", "p c3d", world);
+          e.style.zoom = z;
+          e.style.transform = `scale3d(${1 / z},${1 / z},${1 / z})`;
+          return e;
+        };
+        scene = zoomed(G.ts);
+        sharpScene = zoomed(G.ts < 1 ? SHARP_SCALE : 1);
 
         // ---- floor (planks run down the corridor) and ceiling ----
         const floor = plane(
@@ -1707,7 +2231,7 @@
         addVisitor(floor, "leaning", -HW * 0.5, doors[2].z + 160, 430);
         addVisitor(floor, "pointing", HW * 0.48, doors[5].z - 120, 440);
 
-        setFog();
+        buildFog();
       }
 
       // Side walls. Wall-local x runs along the corridor; the left wall's x
@@ -1724,6 +2248,11 @@
             ? `translate3d(${-HW}px, ${CEIL}px, ${ZNEAR}px) rotateY(90deg)`
             : `translate3d(${HW}px, ${CEIL}px, ${ZNEAR - L}px) rotateY(-90deg)`
         );
+        // the same wall again under sharpScene, holding only the teasers
+        const sharpWall =
+          sharpScene === scene
+            ? wall
+            : plane("c3d", sharpScene, L, H, wall.style.transform);
         const lx = (d0, d1) => (side < 0 ? d0 : L - d1); // corridor distance -> local x
         // Chrome decides which tiles of a layer to paint by projecting the
         // viewport back onto it, which fails for long planes that run past the
@@ -1773,7 +2302,7 @@
           const next = mine[j + 1];
           const from = d.d + DW / 2 + 70;
           const to = next ? next.d - DW / 2 - 70 : L - 90;
-          buildTeasers(wall, d, from, to, lx, floor);
+          buildTeasers(wall, sharpWall, d, from, to, lx, floor);
         });
       }
 
@@ -1903,11 +2432,11 @@
         void P;
       }
 
-      function buildTeasers(wall, d, from, to, lx, floor) {
+      function buildTeasers(wall, sharpWall, d, from, to, lx, floor) {
         const { H, HW, CEIL } = G;
         const avail = to - from;
         if (avail < 160) return;
-        const TH = 150, // art height in world units
+        const TH = 175, // art height in world units
           GAPX = 40,
           MAT = 8,
           BORD = 9;
@@ -1916,7 +2445,7 @@
         for (const p of d.hall.pieces.filter(
           (p) => p.hasThumb && thumbs.teaser(p.id)
         )) {
-          const w = clamp((TH * p.w) / p.h, 90, 230) + 2 * (MAT + BORD);
+          const w = clamp((TH * p.w) / p.h, 90, 250) + 2 * (MAT + BORD);
           const add = (chosen.length ? GAPX : 0) + w;
           if (used + add > avail) continue;
           chosen.push({ p, w });
@@ -1929,7 +2458,7 @@
         const midY = 330; // local y of the frames' centers (just above eye level)
         for (const { p, w } of chosen) {
           const x = lx(cursor, cursor + w);
-          const f = el("div", "p frame teaser " + p.frameClass, wall);
+          const f = el("div", "p frame teaser " + p.frameClass, sharpWall);
           Object.assign(f.style, {
             width: w + "px",
             height: TH + 2 * (MAT + BORD) + "px",
@@ -1962,6 +2491,7 @@
           '<svg viewBox="0 0 20 26" width="34" height="44" aria-hidden="true"><rect x="8" y="0" width="4" height="8" fill="#3a332c"/><ellipse cx="10" cy="9" rx="9" ry="4" fill="#4a4038"/><path d="M2 9 L18 9 L15 20 L5 20 Z" fill="#5b5048"/><ellipse cx="10" cy="20" rx="5.4" ry="2.2" fill="#ffe9b0"/></svg>'
         );
         fix.style.transform = `translate3d(${fx - 17}px, ${CEIL}px, ${z}px)`;
+        G.near.push({ el: fix, z, far: true });
         const pw = 520,
           ph = 260;
         const pool = el("div", "p pool", floor);
@@ -1986,36 +2516,121 @@
         });
       }
 
-      // Fog: the corridor's cross-section at distance d from the eye projects to
-      // a rectangle of half width k*HW*P/d around the vanishing point, so a
-      // radial gradient whose stops sit at those radii fades by depth.
-      function setFog() {
-        const { k, HW, P } = G;
-        const NEAR = 1150;
-        const r0 = (k * HW * P) / NEAR;
-        const alpha = (d) =>
-          0.8 * smooth(clamp((d - NEAR) / (5200 - NEAR), 0, 1));
-        const stops = [5600, 4400, 3500, 2800, 2200, 1700, 1400].map((d) => {
-          const r = ((k * HW * P) / d / r0) * 100;
-          return `rgba(247,242,233,${alpha(d).toFixed(3)}) ${r.toFixed(2)}%`;
-        });
-        stops.push("rgba(247,242,233,0) 100%");
-        // phones: the vignette rides on the fog, one full-screen layer less
-        const vignette =
-          G.ts < 1
-            ? "radial-gradient(120% 100% at 50% 45%, rgba(0,0,0,0) 55%, rgba(38,26,14,0.22) 100%), "
-            : "";
-        fog.style.background = `${vignette}radial-gradient(ellipse ${r0.toFixed(0)}px ${((r0 * 390) / HW).toFixed(0)}px at 50% 50%, ${stops.join(",")})`;
+      // Depth fog. Things fade toward the paper color with their distance d
+      // from the eye along the corridor. The floor, ceiling and both walls
+      // each carry a paper overlay a few units in front of them; inside it a
+      // strip with a fixed gradient over d slides with the camera, so walking
+      // moves a layer and repaints nothing. The overlays are laid out at an
+      // eighth of their size (a smooth gradient loses nothing). Free-standing
+      // signs, fixtures and visitors fade by opacity instead, and the end
+      // wall gets a flat paper plane in front of it.
+      const FOG_NEAR = 1150,
+        FOG_FAR = 5200,
+        FOG_MAX = 0.8,
+        FOG_LEN = 6400; // the strip covers distances 0..FOG_LEN
+      const fogAt = (d) =>
+        FOG_MAX * smooth(clamp((d - FOG_NEAR) / (FOG_FAR - FOG_NEAR), 0, 1));
+      function buildFog() {
+        const { HW, CEIL, FLOOR, H, ZNEAR, ZEND, L } = G;
+        const r = 1 / 8 / G.ts; // zoom relative to scene: 1/8 in all
+        const root = el("div", "p c3d", scene);
+        root.style.zoom = r;
+        root.style.transform = `scale3d(${1 / r},${1 / r},${1 / r})`;
+        const stops = [0];
+        for (let d = FOG_NEAR; d < FOG_FAR; d += 300) stops.push(d);
+        stops.push(FOG_FAR, FOG_LEN);
+        const ramp = (dir) =>
+          `linear-gradient(${dir}, ${stops.map((d) => `rgba(247,242,233,${fogAt(d).toFixed(3)}) ${d}px`).join(",")})`;
+        // one overlay: a clipping plane, and the strip that slides inside it.
+        // pos(z) is the strip's offset along its axis for a camera at z.
+        G.fog = { root, strips: [], parts: [], o: -1 };
+        const overlay = (w, h, transform, dir, axis, pos) => {
+          const box = plane("fogbox", root, w, h, transform);
+          const strip = el("div", "fogstrip", box);
+          strip.style.background = ramp(dir);
+          if (axis === "x") {
+            strip.style.width = FOG_LEN + "px";
+            strip.style.height = "100%";
+          } else {
+            strip.style.width = "100%";
+            strip.style.height = FOG_LEN + "px";
+          }
+          G.fog.parts.push(box);
+          G.fog.strips.push({ el: strip, axis, pos, v: NaN });
+        };
+        const IN = 6; // how far in front of its surface an overlay sits
+        overlay(
+          2 * HW - 2 * IN,
+          L,
+          `translate3d(${-HW + IN}px, ${FLOOR - 3}px, ${ZEND}px) rotateX(90deg)`,
+          "to top",
+          "y",
+          (z) => z - ZEND - FOG_LEN
+        );
+        overlay(
+          2 * HW - 2 * IN,
+          L,
+          `translate3d(${-HW + IN}px, ${CEIL + 3}px, ${ZNEAR}px) rotateX(-90deg)`,
+          "to bottom",
+          "y",
+          (z) => ZNEAR - z
+        );
+        overlay(
+          L,
+          H,
+          `translate3d(${-HW + IN}px, ${CEIL}px, ${ZNEAR}px) rotateY(90deg)`,
+          "to right",
+          "x",
+          (z) => ZNEAR - z
+        );
+        overlay(
+          L,
+          H,
+          `translate3d(${HW - IN}px, ${CEIL}px, ${ZEND}px) rotateY(-90deg)`,
+          "to left",
+          "x",
+          (z) => z - ZEND - FOG_LEN
+        );
+        G.fog.end = plane(
+          "fogend",
+          root,
+          2 * HW + 6,
+          H + 6,
+          `translate3d(${-HW - 3}px, ${CEIL - 3}px, ${ZEND + 4}px)`
+        );
+      }
+      function applyFog() {
+        const F = G.fog;
+        const f = G.fogAmt;
+        for (const s of F.strips) {
+          const v = Math.round(s.pos(cam.z) * 4) / 4;
+          if (v === s.v) continue;
+          s.v = v;
+          s.el.style.transform =
+            s.axis === "x"
+              ? `translate3d(${v}px, 0, 0)`
+              : `translate3d(0, ${v}px, 0)`;
+        }
+        if (F.o !== f) {
+          F.o = f;
+          for (const b of F.parts) b.style.opacity = f.toFixed(3);
+        }
+        const e = (f * fogAt(cam.z - G.ZEND)).toFixed(3);
+        if (F.e !== e) F.end.style.opacity = F.e = e;
       }
 
       // ---- camera ----
       function applyCam() {
         const { k, P } = G;
         world.style.transform = `scale3d(${k},${k},${k}) translateZ(${P}px) rotateY(${cam.yaw.toFixed(3)}deg) translate3d(${(-cam.x).toFixed(2)}px, 0, ${(-cam.z).toFixed(2)}px)`;
+        applyFog();
         // Signs and visitors right on top of the eye would fill the screen (and
         // clip badly at the eye plane), so they fade out over the last stretch.
+        // Far ones fade into the fog.
         for (const n of G.near) {
-          const o = clamp((cam.z - n.z - 540) / 240, 0, 1);
+          const d = cam.z - n.z;
+          const near = n.far ? 1 : clamp((d - 540) / 240, 0, 1);
+          const o = Math.round(near * (1 - G.fogAmt * fogAt(d)) * 500) / 500;
           if (n.o !== o) {
             n.o = o;
             n.el.style.opacity = o === 1 ? "" : o.toFixed(3);
@@ -2450,6 +3065,7 @@
         pending: undefined,
         query: "",
         searchHalls: [], // halls with search results on screen
+        fromMap: false, // the move was picked on the map
       };
 
       function currentFace() {
@@ -2466,8 +3082,8 @@
         cam.x = 0;
         cam.yaw = 0;
         cam.z = G.ez0 - cam.walk;
+        G.fogAmt = 1;
         applyCam();
-        fog.style.opacity = "";
       }
 
       // First paint (and resize): show a view with no animation.
@@ -2509,6 +3125,7 @@
           else await cornerTurn(from, target);
         } finally {
           state.busy = false;
+          state.fromMap = false;
         }
         syncThumbs(true);
         settle();
@@ -2526,11 +3143,16 @@
         hallView.style.opacity = "0";
         hallView.hidden = false;
         corridorView.classList.add("moving");
+        // From the map the door may be far ahead or behind: start the flight
+        // from a short way in front of it (the folding map hides the cut).
+        if (state.fromMap && (cam.z < d.z + 500 || cam.z > d.z + 1700))
+          showCorridorAt(G.ez0 - (d.z + 1100));
+        state.fromMap = false;
         const ezStart = cam.z;
         const dist = Math.max(0, ezStart - d.z - 1200);
         const dur = (ENTER_MS + Math.min(600, dist * 0.2)) * ANIM_SCALE;
         await runCam(doorPath(d, ezStart), dur, false, (t) => {
-          fog.style.opacity = String(1 - smooth(clamp(t * 1.6, 0, 1)));
+          G.fogAmt = 1 - smooth(clamp(t * 1.6, 0, 1));
           hallView.style.opacity = String(
             smooth(clamp((t - 0.6) / 0.32, 0, 1))
           );
@@ -2553,7 +3175,7 @@
         await nextFrame();
         await runCam(path, ENTER_MS * ANIM_SCALE, true, (t) => {
           hallView.style.opacity = String(1 - smooth(clamp(t / 0.28, 0, 1)));
-          fog.style.opacity = String(smooth(clamp((t - 0.4) / 0.6, 0, 1)));
+          G.fogAmt = smooth(clamp((t - 0.4) / 0.6, 0, 1));
         });
         hallView.hidden = true;
         hallView.style.opacity = "";
@@ -2733,6 +3355,146 @@
       }
 
       // =======================================================================
+      // THE MAP: a floor plan the visitor holds. The corridor is the spine;
+      // hall i opens off it on the same side and in the same order as in the
+      // 3D corridor (even halls on the left, odd on the right, staggered by
+      // half a room because the doors alternate). The entrance is at the
+      // bottom, so walking forward moves "you are here" up the map.
+      // =======================================================================
+      const mapBtn = $("map-btn"),
+        mapSheet = $("map"),
+        mapPaper = $("map-paper"),
+        mapPlan = $("map-plan");
+      const map = {
+        open: false,
+        rooms: new Map(),
+        you: null,
+        spine: null,
+        t: 0,
+      };
+
+      function buildMap() {
+        const n = data.halls.length;
+        const rows = n + 1; // half-room rows; room i spans two of them
+        mapPlan.style.setProperty("--rows", rows);
+        const spine = el(
+          "button",
+          "map-spine",
+          mapPlan,
+          "<span>Corridor</span>"
+        );
+        spine.type = "button";
+        spine.setAttribute("aria-label", "The corridor");
+        spine.addEventListener("click", () => mapGo(null));
+        map.spine = spine;
+        for (const h of data.halls) {
+          const side = h.index % 2 === 0 ? "l" : "r";
+          const b = el("button", "map-room " + side, mapPlan);
+          b.type = "button";
+          b.style.gridRow = `${rows - h.index - 1} / span 2`;
+          b.setAttribute(
+            "aria-label",
+            `${h.name} hall, ${worksLabel(h.pieces.length)}`
+          );
+          const shown = h.pieces
+            .filter((p) => p.hasThumb && thumbs.teaser(p.id))
+            .slice(0, 4);
+          b.innerHTML =
+            `<span class="mr-name">${esc(h.name)}</span>` +
+            `<span class="mr-count">${worksLabel(h.pieces.length)}</span>` +
+            `<span class="mr-thumbs">${shown
+              .map(
+                (p) =>
+                  `<span><img src="${thumbs.teaser(p.id)}" alt="" loading="lazy" decoding="async"></span>`
+              )
+              .join("")}</span>`;
+          b.addEventListener("click", () => mapGo(h.id));
+          map.rooms.set(h.id, b);
+        }
+        map.you = el(
+          "span",
+          "map-you",
+          mapPlan,
+          '<span class="dot"></span><span class="lbl">You are here</span>'
+        );
+        mapBtn.addEventListener("click", () =>
+          map.open ? closeMap() : openMap()
+        );
+        $("map-close").addEventListener("click", () => closeMap(true));
+        $("map-backdrop").addEventListener("click", () => closeMap(true));
+      }
+
+      // "You are here": in a hall, inside its room; in the corridor, on the
+      // spine at the camera's place between the doors.
+      function markMap() {
+        if (!map.you) return;
+        const here = state.view;
+        map.spine.classList.toggle("here", here === null);
+        for (const [id, b] of map.rooms)
+          b.classList.toggle("here", id === here);
+        if (!map.open) return;
+        let x, y;
+        const room = here !== null && map.rooms.get(here);
+        if (room) {
+          // a dot on the room's outer top corner; the room says the rest
+          const right = room.classList.contains("r");
+          x = right ? room.offsetLeft + room.offsetWidth : room.offsetLeft;
+          y = room.offsetTop;
+          map.you.classList.add("in-room");
+        } else {
+          const rows = data.halls.length + 1;
+          const rowH = mapPlan.clientHeight / rows;
+          // the camera's place in door units (door i at i), from its z
+          const i = LITE || !G.doors ? -1 : (G.doors[0].z - cam.z) / G.GAP;
+          x = map.spine.offsetLeft + map.spine.offsetWidth / 2;
+          y = clamp(
+            (rows - 1 - i) * rowH,
+            rowH * 0.3,
+            mapPlan.clientHeight - 12
+          );
+          map.you.classList.remove("in-room");
+        }
+        map.you.style.left = x + "px";
+        map.you.style.top = y + "px";
+      }
+
+      function openMap() {
+        if (map.open) return;
+        map.open = true;
+        clearTimeout(map.t);
+        mapBtn.setAttribute("aria-expanded", "true");
+        mapSheet.hidden = false;
+        mapSheet.style.setProperty("--map-ms", 420 * ANIM_SCALE + "ms");
+        markMap();
+        // start with the visitor's place in view
+        const target = map.rooms.get(state.view) || map.you;
+        mapPaper.scrollTop = Math.max(
+          0,
+          target.offsetTop + mapPlan.offsetTop - mapPaper.clientHeight / 2
+        );
+        void mapPaper.offsetWidth;
+        requestAnimationFrame(() => mapSheet.classList.add("open"));
+        (map.rooms.get(state.view) || map.spine).focus({ preventScroll: true });
+      }
+      function closeMap(refocus) {
+        if (!map.open) return;
+        map.open = false;
+        mapBtn.setAttribute("aria-expanded", "false");
+        mapSheet.style.setProperty("--map-ms", 300 * ANIM_SCALE + "ms");
+        mapSheet.classList.remove("open");
+        clearTimeout(map.t);
+        map.t = setTimeout(() => (mapSheet.hidden = true), 300 * ANIM_SCALE);
+        if (refocus) mapBtn.focus({ preventScroll: true });
+      }
+      // a room or the spine: fold the map away and take the usual way there
+      function mapGo(id) {
+        closeMap();
+        if (id === state.view && !state.query) return;
+        state.fromMap = true;
+        go(id);
+      }
+
+      // =======================================================================
       // DIRECTORY
       // =======================================================================
       function buildDirectory() {
@@ -2756,6 +3518,7 @@
         if (innerWidth <= 640) searchInput.placeholder = "Search";
       }
       function markDirectory() {
+        markMap();
         const searching = !!state.query;
         const target = state.view;
         corridorBtn.toggleAttribute("aria-current", false);
@@ -2823,7 +3586,7 @@
               (Math.abs(ev.deltaY) >= Math.abs(ev.deltaX)
                 ? ev.deltaY
                 : ev.deltaX) * (ev.deltaMode === 1 ? 40 : 1);
-            walkTo(cam.target + dy * 2.4);
+            walkTo(cam.target - dy * 2.4); // scroll down / pull back: step back
           },
           { passive: false }
         );
@@ -2838,7 +3601,7 @@
           (ev) => {
             if (touchY == null || cam.anim) return;
             const y = ev.touches[0].clientY;
-            walkTo(cam.target + (touchY - y) * 4);
+            walkTo(cam.target + (y - touchY) * 4); // drag down: walk forward
             touchY = y;
             ev.preventDefault();
           },
@@ -2852,6 +3615,18 @@
         document.addEventListener("keydown", (ev) => {
           if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
           const inSearch = ev.target === searchInput;
+          if (map.open) {
+            if (ev.key === "Escape" || ev.key === "m" || ev.key === "M") {
+              ev.preventDefault();
+              closeMap(true);
+            }
+            return;
+          }
+          if ((ev.key === "m" || ev.key === "M") && !inSearch) {
+            ev.preventDefault();
+            openMap();
+            return;
+          }
           if (ev.key === "Escape") {
             ev.preventDefault();
             if (searchInput.value || state.query) closeSearch(inSearch);
@@ -2910,7 +3685,10 @@
           }
         });
 
-        window.addEventListener("hashchange", route);
+        window.addEventListener("hashchange", () => {
+          closeMap(); // a link or Back moved us: the map would be stale
+          route();
+        });
         window.addEventListener("popstate", route);
 
         let rT = 0;
@@ -2943,6 +3721,7 @@
       (async function boot() {
         await Promise.all([loadData(), thumbs.init()]);
         buildDirectory();
+        buildMap();
         if (LITE) buildLiteCorridor();
         else buildCorridor();
         bindInput();

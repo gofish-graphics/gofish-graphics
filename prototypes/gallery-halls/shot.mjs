@@ -38,6 +38,7 @@ async function open(viewport, hash = "", opts = {}) {
   page.on("pageerror", (e) => page._errors.push(String(e)));
   // slow motion (testing hook in index.html) so mid-transition frames can be caught
   if (opts.slow) await page.addInitScript(`window.__animScale = ${opts.slow}`);
+  page._slow = opts.slow || 1;
   await page.goto(base + hash, { waitUntil: "load" });
   await page.waitForFunction(() => window.__galleryReady, null, {
     timeout: 10000,
@@ -60,14 +61,25 @@ async function snap(page, name) {
   console.log(`${name.padEnd(22)}${overflow ? " PAGE OVERFLOW" : ""}${errs}`);
 }
 
+// the map: raised over the current view, then folded again
+async function mapShot(page, name) {
+  await page.click("#map-btn");
+  await page.waitForTimeout(1200 * (page._slow || 1));
+  await snap(page, name);
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(900 * (page._slow || 1));
+}
+
 // 1. corridor on load
 let page = await open(DESKTOP, "", { slow: 8 });
 await snap(page, "01-corridor-load");
+await mapShot(page, "01b-map-raised");
 
 // 2. walk halfway with the wheel
 await page.mouse.move(720, 450);
 const half = await page.evaluate(() => window.__gallery.G.walkMax / 2);
-for (let i = 0; i < Math.round(half / 240); i++) await page.mouse.wheel(0, 100);
+for (let i = 0; i < Math.round(half / 240); i++)
+  await page.mouse.wheel(0, -100); // scrolling up walks forward
 await page.waitForTimeout(1600);
 await snap(page, "02-corridor-half");
 
@@ -91,6 +103,7 @@ await page.close();
 // 4. the Trees hall start, 5. scrolled to its end wall
 page = await open(DESKTOP, "#trees", { slow: 8 });
 await snap(page, "04-trees-start");
+await mapShot(page, "04b-map-in-hall");
 await page.evaluate(() => {
   const s = document.querySelector("#room .scroller");
   s.scrollLeft = s.scrollWidth;
@@ -119,9 +132,11 @@ await page.close();
 // 9. phone: corridor, a hall
 page = await open(PHONE, "", { touch: true });
 await snap(page, "09-phone-corridor");
+await mapShot(page, "09b-phone-map-raised");
 await page.evaluate(() => window.__gallery.go("coords"));
 await page.waitForTimeout(1600);
 await snap(page, "10-phone-hall");
+await mapShot(page, "10b-phone-map-in-hall");
 await page.close();
 
 // 11. reduced motion crossfade sanity
