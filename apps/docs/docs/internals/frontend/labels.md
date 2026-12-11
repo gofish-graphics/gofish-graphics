@@ -325,9 +325,13 @@ warns when it draws past a canvas it does (see `drawnOverflow` in
 
 ### Inside a coordinate space
 
-A chart's label tier is inside its `coord`, so the constraints seat a label in
-the space's own frame, beside its mark's box there. A label is not bent by the
-space: it is placed (#952), on the page, against what its mark drew there.
+A chart's label tier is inside its `coord`, but a label there is not seated by
+the constraints of its position string: those would read its pixels, and its
+gap, in the space's own units (radians round a clock). A label is not bent by
+the space: it is placed (#952), on the page, against what its mark drew there.
+So the layout sees it as a point at its mark's center (one `"center"` align,
+and a box of no size), and it takes no room in the space: its content lays
+out as it does with no labels.
 Its node is given its mark (`mark`: the box of a ref to the mark, and the
 mark's node) and the sides its position string seats it against, as moves
 (`moves`, from `labelMoves` in `elaborate.tsx`). A move is a direction of the
@@ -449,9 +453,8 @@ label against the segment the tick will draw and hand the label its page
 point (`at`). An axis title is not placed against a mark: it sits past the
 tick labels of its whole axis, and its page point comes the same way.
 
-The room a label takes is still claimed in the space's frame, before it is
-placed, so under a coord it is the room the label takes in the unbent layout,
-not where it is drawn.
+The room a label takes is claimed on the page, where it is drawn: the coord's
+box holds it (`placedLabelsBox`, above), not the space's frame.
 
 ## Placement strategies
 

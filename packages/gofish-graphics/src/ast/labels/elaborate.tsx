@@ -23,6 +23,7 @@ import type { DrawnTier, SelectionLayer } from "../selectionLayer";
 import { selectNode } from "../marks/resolveRefData";
 import { Frontend } from "gofish-ir";
 import {
+  inCoordinateSpace,
   orientSide,
   wrapperDirection,
   type AxisDirection,
@@ -405,6 +406,13 @@ function drawLabels(
   // The label constraints run in the wrapper's axis order, which is the
   // wrapped node's: the wrapper's spaces are the node's.
   const yDirection = wrapperDirection(home);
+  // Inside a coordinate space a label is drawn on the page against what its
+  // mark drew (`placeOnPage`), by its moves, not where the layout seats it:
+  // the layout sees it as a point at its mark's center, so it takes no room
+  // in the space's own units, which are not pixels (the room it takes on
+  // the page is measured where it is drawn, `placedLabelsBox` in
+  // `coord.tsx`).
+  const onPage = home.parent !== undefined && inCoordinateSpace(home.parent);
   const seated: LabelNode[] = [];
   const refs: GoFishAST[] = [];
   const texts: GoFishNode[] = [];
@@ -453,9 +461,10 @@ function drawLabels(
         },
         node: target,
       },
-      moves: isChosen(placement)
-        ? undefined
-        : labelMoves(placement, spec.offset, yDirection),
+      moves:
+        onPage && !isChosen(placement)
+          ? labelMoves(placement, spec.offset, yDirection)
+          : undefined,
     });
     texts.push(label.node);
     seated.push(label);
@@ -468,7 +477,7 @@ function drawLabels(
       fixed.push({
         stand,
         text: label.node,
-        position: placement,
+        position: onPage ? "center" : placement,
         offset: spec.offset,
         label,
       });

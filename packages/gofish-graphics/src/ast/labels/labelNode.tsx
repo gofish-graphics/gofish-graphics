@@ -102,8 +102,12 @@ export type LabelNodeOptions = {
     readonly node: GoFishAST;
   };
   /** How the label sits against its mark inside a coordinate space
-   *  ({@link placeOnPage}). Undefined for a label the chooser places, which
-   *  is never inside one (`placementOf` in `elaborate.tsx`). */
+   *  ({@link placeOnPage}), given only to a label drawn there. Such a label
+   *  is laid out as a point, which takes no room in the space's units: what
+   *  it takes on the page is measured where it is drawn (`placedLabelsBox`
+   *  in `coord.tsx`). Undefined for a label the layout places, outside a
+   *  coordinate space, and for one the chooser places, which is never inside
+   *  one (`placementOf` in `elaborate.tsx`). */
   moves?: readonly LabelMove[];
   /** Where the label's center lands on the page `space` maps into, given
    *  its half box, for a label that is not placed against its mark: an axis
@@ -190,6 +194,10 @@ export function LabelText(opts: LabelNodeOptions): LabelNode {
     const b = turnedBox({ minX: -hx, maxX: hx, minY: -hy, maxY: hy }, angle);
     return { hx: b.maxX, hy: b.maxY };
   };
+  // The half box the layout sees: the label's own, or, for a label drawn on
+  // the page inside a coordinate space (`moves`), a point.
+  const laidOutHalf = (): HalfSize =>
+    opts.moves === undefined ? halfSize(baseAngle) : { hx: 0, hy: 0 };
 
   const node: GoFishNode = new GoFishNode(
     {
@@ -199,16 +207,17 @@ export function LabelText(opts: LabelNodeOptions): LabelNode {
       // A label has a size of its own, known before layout: its box at its
       // base angle, centered on its origin, as `layout` lays it out. So a
       // label a position string seats beside its mark takes room, as a
-      // `Text` does (#493).
+      // `Text` does (#493). Drawn on the page inside a coordinate space, it
+      // is a point (`moves`).
       resolveExtent: (_ce, _cs, spaces) => {
-        const { hx, hy } = halfSize(baseAngle);
+        const { hx, hy } = laidOutHalf();
         return [boxExtent(spaces[0], hx, hx), boxExtent(spaces[1], hy, hy)];
       },
       // A label is placed, never bent: its box embeds neither axis.
       layout: () => {
         state.angle = baseAngle;
         state.hidden = false;
-        const { hx, hy } = halfSize(baseAngle);
+        const { hx, hy } = laidOutHalf();
         return {
           intrinsicDims: [
             { min: -hx, size: 2 * hx, embedded: false },
@@ -223,6 +232,11 @@ export function LabelText(opts: LabelNodeOptions): LabelNode {
         self
       ) => {
         if (state.hidden) return [];
+        if (coordinateTransform === undefined && opts.moves !== undefined)
+          throw new Error(
+            "[gofish] a label given moves on the page was drawn outside a " +
+              "coordinate space"
+          );
         // A label placed against its mark's drawing is drawn unless its
         // space culled its mark (past a frame, behind a solid): there is
         // nothing there to place it against. A mark that draws nothing of

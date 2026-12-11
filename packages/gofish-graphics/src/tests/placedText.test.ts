@@ -172,11 +172,12 @@ console.log("# an outset label under wavy clears its bar where it leaves it");
   // The bar's top edge is a wave. The label goes up from the bar's center
   // until it leaves the bar, at the wave there, and sits the gap above that
   // point. The clearance is local: the wave rises higher beside it, so other
-  // parts of the bar can come a little nearer, but none reaches the label.
+  // parts of the bar can come a little nearer, but none reaches the label
+  // (the corner of the tallest bar comes within about 2 px).
   const gaps = await labelGaps(Coord.wavy(), "outset");
   ok("four labels", gaps.length === 4, JSON.stringify(gaps));
   for (const { text, gap } of gaps)
-    ok(`label ${text} is off its bar`, gap > 3 && gap < 12, `gap ${gap}`);
+    ok(`label ${text} is off its bar`, gap > 1 && gap < 12, `gap ${gap}`);
 }
 
 console.log("# a centered label under clock is inside its wedge");
@@ -504,6 +505,82 @@ console.log("# an outset-left label on a bar bent round a spiral sits at its sta
     "the label clears the bar by about the gap",
     nearest > 5 && nearest < 7,
     `${nearest} px from its stroke`
+  );
+}
+
+console.log("# a label under a coord takes no room in the coord's units");
+{
+  // A label is drawn on the page, so the layout sees it as a point: its
+  // pixels are not read as the space's units (radians round a clock), and
+  // the marks lay out where they do with no labels.
+  const chroms = Array.from({ length: 8 }, (_, i) => ({
+    chrom: `chr${i + 1}`,
+    length: 250 - i * 20,
+  }));
+  const sectors = async (labeled: boolean) => {
+    const mark = rect({ w: "length", h: 14 });
+    const doc = await chart(chroms, {
+      coord: Coord.clock({ innerRadius: 0.8 }),
+      w: 300,
+      h: 300,
+    })
+      .flow(spread({ by: "chrom", dir: "theta", spacing: 0.02 }))
+      .mark(labeled ? mark.label("chrom", { placement: "outset" }) : mark)
+      .toDisplayList({ w: 300, h: 300 });
+    return items(doc).filter((i) => i.kind === "path" && i.datum);
+  };
+  for (const labeled of [false, true]) {
+    const paths = await sectors(labeled);
+    // The ring's center is the middle of the box of all its sectors.
+    const all = paths.flatMap((p) => points(p.d));
+    const xs = all.map(([x]) => x);
+    const ys = all.map(([, y]) => y);
+    const [cx, cy] = [
+      (Math.min(...xs) + Math.max(...xs)) / 2,
+      (Math.min(...ys) + Math.max(...ys)) / 2,
+    ];
+    const [x0, y0] = points(paths[0].d)[0];
+    ok(
+      `${labeled ? "with" : "without"} labels, the first sector starts at 12 o'clock`,
+      paths[0].datum[0].chrom === "chr1" &&
+        Math.abs(x0 - cx) < 0.5 &&
+        y0 < cy,
+      `starts at ${x0}, ${y0}; center ${cx}, ${cy}`
+    );
+  }
+  // The labels take room on the page around the plot, which moves the
+  // whole ring, so the sectors are compared from the first one's start.
+  const outlines = async (labeled: boolean) => {
+    const pts = (await sectors(labeled)).map((p) => points(p.d));
+    const [ox, oy] = pts[0][0];
+    return pts.map((ps) => ps.map(([x, y]) => [x - ox, y - oy]));
+  };
+  const plain = await outlines(false);
+  const labeled = await outlines(true);
+  ok(
+    "labels leave the sectors where they are without them",
+    plain.length === labeled.length &&
+      plain.every(
+        (ps, i) =>
+          ps.length === labeled[i].length &&
+          ps.every(
+            ([x, y], j) =>
+              Math.abs(x - labeled[i][j][0]) < 1e-6 &&
+              Math.abs(y - labeled[i][j][1]) < 1e-6
+          )
+      )
+  );
+
+  // Round a spiral, a label's pixels are not read as a turn the bars must
+  // share: every bar is drawn, however large the labels.
+  const bars = ["a", "b", "c", "d", "e", "f"].map((k, i) => ({ k, v: 3 + i }));
+  const doc = await chart(bars, { coord: Coord.spiral() })
+    .flow(spread({ by: "k", dir: "x", spacing: 0 }))
+    .mark(rect({ h: "v" }).label("k", { fontSize: 20 }))
+    .toDisplayList({ w: 300, h: 300 });
+  ok(
+    "six bars with 20 px labels round a spiral, all drawn",
+    items(doc).filter((i) => i.kind === "path" && i.datum).length === 6
   );
 }
 
