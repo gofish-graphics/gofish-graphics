@@ -1372,7 +1372,12 @@ export const coord = createNodeOperator(
         // boundary (a filtered node, a compositor, ...), which lowers its
         // own subtree.
         for (const d of bakeChildren(node)) {
-          if (outsideFrame(d) || facesAway(d) || readNotDrawn(d.node)) continue;
+          // A label is drawn on the page against its mark, not where it was
+          // laid out, so its own box says nothing of whether it is drawn: it
+          // is drawn when its mark is (`labelNode.tsx`).
+          const byOwnBox = d.node.type !== "label";
+          if (byOwnBox && (outsideFrame(d) || facesAway(d))) continue;
+          if (readNotDrawn(d.node)) continue;
           items.push(...d.node.INTERNAL_lower(pixelTransform, d.transform));
         }
         for (const g of guides?.over ?? [])

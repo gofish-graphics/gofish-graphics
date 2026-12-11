@@ -223,6 +223,15 @@ export function LabelText(opts: LabelNodeOptions): LabelNode {
         self
       ) => {
         if (state.hidden) return [];
+        // A label placed against its mark's drawing is drawn exactly when
+        // its mark is: a mark its space did not draw (past a frame, behind
+        // a solid) drew nothing to place it against.
+        if (
+          coordinateTransform !== undefined &&
+          opts.at === undefined &&
+          drawnBy(opts.mark.node, self.getRenderSession().drawn!).length === 0
+        )
+          return [];
         const [tx, ty] = displayTranslate(transform);
         const x = intrinsicDims![0];
         const y = intrinsicDims![1];

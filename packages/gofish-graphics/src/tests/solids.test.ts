@@ -301,12 +301,55 @@ async function namedProjectionRoundTrip() {
   check("the IR renders as the chart does", noIds(back) === noIds(direct));
 }
 
+/** A label is drawn exactly when its mark is: on a solid, by whether its
+ *  dot faces the reader, and in a framed window, by whether its dot is
+ *  inside, never by where its own box was laid out. */
+async function labelsFollowTheirMarks() {
+  const texts = (dl: any) =>
+    items(dl)
+      .filter((i: any) => i.kind === "text")
+      .map((i: any) => i.text);
+  const globe = (lon: number, placement: string) =>
+    chart([{ lon, lat: 0, n: `L${lon}` }], { coord: Coord.geo(solid(egg)) })
+      .flow(scatter({ x: "lon", y: "lat" }))
+      .mark(circle({ r: 3 }).label("n", { placement }))
+      .toDisplayList({ w: 300, h: 300 });
+  const seen = await globe(80, "outset-right");
+  check(
+    "a dot facing the reader near the edge keeps its label past the edge",
+    texts(seen).includes("L80"),
+    JSON.stringify(texts(seen))
+  );
+  const hidden = await globe(100, "outset-left");
+  check(
+    "a dot behind the solid has no label, though its label's box faces",
+    !texts(hidden).includes("L100"),
+    JSON.stringify(texts(hidden))
+  );
+  const windowed = await chart(
+    [
+      { lon: 50, lat: 20, n: "A" },
+      { lon: 98, lat: 20, n: "B" },
+    ],
+    { coord: Coord.geo("equalEarth", { lon: [0, 100], lat: [0, 40] }) }
+  )
+    .flow(scatter({ x: "lon", y: "lat" }))
+    .mark(circle({ r: 3 }).label("n", { placement: "outset-right" }))
+    .toDisplayList({ w: 300, h: 300 });
+  check(
+    "a dot inside a window keeps its label past the window's edge",
+    texts(windowed).includes("B"),
+    JSON.stringify(texts(windowed))
+  );
+}
+
 async function main() {
   knownPoints();
   outlineIsSilhouette();
   await drawn();
   facingNeedsOutline();
   await namedProjectionRoundTrip();
+  await labelsFollowTheirMarks();
   report();
 }
 
