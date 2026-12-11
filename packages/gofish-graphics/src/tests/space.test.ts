@@ -17,6 +17,8 @@ import {
   DEFAULT_AXIS_TICKS,
   crossSectionOf,
   withProfile,
+  magnitude,
+  pointOrMagnitude,
 } from "../ast/underlyingSpace";
 import * as F from "../ast/fun";
 import { Extent, impliedExtent, niceScope } from "../ast/extent";
@@ -1212,6 +1214,64 @@ console.log("# space: a wiggle stack's 0");
       JSON.stringify(centered.dataInterval) ===
         JSON.stringify({ min: -20, max: 20 }),
     JSON.stringify(centered)
+  );
+}
+
+console.log("# space: HasVector, an axis of lengths");
+{
+  // A size channel sets it; a position does not, nor a size placed at one.
+  const bar = magnitude(value(30));
+  const width = magnitude(value(7), "none");
+  const dot = pointOrMagnitude(value(4), undefined);
+  ok(
+    "a size sets HasVector, free or origin-less",
+    bar.hasVector === true && width.hasVector === true
+  );
+  ok(
+    "a position does not, nor a size placed at a position (anchorAt)",
+    (dot as CONTINUOUS_TYPE).hasVector === undefined &&
+      anchorAt(bar, 5).hasVector === undefined
+  );
+  // A stack keeps it when every part has it: lengths end to end are a length.
+  const stackOpts = {
+    axis: 0 as const,
+    glue: true,
+    baseline: { kind: "start" },
+  } as const;
+  const stacked = distributeSpaceFold(
+    [bar, magnitude(value(10))],
+    [undefined, undefined],
+    stackOpts
+  ) as CONTINUOUS_TYPE;
+  const stackedMix = distributeSpaceFold(
+    [bar, CONTINUOUS(interval(10, 13), "pinned")],
+    [undefined, undefined],
+    stackOpts
+  ) as CONTINUOUS_TYPE;
+  ok(
+    "a stack of lengths keeps HasVector, pinned as it is; a stack with a position part drops it",
+    stacked.origin === "pinned" &&
+      stacked.hasVector === true &&
+      stackedMix.hasVector === undefined,
+    JSON.stringify([stacked.hasVector, stackedMix.hasVector])
+  );
+  // A union keeps it only when every part has it: lengths and positions on
+  // one axis are positions.
+  const bars = unionChildSpaces([onY(bar), onY(magnitude(value(10)))], 1);
+  const barsAndDots = unionChildSpaces([onY(bar), onY(dot)], 1);
+  ok(
+    "a union of lengths keeps HasVector; lengths with a position drop it",
+    (bars as CONTINUOUS_TYPE).hasVector === true &&
+      (barsAndDots as CONTINUOUS_TYPE).hasVector === undefined,
+    JSON.stringify([bars, barsAndDots])
+  );
+  // A spread is ordinal along its direction: its slots keep their spaces.
+  ok(
+    "a spread of lengths is ordinal, with no HasVector of its own",
+    distributeSpaceFold([bar, bar], ["a", "b"], {
+      axis: 0,
+      baseline: { kind: "start" },
+    }).kind === "ordinal"
   );
 }
 

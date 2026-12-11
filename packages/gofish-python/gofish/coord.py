@@ -198,7 +198,7 @@ def geo(projection: str, /, *, lon: Optional[tuple] = None, lat: Optional[tuple]
 
 
 def along(path: Mark, /, *, width: Optional[float] = None) -> Dict[str, Any]:
-    """Coordinates along a path: x is length along it, from its start, and y the distance to its left (in a frame where y runs up), so a straight path from left to right is the plain chart and a clockwise circle is the clock. The path is a shape the coord reads and never draws: a mark laid out in the coord's room, or a `ref` to one drawn elsewhere. Its first outline is the path. The band of the path and its width is fit into the room.
+    """Coordinates along a path: x is length along it, from its start, and y the distance to its left (in a frame where y runs up), so a straight path from left to right is the plain chart and a clockwise circle is the clock. When x holds lengths (a bar's `w`, a stack of them), each line beside the path is measured by its own length instead, so a unit of x is as long at every distance from the path. The path is a shape the coord reads and never draws: a mark laid out in the coord's room, or a `ref` to one drawn elsewhere. Its first outline is the path. The band of the path and its width is fit into the room.
 
     Args:
         path: The path: a mark whose first outline is an open path (a `line`) or a closed one (a rect, an ellipse, a polygon, read from its first point), or a `ref` to one.

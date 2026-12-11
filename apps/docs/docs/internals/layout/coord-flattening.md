@@ -569,10 +569,9 @@ window's image, goes through that one map.
   search finds it): the path is one of them, so the longest bar fits at every
   `d`.
 
-No type fact says yet whether an axis holds lengths or positions: the measure
-has a unit and titles, and a unit's only trait is `CanSum`. The prototype reads
-the origin state and `mirrored` as a stand-in (`holdsLengthsStandIn`), which
-are placement facts; the proper fact is a trait of the space. `width` defaults
+x holds lengths when its resolved space has the `HasVector` trait
+(`hasVector`, see [Underlying Space](../core/underlying-space.md)), which
+`fit` reads from the coord's space and nothing else. `width` defaults
 to the pixels the content takes on y, when it has no data there; with data on
 y it is required, since the room is the path's.
 

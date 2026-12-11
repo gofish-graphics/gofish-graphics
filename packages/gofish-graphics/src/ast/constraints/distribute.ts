@@ -27,6 +27,8 @@ import {
   joinAllUnits,
   isCONTINUOUS,
   mirrored,
+  allHaveVector,
+  withVector,
   CONTINUOUS,
   magnitude,
   crossSectionOf,
@@ -555,10 +557,14 @@ export function distributeSpaceFold(
     // middle, or a line that moves with u, has a 0 that is no data value:
     // its space has no origin, and a position on it is no amount. Its own 0
     // is a placement fact (the point its baseline names), not a data 0.
-    const space = CONTINUOUS(
-      Interval.interval(-maximum(below), maximum(above)),
-      keepsZero(baseline) ? "pinned" : "none",
-      childMeasure
+    // Parts that are all lengths add to a length.
+    const space = withVector(
+      CONTINUOUS(
+        Interval.interval(-maximum(below), maximum(above)),
+        keepsZero(baseline) ? "pinned" : "none",
+        childMeasure
+      ),
+      allHaveVector(targets)
     );
     // Every part a nonnegative amount (none reaches below its tail), on a
     // stack whose 0 is data 0: the stack holds amounts measured away from

@@ -57,8 +57,8 @@ What `x` holds picks one map for everything in the chart:
   is length along the path, and a line of one `x` is square to the path. Marks
   at one `x` lie on one normal however far out they are, and along a clockwise
   circle `along` is the clock. `x`'s data fills the path.
-- When `x` holds lengths, such as bars measured from 0 or a `stack`, a unit of
-  `x` is the same distance at every distance from the path, so a line one
+- When `x` holds lengths, read from a size such as a bar's `w`, or a `stack`
+  of them, a unit of `x` is the same distance at every distance from the path, so a line one
   pixel farther out is measured by its own length, and a line of one `x` leans
   where the path bends. `x`'s data fills the shortest of these lines in the
   band.

@@ -6,8 +6,10 @@ import type { Meta, StoryObj } from "@storybook/html";
 import { initializeContainer } from "../helper";
 import {
   chart,
+  circle,
   Color,
   ellipse,
+  layer,
   line,
   rect,
   scatter,
@@ -142,6 +144,89 @@ export const WaveBars: StoryObj = {
       .flow(spread({ by: "k", dir: "x" }))
       .mark(rect({ h: "value", fill: "#3d7cc9" }))
       .render(container);
+    return container;
+  },
+};
+
+// Lanes of pixels along a spiral, with data on x. What x holds picks the
+// map: positions lie on the path's normals, and lengths are as long in
+// every lane.
+const lanePts = spiralPoints(150, 70, 1.6, 20);
+const laneSpan = (k: "x" | "y") =>
+  Math.max(...lanePts.map((p) => p[k])) - Math.min(...lanePts.map((p) => p[k]));
+const laneSpiral = () =>
+  chart(lanePts, { axes: false })
+    .flow(scatter({ x: "x", y: "y" }))
+    .mark(line({ stroke: "#bbb" }));
+const onLaneSpiral = { w: laneSpan("x"), h: laneSpan("y"), padding: 0 };
+
+const dots = ["p", "q", "r"].flatMap((lane) =>
+  Array.from({ length: 7 }, (_, i) => ({ lane, t: 5 * i }))
+);
+
+/** Dots at data x in three pixel lanes: x holds positions, so the dots at
+ *  one x lie on one grid line, the path's normal there. */
+export const DotsInLanes: StoryObj = {
+  render: () => {
+    const container = initializeContainer();
+    chart(dots, {
+      coord: Coord.along(laneSpiral()),
+      axes: true,
+      grid: true,
+      ...onLaneSpiral,
+    })
+      .flow(spread({ by: "lane", dir: "y", spacing: 14 }), scatter({ x: "t" }))
+      .mark(circle({ r: 3, fill: "lane" }))
+      .render(container);
+    return container;
+  },
+};
+
+const laneBars = [
+  { k: "A", value: 30 },
+  { k: "B", value: 50 },
+  { k: "C", value: 80 },
+];
+
+/** Bars `w: value` in three pixel lanes: x holds lengths, so a unit of
+ *  value is as long in every lane, and each bar ends on its grid line. */
+export const BarsInLanes: StoryObj = {
+  render: () => {
+    const container = initializeContainer();
+    chart(laneBars, {
+      coord: Coord.along(laneSpiral()),
+      axes: true,
+      grid: true,
+      ...onLaneSpiral,
+    })
+      .flow(spread({ by: "k", dir: "y", spacing: 6 }))
+      .mark(rect({ w: "value", h: 10, fill: "k" }))
+      .render(container);
+    return container;
+  },
+};
+
+/** The bars with dots at data x on the same x: lengths and positions on
+ *  one axis are positions, so the bars stand on the normals. */
+export const BarsAndDotsInLanes: StoryObj = {
+  render: () => {
+    const container = initializeContainer();
+    layer(
+      {
+        coord: Coord.along(laneSpiral()),
+        axes: true,
+        grid: true,
+        ...onLaneSpiral,
+      },
+      [
+        chart(laneBars)
+          .flow(spread({ by: "k", dir: "y", spacing: 6 }))
+          .mark(rect({ w: "value", h: 10, fill: "k" })),
+        chart(dots.filter((d) => d.lane === "p"))
+          .flow(scatter({ x: "t" }))
+          .mark(circle({ r: 4, fill: "#222" })),
+      ]
+    ).render(container);
     return container;
   },
 };

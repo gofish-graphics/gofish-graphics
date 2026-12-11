@@ -113,6 +113,17 @@ export type CONTINUOUS_TYPE = {
    *  part has it ({@link allMirrored}).
    *  TODO(#995): layer axis merging, a coord's declared window, and anchorAt drop it. */
   mirrored?: true;
+  /** The space's `HasVector` trait: the axis holds net amounts laid end to
+   *  end (lengths), not positions. A size channel sets it ({@link magnitude}),
+   *  a stack keeps it when every part has it (`distributeSpaceFold`), and a
+   *  union keeps it only when every part has it ({@link allHaveVector}), so
+   *  lengths and positions on one axis are positions. A position, and a
+   *  length placed at a position ({@link anchorAt}), never has it; a spread
+   *  is ordinal, and each slot keeps its own space. Held as a field, as
+   *  {@link ORDINAL_TYPE.hasOrder} holds an ordinal's `HasOrder`. Read by
+   *  `Coord.along`, which measures each offset line by its own length when
+   *  `x` has it. */
+  hasVector?: true;
   /** Set when every range placed along this axis is a CELL (a `partition`'s
    *  child spans its cell, cells.ts): the cells, in order. The axis then
    *  places cells, not points: on a time axis the row of the cells'
@@ -196,16 +207,19 @@ export const isCONTINUOUS = (
  *  never an instant (a span of time is a duration, and `.count()` over a
  *  time column is a count): it is in the difference unit of its values'
  *  unit ({@link differenceUnits}), on no calendar. Only a position read
- *  from a time column reads on one. */
+ *  from a time column reads on one. A size is a length, so the space has
+ *  {@link CONTINUOUS_TYPE.hasVector}. */
 export const magnitude = (
   size: MaybeValue<number | undefined>,
   origin: "free" | "none" = "free"
 ): CONTINUOUS_TYPE => {
   const units = valueUnits(size);
-  return CONTINUOUS(
-    interval(0, getValue(size)!),
-    origin,
-    units && differenceUnits(units)
+  return withVector(
+    CONTINUOUS(
+      interval(0, getValue(size)!),
+      origin,
+      units && differenceUnits(units)
+    )
   );
 };
 
@@ -436,6 +450,24 @@ export const mirrored = (
 /** Whether a union of `spaces` stays mirrored: only when every one is. */
 export const allMirrored = (spaces: CONTINUOUS_TYPE[]): boolean =>
   spaces.length > 0 && spaces.every((s) => s.mirrored === true);
+
+/** Whether `space` holds lengths ({@link CONTINUOUS_TYPE.hasVector}). */
+export const hasVector = (
+  space: UnderlyingSpace | undefined
+): space is CONTINUOUS_TYPE =>
+  space !== undefined && isCONTINUOUS(space) && space.hasVector === true;
+
+/** `space` with {@link CONTINUOUS_TYPE.hasVector}, when `when` holds; else
+ *  `space`. */
+export const withVector = <T extends CONTINUOUS_TYPE>(
+  space: T,
+  when = true
+): T => (when ? { ...space, hasVector: true } : space);
+
+/** Whether a union of `spaces` keeps {@link CONTINUOUS_TYPE.hasVector}: only
+ *  when every one has it, as {@link allMirrored}. */
+export const allHaveVector = (spaces: CONTINUOUS_TYPE[]): boolean =>
+  spaces.length > 0 && spaces.every((s) => s.hasVector === true);
 
 /** A continuous space's cross-section ({@link CONTINUOUS_TYPE.profile}): its
  *  profile, or, for a space without one, its data interval at every u over

@@ -5,21 +5,7 @@
 import { CoordinateTransform } from "./coord";
 import { withWire, type CoordWire } from "../wire";
 import { placePlane, flipToPlane, type PlanePoint } from "./operand";
-import { isCONTINUOUS, type UnderlyingSpace } from "../underlyingSpace";
-
-/**
- * TEMPORARY STAND-IN, PROTOTYPE ONLY, NOT FOR MERGING. Whether `x` holds
- * lengths (amounts added end to end from 0) rather than positions. No type
- * fact in the engine says this today: the measure has a unit and titles,
- * and a unit's only trait is `CanSum`. So this reads the origin state
- * (`free` or `none`) and `mirrored` (a stack), which are placement facts,
- * as a stand-in. The proper fact is a trait of the space (`HasVector`),
- * set by a size channel and kept or joined by the folds.
- */
-const holdsLengthsStandIn = (space: UnderlyingSpace | undefined): boolean =>
-  space !== undefined &&
-  isCONTINUOUS(space) &&
-  (space.origin !== "pinned" || space.mirrored === true);
+import { hasVector } from "../underlyingSpace";
 
 export type AlongOptions = {
   /**
@@ -36,13 +22,12 @@ export type AlongOptions = {
  * screen's left of travel when the path runs up the page). Along a straight
  * line from left to right `y` is up, so it is the plain chart.
  *
- * What `x` holds picks the one map for everything in the coord
- * ({@link holdsLengthsStandIn}). When it holds positions (a scatter's, a spread's
- * slots), `x` is length along the path, and a line of one `x` is the
- * path's normal there: a bar standing on the path has square sides, and
- * marks at one `x` lie on one normal however far out they are. When it
- * holds lengths (bars measured from 0, a stack), every line at distance
- * `y` is measured by its own length, from the path's normal at its start:
+ * What `x` holds picks the one map for everything in the coord. When it
+ * holds positions (a scatter's, a spread's slots), `x` is length along the
+ * path, and a line of one `x` is the path's normal there: a bar standing on
+ * the path has square sides, and marks at one `x` lie on one normal however
+ * far out they are. When it holds lengths ({@link hasVector}: bars
+ * measured from 0, a stack of them), every line at distance `y` is measured by its own length, from the path's normal at its start:
  * a unit of `x` is the same distance on the page at every `y`, and a line
  * of one `x` leans where the path bends.
  *
@@ -100,7 +85,7 @@ export const along = (
         // What x holds picks the map: lengths are true in every lane, and
         // the longest fits the shortest lane; positions lie on the normals,
         // and they fill the path.
-        const lengths = holdsLengthsStandIn(spaces[0]);
+        const lengths = hasVector(spaces[0]);
         const budget: [number, number] = [
           lengths ? band.shortest(w) : band.length,
           w,

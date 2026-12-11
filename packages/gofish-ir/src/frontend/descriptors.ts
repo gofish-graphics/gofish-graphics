@@ -3060,7 +3060,7 @@ export const COORDS: Record<string, ConstructDescriptor> = {
     },
   }),
   along: coordTransform("along", {
-    doc: "Coordinates along a path: x is length along it, from its start, and y the distance to its left (in a frame where y runs up), so a straight path from left to right is the plain chart and a clockwise circle is the clock. The path is a shape the coord reads and never draws: a mark laid out in the coord's room, or a `ref` to one drawn elsewhere. Its first outline is the path. The band of the path and its width is fit into the room.",
+    doc: "Coordinates along a path: x is length along it, from its start, and y the distance to its left (in a frame where y runs up), so a straight path from left to right is the plain chart and a clockwise circle is the clock. When x holds lengths (a bar's `w`, a stack of them), each line beside the path is measured by its own length instead, so a unit of x is as long at every distance from the path. The path is a shape the coord reads and never draws: a mark laid out in the coord's room, or a `ref` to one drawn elsewhere. Its first outline is the path. The band of the path and its width is fit into the room.",
     positional: "path",
     fields: {
       path: {

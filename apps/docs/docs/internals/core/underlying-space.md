@@ -263,6 +263,7 @@ type CONTINUOUS_TYPE = {
   origin: Origin; // where that origin sits
   measure?: UnitRecord; // { unit?, titles, summands? }
   mirrored?: true;
+  hasVector?: true; // holds lengths laid end to end, not positions
   cells?: readonly Cell[]; // every region placed along the axis is a cell
   profile?: Fun<Interval>; // the interval covered at each u across
 };
@@ -468,6 +469,23 @@ max_u(offset + ascent)]` about the stack's 0 (`StackPlace.reach`).
   a distance, so this changes nothing for a plain stack; a centered stack's
   axis reads `40 20 0 20 40`. A stack with a negative part keeps signed
   labels. A union stays mirrored only when every part is.
+- An axis that holds net amounts laid end to end (lengths), not positions,
+  has the **`HasVector`** trait (`CONTINUOUS_TYPE.hasVector`). It is a
+  field of the space, as an ordinal's `HasOrder` is (`hasOrder`). A size
+  channel sets it (`magnitude`, for a free or an origin-less size), and
+  nothing else does: a position (`pointAt`, a rect's data `x`), a length
+  placed at a position (`anchorAt`), a position constraint and a coord's
+  window build spaces without it. A stack keeps it when every part has it
+  (`allHaveVector` in `distributeSpaceFold`), since lengths end to end add
+  to a length, and a union keeps it only when every part has it
+  (`allHaveVector` in the overlay fold, as `allMirrored` is for
+  `mirrored`), so bars and dots on one axis hold positions. A
+  spread is ordinal along its direction, and each slot keeps its own space.
+  It says what the axis holds, not where it is placed: a stack of bars is
+  pinned and still holds lengths, so no reader asks the origin state for
+  it. `Coord.along` reads it (`hasVector`), and only it, to pick its map: a length is
+  measured along each offset line by that line's own length
+  ([Flattening the Scenegraph](../layout/coord-flattening.md)).
 - A spread lays its parts by the same chain fold as a stack (`chainFold`),
   with a different step: an edge chain lays each part's box after the
   previous one's end plus the spacing, and a fixed-pitch chain lays each

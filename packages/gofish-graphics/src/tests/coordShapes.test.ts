@@ -49,7 +49,12 @@ const mapOn = (
     operand: { outlines: [{ points, closed }], size: box, placed: true },
     spaces: [
       lengths
-        ? { kind: "continuous", dataInterval: { min: 0, max: 1 }, origin: "free" }
+        ? {
+            kind: "continuous",
+            dataInterval: { min: 0, max: 1 },
+            origin: "free",
+            hasVector: true,
+          }
         : undefined,
       undefined,
     ],
