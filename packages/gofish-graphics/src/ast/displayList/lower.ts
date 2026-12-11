@@ -26,6 +26,7 @@ export const lowerToDisplayList = (
 ): DisplayList.DisplayItem[] => {
   const session = root.getRenderSession();
   session.toPixel = toPixel;
+  session.drawn = new WeakMap();
   return bake(root).flatMap((d) =>
     d.node.INTERNAL_lower(undefined, d.transform)
   );

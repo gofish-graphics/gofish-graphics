@@ -68,8 +68,8 @@ import {
   pathOutline,
 } from "../geometry";
 import {
+  amounts,
   CONTINUOUS,
-  differenceUnits,
   quantityUnits,
   withProfile,
   type UnderlyingSpace,
@@ -170,7 +170,9 @@ const meets = (p: Point, q: Point): boolean => {
  * The path an exact edge draws, through `point(u, v)`: a line for each
  * piece of degree 0 or 1, a cubic Bézier for each piece of degree 2 or 3,
  * and a straight jump where one piece ends at a different value than the
- * next starts (a step). An affine `point` keeps it exact.
+ * next starts (a step). An affine `point` keeps it exact. Pieces that meet
+ * share the point they meet at, so the path is one stroke there (a path
+ * whose next segment starts elsewhere has a gap: `pathToSVGPath`).
  */
 export function edgePath(
   f: Fun<number>,
@@ -179,9 +181,12 @@ export function edgePath(
   if (f.pieces === undefined) return sampledEdgePath(f, point);
   const out: Path = [];
   let at: Point | undefined;
-  const jumpTo = (p: Point) => {
-    if (at !== undefined && !meets(at, p)) out.push(segment(at, p));
-    at = p;
+  /** Where the next piece starts: the point the path is at when `p` meets
+   *  it, else `p`, reached by a jump. */
+  const jumpTo = (p: Point): Point => {
+    if (at !== undefined && meets(at, p)) return at;
+    if (at !== undefined) out.push(segment(at, p));
+    return (at = p);
   };
   for (const p of f.pieces) {
     if (p.from === p.to) {
@@ -196,9 +201,8 @@ export function edgePath(
       );
     const [d0 = 0, d1 = 0, d2 = 0, d3 = 0] = d;
     const h = p.to - p.from;
-    const start = point(p.from, d0);
+    const start = jumpTo(point(p.from, d0));
     const end = point(p.to, d0 + d1 + d2 + d3);
-    jumpTo(start);
     if (d.length <= 2) out.push(segment(start, end));
     else
       out.push(
@@ -362,14 +366,16 @@ export const Band = ({
           quantityUnits(parameterQuantity)
         );
         const units = quantityUnits(valueQuantity);
-        const valueUnits =
-          origin === "free" ? units && differenceUnits(units) : units;
+        // Free, its values are amounts from its baseline, as a bar's are.
         const values = withProfile(
-          CONTINUOUS(interval(lo, hi), origin, valueUnits),
+          origin === "free"
+            ? amounts(interval(lo, hi), units)
+            : CONTINUOUS(interval(lo, hi), origin, units),
           crossSectionOfEdges(edges)
         );
         return axis === 0 ? [parameter, values] : [values, parameter];
       },
+      // Its path is drawn through the space, so its box embeds both axes.
       layout: (_size, scales: Size<AxisScale | undefined>) => {
         const along = scales[axis]?.map;
         if (along === undefined)
@@ -424,8 +430,8 @@ export const Band = ({
         const [vMin, vMax] = hullOfEdges(px);
         const width = px.upper.domain.max - px.upper.domain.min;
         const dims: any = {};
-        dims[axis] = { min: 0, size: width };
-        dims[across] = { min: vMin, size: vMax - vMin };
+        dims[axis] = { min: 0, size: width, embedded: true };
+        dims[across] = { min: vMin, size: vMax - vMin, embedded: true };
         const translate: [number | undefined, number | undefined] = [
           undefined,
           undefined,

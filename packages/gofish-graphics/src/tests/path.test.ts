@@ -581,6 +581,45 @@ function testEdgeCases() {
 }
 
 /**
+ * A segment whose two ends map to one point (a full turn of the polar angle,
+ * the ring a grid line of constant radius is) still draws its loop: the
+ * resampler splits it because its midpoint lands away from its ends. The
+ * ring's samples must lie on the circle and go all the way around.
+ */
+function testFullRing(): boolean {
+  console.log("Test 6: A full ring as one segment");
+  const space = polar();
+  const r = 50;
+  for (const seg of [
+    segment([0, r], [2 * Math.PI, r]),
+    curve(
+      [0, r],
+      [(2 * Math.PI) / 3, r],
+      [(4 * Math.PI) / 3, r],
+      [2 * Math.PI, r]
+    ),
+  ]) {
+    const drawn = transformPath([seg], space, { resample: true });
+    const points = samplePathPoints(drawn, 200);
+    const off = Math.max(...points.map((p) => Math.abs(Math.hypot(...p) - r)));
+    const xs = points.map((p) => p[0]);
+    const ys = points.map((p) => p[1]);
+    const spans =
+      Math.max(...xs) - Math.min(...xs) > 1.9 * r &&
+      Math.max(...ys) - Math.min(...ys) > 1.9 * r;
+    if (drawn.length < 4 || off > 0.5 || !spans) {
+      console.log(
+        `  ${seg.type}: ✗ FAILED (${drawn.length} segments, ${off.toFixed(3)} px off the circle, spans both diameters: ${spans})`
+      );
+      return false;
+    }
+    console.log(`  ${seg.type}: ✓ PASSED (${drawn.length} segments)`);
+  }
+  console.log();
+  return true;
+}
+
+/**
  * `pathBounds` is the exact box of what a path draws: a bezier's turning
  * points count, its control points do not.
  */
@@ -715,6 +754,7 @@ export function runTests() {
     testMixedPaths(),
     testEdgeCases(),
     testPathBounds(),
+    testFullRing(),
   ];
 
   const allPassed = results.every((r) => r);
@@ -731,6 +771,7 @@ export function runTests() {
       "Mixed paths (lines and beziers)",
       "Edge cases",
       "pathBounds",
+      "Full ring",
     ];
     results.forEach((passed, i) => {
       console.log(`  ${passed ? "✓" : "✗"} ${testNames[i]}`);

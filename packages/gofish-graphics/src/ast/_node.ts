@@ -271,6 +271,17 @@ export type RenderSession = {
    *  lowering walk: the map from layout pixels to canvas pixels (the gutter
    *  offset) every `lower` body uses. */
   toPixel?: ToPixel;
+  /** Set by the lower emit driver with `toPixel`: what each node that has
+   *  lowered so far in the walk drew, as `INTERNAL_lower` returned it. A
+   *  label under a coordinate transform reads its mark's here, to place
+   *  itself against what the mark drew (`labels/labelNode.tsx`). */
+  drawn?: WeakMap<GoFishNode, DisplayList.DisplayItem[]>;
+  /** Set by a coordinate space while its content lowers: the nodes it
+   *  leaves undrawn, with their subtrees, because they lie past its frame
+   *  or face away from the reader. A label placed against its mark draws
+   *  nothing when its mark is among them (`labels/labelNode.tsx`); a mark
+   *  that draws nothing of its own (a blank, a hidden mark) is not. */
+  culled?: WeakSet<GoFishNode>;
   /** The σ-scope registry: the one place σ / posScale is derived,
    *  shared by every scope root in this render. Created on first use
    *  (`getScopeRegistry`). */
@@ -1259,8 +1270,8 @@ export class GoFishNode {
    */
   public _elaborateInAxisScope?: AxisScopeHook;
   /**
-   * The space a `coord` node opens for its subtree: the transform's axis
-   * names (`aliases`, e.g. `{ x: "theta", y: "r" }`) and its type. Read by
+   * The space a `coord` node opens for its subtree: the names of the
+   * transform's coordinates (e.g. `["theta", "r"]`) and its type. Read by
    * {@link resolveAliases} to rebind the axis scope while walking into this
    * coord.
    */
@@ -1953,6 +1964,11 @@ export class GoFishNode {
    */
   public resolveExtent(): Size<Extent | undefined> {
     if (this._extent) return this._extent;
+    // A claim may lay a scope out to read its box (a `coord` with a size of
+    // its own fits its interior in its claim), so it reads units as the
+    // layout pass does. The outermost claim installs the walk's.
+    if (!hasUnits())
+      return withUnits(this.walkUnits(), () => this.resolveExtent());
     if (typeWalkDepth > 0)
       throw new Error(
         `[gofish] ${this.type}: a size claim was read during type inference. ` +
@@ -2726,8 +2742,8 @@ export class GoFishNode {
 
   /**
    * Top-down pass that gives axis NAMES their meaning. `x`/`y` mean axis 0/1
-   * everywhere; a coordinate space adds the names its transform declares in
-   * `aliases` (polar `theta`/`r`, geo `lon`/`lat`). Mirrors {@link resolveAxes}:
+   * everywhere; a coordinate space adds the names of the coordinates its
+   * transform declares (polar `theta`/`r`, geo `lon`/`lat`). Mirrors {@link resolveAxes}:
    * it carries the scope downward, and every `coord` rebinds it for its
    * subtree to the names it declares (the innermost coord wins; one that
    * declares no names leaves only `x`/`y`).
@@ -2785,9 +2801,10 @@ export class GoFishNode {
   }
 
   /**
-   * Top-down pass that authors each dim's `embedded` flag — the flag a shape's
-   * `lower` switches on to draw a mark as point (0 embedded axes) / line (1) /
-   * area (2). It is the **sole author** of `embedded`, except an explicit
+   * Top-down pass that authors each own dim's `embedded` flag (a shape's
+   * `args.dims`) — the flag a shape's `lower` switches on to draw a mark as
+   * point (0 embedded axes) / line (1) / area (2). It is the **sole author**
+   * of that flag, except an explicit
    * `emX`/`emY` (or `connect`'s `embed()`), which lock the flag to `true` and are
    * never recomputed here.
    *
@@ -2797,6 +2814,12 @@ export class GoFishNode {
    * parent or by its own `min`/`center`/`max`, stays ink, drawn flat at the
    * mapped point (a scatter bubble). Embedding and sizing ask the one
    * question, so a glyph is never warped and never a length of the space.
+   *
+   * A mark's laid-out box records its embedding too (`intrinsicDims`, read
+   * through `dims`, and so through a `ref`): it states it in the box its
+   * layout returns (a rect, ellipse or petal its own flag from here, a
+   * placed text or image `false`, an outline drawn through the space
+   * `true`). A group's box records none.
    *
    * The glyph revocation only fires INSIDE a coord. Runs AFTER `resolveUnderlyingSpace`, BEFORE `layout`/render;
    * like {@link resolveAliases} it mutates the shared `args.dims` element so the
@@ -2874,32 +2897,29 @@ export class GoFishNode {
     // axes still happen via explicit operator `axes:` overrides, which the
     // override branch honors regardless.
 
-    // Coordinate-transform nodes (polar, clock, wavy, geo, etc.) manage their
-    // own coordinate space; Cartesian axes make no sense for them or their
-    // children. Collect directional axis overrides from the subtree so the
-    // coord's render function can honour per-operator axis: true/false.
+    // A coordinate transform (polar, clock, wavy, geo, ...) draws its own
+    // axes, from the `axes` and `grid` options of the chart or layer that
+    // gives it (`axes/coordGuides.tsx`), so no Cartesian axis is drawn in
+    // it. An operator's `axes` option inside it that asks for an axis
+    // would draw nothing, so it is an error rather than silently dropped.
+    // One that only turns axes off (`axes: false`) asks for nothing, and
+    // nothing is drawn: it is not an error.
     if (this.type === "coord") {
-      let polarAxisX: boolean | undefined = undefined;
-      let polarAxisY: boolean | undefined = undefined;
-      const collectOverrides = (n: GoFishNode) => {
-        if (n._axisOverride) {
-          const dir = n.axisDir;
-          // If the node carries a direction tag, only apply override to that dim.
-          // Otherwise (e.g. scatter with no dir) apply to both.
-          if (dir !== 1 && n._axisOverride.x !== undefined)
-            polarAxisX = n._axisOverride.x;
-          if (dir !== 0 && n._axisOverride.y !== undefined)
-            polarAxisY = n._axisOverride.y;
-        }
+      const rejectOverrides = (n: GoFishNode) => {
+        if (n._axisOverride?.x === true || n._axisOverride?.y === true)
+          throw new Error(
+            `[gofish] ${n.type}: an operator's axes option cannot draw an ` +
+              `axis inside a coordinate transform. Give the axes on the ` +
+              `chart or layer with the coord, keyed by its coordinates ` +
+              `(e.g. axes: { theta: false, r: true }).`
+          );
         n.children.forEach((c) => {
-          if (c instanceof GoFishNode) collectOverrides(c);
+          if (c instanceof GoFishNode) rejectOverrides(c);
         });
       };
       this.children.forEach((c) => {
-        if (c instanceof GoFishNode) collectOverrides(c);
+        if (c instanceof GoFishNode) rejectOverrides(c);
       });
-      if (polarAxisX !== undefined) (this as any)._polarAxisX = polarAxisX;
-      if (polarAxisY !== undefined) (this as any)._polarAxisY = polarAxisY;
 
       const allClaimed = new Map<0 | 1, string>([
         [0, AXIS_CLAIM_OPAQUE],
@@ -2909,9 +2929,8 @@ export class GoFishNode {
         if (c instanceof GoFishNode)
           c.resolveAxes(allClaimed, c.axesBelow(enabled));
       });
-      // _axisOverride can set axisX/Y on descendants even when claimed,
-      // which would apply Cartesian axis budgets in polar coordinate space.
-      // Clear them so only the polar axis path (via _polarAxisX/Y) applies.
+      // A claim below can still set a descendant's axisX/Y, which would
+      // apply Cartesian axis budgets in the coordinate space: clear them.
       const clearCartesianAxes = (n: GoFishNode): void => {
         n.axis.x = undefined;
         n.axis.y = undefined;
@@ -3652,6 +3671,21 @@ export class GoFishNode {
   }
 
   /**
+   * Whether this node holds nothing at all: a layer (every operator's node)
+   * with no child that holds anything, as an operator over no rows. A mark
+   * is never empty, even one that draws nothing (a blank, a hidden mark):
+   * it has a place.
+   */
+  public isEmpty(): boolean {
+    return (
+      this.type === "layer" &&
+      this.children.every(
+        (child) => child instanceof GoFishNode && child.isEmpty()
+      )
+    );
+  }
+
+  /**
    * Lend this node's own drawing to another node to paint: the returned
    * function lowers the node exactly as it was built to draw itself, placed
    * at `transform` (an absolute transform, like `INTERNAL_lower`'s override)
@@ -3823,6 +3857,7 @@ export class GoFishNode {
       );
     const drawn = this.filtered(items, pageBox);
     if (visibility === "shape") markShapeOnly(drawn);
+    session.drawn?.set(this, drawn);
     return drawn;
   }
 

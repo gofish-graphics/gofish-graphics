@@ -52,8 +52,8 @@ Returns a `ChartBuilder` with [`.flow()`](/python/api/core/flow),
 ::: tip
 Chart **size** is set on [`.render()`](/python/api/core/render), not `chart()` —
 `render(w=500, h=300)`. `coord` and `color` are `chart()` options; `axes` can be
-set on either, as in JS. `padding` is a `chart()` option only: the room
-between a polar chart's circle and the edge of its box.
+set on either, as in JS. `padding` is a `chart()` option only: a margin
+between a coordinate space's drawing and the edge of its box, 0 by default.
 :::
 
 ## Axes
@@ -189,10 +189,32 @@ a y that reads top-down, the bottom of a continuous y, which grows upward), `"en
 the far edge — e.g. `{"x": {"side": "end"}}`
 forces the x-axis onto the opposite edge from the default.
 
-For polar charts, combine with `coord` (and `padding` for label room):
+For polar charts, combine with `coord`:
 
 ```python
-chart(seafood, coord=Coord.clock(), axes=True, padding=80)
+chart(seafood, coord=Coord.clock(), axes=True)
+```
+
+Under a `coord`, `axes` is keyed by the space's names for its coordinates
+(`"theta"` and `"r"` under `Coord.polar()` and `Coord.clock()`, `"lon"` and
+`"lat"` under `Coord.geo()`) or by `"x"` and `"y"`. A dict turns on each axis
+it leaves out. A coord draws its axes only when `axes` is given (#1110). An
+axis takes `"title"` and `"at"`. `"at"` is where it sits along the other
+coordinate: `"start"` or `"end"` for an edge of the space, or a value of the
+other coordinate. Left out, an axis sits at the start edge, or at the end edge
+when the other coordinate grows out of a fixed zero, so a polar angle axis is
+the outer ring and the radius axis is the spoke at angle 0. An axis's title sits at the middle of the axis,
+past its tick labels, turned to run along the axis and never upside down.
+
+`grid` draws grid lines, the lines of constant coordinate at each continuous
+axis's ticks, through the coord: `True` for both coordinates, or a dict keyed
+by coordinate name. A chart with no `coord` takes neither `grid` nor `"at"`.
+
+```python
+chart(data, coord=Coord.clock(), axes=True, grid=True)
+chart(data, coord=Coord.clock(), axes={"theta": False})  # the radius axis only
+chart(data, coord=Coord.clock(), axes={"theta": {"at": 50}, "r": {"at": 6}})
+chart(world, coord=Coord.geo("equalEarth"), grid=True)
 ```
 
 Per-operator overrides use the same shape on

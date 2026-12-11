@@ -17,7 +17,13 @@ import {
   DEFAULT_AXIS_TICKS,
   crossSectionOf,
   withProfile,
+  magnitude,
+  pointOrMagnitude,
+  glyphAxis,
+  hasVector,
 } from "../ast/underlyingSpace";
+import { chart, line, ribbon } from "../lib";
+import { linear } from "../families/curve";
 import * as F from "../ast/fun";
 import { Extent, impliedExtent, niceScope } from "../ast/extent";
 import { ScopeRegistry, seatInScope } from "../ast/solver/scopes";
@@ -319,7 +325,7 @@ console.log("# space: an axis is named by the innermost coordinate space");
   const linear = new GoFishNode({ type: "coord", layout }, [leaf]);
   linear._space = { type: "linear" };
   const polar = new GoFishNode({ type: "coord", layout }, [linear]);
-  polar._space = { type: "polar", aliases: { x: "theta", y: "r" } };
+  polar._space = { type: "polar", coordinates: ["theta", "r"] };
   ok(
     "inside polar, the axes are theta and r",
     linear.parent === polar &&
@@ -727,7 +733,7 @@ console.log("# space: a measure clash says what to do");
     },
     [overlayNode]
   );
-  polar._space = { aliases: { x: "theta", y: "r" }, type: "polar" };
+  polar._space = { coordinates: ["theta", "r"], type: "polar" };
   const inPolar = throws(() => overlayNode.resolveUnderlyingSpace());
   ok(
     "inside a coordinate space the axis takes the space's name",
@@ -1212,6 +1218,102 @@ console.log("# space: a wiggle stack's 0");
       JSON.stringify(centered.dataInterval) ===
         JSON.stringify({ min: -20, max: 20 }),
     JSON.stringify(centered)
+  );
+}
+
+console.log("# space: HasVector, an axis of lengths");
+{
+  // A size channel sets it; a position does not, nor a size placed at one.
+  const bar = magnitude(value(30));
+  const width = magnitude(value(7), "none");
+  const dot = pointOrMagnitude(value(4), undefined);
+  ok(
+    "a size sets HasVector, free or origin-less",
+    bar.hasVector === true && width.hasVector === true
+  );
+  ok(
+    "a position does not, nor a size placed at a position (anchorAt)",
+    (dot as CONTINUOUS_TYPE).hasVector === undefined &&
+      anchorAt(bar, 5).hasVector === undefined
+  );
+  // A stack keeps it when every part has it: lengths end to end are a length.
+  const stackOpts = {
+    axis: 0 as const,
+    glue: true,
+    baseline: { kind: "start" },
+  } as const;
+  const stacked = distributeSpaceFold(
+    [bar, magnitude(value(10))],
+    [undefined, undefined],
+    stackOpts
+  ) as CONTINUOUS_TYPE;
+  const stackedMix = distributeSpaceFold(
+    [bar, CONTINUOUS(interval(10, 13), "pinned")],
+    [undefined, undefined],
+    stackOpts
+  ) as CONTINUOUS_TYPE;
+  ok(
+    "a stack of lengths keeps HasVector, pinned as it is; a stack with a position part drops it",
+    stacked.origin === "pinned" &&
+      stacked.hasVector === true &&
+      stackedMix.hasVector === undefined,
+    JSON.stringify([stacked.hasVector, stackedMix.hasVector])
+  );
+  // A union keeps it only when every part has it: lengths and positions on
+  // one axis are positions.
+  const bars = unionChildSpaces([onY(bar), onY(magnitude(value(10)))], 1);
+  const barsAndDots = unionChildSpaces([onY(bar), onY(dot)], 1);
+  ok(
+    "a union of lengths keeps HasVector; lengths with a position drop it",
+    (bars as CONTINUOUS_TYPE).hasVector === true &&
+      (barsAndDots as CONTINUOUS_TYPE).hasVector === undefined,
+    JSON.stringify([bars, barsAndDots])
+  );
+  // A glyph's data size beside no data position is amounts; about a data
+  // position it is the width of an interval of positions.
+  const glyphAlone = glyphAxis(undefined, value(7));
+  const glyphAtData = glyphAxis(value(4), value(7));
+  ok(
+    "a glyph's data size alone is a length; about a data position it is not",
+    hasVector(glyphAlone) &&
+      !hasVector(glyphAtData) &&
+      (glyphAtData as CONTINUOUS_TYPE).origin === "none",
+    JSON.stringify([glyphAlone, glyphAtData])
+  );
+  // An area's values are amounts from its baseline, as a bar's are; a
+  // line's are positions.
+  const rows = [
+    { x: 0, h: 2 },
+    { x: 1, h: 5 },
+  ];
+  const valueSpace = async (
+    mark: ReturnType<typeof ribbon> | ReturnType<typeof line>
+  ) => {
+    const root = (await chart(rows).mark(mark).resolve()) as GoFishNode;
+    await root.toDisplayList({ w: 200, h: 100, axes: false });
+    const find = (n: GoFishNode): GoFishNode | undefined =>
+      n.type === "ribbon" || n.type === "line"
+        ? n
+        : n.children
+            .filter((c): c is GoFishNode => c instanceof GoFishNode)
+            .map(find)
+            .find((f) => f !== undefined);
+    return find(root)!._underlyingSpace![1];
+  };
+  const area = await valueSpace(ribbon({ x: "x", h: "h", curve: linear() }));
+  const path = await valueSpace(line({ x: "x", y: "h", curve: linear() }));
+  ok(
+    "an area of amounts has HasVector; a line of positions does not",
+    hasVector(area) && !hasVector(path),
+    JSON.stringify([area, path])
+  );
+  // A spread is ordinal along its direction: its slots keep their spaces.
+  ok(
+    "a spread of lengths is ordinal, with no HasVector of its own",
+    distributeSpaceFold([bar, bar], ["a", "b"], {
+      axis: 0,
+      baseline: { kind: "start" },
+    }).kind === "ordinal"
   );
 }
 

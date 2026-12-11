@@ -263,6 +263,7 @@ type CONTINUOUS_TYPE = {
   origin: Origin; // where that origin sits
   measure?: UnitRecord; // { unit?, titles, summands? }
   mirrored?: true;
+  hasVector?: true; // holds lengths laid end to end, not positions
   cells?: readonly Cell[]; // every region placed along the axis is a cell
   profile?: Fun<Interval>; // the interval covered at each u across
 };
@@ -468,6 +469,27 @@ max_u(offset + ascent)]` about the stack's 0 (`StackPlace.reach`).
   a distance, so this changes nothing for a plain stack; a centered stack's
   axis reads `40 20 0 20 40`. A stack with a negative part keeps signed
   labels. A union stays mirrored only when every part is.
+- An axis that holds net amounts laid end to end (lengths), not positions,
+  has the **`HasVector`** trait (`CONTINUOUS_TYPE.hasVector`). It is a
+  field of the space, as an ordinal's `HasOrder` is (`hasOrder`). Amounts
+  measured from a baseline set it, and one constructor builds such a space
+  (`amounts`): a size channel (`magnitude`, for a free or an origin-less
+  size) and an area's values from its baseline (a free `ribbon`) both go
+  through it. Nothing else sets it: a position (`pointAt`, a rect's data
+  `x`, a line's values), a length placed at a position (`anchorAt`), a
+  glyph's data size about a data position (`glyphAxis`: the glyph spans an
+  interval of positions), a position constraint and a coord's window build
+  spaces without it. A stack keeps it when every part has it
+  (`allHaveVector` in `distributeSpaceFold`), since lengths end to end add
+  to a length, and a union keeps it only when every part has it
+  (`allHaveVector` in the overlay fold, as `allMirrored` is for
+  `mirrored`), so bars and dots on one axis hold positions. A
+  spread is ordinal along its direction, and each slot keeps its own space.
+  It says what the axis holds, not where it is placed: a stack of bars is
+  pinned and still holds lengths, so no reader asks the origin state for
+  it. `Coord.along` reads it (`hasVector`), and only it, to pick its map: a length is
+  measured along each offset line by that line's own length
+  ([Flattening the Scenegraph](../layout/coord-flattening.md)).
 - A spread lays its parts by the same chain fold as a stack (`chainFold`),
   with a different step: an edge chain lays each part's box after the
   previous one's end plus the spacing, and a fixed-pitch chain lays each
@@ -890,8 +912,11 @@ each ancestor's data 0 in the next one's, reflected where y runs the
 other way. A constraint operand nested in a child is placed the same way
 up to that child only (`planPlacementInChild`): its offset in the child,
 which holds wherever the layer's solve places the child. A child drawn
-around refs (an `enclose` of `ref`s) has the box its refs give it as its
-forms, so a node nested past it is placed too.
+around refs (an `enclose` of `ref`s, a `coord` over a `ref` operand) has
+the box its refs give it as its forms, so a node nested past it is placed
+too. Its placement, like a `ref` stand-in's, is about its origin at the
+layer's, so layout seats it there on both axes (`seatOf` in `layer.tsx`):
+it has no seat of its own in the layer's scope or band.
 Every continuous axis has
 exactly one claim; `resolveExtent()` checks this. Another axis has one when
 its content's room depends on σ, or when its content has a pixel size of its
@@ -2212,6 +2237,12 @@ concrete units on one axis are a type error. The concrete units are:
   one `HasUnit` their class is bound to (`meetUnits` in `unify`) can read
   only one calendar, so two zones on one shared axis throw;
 - `"count"`, for `.count()` and `.distinct()`;
+- `"degree"` (`DEGREE`), the unit a geo space's longitude and latitude
+  are in (`Coordinate.unit`). It carries its own tick steps
+  (`HasUnit.steps`, read by `spaceSteps`): 1, 2, 5, 10, 15, 30, 45 and 90,
+  which an axis in it ticks and nices to (see
+  [Steps of a unit](/internals/frontend/axes#steps-of-a-unit)). No column
+  declares it yet;
 - `"duration"` (`Unit.duration`), for a difference of two instants, such
   as a size read from a time column. A unit names its own difference unit
   (`HasUnit.difference`): the instant names the duration, and

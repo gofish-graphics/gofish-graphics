@@ -139,6 +139,11 @@ export type HasInteger = Record<string, never>;
  *    difference is in the same unit: two amounts in USD differ by USD
  *    (`differenceUnits` in underlyingSpace.ts). Only the engine's own units
  *    set it today.
+ *  - `steps`: the round steps an amount in the unit takes, ascending, which
+ *    an axis in the unit ticks and nices to (`ticksIn` and `niceIn` in
+ *    steps.ts): a degree goes by 1, 2, 5, 10, 15, 30, 45 and 90. Absent,
+ *    the decimal steps, 1, 2 and 5 times a power of ten. Only the engine's
+ *    own units set it today (the degree a geo space's coordinates are in).
  */
 export type HasUnit = {
   unit: string;
@@ -146,6 +151,7 @@ export type HasUnit = {
   traits?: UnitTraits;
   zone?: string;
   difference?: HasUnit;
+  steps?: readonly number[];
 };
 
 /** The trait of a unit whose amounts can be added
@@ -597,6 +603,7 @@ const TRAIT_KEYS: {
     traits: true,
     zone: true,
     difference: true,
+    steps: true,
   },
   HasQuantity: { name: true },
   HasDomain: { lo: true, hi: true, sorted: true },

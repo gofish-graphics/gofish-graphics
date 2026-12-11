@@ -9,6 +9,8 @@ covers:
   - packages/gofish-graphics/src/ast/axes/levels.ts
   - packages/gofish-graphics/src/ast/axes/timeRows.ts
   - packages/gofish-graphics/src/ast/axes/autoLabelAngle.ts
+  - packages/gofish-graphics/src/ast/axes/coordGuides.tsx
+  - packages/gofish-graphics/src/ast/steps.ts
   - packages/gofish-graphics/src/ast/choice/choose.ts
   - packages/gofish-graphics/src/ast/_node.ts
 ---
@@ -447,8 +449,10 @@ origin-less space draws no axis: `domainOver(space)` reads it as `"widths"`,
 a length scale, whose guide is a length entry in the
 [legend](/internals/frontend/legends#length-entries):
 
-- **POSITION (continuous, numeric origin)** — `d3.nice` + `d3.ticks` over the
-  interval; an axis line
+- **POSITION (continuous, numeric origin)** — `niceIn` + `ticksIn`
+  (`steps.ts`) over the interval: d3's `nice` and `ticks`, on the decimal
+  steps, unless the axis's unit has steps of its own (`HasUnit.steps`, see
+  [Steps of a unit](#steps-of-a-unit)); an axis line
   (a 1px `rect` auto-spanning the domain via `datum` endpoints), and a
   `spread([text, tickMark])` per tick pinned with
   `Constraint.position({ [axis]: datum(v) })`. The gutter is negative space,
@@ -742,8 +746,105 @@ the Gapminder curves row, titles its own axes. A node that is no chart
 carries no request, so an axis an operator's override draws gets no title.
 
 A coordinate space owns no cartesian axes (`resolveAxes` clears them), so a
-pie gets no cartesian title. It titles its own axes (the radial title, see
-[Flattening the Scenegraph](/internals/layout/coord-flattening)).
+pie gets no cartesian title. It draws and titles its own axes (see
+[Axes under a coordinate space](#axes-under-a-coordinate-space)). An
+operator's `axes` option inside it that asks for an axis would draw
+nothing, so `resolveAxes` rejects it. One that only turns axes off asks
+for nothing and is accepted.
+
+## Axes under a coordinate space
+
+A `coord` draws its axes and grid lines by one rule for every space
+(`axes/coordGuides.tsx`), read off its box, the map its scopes solved, and
+its transform, with no drawing code of any one space:
+
+- A grid line is a line of constant coordinate across the box, drawn through
+  the transform as a rect's midline is, so it bends with the space.
+- An axis is the grid line at an edge of the box, or at a value of the
+  coordinate before its own, cyclically (`at`). In a box of two coordinates
+  that is the other coordinate. A line of constant coordinate runs where
+  every coordinate is in its range, read off the space's coordinate map
+  (`coordinateMap.ts`). In a ternary space the third coordinate is `100 - a
+  - b`, so the axis of `a`is the side where`c`is 0, of`b`the side where`a`is 0, and of`c`the side where`b`is 0: the clockwise order of the
+USDA soil triangle. Left out, it sits at the start edge, or at
+the end edge when that coordinate has`HasZero` (its start is the point
+    the space grows from): a polar angle axis is the outer ring, and the
+    radius axis is the spoke at angle 0.
+- A tick is a straight segment of the page, 4 px long. It continues the grid
+  line of its value out of the box: it leaves the axis the way its own
+  coordinate's line of constant value runs there (`pageDirection`), which is
+  square to the axis where grid lines cross at right angles.
+- A tick label is a label (`LabelText`) whose mark is its tick, placed by the
+  rule every label inside a coordinate space is placed by (`placeOnPage`, see
+  [Labels](/internals/frontend/labels)): upright, `LABEL_TICK_GAP` pixels
+  past the segment the tick draws, along the tick. The tick is drawn straight
+  on the page, not bent along its coordinate's line, so its frame is the page:
+  the label slides along the tick through the identity, not along the
+  coordinate's curve. The guides place it before
+  the tick is drawn, against the segment the tick will draw
+  (`tickLabelCenter`), so they can drop labels that overlap and measure how
+  far the labels reach, and the label lowers at that point (`at`).
+- A title is a label at the middle of its axis line, by length on the page.
+  It is turned to run along the axis there and kept readable: its turn is
+  in [-90°, 90°), so it never reads right to left, and on a vertical axis it
+  reads upward, as a chart's y title does. It sits out of the box, square to
+  the axis, `TITLE_CONTENT_GAP` pixels past the farthest reach of the axis's
+  tick labels. An axis that cycles gets no title unless one is asked for;
+  its line still starts where its data starts, so its middle is halfway
+  around from there (6 o'clock on a clock).
+
+Two cases come from spaces whose edges are not all lines:
+
+- An edge that the transform draws as one point (the pole of a solid in
+  `Coord.geo`) cannot hold an axis. Left out, such an axis sits midway
+  across the other coordinate's range instead.
+- A grid drawn with no axis counts its ticks on the longest of 8 lines of
+  constant value across the box, not on the edge. On a hot dog the edge
+  meridian is the short waist; the longest line is the full length.
+
+A space whose projection has an `outline` (a solid) draws that outline over
+its content when any grid line is on, as a closed path in the axis color
+(`GuideOutline`). The grid lines are cut at the horizon by the same
+resampler as the content (see [Flattening the
+Scenegraph](/internals/layout/coord-flattening)).
+
+The ticks are the round values of the data the box holds, about one per
+30 px of the axis on the page, up to 10, on the steps of the axis's unit:
+the content's unit, or, when that has no steps, the unit the coordinate
+declares (`Coordinate.unit`; geo's `lon` and `lat` are in degrees). On an
+axis that cycles they are one
+turn of data from where the data starts. Data of one value has no scale on
+the axis, so its tick is that value, as a Cartesian axis over one value
+draws. A tick that lands where an earlier
+one did (the two ends of a turn) is drawn once, a tick whose segment lies
+along another axis's line (the radius axis's last tick, on the outer ring) is
+not drawn, and a label that would overlap an earlier one of its axis is
+dropped with its tick. A ternary corner holds two labels, one axis's 100
+and the next one's 0, as on a soil triangle. An ordinal
+axis has a label at each band's center and no ticks. A continuous axis's
+ticks are only where the axis runs (on an axis that cycles, a whole number of
+turns over). An ordinal axis labels a key exactly when its marks are drawn: a
+space that frames its own window (a spiral's turns) does not draw what lies
+wholly past that frame, so a key whose band does gets no label, by the same
+test (`whollyPastFrame` in `coord.tsx`). Any other space draws every band, and
+labels every key.
+
+The options are the chart's `axes` and `grid`, keyed by the coordinate's
+names (`theta`, `r`; `lon`, `lat`; `a`, `b`, `c`) or `x` and `y`. A coord's axes take
+`title` and `at` only. The coord builds its guides in `layout`, once its
+content is fit, lays them out in its own frame, and lowers grid lines under
+its content and axes, ticks and labels over it. They are not its children,
+so the type, claim and paint passes over its content never see them. With
+guides, its size of its own, or else the plot solved for its room, is its
+plot: its window is centered in it, and its box is the plot and what its
+guides (the `pageBox` they report) and its labels draw past it, as a chart's
+box is its plot and its axes. A coord with a size of its own claims that
+box, so the canvas grows around the plot. With none, the plot is the largest
+whose box fits the room (#1290, `solvePlot` in `coord.tsx`), measured with
+guides built before the content is laid out: an ordinal axis's labels then
+sit at the centers of equal bands of its budget, an estimate of where its
+keys' content will be. A chart's own axes are still elaborated by the Cartesian path
+above, not by this rule.
 
 The title ring (`axisTitles`) centers each title on the axis shape it
 describes, not on the plot:
@@ -773,6 +874,27 @@ The two builders `xAxisTitle` and `yAxisTitle` are pure, exported functions.
 They are the place to change how a title looks, like `legendColumn` for the
 legend.
 
+## Steps of a unit
+
+An amount in a unit may step by values of its own: degrees go by 1, 2, 5,
+10, 15, 30, 45 and 90, the way a time axis goes by days and months. The
+unit carries them (`HasUnit.steps`; the engine's `DEGREE` in `measure.ts`),
+and `spaceSteps` reads them off a space's measure. `ticksIn` and `niceIn`
+(`steps.ts`) take them: the step is the unit's step nearest, on a log scale,
+to the span over the tick count, as d3 picks the nearest of 1, 2 and 5.
+Where d3's decimal step is finer than the unit's first step (finer than 1
+degree), the decimal step applies. Coarser than the last step, the steps
+are the last one times 1, 2, 5 and 10: degrees go by 90, 180, 450. With no steps the
+two functions are d3's `ticks` and `nice`, so an axis in any other unit is
+unchanged.
+
+A numeric axis reads the steps of its space's unit, and so does its
+nicing (`niceContinuous`). A coord's guides read the content's unit, and
+fall back on the unit the coordinate declares, so a geo graticule goes by
+degrees whatever its data are in. The coordinate's unit is read by the
+guides only: it does not join the content's unit in the type walk, so it
+types no column and changes no keyed domain.
+
 ## What this replaced
 
 The former bespoke pipeline — `shapes/axis.tsx` (custom `GoFishNode`s with
@@ -786,5 +908,5 @@ solve). The chart-level `axes` option
 still drives both the axes and their titles. Axis titles used to
 render as raw `<text>` elements in `gofish.tsx`'s `render()` behind fixed
 40px margins, and later as one wrapper around the whole chart. Both are gone:
-a title is now a ring of its axis owner's chrome. Polar/coord axes are still drawn by `coord.tsx` and are not yet
-elaborated.
+a title is now a ring of its axis owner's chrome. A coord's axes are drawn by
+`axes/coordGuides.tsx` (see above).

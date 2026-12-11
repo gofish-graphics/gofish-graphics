@@ -37,9 +37,14 @@ import { CoordinateTransform } from "../coordinateTransforms/coord";
 import { coord } from "../coordinateTransforms/coord";
 import { bakeChildren } from "../coordinateTransforms/bake";
 import { applyFilter, displayFilter, type WithEffect } from "../drawEffect";
-import { createNodeOperatorSequential } from "../withGoFish";
+import {
+  createNodeOperatorSequential,
+  reifyChildren,
+  type GoFishChildrenInput,
+} from "../withGoFish";
 import { GoFishAST } from "../_ast";
-import type { AxesOptions, LegendOptions } from "../gofish";
+import type { CoordAxesOptions, LegendOptions } from "../gofish";
+import type { GridOptions } from "../axes/coordGuides";
 import { NestedOperand, nestedGap } from "../constraints/nestedOperand";
 import { fromFrameStart, orientView, rawPlaceable } from "../axisDirection";
 import {
@@ -121,6 +126,10 @@ import { plotForms, reachPast } from "../solver/plotForms";
 // (every node that paints its children orders them through the same function).
 
 const sum = ([a, b]: [number, number]) => a + b;
+
+/** Whether `c` is placed from refs (`GoFishNode.placedFromRefs`). */
+const placedFromRefs = (c: GoFishAST) =>
+  c instanceof GoFishNode && c.placedFromRefs !== undefined;
 
 /** `p` grown by an outline drawn `o` pixels past its box on each side
  *  (`GoFishNode.strokeOverhang`). */
@@ -230,12 +239,13 @@ const seatedAtDataZero = (
 export type LayerOptions = {
   key?: string;
   /** Lays the children out in this coordinate space: the layer is then the
-   *  space's box (`coord`), and takes its `axes` and `padding`. */
+   *  space's box (`coord`), and takes its `axes`, `grid` and `padding`. */
   coord?: CoordinateTransform;
   /** The scales this layer owns apart from what is around it
    *  (`scaleScopes.ts`); a chart's `scales` reaches its frame here. */
   scales?: Scales;
-  axes?: AxesOptions;
+  axes?: CoordAxesOptions;
+  grid?: GridOptions;
   /** The legend of the color scales the layer owns (`scales`), as a
    *  chart's `legend`. */
   legend?: LegendOptions;
@@ -283,8 +293,14 @@ export const layer = createNodeOperatorSequential(
       // A coordinate space lays out nodes. A `ref` stand-in's place is its
       // target's, which only a layer plans (`planPlacement`), so the space
       // gets the nodes alone.
+      // The shape the space reads (`Coord.along(path)`), made a node as a
+      // child of any combinator is: a mark, a chart, a node or a `ref`.
+      const [operand] =
+        coordTransform.operand === undefined
+          ? []
+          : await reifyChildren(coordTransform.operand as GoFishChildrenInput);
       const space = await coord(
-        { ...rest, transform: coordTransform },
+        { ...rest, transform: coordTransform, operand },
         children.filter((c): c is GoFishNode => c instanceof GoFishNode)
       );
       space._scales = options.scales;
@@ -351,13 +367,11 @@ export const layer = createNodeOperatorSequential(
         space: c.resolveUnderlyingSpace()[axis],
         visualized: isVisualized(partAt(layerTypes!.parts[axis], i, axis)),
         standIn: c instanceof GoFishRef,
-        fromRefs: c instanceof GoFishNode && c.placedFromRefs !== undefined,
+        fromRefs: placedFromRefs(c),
         placed: placed[i],
         inkOn:
           (c as GoFishNode).inkOn?.[axis] === true ||
-          (c instanceof GoFishNode &&
-            c.placedFromRefs !== undefined &&
-            placed[i] === undefined) ||
+          (placedFromRefs(c) && placed[i] === undefined) ||
           (alongOwnAxis(c, axis) && (held ??= heldInChain(axis))),
         dataPositioned: placedByOwnData(node, i, axis),
         startBaseline: c instanceof GoFishNode && c.baselineIsStart(axis),
@@ -1250,7 +1264,12 @@ export const layer = createNodeOperatorSequential(
             i: number,
             axis: 0 | 1
           ): { px: number; anchor: "baseline" | "min" } => {
+            // A stand-in or a child placed from refs has its origin at this
+            // layer's, where the claim walk places it (its `ref` preset), and
+            // its box is read off the refs there: it has no seat of its own.
             const child = children[i];
+            if (child instanceof GoFishRef || placedFromRefs(child))
+              return { px: 0, anchor: "baseline" };
             const { seat } = seatInScope(
               layerScales.scopes[axis],
               child instanceof GoFishNode
@@ -1265,7 +1284,7 @@ export const layer = createNodeOperatorSequential(
               axis === 1 &&
               layerScales.scopes[axis] === undefined &&
               direction === 1 &&
-              children[i].yFrame.direction !== 1;
+              child.yFrame.direction !== 1;
             if (!fromBand) return seat;
             const band = Number.isFinite(childFrames[i])
               ? childFrames[i]

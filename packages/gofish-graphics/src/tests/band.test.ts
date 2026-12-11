@@ -21,6 +21,7 @@ import {
 } from "../lib";
 import { linear, monotone } from "../families/curve";
 import { add, constant, reparameterize, scale } from "../ast/fun";
+import { pathToSVGPath } from "../path";
 
 let passed = 0;
 let failed = 0;
@@ -84,8 +85,8 @@ console.log("# edges: one knot per row, sorted by the parameter");
     "a position's two edges are the one curve",
     pos.lower === pos.upper && close(pos.lower.at(2), 5)
   );
-  const smooth = bandOfRows("ribbon", rows, x, h, monotone(), undefined)
-    .edges.upper;
+  const smooth = bandOfRows("ribbon", rows, x, h, monotone(), undefined).edges
+    .upper;
   ok(
     "a monotone curve passes through every row and stays between neighbors",
     close(smooth.at(1), -3) &&
@@ -212,6 +213,18 @@ console.log("# path: exact segments");
     path.length === 84 && path.every((s) => s.type === "bezier"),
     JSON.stringify(path.filter((s) => s.type === "line"))
   );
+  const d = pathToSVGPath(path);
+  ok(
+    "and is one stroke: each piece starts where the one before it ends",
+    path.every(
+      (s, i) =>
+        i === 0 ||
+        (s.type === "bezier" &&
+          path[i - 1].type === "bezier" &&
+          s.start === (path[i - 1] as { end: unknown }).end)
+    ) && d.split("M").length === 2,
+    d.slice(0, 200)
+  );
 }
 
 /** Every node of a resolved tree, depth first. */
@@ -325,7 +338,10 @@ console.log("# ordinal: a column with levels is not a parameter");
   try {
     const r = (await chart(rows, {
       schema: {
-        grade: Unit({ domain: Domain.discrete([1, 2]), traits: [Trait.ordered()] }),
+        grade: Unit({
+          domain: Domain.discrete([1, 2]),
+          traits: [Trait.ordered()],
+        }),
       },
     })
       .mark(ribbon({ x: "grade", h: "n" }))
@@ -369,7 +385,8 @@ console.log("# a cell of the parameter's line: the whole band, restricted");
   });
   ok(
     "a cell outside the rows is an error",
-    throws(() => bandOfRows("ribbon", outside, x, h, linear(), undefined)) !== ""
+    throws(() => bandOfRows("ribbon", outside, x, h, linear(), undefined)) !==
+      ""
   );
 }
 
@@ -380,12 +397,12 @@ console.log("# inset");
     { x: 1, h: -1 },
   ];
   const { edges } = bandOfRows("ribbon", rows, x, h, linear(), undefined);
-  const band = (inset: number, closed = true, origin: "free" | "zero" = "free") =>
-    Band({ axis: 0, edges, origin, closed, inset } as any);
-  ok(
-    "a negative inset is an error",
-    /0 or more/.test(throws(() => band(-1)))
-  );
+  const band = (
+    inset: number,
+    closed = true,
+    origin: "free" | "zero" = "free"
+  ) => Band({ axis: 0, edges, origin, closed, inset } as any);
+  ok("a negative inset is an error", /0 or more/.test(throws(() => band(-1))));
   ok(
     "an inset on a band with negative values is allowed",
     throws(() => band(2)) === ""

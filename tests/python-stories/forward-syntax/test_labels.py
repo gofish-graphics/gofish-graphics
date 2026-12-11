@@ -13,6 +13,7 @@ from gofish import (
     table,
     text,
     Color,
+    Coord,
 )
 from python_stories.data import SEAFOOD
 from python_stories.vega_data_urls import read_json
@@ -442,3 +443,34 @@ def story_position_showcase():
         chart([SHOWCASE_LABELS], axes=False).mark(mark),
         {},
     )
+
+
+# ─── under a coordinate transform (#952) ─────────────────────────────────────
+
+WEDGES = [
+    {"k": "a", "v": 3},
+    {"k": "b", "v": 5},
+    {"k": "c", "v": 2},
+    {"k": "d", "v": 4},
+]
+
+
+def _clock_labels(**label_options):
+    return (
+        chart(WEDGES, coord=Coord.clock(inner_radius=0.3), w=200, h=200)
+        .flow(spread(by="k", dir="x", spacing=0.1))
+        .mark(rect(h="v", fill="k").label("k", **label_options)),
+        {},
+    )
+
+
+def story_clock_default():
+    return _clock_labels()
+
+
+def story_clock_outset():
+    return _clock_labels(placement="outset")
+
+
+def story_clock_center():
+    return _clock_labels(placement="center")

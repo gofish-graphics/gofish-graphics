@@ -612,6 +612,7 @@ check(
         "coord",
         "color",
         "axes",
+        "grid",
         "legend",
         "padding",
         "scales",

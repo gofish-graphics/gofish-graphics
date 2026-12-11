@@ -16,7 +16,14 @@ import { createMark } from "../withGoFish";
 import { MARK_CHANNELS } from "../markChannels.generated";
 import { attachCut } from "../graphicalOperators/cut";
 import type { DisplayList } from "gofish-ir";
-import { lowerStyle, pixelBox, roleFor } from "../displayList/lowerHelpers";
+import { boxOfDims } from "../geometry";
+import { hasPicture, imageOutlines, rememberPicture } from "./imageOutline";
+import {
+  lowerStyle,
+  pixelBox,
+  placedShift,
+  roleFor,
+} from "../displayList/lowerHelpers";
 
 type ImageDimensions = {
   width: number;
@@ -24,7 +31,6 @@ type ImageDimensions = {
 };
 
 const imageDimensionsCache = new Map<string, ImageDimensions>();
-const pendingImageLoads = new Set<string>();
 
 const parseSvgLength = (value: string | undefined): number | undefined => {
   if (!value) return undefined;
@@ -94,54 +100,33 @@ const cacheImageDimensions = (
   }
 };
 
-const startImageProbe = (href: string): void => {
-  if (
-    typeof globalThis.Image === "undefined" ||
-    imageDimensionsCache.has(href) ||
-    pendingImageLoads.has(href)
-  ) {
-    return;
-  }
-
-  pendingImageLoads.add(href);
-  const image = new globalThis.Image();
-
-  image.onload = () => {
-    cacheImageDimensions(href, {
-      width: image.naturalWidth,
-      height: image.naturalHeight,
-    });
-    pendingImageLoads.delete(href);
-  };
-
-  image.onerror = () => {
-    pendingImageLoads.delete(href);
-  };
-
-  image.src = href;
-};
-
 const pendingImagePromises = new Map<string, Promise<void>>();
 
-export const ensureImageDimensions = (href: string): Promise<void> => {
-  if (imageDimensionsCache.has(href)) return Promise.resolve();
-  const svgDims = parseSvgDataUriDimensions(href);
-  if (svgDims) {
-    cacheImageDimensions(href, svgDims);
-    return Promise.resolve();
-  }
-  if (typeof globalThis.Image === "undefined") return Promise.resolve();
-
+/**
+ * Load the picture at `href`: its natural size, which layout reads, and
+ * the picture itself, kept so its outline can be traced if something reads
+ * it (`imageOutline.ts`). An SVG data URL's size is read from its text,
+ * which is how SVG sizes it.
+ */
+const ensurePicture = (href: string): Promise<void> => {
+  if (hasPicture(href)) return Promise.resolve();
   const existing = pendingImagePromises.get(href);
   if (existing) return existing;
+  if (!imageDimensionsCache.has(href)) {
+    const svgDims = parseSvgDataUriDimensions(href);
+    if (svgDims) cacheImageDimensions(href, svgDims);
+  }
+  if (typeof globalThis.Image === "undefined") return Promise.resolve();
 
   const promise = new Promise<void>((resolve) => {
     const img = new globalThis.Image();
     img.onload = () => {
-      cacheImageDimensions(href, {
-        width: img.naturalWidth,
-        height: img.naturalHeight,
-      });
+      if (!imageDimensionsCache.has(href))
+        cacheImageDimensions(href, {
+          width: img.naturalWidth,
+          height: img.naturalHeight,
+        });
+      rememberPicture(href, img);
       pendingImagePromises.delete(href);
       resolve();
     };
@@ -160,15 +145,8 @@ const resolveIntrinsicDimensions = (
 ): ImageDimensions | undefined => {
   const cached = imageDimensionsCache.get(href);
   if (cached) return cached;
-
-  const parsedSvgDimensions = parseSvgDataUriDimensions(href);
-  if (parsedSvgDimensions) {
-    cacheImageDimensions(href, parsedSvgDimensions);
-    return parsedSvgDimensions;
-  }
-
-  startImageProbe(href);
-  return undefined;
+  void ensurePicture(href);
+  return imageDimensionsCache.get(href);
 };
 
 const resolveRenderedDimensions = (
@@ -230,7 +208,7 @@ export const Image = ({
 } & FancyDims<number | LengthValue>) => {
   // A length for its own size (`w: percent(30)`, `w: fr(2)`) is laid out in
   // the room it is given, known only once it is in its tree (#1176 step 6).
-  // `embedded` is authored by the resolveEmbedding pass — see rect.tsx.
+  // An image is placed, never bent, so its laid-out box embeds neither axis.
   const own = elaborateOwnDims<number>(fancyDims);
   const { dims, dataSize } = own;
 
@@ -297,12 +275,12 @@ export const Image = ({
             {
               min: 0,
               size: resolvedDimensions.width,
-              embedded: dims[0].embedded,
+              embedded: false,
             },
             {
               min: 0,
               size: resolvedDimensions.height,
-              embedded: dims[1].embedded,
+              embedded: false,
             },
           ],
           transform: {
@@ -313,16 +291,24 @@ export const Image = ({
       // IR lowering: the box spans x `[x, x+width]`, y `[y, y+height]`; map both
       // diagonal corners through `toPixel` and take the component-wise min for
       // the SVG top-left.
+      // Inside a coordinate space an image is placed, as a text is: its
+      // center goes through the transform and it keeps its own size,
+      // upright (`placedShift`).
       lower: (
-        { intrinsicDims, transform, toPixel },
+        { intrinsicDims, transform, coordinateTransform, toPixel },
         _children,
         node
       ): DisplayList.DisplayItem[] => {
         const [tx, ty] = displayTranslate(transform);
-        const x = tx + (intrinsicDims?.[0]?.min ?? 0);
-        const y = ty + (intrinsicDims?.[1]?.min ?? 0);
         const width = intrinsicDims?.[0]?.size ?? 0;
         const height = intrinsicDims?.[1]?.size ?? 0;
+        const x0 = tx + (intrinsicDims?.[0]?.min ?? 0);
+        const y0 = ty + (intrinsicDims?.[1]?.min ?? 0);
+        const [shiftX, shiftY] = placedShift(coordinateTransform, [
+          x0 + width / 2,
+          y0 + height / 2,
+        ]);
+        const [x, y] = [x0 + shiftX, y0 + shiftY];
 
         const { x: px, y: py } = pixelBox(
           [x, y],
@@ -344,6 +330,26 @@ export const Image = ({
         if (Object.keys(style).length > 0) item.style = style;
         return [item];
       },
+      // Its outline is the edge of what is opaque in its picture, traced
+      // when it is first read (`imageOutline.ts`).
+      geometry: ({ intrinsicDims }, _children, node) => {
+        const box = boxOfDims(intrinsicDims, node.type);
+        return {
+          box,
+          outline: (tolerance) => {
+            // Its natural size, which the picture was sized by.
+            const natural = resolveIntrinsicDimensions(href);
+            return imageOutlines(
+              href,
+              [natural?.width ?? 0, natural?.height ?? 0],
+              box,
+              node.yFrame.direction,
+              preserveAspectRatio,
+              tolerance
+            );
+          },
+        };
+      },
     },
     []
   );
@@ -353,11 +359,11 @@ export const Image = ({
 
 const rawImage = createMark(Image, MARK_CHANNELS.image, "image");
 
-/** Wrap an image mark so it awaits intrinsic dimension loading before producing
+/** Wrap an image mark so it awaits its picture's loading before producing
  *  a node. Recursively wraps its modifiers so chained calls stay awaiting. */
 const withDimsAwait = (mark: any, href: unknown): any => {
   const wrapped: any = async (...args: any[]) => {
-    if (typeof href === "string") await ensureImageDimensions(href);
+    if (typeof href === "string") await ensurePicture(href);
     return mark(...args);
   };
   // Each modifier a mark carries (`.name`, `.hidden`, ...) returns a new

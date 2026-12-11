@@ -7,6 +7,13 @@ status: draft
 covers:
   - packages/gofish-graphics/src/ast/coordinateTransforms/coord.tsx
   - packages/gofish-graphics/src/ast/coordinateTransforms/bake.ts
+  - packages/gofish-graphics/src/ast/coordinateTransforms/coordinateMap.ts
+  - packages/gofish-graphics/src/ast/coordinateTransforms/operand.ts
+  - packages/gofish-graphics/src/ast/coordinateTransforms/along.ts
+  - packages/gofish-graphics/src/ast/coordinateTransforms/envelope.ts
+  - packages/gofish-graphics/src/ast/coordinateTransforms/spiral.ts
+  - packages/gofish-graphics/src/ast/coordinateTransforms/geo.ts
+  - packages/gofish-graphics/src/ast/coordinateTransforms/cut.ts
   - packages/gofish-graphics/src/ast/paintOrder.ts
 ---
 
@@ -253,8 +260,9 @@ where that meets the canvas:
   interior layout runs in the coordinate space's own upward order and is stored, like
   everything else, in y-down numbers (`y = −coordinate y`).
 - Its lower hands its interior `inPixels(transform)`, which reflects y on the way in
-  and on the way out, so each warped primitive lands in y-down pixels. The grid and
-  polar axes it draws itself are computed in the plane and mapped by `planeToPixel`.
+  and on the way out, so each warped primitive lands in y-down pixels. Its axes and
+  grid lines (`axes/coordGuides.tsx`) are nodes laid out in its interior and lowered
+  the same way, under and over its content.
 - Its own box has the interior's direction too (`-1`: it is seated from its bottom,
   like a chart), so it reads and places its children through the ordinary node
   boundary (see [Axis direction](/internals/layout/passes#axis-direction)), and
@@ -267,9 +275,11 @@ canvas (gofish.tsx) — here the angular/radial budget plays the canvas role. It
 `fitAxis(axis, budget)` solves the coord's own σ on that axis with the
 same scope fit the root uses (`ScopeRegistry.fit`). The coord is not a scope
 of domains: unless it has `scales`, its content's values are local and their
-domain is the one of the scope around it (`sharedDomain`, which reads
-`KeyedDomains.scope`, widened and niced like an axis over it), so repeated
-coords of one spec share it; a declared `dataWindow` axis keeps the window.
+domain is the one of the scope around it (`contentOn` reads it through
+`sharedDomain`, which reads `KeyedDomains.scope`, widened and niced like an
+axis over it), so repeated coords of one spec share it; a coordinate with a
+declared `window` keeps the window. The shape a space reads (`operand`) is
+fit to its room as a chart is fit to its canvas, in no scope around it.
 σ comes from that claim (its children's claims overlaid, or the window's
 width) against the
 budget, so the children fill the ring, and, for a pinned axis, the map onto
@@ -282,8 +292,8 @@ so comparing the claim's fixed pixels with it would warn falsely. Whether a
 coord's budget is a limit, and in which units, is still open.
 
 The fit departs from the root only where the coordinate space's domain has
-structure that layout must keep. The transform declares it per axis as
-`axisTraits`, a record keyed by trait name in the style of a column type
+structure that layout must keep. The transform declares it per coordinate,
+as the `traits` of each entry of its `coordinates`, a record keyed by trait name in the style of a column type
 (`ColumnType` in `schema.ts`, whose `HasZero` and `HasCycle` these anticipate;
 whether columns get them too is #1195). Each trait is an independent fact, and
 `fitAxis` reads nothing else. An axis with no traits (both axes of `linear`,
@@ -341,16 +351,17 @@ content's coordinate box (`computeTransformedBoundingBox`), and samples fall
 between a curved edge's extremes (a disc sampled every 7.2° misses its leftmost
 point by 0.2% of its radius, enough to clip half of a 1.5 px outline there), so
 each edge's extreme on each axis is then found exactly from its best sample by
-a golden-section search. A space that frames its own window
-clips them with the rest of what the window leaves out. So its axes are its own to draw, and so are their titles: the
-radial axis is drawn along the θ = 0 ray, and its title continues the ray
-past its outer end (past the last tick), reading along the ray, so it never
-sits on top of the data. The title is the `axes` option's `y` title,
-else the radial space's title, else the space's own name for the axis (`r`)
-(#621). There is deliberately no angular title by default: the ring's tick
-labels say what goes around, and a circle has no single natural place for a
-title. A coordinate space owns no cartesian axes, so it gets no second,
-cartesian title. Only
+a golden-section search. A space that frames a window it declares
+cuts them with the rest of what the window leaves out. So its axes are its own to draw, and so are their titles, by
+one rule for every space ([Axes under a coordinate space](/internals/frontend/axes#axes-under-a-coordinate-space)):
+a polar chart's radial axis is the spoke at θ = 0, and its title is placed
+at the spoke's middle, turned to run along it, past its tick labels. The title is the `axes` option's title,
+else the axis's space's title, else the coordinate's name (`r`) (#621). An
+axis that cycles gets no title by default: the ring's tick labels say what
+goes around. One asked for sits at the ring's middle, halfway around from
+where its data starts. A
+coordinate space owns no cartesian axes, so it gets no second, cartesian
+title. Only
 DATA-bound channels consume these — a plain number bypasses both (see
 `computeAesthetic`) — so a hand-sized (radian/pixel) mark is unaffected, while a
 mark that says `w: datum(count)` (the θ extent) auto-fits. Because the coord is the
@@ -370,11 +381,15 @@ nicing, no zero included and no padding.
 
 Rather than special-case that, a transform may supply two things:
 
-- **`dataWindow`** — a data interval per axis that REPLACES the union of the
+- **`window`** — a data interval on a coordinate (an entry of `coordinates`)
+  that REPLACES the union of the
   children's POSITION domains in `coord.resolveUnderlyingSpace`. A window is the
   frame the author asked for, not a summary of what happens to be inside it. It
   is only ever read as that window: whether a space frames itself is `fit`'s
-  business, never `dataWindow`'s presence (see below).
+  business, never a `window`'s presence (see below). A coordinate may also
+  name the unit its values are in (`unit`; geo's are `DEGREE`), which its
+  guides tick by when the content's unit has no steps of its own (see
+  [Steps of a unit](/internals/frontend/axes#steps-of-a-unit)).
 - **`fit`** — given the coord's pixel allocation, its padding and the resolved
   window, it returns the budget the children lay out in, the transform from that
   budget to pixels, and the window's EXTENT in pixels under that transform.
@@ -401,8 +416,20 @@ children drew (so `layout` skips the per-child screen-bbox accumulation it would
 throw away), and `lower` skips any
 flattened item whose coordinate-space box lies wholly outside the budget — so a
 chart of the Americas is not silently zoomed out to fit Asia. An item only
-partly outside is still drawn whole and hangs over the frame; cutting it would
-need a polygon clipper, which does not exist yet.
+partly outside is drawn, and when the space declares its window on an axis
+(`geo`'s `lon`/`lat`, `ternary`'s), what it draws through the space is cut
+at the frame, the box of the window's image, wherever the coord sits: `coord`
+puts that box on the transform (`frame`), and the resampler cuts every path
+to it with the same cutter that cuts at a horizon (see below). Greenland is
+cut at the right edge of the bird migration map, as d3-geo's `clipExtent`
+cuts it. A mark placed at a point is not cut: it is drawn unless the item is
+wholly outside the budget, as above. Where the frame is only the
+budget the space fits its content to (no declared window, as a spiral's
+turns), a mark past it is not meant to be dropped, so layout warns of it
+(`past-frame`, see [the layout passes](/internals/layout/passes)). A label is not culled by its
+own box, which is not where it is drawn: it is drawn on the page against its
+mark, and unless the coord culled its mark, which it records before anything
+lowers (see [Labels](/internals/frontend/labels)).
 
 `layout` stashes the transform it resolved (the donut-hole shift, or the fitted
 map) in a closure ref that `lower` reads, because a fitted map is a closure and
@@ -410,10 +437,170 @@ cannot ride `renderData` as the old `innerRadius` number did. `geo` memoizes its
 `fit` on the pixel box, the padding and the window, so a re-render at the same
 size hands back the SAME closure instead of a fresh one per frame.
 
+A `ternary` space is framed the same way, with a window of `[0, 100]` on
+each of its coordinates. How a space's coordinates sit in its box is one
+map (`coordinateMap.ts`). The first two coordinates are the box's axes, in
+order, since they are what the transform takes. A third coordinate is not
+free, because the box has two dimensions: it declares itself as an affine
+function of the box point (`of`, in data units), and the space then has one
+linear relation among its three coordinates, the null vector of their
+gradients. `ternary`'s `c` is `100 - a - b`, so the relation is
+`a + b + c = 100`. Two coordinates are the identity case, with no relation.
+
+Three places read the map:
+
+- A point (`pointOnAxes` in `dims.ts`, where a `dims` bag is merged) is
+  written in all three coordinates and scaled so the relation holds
+  (`pointOf`). Shares in percent and raw counts both work. Its first two
+  coordinates are then its box point. Under such a space the scope has no
+  axis names of its own, only the `point` they are written in.
+- A data `polygon` ring may list `[a, b, c]` vertices, placed the same way.
+- The guides solve for the box point where two coordinates hold given
+  values, and clip a line of constant coordinate to where every coordinate
+  is in its range: an axis's range is the box's side, and the third's is its
+  window.
+
+A coordinate that is not an axis has no content laid out along it, so its
+space is its window. That space is in the quantity its points were written
+with, which the scope reports back to the coord (`wrote`), so its axis is
+titled by the field bound to it, as the box's axes are. Its data-to-coordinate
+map follows from the axes it reads, which must share a scale. Its `fit` is
+affine: the unit triangle's two sides and height, scaled into the box with
+one factor, so the triangle stays equilateral.
+
 The axis and grid overlays `coord.lower` draws are the polar family's: they read
 `domain` as (theta, r) and tile ticks across the angular budget. Under a fitted
 space those would draw rings at 2π radians of longitude, so `lower` throws there
 instead — a geo graticule is its own piece of work.
+
+## A surface seen from one side
+
+A projection may describe a surface the reader sees from one side, such as
+the solids of revolution the Coord Solids stories build
+(`stories/forwardsyntax/solids.ts`; the library ships no solids). It then has
+two more parts besides `project`: `facing(p)`, positive where the surface
+at `p` faces the reader, and `outline()`, the edge of the part seen, as points
+of the window. `geo`'s `fit` hands both back in budget units, and `coord`
+puts them on the transform it lays content out in (`facing`, `outline`).
+Everything that draws through the transform reads them there, so no solid has
+code of its own:
+
+- The resampler (`adaptiveResamplePath`) keeps the source point of every
+  sample. When the transform has `facing` or a `frame`, it hands the samples
+  to `cutPath` (`cut.ts`), one cutter that cuts a path to a region and closes
+  a closed path again along the region's edge. It cuts first to the part
+  seen (`horizon`): a sign change of `facing` between two samples is found
+  by bisection along the source chord, and only the runs that face the
+  reader are kept. A closed path is joined back along the outline, as d3-geo
+  joins a ring clipped at the edge of a globe, walking the outline the way
+  the ring turns. A ring wholly behind draws the whole outline if it holds
+  `outline[0]`, and nothing otherwise. Then it cuts what is left, on the
+  page, to the frame (`frame`), the same way, joining along the frame's box.
+  Grid lines go through the same resampler, so they are cut as content is.
+- `lower` skips a placed mark (a leaf with no embedded dimension) whose center
+  faces away, as it skips one outside the frame.
+- `fit`'s extent is the lattice points that face the reader and the outline
+  points in the window, so the frame is the part seen.
+
+The sign is read only at the resampled points, so a path that dips behind and
+back between two samples is not cut. This is a declared shortcut, noted in
+`cut.ts`.
+
+## A space built on a shape it reads
+
+`Coord.along(path)` and `Coord.envelope(shape)` build their map from a shape,
+and `Coord.spiral()` from its data units. All three use the same `fit`, with
+three more arguments.
+
+- **`operand`** — a transform may name a shape (`CoordinateTransform.operand`).
+  `layer` turns it into a node and hands it to `coord`, which keeps it as its
+  first child: it is resolved, laid out and placed like any child, but
+  `ofContent` leaves it out of the content's space, extent and layout, and
+  `lower` drops its display items, so it is read and never drawn. An inline
+  shape is laid out in the room inside the padding, and its own data is fit
+  with the coord's `fitAxis` under a scope of its own (`<key>:operand`), so a
+  line chart used as a path is fit to the room as it would be drawn there. A
+  `ref` is read where its target was drawn, with no padding, and the coord's
+  `placedFromRefs` asks the claim walk where that target lands, so the coord
+  lands on it. Its plot is then the target's box, where the `ref` stands in
+  the coord's frame (`readOperand`'s `at`), and its plane is that box, y up
+  from its bottom edge (`landsOn` in `fitInterior`): its content is not
+  centered, and its box starts where the target's does. Like an `enclose`
+  around refs, the coord is placed from refs, so the layer that holds it
+  seats its origin at the layer's own, as the claim placed it, and not from
+  the bottom of a band, as it seats a child whose y runs up (`seatOf` in
+  `layer.tsx`).
+- `readOperand` (`operand.ts`) hands `fit` the shape's outlines, in a y-up
+  frame in its own box: the node's own outlines, or, if it has only a box,
+  its children's, each moved by its translate. A point outline (a `blank`) is
+  skipped. An image's outline is the edge of what is opaque in its picture
+  (`shapes/imageOutline.ts`), so a coord reads an image as it reads a
+  polygon. The picture's pixels are traced the first time any reader asks
+  for its outline, once per `href`. A box that only stands in for a shape
+  (`Outline.bounds`) is never read. When the stand-in says why the shape
+  could not give its outline (`Outline.reason`: an image whose pixels cannot
+  be read), and nothing else is left to read, `readOperand` throws with that
+  reason.
+- **`scopes`** — a function from a budget to the coord's position scopes
+  solved at that budget: a spiral's `period` and `pitch` are in data units, so
+  its map needs the slope of each scale, and the slope depends on the budget
+  the spiral is trying. Solving a scope is pure, so `fit` may try several
+  budgets.
+- **`window`** is a getter, read only by a space that frames a data window
+  (`geo`, `ternary`), so an ordinal axis under the others never asks for one.
+
+None of the three scales its map. `placePlane` (`operand.ts`) moves the map
+so its plot starts at the origin, and reports the plot as the extent and the
+image of the budget rectangle (sampled on a 96x96 lattice by `planeImage`) as
+`image`, what the window draws past the plot. For `along` and `envelope` the
+plot is the shape's box, so the shape keeps its size, a pixel size in the
+content stays in pixels, and the band past the path takes room past the plot.
+A `spiral` has no shape: it bisects for the largest radius whose image fits
+the room, so its turns stay round and its `y` stays in pixels.
+
+`along` builds a band around a polyline (`pathBand`): y is the distance along
+the miter normal to the left of travel, in a y-up frame. It has two maps of x,
+and the coord picks one, in `fit`, by what its content holds on x (the `spaces`
+`fit` is handed); everything in the coord, marks, labels, guides and the
+window's image, goes through that one map.
+
+- When x holds positions (a scatter's, a spread's slots, or lengths and
+  positions overlaid), x is length along the path, with the ends extended
+  straight (`at`). A line of constant x is the normal, so a bar of data height
+  stands square on the path, marks at one x lie on one normal at every
+  distance, and along a clockwise circle `along` is the clock. The budget is
+  the path's length.
+- When x holds lengths (bars measured from 0, a stack), each line at distance
+  `d` is the path's offset curve, measured by its own length from the path's
+  normal at its start (`lane`), so a unit of x is the same distance at every
+  `d`, and a line of constant x leans where the path bends. On a piece of the
+  polyline that line runs at `1 + d·c` per unit of the path, where `c` is how
+  far the piece's two miters slide along it per unit (minus its turning), so
+  its length to each corner is `cum + d·K` with `K` the running sum of the
+  slides, and a point is found by bisection over the corners. A line that
+  folds, inside a turn tighter than its distance, is measured by the length it
+  draws, from a table per `d` (a few kept). The budget is the shortest line in
+  the band, `0` to `width` out (lengths are convex in `d`, so a golden-section
+  search finds it): the path is one of them, so the longest bar fits at every
+  `d`.
+
+x holds lengths when its resolved space has the `HasVector` trait
+(`hasVector`, see [Underlying Space](../core/underlying-space.md)), which
+`fit` reads from the coord's space and nothing else. `width` defaults
+to the pixels the content takes on y, when it has no data there, and to 0
+when the content holds nothing (an operator over no rows,
+`GoFishNode.isEmpty`), so it draws nothing; with data on y, or marks that fill
+their room on y (no `h`), it is required, since the room is the path's.
+
+The path is read, not drawn, so its data are its own: the keyed domains walk
+an inline operand as the root of a scope of its own (`SpaceDeclaration.operand`),
+and its x never widens the content's.
+
+`envelope` reads the shape's silhouette at 512 levels: each level is a
+span from its left edge to its right, x runs across the span and y up the
+levels; by `"area"`, the levels are respaced so equal steps of y hold equal
+area. `spiral` sends `(u, v)` to radius `v + pitch * turns` at angle
+`2π * turns`, clockwise from 12, with `turns = u / period`.
 
 ## Current limitations
 
@@ -441,6 +628,51 @@ enclosing space that is not linear (`AxisScope.warpedBy`). A layout that is
 only correct in some spaces reads it there: `scatter`'s `overlap` keeps
 children apart in the layout frame, which is the screen only in a linear space,
 so it throws under any other transform (#1002).
+
+A coord with a size of its own on an axis, or with guides, has a plot on
+that axis: its size of its own, or else the plot solved for its room
+(below). Its window, what it fits to its plot (the image of its budget, or
+a framed space's extent: a map's window, the shape it is built on), is
+centered in the plot, and its box is the plot and all it draws past the
+plot: its content, what its window draws past the plot, its guides, and
+the labels its content draws on the page (`boxOnAxis` in `coord.tsx`), as
+a Cartesian chart's box is its plot and its axes. So `w`/`h` measure the
+plot, and the canvas grows by what is drawn past it. The coord's `padding`
+is then only a margin the author asks for inside the plot, and it is 0 by
+default: a disc of `w: 300` is 300 px across, and its guides and labels take
+their own room around it.
+`fitInterior` fits and lays out the interior and returns its window's box
+and the box of all it draws; the labels' part comes from `placedLabelsBox`,
+which lowers the interior once through the identity, since a label under a
+coord is placed only as it lowers (`placeOnPage`). With neither a size of
+its own nor guides, a coord is the tight box of its drawing (pie glyphs in a
+scatter).
+
+With a size of its own in pixels on both axes, the room is known in the
+claim, so the coord fits its interior there, once, and claims its box, plot
+and guides together; layout takes that interior instead of fitting it again.
+This is what a sized layer does (`solveFixed` in `layer.tsx`). A coord over
+a `ref` operand reads its shape where it is laid out, after the claim, so it
+does not. The claim walk installs the walk's unit substitution, as the
+layout pass does, since this claim lays a scope out.
+
+With no size of its own on an axis, the plot is the largest whose box fits
+the room (#1290), as a Cartesian plot gets the room less its chrome's reach
+(`plotRooms`). That reach is not linear in the plot's size: the tick count
+follows the length of the axis path and the labels sit around curves. So
+`solvePlot` measures the box at a trial plot (`measuredInterior`) as a pure
+function of the plot: the frame, its window's image, the image of the box the
+content claims at the frame's σ (`claimImage`: content of a fixed pixel size,
+such as a ring band wider than the room the plot leaves it, reaches past the
+window), and the guides built before any content is laid out, an ordinal
+axis's keys at the centers of equal bands. It measures the room first, and if that does not fit takes a
+secant step per free axis, up to 8 rounds, keeping the largest plot that
+fits. Then the content is laid out once, at the solved plot. Nothing is laid
+out twice: the shape a space reads is laid out once, in the first room, and
+its outlines scale with the room on the axes it fills (`operandIn`). The
+labels the content draws are known only once it is laid out, so the solve
+leaves them out, as a Cartesian plot's fit leaves out its data labels; one
+that lands past the canvas is warned about (`drawnOverflow`).
 
 A coord's own `w`/`h` may be a length (#1176 step 6): it is laid out in its
 parent's room like any node's size, and a coord with a length size reports no

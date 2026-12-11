@@ -179,16 +179,13 @@ def story_rose_gradient():
             _ROSE_DATA,
             color=Color.gradient("blues"),
             coord=Coord.clock(),
-            axes=True,
-            # A wider polar inset, so the rotated radial title fits until
-            # the coord reserves what its axes draw (#1165).
-            padding=40,
+            axes={"theta": False},
             w=400,
             h=400,
         )
         .flow(
             spread(by="sector", dir="x", spacing=0, axes=False),
-            stack(by="ring", dir="y", axes=True),
+            stack(by="ring", dir="y"),
         )
         .mark(rect(w=(math.pi * 2) / _NUM_SECTORS, em_x=True, h="value", fill="ring")),
         {},

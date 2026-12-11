@@ -24,3 +24,12 @@ export function wireOf<W = any>(fn: unknown): W | undefined {
     ? (fn as { [WIRE]?: W })[WIRE]
     : undefined;
 }
+
+/** The wire form of a coordinate transform built by a call that takes
+ *  options (`Coord.along(path, { width })`): its type and its options, as
+ *  the call was given them. */
+export type CoordWire = {
+  kind: "coord";
+  type: string;
+  opts: Record<string, unknown>;
+};

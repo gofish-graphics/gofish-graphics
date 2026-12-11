@@ -7,7 +7,8 @@ import { type ColorConfig } from "../colorSchemes";
 import { applySchema, type SchemaEntry } from "../schema";
 import { withKindValues } from "../strategyKind";
 import { rowsReached } from "../datumProjection";
-import type { AxesOptions, LegendOptions } from "../gofish";
+import type { AxesOptions, CoordAxesOptions, LegendOptions } from "../gofish";
+import type { GridOptions } from "../axes/coordGuides";
 import { Mark, Operator } from "../types";
 import { layer as Layer } from "../graphicalOperators/layer";
 import { applyFilter, displayFilter, type EffectValue } from "../drawEffect";
@@ -64,7 +65,9 @@ export type ChartOptions = {
    * Whether to render axes for this chart. Default `true`.
    * - `true`  — auto-infer axes from underlying space (default inference rules apply).
    * - `false` — suppress all axis rendering for this chart.
-   * - `{ x?, y? }` — control x and y independently.
+   * - `{ x?, y? }` — control x and y independently. Under a `coord`, the
+   *   keys are its coordinates' names (`theta`, `r`; `lon`, `lat`) or `x`
+   *   and `y`, and each axis takes `title` and `at` (`axes/coordGuides.tsx`).
    *
    * It applies at this chart: a chart nested in another reads its own option
    * and draws only the axes of the domains it owns. An axis a chart turns off
@@ -74,7 +77,10 @@ export type ChartOptions = {
    * Manual `axis: true/false` overrides on individual operators within the chart
    * are still respected when `axes: true`.
    */
-  axes?: AxesOptions;
+  axes?: CoordAxesOptions;
+  /** Under a `coord`, grid lines at the ticks of each continuous axis: for
+   *  every coordinate, or per coordinate name. Default `false`. */
+  grid?: GridOptions;
   /**
    * Which legend entries to draw for this chart. A legend holds the guides
    * of the scales that have no place in the plot: a color scale (a swatch
@@ -94,7 +100,8 @@ export type ChartOptions = {
    *   name, as an axis title is).
    */
   legend?: LegendOptions;
-  /** Extra padding (px) between the polar circle and the SVG edge. Default 30. */
+  /** A margin (px) between a coordinate space's drawing (a polar disc, a
+   *  map) and the edge of the chart's box. Default 0. */
   padding?: number;
   /** A filter over the whole figure, its axes, titles and legend included
    *  (`drawEffect.ts`): an `Effect` strategy or a list of them. It moves
@@ -1194,6 +1201,7 @@ const CHART_OPTION_KEYS = new Set([
   "coord",
   "color",
   "axes",
+  "grid",
   "legend",
   "padding",
   "scales",
@@ -1230,6 +1238,29 @@ async function frameChart(
   options: ChartOptions,
   children: GoFishNode[]
 ): Promise<GoFishNode> {
+  // A chart in linear coordinates draws its axes by elaboration
+  // (`axes/elaborate.tsx`), keyed by x and y, each on a side. The options a
+  // coord's axes take are errors there, as is `grid`.
+  // TODO(#1290): Cartesian grid lines, and `at` on a Cartesian axis.
+  if (options.coord === undefined) {
+    if (options.grid !== undefined && options.grid !== false)
+      throw new Error(
+        "[gofish] chart({ grid }): grid lines are drawn under a coord only."
+      );
+    if (typeof options.axes === "object" && options.axes !== null)
+      for (const [key, axis] of Object.entries(options.axes)) {
+        if (key !== "x" && key !== "y")
+          throw new Error(
+            `[gofish] chart({ axes }): "${key}" is not an axis of a chart ` +
+              `with no coord; its axes are "x" and "y".`
+          );
+        if (typeof axis === "object" && axis?.at !== undefined)
+          throw new Error(
+            `[gofish] chart({ axes: { ${key}: { at } } }): at places an ` +
+              `axis under a coord; a chart with no coord takes side.`
+          );
+      }
+  }
   const content = await Layer({}, children);
   content._chartContent = true;
   // The chart's effect is its own, checked and named as the chart's.

@@ -206,9 +206,9 @@ The `computeIntrinsicSize()` function returns a size claim: a `Pwl.Value`, a pie
 (`resolveAliases`)
 
 `x`/`y`/`w`/`h` mean axis 0 and axis 1 in every coordinate space. A coordinate
-transform may also declare **names** for its two axes in its `aliases` field:
-`Coord.polar()`/`Coord.clock()` declare `{ x: "theta", y: "r" }` and `Coord.geo()` declares
-`{ x: "lon", y: "lat" }`. That declaration is the only source of the names. They are
+transform may also declare its **coordinates**, each with a name, in its
+`coordinates` field, coordinate k on axis k: `Coord.polar()`/`Coord.clock()` declare
+`theta` and `r`, and `Coord.geo()` declares `lon` and `lat`. That declaration is the only source of the names. They are
 used in two places, and in both the meaning of a name depends on where the node sits,
 which a factory does not know when it runs:
 
@@ -238,8 +238,8 @@ starting at `{ x: 0, y: 1 }`. Every `coord` replaces the scope for its subtree w
 `x`, `y`, and the names its transform declares. Most transforms (`linear`, `wavy`)
 declare none, so inside them only `x`/`y` are visible:
 a name has a meaning only inside the space that declares it, and the innermost coord
-wins. A coord declares its space on its node (`_space`: the transform's `aliases`
-and `type`). The scope also carries `warpedBy`, the type of the nearest enclosing
+wins. A coord declares its space on its node (`_space`: the names of the
+transform's coordinates, and its `type`). The scope also carries `warpedBy`, the type of the nearest enclosing
 space that is not linear, for work that is only correct in a linear one (scatter's
 `overlap`). The walk is synchronous: it queues each node's hook with its two scopes, in
 pre-order. The pass then runs the queue one hook at a time, in
@@ -463,7 +463,7 @@ centered.
 **Location**: `src/ast/gofish.tsx` (`child.resolveEmbedding()`), `src/ast/_node.ts`
 (`resolveEmbedding`)
 
-`resolveEmbedding` is the **sole author** of each dim's `embedded` flag — the
+`resolveEmbedding` is the **sole author** of each own dim's `embedded` flag (a shape's `args.dims`) — the
 flag the shape renders switch on for point (0 embedded axes) / line (1) / area
 (2). It runs top-down after underlying space resolves and before layout, and
 mutates the shared `args.dims` element in place (like `resolveAliases`) so the
@@ -482,6 +482,15 @@ length of the space always is (see
 The revocation is coord-scoped, so Cartesian behavior matches the former
 construction-time inference. (Route A, relational, measure-free embedding, is
 not yet implemented; tracked under #618.)
+
+A mark's laid-out box records its embedding too (`intrinsicDims[k].embedded`,
+read through `dims`, so a `ref` reads its target's). A mark states it in the box
+its layout returns: a rect, ellipse or petal copies its own flag from this pass,
+a text, image or label records `false` (they are placed, never bent), and a
+polygon, region or band records `true` (its outline is drawn through the
+space). A group's box records none. Only a rect's own lowering reads the
+record; a label under a coord is placed against what its mark drew instead
+(see [Labels](/internals/frontend/labels)).
 
 ### Pass 9: Layout Calculation
 
@@ -1245,6 +1254,14 @@ those lines, so `pnpm capture-one` prints them under the story.
   that reaches farthest. Where the root's own box reaches past the canvas,
   no ink node is to blame, and the warning says only that: layout drew the
   box larger than its claim, or away from it.
+- **Marks past a space's budget (`past-frame`).** A space that fits its
+  own window draws only what falls inside its frame. Where that frame is
+  only the budget it fits its content to (no declared window on the axis,
+  as a spiral's turns), a mark past it means the content claimed more than
+  the space holds, most often a fixed spacing read in the space's units
+  (#1176). The coord counts those marks once its content is laid out
+  (`warnPastBudget` in `coord.tsx`) and warns, so they are not dropped
+  silently.
 
 #### Shape geometry after layout
 

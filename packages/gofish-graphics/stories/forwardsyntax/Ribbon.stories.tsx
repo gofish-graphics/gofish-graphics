@@ -75,7 +75,6 @@ export const Polar: StoryObj<Args> = {
             by: "lake",
             x: "lake",
             w: 2 * Math.PI,
-            axes: { x: false, y: true },
           }).translate({ y: 50 }),
           stack({ by: field("species").sort("count"), dir: "y", label: false })
         )

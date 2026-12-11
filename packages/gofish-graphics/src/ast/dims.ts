@@ -1,5 +1,9 @@
 import { Frontend } from "gofish-ir";
 import { isValue, scaleValue, type MaybeValue } from "./data";
+import {
+  pointOf,
+  type CoordinateMap,
+} from "./coordinateTransforms/coordinateMap";
 import { computeAesthetic } from "../util";
 import {
   heldLength,
@@ -58,7 +62,7 @@ export type XYWHDims<T = number> = {
 /**
  * A mark's `dims` option: axis name → value or interval. The legal names are
  * `x`/`y` (always) plus the names the enclosing coordinate space declares in
- * its `aliases` (polar: `theta`/`r`; geo: `lon`/`lat`). A bare value is a
+ * as its coordinates (polar: `theta`/`r`; geo: `lon`/`lat`). A bare value is a
  * position with the same anchor as `x` (`min`); an interval object names its
  * anchors. The channel kind follows from the structure: `size` is a size
  * channel, and a bare value or `min`/`center`/`max` is a position channel. A
@@ -83,6 +87,9 @@ export type IntervalKey = (typeof AXIS_INTERVAL_KEYS)[number];
  */
 export type AxisDimsForm = {
   where: string;
+  /** Each value is a list with one entry per child (a scatter's), not one
+   *  value. */
+  perChild?: boolean;
   bare: AxisDimsSlot;
   topLevel: Partial<Record<IntervalKey, [string, string]>>;
   badKey: string;
@@ -166,34 +173,60 @@ export type AxisScope = {
    *  (`"polar"`, `"geo"`, ...), if any: there the layout frame is not the
    *  screen. */
   readonly warpedBy?: string;
+  /** The coordinates of a space whose coordinates are not each an axis of
+   *  its box (a ternary space's three): a point there is written in all of
+   *  them. */
+  readonly point?: PointCoordinates;
+};
+
+/** A space's coordinates when they are not each an axis of its box: their
+ *  names, in order, the map that places a point written in all of them
+ *  ({@link pointOf}), and where the space hears what each coordinate was
+ *  written with (`wrote`): the values give the coordinates past the box's
+ *  axes their quantity, so their axes are titled as the box's are. */
+export type PointCoordinates = {
+  readonly names: readonly string[];
+  readonly map: CoordinateMap;
+  readonly wrote: (k: number, value: MaybeValue<number>) => void;
 };
 
 /** The scope outside every coordinate space. */
 export const BASE_AXIS_SCOPE: AxisScope = { names: { x: 0, y: 1 } };
 
-/** What a `coord` node declares about the space it opens: the names its
- *  transform gives the axes (none for most spaces) and the transform's type. */
+/** What a `coord` node declares about the space it opens: the names of
+ *  its coordinates, in order (none for most spaces, which have only `x` and
+ *  `y`), and the transform's type. */
 export type SpaceDeclaration = {
-  aliases?: { x?: string; y?: string };
+  coordinates?: readonly string[];
+  /** Set when the coordinates are not each an axis (three of a plane):
+   *  then a point is written in all of them. */
+  point?: PointCoordinates;
   type: string;
+  /** The shape the space reads, when it is a child of the space (an
+   *  inline operand): read, not drawn, so it is no content of the space,
+   *  and its data are its own. */
+  operand?: unknown;
 };
 
-/** The scope inside a coordinate space: `x`/`y` plus the names its transform
- *  declares in `aliases`. Every space establishes its own names, so the
- *  innermost one wins and an outer space's names are not visible inside it.
- *  `warpedBy` is the space's own type unless it is linear, in which case the
- *  outer scope's carries through. */
+/** The scope inside a coordinate space: `x`/`y` plus the names of the
+ *  coordinates its transform declares, coordinate k on axis k, or, for
+ *  coordinates that are not each an axis, the {@link PointCoordinates} a
+ *  point is written in. Every space
+ *  establishes its own names, so the innermost one wins and an outer space's
+ *  names are not visible inside it. `warpedBy` is the space's own type
+ *  unless it is linear, in which case the outer scope's carries through. */
 export const axisScopeFor = (
   space: SpaceDeclaration,
   outer: AxisScope
 ): AxisScope => {
-  const { aliases = {} } = space;
+  const { coordinates = [], point } = space;
   const warpedBy = space.type === "linear" ? outer.warpedBy : space.type;
+  if (point !== undefined)
+    return { names: BASE_AXIS_SCOPE.names, warpedBy, point };
   let names = BASE_AXIS_SCOPE.names;
-  if (aliases.x !== undefined || aliases.y !== undefined) {
+  if (coordinates.length > 0) {
     const own: Record<string, Direction> = { ...BASE_AXIS_SCOPE.names };
-    if (aliases.x !== undefined) own[aliases.x] = 0;
-    if (aliases.y !== undefined) own[aliases.y] = 1;
+    coordinates.forEach((name, k) => (own[name] = k as Direction));
     names = own;
   }
   return names === BASE_AXIS_SCOPE.names && warpedBy === undefined
@@ -210,6 +243,13 @@ export const resolveAxisName = (
 ): Direction => {
   const axis = scope.names[name];
   if (axis !== undefined) return axis;
+  if (scope.point?.names.includes(name))
+    throw new Error(
+      `${where}: "${name}" is a coordinate of this space, but not an axis of ` +
+        `its box: its coordinates are not independent, so a point is ` +
+        `written in all of ${scope.point.names.join(", ")} at once, and an ` +
+        `axis is x or y.`
+    );
   const names = Object.keys(scope.names).join(", ");
   throw new Error(
     scope.names === BASE_AXIS_SCOPE.names
@@ -329,6 +369,7 @@ export const mergeAxisDims = (
   const setBy: Record<string, string> = {};
   const origin = (key: IntervalKey, axis: Direction) =>
     setBy[`${key}:${axis}`] ?? form.topLevel[key]![axis];
+  entries = pointOnAxes(entries, scope, form);
   for (const [name, entry] of Object.entries(entries)) {
     if (entry === undefined) continue;
     const where = `${form.where}.${name}`;
@@ -352,6 +393,70 @@ export const mergeAxisDims = (
     }
   }
   return origin;
+};
+
+/**
+ * A `dims` bag with a point written in coordinates that are not each an axis
+ * ({@link PointCoordinates}) rewritten onto the box's axes, `x` and `y`
+ * ({@link pointOf}). Such a point names all of its coordinates,
+ * each as a point (a bare value, or `{ center }`): one alone has no place,
+ * since where it lands depends on the others. Any other bag is returned as
+ * it is.
+ */
+const pointOnAxes = (
+  entries: AxisDims<any>,
+  scope: AxisScope,
+  form: AxisDimsForm
+): AxisDims<any> => {
+  const point = scope.point;
+  if (point === undefined) return entries;
+  const given = point.names.filter((n) => entries[n] !== undefined);
+  if (given.length === 0) return entries;
+  const all = point.names.join(", ");
+  if (given.length < point.names.length)
+    throw new Error(
+      `${form.where}: ${given.join(", ")} without ` +
+        `${point.names.filter((n) => !given.includes(n)).join(", ")}. ` +
+        `This space's coordinates are not independent, so a point is ` +
+        `written in all of ${all}.`
+    );
+  for (const name of ["x", "y"])
+    if (entries[name] !== undefined)
+      throw new Error(
+        `${form.where}: ${name} and ${all} both place the point; give one.`
+      );
+  const values = point.names.map((name) => {
+    const entry = entries[name];
+    if (!isAxisInterval(entry)) return entry;
+    const keys = Object.keys(entry);
+    if (keys.length !== 1 || keys[0] !== "center")
+      throw new Error(
+        `${form.where}.${name}: a coordinate that is not an axis is a ` +
+          `point, a bare value or { center }.`
+      );
+    return entry.center;
+  });
+  // A scatter's values are lists, one entry per child (its form says so,
+  // `perChild`: a value there is a column, and the rewrite is per row, so
+  // the form, not this space, decides the shape); any other's are one point,
+  // a list of one.
+  const lists = (
+    form.perChild ? values : values.map((v) => [v])
+  ) as MaybeValue<number>[][];
+  const at = lists[0].map((_, i) => {
+    if (lists.some((v) => v[i] === undefined)) return undefined;
+    const row = lists.map((v) => v[i]);
+    row.forEach((v, k) => point.wrote(k, v));
+    return pointOf(point.map, row, form.where);
+  });
+  const onAxes = form.perChild
+    ? [at.map((p) => p?.[0]), at.map((p) => p?.[1])]
+    : at[0]!;
+  const rest = Object.fromEntries(
+    Object.entries(entries).filter(([name]) => !point.names.includes(name))
+  );
+  const slot = (v: unknown) => (form.bare === "center" ? v : { center: v });
+  return { ...rest, x: slot(onAxes[0]), y: slot(onAxes[1]) };
 };
 
 /**

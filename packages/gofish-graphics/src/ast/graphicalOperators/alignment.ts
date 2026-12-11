@@ -10,6 +10,8 @@ import {
   joinAllUnits,
   dataWidth,
   allMirrored,
+  allHaveVector,
+  withVector,
   mergeCells,
   mergeAxisCells,
   withCells,
@@ -131,7 +133,10 @@ function overlay(
     true,
     site
   );
-  const space = CONTINUOUS(seatedUnion(conts, seat, origin), origin, measure);
+  const space = withVector(
+    CONTINUOUS(seatedUnion(conts, seat, origin), origin, measure),
+    allHaveVector(conts)
+  );
   const profile = seatedProfileUnion(conts, seat, origin);
   return mirrored(
     withCells(

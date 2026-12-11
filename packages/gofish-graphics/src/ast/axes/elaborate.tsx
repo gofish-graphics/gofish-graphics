@@ -25,7 +25,7 @@ import {
 } from "../elaborationUtils";
 import { datum } from "../data";
 import { widenScope } from "../extent";
-import { ticks as d3Ticks, nice as d3Nice } from "d3-array";
+import { ticksIn } from "../steps";
 import {
   isORDINAL,
   isCONTINUOUS,
@@ -35,6 +35,7 @@ import {
   niceContinuous,
   spaceTitle,
   spaceZone,
+  spaceSteps,
   axisTickPartition,
   cellPartition,
   DEFAULT_AXIS_TICKS,
@@ -90,12 +91,12 @@ import {
  */
 
 // Visual constants — chosen to match the previous bespoke axis styling.
-const TICK_LEN = 4;
-const LABEL_TICK_GAP = 3; // gap between a continuous label and its tick mark
-const ORDINAL_LABEL_GAP = 8; // gap between content edge and the ordinal label row
+export const TICK_LEN = 4;
+export const LABEL_TICK_GAP = 3; // gap between a continuous label and its tick mark
+export const ORDINAL_LABEL_GAP = 8; // gap between content edge and the ordinal label row
 const AXIS_CONTENT_GAP = 6; // gap between axis line and content
-const LABEL_FONT_SIZE = 10;
-const AXIS_COLOR = "gray";
+export const LABEL_FONT_SIZE = 10;
+export const AXIS_COLOR = "gray";
 const TIME_OUTER_TICK_LEN = 8; // a time axis's ticks for its outer rows
 const ROW_GAP = 2; // gap between two label rows of an axis on one dim
 
@@ -476,10 +477,11 @@ function elaborateContinuousAxis(
   crossDirection: AxisDirection,
   labelRotation: LabelRotation | undefined,
   mirrored: boolean,
-  depth: number
+  depth: number,
+  steps: readonly number[] | undefined
 ): AxisElaboration {
   const [niceMin, niceMax] = nice;
-  const tickValues = d3Ticks(niceMin, niceMax, ticks.count);
+  const tickValues = ticksIn(niceMin, niceMax, ticks.count, steps);
   const oblique = labelRotation?.trackAlign === "baseline";
   const tickText = (v: number) => fmtNum(mirrored ? Math.abs(v) : v);
   return positionAxis({
@@ -1152,7 +1154,7 @@ function timeRows(
  * when a wrapping layer owns the axis) and per-node `.key`s (set by faceting
  * operators). Shallower entries win on collision.
  */
-function collectKeyMap(node: GoFishNode): Record<string, GoFishNode> {
+export function collectKeyMap(node: GoFishNode): Record<string, GoFishNode> {
   const out: Record<string, GoFishNode> = {};
   // BREADTH-first so the SHALLOWEST node with a given key wins — the grouping
   // bands this axis labels sit at one consistent (shallow) depth, while the
@@ -1466,7 +1468,8 @@ function elaborationsFor(
           crossDirection(dim),
           resolvedLabelRotation({ dim, kind: "continuous", depth: depth0 }),
           s.mirrored === true,
-          depth0
+          depth0,
+          spaceSteps(s)
         ),
         numericNames(dim)
       );
@@ -1757,7 +1760,7 @@ export function axisTitle(
   const title = typeof opt === "object" && opt !== null ? opt.title : undefined;
   return title === false ? undefined : (title ?? inferred);
 }
-const TITLE_CONTENT_GAP = 8; // gap between a title and the box it is seated past
+export const TITLE_CONTENT_GAP = 8; // gap between a title and the box it is seated past
 
 /** The x-axis title: horizontal text below the plot. The customization seam
  *  (like `legendColumn` / `tickMark`) — a future public API can override it. */

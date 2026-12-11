@@ -84,14 +84,8 @@ export const Petal = ({
 
         return {
           intrinsicDims: [
-            {
-              min: 0,
-              size: w,
-            },
-            {
-              min: 0,
-              size: h,
-            },
+            { min: 0, size: w, embedded: dims[0].embedded },
+            { min: 0, size: h, embedded: dims[1].embedded },
           ],
           transform: {
             /* TODO: handle the case where they are scaled... */

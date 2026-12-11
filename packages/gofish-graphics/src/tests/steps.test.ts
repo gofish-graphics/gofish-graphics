@@ -1,0 +1,136 @@
+/**
+ * A unit's own tick steps (`HasUnit.steps`, `ticksIn` and `niceIn` in
+ * steps.ts): with no steps they are d3's ticks and nice exactly; the degree
+ * (`DEGREE`) goes by 1, 2, 5, 10, 15, 30, 45 and 90, and by the decimal
+ * steps below 1; a geo space's graticule ticks on it, and so does a plain
+ * axis over a column in a unit with steps.
+ *
+ * Run: `pnpm build && tsx src/tests/steps.test.ts` (wired as
+ * `pnpm test:steps`).
+ */
+import { ticks as d3Ticks, nice as d3Nice } from "d3-array";
+import { ticksIn, niceIn } from "../ast/steps";
+import { DEGREE } from "../ast/measure";
+// @ts-ignore -- dist may not exist at typecheck time; the test script builds first.
+import * as GoFish from "../../dist/index.js";
+import { check, report, textsOf } from "./testHelpers";
+
+const { chart, polygon, scatter, circle, Coord } = GoFish as any;
+
+const same = (a: readonly number[], b: readonly number[]) =>
+  a.length === b.length && a.every((x, i) => x === b[i]);
+
+function decimalIsD3() {
+  const cases: [number, number, number][] = [
+    [0, 1, 10],
+    [-3.7, 41.2, 7],
+    [0.001, 0.0093, 5],
+    [-180, 180, 10],
+    [12, 12, 4],
+    [-1e6, 3e7, 8],
+  ];
+  for (const [lo, hi, n] of cases) {
+    check(
+      `no steps: ticks over [${lo}, ${hi}] are d3's`,
+      same(ticksIn(lo, hi, n), d3Ticks(lo, hi, n))
+    );
+    check(
+      `no steps: nice over [${lo}, ${hi}] is d3's`,
+      same(niceIn(lo, hi, n), d3Nice(lo, hi, n))
+    );
+  }
+}
+
+function degrees() {
+  const s = DEGREE.steps;
+  const stepOf = (lo: number, hi: number, n: number) => {
+    const t = ticksIn(lo, hi, n, s);
+    return t[1] - t[0];
+  };
+  check("the whole globe in 10 ticks goes by 30", stepOf(-180, 180, 10) === 30);
+  check("150 degrees in 10 ticks goes by 15", stepOf(-180, -30, 10) === 15);
+  check("180 degrees in 4 ticks goes by 45", stepOf(-90, 90, 4) === 45);
+  check("8 degrees in 4 ticks goes by 2", stepOf(0, 8, 4) === 2);
+  check(
+    "below a degree the steps are decimal",
+    same(ticksIn(0, 2, 10, s), d3Ticks(0, 2, 10))
+  );
+  check(
+    "nice widens to the degree step",
+    same(niceIn(-172, 168, 10, s), [-180, 180])
+  );
+  check(
+    "the whole globe in 4 ticks goes by 90, not 100",
+    stepOf(-180, 180, 4) === 90 && same(niceIn(-172, 168, 4, s), [-180, 180])
+  );
+  check("above 90 the steps are 90 times 1, 2, 5", stepOf(0, 3000, 4) === 900);
+}
+
+/** The graticule of a geo space ticks on the degree: a lon axis over 150
+ *  degrees is labeled every 15. */
+async function geoAxis() {
+  const dl = await chart(
+    [
+      {
+        ring: [
+          [-170, -50],
+          [-40, -50],
+          [-40, 70],
+        ],
+      },
+    ],
+    {
+      coord: Coord.geo("equalEarth", { lon: [-180, -30], lat: [-60, 75] }),
+      axes: true,
+    }
+  )
+    .mark(polygon({ points: "ring", fill: "#eee" }))
+    .toDisplayList({ w: 600, h: 500 });
+  const labels = textsOf(dl);
+  check(
+    "the geo lon axis is labeled every 15 degrees",
+    ["-165", "-150", "-135", "-45"].every((t) => labels.includes(t)) &&
+      !labels.includes("-160"),
+    labels
+  );
+}
+
+/** A plain axis over a column whose unit has steps ticks on them: the unit
+ *  is the measure's, not the coord's. (Only the wire form declares one
+ *  today.) */
+async function plainAxis() {
+  const rows = [
+    { lat: -62, v: 1 },
+    { lat: 71, v: 2 },
+  ];
+  const draw = (schema?: object) =>
+    chart(rows, schema ? { schema } : {})
+      .flow(scatter({ x: "v", y: "lat" }))
+      .mark(circle({ r: 3 }))
+      .toDisplayList({ w: 300, h: 400 });
+  const plain = textsOf(await draw());
+  const inDegrees = textsOf(await draw({ lat: { HasUnit: DEGREE } }));
+  check(
+    "a plain axis in no unit ticks on the decimal steps",
+    plain.includes("-60") && plain.includes("20") && !plain.includes("15"),
+    plain
+  );
+  check(
+    "a plain axis in degrees ticks on the degree's steps",
+    inDegrees.includes("-75") &&
+      inDegrees.includes("15") &&
+      inDegrees.includes("75") &&
+      !inDegrees.includes("20"),
+    inDegrees
+  );
+}
+
+async function main() {
+  decimalIsD3();
+  degrees();
+  await geoAxis();
+  await plainAxis();
+  report();
+}
+
+main();

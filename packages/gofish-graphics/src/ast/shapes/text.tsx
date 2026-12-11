@@ -4,6 +4,7 @@ import { GoFishNode, outlineOverhang } from "../_node";
 import { orientDims } from "../axisDirection";
 import { getValue, isValue, MaybeValue } from "../data";
 import {
+  displayDims,
   displayTranslate,
   elaborateDims,
   type Interval,
@@ -23,6 +24,7 @@ import { MARK_CHANNELS } from "../markChannels.generated";
 import type { DisplayList } from "gofish-ir";
 import {
   lowerStyle,
+  placedShift,
   rectItemFromBox,
   roleFor,
 } from "../displayList/lowerHelpers";
@@ -176,7 +178,7 @@ export const Text = ({
    *  labels). */
   textAnchor?: "start" | "middle" | "end";
 } & FancyDims<MaybeValue<number>>) => {
-  // `embedded` is authored by the resolveEmbedding pass — see rect.tsx.
+  // A text is placed, never bent, so its laid-out box embeds neither axis.
   const dims = elaborateDims(fancyDims);
 
   const dominantBaseline = "auto";
@@ -303,12 +305,12 @@ export const Text = ({
           {
             min: minX,
             size: maxX - minX,
-            embedded: dims[0].embedded,
+            embedded: false,
           },
           {
             min: 0,
             size: height,
-            embedded: dims[1].embedded,
+            embedded: false,
           },
         ];
         // The glyph anchor in screen pixels below the origin: the box's top
@@ -324,9 +326,19 @@ export const Text = ({
       },
       // IR lowering. The glyph anchor is the origin mapped through `toPixel`
       // and moved `glyphDy` down the screen; the rotation is SVG's,
-      // clockwise on screen.
+      // clockwise on screen. Inside a coordinate space a text is placed,
+      // as a rect of its size with no embedded axis is: its box's center
+      // goes through the transform, and the box moves with it, upright and
+      // unscaled (`placedShift`).
       lower: (
-        { pageBox, transform, renderData, toPixel },
+        {
+          pageBox,
+          intrinsicDims,
+          transform,
+          renderData,
+          coordinateTransform,
+          toPixel,
+        },
         _children,
         node
       ): DisplayList.DisplayItem[] => {
@@ -335,7 +347,13 @@ export const Text = ({
           : textContent;
         const text = finalText == null ? "" : String(finalText);
 
-        const [anchorX, anchorY] = displayTranslate(transform);
+        const [x, y] = displayDims(intrinsicDims, transform);
+        const [shiftX, shiftY] = placedShift(coordinateTransform, [
+          x.center,
+          y.center,
+        ]);
+        const [originX, originY] = displayTranslate(transform);
+        const [anchorX, anchorY] = [originX + shiftX, originY + shiftY];
         // `glyphDy` is in screen pixels (a text is drawn upright at its
         // point even inside a coordinate space), so it applies after the
         // origin maps through `toPixel`.

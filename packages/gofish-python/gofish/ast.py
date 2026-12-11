@@ -476,8 +476,9 @@ def _select_ref(proxy: "_RefProxy") -> Dict[str, Any]:
     }
 
 
-def _mark_in_option(m: "Mark", payload: "_Payload") -> Any:
-    """A mark named inside an option (`enclose`'s `avoiding`), as the wire names
+def _mark_in_option(m: "_Root", payload: "_Payload") -> Any:
+    """A mark or a chart named inside an option (`enclose`'s `avoiding`,
+    `Coord.along`'s path), as the wire names
     it (`NodeSelectionIR`): `select_all(name)` is every node of the layer, the
     `SelectRefIR` chart data takes; any other mark (a `ref(...)`, a
     `.relate()` operand) is its IR, and ``payload`` collects what ships
@@ -496,7 +497,7 @@ def _marks_in_options(
         k: _nonfinite.walk(
             v,
             lambda x: _mark_in_option(x, payload)
-            if isinstance(x, Mark)
+            if isinstance(x, _Root)
             else x
             if _is_tagged(x)
             else KEEP,
@@ -4189,7 +4190,7 @@ def chart(
 
         chart(data, axes=True)
         chart(data, axes={"x": {"title": "Year"}, "y": True})
-        chart(data, coord=Coord.clock(), axes=True, padding=80)   # polar chart
+        chart(data, coord=Coord.clock(), axes=True)   # polar chart
 
     Per-operator overrides use the same shape on spread()/scatter():
 

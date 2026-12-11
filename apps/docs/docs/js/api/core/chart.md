@@ -70,6 +70,7 @@ type AxisOptions =
   | boolean
   | {
       title?: string | false;
+      at?: "start" | "end" | number | string; // under a coord
       side?: "start" | "end";
       label?: AxisLabelOptions;
       levels?: (boolean | CalendarPartition)[];
@@ -189,6 +190,34 @@ chart(seafood, { axes: true })
       .flow(spread({ by: "species", dir: "y" }))
       .mark(rect({ w: 20, h: 8 }))
   );
+```
+
+### Axes under a coordinate transform
+
+Under a `coord`, `axes` is keyed by the space's names for its coordinates
+(`theta` and `r` under `Coord.polar()` and `Coord.clock()`, `lon` and `lat`
+under `Coord.geo()`) or by `x` and `y`. An object turns on each axis it leaves
+out. A coord draws its axes only when `axes` is given (#1110). An axis takes
+`title` and `at`. `at` is where it sits along the other coordinate: `"start"`
+or `"end"` for an edge of the space, or a value of the other coordinate. Left
+out, an axis sits at the start edge, or at the end edge when the other
+coordinate grows out of a fixed zero, so a polar angle axis is the outer ring
+and the radius axis is the spoke at angle 0. An axis's title sits at the middle of the axis,
+past its tick labels, turned to run along the axis and never upside down.
+
+`grid` draws grid lines, the lines of constant coordinate at each continuous
+axis's ticks, through the coord: `true` for both coordinates, or an object
+keyed by coordinate name. A chart with no `coord` takes neither `grid` nor
+`at`.
+
+```ts
+chart(data, { coord: Coord.clock(), axes: true, grid: true });
+chart(data, { coord: Coord.clock(), axes: { theta: false } }); // the radius axis only
+chart(data, {
+  coord: Coord.clock(),
+  axes: { theta: { at: 50 }, r: { at: 6 } },
+});
+chart(world, { coord: Coord.geo("equalEarth"), grid: true });
 ```
 
 ## Legend

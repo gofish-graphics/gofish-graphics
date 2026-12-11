@@ -281,8 +281,15 @@ export function resolveRefSelection(
 // Options resolution (color, coord, …)
 // ---------------------------------------------------------------------------
 
-function resolveCoordConfig(coordSpec: Record<string, any>): any {
-  const { type, ...opts } = coordSpec;
+function resolveCoordConfig(
+  coordSpec: Record<string, any>,
+  ctx: IRContext
+): any {
+  const { type, ...raw } = coordSpec;
+  // The shape a coord reads (`Coord.along(path)`) is a mark again.
+  const accepted = Frontend.COORDS[type]?.fields;
+  const opts =
+    accepted !== undefined ? resolveHeldNodes(accepted, raw, ctx) : raw;
   const coord = rebuild("coord", type, opts);
   if (coord === undefined) {
     throw new Error(`Unknown coord type: ${String(type)}`);
@@ -351,7 +358,8 @@ function resolveHeldNodes(
 /** Options with a `coord` read back as the coordinate transform it
  *  names. */
 export function resolveCoordOption(
-  raw: Record<string, any>
+  raw: Record<string, any>,
+  ctx: IRContext
 ): Record<string, any> {
   const resolved: Record<string, any> = { ...raw };
   if (
@@ -359,7 +367,7 @@ export function resolveCoordOption(
     typeof resolved.coord === "object" &&
     "type" in resolved.coord
   ) {
-    resolved.coord = resolveCoordConfig(resolved.coord);
+    resolved.coord = resolveCoordConfig(resolved.coord, ctx);
   }
   return resolved;
 }
@@ -691,7 +699,7 @@ function buildMark(markSpec: MarkSpec, ctx: IRContext): Mark<any> {
     const opts = resolveNodeRefs(
       "combinator-mark",
       spec.type,
-      resolveCoordOption(unwrapOpts(spec.options ?? {}, bridge)),
+      resolveCoordOption(unwrapOpts(spec.options ?? {}, bridge), ctx),
       ctx
     );
     let mark = rebuild("combinator-mark", spec.type, opts, {
@@ -827,7 +835,8 @@ function chartFromIR(chartSpec: ChartSpec, ctx: IRContext): ChartBuilder<any> {
   const resolvedOptions = resolveHeldNodes(
     Frontend.CHART_OPTIONS,
     resolveCoordOption(
-      ((chartSpec as any).options ?? {}) as Record<string, any>
+      ((chartSpec as any).options ?? {}) as Record<string, any>,
+      ctx
     ),
     ctx
   );

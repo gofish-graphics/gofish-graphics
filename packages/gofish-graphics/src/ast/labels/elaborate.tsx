@@ -7,7 +7,7 @@ import { pitch } from "../../families/spacing";
 import { GoFishNode } from "../_node";
 import type { GoFishAST } from "../_ast";
 import { GoFishRef } from "../_ref";
-import { LabelText, type LabelNode } from "./labelNode";
+import { LabelText, type LabelMove, type LabelNode } from "./labelNode";
 import { Constraint } from "../constraints";
 import type { AlignAnchor } from "../constraints/shared";
 import { placedOutlines, type Outline } from "../geometry";
@@ -23,6 +23,7 @@ import type { DrawnTier, SelectionLayer } from "../selectionLayer";
 import { selectNode } from "../marks/resolveRefData";
 import { Frontend } from "gofish-ir";
 import {
+  inCoordinateSpace,
   orientSide,
   wrapperDirection,
   type AxisDirection,
@@ -64,15 +65,23 @@ const LABEL_FONT_FAMILY = "source-sans-pro, sans-serif";
  * the mark's filled closed outlines. Inside an unfilled one, the page shows
  * through, so the label is read as outside. Both are read in the label layer's frame: the
  * label's own box, and the mark through its `ref()` stand-in (a sibling of
- * the label), in pixels.
+ * the label), in pixels. A label inside a coordinate space is placed on the
+ * page against the mark's drawing, which knows whether it landed inside it
+ * (`onPage`, from `placeOnPage` in `labelNode.tsx`); its laid-out box is not
+ * where it is drawn.
  */
-function sitsInside(label: GoFishNode, target: GoFishRef): boolean {
-  const d = label.dims;
-  if (d[0].center === undefined || d[1].center === undefined) return false;
-  const c: [number, number] = [d[0].center, d[1].center];
+function sitsInside(
+  label: GoFishNode,
+  target: GoFishRef,
+  onPage: boolean | undefined
+): boolean {
   // A mark with no filled region (a line) has no inside.
   if (!target.geometry().outline(LABEL_TOLERANCE).some(filledRegion))
     return false;
+  if (onPage !== undefined) return onPage;
+  const d = label.dims;
+  if (d[0].center === undefined || d[1].center === undefined) return false;
+  const c: [number, number] = [d[0].center, d[1].center];
   return placedOutlines(target, LABEL_TOLERANCE).some(
     (o) => filledRegion(o) && insideOutline(c, o)
   );
@@ -101,10 +110,14 @@ function insideOutline(c: [number, number], o: Outline): boolean {
  */
 const autoLabelColor =
   (target: GoFishNode, stand: GoFishRef) =>
-  (label: GoFishNode, backdrop: LabelBackdrop): string =>
+  (
+    label: GoFishNode,
+    backdrop: LabelBackdrop,
+    onPage: boolean | undefined
+  ): string =>
     autoLabelColorForStyle(
       target.paintedStyle,
-      sitsInside(label, stand),
+      sitsInside(label, stand, onPage),
       backdrop
     );
 
@@ -316,6 +329,49 @@ function buildLabelConstraints(
   return cs;
 }
 
+/**
+ * The moves a label at a position string takes inside a coordinate space
+ * (`placeOnPage`): the sides `buildLabelConstraints` seats it against, each
+ * as a direction of the frame the label is laid out in, with the same gaps.
+ * Past the edge the position names, by `offset`, for an outset label, or
+ * `offset` inside it for an inset one; on the cross axis, flush with the
+ * side `align` names for an outset label, or `offset` inside it for an inset
+ * one, and nothing for `"center"`. Through the identity the label lands
+ * where those constraints seat it. `yDirection` is the y direction of the
+ * constraints' frame; the label's frame (the one a coordinate transform
+ * reads) runs y down.
+ */
+function labelMoves(
+  positionStr: LabelPosition,
+  offsetOpt: number | undefined,
+  yDirection: AxisDirection
+): LabelMove[] {
+  if (positionStr === "center") return [];
+  const { side, edge: rawEdge, align } = parseLabelPosition(positionStr);
+  const edge = rawEdge ?? "top";
+  const offset = offsetOpt ?? DEFAULT_OFFSET;
+  const main = edge === "left" || edge === "right" ? 0 : 1;
+  // A side in the constraints' axis order, as a direction of the frame.
+  const toward = (axis: number, anchor: AlignAnchor): [number, number] => {
+    const s = anchor === "end" ? 1 : -1;
+    return axis === 0 ? [s, 0] : [0, s * yDirection];
+  };
+  const moves: LabelMove[] = [
+    {
+      dir: toward(main, edgeAnchor(edge, yDirection)),
+      outside: side === "outset",
+      gap: offset,
+    },
+  ];
+  if (align !== "center")
+    moves.push({
+      dir: toward(1 - main, crossAlignAnchor(edge, align, yDirection)),
+      outside: false,
+      gap: side === "outset" ? 0 : offset,
+    });
+  return moves;
+}
+
 /** A label the pass seats: one spec on one target, at its placement: a
  *  position string, a `Placement` strategy, or `"outline"`, a default the
  *  chooser reads from the target's outline (see `GoFishNode.labelPlacement`). */
@@ -350,6 +406,13 @@ function drawLabels(
   // The label constraints run in the wrapper's axis order, which is the
   // wrapped node's: the wrapper's spaces are the node's.
   const yDirection = wrapperDirection(home);
+  // Inside a coordinate space a label is drawn on the page against what its
+  // mark drew (`placeOnPage`), by its moves, not where the layout seats it:
+  // the layout sees it as a point at its mark's center, so it takes no room
+  // in the space's own units, which are not pixels (the room it takes on
+  // the page is measured where it is drawn, `placedLabelsBox` in
+  // `coord.tsx`).
+  const onPage = home.parent !== undefined && inCoordinateSpace(home.parent);
   const seated: LabelNode[] = [];
   const refs: GoFishAST[] = [];
   const texts: GoFishNode[] = [];
@@ -392,6 +455,16 @@ function drawLabels(
       rotate: spec.rotate,
       halo: spec.halo,
       background: spec.background,
+      mark: {
+        get dims() {
+          return stand.dims;
+        },
+        node: target,
+      },
+      moves:
+        onPage && !isChosen(placement)
+          ? labelMoves(placement, spec.offset, yDirection)
+          : undefined,
     });
     texts.push(label.node);
     seated.push(label);
@@ -404,7 +477,7 @@ function drawLabels(
       fixed.push({
         stand,
         text: label.node,
-        position: placement,
+        position: onPage ? "center" : placement,
         offset: spec.offset,
         label,
       });

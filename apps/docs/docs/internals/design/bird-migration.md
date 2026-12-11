@@ -103,7 +103,7 @@ geo("equalEarth" | "mercator" | ((lonLat: [number, number]) => [number, number])
   the scope. `lon`/`lat` opts override it. That replaces the paper's pixel
   `clipExtent`, which is a hack to frame the Americas; a degree window is the
   honest version.
-- `aliases: { x: "lon", y: "lat" }`, like polar's `theta`/`r`.
+- Coordinates named `lon` and `lat`, like polar's `theta`/`r`.
 - Position scales under a geo transform are identity in degrees: no nicing, no
   zero inclusion. Measures are types: a degree is a unit, and the transform
   consumes degrees. This is the one piece of the geo work touching layout code.

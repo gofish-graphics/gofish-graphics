@@ -305,16 +305,13 @@ export const RoseGradient: StoryObj<Args> = {
     const container = initializeContainer();
 
     chart(roseData, {
-      color: Color.gradient("blues"), coord: Coord.clock(), axes: true,
-      // A wider polar inset, so the rotated radial title fits until the
-      // coord reserves what its axes draw (#1165).
-      padding: 40,
+      color: Color.gradient("blues"), coord: Coord.clock(), axes: { theta: false },
       w: args.w,
       h: args.h,
     })
       .flow(
         spread({ by: "sector", dir: "x", spacing: 0, axes: false }),
-        stack({ by: "ring", dir: "y", axes: true }),
+        stack({ by: "ring", dir: "y" }),
       )
       .mark(rect({ w: (Math.PI * 2) / NUM_SECTORS, emX: true, h: "value", fill: "ring" }))
       .render(container);

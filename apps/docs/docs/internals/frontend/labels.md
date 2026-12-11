@@ -10,6 +10,7 @@ covers:
   - packages/gofish-graphics/src/ast/labels/labelPlacement.ts
   - packages/gofish-graphics/src/ast/labels/autoLabelColor.ts
   - packages/gofish-graphics/src/ast/labels/labelNode.tsx
+  - packages/gofish-graphics/src/ast/displayList/reach.ts
   - packages/gofish-graphics/src/ast/labels/strategies.ts
   - packages/gofish-graphics/src/ast/labels/placeStep.ts
   - packages/gofish-graphics/src/ast/labels/collide.ts
@@ -321,6 +322,139 @@ before the chooser, so it cannot know where that label lands. Ink takes no
 room; the render grows the canvas to hold it on an axis it gives no size, and
 warns when it draws past a canvas it does (see `drawnOverflow` in
 `gofish.tsx`).
+
+### Inside a coordinate space
+
+A chart's label tier is inside its `coord`, but a label there is not seated by
+the constraints of its position string: those would read its pixels, and its
+gap, in the space's own units (radians round a clock). A label is not bent by
+the space: it is placed (#952), on the page, against what its mark drew there.
+So the layout sees it as a point at its mark's center (one `"center"` align,
+and a box of no size), and it takes no room in the space: its content lays
+out as it does with no labels.
+Its node is given its mark (`mark`: the box of a ref to the mark, and the
+mark's node) and the sides its position string seats it against, as moves
+(`moves`, from `labelMoves` in `elaborate.tsx`). A move is a direction of the
+space's frame, whether the label goes past the mark's outline or stays inside
+it, and a gap in pixels:
+
+- `"outset-top"` (and `"outset"`) is one move, out of the top edge, past the
+  outline by `offset`. On a polar chart the top edge is the outer one, so
+  the move goes out along the radius.
+- `"inset-top"` is one move toward the top edge, its far side `offset` inside
+  the outline.
+- An `align` of `"start"` or `"end"` adds a move toward that side on the
+  other axis: flush with the outline for an outset label, `offset` inside it
+  for an inset one. `"center"` adds none.
+- `"center"` has no moves.
+
+When the label lowers under a coordinate transform (`placeOnPage` in
+`labelNode.tsx`), it starts at its mark's center, the center of the mark's box
+in the space's frame. A move slides it from there along the coordinate line
+its direction names: the frame line from the center along the move's
+direction, which the transform maps to a curve on the page. The label follows
+that curve until it leaves what the mark drew (its exit point), then goes on
+along the curve's page direction at the exit point (`pageDirection`) until its
+own half box, measured along that direction, clears the drawing by the gap.
+An inset move stops the gap inside the exit point, the label's far side there.
+Each move shifts the label by where it would put it from the mark's center,
+so an align move adds its own slide along its own coordinate line, and
+`"center"` sits on the mark's center. The mark's drawing is what its node
+lowered in this render, the display items it returned, or for a group its
+children's: `INTERNAL_lower` records every node's on the render session
+(`drawn`), and the label reads its mark's there. The mark has lowered by
+then, because the label layer's content, which holds the mark, lowers before
+its labels, as the auto label color also relies on. A label is drawn unless
+its space culled its mark: before its content lowers, the coord records the
+marks it leaves undrawn (outside a framed window, or behind a solid that faces
+away there) in the render session's `culled` set, and a label whose mark is
+among them draws nothing. A mark that draws nothing of its own, such as a
+`blank()` or a hidden mark, is not culled, so its label is drawn at its
+center. The coord does not cull a label by its own laid-out box, which is not
+where it is drawn.
+
+So a bar bent round a spiral (`Coord.along`) with an `"outset-left"` label
+gets its label just before the bar's start, along the spiral there, not
+beside the middle of the bar, where a straight line from the middle would
+leave it.
+
+The exit point (`exitAlong`) is found on the page, with the mark's box in the
+frame as its bound. The drawing is read across the mark: at each point of the
+slide, along the frame segment through it that spans the mark's box square to
+the move, mapped to the page. So a mark of several pieces (bars side by side,
+a glyph, a column of dots) ends where its last piece ends, as its box does,
+though the curve through its center may pass between its pieces; a single
+piece is read where the curve crosses it. The search goes back from the box's
+side to the last place with ink across it (a group's box can hold gaps), then
+forward while the ink goes on (a dot is drawn at its own pixel size, past a box
+that is only its point), then halves the last step. Steps are about half a
+pixel on the page, whatever the frame's unit: each one is sized by how fast
+the curve moves on the page there, so under `geo`, whose frame is in degrees,
+the search runs in pixels too. A mark that drew nothing across its box is the
+point at its center.
+
+The clearance is local. The label clears the drawing along the curve's
+direction from the exit point, not every part of it: a mark that bends round,
+or a wavy bar whose edge rises beside the exit point, can come nearer the
+label elsewhere than the gap. A label beside a wedge sits its gap past the
+wedge's side at its own radius, and in a ring of wedges with little room
+between them it sits on the next wedge, as an outset label beside a bar in a
+row of bars does.
+
+The auto label color asks whether the label sits inside its mark. Under a
+coordinate transform the label's laid-out box is not where it is drawn, so
+the page placement answers instead: the label is inside when none of its
+moves takes it past the mark's outline (`labelOnPage` passes this to the
+label's `fill`, and `sitsInside` in `elaborate.tsx` reads it). A mark with no
+filled region still has no inside.
+
+The labels a coord's content draws on the page are part of the coord's box,
+as its guides are: `placedLabelsBox` in `coord.tsx` lowers the coord's
+interior once through the identity, before the coord is placed, and reads how
+far its labels reach (`itemsBox` in `displayList/reach.ts`). See [Flattening the Scenegraph](/internals/layout/coord-flattening).
+
+Whether a page point is on the drawing is `itemsContain` in
+`displayList/reach.ts`, which reads the items as `itemsReach` there does (the
+reach a coord's box takes its labels' extent from): rects with their rounded
+corners, ellipses, and paths, their curves cut into short lines by the same
+path walker. A closed path is its geometry, filled by the nonzero rule; an
+open path has no inside, so its ink is its stroke, the path widened by half
+the stroke's width, butt at its ends. A text is its measured box, turned. A
+point on an edge is on the drawing. The exit search reads the drawing
+thousands of times, so a path's segments are filed once in a grid of cells
+(`segmentGrid`): a point reads only the ring edges that cross its row and
+the segments near it, which gives the same answer as reading them all.
+
+So the same rule places a label on a wedge, a dot, a bar drawn as a stroked
+line of a fixed pixel width, and a group of any of these, and no label reads
+whether its mark embeds an axis. An outset label on a polar wedge sits its
+gap past the wedge's outer arc. A label on a column of dots along the radius
+clears the outer dot; beside the column, it clears the angle where the column
+ends, which is where its inner dot ends, so it sits a little more than the gap
+from the middle dot.
+
+Through the identity the slide is a straight line and a mark that draws its
+box leaves it at its box's side, so the moves put the label where the
+constraints seated it (`placedText.test.ts` checks every position string).
+With no coordinate transform the label is drawn at its seat directly: there
+the layout's frame is the page, and the seat is already against the box.
+Where the transform folds a step to a point (the center of a polar space,
+along the angle), there is no direction, and the move's own direction is kept.
+
+An axis's tick label under a coord is placed by the same rule: its mark is
+its tick, a segment, and its one move runs along the tick, `LABEL_TICK_GAP`
+pixels past it (`axes/coordGuides.tsx`). A tick is not bent along its
+coordinate's line: it is drawn straight on the page, along the direction that
+line takes at the tick's point (at the center of a polar space, where the
+line is a point, the direction it would take). Its frame is the page, so its
+label slides along it there, through the identity. The guides need that point
+before the tick is drawn, to drop labels that overlap, so they place the
+label against the segment the tick will draw and hand the label its page
+point (`at`). An axis title is not placed against a mark: it sits past the
+tick labels of its whole axis, and its page point comes the same way.
+
+The room a label takes is claimed on the page, where it is drawn: the coord's
+box holds it (`placedLabelsBox`, above), not the space's frame.
 
 ## Placement strategies
 
