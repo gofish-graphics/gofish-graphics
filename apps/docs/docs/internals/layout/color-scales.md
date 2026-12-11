@@ -9,6 +9,8 @@ covers:
   - packages/gofish-graphics/src/ast/_node.ts
   - packages/gofish-graphics/src/color.ts
   - packages/gofish-graphics/src/colorModes.ts
+  - packages/gofish-graphics/src/ast/roles.ts
+  - packages/gofish-graphics/src/ast/theme.ts
 ---
 
 # GoFish Color Scales
@@ -273,6 +275,39 @@ black with the color's own alpha, so it keeps the color's opacity. A color
 culori cannot parse (e.g. `currentColor`) passes through a color op unchanged. A color with no
 color ops returns at once, before any parsing, since every data-bound color goes through
 `applyColorOps`.
+
+### Roles and themes
+
+`ast/roles.ts` declares two units with `Unit`: `Tone` (`ink`, `muted`,
+`accent`, `paper`) and `TextStyle` (`caption` to `title`, ordered). The
+default options of marks and guides are fixed values of them
+(`DEFAULT_TONE`): a rect's fill is `Tone("accent")`, a text's
+`Tone("ink")`, an axis's lines and text `Tone("muted")`. `ast/theme.ts`
+writes `Theme.light` and `Theme.dark` as plain `scales` records with the
+public API, and the pass reads `Theme.light` as the outermost statement of
+every render (`OUTERMOST_STATEMENTS`), so a render with no `scales` draws
+main's colors.
+
+A role is a hand-written value of its unit, so the pass binds it like any
+other: its domain is the unit's levels, its range is found by
+`rangeAround`, and the scale is declared, so it draws no legend. A
+palette entry that is itself a role (`Color.palette({ yes:
+Tone("accent") })`) is resolved in the scale's scope before the scale is
+made (`resolveRoleEntries`, `roleColor`), and a loop of roles is an error.
+
+The chrome and labels are made after the pass, so their roles are bound
+before lowering (`bindRolePaints`, called by `lowerToDisplayList`). Each
+such node reads the statements of its parent, its own `scales` first. A
+ring of chrome is around the chart's node, not under it, so `wrapRing`
+gives the ring its content's statements (`INTERNAL_dress`): a theme on a
+chart restyles its axes and legends. Guides drawn straight into the
+display list (the polar axes in `coord.tsx`, an `axisSpan`'s line, a
+label's color) read a role with `node.roleColor(value)`.
+
+`checkScaleKeys` accepts the keys `tone` and `textStyle` under any chart,
+since the guides elaborated after it read them.
+
+`Tone("paper")` paints nothing yet: no scope draws a page.
 
 ### Literal hex passthrough
 

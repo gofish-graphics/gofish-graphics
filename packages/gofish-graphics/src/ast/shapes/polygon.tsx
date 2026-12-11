@@ -27,6 +27,7 @@ import type { DisplayList } from "gofish-ir";
 import { lowerStyle, ringItem } from "../displayList/lowerHelpers";
 import { withWire } from "../wire";
 import { MARK_CHANNELS } from "../markChannels.generated";
+import { DEFAULT_TONE } from "../roles";
 
 export type Ring = [number, number][];
 
@@ -58,7 +59,7 @@ export type PolygonProps = {
  * under a `geo` coordinate space.
  */
 export const Polygon = ({
-  fill = "black",
+  fill = DEFAULT_TONE.ink,
   stroke = fill,
   strokeWidth = 0,
   opacity = 1,

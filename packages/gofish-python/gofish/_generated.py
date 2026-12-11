@@ -19,7 +19,7 @@ from . import ast as _ast
 from .ast import Mark, _channel
 
 if TYPE_CHECKING:
-    from .ast import ChunkKey, DatumValue, DistAccessor, FieldAccessor, FieldPredicate, LengthValue, Mark, StructAccessor
+    from .ast import ChunkKey, DatumValue, DistAccessor, FieldAccessor, FieldPredicate, LengthValue, Mark, StructAccessor, UnitValue
 
 
 # --- Nested option dicts -----------------------------------------------------
@@ -42,7 +42,7 @@ _OPTION_TYPES: Dict[str, Any] = {
     "Scales": ("record", ("ref", "ScaleEntry")),
     "ScaleEntry": ("object", {"domain": ("domain", ("ref", "ExtentDomain")), "color": ("color", ("ref", "Color")), "size": ("size", None)}),
     "ExtentDomain": ("object", {"kind": ("kind", None), "rounded": ("rounded", None)}),
-    "Color": ("tagged", "_tag", {"palette": ("object", {"_tag": ("_tag", None), "values": ("values", ("either", ("array", ("ref", "Pattern")), ("record", ("ref", "Pattern"))))}), "gradient": ("object", {"_tag": ("_tag", None), "stops": ("stops", None)})}),
+    "Color": ("tagged", "_tag", {"palette": ("object", {"_tag": ("_tag", None), "values": ("values", ("either", ("array", ("class", (("UnitValue", None),), ("ref", "Pattern"))), ("record", ("class", (("UnitValue", None),), ("ref", "Pattern")))))}), "gradient": ("object", {"_tag": ("_tag", None), "stops": ("stops", None)})}),
     "ChartOptions": ("object", {"w": ("w", ("ref", "Length")), "h": ("h", ("ref", "Length")), "coord": ("coord", None), "axes": ("axes", ("ref", "AxesOptions")), "legend": ("legend", ("ref", "LegendOptions")), "padding": ("padding", None), "scales": ("scales", ("ref", "Scales")), "effect": ("effect", ("either", ("array", ("ref", "Effect")), ("ref", "Effect"))), "schema": ("schema", None)}),
     "AxisDimsValue": ("ref", "AxisInterval"),
     "Partition": ("tagged", "kind", {"second": ("object", {"kind": ("kind", None), "every": ("every", None)}), "minute": ("object", {"kind": ("kind", None), "every": ("every", None)}), "hour": ("object", {"kind": ("kind", None), "every": ("every", None)}), "day": ("object", {"kind": ("kind", None), "every": ("every", None)}), "weekday": ("object", {"kind": ("kind", None), "start": ("start", None)}), "week": ("object", {"kind": ("kind", None), "every": ("every", None), "start": ("start", None)}), "month": ("object", {"kind": ("kind", None), "every": ("every", None)}), "quarter": ("object", {"kind": ("kind", None), "every": ("every", None)}), "year": ("object", {"kind": ("kind", None), "every": ("every", None)}), "step": ("object", {"kind": ("kind", None), "size": ("size", None)}), "thresholds": ("object", {"kind": ("kind", None), "thresholds": ("thresholds", None)}), "quantiles": ("object", {"kind": ("kind", None), "quantiles": ("quantiles", None)})}),

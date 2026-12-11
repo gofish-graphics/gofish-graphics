@@ -26,6 +26,7 @@ import {
   rectItemFromBox,
   roleFor,
 } from "../displayList/lowerHelpers";
+import { DEFAULT_TONE } from "../roles";
 type TextDimensions = {
   width: number;
   height: number;
@@ -139,7 +140,7 @@ const resolveTextLayout = (
 export const Text = ({
   key,
   text: textContent,
-  fill = "black",
+  fill = DEFAULT_TONE.ink,
   stroke,
   strokeWidth = 0,
   fontSize = 12,

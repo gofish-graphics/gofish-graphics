@@ -23,6 +23,7 @@ import {
   type PalettePaint,
   type ScalePatterns,
 } from "../paint";
+import { DEFAULT_TONE } from "../roles";
 
 /**
  * Legend elaboration: turn the resolved color scale into ordinary GoFish shapes
@@ -45,7 +46,7 @@ const SWATCH_SIZE = 10;
 const SWATCH_LABEL_GAP = 5; // gap between a swatch and its label
 const ROW_GAP = 8; // vertical gap between legend rows
 const LABEL_FONT_SIZE = 10;
-const LABEL_COLOR = "gray";
+const LABEL_COLOR = DEFAULT_TONE.muted;
 const LEGEND_CONTENT_GAP = 20; // gap between content and the legend column
 
 const SWATCH_TILES = 2; // a pattern swatch shows at least this many tiles each way

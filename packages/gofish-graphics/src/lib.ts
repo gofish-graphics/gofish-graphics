@@ -129,6 +129,10 @@ export { pluck, projectPath as project } from "./ast/datumProjection";
 // `Domain` is the family of what a unit's values are (one choice), and
 // `Trait` the family of their traits (a set).
 export { Unit } from "./ast/schema";
+// The built-in role units, whose values name a job (`Tone("muted")`), and
+// the themes, plain `scales` records that state their ranges (#1324).
+export { Tone, TextStyle } from "./ast/roles";
+export * as Theme from "./ast/theme";
 export * as Domain from "./families/domain";
 export * as Trait from "./families/trait";
 export type {

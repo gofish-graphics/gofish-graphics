@@ -526,6 +526,10 @@ export default defineConfig({
               items: [
                 { text: "chart", link: "/js/api/core/chart" },
                 { text: "Schema", link: "/js/api/core/schema" },
+                {
+                  text: "Tone / TextStyle / Theme",
+                  link: "/js/api/core/theme",
+                },
                 { text: "Calendar", link: "/js/api/core/calendar" },
                 { text: "flow", link: "/js/api/core/flow" },
                 { text: "mark", link: "/js/api/core/mark" },
@@ -678,6 +682,10 @@ export default defineConfig({
               items: [
                 { text: "chart", link: "/python/api/core/chart" },
                 { text: "Schema", link: "/python/api/core/schema" },
+                {
+                  text: "Tone / TextStyle / Theme",
+                  link: "/python/api/core/theme",
+                },
                 { text: "Calendar", link: "/python/api/core/calendar" },
                 { text: "flow", link: "/python/api/core/flow" },
                 { text: "mark", link: "/python/api/core/mark" },

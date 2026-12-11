@@ -3,7 +3,6 @@
 // </gofish-wiki>
 
 import type { DisplayList } from "gofish-ir";
-import { color6 } from "../../color";
 import { shapeColor, resolvePaint, type PaintValue } from "../paint";
 import { displayTranslate, type Dimensions } from "../dims";
 import {
@@ -37,6 +36,7 @@ import { numbers } from "../solver/arith";
 import { axisName } from "../constraints/shared";
 import { createMark } from "../withGoFish";
 import { MARK_CHANNELS } from "../markChannels.generated";
+import { DEFAULT_TONE } from "../roles";
 
 const DEFAULT_SIZE = 16;
 
@@ -81,7 +81,7 @@ export type RegionProps = {
  */
 export const Region = ({
   key,
-  fill = color6[0],
+  fill = DEFAULT_TONE.accent,
   stroke = fill,
   strokeWidth = 0,
   opacity = 1,

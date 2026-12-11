@@ -67,6 +67,7 @@ import {
   nominalMs,
   zoned,
 } from "../calendar";
+import { DEFAULT_TONE } from "../roles";
 
 /**
  * Axis elaboration: turn an inferred axis into ordinary GoFish shapes +
@@ -94,7 +95,7 @@ const LABEL_TICK_GAP = 3; // gap between a continuous label and its tick mark
 const ORDINAL_LABEL_GAP = 8; // gap between content edge and the ordinal label row
 const AXIS_CONTENT_GAP = 6; // gap between axis line and content
 const LABEL_FONT_SIZE = 10;
-const AXIS_COLOR = "gray";
+const AXIS_COLOR = DEFAULT_TONE.muted;
 const TIME_OUTER_TICK_LEN = 8; // a time axis's ticks for its outer rows
 const ROW_GAP = 2; // gap between two label rows of an axis on one dim
 
@@ -1721,7 +1722,7 @@ export async function elaborateChrome(
 // for a category axis with no slots.
 
 export const TITLE_FONT_SIZE = 11;
-export const TITLE_COLOR = "gray";
+export const TITLE_COLOR = DEFAULT_TONE.muted;
 
 /** The title of the axis on `dim` from the chart's `axes` options: it is
  *  titled only when `axes` turns it on (`true`, or a dim's entry that is not

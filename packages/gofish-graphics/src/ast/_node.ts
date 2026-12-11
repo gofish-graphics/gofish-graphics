@@ -92,7 +92,14 @@ import {
 } from "./data";
 import { color6 } from "../color";
 import { hasUnits, tieUnit, Units, withUnits } from "./measure";
-import { isUnitValue, orderByLevels, type HasLevels } from "./schema";
+import {
+  isUnitValue,
+  orderByLevels,
+  type HasLevels,
+  type Level,
+} from "./schema";
+import { DatumValueImpl } from "./data";
+import * as Theme from "./theme";
 import {
   hasOrigin,
   CONTINUOUS,
@@ -323,9 +330,81 @@ const statesColor = (scales: Scales | undefined): boolean =>
   typeof scales === "object" &&
   Object.values(scales).some((entry) => entry?.color !== undefined);
 
+/** The statements every render is drawn inside, outermost: the light
+ *  theme (`ast/theme.ts`), as if a chart around the render stated it. */
+const OUTERMOST_STATEMENTS: readonly Scales[] = [Theme.light];
+
 /** Whether a domain holds numbers, which a gradient maps. */
-const hasNumbers = (domain: ColorDomain): boolean =>
+const hasNumbers = (domain: Pick<ColorDomain, "values">): boolean =>
   domain.values.some((v) => typeof v === "number");
+
+/**
+ * The paint a value of a unit written by hand (`Tone("muted")`,
+ * `isUnitValue`) is drawn with under `statements` (nearest first): the
+ * range of its unit found as any value's is ({@link rangeAround}), at the
+ * value's place among the levels the unit declares. A palette entry that
+ * is itself such a value is resolved the same way, so
+ * `Color.palette({ yes: Tone("accent") })` draws the theme's accent; a
+ * loop is an error. Undefined when the range has no paint for it (a
+ * gradient, which needs a domain of numbers a hand-written value does not
+ * have).
+ */
+const roleColor = (
+  value: DatumValueImpl,
+  statements: readonly Scales[],
+  seen: readonly unknown[] = []
+): PalettePaint | undefined => {
+  const v: unknown = value.datum;
+  const levels = value.fieldType?.HasLevels?.levels ?? [];
+  const range = rangeAround(statements, {
+    names: new Set(colorNames(value)),
+    values: levels.length > 0 ? [...levels] : [v],
+  });
+  if (range !== undefined && range._tag === "gradient") return undefined;
+  const i = Math.max(0, levels.indexOf(v as Level));
+  const paint =
+    range === undefined
+      ? isLiteralColor(v)
+        ? (v as string)
+        : color6[i % color6.length]
+      : assignPaletteColor(range, String(v), i);
+  if (!isUnitValue(paint)) return paint;
+  const key = `${(paint as DatumValueImpl).fieldType?.HasUnit?.unit}:${String(getValue(paint))}`;
+  if (seen.includes(key))
+    throw new Error(
+      `[gofish] the color of ${key} refers back to itself through ` +
+        `${seen.join(" -> ")}: a palette entry that is a value of a unit ` +
+        `must reach a color.`
+    );
+  return roleColor(paint as DatumValueImpl, statements, [...seen, key]);
+};
+
+/** `range` with each palette entry that is a value of a unit written by
+ *  hand replaced by the paint it resolves to under `statements`
+ *  ({@link roleColor}), so the scale draws, and compares by, the paints
+ *  its scope gives them. */
+const resolveRoleEntries = (
+  range: ColorConfig | undefined,
+  statements: readonly Scales[]
+): ColorConfig | undefined => {
+  if (range?._tag !== "palette" || typeof range.values === "string")
+    return range;
+  const values = range.values;
+  const has = Array.isArray(values)
+    ? values.some(isUnitValue)
+    : Object.values(values).some(isUnitValue);
+  if (!has) return range;
+  const at = (p: PalettePaint): PalettePaint =>
+    isUnitValue(p)
+      ? (roleColor(p as unknown as DatumValueImpl, statements) ?? "none")
+      : p;
+  return {
+    ...range,
+    values: Array.isArray(values)
+      ? values.map(at)
+      : Object.fromEntries(Object.entries(values).map(([k, p]) => [k, at(p)])),
+  };
+};
 
 /** The color range `statements` (nearest first) give the values of
  *  `domain`: the nearest that states a `color` in an entry its values
@@ -335,7 +414,7 @@ const hasNumbers = (domain: ColorDomain): boolean =>
  *  key, however near. */
 const rangeAround = (
   statements: readonly Scales[],
-  domain: ColorDomain
+  domain: Pick<ColorDomain, "names" | "values">
 ): ColorConfig | undefined => {
   for (const scales of statements) {
     if (typeof scales !== "object") continue;
@@ -1694,7 +1773,7 @@ export class GoFishNode {
       const isScope = n === this || startsScope(n._scales);
       n._colorScales = isScope ? new Map() : undefined;
       n._colorScopes = isScope ? [n, ...outer] : outer;
-      const around = parent?._colorStatements ?? [];
+      const around = parent?._colorStatements ?? OUTERMOST_STATEMENTS;
       n._colorStatements = statesColor(n._scales)
         ? [n._scales!, ...around]
         : around;
@@ -1738,7 +1817,11 @@ export class GoFishNode {
         for (const [paint, domain] of h._paintDomains ?? []) {
           let unit = byDomain.get(domain);
           if (unit === undefined) {
-            unit = drawnScale(domain, rangeAround(statements, domain), found);
+            unit = drawnScale(
+              domain,
+              resolveRoleEntries(rangeAround(statements, domain), statements),
+              found
+            );
             byDomain.set(domain, unit);
           }
           h._paintScales!.set(paint, unit);
@@ -1746,6 +1829,60 @@ export class GoFishNode {
       }
     }
     return found;
+  }
+
+  /**
+   * Bind the values of a unit written by hand (`Tone("muted")`) that nodes
+   * made after the color pass hold: the chrome and labels elaboration adds
+   * (an axis's ticks and text, a legend's labels, a `.label()`'s text),
+   * whose default paints refer to roles. Such a value never joins a
+   * domain (its unit declares its values), so binding it late changes no
+   * scale: it is drawn with the paint the statements around its node give
+   * it ({@link roleColor}), as the pass would have. A node the pass did
+   * not visit takes its parent's color scopes and statements, its own
+   * `scales` first. Run once, before lowering.
+   */
+  public bindRolePaints(): void {
+    for (const n of breadthFirst(this))
+      for (const h of n.paintHolders())
+        for (const paint of h.heldDataPaints()) {
+          if (!isUnitValue(paint) || h._paintScales?.has(paint)) continue;
+          const drawn = roleColor(paint, n.colorStatements());
+          (h._paintScales ??= new Map()).set(paint, {
+            color: new Map(
+              drawn === undefined ? [] : [[getValue(paint), drawn]]
+            ),
+            declared: true,
+          });
+        }
+  }
+
+  /** The `scales` statements around this node, nearest first, which the
+   *  color pass set (`resolveColorScale`); for a node made after the pass,
+   *  its own `scales` first and then its parent's. */
+  private colorStatements(): readonly Scales[] {
+    if (this._colorStatements !== undefined) return this._colorStatements;
+    const around = this.parent?.colorStatements() ?? OUTERMOST_STATEMENTS;
+    return (this._colorStatements = statesColor(this._scales)
+      ? [this._scales!, ...around]
+      : around);
+  }
+
+  /** Draw this node, made after the color pass to dress `content` (a ring
+   *  of chrome around a chart), in the scopes of the content: a chart's
+   *  axes and legends are the chart's, so a theme its `scales` states
+   *  restyles them too, though the ring is around the chart's node. */
+  public INTERNAL_dress(content: GoFishNode): void {
+    this._colorStatements ??= content._colorStatements;
+  }
+
+  /** The color a value of a unit written by hand (`Tone("muted")`) is
+   *  drawn with at this node: what its scopes' statements give it. For a
+   *  guide drawn straight into the display list (a polar axis), which has
+   *  no node of its own to hold the paint. */
+  public roleColor(value: DatumValueImpl): string | undefined {
+    const paint = roleColor(value, this.colorStatements());
+    return typeof paint === "string" ? paint : undefined;
   }
 
   /**

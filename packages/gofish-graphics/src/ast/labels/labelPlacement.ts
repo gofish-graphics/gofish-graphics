@@ -4,6 +4,7 @@
 
 import { evalFieldValues, FieldExpr, FieldExprWire } from "../fieldExpr";
 import { resolveColumn } from "../channels";
+import type { DatumValueImpl } from "../data";
 import type { Placement } from "../../families/placement";
 import type { Nodes } from "../nodeSelection";
 import type { LabelBackground, LabelHalo } from "./labelNode";
@@ -33,7 +34,8 @@ export interface LabelOptions {
   /** A filled box behind the text. */
   background?: LabelBackground;
   fontSize?: number;
-  color?: string;
+  /** A color, or a role (`Tone("ink")`). */
+  color?: string | DatumValueImpl;
   offset?: number;
   rotate?: number;
   /** Passed straight through to the label's `Text` node; defaults to the

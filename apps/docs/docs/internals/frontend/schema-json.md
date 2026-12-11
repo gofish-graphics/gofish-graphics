@@ -822,8 +822,15 @@ for the API.
                 "description": "Font size in pixels."
               },
               "color": {
-                "type": "string",
-                "description": "Label color. Omitted, it is chosen to contrast with the mark."
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/$defs/UnitValue"
+                  }
+                ],
+                "description": "Label color: a color, or a role (Tone(\"ink\")), drawn with the color its scopes give it. Omitted, it is chosen to contrast with the mark."
               },
               "offset": {
                 "$ref": "#/$defs/Number",
@@ -4575,6 +4582,9 @@ for the API.
                       },
                       {
                         "$ref": "#/$defs/Pattern"
+                      },
+                      {
+                        "$ref": "#/$defs/UnitValue"
                       }
                     ]
                   }
@@ -4588,6 +4598,9 @@ for the API.
                       },
                       {
                         "$ref": "#/$defs/Pattern"
+                      },
+                      {
+                        "$ref": "#/$defs/UnitValue"
                       }
                     ]
                   }

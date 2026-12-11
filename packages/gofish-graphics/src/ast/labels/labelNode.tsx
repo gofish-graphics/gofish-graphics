@@ -17,6 +17,7 @@ import {
 } from "../geometry/plane";
 import type { HalfSize } from "./collide";
 import type { LabelBackdrop } from "./autoLabelColor";
+import type { DatumValueImpl } from "../data";
 
 /** A text outline painted behind the glyphs (SVG `paint-order: stroke`),
  *  so a label stays legible over lines and fills. */
@@ -72,7 +73,10 @@ export type LabelNodeOptions = {
   /** The text color, or a function that picks it when the label is lowered
    *  (the auto color reads where the label landed), given the paint the
    *  label draws behind its own glyphs. */
-  fill: string | ((node: GoFishNode, backdrop: LabelBackdrop) => string);
+  fill:
+    | string
+    | DatumValueImpl
+    | ((node: GoFishNode, backdrop: LabelBackdrop) => string);
   /** A fixed rotation in degrees, clockwise on screen. */
   rotate?: number;
   halo?: LabelHalo;
@@ -226,7 +230,11 @@ export function LabelText(opts: LabelNodeOptions): LabelNode {
         // The glyph anchor: the start of the baseline.
         const [gx, gy] = turnPoint([-w / 2, -h / 2 + ascent], deg, [cx, cy]);
         const fill =
-          typeof opts.fill === "string" ? opts.fill : opts.fill(self, backdrop);
+          typeof opts.fill === "string"
+            ? opts.fill
+            : typeof opts.fill === "function"
+              ? opts.fill(self, backdrop)
+              : self.roleColor(opts.fill);
         const style = lowerStyle({
           fill,
           stroke: backdrop.halo,

@@ -482,8 +482,8 @@ export const LABEL_OPTIONS: FieldGroup = group({
   },
   fontSize: { type: t.number, doc: "Font size in pixels." },
   color: {
-    type: t.string,
-    doc: "Label color. Omitted, it is chosen to contrast with the mark.",
+    type: t.union(t.string, t.ref("UnitValue")),
+    doc: 'Label color: a color, or a role (Tone("ink")), drawn with the color its scopes give it. Omitted, it is chosen to contrast with the mark.',
   },
   offset: {
     type: t.number,
@@ -1439,8 +1439,9 @@ function strategyType(
   return t.union(...kindBranches(family, only));
 }
 
-/** A paint a `Color.palette` holds: a color or a pattern. */
-const PALETTE_PAINT = t.union(t.string, t.ref("Pattern"));
+/** A paint a `Color.palette` holds: a color, a pattern, or a value of a
+ *  unit (`Tone("accent")`), drawn with the color its scope gives it. */
+const PALETTE_PAINT = t.union(t.string, t.ref("Pattern"), t.ref("UnitValue"));
 
 /** What an `effect` option takes: an `Effect` strategy or a list of them
  *  applied in order. */
@@ -1737,6 +1738,7 @@ export const AUTHORED_REFS: Readonly<
   DistAccessor: { pyClass: "DistAccessor", tag: "dist" },
   ChunkKey: { pyClass: "ChunkKey", tag: "chunk" },
   DatumValue: { pyClass: "DatumValue", tag: "datum" },
+  UnitValue: { pyClass: "UnitValue", tag: "unitValue" },
   LabelIR: {},
   TranslateIR: {},
   BridgeLambdaSentinel: {},

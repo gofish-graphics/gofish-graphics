@@ -36,6 +36,7 @@ import {
 } from "./underlyingSpace";
 import { unitVarNames, type Quantity, type UnitVar } from "./measure";
 import { getQuantity, getValueField, isValue } from "./data";
+import { ROLE_UNIT_NAMES } from "./roles";
 import type { Size } from "./dims";
 import type {
   Color as ColorRange,
@@ -525,7 +526,11 @@ export const checkScaleKeys = (
           );
         continue;
       }
-      if (named.names.has(key)) continue;
+      // A role unit (`tone`, `textStyle`) is read under every chart: the
+      // defaults of its marks and of the guides elaborated after this check
+      // refer to it (`ast/roles.ts`), so a theme spread into any chart is
+      // read there.
+      if (named.names.has(key) || ROLE_UNIT_NAMES.includes(key)) continue;
       const units = [...named.firsts];
       throw new Error(
         `${where}: scales names "${key}", which is no scale under it. A ` +

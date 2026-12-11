@@ -1199,6 +1199,32 @@ class TestSchema:
         with pytest.raises(ValueError, match=r"a value of the unit is a number"):
             Unit("USD")("lots")
 
+    def test_roles_and_themes(self):
+        # The built-in role units and a theme spread into `scales`: the
+        # palette's roles cross the wire as unit values (JS roles.test.ts).
+        from gofish import Tone, TextStyle, Theme, Color
+
+        assert Tone.name == "tone" and TextStyle.name == "textStyle"
+        ir = (
+            chart(
+                [{"k": "a", "v": 1, "yes": "y"}],
+                scales={
+                    **Theme.dark,
+                    "yes": {"color": Color.palette({"y": Tone("accent")})},
+                },
+            )
+            .flow(spread(by="k", dir="x"))
+            .mark(rect(h="v", fill="yes"))
+            .to_ir()["root"]
+        )
+        scales = ir["options"]["scales"]
+        assert scales["tone"]["color"]["values"]["accent"] == "#ffac8a"
+        assert scales["yes"]["color"]["values"]["y"] == {
+            "type": "unitValue",
+            "unit": Tone.type,
+            "value": "accent",
+        }
+
     def test_unit_is_a_definition(self):
         usd = Unit("USD")
         assert usd.name == "USD" and repr(usd) == "Unit('USD')"

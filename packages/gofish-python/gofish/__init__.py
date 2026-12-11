@@ -84,6 +84,8 @@ from . import shape as Shape
 from . import spacing as Spacing
 from . import tiling as Tiling
 from . import trait as Trait
+from . import theme as Theme
+from .roles import Tone, TextStyle
 
 __all__ = [
     "chart",
@@ -99,6 +101,9 @@ __all__ = [
     "Unit",
     "Domain",
     "Trait",
+    "Tone",
+    "TextStyle",
+    "Theme",
     "Calendar",
     "ref",
     "arrow",

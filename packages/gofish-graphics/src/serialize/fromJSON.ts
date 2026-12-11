@@ -347,9 +347,30 @@ function resolveHeldNodes(
   for (const [key, value] of Object.entries(opts)) {
     const field = accepted[key];
     if (field !== undefined)
-      out[key] = Frontend.mapHeldNodes(field.type, value, nodes);
+      out[key] = readUnitValues(
+        Frontend.mapHeldNodes(field.type, value, nodes)
+      );
   }
   return out;
+}
+
+/** `value` with each value of a unit on the wire (`{ type: "unitValue" }`,
+ *  a palette's `Tone("accent")`) read back as the unit called with it.
+ *  Only plain objects and lists are walked, so the nodes already rebuilt
+ *  in it are left as they are. */
+function readUnitValues(value: any): any {
+  if (Array.isArray(value)) return value.map(readUnitValues);
+  if (
+    value === null ||
+    typeof value !== "object" ||
+    Object.getPrototypeOf(value) !== Object.prototype
+  )
+    return value;
+  if (value.type === "unitValue")
+    return unitValue(UnitDefinition.of(value.unit), value.value);
+  return Object.fromEntries(
+    Object.entries(value).map(([k, v]) => [k, readUnitValues(v)])
+  );
 }
 
 /** Options with a `coord` read back as the coordinate transform it

@@ -664,6 +664,21 @@ function walkRefType(
     case "StructAccessor":
       walkStructAccessor(value, path, ctx);
       return;
+    case "UnitValue":
+      // On the wire a unit value is tagged "unitValue"; as JS authors it
+      // (`Tone("accent")`) it is a datum value that records its unit, as
+      // a channel takes it (`walkChannelValue`).
+      if (isObject(value) && value.type === "datum" && "fieldType" in value)
+        return;
+      if (!isObject(value) || value.type !== "unitValue") {
+        ctx.errors.push({
+          path,
+          message: `expected a value of a unit (Tone("accent")), got ${JSON.stringify(value)}`,
+        });
+        return;
+      }
+      walkChannelValue(value, path, ctx);
+      return;
     case "DistAccessor":
       if (!isObject(value) || value.type !== "dist") {
         ctx.errors.push({

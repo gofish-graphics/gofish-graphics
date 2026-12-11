@@ -21,6 +21,8 @@ import {
   Constraint,
   Unit,
   Trait,
+  Tone,
+  Theme,
 } from "../../src/lib";
 import { penguins } from "../../src/data/penguins";
 import { seafood } from "../../src/data/catch";
@@ -230,45 +232,37 @@ const totals = lakeTotals.map((d) => ({
   top: d.count === maxTotal ? "yes" : "no",
 }));
 
-const highlight = (t: Theme & { accent: string }) => {
+/** The highlight, on the real API: the palette maps the data onto roles,
+ *  and the theme spread into `scales` states the roles' colors. A theme
+ *  draws no page yet (`Tone("paper")` paints nothing), so the dark story
+ *  sets its container's background to the dark paper by hand. */
+const highlight = (theme: object, paper?: string) => {
   const container = initializeContainer();
   container.style.display = "inline-block";
-  restyleChrome(container, t);
+  if (paper) container.style.background = paper;
   chart(totals, {
     w: 360,
     h: 220,
-    // Today: the theme's accent and muted written as literal colors.
-    scales: { top: { color: Color.palette({ yes: t.accent, no: t.muted }) } },
+    scales: {
+      ...theme,
+      top: {
+        color: Color.palette({ yes: Tone("accent"), no: Tone("muted") }),
+      },
+    },
   })
     .flow(spread({ by: "lake", dir: "x" }))
     .mark(
       rect({ h: "count", fill: "top" }).label("count", {
         placement: "outset-top",
-        fontSize: roles(t.body).label,
-        color: t.ink,
+        color: Tone("ink"),
       })
     )
     .render(container, { legend: false });
   return container;
 };
 
-/* PROPOSED (theme: light):
-chart(totals, {
-  scales: { top: { color: Color.palette({ yes: Color.accent, no: Color.muted }) } },
-})
-  .flow(spread({ by: "lake", dir: "x" }))
-  .mark(rect({ h: "count", fill: "top" }).label("count"));
-*/
 export const HighlightLight: StoryObj = {
-  render: () =>
-    highlight({
-      body: 12,
-      ink: "#222",
-      muted: "#c9c9c9",
-      accent: "#e4572e",
-      paper: "#ffffff",
-      chrome: "#767676",
-    }),
+  render: () => highlight(Theme.light),
 };
 
 // ─── C. Ranges and `scales` together (real renders) ─────────────────────────
@@ -339,23 +333,8 @@ export const RainOwn: StoryObj = {
   },
 };
 
-/* PROPOSED (theme: dark; same chart code as HighlightLight):
-chart(totals, {
-  scales: { top: { color: Color.palette({ yes: Color.accent, no: Color.muted }) } },
-})
-  .flow(spread({ by: "lake", dir: "x" }))
-  .mark(rect({ h: "count", fill: "top" }).label("count"));
-*/
 export const HighlightDark: StoryObj = {
-  render: () =>
-    highlight({
-      body: 12,
-      ink: "#c9c9d3",
-      muted: "#4a4a57",
-      accent: "#ffac8a",
-      paper: "#16161d",
-      chrome: "#c9c9d3",
-    }),
+  render: () => highlight(Theme.dark, "#16161d"),
 };
 
 // ─── D. Text size that follows a data column (depth) ────────────────────────
@@ -1188,4 +1167,24 @@ export const RowAt: StoryObj = {
     corpus((container) =>
       lakeRow({ count: { domain: [0, 200], size: 40 } }).render(container)
     ),
+};
+
+// One panel in the dark theme: `Theme.dark` spread into the right chart's
+// `scales` restyles its bars and axes; the left chart keeps the light theme
+// around it. A theme draws no page yet, so the panel has no dark background
+// of its own.
+const lakeBars = (scales: object) =>
+  chart(totals, { w: 240, h: 160, scales })
+    .flow(spread({ by: "lake", dir: "x" }))
+    .mark(rect({ h: "count" }));
+
+export const ThemeOnePanel: StoryObj = {
+  render: () => {
+    const container = initializeContainer();
+    spread({ dir: "x", spacing: 40 }, [
+      lakeBars({}),
+      lakeBars({ ...Theme.dark }),
+    ]).render(container, {});
+    return container;
+  },
 };
