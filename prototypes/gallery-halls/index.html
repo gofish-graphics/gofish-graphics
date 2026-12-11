@@ -6,7 +6,7 @@
     <title>GoFish gallery halls prototype</title>
     <meta
       name="claude:search"
-      content="A prototype of the GoFish example gallery split into ten halls. You walk down a white museum corridor in 3D, pick a doorway, and browse that hall's framed visualizations on a flat wall, or jump between halls with the directory bar and search across all works. It uses the gallery's paper walls, wood floor, picture frames, plaques and spotlights."
+      content="A prototype of the GoFish example gallery split into halls. You walk down a white museum corridor in 3D (three.js), pick a doorway, and browse that hall's framed visualizations on a flat wall, or jump between halls with the directory bar and search across all works. It uses the gallery's paper walls, wood floor, picture frames, plaques and spotlights."
     />
     <link
       rel="stylesheet"
@@ -256,8 +256,7 @@
       }
 
       /* =====================================================================
-         THE CORRIDOR: real CSS 3D. #world is the camera-transformed space;
-         every plane is positioned with transform-origin 0 0 in world units.
+         THE CORRIDOR: one WebGL canvas (three.js), drawn on demand.
          ===================================================================== */
       .corridor-view {
         background: var(--paper);
@@ -268,312 +267,31 @@
       .corr-scene {
         position: absolute;
         inset: 0;
-        perspective-origin: 50% 50%;
         overflow: hidden;
       }
-      .corr-world {
-        position: absolute;
-        left: 50%;
-        top: 50%;
-        width: 0;
-        height: 0;
-        transform-style: preserve-3d;
-      }
-      .corr-world .p {
-        position: absolute;
-        left: 0;
-        top: 0;
-        transform-origin: 0 0;
-      }
-      .corr-world .c3d {
-        transform-style: preserve-3d;
+      .corr-canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
       }
       .corridor-view.moving {
         pointer-events: none;
       }
-
-      /* wall segments: the paper, with the docs wall's top and bottom shading */
-      .seg {
-        background-color: var(--paper);
-        background-image:
-          linear-gradient(
-            180deg,
-            rgba(40, 28, 14, 0.12),
-            rgba(40, 28, 14, 0) 16%,
-            rgba(40, 28, 14, 0) 74%,
-            rgba(40, 28, 14, 0.13)
-          ),
-          var(--paper-tex);
-        background-repeat: no-repeat, repeat;
+      .corridor-view.turning .corr-hint,
+      .corridor-view.turning .corr-vignette {
+        display: none;
       }
-      .baseboard {
-        background: linear-gradient(
-          180deg,
-          #d9cdb6,
-          #c4b596 38%,
-          #8a765a 39%,
-          #6f5c44 100%
-        );
-      }
-      .ceiling {
-        background-color: #f1ebdf;
-        background-image:
-          linear-gradient(
-            90deg,
-            rgba(60, 44, 26, 0.1),
-            rgba(60, 44, 26, 0) 14%,
-            rgba(60, 44, 26, 0) 86%,
-            rgba(60, 44, 26, 0.1)
-          ),
-          var(--paper-tex);
-        background-size:
-          auto,
-          600px 600px;
-      }
-      .ceil-rail {
-        background: linear-gradient(90deg, #2a241e, #5b5048 50%, #2a241e);
-      }
-      .floor3d {
-        background-color: var(--desk);
-        background-image:
-          linear-gradient(
-            90deg,
-            rgba(20, 12, 6, 0.35),
-            rgba(20, 12, 6, 0) 12%,
-            rgba(20, 12, 6, 0) 88%,
-            rgba(20, 12, 6, 0.35)
-          ),
-          var(--planks), var(--wood),
-          linear-gradient(180deg, #5a4936, #6b5a47 50%, #7a6850);
-        background-size:
-          auto,
-          auto,
-          800px 480px,
-          auto;
-        background-repeat: no-repeat, repeat, repeat, no-repeat;
-      }
-      .pool {
-        border-radius: 50%;
-        background: radial-gradient(
-          ellipse at center,
-          rgba(255, 232, 176, 0.5) 0%,
-          rgba(255, 228, 166, 0.22) 42%,
-          rgba(255, 226, 160, 0) 72%
-        );
-      }
-      .endwall3d {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        text-align: center;
-        padding-bottom: 60px;
-      }
-      .endwall3d .big {
-        font-family: "Fraunces", serif;
-        font-weight: 800;
-        font-size: 120px;
-        letter-spacing: -0.025em;
-        line-height: 1;
-      }
-      .endwall3d .big em {
-        font-style: normal;
-        color: var(--accent-deep);
-      }
-      .endwall3d .small {
-        font-family: "Architects Daughter", cursive;
-        color: var(--ink-soft);
-        font-size: 44px;
-        margin-top: 18px;
-      }
-
-      /* a doorway: casing on the wall, recess planes behind it, a dark room
-         with a warm glow at the back, and a transparent focusable button */
-      .casing {
-        border: 14px solid #5e4127;
-        border-bottom: 0;
-        border-image: linear-gradient(135deg, #8a6440, #5e4127 45%, #3f2914) 1;
-        box-shadow: 0 0 18px rgba(38, 28, 18, 0.25);
-      }
-      .jamb {
-        background: linear-gradient(90deg, #e6dccb, #b9aa8e);
-      }
-      .rwall {
-        background: linear-gradient(90deg, #2a2018, #3d2c1c 70%, #5a4128);
-      }
-      .rceil {
-        background: linear-gradient(180deg, #241b14, #3a2a1c);
-      }
-      .rfloor {
-        background:
-          radial-gradient(
-            60% 70% at 50% 100%,
-            rgba(255, 206, 128, 0.75),
-            rgba(200, 130, 60, 0.25) 55%,
-            rgba(0, 0, 0, 0) 80%
-          ),
-          linear-gradient(180deg, #3a2a1a, #5a4028);
-      }
-      .lintel {
-        background: linear-gradient(180deg, #cdbfa4, #8f7f64);
-      }
-      .beyond {
-        background:
-          radial-gradient(
-            70% 46% at 50% 96%,
-            rgba(255, 214, 140, 0.95) 0%,
-            rgba(232, 168, 82, 0.6) 34%,
-            rgba(120, 80, 40, 0) 78%
-          ),
-          radial-gradient(
-            80% 50% at 50% 18%,
-            rgba(255, 226, 170, 0.3) 0%,
-            rgba(255, 226, 170, 0) 70%
-          ),
-          linear-gradient(180deg, #1d1813, #2e2216 70%, #4a3420);
-      }
-      .door-hit {
-        background: transparent;
-        border: 0;
-        padding: 0;
-        cursor: pointer;
-      }
-      .door-hit:focus-visible {
-        outline: 6px solid var(--accent);
-        outline-offset: 6px;
-      }
-      .door-hit:hover + .door-hover,
-      .door-hit:focus-visible + .door-hover {
-        opacity: 1;
-      }
-      .door-hover {
-        opacity: 0;
-        pointer-events: none;
-        background: radial-gradient(
-          70% 60% at 50% 85%,
-          rgba(255, 222, 150, 0.55),
-          rgba(255, 220, 150, 0) 80%
-        );
-        transition: opacity 0.25s ease;
-      }
-
-      /* the blade sign: hung perpendicular to the wall, so it faces the camera */
-      .blade {
-        backface-visibility: hidden;
-        cursor: pointer;
-        background: none;
-        border: 0;
-        padding: 0;
-        text-align: left;
-      }
-      .blade .rod {
+      /* the doorways as buttons for the keyboard, visually hidden (the canvas
+         shows their focus as a ring around the door) */
+      .door-keys button {
         position: absolute;
-        left: -42px;
-        right: 18px;
-        top: -34px;
-        height: 8px;
-        border-radius: 4px;
-        background: linear-gradient(180deg, #6b6058, #2f2822);
-      }
-      .blade.right .rod {
-        left: 18px;
-        right: -42px;
-      }
-      .blade .chain {
-        position: absolute;
-        top: -28px;
-        width: 3px;
-        height: 30px;
-        background: repeating-linear-gradient(
-          180deg,
-          #4a4038 0 5px,
-          #8a7e72 5px 7px
-        );
-      }
-      .blade .board {
-        display: block;
-        background: linear-gradient(180deg, #fdf9f0, #efe5d0);
-        border: 4px solid #2c2620;
-        border-radius: 6px;
-        padding: 16px 20px 18px;
-        box-shadow:
-          0 3px 0 rgba(0, 0, 0, 0.12),
-          0 14px 30px rgba(25, 18, 10, 0.25),
-          inset 0 0 0 3px rgba(227, 170, 47, 0.35);
-      }
-      .blade .nm {
-        display: block;
-        font-family: "Fraunces", serif;
-        font-weight: 700;
-        font-size: 40px;
-        line-height: 1.02;
-        letter-spacing: -0.012em;
-        color: var(--ink);
-      }
-      .blade .ct {
-        display: flex;
-        justify-content: space-between;
-        align-items: baseline;
-        margin-top: 10px;
-        font-family: "Spline Sans Mono", monospace;
-        font-size: 20px;
-        color: var(--accent-deep);
-      }
-      .blade:hover .board,
-      .blade:focus-visible .board {
-        border-color: var(--accent-deep);
-      }
-      .blade:focus-visible {
-        outline: none;
-      }
-      .blade:focus-visible .board {
-        outline: 6px solid var(--accent);
-        outline-offset: 4px;
-      }
-
-      /* small framed teasers on the corridor walls */
-      .teaser {
-        cursor: pointer;
-      }
-      .wash {
-        pointer-events: none;
-        background: radial-gradient(
-          118% 85% at 50% -4%,
-          rgba(255, 238, 194, 0.7) 0%,
-          rgba(255, 231, 176, 0.42) 26%,
-          rgba(255, 226, 166, 0.2) 52%,
-          rgba(255, 223, 158, 0) 88%
-        );
-        clip-path: polygon(40% 0, 60% 0, 100% 100%, 0% 100%);
-      }
-      .visitor svg {
-        display: block;
-        overflow: visible;
-        color: var(--fig);
-      }
-      .visitor-shadow {
-        border-radius: 50%;
-        background: radial-gradient(
-          ellipse at center,
-          rgba(20, 14, 8, 0.45),
-          rgba(20, 14, 8, 0) 70%
-        );
-      }
-
-      /* depth fog (see buildFog): paper overlays in front of the corridor's
-         surfaces, each with a gradient strip that slides with the camera */
-      .fogbox {
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        border: 0;
         overflow: hidden;
-        pointer-events: none;
-      }
-      .fogstrip {
-        position: absolute;
-        left: 0;
-        top: 0;
-      }
-      .fogend {
-        background: #f7f2e9;
-        pointer-events: none;
+        clip-path: inset(50%);
+        white-space: nowrap;
       }
       /* a soft darkening at the screen's corners (not fog) */
       .corr-vignette {
@@ -623,9 +341,7 @@
       }
 
       /* =====================================================================
-         A HALL: the docs gallery's flat wall, one face per hall. During a
-         corner turn the faces become the walls of a room that the camera
-         turns inside (.turning), with a real 3D floor and ceiling.
+         A HALL: the docs gallery's flat wall, one face per hall.
          ===================================================================== */
       .hall-view,
       .search-view {
@@ -643,59 +359,6 @@
         inset: 0;
         overflow: hidden;
         background: var(--desk);
-      }
-      .turning {
-        perspective: var(--tp);
-        perspective-origin: 50% 50%;
-        background: linear-gradient(180deg, #efe8dc, #e2d8c6);
-      }
-      .turning .room {
-        transform-style: preserve-3d;
-        transform: translateZ(calc(-1 * var(--half))) rotateY(0deg);
-      }
-      .turning .face {
-        backface-visibility: hidden;
-        transform: translateZ(var(--half));
-        box-shadow: inset 0 0 0 1px rgba(38, 28, 18, 0.25);
-      }
-      .turning .face.right {
-        transform: rotateY(90deg) translateZ(var(--half));
-      }
-      .turning .face.left {
-        transform: rotateY(-90deg) translateZ(var(--half));
-      }
-      .turn-floor,
-      .turn-ceil {
-        position: absolute;
-        border-radius: 50%;
-        transform: rotateX(90deg);
-      }
-      .turn-floor {
-        background-color: var(--desk);
-        background-image:
-          radial-gradient(
-            closest-side,
-            rgba(20, 12, 6, 0) 60%,
-            rgba(20, 12, 6, 0.45)
-          ),
-          var(--planks), var(--wood);
-        background-size:
-          auto,
-          auto,
-          800px 480px;
-      }
-      .turn-ceil {
-        background-color: #f1ebdf;
-        background-image:
-          radial-gradient(
-            closest-side,
-            rgba(60, 44, 26, 0) 50%,
-            rgba(60, 44, 26, 0.18)
-          ),
-          var(--paper-tex);
-        background-size:
-          auto,
-          600px 600px;
       }
       /* the shared crossfade (reduced motion, search, first paint) */
       .fading {
@@ -1124,22 +787,9 @@
         border-color: var(--accent-deep);
       }
 
-      /* ---- the lighter 3D scene on phones: no blurred shadows in the 3D
-         world (each one grows its layer) ---- */
-      .light3d .casing {
-        box-shadow: none;
-      }
-      .light3d .blade .board {
-        box-shadow:
-          0 3px 0 rgba(0, 0, 0, 0.12),
-          inset 0 0 0 3px rgba(227, 170, 47, 0.35);
-      }
-      .light3d .teaser {
-        box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.18);
-      }
-
       /* ---- the lite corridor (safety net): a flat wall of doorways ---- */
       .lite .corr-scene,
+      .lite .door-keys,
       .lite .corr-vignette,
       .lite .corr-hint {
         display: none;
@@ -1594,9 +1244,13 @@
         id="corridor-view"
         aria-label="Corridor"
       >
-        <div class="corr-scene" id="corr-scene">
-          <div class="corr-world" id="world"></div>
-        </div>
+        <div class="corr-scene" id="corr-scene"></div>
+        <div
+          class="door-keys"
+          id="door-keys"
+          role="group"
+          aria-label="Doorways"
+        ></div>
         <div class="corr-vignette"></div>
         <div class="corr-hint" id="corr-hint">
           <span class="wide"
@@ -1744,52 +1398,16 @@
       // testing hook: shot.mjs sets window.__animScale to slow transitions down
       const ANIM_SCALE = window.__animScale || 1;
 
-      // Phones (a coarse pointer or a narrow screen) get a lighter 3D scene:
-      // the big corridor planes are laid out at TEX_SCALE of their size and
-      // scaled back up, so their layers cost TEX_SCALE^2 of the memory.
-      const lightScene = () =>
-        matchMedia("(pointer: coarse)").matches ||
-        Math.min(innerWidth, innerHeight) <= 640;
-      const TEX_SCALE = 0.25;
-      const SHARP_SCALE = 0.5; // the teaser frames on phones
-
-      // Safety net: if the last load (or a 3D move) never finished, the tab was
-      // probably killed, so this session draws the lite corridor instead: a
-      // flat wall of doorways with crossfades and no 3D at all.
-      const RISK_KEY = "gallery-halls-risk",
-        LITE_KEY = "gallery-halls-lite";
-      const LITE = (() => {
-        if (window.__forceLite) return true; // testing hook (shot-webkit.mjs)
-        try {
-          const s = sessionStorage;
-          if (s.getItem(LITE_KEY)) return true;
-          if (s.getItem(RISK_KEY)) {
-            s.setItem(LITE_KEY, "1");
-            return true;
-          }
-        } catch {}
-        return false;
-      })();
-      let atRisk = false;
-      function setRisk(on) {
-        if (LITE || on === atRisk) return;
-        atRisk = on;
-        try {
-          if (on) sessionStorage.setItem(RISK_KEY, "1");
-          else sessionStorage.removeItem(RISK_KEY);
-        } catch {}
-      }
-      setRisk(true); // cleared once the first paint has settled
-      // leaving or reloading on purpose is not a crash (a killed tab never
-      // gets pagehide)
-      addEventListener("pagehide", () => setRisk(false));
+      // The lite corridor (a flat wall of doorways, crossfades, no 3D) is
+      // used when WebGL or three is not available, or the GPU context is
+      // lost. window.__forceLite is a testing hook (shot-webkit.mjs).
+      let LITE = !!window.__forceLite;
       if (LITE) document.documentElement.classList.add("lite");
 
       const $ = (id) => document.getElementById(id);
       const stage = $("stage");
       const corridorView = $("corridor-view");
       const corrScene = $("corr-scene");
-      const world = $("world");
       const hint = $("corr-hint");
       const hallView = $("hall-view");
       const room = $("room");
@@ -1822,14 +1440,6 @@
           /[&<>"]/g,
           (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]
         );
-      }
-      // Place a plane in world units: absolute at 0,0 with transform-origin 0 0.
-      function plane(cls, parent, w, h, transform) {
-        const e = el("div", "p " + (cls || ""), parent);
-        e.style.width = w + "px";
-        e.style.height = h + "px";
-        if (transform) e.style.transform = transform;
-        return e;
       }
       function mulberry32(a) {
         return function () {
@@ -2094,41 +1704,46 @@
       }
 
       // =======================================================================
-      // THE CORRIDOR
-      // World units: x right, y down, z toward the camera. The eye is at y=0.
-      // The camera sits at (cam.x, 0, cam.z) looking down -z, turned by cam.yaw.
-      // #world gets: scale3d(k) translateZ(P) rotateY(yaw) translate3d(-x,0,-z),
-      // and the scene gets perspective P*k, so a plane at distance P from the
-      // eye is drawn at scale k (k fits the corridor's mouth to the screen).
+      // THE CORRIDOR, drawn with three.js in one WebGL canvas.
+      // World units: x right, y up, z toward the entrance. The eye is at y=0
+      // and walks along z looking down -z; cam.yaw turns it (degrees,
+      // positive to the right). three is loaded lazily from a pinned CDN
+      // build. Until it arrives the corridor is a plain paper wall; if WebGL
+      // is missing, the import fails or the context is lost, the lite
+      // corridor takes over. Halls, the map and search work either way.
+      // The scene renders on demand: when the camera moves, a texture
+      // arrives, the hover changes or the canvas is resized.
       // =======================================================================
-      const G = {}; // corridor geometry, rebuilt on resize
+      const THREE_URL =
+        "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js";
+      const PAPER = 0xf7f2e9;
+      const FOG_NEAR = 1150,
+        FOG_FAR = 7000;
+      let T = null; // the three module
+      const G = {}; // corridor geometry in world units (plain numbers)
       const cam = { walk: 0, target: 0, x: 0, z: 0, yaw: 0, anim: null };
-      // Parent of the corridor's planes: #world itself, or on phones a child
-      // laid out at G.ts (CSS zoom) and scaled back up by 1/G.ts, so every
-      // plane under it rasterizes at a fraction of its size. Signs stay in
-      // #world at full size, so their lettering stays sharp.
-      let scene = world;
-      // Parent of the teaser frames: #world, or on phones a half-size zoomed
-      // child, so the works stay legible while the plain planes stay cheap.
-      let sharpScene = world;
+      const C3 = { ready: false, hits: [], visitors: [], signs: [] };
+      const use3D = () => !LITE && C3.ready;
+      const phone = () =>
+        matchMedia("(pointer: coarse)").matches ||
+        Math.min(innerWidth, innerHeight) <= 640;
       let camRAF = 0;
 
-      function buildCorridor() {
-        const vw = stage.clientWidth,
-          vh = stage.clientHeight;
-        const portrait = vw < vh;
-        const P = 620; // eye to the z=0 plane
+      // The corridor's layout. Doors alternate sides, hall i on the left
+      // when i is even. Phones (portrait) get a narrower corridor.
+      function corridorGeometry() {
+        const portrait = stage.clientWidth < stage.clientHeight;
+        const P = 620; // eye to the plane drawn at scale k
         const HW = portrait ? 330 : 620; // half width of the corridor
-        const CEIL = -360,
-          FLOOR = 400,
-          H = FLOOR - CEIL;
+        const FLOOR = -400,
+          CEIL = 360;
         const DW = portrait ? 180 : 230, // doorway width
           DH = 470, // doorway height
           R = 46; // wall thickness, the doorway's reveal
         const D0 = 650,
-          GAP = 340; // first door, distance between doors (alternating sides)
+          GAP = 380; // first door, distance between doors
         const ez0 = portrait ? P + 260 : P; // phones start a little further back
-        const ZNEAR = ez0 - 30; // corridor mouth, just in front of the eye
+        const ZNEAR = ez0 - 30; // corridor mouth, just behind the eye
         const doors = data.halls.map((hall, i) => ({
           hall,
           i,
@@ -2137,506 +1752,1316 @@
         }));
         const lastZ = doors[doors.length - 1].z;
         const ZEND = lastZ - 760;
-        const L = ZNEAR - ZEND; // corridor length
-        const k = Math.max(vw / (2 * HW), vh / H);
         Object.assign(G, {
           GAP,
           P,
           HW,
-          CEIL,
           FLOOR,
-          H,
+          CEIL,
+          H: CEIL - FLOOR,
           DW,
           DH,
           R,
           ez0,
           ZNEAR,
           ZEND,
-          L,
-          k,
+          L: ZNEAR - ZEND,
           doors,
           portrait,
+          walkMax: ez0 - (lastZ + 820),
         });
-        G.walkMax = ez0 - (lastZ + 820);
         doors.forEach((d) => (d.d = ZNEAR - d.z)); // distance from the mouth
+        fitView();
+      }
+      // k fits the corridor's mouth to the screen: a plane at distance P
+      // is drawn at scale k, which sets the camera's field of view.
+      function fitView() {
+        G.vw = stage.clientWidth;
+        G.vh = stage.clientHeight;
+        G.k = Math.max(G.vw / (2 * G.HW), G.vh / G.H);
+      }
 
-        world.innerHTML = "";
-        // signs, fixtures and visitors: fogged by distance, and (near: true)
-        // faded out as the eye reaches them
-        G.near = [];
-        G.fogAmt = 1; // 0..1, the fog's strength (it lifts while entering a hall)
-        corrScene.style.perspective = P * k + "px";
-        G.ts = lightScene() ? TEX_SCALE : 1;
-        corridorView.classList.toggle("light3d", G.ts < 1);
-        const zoomed = (z) => {
-          if (z === 1) return world;
-          const e = el("div", "p c3d", world);
-          e.style.zoom = z;
-          e.style.transform = `scale3d(${1 / z},${1 / z},${1 / z})`;
-          return e;
+      async function startCorridor() {
+        try {
+          // ask for WebGL once, quietly, before three would log its failure
+          const probe = document.createElement("canvas");
+          const gl = probe.getContext("webgl2") || probe.getContext("webgl");
+          if (!gl) throw new Error("WebGL is not available");
+          gl.getExtension("WEBGL_lose_context")?.loseContext();
+          T = await import(THREE_URL);
+          const fonts = await fontsLoaded(); // signs use the page's fonts
+          if (LITE) return;
+          initRenderer();
+          buildScene();
+          buildDoorKeys();
+          C3.ready = true;
+          showCorridorAt(cam.target);
+          // fonts that came after the wait: paint the signs again with them
+          if (!fonts.ok)
+            fonts.late.then(
+              async (got) => {
+                if (!got) return; // no web fonts: the signs keep the fallback
+                while (state.busy) await wait(300);
+                if (!C3.ready) return;
+                rebuildScene();
+                applyCam();
+              },
+              () => {}
+            );
+        } catch (err) {
+          console.warn("Using the lite corridor:", err);
+          fallBackToLite();
+        }
+      }
+      function fontsLoaded() {
+        const faces = [
+          '700 40px "Fraunces"',
+          '800 120px "Fraunces"',
+          '400 20px "Spline Sans Mono"',
+          '40px "Architects Daughter"',
+        ];
+        // true once every face is in. Until the font stylesheet arrives,
+        // fonts.load() finds no face and resolves at once with nothing, so
+        // wait for the stylesheet first and count only faces that matched.
+        const all = (async () => {
+          const link = document.querySelector('link[href*="fonts.googleapis"]');
+          if (link && !link.sheet)
+            await new Promise((r) => {
+              link.addEventListener("load", r, { once: true });
+              link.addEventListener("error", r, { once: true });
+            });
+          const got = await Promise.all(
+            faces.map((f) => document.fonts.load(f))
+          );
+          return got.every((g) => g.length > 0);
+        })().catch(() => false);
+        // ok: the fonts were in within 4 s; late: settles when they arrive
+        return Promise.race([all, wait(4000).then(() => false)]).then((ok) => ({
+          ok,
+          late: all,
+        }));
+      }
+      // build the corridor again (a turn of the phone, or late fonts)
+      function rebuildScene() {
+        disposeTree(C3.scene);
+        buildScene();
+        buildDoorKeys();
+      }
+      function fallBackToLite() {
+        if (LITE) return;
+        LITE = true;
+        document.documentElement.classList.add("lite");
+        teardown3D();
+        buildLiteCorridor();
+        markMap();
+      }
+
+      function initRenderer() {
+        const canvas = el("canvas", "corr-canvas", corrScene);
+        canvas.setAttribute("aria-hidden", "true");
+        const r = new T.WebGLRenderer({ canvas, antialias: true });
+        r.setClearColor(PAPER);
+        r.toneMapping = T.NoToneMapping; // colors as painted, fog to paper
+        C3.renderer = r;
+        C3.canvas = canvas;
+        C3.aniso = Math.min(8, r.capabilities.getMaxAnisotropy());
+        C3.camera = new T.PerspectiveCamera(50, 1, 20, 9000);
+        canvas.addEventListener("webglcontextlost", (ev) => {
+          ev.preventDefault();
+          fallBackToLite();
+        });
+        bindPointer();
+        sizeRenderer();
+      }
+      function sizeRenderer() {
+        fitView();
+        if (!C3.renderer) return;
+        const pr = Math.min(devicePixelRatio || 1, phone() ? 1.5 : 2);
+        C3.renderer.setPixelRatio(pr);
+        C3.renderer.setSize(G.vw, G.vh, false);
+        const c = C3.camera;
+        c.aspect = G.vw / G.vh;
+        c.fov = (2 * Math.atan(G.vh / (2 * G.k * G.P)) * 180) / Math.PI;
+        c.updateProjectionMatrix();
+        requestRender();
+      }
+      function teardown3D() {
+        C3.ready = false;
+        if (C3.junction) disposeTree(C3.junction, junctionKeep());
+        if (C3.scene) disposeTree(C3.scene);
+        C3.junction = C3.scene = C3.active = null;
+        if (C3.renderer) C3.renderer.dispose();
+        if (C3.canvas) C3.canvas.remove();
+        C3.renderer = C3.canvas = null;
+        $("door-keys").innerHTML = "";
+      }
+      // free a scene's geometries, materials and textures; `keep` holds
+      // materials it borrows from another scene
+      function disposeTree(root, keep = new Set()) {
+        root.traverse((o) => {
+          if (o.geometry) o.geometry.dispose();
+          for (const m of [].concat(o.material || [])) {
+            if (keep.has(m)) continue;
+            if (m.map) m.map.dispose();
+            m.dispose();
+          }
+        });
+        for (const t of root.userData.textures || []) t.dispose();
+      }
+
+      // ---- rendering on demand ----
+      let renderQueued = false;
+      function requestRender() {
+        if (!C3.ready || renderQueued) return;
+        renderQueued = true;
+        requestAnimationFrame(renderNow);
+      }
+      function renderNow() {
+        renderQueued = false;
+        // nothing to draw while a hall covers the corridor
+        if (!C3.ready || corridorView.hidden) return;
+        C3.renderer.render(C3.active, C3.camera);
+      }
+
+      // ---- canvas textures ----
+      function canvas2d(w, h) {
+        const c = document.createElement("canvas");
+        c.width = Math.max(1, Math.round(w));
+        c.height = Math.max(1, Math.round(h));
+        return [c, c.getContext("2d")];
+      }
+      function texture(c, owner, repeat) {
+        const t = new T.CanvasTexture(c);
+        t.colorSpace = T.SRGBColorSpace;
+        t.anisotropy = C3.aniso;
+        if (repeat) t.wrapS = t.wrapT = T.RepeatWrapping;
+        (owner.userData.textures ||= []).push(t);
+        return t;
+      }
+      // smooth value noise, periodic over the canvas, cx by cy cells
+      function valueNoise(w, h, cx, cy, seed) {
+        const r = mulberry32(seed),
+          g = new Float32Array(cx * cy);
+        for (let i = 0; i < g.length; i++) g[i] = r();
+        const out = new Float32Array(w * h);
+        for (let y = 0; y < h; y++) {
+          const fy = (y / h) * cy,
+            y0 = Math.floor(fy),
+            ty = smooth(fy - y0);
+          const r0 = y0 * cx,
+            r1 = ((y0 + 1) % cy) * cx;
+          for (let x = 0; x < w; x++) {
+            const fx = (x / w) * cx,
+              x0 = Math.floor(fx),
+              tx = smooth(fx - x0),
+              x1 = (x0 + 1) % cx;
+            const a = g[r0 + x0] + (g[r0 + x1] - g[r0 + x0]) * tx;
+            const b = g[r1 + x0] + (g[r1 + x1] - g[r1 + x0]) * tx;
+            out[y * w + x] = a + (b - a) * ty;
+          }
+        }
+        return out;
+      }
+      // the gallery's paper: mottle, tooth and a few flecks; shade(t) darkens
+      // row t (0 at the top) toward a warm brown, as the docs wall does
+      function paperCanvas(w, h, base, seed, shade) {
+        const [c, x] = canvas2d(w, h);
+        const img = x.createImageData(w, h),
+          D = img.data;
+        const cy = Math.max(1, Math.round((5 * h) / w));
+        const m1 = valueNoise(w, h, 5, cy, seed),
+          m2 = valueNoise(w, h, 16, cy * 3, seed + 1);
+        const r = mulberry32(seed + 2);
+        for (let y = 0; y < h; y++) {
+          const s = shade ? shade(y / (h - 1)) : 0;
+          for (let i = 0; i < w; i++) {
+            const k = y * w + i;
+            let f =
+              1 +
+              0.014 * (m1[k] - 0.5) +
+              0.01 * (m2[k] - 0.5) +
+              0.022 * (r() - 0.5);
+            if (r() < 0.0012) f *= 0.84;
+            D[4 * k] = base[0] * f * (1 - s) + 40 * s;
+            D[4 * k + 1] = base[1] * f * (1 - s) + 28 * s;
+            D[4 * k + 2] = base[2] * f * (1 - s) + 14 * s;
+            D[4 * k + 3] = 255;
+          }
+        }
+        x.putImageData(img, 0, 0);
+        return c;
+      }
+      const wallShade = (t) =>
+        t < 0.16
+          ? 0.12 * (1 - t / 0.16)
+          : t > 0.74
+            ? (0.13 * (t - 0.74)) / 0.26
+            : 0;
+      // planks run down the corridor: 4 planks across (480 units), 1920
+      // units long, each with two staggered end joints and its own tone
+      function floorCanvas() {
+        const w = 512,
+          h = 1024,
+          PL = 128;
+        const [c, x] = canvas2d(w, h);
+        const img = x.createImageData(w, h),
+          D = img.data;
+        const grain = valueNoise(w, h, 128, 5, 31),
+          fine = valueNoise(w, h, 256, 20, 32),
+          figure = valueNoise(w, h, 12, 3, 33);
+        const r = mulberry32(34);
+        const planks = [0, 1, 2, 3].map(() => {
+          const j = Math.floor(r() * h);
+          return {
+            j1: j,
+            j2: (j + h / 2) % h,
+            t: [0.9 + r() * 0.2, 0.9 + r() * 0.2],
+          };
+        });
+        for (let y = 0; y < h; y++) {
+          for (let i = 0; i < w; i++) {
+            const k = y * w + i,
+              p = planks[(i / PL) | 0],
+              px = i % PL;
+            const seg = (y - p.j1 + h) % h < h / 2 ? 0 : 1;
+            const tone = p.t[seg];
+            const g = grain[k];
+            let a = 0.55 * g * g + 0.22 * figure[k];
+            let R = 112 * tone * (1 - a) + 40 * a,
+              Gc = 94 * tone * (1 - a) + 24 * a,
+              B = 74 * tone * (1 - a) + 10 * a;
+            const hl = 0.1 * fine[k];
+            R += 236 * hl;
+            Gc += 205 * hl;
+            B += 157 * hl;
+            const dj = Math.min(Math.abs(y - p.j1), Math.abs(y - p.j2));
+            const gap = px < 2 || dj < 2 ? 0.6 : 0;
+            if (gap) {
+              R = R * (1 - gap) + 20 * gap;
+              Gc = Gc * (1 - gap) + 12 * gap;
+              B = B * (1 - gap) + 6 * gap;
+            } else if (px === 2) {
+              R += 14;
+              Gc += 11;
+              B += 8;
+            }
+            D[4 * k] = R * 0.9;
+            D[4 * k + 1] = Gc * 0.9;
+            D[4 * k + 2] = B * 0.9;
+            D[4 * k + 3] = 255;
+          }
+        }
+        x.putImageData(img, 0, 0);
+        return c;
+      }
+      // an elliptical radial gradient, like CSS radial-gradient(rx ry at cx cy)
+      function radial(x, w, h, cx, cy, rx, ry, stops) {
+        x.save();
+        x.translate(cx * w, cy * h);
+        x.scale(rx * w, ry * h);
+        const g = x.createRadialGradient(0, 0, 0, 0, 0, 1);
+        for (const [o, col] of stops) g.addColorStop(o, col);
+        x.fillStyle = g;
+        x.fillRect(-40, -40, 80, 80);
+        x.restore();
+      }
+      function linear(x, x0, y0, x1, y1, stops, w, h) {
+        const g = x.createLinearGradient(x0, y0, x1, y1);
+        for (const [o, col] of stops) g.addColorStop(o, col);
+        x.fillStyle = g;
+        x.fillRect(0, 0, w, h);
+      }
+      function roundRectPath(x, a, b, w, h, r) {
+        x.beginPath();
+        x.moveTo(a + r, b);
+        x.arcTo(a + w, b, a + w, b + h, r);
+        x.arcTo(a + w, b + h, a, b + h, r);
+        x.arcTo(a, b + h, a, b, r);
+        x.arcTo(a, b, a + w, b, r);
+        x.closePath();
+      }
+      function wrapLines(x, text, maxW) {
+        const lines = [];
+        let line = "";
+        for (const word of String(text).split(/\s+/)) {
+          const t = line ? line + " " + word : word;
+          if (line && x.measureText(t).width > maxW) {
+            lines.push(line);
+            line = word;
+          } else line = t;
+        }
+        if (line) lines.push(line);
+        return lines;
+      }
+      const mixHex = (a, b, t) => {
+        const ch = (s) =>
+          Math.round(lerp((a >> s) & 255, (b >> s) & 255, t)) << s;
+        return ch(16) | ch(8) | ch(0);
+      };
+
+      // ---- geometry helpers ----
+      // Flat-colored parts (reveals, casings, rails, baseboards, frames)
+      // go into one vertex-colored mesh: one draw call for all of them.
+      function vcBuilder() {
+        const pos = [],
+          col = [],
+          c = new T.Color(),
+          v = new T.Vector3();
+        let m = null;
+        const push = (p, hex) => {
+          v.set(p[0], p[1], p[2]);
+          if (m) v.applyMatrix4(m);
+          pos.push(v.x, v.y, v.z);
+          c.set(hex);
+          col.push(c.r, c.g, c.b);
         };
-        scene = zoomed(G.ts);
-        sharpScene = zoomed(G.ts < 1 ? SHARP_SCALE : 1);
+        const B = {
+          matrix(mm) {
+            m = mm;
+          },
+          quad(a, b, cc, d, ca, cb = ca, ccc = ca, cd = ca) {
+            push(a, ca);
+            push(b, cb);
+            push(cc, ccc);
+            push(a, ca);
+            push(cc, ccc);
+            push(d, cd);
+          },
+          // color(point, face) with face one of x+ x- y+ y- z+ z-
+          box(x0, x1, y0, y1, z0, z1, color) {
+            const f = (face, ...ps) =>
+              B.quad(...ps, ...ps.map((p) => color(p, face)));
+            f("z+", [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]);
+            f("z-", [x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]);
+            f("y+", [x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]);
+            f("y-", [x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]);
+            f("x+", [x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]);
+            f("x-", [x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]);
+          },
+          mesh() {
+            const g = new T.BufferGeometry();
+            g.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
+            g.setAttribute("color", new T.Float32BufferAttribute(col, 3));
+            return new T.Mesh(
+              g,
+              new T.MeshBasicMaterial({
+                vertexColors: true,
+                side: T.DoubleSide,
+              })
+            );
+          },
+        };
+        return B;
+      }
+      // a flat sheet from corner p0 along edge vectors eu and ev, nu by nv
+      // cells; uv(p) and shade(p) (a brightness, optional) see world points
+      function sheet(p0, eu, ev, nu, nv, uv, shade) {
+        const pos = [],
+          uvs = [],
+          col = [],
+          idx = [],
+          c = new T.Color();
+        for (let j = 0; j <= nv; j++)
+          for (let i = 0; i <= nu; i++) {
+            const p = [0, 1, 2].map(
+              (a) => p0[a] + (eu[a] * i) / nu + (ev[a] * j) / nv
+            );
+            pos.push(...p);
+            uvs.push(...uv(p));
+            if (shade) {
+              const s = shade(p);
+              c.setRGB(s, s, s, T.SRGBColorSpace);
+              col.push(c.r, c.g, c.b);
+            }
+          }
+        for (let j = 0; j < nv; j++)
+          for (let i = 0; i < nu; i++) {
+            const a = j * (nu + 1) + i,
+              b = a + 1,
+              d = a + nu + 1,
+              e = d + 1;
+            idx.push(a, b, e, a, e, d);
+          }
+        const g = new T.BufferGeometry();
+        g.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
+        g.setAttribute("uv", new T.Float32BufferAttribute(uvs, 2));
+        if (shade)
+          g.setAttribute("color", new T.Float32BufferAttribute(col, 3));
+        g.setIndex(idx);
+        return g;
+      }
+      const basic = (o) =>
+        new T.MeshBasicMaterial({ side: T.DoubleSide, ...o });
+      // transparent decals (light pools, washes, shadows) sit a unit or more
+      // off their surface and never write depth, so nothing z-fights. No
+      // polygonOffset: its slope term grows at grazing angles and pulled the
+      // shadow behind each teaser in front of the picture, graying it.
+      const decal = (map, o) =>
+        basic({ map, transparent: true, depthWrite: false, ...o });
+      // invisible, but raycast: the click targets
+      const hitMat = () =>
+        basic({
+          transparent: true,
+          opacity: 0,
+          depthWrite: false,
+          colorWrite: false,
+        });
+      function quadMesh(w, h, material) {
+        return new T.Mesh(new T.PlaneGeometry(w, h), material);
+      }
 
-        // ---- floor (planks run down the corridor) and ceiling ----
-        const floor = plane(
-          "floor3d",
-          scene,
-          2 * HW + 6,
-          L,
-          `translate3d(${-HW - 3}px, ${FLOOR}px, ${ZEND}px) rotateX(90deg)`
+      // ---- the scene ----
+      function buildScene() {
+        const { HW, FLOOR, CEIL, H, DW, DH, ZNEAR, ZEND, L, doors } = G;
+        const S = new T.Scene();
+        S.background = new T.Color(PAPER);
+        S.fog = new T.Fog(PAPER, FOG_NEAR, FOG_FAR);
+        C3.scene = C3.active = S;
+        C3.hits = [];
+        C3.visitors = [];
+        C3.signs = [];
+        C3.hover = null;
+        const VC = vcBuilder();
+        const dpr = Math.min(devicePixelRatio || 1, phone() ? 1.5 : 2);
+
+        // shared textures
+        const wallC = paperCanvas(256, 512, [247, 242, 233], 9, wallShade);
+        const ceilC = paperCanvas(256, 256, [241, 235, 223], 19);
+        const floorC = floorCanvas();
+        C3.wallC = wallC;
+        C3.floorC = floorC;
+        const wallT = texture(wallC, S, true);
+        wallT.wrapT = T.ClampToEdgeWrapping;
+        const floorT = texture(floorC, S, true);
+        const ceilT = texture(ceilC, S, true);
+        C3.mats = {
+          wall: basic({ map: wallT }),
+          floor: basic({ map: floorT, vertexColors: true }),
+          ceil: basic({ map: ceilT, vertexColors: true }),
+        };
+        const wallUV = (p) => [(ZNEAR - p[2]) / 300, (p[1] - FLOOR) / H];
+
+        // floor: planks along z, darker toward the walls
+        const edge = (x, lo, hi) => {
+          const e = Math.min(x + HW, HW - x) / (2 * HW);
+          return e < 0.12 ? lerp(lo, hi, e / 0.12) : hi;
+        };
+        S.add(
+          new T.Mesh(
+            sheet(
+              [-HW, FLOOR, ZNEAR],
+              [2 * HW, 0, 0],
+              [0, 0, -L],
+              14,
+              1,
+              (p) => [(p[0] + HW) / 480, (ZNEAR - p[2]) / 1920],
+              (p) => edge(p[0], 0.62, 1)
+            ),
+            C3.mats.floor
+          )
         );
-        const ceil = plane(
-          "ceiling",
-          scene,
-          2 * HW + 6,
-          L,
-          `translate3d(${-HW - 3}px, ${CEIL}px, ${ZNEAR}px) rotateX(-90deg)`
+        S.add(
+          new T.Mesh(
+            sheet(
+              [-HW, CEIL, ZNEAR],
+              [2 * HW, 0, 0],
+              [0, 0, -L],
+              14,
+              1,
+              (p) => [(p[0] + HW) / 300, (ZNEAR - p[2]) / 300],
+              (p) => edge(p[0], 0.9, 1)
+            ),
+            C3.mats.ceil
+          )
         );
         // ceiling track rails, one along each wall
-        for (const x of [120, 2 * HW + 6 - 128]) {
-          const r = el("div", "p ceil-rail", ceil);
-          Object.assign(r.style, {
-            left: x + "px",
-            width: "8px",
-            height: L + "px",
+        for (const side of [-1, 1]) {
+          const x = side * (HW - 124);
+          VC.box(x - 4, x + 4, CEIL - 7, CEIL, ZEND, ZNEAR, (p, f) =>
+            f === "y-" ? 0x4a4038 : 0x2a241e
+          );
+        }
+
+        // the two side walls, each one shape with notches for its doorways
+        for (const side of [-1, 1]) {
+          const mine = doors.filter((d) => d.side === side);
+          const s = new T.Shape();
+          s.moveTo(0, FLOOR);
+          for (const d of mine) {
+            s.lineTo(d.d - DW / 2, FLOOR);
+            s.lineTo(d.d - DW / 2, FLOOR + DH);
+            s.lineTo(d.d + DW / 2, FLOOR + DH);
+            s.lineTo(d.d + DW / 2, FLOOR);
+          }
+          s.lineTo(L, FLOOR);
+          s.lineTo(L, CEIL);
+          s.lineTo(0, CEIL);
+          s.closePath();
+          const g = new T.ShapeGeometry(s);
+          const P = g.attributes.position,
+            U = g.attributes.uv;
+          for (let i = 0; i < P.count; i++) {
+            const sAlong = P.getX(i),
+              y = P.getY(i);
+            P.setXYZ(i, side * HW, y, ZNEAR - sAlong);
+            U.setXY(i, sAlong / 300, (y - FLOOR) / H);
+          }
+          const wall = new T.Mesh(g, C3.mats.wall);
+          S.add(wall);
+          C3.hits.push(wall);
+          // baseboards between the doorways
+          let cursor = 0;
+          for (const d of [...mine, null]) {
+            const a = d ? d.d - DW / 2 : L;
+            if (a > cursor) baseboard(VC, side, ZNEAR - cursor, ZNEAR - a);
+            if (d) cursor = d.d + DW / 2;
+          }
+        }
+
+        // the end wall, with the gallery's title
+        const endT = texture(endWallCanvas(), S);
+        const end = quadMesh(2 * HW, H, basic({ map: endT }));
+        end.position.set(0, (FLOOR + CEIL) / 2, ZEND);
+        S.add(end);
+        C3.hits.push(end);
+
+        // doorways, signs, teasers
+        const glowT = texture(glowCanvas(), S);
+        const beyondT = texture(beyondCanvas(), S);
+        const rfloorT = texture(roomFloorCanvas(), S);
+        const roomMats = {
+          back: basic({ map: beyondT }),
+          floor: basic({ map: rfloorT }),
+          glow: decal(glowT, { blending: T.AdditiveBlending }),
+          ring: basic({ color: 0x2f9e6e }),
+        };
+        for (const d of doors) buildDoor(S, VC, d, roomMats);
+        const signScale = clamp(dpr * G.k * 1.1, 1, 2.5);
+        for (const d of doors) buildSign(S, VC, d, signScale);
+        const poolT = texture(poolCanvas(), S),
+          washT = texture(washCanvas(), S),
+          shadowT = texture(shadowCanvas(), S);
+        const lights = {
+          pool: decal(poolT),
+          wash: decal(washT),
+          shadow: decal(shadowT),
+          outline: basic({ color: 0x2f9e6e }),
+        };
+        for (const side of [-1, 1]) {
+          const mine = doors.filter((d) => d.side === side);
+          mine.forEach((d, j) => {
+            const next = mine[j + 1];
+            const from = d.d + DW / 2 + 70;
+            const to = next ? next.d - DW / 2 - 70 : L - 90;
+            buildTeasers(S, VC, d, from, to, lights);
           });
         }
 
-        // ---- the end wall ----
-        const end = plane(
-          "seg endwall3d",
-          scene,
-          2 * HW + 6,
-          H + 6,
-          `translate3d(${-HW - 3}px, ${CEIL - 3}px, ${ZEND}px)`
-        );
-        end.style.backgroundSize = `100% ${H}px, 600px 600px`;
-        end.innerHTML = `<div class="big">The GoFish <em>gallery</em></div><div class="small">${data.halls.length} halls, ${data.pieces.length} works</div>`;
-        plane(
-          "baseboard",
-          end,
-          2 * HW + 6,
-          18,
-          `translate3d(0, ${H + 6 - 18}px, 0)`
-        );
+        // two visitors
+        addVisitor(S, "leaning", -HW * 0.5, doors[2].z + 160, 430, lights);
+        addVisitor(S, "pointing", HW * 0.48, doors[5].z - 120, 440, lights);
 
-        // ---- the two side walls, cut into segments around the doorways ----
-        for (const side of [-1, 1]) buildWall(side, floor);
-
-        // ---- signs and ceiling fixtures (world space, facing the camera) ----
-        for (const d of doors) buildSign(d);
-
-        // ---- two visitors ----
-        addVisitor(floor, "leaning", -HW * 0.5, doors[2].z + 160, 430);
-        addVisitor(floor, "pointing", HW * 0.48, doors[5].z - 120, 440);
-
-        buildFog();
+        const flat = VC.mesh();
+        S.add(flat);
+        C3.hits.push(flat);
       }
 
-      // Side walls. Wall-local x runs along the corridor; the left wall's x
-      // grows away from the camera, the right wall's toward it (so both read
-      // the right way round from inside). Local +z faces into the corridor.
-      function buildWall(side, floor) {
-        const { HW, CEIL, H, DW, DH, R, L, ZNEAR } = G;
-        const wall = plane(
-          "c3d",
-          scene,
-          L,
-          H,
-          side < 0
-            ? `translate3d(${-HW}px, ${CEIL}px, ${ZNEAR}px) rotateY(90deg)`
-            : `translate3d(${HW}px, ${CEIL}px, ${ZNEAR - L}px) rotateY(-90deg)`
+      function baseboard(VC, side, z0, z1) {
+        const { HW, FLOOR } = G;
+        const x = side * (HW - 3),
+          w = side * HW;
+        const b = FLOOR + 18 * 0.62;
+        VC.quad(
+          [x, FLOOR, z0],
+          [x, FLOOR, z1],
+          [x, b, z1],
+          [x, b, z0],
+          0x6f5c44,
+          0x6f5c44,
+          0x8a765a,
+          0x8a765a
         );
-        // the same wall again under sharpScene, holding only the teasers
-        const sharpWall =
-          sharpScene === scene
-            ? wall
-            : plane("c3d", sharpScene, L, H, wall.style.transform);
-        const lx = (d0, d1) => (side < 0 ? d0 : L - d1); // corridor distance -> local x
-        // Chrome decides which tiles of a layer to paint by projecting the
-        // viewport back onto it, which fails for long planes that run past the
-        // eye (whole stretches of wall went missing). Short chunks avoid it.
-        const CHUNK = 300;
-        const OV = 1 / G.ts; // one layout pixel of overlap hides the seams
-        const segment = (d0, d1, h) => {
-          for (let c0 = d0; c0 < d1 - 0.5; c0 += CHUNK) {
-            const c1 = Math.min(d1, c0 + CHUNK);
-            const x = lx(c0, c1) - OV;
-            const s = plane(
-              "seg",
-              wall,
-              c1 - c0 + 2 * OV,
-              h + 4 * OV,
-              `translate3d(${x}px, ${-2 * OV}px, 0)`
-            );
-            s.style.backgroundSize = `100% ${H}px, 600px 600px`;
-            s.style.backgroundPosition = `0 0, ${-x}px 0`;
-          }
+        VC.quad(
+          [x, b, z0],
+          [x, b, z1],
+          [x, FLOOR + 18, z1],
+          [x, FLOOR + 18, z0],
+          0xc4b596,
+          0xc4b596,
+          0xd9cdb6,
+          0xd9cdb6
+        );
+        VC.quad(
+          [x, FLOOR + 18, z0],
+          [x, FLOOR + 18, z1],
+          [w, FLOOR + 18, z1],
+          [w, FLOOR + 18, z0],
+          0xe4dac6
+        );
+      }
+
+      // A doorway is a real opening: the reveal (jambs and lintel), a dark
+      // room behind it, wider and taller than the door, with a warm glow on
+      // its back wall and floor, and the casing around it on the wall.
+      function buildDoor(S, VC, d, mats) {
+        const { HW, FLOOR, DW, DH, R } = G;
+        const sx = d.side,
+          xw = sx * HW, // the wall's face
+          xr = sx * (HW + R); // the back of the reveal
+        const za = d.z + DW / 2,
+          zb = d.z - DW / 2;
+        const top = FLOOR + DH;
+        // reveal
+        VC.quad(
+          [xw, FLOOR, za],
+          [xr, FLOOR, za],
+          [xr, top, za],
+          [xw, top, za],
+          0xe6dccb,
+          0xb9aa8e,
+          0xb9aa8e,
+          0xe6dccb
+        );
+        VC.quad(
+          [xw, FLOOR, zb],
+          [xr, FLOOR, zb],
+          [xr, top, zb],
+          [xw, top, zb],
+          0xe6dccb,
+          0xb9aa8e,
+          0xb9aa8e,
+          0xe6dccb
+        );
+        VC.quad(
+          [xw, top, za],
+          [xr, top, za],
+          [xr, top, zb],
+          [xw, top, zb],
+          0xcdbfa4,
+          0x8f7f64,
+          0x8f7f64,
+          0xcdbfa4
+        );
+        VC.quad(
+          [xw, FLOOR + 0.5, za],
+          [xr, FLOOR + 0.5, za],
+          [xr, FLOOR + 0.5, zb],
+          [xw, FLOOR + 0.5, zb],
+          0x5a4028
+        );
+        // the room
+        const SIDE = 140,
+          ROOM = 520,
+          UP = 70;
+        const xb = sx * (HW + ROOM),
+          z0 = d.z + DW / 2 + SIDE,
+          z1 = d.z - DW / 2 - SIDE,
+          yt = top + UP;
+        for (const z of [z0, z1])
+          VC.quad(
+            [xr, FLOOR, z],
+            [xb, FLOOR, z],
+            [xb, yt, z],
+            [xr, yt, z],
+            0x2a2018,
+            0x5a4128,
+            0x5a4128,
+            0x2a2018
+          );
+        VC.quad(
+          [xr, yt, z0],
+          [xb, yt, z0],
+          [xb, yt, z1],
+          [xr, yt, z1],
+          0x241b14,
+          0x3a2a1c,
+          0x3a2a1c,
+          0x241b14
+        );
+        const back = quadMesh(z0 - z1, yt - FLOOR, mats.back);
+        back.position.set(xb, (FLOOR + yt) / 2, d.z);
+        back.rotation.y = (-sx * Math.PI) / 2;
+        S.add(back);
+        const rfl = quadMesh(ROOM - R, z0 - z1, mats.floor);
+        rfl.rotation.set(-Math.PI / 2, 0, sx < 0 ? Math.PI : 0);
+        rfl.position.set((xr + xb) / 2, FLOOR, d.z);
+        S.add(rfl);
+        // casing: three boards standing 3 units proud of the wall
+        const xc = sx * (HW - 3);
+        const wood = (p, f) => {
+          if (f !== (sx < 0 ? "x+" : "x-")) return 0x3f2914;
+          const t = clamp((top + 14 - p[1]) / (DH + 14), 0, 1);
+          return t < 0.45
+            ? mixHex(0x8a6440, 0x5e4127, t / 0.45)
+            : mixHex(0x5e4127, 0x3f2914, (t - 0.45) / 0.55);
         };
-        const baseboard = (d0, d1) =>
-          plane(
-            "baseboard",
-            wall,
-            d1 - d0,
-            18,
-            `translate3d(${lx(d0, d1)}px, ${H - 18}px, 1px)`
+        const [xa, xbb] = sx < 0 ? [xw, xc] : [xc, xw];
+        VC.box(xa, xbb, FLOOR, top + 14, za, za + 14, wood);
+        VC.box(xa, xbb, FLOOR, top + 14, zb - 14, zb, wood);
+        VC.box(xa, xbb, top, top + 14, zb - 14, za + 14, wood);
+        // the opening: hover glow, keyboard focus ring and the click target
+        const glow = quadMesh(DW, DH, mats.glow);
+        glow.rotation.y = (-sx * Math.PI) / 2;
+        glow.position.set(sx * (HW + 4), FLOOR + DH / 2, d.z);
+        glow.visible = false;
+        S.add(glow);
+        const ring = new T.Group();
+        const xg = sx * (HW - 6);
+        for (const [y0, y1, zz0, zz1] of [
+          [FLOOR, top + 26, za + 20, za + 26],
+          [FLOOR, top + 26, zb - 26, zb - 20],
+          [top + 20, top + 26, zb - 26, za + 26],
+        ]) {
+          const b = new T.Mesh(
+            new T.BoxGeometry(4, y1 - y0, zz1 - zz0),
+            mats.ring
           );
-
-        const mine = G.doors.filter((d) => d.side === side);
-        let cursor = 0;
-        for (const d of mine) {
-          const a = d.d - DW / 2,
-            b = d.d + DW / 2;
-          segment(cursor, a, H);
-          baseboard(cursor, a);
-          segment(a, b, H - DH); // over the doorway
-          cursor = b;
-          buildDoor(wall, d, lx(a, b));
+          b.position.set(xg, (y0 + y1) / 2, (zz0 + zz1) / 2);
+          ring.add(b);
         }
-        segment(cursor, L, H);
-        baseboard(cursor, L);
-
-        // teasers: 2 or 3 framed works from the hall, beside the door (far side)
-        mine.forEach((d, j) => {
-          const next = mine[j + 1];
-          const from = d.d + DW / 2 + 70;
-          const to = next ? next.d - DW / 2 - 70 : L - 90;
-          buildTeasers(wall, sharpWall, d, from, to, lx, floor);
-        });
+        ring.visible = false;
+        S.add(ring);
+        const hit = quadMesh(DW, DH, hitMat());
+        hit.rotation.y = (-sx * Math.PI) / 2;
+        hit.position.set(xw, FLOOR + DH / 2, d.z);
+        hit.userData = { hall: d.hall.id };
+        S.add(hit);
+        C3.hits.push(hit);
+        Object.assign(d, { glow, ring, focused: false });
       }
 
-      // A doorway is a real opening: the wall's thickness (jambs + lintel),
-      // then a dark room behind it, wider and taller than the door, with a
-      // warm glow on its back wall and floor. The wall segments around the
-      // opening hide the rest of the room, so it reads as a hole in the wall.
-      function buildDoor(wall, d, x0) {
-        const { H, DW, DH, R } = G;
-        const top = H - DH;
-        const SIDE = 140, // the room extends this far past each jamb
-          ROOM = 520, // depth of the room behind the wall face
-          UP = 70; // and this much higher than the doorway
-        const rx = x0 - SIDE,
-          rw = DW + 2 * SIDE,
-          rTop = top - UP,
-          rH = DH + UP;
-        plane(
-          "beyond",
-          wall,
-          rw,
-          rH,
-          `translate3d(${rx}px, ${rTop}px, ${-ROOM}px)`
-        );
-        plane(
-          "rwall",
-          wall,
-          ROOM - R,
-          rH,
-          `translate3d(${rx}px, ${rTop}px, ${-R}px) rotateY(90deg)`
-        );
-        plane(
-          "rwall",
-          wall,
-          ROOM - R,
-          rH,
-          `translate3d(${rx + rw}px, ${rTop}px, ${-R}px) rotateY(90deg)`
-        );
-        plane(
-          "rceil",
-          wall,
-          rw,
-          ROOM - R,
-          `translate3d(${rx}px, ${rTop}px, ${-R}px) rotateX(-90deg)`
-        );
-        plane(
-          "rfloor",
-          wall,
-          rw,
-          ROOM - R,
-          `translate3d(${rx}px, ${H}px, ${-R}px) rotateX(-90deg)`
-        );
-        plane(
-          "jamb",
-          wall,
-          R,
-          DH,
-          `translate3d(${x0}px, ${top}px, 0) rotateY(90deg)`
-        );
-        plane(
-          "jamb",
-          wall,
-          R,
-          DH,
-          `translate3d(${x0 + DW}px, ${top}px, 0) rotateY(90deg)`
-        );
-        plane(
-          "lintel",
-          wall,
-          DW,
-          R,
-          `translate3d(${x0}px, ${top}px, 0) rotateX(-90deg)`
-        );
-        plane(
-          "casing",
-          wall,
-          DW + 28,
-          DH + 14,
-          `translate3d(${x0 - 14}px, ${top - 14}px, 1px)`
-        );
-        // the click target sits in the opening, on the wall's surface
-        const hit = el("button", "p door-hit", wall);
-        hit.type = "button";
-        Object.assign(hit.style, {
-          width: DW + "px",
-          height: DH + "px",
-          transform: `translate3d(${x0}px, ${top}px, 2px)`,
-        });
-        hit.setAttribute(
-          "aria-label",
-          `Enter the ${d.hall.name} hall, ${worksLabel(d.hall.pieces.length)}`
-        );
-        hit.addEventListener("click", () => go(d.hall.id));
-        hit.addEventListener("focus", () => focusDoor(d));
-        // brightens on hover/focus; phones have no hover, so no plane
-        if (G.ts === 1)
-          plane(
-            "door-hover",
-            wall,
-            DW,
-            DH,
-            `translate3d(${x0}px, ${top}px, 1px)`
-          );
-        d.hit = hit;
-      }
-
-      function buildSign(d) {
-        const { HW, P } = G;
+      // A blade sign hangs from the ceiling rail and faces down the corridor.
+      // Its board is a canvas drawn at the screen's resolution.
+      const nameFont = (px) => `700 ${px}px Fraunces, serif`;
+      function buildSign(S, VC, d, scale) {
+        const { HW } = G;
         const W = G.portrait ? 236 : 330;
-        const x = d.side < 0 ? -HW + 44 : HW - 44 - W; // clear of the wall, shadow included
-        const sign = el(
-          "button",
-          "p blade" + (d.side > 0 ? " right" : ""),
-          world
+        const B = 4,
+          PADX = 20,
+          PADT = 16,
+          PADB = 18,
+          CT = 20;
+        // the name wraps at word breaks; a word too long for the board
+        // shrinks the type until it fits
+        const [, mx] = canvas2d(1, 1);
+        const maxW = W - 2 * (PADX + B);
+        let NAME = 40,
+          lines;
+        for (;;) {
+          mx.font = nameFont(NAME);
+          lines = wrapLines(mx, d.hall.name, maxW);
+          if (NAME <= 22 || lines.every((l) => mx.measureText(l).width <= maxW))
+            break;
+          NAME -= 2;
+        }
+        const LH = NAME * 1.02;
+        const h = Math.ceil(
+          B + PADT + lines.length * LH + 10 + CT * 1.25 + PADB + B
         );
-        sign.type = "button";
-        sign.tabIndex = -1; // the doorway is the keyboard stop; the sign is its twin
-        sign.style.width = W + "px";
-        sign.style.transform = `translate3d(${x}px, -318px, ${d.z}px)`;
-        const arrow = d.side < 0 ? "←" : "→";
-        sign.innerHTML =
-          `<span class="rod"></span><span class="chain" style="left:${d.side < 0 ? 40 : W - 43}px"></span><span class="chain" style="left:${d.side < 0 ? W - 60 : 57}px"></span>` +
-          `<span class="board"><span class="nm">${esc(d.hall.name)}</span><span class="ct"><span>${worksLabel(d.hall.pieces.length)}</span><span>${arrow}</span></span></span>`;
-        sign.setAttribute("aria-label", `Enter the ${d.hall.name} hall`);
-        sign.addEventListener("click", () => go(d.hall.id));
-        G.near.push({ el: sign, z: d.z });
-        void P;
+        const [c, x] = canvas2d(W * scale, h * scale);
+        x.scale(scale, scale);
+        roundRectPath(x, B / 2, B / 2, W - B, h - B, 6);
+        const g = x.createLinearGradient(0, 0, 0, h);
+        g.addColorStop(0, "#fdf9f0");
+        g.addColorStop(1, "#efe5d0");
+        x.fillStyle = g;
+        x.fill();
+        x.lineWidth = B;
+        x.strokeStyle = "#2c2620";
+        x.stroke();
+        roundRectPath(x, B + 1.5, B + 1.5, W - 2 * B - 3, h - 2 * B - 3, 3);
+        x.lineWidth = 3;
+        x.strokeStyle = "rgba(227,170,47,0.35)";
+        x.stroke();
+        x.fillStyle = "#26211b";
+        x.font = nameFont(NAME); // not mx.font: iOS 17 reads it back without the weight
+        x.textBaseline = "alphabetic";
+        lines.forEach((ln, i) =>
+          x.fillText(ln, B + PADX, B + PADT + NAME * 0.78 + i * LH)
+        );
+        const cy = B + PADT + lines.length * LH + 10 + CT * 0.95;
+        x.font = `400 ${CT}px "Spline Sans Mono", monospace`;
+        x.fillStyle = "#1f7a52";
+        x.fillText(worksLabel(d.hall.pieces.length), B + PADX, cy);
+        x.textAlign = "right";
+        x.fillText(d.side < 0 ? "←" : "→", W - B - PADX, cy);
+
+        const left = d.side < 0 ? -HW + 44 : HW - 44 - W;
+        const TOP = 318;
+        const board = quadMesh(
+          W,
+          h,
+          basic({ map: texture(c, S), transparent: true, side: T.FrontSide })
+        );
+        board.position.set(left + W / 2, TOP - h / 2, d.z);
+        S.add(board);
+        const back = quadMesh(
+          W - 4,
+          h - 4,
+          basic({ color: 0xe9dfca, side: T.FrontSide, transparent: true })
+        );
+        back.rotation.y = Math.PI;
+        back.position.set(left + W / 2, TOP - h / 2, d.z - 3);
+        S.add(back);
+        const outline = quadMesh(
+          W + 10,
+          h + 10,
+          basic({ color: 0x1f7a52, side: T.FrontSide })
+        );
+        outline.position.set(left + W / 2, TOP - h / 2, d.z - 1.5);
+        outline.visible = false;
+        S.add(outline);
+        board.userData = { hall: d.hall.id, outline };
+        C3.hits.push(board);
+        C3.signs.push({ z: d.z, parts: [board, back] });
+        // the rod and two chains
+        const [r0, r1] =
+          d.side < 0 ? [left - 42, left + W - 18] : [left + 18, left + W + 42];
+        VC.box(r0, r1, TOP + 26, TOP + 34, d.z - 4, d.z + 4, (p, f) =>
+          f === "y-" ? 0x2f2822 : p[1] > TOP + 30 ? 0x6b6058 : 0x2f2822
+        );
+        for (const cx of d.side < 0
+          ? [left + 40, left + W - 60]
+          : [left + W - 43, left + 57])
+          VC.box(
+            cx,
+            cx + 3,
+            TOP - 2,
+            TOP + 28,
+            d.z - 1.5,
+            d.z + 1.5,
+            () => 0x5e544b
+          );
       }
 
-      function buildTeasers(wall, sharpWall, d, from, to, lx, floor) {
-        const { H, HW, CEIL } = G;
+      const FRAME_STYLE = {
+        "f-walnut": { b: 9, c: [0x9c7748, 0x6b4a2a, 0x4f3418] },
+        "f-brass": { b: 7, c: [0xf0cf86, 0xc79a3e, 0x8a6a25] },
+        "f-ink": { b: 5, c: [0x2c2620, 0x2c2620, 0x2c2620] },
+        "f-float": { b: 3, c: [0xfbf8f1, 0xf7f2e9, 0xe9e1d2] },
+      };
+      // Teasers: one or two framed works from the hall on the stretch of
+      // wall past its door, each turned a little toward the corridor's
+      // center line (hinged at its near edge), so they read from afar.
+      function buildTeasers(S, VC, d, from, to, lights) {
+        const { HW, CEIL, FLOOR, H, ZNEAR } = G;
         const avail = to - from;
         if (avail < 160) return;
-        const TH = 175, // art height in world units
-          GAPX = 40,
-          MAT = 8,
-          BORD = 9;
+        const TH = G.portrait ? 160 : 200,
+          GAPX = 44,
+          MAT = 9,
+          TILT = (14 * Math.PI) / 180;
         const chosen = [];
         let used = 0;
         for (const p of d.hall.pieces.filter(
           (p) => p.hasThumb && thumbs.teaser(p.id)
         )) {
-          const w = clamp((TH * p.w) / p.h, 90, 250) + 2 * (MAT + BORD);
-          const add = (chosen.length ? GAPX : 0) + w;
+          const fs = FRAME_STYLE[p.frameClass];
+          const aw = clamp((TH * p.w) / p.h, 110, 300);
+          const w = aw + 2 * (MAT + fs.b);
+          const add = (chosen.length ? GAPX : 0) + w * Math.cos(TILT);
           if (used + add > avail) continue;
-          chosen.push({ p, w });
+          chosen.push({ p, w, aw, fs });
           used += add;
-          if (chosen.length === 3) break;
+          if (chosen.length === 2) break;
         }
         if (!chosen.length) return;
-        // centered in the free stretch; left wall reads near-to-far
+        const sx = d.side;
         let cursor = from + (avail - used) / 2;
-        const midY = 330; // local y of the frames' centers (just above eye level)
-        for (const { p, w } of chosen) {
-          const x = lx(cursor, cursor + w);
-          const f = el("div", "p frame teaser " + p.frameClass, sharpWall);
-          Object.assign(f.style, {
-            width: w + "px",
-            height: TH + 2 * (MAT + BORD) + "px",
-            transform: `translate3d(${x}px, ${midY - TH / 2 - MAT - BORD + p.jY}px, 3px)`,
-            "--mat": MAT + "px",
-            "--bord": BORD + "px",
+        const m = new T.Matrix4();
+        for (const { p, w, aw, fs } of chosen) {
+          const h = TH + 2 * (MAT + fs.b);
+          const zNear = ZNEAR - cursor;
+          const cx = sx * (HW - 2) - sx * (w / 2) * Math.sin(TILT);
+          const cz = zNear - (w / 2) * Math.cos(TILT);
+          const cy = 30 - p.jY;
+          const rotY = sx < 0 ? Math.PI / 2 - TILT : -Math.PI / 2 + TILT;
+          const group = new T.Group();
+          group.position.set(cx, cy, cz);
+          group.rotation.set(0, rotY, (p.jRot * Math.PI) / 180);
+          group.updateMatrix();
+          m.copy(group.matrix);
+          // the frame and its mat, in the frame's own space (front is +z)
+          VC.matrix(m);
+          const [c0, c1, c2] = fs.c;
+          VC.box(-w / 2, w / 2, -h / 2, h / 2, -2, 5, (q, f) => {
+            if (f !== "z+") return c2;
+            const t = clamp(
+              ((q[0] + w / 2) / w + (h / 2 - q[1]) / h) / 2,
+              0,
+              1
+            );
+            return t < 0.5
+              ? mixHex(c0, c1, t / 0.5)
+              : mixHex(c1, c2, (t - 0.5) / 0.5);
           });
-          if (p.frameClass === "f-brass") f.style.borderWidth = "7px";
-          f.innerHTML = `<span class="art" style="width:100%;height:100%"><img src="${thumbs.teaser(p.id)}" alt="" decoding="async" draggable="false"></span>`;
-          f.setAttribute("aria-hidden", "true");
-          f.addEventListener("click", () => go(d.hall.id));
-          cursor += w + GAPX;
+          const iw = w / 2 - fs.b,
+            ih = h / 2 - fs.b;
+          VC.quad(
+            [-iw, -ih, 5.4],
+            [iw, -ih, 5.4],
+            [iw, ih, 5.4],
+            [-iw, ih, 5.4],
+            0xf7f2e9
+          );
+          VC.matrix(null);
+          // the work, white until its image arrives
+          const art = quadMesh(
+            aw,
+            TH,
+            basic({ color: 0xffffff, side: T.FrontSide })
+          );
+          art.position.z = 5.8;
+          group.add(art);
+          loadTeaser(art, thumbs.teaser(p.id), aw, TH);
+          const shadow = quadMesh(w + 34, h + 34, lights.shadow);
+          shadow.position.set(7, -11, -3);
+          group.add(shadow);
+          const outline = quadMesh(w + 12, h + 12, lights.outline);
+          outline.position.z = -2.5;
+          outline.visible = false;
+          group.add(outline);
+          const hit = quadMesh(w, h, hitMat());
+          hit.position.z = 6;
+          hit.userData = { hall: d.hall.id, outline };
+          group.add(hit);
+          C3.hits.push(hit);
+          S.add(group);
+          cursor += w * Math.cos(TILT) + GAPX;
         }
-        // a light wash on the wall, a fixture on the ceiling rail, a pool on the floor
+        // a light wash on the wall, a fixture on the rail, a pool on the floor
         const mid = from + (avail - used) / 2 + used / 2;
+        const z = ZNEAR - mid;
         const ww = Math.max(used * 1.5, 360);
-        plane(
-          "wash",
-          wall,
-          ww,
-          H - 40,
-          `translate3d(${lx(mid - ww / 2, mid + ww / 2)}px, 30px, 1px)`
+        const wash = quadMesh(ww, H - 40, lights.wash);
+        wash.rotation.y = (-sx * Math.PI) / 2;
+        wash.position.set(sx * (HW - 1.5), CEIL - 30 - (H - 40) / 2, z);
+        S.add(wash);
+        const pool = quadMesh(520, 260, lights.pool);
+        pool.rotation.x = -Math.PI / 2;
+        pool.position.set(sx * (HW - 104), FLOOR + 1.5, z);
+        S.add(pool);
+        const fx = sx * (HW - 124);
+        VC.box(
+          fx - 2,
+          fx + 2,
+          CEIL - 16,
+          CEIL - 7,
+          z - 2,
+          z + 2,
+          () => 0x3a332c
         );
-        const z = G.ZNEAR - mid;
-        const fx = d.side < 0 ? -HW + 120 + 4 : HW - 124;
-        const fix = el(
-          "div",
-          "p",
-          scene,
-          '<svg viewBox="0 0 20 26" width="34" height="44" aria-hidden="true"><rect x="8" y="0" width="4" height="8" fill="#3a332c"/><ellipse cx="10" cy="9" rx="9" ry="4" fill="#4a4038"/><path d="M2 9 L18 9 L15 20 L5 20 Z" fill="#5b5048"/><ellipse cx="10" cy="20" rx="5.4" ry="2.2" fill="#ffe9b0"/></svg>'
+        VC.box(fx - 9, fx + 9, CEIL - 34, CEIL - 16, z - 9, z + 9, (q, f) =>
+          f === "y-" ? 0xffe9b0 : q[1] > CEIL - 20 ? 0x4a4038 : 0x5b5048
         );
-        fix.style.transform = `translate3d(${fx - 17}px, ${CEIL}px, ${z}px)`;
-        G.near.push({ el: fix, z, far: true });
-        const pw = 520,
-          ph = 260;
-        const pool = el("div", "p pool", floor);
-        Object.assign(pool.style, {
-          width: pw + "px",
-          height: ph + "px",
-          transform: `translate3d(${d.side < 0 ? -pw * 0.3 : 2 * HW + 6 - pw * 0.7}px, ${G.L - mid - ph / 2}px, 1px)`,
-        });
       }
-
-      function addVisitor(floor, pose, x, z, h) {
-        const w = (h * 180) / 230;
-        const v = el("div", "p visitor", scene, figureSVG(pose, h));
-        G.near.push({ el: v, z });
-        v.style.transform = `translate3d(${x - w / 2}px, ${G.FLOOR - h + 6}px, ${z}px)`;
-        v.setAttribute("aria-hidden", "true");
-        const s = el("div", "p visitor-shadow", floor);
-        Object.assign(s.style, {
-          width: w * 0.8 + "px",
-          height: "90px",
-          transform: `translate3d(${x + G.HW + 3 - w * 0.4}px, ${z - G.ZEND - 45}px, 1px)`,
-        });
-      }
-
-      // Depth fog. Things fade toward the paper color with their distance d
-      // from the eye along the corridor. The floor, ceiling and both walls
-      // each carry a paper overlay a few units in front of them; inside it a
-      // strip with a fixed gradient over d slides with the camera, so walking
-      // moves a layer and repaints nothing. The overlays are laid out at an
-      // eighth of their size (a smooth gradient loses nothing). Free-standing
-      // signs, fixtures and visitors fade by opacity instead, and the end
-      // wall gets a flat paper plane in front of it.
-      const FOG_NEAR = 1150,
-        FOG_FAR = 5200,
-        FOG_MAX = 0.8,
-        FOG_LEN = 6400; // the strip covers distances 0..FOG_LEN
-      const fogAt = (d) =>
-        FOG_MAX * smooth(clamp((d - FOG_NEAR) / (FOG_FAR - FOG_NEAR), 0, 1));
-      function buildFog() {
-        const { HW, CEIL, FLOOR, H, ZNEAR, ZEND, L } = G;
-        const r = 1 / 8 / G.ts; // zoom relative to scene: 1/8 in all
-        const root = el("div", "p c3d", scene);
-        root.style.zoom = r;
-        root.style.transform = `scale3d(${1 / r},${1 / r},${1 / r})`;
-        const stops = [0];
-        for (let d = FOG_NEAR; d < FOG_FAR; d += 300) stops.push(d);
-        stops.push(FOG_FAR, FOG_LEN);
-        const ramp = (dir) =>
-          `linear-gradient(${dir}, ${stops.map((d) => `rgba(247,242,233,${fogAt(d).toFixed(3)}) ${d}px`).join(",")})`;
-        // one overlay: a clipping plane, and the strip that slides inside it.
-        // pos(z) is the strip's offset along its axis for a camera at z.
-        G.fog = { root, strips: [], parts: [], o: -1 };
-        const overlay = (w, h, transform, dir, axis, pos) => {
-          const box = plane("fogbox", root, w, h, transform);
-          const strip = el("div", "fogstrip", box);
-          strip.style.background = ramp(dir);
-          if (axis === "x") {
-            strip.style.width = FOG_LEN + "px";
-            strip.style.height = "100%";
-          } else {
-            strip.style.width = "100%";
-            strip.style.height = FOG_LEN + "px";
-          }
-          G.fog.parts.push(box);
-          G.fog.strips.push({ el: strip, axis, pos, v: NaN });
+      function loadTeaser(mesh, url, aw, ah) {
+        if (!url) return;
+        const img = new Image();
+        img.decoding = "async";
+        img.onload = () => {
+          if (!C3.ready || !mesh.parent) return; // the scene went away
+          const s = Math.min(340 / aw, 340 / ah, 1.6);
+          const [c, x] = canvas2d(aw * s, ah * s);
+          x.fillStyle = "#fff";
+          x.fillRect(0, 0, c.width, c.height);
+          const f = Math.min(
+            c.width / img.naturalWidth,
+            c.height / img.naturalHeight
+          );
+          const w = img.naturalWidth * f,
+            h = img.naturalHeight * f;
+          x.drawImage(img, (c.width - w) / 2, (c.height - h) / 2, w, h);
+          mesh.material.map = texture(c, mesh);
+          mesh.material.needsUpdate = true;
+          requestRender();
         };
-        const IN = 6; // how far in front of its surface an overlay sits
-        overlay(
-          2 * HW - 2 * IN,
-          L,
-          `translate3d(${-HW + IN}px, ${FLOOR - 3}px, ${ZEND}px) rotateX(90deg)`,
-          "to top",
-          "y",
-          (z) => z - ZEND - FOG_LEN
-        );
-        overlay(
-          2 * HW - 2 * IN,
-          L,
-          `translate3d(${-HW + IN}px, ${CEIL + 3}px, ${ZNEAR}px) rotateX(-90deg)`,
-          "to bottom",
-          "y",
-          (z) => ZNEAR - z
-        );
-        overlay(
-          L,
-          H,
-          `translate3d(${-HW + IN}px, ${CEIL}px, ${ZNEAR}px) rotateY(90deg)`,
-          "to right",
-          "x",
-          (z) => ZNEAR - z
-        );
-        overlay(
-          L,
-          H,
-          `translate3d(${HW - IN}px, ${CEIL}px, ${ZEND}px) rotateY(-90deg)`,
-          "to left",
-          "x",
-          (z) => z - ZEND - FOG_LEN
-        );
-        G.fog.end = plane(
-          "fogend",
-          root,
-          2 * HW + 6,
-          H + 6,
-          `translate3d(${-HW - 3}px, ${CEIL - 3}px, ${ZEND + 4}px)`
-        );
+        img.src = url;
       }
-      function applyFog() {
-        const F = G.fog;
-        const f = G.fogAmt;
-        for (const s of F.strips) {
-          const v = Math.round(s.pos(cam.z) * 4) / 4;
-          if (v === s.v) continue;
-          s.v = v;
-          s.el.style.transform =
-            s.axis === "x"
-              ? `translate3d(${v}px, 0, 0)`
-              : `translate3d(0, ${v}px, 0)`;
+
+      // Visitors: flat silhouettes that keep facing the camera.
+      function figureCanvas(pose) {
+        const sc = 2;
+        const [c, x] = canvas2d(180 * sc, 230 * sc);
+        x.scale(sc, sc);
+        x.translate(30, 0);
+        x.fillStyle = x.strokeStyle = "#1d1813";
+        x.lineCap = x.lineJoin = "round";
+        for (const m of POSES[pose]().matchAll(/<(path|circle)([^>]*)\/>/g)) {
+          const a = Object.fromEntries(
+            [...m[2].matchAll(/([\w-]+)="([^"]*)"/g)].map((q) => [q[1], q[2]])
+          );
+          if (m[1] === "circle") {
+            x.beginPath();
+            x.arc(+a.cx, +a.cy, +a.r, 0, 2 * Math.PI);
+            x.fill();
+          } else if (a.fill === "none") {
+            x.lineWidth = +a["stroke-width"];
+            x.stroke(new Path2D(a.d));
+          } else x.fill(new Path2D(a.d));
         }
-        if (F.o !== f) {
-          F.o = f;
-          for (const b of F.parts) b.style.opacity = f.toFixed(3);
-        }
-        const e = (f * fogAt(cam.z - G.ZEND)).toFixed(3);
-        if (F.e !== e) F.end.style.opacity = F.e = e;
+        return c;
       }
+      function addVisitor(S, pose, x, z, h, lights) {
+        const w = (h * 180) / 230;
+        const v = quadMesh(
+          w,
+          h,
+          basic({
+            map: texture(figureCanvas(pose), S),
+            transparent: true,
+            alphaTest: 0.04,
+          })
+        );
+        v.position.set(x, G.FLOOR - 6 + h / 2, z);
+        S.add(v);
+        C3.visitors.push(v);
+        const s = quadMesh(w * 0.8, 90, lights.shadow);
+        s.rotation.x = -Math.PI / 2;
+        s.position.set(x, G.FLOOR + 1, z);
+        S.add(s);
+      }
+
+      // ---- the scene's painted textures ----
+      function endWallCanvas() {
+        const { HW, H } = G;
+        const u = 1024 / (2 * HW); // pixels per unit
+        const [c, x] = canvas2d(1024, H * u);
+        tilePaper(x, c.width, c.height, u);
+        x.textAlign = "center";
+        x.textBaseline = "alphabetic";
+        const big = 120 * u * (G.portrait ? 0.62 : 1);
+        x.font = `800 ${big}px Fraunces, serif`;
+        const a = "The GoFish ",
+          b = "gallery";
+        const wa = x.measureText(a).width,
+          wb = x.measureText(b).width;
+        const y = c.height / 2 - 30 * u;
+        x.textAlign = "left";
+        x.fillStyle = "#26211b";
+        x.fillText(a, (c.width - wa - wb) / 2, y);
+        x.fillStyle = "#1f7a52";
+        x.fillText(b, (c.width - wa - wb) / 2 + wa, y);
+        x.textAlign = "center";
+        x.font = `${44 * u * (G.portrait ? 0.7 : 1)}px "Architects Daughter", cursive`;
+        x.fillStyle = "#6e6457";
+        x.fillText(
+          `${data.halls.length} halls, ${data.pieces.length} works`,
+          c.width / 2,
+          y + 18 * u + 44 * u
+        );
+        paintBaseboard(x, c.width, c.height, u);
+        return c;
+      }
+      // the wall paper, tiled from the shared wall canvas (300 x 760 units)
+      function tilePaper(x, w, h, u) {
+        const tw = 300 * u;
+        for (let i = 0; i < w; i += tw) x.drawImage(C3.wallC, i, 0, tw + 1, h);
+      }
+      function paintBaseboard(x, w, h, u) {
+        const g = x.createLinearGradient(0, h - 18 * u, 0, h);
+        for (const [o, col] of [
+          [0, "#d9cdb6"],
+          [0.38, "#c4b596"],
+          [0.39, "#8a765a"],
+          [1, "#6f5c44"],
+        ])
+          g.addColorStop(o, col);
+        x.fillStyle = g;
+        x.fillRect(0, h - 18 * u, w, 18 * u);
+      }
+      function beyondCanvas() {
+        const [c, x] = canvas2d(256, 256);
+        linear(
+          x,
+          0,
+          0,
+          0,
+          256,
+          [
+            [0, "#1d1813"],
+            [0.7, "#2e2216"],
+            [1, "#4a3420"],
+          ],
+          256,
+          256
+        );
+        radial(x, 256, 256, 0.5, 0.18, 0.8, 0.5, [
+          [0, "rgba(255,226,170,0.3)"],
+          [0.7, "rgba(255,226,170,0)"],
+        ]);
+        radial(x, 256, 256, 0.5, 0.96, 0.7, 0.46, [
+          [0, "rgba(255,214,140,0.95)"],
+          [0.34, "rgba(232,168,82,0.6)"],
+          [0.78, "rgba(120,80,40,0)"],
+        ]);
+        return c;
+      }
+      function roomFloorCanvas() {
+        // u runs from the doorway (0) to the back wall (1)
+        const [c, x] = canvas2d(256, 256);
+        linear(
+          x,
+          0,
+          0,
+          256,
+          0,
+          [
+            [0, "#3a2a1a"],
+            [1, "#5a4028"],
+          ],
+          256,
+          256
+        );
+        x.save();
+        x.translate(256, 128);
+        x.rotate(-Math.PI / 2);
+        x.translate(-128, -256);
+        radial(x, 256, 256, 0.5, 1, 0.6, 0.7, [
+          [0, "rgba(255,206,128,0.75)"],
+          [0.55, "rgba(200,130,60,0.25)"],
+          [0.8, "rgba(0,0,0,0)"],
+        ]);
+        x.restore();
+        return c;
+      }
+      function glowCanvas() {
+        const [c, x] = canvas2d(128, 256);
+        radial(x, 128, 256, 0.5, 0.85, 0.7, 0.6, [
+          [0, "rgba(176,128,64,1)"],
+          [1, "rgba(0,0,0,1)"],
+        ]);
+        return c;
+      }
+      function poolCanvas() {
+        const [c, x] = canvas2d(256, 128);
+        radial(x, 256, 128, 0.5, 0.5, 0.5, 0.5, [
+          [0, "rgba(255,232,176,0.5)"],
+          [0.42, "rgba(255,228,166,0.22)"],
+          [0.72, "rgba(255,226,160,0)"],
+        ]);
+        return c;
+      }
+      function washCanvas() {
+        const [c, x] = canvas2d(128, 256);
+        x.beginPath();
+        x.moveTo(0.4 * 128, 0);
+        x.lineTo(0.6 * 128, 0);
+        x.lineTo(128, 256);
+        x.lineTo(0, 256);
+        x.closePath();
+        x.clip();
+        radial(x, 128, 256, 0.5, -0.04, 1.18, 0.85, [
+          [0, "rgba(255,238,194,0.7)"],
+          [0.26, "rgba(255,231,176,0.42)"],
+          [0.52, "rgba(255,226,166,0.2)"],
+          [0.88, "rgba(255,223,158,0)"],
+        ]);
+        return c;
+      }
+      function shadowCanvas() {
+        const [c, x] = canvas2d(128, 128);
+        x.shadowColor = "rgba(25,18,10,0.55)";
+        x.shadowBlur = 14;
+        x.shadowOffsetX = 1000;
+        x.fillStyle = "#000";
+        x.fillRect(22 - 1000, 22, 84, 84);
+        return c;
+      }
+
+      // ---- the junction: a small room the corner turn happens in ----
+      // Its two walls carry the hall names; the camera turns 90 degrees
+      // from the one to the other.
+      function buildJunction(fromId, toId, dir) {
+        const { FLOOR, CEIL, H, P } = G;
+        const S = new T.Scene();
+        S.background = new T.Color(PAPER);
+        const h = P; // half the room's side: the wall ahead fills the view
+        const named = (hall) => {
+          const u = 1024 / (2 * h);
+          const [c, x] = canvas2d(1024, H * u);
+          tilePaper(x, c.width, c.height, u);
+          x.textAlign = "center";
+          x.fillStyle = "#26211b";
+          const size = 104 * u * (G.portrait ? 0.7 : 1);
+          x.font = `700 ${size}px Fraunces, serif`;
+          const lines = wrapLines(x, hall.name, c.width * 0.8);
+          const y0 = c.height * 0.44 - ((lines.length - 1) * size * 1.04) / 2;
+          lines.forEach((ln, i) =>
+            x.fillText(ln, c.width / 2, y0 + i * size * 1.04)
+          );
+          x.font = `400 ${30 * u}px "Spline Sans Mono", monospace`;
+          x.fillStyle = "#1f7a52";
+          x.fillText(
+            `${worksLabel(hall.pieces.length)}, hall ${hall.index + 1} of ${data.halls.length}`,
+            c.width / 2,
+            y0 + (lines.length - 1) * size * 1.04 + 70 * u
+          );
+          paintBaseboard(x, c.width, c.height, u);
+          return basic({ map: texture(c, S) });
+        };
+        const plain = C3.mats.wall;
+        const wall = (mat, x, z, ry) => {
+          const m = quadMesh(2 * h, H, mat);
+          m.position.set(x, (FLOOR + CEIL) / 2, z);
+          m.rotation.y = ry;
+          S.add(m);
+        };
+        wall(named(data.hallById.get(fromId)), 0, -h, 0);
+        wall(named(data.hallById.get(toId)), dir * h, 0, -dir * (Math.PI / 2));
+        wall(plain, 0, h, Math.PI);
+        wall(plain, -dir * h, 0, dir * (Math.PI / 2));
+        for (const [y, mat] of [
+          [FLOOR, C3.mats.floor],
+          [CEIL, C3.mats.ceil],
+        ])
+          S.add(
+            new T.Mesh(
+              sheet(
+                [-h, y, h],
+                [2 * h, 0, 0],
+                [0, 0, -2 * h],
+                8,
+                8,
+                (p) =>
+                  y === FLOOR
+                    ? [p[0] / 480, p[2] / 1920]
+                    : [p[0] / 300, p[2] / 300],
+                (p) => {
+                  const e =
+                    Math.min(h - Math.abs(p[0]), h - Math.abs(p[2])) / h;
+                  return lerp(
+                    y === FLOOR ? 0.6 : 0.88,
+                    1,
+                    clamp(e / 0.25, 0, 1)
+                  );
+                }
+              ),
+              mat
+            )
+          );
+        return S;
+      }
+      // the junction borrows the corridor's wall, floor and ceiling
+      const junctionKeep = () => new Set(Object.values(C3.mats));
 
       // ---- camera ----
       function applyCam() {
-        const { k, P } = G;
-        world.style.transform = `scale3d(${k},${k},${k}) translateZ(${P}px) rotateY(${cam.yaw.toFixed(3)}deg) translate3d(${(-cam.x).toFixed(2)}px, 0, ${(-cam.z).toFixed(2)}px)`;
-        applyFog();
-        // Signs and visitors right on top of the eye would fill the screen (and
-        // clip badly at the eye plane), so they fade out over the last stretch.
-        // Far ones fade into the fog.
-        for (const n of G.near) {
-          const d = cam.z - n.z;
-          const near = n.far ? 1 : clamp((d - 540) / 240, 0, 1);
-          const o = Math.round(near * (1 - G.fogAmt * fogAt(d)) * 500) / 500;
-          if (n.o !== o) {
-            n.o = o;
-            n.el.style.opacity = o === 1 ? "" : o.toFixed(3);
-            n.el.style.visibility = o === 0 ? "hidden" : "";
+        if (!C3.ready) return;
+        const c = C3.camera;
+        c.position.set(cam.x, 0, cam.z);
+        c.rotation.set(0, (-cam.yaw * Math.PI) / 180, 0);
+        for (const v of C3.visitors) v.rotation.y = c.rotation.y;
+        // a sign right over the eye would fill the screen, so signs fade out
+        // over the last stretch before the eye reaches them
+        for (const sg of C3.signs) {
+          const o = clamp((cam.z - sg.z - 540) / 240, 0, 1);
+          for (const m of sg.parts) {
+            m.material.opacity = o;
+            m.visible = o > 0;
           }
         }
+        requestRender();
       }
       function kickCam() {
         if (!camRAF) camRAF = requestAnimationFrame(camTick);
@@ -2666,36 +3091,113 @@
           cam.yaw = 0;
           cam.z = G.ez0 - cam.walk;
           applyCam();
+          if (map.open) markMap();
           hint.classList.toggle("gone", cam.walk > 120);
           if (cam.walk === cam.target) {
             lastTick = 0;
-            settle();
             return;
           }
         }
         kickCam();
       }
       function walkTo(v) {
-        if (LITE) return;
+        if (!use3D()) return;
         cam.target = clamp(v, 0, G.walkMax);
-        risky();
         kickCam();
-      }
-      // a walk or a move is risky until it has settled for a moment
-      let settleT = 0;
-      function risky() {
-        clearTimeout(settleT);
-        setRisk(true);
-      }
-      function settle() {
-        clearTimeout(settleT);
-        settleT = setTimeout(() => setRisk(false), 2000);
       }
       // keyboard focus on a doorway: walk until that door is comfortably ahead
       function focusDoor(d) {
         if (cam.anim) return;
         const ahead = G.ez0 - cam.walk - d.z;
         if (ahead < 500 || ahead > 1500) walkTo(G.ez0 - (d.z + 900));
+      }
+
+      // ---- pointer: hover and click by raycasting ----
+      function bindPointer() {
+        const cv = C3.canvas;
+        let ray = null,
+          px = 0,
+          py = 0,
+          pending = false,
+          down = null;
+        const pick = (x, y) => {
+          if (!C3.ready || C3.active !== C3.scene) return null;
+          ray ||= new T.Raycaster();
+          const r = cv.getBoundingClientRect();
+          ray.setFromCamera(
+            new T.Vector2(
+              ((x - r.left) / r.width) * 2 - 1,
+              -((y - r.top) / r.height) * 2 + 1
+            ),
+            C3.camera
+          );
+          const hit = ray.intersectObjects(C3.hits, false)[0];
+          return hit && hit.object.userData.hall ? hit.object.userData : null;
+        };
+        cv.addEventListener("pointermove", (ev) => {
+          if (ev.pointerType === "touch") return;
+          px = ev.clientX;
+          py = ev.clientY;
+          if (pending) return;
+          pending = true;
+          requestAnimationFrame(() => {
+            pending = false;
+            if (!cam.anim && !state.busy) setHover(pick(px, py));
+          });
+        });
+        cv.addEventListener("pointerleave", () => setHover(null));
+        cv.addEventListener("pointerdown", (ev) => {
+          down = { x: ev.clientX, y: ev.clientY };
+        });
+        cv.addEventListener("pointerup", (ev) => {
+          const d = down;
+          down = null;
+          if (!d || cam.anim || state.busy) return;
+          if (Math.hypot(ev.clientX - d.x, ev.clientY - d.y) > 8) return; // a drag
+          const u = pick(ev.clientX, ev.clientY);
+          if (u) go(u.hall);
+        });
+      }
+      function setHover(u) {
+        if (u === C3.hover) return;
+        if (C3.hover) showHover(C3.hover, false);
+        C3.hover = u;
+        if (u) showHover(u, true);
+        if (C3.canvas) C3.canvas.style.cursor = u ? "pointer" : "";
+        requestRender();
+      }
+      function showHover(u, on) {
+        const d = doorOf(u.hall);
+        if (d && d.glow) d.glow.visible = on || d.focused;
+        if (u.outline) u.outline.visible = on;
+      }
+      function setFocusRing(target) {
+        if (!C3.ready) return;
+        for (const d of G.doors) {
+          d.focused = d === target;
+          d.ring.visible = d.focused;
+          d.glow.visible =
+            d.focused || (C3.hover && C3.hover.hall === d.hall.id);
+        }
+        requestRender();
+      }
+      // The canvas is not keyboard accessible, so each doorway has a visually
+      // hidden button, in corridor order: focus walks to the door and rings
+      // it, Enter goes in.
+      function buildDoorKeys() {
+        const box = $("door-keys");
+        box.innerHTML = "";
+        for (const d of G.doors) {
+          const b = el("button", "", box);
+          b.type = "button";
+          b.textContent = `Enter the ${d.hall.name} hall, ${worksLabel(d.hall.pieces.length)}`;
+          b.addEventListener("click", () => go(d.hall.id));
+          b.addEventListener("focus", () => {
+            focusDoor(d);
+            setFocusRing(d);
+          });
+          b.addEventListener("blur", () => setFocusRing(null));
+        }
       }
 
       // The fly-through path into door i: forward down the corridor, curving
@@ -2739,6 +3241,33 @@
       }
       function doorOf(id) {
         return G.doors && G.doors.find((d) => d.hall.id === id);
+      }
+      // how much GPU memory the corridor holds, roughly (a test hook)
+      function gpuEstimate() {
+        if (!C3.ready) return null;
+        const gl = C3.renderer.getContext();
+        const w = gl.drawingBufferWidth,
+          h = gl.drawingBufferHeight;
+        const samples = gl.getParameter(gl.SAMPLES) || 1;
+        // multisampled color + depth, plus the resolved front and back buffers
+        const canvasMB = (w * h * (samples * 8 + 8)) / 1048576;
+        const seen = new Set();
+        let bytes = 0;
+        C3.scene.traverse((o) => {
+          for (const m of [].concat(o.material || []))
+            if (m.map && !seen.has(m.map)) {
+              seen.add(m.map);
+              const im = m.map.image;
+              bytes += im.width * im.height * 4 * (4 / 3);
+            }
+        });
+        return {
+          buffer: [w, h],
+          samples,
+          canvasMB: +canvasMB.toFixed(1),
+          textures: seen.size,
+          textureMB: +(bytes / 1048576).toFixed(1),
+        };
       }
 
       // =======================================================================
@@ -3013,16 +3542,10 @@
           })),
           endTitle: "End of the corridor",
           endNote:
-            "This is the simple corridor, shown after the 3D one did not finish loading.",
+            "This is the simple corridor, shown because the 3D one could not start in this browser.",
           next: {
-            label: "Try the 3D corridor",
-            go: () => {
-              try {
-                sessionStorage.removeItem(LITE_KEY);
-                sessionStorage.removeItem(RISK_KEY);
-              } catch {}
-              location.reload();
-            },
+            label: "Try the 3D corridor again",
+            go: () => location.reload(),
           },
         });
         corridorView.appendChild(face);
@@ -3044,7 +3567,7 @@
           endTitle: next ? "Through here" : "End of the halls",
           endNote: next
             ? `The next hall is ${next.name}.`
-            : "That was the last hall. The corridor leads back to all ten.",
+            : "That was the last hall. The corridor leads back to the others.",
           next: next
             ? {
                 label: `Next: ${next.name} →`,
@@ -3076,13 +3599,11 @@
         room.appendChild(face);
       }
       function showCorridorAt(walk) {
-        if (LITE) return;
         cam.anim = null;
         cam.walk = cam.target = clamp(walk, 0, G.walkMax);
         cam.x = 0;
         cam.yaw = 0;
         cam.z = G.ez0 - cam.walk;
-        G.fogAmt = 1;
         applyCam();
       }
 
@@ -3117,9 +3638,9 @@
         state.view = target;
         markDirectory();
         syncThumbs(false);
-        risky();
+        setHover(null);
         try {
-          if (reduceMotion || LITE) await crossfade(from, target);
+          if (reduceMotion || !use3D()) await crossfade(from, target);
           else if (from === null) await enterHall(target);
           else if (target === null) await exitHall(from);
           else await cornerTurn(from, target);
@@ -3128,7 +3649,6 @@
           state.fromMap = false;
         }
         syncThumbs(true);
-        settle();
         if (state.pending !== undefined) {
           const p = state.pending;
           state.pending = undefined;
@@ -3152,7 +3672,6 @@
         const dist = Math.max(0, ezStart - d.z - 1200);
         const dur = (ENTER_MS + Math.min(600, dist * 0.2)) * ANIM_SCALE;
         await runCam(doorPath(d, ezStart), dur, false, (t) => {
-          G.fogAmt = 1 - smooth(clamp(t * 1.6, 0, 1));
           hallView.style.opacity = String(
             smooth(clamp((t - 0.6) / 0.32, 0, 1))
           );
@@ -3175,7 +3694,6 @@
         await nextFrame();
         await runCam(path, ENTER_MS * ANIM_SCALE, true, (t) => {
           hallView.style.opacity = String(1 - smooth(clamp(t / 0.28, 0, 1)));
-          G.fogAmt = smooth(clamp((t - 0.4) / 0.6, 0, 1));
         });
         hallView.hidden = true;
         hallView.style.opacity = "";
@@ -3184,65 +3702,64 @@
         corridorView.classList.remove("moving");
       }
 
-      // Hall -> hall: the two walls are faces of a room; the camera turns a
-      // corner inside it (forward = turn right to a later hall).
-      // Hall -> hall: a corner turn. The two hall walls are faces of a cube
-      // that rotates 90 degrees about the vertical axis (a later hall comes in
-      // from the right, an earlier one from the left). A cube seen from outside
-      // keeps every face well in front of the eye, which Chrome needs to paint
-      // the walls' scrolling content correctly mid-turn.
+      // Hall -> hall: a corner turn. The hall fades out onto a small 3D
+      // junction room whose walls carry the two halls' names; the camera
+      // turns 90 degrees (right to a later hall, left to an earlier one) and
+      // the next hall fades in.
       async function cornerTurn(fromId, toId) {
-        const forward =
-          data.hallById.get(toId).index > data.hallById.get(fromId).index;
+        const dir =
+          data.hallById.get(toId).index > data.hallById.get(fromId).index
+            ? 1
+            : -1;
         const old = currentFace();
         const face = buildFace(hallSpec(toId));
-        face.classList.add(forward ? "right" : "left");
+        face.style.visibility = "hidden";
         room.appendChild(face);
-        const W = stage.clientWidth;
-        hallView.style.setProperty("--half", W / 2 + "px");
-        hallView.style.setProperty("--tp", Math.round(W * 1.25) + "px");
-        // a round wood floor and paper ceiling around the cube, so the turn
-        // reads as walking round a freestanding wall inside a larger room
-        const e = hallEnv(),
-          R = Math.round(W * 1.3);
-        const planes = [
-          ["turn-floor", e.wallH - R],
-          ["turn-ceil", -R],
-        ].map(([cls, top]) => {
-          const p = el("div", cls, room);
-          Object.assign(p.style, {
-            width: 2 * R + "px",
-            height: 2 * R + "px",
-            left: W / 2 - R + "px",
-            top: top + "px",
-          });
-          // phones: laid out at TEX_SCALE (zoom also scales left and top) and
-          // scaled back up about the same center, a fraction of the memory
-          if (lightScene()) {
-            const t = TEX_SCALE;
-            Object.assign(p.style, {
-              zoom: t,
-              left: (W / 2 - R * t) / t + "px",
-              top: (top + R - R * t) / t + "px",
-              transform: `rotateX(90deg) scale(${1 / t})`,
-            });
+        const saved = { x: cam.x, z: cam.z, yaw: cam.yaw };
+        C3.junction = buildJunction(fromId, toId, dir);
+        C3.active = C3.junction;
+        corridorView.hidden = false;
+        corridorView.classList.add("moving", "turning");
+        Object.assign(cam, { x: 0, z: 0, yaw: 0 });
+        applyCam();
+        renderNow(); // the junction is in place before the hall fades
+        let swapped = false;
+        const swap = () => {
+          if (swapped) return;
+          swapped = true;
+          old && old.remove();
+          face.style.visibility = "";
+        };
+        await runCam(
+          (t) => ({
+            x: 0,
+            z: 0,
+            yaw: dir * 90 * easeInOut(clamp((t - 0.1) / 0.8, 0, 1)),
+          }),
+          TURN_MS * ANIM_SCALE,
+          false,
+          (t) => {
+            if (t < 0.5)
+              hallView.style.opacity = String(
+                1 - smooth(clamp(t / 0.25, 0, 1))
+              );
+            else {
+              swap();
+              hallView.style.opacity = String(
+                smooth(clamp((t - 0.72) / 0.28, 0, 1))
+              );
+            }
           }
-          return p;
-        });
-        hallView.classList.add("turning");
-        void room.offsetWidth;
-        const dur = TURN_MS * ANIM_SCALE;
-        room.style.transition = `transform ${dur}ms cubic-bezier(0.65, 0, 0.35, 1)`;
-        room.style.transform = `translateZ(${-W / 2}px) rotateY(${forward ? -90 : 90}deg)`;
-        await wait(dur + 40);
-        old && old.remove();
-        planes.forEach((p) => p.remove());
-        face.classList.remove("right", "left");
-        room.style.transition = "none";
-        room.style.transform = "";
-        hallView.classList.remove("turning");
-        void room.offsetWidth;
-        room.style.transition = "";
+        );
+        swap();
+        hallView.style.opacity = "";
+        corridorView.hidden = true;
+        corridorView.classList.remove("moving", "turning");
+        C3.active = C3.scene;
+        disposeTree(C3.junction, junctionKeep());
+        C3.junction = null;
+        Object.assign(cam, saved);
+        applyCam();
       }
 
       // Reduced motion: no camera moves, a short crossfade between views.
@@ -3445,7 +3962,7 @@
           const rows = data.halls.length + 1;
           const rowH = mapPlan.clientHeight / rows;
           // the camera's place in door units (door i at i), from its z
-          const i = LITE || !G.doors ? -1 : (G.doors[0].z - cam.z) / G.GAP;
+          const i = !use3D() ? -1 : (G.doors[0].z - cam.z) / G.GAP;
           x = map.spine.offsetLeft + map.spine.offsetWidth / 2;
           y = clamp(
             (rows - 1 - i) * rowH,
@@ -3573,13 +4090,14 @@
       function bindInput() {
         // walk the corridor: wheel, touch drag, arrows (the lite corridor
         // scrolls sideways like a hall instead)
-        if (!LITE) bindWalk();
+        bindWalk();
         bindKeys();
       }
       function bindWalk() {
         corridorView.addEventListener(
           "wheel",
           (ev) => {
+            if (!use3D()) return;
             ev.preventDefault();
             if (cam.anim) return;
             const dy =
@@ -3599,7 +4117,7 @@
         corridorView.addEventListener(
           "touchmove",
           (ev) => {
-            if (touchY == null || cam.anim) return;
+            if (touchY == null || cam.anim || !use3D()) return;
             const y = ev.touches[0].clientY;
             walkTo(cam.target + (y - touchY) * 4); // drag down: walk forward
             touchY = y;
@@ -3698,10 +4216,16 @@
             if (state.busy) return;
             if (LITE) buildLiteCorridor();
             else {
+              // only a turn between portrait and landscape changes the
+              // corridor's layout; otherwise the renderer is just resized
               const frac = G.walkMax ? cam.walk / G.walkMax : 0;
-              buildCorridor();
-              cam.walk = cam.target = frac * G.walkMax;
-              showCorridorAt(cam.walk);
+              const portrait = stage.clientWidth < stage.clientHeight;
+              if (portrait !== G.portrait) {
+                corridorGeometry();
+                if (C3.ready) rebuildScene();
+              }
+              sizeRenderer();
+              showCorridorAt(frac * G.walkMax);
             }
             if (state.view !== null) {
               const s = currentFace()?._scroller;
@@ -3722,14 +4246,16 @@
         await Promise.all([loadData(), thumbs.init()]);
         buildDirectory();
         buildMap();
+        corridorGeometry();
         if (LITE) buildLiteCorridor();
-        else buildCorridor();
         bindInput();
         showCorridorAt(0);
         showDirect(parseHash());
-        settle();
+        window.__gallery = { go, walkTo, state, cam, G, data, C3, gpuEstimate };
+        // the 3D corridor arrives when three has loaded (or the lite one
+        // stands in); everything else already works
+        if (!LITE) await startCorridor();
         window.__galleryReady = true;
-        window.__gallery = { go, walkTo, state, cam, G, data };
       })();
     </script>
   </body>

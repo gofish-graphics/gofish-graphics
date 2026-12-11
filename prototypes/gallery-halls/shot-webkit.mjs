@@ -1,10 +1,10 @@
 // Phone pass for the gallery halls prototype: Playwright WebKit with an
-// iPhone profile (390x844 at devicePixelRatio 3), plus an estimate of the
-// composited layer memory of the 3D corridor.
+// iPhone profile (390x844 at devicePixelRatio 3), plus the corridor's GPU
+// memory estimate (WebGL drawing buffer plus textures).
 // Serve a folder first (prototypes/gallery-halls or its pub/), then run:
 //   node prototypes/gallery-halls/shot-webkit.mjs [baseURL] [label]
 // PNGs land in tests/tmp/gallery-halls-webkit/<label>/.
-// Desktop WebKit cannot reproduce an iOS out-of-memory kill, so the layer
+// Desktop WebKit cannot reproduce an iOS out-of-memory kill, so the memory
 // estimate is the memory signal; console and page errors are the rest.
 import { fileURLToPath } from "url";
 import { dirname, join } from "path";
@@ -58,67 +58,25 @@ async function snap(page, name) {
   console.log(`${name.padEnd(22)}${errs}`);
 }
 
-// Sum of width x height x 4 bytes x dpr^2 over every element that gets its
-// own composited layer with painted content: everything with a transform in
-// the 3D world, plus the full-screen overlays. Worst case: assumes every
-// layer is rasterized whole (WebKit tiles only very large layers, and tile
-// coverage for planes that run past the eye is unreliable).
-function layerEstimate() {
-  const dpr = devicePixelRatio;
-  const zoomOf = (el) => {
-    let z = 1;
-    for (let e = el; e; e = e.parentElement)
-      z *= parseFloat(getComputedStyle(e).zoom) || 1;
-    return z;
-  };
-  const paints = (el, cs) => {
-    if (cs.backgroundImage !== "none") return true;
-    if (!/rgba\(.*,\s*0\)|transparent/.test(cs.backgroundColor)) return true;
-    if (parseFloat(cs.borderTopWidth) || parseFloat(cs.borderLeftWidth))
-      return true;
-    if (cs.boxShadow !== "none") return true;
-    for (const c of el.childNodes) {
-      if (c.nodeType === 3 && c.textContent.trim()) return true;
-      if (c.nodeType === 1 && getComputedStyle(c).transform === "none")
-        return true;
-    }
-    return false;
-  };
-  const world = document.getElementById("world");
-  const list = world ? [...world.querySelectorAll("*")] : [];
-  const overlays = [...document.querySelectorAll(".corr-vignette, #corr-hint")];
-  let px = 0,
-    n = 0,
-    biggest = [];
-  for (const el of [...list, ...overlays]) {
-    const cs = getComputedStyle(el);
-    if (cs.display === "none" || cs.visibility === "hidden") continue;
-    let hidden = false;
-    for (let e = el; e; e = e.parentElement)
-      if (getComputedStyle(e).display === "none") hidden = true;
-    if (hidden) continue;
-    const isOverlay = overlays.includes(el);
-    if (!isOverlay && cs.transform === "none") continue;
-    if (!paints(el, cs)) continue;
-    const z = zoomOf(el);
-    const w =
-      (isOverlay ? el.offsetWidth : parseFloat(cs.width)) * (isOverlay ? 1 : z);
-    const h =
-      (isOverlay ? el.offsetHeight : parseFloat(cs.height)) *
-      (isOverlay ? 1 : z);
-    const a = w * h;
-    px += a;
-    n++;
-    biggest.push([a, el.className, Math.round(w), Math.round(h)]);
-  }
-  biggest.sort((x, y) => y[0] - x[0]);
-  return {
-    layers: n,
-    cssMegapixels: +(px / 1e6).toFixed(2),
-    megabytes: Math.round((px * dpr * dpr * 4) / 1048576),
-    dpr,
-    biggest: biggest.slice(0, 6).map((b) => `${b[1]} ${b[2]}x${b[3]}`),
-  };
+// Whether the corridor canvas drew anything: reads back a small strip of
+// pixels and counts distinct colors (a blank or cleared canvas has one).
+function canvasColors() {
+  const c = document.querySelector(".corr-canvas");
+  const C3 = window.__gallery && window.__gallery.C3;
+  if (!c || !C3 || !C3.ready) return 0;
+  // the drawing buffer is cleared after it is shown, so draw a frame and
+  // read it back in the same task
+  C3.renderer.render(C3.active, C3.camera);
+  const t = document.createElement("canvas");
+  t.width = 64;
+  t.height = 64;
+  const g = t.getContext("2d");
+  g.drawImage(c, 0, 0, 64, 64);
+  const d = g.getImageData(0, 0, 64, 64).data;
+  const seen = new Set();
+  for (let k = 0; k < d.length; k += 4)
+    seen.add((d[k] >> 3) * 1024 + (d[k + 1] >> 3) * 32 + (d[k + 2] >> 3));
+  return seen.size;
 }
 
 // the map: raised over the current view, then folded again
@@ -134,8 +92,11 @@ async function mapShot(page, name) {
 let page = await open("", { slow: 6 });
 await snap(page, "01-corridor-load");
 await mapShot(page, "01b-map-raised");
-const est = await page.evaluate(layerEstimate);
-console.log("   layer estimate:", JSON.stringify(est));
+const est = await page.evaluate(() =>
+  window.__gallery.C3.ready ? window.__gallery.gpuEstimate() : null
+);
+console.log("   GPU estimate:", JSON.stringify(est));
+console.log("   canvas colors:", await page.evaluate(canvasColors));
 const lite = await page.evaluate(() =>
   document.documentElement.classList.contains("lite")
 );

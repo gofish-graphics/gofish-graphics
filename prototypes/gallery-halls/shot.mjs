@@ -41,7 +41,7 @@ async function open(viewport, hash = "", opts = {}) {
   page._slow = opts.slow || 1;
   await page.goto(base + hash, { waitUntil: "load" });
   await page.waitForFunction(() => window.__galleryReady, null, {
-    timeout: 10000,
+    timeout: 20000,
   });
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(500);
@@ -57,8 +57,30 @@ async function snap(page, name) {
   const errs = page._errors.length
     ? " ERRORS: " + page._errors.join(" | ")
     : "";
-  if (errs || overflow) failures++;
-  console.log(`${name.padEnd(22)}${overflow ? " PAGE OVERFLOW" : ""}${errs}`);
+  // a corridor shot whose WebGL canvas drew nothing is a failure
+  const colors = await page.evaluate(() => {
+    const c = document.querySelector(".corr-canvas");
+    const view = document.getElementById("corridor-view");
+    const C3 = window.__gallery && window.__gallery.C3;
+    if (!c || !view || view.hidden || !C3 || !C3.ready) return null;
+    // the drawing buffer is cleared after it is shown, so draw a frame and
+    // read it back in the same task
+    C3.renderer.render(C3.active, C3.camera);
+    const t = document.createElement("canvas");
+    t.width = t.height = 64;
+    const g = t.getContext("2d");
+    g.drawImage(c, 0, 0, 64, 64);
+    const d = g.getImageData(0, 0, 64, 64).data;
+    const seen = new Set();
+    for (let k = 0; k < d.length; k += 4)
+      seen.add((d[k] >> 3) * 1024 + (d[k + 1] >> 3) * 32 + (d[k + 2] >> 3));
+    return seen.size;
+  });
+  const blank = colors !== null && colors < 8;
+  if (errs || overflow || blank) failures++;
+  console.log(
+    `${name.padEnd(22)}${overflow ? " PAGE OVERFLOW" : ""}${blank ? " BLANK CANVAS" : ""}${errs}`
+  );
 }
 
 // the map: raised over the current view, then folded again
