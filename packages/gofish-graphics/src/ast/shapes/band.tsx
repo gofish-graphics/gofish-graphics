@@ -170,7 +170,9 @@ const meets = (p: Point, q: Point): boolean => {
  * The path an exact edge draws, through `point(u, v)`: a line for each
  * piece of degree 0 or 1, a cubic Bézier for each piece of degree 2 or 3,
  * and a straight jump where one piece ends at a different value than the
- * next starts (a step). An affine `point` keeps it exact.
+ * next starts (a step). An affine `point` keeps it exact. Pieces that meet
+ * share the point they meet at, so the path is one stroke there (a path
+ * whose next segment starts elsewhere has a gap: `pathToSVGPath`).
  */
 export function edgePath(
   f: Fun<number>,
@@ -179,9 +181,12 @@ export function edgePath(
   if (f.pieces === undefined) return sampledEdgePath(f, point);
   const out: Path = [];
   let at: Point | undefined;
-  const jumpTo = (p: Point) => {
-    if (at !== undefined && !meets(at, p)) out.push(segment(at, p));
-    at = p;
+  /** Where the next piece starts: the point the path is at when `p` meets
+   *  it, else `p`, reached by a jump. */
+  const jumpTo = (p: Point): Point => {
+    if (at !== undefined && meets(at, p)) return at;
+    if (at !== undefined) out.push(segment(at, p));
+    return (at = p);
   };
   for (const p of f.pieces) {
     if (p.from === p.to) {
@@ -196,9 +201,8 @@ export function edgePath(
       );
     const [d0 = 0, d1 = 0, d2 = 0, d3 = 0] = d;
     const h = p.to - p.from;
-    const start = point(p.from, d0);
+    const start = jumpTo(point(p.from, d0));
     const end = point(p.to, d0 + d1 + d2 + d3);
-    jumpTo(start);
     if (d.length <= 2) out.push(segment(start, end));
     else
       out.push(
