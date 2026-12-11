@@ -66,8 +66,10 @@ import {
 } from "../displayList/lowerHelpers";
 import { fmtNum } from "../elaborationUtils";
 import type { CoordAxesOptions, AxisOptions } from "../gofish";
+import type * as IntervalLib from "../../util/interval";
 import {
   inPixels,
+  whollyPastFrame,
   type AxisTraits,
   type CoordinateTransform,
 } from "../coordinateTransforms/coord";
@@ -479,6 +481,9 @@ export type GuideFrame = {
   transform: CoordinateTransform;
   /** The box in coordinates: `[0, budget[k]]` on each axis. */
   budget: [number, number];
+  /** Whether the space frames its own window, so its budget is its frame
+   *  and it draws nothing wholly past it (`whollyPastFrame`). */
+  framed: boolean;
   spaces: UnderlyingSpace[];
   /** The scope the coord solved on each axis: its data-to-coordinate map. */
   scopes: [ScopeSolution | undefined, ScopeSolution | undefined];
@@ -612,26 +617,36 @@ export function coordGuides(read: GuideRead[], frame: GuideFrame): Guides {
   const dirY = nodes.length > 0 ? yDirection(nodes[0]) : 1;
   // Only an axis of the box has bands: a coordinate that is not an axis
   // has no content laid out along it.
-  const keyCenter = (k: number, key: string): number | undefined => {
+  const keyBand = (
+    k: number,
+    key: string
+  ): IntervalLib.Interval | undefined => {
     const axis = axisOfCoordinate(k);
     if (axis === undefined) return undefined;
     if (frame.content === undefined) {
       const domain = (spaces[k] as { domain?: string[] }).domain ?? [];
       const i = domain.indexOf(key);
-      return i < 0 ? undefined : ((i + 0.5) / domain.length) * budget[axis];
+      const w = budget[axis] / domain.length;
+      return i < 0 ? undefined : { min: i * w, max: (i + 1) * w };
     }
     keys ??= Object.assign({}, ...nodes.map(collectKeyMap));
     const node = keys![key];
     if (node === undefined) return undefined;
-    let c = node.dims[axis].center;
-    if (c === undefined) return undefined;
+    let { min, max } = node.dims[axis];
+    if (min === undefined || max === undefined) return undefined;
     for (
       let p = node.parent;
       p !== undefined && p !== frame.coord;
       p = p.parent
-    )
-      c += p.projectedTranslate(axis) ?? 0;
-    return axis === 1 ? c * dirY : c;
+    ) {
+      min += p.projectedTranslate(axis) ?? 0;
+      max += p.projectedTranslate(axis) ?? 0;
+    }
+    return axis === 1 && dirY < 0 ? { min: -max, max: -min } : { min, max };
+  };
+  const keyCenter = (k: number, key: string): number | undefined => {
+    const band = keyBand(k, key);
+    return band && (band.min + band.max) / 2;
   };
   // The data-to-coordinate map of a continuous coordinate. An axis's is its
   // scope's. A coordinate that is not an axis is `gradient · p + offset` in
@@ -742,10 +757,8 @@ export function coordGuides(read: GuideRead[], frame: GuideFrame): Guides {
     let ticks: { c: number; text: string }[] = [];
     const ordinal = isORDINAL(space);
     const map = mapOf(k);
-    // A tick is drawn where its axis runs: on an axis that cycles, a whole
-    // number of turns over. A key past the end of an axis that does not
-    // cycle (a spiral's content that claims more than its turns) has no
-    // mark drawn there, and no tick.
+    // A tick of a continuous axis is drawn where its axis runs: on an axis
+    // that cycles, a whole number of turns over.
     const cycle = traits[k].HasCycle?.period;
     const eps = 1e-9 * Math.max(1, Math.abs(hi));
     const inTurn = (c: number) =>
@@ -753,9 +766,21 @@ export function coordGuides(read: GuideRead[], frame: GuideFrame): Guides {
     const onAxis = (c: number) =>
       inTurn(c) >= lo - eps && inTurn(c) <= hi + eps;
     if (ordinal) {
+      // A key is ticked exactly when its marks are drawn: a space that
+      // frames its own window (a spiral's turns) draws nothing wholly past
+      // the frame, so a key whose band is has no tick; any other space
+      // (polar, clock, wavy) draws every mark.
+      const axis = axisOfCoordinate(k);
       for (const key of space.domain ?? []) {
-        const c = keyCenter(k, key);
-        if (c !== undefined && onAxis(c)) ticks.push({ c, text: key });
+        const band = keyBand(k, key);
+        if (band === undefined) continue;
+        if (
+          frame.framed &&
+          axis !== undefined &&
+          whollyPastFrame(band, budget[axis])
+        )
+          continue;
+        ticks.push({ c: (band.min + band.max) / 2, text: key });
       }
     } else if (map !== undefined) {
       // The ticks are the round values of the data the axis holds, on the

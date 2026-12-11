@@ -263,6 +263,32 @@ async function bars() {
   );
   const ticks = guidePaths(dl, "gray").filter((ps) => ps.length === 2);
   check("clock bars: an ordinal axis has no ticks", ticks.length === 0, ticks);
+  // A space that does not frame its own window draws every mark, so every
+  // key of its ordinal axes is labeled: rings on a clock, bands on wavy.
+  const keys = ["A", "B", "C", "D", "E"];
+  const rows = keys.map((k, i) => ({ k, v: 1 + i }));
+  const rings = textsOf(
+    await chart(rows, { coord: Coord.clock(), axes: true })
+      .flow(spread({ by: "k", dir: "y" }))
+      .mark(rect({ w: "v", h: 10 }))
+      .toDisplayList({ w: 300, h: 300 })
+  );
+  check(
+    "clock rings: a label per ring",
+    keys.every((k) => rings.includes(k)),
+    rings
+  );
+  const bands = textsOf(
+    await chart(rows, { coord: Coord.wavy(), axes: true })
+      .flow(spread({ by: "k", dir: "x" }))
+      .mark(rect({ h: "v" }))
+      .toDisplayList({ w: 300, h: 300 })
+  );
+  check(
+    "wavy bands: a label per band",
+    keys.every((k) => bands.includes(k)),
+    bands
+  );
 }
 
 async function rejects(name: string, f: () => Promise<unknown>, says: string) {

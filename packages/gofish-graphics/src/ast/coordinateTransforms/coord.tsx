@@ -323,6 +323,17 @@ const boxOnAxis = (
 };
 
 /**
+ * Whether `iv`, an interval on one axis of a space that frames its own
+ * window, in coordinates, lies wholly past that frame, `[0, size]`. Such a
+ * space does not draw what does (`pastFrame`), and does not tick a key
+ * whose band does (`coordGuides.tsx`). Something only partly past is drawn.
+ */
+export const whollyPastFrame = (
+  iv: IntervalLib.Interval,
+  size: number
+): boolean => !IntervalLib.overlaps(iv, { min: 0, max: size });
+
+/**
  * A math-handed transform as the coord's interior lowers through it: the
  * interior stores its geometry in y-down pixels (y = −coordinate y), and the
  * plane point comes back in y-down pixels too. The one place a coordinate
@@ -1033,6 +1044,7 @@ export const coord = createNodeOperator(
         coord: node,
         transform,
         budget,
+        framed: framesOwnWindow,
         // An axis's coordinate holds what the content laid out on that
         // axis; a coordinate that is not an axis holds its window, in the
         // quantity its points were written with.
@@ -1278,13 +1290,7 @@ export const coord = createNodeOperator(
         const pxLo = (d.transform.translate[axis] ?? 0) + iv.min;
         const px = { min: pxLo, max: pxLo + iv.size };
         const { min, max } = axis === 1 ? reflectInterval(px) : px;
-        if (
-          !IntervalLib.overlaps(
-            { min: min!, max: max! },
-            { min: 0, max: frame[axis] }
-          )
-        )
-          return axis;
+        if (whollyPastFrame({ min: min!, max: max! }, frame[axis])) return axis;
       }
       return undefined;
     }

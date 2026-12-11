@@ -703,6 +703,32 @@ async function charts() {
     ticked.length === drawnBars,
     { ticked, drawnBars }
   );
+  // A bar only partly past the end is drawn, though its band's center is
+  // past it, so its key is ticked: the tick rule is the drawing rule.
+  console.warn = () => {};
+  let straddle: any;
+  try {
+    straddle = await chart(
+      months.map((m, i) => ({ m, v: 5 + i })),
+      { coord: Coord.spiral(), axes: true }
+    )
+      .flow(spread({ by: "m", dir: "x", spacing: 1 }))
+      .mark(rect({ h: "v", w: 1 }))
+      .toDisplayList({ w: 400, h: 400 });
+  } finally {
+    console.warn = warn;
+  }
+  const straddleBars = items(straddle).filter(
+    (i: any) => i.kind === "path" && i.style?.stroke === "#4190c5"
+  ).length;
+  const straddleTicked = items(straddle)
+    .filter((i: any) => i.kind === "text" && months.includes(i.text))
+    .map((i: any) => i.text);
+  check(
+    "a spiral ticks the key of a bar only partly past its end",
+    straddleBars === 4 && straddleTicked.length === straddleBars,
+    { straddleTicked, straddleBars }
+  );
 
   // A coord with no size of its own solves its plot so all it draws fits
   // the room: its guides and their labels too.
