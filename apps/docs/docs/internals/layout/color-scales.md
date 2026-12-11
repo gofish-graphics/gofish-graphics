@@ -189,7 +189,7 @@ palette of colors, so it is keyed and scoped the same way: a chart that owns
 `sex` restarts the palette over its own values, and sibling charts that state
 one palette of patterns on a shared scale give one key one pattern. The pass
 returns every scale it made and every pattern the tree paints with
-(`PaintsFound`). Right after it, `layoutPatterns` builds, for each scale, the
+(`PaintsFound`). Once the gradients are fit (`fitColorDomains`), `layoutPatterns` builds, for each scale, the
 patterns its `color` map maps a value to, with no rows, into that scale's own
 `patterns` map, which `resolvePaint` reads, and the legend of the scope that
 owns the scale draws them as swatches. A palette pattern's unit has no rows,
@@ -240,6 +240,11 @@ of its unit in its scope (`KeyedDomains.unitDomain`, matched by the unit's
 names, `unitVarNames`). So a column that is both a bar's height and its fill
 takes a gradient from 0, where the bars start, and a stacked column's domain
 holds the stack's sum. A column that is only a fill keeps its values' extent.
+A keyed domain holds drawn values, so `unitDomain` reads each back into the
+field's values: it divides by the largest factor a mark of the unit draws a
+value at in the scope (a circle of `r` is `2r` across, as `drawnTop` reads
+it) and squares away an area channel's root (`rootDepth`). A circle whose
+radius and fill read one column takes a gradient from 0 to its largest value.
 
 The color pass runs before `layout()`, and the keyed domains are built inside
 it, after the type walk. So the color pass only marks a scale as a gradient,

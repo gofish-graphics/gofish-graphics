@@ -500,6 +500,28 @@ console.log("\n# marks that share a pattern value draw one def");
     colors.size === 2,
     [...colors]
   );
+  // A gradient's domain is fit inside `layout()`, so the patterns are laid
+  // out after it: each pattern's lines are drawn in a color, not the number.
+  const byGradient = await chart(rows, {
+    w: 200,
+    h: 200,
+    axes: false,
+    scales: { count: { color: Color.gradient("viridis") } },
+  })
+    .flow(spread({ by: "cat", dir: "x" }), stack({ by: "sex", dir: "y" }))
+    .mark(rect({ h: "count", fill: Pattern.lines({ color: "count" }) }))
+    .toDisplayList({ legend: false });
+  const inks = rectsOf(byGradient)
+    .map((r: any) => r.style.fill)
+    .filter(isPattern)
+    .flatMap((f: any) =>
+      JSON.stringify(f.unit).match(/"(?:stroke|fill)":[^,}]*/g) ?? []
+    );
+  check(
+    "a pattern drawn in a gradient is laid out once the gradient is fit",
+    inks.length > 0 && inks.every((s: string) => !/":-?\d/.test(s)),
+    inks
+  );
 }
 
 console.log("\n# a tween between patterned keyframes");

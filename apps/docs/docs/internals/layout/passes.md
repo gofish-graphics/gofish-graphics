@@ -110,7 +110,9 @@ without one never loads the polyfill.
 **Location**: `layoutOnce` in `src/ast/gofish.tsx`, once per render, before `layout()`
 
 ```typescript
-await layoutPatterns(root.resolveColorScale(), layOutUnit);
+const paints = root.resolveColorScale();
+// then, inside layout(), right after fitColorDomains:
+await layoutPatterns(paints, layOutUnit);
 ```
 
 **Implementation**: `src/ast/_node.ts:175-192`
@@ -124,8 +126,9 @@ This pass traverses the tree and:
 
 **Example**: In a bar chart with `fill: "category"`, each unique category value gets assigned a color from the palette.
 
-**Patterns.** Right after it, `layoutPatterns` (`src/ast/patternUnits.ts`)
-runs once. A pattern `fill` or `stroke` was already built over the mark's rows
+**Patterns.** `layout()` runs `layoutPatterns` (`src/ast/patternUnits.ts`)
+once, right after `fitColorDomains`, so a pattern drawn in a gradient has its
+domain. A pattern `fill` or `stroke` was already built over the mark's rows
 when the mark read its channels; its unit is an ordinary node among its node's
 `patterns`, and the color pass bound the unit's data paints in the scope of
 that node (`dataPaints()` in `_node.ts`). The pass returned every pattern the

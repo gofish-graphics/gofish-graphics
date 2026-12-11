@@ -227,6 +227,31 @@ async function main() {
     );
   }
 
+  // A circle of `r` is `2r` across, so its keyed width holds twice its
+  // value: the gradient reads it back in the field's values, and the
+  // largest circle takes the end stop.
+  {
+    const ramp = Color.gradient(["#000000", "#ffffff"]);
+    const dl = await chart(
+      [
+        { k: "a", v: 10 },
+        { k: "b", v: 50 },
+      ],
+      { w: 200, h: 120, axes: false, scales: { v: { color: ramp } } }
+    )
+      .flow(spread({ by: "k", dir: "x" }))
+      .mark(circle({ r: "v", fill: "v" }))
+      .toDisplayList({ legend: false });
+    const fillOf = (v: number) =>
+      (items(dl) as any[]).find((i) => i.datum?.[0]?.v === v)?.style?.fill;
+    check(
+      "a circle's radius and fill over one field: 0 to 50, not 0 to 100",
+      fillOf(50) === "#ffffff" &&
+        fillOf(10) === createGradientScale(ramp, [0, 50])(10),
+      [fillOf(10), fillOf(50)]
+    );
+  }
+
   // An independent color: each chart maps temp over its own extent.
   {
     const dl = await chart(rain, {
@@ -648,6 +673,34 @@ async function main() {
       "a connector borrows the color its first mark is drawn in",
       strokes.length > 0 && strokes.every((s) => s === q1),
       { strokes, q1 }
+    );
+  }
+
+  // A mark whose only data paint is its stroke stands for that stroke: its
+  // default fill is a role, written by hand, not data.
+  {
+    const dl = await chart(
+      [
+        { k: "a", s: "x" },
+        { k: "b", s: "y" },
+      ],
+      {
+        w: 300,
+        h: 160,
+        scales: { s: { color: Color.palette({ x: "red", y: "blue" }) } },
+      }
+    )
+      .flow(spread({ by: "k", dir: "x" }))
+      .mark(circle({ r: 4, stroke: "s" }).name("outlined"))
+      .layer(chart(selectAll("outlined")).mark(line()))
+      .toDisplayList({ axes: false, legend: false });
+    const strokes = (items(dl) as any[])
+      .filter((i) => i.kind === "path")
+      .map((i) => i.style?.stroke);
+    check(
+      "a connector borrows a mark's data stroke over its default fill",
+      strokes.length > 0 && strokes.every((s) => s === "red"),
+      strokes
     );
   }
 

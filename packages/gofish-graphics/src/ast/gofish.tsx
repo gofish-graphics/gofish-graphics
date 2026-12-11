@@ -22,7 +22,7 @@ import { resolveReferences } from "./_ref";
 import { axisScale, pxOf, type AxisMap, type AxisScale } from "./domain";
 import { lowerToDisplayList } from "./displayList/lower";
 import { layoutPatterns } from "./patternUnits";
-import type { PalettePaint, ScalePatterns } from "./paint";
+import type { PaintsFound, PalettePaint, ScalePatterns } from "./paint";
 import { paintDocument } from "./displayList/paintSVG";
 import type { InteractionRuntime } from "../interaction/runtime";
 import { renderWithInteraction } from "../interaction/renderTerminal";
@@ -442,6 +442,7 @@ export async function layout(
     legend,
     labelRowSettings,
     interaction,
+    paints,
   }: {
     w?: number;
     h?: number;
@@ -457,6 +458,10 @@ export async function layout(
     /** The chart's interaction runtime: the registrar its resolve read
      *  inputs through, so a tooltip in it has a focus. */
     interaction?: InteractionRuntime;
+    /** What the render's color pass found: its patterns are laid out here,
+     *  once the gradients they may draw in are fit (`layoutPatterns`). A
+     *  pattern's unit, laid out by this pipeline too, has none. */
+    paints?: PaintsFound;
   },
   child: GoFishNode | Promise<GoFishNode>,
   contexts: {
@@ -562,6 +567,9 @@ export async function layout(
   // the table, before the legend draws it. The color pass, which ran before
   // the type walk (`layoutOnce`), gave each scale its range.
   child.fitColorDomains(keyedDomains);
+  // Every pattern is laid out and tiled now, with its gradients fit and
+  // before the legend, which draws a palette's patterns, is elaborated.
+  if (paints !== undefined) await layoutPatterns(paints, layOutUnit);
 
   // Chrome elaboration (src/ast/axes/elaborate.tsx): every node that owns
   // chrome wraps itself in it, as ordinary shapes + constraints — its axes,
@@ -1329,11 +1337,11 @@ async function layoutOnce(
     // node that holds it, and gives each node of a pattern's unit the
     // scopes of the node the pattern paints. Every pattern the render
     // paints with, the tree's and its scales' palettes', is then laid out by
-    // this same pipeline (`layout`, which runs no color pass of its own),
-    // and lowered into one tile (`ast/paint.ts`).
+    // this same pipeline (`layout`, which runs no color pass of its own)
+    // once the gradients are fit, and lowered into one tile (`ast/paint.ts`).
     const root = await child;
     root.setRenderSession(session);
-    await layoutPatterns(root.resolveColorScale(), layOutUnit);
+    const paints = root.resolveColorScale();
 
     const laidOut = await layout(
       {
@@ -1347,6 +1355,7 @@ async function layoutOnce(
         legend,
         labelRowSettings,
         interaction: options.interaction,
+        paints,
       },
       root,
       contexts

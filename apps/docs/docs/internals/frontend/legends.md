@@ -90,8 +90,8 @@ color, and for a pattern at least two of its tiles each way, so a coarse
 pattern still reads as a pattern. Each color scale a scope owns has its own
 swatch column, sized apart; the length entries above them are drawn apart and
 do not join their size. The tile is known only once the pattern is laid out;
-`layoutPatterns` lays out every pattern a scale maps a value to right after
-the color pass, before any legend is built.
+`layoutPatterns` lays out every pattern a scale maps a value to once the
+gradients are fit, before any legend is built.
 
 The order is the one the plot lays its color series out in down the screen,
 when it lays them out along y, and the color scale's own otherwise. The legend

@@ -307,17 +307,43 @@ export class KeyedDomains {
    *  hold, on both axes, positions and widths. A color scale of the unit
    *  in that scope reads it, so the field has one domain on every channel
    *  (`GoFishNode.fitColorDomains`). Undefined when no keyed domain there
-   *  is in the unit (a field drawn only as a color). */
+   *  is in the unit (a field drawn only as a color).
+   *
+   *  A keyed domain holds drawn values: a mark that draws a value at a
+   *  factor (a circle of `r` is `2r` across: the largest factor of the
+   *  unit in the scope, as {@link drawnTop} reads it) and a unit that is the square
+   *  root of the named one (an area channel's length) are read back into
+   *  the named field's values, the inverse of {@link drawnTop} and
+   *  `statedRule`. */
   unitDomain(
     spaceRoot: KeyedNode,
     names: ReadonlySet<string>
   ): Interval.Interval | undefined {
     let out: Interval.Interval | undefined;
     for (const domains of this.domains.get(spaceRoot) ?? [])
-      for (const d of domains.values())
-        if (domainNames(d).some((n) => names.has(n)))
-          out =
-            out === undefined ? d.interval : Interval.union(out, d.interval);
+      for (const d of domains.values()) {
+        const v = domainVar(d);
+        if (v === undefined) continue;
+        const depth = Math.min(
+          ...unitVarNames(v)
+            .filter((n) => names.has(n))
+            .map((n) => rootDepth(v, n) ?? Infinity)
+        );
+        if (depth === Infinity) continue;
+        const factor =
+          d.unit === undefined
+            ? 1
+            : (this.factors.get(scopedUnitKey(spaceRoot, d.unit)) ?? 1);
+        const value = (x: number) =>
+          depth === 0
+            ? x / factor
+            : Math.pow(Math.max(0, x / factor), 2 ** depth);
+        const iv = Interval.interval(
+          value(d.interval.min),
+          value(d.interval.max)
+        );
+        out = out === undefined ? iv : Interval.union(out, iv);
+      }
     return out;
   }
 

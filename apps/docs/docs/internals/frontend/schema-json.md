@@ -4558,7 +4558,7 @@ for the API.
         },
         "size": {
           "type": "number",
-          "minimum": 0,
+          "exclusiveMinimum": 0,
           "description": "How many pixels long the top of the unit's domain is drawn. It fixes the unit's pixels per unit of data in the chart that owns the unit's domain, so every mark of the unit there is drawn at that scale: a bubble whose area is the top value is that wide, and a bar of the top value is that tall. Other values keep the channel's meaning (an area stays proportional to its value). Without it, the glyphs at points are fit so the largest is 30 pixels wide, and lengths in the plot fill the room the chart is given. Only the chart that owns the domain states it, and a kind key takes none."
         }
       },

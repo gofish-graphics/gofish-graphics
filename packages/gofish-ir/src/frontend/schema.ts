@@ -1264,7 +1264,8 @@ export interface LabelSpecIR {
   /** The label's font: a text style (`TextStyle("title")`) or a literal
    *  font, filled in from the label's text style field by field. */
   font?: UnitValue | FontSpecIR;
-  color?: string;
+  /** A color, or a role (`Tone("ink")`). */
+  color?: string | UnitValue;
   offset?: number;
   rotate?: number;
 }
