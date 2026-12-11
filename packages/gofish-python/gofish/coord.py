@@ -202,7 +202,7 @@ def along(path: Mark, /, *, width: Optional[float] = None) -> Dict[str, Any]:
 
     Args:
         path: The path: a mark whose first outline is an open path (a `line`) or a closed one (a rect, an ellipse, a polygon, read from its first point), or a `ref` to one.
-        width: How far y reaches across the path, in pixels: the room y's data is fit to. Omitted, the height of the coord's room.
+        width: How far y reaches across the path, in pixels: the room y's data is fit to. Omitted, the pixels the content takes on y, when it has no data there; with data on y it is required.
     """
     if width is not None:
         if not (isinstance(width, (int, float)) and not isinstance(width, bool)):

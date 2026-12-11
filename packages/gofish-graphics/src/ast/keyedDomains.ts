@@ -295,7 +295,10 @@ export class KeyedDomains {
       // transform's own origin (`local`). Its children share both axes (the
       // coord overlays them), so the coord is the top of their set, over the
       // union of their types.
-      const children = node.children.filter(isKeyedNode);
+      const { operand } = node._space as { operand?: unknown };
+      const children = node.children
+        .filter(isKeyedNode)
+        .filter((c) => c !== operand);
       const childTypes = children.map(
         (c) => c._underlyingSpace ?? ([undefined, undefined] as any)
       );
@@ -311,6 +314,18 @@ export class KeyedDomains {
         return seat;
       }) as [Seat, Seat];
       for (const c of children) this.walk(c, inner);
+      // The shape the space reads is read, not drawn: its data are keyed
+      // in a scope of their own, as a render root's are, and never widen
+      // the content's.
+      if (isKeyedNode(operand))
+        this.walk(
+          operand,
+          ([0, 1] as const).map((axis) => ({
+            scope: { root: operand, owns: "all" },
+            top: operand,
+            topType: operand._underlyingSpace?.[axis],
+          })) as [Seat, Seat]
+        );
       return;
     }
 

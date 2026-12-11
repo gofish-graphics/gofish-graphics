@@ -41,7 +41,8 @@ const YEARS = Color.palette({
 });
 
 /** A spiral in from 12 o'clock, clockwise, `pitch` apart per turn, after a
- *  short straight run to the right: the points of a line, in pixels. Its
+ *  straight run to the right as long as the labels that hang before the
+ *  bars: the points of a line, in pixels. Its
  *  first turn eases in, so its lanes start level. */
 const spiralPoints = (
   R: number,
@@ -65,7 +66,7 @@ const spiralPoints = (
 // drawn in a room the size of its points' extent, so one unit of its data is
 // one pixel and the pitch stays 72 px.
 const PITCH = 72;
-const spiralPts = spiralPoints(230, PITCH, 3, 20);
+const spiralPts = spiralPoints(230, PITCH, 3, 110);
 const span = (k: "x" | "y") =>
   Math.max(...spiralPts.map((p) => p[k])) -
   Math.min(...spiralPts.map((p) => p[k]));
@@ -148,7 +149,11 @@ export const WaveBars: StoryObj = {
 export const Circle: StoryObj = {
   render: () => {
     const container = initializeContainer();
-    chart(bars, { coord: Coord.along(ellipse({})), w: 300, h: 300 })
+    chart(bars, {
+      coord: Coord.along(ellipse({}), { width: 60 }),
+      w: 300,
+      h: 300,
+    })
       .flow(spread({ by: "k", dir: "x" }))
       .mark(rect({ h: "value", fill: "#3d7cc9" }))
       .render(container);

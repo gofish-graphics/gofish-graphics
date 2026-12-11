@@ -21,7 +21,7 @@ import { GoFishRef } from "../_ref";
 import { translateOutline, type Outline } from "../geometry/outline";
 import type { AxisScale } from "../domain";
 import { displayTranslate } from "../dims";
-import { union, type BoundingBox } from "../../util/bbox";
+import type { BoundingBox } from "../../util/bbox";
 
 /** How far the samples of a curved operand may stray from it, in pixels. */
 const TOLERANCE = 0.1;
@@ -116,37 +116,26 @@ export const planeImage = (
  * that box: the box of the shape the space is built on, at 0 and
  * `plotSize`, or else the map's image.
  * `image` is the image of the whole budget in the same frame, which may
- * reach past it: the band of an `along` beside its path. A space whose
- * lanes keep a measure the map does not (`along`'s length) gives them as
- * `lane` ({@link CoordinateTransform.lane}), placed the same way, and the
- * image holds them too.
+ * reach past it: the band of an `along` beside its path.
  */
 export const placePlane = (
   map: (u: number, v: number) => PlanePoint,
   budget: [number, number],
-  plotSize?: [number, number],
-  lane?: (u: number, v: number) => PlanePoint
+  plotSize?: [number, number]
 ): {
   transform: (p: [number, number]) => [number, number];
-  lane?: (p: [number, number]) => [number, number];
   extent: { width: number; height: number };
   image: BoundingBox;
 } => {
-  const image = lane
-    ? union(planeImage(map, budget), planeImage(lane, budget))
-    : planeImage(map, budget);
+  const image = planeImage(map, budget);
   const box = plotSize
     ? { minX: 0, minY: 0, maxX: plotSize[0], maxY: plotSize[1] }
     : image;
-  const placed =
-    (f: (u: number, v: number) => PlanePoint) =>
-    ([u, v]: [number, number]): [number, number] => {
-      const [x, y] = f(u, v);
-      return [x - box.minX, y - box.minY];
-    };
   return {
-    transform: placed(map),
-    lane: lane && placed(lane),
+    transform: ([u, v]) => {
+      const [x, y] = map(u, v);
+      return [x - box.minX, y - box.minY];
+    },
     extent: { width: box.maxX - box.minX, height: box.maxY - box.minY },
     image: {
       minX: image.minX - box.minX,

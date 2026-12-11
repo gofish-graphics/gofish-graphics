@@ -5,34 +5,50 @@
 import { CoordinateTransform } from "./coord";
 import { withWire, type CoordWire } from "../wire";
 import { placePlane, flipToPlane, type PlanePoint } from "./operand";
+import { isCONTINUOUS, type UnderlyingSpace } from "../underlyingSpace";
+
+/**
+ * TEMPORARY STAND-IN, PROTOTYPE ONLY, NOT FOR MERGING. Whether `x` holds
+ * lengths (amounts added end to end from 0) rather than positions. No type
+ * fact in the engine says this today: the measure has a unit and titles,
+ * and a unit's only trait is `CanSum`. So this reads the origin state
+ * (`free` or `none`) and `mirrored` (a stack), which are placement facts,
+ * as a stand-in. The proper fact is a trait of the space (`HasVector`),
+ * set by a size channel and kept or joined by the folds.
+ */
+const holdsLengthsStandIn = (space: UnderlyingSpace | undefined): boolean =>
+  space !== undefined &&
+  isCONTINUOUS(space) &&
+  (space.origin !== "pinned" || space.mirrored === true);
 
 export type AlongOptions = {
   /**
    * How far `y` reaches across the path, in pixels: the budget the content
-   * on `y` is fit to. Default: the height of the room the coord is laid out
-   * in, as a plain chart's `y` is fit to its height.
+   * on `y` is fit to. Default: the pixels the content takes on `y`, when it
+   * has no data there (a lane of pixel bars); with data on `y`, give it.
    */
   width?: number;
 };
 
 /**
- * Coordinates along a path: `x` is length along the path, and `y` is the
+ * Coordinates along a path: `x` runs along the path, and `y` is the
  * distance to its left, in a frame whose y runs up (a path's left is the
- * screen's left of travel when the path runs up the page). A line of
- * constant `x` is the path's normal there, so a bar standing on the path
- * has square sides. Along a straight line from left to right `y` is up, so
- * it is the plain chart.
+ * screen's left of travel when the path runs up the page). Along a straight
+ * line from left to right `y` is up, so it is the plain chart.
  *
- * A mark placed across the path only by pixels is in a lane
- * ({@link CoordinateTransform.lane}): a copy of the path moved that many
- * pixels to its left, which keeps the path's measure, length. Its `x` is
- * length along the lane, from the path's normal at its start, so a lane
- * on the outside of a turn is longer than the path and one on the inside
- * shorter, and a unit of `x` is the same length on the page in every lane.
+ * What `x` holds picks the one map for everything in the coord
+ * ({@link holdsLengthsStandIn}). When it holds positions (a scatter's, a spread's
+ * slots), `x` is length along the path, and a line of one `x` is the
+ * path's normal there: a bar standing on the path has square sides, and
+ * marks at one `x` lie on one normal however far out they are. When it
+ * holds lengths (bars measured from 0, a stack), every line at distance
+ * `y` is measured by its own length, from the path's normal at its start:
+ * a unit of `x` is the same distance on the page at every `y`, and a line
+ * of one `x` leans where the path bends.
  *
- * Its content is fit to the path like any axis: the budget on `x` is the
- * length of the shortest lane in its band (the path is one), so the
- * longest bar fits in every lane, and on `y` the `width` across. A path
+ * Its content is fit to the path like any axis: on `x`, positions fill
+ * the path, and lengths the shortest line in the band (the path is one),
+ * so the longest bar fits at every `y`; on `y`, the `width` across. A path
  * with ends goes on straight past them, along its tangents, for content
  * that reaches past the budget.
  *
@@ -67,19 +83,33 @@ export const along = (
         { min: 0, max: 100, size: 100 },
         { min: 0, max: 100, size: 100 },
       ],
-      fit: ({ size, padding, operand }) => {
+      fit: ({ operand, spaces, pixels }) => {
         const { outlines, size: box } = operand!;
         const [first] = outlines;
         const points = flipToPlane(first.points, box[1]);
         if (first.closed) points.push(points[0]);
         const band = pathBand(points);
-        const w = width ?? Math.max(size[1] - 2 * padding, 1);
-        const budget: [number, number] = [band.shortest(w), w];
+        // The band is as wide as its content's pixels; data on `y` has no
+        // width of its own, and the room is the path's, so it needs one.
+        const w = width ?? pixels[1];
+        if (w === undefined)
+          throw new Error(
+            "[gofish] Coord.along(path): y holds data here, so give " +
+              "{ width }, how many pixels y's data reaches across the path."
+          );
+        // What x holds picks the map: lengths are true in every lane, and
+        // the longest fits the shortest lane; positions lie on the normals,
+        // and they fill the path.
+        const lengths = holdsLengthsStandIn(spaces[0]);
+        const budget: [number, number] = [
+          lengths ? band.shortest(w) : band.length,
+          w,
+        ];
         // The path is the plot: its box is what the coord fits, and the
         // band beside it is drawn past it, in pixels.
         return {
           budget,
-          ...placePlane(band.at, budget, box, band.lane),
+          ...placePlane(lengths ? band.lane : band.at, budget, box),
         };
       },
     },
@@ -91,7 +121,7 @@ export const along = (
  * A polyline as a band. `at(s, d)` is the point `s` along the path, moved
  * `d` along its normal there, to its left. The pieces of the line at
  * distance `d` meet at mitered corners, so it is the path's offset curve,
- * a lane, and `lane(x, d)` is the point `x` along it by its own length,
+ * and `lane(x, d)` is the point `x` along that curve by its own length,
  * from the path's normal at its start (`(1 - κd)` per unit of the path, κ
  * its turning, summed over a table of the path's corners and inverted by
  * bisection). Past the ends the band goes on along the first and last
@@ -100,6 +130,7 @@ export const along = (
 export const pathBand = (
   input: readonly PlanePoint[]
 ): {
+  length: number;
   shortest: (w: number) => number;
   at: (s: number, d: number) => PlanePoint;
   lane: (x: number, d: number) => PlanePoint;
@@ -244,5 +275,5 @@ export const pathBand = (
     }
     return Math.min(lengthOf(0), lengthOf(w), lengthOf((a + b) / 2));
   };
-  return { shortest, at: point, lane: (x, d) => point(sAt(x, d), d) };
+  return { length, shortest, at: point, lane: (x, d) => point(sAt(x, d), d) };
 };

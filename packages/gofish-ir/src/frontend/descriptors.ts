@@ -3070,7 +3070,7 @@ export const COORDS: Record<string, ConstructDescriptor> = {
       },
       width: {
         type: t.num({ exclusiveMin: 0, finite: true }),
-        doc: "How far y reaches across the path, in pixels: the room y's data is fit to. Omitted, the height of the coord's room.",
+        doc: "How far y reaches across the path, in pixels: the room y's data is fit to. Omitted, the pixels the content takes on y, when it has no data there; with data on y it is required.",
       },
     },
   }),

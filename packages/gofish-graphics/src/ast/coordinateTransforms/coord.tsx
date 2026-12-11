@@ -96,19 +96,6 @@ export type AxisTraits = {
 export type CoordinateTransform = {
   type: string;
   transform: (point: [number, number]) => [number, number];
-  /**
-   * The map for a mark placed across `x` only by pixels: nothing from the
-   * mark up to the coord carries data on `y`, so its `y` is a pixel offset
-   * `d`, not a coordinate (a lane of a `spread` with pixel spacing, a bar
-   * of pixel thickness). Such a mark is in a lane, a copy of the `x` axis
-   * moved `d` pixels across, and a copy of an axis keeps that axis's
-   * measure: the point `(x, d)` is `x` along that lane as the `x` axis
-   * measures it. Absent: `transform`, which keeps it in every space whose
-   * `x` measures no length (polar's angle: a ring moved out by pixels
-   * keeps its angles). `Coord.along`'s `x` is length, so it gives one: a
-   * lane's `x` is its own length.
-   */
-  lane?: (point: [number, number]) => [number, number];
   // inferDomain: ({ width, height }: { width: number; height: number }) => Interval[];
   domain: [Interval, Interval];
   /**
@@ -165,6 +152,14 @@ export type CoordinateTransform = {
      *  space that lays out in data units has one, and reading it where
      *  nothing in scope carries a continuous position is an error. */
     readonly window: [IntervalLib.Interval, IntervalLib.Interval];
+    /** What the content holds on each axis, its resolved space: a space
+     *  whose map depends on whether an axis holds lengths or positions
+     *  (`along`) reads it. */
+    spaces: readonly [UnderlyingSpace | undefined, UnderlyingSpace | undefined];
+    /** The room the content claims on each axis when it is all pixels, with
+     *  no data in it (a lane of pixel bars); undefined when it scales with
+     *  the data, or claims none. */
+    readonly pixels: [number | undefined, number | undefined];
     /** The shape the space reads ({@link CoordinateTransform.operand}): the
      *  outlines it draws, in its own box (pixels, y down, the box's top-left
      *  corner at 0), and the box's size. The box is the space's plot: an
@@ -181,8 +176,6 @@ export type CoordinateTransform = {
   }) => {
     budget: [number, number];
     transform: (point: [number, number]) => [number, number];
-    /** {@link CoordinateTransform.lane}, in the frame `transform` maps to. */
-    lane?: (point: [number, number]) => [number, number];
     /**
      * The window's extent in PIXELS under `transform` — the very measurement
      * `fit` already had to take to compute its scale factor, handed back so the
@@ -332,17 +325,13 @@ const boxOnAxis = (
  * space's handedness meets the canvas's.
  */
 export const inPixels = (t: CoordinateTransform): CoordinateTransform => {
-  const { facing, outline, lane } = t;
-  const reflected =
-    (f: (p: [number, number]) => [number, number]) =>
-    ([x, y]: [number, number]): [number, number] => {
-      const [px, py] = f([x, -y]);
-      return [px, -py];
-    };
+  const { facing, outline } = t;
   return {
     ...t,
-    transform: reflected(t.transform),
-    lane: lane && reflected(lane),
+    transform: ([x, y]) => {
+      const [px, py] = t.transform([x, -y]);
+      return [px, -py];
+    },
     facing: facing && (([x, y]) => facing([x, -y])),
     outline: outline?.map(([x, y]) => [x, -y]),
   };
@@ -963,6 +952,16 @@ export const coord = createNodeOperator(
           get window(): [IntervalLib.Interval, IntervalLib.Interval] {
             return [windowOf(0), windowOf(1)];
           },
+          spaces: [spaceRef.current?.[0], spaceRef.current?.[1]],
+          get pixels(): [number | undefined, number | undefined] {
+            const pixelsOn = (axis: 0 | 1) => {
+              const claim = contentOn(node, axis)[1];
+              return claim !== undefined && Pwl.isConstant(claim.width)
+                ? Pwl.at(claim.width, 0)
+                : undefined;
+            };
+            return [pixelsOn(0), pixelsOn(1)];
+          },
           operand: read,
           scopes: (b) => [fitAxis(node, 0, b[0])[1], fitAxis(node, 1, b[1])[1]],
         });
@@ -973,7 +972,6 @@ export const coord = createNodeOperator(
         effectiveTransform = {
           ...coordTransform,
           transform: fitted.transform,
-          lane: fitted.lane,
           facing: fitted.facing,
           outline: fitted.outline,
         };
@@ -1392,6 +1390,7 @@ export const coord = createNodeOperator(
               wrote: (k, v) => written[k].push(v),
             },
       type: coordTransform.type,
+      operand,
     };
     // The coord's own box lives in its parent's space, so its `dims` option
     // resolves against the parent's names (the hook's `outer` scope).

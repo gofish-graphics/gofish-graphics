@@ -16,6 +16,7 @@ import { check, items, report, type Pt } from "./testHelpers";
 const {
   chart,
   rect,
+  circle,
   spread,
   stack,
   scatter,
@@ -31,20 +32,37 @@ const near = (p: Pt, q: Pt, eps = 1e-6) =>
 
 /** A space's map, fit to a box of `size` with no padding, on a shape whose
  *  outline is `points` (pixels, y down, in a box of `box`) drawn where it
- *  is (`placed`), so the map is the shape's own. */
+ *  is (`placed`), so the map is the shape's own. Its content holds
+ *  positions on `x`, or, with `lengths`, bars measured from 0, and takes
+ *  the box's height in pixels on `y`. */
 const mapOn = (
   coord: any,
   points: Pt[],
   closed: boolean,
   box: [number, number],
-  scopes: any = [undefined, undefined]
+  scopes: any = [undefined, undefined],
+  lengths = false
 ) =>
   coord.fit({
     size: box,
     padding: 0,
     operand: { outlines: [{ points, closed }], size: box, placed: true },
+    spaces: [
+      lengths
+        ? { kind: "continuous", dataInterval: { min: 0, max: 1 }, origin: "free" }
+        : undefined,
+      undefined,
+    ],
+    pixels: [undefined, box[1]],
     scopes: () => scopes,
   });
+/** {@link mapOn}, with bars measured from 0 on `x`. */
+const lengthsOn = (
+  coord: any,
+  points: Pt[],
+  closed: boolean,
+  box: [number, number]
+) => mapOn(coord, points, closed, box, undefined, true);
 
 function alongMap() {
   // A straight path along the bottom of a 100 by 50 box, left to right.
@@ -61,15 +79,25 @@ function alongMap() {
     "along a straight line: x's budget is its length",
     flat.budget[0] === 100
   );
+  const flatLengths = lengthsOn(
+    Coord.along({}),
+    [
+      [0, 50],
+      [100, 50],
+    ],
+    false,
+    [100, 50]
+  );
   check(
-    "along a straight line left to right is the identity: (s, d) is (s, d), in coordinates and in lanes",
+    "along a straight line left to right is the identity: (s, d) is (s, d), for positions and for lengths",
     [
       [0, 0],
       [30, 10],
       [100, 50],
     ].every(
       ([s, d]) =>
-        near(flat.transform([s, d]), [s, d]) && near(flat.lane([s, d]), [s, d])
+        near(flat.transform([s, d]), [s, d]) &&
+        near(flatLengths.transform([s, d]), [s, d])
     )
   );
   // Arc length: a path of pieces 5 and 6 long.
@@ -120,15 +148,18 @@ function alongMap() {
     2 * r,
     2 * r,
   ]);
-  const lanes = { transform: circle.lane };
+  const lanes = lengthsOn(Coord.along({}, { width: 30 }), ring, true, [
+    2 * r,
+    2 * r,
+  ]);
   check(
-    "along a circle, x is length along it, and a line of constant x is its normal: 60 of x is the same angle 0 and 20 out",
+    "along a circle, x of positions is length along it, and a line of constant x is its normal: 60 of x is the same angle 0 and 20 out",
     [0, 20].every(
       (d) => Math.abs(angleAt(circle, [r, r], 60, d) - 60 / r) < 0.01
     )
   );
   check(
-    "a lane keeps length: 50 of x is 50 px in the lanes 0, 10 and 30 out",
+    "x of lengths keeps length: 50 of x is 50 px in the lanes 0, 10 and 30 out",
     [0, 10, 30].every((d) => within(drawnLength(lanes, 10, 60, d), 50))
   );
   check(
@@ -136,11 +167,12 @@ function alongMap() {
     Math.abs(angleAt(lanes, [r, r], 60, 20) - 60 / (r + 20)) < 0.01
   );
   check(
-    "x's budget is the shortest lane in the band: out from the circle, the circle",
-    Math.abs(circle.budget[0] - 2 * Math.PI * r) < 0.05
+    "x's budget is the path for positions, and the shortest lane in the band for lengths: out from the circle, the circle both ways",
+    Math.abs(circle.budget[0] - 2 * Math.PI * r) < 0.05 &&
+      Math.abs(lanes.budget[0] - 2 * Math.PI * r) < 0.05
   );
   // The same circle the other way round: y is in toward its center.
-  const inward = mapOn(
+  const inward = lengthsOn(
     Coord.along({}, { width: 30 }),
     [...ring].reverse(),
     true,
@@ -149,7 +181,7 @@ function alongMap() {
   check(
     "in toward the center, the lanes are shorter: 50 of x is still 50 px, and the budget is the lane 30 in",
     [0, 10, 30].every((d) =>
-      within(drawnLength({ transform: inward.lane }, 10, 60, d), 50)
+      within(drawnLength(inward, 10, 60, d), 50)
     ) && Math.abs(inward.budget[0] - 2 * Math.PI * (r - 30)) < 0.05,
     inward.budget
   );
@@ -212,11 +244,13 @@ function alongSpiral() {
     const rr = 230 - (72 / (2 * Math.PI)) * th;
     pts.push([250 + rr * Math.sin(th), 250 - rr * Math.cos(th)]);
   }
-  const spiral = mapOn(Coord.along({}, { width: 72 }), pts, false, [500, 500]);
+  const spiral = lengthsOn(Coord.along({}, { width: 72 }), pts, false, [
+    500, 500,
+  ]);
   check(
-    "along a spiral, a lane keeps length: a unit of x is a pixel on the page 0, 12, 36 and 72 out",
+    "along a spiral, x of lengths keeps length: a unit of x is a pixel on the page 0, 12, 36 and 72 out",
     [0, 12, 36, 72].every((d) =>
-      within(drawnLength({ transform: spiral.lane }, 200, 1200, d, 4000), 1000)
+      within(drawnLength(spiral, 200, 1200, d, 4000), 1000)
     )
   );
 }
@@ -425,7 +459,7 @@ async function charts() {
     .mark(rect({ h: "v" }))
     .toDisplayList(size);
   const along = await chart(bars, {
-    coord: Coord.along(straight),
+    coord: Coord.along(straight, { width: size.h }),
     axes: false,
     padding: 0,
   })
@@ -477,8 +511,8 @@ async function charts() {
     widths
   );
 
-  // Bars placed across a circle only by pixels are in lanes, and a lane
-  // keeps length: a unit of value is as long in every lane.
+  // Bars measured from 0 hold lengths on x: a unit of value is as long in
+  // every lane.
   const ring = (opts = {}) =>
     Coord.along(ellipse({ w: 200, h: 200 }), { width: 40, ...opts });
   const laneBars = await chart(
@@ -496,15 +530,14 @@ async function charts() {
     (i: any, k: number) => polylineLength(pathPoints(i.d)) / [30, 60, 90][k]
   );
   check(
-    "pixel lanes along a circle keep length: a unit of value is as long in each lane, within 0.5%",
+    "lengths along a circle keep length: a unit of value is as long in each pixel lane, within 0.5%",
     perUnit.length === 3 &&
       perUnit.every((u: number) => within(u, perUnit[0])),
     perUnit
   );
 
-  // Bars of data height stand on the circle in its coordinates: a line of
-  // constant x is the normal, so a bar's outer edge spans its inner edge's
-  // angle.
+  // A spread's slots are positions on x: a line of constant x is the
+  // normal, so a bar's outer edge spans its inner edge's angle.
   const standing = await chart(
     ["A", "B", "C", "D"].map((k) => ({ k, v: 1 })),
     { coord: ring(), axes: false, padding: 0 }
@@ -544,8 +577,8 @@ async function charts() {
     spans
   );
 
-  // A stack along x in a pixel lane is one parameterization of the lane
-  // from its start: each segment starts where the one before it ends.
+  // A stack along x holds lengths: each segment starts where the one
+  // before it ends.
   const sine = chart(
     Array.from({ length: 101 }, (_, i) => ({
       x: i / 10,
@@ -577,6 +610,29 @@ async function charts() {
     "a stack in a pixel lane is continuous: each segment starts where the one before it ends",
     segs.length === 6 && joins.every((d) => d < 0.01),
     joins
+  );
+
+  // Dots at data x hold positions, so in every pixel lane a dot at one x
+  // is on the one normal there: along a circle, on one radius.
+  const onRadius = await chart(
+    ["p", "q", "r"].flatMap((lane) => [0, 4, 8].map((t) => ({ lane, t }))),
+    { coord: ring({ width: undefined }), axes: false, padding: 0 }
+  )
+    .flow(spread({ by: "lane", dir: "y", spacing: 10 }), scatter({ x: "t" }))
+    .mark(circle({ r: 2 }))
+    .toDisplayList({ w: 300, h: 300 });
+  const dotsAt = items(onRadius).map((i: any) => [i.cx, i.cy] as Pt);
+  // In data order: lane p's dots at t = 0, 4, 8, then q's, then r's.
+  const byT = [0, 1, 2].map((t) => [0, 3, 6].map((lane) => dotsAt[lane + t]));
+  const offLine = byT.map(([a, b, c]) => {
+    const cross =
+      (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    return Math.abs(cross) / Math.hypot(c[0] - a[0], c[1] - a[1]);
+  });
+  check(
+    "positions along a circle: dots at one x in three pixel lanes lie on one line, within 0.05 px",
+    dotsAt.length === 9 && offLine.every((d) => d < 0.05),
+    offLine
   );
 
   // A coord with no size of its own solves its plot so all it draws fits

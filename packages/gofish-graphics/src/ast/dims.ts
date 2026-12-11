@@ -202,6 +202,10 @@ export type SpaceDeclaration = {
    *  then a point is written in all of them. */
   point?: PointCoordinates;
   type: string;
+  /** The shape the space reads, when it is a child of the space (an
+   *  inline operand): read, not drawn, so it is no content of the space,
+   *  and its data are its own. */
+  operand?: unknown;
 };
 
 /** The scope inside a coordinate space: `x`/`y` plus the names of the
