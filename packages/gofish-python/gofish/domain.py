@@ -12,13 +12,43 @@ declares, ``HasLevels``. Mirrors JS ``gofish-graphics/domain``.
 - ``discrete(levels)``: a finite set of levels. The levels are unordered
   (nominal) unless the unit lists ``Trait.ordered()``.
 
-A domain that is an interval of numbers (``Domain.continuous``) comes later.
+A chart's ``scales`` entry states a field's domain in the chart
+(``scales={"v": {"domain": Domain.extent()}}``), and that crosses the wire
+as it is, a plain ``{"kind": "extent", "rounded"?}`` dict:
+
+- ``extent()``: the values the field's marks occupy under the chart that
+  states it, on every channel. ``.nice()`` on it rounds them outward.
+
+A domain that is an interval of numbers (``Domain.continuous``) comes later;
+a ``scales`` entry states one as a pair, ``"domain": [0, 100]``.
 """
 
 import json
 from typing import Any, Dict, List, Sequence
 
-__all__ = ["discrete"]
+__all__ = ["discrete", "extent"]
+
+
+class Extent(dict):
+    """``Domain.extent()``: the plain dict ``{"kind": "extent"}``, with
+    ``.nice()``, which rounds it."""
+
+    def __init__(self) -> None:
+        super().__init__(kind="extent")
+
+    def nice(self) -> Dict[str, Any]:
+        """The same extent, rounded outward (D3's ``scale.nice()``): to the
+        ticks of an axis drawn over it, or to about 10 ticks."""
+        return {"kind": "extent", "rounded": True}
+
+
+def extent() -> Extent:
+    """The values a field's marks occupy under the chart whose ``scales``
+    entry states it, on every channel, not rounded:
+    ``scales={"v": {"domain": Domain.extent()}}``. The chart owns the
+    field's scale, as ``"domain": "independent"`` does. ``.nice()`` rounds
+    it outward. Mirrors JS ``Domain.extent()``."""
+    return Extent()
 
 
 def discrete(levels: Sequence[Any]) -> Dict[str, Any]:

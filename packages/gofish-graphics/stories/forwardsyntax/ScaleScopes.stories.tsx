@@ -2,7 +2,6 @@ import type { Meta, StoryObj } from "@storybook/html";
 import { initializeContainer } from "../helper";
 import {
   chart,
-  blank,
   field,
   join,
   stack,
@@ -144,8 +143,9 @@ export const OwnedAndSharedUnits: StoryObj = {
 };
 
 // #1422: three charts each state the same gradient, and the dry station is
-// drawn first. They share one color extent, 2 to 95, whatever their order,
-// and the legend shows it.
+// drawn first. They share one color extent, whatever their order, and the
+// legend shows it: 0 to 95, since rain is also the bars' height, and a bar
+// occupies 0 to its value.
 const blues = Color.gradient(["#deebf7", "#08519c"]);
 const gradientPanel = (s: string) =>
   chart(at(s), { w: 120, h: 140, scales: { continuous: { color: blues } } })
@@ -194,28 +194,25 @@ export const IndependentColorExtent: StoryObj = {
   },
 };
 
-// Where each station is on a map, in kilometers. Two blank marks at the
-// map's corners keep the axes at its extent.
+// Where each station is on a map, in kilometers. The map states its
+// extent, so the axes run over it.
 const stations = [
   { station: "A", east: 20, north: 70 },
   { station: "B", east: 55, north: 30 },
   { station: "C", east: 90, north: 60 },
 ];
-const mapExtent = chart([
-  { east: 0, north: 0 },
-  { east: 110, north: 100 },
-])
-  .flow(scatter({ x: "east", y: "north" }))
-  .mark(blank());
 
 // A small bar chart at each station. The glyphs share one domain of rain,
 // as a spread's panels do, so C's bars are tiny. Each glyph draws that
 // domain across its own 40 px.
 const glyphMap = (glyph: ReturnType<typeof chart>) =>
-  chart(stations, { w: 360, h: 260 })
+  chart(stations, {
+    w: 360,
+    h: 260,
+    scales: { east: { domain: [0, 110] }, north: { domain: [0, 100] } },
+  })
     .flow(scatter({ by: "station", x: "east", y: "north" }))
-    .mark(glyph)
-    .layer(mapExtent);
+    .mark(glyph);
 
 export const GlyphsShared: StoryObj = {
   render: () => {

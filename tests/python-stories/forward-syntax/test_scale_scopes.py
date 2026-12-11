@@ -6,7 +6,6 @@ function that picks each panel's options from its rows."""
 from gofish import (
     Color,
     Coord,
-    blank,
     chart,
     circle,
     field,
@@ -121,8 +120,8 @@ def story_independent_color_extent():
     )
 
 
-# Where each station is on a map, in kilometers. Two blank marks at the
-# map's corners keep the axes at its extent.
+# Where each station is on a map, in kilometers. The map states its
+# extent, so the axes run over it.
 STATIONS = [
     {"station": "A", "east": 20, "north": 70},
     {"station": "B", "east": 55, "north": 30},
@@ -131,16 +130,15 @@ STATIONS = [
 
 
 def _glyph_map(glyph):
-    map_extent = (
-        chart([{"east": 0, "north": 0}, {"east": 110, "north": 100}])
-        .flow(scatter(x="east", y="north"))
-        .mark(blank())
-    )
     return (
-        chart(STATIONS, w=360, h=260)
+        chart(
+            STATIONS,
+            w=360,
+            h=260,
+            scales={"east": {"domain": [0, 110]}, "north": {"domain": [0, 100]}},
+        )
         .flow(scatter(by="station", x="east", y="north"))
         .mark(glyph)
-        .layer(map_extent)
     )
 
 

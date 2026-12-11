@@ -1489,7 +1489,7 @@ export const CHART_OPTIONS: FieldGroup = group({
   scales: {
     type: t.ref("Scales"),
     default: "shared",
-    doc: 'This chart\'s scales: "shared" (every scale is the one around it), "independent" (it owns the scale of every unit its marks use), or a record with one entry per unit, keyed by a column, a quantity or a declared unit\'s name, that states the parts of the unit\'s scale it sets: { rain: { domain: "independent" } } owns the domain, { species: { color: Color.palette("tableau10") } } gives the color range. A part an entry leaves out is the one around it. The keys `discrete` and `continuous` give the color range of every unit that states none: a palette for discrete values, a gradient for numbers. A chart that owns a unit\'s domain takes it over its own marks only, maps it onto the room it is given, and draws its own axis and legend for it. The render root owns every scale; nothing else does, so a glyph at a datum, a mosaic column or a chart with a `coord` shares the domain around it.',
+    doc: 'This chart\'s scales: "shared" (every scale is the one around it), "independent" (it owns the scale of every unit its marks use), or a record with one entry per unit, keyed by a column, a quantity or a declared unit\'s name, that states the parts of the unit\'s scale it sets: { rain: { domain: "independent" } } owns the domain, { pct: { domain: [0, 100] } } owns it and states it, { species: { color: Color.palette("tableau10") } } gives the color range. A part an entry leaves out is the one around it. The keys `discrete` and `continuous` give the color range of every unit that states none: a palette for discrete values, a gradient for numbers. A unit has one domain in a scope, everything its marks occupy on any channel (a bar occupies 0 to its value, so a gradient over a field drawn as bars starts at 0). A chart that owns a unit\'s domain takes it over its own marks only, unless it states it, maps it onto the room it is given, and draws its own axis and legend for it. The render root owns every scale; nothing else does, so a glyph at a datum, a mosaic column or a chart with a `coord` shares the domain around it.',
   },
   effect: {
     type: EFFECT_TYPE,
@@ -1624,12 +1624,30 @@ export const OPTION_TYPES: Readonly<Record<string, FieldSpec>> = {
     doc: "The parts of one unit's scale a chart states. A part left out is the one around it.",
     type: t.object({
       domain: {
-        type: t.literal("independent"),
-        doc: "The unit's domain: \"independent\", the values of the chart's own marks. Left out, the values around it.",
+        type: t.union(
+          t.literal("independent"),
+          t.tuple(t.num({ finite: true }), t.num({ finite: true })),
+          t.ref("ExtentDomain")
+        ),
+        doc: "The unit's domain, which the chart then owns, on every channel that reads the unit: \"independent\", what the chart's own marks occupy, rounded as by default (a position outward to its axis's ticks, a color not at all); a pair [low, high], exactly that interval, not rounded (a value past it is drawn past the axis end, and colored as the end); or Domain.extent(), what the chart's own marks occupy, not rounded, and Domain.extent().nice(), rounded outward. Left out, the domain around it.",
       },
       color: {
         type: t.ref("Color"),
         doc: "The unit's color range, made by a call in the Color family: Color.palette(...) or Color.gradient(...). Under `discrete` a palette, under `continuous` a gradient.",
+      },
+    }),
+  },
+  ExtentDomain: {
+    doc: "Domain.extent(): the values a unit's marks occupy under the chart whose `scales` entry states it, on every channel. A bar occupies 0 to its value.",
+    type: t.object({
+      kind: {
+        type: t.literal("extent"),
+        required: true,
+        doc: "The tag that marks an extent.",
+      },
+      rounded: {
+        type: t.boolean,
+        doc: "Set by `.nice()`: round the extent outward, to the ticks of an axis drawn over it, or to about 10 ticks. Omitted, not rounded.",
       },
     }),
   },
@@ -1662,6 +1680,10 @@ export const OPTION_TYPES: Readonly<Record<string, FieldSpec>> = {
           type: t.union(t.string, t.array(t.string)),
           required: true,
           doc: "A scheme name, or a list of color stops.",
+        },
+        midpoint: {
+          type: t.num({ finite: true }),
+          doc: "The value the middle stop sits at. Each side takes the same change of color per unit of data, so the side reaching farther from the midpoint ends at its end stop and the other stops short. Omitted, the stops are spread evenly over the domain.",
         },
       })
     ),

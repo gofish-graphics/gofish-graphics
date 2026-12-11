@@ -19,8 +19,9 @@
 import * as Interval from "../util/interval";
 import { childRole, type SharingPlan } from "./constraints/compose";
 import { unionChildSpaces } from "./graphicalOperators/alignment";
-import { isTiedUnit } from "./measure";
+import { isTiedUnit, unitVarNames } from "./measure";
 import {
+  DEFAULT_AXIS_TICKS,
   domainOver,
   isCONTINUOUS,
   placeBaseline,
@@ -30,13 +31,22 @@ import {
   type UnderlyingSpace,
 } from "./underlyingSpace";
 import {
+  domainRule,
   ownedUnitKeys,
   scopeSpaceOf,
   startsScope,
+  statedDomain,
+  type DomainRule,
   type Scales,
   type ScopeSpaced,
 } from "./scaleScopes";
-import { mapsDomain, niceScope, widenScope, type Extent } from "./extent";
+import {
+  mapsDomain,
+  niceScope,
+  setScope,
+  widenScope,
+  type Extent,
+} from "./extent";
 
 /** The part of a node the table reads (duck-typed: `_node.ts` imports this
  *  module). */
@@ -111,6 +121,19 @@ type KeyedDomain = DomainId & {
   interval: Interval.Interval;
   tied: boolean;
   space: UnderlyingSpace;
+  /** What the space root's `scales` states of the unit's domain
+   *  ({@link KeyedDomains.applyStatements}): a stated interval replaces the
+   *  collected one, and `nice` says whether it is rounded. */
+  rule: DomainRule;
+};
+
+/** The rule of a domain no `scales` entry states. */
+const DEFAULT_RULE: DomainRule = domainRule(undefined);
+
+/** The names a keyed domain's unit answers to as a key of `scales`. */
+const domainNames = (d: KeyedDomain): string[] => {
+  const v = isCONTINUOUS(d.space) ? d.space.measure?.unit : undefined;
+  return v === undefined ? [] : unitVarNames(v);
 };
 
 /** The key of a domain from its parts: what names its values (its unit's
@@ -170,10 +193,12 @@ export class KeyedDomains {
     [Map<string, AxisTicks>, Map<string, AxisTicks>]
   >();
 
-  /** The table of the tree under `root`, the render root. */
-  static build(root: KeyedNode): KeyedDomains {
+  /** The table of the tree under `root`, the render root, whose own
+   *  `scales` option (which the render takes off it) is `rootScales`. */
+  static build(root: KeyedNode, rootScales?: Scales): KeyedDomains {
     const table = new KeyedDomains();
     table.root = root;
+    table.rootScales = rootScales;
     table.walk(
       root,
       ([0, 1] as const).map((axis) => ({
@@ -183,7 +208,64 @@ export class KeyedDomains {
       })) as [Seat, Seat]
     );
     table.joinLocal();
+    table.applyStatements();
     return table;
+  }
+
+  /** The render root's own `scales` option. */
+  private rootScales?: Scales;
+
+  /** The `scales` of a space root: its own, or, for the render root, the
+   *  option the render took off it. */
+  scalesOf(spaceRoot: KeyedNode): Scales | undefined {
+    return spaceRoot === this.root ? this.rootScales : spaceRoot._scales;
+  }
+
+  /**
+   * What each space root's `scales` states of the domains keyed at it: a
+   * unit's domain there is the one its entry states (`statedDomain`), on
+   * every axis and of every kind, positions and widths, from the axis or
+   * from a local origin, since a stated domain is the unit's whole domain
+   * in the scope. A domain the entry does not state keeps what the marks
+   * occupy. Run last, once the walk has seen every value.
+   */
+  private applyStatements(): void {
+    for (const [spaceRoot, axes] of this.domains) {
+      const scales = this.scalesOf(spaceRoot);
+      if (typeof scales !== "object") continue;
+      for (const domains of axes)
+        for (const [key, d] of domains) {
+          const rule = domainRule(statedDomain(scales, domainNames(d)));
+          const values = rule.values;
+          domains.set(key, {
+            ...d,
+            rule,
+            interval:
+              values === undefined
+                ? d.interval
+                : Interval.interval(values[0], values[1]),
+          });
+        }
+    }
+  }
+
+  /** The domain of the unit that answers to `names` in the scope whose
+   *  space root is `spaceRoot`: the union of what its keyed domains there
+   *  hold, on both axes, positions and widths. A color scale of the unit
+   *  in that scope reads it, so the field has one domain on every channel
+   *  (`GoFishNode.fitColorDomains`). Undefined when no keyed domain there
+   *  is in the unit (a field drawn only as a color). */
+  unitDomain(
+    spaceRoot: KeyedNode,
+    names: ReadonlySet<string>
+  ): Interval.Interval | undefined {
+    let out: Interval.Interval | undefined;
+    for (const domains of this.domains.get(spaceRoot) ?? [])
+      for (const d of domains.values())
+        if (domainNames(d).some((n) => names.has(n)))
+          out =
+            out === undefined ? d.interval : Interval.union(out, d.interval);
+    return out;
   }
 
   /**
@@ -248,6 +330,7 @@ export class KeyedDomains {
       ...id,
       tied,
       space: prior?.space ?? space,
+      rule: DEFAULT_RULE,
       interval: prior === undefined ? iv : Interval.union(prior.interval, iv),
     });
   }
@@ -380,9 +463,39 @@ export class KeyedDomains {
     space: UnderlyingSpace | undefined,
     viaSet: boolean
   ): Interval.Interval | undefined {
+    return this.entryOf(node, axis, space, viaSet)?.interval;
+  }
+
+  /** The keyed domain {@link domainOf} reads, with its rule. */
+  private entryOf(
+    node: KeyedNode,
+    axis: 0 | 1,
+    space: UnderlyingSpace | undefined,
+    viaSet: boolean
+  ): KeyedDomain | undefined {
     const key = this.keyOf(node, axis, space, viaSet);
     if (key === undefined) return undefined;
-    return this.domains.get(key.spaceRoot)?.[axis].get(key.key)?.interval;
+    return this.domains.get(key.spaceRoot)?.[axis].get(key.key);
+  }
+
+  /**
+   * A node's type and claim on `axis` over the keyed domain it maps
+   * ({@link domainOf}), not yet rounded: widened to the domain the marks
+   * occupy (`widenScope`), or, where the scope states the domain, set to
+   * exactly it (`setScope`), so the axis runs over the stated interval
+   * even where a value lies past it.
+   */
+  widen<S extends UnderlyingSpace | undefined>(
+    node: KeyedNode,
+    axis: 0 | 1,
+    space: S,
+    claim: Extent | undefined,
+    viaSet: boolean = true
+  ): [S, Extent | undefined] {
+    const entry = this.entryOf(node, axis, space, viaSet);
+    return entry?.rule.values !== undefined
+      ? setScope(space, claim, entry.interval)
+      : widenScope(space, claim, entry?.interval);
   }
 
   /** The length scales `spaceRoot` maps on `axis`: its keyed domains of
@@ -525,17 +638,30 @@ export class KeyedDomains {
     viaSet: boolean = true
   ): [S, Extent | undefined] {
     const sigmaClaim = mapsDomain(space, claim) ? claim : undefined;
-    const [wide, wideClaim] = widenScope(
-      space,
-      sigmaClaim,
-      this.domainOf(node, axis, space, viaSet)
-    );
+    const [wide, wideClaim] = this.widen(node, axis, space, sigmaClaim, viaSet);
     const [niced, nicedClaim] = niceScope(
       wide,
       wideClaim,
-      this.ticksOf(node, axis, space, viaSet)
+      this.niceTicks(node, axis, space, viaSet)
     );
     return [niced, sigmaClaim === undefined ? claim : nicedClaim];
+  }
+
+  /** The ticks the keyed domain a node maps is rounded to, by the rule its
+   *  scope states (`DomainRule.nice`): by default, those of an axis drawn
+   *  over it ({@link ticksOf}); with `Domain.extent().nice()`, those, or
+   *  about 10 where no axis is drawn; with a stated interval or
+   *  `Domain.extent()`, none. */
+  private niceTicks(
+    node: KeyedNode,
+    axis: 0 | 1,
+    space: UnderlyingSpace | undefined,
+    viaSet: boolean
+  ): AxisTicks | undefined {
+    const nice = this.entryOf(node, axis, space, viaSet)?.rule.nice;
+    if (nice === false) return undefined;
+    const ticks = this.ticksOf(node, axis, space, viaSet);
+    return nice === true ? (ticks ?? DEFAULT_AXIS_TICKS) : ticks;
   }
 
   /** A name for the keyed domain a node's axis is over (its space root and

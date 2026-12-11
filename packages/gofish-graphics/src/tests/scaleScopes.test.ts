@@ -20,9 +20,11 @@ import {
   selectAll,
   Pattern,
   datum,
+  Domain,
 } from "../lib";
 import { check, items, report } from "./testHelpers";
 import { GoFishNode } from "../ast/_node";
+import { createGradientScale } from "../ast/colorSchemes";
 
 declare const process: { exit(code: number): never };
 
@@ -213,9 +215,12 @@ async function main() {
       [...cFirst].every(([r, c]) => aFirst.get(r) === c),
       { cFirst: [...cFirst], aFirst: [...aFirst] }
     );
+    // The bars occupy 0 to their rain, so the one domain of rain starts at
+    // 0 (one domain per field).
+    const over = createGradientScale(blues, [0, 80]);
     check(
-      "#1422: the extent spans every chart, 4 to 80",
-      cFirst.get(4) === "#ffffff" && cFirst.get(80) === "#0000ff",
+      "#1422: the extent spans every chart and the bars' 0, 0 to 80",
+      cFirst.get(4) === over(4) && cFirst.get(80) === "#0000ff",
       [...cFirst]
     );
   }
@@ -653,9 +658,10 @@ async function main() {
       scales: { continuous: { color: Color.gradient(["#ffffff", "#0000ff"]) } },
     })
       .flow(spread({ by: "quarter", dir: "x" }))
-      .mark(rect({ h: "rain", fill: "temp", stroke: "rain" }))
+      .mark(rect({ h: "temp", fill: "temp", stroke: "rain" }))
       .toDisplayList({ legend: false });
-    // One bar per quarter: Q1 is the wetter, Q2 the drier.
+    // One bar per quarter: Q1 is the wetter, Q2 the drier. Rain is drawn
+    // only as a stroke, so its gradient runs over its own values.
     const strokeOf = (q: string) =>
       (items(dl) as any[]).find(
         (i) => i.kind === "rect" && i.datum?.[0]?.quarter === q
@@ -1647,7 +1653,355 @@ async function main() {
     );
   }
 
+  await statedDomains();
+  await oneDomainPerField();
+  await midpoints();
+
   report();
+}
+
+const scores = [
+  { task: "Read", pct: 62 },
+  { task: "Write", pct: 48 },
+  { task: "Count", pct: 35 },
+];
+
+/** The height of each bar of `dl`, by its datum's `pct`. */
+const heightsByPct = (dl: any): Map<number, number> =>
+  new Map(
+    (items(dl) as any[])
+      .filter((i) => i.kind === "rect" && i.datum?.[0]?.pct !== undefined)
+      .map((i) => [i.datum[0].pct, i.h])
+  );
+
+/** The fill of each rect of `dl`, by its datum's `key`. */
+const fillsByKey = (dl: any, key: string): Map<unknown, string> =>
+  new Map(
+    (items(dl) as any[])
+      .filter((i) => i.kind === "rect" && i.datum?.[0]?.[key] !== undefined)
+      .map((i) => [i.datum[0][key], i.style?.fill])
+  );
+
+/** The texts `dl` draws. */
+const textsOf = (dl: any): string[] =>
+  (items(dl) as any[]).filter((i) => i.kind === "text").map((i) => i.text);
+
+/** The message of the error `f` throws, or "" when it throws none. */
+const thrown = async (f: () => unknown): Promise<string> => {
+  try {
+    await f();
+  } catch (e: any) {
+    return String(e.message);
+  }
+  return "";
+};
+
+const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
+
+/** A stated domain: a pair, `Domain.extent()` and `.nice()`. */
+async function statedDomains() {
+  const bars = (scales: any, extra?: (c: any) => any) => {
+    let c = chart(scores, { w: 240, h: 160, scales })
+      .flow(spread({ by: "task", dir: "x" }))
+      .mark(rect({ h: "pct" }));
+    if (extra) c = extra(c);
+    return c.toDisplayList({ w: 240, h: 160 });
+  };
+  // A pair: the axis runs over exactly it. A hidden bar at 93 widens the
+  // domain to 93 too, but is then rounded to the axis's ticks (to 100).
+  {
+    const stated = await bars({ pct: { domain: [0, 93] } });
+    const hidden = await bars(undefined, (c) =>
+      c.layer(chart([{ pct: 93 }]).mark(rect({ w: 1, h: "pct" }).hidden()))
+    );
+    check(
+      "a stated domain: the axis runs exactly over it, not rounded",
+      !textsOf(stated).includes("100") && textsOf(hidden).includes("100"),
+      { stated: textsOf(stated), hidden: textsOf(hidden) }
+    );
+    const s = heightsByPct(stated);
+    const d = heightsByPct(await bars(undefined));
+    check(
+      "a stated domain: the bars keep their proportions, shorter than over the data",
+      near(s.get(48)! / s.get(62)!, 48 / 62) && s.get(62)! < d.get(62)!,
+      { stated: [...s], data: [...d] }
+    );
+  }
+  // A value past the stated domain is drawn past the axis end, and is no
+  // error.
+  {
+    const message = await thrown(() => bars({ pct: { domain: [0, 50] } }));
+    check("a value past a stated domain is no error", message === "", message);
+    const s = heightsByPct(await bars({ pct: { domain: [0, 50] } }));
+    check(
+      "a value past a stated domain is drawn as long as it says",
+      near(s.get(62)! / s.get(35)!, 62 / 35),
+      [...s]
+    );
+    check(
+      "a value past a stated domain does not round the axis past it",
+      !textsOf(await bars({ pct: { domain: [0, 50] } })).includes("60")
+    );
+  }
+  // A stated domain on a color: the gradient spans it, and a value past an
+  // end takes that end's color.
+  {
+    const blue = Color.gradient(["#ffffff", "#0000ff"]);
+    const cells = (domain: unknown) =>
+      chart(scores, {
+        scales: { pct: { domain, color: blue } },
+      })
+        .flow(spread({ by: "task", dir: "x" }))
+        .mark(rect({ w: 10, h: 10, fill: "pct" }))
+        .toDisplayList({ legend: false, axes: false });
+    const f = fillsByKey(await cells([0, 100]), "pct");
+    const over = createGradientScale(blue, [0, 100]);
+    check(
+      "a stated domain on a color: the gradient spans it",
+      f.get(62) === over(62) && f.get(35) === over(35),
+      [...f]
+    );
+    const past = fillsByKey(await cells([40, 50]), "pct");
+    check(
+      "a color past a stated domain takes the end color",
+      past.get(62) === "#0000ff" && past.get(35) === "#ffffff",
+      [...past]
+    );
+    const legend = textsOf(
+      await chart(scores, { scales: { pct: { domain: [0, 100], color: blue } } })
+        .flow(spread({ by: "task", dir: "x" }))
+        .mark(rect({ w: 10, h: 10, fill: "pct" }))
+        .toDisplayList({ axes: false })
+    );
+    check(
+      "the colorbar shows the stated domain",
+      legend.includes("0") && legend.includes("100"),
+      legend
+    );
+  }
+  // A nested chart that states a domain owns the field, as "independent"
+  // does.
+  {
+    const panelsOf = (domain: unknown) =>
+      chart(rain, { h: 160 })
+        .flow(spread({ by: "station", dir: "x" }))
+        .mark((d: typeof rain) =>
+          chart(d, { scales: { rain: { domain } } })
+            .flow(spread({ by: "quarter", dir: "x" }))
+            .mark(rect({ h: "rain", fill: d[0].station === "A" ? "a" : "c" }))
+        )
+        .toDisplayList({ w: 300, h: 220, axes: false });
+    const dl = await panelsOf([0, 10]);
+    const a = fills(dl, "a").map((r) => r.h);
+    const c = fills(dl, "c").map((r) => r.h);
+    // C's 8 in its own [0, 10] is A's 80 in rain shared with A: each panel
+    // maps its own domain.
+    check(
+      "a nested chart that states a domain owns the field there",
+      near(c[0] / c[1], 2) && c[0] > a[1] / 2,
+      { a, c }
+    );
+    const extent = items(await panelsOf(Domain.extent()));
+    const independent = items(await panelsOf("independent"));
+    check(
+      'Domain.extent() with no axis draws what "independent" draws',
+      JSON.stringify(extent, (k, v) => (k === "id" ? undefined : v)) ===
+        JSON.stringify(independent, (k, v) => (k === "id" ? undefined : v))
+    );
+  }
+  // Domain.extent() is not rounded, even under an axis; .nice() is, as
+  // the default is.
+  {
+    const def = heightsByPct(await bars(undefined));
+    const extent = heightsByPct(await bars({ pct: { domain: Domain.extent() } }));
+    const nice = heightsByPct(
+      await bars({ pct: { domain: Domain.extent().nice() } })
+    );
+    check(
+      "Domain.extent() under an axis is not rounded: the tallest bar is taller",
+      extent.get(62)! > def.get(62)!,
+      { def: [...def], extent: [...extent] }
+    );
+    check(
+      "Domain.extent().nice() under an axis rounds as the default does",
+      near(nice.get(62)!, def.get(62)!),
+      { def: [...def], nice: [...nice] }
+    );
+    // With no axis drawn, .nice() still rounds, to about 10 ticks.
+    const noAxis = async (domain: unknown) =>
+      heightsByPct(
+        await chart(scores, { w: 240, h: 160, scales: { pct: { domain } } })
+          .flow(spread({ by: "task", dir: "x" }))
+          .mark(rect({ h: "pct" }))
+          .toDisplayList({ w: 240, h: 160, axes: false })
+      );
+    const plain = await noAxis(Domain.extent());
+    const rounded = await noAxis(Domain.extent().nice());
+    check(
+      "Domain.extent().nice() rounds with no axis: 62 of 65",
+      near(rounded.get(62)! / plain.get(62)!, 62 / 65),
+      { plain: [...plain], rounded: [...rounded] }
+    );
+    // On a color, .nice() rounds the gradient's domain.
+    const blue = Color.gradient(["#ffffff", "#0000ff"]);
+    const cells = await chart(scores, {
+      scales: { pct: { domain: Domain.extent().nice(), color: blue } },
+    })
+      .flow(spread({ by: "task", dir: "x" }))
+      .mark(rect({ w: 10, h: 10, fill: "pct" }))
+      .toDisplayList({ legend: false, axes: false });
+    const f = fillsByKey(cells, "pct");
+    // 35 to 62 at about 10 ticks steps by 2: 34 to 62.
+    const over = createGradientScale(blue, [34, 62]);
+    check(
+      "Domain.extent().nice() on a color rounds its domain",
+      f.get(48) === over(48) && f.get(62) === over(62),
+      [...f]
+    );
+  }
+  // The values Domain.extent() makes, as they cross the wire.
+  check(
+    "Domain.extent() is { kind: extent } on the wire, .nice() adds rounded",
+    JSON.stringify(Domain.extent()) === '{"kind":"extent"}' &&
+      JSON.stringify(Domain.extent().nice()) === '{"kind":"extent","rounded":true}'
+  );
+  // A malformed domain is an error naming what a domain takes.
+  for (const domain of [
+    [100, 0],
+    [0],
+    [0, 1, 2],
+    ["a", 1],
+    [0, Infinity],
+    { kind: "extent", rounded: "yes" },
+    { kind: "extent", nice: true },
+    "shared",
+  ]) {
+    const message = await thrown(() => bars({ pct: { domain } }));
+    check(
+      `a malformed domain ${JSON.stringify(domain)} is an error`,
+      message.includes("scales.pct.domain is") &&
+        message.includes("A domain takes"),
+      message
+    );
+  }
+  check(
+    "a kind key's domain is an error",
+    (
+      await thrown(() => bars({ continuous: { domain: [0, 100] } }))
+    ).includes('"continuous" names a kind of values')
+  );
+}
+
+/** A field has one domain in a scope: what its marks occupy on every
+ *  channel. */
+async function oneDomainPerField() {
+  const blue = Color.gradient(["#ffffff", "#0000ff"]);
+  const values = [62, 40, 95].map((v, i) => ({ k: `k${i}`, v, u: 100 - v }));
+  const draw = (mark: any) =>
+    chart(values, { scales: { continuous: { color: blue } } })
+      .flow(spread({ by: "k", dir: "x" }))
+      .mark(mark)
+      .toDisplayList({ w: 200, h: 100, legend: false });
+  {
+    const f = fillsByKey(await draw(rect({ h: "v", fill: "v" })), "v");
+    const over = createGradientScale(blue, [0, 95]);
+    check(
+      "a field on a bar's height and its fill: the gradient starts at 0",
+      f.get(40) === over(40) && f.get(95) === "#0000ff" && f.get(40) !== "#ffffff",
+      [...f]
+    );
+  }
+  {
+    const f = fillsByKey(
+      await draw(rect({ w: 10, h: 10, fill: "v" })),
+      "v"
+    );
+    check(
+      "a field only on a fill keeps its own smallest to largest",
+      f.get(40) === "#ffffff" && f.get(95) === "#0000ff",
+      [...f]
+    );
+  }
+  {
+    const f = fillsByKey(await draw(rect({ h: "v", fill: "u" })), "u");
+    check(
+      "a bar of one field filled by another: the fill keeps its own extent",
+      f.get(5) === "#ffffff" && f.get(60) === "#0000ff",
+      [...f]
+    );
+  }
+  {
+    // The colorbar shows the one domain: it starts at 0.
+    const texts = textsOf(
+      await chart(values, { scales: { continuous: { color: blue } } })
+        .flow(spread({ by: "k", dir: "x" }))
+        .mark(rect({ h: "v", fill: "v" }))
+        .toDisplayList({ w: 200, h: 100, axes: false })
+    );
+    check(
+      "the colorbar of a field on a bar starts at 0",
+      texts.includes("0") && texts.includes("95"),
+      texts
+    );
+  }
+}
+
+/** A gradient's midpoint. */
+async function midpoints() {
+  const stops = ["#2166ac", "#f7f7f7", "#b2182b"];
+  const anomalies = [-1.2, -0.5, 0, 0.5].map((a, i) => ({ year: `y${i}`, a }));
+  const cells = (gradient: any, legend = false) =>
+    chart(anomalies, { scales: { a: { color: gradient } } })
+      .flow(spread({ by: "year", dir: "x" }))
+      .mark(rect({ w: 10, h: 10, fill: "a" }))
+      .toDisplayList({ legend, axes: false });
+  const f = fillsByKey(await cells(Color.gradient(stops, { midpoint: 0 })), "a");
+  const plain = fillsByKey(await cells(Color.gradient(stops)), "a");
+  check(
+    "midpoint: the middle stop sits at the midpoint",
+    f.get(0) === "#f7f7f7" && plain.get(0) !== "#f7f7f7",
+    { midpoint: [...f], plain: [...plain] }
+  );
+  // Equal strength per unit: 0.5 is as far from white as -0.5, and the side
+  // reaching farther (-1.2) ends at its end stop while +0.5 stops short.
+  const over = createGradientScale(
+    { _tag: "gradient", stops, midpoint: 0 },
+    [-1.2, 0.5]
+  );
+  check(
+    "midpoint: the farther side reaches its end stop, the nearer stops short",
+    f.get(-1.2) === "#2166ac" &&
+      f.get(0.5) !== "#b2182b" &&
+      f.get(0.5) === over(0.5),
+    [...f]
+  );
+  const mirrored = createGradientScale(
+    { _tag: "gradient", stops: ["#000000", "#808080", "#000000"], midpoint: 0 },
+    [-1.2, 0.5]
+  );
+  check(
+    "midpoint: a unit of data is the same change of color on both sides",
+    mirrored(0.5) === mirrored(-0.5),
+    [mirrored(0.5), mirrored(-0.5)]
+  );
+  const texts = textsOf(await cells(Color.gradient(stops, { midpoint: 0 }), true));
+  check(
+    "midpoint: the colorbar shows only the domain",
+    texts.includes("-1.2") && texts.includes("0.5") && !texts.includes("1.2"),
+    texts
+  );
+  check(
+    "midpoint with a named scheme",
+    (
+      await cells(Color.gradient("blues", { midpoint: 0 }))
+    ) !== undefined
+  );
+  check(
+    "midpoint must be a finite number",
+    (
+      await thrown(() => Color.gradient(stops, { midpoint: NaN }))
+    ).includes("midpoint must be a finite number")
+  );
 }
 
 main().catch((e) => {

@@ -24,7 +24,6 @@ import {
   type ChromeRing,
 } from "../elaborationUtils";
 import { datum } from "../data";
-import { widenScope } from "../extent";
 import { ticks as d3Ticks, nice as d3Nice } from "d3-array";
 import {
   isORDINAL,
@@ -1314,12 +1313,7 @@ function elaborationsFor(
     node.placedSpace(space[dim], dim)
   );
   const wide = ([0, 1] as const).map(
-    (dim) =>
-      widenScope(
-        placed[dim],
-        undefined,
-        keyed.domainOf(node, dim, placed[dim], true)
-      )[0]
+    (dim) => keyed.widen(node, dim, placed[dim], undefined)[0]
   );
   // Niced [min, max] per POSITION dim, computed ONCE for its axis line and
   // ticks. The plot's box covers the same niced domain

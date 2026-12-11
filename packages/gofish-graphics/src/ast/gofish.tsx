@@ -538,8 +538,10 @@ export async function layout(
   // chrome only reads them. Axis ownership reads which keyed domain each
   // axis is over, and the demand half (an axis drawn over a domain is what
   // nices it) is refreshed once the axes are assigned.
-  const keyedDomains = (contexts.session.keyedDomains =
-    KeyedDomains.build(child));
+  const keyedDomains = (contexts.session.keyedDomains = KeyedDomains.build(
+    child,
+    rootScaleOption
+  ));
 
   const __tAxes = perfNow();
   // Axis ownership: which node draws each axis (`resolveAxes`). The render
@@ -559,6 +561,12 @@ export async function layout(
   const enabled = axesEnabled(axes);
   child.resolveAxes(new Map(), enabled);
   keyedDomains.refreshDemand();
+  // A gradient's domain is its field's one domain in its scope: the values
+  // it colors and what the field's marks occupy there, which the keyed
+  // domains hold, or the domain the scope states. So it is fit here, after
+  // the table, before the legend draws it. The color pass, which ran before
+  // the type walk (`layoutOnce`), gave each scale its range.
+  child.fitColorDomains(keyedDomains, rootScaleOption);
 
   // Chrome elaboration (src/ast/axes/elaborate.tsx): every node that owns
   // chrome wraps itself in it, as ordinary shapes + constraints — its axes,

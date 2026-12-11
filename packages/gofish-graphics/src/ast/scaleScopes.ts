@@ -45,13 +45,44 @@ import type {
  *  them all. */
 export type ScaleSharing = "shared" | "independent";
 
+/** What a `scales` entry's `domain` states. The chart owns the unit's
+ *  domain, and the domain is
+ *  - `"independent"`: what the unit's marks under the chart occupy, rounded
+ *    as the default is (a position outward to the ticks of an axis drawn
+ *    over it, a color not at all);
+ *  - a pair of numbers: exactly that interval, on every channel;
+ *  - `Domain.extent()`: what the unit's marks under the chart occupy, not
+ *    rounded; `Domain.extent().nice()` rounds it outward. */
+export type DomainStatement =
+  | "independent"
+  | readonly [number, number]
+  | ExtentDomain
+  | Extent;
+
+/** An extent domain as it crosses the wire: the values a unit's marks
+ *  occupy under the chart that states it, rounded outward (`rounded`, which
+ *  `.nice()` sets) or not. The key is not `nice`, which on the value
+ *  `Domain.extent()` makes is the method. */
+export type ExtentDomain = {
+  readonly kind: "extent";
+  readonly rounded?: boolean;
+};
+
+/** `Domain.extent()`: the extent, not rounded, with `.nice()`, which
+ *  rounds it. */
+export type Extent = {
+  readonly kind: "extent";
+  /** The same extent, rounded outward (D3's `scale.nice()`): to the ticks
+   *  of an axis drawn over it, or to about 10 ticks. */
+  nice(): ExtentDomain;
+};
+
 /** One unit's entry in `scales`: the parts of its scale the chart states.
  *  A part left out is the one around it: an entry with no `domain` uses
  *  the values around it. */
 export type ScaleEntry = {
-  /** `"independent"`: the chart owns the unit's domain, over its own
-   *  marks. */
-  domain?: "independent";
+  /** The unit's domain, which the chart then owns ({@link DomainStatement}). */
+  domain?: DomainStatement;
   /** The range of the unit's color scale: a palette or a gradient. */
   color?: ColorRange;
 };
@@ -125,13 +156,76 @@ export const checkScalesShape = (scales: unknown, where: string): void => {
           `${at}.color is a ${color._tag}. "${key}" takes a ${tag} ` +
             `(Color.${tag}(...)).`
         );
-    } else if (domain !== undefined && domain !== "independent")
-      throw new Error(
-        `${at}.domain is ${JSON.stringify(domain)}. A domain takes ` +
-          `"independent": the chart owns the unit's domain, over its own ` +
-          `marks.`
-      );
+    } else if (domain !== undefined) checkDomain(domain, `${at}.domain`);
   }
+};
+
+/** Check a `scales` entry's `domain` ({@link DomainStatement}). */
+const checkDomain = (domain: unknown, at: string): void => {
+  if (domain === "independent") return;
+  const takes =
+    `A domain takes "independent", a pair of numbers [low, high] with ` +
+    `low below high, or Domain.extent() (.nice() to round it).`;
+  if (Array.isArray(domain)) {
+    const [lo, hi] = domain;
+    if (
+      domain.length !== 2 ||
+      typeof lo !== "number" ||
+      typeof hi !== "number" ||
+      !Number.isFinite(lo) ||
+      !Number.isFinite(hi) ||
+      !(lo < hi)
+    )
+      throw new Error(`${at} is ${JSON.stringify(domain)}. ${takes}`);
+    return;
+  }
+  // `Domain.extent()`'s `nice` method is not one of its keys.
+  if (
+    typeof domain === "object" &&
+    domain !== null &&
+    (domain as ExtentDomain).kind === "extent" &&
+    Object.entries(domain).every(
+      ([k, v]) => k === "kind" || (k === "rounded" && typeof v === "boolean")
+    )
+  )
+    return;
+  throw new Error(`${at} is ${JSON.stringify(domain)}. ${takes}`);
+};
+
+/** A domain statement read ({@link DomainStatement}): the interval it
+ *  states, if any, and whether the domain is rounded outward. `"default"`
+ *  rounds a position to the ticks of an axis drawn over it, and a color
+ *  not at all. */
+export type DomainRule = {
+  values?: readonly [number, number];
+  nice: "default" | boolean;
+};
+
+/** Read a domain statement, or the default where none is made. */
+export const domainRule = (
+  statement: DomainStatement | undefined
+): DomainRule => {
+  if (statement === undefined || statement === "independent")
+    return { nice: "default" };
+  if (Array.isArray(statement))
+    return { values: statement as readonly [number, number], nice: false };
+  return { nice: (statement as ExtentDomain).rounded === true };
+};
+
+/** The domain `scales` states for the unit that answers to `names`: the
+ *  `domain` of the first entry a name keys. Undefined when it states none
+ *  (`scales` is not a record, or keys no such unit with a domain). */
+export const statedDomain = (
+  scales: Scales | undefined,
+  names: Iterable<string>
+): DomainStatement | undefined => {
+  if (typeof scales !== "object") return undefined;
+  for (const name of names) {
+    if (isKindKey(name)) continue;
+    const domain = scales[name]?.domain;
+    if (domain !== undefined) return domain as DomainStatement;
+  }
+  return undefined;
 };
 
 /** The part of a node whose scope type {@link scopeSpaceOf} reads: the
@@ -165,20 +259,21 @@ export const scopeSpaceOf = (
 ): UnderlyingSpace | undefined =>
   node._ownScale?.[axis] ?? node._underlyingSpace?.[axis];
 
-/** The keys of each `scales` record that name a unit as independent, made
- *  once per record. */
-const independentSets = new WeakMap<object, ReadonlySet<string>>();
+/** The keys of each `scales` record that state a unit's domain, made once
+ *  per record. */
+const ownedSets = new WeakMap<object, ReadonlySet<string>>();
 
-/** The keys of `scales` that name a unit as independent. */
-const independentKeys = (scales: Scales | undefined): ReadonlySet<string> => {
+/** The keys of `scales` that state a unit's domain: the chart owns each of
+ *  those units, whatever domain it states. */
+const ownedKeys = (scales: Scales | undefined): ReadonlySet<string> => {
   if (typeof scales !== "object") return NONE;
-  let keys = independentSets.get(scales);
+  let keys = ownedSets.get(scales);
   if (keys === undefined)
-    independentSets.set(
+    ownedSets.set(
       scales,
       (keys = new Set(
         Object.keys(scales).filter(
-          (k) => !isKindKey(k) && scales[k]?.domain === "independent"
+          (k) => !isKindKey(k) && scales[k]?.domain !== undefined
         )
       ))
     );
@@ -187,9 +282,9 @@ const independentKeys = (scales: Scales | undefined): ReadonlySet<string> => {
 const NONE: ReadonlySet<string> = new Set();
 
 /** Whether `scales` starts a scope at all: anything but `"shared"` and a
- *  record that names no unit as independent. */
+ *  record that states no unit's domain. */
 export const startsScope = (scales: Scales | undefined): boolean =>
-  scales === "independent" || independentKeys(scales).size > 0;
+  scales === "independent" || ownedKeys(scales).size > 0;
 
 /** Whether `scales` owns a unit that answers to `names`. */
 const ownsNames = (
@@ -197,7 +292,7 @@ const ownsNames = (
   names: readonly string[]
 ): boolean => {
   if (scales === "independent") return true;
-  const keys = independentKeys(scales);
+  const keys = ownedKeys(scales);
   return names.some((n) => keys.has(n));
 };
 

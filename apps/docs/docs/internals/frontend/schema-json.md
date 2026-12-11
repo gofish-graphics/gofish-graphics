@@ -4482,8 +4482,28 @@ for the API.
       "type": "object",
       "properties": {
         "domain": {
-          "const": "independent",
-          "description": "The unit's domain: \"independent\", the values of the chart's own marks. Left out, the values around it."
+          "anyOf": [
+            {
+              "const": "independent"
+            },
+            {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ]
+            },
+            {
+              "$ref": "#/$defs/ExtentDomain"
+            }
+          ],
+          "description": "The unit's domain, which the chart then owns, on every channel that reads the unit: \"independent\", what the chart's own marks occupy, rounded as by default (a position outward to its axis's ticks, a color not at all); a pair [low, high], exactly that interval, not rounded (a value past it is drawn past the axis end, and colored as the end); or Domain.extent(), what the chart's own marks occupy, not rounded, and Domain.extent().nice(), rounded outward. Left out, the domain around it."
         },
         "color": {
           "$ref": "#/$defs/Color",
@@ -4491,6 +4511,21 @@ for the API.
         }
       },
       "description": "The parts of one unit's scale a chart states. A part left out is the one around it."
+    },
+    "ExtentDomain": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "extent",
+          "description": "The tag that marks an extent."
+        },
+        "rounded": {
+          "type": "boolean",
+          "description": "Set by `.nice()`: round the extent outward, to the ticks of an axis drawn over it, or to about 10 ticks. Omitted, not rounded."
+        }
+      },
+      "required": ["kind"],
+      "description": "Domain.extent(): the values a unit's marks occupy under the chart whose `scales` entry states it, on every channel. A bar occupies 0 to its value."
     },
     "Color": {
       "anyOf": [
@@ -4558,6 +4593,10 @@ for the API.
                 }
               ],
               "description": "A scheme name, or a list of color stops."
+            },
+            "midpoint": {
+              "type": "number",
+              "description": "The value the middle stop sits at. Each side takes the same change of color per unit of data, so the side reaching farther from the midpoint ends at its end stop and the other stops short. Omitted, the stops are spread evenly over the domain."
             }
           },
           "required": ["_tag", "stops"]
@@ -4609,7 +4648,7 @@ for the API.
         },
         "scales": {
           "$ref": "#/$defs/Scales",
-          "description": "This chart's scales: \"shared\" (every scale is the one around it), \"independent\" (it owns the scale of every unit its marks use), or a record with one entry per unit, keyed by a column, a quantity or a declared unit's name, that states the parts of the unit's scale it sets: { rain: { domain: \"independent\" } } owns the domain, { species: { color: Color.palette(\"tableau10\") } } gives the color range. A part an entry leaves out is the one around it. The keys `discrete` and `continuous` give the color range of every unit that states none: a palette for discrete values, a gradient for numbers. A chart that owns a unit's domain takes it over its own marks only, maps it onto the room it is given, and draws its own axis and legend for it. The render root owns every scale; nothing else does, so a glyph at a datum, a mosaic column or a chart with a `coord` shares the domain around it.",
+          "description": "This chart's scales: \"shared\" (every scale is the one around it), \"independent\" (it owns the scale of every unit its marks use), or a record with one entry per unit, keyed by a column, a quantity or a declared unit's name, that states the parts of the unit's scale it sets: { rain: { domain: \"independent\" } } owns the domain, { pct: { domain: [0, 100] } } owns it and states it, { species: { color: Color.palette(\"tableau10\") } } gives the color range. A part an entry leaves out is the one around it. The keys `discrete` and `continuous` give the color range of every unit that states none: a palette for discrete values, a gradient for numbers. A unit has one domain in a scope, everything its marks occupy on any channel (a bar occupies 0 to its value, so a gradient over a field drawn as bars starts at 0). A chart that owns a unit's domain takes it over its own marks only, unless it states it, maps it onto the room it is given, and draws its own axis and legend for it. The render root owns every scale; nothing else does, so a glyph at a datum, a mosaic column or a chart with a `coord` shares the domain around it.",
           "default": "shared"
         },
         "effect": {

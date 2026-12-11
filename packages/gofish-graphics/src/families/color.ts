@@ -19,8 +19,23 @@ export type PaletteScale = {
   values: string | PalettePaint[] | Record<string, PalettePaint>;
 };
 
-/** A continuous scale: a scheme name or a list of color stops. */
-export type GradientScale = { _tag: "gradient"; stops: string | string[] };
+/** A continuous scale: a scheme name or a list of color stops, and the
+ *  value its middle stop sits at, if it diverges from one. */
+export type GradientScale = {
+  _tag: "gradient";
+  stops: string | string[];
+  midpoint?: number;
+};
+
+/** A gradient's options. */
+export type GradientOptions = {
+  /** The value the middle stop sits at. Each side of it takes the same
+   *  change of color per unit of data, so the side that reaches farther
+   *  from the midpoint ends at its end stop, and the other side stops
+   *  short of its own. Omitted, the stops are spread evenly over the
+   *  domain. */
+  midpoint?: number;
+};
 
 /** A color range: what a `scales` entry's `color` takes. */
 export type Color = PaletteScale | GradientScale;
@@ -30,8 +45,17 @@ export const palette = (
   values: string | PalettePaint[] | Record<string, PalettePaint>
 ): PaletteScale => ({ _tag: "palette", values });
 
-/** A continuous color scale. */
-export const gradient = (stops: string | string[]): GradientScale => ({
-  _tag: "gradient",
-  stops,
-});
+/** A continuous color scale, centered on `midpoint` when it is given. */
+export const gradient = (
+  stops: string | string[],
+  options: GradientOptions = {}
+): GradientScale => {
+  const { midpoint } = options;
+  if (midpoint === undefined) return { _tag: "gradient", stops };
+  if (typeof midpoint !== "number" || !Number.isFinite(midpoint))
+    throw new Error(
+      `Color.gradient: midpoint must be a finite number, got ` +
+        `${JSON.stringify(midpoint)}.`
+    );
+  return { _tag: "gradient", stops, midpoint };
+};

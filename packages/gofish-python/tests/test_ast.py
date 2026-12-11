@@ -509,6 +509,30 @@ class TestColorConfig:
         node = c.to_ir()["root"]
         assert node["options"]["scales"]["discrete"]["color"] == {"_tag": "palette", "values": "tableau10"}
 
+    def test_gradient_midpoint(self):
+        """A gradient's midpoint crosses the wire as its own key."""
+        g = Color.gradient(["#00f", "#fff", "#f00"], midpoint=0)
+        assert g == {"_tag": "gradient", "stops": ["#00f", "#fff", "#f00"], "midpoint": 0}
+        assert Color.gradient("blues", midpoint=2.5)["midpoint"] == 2.5
+        with pytest.raises(ValueError, match="midpoint must be a finite number"):
+            Color.gradient("blues", midpoint=float("nan"))
+
+    def test_stated_domains_in_chart_options(self):
+        """A pair, Domain.extent() and Domain.extent().nice() cross as plain
+        values."""
+        assert Domain.extent() == {"kind": "extent"}
+        assert Domain.extent().nice() == {"kind": "extent", "rounded": True}
+        c = chart(
+            [{"x": 1, "y": 2}],
+            scales={
+                "x": {"domain": [0, 100]},
+                "y": {"domain": Domain.extent().nice()},
+            },
+        ).mark(rect(h="x", w="y"))
+        scales = c.to_ir()["root"]["options"]["scales"]
+        assert scales["x"] == {"domain": [0, 100]}
+        assert scales["y"] == {"domain": {"kind": "extent", "rounded": True}}
+
 
 class TestDataUtilities:
     """Test normalize() and repeat() utilities."""

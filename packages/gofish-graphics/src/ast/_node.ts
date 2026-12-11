@@ -14,11 +14,14 @@ import { LayerContext } from "./marks/markResult";
 import {
   colorNames,
   colorOwner,
+  domainRule,
   isKindKey,
   scopeSpaceOf,
   startsScope,
+  statedDomain,
   type Scales,
 } from "./scaleScopes";
+import { nice as d3Nice } from "d3-array";
 import type { SplitBy } from "./datumProjection";
 import {
   Anchor,
@@ -1610,18 +1613,14 @@ export class GoFishNode {
     // pass (`colorValuesOf`), whatever node states the range.
     const { values, fields, orders } = this.colorValuesOf(unit);
     if (colorConfig._tag === "gradient") {
-      const numericKeys = values.filter((k) => typeof k === "number");
       // A gradient maps numbers: a scale with no numeric value stays
       // categorical.
-      if (numericKeys.length === 0) return;
-      const min = Math.min(...numericKeys);
-      const max = Math.max(...numericKeys);
-      // Upgrade the scale to a continuous color scale: one scaleFn over
-      // [min, max], the source of truth for both mark fills and the
-      // colorbar legend. The per-value `color` Map is not used for
-      // gradients.
-      unit.scaleFn = createGradientScale(colorConfig, [min, max]);
-      unit.domain = [min, max];
+      if (!values.some((k) => typeof k === "number")) return;
+      // Upgrade the scale to a continuous color scale. Its domain is the
+      // field's one domain in its scope, which needs the keyed domains, so
+      // its `scaleFn` is made once they are built ({@link fitColorDomains}).
+      // The per-value `color` Map is not used for gradients.
+      unit.colorConfig = colorConfig;
       unit.resolved = true;
       mergeFields(unit, fields);
       delete unit.color;
@@ -1652,6 +1651,50 @@ export class GoFishNode {
         if (!color.has(key))
           color.set(key, assignPaletteColor(colorConfig, String(key), i));
       });
+    }
+  }
+
+  /**
+   * Fit the domain of every gradient the color pass made in this render
+   * (this node is its root, whose own `scales`, which the render takes off
+   * it, are `rootScales`), once the keyed domains are built. A field has
+   * one domain in a scope, everything its marks occupy in that field on any
+   * channel: so a gradient's domain is the union of the values it colors
+   * and the keyed domains of its unit in the scope that owns it
+   * (`KeyedDomains.unitDomain`). A bar occupies 0 to its value, so a field
+   * drawn as bars and filled by itself has a gradient from 0, while a field
+   * drawn only as a fill keeps its own smallest to largest value. A domain
+   * the scope states replaces that (`scales: { v: { domain: [0, 100] } }`),
+   * and `Domain.extent().nice()` rounds it outward. A gradient with a
+   * `midpoint` puts its middle stop there (`createGradientScale`).
+   */
+  public fitColorDomains(keyed: KeyedDomains, rootScales?: Scales): void {
+    for (const scope of breadthFirst(this)) {
+      if (scope._colorScales === undefined) continue;
+      const scales = scope === this ? rootScales : scope._scales;
+      for (const unit of scope._colorScales.values()) {
+        const config = unit.colorConfig;
+        if (config?._tag !== "gradient" || unit.color !== undefined) continue;
+        const names = unit.names ?? new Set<string>();
+        const rule = domainRule(statedDomain(scales, names));
+        let domain: [number, number];
+        if (rule.values !== undefined) domain = [...rule.values];
+        else {
+          const numbers = this.colorValuesOf(unit).values.filter(
+            (v): v is number => typeof v === "number"
+          );
+          const occupied = keyed.unitDomain(scope, names);
+          if (occupied !== undefined) numbers.push(occupied.min, occupied.max);
+          domain = [Math.min(...numbers), Math.max(...numbers)];
+          if (rule.nice === true)
+            domain = d3Nice(domain[0], domain[1], DEFAULT_AXIS_TICKS.count) as [
+              number,
+              number,
+            ];
+        }
+        unit.domain = domain;
+        unit.scaleFn = createGradientScale(config, domain);
+      }
     }
   }
 

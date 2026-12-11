@@ -896,8 +896,8 @@ export const CorpusMargins: StoryObj = {
     }),
 };
 
-// 8. A percent axis meant to run 0 to 100 though the data reaches 62. Today
-// no domain can be stated; a hidden bar at 100 widens the shared y.
+// 8. A percent axis meant to run 0 to 100 though the data reaches 62: the
+// chart states the domain.
 const taskScores = [
   { task: "Read", pct: 62 },
   { task: "Write", pct: 48 },
@@ -908,10 +908,13 @@ const taskScores = [
 export const CorpusFixedDomain: StoryObj = {
   render: () =>
     corpus((container) =>
-      chart(taskScores, { w: 240, h: 160 })
+      chart(taskScores, {
+        w: 240,
+        h: 160,
+        scales: { pct: { domain: [0, 100] } },
+      })
         .flow(spread({ by: "task", dir: "x", spacing: 4 }))
         .mark(rect({ h: "pct" }))
-        .layer(chart([{ pct: 100 }]).mark(rect({ w: 1, h: "pct" }).hidden()))
         .render(container)
     ),
 };
@@ -938,25 +941,21 @@ export const CorpusDiverging: StoryObj = {
     ),
 };
 
-// 9b. Today's workaround: a hidden cell at +1.2 makes the extent symmetric,
-// so the gradient's middle stop falls on 0.
+// 9b. The gradient states its middle, so its middle stop falls on 0.
 export const CorpusDivergingPadded: StoryObj = {
   render: () =>
     corpus((container) =>
       chart(anomalies, {
         scales: {
           anomaly: {
-            color: Color.gradient(["#2166ac", "#f7f7f7", "#b2182b"]),
+            color: Color.gradient(["#2166ac", "#f7f7f7", "#b2182b"], {
+              midpoint: 0,
+            }),
           },
         },
       })
         .flow(spread({ by: "year", dir: "x", spacing: 1 }))
         .mark(rect({ w: 28, h: 40, fill: "anomaly" }))
-        .layer(
-          chart([{ anomaly: 1.2 }]).mark(
-            rect({ w: 1, h: 1, fill: "anomaly" }).hidden()
-          )
-        )
         .render(container)
     ),
 };
@@ -969,25 +968,14 @@ const oneDomain = [62, 40, 78, 95, 55, 87, 48, 70].map((v, i) => ({
 }));
 const seqGradient = Color.gradient(["#eef4fa", "#08306b"]);
 
-// 10a. Main's default: axis 0 to 100, gradient over the data's 40 to 95.
+// 10a. One domain for the field: the bars occupy 0 to their value, so the
+// gradient starts at 0, as the axis does.
 export const OneDomainExtent: StoryObj = {
   render: () =>
     corpus((container) =>
       chart(oneDomain, { w: 260, h: 160, scales: { continuous: { color: seqGradient } } })
         .flow(spread({ by: "k", dir: "x", spacing: 4 }))
         .mark(rect({ h: "v", fill: "v" }))
-        .render(container)
-    ),
-};
-
-// 10b. A hidden mark whose fill is 0 starts the gradient at 0, like the axis.
-export const OneDomainZero: StoryObj = {
-  render: () =>
-    corpus((container) =>
-      chart(oneDomain, { w: 260, h: 160, scales: { continuous: { color: seqGradient } } })
-        .flow(spread({ by: "k", dir: "x", spacing: 4 }))
-        .mark(rect({ h: "v", fill: "v" }))
-        .layer(chart([{ v: 0 }]).mark(rect({ w: 1, h: 1, fill: "v" }).hidden()))
         .render(container)
     ),
 };
@@ -1009,14 +997,24 @@ export const DivergingBarsExtent: StoryObj = {
     ),
 };
 
-// 11b. A hidden mark whose fill is +1.2 makes the color extent symmetric.
+// 11b. The gradient states its middle: white lands on 0, and the legend
+// ends at the data's ends.
 export const DivergingBarsSymmetric: StoryObj = {
   render: () =>
     corpus((container) =>
-      chart(signedAnomaly, { w: 260, h: 160, scales: { continuous: { color: divergingGradient } } })
+      chart(signedAnomaly, {
+        w: 260,
+        h: 160,
+        scales: {
+          continuous: {
+            color: Color.gradient(["#2166ac", "#f7f7f7", "#b2182b"], {
+              midpoint: 0,
+            }),
+          },
+        },
+      })
         .flow(spread({ by: "year", dir: "x", spacing: 2 }))
         .mark(rect({ h: "a", fill: "a" }))
-        .layer(chart([{ a: 1.2 }]).mark(rect({ w: 1, h: 1, fill: "a" }).hidden()))
         .render(container)
     ),
 };

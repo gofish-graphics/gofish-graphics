@@ -284,6 +284,29 @@ export const widenScope = <S extends UnderlyingSpace | undefined>(
   return widenTo(space, extent, to);
 };
 
+/** Set a sized node's type to a domain its scope states, `domain`
+ *  (`scales: { pct: { domain: [0, 100] } }`): its positions run over
+ *  exactly that interval, though its data may lie past it, and its widths
+ *  over that interval's width. The claim widens to hold the domain as in
+ *  {@link widenScope}, and keeps what the content draws past it: a bar
+ *  longer than the domain is drawn past the end of its axis. A space that
+ *  maps no domain is left as it is. */
+export const setScope = <S extends UnderlyingSpace | undefined>(
+  space: S,
+  extent: Extent | undefined,
+  domain: Interval
+): [S, Extent | undefined] => {
+  if (space === undefined || !isCONTINUOUS(space)) return [space, extent];
+  const kind = domainOver(placeBaseline(space));
+  if (kind === undefined) return [space, extent];
+  const iv = space.dataInterval;
+  return widenTo(
+    space,
+    extent,
+    kind === "widths" ? interval(iv.min, iv.min + width(domain)) : domain
+  );
+};
+
 /** `space` with its data interval replaced by `to`, and its claim widened to
  *  hold it. A claim is measured from data 0, and on an absolute axis it is
  *  the hull of what the content draws, so each side reaches the farther of
