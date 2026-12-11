@@ -660,6 +660,57 @@ async function charts() {
     dataError.includes("give { width }"),
     dataError
   );
+  // A mark with no size on y fills its room there, which the path does
+  // not give: it needs a width too. Only content that holds nothing claims
+  // no room.
+  let fillError = "";
+  try {
+    await chart(
+      [
+        { c: "a", v: 1 },
+        { c: "b", v: 2 },
+      ],
+      { coord: ring({ width: undefined }) }
+    )
+      .flow(spread({ by: "c", dir: "x" }))
+      .mark(rect({ w: "v" }))
+      .toDisplayList({ w: 300, h: 300 });
+  } catch (e) {
+    fillError = (e as Error).message;
+  }
+  check(
+    "along with marks that fill y and no width is an error",
+    fillError.includes("give { width }"),
+    fillError
+  );
+  // Over no rows, with axes and their titles, the space draws nothing and
+  // no guide reads its empty band: every number drawn is finite.
+  let emptyAxesError = "";
+  let emptyAxes: any;
+  try {
+    emptyAxes = await chart([], {
+      coord: ring({ width: undefined }),
+      axes: { x: { title: "X" }, y: { title: "Y" } },
+    })
+      .flow(spread({ by: "c", dir: "x" }))
+      .mark(rect({ h: "v" }))
+      .toDisplayList({ w: 300, h: 300 });
+  } catch (e) {
+    emptyAxesError = (e as Error).message;
+  }
+  const numbers: number[] = [];
+  JSON.stringify(emptyAxes ?? {}, (_k, v) => {
+    if (typeof v === "number") numbers.push(v);
+    // JSON writes NaN and Infinity as null: catch them before it does.
+    return v;
+  });
+  check(
+    "along over no rows with axes draws only finite numbers",
+    emptyAxesError === "" &&
+      numbers.every(Number.isFinite) &&
+      items(emptyAxes).length === 0,
+    { emptyAxesError, numbers }
+  );
 
   // A spread's default pixel spacing on a spiral's x is read in the angle's
   // units (#1176), so twelve bars claim more than the spiral holds: the

@@ -12,7 +12,8 @@ export type AlongOptions = {
   /**
    * How far `y` reaches across the path, in pixels: the budget the content
    * on `y` is fit to. Default: the pixels the content takes on `y`, when it
-   * has no data there (a lane of pixel bars); with data on `y`, give it.
+   * has no data there (a lane of pixel bars); with data on `y`, or marks
+   * that fill their room there (no `h`), give it.
    */
   width?: number;
 };
@@ -75,14 +76,16 @@ export const along = (
         const points = flipToPlane(first.points, box[1]);
         if (first.closed) points.push(points[0]);
         const band = pathBand(points);
-        // The band is as wide as its content's pixels (none when it claims
-        // none, so it draws nothing); data on `y` has no width of its own,
-        // and the room is the path's, so it needs one.
+        // The band is as wide as its content's pixels (none when it holds
+        // nothing, so it draws nothing); data on `y`, or a size that fills
+        // its room there, has no width of its own, and the room is the
+        // path's, so it needs one.
         const w = width ?? pixels(1);
         if (w === undefined)
           throw new Error(
-            "[gofish] Coord.along(path): y holds data here, so give " +
-              "{ width }, how many pixels y's data reaches across the path."
+            "[gofish] Coord.along(path): y holds data, or fills its room, " +
+              "here, so give { width }, how many pixels y reaches across " +
+              "the path."
           );
         // What x holds picks the map: lengths are true in every lane, and
         // the longest fits the shortest lane; positions lie on the normals,

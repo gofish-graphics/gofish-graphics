@@ -3671,6 +3671,21 @@ export class GoFishNode {
   }
 
   /**
+   * Whether this node holds nothing at all: a layer (every operator's node)
+   * with no child that holds anything, as an operator over no rows. A mark
+   * is never empty, even one that draws nothing (a blank, a hidden mark):
+   * it has a place.
+   */
+  public isEmpty(): boolean {
+    return (
+      this.type === "layer" &&
+      this.children.every(
+        (child) => child instanceof GoFishNode && child.isEmpty()
+      )
+    );
+  }
+
+  /**
    * Lend this node's own drawing to another node to paint: the returned
    * function lowers the node exactly as it was built to draw itself, placed
    * at `transform` (an absolute transform, like `INTERNAL_lower`'s override)
