@@ -550,3 +550,53 @@ export const TextLevelsLadder: StoryObj = {
     return container;
   },
 };
+
+// ─── D. A palette stated on each panel (real renders) ───────────────────────
+
+// Three lakes, each with a different set of species, first seen in a
+// different order.
+const lakeSpecies: Record<string, string[]> = {
+  "Lake A": ["Bass", "Trout", "Catfish"],
+  "Lake B": ["Trout", "Perch", "Salmon"],
+  "Lake C": ["Salmon", "Bass", "Perch"],
+};
+const panelRows = Object.entries(lakeSpecies).flatMap(([lake, species]) =>
+  species.map((s) => seafood.find((d) => d.lake === lake && d.species === s)!)
+);
+
+// Each panel states the palette; the three panels share one species scale.
+export const PaletteShared: StoryObj = {
+  render: () => {
+    const container = initializeContainer();
+    unclip(container);
+    chart(panelRows, { w: 640, h: 220 })
+      .flow(spread({ by: "lake", dir: "x", spacing: 24 }))
+      .mark(
+        chart({ color: Color.palette("tableau10") })
+          .flow(spread({ by: "species", dir: "x" }))
+          .mark(rect({ h: "count", fill: "species" }))
+      )
+      .render(container);
+    return container;
+  },
+};
+
+// The same, and each panel also owns its species scale.
+export const PaletteOwn: StoryObj = {
+  render: () => {
+    const container = initializeContainer();
+    unclip(container);
+    chart(panelRows, { w: 640, h: 220 })
+      .flow(spread({ by: "lake", dir: "x", spacing: 24 }))
+      .mark(
+        chart({
+          color: Color.palette("tableau10"),
+          scales: { species: "independent" },
+        })
+          .flow(spread({ by: "species", dir: "x" }))
+          .mark(rect({ h: "count", fill: "species" }))
+      )
+      .render(container);
+    return container;
+  },
+};
