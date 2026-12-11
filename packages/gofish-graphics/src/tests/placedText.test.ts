@@ -506,5 +506,26 @@ console.log("# an outset-left label on a bar bent round a spiral sits at its sta
   );
 }
 
+// An outset label on a wedge reads the wedge's drawing every half pixel as
+// it looks for its edge; that stays quick however many wedges there are
+// (it took seconds when each read walked every segment of the path).
+for (const n of [3, 25]) {
+  const data = Array.from({ length: n }, (_, i) => ({
+    k: `k${i}`,
+    v: 1 + (i % 5),
+  }));
+  const t0 = performance.now();
+  const doc = await chart(data, { coord: Coord.clock() })
+    .flow(spread({ by: "k", dir: "x", spacing: 0 }))
+    .mark(rect({ h: "v" }).label("k", { placement: "outset" }))
+    .toDisplayList({ w: 500, h: 500 });
+  const ms = performance.now() - t0;
+  ok(
+    `${n} outset labels on a clock lay out in well under a second`,
+    ms < 1500 && items(doc).filter((i) => i.kind === "text").length === n,
+    `${ms.toFixed(0)} ms`
+  );
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

@@ -14,12 +14,7 @@
 import type { DisplayList } from "gofish-ir";
 import type { BoundingBox } from "../../util/bbox";
 import { outlineOverhang } from "../_node";
-import {
-  segDist,
-  turnedCorners,
-  turnPoint,
-  windingAt,
-} from "../geometry/plane";
+import { segDist, turnedCorners, turnPoint } from "../geometry/plane";
 import { estimateTextDimensions } from "../shapes/text";
 import { cubicAt, lerpPoint } from "../../path";
 import { ringExtent } from "../geometry/box";
@@ -486,13 +481,22 @@ function pathContains(d: string, half: number): (q: Pt) => boolean {
   // The box of the ink, to turn most points away at once.
   const { minX, maxX, minY, maxY } = ringExtent(rings.concat(strokes).flat());
   const pad = half + ON_EDGE;
-  const onRing = (q: Pt, ring: Pt[]) =>
-    ring.some(
-      (b, i) =>
-        i > 0 &&
-        segDist(q[0], q[1], ring[i - 1][0], ring[i - 1][1], b[0], b[1]) <=
-          ON_EDGE
-    );
+  const grid = segmentGrid(
+    rings,
+    strokes,
+    { minX: minX - pad, maxX: maxX + pad, minY: minY - pad, maxY: maxY + pad },
+    pad
+  );
+  // An open subpath of no length is its point.
+  const dots = strokes
+    .filter((line) =>
+      line.every(
+        (b, i) =>
+          i === 0 ||
+          Math.hypot(b[0] - line[i - 1][0], b[1] - line[i - 1][1]) === 0
+      )
+    )
+    .map((line) => line[0]);
   return (q) => {
     if (
       q[0] < minX - pad ||
@@ -501,43 +505,135 @@ function pathContains(d: string, half: number): (q: Pt) => boolean {
       q[1] > maxY + pad
     )
       return false;
-    if (windingAt(q, rings) !== 0) return true;
-    if (rings.some((ring) => onRing(q, ring))) return true;
-    return strokes.some((line) => inStroke(q, line, half));
+    if (grid.winding(q) !== 0) return true;
+    if (grid.near(q, half)) return true;
+    return dots.some(
+      (p) => Math.hypot(q[0] - p[0], q[1] - p[1]) <= half + ON_EDGE
+    );
+  };
+}
+
+/** The most cells a {@link segmentGrid} has across, on each axis. */
+const GRID_CELLS = 64;
+
+/**
+ * The segments of a path's subpaths, filed by where they are, so a test at
+ * a point reads only the segments near it: a point inside a subpath counts
+ * the edges of its rings that cross its row (`winding`, the nonzero rule as
+ * `windingAt` in `geometry/plane.ts` reads it), and a point on the ink is within `pad` of a
+ * segment, which is filed in every cell its box, widened by `pad`, meets
+ * (`near`). Each reads what the whole subpaths would, so the answer is the
+ * same; it is only cheaper, a path being cut into many short lines.
+ */
+function segmentGrid(
+  rings: Pt[][],
+  strokes: Pt[][],
+  box: BoundingBox,
+  pad: number
+): {
+  winding: (q: Pt) => number;
+  near: (q: Pt, half: number) => boolean;
+} {
+  const cell = Math.max(box.maxX - box.minX, box.maxY - box.minY) / GRID_CELLS;
+  const across = (lo: number, v: number, n: number) => {
+    const k = Math.floor((v - lo) / cell);
+    return k >= 0 ? Math.min(n - 1, k) : 0;
+  };
+  const ok = cell > 0 && Number.isFinite(cell);
+  const nx = ok ? across(box.minX, box.maxX, Infinity) + 1 : 1;
+  const ny = ok ? across(box.minY, box.maxY, Infinity) + 1 : 1;
+  const col = (x: number) => (ok ? across(box.minX, x, nx) : 0);
+  const row = (y: number) => (ok ? across(box.minY, y, ny) : 0);
+
+  // The edges of the rings by row: a ring's last point closes it to its
+  // first, as `windingAt` reads it.
+  const rows: [Pt, Pt][][] = Array.from({ length: ny }, () => []);
+  for (const ring of rings)
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const a = ring[i];
+      const b = ring[j];
+      if (a[1] === b[1]) continue;
+      for (
+        let r = row(Math.min(a[1], b[1]));
+        r <= row(Math.max(a[1], b[1]));
+        r++
+      )
+        rows[r].push([a, b]);
+    }
+
+  // Every segment by cell: its subpath, the index of its end, and whether
+  // the subpath is a ring.
+  type Entry = { line: Pt[]; i: number; ring: boolean };
+  const cells = new Map<number, Entry[]>();
+  const file = (line: Pt[], ring: boolean) => {
+    for (let i = 1; i < line.length; i++) {
+      const a = line[i - 1];
+      const b = line[i];
+      const x1 = col(Math.max(a[0], b[0]) + pad);
+      const y1 = row(Math.max(a[1], b[1]) + pad);
+      for (let y = row(Math.min(a[1], b[1]) - pad); y <= y1; y++)
+        for (let x = col(Math.min(a[0], b[0]) - pad); x <= x1; x++) {
+          const key = y * nx + x;
+          let list = cells.get(key);
+          if (list === undefined) cells.set(key, (list = []));
+          list.push({ line, i, ring });
+        }
+    }
+  };
+  for (const ring of rings) file(ring, true);
+  for (const line of strokes) file(line, false);
+
+  return {
+    winding: (q) => {
+      let w = 0;
+      for (const [a, b] of rows[row(q[1])])
+        if (
+          a[1] > q[1] !== b[1] > q[1] &&
+          q[0] < ((b[0] - a[0]) * (q[1] - a[1])) / (b[1] - a[1]) + a[0]
+        )
+          w += a[1] > b[1] ? 1 : -1;
+      return w;
+    },
+    near: (q, half) =>
+      (cells.get(row(q[1]) * nx + col(q[0])) ?? []).some(({ line, i, ring }) =>
+        ring
+          ? segDist(
+              q[0],
+              q[1],
+              line[i - 1][0],
+              line[i - 1][1],
+              line[i][0],
+              line[i][1]
+            ) <= ON_EDGE
+          : onStrokeAt(q, line, i, half)
+      ),
   };
 }
 
 /** Whether `q` is on the stroke of the open polyline `line`, `half` wide on
- *  each side: within it of a segment, square across it (so the two ends are
- *  butt), or in the round join between two segments, on the outer side of
- *  their turn. A line of no length is its point. */
-function inStroke(q: Pt, line: Pt[], half: number): boolean {
+ *  each side, at its segment ending at `line[i]`: within it of the segment,
+ *  square across it (so the two ends are butt), or in the round join at its
+ *  end, past it and before the next segment's start, on the outer side of
+ *  their turn. */
+function onStrokeAt(q: Pt, line: Pt[], i: number, half: number): boolean {
   const within = half + ON_EDGE;
-  let long = false;
-  for (let i = 1; i < line.length; i++) {
-    const a = line[i - 1];
-    const b = line[i];
-    const ex = b[0] - a[0];
-    const ey = b[1] - a[1];
-    const len = Math.hypot(ex, ey);
-    if (len > 0) {
-      long = true;
-      // Along the segment from a, and square off it, in pixels.
-      const along = ((q[0] - a[0]) * ex + (q[1] - a[1]) * ey) / len;
-      const off = Math.abs((q[0] - a[0]) * ey - (q[1] - a[1]) * ex) / len;
-      if (along >= -ON_EDGE && along <= len + ON_EDGE && off <= within)
-        return true;
-    }
-    // The join at b: the round wedge past this segment's end and before
-    // the next one's start, on the outer side of the turn.
-    const c = line[i + 1];
-    if (
-      c !== undefined &&
-      Math.hypot(q[0] - b[0], q[1] - b[1]) <= within &&
-      (q[0] - b[0]) * ex + (q[1] - b[1]) * ey >= 0 &&
-      (q[0] - b[0]) * (c[0] - b[0]) + (q[1] - b[1]) * (c[1] - b[1]) <= 0
-    )
+  const a = line[i - 1];
+  const b = line[i];
+  const ex = b[0] - a[0];
+  const ey = b[1] - a[1];
+  const len = Math.hypot(ex, ey);
+  if (len > 0) {
+    // Along the segment from a, and square off it, in pixels.
+    const along = ((q[0] - a[0]) * ex + (q[1] - a[1]) * ey) / len;
+    const off = Math.abs((q[0] - a[0]) * ey - (q[1] - a[1]) * ex) / len;
+    if (along >= -ON_EDGE && along <= len + ON_EDGE && off <= within)
       return true;
   }
-  return !long && Math.hypot(q[0] - line[0][0], q[1] - line[0][1]) <= within;
+  const c = line[i + 1];
+  return (
+    c !== undefined &&
+    Math.hypot(q[0] - b[0], q[1] - b[1]) <= within &&
+    (q[0] - b[0]) * ex + (q[1] - b[1]) * ey >= 0 &&
+    (q[0] - b[0]) * (c[0] - b[0]) + (q[1] - b[1]) * (c[1] - b[1]) <= 0
+  );
 }

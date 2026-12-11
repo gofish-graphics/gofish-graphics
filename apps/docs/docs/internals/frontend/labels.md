@@ -409,7 +409,10 @@ corners, ellipses, and paths, their curves cut into short lines by the same
 path walker. A closed path is its geometry, filled by the nonzero rule; an
 open path has no inside, so its ink is its stroke, the path widened by half
 the stroke's width, butt at its ends. A text is its measured box, turned. A
-point on an edge is on the drawing.
+point on an edge is on the drawing. The exit search reads the drawing
+thousands of times, so a path's segments are filed once in a grid of cells
+(`segmentGrid`): a point reads only the ring edges that cross its row and
+the segments near it, which gives the same answer as reading them all.
 
 So the same rule places a label on a wedge, a dot, a bar drawn as a stroked
 line of a fixed pixel width, and a group of any of these, and no label reads
