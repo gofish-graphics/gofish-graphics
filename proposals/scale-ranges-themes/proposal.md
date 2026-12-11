@@ -727,8 +727,7 @@ is a domain and one range per channel, found by walking up from the mark.
 | A relative length: `fr(1)`, `percent(50)`, `em(1.2)`                              | None                                                                                                       | The scope's room, or its base text size                                                        |
 
 A semantic font size is the second row: a discrete scale whose domain was
-declared instead of collected. `fr()` is the third row: a number in a unit
-whose pixel size the scope sets.
+declared instead of collected. `fr()` is the third row: a claim on the one unknown a scope solves for, the pixels in one unit.
 
 ## Words for a hand-written value of a unit
 
@@ -785,7 +784,7 @@ features. Here a role is a value of a unit, a theme is a scale for it, and
 data can be mapped onto roles. This was not found in about eighteen systems
 surveyed, which is not the same as not existing. It is the second time this
 has happened in GoFish: `fr()` and data-driven sizes are also one mechanism,
-a number in a unit whose pixel size the scope sets.
+both a claim on the one unknown a scope solves for, the pixels in one unit.
 
 The domain rule ("What a field's domain is") comes from keeping the
 specification consistent with itself and was tested on the examples on this
