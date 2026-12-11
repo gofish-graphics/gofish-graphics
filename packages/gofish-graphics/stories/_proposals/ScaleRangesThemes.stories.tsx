@@ -938,3 +938,92 @@ export const CorpusDivergingPadded: StoryObj = {
         .render(container)
     ),
 };
+
+// 10. One field drives both bar height and fill: should the color span the
+// data's own range, or the axis's 0-based range?
+const oneDomain = [62, 40, 78, 95, 55, 87, 48, 70].map((v, i) => ({
+  k: String.fromCharCode(65 + i),
+  v,
+}));
+const seqGradient = Color.gradient(["#eef4fa", "#08306b"]);
+
+// 10a. Main's default: axis 0 to 100, gradient over the data's 40 to 95.
+export const OneDomainExtent: StoryObj = {
+  render: () =>
+    corpus((container) =>
+      chart(oneDomain, { w: 260, h: 160, color: seqGradient })
+        .flow(spread({ by: "k", dir: "x", spacing: 4 }))
+        .mark(rect({ h: "v", fill: "v" }))
+        .render(container)
+    ),
+};
+
+// 10b. A hidden mark whose fill is 0 starts the gradient at 0, like the axis.
+export const OneDomainZero: StoryObj = {
+  render: () =>
+    corpus((container) =>
+      chart(oneDomain, { w: 260, h: 160, color: seqGradient })
+        .flow(spread({ by: "k", dir: "x", spacing: 4 }))
+        .mark(rect({ h: "v", fill: "v" }))
+        .layer(chart([{ v: 0 }]).mark(rect({ w: 1, h: 1, fill: "v" }).hidden()))
+        .render(container)
+    ),
+};
+
+// 11. A signed anomaly drives height and a diverging fill.
+const signedAnomaly = [
+  -1.2, -0.9, -0.7, -0.4, -0.5, -0.2, 0.1, -0.1, 0.2, 0.3, 0.4, 0.5,
+].map((a, i) => ({ year: `’${13 + i}`, a }));
+const divergingGradient = Color.gradient(["#2166ac", "#f7f7f7", "#b2182b"]);
+
+// 11a. Main's default: white lands mid-extent (-0.35), not at 0.
+export const DivergingBarsExtent: StoryObj = {
+  render: () =>
+    corpus((container) =>
+      chart(signedAnomaly, { w: 260, h: 160, color: divergingGradient })
+        .flow(spread({ by: "year", dir: "x", spacing: 2 }))
+        .mark(rect({ h: "a", fill: "a" }))
+        .render(container)
+    ),
+};
+
+// 11b. A hidden mark whose fill is +1.2 makes the color extent symmetric.
+export const DivergingBarsSymmetric: StoryObj = {
+  render: () =>
+    corpus((container) =>
+      chart(signedAnomaly, { w: 260, h: 160, color: divergingGradient })
+        .flow(spread({ by: "year", dir: "x", spacing: 2 }))
+        .mark(rect({ h: "a", fill: "a" }))
+        .layer(chart([{ a: 1.2 }]).mark(rect({ w: 1, h: 1, fill: "a" }).hidden()))
+        .render(container)
+    ),
+};
+
+// 12. One outlier: nine values 10 to 40 and one 400.
+const outlier = [12, 25, 18, 33, 400, 22, 40, 15, 29, 36].map((v, i) => ({
+  k: String.fromCharCode(65 + i),
+  v,
+  vClamped: Math.min(v, 40),
+}));
+
+// 12a. Main's default: the nine share nearly one pale color.
+export const OutlierExtent: StoryObj = {
+  render: () =>
+    corpus((container) =>
+      chart(outlier, { w: 260, h: 160, color: seqGradient })
+        .flow(spread({ by: "k", dir: "x", spacing: 4 }))
+        .mark(rect({ h: "v", fill: "v" }))
+        .render(container)
+    ),
+};
+
+// 12b. The fill reads a clamped column, so the nine separate.
+export const OutlierClamped: StoryObj = {
+  render: () =>
+    corpus((container) =>
+      chart(outlier, { w: 260, h: 160, color: seqGradient })
+        .flow(spread({ by: "k", dir: "x", spacing: 4 }))
+        .mark(rect({ h: "v", fill: "vClamped" }))
+        .render(container)
+    ),
+};
