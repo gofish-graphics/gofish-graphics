@@ -529,6 +529,11 @@
         background: var(--surface-2);
         color: var(--ink-2);
       }
+      .badge.unsigned {
+        background: transparent;
+        color: var(--ink-2);
+        border: 1px dashed currentColor;
+      }
       .group {
         margin: 2.25rem 0 1rem;
       }
@@ -628,8 +633,11 @@
         <p class="status">
           Status: proposal. Josh decided the guide rule, length along a path,
           the build order, the rule for lines that connect marks, the embedding
-          option and the rule that it only adds on 2026-12-09, and six more points on 2026-12-10. Three questions are
-          still open (see <a href="#decisions">Decisions</a>). The build is draft PR #1455. Every picture marked "prototype" was drawn by the real
+          option and the rule that it only adds on 2026-12-09. On 2026-12-10
+          he decided eleven more points, including the map of `Coord.along`,
+          which replaces the 2026-12-09 rule that `x` is arc length. Two
+          choices are the assistant's and not signed off, and seven questions
+          are still open (see <a href="#decisions">Decisions</a>). The build is draft PR #1455. Every picture marked "prototype" was drawn by the real
           engine with a coordinate transform defined in the story file, and the
           notes under it say what was done by hand.
         </p>
@@ -640,17 +648,20 @@
             {{img:ref-dubois-furniture.jpg|Reference: W.E.B. Du Bois, "Assessed
             value of household and kitchen furniture owned by Georgia Negroes",
             1900. Library of Congress, no known restrictions.}}
-            {{img:dubois-furniture-spiral.png|Prototype}}
+            {{img:along-furniture-spiral.png|Render from draft PR #1455}}
           </div>
           {{codepair:0:1}}
           <p>
-            Prototype from the folded bars proposal. It is a plain bar chart
-            under a path coord.
+            Render from draft PR #1455. It is a plain bar chart under a path
+            coord.
           </p>
           <p>
-            `spiral` is any open shape, here a line through computed points. A
-            bar's length is arc length along the path, so equal values have
-            equal lengths on every lap. This is why the Du Bois spiral is
+            `spiral` is any open shape, here a line through computed points.
+            With `w: "value"`, `x` holds lengths, so one unit of `x` is the same
+            distance at every offset from the path. Each lane is true to length,
+            and equal values have equal lengths on every lap. The rule is on the
+            <a href="#design">Design</a> tab, under "Length along a path". This
+            is why the Du Bois spiral is
             `Coord.along` and not `Coord.spiral`: under `Coord.spiral` a value
             is an angle, and the same value is longer on an outer lap.
           </p>
@@ -677,8 +688,8 @@
           {{codepair:3:4}}
           <p>
             Prototype, drawn through a real envelope coord defined in the story.
-            The liquid is an ordinary `rect` with `h: "amount"`. With `y:
-            "length"` the level is a share of the height. With `y: "area"` the
+            The liquid is an ordinary `rect` with `h: "amount"`. With
+            `y: "length"` the level is a share of the height. With `y: "area"` the
             filled area is the share, so the neck, which holds little, fills
             last.
           </p>
@@ -698,8 +709,8 @@
           <p>
             `"area"` is the same option as on the clock, where equal radial
             steps hold equal areas. Its key is the coordinate's name, so it
-            reads `Coord.clock({ r: "area" })` and `Coord.envelope(shape, { y:
-            "area" })`.
+            reads `Coord.clock({ r: "area" })` and
+            `Coord.envelope(shape, { y: "area" })`.
           </p>
           <details>
             <summary>What the prototype did by hand</summary>
@@ -846,6 +857,14 @@
               `Sphere` outline.
             </p>
           </details>
+          <p>
+            Decided by Josh on 2026-12-10: the named solids (lemon, hot dog,
+            egg) are not built into the library. Each one is story code that
+            gives `Coord.geo` a projection with the contract
+            `{ project, facing?, outline? }`. The view of the solid is given as d3's
+            `rotate: [λ, φ, γ]`. A degree axis on a map steps by 1, 2, 5, 10,
+            15, 30, 45 or 90 degrees.
+          </p>
           <details>
             <summary>Scope</summary>
             <p>
@@ -1095,8 +1114,8 @@
                   <td>a projection</td>
                   <td>`lon`, `lat`</td>
                   <td>
-                    exists. The projection contract grows by `facing` and
-                    `outline`
+                    exists. The projection contract is
+                    `{ project, facing?, outline? }`
                   </td>
                 </tr>
                 <tr>
@@ -1129,6 +1148,75 @@
             `Coord.wavy()` stays as it is. A log coord is out of scope here. It
             belongs to the scale transforms proposal, which is still open.
           </p>
+        </div>
+
+        <div class="part">
+          <h2>Length along a path</h2>
+          <p>
+            Decided by Josh on 2026-12-10. This replaces every earlier statement
+            about the `x` of `Coord.along`, including "`x` is arc length at
+            every `y`".
+          </p>
+          <p>
+            `Coord.along` has one map for the whole chart. The map is chosen by
+            what `x` holds, and the coord reads that from the underlying space
+            of `x`.
+          </p>
+          <ul>
+            <li>
+              When `x` holds positions, such as a scatter's `x`, the slots of a
+              spread, or times, a line of one `x` value is square to the path.
+            </li>
+            <li>
+              When `x` holds lengths, such as a size like `w: "value"` or a
+              stack of sizes, one unit of `x` is the same distance at every
+              offset from the path. Each lane is true to length, and grid lines
+              lean where the path bends.
+            </li>
+            <li>
+              When `x` holds both positions and lengths, it counts as positions.
+            </li>
+          </ul>
+          <div class="figs">
+            {{img:along-dots-in-lanes.png|Positions: dots in lanes, render from draft PR #1455}}
+            {{img:along-bars-in-lanes.png|Lengths: bars in lanes, render from draft PR #1455}}
+          </div>
+          <div class="figs">
+            {{img:along-wave-bars.png|Bars along a wave, render from draft PR #1455}}
+          </div>
+          <p>
+            Josh rejected an earlier version in which one chart showed the
+            transformation two ways, with the grid drawn by one map and the
+            marks by another. A chart has one map, and its guides and its marks
+            both go through it.
+          </p>
+          <p>
+            The rule is for coords whose coordinate is a length on a curve
+            (`along`, `spiral`). It is not for polar (decided by Josh on
+            2026-12-10). Along a path the coordinate is a length, so when `x`
+            holds lengths there is a choice of which curve to measure. Under
+            polar the coordinate is an angle, which is the same share of a turn
+            at every radius, so there is nothing to choose.
+          </p>
+          <p>
+            What `x` holds is a trait of the space, `HasVector`, which means
+            "the axis holds amounts added end to end". It was added in draft PR
+            #1455 (decided by Josh on 2026-12-10). A size channel sets it, and a
+            stack keeps it. A union of spaces keeps it only when every part has
+            it. Positions never set it. `along` is its only reader. The trait
+            `mirrored` was not renamed.
+          </p>
+          <p>Choices made by the assistant and not signed off:</p>
+          <ul>
+            <li>
+              `Coord.along` requires `{ width }` when `y` holds data. When `y`
+              is in pixels, the band is as wide as its content.
+            </li>
+            <li>
+              Labels before `x` = 0 stay inside the budget of `x`, so a path
+              needs a lead-in as long as its widest label.
+            </li>
+          </ul>
         </div>
 
         <div class="part">
@@ -1293,8 +1381,8 @@
                 <td>How the envelope's shape is given</td>
                 <td>`{ of: ref }`, `{ top, bottom }`, `{ left, right }`</td>
                 <td>
-                  Positional, like `along`: `Coord.envelope(shape, options)`. `{
-                  top, bottom }` and `{ left, right }` stay for two open curves
+                  Positional, like `along`: `Coord.envelope(shape, options)`.
+                  `{ top, bottom }` and `{ left, right }` stay for two open curves
                 </td>
               </tr>
               <tr>
@@ -1304,9 +1392,10 @@
                   option, `at: 22` data units at the first corner (folded bars)
                 </td>
                 <td>
-                  Decided on 2026-12-09. `x` is arc length, and the path axis is
-                  fitted like any axis. `along` has no rule of its own. A fixed
-                  scale comes from a general axis domain option
+                  The path axis is fitted like any axis (decided 2026-12-09).
+                  One map for the whole chart, chosen by what `x` holds:
+                  positions are square to the path, lengths are true to length
+                  in every lane (decided 2026-12-10)
                 </td>
               </tr>
               <tr>
@@ -1317,8 +1406,8 @@
                 </td>
                 <td>
                   Left of travel in a y-up frame. Then `along` a straight line
-                  from left to right is the plain chart, and `along` a clockwise
-                  circle is the clock
+                  from left to right is the plain chart. `along` a clockwise
+                  circle matches the clock only when `x` holds positions
                 </td>
               </tr>
               <tr>
@@ -1367,7 +1456,8 @@
               `along`. Its `\pgfpointcurvilinearbezierorthogonal{x}{y}` maps (x,
               y) to the point at distance x along a curve, moved y along the
               normal. Its source notes that along a circle this is the polar
-              coordinate system.
+              coordinate system. That is the map `along` uses when `x` holds
+              positions.
             </li>
             <li>
               <strong>d3-geo</strong> is the precedent for the visible part. A
@@ -1402,8 +1492,8 @@
             <li>
               <strong>Circos, circlize and pyCirclize</strong> all use sectors
               by tracks, where each cell has its own data coordinates. Links are
-              curves drawn on the page between two cells. circlize has `straight
-              = TRUE` and SPSS's GPL has `preserveStraightLines()` for a line
+              curves drawn on the page between two cells. circlize has
+              `straight = TRUE` and SPSS's GPL has `preserveStraightLines()` for a line
               that must not bend.
             </li>
             <li>
@@ -1483,7 +1573,11 @@
 
       <section data-tab="decisions">
         <h1>Decisions</h1>
-        <p>Josh decided six questions on 2026-12-09. Two are still open.</p>
+        <p>
+          Josh decided six questions on 2026-12-09 and eleven on 2026-12-10.
+          Two choices are the assistant's and not signed off. Seven questions
+          are still open.
+        </p>
 
         <h2 class="group">Decided by Josh on 2026-12-09</h2>
 
@@ -1509,9 +1603,10 @@
             Length along a path <span class="badge decided">Decided</span>
           </h2>
           <p>
-            Fitted like any axis. `Coord.along` has no rule of its own, and its
-            `x` is arc length by default. A fixed scale comes from a general
-            axis domain option.
+            Fitted like any axis. `Coord.along` has no rule of its own for
+            fitting. A fixed scale comes from a general axis domain option. The
+            part of this decision that said `x` is arc length was replaced on
+            2026-12-10 by the map of `Coord.along` below.
           </p>
         </article>
 
@@ -1569,13 +1664,15 @@
           </p>
         </article>
 
+        <h2 class="group">Decided by Josh on 2026-12-10</h2>
+
         <article class="card">
           <h2>
             Coordinate names go inside `dims`
             <span class="badge decided">Decided</span>
           </h2>
           <p>
-            As approved in #838, e.g. `scatter({ dims: { a, b, c } })`. Decided 2026-12-10.
+            As approved in #838, e.g. `scatter({ dims: { a, b, c } })`.
           </p>
         </article>
 
@@ -1629,6 +1726,97 @@
           </p>
         </article>
 
+        <article class="card">
+          <h2>
+            The map of `Coord.along`
+            <span class="badge decided">Decided</span>
+          </h2>
+          <p>
+            One map for the whole chart, chosen by what `x` holds, read from the
+            underlying space of `x`. Positions are square to the path. Lengths
+            are the same distance at every offset from the path, so lanes are
+            true to length and grid lines lean on a bend. A mix counts as
+            positions. He rejected a version in which the grid and the marks
+            showed two different maps. See "Length along a path" on the
+            <a href="#design">Design</a> tab.
+          </p>
+          <div class="figs">
+            {{img:along-dots-in-lanes.png|Positions, render from draft PR #1455}}
+            {{img:along-bars-in-lanes.png|Lengths, render from draft PR #1455}}
+          </div>
+        </article>
+
+        <article class="card">
+          <h2>
+            The rule is for lengths on a curve
+            <span class="badge decided">Decided</span>
+          </h2>
+          <p>
+            It applies to `along` and `spiral`, not to polar. Along a path the
+            coordinate is a length, so there is a choice of which curve to
+            measure. Under polar the coordinate is an angle, the same share of a
+            turn at every radius, so there is nothing to choose.
+          </p>
+        </article>
+
+        <article class="card">
+          <h2>
+            The `HasVector` trait
+            <span class="badge decided">Decided</span>
+          </h2>
+          <p>
+            The space gets a trait that says the axis holds amounts added end to
+            end, added in #1455. A size channel sets it, a stack keeps it, a
+            union keeps it only when every part has it, and positions never set
+            it. `along` is its only reader. `mirrored` was not renamed.
+          </p>
+        </article>
+
+        <article class="card">
+          <h2>
+            Named solids are story code
+            <span class="badge decided">Decided</span>
+          </h2>
+          <p>
+            The lemon, the hot dog and the egg are not built in. They are
+            stories over the projection contract of `Coord.geo`,
+            `{ project, facing?, outline? }`, with the view given as d3's
+            `rotate: [λ, φ, γ]`.
+          </p>
+        </article>
+
+        <article class="card">
+          <h2>
+            Degree axes
+            <span class="badge decided">Decided</span>
+          </h2>
+          <p>A degree axis steps by 1, 2, 5, 10, 15, 30, 45 or 90.</p>
+        </article>
+
+        <h2 class="group">Chosen by the assistant, not signed off</h2>
+
+        <article class="card">
+          <h2>
+            The band of `Coord.along`
+            <span class="badge unsigned">Unsigned</span>
+          </h2>
+          <p>
+            It requires `{ width }` when `y` holds data. When `y` is in pixels,
+            the band is as wide as its content.
+          </p>
+        </article>
+
+        <article class="card">
+          <h2>
+            Labels before the path starts
+            <span class="badge unsigned">Unsigned</span>
+          </h2>
+          <p>
+            Labels before `x` = 0 stay inside the budget of `x`, so a path needs
+            a lead-in as long as its widest label.
+          </p>
+        </article>
+
         <h2 class="group">Still open</h2>
 
         <article class="card">
@@ -1658,6 +1846,48 @@
           </h2>
           <p>
             Josh's observation on 2026-12-10: the bottle picture reads as a chart inside a bottle, but the spec reads as two siblings in a `layer` joined by a `ref`. `enclose` is the same relation with size flowing the other way: it fits a shape around children, and the bottle fits children into a shape with its own size. UnitoPia's containers hold packed units with no coordinate system, so the container is one idea and how its inside is filled is a second: by the coord the shape induces (`Coord.envelope`), or by `pack` inside the shape. Open: one operator with `enclose`, or a second one. To be drawn with hard cases after #1455.
+          </p>
+        </article>
+
+        <article class="card">
+          <h2>
+            <span class="n">4</span>Pixel spacing on an angle or a spiral
+            <span class="badge open">Open</span>
+          </h2>
+          <p>
+            Spacing in pixels along an angle or a spiral is read in angle units,
+            so a plain spread on a spiral warns and drops bars.
+          </p>
+        </article>
+
+        <article class="card">
+          <h2>
+            <span class="n">5</span>Wedges and labels
+            <span class="badge open">Open</span>
+          </h2>
+          <p>
+            A wedge shape under a coord is not a closed path, so an inset label
+            and the automatic label color may be wrong for it.
+          </p>
+        </article>
+
+        <article class="card">
+          <h2>
+            <span class="n">6</span>Axis titles on a spiral
+            <span class="badge open">Open</span>
+          </h2>
+          <p>An axis title on a spiral can sit on the next turn.</p>
+        </article>
+
+        <article class="card">
+          <h2>
+            <span class="n">7</span>Should polar ever read `HasVector`?
+            <span class="badge open">Open</span>
+          </h2>
+          <p>
+            Rings of amounts spaced by pixels keep their angles under polar, not
+            their lengths. It is open whether polar should read the trait for
+            that case.
           </p>
         </article>
       </section>
