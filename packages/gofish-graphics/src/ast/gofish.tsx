@@ -129,12 +129,6 @@ export type ContinuousColorScale = {
   colorConfig: GradientScale;
   /** The data fields the scale maps from (see `CategoricalScale.fields`). */
   fields?: Set<string>;
-  /**
-   * Internal: set once the gradient domain has been resolved over every
-   * value the scale maps (the first statement to reach the scale gives its
-   * range), so a later statement does not resolve it again.
-   */
-  resolved?: boolean;
 };
 
 export type Scale = CategoricalScale | ContinuousScale | ContinuousColorScale;
@@ -159,11 +153,10 @@ export type PixelPosScales = [
 export type AxesOptions = boolean | { x?: AxisOptions; y?: AxisOptions };
 
 /** Whether a color scale has anything for a legend to show: keys, or a
- *  gradient's extent. A gradient that maps no value (every value is owned
- *  by a chart's own scale, `scales`) has none. */
+ *  gradient's extent. */
 const drawsLegend = (scale: ColorUnit): scale is ColorUnit & ColorScale =>
   (scale.color !== undefined && scale.color.size > 0) ||
-  (scale.scaleFn !== undefined && scale.resolved === true);
+  scale.scaleFn !== undefined;
 
 /** The color scales a node owns that its legend draws. */
 const legendScales = (node: GoFishNode): ColorScale[] =>

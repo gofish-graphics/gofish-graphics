@@ -1397,37 +1397,40 @@ async function main() {
     }
   }
 
-  // When two charts state different ranges for one column, the first wins,
-  // a palette and a gradient alike.
+  // When two charts state different ranges for one column, each draws its
+  // own marks in its own range, a palette and a gradient alike (#1324:
+  // the nearest statement around a mark gives its range).
   {
     const two = (first: any, second: any) =>
       layer([
         chart(rain, { w: 100, h: 100, scales: { temp: { color: first } } })
-          .flow(spread({ by: "quarter", dir: "x" }))
-          .mark(rect({ h: "rain", fill: "temp" })),
+          .flow(spread({ by: "quarter", dir: "y" }))
+          .mark(rect({ w: 10, h: 5, fill: "temp" })),
         chart(rain, { w: 100, h: 100, scales: { temp: { color: second } } })
-          .flow(spread({ by: "station", dir: "x" }))
-          .mark(rect({ h: "rain", fill: "temp" })),
+          .flow(spread({ by: "station", dir: "y" }))
+          .mark(rect({ w: 20, h: 5, fill: "temp" })),
       ]).toDisplayList({ axes: false, legend: false });
     const palette = Color.palette(["red", "green", "blue", "black"]);
     const gradient = Color.gradient(["#ffffff", "#0000ff"]);
-    const fillsOf = (dl: any) =>
+    const fillsOf = (dl: any, w: number) =>
       new Set(
         (items(dl) as any[])
-          .filter((i) => i.kind === "rect")
+          .filter((i) => i.kind === "rect" && Math.abs(i.w - w) < 1e-6)
           .map((i) => i.style?.fill)
       );
-    const pg = fillsOf(await two(palette, gradient));
+    const named = ["red", "green", "blue", "black"];
+    const pg = await two(palette, gradient);
     check(
-      "a palette stated first wins over a later gradient",
-      [...pg].every((f) => ["red", "green", "blue", "black"].includes(f)),
-      [...pg]
+      "two charts, one column: the palette's chart draws in the palette",
+      fillsOf(pg, 10).size > 0 &&
+        [...fillsOf(pg, 10)].every((f) => named.includes(f)),
+      [...fillsOf(pg, 10)]
     );
-    const gp = fillsOf(await two(gradient, palette));
     check(
-      "a gradient stated first wins over a later palette",
-      [...gp].every((f) => !["red", "green", "blue", "black"].includes(f)),
-      [...gp]
+      "two charts, one column: the gradient's chart draws in the gradient",
+      fillsOf(pg, 20).size > 0 &&
+        [...fillsOf(pg, 20)].every((f) => !named.includes(f)),
+      [...fillsOf(pg, 20)]
     );
   }
 
@@ -1668,6 +1671,7 @@ async function main() {
   await statedDomains();
   await oneDomainPerField();
   await midpoints();
+  await nestedRanges();
 
   report();
 }
@@ -2014,6 +2018,235 @@ async function midpoints() {
       await thrown(() => Color.gradient(stops, { midpoint: NaN }))
     ).includes("midpoint must be a finite number")
   );
+}
+
+/** A nested definition is honored for its own subtree (#1324 step 2b):
+ *  a part it leaves out is the one around it. */
+async function nestedRanges() {
+  // Three panels share one species domain; the panels list their species
+  // in different orders. The middle panel states one palette, the others
+  // another: each panel is drawn in its own, and a species has one slot in
+  // both, its place in the shared domain.
+  const lakes = [
+    { lake: "A", species: "Bass", n: 3 },
+    { lake: "A", species: "Trout", n: 5 },
+    { lake: "A", species: "Perch", n: 2 },
+    { lake: "B", species: "Perch", n: 4 },
+    { lake: "B", species: "Bass", n: 1 },
+    { lake: "B", species: "Trout", n: 6 },
+    { lake: "C", species: "Trout", n: 2 },
+    { lake: "C", species: "Perch", n: 3 },
+    { lake: "C", species: "Bass", n: 4 },
+  ];
+  const hues = ["#ff0000", "#00ff00", "#0000ff"];
+  const grays = ["#111111", "#555555", "#999999"];
+  const highlight = (middle: any, others: any, legend = false) =>
+    chart(lakes, { w: 300, h: 100 })
+      .flow(spread({ by: "lake", dir: "x", spacing: 10 }))
+      .mark((d: typeof lakes) =>
+        chart(d, {
+          scales: { species: { color: d[0].lake === "B" ? middle : others } },
+        })
+          .flow(spread({ by: "species", dir: "x" }))
+          .mark(rect({ h: "n", fill: "species" }))
+      )
+      .toDisplayList({ axes: false, legend });
+  {
+    const dl = await highlight(Color.palette(hues), Color.palette(grays));
+    const fillOf = (lake: string, species: string) =>
+      (items(dl) as any[]).find(
+        (i) =>
+          i.kind === "rect" &&
+          i.datum?.[0]?.lake === lake &&
+          i.datum?.[0]?.species === species
+      )?.style?.fill;
+    // The domain is Bass, Trout, Perch: first seen in lake A.
+    const order = ["Bass", "Trout", "Perch"];
+    check(
+      "nested palette: the middle panel is drawn in its own palette",
+      order.every((s, i) => fillOf("B", s) === hues[i]),
+      order.map((s) => fillOf("B", s))
+    );
+    check(
+      "nested palette: the other panels in theirs, each species in its slot",
+      order.every(
+        (s, i) => fillOf("A", s) === grays[i] && fillOf("C", s) === grays[i]
+      ),
+      order.map((s) => [fillOf("A", s), fillOf("C", s)])
+    );
+  }
+  // The domain stays the outer one: the panels' bars share one height
+  // scale and one legend's keys, unlike a panel that owns its species.
+  {
+    // The panels' own axis labels name each species too: count what the
+    // legend adds.
+    const bass = async (legend: boolean) =>
+      textsOf(
+        await highlight(Color.palette(hues), Color.palette(grays), legend)
+      ).filter((t) => t === "Bass").length;
+    const entries = (await bass(true)) - (await bass(false));
+    check(
+      "nested palette: the owner draws one entry per range, over one domain",
+      entries === 2,
+      entries
+    );
+  }
+
+  // A statement equal to the one it would inherit changes nothing: no
+  // second legend entry, the same colors. Two statements of equal value
+  // are one range, though they are two objects.
+  {
+    const legendKeys = async (inner: any) => {
+      const bass = async (legend: boolean) =>
+        textsOf(await drawn(inner, legend)).filter((t) => t === "Bass").length;
+      return (await bass(true)) - (await bass(false));
+    };
+    const drawn = (inner: any, legend: boolean) =>
+      chart(lakes, {
+        w: 300,
+        h: 100,
+        scales: { species: { color: Color.palette(hues) } },
+      })
+        .flow(spread({ by: "lake", dir: "x", spacing: 10 }))
+        .mark((d: typeof lakes) =>
+          chart(
+            d,
+            inner === undefined || d[0].lake !== "B"
+              ? {}
+              : { scales: { species: { color: inner } } }
+          )
+            .flow(spread({ by: "species", dir: "x" }))
+            .mark(rect({ h: "n", fill: "species" }))
+        )
+        .toDisplayList({ axes: false, legend });
+    check(
+      "a restatement equal by value adds no legend",
+      (await legendKeys(Color.palette([...hues]))) === 1 &&
+        (await legendKeys(undefined)) === 1
+    );
+    check(
+      "a restatement that differs adds a legend entry over the same domain",
+      (await legendKeys(Color.palette(grays))) === 2
+    );
+    // A range no mark is drawn with has no entry: every panel restating
+    // grays leaves the root's palette unused.
+    const everyPanel = async (legend: boolean) =>
+      textsOf(
+        await chart(lakes, {
+          w: 300,
+          h: 100,
+          scales: { species: { color: Color.palette(hues) } },
+        })
+          .flow(spread({ by: "lake", dir: "x", spacing: 10 }))
+          .mark(
+            chart({ scales: { species: { color: Color.palette(grays) } } })
+              .flow(spread({ by: "species", dir: "x" }))
+              .mark(rect({ h: "n", fill: "species" }))
+          )
+          .toDisplayList({ axes: false, legend })
+      ).filter((t) => t === "Bass").length;
+    check(
+      "a range no mark is drawn with draws no legend entry",
+      (await everyPanel(true)) - (await everyPanel(false)) === 1
+    );
+  }
+
+  // Two gradients over one field: each group is drawn in its own, and both
+  // span the field's one domain, 0 (the bars) to the largest value of
+  // either group.
+  {
+    const groups = [
+      { g: "warm", k: "a", value: 20 },
+      { g: "warm", k: "b", value: 40 },
+      { g: "cold", k: "a", value: 60 },
+      { g: "cold", k: "b", value: 80 },
+    ];
+    const warm = Color.gradient(["#ffffff", "#ff0000"]);
+    const cold = Color.gradient(["#ffffff", "#0000ff"]);
+    const draw = (legend: boolean) =>
+      chart(groups, { w: 200, h: 100 })
+        .flow(spread({ by: "g", dir: "x", spacing: 10 }))
+        .mark((d: typeof groups) =>
+          chart(d, {
+            scales: { value: { color: d[0].g === "warm" ? warm : cold } },
+          })
+            .flow(spread({ by: "k", dir: "x" }))
+            .mark(rect({ h: "value", fill: "value" }))
+        )
+        .toDisplayList({ axes: false, legend });
+    const f = fillsByKey(await draw(false), "value");
+    const w = createGradientScale(warm, [0, 80]);
+    const c = createGradientScale(cold, [0, 80]);
+    check(
+      "nested gradients over one field: each group in its own, one domain",
+      f.get(20) === w(20) &&
+        f.get(40) === w(40) &&
+        f.get(60) === c(60) &&
+        f.get(80) === "#0000ff",
+      [...f]
+    );
+    const texts = textsOf(await draw(true));
+    check(
+      "nested gradients: two colorbars, each over the one domain",
+      texts.filter((t) => t === "0").length === 2 &&
+        texts.filter((t) => t === "80").length === 2,
+      texts
+    );
+  }
+
+  // A kind key follows the same walk: a nested `discrete` colors its own
+  // subtree, the outer one the rest.
+  {
+    const dl = await chart(lakes, {
+      w: 300,
+      h: 100,
+      scales: { discrete: { color: Color.palette(grays) } },
+    })
+      .flow(spread({ by: "lake", dir: "x", spacing: 10 }))
+      .mark((d: typeof lakes) =>
+        chart(
+          d,
+          d[0].lake === "B"
+            ? { scales: { discrete: { color: Color.palette(hues) } } }
+            : {}
+        )
+          .flow(spread({ by: "species", dir: "x" }))
+          .mark(rect({ h: "n", fill: "species" }))
+      )
+      .toDisplayList({ axes: false, legend: false });
+    const fillOf = (lake: string) =>
+      (items(dl) as any[]).find(
+        (i) =>
+          i.kind === "rect" &&
+          i.datum?.[0]?.lake === lake &&
+          i.datum?.[0]?.species === "Trout"
+      )?.style?.fill;
+    check(
+      "a nested kind key colors its own subtree",
+      fillOf("B") === hues[1] && fillOf("A") === grays[1] && fillOf("C") === grays[1],
+      ["A", "B", "C"].map(fillOf)
+    );
+  }
+
+  // A field's own entry comes before a kind key, however near the key.
+  {
+    const dl = await chart(lakes, {
+      w: 300,
+      h: 100,
+      scales: { species: { color: Color.palette(grays) } },
+    })
+      .flow(spread({ by: "lake", dir: "x", spacing: 10 }))
+      .mark(
+        chart({ scales: { discrete: { color: Color.palette(hues) } } })
+          .flow(spread({ by: "species", dir: "x" }))
+          .mark(rect({ h: "n", fill: "species" }))
+      )
+      .toDisplayList({ axes: false, legend: false });
+    const fill = (items(dl) as any[]).find(
+      (i) => i.kind === "rect" && i.datum?.[0]?.species === "Bass"
+    )?.style?.fill;
+    check("a field's own entry comes before a nearer kind key", fill === grays[0], fill);
+  }
 }
 
 main().catch((e) => {

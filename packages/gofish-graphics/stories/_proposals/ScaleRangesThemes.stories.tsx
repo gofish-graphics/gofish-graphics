@@ -729,6 +729,68 @@ export const CorpusHighlightPanelNested: StoryObj = {
     ),
 };
 
+// (a') The same, with each lake listing its species in another order: a
+// species keeps its slot, its place in the one species domain, in every
+// panel's palette.
+const speciesOrder: Record<string, string[]> = {
+  "Lake A": ["Bass", "Trout", "Catfish", "Perch"],
+  "Lake B": ["Perch", "Catfish", "Bass", "Trout"],
+  "Lake C": ["Trout", "Perch", "Bass", "Catfish"],
+};
+const highlightRowsReordered = Object.entries(speciesOrder).flatMap(
+  ([lake, species]) =>
+    species.map(
+      (s) => highlightRows.find((d) => d.lake === lake && d.species === s)!
+    )
+);
+
+export const CorpusHighlightPanelNestedReordered: StoryObj = {
+  render: () =>
+    corpus((container) =>
+      chart(highlightRowsReordered, { w: 640, h: 160 })
+        .flow(spread({ by: "lake", dir: "x", spacing: 30 }))
+        .mark((d: typeof highlightRows) =>
+          chart(d, {
+            scales: {
+              species: { color: d[0].lake === "Lake B" ? colors : grays },
+            },
+          })
+            .flow(spread({ by: "species", dir: "x", spacing: 2 }))
+            .mark(rect({ h: "count", fill: "species" }))
+        )
+        .render(container)
+    ),
+};
+
+// Example C: two groups of bars over one `value` field, one drawn with a
+// warm gradient and one with a cold one. Both span the field's one
+// domain, 0 (the bars) to the largest value of either group.
+const pairedValues = ["P1", "P2", "P3", "P4"].flatMap((pair, i) =>
+  ["warm", "cold"].map((type, j) => ({
+    pair,
+    type,
+    value: [20, 45, 70, 90][i] - 10 * j,
+  }))
+);
+const warm = Color.gradient(["#ffe0b2", "#e65100"]);
+const cold = Color.gradient(["#bbdefb", "#0d47a1"]);
+
+export const TwoGradientsOneField: StoryObj = {
+  render: () =>
+    corpus((container) =>
+      chart(pairedValues, { w: 420, h: 180 })
+        .flow(spread({ by: "type", dir: "x", spacing: 30 }))
+        .mark((d: typeof pairedValues) =>
+          chart(d, {
+            scales: { value: { color: d[0].type === "warm" ? warm : cold } },
+          })
+            .flow(spread({ by: "pair", dir: "x", spacing: 2 }))
+            .mark(rect({ h: "value", fill: "value" }))
+        )
+        .render(container)
+    ),
+};
+
 // (b) The same, each panel owning its species.
 export const CorpusHighlightPanelOwn: StoryObj = {
   render: () =>
