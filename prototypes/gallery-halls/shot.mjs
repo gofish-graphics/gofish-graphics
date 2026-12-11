@@ -1,7 +1,10 @@
 // Screenshot pass for the gallery halls prototype.
 // Serve this folder first, e.g. `python3 -m http.server 8737` from
-// prototypes/gallery-halls, then run: node prototypes/gallery-halls/shot.mjs [baseURL]
-// PNGs land in tests/tmp/gallery-halls/.
+// prototypes/gallery-halls, then run:
+//   node prototypes/gallery-halls/shot.mjs [baseURL] [outDir]
+// PNGs land in tests/tmp/<outDir> (default gallery-halls/). For the hosted
+// copy, serve pub/ (built by build-pub.py) instead, and also run
+// shot-webkit.mjs against it for the iPhone pass.
 import { fileURLToPath } from "url";
 import { dirname, join } from "path";
 import { mkdirSync } from "fs";
@@ -11,7 +14,7 @@ const { chromium } = await import(
   join(here, "../../tests/node_modules/playwright/index.mjs")
 );
 const base = process.argv[2] || "http://localhost:8737/";
-const out = join(here, "../../tests/tmp/gallery-halls");
+const out = join(here, "../../tests/tmp", process.argv[3] || "gallery-halls");
 mkdirSync(out, { recursive: true });
 
 const browser = await chromium.launch();

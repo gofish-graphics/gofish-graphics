@@ -1110,6 +1110,51 @@
         border-color: var(--accent-deep);
       }
 
+      /* ---- the lighter 3D scene on phones: no blurred shadows in the 3D
+         world (each one grows its layer), the vignette rides on the fog ---- */
+      .light3d .casing {
+        box-shadow: none;
+      }
+      .light3d .blade .board {
+        box-shadow:
+          0 3px 0 rgba(0, 0, 0, 0.12),
+          inset 0 0 0 3px rgba(227, 170, 47, 0.35);
+      }
+      .light3d .teaser {
+        box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.18);
+      }
+      .light3d .corr-vignette {
+        display: none;
+      }
+
+      /* ---- the lite corridor (safety net): a flat wall of doorways ---- */
+      .lite .corr-scene,
+      .lite .corr-fog,
+      .lite .corr-vignette,
+      .lite .corr-hint {
+        display: none;
+      }
+      .lite .corridor-view {
+        touch-action: auto;
+      }
+      .endcap.doorcap {
+        justify-content: flex-end;
+        align-items: center;
+        padding: 0;
+      }
+      .doorcap .dsign {
+        white-space: normal;
+        text-align: center;
+      }
+      .dsign .dsub {
+        display: block;
+        font-family: "Spline Sans Mono", monospace;
+        font-weight: 500;
+        font-size: 11px;
+        color: var(--accent-deep);
+        margin-top: 2px;
+      }
+
       /* ---- hall view responsive tweaks ---- */
       @media (prefers-reduced-motion: reduce) {
         .frame {
@@ -1172,6 +1217,9 @@
       // =======================================================================
       const EXAMPLE_URL = "https://gofish.graphics/js/examples/"; // + <id>
       const THUMB_DIR = "./thumbs/";
+      // Where thumbnails come from (see THUMBNAILS below). build-pub.py flips
+      // this one line to true for the hosted copy in pub/.
+      const THUMB_PACKS = false;
       const DEFAULT_SIZE = { w: 400, h: 300 }; // a piece with no manifest entry
       const ENTER_MS = 700; // corridor -> hall dolly (longer for far doors)
       const TURN_MS = 450; // hall -> hall corner turn
@@ -1181,6 +1229,46 @@
       ).matches;
       // testing hook: shot.mjs sets window.__animScale to slow transitions down
       const ANIM_SCALE = window.__animScale || 1;
+
+      // Phones (a coarse pointer or a narrow screen) get a lighter 3D scene:
+      // the big corridor planes are laid out at TEX_SCALE of their size and
+      // scaled back up, so their layers cost TEX_SCALE^2 of the memory.
+      const lightScene = () =>
+        matchMedia("(pointer: coarse)").matches ||
+        Math.min(innerWidth, innerHeight) <= 640;
+      const TEX_SCALE = 0.25;
+
+      // Safety net: if the last load (or a 3D move) never finished, the tab was
+      // probably killed, so this session draws the lite corridor instead: a
+      // flat wall of doorways with crossfades and no 3D at all.
+      const RISK_KEY = "gallery-halls-risk",
+        LITE_KEY = "gallery-halls-lite";
+      const LITE = (() => {
+        if (window.__forceLite) return true; // testing hook (shot-webkit.mjs)
+        try {
+          const s = sessionStorage;
+          if (s.getItem(LITE_KEY)) return true;
+          if (s.getItem(RISK_KEY)) {
+            s.setItem(LITE_KEY, "1");
+            return true;
+          }
+        } catch {}
+        return false;
+      })();
+      let atRisk = false;
+      function setRisk(on) {
+        if (LITE || on === atRisk) return;
+        atRisk = on;
+        try {
+          if (on) sessionStorage.setItem(RISK_KEY, "1");
+          else sessionStorage.removeItem(RISK_KEY);
+        } catch {}
+      }
+      setRisk(true); // cleared once the first paint has settled
+      // leaving or reloading on purpose is not a crash (a killed tab never
+      // gets pagehide)
+      addEventListener("pagehide", () => setRisk(false));
+      if (LITE) document.documentElement.classList.add("lite");
 
       const $ = (id) => document.getElementById(id);
       const stage = $("stage");
@@ -1280,6 +1368,118 @@
         });
       }
       const worksLabel = (n) => n + (n === 1 ? " work" : " works");
+
+      // =======================================================================
+      // THUMBNAILS. Locally each piece has ./thumbs/<id>.png. The hosted copy
+      // (THUMB_PACKS) loads teasers.json at boot, with small corridor teasers
+      // and the list of packs; a hall's packs are fetched only while that hall
+      // or a search needs them, turned into blob: URLs, and revoked after.
+      //   init()            load what the corridor needs
+      //   teaser(id)        URL for a corridor teaser, or "" if there is none
+      //   src(id)           URL for a hall frame, or "" until its pack arrives
+      //   need(ids, drop)   fetch these halls' packs; with drop, free the rest
+      // =======================================================================
+      const thumbs = THUMB_PACKS ? packedThumbs() : localThumbs();
+
+      function localThumbs() {
+        const url = (id) => THUMB_DIR + encodeURIComponent(id) + ".png";
+        return {
+          init: async () => {},
+          teaser: url,
+          src: url,
+          need() {},
+        };
+      }
+
+      function packedThumbs() {
+        const teasers = new Map(); // id -> blob URL
+        const full = new Map(); // id -> blob URL, for loaded packs only
+        const byHall = new Map(); // hall id -> ids whose URLs are in `full`
+        const loading = new Map(); // hall id -> promise
+        let packs = {}; // hall id -> [pack file names]
+
+        function blobURL(dataURI) {
+          const comma = dataURI.indexOf(",");
+          const type = dataURI.slice(5, comma).split(";")[0];
+          const bin = atob(dataURI.slice(comma + 1));
+          const bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          return URL.createObjectURL(new Blob([bytes], { type }));
+        }
+        // fill frames that are waiting for (or showing a teaser of) these ids
+        function fill(ids) {
+          const set = new Set(ids);
+          for (const img of document.querySelectorAll("img[data-thumb]")) {
+            const id = img.dataset.thumb;
+            if (set.has(id) && img.getAttribute("src") !== full.get(id))
+              img.src = full.get(id);
+          }
+        }
+        async function loadPack(hall, file, mine) {
+          const json = await fetch("./" + file).then((r) => r.json());
+          if (byHall.get(hall) !== mine) return; // dropped before it arrived
+          const ids = Object.keys(json);
+          for (const id of ids) {
+            full.set(id, blobURL(json[id]));
+            mine.push(id);
+          }
+          fill(ids); // frames show up pack by pack
+        }
+        function load(hall) {
+          if (!loading.has(hall)) {
+            const mine = [];
+            byHall.set(hall, mine);
+            const files = packs[hall] || [];
+            loading.set(
+              hall,
+              Promise.all(files.map((f) => loadPack(hall, f, mine))).catch(
+                () => {
+                  loading.delete(hall); // a failed pack can be retried later
+                }
+              )
+            );
+          }
+          return loading.get(hall);
+        }
+        function drop(hall) {
+          for (const id of byHall.get(hall) || []) {
+            URL.revokeObjectURL(full.get(id));
+            full.delete(id);
+          }
+          byHall.delete(hall);
+          loading.delete(hall);
+        }
+        return {
+          async init() {
+            const json = await fetch("./teasers.json").then((r) => r.json());
+            packs = json.packs;
+            for (const [id, uri] of Object.entries(json.teasers))
+              teasers.set(id, blobURL(uri));
+          },
+          teaser: (id) => teasers.get(id) || "",
+          src: (id) => full.get(id) || teasers.get(id) || "",
+          need(halls, dropOthers) {
+            const list = halls.filter(Boolean);
+            if (dropOthers)
+              for (const h of [...byHall.keys()])
+                if (!list.includes(h)) drop(h);
+            list.forEach(load);
+          },
+        };
+      }
+      // the halls whose frames are on screen: the current hall and the search
+      function syncThumbs(dropOthers) {
+        // mid-move the old hall is still on screen; the end of the move drops it
+        thumbs.need(
+          [state.view, ...state.searchHalls],
+          dropOthers && !state.busy
+        );
+      }
+      function setThumb(img, id) {
+        img.dataset.thumb = id;
+        const s = thumbs.src(id);
+        if (s) img.src = s;
+      }
 
       // =======================================================================
       // SILHOUETTES (ported from GalleryPage.vue)
@@ -1389,6 +1589,11 @@
       // =======================================================================
       const G = {}; // corridor geometry, rebuilt on resize
       const cam = { walk: 0, target: 0, x: 0, z: 0, yaw: 0, anim: null };
+      // Parent of the corridor's planes: #world itself, or on phones a child
+      // laid out at G.ts (CSS zoom) and scaled back up by 1/G.ts, so every
+      // plane under it rasterizes at a fraction of its size. Signs stay in
+      // #world at full size, so their lettering stays sharp.
+      let scene = world;
       let camRAF = 0;
 
       function buildCorridor() {
@@ -1440,18 +1645,26 @@
         world.innerHTML = "";
         G.near = []; // signs and visitors, faded out as the eye reaches them
         corrScene.style.perspective = P * k + "px";
+        G.ts = lightScene() ? TEX_SCALE : 1;
+        corridorView.classList.toggle("light3d", G.ts < 1);
+        scene = world;
+        if (G.ts < 1) {
+          scene = el("div", "p c3d", world);
+          scene.style.zoom = G.ts;
+          scene.style.transform = `scale3d(${1 / G.ts},${1 / G.ts},${1 / G.ts})`;
+        }
 
         // ---- floor (planks run down the corridor) and ceiling ----
         const floor = plane(
           "floor3d",
-          world,
+          scene,
           2 * HW + 6,
           L,
           `translate3d(${-HW - 3}px, ${FLOOR}px, ${ZEND}px) rotateX(90deg)`
         );
         const ceil = plane(
           "ceiling",
-          world,
+          scene,
           2 * HW + 6,
           L,
           `translate3d(${-HW - 3}px, ${CEIL}px, ${ZNEAR}px) rotateX(-90deg)`
@@ -1469,7 +1682,7 @@
         // ---- the end wall ----
         const end = plane(
           "seg endwall3d",
-          world,
+          scene,
           2 * HW + 6,
           H + 6,
           `translate3d(${-HW - 3}px, ${CEIL - 3}px, ${ZEND}px)`
@@ -1504,7 +1717,7 @@
         const { HW, CEIL, H, DW, DH, R, L, ZNEAR } = G;
         const wall = plane(
           "c3d",
-          world,
+          scene,
           L,
           H,
           side < 0
@@ -1516,16 +1729,17 @@
         // viewport back onto it, which fails for long planes that run past the
         // eye (whole stretches of wall went missing). Short chunks avoid it.
         const CHUNK = 300;
+        const OV = 1 / G.ts; // one layout pixel of overlap hides the seams
         const segment = (d0, d1, h) => {
           for (let c0 = d0; c0 < d1 - 0.5; c0 += CHUNK) {
             const c1 = Math.min(d1, c0 + CHUNK);
-            const x = lx(c0, c1) - 1; // 1px overlap hides seams between chunks
+            const x = lx(c0, c1) - OV;
             const s = plane(
               "seg",
               wall,
-              c1 - c0 + 2,
-              h + 4,
-              `translate3d(${x}px, -2px, 0)`
+              c1 - c0 + 2 * OV,
+              h + 4 * OV,
+              `translate3d(${x}px, ${-2 * OV}px, 0)`
             );
             s.style.backgroundSize = `100% ${H}px, 600px 600px`;
             s.style.backgroundPosition = `0 0, ${-x}px 0`;
@@ -1654,13 +1868,15 @@
         );
         hit.addEventListener("click", () => go(d.hall.id));
         hit.addEventListener("focus", () => focusDoor(d));
-        plane(
-          "door-hover",
-          wall,
-          DW,
-          DH,
-          `translate3d(${x0}px, ${top}px, 1px)`
-        ); // brightens on hover/focus
+        // brightens on hover/focus; phones have no hover, so no plane
+        if (G.ts === 1)
+          plane(
+            "door-hover",
+            wall,
+            DW,
+            DH,
+            `translate3d(${x0}px, ${top}px, 1px)`
+          );
         d.hit = hit;
       }
 
@@ -1697,7 +1913,9 @@
           BORD = 9;
         const chosen = [];
         let used = 0;
-        for (const p of d.hall.pieces.filter((p) => p.hasThumb)) {
+        for (const p of d.hall.pieces.filter(
+          (p) => p.hasThumb && thumbs.teaser(p.id)
+        )) {
           const w = clamp((TH * p.w) / p.h, 90, 230) + 2 * (MAT + BORD);
           const add = (chosen.length ? GAPX : 0) + w;
           if (used + add > avail) continue;
@@ -1720,7 +1938,7 @@
             "--bord": BORD + "px",
           });
           if (p.frameClass === "f-brass") f.style.borderWidth = "7px";
-          f.innerHTML = `<span class="art" style="width:100%;height:100%"><img src="${THUMB_DIR}${encodeURIComponent(p.id)}.png" alt="" decoding="async" draggable="false"></span>`;
+          f.innerHTML = `<span class="art" style="width:100%;height:100%"><img src="${thumbs.teaser(p.id)}" alt="" decoding="async" draggable="false"></span>`;
           f.setAttribute("aria-hidden", "true");
           f.addEventListener("click", () => go(d.hall.id));
           cursor += w + GAPX;
@@ -1740,7 +1958,7 @@
         const fix = el(
           "div",
           "p",
-          world,
+          scene,
           '<svg viewBox="0 0 20 26" width="34" height="44" aria-hidden="true"><rect x="8" y="0" width="4" height="8" fill="#3a332c"/><ellipse cx="10" cy="9" rx="9" ry="4" fill="#4a4038"/><path d="M2 9 L18 9 L15 20 L5 20 Z" fill="#5b5048"/><ellipse cx="10" cy="20" rx="5.4" ry="2.2" fill="#ffe9b0"/></svg>'
         );
         fix.style.transform = `translate3d(${fx - 17}px, ${CEIL}px, ${z}px)`;
@@ -1756,7 +1974,7 @@
 
       function addVisitor(floor, pose, x, z, h) {
         const w = (h * 180) / 230;
-        const v = el("div", "p visitor", world, figureSVG(pose, h));
+        const v = el("div", "p visitor", scene, figureSVG(pose, h));
         G.near.push({ el: v, z });
         v.style.transform = `translate3d(${x - w / 2}px, ${G.FLOOR - h + 6}px, ${z}px)`;
         v.setAttribute("aria-hidden", "true");
@@ -1782,7 +2000,12 @@
           return `rgba(247,242,233,${alpha(d).toFixed(3)}) ${r.toFixed(2)}%`;
         });
         stops.push("rgba(247,242,233,0) 100%");
-        fog.style.background = `radial-gradient(ellipse ${r0.toFixed(0)}px ${((r0 * 390) / HW).toFixed(0)}px at 50% 50%, ${stops.join(",")})`;
+        // phones: the vignette rides on the fog, one full-screen layer less
+        const vignette =
+          G.ts < 1
+            ? "radial-gradient(120% 100% at 50% 45%, rgba(0,0,0,0) 55%, rgba(38,26,14,0.22) 100%), "
+            : "";
+        fog.style.background = `${vignette}radial-gradient(ellipse ${r0.toFixed(0)}px ${((r0 * 390) / HW).toFixed(0)}px at 50% 50%, ${stops.join(",")})`;
       }
 
       // ---- camera ----
@@ -1831,14 +2054,27 @@
           hint.classList.toggle("gone", cam.walk > 120);
           if (cam.walk === cam.target) {
             lastTick = 0;
+            settle();
             return;
           }
         }
         kickCam();
       }
       function walkTo(v) {
+        if (LITE) return;
         cam.target = clamp(v, 0, G.walkMax);
+        risky();
         kickCam();
+      }
+      // a walk or a move is risky until it has settled for a moment
+      let settleT = 0;
+      function risky() {
+        clearTimeout(settleT);
+        setRisk(true);
+      }
+      function settle() {
+        clearTimeout(settleT);
+        settleT = setTimeout(() => setRisk(false), 2000);
       }
       // keyboard focus on a doorway: walk until that door is comfortably ahead
       function focusDoor(d) {
@@ -1887,7 +2123,7 @@
         });
       }
       function doorOf(id) {
-        return G.doors.find((d) => d.hall.id === id);
+        return G.doors && G.doors.find((d) => d.hall.id === id);
       }
 
       // =======================================================================
@@ -2020,12 +2256,28 @@
           ent,
           `<h1>${esc(spec.title)}</h1><p class="sub">${esc(spec.blurb)}</p><p class="count">${esc(spec.count)}</p>`
         );
-        ent.appendChild(doorway(spec.back, e));
+        if (spec.back) ent.appendChild(doorway(spec.back, e));
 
         const extra = spec.showHall ? 14 : 0;
         const layout = pack(spec.pieces, e, extra);
         for (const b of layout.boxes)
           track.appendChild(buildPiece(b, e, spec.showHall));
+
+        // a row of doorways (the lite corridor), each under its own spotlight
+        let doorsRight = e.entranceW + e.hGap;
+        for (const link of spec.doors || []) {
+          const w = e.mobile ? 170 : 220;
+          const cap = el("div", "endcap doorcap", track);
+          cap.style.left = doorsRight + "px";
+          cap.style.width = w + "px";
+          cap.appendChild(doorway(link, e));
+          layout.spots.push({
+            cx: doorsRight + w / 2,
+            w: w * 0.6,
+            bottom: e.wallH,
+          });
+          doorsRight += w + e.hGap / 2;
+        }
 
         for (const s of layout.spots) {
           const coneW = Math.max(s.w * 2.1, 220),
@@ -2047,9 +2299,7 @@
 
         // end wall: a doorway to the next hall
         const endEl = el("div", "endcap endwall", track);
-        const endLeft = spec.pieces.length
-          ? layout.artRight
-          : e.entranceW + e.hGap;
+        const endLeft = spec.pieces.length ? layout.artRight : doorsRight;
         endEl.style.left = endLeft + "px";
         endEl.style.width = e.endW + "px";
         el(
@@ -2058,7 +2308,7 @@
           endEl,
           `<h2>${esc(spec.endTitle)}</h2><p class="note">${esc(spec.endNote)}</p>`
         );
-        endEl.appendChild(doorway(spec.next, e));
+        if (spec.next) endEl.appendChild(doorway(spec.next, e));
         track.style.width =
           Math.max(endLeft + e.endW + (e.mobile ? 20 : 60), e.vw) + "px";
 
@@ -2079,7 +2329,10 @@
       function doorway(link, e) {
         const b = el("button", "doorway");
         b.type = "button";
-        b.innerHTML = `<span class="dsign">${esc(link.label)}</span><span class="opening" style="--dh:${e.doorH | 0}px;--dw:${(e.doorH * 0.56) | 0}px"></span>`;
+        const sub = link.sub
+          ? `<span class="dsub">${esc(link.sub)}</span>`
+          : "";
+        b.innerHTML = `<span class="dsign">${esc(link.label)}${sub}</span><span class="opening" style="--dh:${e.doorH | 0}px;--dw:${(e.doorH * 0.56) | 0}px"></span>`;
         b.setAttribute("aria-label", link.aria || link.label);
         b.addEventListener("click", link.go);
         return b;
@@ -2109,7 +2362,7 @@
           img.alt = "";
           img.width = Math.round(b.artW);
           img.height = Math.round(b.artH);
-          img.src = THUMB_DIR + encodeURIComponent(p.id) + ".png";
+          setThumb(img, p.id);
         } else {
           art.textContent = p.title;
         }
@@ -2127,6 +2380,37 @@
             ? `<div class="phall">in ${esc(data.hallById.get(p.hall)?.name || p.hall)}</div>`
             : "");
         return a;
+      }
+
+      // The lite corridor: the halls as doorways on one flat wall.
+      function buildLiteCorridor() {
+        corridorView.querySelector(".face")?.remove();
+        const face = buildFace({
+          title: "The GoFish gallery",
+          blurb: "A corridor of halls. Pick a doorway to enter one.",
+          count: `${data.halls.length} halls, ${worksLabel(data.pieces.length)}`,
+          pieces: [],
+          doors: data.halls.map((h) => ({
+            label: h.name,
+            sub: worksLabel(h.pieces.length),
+            aria: `Enter the ${h.name} hall, ${worksLabel(h.pieces.length)}`,
+            go: () => go(h.id),
+          })),
+          endTitle: "End of the corridor",
+          endNote:
+            "This is the simple corridor, shown after the 3D one did not finish loading.",
+          next: {
+            label: "Try the 3D corridor",
+            go: () => {
+              try {
+                sessionStorage.removeItem(LITE_KEY);
+                sessionStorage.removeItem(RISK_KEY);
+              } catch {}
+              location.reload();
+            },
+          },
+        });
+        corridorView.appendChild(face);
       }
 
       function hallSpec(id) {
@@ -2165,6 +2449,7 @@
         busy: false,
         pending: undefined,
         query: "",
+        searchHalls: [], // halls with search results on screen
       };
 
       function currentFace() {
@@ -2175,6 +2460,7 @@
         room.appendChild(face);
       }
       function showCorridorAt(walk) {
+        if (LITE) return;
         cam.anim = null;
         cam.walk = cam.target = clamp(walk, 0, G.walkMax);
         cam.x = 0;
@@ -2198,6 +2484,7 @@
           corridorView.hidden = true;
         }
         markDirectory();
+        syncThumbs(true);
       }
       function resetRoom() {
         room.innerHTML = "";
@@ -2213,14 +2500,18 @@
         const from = state.view;
         state.view = target;
         markDirectory();
+        syncThumbs(false);
+        risky();
         try {
-          if (reduceMotion) await crossfade(from, target);
+          if (reduceMotion || LITE) await crossfade(from, target);
           else if (from === null) await enterHall(target);
           else if (target === null) await exitHall(from);
           else await cornerTurn(from, target);
         } finally {
           state.busy = false;
         }
+        syncThumbs(true);
+        settle();
         if (state.pending !== undefined) {
           const p = state.pending;
           state.pending = undefined;
@@ -2303,6 +2594,17 @@
             left: W / 2 - R + "px",
             top: top + "px",
           });
+          // phones: laid out at TEX_SCALE (zoom also scales left and top) and
+          // scaled back up about the same center, a fraction of the memory
+          if (lightScene()) {
+            const t = TEX_SCALE;
+            Object.assign(p.style, {
+              zoom: t,
+              left: (W / 2 - R * t) / t + "px",
+              top: (top + R - R * t) / t + "px",
+              transform: `rotateX(90deg) scale(${1 / t})`,
+            });
+          }
           return p;
         });
         hallView.classList.add("turning");
@@ -2385,7 +2687,9 @@
           const hay = (p.title + " " + p.description).toLowerCase();
           return terms.every((t) => hay.includes(t));
         });
-        const halls = new Set(hits.map((p) => p.hall)).size;
+        state.searchHalls = [...new Set(hits.map((p) => p.hall))];
+        syncThumbs(true); // frames fill in as their halls' packs arrive
+        const halls = state.searchHalls.length;
         const face = buildFace({
           title: "Search results",
           blurb: `Works whose title or description mentions “${q}”.`,
@@ -2419,10 +2723,12 @@
         if (searchInput.value) searchInput.value = "";
         if (!state.query && searchView.hidden) return;
         state.query = "";
+        state.searchHalls = [];
         searchView.hidden = true;
         searchView.innerHTML = "";
         searchView.classList.remove("fading");
         markDirectory();
+        syncThumbs(true);
         if (refocus) searchInput.focus();
       }
 
@@ -2502,7 +2808,12 @@
       // INPUT
       // =======================================================================
       function bindInput() {
-        // walk the corridor: wheel, touch drag, arrows
+        // walk the corridor: wheel, touch drag, arrows (the lite corridor
+        // scrolls sideways like a hall instead)
+        if (!LITE) bindWalk();
+        bindKeys();
+      }
+      function bindWalk() {
         corridorView.addEventListener(
           "wheel",
           (ev) => {
@@ -2534,7 +2845,8 @@
           { passive: false }
         );
         corridorView.addEventListener("touchend", () => (touchY = null));
-
+      }
+      function bindKeys() {
         searchInput.addEventListener("input", onSearchInput);
 
         document.addEventListener("keydown", (ev) => {
@@ -2552,7 +2864,7 @@
             ? searchView.querySelector(".face")
             : !hallView.hidden
               ? currentFace()
-              : null;
+              : corridorView.querySelector(".face");
           const corridorActive =
             searchView.hidden && !corridorView.hidden && state.view === null;
           switch (ev.key) {
@@ -2606,10 +2918,13 @@
           clearTimeout(rT);
           rT = setTimeout(() => {
             if (state.busy) return;
-            const frac = G.walkMax ? cam.walk / G.walkMax : 0;
-            buildCorridor();
-            cam.walk = cam.target = frac * G.walkMax;
-            showCorridorAt(cam.walk);
+            if (LITE) buildLiteCorridor();
+            else {
+              const frac = G.walkMax ? cam.walk / G.walkMax : 0;
+              buildCorridor();
+              cam.walk = cam.target = frac * G.walkMax;
+              showCorridorAt(cam.walk);
+            }
             if (state.view !== null) {
               const s = currentFace()?._scroller;
               const f = s ? s.scrollLeft / Math.max(1, s.scrollWidth) : 0;
@@ -2626,12 +2941,14 @@
       // BOOT
       // =======================================================================
       (async function boot() {
-        await loadData();
+        await Promise.all([loadData(), thumbs.init()]);
         buildDirectory();
-        buildCorridor();
+        if (LITE) buildLiteCorridor();
+        else buildCorridor();
         bindInput();
         showCorridorAt(0);
         showDirect(parseHash());
+        settle();
         window.__galleryReady = true;
         window.__gallery = { go, walkTo, state, cam, G, data };
       })();
