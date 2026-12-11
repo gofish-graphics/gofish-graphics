@@ -181,3 +181,11 @@ packages/gofish-graphics/stories/forwardsyntax/ScaleScopes.stories.tsx::ZoomedIn
 # projection object holds functions, which have no wire form; Python names a
 # projection by its string only. The library ships no named solids.
 packages/gofish-graphics/stories/forwardsyntax/CoordSolids.stories.tsx
+
+# Circos and the periodic snail: design tests of the coord rules on two hard
+# examples, written before the rules carry them. Most stages render wrong
+# (labels claim pixels on an angle, sectors under-fill the turn, no
+# per-sector ticks, links across the coord boundary #605), so there is no
+# finished spec to port yet. Port them when the stories are complete.
+packages/gofish-graphics/stories/forwardsyntax/Circos.stories.tsx
+packages/gofish-graphics/stories/forwardsyntax/PeriodicSnail.stories.tsx
