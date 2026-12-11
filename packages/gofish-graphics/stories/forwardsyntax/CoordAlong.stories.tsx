@@ -43,9 +43,9 @@ const YEARS = Color.palette({
 });
 
 /** A spiral in from 12 o'clock, clockwise, `pitch` apart per turn, after a
- *  straight run to the right as long as the labels that hang before the
- *  bars: the points of a line, in pixels. Its
- *  first turn eases in, so its lanes start level. */
+ *  straight run to the right of `leadIn` pixels, so the bars start level
+ *  and the labels hang before them: the points of a line, in pixels. Its
+ *  first turn eases in. */
 const spiralPoints = (
   R: number,
   pitch: number,
