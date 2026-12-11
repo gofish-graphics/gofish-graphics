@@ -661,9 +661,11 @@ the room (#1290), as a Cartesian plot gets the room less its chrome's reach
 (`plotRooms`). That reach is not linear in the plot's size: the tick count
 follows the length of the axis path and the labels sit around curves. So
 `solvePlot` measures the box at a trial plot (`measuredInterior`) as a pure
-function of the plot: the frame, its window's image, and the guides built
-before any content is laid out, an ordinal axis's keys at the centers of
-equal bands. It measures the room first, and if that does not fit takes a
+function of the plot: the frame, its window's image, the image of the box the
+content claims at the frame's σ (`claimImage`: content of a fixed pixel size,
+such as a ring band wider than the room the plot leaves it, reaches past the
+window), and the guides built before any content is laid out, an ordinal
+axis's keys at the centers of equal bands. It measures the room first, and if that does not fit takes a
 secant step per free axis, up to 8 rounds, keeping the largest plot that
 fits. Then the content is laid out once, at the solved plot. Nothing is laid
 out twice: the shape a space reads is laid out once, in the first room, and

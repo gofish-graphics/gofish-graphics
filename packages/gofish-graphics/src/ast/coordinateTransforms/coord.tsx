@@ -1105,14 +1105,41 @@ export const coord = createNodeOperator(
     /**
      * The interior at a plot size, measured before any of the content is
      * laid out, as a pure function of the plot: its content is the image
-     * of its window (its budget, or a framed space's extent), and it draws
-     * past that what its window draws past its plot (`fit`'s `image`) and
-     * its guides. The labels its content draws, and content past its
-     * window, are known only once the content is laid out, so they are not
-     * in it, as a plain chart's data labels are not in its plot's fit.
+     * of its window (its budget, or a framed space's extent) and of its
+     * content's claim (`claimImage`), and it draws past that what its
+     * window draws past its plot (`fit`'s `image`) and its guides. The
+     * labels its content draws are known only once the content is laid out
+     * and drawn, so they are not in it, as a plain chart's data labels are
+     * not in its plot's fit.
      */
     function measuredInterior(node: GoFishNode, frame: Frame): Interior {
-      return interiorOf(frame, frame.window, guidesAt(node, frame));
+      return interiorOf(
+        frame,
+        union(frame.window, claimImage(node, frame)),
+        guidesAt(node, frame)
+      );
+    }
+
+    /**
+     * The image on the plane of the box the content claims at a frame: on
+     * each axis, its claim at the frame's σ, in the space's units, or the
+     * budget where it claims nothing (it fills). Content of a fixed pixel
+     * size can reach past the window (a ring band wider than the room the
+     * plot leaves it), and this is how far, before it is laid out, as
+     * `fitInterior` reads it from the laid-out boxes after. A space that
+     * frames its own window has the window as its content's box.
+     */
+    function claimImage(node: GoFishNode, frame: Frame): BoundingBox {
+      if (framesOwnWindow) return empty();
+      const [x, y] = AXES.map((axis): [number, number] => {
+        const claim = contentOn(node, axis)[1];
+        if (claim === undefined) return [0, frame.budget[axis]];
+        const sigma = frame.sigmas[axis] ?? 0;
+        return [-Pwl.at(claim.descent, sigma), Pwl.at(claim.ascent, sigma)];
+      });
+      return withOutline(
+        computeTransformedBoundingBox(x[0], x[1], y[0], y[1], frame.transform)
+      );
     }
 
     /** The interior of a frame whose content draws `content` (math-handed),

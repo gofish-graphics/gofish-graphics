@@ -18,6 +18,7 @@ import {
   value,
   percent,
   Spacing,
+  Coord,
 } from "../lib";
 import { runLayout } from "../ast/gofish";
 import * as Pwl from "../ast/solver/pwl";
@@ -490,6 +491,36 @@ async function main() {
             'spread(dir: "x"): spacing 12 × 1 = 12 px.'
         ),
       same.map((w) => w.message)
+    );
+  }
+
+  console.log("\n# a coord's plot leaves room for content past its window");
+  {
+    // A ring band 40 px wide round a clock whose hole is 79% of its
+    // radius: at a plot that fills the canvas the band reaches 19 px past
+    // it. The plot is solved with the band's reach counted, so the ring
+    // fits the canvas exactly.
+    const rows = Array.from({ length: 12 }, (_, i) => ({ k: `k${i}` }));
+    const doc = await chart(rows, { coord: Coord.clock({ innerRadius: 0.79 }) })
+      .flow(spread({ by: "k", dir: "theta", spacing: 0 }))
+      .mark(rect({ h: 40 }))
+      .toDisplayList({ w: 200, h: 200 });
+    const bands = items(doc).filter((i: any) => i.kind === "path");
+    // Each band is an arc stroked 40 px wide: its ink reaches half the
+    // stroke past the arc's radius.
+    const reach = Math.max(
+      ...bands.flatMap((b: any) => {
+        const n = (b.d.match(/-?\d+(\.\d+)?(e-?\d+)?/g) ?? []).map(Number);
+        const r: number[] = [];
+        for (let i = 0; i + 1 < n.length; i += 2)
+          r.push(Math.hypot(n[i] - 100, n[i + 1] - 100));
+        return r.map((x) => x + b.style.strokeWidth / 2);
+      })
+    );
+    check(
+      "the ring's outer edge is the canvas's edge",
+      bands.length === 12 && Math.abs(reach - 100) < 0.5,
+      `reaches ${reach} px from the center`
     );
   }
 
