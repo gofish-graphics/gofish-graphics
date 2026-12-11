@@ -260,7 +260,7 @@ export const ChartAccentSubSaharanAfrica: StoryObj = {
       axes: true,
       w: 520,
       h: 320,
-      color: Color.palette(REGION_COLORS),
+      scales: { discrete: { color: Color.palette(REGION_COLORS) } },
     })
       .flow(scatter({ x: "FertilityRate", y: "LifeExpectancy" }))
       .mark(circle({ r: 3.5, fill: "Region", opacity: 0.8 }).name("countries"))

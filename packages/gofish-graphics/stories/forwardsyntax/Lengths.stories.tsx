@@ -183,7 +183,7 @@ export const LegendColumnPercent: StoryObj = {
           w: fr(1),
           h: 200,
           legend: false,
-          color: Color.palette(STORE_COLORS),
+          scales: { discrete: { color: Color.palette(STORE_COLORS) } },
         })
           .flow(
             spread({ by: "quarter", dir: "x", spacing: 8 }),

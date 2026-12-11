@@ -33,7 +33,7 @@ def story_default():
             [
                 chart(
                     barley,
-                    color=SITE_COLORS,
+                    scales={"discrete": {"color": SITE_COLORS}},
                 )
                 .flow(
                     spread(by="variety", dir="x", spacing=20),
@@ -64,7 +64,7 @@ def story_two_sites():
             [
                 chart(
                     barley,
-                    color=SITE_COLORS,
+                    scales={"discrete": {"color": SITE_COLORS}},
                 )
                 .flow(
                     spread(by="variety", dir="x", spacing=20),
@@ -86,7 +86,7 @@ def story_hoisted_variety_spread():
     return (
         chart(
             barley,
-            color=SITE_COLORS,
+            scales={"discrete": {"color": SITE_COLORS}},
             h=400,
         )
         .flow(spread(by="variety", dir="x", spacing=20))

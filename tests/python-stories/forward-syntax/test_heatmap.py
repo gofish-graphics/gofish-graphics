@@ -8,7 +8,7 @@ def story_default():
     return (
         chart(
             HEATMAP_DATA,
-            color=Color.gradient(["#ffffcc", "#fd8d3c", "#bd0026"]),
+            scales={"continuous": {"color": Color.gradient(["#ffffcc", "#fd8d3c", "#bd0026"])}},
             w=600,
             h=400,
         )

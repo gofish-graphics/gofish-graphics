@@ -385,7 +385,7 @@ export const HeatmapWithLabels: StoryObj<Args> = {
   },
   render: (args) => {
     const container = initializeContainer();
-    chart(heatData, { color: Color.gradient(["#e0f3ff", "#08519c"]), w: args.w, h: args.h })
+    chart(heatData, { scales: { continuous: { color: Color.gradient(["#e0f3ff", "#08519c"]) } }, w: args.w, h: args.h })
       .flow(table({ by: { x: "hour", y: "day" },  spacing: 4 }))
       .mark(
         rect({ fill: "value" }).label("value", { placement: "center", fontSize: 11 })
@@ -448,7 +448,7 @@ export const NormalizedStackedBarWithLabels: StoryObj<Args> = {
     chart(
       context.loaded.population.filter((row: any) => row.year === 2000) as any[],
       {
-        color: Color.palette({ Female: "#675193", Male: "#ca8861" }),
+        scales: { discrete: { color: Color.palette({ Female: "#675193", Male: "#ca8861" }) } },
         // Keep the continuous proportion x-axis at the bottom (y-end).
         axes: { x: { side: "end", title: "proportion" }, y: true },
         w: args.w,

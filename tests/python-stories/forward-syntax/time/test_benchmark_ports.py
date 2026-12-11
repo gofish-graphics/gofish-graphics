@@ -147,7 +147,7 @@ def story_surplus_deficit_line():
         chart(
             area,
             schema=schema,
-            color=Color.palette({"Surplus": "#2a9d8f", "Deficit": "#e76f51"}),
+            scales={"discrete": {"color": Color.palette({"Surplus": "#2a9d8f", "Deficit": "#e76f51"})}},
             w=560,
             h=340,
         )

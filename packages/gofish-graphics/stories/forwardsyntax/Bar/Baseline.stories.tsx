@@ -64,7 +64,7 @@ export const AtNeutral: StoryObj<Args> = {
     const container = initializeContainer();
     chart(survey, {
       schema: { response: Unit({ domain: Domain.discrete(LEVELS) }) },
-      color: likertColors,
+      scales: { discrete: { color: likertColors } },
       axes: { x: { title: "Respondents" }, y: true },
       w: args.w,
       h: args.h,

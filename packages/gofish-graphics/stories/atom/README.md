@@ -64,7 +64,7 @@ GoFish has no dedicated `gridxy` operator; an Atom layout decomposes into a shor
 | `aspect_ratio: maxfill` | `tile({ tiling: Tiling.squarify() })`, or manual chunking |
 | `direction` (`LRBT`, `BT`, …) + `align` | `spread`'s `dir`, `reverse`, and `alignment` |
 | `sort` | `derive(rows => orderBy(rows, key, dir))` (lodash) |
-| `mark: circle / rect` + `color` | `circle({ fill })` / `rect({ fill })` with a `chart(data, { color: palette([...]) })` scale |
+| `mark: circle / rect` + `color` | `circle({ fill })` / `rect({ fill })` with a `chart(data, { scales: { discrete: { color: Color.palette([...]) } } })` scale |
 
 ## Feature gaps
 

@@ -70,7 +70,7 @@ export const BarPanelsIndependent: StoryObj = {
     chart(rain, { w: 520, h: 160 })
       .flow(spread({ by: "station", dir: "x", spacing: 40 }))
       .mark(
-        chart({ scales: { rain: "independent" } })
+        chart({ scales: { rain: { domain: "independent" } } })
           .flow(spread({ by: "quarter", dir: "x" }))
           .mark(rect({ h: "rain" }))
       )
@@ -110,7 +110,7 @@ export const ZoomedInset: StoryObj = {
     chart(runs, { w: 640, h: 140 })
       .flow(spread({ by: "panel", dir: "x", spacing: 40 }))
       .mark((d: typeof runs) =>
-        chart(d, d[0].panel === "zoom" ? { scales: { t: "independent" } } : {})
+        chart(d, d[0].panel === "zoom" ? { scales: { t: { domain: "independent" } } } : {})
           .flow(scatter({ x: "t", y: "v", axes: { x: true } }))
           .mark(
             circle({
@@ -132,7 +132,7 @@ export const OwnedAndSharedUnits: StoryObj = {
     chart(rain, { w: 720, h: 160 })
       .flow(spread({ by: "station", dir: "x", spacing: 40 }))
       .mark(
-        chart({ scales: { rain: "independent" } })
+        chart({ scales: { rain: { domain: "independent" } } })
           .flow(
             scatter({ by: "quarter", x: "temp", y: "rain", axes: { x: true } })
           )
@@ -148,7 +148,7 @@ export const OwnedAndSharedUnits: StoryObj = {
 // and the legend shows it.
 const blues = Color.gradient(["#deebf7", "#08519c"]);
 const gradientPanel = (s: string) =>
-  chart(at(s), { w: 120, h: 140, color: blues })
+  chart(at(s), { w: 120, h: 140, scales: { continuous: { color: blues } } })
     .flow(spread({ by: "quarter", dir: "x", spacing: 2 }))
     .mark(rect({ h: "rain", fill: "rain" }));
 
@@ -182,10 +182,10 @@ export const GradientRestatedReordered: StoryObj = {
 export const IndependentColorExtent: StoryObj = {
   render: () => {
     const container = initializeContainer();
-    chart(rain, { color: blues })
+    chart(rain, { scales: { continuous: { color: blues } } })
       .flow(spread({ by: "station", dir: "y", spacing: 12 }))
       .mark(
-        chart({ scales: { temp: "independent" } })
+        chart({ scales: { temp: { domain: "independent" } } })
           .flow(spread({ by: "quarter", dir: "x", spacing: 2 }))
           .mark(rect({ w: 32, h: 32, fill: "temp" }))
       )
@@ -239,7 +239,7 @@ export const GlyphsIndependent: StoryObj = {
   render: () => {
     const container = initializeContainer();
     glyphMap(
-      chart({ w: 60, h: 40, scales: { rain: "independent" }, axes: false })
+      chart({ w: 60, h: 40, scales: { rain: { domain: "independent" } }, axes: false })
         .flow(
           join(rain, { on: "station" }),
           spread({ by: "quarter", dir: "x", spacing: 2 })
@@ -297,7 +297,7 @@ export const PiesOfRawValuesIndependent: StoryObj = {
   render: () => {
     const container = initializeContainer();
     glyphMap(
-      chart({ coord: Coord.clock(), scales: { rain: "independent" } })
+      chart({ coord: Coord.clock(), scales: { rain: { domain: "independent" } } })
         .flow(
           join(rain, { on: "station" }),
           stack({ by: "quarter", dir: "x", h: 24 })
@@ -317,8 +317,9 @@ export const NestedLegends: StoryObj = {
       .flow(spread({ by: "station", dir: "x", spacing: 40 }))
       .mark(
         chart({
-          scales: { quarter: "independent" },
-          color: Color.palette("tableau10"),
+          scales: {
+            quarter: { domain: "independent", color: Color.palette("tableau10") },
+          },
         })
           .flow(spread({ by: "quarter", dir: "x", spacing: 2 }))
           .mark(rect({ h: "rain", fill: "quarter" }))
@@ -336,7 +337,7 @@ export const OwnersWithNoSize: StoryObj = {
     chart(rain)
       .flow(spread({ by: "station", dir: "x", spacing: 40 }))
       .mark(
-        chart({ scales: { rain: "independent" } })
+        chart({ scales: { rain: { domain: "independent" } } })
           .flow(spread({ by: "quarter", dir: "x" }))
           .mark(rect({ h: "rain" }))
       )
@@ -348,7 +349,7 @@ export const OwnersWithNoSize: StoryObj = {
 // Two stations share their rain scale and the third owns its own. The
 // owner's plot box is the box the sharing panels' plots get; only its axis
 // values are its own.
-const rainPanel = (s: string, scales?: { rain: "independent" }) =>
+const rainPanel = (s: string, scales?: { rain: { domain: "independent" } }) =>
   chart(at(s), scales ? { scales } : {})
     .flow(spread({ by: "quarter", dir: "x" }))
     .mark(rect({ h: "rain" }));
@@ -359,7 +360,7 @@ export const OwnerBesideShared: StoryObj = {
     spread({ dir: "x", spacing: 40 }, [
       rainPanel("A"),
       rainPanel("B"),
-      rainPanel("C", { rain: "independent" }),
+      rainPanel("C", { rain: { domain: "independent" } }),
     ]).render(container, { w: 600, h: 180, axes: true });
     return container;
   },

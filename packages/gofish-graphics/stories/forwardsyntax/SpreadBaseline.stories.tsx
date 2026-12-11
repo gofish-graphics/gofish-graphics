@@ -54,7 +54,7 @@ export const Concordance: StoryObj<Args> = {
   render: (args: Args) => {
     const container = initializeContainer();
     chart(words, {
-      color: Color.palette({ keyword: "#c0392b", context: "#333333" }),
+      scales: { discrete: { color: Color.palette({ keyword: "#c0392b", context: "#333333" }) } },
       axes: false,
       legend: false,
       w: args.w,
@@ -111,7 +111,7 @@ export const PyramidWithAgeLabels: StoryObj<Args> = {
   render: (args: Args) => {
     const container = initializeContainer();
     chart(population, {
-      color: Color.palette({ Women: "#c05780", Men: "#3b75af" }),
+      scales: { discrete: { color: Color.palette({ Women: "#c05780", Men: "#3b75af" }) } },
       axes: false,
       w: args.w,
       h: args.h,

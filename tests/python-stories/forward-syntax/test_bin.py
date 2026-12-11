@@ -250,7 +250,7 @@ def story_calendar_heatmap():
         chart(
             WEATHER,
             schema={"date": Unit.time()},
-            color=Color.gradient(["#fee8c8", "#fd8d3c", "#bd0026"]),
+            scales={"continuous": {"color": Color.gradient(["#fee8c8", "#fd8d3c", "#bd0026"])}},
             axes={
                 "x": {"title": False, "levels": [False, Calendar.month, Calendar.year]},
                 "y": {"title": False},

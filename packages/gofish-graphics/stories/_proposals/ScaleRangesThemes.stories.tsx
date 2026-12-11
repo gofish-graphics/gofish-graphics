@@ -133,7 +133,9 @@ const seafoodFigure = (t: Theme, w: number) => {
     chart(seafood, {
       w,
       h: 260,
-      ...(t.palette ? { color: Color.palette(t.palette) } : {}),
+      ...(t.palette
+        ? { scales: { species: { color: Color.palette(t.palette) } } }
+        : {}),
     })
       .flow(
         // On the spread the label is one per lake (the bar's total); on the
@@ -233,7 +235,7 @@ const highlight = (t: Theme & { accent: string }) => {
     w: 360,
     h: 220,
     // Today: the theme's accent and muted written as literal colors.
-    color: Color.palette({ yes: t.accent, no: t.muted }),
+    scales: { top: { color: Color.palette({ yes: t.accent, no: t.muted }) } },
   })
     .flow(spread({ by: "lake", dir: "x" }))
     .mark(
@@ -249,7 +251,7 @@ const highlight = (t: Theme & { accent: string }) => {
 
 /* PROPOSED (theme: light):
 chart(totals, {
-  color: { top: Color.palette({ yes: Color.accent, no: Color.muted }) },
+  scales: { top: { color: Color.palette({ yes: Color.accent, no: Color.muted }) } },
 })
   .flow(spread({ by: "lake", dir: "x" }))
   .mark(rect({ h: "count", fill: "top" }).label("count"));
@@ -301,7 +303,7 @@ export const RainShared: StoryObj = {
   render: () => {
     const container = initializeContainer();
     unclip(container);
-    chart(cityRain, { color: rainBlues })
+    chart(cityRain, { scales: { rain: { color: rainBlues } } })
       .flow(spread({ by: "city", dir: "x", spacing: 24 }))
       .mark(
         chart({ axes: { y: { title: false } } })
@@ -319,11 +321,11 @@ export const RainOwn: StoryObj = {
   render: () => {
     const container = initializeContainer();
     unclip(container);
-    chart(cityRain, { color: rainBlues })
+    chart(cityRain, { scales: { rain: { color: rainBlues } } })
       .flow(spread({ by: "city", dir: "x", spacing: 24 }))
       .mark(
         chart({
-          scales: { rain: "independent" },
+          scales: { rain: { domain: "independent" } },
           axes: { y: { title: false } },
         })
           .flow(spread({ by: "month", dir: "y", spacing: 2 }))
@@ -336,7 +338,7 @@ export const RainOwn: StoryObj = {
 
 /* PROPOSED (theme: dark; same chart code as HighlightLight):
 chart(totals, {
-  color: { top: Color.palette({ yes: Color.accent, no: Color.muted }) },
+  scales: { top: { color: Color.palette({ yes: Color.accent, no: Color.muted }) } },
 })
   .flow(spread({ by: "lake", dir: "x" }))
   .mark(rect({ h: "count", fill: "top" }).label("count"));
@@ -580,7 +582,7 @@ export const PaletteShared: StoryObj = {
     chart(panelRows, { w: 640, h: 220 })
       .flow(spread({ by: "lake", dir: "x", spacing: 24 }))
       .mark(
-        chart({ color: Color.palette("tableau10") })
+        chart({ scales: { species: { color: Color.palette("tableau10") } } })
           .flow(spread({ by: "species", dir: "x" }))
           .mark(rect({ h: "count", fill: "species" }))
       )
@@ -598,8 +600,12 @@ export const PaletteOwn: StoryObj = {
       .flow(spread({ by: "lake", dir: "x", spacing: 24 }))
       .mark(
         chart({
-          color: Color.palette("tableau10"),
-          scales: { species: "independent" },
+          scales: {
+            species: {
+              domain: "independent",
+              color: Color.palette("tableau10"),
+            },
+          },
         })
           .flow(spread({ by: "species", dir: "x" }))
           .mark(rect({ h: "count", fill: "species" }))
@@ -652,7 +658,7 @@ export const CorpusFreeYOwn: StoryObj = {
       chart(visits, { w: 600, h: 140 })
         .flow(spread({ by: "museum", dir: "x", spacing: 40 }))
         .mark(
-          chart({ scales: { visitors: "independent" } })
+          chart({ scales: { visitors: { domain: "independent" } } })
             .flow(spread({ by: "month", dir: "x", spacing: 2 }))
             .mark(rect({ h: "visitors" }))
         )
@@ -682,7 +688,7 @@ export const CorpusRowSharedY: StoryObj = {
       chart(storeSales, { w: 600, h: 400 })
         .flow(spread({ by: "region", dir: "y", spacing: 30 }))
         .mark(
-          chart({ scales: { sales: "independent" } })
+          chart({ scales: { sales: { domain: "independent" } } })
             .flow(spread({ by: "store", dir: "x", spacing: 30 }))
             .mark(
               chart()
@@ -711,7 +717,11 @@ export const CorpusHighlightPanelNested: StoryObj = {
       chart(highlightRows, { w: 640, h: 160 })
         .flow(spread({ by: "lake", dir: "x", spacing: 30 }))
         .mark((d: typeof highlightRows) =>
-          chart(d, { color: d[0].lake === "Lake B" ? colors : grays })
+          chart(d, {
+            scales: {
+              species: { color: d[0].lake === "Lake B" ? colors : grays },
+            },
+          })
             .flow(spread({ by: "species", dir: "x", spacing: 2 }))
             .mark(rect({ h: "count", fill: "species" }))
         )
@@ -727,8 +737,12 @@ export const CorpusHighlightPanelOwn: StoryObj = {
         .flow(spread({ by: "lake", dir: "x", spacing: 30 }))
         .mark((d: typeof highlightRows) =>
           chart(d, {
-            color: d[0].lake === "Lake B" ? colors : grays,
-            scales: { species: "independent" },
+            scales: {
+              species: {
+                domain: "independent",
+                color: d[0].lake === "Lake B" ? colors : grays,
+              },
+            },
           })
             .flow(spread({ by: "species", dir: "x", spacing: 2 }))
             .mark(rect({ h: "count", fill: "species" }))
@@ -805,7 +819,7 @@ export const CorpusTwoChannels: StoryObj = {
     corpus((container) =>
       chart(
         stationRain.filter((d) => d.station === "A"),
-        { w: 180, h: 140, color: rainGradient }
+        { w: 180, h: 140, scales: { rain: { color: rainGradient } } }
       )
         .flow(spread({ by: "quarter", dir: "x", spacing: 2 }))
         .mark(rect({ h: "rain", fill: "rain" }))
@@ -817,10 +831,10 @@ export const CorpusTwoChannels: StoryObj = {
 export const CorpusTwoChannelsPanelsOwn: StoryObj = {
   render: () =>
     corpus((container) =>
-      chart(stationRain, { w: 640, h: 140, color: rainGradient })
+      chart(stationRain, { w: 640, h: 140, scales: { rain: { color: rainGradient } } })
         .flow(spread({ by: "station", dir: "x", spacing: 40 }))
         .mark(
-          chart({ scales: { rain: "independent" } })
+          chart({ scales: { rain: { domain: "independent" } } })
             .flow(spread({ by: "quarter", dir: "x", spacing: 2 }))
             .mark(rect({ h: "rain", fill: "rain" }))
         )
@@ -912,7 +926,11 @@ export const CorpusDiverging: StoryObj = {
   render: () =>
     corpus((container) =>
       chart(anomalies, {
-        color: Color.gradient(["#2166ac", "#f7f7f7", "#b2182b"]),
+        scales: {
+          anomaly: {
+            color: Color.gradient(["#2166ac", "#f7f7f7", "#b2182b"]),
+          },
+        },
       })
         .flow(spread({ by: "year", dir: "x", spacing: 1 }))
         .mark(rect({ w: 28, h: 40, fill: "anomaly" }))
@@ -926,7 +944,11 @@ export const CorpusDivergingPadded: StoryObj = {
   render: () =>
     corpus((container) =>
       chart(anomalies, {
-        color: Color.gradient(["#2166ac", "#f7f7f7", "#b2182b"]),
+        scales: {
+          anomaly: {
+            color: Color.gradient(["#2166ac", "#f7f7f7", "#b2182b"]),
+          },
+        },
       })
         .flow(spread({ by: "year", dir: "x", spacing: 1 }))
         .mark(rect({ w: 28, h: 40, fill: "anomaly" }))
@@ -951,7 +973,7 @@ const seqGradient = Color.gradient(["#eef4fa", "#08306b"]);
 export const OneDomainExtent: StoryObj = {
   render: () =>
     corpus((container) =>
-      chart(oneDomain, { w: 260, h: 160, color: seqGradient })
+      chart(oneDomain, { w: 260, h: 160, scales: { continuous: { color: seqGradient } } })
         .flow(spread({ by: "k", dir: "x", spacing: 4 }))
         .mark(rect({ h: "v", fill: "v" }))
         .render(container)
@@ -962,7 +984,7 @@ export const OneDomainExtent: StoryObj = {
 export const OneDomainZero: StoryObj = {
   render: () =>
     corpus((container) =>
-      chart(oneDomain, { w: 260, h: 160, color: seqGradient })
+      chart(oneDomain, { w: 260, h: 160, scales: { continuous: { color: seqGradient } } })
         .flow(spread({ by: "k", dir: "x", spacing: 4 }))
         .mark(rect({ h: "v", fill: "v" }))
         .layer(chart([{ v: 0 }]).mark(rect({ w: 1, h: 1, fill: "v" }).hidden()))
@@ -980,7 +1002,7 @@ const divergingGradient = Color.gradient(["#2166ac", "#f7f7f7", "#b2182b"]);
 export const DivergingBarsExtent: StoryObj = {
   render: () =>
     corpus((container) =>
-      chart(signedAnomaly, { w: 260, h: 160, color: divergingGradient })
+      chart(signedAnomaly, { w: 260, h: 160, scales: { continuous: { color: divergingGradient } } })
         .flow(spread({ by: "year", dir: "x", spacing: 2 }))
         .mark(rect({ h: "a", fill: "a" }))
         .render(container)
@@ -991,7 +1013,7 @@ export const DivergingBarsExtent: StoryObj = {
 export const DivergingBarsSymmetric: StoryObj = {
   render: () =>
     corpus((container) =>
-      chart(signedAnomaly, { w: 260, h: 160, color: divergingGradient })
+      chart(signedAnomaly, { w: 260, h: 160, scales: { continuous: { color: divergingGradient } } })
         .flow(spread({ by: "year", dir: "x", spacing: 2 }))
         .mark(rect({ h: "a", fill: "a" }))
         .layer(chart([{ a: 1.2 }]).mark(rect({ w: 1, h: 1, fill: "a" }).hidden()))
@@ -1010,7 +1032,7 @@ const outlier = [12, 25, 18, 33, 400, 22, 40, 15, 29, 36].map((v, i) => ({
 export const OutlierExtent: StoryObj = {
   render: () =>
     corpus((container) =>
-      chart(outlier, { w: 260, h: 160, color: seqGradient })
+      chart(outlier, { w: 260, h: 160, scales: { continuous: { color: seqGradient } } })
         .flow(spread({ by: "k", dir: "x", spacing: 4 }))
         .mark(rect({ h: "v", fill: "v" }))
         .render(container)
@@ -1021,7 +1043,7 @@ export const OutlierExtent: StoryObj = {
 export const OutlierClamped: StoryObj = {
   render: () =>
     corpus((container) =>
-      chart(outlier, { w: 260, h: 160, color: seqGradient })
+      chart(outlier, { w: 260, h: 160, scales: { continuous: { color: seqGradient } } })
         .flow(spread({ by: "k", dir: "x", spacing: 4 }))
         .mark(rect({ h: "v", fill: "vClamped" }))
         .render(container)

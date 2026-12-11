@@ -37,13 +37,13 @@ def story_default():
     return (
         chart(
             weather,
-            color=Color.palette({
+            scales={"discrete": {"color": Color.palette({
                 "sun": "#e7ba52",
                 "fog": "#dfdfdf",
                 "drizzle": "#79a1d5",
                 "rain": "#1f77b4",
                 "snow": "#9467bd",
-            }),
+            })}},
             w=12 * 20,
             h=300,
         )

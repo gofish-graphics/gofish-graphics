@@ -73,7 +73,7 @@ def story_concordance():
     return (
         chart(
             WORDS,
-            color=Color.palette({"keyword": "#c0392b", "context": "#333333"}),
+            scales={"discrete": {"color": Color.palette({"keyword": "#c0392b", "context": "#333333"})}},
             axes=False,
             legend=False,
             w=520,
@@ -107,7 +107,7 @@ def story_pyramid_with_age_labels():
     return (
         chart(
             POPULATION,
-            color=Color.palette({"Women": "#c05780", "Men": "#3b75af"}),
+            scales={"discrete": {"color": Color.palette({"Women": "#c05780", "Men": "#3b75af"})}},
             axes=False,
             w=480,
             h=440,

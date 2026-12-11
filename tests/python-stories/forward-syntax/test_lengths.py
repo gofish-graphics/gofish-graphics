@@ -184,7 +184,7 @@ def story_legend_column_percent():
                             w=fr(1),
                             h=200,
                             legend=False,
-                            color=Color.palette(STORE_COLORS),
+                            scales={"discrete": {"color": Color.palette(STORE_COLORS)}},
                         )
                         .flow(
                             spread(by="quarter", dir="x", spacing=8),
