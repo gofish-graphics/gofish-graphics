@@ -1254,6 +1254,14 @@ those lines, so `pnpm capture-one` prints them under the story.
   that reaches farthest. Where the root's own box reaches past the canvas,
   no ink node is to blame, and the warning says only that: layout drew the
   box larger than its claim, or away from it.
+- **Marks past a space's budget (`past-frame`).** A space that fits its
+  own window draws only what falls inside its frame. Where that frame is
+  only the budget it fits its content to (no declared window on the axis,
+  as a spiral's turns), a mark past it means the content claimed more than
+  the space holds, most often a fixed spacing read in the space's units
+  (#1176). The coord counts those marks once its content is laid out
+  (`warnPastBudget` in `coord.tsx`) and warns, so they are not dropped
+  silently.
 
 #### Shape geometry after layout
 

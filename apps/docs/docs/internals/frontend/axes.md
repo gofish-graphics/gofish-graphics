@@ -821,7 +821,10 @@ along another axis's line (the radius axis's last tick, on the outer ring) is
 not drawn, and a label that would overlap an earlier one of its axis is
 dropped with its tick. A ternary corner holds two labels, one axis's 100
 and the next one's 0, as on a soil triangle. An ordinal
-axis has a label at each band's center and no ticks.
+axis has a label at each band's center and no ticks. Ticks and labels of
+either kind are only where the axis runs (on an axis that cycles, a whole
+number of turns over): a band past the end of an axis that does not cycle,
+whose mark the space does not draw, gets none.
 
 The options are the chart's `axes` and `grid`, keyed by the coordinate's
 names (`theta`, `r`; `lon`, `lat`; `a`, `b`, `c`) or `x` and `y`. A coord's axes take

@@ -417,7 +417,10 @@ throw away), and `lower` skips any
 flattened item whose coordinate-space box lies wholly outside the budget — so a
 chart of the Americas is not silently zoomed out to fit Asia. An item only
 partly outside is still drawn whole and hangs over the frame; cutting it would
-need a polygon clipper, which does not exist yet. A label is not culled by its
+need a polygon clipper, which does not exist yet. Where the frame is only the
+budget the space fits its content to (no declared window, as a spiral's
+turns), a mark past it is not meant to be dropped, so layout warns of it
+(`past-frame`, see [the layout passes](/internals/layout/passes)). A label is not culled by its
 own box, which is not where it is drawn: it is drawn on the page against its
 mark, and exactly when its mark is (see [Labels](/internals/frontend/labels)).
 

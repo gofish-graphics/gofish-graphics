@@ -55,6 +55,7 @@ import type { Outline } from "../geometry/outline";
 import { empty, union, type BoundingBox } from "../../util/bbox";
 import type { CoordAxesOptions } from "../gofish";
 import type { HasUnit } from "../schema";
+import { pastBudget, warnLayout } from "../layoutWarnings";
 
 /**
  * The traits one axis of a coordinate space's domain has: a record keyed by
@@ -1241,6 +1242,7 @@ export const coord = createNodeOperator(
       // Their ticks, labels and titles take room on the page beside the
       // content.
       guidesRef.current = guidesAt(node, frame, children);
+      if (framesOwnWindow) warnPastBudget(node);
       // What the coord draws: its content, what its window draws past its
       // plot, its guides, and the labels its content draws, each where it
       // is drawn.
@@ -1249,6 +1251,64 @@ export const coord = createNodeOperator(
         union(content, placedLabelsBox(node)),
         guidesRef.current
       );
+    }
+
+    /**
+     * The axis on which a flattened item lies wholly past the coord's frame,
+     * or undefined. A FRAMED space (one with its own window, e.g. `geo`'s
+     * lon/lat box) draws only what falls inside the frame: an item whose
+     * coordinate-space box lies wholly outside the budget is skipped, the
+     * way a map frame excludes the continents it is not showing. An item
+     * only PARTLY outside is still drawn whole and overhangs the frame:
+     * cutting it needs a polygon clipper, and nothing else needs one yet.
+     */
+    function pastFrame(d: {
+      node: GoFishAST;
+      transform: { translate: (number | undefined)[] };
+    }): 0 | 1 | undefined {
+      const frame = frameRef.current;
+      if (!frame) return undefined;
+      const dims = (d.node as GoFishNode).intrinsicDims;
+      if (!dims) return undefined;
+      for (const axis of AXES) {
+        const iv = dims[axis];
+        if (iv?.min === undefined || iv?.size === undefined) return undefined;
+        // The interior stores pixels; the frame is in the coordinate
+        // space, whose y runs upward (see `axisDirection.ts`).
+        const pxLo = (d.transform.translate[axis] ?? 0) + iv.min;
+        const px = { min: pxLo, max: pxLo + iv.size };
+        const { min, max } = axis === 1 ? reflectInterval(px) : px;
+        if (
+          !IntervalLib.overlaps(
+            { min: min!, max: max! },
+            { min: 0, max: frame[axis] }
+          )
+        )
+          return axis;
+      }
+      return undefined;
+    }
+
+    /**
+     * Warn of the marks a space leaves undrawn past a frame that is only the
+     * budget it fits its content to (no declared window on that axis, as a
+     * spiral's turn): its content claims more there than the space holds,
+     * and the marks past it are dropped, which the space never means.
+     */
+    function warnPastBudget(node: GoFishNode): void {
+      const past = [0, 0];
+      for (const d of bakeChildren(node)) {
+        if (d.node.type === "label" || readNotDrawn(d.node)) continue;
+        const axis = pastFrame(d);
+        if (axis !== undefined && coordinates[axis].window === undefined)
+          past[axis]++;
+      }
+      for (const axis of AXES)
+        if (past[axis] > 0)
+          warnLayout(
+            node,
+            pastBudget(node, axis, past[axis], coordTransform.type)
+          );
     }
 
     /**
@@ -1300,40 +1360,7 @@ export const coord = createNodeOperator(
       const items: DisplayList.DisplayItem[] = [];
 
       // Content: warp each flattened child through the coord transform,
-      // in pixels (`inPixels`).
-      // A FRAMED space (one declaring its own window, e.g. `geo`'s lon/lat
-      // box) draws only what falls inside the frame: a flattened item whose
-      // coordinate-space box lies wholly outside the budget is skipped, the
-      // way a map frame excludes the continents it is not showing. An item
-      // only PARTLY outside is still drawn whole and overhangs the frame —
-      // cutting it needs a polygon clipper, and nothing else needs one yet.
-      const frame = frameRef.current;
-      const outsideFrame = (d: {
-        node: GoFishAST;
-        transform: { translate: (number | undefined)[] };
-      }): boolean => {
-        if (!frame) return false;
-        const dims = (d.node as GoFishNode).intrinsicDims;
-        if (!dims) return false;
-        for (const axis of AXES) {
-          const iv = dims[axis];
-          if (iv?.min === undefined || iv?.size === undefined) return false;
-          // The interior stores pixels; the frame is in the coordinate
-          // space, whose y runs upward (see `axisDirection.ts`).
-          const pxLo = (d.transform.translate[axis] ?? 0) + iv.min;
-          const px = { min: pxLo, max: pxLo + iv.size };
-          const { min, max } = axis === 1 ? reflectInterval(px) : px;
-          if (
-            !IntervalLib.overlaps(
-              { min: min!, max: max! },
-              { min: 0, max: frame[axis] }
-            )
-          )
-            return true;
-        }
-        return false;
-      };
-
+      // in pixels (`inPixels`), but what lies past its frame (`pastFrame`).
       // A mark placed at a point (no axis embedded: a dot, a text) is drawn
       // flat there, so it is not cut: where the space faces away at that
       // point (`facing`), it is behind the surface and is not drawn. What
@@ -1377,7 +1404,8 @@ export const coord = createNodeOperator(
           // laid out, so its own box says nothing of whether it is drawn: it
           // is drawn when its mark is (`labelNode.tsx`).
           const byOwnBox = d.node.type !== "label";
-          if (byOwnBox && (outsideFrame(d) || facesAway(d))) continue;
+          if (byOwnBox && (pastFrame(d) !== undefined || facesAway(d)))
+            continue;
           if (readNotDrawn(d.node)) continue;
           items.push(...d.node.INTERNAL_lower(pixelTransform, d.transform));
         }

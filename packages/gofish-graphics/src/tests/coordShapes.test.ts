@@ -661,6 +661,49 @@ async function charts() {
     dataError
   );
 
+  // A spread's default pixel spacing on a spiral's x is read in the angle's
+  // units (#1176), so twelve bars claim more than the spiral holds: the
+  // bars past its end are not drawn, which a warning names, and their keys
+  // get no ticks.
+  const months = ["J", "F", "M", "A", "My", "Jn", "Jl", "Au", "S", "O"];
+  const warned: string[] = [];
+  const warn = console.warn;
+  console.warn = (...args: unknown[]) => warned.push(args.join(" "));
+  let over: any;
+  try {
+    over = await chart(
+      months.map((m, i) => ({ m, v: 5 + i })),
+      { coord: Coord.spiral(), axes: true }
+    )
+      .flow(spread({ by: "m", dir: "x" }))
+      .mark(rect({ h: "v" }))
+      .toDisplayList({ w: 400, h: 400 });
+  } finally {
+    console.warn = warn;
+  }
+  const drawnBars = items(over).filter(
+    (i: any) => i.kind === "path" && i.style?.fill !== "none"
+  ).length;
+  const ticked = items(over)
+    .filter((i: any) => i.kind === "text")
+    .map((i: any) => i.text)
+    .filter((t: string) => months.includes(t));
+  check(
+    "a spiral that drops bars past its end says so",
+    drawnBars < months.length &&
+      warned.some((w) =>
+        w.includes(
+          `${months.length - drawnBars} marks lie past the end of the spiral space on x`
+        )
+      ),
+    { drawnBars, warned }
+  );
+  check(
+    "a spiral draws ticks only for the keys whose bars it draws",
+    ticked.length === drawnBars,
+    { ticked, drawnBars }
+  );
+
   // A coord with no size of its own solves its plot so all it draws fits
   // the room: its guides and their labels too.
   const regions = [

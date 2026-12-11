@@ -742,10 +742,20 @@ export function coordGuides(read: GuideRead[], frame: GuideFrame): Guides {
     let ticks: { c: number; text: string }[] = [];
     const ordinal = isORDINAL(space);
     const map = mapOf(k);
+    // A tick is drawn where its axis runs: on an axis that cycles, a whole
+    // number of turns over. A key past the end of an axis that does not
+    // cycle (a spiral's content that claims more than its turns) has no
+    // mark drawn there, and no tick.
+    const cycle = traits[k].HasCycle?.period;
+    const eps = 1e-9 * Math.max(1, Math.abs(hi));
+    const inTurn = (c: number) =>
+      cycle === undefined ? c : ((c % cycle) + cycle) % cycle;
+    const onAxis = (c: number) =>
+      inTurn(c) >= lo - eps && inTurn(c) <= hi + eps;
     if (ordinal) {
       for (const key of space.domain ?? []) {
         const c = keyCenter(k, key);
-        if (c !== undefined) ticks.push({ c, text: key });
+        if (c !== undefined && onAxis(c)) ticks.push({ c, text: key });
       }
     } else if (map !== undefined) {
       // The ticks are the round values of the data the axis holds, on the
@@ -760,7 +770,6 @@ export function coordGuides(read: GuideRead[], frame: GuideFrame): Guides {
       // itself, as a Cartesian axis ticks its domain.
       const f = frameOf(k)!;
       const scaled = f.sigma !== 0 && Number.isFinite(f.sigma);
-      const cycle = traits[k].HasCycle?.period;
       const data = isCONTINUOUS(space) ? space.dataInterval : undefined;
       let vLo: number;
       let vHi: number;
@@ -776,9 +785,6 @@ export function coordGuides(read: GuideRead[], frame: GuideFrame): Guides {
         2,
         Math.min(MAX_TICKS, Math.round(pathLength(line, false) / PX_PER_TICK))
       );
-      const eps = 1e-9 * Math.max(1, Math.abs(hi));
-      const inTurn = (c: number) =>
-        cycle === undefined ? c : ((c % cycle) + cycle) % cycle;
       ticks = ticksIn(
         Math.min(vLo, vHi),
         Math.max(vLo, vHi),
@@ -786,7 +792,7 @@ export function coordGuides(read: GuideRead[], frame: GuideFrame): Guides {
         spaceSteps(space) ?? units[k]?.steps
       )
         .map((v) => ({ c: map(v), text: fmtNum(v) }))
-        .filter(({ c }) => inTurn(c) >= lo - eps && inTurn(c) <= hi + eps);
+        .filter(({ c }) => onAxis(c));
     }
     // A tick that lands on the page where an earlier one did is the same
     // tick: the two ends of an axis that cycles.
