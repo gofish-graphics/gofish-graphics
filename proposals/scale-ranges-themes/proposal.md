@@ -9,12 +9,13 @@ part 3 of the 11-22 Patterns, Effects and Themes page. Nothing here is built.
 that the user writes by hand instead of reading from a column. One new
 primitive is needed: a hand-written value that carries a unit.
 
-**Recommendation.** One record, `scales`, holds everything a chart or layer
-says about a unit's scales: who shares its values, and where they go. A range
-is a member of a family that already says what it is for (`Color`, `Size`,
-`Font`), so no `color:` or `size:` key is needed. `theme` holds `scales` plus
-default options for each kind of mark. This reverses the 11-05 choice of
-`color: { Region: ... }`; "The fork" below compares four ways to organize it.
+**Recommendation.** One record, `scales`, keyed by field. An entry that
+names a field defines that field's scale at that chart or layer: its values
+are collected there, and it draws its own legend or axis. Whatever the entry
+leaves out is inferred, and `"independent"` is the entry that leaves out
+everything (decided 12-10). A range is a member of a family that already says
+what it is for (`Color`, `Size`, `Font`), so no `color:` or `size:` key is
+needed. `theme` holds `scales` plus default options for each kind of mark.
 
 ## Terms
 
@@ -23,9 +24,8 @@ default options for each kind of mark. This reverses the 11-05 choice of
 - **Scale.** The mapping from the values of one unit to something drawn. Its
   **domain** is the values it maps. Its **range** is where they go: positions,
   colors, glyph sizes, fonts.
-- **Scope.** The subtree that shares one scale's domain. The render root is a
-  scope, and so is a chart or layer that says `"independent"` for a unit
-  (decided in #1445).
+- **Scope.** The subtree that shares one scale. The render root is a scope
+  for every field, and so is a chart or layer whose `scales` names the field.
 - **Role.** A value that names a job instead of a look: "title", "muted". The
   context decides the look. SwiftUI's `.headline` and CSS's `large` are roles.
 - **Glyph.** A mark placed at a datum, whose own size is in another unit.
@@ -33,13 +33,14 @@ default options for each kind of mark. This reverses the 11-05 choice of
 ## The model: one table
 
 Every channel value that is not a plain literal goes through a scale. A scale
-has a domain and a range, and both are found by walking up from the mark.
+is a domain and a range, defined at one node and found by walking up from the
+mark.
 
-| Value written on the mark                                                         | Domain                                                                                                  | Range                                                |
-| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| A column: `fill: "species"`                                                       | Collected from the data, inside the nearest chart that says `"independent"` for the unit, else the root | The nearest statement for the unit, else the default |
-| A hand-written value of a unit: `fill: Tone("muted")`, `font: TextStyle("title")` | Declared on the unit, so there is nothing to collect or share                                           | The same lookup                                      |
-| A relative length: `fr(1)`, `percent(50)`, `em(1.2)`                              | None                                                                                                    | The scope's room, or its base text size              |
+| Value written on the mark                                                         | Domain                                                                                            | Range                                              |
+| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| A column: `fill: "species"`                                                       | Collected from the data under the nearest chart that defines a scale for the field, else the root | What that definition states, else what it inherits |
+| A hand-written value of a unit: `fill: Tone("muted")`, `font: TextStyle("title")` | Declared on the unit, so there is nothing to collect or share                                     | The same lookup                                    |
+| A relative length: `fr(1)`, `percent(50)`, `em(1.2)`                              | None                                                                                              | The scope's room, or its base text size            |
 
 A semantic font size is the second row: a discrete scale whose domain was
 declared instead of collected. `fr()` is the third row: a number in a unit
@@ -318,13 +319,47 @@ spread({ dir: "x", spacing: 36 }, [
 ]);
 ```
 
-The nearest statement wins. The middle panel's `tone` palette comes from its
-layer, and the layer paints its `paper`. The theme is a list: example 2's
-`dark`, then a lighter palette for the panel. The domain of `species` is still
-shared, so each species keeps its place in the palette and the three panels
-agree on which bar is which.
+The middle panel's layer defines `tone` again, so its palette comes from
+there, and the layer paints its `paper`. `tone` has a declared domain, so
+nothing else about it changes. The theme is a list: example 2's
+`dark`, then a lighter palette for the panel. That palette names no field, so it defines no scale: `species` is still the
+root's scale, each species keeps its place in the palette, and the three
+panels agree on which bar is which.
 
-### 7. Sharing and a range in one record
+### 7. Where a scale is defined decides who shares it
+
+![three panels, one legend](img/palette-shared.png)
+
+```js
+chart(panelRows, { scales: { species: Color.palette("tableau10") } })
+  .flow(spread({ by: "lake", dir: "x", spacing: 24 }))
+  .mark(
+    chart()
+      .flow(spread({ by: "species", dir: "x" }))
+      .mark(rect({ h: "count", fill: "species" }))
+  );
+```
+
+The outer chart defines the `species` scale, so the three panels share it: a
+species has one color everywhere, and there is one legend.
+
+![three panels, a legend each](img/palette-own.png)
+
+```js
+chart(panelRows)
+  .flow(spread({ by: "lake", dir: "x", spacing: 24 }))
+  .mark(
+    chart({ scales: { species: Color.palette("tableau10") } })
+      .flow(spread({ by: "species", dir: "x" }))
+      .mark(rect({ h: "count", fill: "species" }))
+  );
+```
+
+Each panel defines the scale, so each collects its own species, assigns colors
+in its own order, and draws its own legend. Bass is blue in Lake A and orange
+in Lake C. To share, define the scale one level up, where the shared scope
+starts (decided 12-10). This changes main, where panels that state the same
+palette share one assignment (#1422).
 
 ![rain, shared](img/rain-shared.png)
 
@@ -347,9 +382,10 @@ chart(cityRain, { scales: { rain: Color.gradient(["#eef4fa", "#08306b"]) } })
   );
 ```
 
-The outer chart says where rain values go. Each inner chart says it collects
-its own rain values. A chart that says both writes a list:
-`scales: { rain: ["independent", Color.gradient("blues")] }`.
+`"independent"` is a definition that states nothing. The panel's domain is its
+own rain values, and its range is inherited from the scale around it, the
+outer chart's gradient. Writing `rain: Color.gradient("reds")` in the panel
+instead would give the same picture in red.
 
 ### 8. A pattern's color from another field
 
@@ -391,72 +427,60 @@ the value.
 
 ## How a mark finds its scale
 
-A mark with `fill: "rain"` asks two questions, and answers both by walking up
-the tree.
+A mark with `fill: "rain"` walks up the tree to the nearest chart or layer
+whose `scales` names `rain`. That node defines the scale.
 
-1. **Whose values?** The nearest chart or layer whose `scales` says
-   `"independent"` for `rain`, else the root. That chart's rain values are the
-   domain.
-2. **Which colors?** The nearest `Color` statement that names `rain`. If none
-   names it, the nearest `Color` statement with no unit that fits. If none,
-   the default theme's.
+1. **Domain.** What the definition states (`Domain.continuous(0, 800)`), else
+   the rain values under that node.
+2. **Range.** What the definition states (`Color.gradient(...)`), else the
+   range of the `rain` scale around it, else the nearest statement with no
+   field that fits, counted up from the mark, else the default theme's.
+3. **Guide.** The node that defines the scale draws its legend or axis.
 
-A statement that names the unit beats one that does not, however far away it
-is. That is why a bare palette on a chart never repaints `tone`.
+If no node names `rain`, the root defines it with everything inferred.
 
-The two answers are independent. A range never starts a scope, and a scope
-keeps the range it inherits (decided 12-04).
+A statement with no field (`scales: Color.palette(...)`, or the same in a
+theme) defines no scale. It only supplies a range to scales that state none.
+So a theme on one panel restyles it and never splits its data.
 
-## The fork: how a chart organizes what it says about scales
+The rare chart that wants a new range over the outer scale's values says so:
+`rain: ["shared", Color.gradient("reds")]`.
 
-What a scope can say forms a small table: one row per unit, and for each kind
-of channel (position, color, size, font) who shares the values and what the
-range is. The options differ in how that table is nested into records. Each is
-written out on the same six cases. `P` is a palette, `G` a gradient, `S` a
-size range.
+## The fork: fields and their scales, or channels and their scales
 
-| Case                                          | A. By channel, sharing apart                          | B. By unit (recommended)                          | C. By channel, sharing inside         | D. On the type                                    |
-| --------------------------------------------- | ----------------------------------------------------- | ------------------------------------------------- | ------------------------------------- | ------------------------------------------------- |
-| One palette                                   | `color: { species: P }`                               | `scales: { species: P }`                          | `color: { species: P }`               | `schema: { species: Unit({ color: P }) }`         |
-| Color and size                                | `color: { Region: P }, size: { Population: S }`       | `scales: { Region: P, Population: S }`            | as A                                  | two schema entries                                |
-| Own values and a range                        | `scales: { rain: "independent" }, color: { rain: G }` | `scales: { rain: ["independent", G] }`            | `color: { rain: ["independent", G] }` | `scales: { rain: "independent" }` plus the schema |
-| One column on `y` and `fill`, own colors only | cannot say it                                         | `scales: { rain: { color: ["independent", G] } }` | `color: { rain: ["independent", G] }` | cannot say it                                     |
-| A range for every unit                        | `color: P`                                            | `scales: P`                                       | `color: P`                            | none                                              |
-| A theme's ranges                              | `{ color: {...}, size: {...}, font: {...} }`          | `{ scales: {...} }`                               | as A                                  | a theme cannot reach a unit                       |
+Decided 12-10: a definition starts a scope. What is left is what a definition
+is keyed by. `P` is a palette, `G` a gradient, `S` a size range.
 
-**A. By channel, sharing apart.** This is the page's earlier recommendation and
-the 11-05 and 12-08 decisions. It keeps today's `color:`. Its costs: the key
-repeats the family (`color: { x: Color.* }`, `size: { x: Size.* }`,
-`font: { x: Font.* }`), two records can name the same unit, and `scales` frees
-a unit on every channel at once.
+| Case                                            | By field (recommended)                             | By channel                                                             | On the type                               |
+| ----------------------------------------------- | -------------------------------------------------- | ---------------------------------------------------------------------- | ----------------------------------------- |
+| One palette                                     | `scales: { species: P }`                           | `color: { species: P }`                                                | `schema: { species: Unit({ color: P }) }` |
+| Color and size                                  | `scales: { Region: P, Population: S }`             | `color: { Region: P }, size: { Population: S }`                        | two schema entries                        |
+| Own values, inherited range                     | `scales: { rain: "independent" }`                  | `color: { rain: "independent" }`                                       | cannot say it                             |
+| One field on `y` and `fill`, defined in a panel | `scales: { rain: G }`: the panel owns rain on both | `color: { rain: G }`: the panel owns only the colors; `y` stays shared | cannot say it                             |
+| A hand-set domain                               | `scales: { rain: [Domain.continuous(0, 800), G] }` | once per channel: `color: { rain: [...] }, y: { rain: [...] }`         | on the unit                               |
+| A range for every field                         | `scales: P`                                        | `color: P`                                                             | none                                      |
+| A theme's ranges                                | `{ scales }`                                       | `{ color, size, font }`                                                | a theme cannot reach a unit               |
 
-**B. By unit.** One record answers "what does this chart say about `rain`".
-The family name says the channel, so there is no repeated key. A bare
-statement means every unit, as `scales: "independent"` already does. A
-hand-set domain (#1301) fits the same list: `rain: [Domain.continuous(0, 800), G]`.
-Its costs: today's `color: Color.palette(...)` becomes `scales: Color.palette(...)`,
-which reads less plainly for the simplest chart, and the rare per-channel case
-needs a channel word inside the entry.
+**By field.** A field's values inside a subtree are the same rows whichever
+channel reads them, so the domain belongs to the field. What differs per
+channel is the range and how it is fitted (a position starts at the type's
+origin, a glyph size at zero, a gradient spans the extent), and the family
+names the channel. One field on two channels shares its values and nothing
+else. This matches what is already decided: the keys of `scales` are units,
+and two color columns are two scales. Its cost shows in the fourth row: a
+panel that defines a gradient for a field that also drives `y` gets its own
+`y` axis too, unless it says `"shared"`.
 
-**C. By channel, sharing inside.** This is Vega-Lite's shape
-(`resolve: { scale: { color: "independent" } }`) and Observable Plot's
-(`color: { scheme }`). Per-channel sharing is its natural case. Its costs:
-the `scales` option that just merged goes away, position needs a channel key of
-its own (`position: { rain: "independent" }`), and "free this unit everywhere"
-is written once per channel. Channels identify scales in those systems. In
-GoFish units do: two color columns are two scales.
+**By channel.** This is Vega-Lite's shape (`resolve: { scale: { color: "independent" } }`)
+and Observable Plot's (`color: { scheme }`), where channels identify scales.
+The fourth row is its natural case. Its costs: a domain is stated once per
+channel, the key repeats the family (`color: { x: Color.* }`), `fill` and
+`stroke` raise the question of whether `color` is one channel or two, and a
+theme needs a key per family.
 
-**D. On the type.** The range is part of the unit's declaration. It fails the
-scoped theme (example 6): a dark panel would have to redeclare `tone`, and a
-theme could not restyle a unit someone else declared. A unit says what values
-are, and `schema` stays the place for that.
-
-**Why B.** With `font` there are three range families, and under A each gets a
-record whose key says nothing the family does not. Sharing and ranges are
-found by the same walk up the tree, so there is no rule that separates them,
-only a habit. And a theme is then one key, which is the smallest thing a theme
-can be. Runner-up: A, if `chart(data, { color: Color.palette(...) })` on the
-first page of the tutorial matters more than the rest.
+**On the type.** It fails the scoped theme (example 6): a dark panel would
+have to redeclare `tone`. A unit says what values are, and `schema` stays the
+place for that.
 
 ## Words for a hand-written value of a unit
 
@@ -530,14 +554,17 @@ scope's base, never from the parent's computed size, so they do not.
   theme, declared with `Unit`.
 - Sharing is written apart from a range in every system surveyed (Vega-Lite
   `resolve` beside `scale.range`, ggplot2 `facet_wrap(scales =)` beside
-  `scale_*`), and never in a theme. B departs from that,
-  for the reasons in "The fork".
+  `scale_*`), and never in a theme. This proposal departs from that: a scale
+  is defined in one place, and sharing follows from where.
 
 ## What this changes in the API
 
 - `scales` on `chart` and `layer` also takes ranges: a member of `Color`,
-  `Size` or `Font`, a record keyed by unit, or a list of these. An entry may
-  be a list, as in `rain: ["independent", Color.gradient("blues")]`.
+  `Size` or `Font`, a record keyed by field, or a list of these. An entry may
+  be a list, as in `rain: [Domain.continuous(0, 800), Color.gradient("blues")]`.
+- An entry that names a field defines its scale at that node: own values, own
+  guide. `"independent"` is the entry that states nothing. `"shared"` in an
+  entry keeps the outer scale's values.
 - The chart's `color` option goes; `color: X` becomes `scales: X`.
 - `theme` on `chart` and `layer`: `scales` plus default options per kind of
   mark or chrome part; one theme or a list, later entries win (decided 11-22).
@@ -546,9 +573,9 @@ scope's base, never from the parent's computed size, so they do not.
   New exported units: `Tone` and `TextStyle`. New length: `em`.
 - `text` and `.label()`: `font` replaces `fontSize`, `fontFamily`,
   `fontWeight`, `fontStyle`.
-- A nested chart's statement wins over an outer one for the marks inside it.
-  Today the first statement to reach a shared scale wins, which is the outer
-  one.
+- Panels that each define the same palette no longer share one assignment;
+  the palette is written once on the chart around them. Main shares it today
+  (#1422).
 - Not in this round: new axis and legend options (tick side, a baseline on an
   ordinal axis), and per-channel sharing. Axes and legends follow `tone` and
   `textStyle`; their own options come with legends (#1322).

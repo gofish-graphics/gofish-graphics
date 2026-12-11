@@ -5,7 +5,7 @@
     <title>Scale Ranges and Themes</title>
     <meta
       name="claude:search"
-      content="An API design proposal for GoFish, a visualization library. It covers the ranges of color, size and font scales, written in one scales record keyed by unit, and themes built from those ranges plus default options for each kind of mark. The page is a gallery of examples, each with its picture and the proposed JavaScript and Python code, followed by how a mark finds its scale, a comparison of four ways to organize the options, precedent in other systems and the API changes."
+      content="An API design proposal for GoFish, a visualization library. It covers the ranges of color, size and font scales, written in one scales record keyed by unit, and themes built from those ranges plus default options for each kind of mark. The page is a gallery of examples, each with its picture and the proposed JavaScript and Python code, followed by how a mark finds its scale, a comparison of three ways to key the scales, precedent in other systems and the API changes."
     />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -306,7 +306,7 @@
         white-space: nowrap;
       }
       .tablewrap table.fork {
-        min-width: 1500px;
+        min-width: 1300px;
       }
       table.fork td:first-child {
         min-width: 170px;
@@ -334,6 +334,14 @@
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 14px;
+      }
+      .options.three {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+      @media (max-width: 960px) {
+        .options.three {
+          grid-template-columns: minmax(0, 1fr);
+        }
       }
       @media (max-width: 760px) {
         .options {
@@ -383,15 +391,15 @@
         </p>
         <p>
           <strong>Recommendation.</strong> One record, <code>scales</code>,
-          holds everything a chart or layer says about a unit's scales: who
-          shares its values, and where they go. A range is a member of a family
-          that already says what it is for (<code>Color</code>,
-          <code>Size</code>, <code>Font</code>), so no <code>color:</code> or
+          keyed by field. An entry that names a field defines that field's scale
+          at that chart or layer: its values are collected there, and it draws
+          its own legend or axis. Whatever the entry leaves out is inferred, and
+          <code>"independent"</code> is the entry that leaves out everything
+          (decided 12-10). A range is a member of a family that already says
+          what it is for (<code>Color</code>, <code>Size</code>,
+          <code>Font</code>), so no <code>color:</code> or
           <code>size:</code> key is needed. <code>theme</code> holds
-          <code>scales</code> plus default options for each kind of mark. This
-          reverses the 11-05 choice of <code>color: { Region: ... }</code>;
-          <a href="#fork">"The fork"</a> below compares four ways to organize
-          it.
+          <code>scales</code> plus default options for each kind of mark.
         </p>
       </section>
 
@@ -399,8 +407,8 @@
         <h2>The model: one table</h2>
         <p>
           Every channel value that is not a plain literal goes through a scale.
-          A scale has a domain and a range, and both are found by walking up
-          from the mark.
+          A scale is a domain and a range, defined at one node and found by
+          walking up from the mark.
         </p>
         <div class="tablewrap">
           <table class="mid">
@@ -415,10 +423,10 @@
               <tr>
                 <td>A column: <code>fill: "species"</code></td>
                 <td>
-                  Collected from the data, inside the nearest chart that says
-                  <code>"independent"</code> for the unit, else the root
+                  Collected from the data under the nearest chart that defines a
+                  scale for the field, else the root
                 </td>
-                <td>The nearest statement for the unit, else the default</td>
+                <td>What that definition states, else what it inherits</td>
               </tr>
               <tr>
                 <td>
@@ -642,10 +650,8 @@ chart(
 # the same flow and mark</code></pre>
             </details>
             <p>
-              This is the chart above with its own <code>tone</code> entry taken
-              out and the theme put in. One palette changes the bars, the labels
-              and the axes, because the default options of all of them refer to
-              <code>tone</code>.
+              One palette changes the bars, the labels and the axes, because the
+              default options of all of them refer to <code>tone</code>.
             </p>
           </div>
         </article>
@@ -709,12 +715,11 @@ chart(
 )</code></pre>
             </details>
             <p>
-              <code>TextStyle</code> is declared like <code>Tone</code>, as
-              <code>Unit("textStyle", ...)</code>, with five values in order:
-              <code>caption</code>, <code>label</code>, <code>body</code>,
-              <code>subtitle</code>, <code>title</code>. Its default range is a
-              hand-tuned table, written in <code>em</code> so that it follows
-              the scope's base text size:
+              <code>TextStyle</code> is declared like <code>Tone</code>, with
+              five values in order: <code>caption</code>, <code>label</code>,
+              <code>body</code>, <code>subtitle</code>, <code>title</code>. Its
+              default range is a hand-tuned table, written in <code>em</code> so
+              that it follows the scope's base text size:
             </p>
             <pre><code class="language-js">scales: {
   textStyle: Font.styles({
@@ -745,9 +750,7 @@ chart(
               <code>fontWeight</code> and <code>fontStyle</code> on
               <code>text</code> and on <code>.label()</code>. It takes a value
               of a unit, a column, or a literal
-              <code>{ size, family, weight, style }</code>. A font is filled in
-              field by field: what the mark or its text style leaves out (a
-              family, say) comes from the scope's <code>text</code> default.
+              <code>{ size, family, weight, style }</code>.
             </p>
           </div>
           <div class="step">
@@ -968,18 +971,105 @@ chart(seafood, { theme: cogra })
   panel("Lake C"),
 ]);</code></pre>
           <p>
-            The nearest statement wins. The middle panel's
-            <code>tone</code> palette comes from its layer, and the layer paints
-            its <code>paper</code>. The theme is a list: example 2's
-            <code>dark</code>, then a lighter palette for the panel. The domain
-            of <code>species</code> is still shared, so each species keeps its
-            place in the palette and the three panels agree on which bar is
+            The middle panel's layer defines <code>tone</code> again, so its
+            palette comes from there, and the layer paints its
+            <code>paper</code>. <code>tone</code> has a declared domain, so
+            nothing else about it changes. The theme is a list: example 2's
+            <code>dark</code>, then a lighter palette for the panel. That
+            palette names no field, so it defines no scale:
+            <code>species</code> is still the root's scale, each species keeps
+            its place in the palette, and the three panels agree on which bar is
             which.
           </p>
         </article>
 
         <article class="card" id="ex7">
-          <h3>7. Sharing and a range in one record</h3>
+          <h3>7. Where a scale is defined decides who shares it</h3>
+          <div class="step">
+            <figure>
+              <img
+                src="img/palette-shared.png"
+                alt="three panels, one legend"
+              />
+              <figcaption>
+                Three panels, one legend.
+                <span class="how"
+                  >Drawn by main today, from panels that each state the
+                  palette.</span
+                >
+              </figcaption>
+            </figure>
+            <pre><code class="language-js">chart(panelRows, { scales: { species: Color.palette("tableau10") } })
+  .flow(spread({ by: "lake", dir: "x", spacing: 24 }))
+  .mark(
+    chart()
+      .flow(spread({ by: "species", dir: "x" }))
+      .mark(rect({ h: "count", fill: "species" }))
+  );</code></pre>
+            <details class="code">
+              <summary>Python</summary>
+              <pre><code class="language-python">(
+    chart(panel_rows, scales={"species": Color.palette("tableau10")})
+    .flow(spread(by="lake", dir="x", spacing=24))
+    .mark(
+        chart()
+        .flow(spread(by="species", dir="x"))
+        .mark(rect(h="count", fill="species"))
+    )
+)</code></pre>
+            </details>
+            <p>
+              The outer chart defines the <code>species</code> scale, so the
+              three panels share it: a species has one color everywhere, and
+              there is one legend.
+            </p>
+          </div>
+          <div class="step">
+            <figure>
+              <img
+                src="img/palette-own.png"
+                alt="three panels, a legend each"
+              />
+              <figcaption>
+                Three panels, a legend each.
+                <span class="how"
+                  >Drawn by main today. On main each panel also needs
+                  <code>scales: { species: "independent" }</code> to own its
+                  scale.</span
+                >
+              </figcaption>
+            </figure>
+            <pre><code class="language-js">chart(panelRows)
+  .flow(spread({ by: "lake", dir: "x", spacing: 24 }))
+  .mark(
+    chart({ scales: { species: Color.palette("tableau10") } })
+      .flow(spread({ by: "species", dir: "x" }))
+      .mark(rect({ h: "count", fill: "species" }))
+  );</code></pre>
+            <details class="code">
+              <summary>Python</summary>
+              <pre><code class="language-python">(
+    chart(panel_rows)
+    .flow(spread(by="lake", dir="x", spacing=24))
+    .mark(
+        chart(scales={"species": Color.palette("tableau10")})
+        .flow(spread(by="species", dir="x"))
+        .mark(rect(h="count", fill="species"))
+    )
+)</code></pre>
+            </details>
+            <p>
+              Each panel defines the scale, so each collects its own species,
+              assigns colors in its own order, and draws its own legend. Bass is
+              blue in Lake A and orange in Lake C. To share, define the scale
+              one level up, where the shared scope starts (decided 12-10). This
+              changes main, where panels that state the same palette share one
+              assignment (<a
+                href="https://github.com/gofish-graphics/gofish-graphics/issues/1422"
+                >#1422</a
+              >).
+            </p>
+          </div>
           <div class="step">
             <figure>
               <img src="img/rain-shared.png" alt="rain, shared" />
@@ -1027,11 +1117,11 @@ chart(seafood, { theme: cogra })
             </details>
           </div>
           <p>
-            The outer chart says where rain values go. Each inner chart says it
-            collects its own rain values. A chart that says both writes a list:
-            <code
-              >scales: { rain: ["independent", Color.gradient("blues")] }</code
-            >.
+            <code>"independent"</code> is a definition that states nothing. The
+            panel's domain is its own rain values, and its range is inherited
+            from the scale around it, the outer chart's gradient. Writing
+            <code>rain: Color.gradient("reds")</code> in the panel instead would
+            give the same picture in red.
           </p>
         </article>
 
@@ -1117,185 +1207,167 @@ chart(seafood, { theme: cogra })
       <section class="panel" id="lookup">
         <h2>How a mark finds its scale</h2>
         <p>
-          A mark with <code>fill: "rain"</code> asks two questions, and answers
-          both by walking up the tree.
+          A mark with <code>fill: "rain"</code> walks up the tree to the nearest
+          chart or layer whose <code>scales</code> names <code>rain</code>. That
+          node defines the scale.
         </p>
         <ol>
           <li>
-            <strong>Whose values?</strong> The nearest chart or layer whose
-            <code>scales</code> says <code>"independent"</code> for
-            <code>rain</code>, else the root. That chart's rain values are the
-            domain.
+            <strong>Domain.</strong> What the definition states (<code
+              >Domain.continuous(0, 800)</code
+            >), else the rain values under that node.
           </li>
           <li>
-            <strong>Which colors?</strong> The nearest
-            <code>Color</code> statement that names <code>rain</code>. If none
-            names it, the nearest <code>Color</code> statement with no unit that
-            fits. If none, the default theme's.
+            <strong>Range.</strong> What the definition states
+            (<code>Color.gradient(...)</code>), else the range of the
+            <code>rain</code> scale around it, else the nearest statement with
+            no field that fits, counted up from the mark, else the default
+            theme's.
+          </li>
+          <li>
+            <strong>Guide.</strong> The node that defines the scale draws its
+            legend or axis.
           </li>
         </ol>
         <p>
-          A statement that names the unit beats one that does not, however far
-          away it is. That is why a bare palette on a chart never repaints
-          <code>tone</code>.
+          If no node names <code>rain</code>, the root defines it with
+          everything inferred.
         </p>
         <p>
-          The two answers are independent. A range never starts a scope, and a
-          scope keeps the range it inherits (decided 12-04).
+          A statement with no field (<code>scales: Color.palette(...)</code>, or
+          the same in a theme) defines no scale. It only supplies a range to
+          scales that state none. So a theme on one panel restyles it and never
+          splits its data.
+        </p>
+        <p>
+          The rare chart that wants a new range over the outer scale's values
+          says so: <code>rain: ["shared", Color.gradient("reds")]</code>.
         </p>
       </section>
 
       <section class="panel" id="fork">
-        <h2>The fork: how a chart organizes what it says about scales</h2>
+        <h2>The fork: fields and their scales, or channels and their scales</h2>
         <p>
-          What a scope can say forms a small table: one row per unit, and for
-          each kind of channel (position, color, size, font) who shares the
-          values and what the range is. The options differ in how that table is
-          nested into records. Each is written out on the same six cases.
-          <code>P</code> is a palette, <code>G</code> a gradient,
-          <code>S</code> a size range.
+          Decided 12-10: a definition starts a scope. What is left is what a
+          definition is keyed by. <code>P</code> is a palette, <code>G</code> a
+          gradient, <code>S</code> a size range.
         </p>
         <div class="tablewrap">
           <table class="wide fork">
             <thead>
               <tr>
                 <th>Case</th>
-                <th>A. By channel, sharing apart</th>
-                <th class="rec">B. By unit (recommended)</th>
-                <th>C. By channel, sharing inside</th>
-                <th>D. On the type</th>
+                <th class="rec">By field (recommended)</th>
+                <th>By channel</th>
+                <th>On the type</th>
               </tr>
             </thead>
             <tbody>
               <tr>
                 <td>One palette</td>
-                <td><code>color: { species: P }</code></td>
                 <td class="rec"><code>scales: { species: P }</code></td>
                 <td><code>color: { species: P }</code></td>
                 <td><code>schema: { species: Unit({ color: P }) }</code></td>
               </tr>
               <tr>
                 <td>Color and size</td>
-                <td>
-                  <code>color: { Region: P }, size: { Population: S }</code>
-                </td>
                 <td class="rec">
                   <code>scales: { Region: P, Population: S }</code>
                 </td>
-                <td>as A</td>
+                <td>
+                  <code>color: { Region: P }, size: { Population: S }</code>
+                </td>
                 <td>two schema entries</td>
               </tr>
               <tr>
-                <td>Own values and a range</td>
-                <td>
-                  <code
-                    >scales: { rain: "independent" }, color: { rain: G }</code
-                  >
-                </td>
+                <td>Own values, inherited range</td>
                 <td class="rec">
-                  <code>scales: { rain: ["independent", G] }</code>
+                  <code>scales: { rain: "independent" }</code>
                 </td>
-                <td><code>color: { rain: ["independent", G] }</code></td>
-                <td>
-                  <code>scales: { rain: "independent" }</code> plus the schema
-                </td>
-              </tr>
-              <tr>
-                <td>
-                  One column on <code>y</code> and <code>fill</code>, own colors
-                  only
-                </td>
-                <td>cannot say it</td>
-                <td class="rec">
-                  <code>scales: { rain: { color: ["independent", G] } }</code>
-                </td>
-                <td><code>color: { rain: ["independent", G] }</code></td>
+                <td><code>color: { rain: "independent" }</code></td>
                 <td>cannot say it</td>
               </tr>
               <tr>
-                <td>A range for every unit</td>
-                <td><code>color: P</code></td>
+                <td>
+                  One field on <code>y</code> and <code>fill</code>, defined in
+                  a panel
+                </td>
+                <td class="rec">
+                  <code>scales: { rain: G }</code>: the panel owns rain on both
+                </td>
+                <td>
+                  <code>color: { rain: G }</code>: the panel owns only the
+                  colors; <code>y</code> stays shared
+                </td>
+                <td>cannot say it</td>
+              </tr>
+              <tr>
+                <td>A hand-set domain</td>
+                <td class="rec">
+                  <code>scales: { rain: [Domain.continuous(0, 800), G] }</code>
+                </td>
+                <td>
+                  once per channel:
+                  <code>color: { rain: [...] }, y: { rain: [...] }</code>
+                </td>
+                <td>on the unit</td>
+              </tr>
+              <tr>
+                <td>A range for every field</td>
                 <td class="rec"><code>scales: P</code></td>
                 <td><code>color: P</code></td>
                 <td>none</td>
               </tr>
               <tr>
                 <td>A theme's ranges</td>
-                <td><code>{ color: {...}, size: {...}, font: {...} }</code></td>
-                <td class="rec"><code>{ scales: {...} }</code></td>
-                <td>as A</td>
+                <td class="rec"><code>{ scales }</code></td>
+                <td><code>{ color, size, font }</code></td>
                 <td>a theme cannot reach a unit</td>
               </tr>
             </tbody>
           </table>
         </div>
-        <div class="options">
-          <div class="option">
-            <p>
-              <strong>A. By channel, sharing apart.</strong> This is the page's
-              earlier recommendation and the 11-05 and 12-08 decisions. It keeps
-              today's <code>color:</code>. Its costs: the key repeats the family
-              (<code>color: { x: Color.* }</code>,
-              <code>size: { x: Size.* }</code>,
-              <code>font: { x: Font.* }</code>), two records can name the same
-              unit, and <code>scales</code> frees a unit on every channel at
-              once.
-            </p>
-          </div>
+        <div class="options three">
           <div class="option rec">
             <p>
-              <strong>B. By unit.</strong> One record answers "what does this
-              chart say about <code>rain</code>". The family name says the
-              channel, so there is no repeated key. A bare statement means every
-              unit, as <code>scales: "independent"</code> already does. A
-              hand-set domain (<a
-                href="https://github.com/gofish-graphics/gofish-graphics/issues/1301"
-                >#1301</a
-              >) fits the same list:
-              <code>rain: [Domain.continuous(0, 800), G]</code>. Its costs:
-              today's <code>color: Color.palette(...)</code> becomes
-              <code>scales: Color.palette(...)</code>, which reads less plainly
-              for the simplest chart, and the rare per-channel case needs a
-              channel word inside the entry.
+              <strong>By field.</strong> A field's values inside a subtree are
+              the same rows whichever channel reads them, so the domain belongs
+              to the field. What differs per channel is the range and how it is
+              fitted (a position starts at the type's origin, a glyph size at
+              zero, a gradient spans the extent), and the family names the
+              channel. One field on two channels shares its values and nothing
+              else. This matches what is already decided: the keys of
+              <code>scales</code> are units, and two color columns are two
+              scales. Its cost shows in the fourth row: a panel that defines a
+              gradient for a field that also drives <code>y</code> gets its own
+              <code>y</code> axis too, unless it says <code>"shared"</code>.
             </p>
           </div>
           <div class="option">
             <p>
-              <strong>C. By channel, sharing inside.</strong> This is
-              Vega-Lite's shape (<code
+              <strong>By channel.</strong> This is Vega-Lite's shape (<code
                 >resolve: { scale: { color: "independent" } }</code
-              >) and Observable Plot's (<code>color: { scheme }</code>).
-              Per-channel sharing is its natural case. Its costs: the
-              <code>scales</code> option that just merged goes away, position
-              needs a channel key of its own (<code
-                >position: { rain: "independent" }</code
-              >), and "free this unit everywhere" is written once per channel.
-              Channels identify scales in those systems. In GoFish units do: two
-              color columns are two scales.
+              >) and Observable Plot's (<code>color: { scheme }</code>), where
+              channels identify scales. The fourth row is its natural case. Its
+              costs: a domain is stated once per channel, the key repeats the
+              family (<code>color: { x: Color.* }</code>), <code>fill</code> and
+              <code>stroke</code> raise the question of whether
+              <code>color</code> is one channel or two, and a theme needs a key
+              per family.
             </p>
           </div>
           <div class="option">
             <p>
-              <strong>D. On the type.</strong> The range is part of the unit's
-              declaration. It fails the scoped theme (example 6): a dark panel
-              would have to redeclare <code>tone</code>, and a theme could not
-              restyle a unit someone else declared. A unit says what values are,
-              and <code>schema</code> stays the place for that.
+              <strong>On the type.</strong> It fails the scoped theme (<a
+                href="#ex6"
+                >example 6</a
+              >): a dark panel would have to redeclare <code>tone</code>. A unit
+              says what values are, and <code>schema</code> stays the place for
+              that.
             </p>
           </div>
         </div>
-        <p class="answer">
-          <strong>Why B.</strong> With <code>font</code> there are three range
-          families, and under A each gets a record whose key says nothing the
-          family does not. Sharing and ranges are found by the same walk up the
-          tree, so there is no rule that separates them, only a habit. And a
-          theme is then one key, which is the smallest thing a theme can be.
-          Runner-up: A, if
-          <code>chart(data, { color: Color.palette(...) })</code> on the first
-          page of the tutorial matters more than the rest.
-        </p>
       </section>
-
       <section class="panel" id="words">
         <h2>Words for a hand-written value of a unit</h2>
         <div class="tablewrap">
@@ -1512,8 +1584,9 @@ chart(seafood, { theme: cogra })
             Sharing is written apart from a range in every system surveyed
             (Vega-Lite <code>resolve</code> beside <code>scale.range</code>,
             ggplot2 <code>facet_wrap(scales =)</code> beside
-            <code>scale_*</code>), and never in a theme. B departs from that,
-            for the reasons in <a href="#fork">"The fork"</a>.
+            <code>scale_*</code>), and never in a theme. This proposal departs
+            from that: a scale is defined in one place, and sharing follows from
+            where.
           </li>
         </ul>
       </section>
@@ -1525,8 +1598,16 @@ chart(seafood, { theme: cogra })
             <code>scales</code> on <code>chart</code> and
             <code>layer</code> also takes ranges: a member of
             <code>Color</code>, <code>Size</code> or <code>Font</code>, a record
-            keyed by unit, or a list of these. An entry may be a list, as in
-            <code>rain: ["independent", Color.gradient("blues")]</code>.
+            keyed by field, or a list of these. An entry may be a list, as in
+            <code
+              >rain: [Domain.continuous(0, 800), Color.gradient("blues")]</code
+            >.
+          </li>
+          <li>
+            An entry that names a field defines its scale at that node: own
+            values, own guide. <code>"independent"</code> is the entry that
+            states nothing. <code>"shared"</code> in an entry keeps the outer
+            scale's values.
           </li>
           <li>
             The chart's <code>color</code> option goes;
@@ -1553,9 +1634,12 @@ chart(seafood, { theme: cogra })
             <code>fontStyle</code>.
           </li>
           <li>
-            A nested chart's statement wins over an outer one for the marks
-            inside it. Today the first statement to reach a shared scale wins,
-            which is the outer one.
+            Panels that each define the same palette no longer share one
+            assignment; the palette is written once on the chart around them.
+            Main shares it today (<a
+              href="https://github.com/gofish-graphics/gofish-graphics/issues/1422"
+              >#1422</a
+            >).
           </li>
           <li>
             Not in this round: new axis and legend options (tick side, a
@@ -1585,13 +1669,9 @@ chart(seafood, { theme: cogra })
             glyph sizes, fonts.
           </li>
           <li>
-            <strong>Scope.</strong> The subtree that shares one scale's domain.
-            The render root is a scope, and so is a chart or layer that says
-            <code>"independent"</code> for a unit (decided in
-            <a
-              href="https://github.com/gofish-graphics/gofish-graphics/pull/1445"
-              >#1445</a
-            >).
+            <strong>Scope.</strong> The subtree that shares one scale. The
+            render root is a scope for every field, and so is a chart or layer
+            whose <code>scales</code> names the field.
           </li>
           <li>
             <strong>Role.</strong> A value that names a job instead of a look:
