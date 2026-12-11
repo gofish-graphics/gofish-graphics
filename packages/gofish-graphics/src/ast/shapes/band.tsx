@@ -68,8 +68,8 @@ import {
   pathOutline,
 } from "../geometry";
 import {
+  amounts,
   CONTINUOUS,
-  differenceUnits,
   quantityUnits,
   withProfile,
   type UnderlyingSpace,
@@ -366,10 +366,11 @@ export const Band = ({
           quantityUnits(parameterQuantity)
         );
         const units = quantityUnits(valueQuantity);
-        const valueUnits =
-          origin === "free" ? units && differenceUnits(units) : units;
+        // Free, its values are amounts from its baseline, as a bar's are.
         const values = withProfile(
-          CONTINUOUS(interval(lo, hi), origin, valueUnits),
+          origin === "free"
+            ? amounts(interval(lo, hi), units)
+            : CONTINUOUS(interval(lo, hi), origin, units),
           crossSectionOfEdges(edges)
         );
         return axis === 0 ? [parameter, values] : [values, parameter];

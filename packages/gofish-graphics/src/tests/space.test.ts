@@ -19,7 +19,11 @@ import {
   withProfile,
   magnitude,
   pointOrMagnitude,
+  glyphAxis,
+  hasVector,
 } from "../ast/underlyingSpace";
+import { chart, line, ribbon } from "../lib";
+import { linear } from "../families/curve";
 import * as F from "../ast/fun";
 import { Extent, impliedExtent, niceScope } from "../ast/extent";
 import { ScopeRegistry, seatInScope } from "../ast/solver/scopes";
@@ -1264,6 +1268,44 @@ console.log("# space: HasVector, an axis of lengths");
     (bars as CONTINUOUS_TYPE).hasVector === true &&
       (barsAndDots as CONTINUOUS_TYPE).hasVector === undefined,
     JSON.stringify([bars, barsAndDots])
+  );
+  // A glyph's data size beside no data position is amounts; about a data
+  // position it is the width of an interval of positions.
+  const glyphAlone = glyphAxis(undefined, value(7));
+  const glyphAtData = glyphAxis(value(4), value(7));
+  ok(
+    "a glyph's data size alone is a length; about a data position it is not",
+    hasVector(glyphAlone) &&
+      !hasVector(glyphAtData) &&
+      (glyphAtData as CONTINUOUS_TYPE).origin === "none",
+    JSON.stringify([glyphAlone, glyphAtData])
+  );
+  // An area's values are amounts from its baseline, as a bar's are; a
+  // line's are positions.
+  const rows = [
+    { x: 0, h: 2 },
+    { x: 1, h: 5 },
+  ];
+  const valueSpace = async (
+    mark: ReturnType<typeof ribbon> | ReturnType<typeof line>
+  ) => {
+    const root = (await chart(rows).mark(mark).resolve()) as GoFishNode;
+    await root.toDisplayList({ w: 200, h: 100, axes: false });
+    const find = (n: GoFishNode): GoFishNode | undefined =>
+      n.type === "ribbon" || n.type === "line"
+        ? n
+        : n.children
+            .filter((c): c is GoFishNode => c instanceof GoFishNode)
+            .map(find)
+            .find((f) => f !== undefined);
+    return find(root)!._underlyingSpace![1];
+  };
+  const area = await valueSpace(ribbon({ x: "x", h: "h", curve: linear() }));
+  const path = await valueSpace(line({ x: "x", y: "h", curve: linear() }));
+  ok(
+    "an area of amounts has HasVector; a line of positions does not",
+    hasVector(area) && !hasVector(path),
+    JSON.stringify([area, path])
   );
   // A spread is ordinal along its direction: its slots keep their spaces.
   ok(

@@ -114,11 +114,12 @@ export type CONTINUOUS_TYPE = {
    *  TODO(#995): layer axis merging, a coord's declared window, and anchorAt drop it. */
   mirrored?: true;
   /** The space's `HasVector` trait: the axis holds net amounts laid end to
-   *  end (lengths), not positions. A size channel sets it ({@link magnitude}),
-   *  a stack keeps it when every part has it (`distributeSpaceFold`), and a
+   *  end (lengths), not positions. Amounts from a baseline set it ({@link
+   *  amounts}: a size channel, an area's values), a stack keeps it when every part has it (`distributeSpaceFold`), and a
    *  union keeps it only when every part has it ({@link allHaveVector}), so
-   *  lengths and positions on one axis are positions. A position, and a
-   *  length placed at a position ({@link anchorAt}), never has it; a spread
+   *  lengths and positions on one axis are positions. A position, a
+   *  length placed at a position ({@link anchorAt}), and a glyph's width
+   *  about a data position ({@link glyphAxis}) never have it; a spread
    *  is ordinal, and each slot keeps its own space. Held as a field, as
    *  {@link ORDINAL_TYPE.hasOrder} holds an ordinal's `HasOrder`. Read by
    *  `Coord.along`, which measures each offset line by its own length when
@@ -201,27 +202,36 @@ export const isCONTINUOUS = (
   space: UnderlyingSpace
 ): space is CONTINUOUS_TYPE => space.kind === "continuous";
 
-/** The space of a datum magnitude `size`: `[0, v]` with the datum's units.
- *  Free by default (its parent places its baseline); `"none"` when the mark's
- *  position is an aesthetic, so the magnitude has only a width. A size is
- *  never an instant (a span of time is a duration, and `.count()` over a
- *  time column is a count): it is in the difference unit of its values'
- *  unit ({@link differenceUnits}), on no calendar. Only a position read
- *  from a time column reads on one. A size is a length, so the space has
- *  {@link CONTINUOUS_TYPE.hasVector}. */
+/** A span measured in the difference unit of values in `units`
+ *  ({@link differenceUnits}), on no calendar: a size is never an instant (a
+ *  span of time is a duration, and `.count()` over a time column is a
+ *  count). Only a position read from a time column reads on one. */
+const spanSpace = (
+  dataInterval: Interval,
+  origin: "free" | "none",
+  units: UnitRecord | undefined
+): CONTINUOUS_TYPE =>
+  CONTINUOUS(dataInterval, origin, units && differenceUnits(units));
+
+/** The space of amounts measured from a baseline, over `dataInterval` about
+ *  it, for values in `units`: a bar's length, or an area's values from its
+ *  baseline. Free by default (its parent places the baseline); `"none"` when
+ *  the mark's position is an aesthetic, so it has only a width. Amounts are
+ *  lengths, so the space has {@link CONTINUOUS_TYPE.hasVector}. The one
+ *  constructor of such a space ({@link magnitude} is a datum size's). */
+export const amounts = (
+  dataInterval: Interval,
+  units: UnitRecord | undefined,
+  origin: "free" | "none" = "free"
+): CONTINUOUS_TYPE => withVector(spanSpace(dataInterval, origin, units));
+
+/** The space of a datum magnitude `size`: `[0, v]` in the datum's units, as
+ *  {@link amounts}. */
 export const magnitude = (
   size: MaybeValue<number | undefined>,
   origin: "free" | "none" = "free"
-): CONTINUOUS_TYPE => {
-  const units = valueUnits(size);
-  return withVector(
-    CONTINUOUS(
-      interval(0, getValue(size)!),
-      origin,
-      units && differenceUnits(units)
-    )
-  );
-};
+): CONTINUOUS_TYPE =>
+  amounts(interval(0, getValue(size)!), valueUnits(size), origin);
 
 /** The units of a difference of two values in units `r`: in the unit the
  *  declared unit names as its `difference`, on no calendar. A difference of
@@ -650,8 +660,11 @@ export const pointOrMagnitude = (
   isValue(pos) ? pointAt(pos) : isValue(size) ? magnitude(size) : UNDEFINED;
 
 /** One axis of a glyph placed by its center or low edge (a text, an image).
- *  A datum size beside any position is an origin-less width, and a datum size
- *  with no position is a free magnitude. A datum position alone is a pinned
+ *  A datum size with no position is a free magnitude, and beside an
+ *  aesthetic position an origin-less one. A datum size about a datum
+ *  position is an origin-less width too, but not of amounts: the glyph
+ *  spans an interval of positions, so the space has no
+ *  {@link CONTINUOUS_TYPE.hasVector}. A datum position alone is a pinned
  *  point. With neither, the glyph's intrinsic extent is resolved at layout
  *  time, so the axis is undefined. */
 export const glyphAxis = (
@@ -659,9 +672,9 @@ export const glyphAxis = (
   size: MaybeValue<number | undefined>
 ): UnderlyingSpace => {
   if (!isValue(size)) return isValue(pos) ? pointAt(pos) : UNDEFINED;
-  return isValue(pos) || isAesthetic(pos)
-    ? magnitude(size, "none")
-    : magnitude(size);
+  if (isValue(pos))
+    return spanSpace(interval(0, getValue(size)!), "none", valueUnits(size));
+  return magnitude(size, isAesthetic(pos) ? "none" : "free");
 };
 
 /** One axis of a box placed by its data at both ends (a rect with a data

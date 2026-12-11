@@ -471,11 +471,15 @@ max_u(offset + ascent)]` about the stack's 0 (`StackPlace.reach`).
   labels. A union stays mirrored only when every part is.
 - An axis that holds net amounts laid end to end (lengths), not positions,
   has the **`HasVector`** trait (`CONTINUOUS_TYPE.hasVector`). It is a
-  field of the space, as an ordinal's `HasOrder` is (`hasOrder`). A size
-  channel sets it (`magnitude`, for a free or an origin-less size), and
-  nothing else does: a position (`pointAt`, a rect's data `x`), a length
-  placed at a position (`anchorAt`), a position constraint and a coord's
-  window build spaces without it. A stack keeps it when every part has it
+  field of the space, as an ordinal's `HasOrder` is (`hasOrder`). Amounts
+  measured from a baseline set it, and one constructor builds such a space
+  (`amounts`): a size channel (`magnitude`, for a free or an origin-less
+  size) and an area's values from its baseline (a free `ribbon`) both go
+  through it. Nothing else sets it: a position (`pointAt`, a rect's data
+  `x`, a line's values), a length placed at a position (`anchorAt`), a
+  glyph's data size about a data position (`glyphAxis`: the glyph spans an
+  interval of positions), a position constraint and a coord's window build
+  spaces without it. A stack keeps it when every part has it
   (`allHaveVector` in `distributeSpaceFold`), since lengths end to end add
   to a length, and a union keeps it only when every part has it
   (`allHaveVector` in the overlay fold, as `allMirrored` is for
