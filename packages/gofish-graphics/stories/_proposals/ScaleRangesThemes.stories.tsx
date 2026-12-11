@@ -12,7 +12,15 @@ import {
   field,
   Color,
   layer,
+  line,
+  position,
+  scatter,
+  circle,
+  partition,
+  Binning,
+  Constraint,
 } from "../../src/lib";
+import { penguins } from "../../src/data/penguins";
 import { seafood } from "../../src/data/catch";
 import { countryPopulations } from "../../src/data/countryPopulations";
 import { hierarchy, treemap, treemapSquarify } from "d3-hierarchy";
@@ -599,4 +607,334 @@ export const PaletteOwn: StoryObj = {
       .render(container);
     return container;
   },
+};
+
+// ─── E. Example corpus for the nested-scale rule (real renders, main) ───────
+
+// Monthly visitors (thousands) at three museums. The city museum gets about
+// ten times the others.
+const museumMonths = "Jan Feb Mar Apr May Jun".split(" ");
+const museumVisits: Record<string, number[]> = {
+  City: [120, 135, 160, 210, 190, 140],
+  Harbor: [8, 12, 15, 22, 18, 10],
+  Hill: [5, 7, 6, 11, 14, 9],
+};
+const visits = Object.entries(museumVisits).flatMap(([museum, vs]) =>
+  vs.map((visitors, i) => ({ museum, month: museumMonths[i], visitors }))
+);
+
+const corpus = (draw: (container: HTMLElement) => unknown) => {
+  const container = initializeContainer();
+  unclip(container);
+  draw(container);
+  return container;
+};
+
+// 1a. Small multiples on one shared y.
+export const CorpusFreeYShared: StoryObj = {
+  render: () =>
+    corpus((container) =>
+      chart(visits, { w: 600, h: 140 })
+        .flow(spread({ by: "museum", dir: "x", spacing: 40 }))
+        .mark(
+          chart()
+            .flow(spread({ by: "month", dir: "x", spacing: 2 }))
+            .mark(rect({ h: "visitors" }))
+        )
+        .render(container)
+    ),
+};
+
+// 1b. Each panel owns its y.
+export const CorpusFreeYOwn: StoryObj = {
+  render: () =>
+    corpus((container) =>
+      chart(visits, { w: 600, h: 140 })
+        .flow(spread({ by: "museum", dir: "x", spacing: 40 }))
+        .mark(
+          chart({ scales: { visitors: "independent" } })
+            .flow(spread({ by: "month", dir: "x", spacing: 2 }))
+            .mark(rect({ h: "visitors" }))
+        )
+        .render(container)
+    ),
+};
+
+// 2. Rows by region, columns by store: the row owns its y, so the three
+// panels of a row share one y and the rows differ.
+const regionScale: Record<string, number> = { North: 100, South: 8 };
+const storeSales = ["North", "South"].flatMap((region) =>
+  ["Store A", "Store B", "Store C"].flatMap((store, s) =>
+    ["Q1", "Q2", "Q3", "Q4"].map((quarter, q) => ({
+      region,
+      store,
+      quarter,
+      sales: Math.round(
+        regionScale[region] * (1 + 0.4 * s + 0.3 * ((q + s) % 3))
+      ),
+    }))
+  )
+);
+
+export const CorpusRowSharedY: StoryObj = {
+  render: () =>
+    corpus((container) =>
+      chart(storeSales, { w: 600, h: 400 })
+        .flow(spread({ by: "region", dir: "y", spacing: 30 }))
+        .mark(
+          chart({ scales: { sales: "independent" } })
+            .flow(spread({ by: "store", dir: "x", spacing: 30 }))
+            .mark(
+              chart()
+                .flow(spread({ by: "quarter", dir: "x", spacing: 2 }))
+                .mark(rect({ h: "sales" }))
+            )
+        )
+        .render(container)
+    ),
+};
+
+// 4. Three panels; the middle one alone uses a colored palette for the same
+// species, the others grays.
+const highlightRows = seafood.filter(
+  (d) =>
+    ["Lake A", "Lake B", "Lake C"].includes(d.lake) &&
+    ["Bass", "Trout", "Catfish", "Perch"].includes(d.species)
+);
+const grays = Color.palette(["#4d4d4d", "#7a7a7a", "#a6a6a6", "#d0d0d0"]);
+const colors = Color.palette(["#4e79a7", "#f28e2b", "#e15759", "#76b7b2"]);
+
+// (a) A nested `color` that differs per panel, from a mark function.
+export const CorpusHighlightPanelNested: StoryObj = {
+  render: () =>
+    corpus((container) =>
+      chart(highlightRows, { w: 640, h: 160 })
+        .flow(spread({ by: "lake", dir: "x", spacing: 30 }))
+        .mark((d: typeof highlightRows) =>
+          chart(d, { color: d[0].lake === "Lake B" ? colors : grays })
+            .flow(spread({ by: "species", dir: "x", spacing: 2 }))
+            .mark(rect({ h: "count", fill: "species" }))
+        )
+        .render(container)
+    ),
+};
+
+// (b) The same, each panel owning its species.
+export const CorpusHighlightPanelOwn: StoryObj = {
+  render: () =>
+    corpus((container) =>
+      chart(highlightRows, { w: 640, h: 160 })
+        .flow(spread({ by: "lake", dir: "x", spacing: 30 }))
+        .mark((d: typeof highlightRows) =>
+          chart(d, {
+            color: d[0].lake === "Lake B" ? colors : grays,
+            scales: { species: "independent" },
+          })
+            .flow(spread({ by: "species", dir: "x", spacing: 2 }))
+            .mark(rect({ h: "count", fill: "species" }))
+        )
+        .render(container)
+    ),
+};
+
+// 5. A line over a reading, with an inset that zooms on a few minutes of it
+// and owns its scales.
+const signal = Array.from({ length: 121 }, (_, i) => {
+  const t = i / 2;
+  return { t, v: 50 + 30 * Math.sin(t / 6) + 8 * Math.sin(t * 1.7) };
+});
+const zoomed = signal.filter((d) => d.t >= 20 && d.t <= 28);
+
+export const CorpusInsetZoom: StoryObj = {
+  render: () =>
+    corpus((container) =>
+      layer([
+        chart(signal, { w: 480, h: 220 }).mark(
+          line({ x: "t", y: "v", stroke: "#4c78a8", strokeWidth: 1.5 })
+        ),
+        position({ x: 170, y: 150 }, [
+          chart(zoomed, {
+            w: 120,
+            h: 70,
+            scales: "independent",
+            axes: { x: { title: false }, y: { title: false } },
+          }).mark(
+            line({ x: "t", y: "v", stroke: "#e45756", strokeWidth: 1.5 })
+          ),
+        ]),
+      ]).render(container)
+    ),
+};
+
+// 5b. The same inset without `scales`: it shares t and v with the main
+// chart.
+export const CorpusInsetShared: StoryObj = {
+  render: () =>
+    corpus((container) =>
+      layer([
+        chart(signal, { w: 480, h: 220 }).mark(
+          line({ x: "t", y: "v", stroke: "#4c78a8", strokeWidth: 1.5 })
+        ),
+        position({ x: 170, y: 150 }, [
+          chart(zoomed, {
+            w: 120,
+            h: 70,
+            axes: { x: { title: false }, y: { title: false } },
+          }).mark(
+            line({ x: "t", y: "v", stroke: "#e45756", strokeWidth: 1.5 })
+          ),
+        ]),
+      ]).render(container)
+    ),
+};
+
+// 6a. One field read by two channels: bar height and fill.
+const stationRain = (
+  [
+    ["A", [80, 62, 40, 95]],
+    ["B", [70, 88, 52, 66]],
+    ["C", [6, 4, 2, 8]],
+  ] as [string, number[]][]
+).flatMap(([station, mm]) =>
+  mm.map((rain, i) => ({ station, quarter: `Q${i + 1}`, rain }))
+);
+const rainGradient = Color.gradient(["#deebf7", "#08519c"]);
+
+export const CorpusTwoChannels: StoryObj = {
+  render: () =>
+    corpus((container) =>
+      chart(
+        stationRain.filter((d) => d.station === "A"),
+        { w: 180, h: 140, color: rainGradient }
+      )
+        .flow(spread({ by: "quarter", dir: "x", spacing: 2 }))
+        .mark(rect({ h: "rain", fill: "rain" }))
+        .render(container)
+    ),
+};
+
+// 6b. The same in three panels, each owning its rain.
+export const CorpusTwoChannelsPanelsOwn: StoryObj = {
+  render: () =>
+    corpus((container) =>
+      chart(stationRain, { w: 640, h: 140, color: rainGradient })
+        .flow(spread({ by: "station", dir: "x", spacing: 40 }))
+        .mark(
+          chart({ scales: { rain: "independent" } })
+            .flow(spread({ by: "quarter", dir: "x", spacing: 2 }))
+            .mark(rect({ h: "rain", fill: "rain" }))
+        )
+        .render(container)
+    ),
+};
+
+// 7. A scatter with a histogram of x on top and of y at the right, as the
+// Seaborn jointplot story builds it, smaller.
+const beaks = penguins
+  .filter(
+    (d: any) => d["Beak Length (mm)"] != null && d["Beak Depth (mm)"] != null
+  )
+  .map((d, i) => ({ ...d, id: i }));
+
+export const CorpusMargins: StoryObj = {
+  render: () =>
+    corpus(async (container) => {
+      const sc = await chart(beaks)
+        .flow(
+          scatter({
+            by: "id",
+            x: "Beak Length (mm)",
+            y: "Beak Depth (mm)",
+          } as any)
+        )
+        .mark(circle({ r: 2.5, fill: "steelblue", fillOpacity: 0.6 }))
+        .resolve();
+      sc.name("scatter");
+      const top = await chart(beaks, { h: 80 })
+        .flow(
+          partition({
+            by: field("Beak Length (mm)").bin(Binning.step(2)),
+            dir: "x",
+          })
+        )
+        .mark(rect({ h: field("Beak Length (mm)").count(), fill: "steelblue" }))
+        .resolve();
+      top.name("top");
+      const right = await chart(beaks, { w: 90 })
+        .flow(
+          partition({
+            by: field("Beak Depth (mm)").bin(Binning.step(1)),
+            dir: "y",
+          })
+        )
+        .mark(rect({ w: field("Beak Depth (mm)").count(), fill: "steelblue" }))
+        .resolve();
+      right.name("right");
+      await layer([sc, top, right])
+        .relate(({ scatter, top, right }: any) => [
+          Constraint.position({ x: 0, y: 0, anchor: "baseline" }, [scatter]),
+          Constraint.align({ x: "baseline" } as any, [scatter, top]),
+          Constraint.align({ y: "baseline" } as any, [scatter, right]),
+          Constraint.distribute({ dir: "y", spacing: 8 }, [scatter, top]),
+          Constraint.distribute({ dir: "x", spacing: 8 }, [scatter, right]),
+        ])
+        .render(container, { w: 420, h: 420 } as any);
+    }),
+};
+
+// 8. A percent axis meant to run 0 to 100 though the data reaches 62. Today
+// no domain can be stated; a hidden bar at 100 widens the shared y.
+const taskScores = [
+  { task: "Read", pct: 62 },
+  { task: "Write", pct: 48 },
+  { task: "Count", pct: 35 },
+  { task: "Draw", pct: 55 },
+];
+
+export const CorpusFixedDomain: StoryObj = {
+  render: () =>
+    corpus((container) =>
+      chart(taskScores, { w: 240, h: 160 })
+        .flow(spread({ by: "task", dir: "x", spacing: 4 }))
+        .mark(rect({ h: "pct" }))
+        .layer(chart([{ pct: 100 }]).mark(rect({ w: 1, h: "pct" }).hidden()))
+        .render(container)
+    ),
+};
+
+// 9. A diverging gradient meant to center on 0: temperature anomalies,
+// -1.2 to 0.5.
+const anomalies = [-1.2, -0.8, -0.5, -0.3, 0.0, 0.1, 0.3, 0.2, 0.4, 0.5].map(
+  (anomaly, i) => ({ year: String(2015 + i), anomaly })
+);
+
+export const CorpusDiverging: StoryObj = {
+  render: () =>
+    corpus((container) =>
+      chart(anomalies, {
+        color: Color.gradient(["#2166ac", "#f7f7f7", "#b2182b"]),
+      })
+        .flow(spread({ by: "year", dir: "x", spacing: 1 }))
+        .mark(rect({ w: 28, h: 40, fill: "anomaly" }))
+        .render(container)
+    ),
+};
+
+// 9b. Today's workaround: a hidden cell at +1.2 makes the extent symmetric,
+// so the gradient's middle stop falls on 0.
+export const CorpusDivergingPadded: StoryObj = {
+  render: () =>
+    corpus((container) =>
+      chart(anomalies, {
+        color: Color.gradient(["#2166ac", "#f7f7f7", "#b2182b"]),
+      })
+        .flow(spread({ by: "year", dir: "x", spacing: 1 }))
+        .mark(rect({ w: 28, h: 40, fill: "anomaly" }))
+        .layer(
+          chart([{ anomaly: 1.2 }]).mark(
+            rect({ w: 1, h: 1, fill: "anomaly" }).hidden()
+          )
+        )
+        .render(container)
+    ),
 };
