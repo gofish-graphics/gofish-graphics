@@ -256,7 +256,7 @@ gives a chart a scale of its own for some units.
 | `{ pct: { domain: [0, 100] } }`       | the scale of `pct`, over 0 to 100   |
 
 A record has one entry per unit, and each entry is a record of the parts of
-the unit's scale the chart states: `domain` and `color`. A part an entry
+the unit's scale the chart states: `domain`, `color` and `size`. A part an entry
 leaves out is the one around it, so an entry that states only a `color` owns
 no scale. An entry holds both parts at once:
 
@@ -287,6 +287,27 @@ chart(scores, { scales: { pct: { domain: [0, 100] } } })
   .flow(spread({ by: "student", dir: "x" }))
   .mark(rect({ h: "pct", fill: "pct" }));
 ```
+
+An entry's `size` is how many pixels long the top of the unit's domain is
+drawn. It fixes the unit's pixels per unit of data in the chart that owns the
+domain, so every mark of the unit there is drawn at that scale. A bubble whose
+area is the top value is `size` wide, and every other bubble keeps its area in
+proportion to its value. A bar of the top value is `size` tall, whatever the
+chart's height, and a chart too small for it is drawn past its edge, with a
+layout warning. Without `size`, the glyphs at points are fit so the largest is
+30 pixels wide, and lengths in the plot fill the room the chart is given.
+
+```ts
+chart(gapminder, { scales: { Population: { size: 60 } } })
+  .flow(scatter({ by: "Country", x: "FertilityRate", y: "LifeExpectancy" }))
+  .mark(circle({ area: "Population", fill: "Region" }));
+```
+
+With a stated domain, the stated top is what is drawn `size` long, so
+`{ Population: { domain: [0, 1e9], size: 60 } }` draws one billion people 60
+pixels wide whatever data is shown. Only the chart that owns the domain states
+a `size`: an entry with a `size` and no `domain` on a nested chart is an error,
+and so is a `size` under `discrete` or `continuous`.
 
 The two keys `discrete` and `continuous` name a kind of values, not a unit.
 Their `color` is the color range of every unit that states none of its own:
