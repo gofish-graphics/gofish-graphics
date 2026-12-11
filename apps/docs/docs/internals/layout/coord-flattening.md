@@ -542,18 +542,37 @@ the room, so its turns stay round and its `y` stays in pixels.
 
 `along` builds a band around a polyline (`pathBand`): y is the distance along
 the miter normal to the left of travel, in a y-up frame, and x is length along
-the line at that y, the path's offset curve, from the path's normal at its
-start, with the ends extended straight. On a piece of the polyline the line
-at `d` runs at `1 + d·c` per unit of the path, where `c` is how far the
-piece's two miters slide along it per unit (minus its turning), so its length
-to each corner is `cum + d·K` with `K` the running sum of the slides, and a
-point is found by bisection over the corners. A line that folds, inside a
-turn tighter than its distance, is measured by the length it draws, from a
-table per `d` (a few kept). Its budget is the shortest line in the band,
-`0` to `width` out (lengths are convex in `d`, so a golden-section search
-finds it), by its `width`. So along a straight line it is the plain chart,
-but along a circle it is not the clock: a bar out from the circle covers a
-smaller angle. `envelope` reads the shape's silhouette at 512 levels: each level is a
+the path, with the ends extended straight (`at`). A line of constant x is the
+normal, so a bar of data height stands square on the path, and along a
+clockwise circle `along` is the clock, its angle measured as length.
+
+A space may also give a **lane** map (`CoordinateTransform.lane`), for a mark
+placed across x only by pixels. A lane is a copy of the x axis moved that far
+across, and a copy of an axis keeps the axis's measure. Without one, the lane
+map is `transform`, which keeps every other space's measure already: a polar
+ring moved out by pixels keeps its angles. `along`'s x measures length, so its
+lane at `d` is the line at `d`, the path's offset curve, by its own length from
+the path's normal at its start (`lane`). On a piece of the polyline that line
+runs at `1 + d·c` per unit of the path, where `c` is how far the piece's two
+miters slide along it per unit (minus its turning), so its length to each
+corner is `cum + d·K` with `K` the running sum of the slides, and a point is
+found by bisection over the corners. A line that folds, inside a turn tighter
+than its distance, is measured by the length it draws, from a table per `d` (a
+few kept). `placePlane` places the lane map as it places the map, and `image`
+holds both.
+
+A leaf lowers through the lane map when nothing from it up to the coord has a
+continuous space on y (`GoFishNode.inPixelLane`): its y there is a pixel offset
+(a `spread` with pixel spacing, a bar `h: 8`), not a coordinate. A label asks
+its mark, so it sits where its mark is drawn. A node with children lowers them
+through the coord's transform, and each picks for itself; the guides are
+coordinates, so they always draw through `transform`. A stack along x in a lane
+is one parameterization of that lane from its start, so its segments meet.
+
+`along`'s budget is the shortest lane in the band, `0` to `width` out (lengths
+are convex in `d`, so a golden-section search finds it). The path is one of
+the lanes, so the budget is never longer than the path, and the longest bar fits
+in every lane. `envelope` reads the shape's silhouette at 512 levels: each level is a
 span from its left edge to its right, x runs across the span and y up the
 levels; by `"area"`, the levels are respaced so equal steps of y hold equal
 area. `spiral` sends `(u, v)` to radius `v + pitch * turns` at angle
