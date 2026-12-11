@@ -574,7 +574,7 @@ tagged-object form instead.
 chart(data).mark(
   layer([
     rect({ w: 100, h: 40, fill: "steelblue" }),
-    text({ text: "label", fontSize: 14 }),
+    text({ text: "label", font: { size: 14 } }),
   ])
 );
 ```
@@ -592,7 +592,7 @@ chart(data).mark(
       "__combinator": true,
       "children": [
         { "type": "rect", "w": 100, "h": 40, "fill": "steelblue" },
-        { "type": "text", "text": "label", "fontSize": 14 }
+        { "type": "text", "text": "label", "font": { "size": 14 } }
       ]
     }
   },
@@ -931,7 +931,7 @@ The high-level structure:
     "OperatorIR": { /* GENERATED oneOf: SpreadOperator | StackOperator | ... | TileOperator */ },
     "MarkIR":     { "oneOf": [LeafMarkIR, CombinatorMarkIR, RefMarkIR, OffsetMarkIR, CutMarkIR, ChartIR, LayerChainIR] },
     "LeafMarkIR": { /* GENERATED oneOf: RectMark | CircleMark | ... */ },
-    "LabelIR":      { "oneOf": [/* boolean shorthand, array of {accessor, position, fontSize, ...} specs */] },
+    "LabelIR":      { "oneOf": [/* boolean shorthand, array of {accessor, placement, font, ...} specs */] },
     "ConstraintIR": { /* GENERATED oneOf: AlignConstraint | DistributeConstraint | ... */ },
     "ChannelValue": { "oneOf": [/* primitives, field, datum, literal, bridge sentinels */] },
     "ChartOptions": { /* GENERATED from CHART_OPTIONS: w, h, coord, color, axes, ... */ },

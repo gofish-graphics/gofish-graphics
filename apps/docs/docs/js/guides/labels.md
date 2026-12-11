@@ -36,7 +36,7 @@ gf.chart(seafood, { axes: true })
   .mark(
     gf
       .rect({ h: "count", fill: "species" })
-      .label("count", { placement: "center", fontSize: 10 })
+      .label("count", { placement: "center", font: { size: 10 } })
   )
   .render(root, { w: 400, h: 250 });
 ```
@@ -71,16 +71,13 @@ Special values:
 
 ## Options
 
-| Option       | Type               | Default | Description                                      |
-| ------------ | ------------------ | ------- | ------------------------------------------------ |
-| `placement`  | `string`           | auto    | Label position (see above)                       |
-| `fontSize`   | `number`           | —       | Font size in pixels                              |
-| `color`      | `string`           | auto    | Text color (auto-contrasts against fill)         |
-| `offset`     | `number`           | `6`     | Distance from the shape edge                     |
-| `rotate`     | `number`           | `0`     | Rotation in degrees (clockwise)                  |
-| `fontFamily` | `string`           | —       | Font family, passed straight through to the text |
-| `fontWeight` | `number \| string` | —       | Font weight (e.g. `"bold"` or `700`)             |
-| `fontStyle`  | `string`           | —       | Font style (e.g. `"italic"`)                     |
+| Option      | Type              | Default | Description                                                                       |
+| ----------- | ----------------- | ------- | --------------------------------------------------------------------------------- |
+| `placement` | `string`          | auto    | Label position (see above)                                                        |
+| `font`      | `object \| value` | —       | A font, `{ size, family, weight, style }`, or a text style (`TextStyle("title")`) |
+| `color`     | `string`          | auto    | Text color (auto-contrasts against fill)                                          |
+| `offset`    | `number`          | `6`     | Distance from the shape edge                                                      |
+| `rotate`    | `number`          | `0`     | Rotation in degrees (clockwise)                                                   |
 
 ## Multiple labels per mark
 
@@ -99,9 +96,9 @@ gf.chart(seafood, { axes: true })
       .label(gf.field("count").sum(), {
         placement: "center",
         color: "white",
-        fontWeight: "bold",
+        font: { weight: "bold" },
       })
-      .label("lake", { placement: "outset-top", fontSize: 9 })
+      .label("lake", { placement: "outset-top", font: { size: 9 } })
   )
   .render(root, { w: 400, h: 300 });
 ```
@@ -133,7 +130,7 @@ gf.chart(heatData, {
   .mark(
     gf
       .rect({ fill: "value" })
-      .label("value", { placement: "center", fontSize: 11 })
+      .label("value", { placement: "center", font: { size: 11 } })
   )
   .render(root, { w: 350, h: 250 });
 ```
@@ -152,7 +149,7 @@ gf.chart(seafood, { axes: true })
   .mark(
     gf
       .rect({ h: "count" })
-      .label("lake", { placement: "outset", rotate: 45, fontSize: 10 })
+      .label("lake", { placement: "outset", rotate: 45, font: { size: 10 } })
   )
   .render(root, { w: 400, h: 280 });
 ```
@@ -234,7 +231,7 @@ Pass a function instead of a field name for computed labels.
 .mark(rect({ w: "count" }).label(field("count").sum(), { placement: "outset-right", offset: 15 }))
 
 // Heatmap with auto-contrast
-.mark(rect({ fill: "value" }).label("value", { placement: "center", fontSize: 11 }))
+.mark(rect({ fill: "value" }).label("value", { placement: "center", font: { size: 11 } }))
 
 // Rotated labels above bars, labeled by the (constant) by-field
 .mark(rect({ h: "count" }).label("lake", { placement: "outset", rotate: 60 }))

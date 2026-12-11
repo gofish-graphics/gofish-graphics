@@ -11,6 +11,8 @@ covers:
   - packages/gofish-graphics/src/colorModes.ts
   - packages/gofish-graphics/src/ast/roles.ts
   - packages/gofish-graphics/src/ast/theme.ts
+  - packages/gofish-graphics/src/ast/font.ts
+  - packages/gofish-graphics/src/families/font.ts
 ---
 
 # GoFish Color Scales
@@ -279,7 +281,8 @@ color ops returns at once, before any parsing, since every data-bound color goes
 ### Roles and themes
 
 `ast/roles.ts` declares two units with `Unit`: `Tone` (`ink`, `muted`,
-`accent`, `paper`) and `TextStyle` (`caption` to `title`, ordered). The
+`accent`, `paper`) and `TextStyle` (`caption`, `label`, `dataLabel`, `body`,
+`subtitle`, `title`, ordered). The
 default options of marks and guides are fixed values of them
 (`DEFAULT_TONE`): a rect's fill is `Tone("accent")`, a text's
 `Tone("ink")`, an axis's lines and text `Tone("muted")`. `ast/theme.ts`
@@ -308,6 +311,37 @@ label's color) read a role with `node.roleColor(value)`.
 since the guides elaborated after it read them.
 
 `Tone("paper")` paints nothing yet: no scope draws a page.
+
+### Fonts
+
+A font is read through the same walk. A `scales` entry's `font` is a
+`Font.styles` table or a `Font.modular` rule (`families/font.ts`), and
+`GoFishNode.font(font, style, what)` resolves a text's font: a literal
+`{ size, family, weight, style }` is filled in field by field from the
+node's default text style (`DEFAULT_STYLE` in `roles.ts`: `body` for a
+text, `caption` for tick and legend labels, `label` for axis titles,
+`dataLabel` for `.label()`); a `TextStyle` value or a field's value is read
+through `fontRangesAround(statements, names)`, the font ranges stated for
+its unit, nearest first. `fontThrough` in `ast/font.ts` walks them: a run of
+`Font.styles` tables is merged outer to inner, entry by entry and field by
+field, so a nested table states only what it changes, and an `em` size is
+measured from the merged `base` size. A value missing from the table is
+drawn in `base`. A `Font.modular` gives only a size (`max(min, size ·
+ratio^step)`, where the step is the number or the level's index) and stops
+the run for size; the other fields come from the ranges outside it.
+`completeFont` errors if no size or family is found. A text's literal font
+holding an `em` is an error, since it is stated in no table.
+
+The themes state the text styles in `em` of a 12 px base, chosen so a render
+with no `scales` draws main's sizes: 10 px tick and legend labels, 11 px
+axis titles, 11 px data labels in `source-sans-pro`, 12 px text. The polar
+axes in `coord.tsx` take their sizes from the same styles but draw no
+family, as before. A data label has a style of its own, `dataLabel`, since
+its family differs from the axis title's.
+
+A field's value read through a font range is collected by the scale pass
+like a paint (`scaledValues()`), so `checkScaleKeys` accepts a `font` entry
+for the unit a `text({ font: "depth" })` reads.
 
 ### Literal hex passthrough
 

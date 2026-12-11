@@ -535,7 +535,7 @@ export default defineConfig({
                 { text: "mark", link: "/js/api/core/mark" },
                 { text: "layer", link: "/js/api/core/layer" },
                 { text: "tooltip", link: "/js/api/core/tooltip" },
-                { text: "percent / fr", link: "/js/api/core/lengths" },
+                { text: "percent / fr / em", link: "/js/api/core/lengths" },
                 { text: "fun", link: "/js/api/core/fun" },
                 { text: "render", link: "/js/api/core/render" },
                 { text: "export (SVG)", link: "/js/api/core/export" },
@@ -620,6 +620,11 @@ export default defineConfig({
               items: [{ text: "Spacing", link: "/js/api/spacing" }],
             },
             {
+              text: "Font",
+              collapsed: true,
+              items: [{ text: "Font", link: "/js/api/font" }],
+            },
+            {
               text: "Effect",
               collapsed: true,
               items: [{ text: "Effect", link: "/js/api/effect" }],
@@ -691,7 +696,7 @@ export default defineConfig({
                 { text: "mark", link: "/python/api/core/mark" },
                 { text: "layer", link: "/python/api/core/layer" },
                 { text: "tooltip", link: "/python/api/core/tooltip" },
-                { text: "percent / fr", link: "/python/api/core/lengths" },
+                { text: "percent / fr / em", link: "/python/api/core/lengths" },
                 { text: "fun", link: "/python/api/core/fun" },
                 { text: "render", link: "/python/api/core/render" },
                 { text: "export (SVG)", link: "/python/api/core/export" },
@@ -778,6 +783,11 @@ export default defineConfig({
               text: "Spacing",
               collapsed: true,
               items: [{ text: "Spacing", link: "/python/api/spacing" }],
+            },
+            {
+              text: "Font",
+              collapsed: true,
+              items: [{ text: "Font", link: "/python/api/font" }],
             },
             {
               text: "Effect",

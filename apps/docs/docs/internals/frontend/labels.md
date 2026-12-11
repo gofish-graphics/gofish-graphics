@@ -493,10 +493,13 @@ Repeated `.label()` calls on the same node **append**: `GoFishNode.label()`
 pushes onto an array (`(this._labels ??= []).push({ accessor, ...options, group: call })`),
 so `_labels` is genuinely a list of independent specs, each with its own
 accessor, position, and styling — not a single mutable slot. `LabelOptions`
-carries `fontFamily`/`fontWeight`/`fontStyle` alongside the older
-`placement`/`fontSize`/`color`/`offset`/`rotate`; all three pass straight
-through to the elaborated label node, which measures font family/weight/
-style for its own bbox, so they affect layout correctly. `halo` (a white
+carries one `font` (a literal `{ size, family, weight, style }` or a
+`TextStyle` value) beside `placement`/`color`/`offset`/`rotate`. The
+elaborator resolves it with `node.font(spec.font, DEFAULT_STYLE.dataLabel)`:
+a text style is read through the `font` ranges of the scopes around the
+labeled node, and a literal font is filled in field by field from the
+`dataLabel` style. The label node measures the resolved font for its own
+bbox, so the font affects layout correctly. `halo` (a white
 text outline, SVG `paint-order: stroke`) and `background` (a filled box) are
 drawn by the label node and count in its box. `minSpace` — the old overlay path's fit-heuristic knob for
 `shouldShowLabel` — has no elaboration-era equivalent and was dropped: a real
@@ -520,7 +523,7 @@ The former bespoke pipeline is gone:
   its `valueLabelItems` lowering — deleted outright (#741 stage 2); every
   caller that used it (`Treemap`, `CircleTreemap`, `BarStackedWithLabels`, and
   their Python mirrors) migrated to
-  `.label(field, { placement: "center", color: "white", fontSize: 12 })`.
+  `.label(field, { placement: "center", color: "white", font: { size: 12 } })`.
 
 `.label()` itself, and the operator-level boolean shorthand (`label: false` to
 suppress a group's inherited label — used by `Ribbon`), are unaffected: they

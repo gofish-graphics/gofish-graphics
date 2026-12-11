@@ -21,7 +21,7 @@ chart(
 
 ```python
 Tone("ink")         # "ink" | "muted" | "accent" | "paper"
-TextStyle("title")  # "caption" | "label" | "body" | "subtitle" | "title"
+TextStyle("title")  # "caption" | "label" | "dataLabel" | "body" | "subtitle" | "title"
 Theme.light
 Theme.dark
 chart(data, scales={**Theme.dark})
@@ -30,15 +30,27 @@ chart(data, scales={"tone": {"color": Color.palette({"accent": "#0a0"})}})
 
 ## Values
 
-| Unit        | Values                                                    | Key of `scales` |
-| ----------- | --------------------------------------------------------- | --------------- |
-| `Tone`      | `ink`, `muted`, `accent`, `paper`                         | `tone`          |
-| `TextStyle` | `caption`, `label`, `body`, `subtitle`, `title` (ordered) | `textStyle`     |
+| Unit        | Values                                                                 | Key of `scales` |
+| ----------- | ---------------------------------------------------------------------- | --------------- |
+| `Tone`      | `ink`, `muted`, `accent`, `paper`                                      | `tone`          |
+| `TextStyle` | `caption`, `label`, `dataLabel`, `body`, `subtitle`, `title` (ordered) | `textStyle`     |
 
 | Theme         | `ink`     | `muted`   | `accent`  | `paper`   |
 | ------------- | --------- | --------- | --------- | --------- |
 | `Theme.light` | `black`   | `gray`    | `#4190c5` | `white`   |
 | `Theme.dark`  | `#c9c9d3` | `#8a8a99` | `#ffac8a` | `#16161d` |
+
+The themes state the same text styles, in `em` of one base size:
+
+| `TextStyle` | Font                                              | Drawn by                   |
+| ----------- | ------------------------------------------------- | -------------------------- |
+| `base`      | 12 px, `system-ui, sans-serif`                    | (the size `em` is of)      |
+| `caption`   | `em(10/12)`: 10 px                                | tick labels, legend labels |
+| `label`     | `em(11/12)`: 11 px                                | axis titles                |
+| `dataLabel` | `em(11/12)`: 11 px, `source-sans-pro, sans-serif` | `.label()`                 |
+| `body`      | `em(1)`: 12 px                                    | a `text` with no `font`    |
+| `subtitle`  | `em(14/12)`: 14 px                                |                            |
+| `title`     | `em(1.5)`: 18 px, weight 600                      |                            |
 
 ## Behavior
 
@@ -60,4 +72,12 @@ chart(data, scales={"tone": {"color": Color.palette({"accent": "#0a0"})}})
   legends, and nothing around it.
 - A label's `color` takes a role: `.label("count", color=Tone("ink"))`.
 - `Tone("paper")` paints nothing yet: a theme draws no page.
-- `TextStyle` values are declared but no option reads them yet.
+- A `TextStyle` value takes a font from the `textStyle` font range of its
+  scope, a [`Font.styles`](/python/api/font) table. A `text`'s `font` and a label's
+  `font` take one: `font: TextStyle("title")`. Tick labels and legend labels
+  draw `caption`, axis titles `label`, mark labels `dataLabel`, and a `text`
+  with no `font` draws `body`.
+- A `Font.styles` that states only a `base` rescales every style, the axes'
+  included, since the themes state the styles in `em`. A `base` family
+  restyles every style that states no family of its own, which is every one
+  but `dataLabel`.

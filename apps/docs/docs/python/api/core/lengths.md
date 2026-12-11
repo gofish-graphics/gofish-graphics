@@ -1,8 +1,8 @@
 ---
-title: percent / fr
+title: percent / fr / em
 ---
 
-# percent / fr
+# percent / fr / em
 
 A length is a size or a gap. It is a number of pixels, a `percent(n)` of the
 room it is laid out in, or an `fr(k)` weight that takes k shares of the room
@@ -31,6 +31,7 @@ from gofish import chart, field, fr, rect, ribbon, spread, stack
 ```python
 percent(n) -> LengthValue
 fr(k) -> LengthValue
+em(k) -> LengthValue
 
 percent(n) + px -> LengthValue
 percent(n) - px -> LengthValue
@@ -123,6 +124,18 @@ layer([
         panel("#fde7d4", "inspector", w=fr(1), h=260),
     ], dir="x", spacing=12, alignment="start"),
 ], w=720, h=260)
+```
+
+## em
+
+`em(k)` is a font size: k times the `base` size of the
+[`Font.styles`](/python/api/font) table it is stated in. It is a length only
+in a font scale. An `em` anywhere else, such as a gap, a mark's size or the
+size of a `text`'s own literal font, is an error that says where an `em`
+goes. An `em` takes no offset.
+
+```python
+Font.styles({"base": {"size": 12}, "title": {"size": em(1.5), "weight": 600}})
 ```
 
 ## Limits

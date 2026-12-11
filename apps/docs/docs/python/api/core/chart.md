@@ -262,12 +262,22 @@ gives a chart a scale of its own for some units.
 | `{"pct": {"domain": [0, 100]}}`       | the scale of `pct`, over 0 to 100   |
 
 A dict has one entry per unit, and each entry is a dict of the parts of the
-unit's scale the chart states: `"domain"`, `"color"` and `"size"`. A part an entry
+unit's scale the chart states: `"domain"`, `"color"`, `"font"` and `"size"`. A part an entry
 leaves out is the one around it, so an entry that states only a `"color"`
 owns no scale. An entry holds both parts at once:
 
 ```python
 chart(rain, scales={"rain": {"domain": "independent", "color": Color.gradient("blues")}})
+```
+
+`"font"` is the unit's font range, a value of the [`Font`](/python/api/font)
+family. A `text` or a label whose `font` reads the unit is drawn through it,
+and `"textStyle"` restyles every text that names a
+[`TextStyle`](/python/api/core/theme):
+
+```python
+chart(seafood, scales={"textStyle": {"font": Font.styles({"base": {"size": 15}})}})
+chart(tree, scales={"depth": {"font": Font.modular(size=20, ratio=0.8)}})
 ```
 
 An entry's `"domain"` is one of these, and any of them owns the unit's scale:

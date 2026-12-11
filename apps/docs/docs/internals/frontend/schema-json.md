@@ -817,9 +817,16 @@ for the API.
                 },
                 "description": "A filled box drawn behind the text. An empty object draws the default box. A Placement label counts the box as part of the label when it looks for a free spot."
               },
-              "fontSize": {
-                "$ref": "#/$defs/Number",
-                "description": "Font size in pixels."
+              "font": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/UnitValue"
+                  },
+                  {
+                    "$ref": "#/$defs/FontSpec"
+                  }
+                ],
+                "description": "The label's font: a text style (TextStyle(\"title\")), or a literal font ({ size: 14, weight: 600 }) filled in field by field from the label's own text style. Omitted, TextStyle(\"dataLabel\")."
               },
               "color": {
                 "anyOf": [
@@ -839,25 +846,6 @@ for the API.
               "rotate": {
                 "$ref": "#/$defs/Number",
                 "description": "Rotation in degrees, clockwise on screen."
-              },
-              "fontFamily": {
-                "type": "string",
-                "description": "Font family of the label's text node. Omitted, the elaborator's own font family."
-              },
-              "fontWeight": {
-                "anyOf": [
-                  {
-                    "$ref": "#/$defs/Number"
-                  },
-                  {
-                    "type": "string"
-                  }
-                ],
-                "description": "Font weight, e.g. \"bold\" or a numeric weight."
-              },
-              "fontStyle": {
-                "type": "string",
-                "description": "Font style, e.g. \"italic\"."
               }
             }
           }
@@ -3087,30 +3075,16 @@ for the API.
           "description": "Stroke width in pixels.",
           "default": 0
         },
-        "fontSize": {
-          "$ref": "#/$defs/Number",
-          "description": "Font size in pixels.",
-          "default": 12
-        },
-        "fontFamily": {
-          "type": "string",
-          "description": "Font family.",
-          "default": "system-ui, sans-serif"
-        },
-        "fontStyle": {
-          "type": "string",
-          "description": "Raw CSS font-style (e.g. \"italic\")."
-        },
-        "fontWeight": {
+        "font": {
           "anyOf": [
             {
-              "$ref": "#/$defs/Number"
+              "$ref": "#/$defs/ChannelValue"
             },
             {
-              "type": "string"
+              "$ref": "#/$defs/FontSpec"
             }
           ],
-          "description": "CSS font-weight (e.g. 300, 700, \"bold\")."
+          "description": "The text's font: a text style (TextStyle(\"title\")), a field name or accessor whose value the field's `font` range maps (a `scales` entry's Font.modular or Font.styles), or a literal font ({ size: 14, family: \"Georgia, serif\", weight: 600, style: \"italic\" }). A field the font leaves out is filled in from TextStyle(\"body\"). Omitted, TextStyle(\"body\"): 12 pixels, system-ui, in the default theme."
         },
         "debugBoundingBox": {
           "type": "boolean",
@@ -4486,10 +4460,52 @@ for the API.
           "type": "number",
           "minimum": 0,
           "description": "Shares of the room the nearest scope divides."
+        },
+        "em": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "A font size: this many times the base size of the Font.styles table it is written in."
         }
       },
       "required": ["type"],
       "description": "A length, as `percent(n)` or `fr(k)` builds it: a percent of the room it is laid out in plus pixels (`percent(n).offset(px)`), or a weight of `fr` shares of its nearest scope."
+    },
+    "FontSpec": {
+      "type": "object",
+      "properties": {
+        "size": {
+          "anyOf": [
+            {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            {
+              "$ref": "#/$defs/Length"
+            }
+          ],
+          "description": "The size in pixels, or em(k) in a Font.styles table: k times the table's base size."
+        },
+        "family": {
+          "type": "string",
+          "description": "A CSS font family, e.g. \"Georgia, serif\"."
+        },
+        "weight": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "A CSS font weight, e.g. 600 or \"bold\"."
+        },
+        "style": {
+          "type": "string",
+          "description": "A CSS font style, e.g. \"italic\"."
+        }
+      },
+      "description": "A font, field by field. A field left out is filled in from the font around it: a mark's text style, or a Font.styles table's `base`."
     },
     "Scales": {
       "anyOf": [
@@ -4535,6 +4551,10 @@ for the API.
         "color": {
           "$ref": "#/$defs/Color",
           "description": "The unit's color range, made by a call in the Color family: Color.palette(...) or Color.gradient(...). Under `discrete` a palette, under `continuous` a gradient."
+        },
+        "font": {
+          "$ref": "#/$defs/Font",
+          "description": "The unit's font range, made by a call in the Font family: Font.styles(...), a table of named fonts for a unit of levels such as TextStyle, or Font.modular(...), a ratio for a numeric or ordered field. A Font.styles that leaves out a style, or a field of one, takes it from the Font.styles around it. A kind key takes none."
         },
         "size": {
           "type": "number",
@@ -5999,6 +6019,51 @@ for the API.
         }
       ],
       "description": "Where a stack or a spread puts its own 0, the point its parent lines up with other baselines: the value of the `baseline` option of `stack` and `spread`. On a spread the start is its first child's start, the end its last child's end, and the gaps between children are part of the way; a spread's baseline only places it. For a stack, the parts are laid end to end from the start of the stack (the first part's tail) to its end (the last part's head), and the baseline is a place on that chain. With `start`, `end` and `at`, the stack's 0 is data 0, and a position on its axis is an amount from 0. With `middle` and `wiggle` it is not: a position on the stack's axis is no amount, and its axis shows only differences. The 0 is still the stack's baseline, which its parent lines up."
+    },
+    "Font": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "styles"
+            },
+            "styles": {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/FontSpec"
+              },
+              "description": "The fonts by value, and `base`."
+            }
+          },
+          "required": ["kind", "styles"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "modular"
+            },
+            "size": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "The size of the value 0, or of the first level, in pixels."
+            },
+            "ratio": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "How much each step is times the step before: below 1 shrinks, above 1 grows."
+            },
+            "min": {
+              "type": "number",
+              "minimum": 0,
+              "description": "The smallest size, in pixels. Omitted, no floor."
+            }
+          },
+          "required": ["kind", "size", "ratio"]
+        }
+      ],
+      "description": "The fonts a unit's values are drawn in: the value of a `scales` entry's `font`. `styles` is a table of named fonts for a unit of levels (TextStyle's caption, label, dataLabel, body, subtitle, title); `modular` is a rule for a numeric or ordered field of unknown depth."
     },
     "Spacing": {
       "anyOf": [

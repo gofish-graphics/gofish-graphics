@@ -677,7 +677,8 @@ each inherent to what the origin states are:
   passes the question to its parent; a room-given node (a facet panel, a
   cell, a tile, a coord) is not asked, and a percent under one throws. So a
   percent is a constant at a scope, which acts as pixels, or a σ term in a
-  band, which is a share. The length stays in the node's own box as its
+  band, which is a share. (`em(k)` is a length only in a font scale; any
+  other slot rejects it with `rejectEm`.) The length stays in the node's own box as its
   size, a fourth kind beside pixels, data and none (`OwnSize` in
   `ast/dims.ts`), and each reader of that size says what a length is to it:
   the type pass reads no data in it (`sizeForType`), a layout reads the size

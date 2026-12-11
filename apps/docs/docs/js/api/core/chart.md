@@ -256,7 +256,7 @@ gives a chart a scale of its own for some units.
 | `{ pct: { domain: [0, 100] } }`       | the scale of `pct`, over 0 to 100   |
 
 A record has one entry per unit, and each entry is a record of the parts of
-the unit's scale the chart states: `domain`, `color` and `size`. A part an entry
+the unit's scale the chart states: `domain`, `color`, `font` and `size`. A part an entry
 leaves out is the one around it, so an entry that states only a `color` owns
 no scale. An entry holds both parts at once:
 
@@ -308,6 +308,19 @@ With a stated domain, the stated top is what is drawn `size` long, so
 pixels wide whatever data is shown. Only the chart that owns the domain states
 a `size`: an entry with a `size` and no `domain` on a nested chart is an error,
 and so is a `size` under `discrete` or `continuous`.
+
+`font` is the unit's font range, a value of the [`Font`](/js/api/font) family.
+A `text` or a label whose `font` reads the unit is drawn through it, and
+`textStyle` restyles every text that names a [`TextStyle`](/js/api/core/theme):
+
+```ts
+chart(seafood, {
+  scales: { textStyle: { font: Font.styles({ base: { size: 15 } }) } },
+});
+chart(tree, {
+  scales: { depth: { font: Font.modular({ size: 20, ratio: 0.8 }) } },
+});
+```
 
 The two keys `discrete` and `continuous` name a kind of values, not a unit.
 Their `color` is the color range of every unit that states none of its own:
