@@ -4,7 +4,8 @@
 
 // Lengths (#1176 step 6): a size or a gap given as pixels (a number), as a
 // percent of the room it is laid out in, or as an `fr` weight, a share of
-// the nearest σ-scope.
+// the nearest σ-scope. A font size may also be an `em` length, a multiple of
+// the base size of the font scale it is read in (#1324).
 
 import * as Pwl from "./solver/pwl";
 import { Frontend } from "gofish-ir";
@@ -15,10 +16,11 @@ import { Frontend } from "gofish-ir";
 export const DEFAULT_CANVAS_SIZE = 400;
 
 /**
- * A length that is not plain pixels: a percent of a room plus pixels, or an
- * `fr` weight. Its wire form is its own fields: `{ type: "length",
- * percent, px }` or `{ type: "length", fr }`, which Python builds as a dict
- * and the engine reads as it is ({@link isLength}).
+ * A length that is not plain pixels: a percent of a room plus pixels, an
+ * `fr` weight, or an `em` multiple of a font scale's base size. Its wire
+ * form is its own fields: `{ type: "length", percent, px }`,
+ * `{ type: "length", fr }` or `{ type: "length", em }`, which Python builds
+ * as a dict and the engine reads as it is ({@link isLength}).
  */
 export class LengthValue {
   public readonly type = "length" as const;
@@ -28,15 +30,17 @@ export class LengthValue {
     /** Pixels added to the percent (`percent(n).offset(px)`). */
     public readonly px?: number,
     /** A weight: `fr` shares of the σ of the nearest scope. */
-    public readonly fr?: number
+    public readonly fr?: number,
+    /** A multiple of the base size of the font scale it is read in. */
+    public readonly em?: number
   ) {}
 
   /** This percent plus `px` pixels (CSS `calc(30% + 10px)`). An `fr`
-   *  weight takes no offset. */
+   *  weight and an `em` size take no offset. */
   offset(px: number): LengthValue {
-    if (this.fr !== undefined)
+    if (this.fr !== undefined || this.em !== undefined)
       throw new Error(
-        `fr(${this.fr}).offset(...): an fr weight takes no offset.`
+        `${printLength(this)}.offset(...): only a percent takes an offset.`
       );
     if (!Number.isFinite(px))
       throw new Error(
@@ -46,11 +50,13 @@ export class LengthValue {
   }
 
   toJSON(): Length {
-    return this.fr !== undefined
-      ? { type: "length", fr: this.fr }
-      : this.px === undefined || this.px === 0
-        ? { type: "length", percent: this.percent! }
-        : { type: "length", percent: this.percent!, px: this.px };
+    return this.em !== undefined
+      ? { type: "length", em: this.em }
+      : this.fr !== undefined
+        ? { type: "length", fr: this.fr }
+        : this.px === undefined || this.px === 0
+          ? { type: "length", percent: this.percent! }
+          : { type: "length", percent: this.percent!, px: this.px };
   }
 }
 
@@ -58,7 +64,12 @@ export class LengthValue {
 export type Length = Frontend.LengthIR;
 
 /** The fields of a length of either kind, each read where it is given. */
-type LengthFields = { percent?: number; px?: number; fr?: number };
+type LengthFields = {
+  percent?: number;
+  px?: number;
+  fr?: number;
+  em?: number;
+};
 
 /** `n` percent of the room the length is laid out in. */
 export const percent = (n: number): LengthValue => {
@@ -74,6 +85,19 @@ export const fr = (n: number): LengthValue => {
     throw new Error(`fr(n): n must be a finite number, 0 or more, got ${n}.`);
   return new LengthValue(undefined, undefined, n);
 };
+
+/** A font size `k` times the base size of the font scale it is read in
+ *  (CSS's `1.2em`): in `Font.styles`, the table's `base` size. It is read
+ *  only as a font size there; anywhere else it is an error. */
+export const em = (k: number): LengthValue => {
+  if (!(Number.isFinite(k) && k > 0))
+    throw new Error(`em(k): k must be a finite number above 0, got ${k}.`);
+  return new LengthValue(undefined, undefined, undefined, k);
+};
+
+/** The multiple `k` of the length `v` when it is `em(k)`. */
+export const emSize = (v: Length | LengthValue): number | undefined =>
+  (v as LengthFields).em;
 
 /** Whether `v` is a length (a {@link LengthValue}, or its wire form). */
 export const isLength = (v: unknown): v is Length | LengthValue =>
@@ -93,7 +117,8 @@ export const isFr = (v: Length | LengthValue): boolean =>
 /** `v` as it is written: `percent(30)`, `percent(30).offset(10)`,
  *  `fr(2)`. */
 export const printLength = (v: Length | LengthValue): string => {
-  const { percent: p, px, fr: k } = v as LengthFields;
+  const { percent: p, px, fr: k, em: e } = v as LengthFields;
+  if (e !== undefined) return `em(${e})`;
   if (k !== undefined) return `fr(${k})`;
   return px === undefined || px === 0
     ? `percent(${p})`
@@ -111,6 +136,7 @@ export const lengthIn = (
   room: () => Pwl.Value
 ): Pwl.Value => {
   if (typeof v === "number") return Pwl.constant(v);
+  rejectEm("this length", v);
   const { percent: p, px, fr: k } = v as LengthFields;
   if (k !== undefined) return Pwl.affine(k, 0);
   return Pwl.addConstant(Pwl.scale((p ?? 0) / 100, room()), px ?? 0);
@@ -159,10 +185,24 @@ export function checkLengths(
   for (const [key, v] of Object.entries(opts)) {
     const len = heldLength(v);
     if (len === undefined) continue;
+    rejectEm(`${what}'s ${key}`, len);
     if (!Object.hasOwn(fields, key) || !takesLength(fields[key].type))
       rejectLength(`${what}'s ${key}`, len);
   }
 }
+
+/** An `em` size where a length is read as a room's share: `em` is a font
+ *  size, measured from a font scale's base, and nothing else has one. */
+const rejectEm = (what: string, v: Length | LengthValue): void => {
+  const e = emSize(v);
+  if (e !== undefined)
+    throw new Error(
+      `${what} is em(${e}). An em length is a font size, k times the base ` +
+        `size of the font scale it is read in: write it as a size in ` +
+        `Font.styles ({ title: { size: em(${e}) } }). Here, give pixels, ` +
+        `percent(n) or fr(k).`
+    );
+};
 
 /** A length where only pixels are accepted, named for its message: `what`
  *  takes no percent or fr. */

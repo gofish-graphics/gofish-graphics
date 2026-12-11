@@ -249,7 +249,7 @@ def story_airport_hex_counts():
             layer(
                 [
                     region(fill=field("iata").count(), stroke="white").name("cell"),
-                    text(text=field("iata").count(), font_size=10).name("count"),
+                    text(text=field("iata").count(), font={"size": 10}).name("count"),
                 ]
             ).relate(
                 lambda cell, count: [

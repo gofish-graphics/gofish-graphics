@@ -22,17 +22,37 @@ export const Tone = Unit("tone", {
   domain: discrete(["ink", "muted", "accent", "paper"]),
 });
 
-/** The text styles of a figure, smallest to largest: `caption`, `label`,
- *  `body`, `subtitle`, `title`. `scales: { textStyle: { font } }` states
- *  their fonts. */
+/** The text styles of a figure, smallest to largest: `caption` (tick and
+ *  legend labels), `label` (axis titles), `dataLabel` (a mark's
+ *  `.label()`), `body` (a `text` mark), `subtitle`, `title`.
+ *  `scales: { textStyle: { font } }` states their fonts. */
 export const TextStyle = Unit("textStyle", {
-  domain: discrete(["caption", "label", "body", "subtitle", "title"]),
+  domain: discrete([
+    "caption",
+    "label",
+    "dataLabel",
+    "body",
+    "subtitle",
+    "title",
+  ]),
   traits: [ordered()],
 });
 
 /** The names of the built-in role units: keys every render reads, since
  *  the defaults of its marks and guides refer to them (`checkScaleKeys`). */
 export const ROLE_UNIT_NAMES: readonly string[] = [Tone.name!, TextStyle.name!];
+
+/** The fixed text styles the default fonts of marks and guides refer to. */
+export const DEFAULT_STYLE = {
+  /** Axis tick labels and legend labels. */
+  caption: TextStyle("caption"),
+  /** Axis titles. */
+  label: TextStyle("label"),
+  /** A mark's `.label()`. */
+  dataLabel: TextStyle("dataLabel"),
+  /** A `text` mark. */
+  body: TextStyle("body"),
+} as const;
 
 /** The fixed references the default options of marks and guides make. */
 export const DEFAULT_TONE = {

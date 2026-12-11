@@ -585,6 +585,36 @@ check(
 );
 
 check(
+  "a scales entry takes a font range: Font.styles with em sizes, or Font.modular",
+  validate(
+    chartWithOptions({
+      scales: {
+        textStyle: {
+          font: {
+            kind: "styles",
+            styles: {
+              base: { size: 15, family: "Georgia, serif" },
+              title: { size: { type: "length", em: 1.5 }, weight: 600 },
+            },
+          },
+        },
+        depth: { font: { kind: "modular", size: 20, ratio: 0.8, min: 10 } },
+      },
+    })
+  ).valid
+);
+check(
+  "a font range of an unknown kind, or a modular with no ratio, is rejected",
+  !validate(chartWithOptions({ scales: { d: { font: { kind: "ladder" } } } }))
+    .valid &&
+    !validate(
+      chartWithOptions({
+        scales: { d: { font: { kind: "modular", size: 20 } } },
+      })
+    ).valid
+);
+
+check(
   "chart options with a mistyped value rejected",
   !validate(chartWithOptions({ legend: "no" })).valid
 );
@@ -1239,7 +1269,7 @@ check(
   validate(
     chartWithLabel([
       { accessor: "amount", placement: "outset" },
-      { accessor: "count", placement: "center", fontWeight: "bold" },
+      { accessor: "count", placement: "center", font: { weight: "bold" } },
     ])
   ).valid
 );

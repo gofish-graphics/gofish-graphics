@@ -18,6 +18,7 @@ import {
 import type { HalfSize } from "./collide";
 import type { LabelBackdrop } from "./autoLabelColor";
 import type { DatumValueImpl } from "../data";
+import type { ResolvedFont } from "../font";
 
 /** A text outline painted behind the glyphs (SVG `paint-order: stroke`),
  *  so a label stays legible over lines and fills. */
@@ -66,10 +67,8 @@ export type LabelState = {
 
 export type LabelNodeOptions = {
   text: string;
-  fontSize: number;
-  fontFamily: string;
-  fontWeight?: number | string;
-  fontStyle?: string;
+  /** The font, resolved in the scopes of the mark it labels. */
+  font: ResolvedFont;
   /** The text color, or a function that picks it when the label is lowered
    *  (the auto color reads where the label landed), given the paint the
    *  label draws behind its own glyphs. */
@@ -118,14 +117,8 @@ export type LabelNode = {
  * about its anchor sits too, once its box is placed.
  */
 export function LabelText(opts: LabelNodeOptions): LabelNode {
-  const { text, fontSize, fontFamily, fontWeight, fontStyle } = opts;
-  const dims = estimateTextDimensions(
-    text,
-    fontSize,
-    fontFamily,
-    fontStyle,
-    fontWeight
-  );
+  const { text, font } = opts;
+  const dims = estimateTextDimensions(text, font);
   const haloPad = opts.halo ? (opts.halo.width ?? HALO.width) / 2 : 0;
   const bgPad: [number, number] =
     opts.background === undefined
@@ -250,10 +243,10 @@ export function LabelText(opts: LabelNodeOptions): LabelNode {
           x: gx,
           y: gy,
           text,
-          fontSize,
-          fontFamily,
-          fontStyle,
-          fontWeight,
+          fontSize: font.size,
+          fontFamily: font.family,
+          fontStyle: font.style,
+          fontWeight: font.weight,
           textAnchor: "start",
           dominantBaseline: "auto",
           role: roleFor(self.datum),

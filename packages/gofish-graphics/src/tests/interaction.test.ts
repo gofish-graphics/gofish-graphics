@@ -1747,7 +1747,7 @@ async function main() {
           rect({ w: 60, h: 90, fill: "#2ca02c" }),
           rect({ w: 60, h: 90, fill: "#e0a030" }),
         ]),
-        text({ x: 4, y: 120, fontSize: 16, text: live(() => "state: off") }),
+        text({ x: 4, y: 120, font: { size: 16 }, text: live(() => "state: off") }),
       ])
     );
     await settle();
@@ -1763,7 +1763,7 @@ async function main() {
     await gofish(thunkHost, { w: 320, h: 200 }, () =>
       layer([
         spreadX({ spacing: 18 }, [rect({ w: 60, h: 90, fill: "#00f" })]),
-        text({ x: 4, y: 120, fontSize: 16, text: "thunk" }),
+        text({ x: 4, y: 120, font: { size: 16 }, text: "thunk" }),
       ])
     );
     await settle();
@@ -1905,7 +1905,7 @@ async function main() {
       )
       // The panel-B readout: a text tier whose CONTENT is a live channel.
       .layer(
-        text({ text: live(() => p.datum()?.[0]?.species ?? ""), fontSize: 14 })
+        text({ text: live(() => p.datum()?.[0]?.species ?? ""), font: { size: 14 } })
       )
       .render(container, { w: 300, h: 300 });
     await settle();

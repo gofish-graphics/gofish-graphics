@@ -57,7 +57,7 @@ export const Grid: StoryObj = {
     const swatch = (fill: any, name: string) =>
       spread({ dir: "y", spacing: 6, alignment: "middle" }, [
         rect({ w: 64, h: 64, fill, stroke: "black", strokeWidth: 1 }),
-        text({ text: name, fontSize: 12 }),
+        text({ text: name, font: { size: 12 } }),
       ]);
     spread({ dir: "x", spacing: 16 }, [
       swatch(Pattern.lines, "lines"),
@@ -286,8 +286,7 @@ export const PatternText: StoryObj = {
       .mark(
         text({
           text: "GoFish",
-          fontSize: 72,
-          fontWeight: "bold",
+          font: { size: 72, weight: "bold" },
           fill: Pattern.lines({ gap: 3, width: 1.5 }),
         })
       )

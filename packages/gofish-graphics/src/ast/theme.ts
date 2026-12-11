@@ -15,7 +15,26 @@
  * and `TextStyle` (`ast/roles.ts`); a theme sets only the roles' ranges.
  */
 import { palette } from "../families/color";
+import { styles } from "../families/font";
+import { em } from "./length";
 import type { Scales } from "./scaleScopes";
+
+/** The text styles of the built-in themes: a hand-tuned table in `em`
+ *  from a 12 pixel base, small steps below the body size and larger ones
+ *  above it. The sizes are the ones GoFish drew before text styles: tick
+ *  and legend labels 10 pixels, axis titles and data labels 11, a text
+ *  mark 12. A data label keeps its own family. */
+const textStyle = {
+  font: styles({
+    base: { size: 12, family: "system-ui, sans-serif" },
+    caption: { size: em(10 / 12) }, // 10 px
+    label: { size: em(11 / 12) }, // 11 px
+    dataLabel: { size: em(11 / 12), family: "source-sans-pro, sans-serif" },
+    body: { size: em(1) }, // 12 px
+    subtitle: { size: em(14 / 12) }, // 14 px
+    title: { size: em(1.5), weight: 600 }, // 18 px
+  }),
+};
 
 /** The light theme, the default: black ink, gray guides, the first color
  *  of the default categorical palette for a mark with no fill, and a white
@@ -29,6 +48,7 @@ export const light = {
       paper: "white",
     }),
   },
+  textStyle,
 } satisfies Scales;
 
 /** The dark theme: light ink and guides on a near-black page. */
@@ -41,4 +61,5 @@ export const dark = {
       paper: "#16161d",
     }),
   },
+  textStyle,
 } satisfies Scales;

@@ -38,7 +38,7 @@ def node(label: str):
                 stroke="#457b9d",
                 stroke_width=2,
             ).name("box"),
-            text(text=label, font_size=14, fill="#1d3557").name("label"),
+            text(text=label, font={"size": 14}, fill="#1d3557").name("label"),
         ],
         w=76,
         h=40,
@@ -105,9 +105,9 @@ def story_node_link():
                 .name("e3")
                 .z_order(-1),
                 # ── tier 3: edge labels ─────────────────────────────────────
-                text(text="open", font_size=11, fill="#607d8b").name("t1"),
-                text(text="run", font_size=11, fill="#607d8b").name("t2"),
-                text(text="drop", font_size=11, fill="#607d8b").name("t3"),
+                text(text="open", font={"size": 11}, fill="#607d8b").name("t1"),
+                text(text="run", font={"size": 11}, fill="#607d8b").name("t2"),
+                text(text="drop", font={"size": 11}, fill="#607d8b").name("t3"),
             ],
             x=20,
             y=20,

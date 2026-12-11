@@ -38,9 +38,10 @@ _OPTION_TYPES: Dict[str, Any] = {
     "LengthEntryOptions": ("object", {"title": ("title", None)}),
     "AxisInterval": ("object", {"min": ("min", None), "center": ("center", None), "max": ("max", None), "size": ("size", None), "embedded": ("embedded", None)}),
     "FieldPredicate": ("object", {"field": ("field", None), "between": ("between", None), "closed": ("closed", None)}),
-    "Length": ("object", {"type": ("type", None), "percent": ("percent", None), "px": ("px", None), "fr": ("fr", None)}),
+    "Length": ("object", {"type": ("type", None), "percent": ("percent", None), "px": ("px", None), "fr": ("fr", None), "em": ("em", None)}),
+    "FontSpec": ("object", {"size": ("size", ("ref", "Length")), "family": ("family", None), "weight": ("weight", None), "style": ("style", None)}),
     "Scales": ("record", ("ref", "ScaleEntry")),
-    "ScaleEntry": ("object", {"domain": ("domain", ("ref", "ExtentDomain")), "color": ("color", ("ref", "Color")), "size": ("size", None)}),
+    "ScaleEntry": ("object", {"domain": ("domain", ("ref", "ExtentDomain")), "color": ("color", ("ref", "Color")), "font": ("font", ("ref", "Font")), "size": ("size", None)}),
     "ExtentDomain": ("object", {"kind": ("kind", None), "rounded": ("rounded", None)}),
     "Color": ("tagged", "_tag", {"palette": ("object", {"_tag": ("_tag", None), "values": ("values", ("either", ("array", ("class", (("UnitValue", None),), ("ref", "Pattern"))), ("record", ("class", (("UnitValue", None),), ("ref", "Pattern")))))}), "gradient": ("object", {"_tag": ("_tag", None), "stops": ("stops", None)})}),
     "ChartOptions": ("object", {"w": ("w", ("ref", "Length")), "h": ("h", ("ref", "Length")), "coord": ("coord", None), "axes": ("axes", ("ref", "AxesOptions")), "legend": ("legend", ("ref", "LegendOptions")), "padding": ("padding", None), "scales": ("scales", ("ref", "Scales")), "effect": ("effect", ("either", ("array", ("ref", "Effect")), ("ref", "Effect"))), "schema": ("schema", None)}),
@@ -56,6 +57,7 @@ _OPTION_TYPES: Dict[str, Any] = {
     "Shape": ("tagged", "kind", {"box": ("object", {"kind": ("kind", None), "rx": ("rx", None), "ry": ("ry", None)}), "oval": ("object", {"kind": ("kind", None)}), "fillet": ("object", {"kind": ("kind", None), "radius": ("radius", None), "neck": ("neck", None), "holes": ("holes", None)}), "blob": ("object", {"kind": ("kind", None), "convexity": ("convexity", None), "connection": ("connection", None), "neck": ("neck", None), "holes": ("holes", None), "separate": ("separate", None)})}),
     "Placement": ("tagged", "kind", {"around": ("object", {"kind": ("kind", None), "directions": ("directions", None), "side": ("side", None), "offset": ("offset", None)}), "along": ("object", {"kind": ("kind", None), "at": ("at", None), "side": ("side", None), "orient": ("orient", None), "offset": ("offset", None)}), "start": ("object", {"kind": ("kind", None), "offset": ("offset", None)}), "end": ("object", {"kind": ("kind", None), "offset": ("offset", None)}), "interior": ("object", {"kind": ("kind", None)})}),
     "Baseline": ("tagged", "kind", {"start": ("object", {"kind": ("kind", None)}), "end": ("object", {"kind": ("kind", None)}), "middle": ("object", {"kind": ("kind", None)}), "wiggle": ("object", {"kind": ("kind", None)}), "at": ("object", {"kind": ("kind", None), "part": ("part", None), "point": ("point", None)})}),
+    "Font": ("tagged", "kind", {"styles": ("object", {"kind": ("kind", None), "styles": ("styles", ("record", ("ref", "FontSpec")))}), "modular": ("object", {"kind": ("kind", None), "size": ("size", None), "ratio": ("ratio", None), "min": ("min", None)})}),
     "Spacing": ("tagged", "kind", {"box": ("object", {"kind": ("kind", None), "gap": ("gap", ("ref", "Length"))}), "pitch": ("object", {"kind": ("kind", None), "distance": ("distance", ("ref", "Length")), "at": ("at", None)})}),
     "Pattern": ("tagged", "kind", {"lines": ("object", {"kind": ("kind", None), "angle": ("angle", None), "gap": ("gap", None), "width": ("width", None), "color": ("color", None), "background": ("background", None), "anchor": ("anchor", None)}), "cross": ("object", {"kind": ("kind", None), "angle": ("angle", None), "gap": ("gap", None), "width": ("width", None), "color": ("color", None), "background": ("background", None), "anchor": ("anchor", None)}), "dots": ("object", {"kind": ("kind", None), "gap": ("gap", None), "r": ("r", None), "color": ("color", None), "background": ("background", None), "anchor": ("anchor", None)}), "solid": ("object", {"kind": ("kind", None), "color": ("color", None), "background": ("background", None), "anchor": ("anchor", None)}), "repeat": ("object", {"kind": ("kind", None), "unit": ("unit", None), "spacing": ("spacing", None), "angle": ("angle", None), "background": ("background", None), "anchor": ("anchor", None)})}),
 }
@@ -351,7 +353,7 @@ def petal(*, debug: Optional[bool] = None, x: Optional[int | float | str] = None
             _kw[_k] = _v
     return Mark("petal", **_kw)
 
-def text(*, debug: Optional[bool] = None, x: Optional[int | float | str] = None, cx: Optional[int | float | str] = None, x2: Optional[int | float | str] = None, w: Optional[int | float | str] = None, em_x: Optional[bool] = None, y: Optional[int | float | str] = None, cy: Optional[int | float | str] = None, y2: Optional[int | float | str] = None, h: Optional[int | float | str] = None, em_y: Optional[bool] = None, dims: Optional[dict] = None, effect: Optional[dict | list] = None, key: Optional[str] = None, text: str, fill: Optional[str | dict] = None, stroke: Optional[str | dict] = None, stroke_width: Optional[float] = None, font_size: Optional[float] = None, font_family: Optional[str] = None, font_style: Optional[str] = None, font_weight: Optional[float | str] = None, debug_bounding_box: Optional[bool] = None, rotate: Optional[float] = None, text_anchor: Optional[str] = None) -> Mark:
+def text(*, debug: Optional[bool] = None, x: Optional[int | float | str] = None, cx: Optional[int | float | str] = None, x2: Optional[int | float | str] = None, w: Optional[int | float | str] = None, em_x: Optional[bool] = None, y: Optional[int | float | str] = None, cy: Optional[int | float | str] = None, y2: Optional[int | float | str] = None, h: Optional[int | float | str] = None, em_y: Optional[bool] = None, dims: Optional[dict] = None, effect: Optional[dict | list] = None, key: Optional[str] = None, text: str, fill: Optional[str | dict] = None, stroke: Optional[str | dict] = None, stroke_width: Optional[float] = None, font: Optional[str | dict] = None, debug_bounding_box: Optional[bool] = None, rotate: Optional[float] = None, text_anchor: Optional[str] = None) -> Mark:
     """A text label. Box geometry via the shared dims channels positions the text anchor.
 
     Args:
@@ -373,10 +375,7 @@ def text(*, debug: Optional[bool] = None, x: Optional[int | float | str] = None,
         fill: Fill paint: a color, a field name or accessor for a color scale, or a pattern (`Pattern.lines()`). A CSS color name read from data is a category like any other, so give a literal color as a constant. Default "black".
         stroke: Stroke paint: a color, a field name or accessor for a color scale, or a pattern, as for `fill`.
         stroke_width: Stroke width in pixels. Default 0.
-        font_size: Font size in pixels. Default 12.
-        font_family: Font family. Default "system-ui, sans-serif".
-        font_style: Raw CSS font-style (e.g. "italic").
-        font_weight: CSS font-weight (e.g. 300, 700, "bold").
+        font: The text's font: a text style (TextStyle("title")), a field name or accessor whose value the field's `font` range maps (a `scales` entry's Font.modular or Font.styles), or a literal font ({ size: 14, family: "Georgia, serif", weight: 600, style: "italic" }). A field the font leaves out is filled in from TextStyle("body"). Omitted, TextStyle("body"): 12 pixels, system-ui, in the default theme.
         debug_bounding_box: Draw the text's bounding box, for layout debugging. Default false.
         rotate: Rotation in degrees, clockwise on screen, about the text anchor. Default 0.
         text_anchor: Where the text anchor — the local origin `rotate` pivots about and `x` places — sits along the string: its first character, center, or last character. `cx` places the center of the text's box whatever the anchor. Default "start".
@@ -401,10 +400,7 @@ def text(*, debug: Optional[bool] = None, x: Optional[int | float | str] = None,
         ("fill", _channel(_to_wire(("ref", "Pattern"), fill, "fill"))),
         ("stroke", _channel(_to_wire(("ref", "Pattern"), stroke, "stroke"))),
         ("strokeWidth", stroke_width),
-        ("fontSize", font_size),
-        ("fontFamily", font_family),
-        ("fontStyle", font_style),
-        ("fontWeight", font_weight),
+        ("font", _channel(_to_wire(("ref", "FontSpec"), font, "font"))),
         ("debugBoundingBox", debug_bounding_box),
         ("rotate", rotate),
         ("textAnchor", text_anchor),
@@ -1080,7 +1076,7 @@ def _stack_combinator_opts(*, x: Optional[int | float | str] = None, cx: Optiona
             opts[_k] = _v
     return opts
 
-def _label_opts(*, placement: Optional[str | dict] = None, avoiding: Optional[Any] = None, halo: Optional[dict] = None, background: Optional[dict] = None, font_size: Optional[float] = None, color: Optional[str] = None, offset: Optional[float] = None, rotate: Optional[float] = None, font_family: Optional[str] = None, font_weight: Optional[float | str] = None, font_style: Optional[str] = None) -> Dict[str, Any]:
+def _label_opts(*, placement: Optional[str | dict] = None, avoiding: Optional[Any] = None, halo: Optional[dict] = None, background: Optional[dict] = None, font: Optional[UnitValue | dict] = None, color: Optional[str | UnitValue] = None, offset: Optional[float] = None, rotate: Optional[float] = None) -> Dict[str, Any]:
     """Options of one .label(accessor, **options) call.
 
     Args:
@@ -1088,13 +1084,10 @@ def _label_opts(*, placement: Optional[str | dict] = None, avoiding: Optional[An
         avoiding: Nodes a Placement label keeps off, beside the labeled marks and the other labels: a list of nodes or refs, or a `selectAll(name)` selection. A position string ignores it.
         halo: An outline drawn behind the glyphs, so a line under the label does not run through the text. An empty object draws the default halo.
         background: A filled box drawn behind the text. An empty object draws the default box. A Placement label counts the box as part of the label when it looks for a free spot.
-        font_size: Font size in pixels.
-        color: Label color. Omitted, it is chosen to contrast with the mark.
+        font: The label's font: a text style (TextStyle("title")), or a literal font ({ size: 14, weight: 600 }) filled in field by field from the label's own text style. Omitted, TextStyle("dataLabel").
+        color: Label color: a color, or a role (Tone("ink")), drawn with the color its scopes give it. Omitted, it is chosen to contrast with the mark.
         offset: Pixels between the mark and the label. At a position string it is the distance from the shape's edge, 6 when omitted. A Placement strategy's own `offset` overrides it; omitted in both, a Placement label is 3 pixels from the outline (4 for Placement.start and Placement.end).
         rotate: Rotation in degrees, clockwise on screen.
-        font_family: Font family of the label's text node. Omitted, the elaborator's own font family.
-        font_weight: Font weight, e.g. "bold" or a numeric weight.
-        font_style: Font style, e.g. "italic".
     """
     opts: Dict[str, Any] = {}
     for _k, _v in [
@@ -1102,13 +1095,10 @@ def _label_opts(*, placement: Optional[str | dict] = None, avoiding: Optional[An
         ("avoiding", avoiding),
         ("halo", _to_wire(("object", {"color": ("color", None), "width": ("width", None)}), halo, "halo")),
         ("background", _to_wire(("object", {"fill": ("fill", None), "padding": ("padding", None)}), background, "background")),
-        ("fontSize", font_size),
+        ("font", _to_wire(("class", (("UnitValue", None),), ("ref", "FontSpec")), font, "font")),
         ("color", color),
         ("offset", offset),
         ("rotate", rotate),
-        ("fontFamily", font_family),
-        ("fontWeight", font_weight),
-        ("fontStyle", font_style),
     ]:
         if _v is not None:
             opts[_k] = _v

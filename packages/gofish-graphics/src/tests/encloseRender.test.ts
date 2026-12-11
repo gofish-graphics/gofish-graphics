@@ -625,8 +625,8 @@ console.log("\n# an enclose passes its members' origin up unchanged");
   // siblings' baseline.
   {
     const dl = await spread({ dir: "x", spacing: 10, alignment: "baseline" }, [
-      text({ text: "Hello", fontSize: 20 }),
-      enclose(o, [text({ text: "World", fontSize: 20 })]),
+      text({ text: "Hello", font: { size: 20 } }),
+      enclose(o, [text({ text: "World", font: { size: 20 } })]),
     ]).toDisplayList({ w: 300, h: 100 });
     const [hello, world] = items(dl).filter(
       (it) => it.kind === "text"

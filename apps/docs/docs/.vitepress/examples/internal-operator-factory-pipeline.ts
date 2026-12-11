@@ -12,9 +12,8 @@ const OUT = "#d65a4a";
 const lbl = (text, size, fill, weight) =>
   gf.text({
     text,
-    fontSize: size || 12,
+    font: { size: size || 12, weight: weight || "normal" },
     fill: fill || "#444",
-    fontWeight: weight || "normal",
     textAnchor: "middle",
   });
 
@@ -31,7 +30,7 @@ const filledPill = (label, fill, w) =>
           strokeWidth: 1.5,
         })
         .name("r"),
-      gf.text({ text: label, fill: "white", fontSize: 12 }).name("t"),
+      gf.text({ text: label, fill: "white", font: { size: 12 } }).name("t"),
     ])
     .relate(({ r, t }) => [
       gf.Constraint.align({ x: "middle", y: "middle" }, [r, t]),
@@ -50,7 +49,7 @@ const outlinePill = (label, color, w) =>
           rx: 4,
         })
         .name("r"),
-      gf.text({ text: label, fill: color, fontSize: 11 }).name("t"),
+      gf.text({ text: label, fill: color, font: { size: 11 } }).name("t"),
     ])
     .relate(({ r, t }) => [
       gf.Constraint.align({ x: "middle", y: "middle" }, [r, t]),

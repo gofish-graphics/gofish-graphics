@@ -69,7 +69,7 @@ export const Concordance: StoryObj<Args> = {
           baseline: Baseline.at(0, 0.5),
         })
       )
-      .mark(text({ text: "word", fontSize: 13, fill: "role" }))
+      .mark(text({ text: "word", font: { size: 13 }, fill: "role" }))
       .render(container);
     return container;
   },
@@ -130,7 +130,7 @@ export const PyramidWithAgeLabels: StoryObj<Args> = {
           ? // A column 40 px wide, the label centered in it.
             spread({ dir: "y", spacing: 0, alignment: "middle" }, [
               rect({ w: 40, h: 0, fill: "none" }),
-              text({ text: d[0].age, fontSize: 11 }),
+              text({ text: d[0].age, font: { size: 11 } }),
             ])
           : rect({ w: "people", fill: "part" })(d)
       )

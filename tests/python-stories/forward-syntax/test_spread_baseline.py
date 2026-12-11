@@ -83,7 +83,7 @@ def story_concordance():
             spread(by="line", dir="y", spacing=6),
             spread(by="at", dir="x", spacing=4, baseline=Baseline.at(0, 0.5)),
         )
-        .mark(text(text="word", font_size=13, fill="role")),
+        .mark(text(text="word", font={"size": 13}, fill="role")),
         {},
     )
 
@@ -94,7 +94,7 @@ def _age_or_bar(d):
         return spread(
             [
                 rect(w=40, h=0, fill="none"),
-                text(text=d[0]["age"], font_size=11),
+                text(text=d[0]["age"], font={"size": 11}),
             ],
             dir="y",
             spacing=0,

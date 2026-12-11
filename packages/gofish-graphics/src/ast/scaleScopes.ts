@@ -38,6 +38,7 @@ import { unitVarNames, type Quantity, type UnitVar } from "./measure";
 import { getQuantity, getValueField, isValue } from "./data";
 import { ROLE_UNIT_NAMES } from "./roles";
 import type { Size } from "./dims";
+import type { Font as FontRange } from "../families/font";
 import type {
   Color as ColorRange,
   GradientScale,
@@ -88,6 +89,8 @@ export type ScaleEntry = {
   domain?: DomainStatement;
   /** The range of the unit's color scale: a palette or a gradient. */
   color?: ColorRange;
+  /** The range of the unit's font scale: `Font.styles` or `Font.modular`. */
+  font?: FontRange;
   /** How long, in pixels, the top of the unit's domain is drawn: it fixes
    *  the unit's pixels per unit of data in the scope that owns the unit. */
   size?: number;
@@ -114,7 +117,7 @@ const KIND_KEYS: ReadonlySet<string> = new Set(["discrete", "continuous"]);
 /** Whether a key of `scales` names a kind of values, not a unit. */
 export const isKindKey = (key: string): boolean => KIND_KEYS.has(key);
 
-const ENTRY_KEYS = ["domain", "color", "size"];
+const ENTRY_KEYS = ["domain", "color", "font", "size"];
 
 /**
  * Check the shape of a `scales` option before anything reads it, with an
@@ -141,7 +144,7 @@ export const checkScalesShape = (scales: unknown, where: string): void => {
     if (typeof entry !== "object" || entry === null || Array.isArray(entry))
       throw new Error(
         `${at} is ${JSON.stringify(entry)}. An entry is a record of the ` +
-          `parts it states: { domain?, color?, size? }.`
+          `parts it states: { domain?, color?, font?, size? }.`
       );
     for (const part of Object.keys(entry))
       if (!ENTRY_KEYS.includes(part))
@@ -149,7 +152,7 @@ export const checkScalesShape = (scales: unknown, where: string): void => {
           `${at} has the key "${part}". An entry takes ` +
             `${ENTRY_KEYS.map((k) => `"${k}"`).join(", ")}.`
         );
-    const { domain, color, size } = entry as ScaleEntry;
+    const { domain, color, font, size } = entry as ScaleEntry;
     if (
       size !== undefined &&
       !(typeof size === "number" && Number.isFinite(size) && size > 0)
@@ -165,6 +168,13 @@ export const checkScalesShape = (scales: unknown, where: string): void => {
             `unit, so it takes only a color. A size is the length of one ` +
             `field's values: state it on the field's own entry, ` +
             `{ <field>: { size: ${size} } }.`
+        );
+      if (font !== undefined)
+        throw new Error(
+          `${at} states a font. "${key}" names a kind of values, not a ` +
+            `unit, so it takes only a color. State the font on the unit ` +
+            `it is for: { <field>: { font: ... } }, or { textStyle: ` +
+            `{ font: Font.styles(...) } } for the text styles.`
         );
       if (domain !== undefined)
         throw new Error(
@@ -282,10 +292,11 @@ export type ScopedNode = ScopeSpaced & {
   _scales?: Scales;
   /** Whether it is a chart's box (else a `layer`), for an error's word. */
   _chartBox?: boolean;
-  /** A node's data-valued paints, the ones its patterns read included,
-   *  whose columns a key can name (`GoFishNode.dataPaints`, which the color
-   *  pass binds). */
-  dataPaints?(): readonly unknown[];
+  /** A node's data values that a range maps, whose columns a key can
+   *  name: its data-valued paints, the ones its patterns read included,
+   *  which the color pass binds, and a data-valued font
+   *  (`GoFishNode.scaledValues`). */
+  scaledValues?(): readonly unknown[];
 };
 
 /** The type a node draws on `axis` in its own scope, which its axis is
@@ -453,7 +464,7 @@ const scaleNamesUnder = (node: ScopedNode, named: ScaleNames): void => {
       named.units.add(v);
       add(unitVarNames(v));
     }
-    for (const paint of n.dataPaints?.() ?? []) {
+    for (const paint of n.scaledValues?.() ?? []) {
       const names = colorNames(paint);
       if (names.length > 0) add(names);
     }

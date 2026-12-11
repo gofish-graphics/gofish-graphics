@@ -75,8 +75,7 @@ function buildSubtree(node: TreeNode, depth: number): any {
     }).name("box"),
     text({
       text: node.name,
-      fontSize: 11,
-      fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
+      font: { size: 11, family: "ui-monospace, SFMono-Regular, Menlo, monospace" },
       fill: "#1d3557",
     }).name("label"),
   ]).relate(({ box, label }) => [

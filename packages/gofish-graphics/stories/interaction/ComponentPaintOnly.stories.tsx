@@ -66,7 +66,7 @@ export const Default: StoryObj<Args> = {
       text({
         x: 4,
         y: 158,
-        fontSize: 16,
+        font: { size: 16 },
         fill: "#333",
         text: live(() => (on() ? "state: on" : "state: off")),
       }),

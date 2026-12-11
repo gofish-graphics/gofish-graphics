@@ -106,8 +106,7 @@ const ArrayEntry = createMark(
       ellipse({ w: 26, h: 26, fill: "rgba(255,255,255,0.6)" }).name("circle"),
       text({
         text: String(value),
-        fontFamily: "serif",
-        fontSize: 14,
+        font: { family: "serif", size: 14 },
         fill: highlight ? "orangered" : "black",
       }).name("label"),
     ]).relate(({ body, circle, label }) => [
@@ -209,10 +208,7 @@ export const InsertionSort: StoryObj = {
           // Text's default font-size of 14.
           text({
             text: stageLabel(stage, stages.length),
-            fontFamily: "serif",
-            fontStyle: "italic",
-            fontWeight: 300,
-            fontSize: 14,
+            font: { family: "serif", style: "italic", weight: 300, size: 14 },
             fill: "gray",
           }),
           ref(rowNames[stage]),

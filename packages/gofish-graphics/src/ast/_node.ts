@@ -19,6 +19,7 @@ import {
   scopeSpaceOf,
   startsScope,
   statedDomain,
+  type ScaleEntry,
   type Scales,
 } from "./scaleScopes";
 import { nice as d3Nice } from "d3-array";
@@ -71,7 +72,7 @@ import {
   BAKE_BOUNDARY_TYPES,
   COMPOSITE_TYPES,
 } from "./coordinateTransforms/bake";
-import type { DisplayList } from "gofish-ir";
+import { Frontend, type DisplayList } from "gofish-ir";
 import { setLiveSlots } from "../interaction/liveSlots";
 import { walkItems } from "../interaction/runtime";
 import { readLive, sharedDecision } from "../interaction/live";
@@ -100,6 +101,17 @@ import {
 } from "./schema";
 import { DatumValueImpl } from "./data";
 import * as Theme from "./theme";
+import type { Font as FontRange } from "../families/font";
+import {
+  completeFont,
+  fillFont,
+  fontThrough,
+  isFontSpec,
+  literalFont,
+  rejectRemovedFontOptions,
+  type PartialFont,
+  type ResolvedFont,
+} from "./font";
 import {
   hasOrigin,
   CONTINUOUS,
@@ -325,10 +337,37 @@ const emptyColorValues = (): ColorValues => ({
   midpoints: new Set(),
 });
 
-/** Whether a `scales` option states a color: an entry's or a kind key's. */
-const statesColor = (scales: Scales | undefined): boolean =>
+/** Whether a `scales` option states a range: an entry's or a kind key's
+ *  `color`, or an entry's `font`. */
+const statesRange = (scales: Scales | undefined): boolean =>
   typeof scales === "object" &&
-  Object.values(scales).some((entry) => entry?.color !== undefined);
+  Object.values(scales).some(
+    (entry) =>
+      entry?.color !== undefined ||
+      (entry as ScaleEntry | undefined)?.font !== undefined
+  );
+
+/** The font ranges `statements` (nearest first) state in an entry one of
+ *  `names` answers to, nearest first: the walk {@link rangeAround} makes
+ *  for a color, over the `font` part. There is no kind key for a font. */
+const fontRangesAround = (
+  statements: readonly Scales[],
+  names: ReadonlySet<string>
+): FontRange[] => {
+  const out: FontRange[] = [];
+  for (const scales of statements) {
+    if (typeof scales !== "object") continue;
+    for (const [key, entry] of Object.entries(scales)) {
+      const font = (entry as ScaleEntry | undefined)?.font;
+      if (!isKindKey(key) && font !== undefined && names.has(key)) {
+        Frontend.checkStrategy("Font", font, `scales.${key}.font`);
+        out.push(font);
+        break;
+      }
+    }
+  }
+  return out;
+};
 
 /** The statements every render is drawn inside, outermost: the light
  *  theme (`ast/theme.ts`), as if a chart around the render stated it. */
@@ -1693,7 +1732,7 @@ export class GoFishNode {
    *  `scales` records around this node that state a color (an entry's
    *  `color` or a kind key's), nearest first, its own included. A node
    *  that states none shares its parent's list. */
-  private _colorStatements?: readonly Scales[];
+  private _statements?: readonly Scales[];
 
   /** The color scope a color value of this node is mapped in: the nearest
    *  scope around it that owns the value's scale (`scales`,
@@ -1773,10 +1812,8 @@ export class GoFishNode {
       const isScope = n === this || startsScope(n._scales);
       n._colorScales = isScope ? new Map() : undefined;
       n._colorScopes = isScope ? [n, ...outer] : outer;
-      const around = parent?._colorStatements ?? OUTERMOST_STATEMENTS;
-      n._colorStatements = statesColor(n._scales)
-        ? [n._scales!, ...around]
-        : around;
+      const around = parent?._statements ?? OUTERMOST_STATEMENTS;
+      n._statements = statesRange(n._scales) ? [n._scales!, ...around] : around;
       gather(n.patterns);
       for (const h of n.paintHolders()) {
         const held = h.heldDataPaints();
@@ -1808,7 +1845,7 @@ export class GoFishNode {
       Map<ColorDomain, ColorUnit>
     >();
     for (const n of nodes) {
-      const statements = n._colorStatements!;
+      const statements = n._statements!;
       let byDomain = drawnUnder.get(statements);
       if (byDomain === undefined)
         drawnUnder.set(statements, (byDomain = new Map()));
@@ -1847,7 +1884,7 @@ export class GoFishNode {
       for (const h of n.paintHolders())
         for (const paint of h.heldDataPaints()) {
           if (!isUnitValue(paint) || h._paintScales?.has(paint)) continue;
-          const drawn = roleColor(paint, n.colorStatements());
+          const drawn = roleColor(paint, n.statements());
           (h._paintScales ??= new Map()).set(paint, {
             color: new Map(
               drawn === undefined ? [] : [[getValue(paint), drawn]]
@@ -1857,15 +1894,64 @@ export class GoFishNode {
         }
   }
 
-  /** The `scales` statements around this node, nearest first, which the
-   *  color pass set (`resolveColorScale`); for a node made after the pass,
-   *  its own `scales` first and then its parent's. */
-  private colorStatements(): readonly Scales[] {
-    if (this._colorStatements !== undefined) return this._colorStatements;
-    const around = this.parent?.colorStatements() ?? OUTERMOST_STATEMENTS;
-    return (this._colorStatements = statesColor(this._scales)
+  /** The `scales` statements around this node that state a range,
+   *  nearest first, which the color pass set (`resolveColorScale`); for a
+   *  node made after the pass, its own `scales` first and then its
+   *  parent's. */
+  private statements(): readonly Scales[] {
+    if (this._statements !== undefined) return this._statements;
+    const around = this.parent?.statements() ?? OUTERMOST_STATEMENTS;
+    return (this._statements = statesRange(this._scales)
       ? [this._scales!, ...around]
       : around);
+  }
+
+  /**
+   * The font a text at this node is drawn in, given its `font` option
+   * (`font`: a value of a unit such as `TextStyle("title")`, a value read
+   * from a column, a literal font, or nothing) and its text style
+   * (`style`, the default its kind of mark or guide refers to, as
+   * `TextStyle("body")` for a `text`). A value is read through the font
+   * ranges stated for its unit in the statements around this node, as a
+   * color is ({@link fontRangesAround}, `fontThrough`); a field the font
+   * leaves out is filled in from the style. `what` names the option for a
+   * message.
+   */
+  public font(
+    font: unknown,
+    style: DatumValueImpl,
+    what: string
+  ): ResolvedFont {
+    const statements = this.statements();
+    const through = (v: DatumValueImpl): PartialFont =>
+      fontThrough(
+        getValue(v),
+        v.fieldType?.HasLevels?.levels ?? [],
+        fontRangesAround(statements, new Set(colorNames(v)))
+      );
+    const own: PartialFont =
+      font === undefined
+        ? {}
+        : isValue(font)
+          ? through(font as DatumValueImpl)
+          : isFontSpec(font)
+            ? literalFont(font, what)
+            : (() => {
+                throw new Error(
+                  `${what} is ${JSON.stringify(font)}. A font is a text ` +
+                    `style (TextStyle("title")), a field, or a literal ` +
+                    `font ({ size: 14, weight: 600 }).`
+                );
+              })();
+    return completeFont(fillFont(through(style), own), what);
+  }
+
+  /** The data values of this node that a range maps, whose columns a key
+   *  of `scales` can name: its data-valued paints ({@link dataPaints})
+   *  and a data-valued font. */
+  public scaledValues(): unknown[] {
+    const font = (this.args as { font?: unknown } | undefined)?.font;
+    return isValue(font) ? [...this.dataPaints(), font] : this.dataPaints();
   }
 
   /** Draw this node, made after the color pass to dress `content` (a ring
@@ -1873,7 +1959,7 @@ export class GoFishNode {
    *  axes and legends are the chart's, so a theme its `scales` states
    *  restyles them too, though the ring is around the chart's node. */
   public INTERNAL_dress(content: GoFishNode): void {
-    this._colorStatements ??= content._colorStatements;
+    this._statements ??= content._statements;
   }
 
   /** The color a value of a unit written by hand (`Tone("muted")`) is
@@ -1881,7 +1967,7 @@ export class GoFishNode {
    *  guide drawn straight into the display list (a polar axis), which has
    *  no node of its own to hold the paint. */
   public roleColor(value: DatumValueImpl): string | undefined {
-    const paint = roleColor(value, this.colorStatements());
+    const paint = roleColor(value, this.statements());
     return typeof paint === "string" ? paint : undefined;
   }
 
@@ -4415,6 +4501,7 @@ export class GoFishNode {
     options?: LabelOptions,
     call: object = {}
   ): this {
+    rejectRemovedFontOptions(options as Record<string, unknown>, ".label()");
     (this._labels ??= []).push({
       accessor,
       ...withKindValues(options),

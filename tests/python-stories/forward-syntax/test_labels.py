@@ -40,7 +40,7 @@ def story_center():
         )
         .mark(
             rect(h="count", fill="species").label(
-                "count", placement="center", font_size=10
+                "count", placement="center", font={"size": 10}
             )
         ),
         {},
@@ -69,7 +69,7 @@ def story_below():
         )
         .mark(
             rect(w="count", fill="species").label(
-                "count", placement="outset-bottom", font_size=9
+                "count", placement="outset-bottom", font={"size": 9}
             )
         ),
         {},
@@ -89,7 +89,7 @@ def story_left():
             rect(w="count", fill="species").label(
                 "count",
                 placement="outset-left",
-                font_size=9,
+                font={"size": 9},
                 offset=13,
             )
         ),
@@ -123,7 +123,7 @@ def story_above_start():
         )
         .mark(
             rect(h="count", fill="species").label(
-                "count", placement="outset-top-start", font_size=9
+                "count", placement="outset-top-start", font={"size": 9}
             )
         ),
         {},
@@ -141,7 +141,7 @@ def story_above_end():
         )
         .mark(
             rect(h="count", fill="species").label(
-                "count", placement="outset-top-end", font_size=9
+                "count", placement="outset-top-end", font={"size": 9}
             )
         ),
         {},
@@ -179,7 +179,7 @@ ALL_POSITIONS = [
 def _captioned(caption, body):
     """A chart captioned above with `caption`."""
     return spread(
-        [text(text=caption, font_size=12, font_family="monospace"), body],
+        [text(text=caption, font={"size": 12, "family": "monospace"}), body],
         dir="y",
         spacing=16,
         alignment="start",
@@ -194,13 +194,13 @@ def story_all_positions():
                 .flow(spread(by="lake", dir="x"))
                 .mark(
                     rect(h="count").label(
-                        field("count").sum(), placement=position, font_size=9
+                        field("count").sum(), placement=position, font={"size": 9}
                     )
                 ),
                 # 132 px above the bottom of the chart: 32 px above its 100 px
                 # plot when no labels hang below the bars.
                 text(
-                    x=0, y=132, text=position, font_size=12, font_family="monospace"
+                    x=0, y=132, text=position, font={"size": 12, "family": "monospace"}
                 ),
             ]
         )
@@ -229,7 +229,7 @@ def story_label_on_spread():
         chart(SEAFOOD, axes=False, w=500, h=300)
         .flow(
             spread(by="lake", dir="x", spacing=50).label(
-                "lake", placement="outset-top-start", font_size=13, rotate=60
+                "lake", placement="outset-top-start", font={"size": 13}, rotate=60
             )
         )
         .mark(
@@ -259,7 +259,7 @@ def story_heatmap_with_labels():
         .flow(table(by={"x": "hour", "y": "day"}, spacing=4))
         .mark(
             rect(fill="value").label(
-                "value", placement="center", font_size=11
+                "value", placement="center", font={"size": 11}
             )
         ),
         {},
@@ -303,7 +303,7 @@ def story_label_on_stack_operator():
         chart(titanic_passengers, axes=False, h=300)
         .flow(
             stack(by="pclass", dir="y").label(
-                "pclass", placement="center", font_size=14, color="white"
+                "pclass", placement="center", font={"size": 14}, color="white"
             )
         )
         .mark(rect(w=120, h=field("survived").count())),
@@ -323,7 +323,7 @@ def story_label_on_stack_aggregate():
             stack(by="pclass", dir="y").label(
                 field("survived").count(),
                 placement="center",
-                font_size=14,
+                font={"size": 14},
                 color="white",
             )
         )
@@ -347,9 +347,9 @@ def story_two_labels_per_bar():
                 field("count").sum(),
                 placement="center",
                 color="white",
-                font_weight="bold",
+                font={"weight": "bold"},
             )
-            .label("lake", placement="outset-top", font_size=9)
+            .label("lake", placement="outset-top", font={"size": 9})
         ),
         {},
     )
@@ -434,8 +434,7 @@ def story_position_showcase():
         mark = mark.label(
             position,
             placement=position,
-            font_size=11,
-            font_family="monospace",
+            font={"size": 11, "family": "monospace"},
             color="#92400e" if position.startswith("outset") else "#1d4ed8",
         )
     return (

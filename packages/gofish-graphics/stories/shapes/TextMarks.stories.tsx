@@ -37,8 +37,7 @@ export const TextStack: StoryObj<Args> = {
         text({
           text: label.text,
           fill: label.color,
-          fontSize: 28,
-          fontFamily,
+          font: { size: 28, family: fontFamily },
           textAnchor: "start",
           debugBoundingBox: true,
         })
@@ -63,8 +62,7 @@ export const TextStackMiddleAlignment: StoryObj<Args> = {
         text({
           text: label.text,
           fill: label.color,
-          fontSize: 28,
-          fontFamily,
+          font: { size: 28, family: fontFamily },
           textAnchor: "start",
           debugBoundingBox: true,
         })
@@ -89,8 +87,7 @@ export const TextStackHorizontal: StoryObj<Args> = {
         text({
           text: label.text,
           fill: label.color,
-          fontSize: 28,
-          fontFamily,
+          font: { size: 28, family: fontFamily },
           textAnchor: "start",
           debugBoundingBox: true,
         })
@@ -139,8 +136,7 @@ export const PolarText: StoryObj<Args> = {
         x: Math.PI / 4,
         y: 80,
         fill: "#ff7f50",
-        fontSize: 20,
-        fontFamily,
+        font: { size: 20, family: fontFamily },
         textAnchor: "middle",
       }),
     ]).render(container, {

@@ -56,7 +56,7 @@ const makeCenterToCenterRects = () => [
 /** A drawing captioned above with `caption`. */
 const captioned = (caption: string, body: any) =>
   spread({ dir: "y", spacing: 12, alignment: "start" }, [
-    text({ text: caption, fontSize: 14 }),
+    text({ text: caption, font: { size: 14 } }),
     body,
   ]);
 

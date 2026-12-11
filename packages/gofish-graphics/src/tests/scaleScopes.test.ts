@@ -1505,7 +1505,7 @@ async function main() {
     check(
       "an unknown key in an entry is an error naming the allowed keys",
       unknown.includes('has the key "width"') &&
-        unknown.includes('"domain", "color", "size"'),
+        unknown.includes('"domain", "color", "font", "size"'),
       unknown
     );
     const kindDomain = await errorOf(() =>

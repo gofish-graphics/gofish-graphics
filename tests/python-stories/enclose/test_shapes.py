@@ -306,7 +306,7 @@ AFRICA = [
 def _fillet_panel(radius):
     return spread(
         [
-            text(text=f"Shape.fillet({{ radius: {radius} }})", font_size=12),
+            text(text=f"Shape.fillet({{ radius: {radius} }})", font={"size": 12}),
             enclose(
                 [pack([circle(r=r, fill="#f2c14e") for r in AFRICA], spacing=6)],
                 shape=Shape.fillet(radius=radius),
@@ -366,7 +366,7 @@ U = _u_points()
 def _blob_panel(title, shape, pts, key):
     return spread(
         [
-            text(text=title, font_size=12),
+            text(text=title, font={"size": 12}),
             layer([_dot(p, "#3366aa", f"{key}{i}") for i, p in enumerate(pts)]).relate(
                 lambda **names: [
                     enclose(
@@ -453,7 +453,7 @@ GROUPS = [
 def _neck_panel(neck, key):
     return spread(
         [
-            text(text=f"Shape.fillet({{ radius: 16, neck: {neck} }})", font_size=12),
+            text(text=f"Shape.fillet({{ radius: 16, neck: {neck} }})", font={"size": 12}),
             layer([
                 spread(
                     [

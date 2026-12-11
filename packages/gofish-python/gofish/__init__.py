@@ -55,6 +55,7 @@ from .ast import (
     polygon,
     datum,
     percent,
+    em,
     fr,
     LengthValue,
     field,
@@ -77,6 +78,7 @@ from . import curve as Curve
 from . import dist as Dist
 from . import domain as Domain
 from . import effect as Effect
+from . import font as Font
 from . import overlap as Overlap
 from . import pattern as Pattern
 from . import placement as Placement
@@ -146,6 +148,7 @@ __all__ = [
     "polygon",
     "datum",
     "percent",
+    "em",
     "fr",
     "LengthValue",
     "field",
@@ -162,6 +165,7 @@ __all__ = [
     "Curve",
     "Dist",
     "Effect",
+    "Font",
     "Overlap",
     "Pattern",
     "Placement",

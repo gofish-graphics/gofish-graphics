@@ -65,7 +65,7 @@ const panel = (effect: any, name: string) =>
       .mark(
         rect({ h: "v", fill: "v", stroke: "black", strokeWidth: 1, effect })
       ),
-    text({ text: name, fontSize: 12, fill: "black" }),
+    text({ text: name, font: { size: 12 }, fill: "black" }),
   ]);
 
 // One bar chart under each effect. The bars are where they are with no

@@ -67,7 +67,7 @@ export const Center: StoryObj<Args> = {
       .mark(
         rect({ h: "count", fill: "species" }).label("count", {
           placement: "center",
-          fontSize: 10,
+          font: { size: 10 },
         })
       )
       .render(container);
@@ -107,7 +107,7 @@ export const Below: StoryObj<Args> = {
       .mark(
         rect({ w: "count", fill: "species" }).label("count", {
           placement: "outset-bottom",
-          fontSize: 9,
+          font: { size: 9 },
         })
       )
       .render(container);
@@ -131,7 +131,7 @@ export const Left: StoryObj<Args> = {
       .mark(
         rect({ w: "count", fill: "species" }).label("count", {
           placement: "outset-left",
-          fontSize: 9,
+          font: { size: 9 },
           offset: 13,
         })
       )
@@ -172,7 +172,7 @@ export const AboveStart: StoryObj<Args> = {
       .mark(
         rect({ h: "count", fill: "species" }).label("count", {
           placement: "outset-top-start",
-          fontSize: 9,
+          font: { size: 9 },
         })
       )
       .render(container);
@@ -196,7 +196,7 @@ export const AboveEnd: StoryObj<Args> = {
       .mark(
         rect({ h: "count", fill: "species" }).label("count", {
           placement: "outset-top-end",
-          fontSize: 9,
+          font: { size: 9 },
         })
       )
       .render(container);
@@ -234,7 +234,7 @@ const ALL_POSITIONS: LabelPosition[] = [
 /** A chart captioned above with `caption`. */
 const captioned = (caption: string, body: any) =>
   spread({ dir: "y", spacing: 16, alignment: "start" }, [
-    text({ text: caption, fontSize: 12, fontFamily: "monospace" }),
+    text({ text: caption, font: { size: 12, family: "monospace" } }),
     body,
   ]);
 
@@ -249,7 +249,7 @@ export const AllPositions: StoryObj = {
           .mark(
             rect({ h: "count" }).label(field("count").sum(), {
               placement: position,
-              fontSize: 9,
+              font: { size: 9 },
             })
           ),
         // 132 px above the bottom of the chart: 32 px above its 100 px plot
@@ -258,8 +258,7 @@ export const AllPositions: StoryObj = {
           x: 0,
           y: 132,
           text: position,
-          fontSize: 12,
-          fontFamily: "monospace",
+          font: { size: 12, family: "monospace" },
         }),
       ]);
     const rows = Array.from({ length: ALL_POSITIONS.length / 2 }, (_, i) =>
@@ -293,7 +292,7 @@ export const LabelOnSpread: StoryObj<Args> = {
       .flow(
         spread({ by: "lake", dir: "x", spacing: 50 }).label("lake", {
           placement: "outset-top-start",
-          fontSize: 13,
+          font: { size: 13 },
           rotate: 60,
         })
       )
@@ -325,7 +324,7 @@ export const LabelOnStackOperator: StoryObj<Args> = {
       .flow(
         stack({ by: "pclass", dir: "y" }).label("pclass", {
           placement: "center",
-          fontSize: 14,
+          font: { size: 14 },
           color: "white",
         })
       )
@@ -351,7 +350,7 @@ export const LabelOnStackAggregate: StoryObj<Args> = {
       .flow(
         stack({ by: "pclass", dir: "y" }).label(field("survived").count(), {
           placement: "center",
-          fontSize: 14,
+          font: { size: 14 },
           color: "white",
         })
       )
@@ -388,7 +387,7 @@ export const HeatmapWithLabels: StoryObj<Args> = {
     chart(heatData, { scales: { continuous: { color: Color.gradient(["#e0f3ff", "#08519c"]) } }, w: args.w, h: args.h })
       .flow(table({ by: { x: "hour", y: "day" },  spacing: 4 }))
       .mark(
-        rect({ fill: "value" }).label("value", { placement: "center", fontSize: 11 })
+        rect({ fill: "value" }).label("value", { placement: "center", font: { size: 11 } })
       )
       .render(container);
     return container;
@@ -496,9 +495,9 @@ export const TwoLabelsPerBar: StoryObj<Args> = {
           .label(field("count").sum(), {
             placement: "center",
             color: "white",
-            fontWeight: "bold",
+            font: { weight: "bold" },
           })
-          .label("lake", { placement: "outset-top", fontSize: 9 })
+          .label("lake", { placement: "outset-top", font: { size: 9 } })
       )
       .render(container);
     return container;
@@ -545,8 +544,7 @@ export const PositionShowcase: StoryObj = {
       (m, position) =>
         m.label(position, {
           placement: position,
-          fontSize: 11,
-          fontFamily: "monospace",
+          font: { size: 11, family: "monospace" },
           color: position.startsWith("outset") ? "#92400e" : "#1d4ed8",
         }),
       rect({ w: 660, h: 280, fill: "#dbeafe", stroke: "#3b82f6", strokeWidth: 1.5 })

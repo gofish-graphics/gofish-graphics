@@ -498,7 +498,7 @@ async function main() {
       .mark(
         layer([
           region({ fill: distField("a").count() }).name("cell"),
-          text({ text: "x", fontSize: 10 }).name("count"),
+          text({ text: "x", font: { size: 10 } }).name("count"),
         ]).relate(({ cell, count }: any) => [
           Constraint.align({ x: "middle", y: "middle" }, [cell, count]),
         ])
@@ -558,7 +558,7 @@ async function main() {
       .mark(
         layer([
           layer([region({ fill: distField("a").count() })]).name("cell"),
-          text({ text: "x", fontSize: 10 }).name("count"),
+          text({ text: "x", font: { size: 10 } }).name("count"),
         ]).relate(({ cell, count }: any) => [
           Constraint.align({ x: "middle", y: "middle" }, [cell, count]),
         ])
@@ -624,7 +624,7 @@ async function main() {
       .mark(
         layer([
           polygon({ points: "ring" }).name("shape"),
-          text({ text: "x", fontSize: 10 }).name("t"),
+          text({ text: "x", font: { size: 10 } }).name("t"),
         ]).relate(({ shape, t }: any) => [
           Constraint.align({ x: "middle", y: "middle" }, [shape, t]),
         ])

@@ -800,6 +800,8 @@ function describeType(type: FieldType): string {
       ]
         .filter((b) => b !== "")
         .join(" and")}`;
+    case "record":
+      return "a dict";
     case "object":
       return `a dict with the keys ${Object.keys(type.fields).map(pyKwarg).join(", ")}`;
     case "tuple":
@@ -838,6 +840,7 @@ function pyTypeTest(type: FieldType, v: string): string {
     case "boolean":
       return `isinstance(${v}, bool)`;
     case "object":
+    case "record":
       return `isinstance(${v}, dict)`;
     case "array":
       return `isinstance(${v}, list)`;

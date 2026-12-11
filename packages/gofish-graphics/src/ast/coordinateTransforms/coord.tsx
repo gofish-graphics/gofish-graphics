@@ -43,8 +43,8 @@ import {
   seatInScope,
   type ScopeSolution,
 } from "../solver/scopes";
-import { axisTitle, TITLE_COLOR, TITLE_FONT_SIZE } from "../axes/elaborate";
-import { DEFAULT_TONE } from "../roles";
+import { axisTitle, TITLE_COLOR } from "../axes/elaborate";
+import { DEFAULT_STYLE, DEFAULT_TONE } from "../roles";
 import { createNodeOperator } from "../withGoFish";
 import { computeTransformedBoundingBox } from "./coordUtils";
 import { empty, union } from "../../util/bbox";
@@ -706,6 +706,14 @@ export const coord = createNodeOperator(
           // The polar guides are drawn straight into the display list, in
           // the muted tone of the scopes around this coord.
           const muted = node.roleColor(DEFAULT_TONE.muted);
+          // A polar axis is drawn here, with no Text node, in the sizes of
+          // the styles its Text nodes would read (the family is left to the
+          // page, as before text styles).
+          const tickSize = node.font(
+            undefined,
+            DEFAULT_STYLE.caption,
+            "axis labels"
+          ).size;
           // Overlay primitive helpers (all in the math-handed plane, y up).
           const lineItem = (
             x1: number,
@@ -924,7 +932,7 @@ export const coord = createNodeOperator(
                 ]);
                 const anchor = lx < -5 ? "end" : lx > 5 ? "start" : "middle";
                 items.push(
-                  textItem(lx, ly, label, anchor, "middle", 10, muted)
+                  textItem(lx, ly, label, anchor, "middle", tickSize, muted)
                 );
               };
               if (xIv) {
@@ -963,7 +971,7 @@ export const coord = createNodeOperator(
                       String(keys[i]),
                       anchor,
                       "middle",
-                      10,
+                      tickSize,
                       muted
                     )
                   );
@@ -1000,7 +1008,7 @@ export const coord = createNodeOperator(
                     String(t),
                     "end",
                     "middle",
-                    10,
+                    tickSize,
                     muted
                   )
                 );
@@ -1043,7 +1051,11 @@ export const coord = createNodeOperator(
                   text: title,
                   textAnchor: flipped ? "end" : "start",
                   dominantBaseline: "middle",
-                  fontSize: TITLE_FONT_SIZE,
+                  fontSize: node.font(
+                    undefined,
+                    DEFAULT_STYLE.label,
+                    "axis title"
+                  ).size,
                   rotate: deg,
                   role: "overlay",
                   style: lowerStyle({ fill: node.roleColor(TITLE_COLOR) }),

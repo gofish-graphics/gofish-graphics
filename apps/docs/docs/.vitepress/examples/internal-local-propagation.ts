@@ -8,7 +8,7 @@ const box = (label, fill, w, h) =>
       gf
         .rect({ w, h, fill, rx: 6, stroke: "white", strokeWidth: 1.5 })
         .name("r"),
-      gf.text({ text: label, fill: "white", fontSize: 13 }).name("t"),
+      gf.text({ text: label, fill: "white", font: { size: 13 } }).name("t"),
     ])
     .relate(({ r, t }) => [
       gf.Constraint.align({ x: "middle", y: "middle" }, [r, t]),
@@ -17,7 +17,7 @@ const box = (label, fill, w, h) =>
 const vedge = (cx, cy, h) =>
   gf.position({ x: cx, y: cy }, gf.rect({ w: 3, h, fill: "#c4c8cd" }));
 
-const lbl = (text) => gf.text({ text, fontSize: 12, fill: "#444" });
+const lbl = (text) => gf.text({ text, font: { size: 12 }, fill: "#444" });
 
 const W = 420;
 const boxH = 42;

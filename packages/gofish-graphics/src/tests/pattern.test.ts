@@ -452,7 +452,7 @@ console.log("\n# a node lays out every pattern it paints with, fill or stroke");
     .mark(
       text({
         text: "GoFish",
-        fontSize: 48,
+        font: { size: 48 },
         fill: Pattern.lines({ gap: 3 }),
       })
     )

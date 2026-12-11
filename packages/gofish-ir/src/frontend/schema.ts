@@ -728,6 +728,23 @@ export type SpacingIR =
       at?: AlignAnchorIR;
     };
 
+/** A font, field by field: what a `text`'s or a label's `font` takes as a
+ *  literal, and an entry of `Font.styles`. A size is pixels, or `em(k)` in
+ *  a `Font.styles` table. */
+export interface FontSpecIR {
+  size?: number | LengthIR;
+  family?: string;
+  weight?: number | string;
+  style?: string;
+}
+
+/** A font range, made by a call in the `Font` family (`Font.styles({...})`,
+ *  `Font.modular({ size, ratio, min })`): what a `scales` entry's `font`
+ *  takes. */
+export type FontIR =
+  | { kind: "styles"; styles: Record<string, FontSpecIR> }
+  | { kind: "modular"; size: number; ratio: number; min?: number };
+
 /** How a path runs through its points, made by a call in the `Curve` family
  *  (`Curve.monotone()`, `Curve.arc({ direction: "down" })`, ...). */
 export type CurveIR =
@@ -1081,7 +1098,8 @@ export interface DistAccessor {
  */
 export type LengthIR =
   | { type: "length"; percent: number; px?: number }
-  | { type: "length"; fr: number };
+  | { type: "length"; fr: number }
+  | { type: "length"; em: number };
 
 /** One axis of a `dims` option, as an interval: its anchors, each a channel
  *  value (`size` a size channel, the rest positions). */
@@ -1243,15 +1261,12 @@ export interface LabelSpecIR {
   halo?: { color?: string; width?: number };
   /** A filled box behind the text. */
   background?: { fill?: string; padding?: number | [number, number] };
-  fontSize?: number;
+  /** The label's font: a text style (`TextStyle("title")`) or a literal
+   *  font, filled in from the label's text style field by field. */
+  font?: UnitValue | FontSpecIR;
   color?: string;
   offset?: number;
   rotate?: number;
-  /** Passed straight through to the label's `Text` node. Defaults to the
-   *  elaborator's own font family when unset. */
-  fontFamily?: string;
-  fontWeight?: number | string;
-  fontStyle?: string;
 }
 
 /**

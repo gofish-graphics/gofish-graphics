@@ -53,7 +53,7 @@ def story_grid():
         return spread(
             [
                 rect(w=64, h=64, fill=fill, stroke="black", stroke_width=1),
-                text(text=name, font_size=12),
+                text(text=name, font={"size": 12}),
             ],
             dir="y",
             spacing=6,
@@ -249,8 +249,7 @@ def story_pattern_text():
         chart(COUNTS[:1], w=320, h=100, axes=False).mark(
             text(
                 text="GoFish",
-                font_size=72,
-                font_weight="bold",
+                font={"size": 72, "weight": "bold"},
                 fill=Pattern.lines(gap=3, width=1.5),
             )
         ),

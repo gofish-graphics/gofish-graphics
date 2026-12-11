@@ -26,19 +26,17 @@ export const elmTuple = createMark(
         strokeWidth: 1,
       }).name("box"),
       text({
-        fontSize: 16,
-        fontFamily,
+        font: { size: 16, family: fontFamily },
         fill: "gray",
         text: tupleIndex,
       }).name("label"),
       typeof tupleData === "string"
         ? text({
-            fontSize: 24,
-            fontFamily,
+            font: { size: 24, family: fontFamily },
             fill: "black",
             text: tupleData,
           }).name(valTag)
-        : text({ fontSize: 24, fontFamily, text: "" }).hidden().name(
+        : text({ font: { size: 24, family: fontFamily }, text: "" }).hidden().name(
             valTag
           ),
     ]).relate(({ box, label, val }) => [

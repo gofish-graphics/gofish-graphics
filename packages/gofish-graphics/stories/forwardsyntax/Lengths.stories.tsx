@@ -44,7 +44,7 @@ const north = sales.filter((r) => r.store === "North");
 const panel = (dims: Record<string, unknown>, fill: string, label: string) =>
   layer(dims, [
     rect({ fill, stroke: "#555", strokeWidth: 1 }),
-    text({ text: label, fontSize: 12 }),
+    text({ text: label, font: { size: 12 } }),
   ]);
 
 export const RibbonChartFrGaps: StoryObj = {
@@ -196,7 +196,7 @@ export const LegendColumnPercent: StoryObj = {
             Object.entries(STORE_COLORS).map(([store, fill]) =>
               spread({ dir: "x", spacing: 6, alignment: "middle" }, [
                 rect({ w: 12, h: 12, fill }),
-                text({ text: store, fontSize: 12 }),
+                text({ text: store, font: { size: 12 } }),
               ])
             )
           ),

@@ -20,8 +20,7 @@ export const globalFrame = createMark(({ stack }: GlobalFrameProps) => {
     rect({ h: 300, w: 200, fill: "#e2ebf6" }).name("frame"),
     rect({ h: 300, w: 5, fill: "#a6b3b6" }).name("frameBorder"),
     text({
-      fontSize: 24,
-      fontFamily: "Andale Mono, monospace",
+      font: { size: 24, family: "Andale Mono, monospace" },
       fill: "black",
       text: "Global Frame",
     }).name("label"),

@@ -346,7 +346,7 @@ export const AirportHexCounts: StoryObj<Args> = {
       .mark(
         layer([
           region({ fill: field("iata").count(), stroke: "white" }).name("cell"),
-          text({ text: field("iata").count(), fontSize: 10 }).name("count"),
+          text({ text: field("iata").count(), font: { size: 10 } }).name("count"),
         ]).relate(({ cell, count }) => [
           Constraint.align({ x: "middle", y: "middle" }, [cell, count]),
         ])

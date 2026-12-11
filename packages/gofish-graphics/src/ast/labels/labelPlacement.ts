@@ -6,6 +6,7 @@ import { evalFieldValues, FieldExpr, FieldExprWire } from "../fieldExpr";
 import { resolveColumn } from "../channels";
 import type { DatumValueImpl } from "../data";
 import type { Placement } from "../../families/placement";
+import type { FontSpec } from "../../families/font";
 import type { Nodes } from "../nodeSelection";
 import type { LabelBackground, LabelHalo } from "./labelNode";
 
@@ -33,16 +34,13 @@ export interface LabelOptions {
   halo?: LabelHalo;
   /** A filled box behind the text. */
   background?: LabelBackground;
-  fontSize?: number;
+  /** The label's font: a text style (`TextStyle("title")`), or a literal
+   *  font filled in field by field from `TextStyle("dataLabel")`. */
+  font?: FontSpec | DatumValueImpl;
   /** A color, or a role (`Tone("ink")`). */
   color?: string | DatumValueImpl;
   offset?: number;
   rotate?: number;
-  /** Passed straight through to the label's `Text` node; defaults to the
-   *  elaborator's own font family when unset. */
-  fontFamily?: string;
-  fontWeight?: number | string;
-  fontStyle?: string;
 }
 
 export interface LabelSpec<D = any> extends LabelOptions {

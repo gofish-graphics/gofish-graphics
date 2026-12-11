@@ -62,7 +62,7 @@ def _panel(effect, name):
             )
             .flow(spread(by="k", dir="x", spacing=6))
             .mark(rect(h="v", fill="v", stroke="black", stroke_width=1, effect=effect)),
-            text(text=name, font_size=12, fill="black"),
+            text(text=name, font={"size": 12}, fill="black"),
         ],
         dir="y",
         spacing=12,

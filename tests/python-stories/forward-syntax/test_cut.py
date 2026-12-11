@@ -85,14 +85,12 @@ def story_image_cut_with_labels():
         for d in data:
             d.name("slice")
             category_label = text(
-                font_size=18,
-                font_weight="bold",
+                font={"size": 18, "weight": "bold"},
                 fill="#1c5e20",
                 text=d.datum[0]["category"],
             ).name("label")
             amount_label = text(
-                font_size=36,
-                font_family="Impact",
+                font={"size": 36, "family": "Impact"},
                 fill="#1c5e20",
                 text=str(d.datum[0]["amount"]),
             ).name("amount")

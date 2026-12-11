@@ -3271,6 +3271,8 @@ class LengthValue(dict):
             return NotImplemented
         if "fr" in self:
             raise TypeError(f"fr({self['fr']}) + px: an fr weight takes no offset")
+        if "em" in self:
+            raise TypeError(f"em({self['em']}) + px: an em size takes no offset")
         if not math.isfinite(px):
             raise TypeError(f"percent(...) + px: px must be a finite number, got {px!r}")
         px = self.get("px", 0) + px
@@ -3322,6 +3324,21 @@ def fr(n: float) -> LengthValue:
     if not _is_number(n) or not (0 <= n < float("inf")):
         raise TypeError(f"fr(n): n must be a finite number, 0 or more, got {n!r}")
     return LengthValue({"type": "length", "fr": n})
+
+
+def em(k: float) -> LengthValue:
+    """
+    A font size of `k` times the base size of the ``Font.styles`` table it
+    is stated in: ``Font.styles({"title": {"size": em(1.5)}})``. It is a
+    length only in a font scale; anywhere else it is an error. Mirrors JS
+    `em(k)`.
+
+    Args:
+        k: The factor, a finite number, 0 or more.
+    """
+    if not _is_number(k) or not (0 <= k < float("inf")):
+        raise TypeError(f"em(k): k must be a finite number, 0 or more, got {k!r}")
+    return LengthValue({"type": "length", "em": k})
 
 
 class FieldAccessor(dict):

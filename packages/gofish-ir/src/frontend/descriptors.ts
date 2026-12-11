@@ -50,7 +50,7 @@ export type ChannelInner = "number" | "string" | "boolean" | "color";
  *  factories' channel maps are generated from it
  *  (gofish-graphics' `markChannels.generated.ts`); the wire, the validator,
  *  the JSON Schema, and Python treat every kind alike. */
-export type ChannelInfer = "size" | "area" | "pos" | "color" | "raw";
+export type ChannelInfer = "size" | "area" | "pos" | "color" | "font" | "raw";
 
 /** The value a `literal` type admits: exactly one string, number, or boolean
  *  (`false` in `title: string | false`). */
@@ -480,7 +480,10 @@ export const LABEL_OPTIONS: FieldGroup = group({
     }),
     doc: "A filled box drawn behind the text. An empty object draws the default box. A Placement label counts the box as part of the label when it looks for a free spot.",
   },
-  fontSize: { type: t.number, doc: "Font size in pixels." },
+  font: {
+    type: t.union(t.ref("UnitValue"), t.ref("FontSpec")),
+    doc: 'The label\'s font: a text style (TextStyle("title")), or a literal font ({ size: 14, weight: 600 }) filled in field by field from the label\'s own text style. Omitted, TextStyle("dataLabel").',
+  },
   color: {
     type: t.union(t.string, t.ref("UnitValue")),
     doc: 'Label color: a color, or a role (Tone("ink")), drawn with the color its scopes give it. Omitted, it is chosen to contrast with the mark.',
@@ -490,15 +493,6 @@ export const LABEL_OPTIONS: FieldGroup = group({
     doc: "Pixels between the mark and the label. At a position string it is the distance from the shape's edge, 6 when omitted. A Placement strategy's own `offset` overrides it; omitted in both, a Placement label is 3 pixels from the outline (4 for Placement.start and Placement.end).",
   },
   rotate: { type: t.number, doc: "Rotation in degrees, clockwise on screen." },
-  fontFamily: {
-    type: t.string,
-    doc: "Font family of the label's text node. Omitted, the elaborator's own font family.",
-  },
-  fontWeight: {
-    type: t.union(t.number, t.string),
-    doc: 'Font weight, e.g. "bold" or a numeric weight.',
-  },
-  fontStyle: { type: t.string, doc: 'Font style, e.g. "italic".' },
 });
 
 // ---------------------------------------------------------------------------
@@ -1300,6 +1294,41 @@ export const STRATEGIES = {
       },
     },
   },
+  Font: {
+    doc: "The fonts a unit's values are drawn in: the value of a `scales` entry's `font`. `styles` is a table of named fonts for a unit of levels (TextStyle's caption, label, dataLabel, body, subtitle, title); `modular` is a rule for a numeric or ordered field of unknown depth.",
+    kinds: {
+      styles: {
+        doc: "A table of named fonts, one per value of the unit, beside `base`, the font every entry is filled in from. An entry's size may be em(k), k times the base size, so one base size rescales every style. A table that leaves out an entry, or a field of one, takes it from the Font.styles around it.",
+        positional: ["styles"],
+        params: {
+          styles: {
+            type: t.record(t.ref("FontSpec")),
+            required: true,
+            doc: "The fonts by value, and `base`.",
+          },
+        },
+      },
+      modular: {
+        doc: "A modular scale: the value 0 (or the first level) is drawn at `size` pixels, and each step after it at `ratio` times the step before, never below `min`. For a field nested to a depth not known in advance.",
+        params: {
+          size: {
+            type: t.num({ exclusiveMin: 0, finite: true }),
+            required: true,
+            doc: "The size of the value 0, or of the first level, in pixels.",
+          },
+          ratio: {
+            type: t.num({ exclusiveMin: 0, finite: true }),
+            required: true,
+            doc: "How much each step is times the step before: below 1 shrinks, above 1 grows.",
+          },
+          min: {
+            type: t.num({ min: 0, finite: true }),
+            doc: "The smallest size, in pixels. Omitted, no floor.",
+          },
+        },
+      },
+    },
+  },
   Spacing: {
     doc: "How far apart `spread` sets its neighbors along `dir`: the value of its `spacing` option, beside a bare amount, which is `Spacing.box(amount)`. Also the `spacing` of `Constraint.distribute`.",
     kinds: {
@@ -1612,6 +1641,31 @@ export const OPTION_TYPES: Readonly<Record<string, FieldSpec>> = {
         type: t.num({ min: 0, finite: true }),
         doc: "Shares of the room the nearest scope divides.",
       },
+      em: {
+        type: t.num({ exclusiveMin: 0, finite: true }),
+        doc: "A font size: this many times the base size of the Font.styles table it is written in.",
+      },
+    }),
+  },
+  FontSpec: {
+    doc: "A font, field by field. A field left out is filled in from the font around it: a mark's text style, or a Font.styles table's `base`.",
+    type: t.object({
+      size: {
+        type: t.union(
+          t.num({ exclusiveMin: 0, finite: true }),
+          t.ref("Length")
+        ),
+        doc: "The size in pixels, or em(k) in a Font.styles table: k times the table's base size.",
+      },
+      family: {
+        type: t.string,
+        doc: 'A CSS font family, e.g. "Georgia, serif".',
+      },
+      weight: {
+        type: t.union(t.number, t.string),
+        doc: 'A CSS font weight, e.g. 600 or "bold".',
+      },
+      style: { type: t.string, doc: 'A CSS font style, e.g. "italic".' },
     }),
   },
   Scales: {
@@ -1635,6 +1689,10 @@ export const OPTION_TYPES: Readonly<Record<string, FieldSpec>> = {
       color: {
         type: t.ref("Color"),
         doc: "The unit's color range, made by a call in the Color family: Color.palette(...) or Color.gradient(...). Under `discrete` a palette, under `continuous` a gradient.",
+      },
+      font: {
+        type: t.ref("Font"),
+        doc: "The unit's font range, made by a call in the Font family: Font.styles(...), a table of named fonts for a unit of levels such as TextStyle, or Font.modular(...), a ratio for a numeric or ordered field. A Font.styles that leaves out a style, or a field of one, takes it from the Font.styles around it. A kind key takes none.",
       },
       size: {
         type: t.num({ min: 0, finite: true }),
@@ -2507,19 +2565,9 @@ export const LEAF_MARKS: Record<string, ConstructDescriptor> = {
         default: 0,
         doc: "Stroke width in pixels.",
       },
-      fontSize: { type: t.number, default: 12, doc: "Font size in pixels." },
-      fontFamily: {
-        type: t.string,
-        default: "system-ui, sans-serif",
-        doc: "Font family.",
-      },
-      fontStyle: {
-        type: t.string,
-        doc: 'Raw CSS font-style (e.g. "italic").',
-      },
-      fontWeight: {
-        type: t.union(t.number, t.string),
-        doc: 'CSS font-weight (e.g. 300, 700, "bold").',
+      font: {
+        type: t.union(t.channel("string", "font"), t.ref("FontSpec")),
+        doc: 'The text\'s font: a text style (TextStyle("title")), a field name or accessor whose value the field\'s `font` range maps (a `scales` entry\'s Font.modular or Font.styles), or a literal font ({ size: 14, family: "Georgia, serif", weight: 600, style: "italic" }). A field the font leaves out is filled in from TextStyle("body"). Omitted, TextStyle("body"): 12 pixels, system-ui, in the default theme.',
       },
       debugBoundingBox: {
         type: t.boolean,

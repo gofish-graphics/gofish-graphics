@@ -197,7 +197,7 @@ console.log("# intersect with paint");
   let message = "";
   try {
     await intersect({ fill: "#eee", stroke: "black" }, [
-      text({ text: "GoFish", x: 0, y: 0, fontSize: 40 }),
+      text({ text: "GoFish", x: 0, y: 0, font: { size: 40 } }),
       circle({ cx: 40, cy: 20, r: 30 }),
     ]).toDisplayList({ w: 200, h: 100 });
   } catch (e) {

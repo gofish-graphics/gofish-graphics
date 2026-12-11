@@ -27,10 +27,10 @@ const inlineBadgeSvg = `data:image/svg+xml;utf8,${encodeURIComponent(
 const imageCard = (title: string, subtitle: string, imageNode: any) =>
   spread({ dir: "y", spacing: 6, alignment: "start" },
     [
-      text({ text: title, fontSize: 14, fill: "#0f172a" }),
+      text({ text: title, font: { size: 14 }, fill: "#0f172a" }),
       rect({ w: 180, h: 2, fill: "#cbd5e1" }),
       imageNode,
-      text({ text: subtitle, fontSize: 12, fill: "#475569" }),
+      text({ text: subtitle, font: { size: 12 }, fill: "#475569" }),
     ]
   );
 
@@ -63,17 +63,17 @@ export const LabeledRows: StoryObj<Args> = {
       spread({ dir: "x", spacing: 12, alignment: "middle" }, [
         rect({ w: 12, h: 60, fill: "#7dd3fc", rx: 3, ry: 3 }),
         image({ href: bottleJpg, w: 60, h: 60 }),
-        text({ text: "Square thumbnail with color marker", fontSize: 14, fill: "#0f172a" }),
+        text({ text: "Square thumbnail with color marker", font: { size: 14 }, fill: "#0f172a" }),
       ]),
       spread({ dir: "x", spacing: 12, alignment: "middle" }, [
         rect({ w: 12, h: 60, fill: "#86efac", rx: 3, ry: 3 }),
         image({ href: bottlePhotoPng, w: 92, h: 60 }),
-        text({ text: "Wide thumbnail mixed with text", fontSize: 14, fill: "#0f172a" }),
+        text({ text: "Wide thumbnail mixed with text", font: { size: 14 }, fill: "#0f172a" }),
       ]),
       spread({ dir: "x", spacing: 12, alignment: "middle" }, [
         rect({ w: 12, h: 60, fill: "#fda4af", rx: 3, ry: 3 }),
         image({ href: flowerPng, w: 44, h: 60 }),
-        text({ text: "Tall thumbnail with matching row layout", fontSize: 14, fill: "#0f172a" }),
+        text({ text: "Tall thumbnail with matching row layout", font: { size: 14 }, fill: "#0f172a" }),
       ]),
     ]).render(container, {
       w: args.w,

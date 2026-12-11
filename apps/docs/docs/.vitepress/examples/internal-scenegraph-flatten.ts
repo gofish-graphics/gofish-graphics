@@ -6,14 +6,14 @@ const box = (label, fill, w) =>
       gf
         .rect({ w, h: 30, fill, rx: 5, stroke: "white", strokeWidth: 1.5 })
         .name("r"),
-      gf.text({ text: label, fill: "white", fontSize: 12 }).name("t"),
+      gf.text({ text: label, fill: "white", font: { size: 12 } }).name("t"),
     ])
     .relate(({ r, t }) => [
       gf.Constraint.align({ x: "middle", y: "middle" }, [r, t]),
     ]);
 
 const lbl = (text, fill, size) =>
-  gf.text({ text, fontSize: size || 12, fill: fill || "#555" });
+  gf.text({ text, font: { size: size || 12 }, fill: fill || "#555" });
 
 const OP = "#9aa0a6";
 const LEAF = "#51931b";
