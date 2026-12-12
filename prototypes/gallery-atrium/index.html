@@ -50,6 +50,10 @@
         font-weight: 500;
         padding-bottom: 3px;
       }
+      nav a.walk {
+        color: var(--accent-deep);
+        font-weight: 600;
+      }
       nav a.on {
         color: var(--accent-deep);
         border-bottom: 2px solid var(--accent);
@@ -205,7 +209,8 @@
       <h1>Gallery atrium</h1>
       <nav>
         <a href="#map">Similarity map</a><a href="#plan">Floor plan</a
-        ><a href="#rooms">Rooms</a>
+        ><a href="#rooms">Rooms</a
+        ><a class="walk" href="./atrium.html">Walk the atrium</a>
       </nav>
       <span class="lede" id="lede"></span>
     </header>
@@ -252,7 +257,24 @@
       const HALL_ORDER = [];
       let A, P, M, H;
       const $ = (s) => document.querySelector(s);
-      const thumb = (id) => `../gallery-halls/thumbs/${id}.png`;
+      // Where the works and thumbnails come from. build-pub.py flips this
+      // one line to true for the hosted copy in pub/, where the small
+      // thumbnails come in a few JSON files listed in teasers.json.
+      const THUMB_PACKS = false;
+      const SHARED = THUMB_PACKS ? "./" : "../gallery-halls/";
+      const PACKED = {};
+      const thumb = (id) =>
+        THUMB_PACKS ? PACKED[id] || "" : `../gallery-halls/thumbs/${id}.png`;
+      async function loadMapThumbs() {
+        if (!THUMB_PACKS) return;
+        const { mapThumbs } = await fetch("./teasers.json").then((r) =>
+          r.json()
+        );
+        const packs = await Promise.all(
+          mapThumbs.map((f) => fetch("./" + f).then((r) => r.json()))
+        );
+        for (const pack of packs) Object.assign(PACKED, pack);
+      }
       const NS = "http://www.w3.org/2000/svg";
       function el(tag, attrs = {}, parent) {
         const e = document.createElementNS(NS, tag);
@@ -274,14 +296,15 @@
       }
       const hideTip = () => (tip.style.display = "none");
 
-      Promise.all(
-        [
+      Promise.all([
+        ...[
           "./analysis.json",
           "./plan.json",
-          "../gallery-halls/manifest.json",
-          "../gallery-halls/halls.json",
-        ].map((u) => fetch(u).then((r) => r.json()))
-      ).then(([a, p, m, h]) => {
+          SHARED + "manifest.json",
+          SHARED + "halls.json",
+        ].map((u) => fetch(u).then((r) => r.json())),
+        loadMapThumbs(),
+      ]).then(([a, p, m, h]) => {
         A = a;
         P = p;
         M = m;
