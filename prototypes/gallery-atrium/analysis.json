@@ -1,0 +1,3915 @@
+{
+  "method": "kmeans",
+  "k": 12,
+  "n_components": 9,
+  "silhouette": 0.4751071500583444,
+  "ari": 0.41323599228764374,
+  "variance": [
+    0.10736981592410304, 0.07127599383349974, 0.06510315472689822,
+    0.045279939046945425, 0.03871993959242119, 0.03664441671210267,
+    0.03213078765557194, 0.03017360353464388, 0.02469217468497596,
+    0.024317986958055003, 0.02353954439971854, 0.02189441988792887
+  ],
+  "loadings": {
+    "pc1": {
+      "neg": [
+        [".flow()", -0.264],
+        [".mark()", -0.25],
+        ["spread", -0.24],
+        ["stack", -0.12],
+        ["Color.palette", -0.112],
+        ["Color", -0.111],
+        ["dir = \"x\"", -0.099],
+        ["dir:", -0.095],
+        ["chart", -0.095],
+        ["field", -0.091],
+        ["by:", -0.075],
+        ["color:", -0.071]
+      ],
+      "pos": [
+        ["tree.combine", 0.551],
+        ["tree.tree", 0.337],
+        ["tree.alternate", 0.147],
+        ["x.kind:", 0.144],
+        ["y.kind:", 0.144],
+        ["kind = \"distribute\"", 0.136],
+        ["Curve", 0.119],
+        ["kind = \"align\"", 0.109],
+        ["Curve.linear", 0.108],
+        ["x.spacing:", 0.095],
+        ["datum", 0.089],
+        ["kind = \"nest\"", 0.088]
+      ]
+    },
+    "pc2": {
+      "neg": [
+        [".bin()", -0.355],
+        ["Calendar", -0.298],
+        ["field", -0.21],
+        ["Calendar.month", -0.188],
+        ["Unit.time", -0.181],
+        ["Calendar.year", -0.173],
+        ["Unit", -0.167],
+        ["schema.date:", -0.155],
+        ["schema:", -0.137],
+        ["partition", -0.134],
+        [".name()", -0.109],
+        ["Binning", -0.091]
+      ],
+      "pos": [
+        [".flow()", 0.3],
+        ["spread", 0.289],
+        [".mark()", 0.257],
+        ["tree.combine", 0.171],
+        ["Color.palette", 0.157],
+        ["rect", 0.154],
+        ["Color", 0.128],
+        ["tree.tree", 0.105],
+        ["stack", 0.098],
+        ["Pattern", 0.088],
+        ["derive", 0.081],
+        ["Coord.clock", 0.079]
+      ]
+    },
+    "pc3": {
+      "neg": [
+        [".bin()", -0.25],
+        ["Calendar", -0.248],
+        ["tree.combine", -0.242],
+        ["field", -0.186],
+        ["Unit.time", -0.159],
+        ["Calendar.month", -0.157],
+        ["Unit", -0.153],
+        ["tree.tree", -0.149],
+        ["Calendar.year", -0.143],
+        ["spread", -0.141],
+        ["rect", -0.137],
+        ["schema.date:", -0.136]
+      ],
+      "pos": [
+        [".name()", 0.32],
+        ["Constraint", 0.194],
+        [".relate()", 0.165],
+        ["Constraint.align", 0.162],
+        ["layer", 0.161],
+        ["scatter", 0.157],
+        ["line", 0.147],
+        ["text", 0.137],
+        [".layer()", 0.108],
+        ["text:", 0.103],
+        ["Constraint.distribute", 0.097],
+        ["ref", 0.093]
+      ]
+    }
+  },
+  "n_features": 616,
+  "pieces": [
+    {
+      "id": "stacked-bar-chart",
+      "title": "Stacked Bar Chart",
+      "description": "Fish catch counts per lake, with each bar split into stacked species segments.",
+      "hall": "bars",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Bar/BarStacked.stories.tsx",
+      "pc": [
+        -0.3501, 0.3532, -0.1751, 0.2451, -0.0662, 0.2036, -0.1758, 0.0499,
+        0.0889
+      ],
+      "umap": [-2.5151, 6.6845],
+      "cluster": 11,
+      "top": ["stack", "spread", ".flow()", ".mark()", "dir = \"y\"", "rect"]
+    },
+    {
+      "id": "population-pyramid",
+      "title": "Population Pyramid",
+      "description": "Women and men in each age band drawn outward from a shared center, so the two sides of the population compare at a glance.",
+      "hall": "bars",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Bar/Diverging.stories.tsx",
+      "pc": [
+        -0.2396, 0.1392, -0.1146, -0.0584, 0.0061, 0.031, 0.1751, 0.0307, 0.045
+      ],
+      "umap": [-1.0758, 5.1732],
+      "cluster": 4,
+      "top": [
+        "Domain.discrete",
+        "Domain",
+        "Trait",
+        "Trait.diverging",
+        ".flow()",
+        ".mark()"
+      ]
+    },
+    {
+      "id": "grouped-bar-chart",
+      "title": "Grouped Bar Chart",
+      "description": "Fish catch counts per lake, with bars grouped side by side by species.",
+      "hall": "bars",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Bar/BarGrouped.stories.tsx",
+      "pc": [
+        -0.3579, 0.3948, -0.1568, 0.1707, 0.3107, 0.0645, -0.3774, -0.019,
+        -0.0415
+      ],
+      "umap": [-1.4194, 7.3046],
+      "cluster": 11,
+      "top": ["spread", ".flow()", ".mark()", "rect", "spacing:", "dir = \"x\""]
+    },
+    {
+      "id": "diverging-likert-chart",
+      "title": "Diverging Likert Chart",
+      "description": "Survey answers stacked in the order of the response scale, with every row centered on the middle of its Neutral bar.",
+      "hall": "bars",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Bar/Diverging.stories.tsx",
+      "pc": [
+        -0.2292, 0.1614, -0.0984, -0.0829, 0.0262, 0.0454, 0.1894, 0.0221,
+        0.0448
+      ],
+      "umap": [-0.9347, 5.3168],
+      "cluster": 4,
+      "top": [
+        "Trait",
+        "Trait.diverging",
+        "Domain",
+        "Domain.discrete",
+        ".flow()",
+        ".mark()"
+      ]
+    },
+    {
+      "id": "streamgraph",
+      "title": "Streamgraph",
+      "description": "Unemployment in the six largest US industries from 2000 to 2010 as a streamgraph, the bands stacked about a baseline that moves to keep them as flat as it can.",
+      "hall": "lines",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Streamgraph.stories.tsx",
+      "pc": [
+        -0.2114, 0.0041, -0.1371, -0.1877, -0.0367, 0.2999, 0.3244, 0.1138,
+        0.2216
+      ],
+      "umap": [-0.0313, 4.8073],
+      "cluster": 3,
+      "top": [
+        "Baseline.wiggle",
+        "Baseline",
+        ".flow()",
+        ".mark()",
+        "ribbon",
+        "Unit.time"
+      ]
+    },
+    {
+      "id": "bump-chart",
+      "title": "Bump Chart",
+      "description": "A bump chart tracing the popularity ranking of new-car colors from 2000 to 2015, with one colored line per color rising and falling through the yearly rank positions.",
+      "hall": "lines",
+      "file": "packages/gofish-graphics/stories/lowlevel/BumpChart.stories.tsx",
+      "pc": [
+        0.046, -0.1199, 0.3746, 0.1928, 0.1918, 0.0755, 0.0442, 0.0464, -0.2569
+      ],
+      "umap": [-6.835, 5.0005],
+      "cluster": 8,
+      "top": [
+        "map",
+        "v",
+        ".relate()",
+        ".name()",
+        "alignment = \"start\"",
+        "ellipse"
+      ]
+    },
+    {
+      "id": "ridgeline-chart",
+      "title": "Ridgeline Chart",
+      "description": "A ridgeline chart of Seattle's daily high temperatures by month, with each month's density silhouette overlapping the row above, a thin rule under every baseline, and month names in the left margin instead of a shared y axis.",
+      "hall": "lines",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/RidgelineChart.stories.tsx",
+      "pc": [
+        -0.0165, -0.1037, 0.0153, 0.0459, -0.1558, 0.0314, 0.0204, 0.1393,
+        0.0564
+      ],
+      "umap": [-2.2784, 3.2494],
+      "cluster": 10,
+      "top": [
+        "Spacing.pitch",
+        "Spacing",
+        "datum",
+        "at = \"baseline\"",
+        "kde",
+        ".density()"
+      ]
+    },
+    {
+      "id": "line-chart",
+      "title": "Line Chart",
+      "description": "A line chart tracing the average US price of gasoline year by year from 1956 to 2010, with the line ascending in chronological order to show how prices rose and fell over time.",
+      "hall": "lines",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/LineChart.stories.tsx",
+      "pc": [
+        -0.0366, 0.0085, 0.1941, -0.2854, 0.0433, 0.1046, 0.0608, -0.0601,
+        0.0134
+      ],
+      "umap": [1.314, 6.0462],
+      "cluster": 1,
+      "top": ["line", ".mark()", "strokeWidth:", "stroke:", "y:", "x:"]
+    },
+    {
+      "id": "scatter-plot-with-pie-glyphs",
+      "title": "Scatter Plot with Pie Glyphs",
+      "description": "A scatter plot placing each lake at its geographic location and drawing a miniature pie chart of its species composition as the point glyph.",
+      "hall": "points",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Scatter.stories.tsx",
+      "pc": [
+        -0.0488, 0.0514, 0.007, 0.1123, -0.5991, 0.1506, -0.1384, -0.3309,
+        0.0306
+      ],
+      "umap": [-4.3236, 6.3401],
+      "cluster": 6,
+      "top": ["Coord.clock", ".normalize()", "Coord", "scatter", "stack", "on:"]
+    },
+    {
+      "id": "penguin-mass-beeswarm",
+      "title": "Penguin Mass Beeswarm",
+      "description": "A beeswarm of penguin body mass, one row per species, where each dot is one bird nudged up or down just enough to clear its neighbors, so the shape of every row shows how the masses are spread.",
+      "hall": "points",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Separate.stories.tsx",
+      "pc": [
+        -0.1752, 0.2064, 0.1063, -0.318, 0.123, -0.0726, -0.1518, -0.1652,
+        0.1244
+      ],
+      "umap": [0.1369, 6.2079],
+      "cluster": 1,
+      "top": ["Overlap", ".flow()", "overlap:", "scatter", ".mark()", "circle"]
+    },
+    {
+      "id": "croissant",
+      "title": "Croissant",
+      "description": "A croissant chart of the standard normal distribution: the density curve cut at its quintiles into five slices of equal probability, each with a dot at its median, in the colors of the paper's anatomy figure.",
+      "hall": "points",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Croissant.stories.tsx",
+      "pc": [
+        -0.0048, -0.2325, 0.0258, -0.0459, -0.0745, -0.2005, 0.0697, 0.0542,
+        0.0838
+      ],
+      "umap": [-2.8461, 2.727],
+      "cluster": 7,
+      "top": [
+        "Binning.quantiles",
+        "Dist.normal",
+        "Dist",
+        ".domain()",
+        ".density()",
+        "Binning"
+      ]
+    },
+    {
+      "id": "violin-plot",
+      "title": "Violin Plot",
+      "description": "Body-mass distributions for three penguin species drawn as violins, where each silhouette's width shows the density of measurements at that value.",
+      "hall": "points",
+      "file": "packages/gofish-graphics/stories/lowlevel/ViolinPlot.stories.tsx",
+      "pc": [
+        -0.1061, -0.0274, -0.0403, 0.1281, -0.1801, 0.0228, 0.0809, 0.2276,
+        0.1446
+      ],
+      "umap": [-2.0192, 3.538],
+      "cluster": 10,
+      "top": [
+        "kde",
+        "Baseline",
+        "baseline:",
+        ".domain()",
+        ".density()",
+        "derive"
+      ]
+    },
+    {
+      "id": "activity-heatmap",
+      "title": "Activity Heatmap",
+      "description": "A day-by-hour grid of activity values where each cell is shaded along a yellow-to-red intensity gradient.",
+      "hall": "grids",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Heatmap.stories.tsx",
+      "pc": [
+        -0.1765, 0.1474, -0.0446, -0.0918, 0.0168, -0.2557, 0.2123, -0.0753,
+        0.005
+      ],
+      "umap": [-1.7845, 6.1056],
+      "cluster": 4,
+      "top": ["table", "Color.gradient", ".flow()", ".mark()", "by.x:", "by.y:"]
+    },
+    {
+      "id": "titanic-unit-mosaic",
+      "title": "Titanic Unit Mosaic",
+      "description": "The headline Atom unit mosaic: Titanic passengers as dots, blocked into class \u00d7 sex rows and survived columns, where each count-proportional cell is filled one dot per passenger and colored by survival.",
+      "hall": "grids",
+      "file": "packages/gofish-graphics/stories/atom/UnitMosaic.stories.tsx",
+      "pc": [
+        -0.3103, 0.351, -0.0517, 0.0203, 0.1306, -0.161, 0.0561, 0.1125, -0.0096
+      ],
+      "umap": [-2.0272, 5.473],
+      "cluster": 4,
+      "top": [
+        "derive",
+        "spread",
+        ".flow()",
+        ".mark()",
+        "Color.palette",
+        "alignment = \"start\""
+      ]
+    },
+    {
+      "id": "hexbin-of-us-airports",
+      "title": "Hexbin of US Airports",
+      "description": "The airports of the contiguous United States binned into hexagons one degree of longitude and latitude in radius, each hexagon colored by how many airports fall in it.",
+      "hall": "grids",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Partition.stories.tsx",
+      "pc": [
+        -0.0536, -0.2699, -0.0754, 0.0297, -0.1512, -0.6113, 0.0681, -0.0638,
+        0.056
+      ],
+      "umap": [-3.3662, 3.6311],
+      "cluster": 7,
+      "top": [
+        "Binning.hex",
+        "radius:",
+        ".count()",
+        "struct",
+        "region",
+        "Color.gradient"
+      ]
+    },
+    {
+      "id": "waffle-chart",
+      "title": "Waffle Chart",
+      "description": "A waffle chart of fish catch across six lakes, where each catch becomes a colored square tiled into per-lake columns so the species mix reads as a grid of unit cells.",
+      "hall": "grids",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/WaffleChart.stories.tsx",
+      "pc": [
+        -0.2544, 0.2731, -0.0628, 0.0219, 0.1561, -0.0588, -0.0154, 0.0161,
+        -0.0174
+      ],
+      "umap": [-1.8952, 5.2073],
+      "cluster": 4,
+      "top": [
+        "chunk",
+        "derive",
+        ".flow()",
+        ".mark()",
+        "spread",
+        "side = \"end\""
+      ]
+    },
+    {
+      "id": "seattle-highs-calendar-heatmap",
+      "title": "Seattle Highs Calendar Heatmap",
+      "description": "Four years of Seattle weather, one square per day in a column per week and a row per day of the week, shaded by the day's high temperature, with each week under the month it starts in.",
+      "hall": "time",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Bin.stories.tsx",
+      "pc": [
+        -0.1398, -0.5224, -0.376, -0.047, 0.0851, -0.0598, 0.0735, -0.0826,
+        -0.0682
+      ],
+      "umap": [-5.1933, -0.8887],
+      "cluster": 0,
+      "top": [
+        "Calendar",
+        ".bin()",
+        "Calendar.weekday",
+        "table",
+        "Color.gradient",
+        "Calendar.year"
+      ]
+    },
+    {
+      "id": "circle-timeline",
+      "title": "Circle Timeline",
+      "description": "Quarterly sales as circles along a time axis, one row per product category, with each circle's area proportional to its sales.",
+      "hall": "time",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/TimeBenchmarkPorts.stories.tsx",
+      "pc": [
+        -0.2455, -0.0029, -0.076, -0.4152, 0.1862, 0.2042, -0.0507, -0.041,
+        0.1859
+      ],
+      "umap": [0.5637, 5.7912],
+      "cluster": 1,
+      "top": ["Unit.time", "Unit", "scatter", ".flow()", "circle", ".mark()"]
+    },
+    {
+      "id": "stacked-area-over-time",
+      "title": "Stacked Area over Time",
+      "description": "Quarterly sales of three product categories stacked as areas on a time axis, from 2016 to 2018.",
+      "hall": "time",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/TimeBenchmarkPorts.stories.tsx",
+      "pc": [
+        -0.1281, -0.0286, -0.1678, -0.2493, -0.0201, 0.3402, 0.2194, 0.2157,
+        0.0916
+      ],
+      "umap": [0.8172, 4.7617],
+      "cluster": 3,
+      "top": [
+        "Curve.linear",
+        "Curve",
+        "ribbon",
+        ".flow()",
+        "curve:",
+        "Unit.time"
+      ]
+    },
+    {
+      "id": "monthly-sales-on-a-time-axis",
+      "title": "Monthly Sales on a Time Axis",
+      "description": "Daily sales binned into calendar months, each bar as wide as its month, so February is narrower than March.",
+      "hall": "time",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Bin.stories.tsx",
+      "pc": [
+        -0.1552, -0.6515, -0.4631, -0.0441, 0.1419, 0.0671, -0.0399, -0.1182,
+        -0.0828
+      ],
+      "umap": [-4.3156, -0.7989],
+      "cluster": 0,
+      "top": [
+        "Calendar",
+        ".bin()",
+        "Calendar.year",
+        "inset:",
+        "Calendar.month",
+        "partition"
+      ]
+    },
+    {
+      "id": "nightingale-rose-chart",
+      "title": "Nightingale Rose Chart",
+      "description": "A recreation of Florence Nightingale's polar-area diagram of Crimean War mortality, with each month's wedge extending by cause of death (disease, wounds, and other).",
+      "hall": "coords",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Pie.stories.tsx",
+      "pc": [
+        -0.2002, 0.291, -0.0976, 0.1101, -0.3064, 0.1763, 0.0383, -0.385, 0.0003
+      ],
+      "umap": [-4.2087, 7.2408],
+      "cluster": 6,
+      "top": ["derive", "Coord.clock", "Coord", ".flow()", ".mark()", "stack"]
+    },
+    {
+      "id": "polar-ribbon-chart",
+      "title": "Polar Ribbon Chart",
+      "description": "The lake-by-lake fish catch ribbons wrapped around a polar layout, coiling each species into a swirling spiral of nested colored bands.",
+      "hall": "coords",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Ribbon.stories.tsx",
+      "pc": [
+        -0.063, -0.0359, 0.1883, 0.058, -0.2877, 0.2292, 0.0122, -0.1775, 0.158
+      ],
+      "umap": [-3.8854, 6.7339],
+      "cluster": 6,
+      "top": [
+        "selectAll",
+        ".name()",
+        "group",
+        "label:",
+        "Coord.clock",
+        "ribbon"
+      ]
+    },
+    {
+      "id": "what-s-in-a-bottle-of-wine",
+      "title": "What's in a Bottle of Wine",
+      "description": "A wine bottle sliced into proportional bands by ingredient and exploded into a vertical stack, with each slice labeled by category and its share of the bottle.",
+      "hall": "coords",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Cut.stories.tsx",
+      "pc": [
+        0.022, -0.1919, 0.4885, 0.316, 0.195, 0.0855, 0.0136, -0.044, 0.1924
+      ],
+      "umap": [-5.3922, 4.0854],
+      "cluster": 5,
+      "top": [
+        "Constraint",
+        "Constraint.align",
+        ".name()",
+        "image",
+        "text",
+        "Constraint.distribute"
+      ]
+    },
+    {
+      "id": "flower-chart",
+      "title": "Flower Chart",
+      "description": "A distribution rendered as a meadow, where each binned count grows a layered flower of colored petals atop a green stem.",
+      "hall": "coords",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/FlowerChart.stories.tsx",
+      "pc": [
+        -0.0192, -0.12, 0.2915, 0.2673, -0.2061, 0.0946, -0.0254, -0.1946, 0.168
+      ],
+      "umap": [-5.1227, 5.0443],
+      "cluster": 5,
+      "top": [
+        "color",
+        "Constraint.align",
+        "Constraint",
+        "size:",
+        ".normalize()",
+        ".name()"
+      ]
+    },
+    {
+      "id": "gotree-sunburst",
+      "title": "GoTree: Sunburst",
+      "description": "A sunburst diagram drawing the hierarchy as nested arc wedges radiating from the root.",
+      "hall": "trees",
+      "file": "packages/gofish-gotree/stories/gallery/Sunburst.stories.tsx",
+      "pc": [
+        0.6228, 0.162, -0.1674, 0.1005, -0.2074, 0.1251, -0.005, -0.3972,
+        -0.0569
+      ],
+      "umap": [3.195, 4.9573],
+      "cluster": 2,
+      "top": [
+        "datum",
+        "tree.combine",
+        "Coord.clock",
+        "Coord",
+        "tree.tree",
+        "emY:"
+      ]
+    },
+    {
+      "id": "bubble-treemap",
+      "title": "Bubble Treemap",
+      "description": "Seventy countries as circles sized by population, packed by region and continent, with a contour of circular arcs around each region and a wider one around each continent.",
+      "hall": "trees",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/BubbleTreemap.stories.tsx",
+      "pc": [
+        -0.1039, 0.0883, 0.1422, -0.1516, 0.0845, -0.0632, 0.1468, -0.155,
+        0.0807
+      ],
+      "umap": [-4.9726, 5.559],
+      "cluster": 1,
+      "top": ["Shape", "enclose", ".flow()", ".mark()", "radius:", "shape:"]
+    },
+    {
+      "id": "gotree-node-link-tree",
+      "title": "GoTree: Node-Link Tree",
+      "description": "A classic top-down node-link tree diagram with depth-colored circular nodes connected to their children.",
+      "hall": "trees",
+      "file": "packages/gofish-gotree/stories/gallery/NodeLinkTree.stories.tsx",
+      "pc": [
+        0.7027, 0.1132, -0.1232, -0.1426, 0.0708, -0.0405, 0.0044, 0.1992,
+        0.0256
+      ],
+      "umap": [4.7477, 6.7666],
+      "cluster": 2,
+      "top": [
+        "tree.combine",
+        "Curve.linear",
+        "Curve",
+        "tree.tree",
+        "circle",
+        "kind = \"align\""
+      ]
+    },
+    {
+      "id": "voronoi-treemap",
+      "title": "Voronoi Treemap",
+      "description": "Seventy countries as cells of a circle with areas proportional to population, nested in a cell for each region and a larger cell for each continent.",
+      "hall": "trees",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/VoronoiTreemap.stories.tsx",
+      "pc": [
+        -0.1207, 0.0914, 0.0608, -0.0964, 0.0157, -0.0742, 0.1824, -0.0922,
+        0.0034
+      ],
+      "umap": [-3.1123, 5.159],
+      "cluster": 4,
+      "top": ["Tiling", "tile", "tiling:", ".flow()", ".mark()", "Shape.oval"]
+    },
+    {
+      "id": "python-tutor-memory-diagram",
+      "title": "Python Tutor Memory Diagram",
+      "description": "A Python Tutor style runtime memory diagram showing a global frame of variables whose pointers fan out with arrows into a heap of linked tuples.",
+      "hall": "diagrams",
+      "file": "packages/gofish-graphics/stories/bluefish/PythonTutor/PythonTutor.stories.tsx",
+      "pc": [
+        0.0778, -0.1741, 0.3733, 0.2062, 0.1161, 0.0523, 0.1115, -0.0353, 0.0319
+      ],
+      "umap": [-6.5324, 4.2433],
+      "cluster": 5,
+      "top": [".name()"]
+    },
+    {
+      "id": "pulley-diagram",
+      "title": "Pulley Diagram",
+      "description": "A constraint-based physics diagram of three pulley wheels suspended from a ceiling bar by labeled ropes, lifting two hanging weights.",
+      "hall": "diagrams",
+      "file": "packages/gofish-graphics/stories/bluefish/Pulley.stories.tsx",
+      "pc": [
+        0.0714, -0.2224, 0.5375, 0.2372, 0.2052, 0.081, 0.0238, -0.06, 0.1898
+      ],
+      "umap": [-5.664, 4.0747],
+      "cluster": 5,
+      "top": [
+        "Constraint",
+        "Constraint.distribute",
+        "Constraint.align",
+        ".zOrder()",
+        ".name()",
+        "text"
+      ]
+    },
+    {
+      "id": "quantum-circuit-equivalence",
+      "title": "Quantum Circuit Equivalence",
+      "description": "A quantum-circuit diagram showing a controlled-Z gate is equivalent to an H-CNOT-H sequence, with control dots wired to their gates and the CNOT called out in a highlighted box.",
+      "hall": "diagrams",
+      "file": "packages/gofish-graphics/stories/bluefish/QuantumCircuit.stories.tsx",
+      "pc": [
+        0.0624, -0.1761, 0.533, 0.2617, 0.276, 0.0815, 0.0187, -0.0618, 0.1491
+      ],
+      "umap": [-5.8269, 4.4218],
+      "cluster": 5,
+      "top": [
+        "createName",
+        "ref",
+        "createMark",
+        ".hidden()",
+        "Constraint.align",
+        "Constraint"
+      ]
+    },
+    {
+      "id": "hyperedges-over-a-graph",
+      "title": "Hyperedges over a Graph",
+      "description": "A small node-link graph with three overlapping sets, each drawn as a smooth band along its own nodes and edges that steers around the nodes outside the set.",
+      "hall": "diagrams",
+      "file": "packages/gofish-graphics/stories/EncloseShapes.stories.tsx",
+      "pc": [
+        0.0755, -0.1642, 0.4203, 0.0221, 0.094, 0.0101, 0.1147, -0.0783, 0.0786
+      ],
+      "umap": [-5.3795, 5.6185],
+      "cluster": 5,
+      "top": [
+        "Shape.spine",
+        "Shape",
+        "enclose",
+        ".relate()",
+        "layer",
+        ".name()"
+      ]
+    },
+    {
+      "id": "chartaccent-sub-saharan-africa",
+      "title": "ChartAccent Sub-Saharan Africa",
+      "description": "Fertility rate against life expectancy for 191 countries, with a smooth outline that gathers the Sub-Saharan African countries into one region.",
+      "hall": "annotations",
+      "file": "packages/gofish-graphics/stories/EncloseShapes.stories.tsx",
+      "pc": [
+        -0.031, -0.0282, 0.3007, -0.0976, -0.0636, -0.0338, 0.0424, 0.0386,
+        0.0991
+      ],
+      "umap": [-4.919, 5.8846],
+      "cluster": 1,
+      "top": [
+        "Shape.blob",
+        "project",
+        "filter",
+        ".layer()",
+        "selectAll",
+        ".name()"
+      ]
+    },
+    {
+      "id": "line-chart-with-end-labels",
+      "title": "Line Chart with End Labels",
+      "description": "Yearly average stock prices of five tech companies, each line named at its last point in place of a legend, with the crowded IBM and AMZN labels slid apart.",
+      "hall": "annotations",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/LabelPlacement.stories.tsx",
+      "pc": [
+        -0.0365, -0.2232, 0.0207, -0.241, -0.0498, 0.2344, 0.1375, 0.1385,
+        0.0985
+      ],
+      "umap": [0.9118, 5.3318],
+      "cluster": 3,
+      "top": ["Placement", ".label()", "group", "line", "Unit.time", "Unit"]
+    },
+    {
+      "id": "penguins-four-shapes",
+      "title": "Penguins Four Shapes",
+      "description": "Penguin beak length against depth with one outline per species, drawn four ways: the padded box, the convex hull, a smooth blob, and the spine that only links the points.",
+      "hall": "annotations",
+      "file": "packages/gofish-graphics/stories/EncloseShapes.stories.tsx",
+      "pc": [
+        0.0096, -0.0842, 0.3345, -0.0939, -0.0171, 0.0267, 0.0229, -0.0341,
+        0.1122
+      ],
+      "umap": [-5.117, 5.9988],
+      "cluster": 1,
+      "top": [
+        "Shape",
+        ".layer()",
+        "fillOpacity:",
+        ".name()",
+        "Shape.blob",
+        "Shape.spine"
+      ]
+    },
+    {
+      "id": "labeled-heatmap",
+      "title": "Labeled Heatmap",
+      "description": "A day-by-hour heatmap shaded along a blue gradient with each cell's value labeled in auto-contrasting text.",
+      "hall": "annotations",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Labels.stories.tsx",
+      "pc": [
+        -0.0574, 0.0001, 0.0208, 0.0004, -0.1082, -0.2373, 0.157, 0.076, 0.0383
+      ],
+      "umap": [-2.2394, 6.2],
+      "cluster": 7,
+      "top": ["table", "Color.gradient", ".label()", "Color", "by.x:", "by.y:"]
+    },
+    {
+      "id": "gapminder-trails",
+      "title": "Gapminder Trails",
+      "description": "Five countries' fertility rate and life expectancy from 1955 to 2005, each a dot moving through the years that leaves a trail of its past years behind it.",
+      "hall": "motion",
+      "file": "packages/gofish-graphics/stories/animated-vega-lite/Gapminder.stories.tsx",
+      "pc": [
+        0.0858, -0.0992, 0.3394, -0.3627, -0.1812, 0.0249, -0.2941, 0.2484,
+        -0.2371
+      ],
+      "umap": [1.3207, 8.496],
+      "cluster": 9,
+      "top": ["time", "Curve", "live", "timer", "scatter", ".transition()"]
+    },
+    {
+      "id": "bar-chart-race",
+      "title": "Bar Chart Race",
+      "description": "Twenty years of brand values as an animated bar chart race, in which every brand slides to its new rank as the years go by.",
+      "hall": "motion",
+      "file": "packages/gofish-graphics/stories/animated-vega-lite/BarChartRace.stories.tsx",
+      "pc": [
+        0.0467, -0.088, 0.2265, -0.206, -0.1996, 0.0448, -0.3236, 0.3215,
+        -0.2746
+      ],
+      "umap": [1.2446, 8.4533],
+      "cluster": 9,
+      "top": ["time", "live", "timer", "Curve.linear", ".transition()", "Curve"]
+    },
+    {
+      "id": "bird-migration-d-trails",
+      "title": "Bird Migration D: Trails",
+      "description": "Adding animated path trails for the previous twenty days, with the current day's positions at full opacity.",
+      "hall": "motion",
+      "file": "packages/gofish-graphics/stories/animated-vega-lite/BirdMigration.stories.tsx",
+      "pc": [
+        0.0496, -0.0699, 0.2863, -0.3237, -0.2943, 0.0239, -0.3019, 0.0914,
+        -0.3487
+      ],
+      "umap": [1.0686, 8.1759],
+      "cluster": 9,
+      "top": [
+        "time",
+        "timer",
+        "Coord.geo",
+        ".history()",
+        ".sequence()",
+        "polygon"
+      ]
+    },
+    {
+      "id": "connected-scatter-plot-animated",
+      "title": "Connected Scatter Plot Animated",
+      "description": "Fifty-five years of miles driven per person against the price of gas, with the line drawn in year by year as the animation plays.",
+      "hall": "motion",
+      "file": "packages/gofish-graphics/stories/animated-vega-lite/ConnectedScatterplot.stories.tsx",
+      "pc": [
+        0.102, -0.0797, 0.2281, -0.3366, -0.1796, 0.0271, -0.2295, 0.2312,
+        -0.3113
+      ],
+      "umap": [1.4299, 8.3346],
+      "cluster": 9,
+      "top": [
+        "time",
+        "timer",
+        ".history()",
+        ".sequence()",
+        "Curve.linear",
+        "Curve"
+      ]
+    },
+    {
+      "id": "paper-cutout-streamgraph",
+      "title": "Paper Cutout Streamgraph",
+      "description": "Unemployment in the six largest US industries from 2000 to 2010 as a streamgraph whose bands each cast a soft shadow, as if cut from colored paper and layered.",
+      "hall": "color",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Effects.stories.tsx",
+      "pc": [
+        -0.2449, 0.0819, -0.1325, -0.1597, -0.032, 0.1947, 0.4138, 0.124, 0.1731
+      ],
+      "umap": [-0.2162, 4.9651],
+      "cluster": 3,
+      "top": [
+        "Baseline.wiggle",
+        "Effect",
+        "Baseline",
+        ".flow()",
+        ".mark()",
+        "ribbon"
+      ]
+    },
+    {
+      "id": "pattern-palette",
+      "title": "Pattern Palette",
+      "description": "Catch by fishing method in three regions, drawn in black and white with one pattern per method and a legend that shows each pattern.",
+      "hall": "color",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Patterns.stories.tsx",
+      "pc": [
+        -0.2347, 0.2941, -0.036, -0.1128, 0.1773, -0.1164, 0.3599, -0.111,
+        -0.3263
+      ],
+      "umap": [-3.553, 8.6225],
+      "cluster": 4,
+      "top": [
+        "Pattern",
+        "Pattern.cross",
+        "gap:",
+        ".flow()",
+        ".mark()",
+        "Pattern.lines"
+      ]
+    },
+    {
+      "id": "stratigraphic-column",
+      "title": "Stratigraphic Column",
+      "description": "A stratigraphic column of a sedimentary section, each bed as tall as it is thick and filled with the geologist's pattern for its rock: pebbles, sand dots, shale dashes, limestone bricks and black coal.",
+      "hall": "color",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Patterns.stories.tsx",
+      "pc": [
+        -0.1779, 0.2103, 0.0425, -0.1578, 0.1003, -0.0879, 0.3117, -0.1117,
+        -0.1743
+      ],
+      "umap": [-3.1687, 8.406],
+      "cluster": 4,
+      "top": [
+        "Pattern.repeat",
+        "Pattern",
+        ".flow()",
+        ".mark()",
+        "Pattern.solid",
+        "cy:"
+      ]
+    },
+    {
+      "id": "sequential-color-gradient",
+      "title": "Sequential Color Gradient",
+      "description": "Ascending values as a bar chart whose fill interpolates along a sequential blues gradient.",
+      "hall": "color",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/ColorScales.stories.tsx",
+      "pc": [
+        -0.2814, 0.2694, -0.1122, 0.0108, 0.0722, -0.2393, 0.084, -0.0448,
+        0.0122
+      ],
+      "umap": [-1.4351, 6.4761],
+      "cluster": 4,
+      "top": [
+        "Color.gradient",
+        "Color",
+        "color:",
+        ".flow()",
+        ".mark()",
+        "spread"
+      ]
+    },
+    {
+      "id": "munkres-three-point-sets",
+      "title": "Munkres Three Point Sets",
+      "description": "Three points in a row with four of their subsets drawn as outlines: ellipses around all three and around each neighboring pair, and a spine that holds the outer two while routing under the middle one.",
+      "hall": "diagrams",
+      "file": "packages/gofish-graphics/stories/EncloseShapes.stories.tsx",
+      "pc": [
+        0.0525, -0.1208, 0.3651, 0.0921, 0.1175, -0.0064, 0.0935, -0.0826,
+        0.0718
+      ],
+      "umap": [-5.2649, 5.7435],
+      "cluster": 5,
+      "top": [
+        "Shape.oval",
+        "Shape",
+        ".name()",
+        "enclose",
+        "shape:",
+        "Shape.spine"
+      ]
+    },
+    {
+      "id": "small-multiples-with-independent-scales",
+      "title": "Small Multiples with Independent Scales",
+      "description": "Quarterly rain at three stations, one bar chart per station, each on its own y scale so the dry station's pattern is as easy to read as the wet ones'.",
+      "hall": "points",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/ScaleScopes.stories.tsx",
+      "pc": [
+        -0.3609, 0.3904, -0.1622, 0.1599, 0.3082, 0.0644, -0.3788, -0.022,
+        -0.0335
+      ],
+      "umap": [-1.3146, 7.0315],
+      "cluster": 11,
+      "top": ["spread", ".flow()", ".mark()", "dir = \"x\"", "rect", "chart"]
+    },
+    {
+      "id": "area-chart",
+      "title": "Area Chart",
+      "description": "Unemployment in US construction month by month from 2000 to 2010, drawn as one filled area over a time axis.",
+      "hall": "lines",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Area.stories.tsx",
+      "pc": [
+        -0.1662, -0.1787, -0.1647, -0.2755, 0.0446, 0.3673, 0.2969, 0.1243,
+        0.2037
+      ],
+      "umap": [0.6955, 5.0891],
+      "cluster": 3,
+      "top": [
+        "ribbon",
+        "Unit.time",
+        ".mark()",
+        "Unit",
+        "axes.y.title:",
+        "axes.x.title:"
+      ]
+    },
+    {
+      "id": "stacked-area-chart",
+      "title": "Stacked Area Chart",
+      "description": "Unemployment in the six largest US industries month by month from 2000 to 2010, stacked into bands so the top edge is their total and each band is one industry.",
+      "hall": "lines",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Area.stories.tsx",
+      "pc": [
+        -0.2552, -0.0643, -0.2165, -0.1915, -0.0534, 0.3991, 0.3052, 0.1119,
+        0.246
+      ],
+      "umap": [0.3028, 5.0086],
+      "cluster": 3,
+      "top": ["ribbon", "Unit.time", "Unit", "stack", ".flow()", ".mark()"]
+    },
+    {
+      "id": "layered-area-chart",
+      "title": "Layered Area Chart",
+      "description": "Unemployment in three US industries from 2000 to 2010, drawn as translucent areas over one time axis, so where they overlap the seasons and the 2008 rise can be compared.",
+      "hall": "lines",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Area.stories.tsx",
+      "pc": [
+        -0.2039, -0.0915, -0.1343, -0.2927, 0.0436, 0.346, 0.2739, 0.0984, 0.187
+      ],
+      "umap": [0.5581, 4.8803],
+      "cluster": 3,
+      "top": ["group", "ribbon", "Unit.time", "Unit", ".flow()", ".mark()"]
+    },
+    {
+      "id": "connected-scatter-plot",
+      "title": "Connected Scatter Plot",
+      "description": "A connected scatter plot tracing gas price against miles driven over successive years, with a line threading the points in chronological order to reveal the path through time.",
+      "hall": "lines",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Scatter.stories.tsx",
+      "pc": [
+        0.009, -0.0291, 0.3339, -0.4917, -0.1023, -0.0071, -0.2278, 0.0052,
+        0.1225
+      ],
+      "umap": [1.1828, 6.6901],
+      "cluster": 1,
+      "top": [
+        "line",
+        "scatter",
+        ".layer()",
+        "circle",
+        "strokeWidth:",
+        "stroke:"
+      ]
+    },
+    {
+      "id": "penguin-body-mass-croissant",
+      "title": "Penguin Body Mass Croissant",
+      "description": "A croissant chart of penguin body mass: ten equal-probability slices of a kernel density estimate, narrow under the lighter species' hump and wide across the heavier Gentoo shoulder.",
+      "hall": "points",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Croissant.stories.tsx",
+      "pc": [
+        -0.0417, -0.2284, -0.0047, -0.0047, -0.1288, -0.238, 0.0706, 0.0951,
+        0.1222
+      ],
+      "umap": [-2.6036, 3.0511],
+      "cluster": 7,
+      "top": [
+        "Binning.quantiles",
+        "kde",
+        ".density()",
+        ".domain()",
+        "Binning",
+        "derive"
+      ]
+    },
+    {
+      "id": "croissant-ridgeline-of-seattle-highs-by-month",
+      "title": "Croissant Ridgeline of Seattle Highs by Month",
+      "description": "A ridgeline of croissant charts, one per month of Seattle's daily high temperatures, each month's density cut at its own quintiles into five equal-probability slices.",
+      "hall": "points",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Croissant.stories.tsx",
+      "pc": [
+        -0.0366, -0.2173, -0.0201, 0.0235, -0.1079, -0.2025, 0.0397, 0.106,
+        0.0823
+      ],
+      "umap": [-2.4721, 2.8915],
+      "cluster": 7,
+      "top": [
+        ".domain()",
+        ".density()",
+        "Spacing",
+        "Dist",
+        "Binning.quantiles",
+        "Dist.normal"
+      ]
+    },
+    {
+      "id": "seattle-highs-cut-by-month",
+      "title": "Seattle Highs Cut by Month",
+      "description": "A 15-day rolling mean of Seattle's daily highs in 2012, drawn as an area and cut into calendar months, each month a slice as wide as its days with its initial at its median day.",
+      "hall": "points",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Croissant.stories.tsx",
+      "pc": [
+        -0.1082, -0.5527, -0.2605, -0.036, 0.0862, 0.022, 0.0268, -0.0487,
+        -0.0191
+      ],
+      "umap": [-4.2367, -0.6682],
+      "cluster": 0,
+      "top": [
+        ".bin()",
+        "Calendar",
+        "Dist.normal",
+        "Dist",
+        "Calendar.year",
+        "Calendar.month"
+      ]
+    },
+    {
+      "id": "faceted-scatter-plot",
+      "title": "Faceted Scatter Plot",
+      "description": "Gas prices over the years shown as small-multiple scatter panels stacked vertically, one per side of the road.",
+      "hall": "points",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/FacetedChart.stories.tsx",
+      "pc": [
+        -0.2308, 0.2281, 0.0997, -0.4112, 0.0958, -0.0927, -0.2845, -0.1351,
+        0.235
+      ],
+      "umap": [0.5779, 6.5437],
+      "cluster": 1,
+      "top": ["scatter", "circle", ".flow()", ".mark()", "spread", "axes.y:"]
+    },
+    {
+      "id": "barley-slope-chart",
+      "title": "Barley slope chart",
+      "description": "Barley yield change from 1931 to 1932 at six field sites, with one colored slope per variety showing which sites gained and which declined.",
+      "hall": "lines",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/SlopeChart.stories.tsx",
+      "pc": [
+        -0.2528, 0.224, 0.1124, -0.2599, 0.1523, 0.047, -0.2724, -0.102, 0.0845
+      ],
+      "umap": [1.083, 6.3043],
+      "cluster": 1,
+      "top": ["line", "scatter", "spread", ".flow()", ".mark()", "spacing:"]
+    },
+    {
+      "id": "scatter-plot-with-point-labels",
+      "title": "Scatter Plot with Point Labels",
+      "description": "Life expectancy against fertility for the 36 most populous countries in 2005, each dot labeled with its country in the first free spot around it, so no label covers another label or a dot.",
+      "hall": "annotations",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/LabelPlacement.stories.tsx",
+      "pc": [
+        -0.0148, -0.014, 0.2311, -0.4498, -0.1137, -0.151, -0.2386, -0.0542,
+        0.2752
+      ],
+      "umap": [0.4521, 6.9035],
+      "cluster": 1,
+      "top": ["scatter", "circle", ".label()", "r:", "axes:", "y:"]
+    },
+    {
+      "id": "line-chart-with-inline-labels",
+      "title": "Line Chart with Inline Labels",
+      "description": "The same stock prices with each name written on its own line, turned to follow it and outlined in white, sliding along the line wherever another line would cross it.",
+      "hall": "annotations",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/LabelPlacement.stories.tsx",
+      "pc": [
+        -0.0308, -0.2103, 0.0342, -0.224, -0.0488, 0.2229, 0.139, 0.1394, 0.1028
+      ],
+      "umap": [1.0348, 5.1918],
+      "cluster": 3,
+      "top": ["Placement", ".label()", "group", "line", "Unit.time", "Unit"]
+    },
+    {
+      "id": "streamgraph-with-band-labels",
+      "title": "Streamgraph with Band Labels",
+      "description": "Unemployment in the four largest US industries from 2000 to 2010 as a streamgraph, each industry named inside its band where the band is thickest.",
+      "hall": "annotations",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/LabelPlacement.stories.tsx",
+      "pc": [
+        -0.0879, -0.1377, -0.0762, -0.1026, -0.1427, 0.2962, 0.2675, 0.2446,
+        0.2297
+      ],
+      "umap": [0.0357, 4.586],
+      "cluster": 3,
+      "top": [
+        "Baseline.wiggle",
+        ".label()",
+        "Baseline",
+        "ribbon",
+        "Unit.time",
+        "legend.y:"
+      ]
+    },
+    {
+      "id": "point-labels-avoiding-a-trend-line",
+      "title": "Point Labels Avoiding a Trend Line",
+      "description": "The countries' scatter with its least-squares trend line, each country label placed clear of the line as well as of the dots and the other labels.",
+      "hall": "annotations",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/LabelPlacement.stories.tsx",
+      "pc": [
+        0.0122, -0.0792, 0.3344, -0.293, -0.0928, 0.017, -0.1231, 0.0236, 0.1741
+      ],
+      "umap": [1.1563, 6.7664],
+      "cluster": 1,
+      "top": [
+        "selectAll",
+        "avoiding:",
+        "line",
+        "scatter",
+        ".label()",
+        ".layer()"
+      ]
+    },
+    {
+      "id": "pie-chart",
+      "title": "Pie Chart",
+      "description": "A pie chart breaking down total fish catch by species, with each wedge's angle proportional to its share of the catch.",
+      "hall": "coords",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Pie.stories.tsx",
+      "pc": [
+        -0.1327, 0.2348, -0.0638, 0.087, -0.4102, 0.2505, 0.0501, -0.5114,
+        -0.0311
+      ],
+      "umap": [-4.393, 6.8755],
+      "cluster": 6,
+      "top": ["Coord.clock", "Coord", "stack", ".flow()", "padding:", ".mark()"]
+    },
+    {
+      "id": "donut-chart",
+      "title": "Donut Chart",
+      "description": "A donut chart of fish catch by species, where the open center leaves a ring of wedges sized by each species' share of the total.",
+      "hall": "coords",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Pie.stories.tsx",
+      "pc": [
+        -0.1268, 0.233, -0.0563, 0.0794, -0.4085, 0.2473, 0.0479, -0.5143,
+        -0.0262
+      ],
+      "umap": [-4.2044, 6.9635],
+      "cluster": 6,
+      "top": ["Coord.clock", "Coord", "stack", ".flow()", ".mark()", "padding:"]
+    },
+    {
+      "id": "small-multiple-pie-charts",
+      "title": "Small Multiple Pie Charts",
+      "description": "One pie chart per lake, side by side, each breaking that lake's fish catch down by species.",
+      "hall": "coords",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Pie.stories.tsx",
+      "pc": [
+        -0.1037, 0.1158, -0.087, 0.3284, -0.5385, 0.2068, -0.1039, -0.3241,
+        -0.0417
+      ],
+      "umap": [-4.2963, 6.39],
+      "cluster": 6,
+      "top": ["Coord.clock", ".normalize()", "Coord", "stack", "field", "size:"]
+    },
+    {
+      "id": "penguin-mass-noise",
+      "title": "Penguin Mass Noise",
+      "description": "Penguin body mass for each species as an evenly spread cloud of dots, one dot per bird, whose outline swells where many birds share a similar mass.",
+      "hall": "points",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Noise.stories.tsx",
+      "pc": [
+        -0.1741, 0.2052, 0.1016, -0.3213, 0.1353, -0.081, -0.1596, -0.1414,
+        0.1192
+      ],
+      "umap": [0.2778, 6.392],
+      "cluster": 1,
+      "top": ["Overlap", "overlap:", ".flow()", "scatter", ".mark()", "circle"]
+    },
+    {
+      "id": "penguin-mass-sina-plot",
+      "title": "Penguin Mass Sina Plot",
+      "description": "Penguin body mass for each species as a sina plot: one dot per bird, spread inside the smooth violin outline of that species' mass distribution.",
+      "hall": "points",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Noise.stories.tsx",
+      "pc": [
+        -0.1737, 0.2054, 0.1018, -0.3226, 0.1349, -0.0797, -0.1598, -0.1407,
+        0.1208
+      ],
+      "umap": [0.1299, 6.3396],
+      "cluster": 1,
+      "top": ["Overlap", "overlap:", ".flow()", "scatter", ".mark()", "circle"]
+    },
+    {
+      "id": "sunflower-equal-scale",
+      "title": "Sunflower (Equal Scale)",
+      "description": "A phyllotaxis spiral of 500 seeds placed by the golden angle; declaring x and y in the same unit gives them one shared data\u2192pixel scale, so the packing stays perfectly circular in a wide canvas.",
+      "hall": "coords",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/EqualScale.stories.tsx",
+      "pc": [
+        -0.1861, 0.1386, 0.0421, -0.3775, -0.0118, -0.2684, 0.08, -0.1268, 0.174
+      ],
+      "umap": [-0.4889, 6.4022],
+      "cluster": 1,
+      "top": [
+        "Color.gradient",
+        "scatter",
+        ".flow()",
+        "Color",
+        ".mark()",
+        "schema:"
+      ]
+    },
+    {
+      "id": "hatched-stacked-bars",
+      "title": "Hatched Stacked Bars",
+      "description": "Wild and farmed catch in four lakes as stacked bars told apart by hatching and dots instead of color, so the chart reads in black and white.",
+      "hall": "color",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Patterns.stories.tsx",
+      "pc": [
+        -0.2625, 0.3185, -0.0538, -0.0649, 0.0965, -0.0851, 0.3704, -0.0699,
+        -0.2775
+      ],
+      "umap": [-3.5051, 8.5916],
+      "cluster": 4,
+      "top": [
+        "Pattern",
+        "gap:",
+        "Pattern.lines",
+        "Pattern.dots",
+        ".flow()",
+        ".mark()"
+      ]
+    },
+    {
+      "id": "color-and-pattern",
+      "title": "Color and Pattern",
+      "description": "Stacked catch by lake, where the lake sets the color and hatched or dotted fills tell wild fish from farmed fish.",
+      "hall": "color",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Patterns.stories.tsx",
+      "pc": [
+        -0.2255, 0.2745, -0.0369, -0.0828, 0.1056, -0.0371, 0.3186, -0.1246,
+        -0.2869
+      ],
+      "umap": [-3.5396, 8.5336],
+      "cluster": 4,
+      "top": [
+        "Pattern",
+        "Pattern.dots",
+        "Pattern.lines",
+        ".flow()",
+        ".mark()",
+        "gap:"
+      ]
+    },
+    {
+      "id": "actual-versus-projected",
+      "title": "Actual Versus Projected",
+      "description": "Yearly values as bars, solid for the years already measured and hatched in the same blue for the years that are only forecast.",
+      "hall": "color",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Patterns.stories.tsx",
+      "pc": [
+        -0.2263, 0.2779, -0.0391, -0.0962, 0.1409, -0.1223, 0.3401, -0.0764,
+        -0.2656
+      ],
+      "umap": [-3.4401, 8.7024],
+      "cluster": 4,
+      "top": [
+        "Pattern",
+        "Pattern.solid",
+        "Pattern.lines",
+        ".flow()",
+        "width:",
+        ".mark()"
+      ]
+    },
+    {
+      "id": "fish-pictogram-bars",
+      "title": "Fish Pictogram Bars",
+      "description": "Fish caught in six lakes as bars drawn as rows of little fish, in the manner of Isotype, where one fish stands for 10 caught and the last fish in a row is cut where the catch ends.",
+      "hall": "color",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Patterns.stories.tsx",
+      "pc": [
+        -0.1483, 0.1693, 0.0935, -0.1435, 0.1406, -0.0368, 0.1031, -0.1146,
+        -0.2106
+      ],
+      "umap": [-2.9659, 8.5273],
+      "cluster": 4,
+      "top": [
+        "Pattern.repeat",
+        "Pattern",
+        "polygon",
+        ".flow()",
+        "ellipse",
+        ".mark()"
+      ]
+    },
+    {
+      "id": "node-link-diagram",
+      "title": "Node-link Diagram",
+      "description": "A node-link graph whose edges are drawn by resolving each edge row's source and target ids back into the scattered nodes they name, via .layer() and resolve.",
+      "hall": "diagrams",
+      "file": "packages/gofish-graphics/stories/lowlevel/NodeLink.stories.tsx",
+      "pc": [
+        0.0765, -0.2288, 0.5363, 0.3081, 0.236, 0.0948, 0.0616, -0.0669, 0.2008
+      ],
+      "umap": [-6.0153, 4.012],
+      "cluster": 5,
+      "top": [
+        "Constraint",
+        "ref",
+        "createName",
+        "Constraint.distribute",
+        ".name()",
+        "Constraint.align"
+      ]
+    },
+    {
+      "id": "rating-histogram",
+      "title": "Rating Histogram",
+      "description": "A histogram of movie ratings in half-point bins, where the empty bin from 2 to 2.5 keeps its place.",
+      "hall": "points",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Bin.stories.tsx",
+      "pc": [
+        -0.1353, -0.241, -0.1518, 0.2182, -0.0624, -0.4152, -0.2157, -0.0137,
+        0.0109
+      ],
+      "umap": [-3.8266, 3.3736],
+      "cluster": 7,
+      "top": ["Binning.step", "Binning", ".count()", "field", "axes:", ".bin()"]
+    },
+    {
+      "id": "monthly-sales-bars",
+      "title": "Monthly Sales Bars",
+      "description": "Daily sales binned into calendar months as equal-width bars, with the closed month of April kept as an empty slot.",
+      "hall": "time",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Bin.stories.tsx",
+      "pc": [
+        -0.1775, -0.6202, -0.4865, -0.0193, 0.181, 0.1531, -0.0889, -0.0905,
+        -0.0956
+      ],
+      "umap": [-4.8841, -0.9061],
+      "cluster": 0,
+      "top": [
+        "Calendar",
+        ".bin()",
+        "Calendar.year",
+        "Calendar.month",
+        "schema.date:",
+        "schema:"
+      ]
+    },
+    {
+      "id": "stacked-monthly-sales",
+      "title": "Stacked Monthly Sales",
+      "description": "Monthly sales stacked by region, with daily sales binned into calendar months as equal-width bars.",
+      "hall": "time",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Bin.stories.tsx",
+      "pc": [
+        -0.2069, -0.5761, -0.4932, 0.0407, 0.1068, 0.1923, -0.088, -0.0561,
+        -0.062
+      ],
+      "umap": [-4.7347, -1.1345],
+      "cluster": 0,
+      "top": [
+        "Calendar",
+        ".bin()",
+        "Calendar.year",
+        "Calendar.month",
+        "schema.date:",
+        "field"
+      ]
+    },
+    {
+      "id": "rating-histogram-on-a-continuous-axis",
+      "title": "Rating Histogram on a Continuous Axis",
+      "description": "A histogram of movie ratings in half-point bins placed on a continuous rating axis, where the empty bin from 2 to 2.5 keeps its gap.",
+      "hall": "points",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Bin.stories.tsx",
+      "pc": [
+        -0.0709, -0.3555, -0.1498, 0.1466, -0.1199, -0.4713, -0.1196, -0.0438,
+        0.0279
+      ],
+      "umap": [-3.6946, 2.9856],
+      "cluster": 7,
+      "top": [
+        "Binning.step",
+        "inset:",
+        "Binning",
+        ".count()",
+        "partition",
+        "field"
+      ]
+    },
+    {
+      "id": "stacked-monthly-sales-on-a-time-axis",
+      "title": "Stacked Monthly Sales on a Time Axis",
+      "description": "Monthly sales stacked by region, each stack as wide as its month, with the closed month of April kept as a gap.",
+      "hall": "time",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Bin.stories.tsx",
+      "pc": [
+        -0.1686, -0.6283, -0.4661, 0.0204, 0.0655, 0.1046, -0.0431, -0.0791,
+        -0.054
+      ],
+      "umap": [-4.4885, -1.0665],
+      "cluster": 0,
+      "top": [
+        "Calendar",
+        ".bin()",
+        "Calendar.year",
+        "Calendar.month",
+        "inset:",
+        "partition"
+      ]
+    },
+    {
+      "id": "grouped-monthly-sales-on-a-time-axis",
+      "title": "Grouped Monthly Sales on a Time Axis",
+      "description": "Monthly sales by region, grouped side by side inside each month, so February's group is narrower than March's.",
+      "hall": "time",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Bin.stories.tsx",
+      "pc": [
+        -0.1959, -0.6037, -0.4858, -0.0159, 0.1789, 0.0988, -0.0939, -0.1049,
+        -0.081
+      ],
+      "umap": [-4.4459, -0.9907],
+      "cluster": 0,
+      "top": [
+        "Calendar",
+        ".bin()",
+        "Calendar.year",
+        "Calendar.month",
+        "schema.date:",
+        "partition"
+      ]
+    },
+    {
+      "id": "seattle-rain-by-month-of-the-year",
+      "title": "Seattle Rain by Month of the Year",
+      "description": "Seattle's average daily rainfall in each month of the year, with the Junes of four years pooled into one June bar.",
+      "hall": "time",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Bin.stories.tsx",
+      "pc": [
+        -0.2017, -0.5629, -0.4769, -0.0243, 0.1684, 0.1652, -0.08, -0.0636,
+        -0.0558
+      ],
+      "umap": [-5.2464, -0.735],
+      "cluster": 0,
+      "top": [
+        ".bin()",
+        "Calendar.month",
+        "Calendar",
+        "field",
+        "Unit.time",
+        "schema.date:"
+      ]
+    },
+    {
+      "id": "seattle-rain-by-month",
+      "title": "Seattle Rain by Month",
+      "description": "Seattle's total rainfall in each month from July 2014 to June 2015, one bar per month labeled with its month and year.",
+      "hall": "time",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Bin.stories.tsx",
+      "pc": [
+        -0.177, -0.5739, -0.4606, -0.0324, 0.1771, 0.1335, -0.0759, -0.0993,
+        -0.0896
+      ],
+      "umap": [-4.9199, -0.6889],
+      "cluster": 0,
+      "top": [
+        "Calendar",
+        ".bin()",
+        "Calendar.year",
+        "axes.x.label:",
+        "Calendar.month",
+        "field"
+      ]
+    },
+    {
+      "id": "seattle-rain-by-month-and-year",
+      "title": "Seattle Rain by Month and Year",
+      "description": "Seattle's total rainfall in each month of 2014 and 2015, with the months labeled under each bar and the years below them.",
+      "hall": "time",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Bin.stories.tsx",
+      "pc": [
+        -0.1786, -0.6183, -0.4864, -0.0201, 0.1851, 0.1576, -0.0919, -0.0907,
+        -0.0974
+      ],
+      "umap": [-4.8511, -0.9342],
+      "cluster": 0,
+      "top": [
+        "Calendar",
+        ".bin()",
+        "Calendar.year",
+        "Calendar.month",
+        "schema.date:",
+        "schema:"
+      ]
+    },
+    {
+      "id": "seattle-winter-weather-by-month",
+      "title": "Seattle Winter Weather by Month",
+      "description": "How many days of each kind of weather Seattle had in each month from October 2014 to March 2015, grouped by month, with dividers between the months and the years.",
+      "hall": "time",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Bin.stories.tsx",
+      "pc": [
+        -0.1799, -0.5581, -0.4429, 0.036, 0.145, 0.0463, -0.1257, -0.0606,
+        -0.0799
+      ],
+      "umap": [-4.9225, -0.4464],
+      "cluster": 0,
+      "top": [
+        "Calendar",
+        ".bin()",
+        "Calendar.year",
+        "axes.x.label:",
+        "Calendar.month",
+        "field"
+      ]
+    },
+    {
+      "id": "seattle-rain-on-a-time-axis",
+      "title": "Seattle Rain on a Time Axis",
+      "description": "Seattle's total rainfall in each month of 2014 and 2015, each bar as wide as its month on a time axis.",
+      "hall": "time",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Bin.stories.tsx",
+      "pc": [
+        -0.1561, -0.6495, -0.464, -0.0439, 0.1436, 0.0698, -0.0411, -0.1181,
+        -0.0829
+      ],
+      "umap": [-4.4277, -0.6213],
+      "cluster": 0,
+      "top": [
+        "Calendar",
+        ".bin()",
+        "Calendar.year",
+        "inset:",
+        "Calendar.month",
+        "partition"
+      ]
+    },
+    {
+      "id": "seattle-highs-by-day-of-the-week",
+      "title": "Seattle Highs by Day of the Week",
+      "description": "Seattle's average daily high temperature on each day of the week from 2012 to 2015, with every Monday of four years pooled into one Monday bar.",
+      "hall": "time",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Bin.stories.tsx",
+      "pc": [
+        -0.1691, -0.4668, -0.3806, -0.0272, 0.1288, 0.1137, -0.0486, -0.0464,
+        -0.0388
+      ],
+      "umap": [-5.1982, -1.1004],
+      "cluster": 0,
+      "top": [
+        "Calendar.weekday",
+        ".bin()",
+        "Calendar",
+        "schema.date:",
+        "field",
+        "schema:"
+      ]
+    },
+    {
+      "id": "mosaic-chart",
+      "title": "Mosaic Chart",
+      "description": "A mosaic plot of car counts by region of origin and cylinder count, where column widths show each region's share and stacked segments show the cylinder distribution within it.",
+      "hall": "grids",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/MosaicChart.stories.tsx",
+      "pc": [
+        -0.1297, -0.0006, -0.1005, 0.3542, -0.4887, 0.1238, -0.0086, 0.1393,
+        0.089
+      ],
+      "umap": [-3.73, 5.9746],
+      "cluster": 10,
+      "top": ["stack", ".normalize()", "size:", "field", "rect", "dir = \"y\""]
+    },
+    {
+      "id": "surplus-and-deficit-line",
+      "title": "Surplus and Deficit Line",
+      "description": "The US federal budget balance month by month in 2017 and 2018, filled green above zero and orange below it, on a time axis.",
+      "hall": "lines",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/TimeBenchmarkPorts.stories.tsx",
+      "pc": [
+        0.0078, -0.0882, 0.0368, -0.2849, -0.0928, 0.2159, 0.1414, 0.382,
+        -0.0306
+      ],
+      "umap": [1.5855, 5.3297],
+      "cluster": 3,
+      "top": ["Curve.linear", ".layer()", "Curve", "curve:", "group", "ribbon"]
+    },
+    {
+      "id": "categorical-color-palette",
+      "title": "Categorical Color Palette",
+      "description": "Fish catch totals per species as a bar chart colored by a categorical tableau10 palette.",
+      "hall": "color",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/ColorScales.stories.tsx",
+      "pc": [
+        -0.35, 0.3935, -0.1498, 0.0925, 0.1022, -0.1611, 0.1182, 0.119, -0.0274
+      ],
+      "umap": [-1.6352, 6.0502],
+      "cluster": 4,
+      "top": [
+        "Color.palette",
+        "Color",
+        "color:",
+        ".flow()",
+        ".mark()",
+        "spread"
+      ]
+    },
+    {
+      "id": "selective-highlight",
+      "title": "Selective Highlight",
+      "description": "Stacked catch bars by lake with only the Salmon segments colored and every other species muted to gray.",
+      "hall": "color",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/ColorScales.stories.tsx",
+      "pc": [
+        -0.3774, 0.419, -0.1498, 0.1284, 0.158, -0.1342, 0.0283, 0.1206, -0.0371
+      ],
+      "umap": [-1.785, 5.8884],
+      "cluster": 4,
+      "top": [
+        "Color.palette",
+        "Color",
+        "spread",
+        ".flow()",
+        ".mark()",
+        "color:"
+      ]
+    },
+    {
+      "id": "highlighted-ribbon-chart",
+      "title": "Highlighted Ribbon Chart",
+      "description": "Species catch flows across lakes as stacked ribbons, with Salmon and Trout picked out in color against gray.",
+      "hall": "lines",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/ColorScales.stories.tsx",
+      "pc": [
+        -0.2512, 0.1226, -0.0791, 0.2024, -0.2673, 0.0687, 0.0152, 0.4095,
+        0.0735
+      ],
+      "umap": [-3.0503, 6.1778],
+      "cluster": 10,
+      "top": [
+        "ribbon",
+        ".layer()",
+        "Color.palette",
+        "stack",
+        "Color",
+        "opacity:"
+      ]
+    },
+    {
+      "id": "nightingale-rose-diagram",
+      "title": "Nightingale Rose Diagram",
+      "description": "A polar rose chart of values across twelve sectors and six concentric rings shaded by a blues gradient.",
+      "hall": "coords",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/ColorScales.stories.tsx",
+      "pc": [
+        -0.2094, 0.2854, -0.0991, 0.0819, -0.2958, 0.037, 0.095, -0.4126,
+        -0.0118
+      ],
+      "umap": [-3.9712, 7.0778],
+      "cluster": 6,
+      "top": [
+        "Color.gradient",
+        "Coord.clock",
+        "Coord",
+        ".flow()",
+        ".mark()",
+        "stack"
+      ]
+    },
+    {
+      "id": "daily-price-line",
+      "title": "Daily Price Line",
+      "description": "Fourteen months of daily prices drawn as a line on a time axis, with months labeled in the inner row and years in the outer row.",
+      "hall": "time",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Time.stories.tsx",
+      "pc": [
+        -0.1216, -0.2105, -0.0719, -0.37, 0.1347, 0.3416, 0.2022, -0.0147,
+        0.0901
+      ],
+      "umap": [1.13, 5.4926],
+      "cluster": 3,
+      "top": ["line", "Unit.time", ".mark()", "Unit", "schema.date:", "schema:"]
+    },
+    {
+      "id": "hourly-temperature-line",
+      "title": "Hourly Temperature Line",
+      "description": "Three and a half days of hourly temperatures across Feb 29 and the turn of the month, with hours in the inner axis row and days in the outer row.",
+      "hall": "time",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Time.stories.tsx",
+      "pc": [
+        -0.0366, 0.0063, 0.1923, -0.2831, 0.045, 0.1024, 0.0627, -0.06, 0.0139
+      ],
+      "umap": [1.4247, 5.8659],
+      "cluster": 1,
+      "top": ["line", ".mark()", "strokeWidth:", "stroke:", "y:", "x:"]
+    },
+    {
+      "id": "stacked-bar-with-centered-labels",
+      "title": "Stacked Bar with Centered Labels",
+      "description": "Catch counts by lake stacked by species, with each segment's value centered inside it in auto-contrasting text.",
+      "hall": "annotations",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Labels.stories.tsx",
+      "pc": [
+        -0.1874, 0.1736, -0.0837, 0.2852, -0.215, 0.1835, -0.1645, 0.195, 0.1189
+      ],
+      "umap": [-2.2978, 6.9193],
+      "cluster": 10,
+      "top": [
+        "stack",
+        ".label()",
+        "spread",
+        "placement = \"center\"",
+        "placement:",
+        "rect"
+      ]
+    },
+    {
+      "id": "normalized-stacked-bar-with-labels",
+      "title": "Normalized Stacked Bar with Labels",
+      "description": "US population by age group split into Male and Female shares, normalized so each horizontal bar spans 100% with raw counts labeled inside.",
+      "hall": "annotations",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Labels.stories.tsx",
+      "pc": [
+        -0.2228, 0.0995, -0.1387, 0.3118, -0.334, -0.1075, 0.0945, 0.3005,
+        0.0947
+      ],
+      "umap": [-3.1373, 5.7183],
+      "cluster": 10,
+      "top": [
+        "derive",
+        "field",
+        ".normalize()",
+        "Color.palette",
+        "stack",
+        ".label()"
+      ]
+    },
+    {
+      "id": "ribbon-chart-with-flexible-gaps",
+      "title": "Ribbon Chart With Flexible Gaps",
+      "description": "Fish catch by lake and species as a ribbon chart whose bars keep a fixed width while the gaps between lakes share the rest of the chart's width.",
+      "hall": "lines",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Lengths.stories.tsx",
+      "pc": [
+        -0.2056, 0.0268, -0.0698, 0.2075, -0.2756, 0.2296, -0.1627, 0.3397,
+        0.1097
+      ],
+      "umap": [-2.745, 6.1029],
+      "cluster": 10,
+      "top": ["ribbon", ".layer()", "stack", "field", "opacity:", "spread"]
+    },
+    {
+      "id": "sketched-pattern-bars",
+      "title": "Sketched Pattern Bars",
+      "description": "Catch by fishing method in three regions, drawn as hatched and dotted bars with wobbly edges, as if sketched by hand.",
+      "hall": "color",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Effects.stories.tsx",
+      "pc": [
+        -0.2262, 0.2832, -0.0287, -0.1152, 0.1666, -0.1006, 0.3794, -0.1316,
+        -0.3126
+      ],
+      "umap": [-3.801, 8.2585],
+      "cluster": 4,
+      "top": [
+        "Pattern",
+        ".flow()",
+        "Pattern.cross",
+        "Effect.roughen",
+        ".mark()",
+        "gap:"
+      ]
+    },
+    {
+      "id": "scanned-pattern-bars",
+      "title": "Scanned Pattern Bars",
+      "description": "Catch by fishing method in three regions in black and white patterns, worn as if photocopied: every stroke and letter is cut to pure black ink on white paper.",
+      "hall": "color",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Effects.stories.tsx",
+      "pc": [
+        -0.2239, 0.2773, -0.0263, -0.1167, 0.1644, -0.097, 0.3788, -0.1314,
+        -0.3039
+      ],
+      "umap": [-3.5274, 8.2229],
+      "cluster": 4,
+      "top": [
+        "Pattern",
+        "Effect",
+        ".flow()",
+        "gap:",
+        ".mark()",
+        "Pattern.cross"
+      ]
+    },
+    {
+      "id": "vintage-nightingale-rose",
+      "title": "Vintage Nightingale Rose",
+      "description": "Florence Nightingale's diagram of deaths in the Crimean War by month and cause, in muted inks with wobbly edges and paper grain, as if printed in 1858.",
+      "hall": "color",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Effects.stories.tsx",
+      "pc": [
+        -0.2123, 0.2782, -0.0526, 0.0282, -0.1378, 0.0338, 0.2228, -0.2221,
+        -0.0656
+      ],
+      "umap": [-4.0088, 7.6366],
+      "cluster": 4,
+      "top": [
+        "Effect",
+        "Effect.roughen",
+        ".flow()",
+        ".mark()",
+        "amount:",
+        "derive"
+      ]
+    },
+    {
+      "id": "ribbon-chart",
+      "title": "Ribbon Chart",
+      "description": "A ribbon chart tracking fish catch by species across six lakes, where each species' band is reordered at every lake so the largest sits on top and ribbons cross as rankings change.",
+      "hall": "lines",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Ribbon.stories.tsx",
+      "pc": [
+        -0.2043, 0.0269, -0.0686, 0.2037, -0.2746, 0.2324, -0.1576, 0.3421,
+        0.1126
+      ],
+      "umap": [-3.1025, 6.3456],
+      "cluster": 10,
+      "top": ["ribbon", ".layer()", "stack", "field", "opacity:", "spread"]
+    },
+    {
+      "id": "2d-histogram-of-movie-ratings",
+      "title": "2D Histogram of Movie Ratings",
+      "description": "Movies binned by their IMDB rating and their Rotten Tomatoes rating, with each cell colored by how many movies fall in it.",
+      "hall": "grids",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Partition.stories.tsx",
+      "pc": [
+        -0.0719, -0.3304, -0.1279, 0.0938, -0.1514, -0.6173, 0.0129, -0.0468,
+        0.0325
+      ],
+      "umap": [-3.5269, 3.0269],
+      "cluster": 7,
+      "top": ["Binning.step", "Binning", ".bin()", ".count()", "by.y:", "by.x:"]
+    },
+    {
+      "id": "penguin-counts-by-flipper-length-and-body-mass",
+      "title": "Penguin Counts by Flipper Length and Body Mass",
+      "description": "Penguins binned by flipper length and body mass, with the number of penguins in each cell written at the cell's center.",
+      "hall": "grids",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Partition.stories.tsx",
+      "pc": [
+        -0.0409, -0.3757, -0.0661, 0.1241, -0.1026, -0.4856, -0.0709, -0.0401,
+        0.0246
+      ],
+      "umap": [-3.7188, 3.151],
+      "cluster": 7,
+      "top": ["Binning.step", "Binning", ".bin()", ".count()", "by.y:", "by.x:"]
+    },
+    {
+      "id": "hexbin-of-car-mileage-and-weight",
+      "title": "Hexbin of Car Mileage and Weight",
+      "description": "Cars binned by fuel economy and weight into hexagons with a radius per axis, since the two fields have different units, each hexagon colored by how many cars fall in it.",
+      "hall": "grids",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Partition.stories.tsx",
+      "pc": [
+        -0.0565, -0.2681, -0.0796, 0.0331, -0.1484, -0.6079, 0.0659, -0.0608,
+        0.058
+      ],
+      "umap": [-3.3015, 3.3414],
+      "cluster": 7,
+      "top": [
+        "Binning.hex",
+        "radius:",
+        ".count()",
+        "struct",
+        "region",
+        "Color.gradient"
+      ]
+    },
+    {
+      "id": "us-airports-by-nearest-hub",
+      "title": "US Airports by Nearest Hub",
+      "description": "The Voronoi cells of twenty hub airports, each cell colored by how many of the contiguous United States' airports are nearer to its hub than to any other.",
+      "hall": "grids",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Partition.stories.tsx",
+      "pc": [
+        -0.0619, -0.2371, -0.0018, -0.098, -0.1288, -0.5764, -0.0197, -0.1084,
+        0.1188
+      ],
+      "umap": [-3.4281, 3.1317],
+      "cluster": 7,
+      "top": [
+        "Binning.voronoi",
+        "seeds:",
+        ".count()",
+        "struct",
+        "region",
+        "Color.gradient"
+      ]
+    },
+    {
+      "id": "voronoi-cells-of-a-scatterplot",
+      "title": "Voronoi Cells of a Scatterplot",
+      "description": "Penguins by beak length and beak depth, with the Voronoi cell of each penguin outlined behind its dot: the region nearer to it than to any other penguin.",
+      "hall": "grids",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Partition.stories.tsx",
+      "pc": [
+        -0.0444, -0.2436, 0.0159, -0.1752, -0.0373, -0.4093, -0.0604, -0.1621,
+        0.0946
+      ],
+      "umap": [-3.1028, 3.1243],
+      "cluster": 7,
+      "top": [
+        "Binning.voronoi",
+        ".bin()",
+        "seeds:",
+        "struct",
+        "region",
+        "Binning"
+      ]
+    },
+    {
+      "id": "airport-counts-in-hexagons",
+      "title": "Airport Counts in Hexagons",
+      "description": "The airports of the contiguous United States binned into hexagons three degrees in radius, with the number of airports in each hexagon written at its center.",
+      "hall": "grids",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Partition.stories.tsx",
+      "pc": [
+        -0.0441, -0.2627, -0.0505, 0.0321, -0.1991, -0.5384, 0.0717, 0.0142,
+        0.0874
+      ],
+      "umap": [-3.1713, 3.4719],
+      "cluster": 7,
+      "top": [
+        "Binning.hex",
+        "Placement",
+        ".count()",
+        "radius:",
+        "struct",
+        "region"
+      ]
+    },
+    {
+      "id": "bar-chart-with-value-labels",
+      "title": "Bar Chart with Value Labels",
+      "description": "A bar chart of total fish catch per lake with each bar's total annotated above it.",
+      "hall": "annotations",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Bar/BarWithLabels.stories.tsx",
+      "pc": [
+        -0.1142, 0.0628, 0.1505, 0.0707, 0.0916, 0.1447, -0.2276, 0.1642,
+        -0.0788
+      ],
+      "umap": [-0.7616, 7.6036],
+      "cluster": 8,
+      "top": ["group", "text", ".layer()", "spread", "text:", "alignment:"]
+    },
+    {
+      "id": "bar-chart",
+      "title": "Bar Chart",
+      "description": "A vertical bar chart of total fish catch counts across six lakes.",
+      "hall": "bars",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Bar/BarBasic.stories.tsx",
+      "pc": [
+        -0.3463, 0.3921, -0.1853, 0.1743, 0.286, 0.0812, -0.3882, -0.0333,
+        -0.0201
+      ],
+      "umap": [-1.5478, 7.1098],
+      "cluster": 11,
+      "top": ["spread", "rect", ".flow()", "dir = \"x\"", ".mark()", "chart"]
+    },
+    {
+      "id": "diverging-likert-chart-with-gaps",
+      "title": "Diverging Likert Chart With Gaps",
+      "description": "Survey answers laid out with a small gap between each response, every row centered on the middle of its Neutral bar.",
+      "hall": "bars",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Bar/Diverging.stories.tsx",
+      "pc": [
+        -0.2936, 0.2915, -0.1092, -0.0009, 0.097, -0.0374, 0.155, 0.0979, 0.0682
+      ],
+      "umap": [-1.1479, 5.6662],
+      "cluster": 4,
+      "top": [
+        "Baseline",
+        ".flow()",
+        "Color.palette",
+        "baseline:",
+        ".mark()",
+        "Color"
+      ]
+    },
+    {
+      "id": "bar-chart-with-negative-values",
+      "title": "Bar Chart with Negative Values",
+      "description": "A bar chart whose values span positive and negative, with bars extending above and below the zero baseline.",
+      "hall": "bars",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Bar/BarNegative.stories.tsx",
+      "pc": [
+        -0.3418, 0.3857, -0.181, 0.1678, 0.2869, 0.0777, -0.3814, -0.0318,
+        -0.0185
+      ],
+      "umap": [-1.64, 7.1169],
+      "cluster": 11,
+      "top": ["spread", "rect", ".flow()", "dir = \"x\"", ".mark()", "chart"]
+    },
+    {
+      "id": "horizontal-bar-chart",
+      "title": "Horizontal Bar Chart",
+      "description": "Total fish catch counts across six lakes shown as horizontal bars.",
+      "hall": "bars",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Bar/BarHorizontal.stories.tsx",
+      "pc": [
+        -0.3341, 0.3964, -0.1597, 0.1562, 0.2732, 0.0951, -0.3602, -0.0106,
+        -0.0046
+      ],
+      "umap": [-1.6503, 7.606],
+      "cluster": 11,
+      "top": ["spread", "rect", "dir = \"y\"", ".flow()", ".mark()", "chart"]
+    },
+    {
+      "id": "stacked-bar-chart-with-labels",
+      "title": "Stacked Bar Chart with Labels",
+      "description": "A stacked bar chart of fish catch counts per lake, with each species segment labeled in place.",
+      "hall": "annotations",
+      "file": "packages/gofish-graphics/stories/forwardsyntax/Bar/BarStackedWithLabels.stories.tsx",
+      "pc": [
+        -0.1961, 0.1818, -0.0877, 0.2901, -0.2193, 0.1709, -0.1521, 0.2001,
+        0.1181
+      ],
+      "umap": [-2.3223, 6.8467],
+      "cluster": 10,
+      "top": [
+        "stack",
+        ".label()",
+        "spread",
+        "placement = \"center\"",
+        "rect",
+        "placement:"
+      ]
+    },
+    {
+      "id": "titanic-unit-histogram",
+      "title": "Titanic Unit Histogram",
+      "description": "Small-multiple age histograms \u2014 one panel per cabin class \u2014 where every bar is a stack of unit dots, one per passenger, colored by survival.",
+      "hall": "grids",
+      "file": "packages/gofish-graphics/stories/atom/UnitHistogram.stories.tsx",
+      "pc": [
+        -0.3108, 0.2889, -0.0849, 0.0027, 0.1062, -0.1754, 0.0531, 0.098, 0.0147
+      ],
+      "umap": [-1.8593, 5.2245],
+      "cluster": 4,
+      "top": [
+        "chunk",
+        "derive",
+        ".flow()",
+        ".mark()",
+        "spread",
+        "alignment = \"end\""
+      ]
+    },
+    {
+      "id": "titanic-unit-column-chart",
+      "title": "Titanic Unit Column Chart",
+      "description": "Each Titanic passenger is a dot, wrapped into one column per cabin class and colored by survival; equal dot sizes make the column heights read as class counts.",
+      "hall": "grids",
+      "file": "packages/gofish-graphics/stories/atom/UnitColumnChart.stories.tsx",
+      "pc": [
+        -0.2943, 0.3235, -0.0546, -0.0375, 0.1263, -0.1653, 0.0908, 0.0874,
+        0.0179
+      ],
+      "umap": [-1.732, 5.3147],
+      "cluster": 4,
+      "top": [
+        "chunk",
+        "derive",
+        ".flow()",
+        ".mark()",
+        "Color.palette",
+        "spread"
+      ]
+    },
+    {
+      "id": "titanic-fare-circle-treemap",
+      "title": "Titanic Fare Circle Treemap",
+      "description": "Each Titanic passenger drawn as a circle sized by fare paid and colored by survival, packed into a squarified treemap and faceted by passenger class.",
+      "hall": "trees",
+      "file": "packages/gofish-graphics/stories/atom/TitanicUnitDots.stories.tsx",
+      "pc": [
+        -0.1714, 0.1831, 0.0139, -0.1021, -0.0033, -0.1224, 0.2137, 0.001,
+        -0.0198
+      ],
+      "umap": [-2.6397, 5.089],
+      "cluster": 4,
+      "top": [
+        "Tiling.squarify",
+        "Tiling",
+        "tile",
+        "tiling:",
+        ".flow()",
+        ".mark()"
+      ]
+    },
+    {
+      "id": "titanic-survival-mosaic",
+      "title": "Titanic Survival Mosaic",
+      "description": "A mosaic plot of Titanic survival: each column's width is proportional to the number of passengers in that cabin class, and each block's height to how many survived or died.",
+      "hall": "grids",
+      "file": "packages/gofish-graphics/stories/atom/Mosaic.stories.tsx",
+      "pc": [
+        -0.1861, 0.1013, -0.1097, 0.3387, -0.4419, -0.0267, 0.1551, 0.2312,
+        0.0565
+      ],
+      "umap": [-3.8281, 5.8018],
+      "cluster": 10,
+      "top": [
+        "stack",
+        ".normalize()",
+        "Color.palette",
+        "size:",
+        "Color",
+        "field"
+      ]
+    },
+    {
+      "id": "titanic-survival-unit-grid",
+      "title": "Titanic Survival Unit Grid",
+      "description": "A faceted grid of unit dots showing each Titanic passenger colored by survival, broken out by passenger class and sex.",
+      "hall": "grids",
+      "file": "packages/gofish-graphics/stories/atom/TitanicFacet.stories.tsx",
+      "pc": [
+        -0.2629, 0.2734, -0.0511, -0.0378, 0.0546, -0.2211, 0.1531, 0.0704,
+        0.0241
+      ],
+      "umap": [-2.1582, 5.5904],
+      "cluster": 4,
+      "top": ["derive", "table", ".flow()", ".mark()", "by.x:", "by.y:"]
+    },
+    {
+      "id": "titanic-unit-violin",
+      "title": "Titanic Unit Violin",
+      "description": "Per-class age violins built from unit dots: each age bin is a centered horizontal row of passengers, so stacking the bins up the age axis traces a symmetric density silhouette, colored by survival.",
+      "hall": "points",
+      "file": "packages/gofish-graphics/stories/atom/Violin.stories.tsx",
+      "pc": [
+        -0.3251, 0.3809, -0.0585, -0.0416, 0.1888, -0.1649, 0.0273, 0.1122,
+        0.0067
+      ],
+      "umap": [-1.5326, 5.6027],
+      "cluster": 4,
+      "top": [
+        "Color.palette",
+        "spread",
+        "Color",
+        "circle",
+        ".flow()",
+        ".mark()"
+      ]
+    },
+    {
+      "id": "marginal-histogram-jointplot",
+      "title": "Marginal Histogram (Jointplot)",
+      "description": "A scatter plot of penguin beak length against beak depth framed by marginal histograms of each variable along the top and right edges.",
+      "hall": "points",
+      "file": "packages/gofish-graphics/stories/seaborn/MarginalHistogram.stories.tsx",
+      "pc": [
+        -0.0225, -0.2643, 0.2574, 0.1147, 0.0292, -0.2801, -0.1538, -0.1268,
+        0.2744
+      ],
+      "umap": [-4.5587, 3.4599],
+      "cluster": 7,
+      "top": [
+        "Constraint",
+        ".resolve()",
+        "Binning.step",
+        "scatter",
+        "anchor:",
+        "Constraint.distribute"
+      ]
+    },
+    {
+      "id": "bottle-fill-chart",
+      "title": "Bottle Fill Chart",
+      "description": "A row of wine bottles filled with green liquid to heights that encode percentage values, an isotype-style bar chart with labeled fill lines.",
+      "hall": "coords",
+      "file": "packages/gofish-graphics/stories/piccl/Bottle.stories.tsx",
+      "pc": [
+        0.0184, -0.1569, 0.4376, 0.3171, 0.2377, 0.0763, 0.072, -0.0899, 0.145
+      ],
+      "umap": [-5.7463, 3.8426],
+      "cluster": 5,
+      "top": [
+        "Constraint",
+        ".name()",
+        "image",
+        "Constraint.align",
+        "v",
+        "Effect"
+      ]
+    },
+    {
+      "id": "scatter-plot",
+      "title": "Scatter Plot",
+      "description": "A scatter plot of car horsepower against fuel efficiency in miles per gallon, revealing the downward trend between the two.",
+      "hall": "points",
+      "file": "packages/gofish-graphics/stories/vega-lite/ScatterPlot.stories.tsx",
+      "pc": [
+        -0.1139, 0.1456, 0.1992, -0.5394, 0.0025, -0.1361, -0.1795, -0.1805,
+        0.2359
+      ],
+      "umap": [0.7939, 6.7296],
+      "cluster": 1,
+      "top": ["scatter", "circle", ".flow()", ".mark()", "r:", "strokeWidth:"]
+    },
+    {
+      "id": "1d-strip-plot",
+      "title": "1D Strip Plot",
+      "description": "A one-dimensional strip plot showing the distribution of daily precipitation in Seattle as thin tick marks along a single axis.",
+      "hall": "points",
+      "file": "packages/gofish-graphics/stories/vega-lite/1DStripPlot.stories.tsx",
+      "pc": [
+        -0.17, 0.1436, 0.0867, -0.3649, -0.0127, -0.017, -0.2016, -0.1714, 0.206
+      ],
+      "umap": [0.5333, 6.4664],
+      "cluster": 1,
+      "top": ["scatter", ".flow()", ".mark()", "opacity:", "axes.y:", "rect"]
+    },
+    {
+      "id": "colored-scatter-plot",
+      "title": "Colored Scatter Plot",
+      "description": "A scatter plot of penguin flipper length against body mass, with points colored by species to reveal three distinct clusters.",
+      "hall": "points",
+      "file": "packages/gofish-graphics/stories/vega-lite/ColoredScatterPlot.stories.tsx",
+      "pc": [
+        0.0279, -0.0505, 0.2898, -0.3264, -0.0485, -0.137, -0.2196, -0.1059,
+        0.2147
+      ],
+      "umap": [0.8926, 6.8993],
+      "cluster": 1,
+      "top": ["scatter", "layer", ".resolve()", "circle", "y:", "x:"]
+    },
+    {
+      "id": "simple-bar-chart",
+      "title": "Simple Bar Chart",
+      "description": "A simple vertical bar chart with one bar per category, each bar's height encoding its value.",
+      "hall": "bars",
+      "file": "packages/gofish-graphics/stories/vega-lite/Bar/SimpleBarChart.stories.tsx",
+      "pc": [
+        -0.3412, 0.387, -0.1818, 0.1704, 0.2886, 0.076, -0.3829, -0.031, -0.0193
+      ],
+      "umap": [-1.5674, 7.2177],
+      "cluster": 11,
+      "top": ["spread", "rect", ".flow()", "dir = \"x\"", ".mark()", "chart"]
+    },
+    {
+      "id": "aggregate-bar-chart",
+      "title": "Aggregate Bar Chart",
+      "description": "A horizontal bar chart of the US population by age group in the year 2000, with each bar's length encoding the total number of people.",
+      "hall": "bars",
+      "file": "packages/gofish-graphics/stories/vega-lite/Bar/AggregateBarChart.stories.tsx",
+      "pc": [
+        -0.3313, 0.3905, -0.1582, 0.152, 0.2746, 0.089, -0.357, -0.0107, -0.0021
+      ],
+      "umap": [-1.8626, 7.5507],
+      "cluster": 11,
+      "top": ["spread", "rect", "dir = \"y\"", ".flow()", ".mark()", "chart"]
+    },
+    {
+      "id": "normalized-stacked-bar-chart",
+      "title": "Normalized Stacked Bar Chart",
+      "description": "A normalized stacked bar chart showing the male and female proportion of the US population within each age group, with every bar scaled to a full height of one.",
+      "hall": "bars",
+      "file": "packages/gofish-graphics/stories/vega-lite/Bar/NormalizedStackedBarChart.stories.tsx",
+      "pc": [
+        -0.2355, 0.1666, -0.1334, 0.3625, -0.3258, -0.1017, 0.087, 0.2592,
+        0.0448
+      ],
+      "umap": [-3.4934, 5.6815],
+      "cluster": 10,
+      "top": [
+        "derive",
+        ".normalize()",
+        "Color.palette",
+        "size:",
+        "stack",
+        "Color"
+      ]
+    },
+    {
+      "id": "layered-bars-and-area",
+      "title": "Layered Bars and Area",
+      "description": "Barley yield across all six field sites: stacked bars per variety and year, overlaid with translucent areas connecting each site's yield across the two years. Morris and Grand Rapids are colored and raised above the gray remaining sites via a data-driven paint order.",
+      "hall": "bars",
+      "file": "packages/gofish-graphics/stories/vega-lite/Bar/LayeredBarsAndArea.stories.tsx",
+      "pc": [
+        -0.1777, 0.0479, 0.0894, 0.1919, -0.0692, 0.0783, 0.0269, 0.2224, 0.0999
+      ],
+      "umap": [-3.2317, 6.3985],
+      "cluster": 10,
+      "top": [
+        "project",
+        "selectAll",
+        ".zOrder()",
+        "group",
+        "opacity:",
+        "ribbon"
+      ]
+    },
+    {
+      "id": "seattle-weather-stacked-bar-chart",
+      "title": "Seattle Weather Stacked Bar Chart",
+      "description": "A vertical stacked bar chart of the count of Seattle weather days per month, with each bar segmented and colored by weather type.",
+      "hall": "bars",
+      "file": "packages/gofish-graphics/stories/vega-lite/Bar/StackedBarChart.stories.tsx",
+      "pc": [
+        -0.2596, 0.1011, -0.1822, 0.3339, -0.2162, -0.2508, 0.0247, 0.2478,
+        0.0497
+      ],
+      "umap": [-2.8732, 5.6015],
+      "cluster": 10,
+      "top": ["derive", ".count()", "field", "Color.palette", "stack", "color:"]
+    },
+    {
+      "id": "horizontal-stacked-bar-chart",
+      "title": "Horizontal Stacked Bar Chart",
+      "description": "A horizontal stacked bar chart of barley yield by variety, with each bar segmented and colored by the six experimental field sites.",
+      "hall": "bars",
+      "file": "packages/gofish-graphics/stories/vega-lite/Bar/HorizontalStackedBarChart.stories.tsx",
+      "pc": [
+        -0.3791, 0.4034, -0.1698, 0.1792, -0.0587, -0.0367, 0.118, 0.1581,
+        0.0504
+      ],
+      "umap": [-2.1599, 6.0776],
+      "cluster": 4,
+      "top": ["Color.palette", "stack", "Color", ".flow()", ".mark()", "color:"]
+    },
+    {
+      "id": "histogram",
+      "title": "Histogram",
+      "description": "A histogram of movie IMDB ratings, with films binned into rating intervals and each bar's height showing the count of films per bin.",
+      "hall": "points",
+      "file": "packages/gofish-graphics/stories/vega-lite/Histogram/Histogram.stories.tsx",
+      "pc": [
+        -0.2036, -0.1543, -0.2332, 0.3175, -0.0215, -0.2113, -0.3279, 0.069,
+        -0.0356
+      ],
+      "umap": [-3.4237, 4.231],
+      "cluster": 7,
+      "top": [
+        "field",
+        ".count()",
+        "spread",
+        "spacing:",
+        ".bin()",
+        "dir = \"x\""
+      ]
+    },
+    {
+      "id": "bird-migration-b-hover",
+      "title": "Bird Migration B: Hover",
+      "description": "The same migration paths with interaction added: hovering a path thickens it, fades the rest, and reads the species' name out in the corner.",
+      "hall": "motion",
+      "file": "packages/gofish-graphics/stories/animated-vega-lite/BirdMigration.stories.tsx",
+      "pc": [
+        0.0234, -0.0762, 0.2843, -0.2225, -0.2359, 0.1377, -0.1941, 0.0819,
+        -0.178
+      ],
+      "umap": [0.6846, 8.0654],
+      "cluster": 9,
+      "top": ["live", ".layer()", "Coord.geo", "polygon", "group", "lon:"]
+    },
+    {
+      "id": "bird-migration-c-animated",
+      "title": "Bird Migration C: Animated",
+      "description": "Switching from static lines to animated circle marks: each species is one circle at its position on the current day, and the chart plays through the year in ten seconds.",
+      "hall": "motion",
+      "file": "packages/gofish-graphics/stories/animated-vega-lite/BirdMigration.stories.tsx",
+      "pc": [
+        0.0145, -0.0247, 0.2399, -0.3, -0.2742, 0.0547, -0.2267, 0.022, -0.2163
+      ],
+      "umap": [0.6615, 8.0635],
+      "cluster": 9,
+      "top": ["filter", ".layer()", "Coord.geo", "timer", "polygon", "Coord"]
+    },
+    {
+      "id": "bird-migration-e-controls",
+      "title": "Bird Migration E: Controls",
+      "description": "Adding an interactive slider to scrub through the animation, with a play/pause button; dragging the slider pauses the clock and seeking is exact.",
+      "hall": "motion",
+      "file": "packages/gofish-graphics/stories/animated-vega-lite/BirdMigration.stories.tsx",
+      "pc": [
+        0.0498, -0.0773, 0.296, -0.2846, -0.2668, 0.0264, -0.2699, 0.1057,
+        -0.3904
+      ],
+      "umap": [0.9831, 8.1159],
+      "cluster": 9,
+      "top": [
+        "time",
+        "timer",
+        ".history()",
+        "Coord.geo",
+        ".sequence()",
+        "spreadX"
+      ]
+    },
+    {
+      "id": "gapminder-animated",
+      "title": "Gapminder Animated",
+      "description": "Fifty years of every country's fertility rate and life expectancy, played as an animation in which each country is one moving dot.",
+      "hall": "motion",
+      "file": "packages/gofish-graphics/stories/animated-vega-lite/Gapminder.stories.tsx",
+      "pc": [
+        0.0379, -0.0936, 0.3187, -0.319, -0.1991, -0.0058, -0.3314, 0.1819,
+        -0.2244
+      ],
+      "umap": [1.0741, 8.2151],
+      "cluster": 9,
+      "top": ["time", "live", "timer", "scatter", ".transition()", ".layer()"]
+    },
+    {
+      "id": "bird-migration-a-static",
+      "title": "Bird Migration A: Static",
+      "description": "A static visualization of 72 bird species' yearly migrations, each species' daily positions threaded into one path over a map of the Americas.",
+      "hall": "motion",
+      "file": "packages/gofish-graphics/stories/animated-vega-lite/BirdMigrationStatic.stories.tsx",
+      "pc": [
+        0.0016, -0.0382, 0.2576, -0.2934, -0.2703, 0.1625, -0.178, -0.0011,
+        -0.1478
+      ],
+      "umap": [0.7679, 7.7955],
+      "cluster": 9,
+      "top": ["Coord.geo", ".layer()", "polygon", "group", "Coord", "line"]
+    },
+    {
+      "id": "icicle-chart",
+      "title": "Icicle Chart",
+      "description": "Titanic passengers broken down by class and then survival as an icicle diagram, with nested rectangles in successive columns sized to encode each group's count.",
+      "hall": "trees",
+      "file": "packages/gofish-graphics/stories/lowlevel/IcicleChart.stories.tsx",
+      "pc": [
+        0.0703, -0.0835, 0.1718, 0.1042, 0.0103, -0.0276, 0.067, 0.1132, -0.3862
+      ],
+      "umap": [-6.1735, 5.5123],
+      "cluster": 8,
+      "top": ["color6", "spreadX", "spreadY", "alignment:", ".sumBy()", "gray"]
+    },
+    {
+      "id": "balloon-chart",
+      "title": "Balloon Chart",
+      "description": "A whimsical scatterplot of fishing-catch locations where each lake's value floats as a colored balloon on a wavy string.",
+      "hall": "coords",
+      "file": "packages/gofish-graphics/stories/lowlevel/BalloonChart.stories.tsx",
+      "pc": [
+        0.075, -0.0936, 0.1535, 0.0686, -0.0805, -0.0097, 0.0683, -0.0334,
+        -0.2201
+      ],
+      "umap": [-5.6753, 5.3563],
+      "cluster": 8,
+      "top": ["color", "color6", ".groupBy()", ".value()", "cy:", "cx:"]
+    },
+    {
+      "id": "stringline-chart",
+      "title": "Stringline Chart",
+      "description": "A Marey train schedule plotting Caltrain stations against time, with each colored diagonal line tracing a single northbound or southbound run.",
+      "hall": "lines",
+      "file": "packages/gofish-graphics/stories/lowlevel/StringlineChart.stories.tsx",
+      "pc": [
+        0.0697, -0.1426, 0.328, 0.1356, 0.129, 0.0493, 0.0709, 0.0435, -0.3032
+      ],
+      "umap": [-6.7763, 5.1506],
+      "cluster": 8,
+      "top": ["map", ".orderBy()", "key:", "v", "spreadY", "ellipse"]
+    },
+    {
+      "id": "grouped-box-and-whisker-plot",
+      "title": "Grouped Box-and-Whisker Plot",
+      "description": "Paired distributions across five categories shown as grouped box-and-whisker plots, with male and female boxes side by side over a labeled value axis.",
+      "hall": "points",
+      "file": "packages/gofish-graphics/stories/lowlevel/Whisker.stories.tsx",
+      "pc": [
+        0.0782, -0.1359, 0.2962, 0.1093, 0.0874, 0.0531, 0.0505, 0.0645, -0.2112
+      ],
+      "umap": [-6.916, 5.2102],
+      "cluster": 8,
+      "top": ["v", ".orderBy()", "key:", "map", "spreadX", "Curve.bezier"]
+    },
+    {
+      "id": "nested-waffle-chart",
+      "title": "Nested Waffle Chart",
+      "description": "Titanic survival by passenger class shown as nested waffle grids, where colored dots fill each block in proportion to the count it represents.",
+      "hall": "grids",
+      "file": "packages/gofish-graphics/stories/lowlevel/NestedWaffleChart.stories.tsx",
+      "pc": [
+        0.0623, -0.0901, 0.1874, 0.1047, 0.011, -0.0294, 0.0839, 0.1195, -0.4113
+      ],
+      "umap": [-6.0567, 5.3216],
+      "cluster": 8,
+      "top": [
+        "color6",
+        "spreadX",
+        "spreadY",
+        ".value()",
+        "alignment:",
+        ".sumBy()"
+      ]
+    },
+    {
+      "id": "treemap",
+      "title": "Treemap",
+      "description": "Movie counts by major genre laid out as a treemap of nested rectangles whose areas encode each genre's frequency.",
+      "hall": "trees",
+      "file": "packages/gofish-graphics/stories/lowlevel/Treemap.stories.tsx",
+      "pc": [
+        0.0053, -0.0758, 0.0739, 0.0522, -0.1337, -0.0697, 0.0963, 0.0861,
+        -0.0584
+      ],
+      "umap": [-2.8854, 4.9825],
+      "cluster": 8,
+      "top": [
+        "Tiling.squarify",
+        "Tiling",
+        ".dropNulls()",
+        "tile",
+        "gray",
+        ".label()"
+      ]
+    },
+    {
+      "id": "nested-mosaic-chart",
+      "title": "Nested Mosaic Chart",
+      "description": "Titanic survival broken down by passenger class as a mosaic plot, where each cell's width and height encode the proportions of a two-way contingency table.",
+      "hall": "grids",
+      "file": "packages/gofish-graphics/stories/lowlevel/NestedMosaicChart.stories.tsx",
+      "pc": [
+        -0.0433, -0.0597, 0.0187, 0.258, -0.34, 0.0294, 0.0442, 0.1458, -0.1358
+      ],
+      "umap": [-4.194, 5.6912],
+      "cluster": 10,
+      "top": ["color6", ".normalize()", "size:", "gray", "stack", "field"]
+    },
+    {
+      "id": "circle-treemap",
+      "title": "Circle Treemap",
+      "description": "Movie counts by major genre shown as a bubble chart of nested circles sized by each genre's frequency.",
+      "hall": "trees",
+      "file": "packages/gofish-graphics/stories/lowlevel/CircleTreemap.stories.tsx",
+      "pc": [
+        0.001, -0.0905, 0.0845, 0.0121, -0.1613, -0.0998, 0.0547, 0.1022,
+        -0.0316
+      ],
+      "umap": [-3.0832, 5.1067],
+      "cluster": 8,
+      "top": ["tile", "gray", ".dropNulls()", "round:", ".label()", "field"]
+    },
+    {
+      "id": "sankey-tree",
+      "title": "Sankey Tree",
+      "description": "A branching flow diagram where the width of each tapering band encodes the magnitude of a quantity as it splits across successive tiers.",
+      "hall": "trees",
+      "file": "packages/gofish-graphics/stories/lowlevel/SankeyTree.stories.tsx",
+      "pc": [
+        0.0748, -0.1248, 0.2572, 0.1386, 0.0364, 0.0487, 0.0978, 0.1802, -0.3398
+      ],
+      "umap": [-6.4473, 5.2379],
+      "cluster": 8,
+      "top": ["color6", ".sumBy()", "map", "spreadY", "Curve.bezier", "gray"]
+    },
+    {
+      "id": "nested-boxes-tree",
+      "title": "Nested Boxes Tree",
+      "description": "A file-tree diagram built purely from the nest constraint \u2014 each subtree is a box sized to wrap its children plus padding, sizes propagating outward.",
+      "hall": "trees",
+      "file": "packages/gofish-graphics/stories/lowlevel/NestedBoxesTree.stories.tsx",
+      "pc": [
+        0.1012, -0.2162, 0.5177, 0.3169, 0.2252, 0.0665, 0.0722, -0.0765, 0.0942
+      ],
+      "umap": [-5.8614, 4.482],
+      "cluster": 5,
+      "top": [
+        "Constraint",
+        "createMark",
+        ".name()",
+        "spreadY",
+        "rx:",
+        "Constraint.align"
+      ]
+    },
+    {
+      "id": "bar-chart-with-tooltips",
+      "title": "Bar Chart with Tooltips",
+      "description": "The fifteen most common path types as horizontal bars of their share, where hovering a bar shows every field of its row.",
+      "hall": "motion",
+      "file": "packages/gofish-graphics/stories/interaction/Tooltip.stories.tsx",
+      "pc": [
+        -0.3351, 0.3958, -0.1434, 0.1578, 0.289, 0.08, -0.3576, -0.0107, -0.0179
+      ],
+      "umap": [-1.8509, 7.5745],
+      "cluster": 11,
+      "top": ["spread", "rect", ".flow()", ".mark()", "dir = \"y\"", "spacing:"]
+    },
+    {
+      "id": "baking-recipes",
+      "title": "Baking Recipes",
+      "description": "A hand-drawn-style recipe card for dark chocolate brownies, its step-cell borders sized by align's new span value to exactly bound the groups of ingredient rows they apply to.",
+      "hall": "diagrams",
+      "file": "packages/gofish-graphics/stories/bluefish/BakingRecipes.stories.tsx",
+      "pc": [
+        0.0676, -0.2099, 0.532, 0.3324, 0.215, 0.075, 0.0725, -0.1349, 0.2277
+      ],
+      "umap": [-5.6556, 3.9994],
+      "cluster": 5,
+      "top": [
+        "Constraint",
+        "Constraint.align",
+        ".name()",
+        ".relate()",
+        "Constraint.distribute",
+        "padding:"
+      ]
+    },
+    {
+      "id": "ohm-parse-tree",
+      "title": "Ohm Parse Tree",
+      "description": "A parse-derivation diagram for the arithmetic expression \\",
+      "hall": "trees",
+      "file": "packages/gofish-graphics/stories/bluefish/OhmParseTree.stories.tsx",
+      "pc": [
+        0.0828, -0.2126, 0.494, 0.3199, 0.2208, 0.0777, 0.0359, -0.075, 0.2086
+      ],
+      "umap": [-5.7282, 4.1595],
+      "cluster": 5,
+      "top": [
+        "createName",
+        "Constraint",
+        "Constraint.align",
+        "text:",
+        ".hidden()",
+        ".name()"
+      ]
+    },
+    {
+      "id": "dfscq-file-system-log",
+      "title": "DFSCQ File System Log",
+      "description": "A four-stage pipeline diagram of the DFSCQ verified file system's write-ahead log, from an in-memory active transaction through a committed-transaction group, its on-disk block layout, and the applier that replays it to disk.",
+      "hall": "diagrams",
+      "file": "packages/gofish-graphics/stories/bluefish/DFSCQ.stories.tsx",
+      "pc": [
+        0.0564, -0.1801, 0.4946, 0.3328, 0.2738, 0.0861, 0.0426, -0.0747, 0.1535
+      ],
+      "umap": [-5.8885, 4.4536],
+      "cluster": 5,
+      "top": [
+        "createName",
+        "ref",
+        ".hidden()",
+        "Constraint",
+        "arrow",
+        "Constraint.align"
+      ]
+    },
+    {
+      "id": "three-point-set-topologies",
+      "title": "Three-Point Set Topologies",
+      "description": "Nine point-set topologies on the same three labeled points, each drawn as nested ellipse neighbourhood outlines around the points they contain.",
+      "hall": "diagrams",
+      "file": "packages/gofish-graphics/stories/bluefish/Topology.stories.tsx",
+      "pc": [
+        0.0625, -0.1244, 0.3614, 0.173, 0.14, 0.0635, 0.0056, 0.0208, -0.16
+      ],
+      "umap": [-6.5241, 4.2237],
+      "cluster": 8,
+      "top": [
+        "position",
+        ".name()",
+        "ellipse",
+        "polygon",
+        "fontStyle = \"italic\"",
+        "fontStyle:"
+      ]
+    },
+    {
+      "id": "three-point-set-topologies-outline-only",
+      "title": "Three-Point Set Topologies (Outline Only)",
+      "description": "The same nine point-set topologies redrawn with unfilled, overlapping outlines instead of translucent fills, so every nested neighbourhood boundary stays legible.",
+      "hall": "diagrams",
+      "file": "packages/gofish-graphics/stories/bluefish/Topology.stories.tsx",
+      "pc": [
+        0.0613, -0.1239, 0.3615, 0.1721, 0.1394, 0.0632, 0.007, 0.021, -0.1607
+      ],
+      "umap": [-6.7412, 4.4425],
+      "cluster": 8,
+      "top": [
+        "position",
+        ".name()",
+        "ellipse",
+        "polygon",
+        "fontStyle:",
+        "fontStyle = \"italic\""
+      ]
+    },
+    {
+      "id": "inner-planets-to-scale",
+      "title": "Inner Planets to Scale",
+      "description": "The four inner planets rendered as colored circles sized by their relative radii and spread in a row.",
+      "hall": "diagrams",
+      "file": "packages/gofish-graphics/stories/bluefish/Planets.stories.tsx",
+      "pc": [
+        0.0277, -0.0277, 0.1858, 0.1432, 0.1646, 0.0196, -0.0305, 0.0716, -0.372
+      ],
+      "umap": [-7.0488, 4.8246],
+      "cluster": 8,
+      "top": [
+        "map",
+        "ellipse",
+        "alignment:",
+        "alignment = \"middle\"",
+        "spread",
+        "strokeWidth:"
+      ]
+    },
+    {
+      "id": "annotated-planets",
+      "title": "Annotated Planets",
+      "description": "The inner planets drawn as scaled circles with a labeled callout arrow pointing to one of them.",
+      "hall": "diagrams",
+      "file": "packages/gofish-graphics/stories/bluefish/Planets.stories.tsx",
+      "pc": [
+        0.039, -0.1248, 0.4119, 0.2944, 0.2651, 0.0707, 0.0023, 0.0214, -0.1835
+      ],
+      "umap": [-6.6881, 4.9561],
+      "cluster": 5,
+      "top": ["arrow", "map", "ref", ".name()", "ellipse", ".relate()"]
+    },
+    {
+      "id": "insertion-sort",
+      "title": "Insertion Sort",
+      "description": "An insertion sort trace rendered as a stack of array stages, each with a dashed border around its sorted prefix and an arrow showing the element being moved into place.",
+      "hall": "diagrams",
+      "file": "packages/gofish-graphics/stories/bluefish/InsertionSort.stories.tsx",
+      "pc": [
+        0.0929, -0.2134, 0.5298, 0.2925, 0.2277, 0.0692, 0.1248, -0.0749, 0.0229
+      ],
+      "umap": [-6.2176, 4.7823],
+      "cluster": 5,
+      "top": ["ref", ".name()", "Shape.box", "createName", "spreadX", "Shape"]
+    },
+    {
+      "id": "gotree-readable-tree-layout",
+      "title": "GoTree: Readable Tree Layout",
+      "description": "A readable tree layout that distributes siblings for even spacing and routes parent-child links cleanly.",
+      "hall": "trees",
+      "file": "packages/gofish-gotree/stories/gallery/ReadableTreeLayout.stories.tsx",
+      "pc": [
+        0.6126, 0.091, -0.1013, -0.1008, 0.0681, -0.0595, 0.0059, 0.1302, 0.0416
+      ],
+      "umap": [5.1601, 6.4066],
+      "cluster": 2,
+      "top": [
+        "Curve.orthogonal",
+        "tree.combine",
+        "Curve",
+        "tree.tree",
+        "circle",
+        "kind = \"align\""
+      ]
+    },
+    {
+      "id": "gotree-h-tree-layout",
+      "title": "GoTree: H-Tree Layout",
+      "description": "An H-tree fractal layout that swaps its spread axis at every depth to recursively pack the tree into a square.",
+      "hall": "trees",
+      "file": "packages/gofish-gotree/stories/gallery/HTreeLayout.stories.tsx",
+      "pc": [
+        0.7191, 0.1195, -0.1501, -0.1153, 0.096, -0.0472, 0.0038, 0.1994, 0.0443
+      ],
+      "umap": [5.0699, 6.919],
+      "cluster": 2,
+      "top": [
+        "tree.combine",
+        "tree.alternate",
+        "Curve.linear",
+        "Curve",
+        "tree.tree",
+        "kind = \"align\""
+      ]
+    },
+    {
+      "id": "gotree-orthogonal-tree",
+      "title": "GoTree: Orthogonal Tree",
+      "description": "A node-link tree drawn with orthogonal right-angle link routing between parents and children.",
+      "hall": "trees",
+      "file": "packages/gofish-gotree/stories/gallery/OrthogonalTree.stories.tsx",
+      "pc": [
+        0.5932, 0.0852, -0.0979, -0.1026, 0.0565, -0.0606, 0.0074, 0.1231,
+        0.0458
+      ],
+      "umap": [5.1634, 6.3445],
+      "cluster": 2,
+      "top": [
+        "Curve.orthogonal",
+        "tree.combine",
+        "Curve",
+        "tree.tree",
+        "kind = \"distribute\"",
+        "circle"
+      ]
+    },
+    {
+      "id": "gotree-spiral-layout",
+      "title": "GoTree: Spiral Layout",
+      "description": "A spiral tree layout distributing nodes along both angular and radial axes to wind the hierarchy outward.",
+      "hall": "trees",
+      "file": "packages/gofish-gotree/stories/gallery/SpiralLayout.stories.tsx",
+      "pc": [
+        0.3742, 0.0179, -0.0192, -0.0466, -0.1099, 0.001, 0.0363, -0.0023,
+        -0.0226
+      ],
+      "umap": [4.4216, 6.39],
+      "cluster": 2,
+      "top": [
+        "Spacing",
+        "Spacing.pitch",
+        "at:",
+        "tree.combine",
+        "Curve.linear",
+        "kind = \"distribute\""
+      ]
+    },
+    {
+      "id": "gotree-slice-treemap",
+      "title": "GoTree: Slice Treemap",
+      "description": "A slice-and-dice treemap subdividing each parent rectangle into value-proportional child slices.",
+      "hall": "trees",
+      "file": "packages/gofish-gotree/stories/gallery/TreemapSlice.stories.tsx",
+      "pc": [
+        0.7663, 0.1758, -0.2429, 0.0579, 0.1098, -0.0116, -0.0239, 0.0161,
+        0.0638
+      ],
+      "umap": [6.016, 6.2302],
+      "cluster": 2,
+      "top": [
+        "tree.combine",
+        "tree.tree",
+        "rect",
+        "kind = \"nest\"",
+        "x.kind:",
+        "y.kind:"
+      ]
+    },
+    {
+      "id": "gotree-dendrogram",
+      "title": "GoTree: Dendrogram",
+      "description": "A dendrogram with hidden internal nodes and bracket-style links, as used for clustering trees.",
+      "hall": "trees",
+      "file": "packages/gofish-gotree/stories/gallery/Dendrogram.stories.tsx",
+      "pc": [
+        0.7175, 0.1308, -0.1784, -0.0386, 0.0729, 0.0129, -0.0043, 0.1705,
+        -0.0104
+      ],
+      "umap": [4.8353, 6.5139],
+      "cluster": 2,
+      "top": [
+        "tree.combine",
+        "Curve.linear",
+        "Curve",
+        "tree.tree",
+        "kind = \"distribute\"",
+        "y.kind:"
+      ]
+    },
+    {
+      "id": "gotree-barcode-tree",
+      "title": "GoTree: Barcode Tree",
+      "description": "A barcode tree that encodes the hierarchy as thin nested bars stacked along an axis.",
+      "hall": "trees",
+      "file": "packages/gofish-gotree/stories/gallery/BarcodeTree.stories.tsx",
+      "pc": [
+        0.7652, 0.1752, -0.2514, 0.0632, 0.1093, -0.0106, -0.0276, 0.0247,
+        0.0657
+      ],
+      "umap": [5.8906, 6.2882],
+      "cluster": 2,
+      "top": [
+        "tree.combine",
+        "tree.tree",
+        "rect",
+        "x.spacing:",
+        "x.kind:",
+        "kind = \"distribute\""
+      ]
+    },
+    {
+      "id": "gotree-garden-layout",
+      "title": "GoTree: Garden Layout",
+      "description": "A tidy node-link tree with circular nodes in a garden-like arrangement connected by elbow links.",
+      "hall": "trees",
+      "file": "packages/gofish-gotree/stories/gallery/GardenLayout.stories.tsx",
+      "pc": [
+        0.7043, 0.114, -0.1263, -0.1475, 0.0689, -0.0395, 0.001, 0.1988, 0.0282
+      ],
+      "umap": [4.8533, 6.7396],
+      "cluster": 2,
+      "top": [
+        "tree.combine",
+        "Curve.linear",
+        "Curve",
+        "tree.tree",
+        "circle",
+        "kind = \"align\""
+      ]
+    },
+    {
+      "id": "gotree-radial-deep-tree",
+      "title": "GoTree: Radial Deep Tree",
+      "description": "A deep radial node-link tree fanning many hierarchy levels outward from the center.",
+      "hall": "trees",
+      "file": "packages/gofish-gotree/stories/gallery/RadialDeep.stories.tsx",
+      "pc": [
+        0.1103, -0.0712, 0.0706, 0.002, -0.0387, -0.0411, 0.0574, 0.0265,
+        -0.0706
+      ],
+      "umap": [4.3154, 6.343],
+      "cluster": 8,
+      "top": []
+    },
+    {
+      "id": "gotree-oval-treemap",
+      "title": "GoTree: Oval Treemap",
+      "description": "A treemap variant that nests value-sized ellipses, alternating slice and dice subdivision by depth.",
+      "hall": "trees",
+      "file": "packages/gofish-gotree/stories/gallery/TreemapOval.stories.tsx",
+      "pc": [
+        0.6665, 0.0967, -0.1203, 0.0395, 0.1242, -0.0233, 0.0402, 0.0591,
+        -0.0617
+      ],
+      "umap": [6.1783, 6.9086],
+      "cluster": 2,
+      "top": [
+        "ellipse",
+        "tree.combine",
+        "tree.alternate",
+        "tree.tree",
+        "x.kind:",
+        "y.kind:"
+      ]
+    },
+    {
+      "id": "gotree-polar-icicle",
+      "title": "GoTree: Polar Icicle",
+      "description": "A polar icicle plot rendering each level as a ring of arc segments sized by subtree.",
+      "hall": "trees",
+      "file": "packages/gofish-gotree/stories/gallery/IciclePlotPolar.stories.tsx",
+      "pc": [
+        0.6201, 0.1634, -0.1691, 0.0998, -0.2108, 0.1248, -0.0073, -0.3976,
+        -0.0557
+      ],
+      "umap": [3.093, 5.0276],
+      "cluster": 2,
+      "top": [
+        "datum",
+        "tree.combine",
+        "Coord.clock",
+        "Coord",
+        "tree.tree",
+        "emY:"
+      ]
+    },
+    {
+      "id": "gotree-hv-drawing",
+      "title": "GoTree: HV Drawing",
+      "description": "An HV-drawing that alternates horizontal and vertical placement by depth to draw the tree as a compact staircase.",
+      "hall": "trees",
+      "file": "packages/gofish-gotree/stories/gallery/HVDrawing.stories.tsx",
+      "pc": [
+        0.6537, 0.1015, -0.1222, -0.1092, 0.0918, -0.0514, 0.008, 0.1996, 0.0366
+      ],
+      "umap": [5.3806, 7.0045],
+      "cluster": 2,
+      "top": [
+        "tree.alternate",
+        "tree.combine",
+        "Curve.linear",
+        "Curve",
+        "tree.tree",
+        "circle"
+      ]
+    },
+    {
+      "id": "gotree-cartesian-deep-tree",
+      "title": "GoTree: Cartesian Deep Tree",
+      "description": "A deep cartesian node-link tree showing many levels of hierarchy with curved parent-child links.",
+      "hall": "trees",
+      "file": "packages/gofish-gotree/stories/gallery/CartesianDeepTree.stories.tsx",
+      "pc": [
+        0.7081, 0.1149, -0.1315, -0.14, 0.0623, -0.0401, 0.0044, 0.1859, 0.0256
+      ],
+      "umap": [4.7128, 6.7243],
+      "cluster": 2,
+      "top": [
+        "tree.combine",
+        "Curve.linear",
+        "Curve",
+        "tree.tree",
+        "circle",
+        "x.kind:"
+      ]
+    },
+    {
+      "id": "gotree-multilevel-silhouette-tree",
+      "title": "GoTree: Multilevel Silhouette Tree",
+      "description": "A multi-template radial tree: a filled-wedge silhouette for most branches with a few node-link fans, radiating from one central disc.",
+      "hall": "trees",
+      "file": "packages/gofish-gotree/stories/gallery/MultilevelSilhouetteTree.stories.tsx",
+      "pc": [
+        0.2058, -0.0454, 0.1975, -0.0399, -0.1931, 0.1549, 0.0341, -0.1732,
+        -0.249
+      ],
+      "umap": [2.2795, 5.2815],
+      "cluster": 8,
+      "top": [
+        "ellipse",
+        "Curve.linear",
+        "Coord.clock",
+        "layer",
+        "Curve",
+        "line"
+      ]
+    },
+    {
+      "id": "gotree-hierarchical-sector-chart",
+      "title": "GoTree: Hierarchical Sector Chart",
+      "description": "A hierarchical sector chart drawing the tree as concentric polar wedges sized by subtree.",
+      "hall": "trees",
+      "file": "packages/gofish-gotree/stories/gallery/HierarchicalSectorChart.stories.tsx",
+      "pc": [
+        0.6224, 0.1634, -0.1694, 0.0999, -0.21, 0.1255, -0.0054, -0.4009,
+        -0.0568
+      ],
+      "umap": [3.0249, 5.1273],
+      "cluster": 2,
+      "top": [
+        "datum",
+        "tree.combine",
+        "Coord.clock",
+        "Coord",
+        "tree.tree",
+        "emY:"
+      ]
+    },
+    {
+      "id": "gotree-treemap",
+      "title": "GoTree: Treemap",
+      "description": "A space-filling treemap that recursively alternates slice and dice subdivision to size rectangles by value.",
+      "hall": "trees",
+      "file": "packages/gofish-gotree/stories/gallery/Treemap.stories.tsx",
+      "pc": [
+        0.7499, 0.1581, -0.2267, 0.0416, 0.1262, -0.0293, -0.0076, 0.0649,
+        0.0678
+      ],
+      "umap": [6.0059, 6.7192],
+      "cluster": 2,
+      "top": [
+        "tree.combine",
+        "tree.alternate",
+        "tree.tree",
+        "x.kind:",
+        "y.kind:",
+        "kind = \"nest\""
+      ]
+    },
+    {
+      "id": "gotree-indented-pixel-tree",
+      "title": "GoTree: Indented Pixel Tree",
+      "description": "An indented pixel-tree plot that lays out the hierarchy as a dense grid of nested rectangles.",
+      "hall": "trees",
+      "file": "packages/gofish-gotree/stories/gallery/Iptp.stories.tsx",
+      "pc": [
+        0.7733, 0.166, -0.2403, 0.0466, 0.1008, -0.021, -0.0073, 0.0276, 0.0626
+      ],
+      "umap": [5.646, 6.0556],
+      "cluster": 2,
+      "top": [
+        "tree.combine",
+        "tree.tree",
+        "kind = \"distribute\"",
+        "x.spacing:",
+        "x.kind:",
+        "y.kind:"
+      ]
+    },
+    {
+      "id": "gotree-tyre-tree",
+      "title": "GoTree: Tyre Tree",
+      "description": "A tyre tree of concentric wedge rings, each ring a level of the hierarchy around a central hub.",
+      "hall": "trees",
+      "file": "packages/gofish-gotree/stories/gallery/TyreTree.stories.tsx",
+      "pc": [
+        0.6129, 0.1597, -0.165, 0.1017, -0.2085, 0.1224, -0.0023, -0.3944,
+        -0.0639
+      ],
+      "umap": [3.1321, 5.116],
+      "cluster": 2,
+      "top": [
+        "datum",
+        "tree.combine",
+        "Coord.clock",
+        "Coord",
+        "tree.tree",
+        "emY:"
+      ]
+    },
+    {
+      "id": "gotree-sector-tree",
+      "title": "GoTree: Sector Tree",
+      "description": "A polar sector tree nesting child wedges within parent arcs across radial levels.",
+      "hall": "trees",
+      "file": "packages/gofish-gotree/stories/gallery/SectorTree2.stories.tsx",
+      "pc": [
+        0.6256, 0.1639, -0.1713, 0.099, -0.2095, 0.1242, -0.0057, -0.3965,
+        -0.056
+      ],
+      "umap": [3.1577, 5.064],
+      "cluster": 2,
+      "top": [
+        "datum",
+        "tree.combine",
+        "Coord.clock",
+        "Coord",
+        "tree.tree",
+        "emY:"
+      ]
+    },
+    {
+      "id": "gotree-indented-tree",
+      "title": "GoTree: Indented Tree",
+      "description": "An indented outline tree, like a file explorer, with each level nested and stacked vertically.",
+      "hall": "trees",
+      "file": "packages/gofish-gotree/stories/gallery/IndentedTree.stories.tsx",
+      "pc": [
+        0.7333, 0.1606, -0.2295, 0.057, 0.1025, -0.0164, -0.0148, 0.0309, 0.0553
+      ],
+      "umap": [5.6842, 6.133],
+      "cluster": 2,
+      "top": [
+        "tree.combine",
+        "tree.tree",
+        "x.alignment:",
+        "rect",
+        "alignment = \"start\"",
+        "link = \"none\""
+      ]
+    },
+    {
+      "id": "gotree-nested-pie-tree",
+      "title": "GoTree: Nested Pie Tree",
+      "description": "A cartesian nested treemap alternating slice and dice subdivision, the rectangular analogue of a nested pie.",
+      "hall": "trees",
+      "file": "packages/gofish-gotree/stories/gallery/NestedPieTree.stories.tsx",
+      "pc": [
+        0.7518, 0.158, -0.227, 0.0423, 0.1231, -0.0277, -0.0076, 0.0618, 0.0675
+      ],
+      "umap": [6.1472, 6.8112],
+      "cluster": 2,
+      "top": [
+        "tree.combine",
+        "tree.alternate",
+        "tree.tree",
+        "y.kind:",
+        "x.kind:",
+        "kind = \"nest\""
+      ]
+    },
+    {
+      "id": "gotree-stair-tree",
+      "title": "GoTree: Stair Tree",
+      "description": "A staircase tree where each level steps outward, nesting children along one axis while distributing along the other.",
+      "hall": "trees",
+      "file": "packages/gofish-gotree/stories/gallery/StairTree.stories.tsx",
+      "pc": [
+        0.757, 0.1708, -0.2437, 0.0554, 0.1032, -0.0122, -0.0236, 0.019, 0.0691
+      ],
+      "umap": [5.8274, 6.1192],
+      "cluster": 2,
+      "top": [
+        "tree.combine",
+        "tree.tree",
+        "rect",
+        "kind = \"distribute\"",
+        "x.spacing:",
+        "x.kind:"
+      ]
+    },
+    {
+      "id": "gotree-cascaded-treemap",
+      "title": "GoTree: Cascaded Treemap",
+      "description": "A cascaded treemap that alternates slice and dice subdivision at each level to nest child rectangles inside their parents.",
+      "hall": "trees",
+      "file": "packages/gofish-gotree/stories/gallery/CascadedTreemap.stories.tsx",
+      "pc": [
+        0.7529, 0.1578, -0.2257, 0.0394, 0.1251, -0.028, -0.0064, 0.0629, 0.0678
+      ],
+      "umap": [6.0737, 6.6976],
+      "cluster": 2,
+      "top": [
+        "tree.combine",
+        "tree.alternate",
+        "tree.tree",
+        "y.kind:",
+        "x.kind:",
+        "kind = \"nest\""
+      ]
+    },
+    {
+      "id": "gotree-elastic-hierarchy",
+      "title": "GoTree: Elastic Hierarchy",
+      "description": "A nested-rectangle hierarchy where each parent's box stretches to contain its distributed children.",
+      "hall": "trees",
+      "file": "packages/gofish-gotree/stories/gallery/ElasticHierarchy.stories.tsx",
+      "pc": [
+        0.7659, 0.1741, -0.2402, 0.0588, 0.1092, -0.0101, -0.0242, 0.0147,
+        0.0616
+      ],
+      "umap": [6.0459, 6.047],
+      "cluster": 2,
+      "top": [
+        "tree.combine",
+        "tree.tree",
+        "rect",
+        "kind = \"nest\"",
+        "x.kind:",
+        "y.kind:"
+      ]
+    },
+    {
+      "id": "gotree-beam-tree",
+      "title": "GoTree: Beam Tree",
+      "description": "A nested beam treemap where each subtree is contained within its parent's bar, alternating horizontal and vertical splits by depth.",
+      "hall": "trees",
+      "file": "packages/gofish-gotree/stories/gallery/BeamTree.stories.tsx",
+      "pc": [
+        0.7491, 0.1604, -0.2318, 0.0482, 0.125, -0.0283, -0.0125, 0.0659, 0.0687
+      ],
+      "umap": [6.145, 6.8072],
+      "cluster": 2,
+      "top": [
+        "tree.combine",
+        "tree.alternate",
+        "tree.tree",
+        "x.kind:",
+        "y.kind:",
+        "kind = \"nest\""
+      ]
+    }
+  ],
+  "clusters": [
+    {
+      "cluster": 0,
+      "size": 13,
+      "members": [
+        "seattle-highs-calendar-heatmap",
+        "monthly-sales-on-a-time-axis",
+        "seattle-highs-cut-by-month",
+        "monthly-sales-bars",
+        "stacked-monthly-sales",
+        "stacked-monthly-sales-on-a-time-axis",
+        "grouped-monthly-sales-on-a-time-axis",
+        "seattle-rain-by-month-of-the-year",
+        "seattle-rain-by-month",
+        "seattle-rain-by-month-and-year",
+        "seattle-winter-weather-by-month",
+        "seattle-rain-on-a-time-axis",
+        "seattle-highs-by-day-of-the-week"
+      ],
+      "centroid": [-0.17035961596679855, -0.5834254070339782],
+      "centroid9": [
+        -0.17035961596679855, -0.5834254070339782, -0.44172431246543764,
+        -0.016386112819221758, 0.13796104647985466, 0.09723831125290062,
+        -0.05512371066228773, -0.0814393826690966, -0.06978622444309393
+      ],
+      "distinctive": [
+        ["Calendar", 1.0],
+        ["Unit.time", 1.0],
+        [".bin()", 1.0],
+        ["Unit", 1.0],
+        ["schema:", 1.0],
+        ["Calendar.month", 0.92],
+        ["schema.date:", 0.92],
+        ["field", 1.0]
+      ],
+      "words": [
+        ["word month", 0.92],
+        ["word seattle", 0.62],
+        ["word bar", 0.62],
+        ["word daily", 0.46],
+        ["word year", 0.46],
+        ["word calendar", 0.38]
+      ],
+      "halls": [
+        ["time", 12],
+        ["points", 1]
+      ]
+    },
+    {
+      "cluster": 1,
+      "size": 18,
+      "members": [
+        "line-chart",
+        "penguin-mass-beeswarm",
+        "circle-timeline",
+        "bubble-treemap",
+        "chartaccent-sub-saharan-africa",
+        "penguins-four-shapes",
+        "connected-scatter-plot",
+        "faceted-scatter-plot",
+        "barley-slope-chart",
+        "scatter-plot-with-point-labels",
+        "point-labels-avoiding-a-trend-line",
+        "penguin-mass-noise",
+        "penguin-mass-sina-plot",
+        "sunflower-equal-scale",
+        "hourly-temperature-line",
+        "scatter-plot",
+        "1d-strip-plot",
+        "colored-scatter-plot"
+      ],
+      "centroid": [-0.1047821976992243, 0.07287672136631233],
+      "centroid9": [
+        -0.1047821976992243, 0.07287672136631233, 0.17370879772376366,
+        -0.32236440476232514, 0.030010622422043123, -0.035425729699225104,
+        -0.10297051279743435, -0.08922577206314303, 0.14398079303427747
+      ],
+      "distinctive": [
+        ["scatter", 0.83],
+        ["circle", 0.78],
+        ["x:", 0.89],
+        ["r:", 0.67],
+        ["y:", 0.67],
+        ["line", 0.28],
+        ["Overlap", 0.17],
+        ["overlap:", 0.17]
+      ],
+      "words": [
+        ["word plot", 0.39],
+        ["word scatter", 0.33],
+        ["word against", 0.33],
+        ["word penguin", 0.28],
+        ["word point", 0.28],
+        ["word dot", 0.28]
+      ],
+      "halls": [
+        ["points", 7],
+        ["annotations", 4],
+        ["lines", 3],
+        ["time", 2],
+        ["trees", 1],
+        ["coords", 1]
+      ]
+    },
+    {
+      "cluster": 2,
+      "size": 25,
+      "members": [
+        "gotree-sunburst",
+        "gotree-node-link-tree",
+        "gotree-readable-tree-layout",
+        "gotree-h-tree-layout",
+        "gotree-orthogonal-tree",
+        "gotree-spiral-layout",
+        "gotree-slice-treemap",
+        "gotree-dendrogram",
+        "gotree-barcode-tree",
+        "gotree-garden-layout",
+        "gotree-oval-treemap",
+        "gotree-polar-icicle",
+        "gotree-hv-drawing",
+        "gotree-cartesian-deep-tree",
+        "gotree-hierarchical-sector-chart",
+        "gotree-treemap",
+        "gotree-indented-pixel-tree",
+        "gotree-tyre-tree",
+        "gotree-sector-tree",
+        "gotree-indented-tree",
+        "gotree-nested-pie-tree",
+        "gotree-stair-tree",
+        "gotree-cascaded-treemap",
+        "gotree-elastic-hierarchy",
+        "gotree-beam-tree"
+      ],
+      "centroid": [0.6848191748865328, 0.138161242534783],
+      "centroid9": [
+        0.6848191748865328, 0.138161242534783, -0.17486724772783305,
+        0.004287531673546891, 0.0275876216344576, 0.0031488461827854277,
+        -0.002967508353924989, -0.005379690517408915, 0.020540222597237315
+      ],
+      "distinctive": [
+        ["x.kind:", 1.0],
+        ["link:", 1.0],
+        ["sibling:", 1.0],
+        ["y.kind:", 1.0],
+        ["tree.combine", 1.0],
+        ["tree.tree", 1.0],
+        ["node:", 1.0],
+        ["parentChild:", 1.0]
+      ],
+      "words": [
+        ["word gotree", 1.0],
+        ["word tree", 0.72],
+        ["word parent", 0.32],
+        ["word hierarchy", 0.28],
+        ["word level", 0.28],
+        ["word nested", 0.28]
+      ],
+      "halls": [["trees", 25]]
+    },
+    {
+      "cluster": 3,
+      "size": 11,
+      "members": [
+        "streamgraph",
+        "stacked-area-over-time",
+        "line-chart-with-end-labels",
+        "paper-cutout-streamgraph",
+        "area-chart",
+        "stacked-area-chart",
+        "layered-area-chart",
+        "line-chart-with-inline-labels",
+        "streamgraph-with-band-labels",
+        "surplus-and-deficit-line",
+        "daily-price-line"
+      ],
+      "centroid": [-0.1344333337200299, -0.10426759134300262],
+      "centroid9": [
+        -0.1344333337200299, -0.10426759134300262, -0.09173251574989426,
+        -0.23443866517733383, -0.023055889645484804, 0.29619788275453063,
+        0.2473782606872642, 0.15252803152103317, 0.14669317486121528
+      ],
+      "distinctive": [
+        ["Unit.time", 1.0],
+        ["Unit", 1.0],
+        ["schema:", 1.0],
+        ["schema.date:", 0.91],
+        ["ribbon", 0.73],
+        ["x:", 1.0],
+        ["axes.x.title:", 0.45],
+        ["legend:", 0.45]
+      ],
+      "words": [
+        ["word unemployment", 0.55],
+        ["word industry", 0.45],
+        ["word time", 0.45],
+        ["word axi", 0.45],
+        ["word largest", 0.36],
+        ["word band", 0.36]
+      ],
+      "halls": [
+        ["lines", 5],
+        ["annotations", 3],
+        ["time", 2],
+        ["color", 1]
+      ]
+    },
+    {
+      "cluster": 4,
+      "size": 25,
+      "members": [
+        "population-pyramid",
+        "diverging-likert-chart",
+        "activity-heatmap",
+        "titanic-unit-mosaic",
+        "waffle-chart",
+        "voronoi-treemap",
+        "pattern-palette",
+        "stratigraphic-column",
+        "sequential-color-gradient",
+        "hatched-stacked-bars",
+        "color-and-pattern",
+        "actual-versus-projected",
+        "fish-pictogram-bars",
+        "categorical-color-palette",
+        "selective-highlight",
+        "sketched-pattern-bars",
+        "scanned-pattern-bars",
+        "vintage-nightingale-rose",
+        "diverging-likert-chart-with-gaps",
+        "titanic-unit-histogram",
+        "titanic-unit-column-chart",
+        "titanic-fare-circle-treemap",
+        "titanic-survival-unit-grid",
+        "titanic-unit-violin",
+        "horizontal-stacked-bar-chart"
+      ],
+      "centroid": [-0.25256963142875666, 0.2709482688597634],
+      "centroid9": [
+        -0.25256963142875666, 0.2709482688597634, -0.054983826391726234,
+        -0.038211696957950333, 0.08597535085162285, -0.10321976089804016,
+        0.18504638333091933, -0.010382301550585529, -0.08168147718157966
+      ],
+      "distinctive": [
+        ["color:", 0.88],
+        ["Color", 0.84],
+        ["Color.palette", 0.76],
+        ["spread", 0.84],
+        ["spacing:", 0.84],
+        ["dir = \"x\"", 0.84],
+        ["dir:", 0.92],
+        ["dir = \"y\"", 0.6]
+      ],
+      "words": [
+        ["word bar", 0.48],
+        ["word colored", 0.4],
+        ["word catch", 0.36],
+        ["word unit", 0.24],
+        ["word dot", 0.28],
+        ["word passenger", 0.24]
+      ],
+      "halls": [
+        ["color", 12],
+        ["grids", 6],
+        ["bars", 4],
+        ["trees", 2],
+        ["points", 1]
+      ]
+    },
+    {
+      "cluster": 5,
+      "size": 15,
+      "members": [
+        "what-s-in-a-bottle-of-wine",
+        "flower-chart",
+        "python-tutor-memory-diagram",
+        "pulley-diagram",
+        "quantum-circuit-equivalence",
+        "hyperedges-over-a-graph",
+        "munkres-three-point-sets",
+        "node-link-diagram",
+        "bottle-fill-chart",
+        "nested-boxes-tree",
+        "baking-recipes",
+        "ohm-parse-tree",
+        "dfscq-file-system-log",
+        "annotated-planets",
+        "insertion-sort"
+      ],
+      "centroid": [0.058479879321142625, -0.1808035135983049],
+      "centroid9": [
+        0.058479879321142625, -0.1808035135983049, 0.464211054652288,
+        0.26111379325932266, 0.17993476515667328, 0.06765560821320103,
+        0.05560996345203174, -0.07519750240073869, 0.11672751776807237
+      ],
+      "distinctive": [
+        [".name()", 1.0],
+        [".relate()", 0.93],
+        ["layer", 0.93],
+        ["Constraint", 0.73],
+        ["Constraint.align", 0.73],
+        ["text:", 0.73],
+        ["text", 0.73],
+        ["spacing:", 0.8]
+      ],
+      "words": [
+        ["word diagram", 0.47],
+        ["word labeled", 0.27],
+        ["word row", 0.27],
+        ["word arrow", 0.2],
+        ["word style", 0.2],
+        ["word showing", 0.2]
+      ],
+      "halls": [
+        ["diagrams", 10],
+        ["coords", 3],
+        ["trees", 2]
+      ]
+    },
+    {
+      "cluster": 6,
+      "size": 7,
+      "members": [
+        "scatter-plot-with-pie-glyphs",
+        "nightingale-rose-chart",
+        "polar-ribbon-chart",
+        "pie-chart",
+        "donut-chart",
+        "small-multiple-pie-charts",
+        "nightingale-rose-diagram"
+      ],
+      "centroid": [-0.12636598346703704, 0.16791660929244787],
+      "centroid9": [
+        -0.12636598346703704, 0.16791660929244787, -0.02977758734221881,
+        0.12243299993000237, -0.4066114342763917, 0.18538730572932277,
+        0.00016961863356073796, -0.3793846549911198, 0.011153137663196361
+      ],
+      "distinctive": [
+        ["Coord.clock", 1.0],
+        ["coord:", 1.0],
+        ["Coord", 1.0],
+        ["stack", 1.0],
+        ["padding:", 0.71],
+        ["rect", 1.0],
+        ["dir:", 1.0],
+        ["dir = \"x\"", 0.86]
+      ],
+      "words": [
+        ["word specy", 0.71],
+        ["word fish", 0.57],
+        ["word catch", 0.57],
+        ["word pie", 0.43],
+        ["word polar", 0.43],
+        ["word wedge", 0.43]
+      ],
+      "halls": [
+        ["coords", 6],
+        ["points", 1]
+      ]
+    },
+    {
+      "cluster": 7,
+      "size": 15,
+      "members": [
+        "croissant",
+        "hexbin-of-us-airports",
+        "labeled-heatmap",
+        "penguin-body-mass-croissant",
+        "croissant-ridgeline-of-seattle-highs-by-month",
+        "rating-histogram",
+        "rating-histogram-on-a-continuous-axis",
+        "2d-histogram-of-movie-ratings",
+        "penguin-counts-by-flipper-length-and-body-mass",
+        "hexbin-of-car-mileage-and-weight",
+        "us-airports-by-nearest-hub",
+        "voronoi-cells-of-a-scatterplot",
+        "airport-counts-in-hexagons",
+        "marginal-histogram-jointplot",
+        "histogram"
+      ],
+      "centroid": [-0.06306804130367245, -0.2453709243856341],
+      "centroid9": [
+        -0.06306804130367245, -0.2453709243856341, -0.04272425626281698,
+        0.05399090719327546, -0.100841444769381, -0.4068297571401624,
+        -0.02749859385113338, -0.016783663789617233, 0.071739694381985
+      ],
+      "distinctive": [
+        [".bin()", 0.93],
+        ["Binning", 0.87],
+        ["partition", 0.8],
+        [".count()", 0.67],
+        ["field", 0.8],
+        ["axes:", 0.8],
+        ["region", 0.4],
+        ["Color.gradient", 0.4]
+      ],
+      "words": [
+        ["word binned", 0.4],
+        ["word histogram", 0.33],
+        ["word cell", 0.33],
+        ["word rating", 0.27],
+        ["word movie", 0.27],
+        ["word many", 0.27]
+      ],
+      "halls": [
+        ["points", 7],
+        ["grids", 7],
+        ["annotations", 1]
+      ]
+    },
+    {
+      "cluster": 8,
+      "size": 15,
+      "members": [
+        "bump-chart",
+        "bar-chart-with-value-labels",
+        "icicle-chart",
+        "balloon-chart",
+        "stringline-chart",
+        "grouped-box-and-whisker-plot",
+        "nested-waffle-chart",
+        "treemap",
+        "circle-treemap",
+        "sankey-tree",
+        "three-point-set-topologies",
+        "three-point-set-topologies-outline-only",
+        "inner-planets-to-scale",
+        "gotree-radial-deep-tree",
+        "gotree-multilevel-silhouette-tree"
+      ],
+      "centroid": [0.05573359614762531, -0.08577825119390702],
+      "centroid9": [
+        0.05573359614762531, -0.08577825119390702, 0.216961208225936,
+        0.09595978623089206, 0.02629058786496122, 0.026343238151494027,
+        0.0319532190329477, 0.05687656385060036, -0.22066448044245235
+      ],
+      "distinctive": [
+        ["alignment:", 0.6],
+        ["ellipse", 0.53],
+        ["spacing:", 0.8],
+        ["layer", 0.53],
+        ["alignment = \"middle\"", 0.47],
+        ["gray", 0.33],
+        ["map", 0.33],
+        ["strokeWidth:", 0.6]
+      ],
+      "words": [
+        ["word nested", 0.4],
+        ["word colored", 0.33],
+        ["word count", 0.27],
+        ["word shown", 0.2],
+        ["word encode", 0.2],
+        ["word sized", 0.2]
+      ],
+      "halls": [
+        ["trees", 6],
+        ["diagrams", 3],
+        ["lines", 2],
+        ["annotations", 1],
+        ["coords", 1],
+        ["points", 1],
+        ["grids", 1]
+      ]
+    },
+    {
+      "cluster": 9,
+      "size": 9,
+      "members": [
+        "gapminder-trails",
+        "bar-chart-race",
+        "bird-migration-d-trails",
+        "connected-scatter-plot-animated",
+        "bird-migration-b-hover",
+        "bird-migration-c-animated",
+        "bird-migration-e-controls",
+        "gapminder-animated",
+        "bird-migration-a-static"
+      ],
+      "centroid": [0.04569872877809247, -0.0718683173481841],
+      "centroid9": [
+        0.04569872877809247, -0.0718683173481841, 0.27517486463318486,
+        -0.2942887139164178, -0.2334525975241436, 0.05514980205251333,
+        -0.26103890707182426, 0.14255370550771695, -0.25875567237963654
+      ],
+      "distinctive": [
+        ["scatter", 1.0],
+        [".layer()", 0.89],
+        ["duration:", 0.78],
+        ["timer", 0.78],
+        ["domain:", 0.78],
+        ["legend:", 0.78],
+        ["y:", 1.0],
+        [".sequence()", 0.67]
+      ],
+      "words": [
+        ["word animated", 0.56],
+        ["word migration", 0.56],
+        ["word bird", 0.56],
+        ["word year", 0.56],
+        ["word play", 0.33],
+        ["word animation", 0.33]
+      ],
+      "halls": [["motion", 9]]
+    },
+    {
+      "cluster": 10,
+      "size": 14,
+      "members": [
+        "ridgeline-chart",
+        "violin-plot",
+        "mosaic-chart",
+        "highlighted-ribbon-chart",
+        "stacked-bar-with-centered-labels",
+        "normalized-stacked-bar-with-labels",
+        "ribbon-chart-with-flexible-gaps",
+        "ribbon-chart",
+        "stacked-bar-chart-with-labels",
+        "titanic-survival-mosaic",
+        "normalized-stacked-bar-chart",
+        "layered-bars-and-area",
+        "seattle-weather-stacked-bar-chart",
+        "nested-mosaic-chart"
+      ],
+      "centroid": [-0.17299312784141982, 0.06119710860029969],
+      "centroid9": [
+        -0.17299312784141982, 0.06119710860029969, -0.06930873546171616,
+        0.2509993152817939, -0.2716777927507177, 0.0488675122269844,
+        -0.006894590494677688, 0.24282169020965055, 0.0737709986377931
+      ],
+      "distinctive": [
+        ["stack", 0.93],
+        ["field", 0.86],
+        ["dir = \"y\"", 0.93],
+        ["dir = \"x\"", 0.93],
+        ["dir:", 1.0],
+        ["rect", 0.93],
+        ["spread", 0.79],
+        ["color:", 0.57]
+      ],
+      "words": [
+        ["word stacked", 0.57],
+        ["word specy", 0.43],
+        ["word width", 0.36],
+        ["word bar", 0.5],
+        ["word count", 0.36],
+        ["word lake", 0.36]
+      ],
+      "halls": [
+        ["lines", 4],
+        ["grids", 3],
+        ["annotations", 3],
+        ["bars", 3],
+        ["points", 1]
+      ]
+    },
+    {
+      "cluster": 11,
+      "size": 9,
+      "members": [
+        "stacked-bar-chart",
+        "grouped-bar-chart",
+        "small-multiples-with-independent-scales",
+        "bar-chart",
+        "bar-chart-with-negative-values",
+        "horizontal-bar-chart",
+        "simple-bar-chart",
+        "aggregate-bar-chart",
+        "bar-chart-with-tooltips"
+      ],
+      "centroid": [-0.34430241631108705, 0.38732049278971886],
+      "centroid9": [
+        -0.34430241631108705, 0.38732049278971886, -0.16705958264549442,
+        0.17267976810808575, 0.25010439538796836, 0.0923800419729149,
+        -0.35103744471021336, -0.013245340629673145, -0.007625864943379138
+      ],
+      "distinctive": [
+        ["spread", 1.0],
+        ["rect", 1.0],
+        ["dir:", 1.0],
+        ["dir = \"x\"", 0.67],
+        ["dir = \"y\"", 0.44]
+      ],
+      "words": [
+        ["word bar", 1.0],
+        ["word fish", 0.44],
+        ["word count", 0.44],
+        ["word lake", 0.44],
+        ["word catch", 0.44],
+        ["word horizontal", 0.33]
+      ],
+      "halls": [
+        ["bars", 7],
+        ["points", 1],
+        ["motion", 1]
+      ]
+    }
+  ],
+  "hall_names": {
+    "bars": "Bars",
+    "lines": "Lines and Areas",
+    "points": "Points and Distributions",
+    "grids": "Grids and Mosaics",
+    "time": "Time",
+    "coords": "Coordinate Transforms",
+    "trees": "Trees",
+    "diagrams": "Diagrams",
+    "annotations": "Annotations",
+    "motion": "Motion and Interaction",
+    "color": "Color and Pattern"
+  }
+}

@@ -1,0 +1,1012 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Gallery atrium: rooms from code similarity</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400..800&family=Spline+Sans+Mono:wght@400;500&family=Spline+Sans:wght@400;500;600&display=swap"
+    />
+    <style>
+      :root {
+        --paper: #f7f2e9;
+        --paper-shade: #efe7d8;
+        --ink: #26211b;
+        --ink-soft: #6e6457;
+        --line: #d8ccb8;
+        --accent: #2f9e6e;
+        --accent-deep: #1f7a52;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        background: var(--paper);
+        color: var(--ink);
+        font-family: "Spline Sans", sans-serif;
+        font-size: 14px;
+      }
+      header {
+        display: flex;
+        align-items: baseline;
+        gap: 28px;
+        padding: 14px 24px 10px;
+        border-bottom: 1px solid var(--line);
+      }
+      h1 {
+        font-family: "Fraunces", serif;
+        font-weight: 700;
+        font-size: 21px;
+        margin: 0;
+      }
+      nav a {
+        color: var(--ink-soft);
+        text-decoration: none;
+        margin-right: 18px;
+        font-weight: 500;
+        padding-bottom: 3px;
+      }
+      nav a.on {
+        color: var(--accent-deep);
+        border-bottom: 2px solid var(--accent);
+      }
+      .lede {
+        color: var(--ink-soft);
+        margin-left: auto;
+        font-size: 13px;
+      }
+      section {
+        display: none;
+      }
+      section.on {
+        display: block;
+      }
+      .bar {
+        display: flex;
+        gap: 18px;
+        align-items: center;
+        padding: 8px 24px;
+        color: var(--ink-soft);
+        font-size: 13px;
+      }
+      .bar button {
+        font: inherit;
+        border: 1px solid var(--line);
+        background: var(--paper);
+        padding: 3px 10px;
+        border-radius: 4px;
+        cursor: pointer;
+        color: var(--ink);
+      }
+      .bar button.on {
+        background: var(--ink);
+        color: var(--paper);
+        border-color: var(--ink);
+      }
+      svg text {
+        font-family: "Spline Sans", sans-serif;
+      }
+      .tip {
+        position: fixed;
+        pointer-events: none;
+        background: #fffdf8;
+        border: 1px solid var(--line);
+        box-shadow: 0 6px 24px rgba(38, 28, 18, 0.18);
+        border-radius: 6px;
+        padding: 10px 12px;
+        max-width: 360px;
+        display: none;
+        z-index: 10;
+      }
+      .tip img {
+        max-width: 100%;
+        max-height: 210px;
+        display: block;
+        margin: 0 auto 8px;
+        background: white;
+      }
+      .tip b {
+        font-family: "Fraunces", serif;
+        font-size: 15px;
+      }
+      .tip .meta {
+        color: var(--ink-soft);
+        font-size: 12px;
+        margin-top: 4px;
+      }
+      code,
+      .mono {
+        font-family: "Spline Sans Mono", monospace;
+        font-size: 12px;
+      }
+      #plan-wrap {
+        display: flex;
+      }
+      #plan-side {
+        width: 330px;
+        padding: 8px 18px;
+        border-left: 1px solid var(--line);
+        height: calc(100vh - 100px);
+        overflow: auto;
+      }
+      #plan-side h2,
+      .rooms h2 {
+        font-family: "Fraunces", serif;
+        font-size: 18px;
+        margin: 6px 0 4px;
+      }
+      #plan-side li {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: 3px 0;
+        list-style: none;
+      }
+      #plan-side ul {
+        padding: 0;
+      }
+      #plan-side li img {
+        width: 34px;
+        height: 24px;
+        object-fit: contain;
+        background: white;
+        border: 1px solid var(--line);
+      }
+      .rooms {
+        padding: 6px 24px 40px;
+      }
+      table {
+        border-collapse: collapse;
+      }
+      .rooms td,
+      .rooms th {
+        border-bottom: 1px solid var(--line);
+        padding: 6px 8px;
+        vertical-align: top;
+        text-align: left;
+      }
+      .rooms th {
+        font-weight: 600;
+        color: var(--ink-soft);
+        font-size: 12px;
+      }
+      .thumbs img {
+        height: 30px;
+        max-width: 54px;
+        object-fit: contain;
+        background: white;
+        border: 1px solid var(--line);
+        margin: 0 3px 3px 0;
+      }
+      .swatch {
+        display: inline-block;
+        width: 10px;
+        height: 10px;
+        border-radius: 2px;
+        margin-right: 6px;
+      }
+      .ct td {
+        text-align: center !important;
+        min-width: 38px;
+      }
+      .note {
+        color: var(--ink-soft);
+        max-width: 860px;
+        line-height: 1.5;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Gallery atrium</h1>
+      <nav>
+        <a href="#map">Similarity map</a><a href="#plan">Floor plan</a
+        ><a href="#rooms">Rooms</a>
+      </nav>
+      <span class="lede" id="lede"></span>
+    </header>
+
+    <section id="map">
+      <div class="bar">
+        <span>Color by</span>
+        <button data-color="room" class="on">Computed room</button>
+        <button data-color="hall">Curated hall</button>
+        <span style="margin-left: 14px">Positions</span>
+        <button data-pos="pca" class="on">PCA, components 1 and 2</button>
+        <button data-pos="umap">UMAP, for comparison</button>
+        <span id="map-note" style="margin-left: auto"></span>
+      </div>
+      <svg id="map-svg"></svg>
+    </section>
+
+    <section id="plan">
+      <div id="plan-wrap">
+        <svg id="plan-svg"></svg>
+        <div id="plan-side"></div>
+      </div>
+    </section>
+
+    <section id="rooms"><div class="rooms" id="rooms-body"></div></section>
+
+    <div class="tip" id="tip"></div>
+
+    <script>
+      const PALETTE = [
+        "#c0504d",
+        "#4f81bd",
+        "#9bbb59",
+        "#8064a2",
+        "#e69a28",
+        "#2f9e9e",
+        "#d16fa6",
+        "#7f6a4b",
+        "#5c8a3a",
+        "#3d5a99",
+        "#b8860b",
+        "#808080",
+      ];
+      const HALL_ORDER = [];
+      let A, P, M, H;
+      const $ = (s) => document.querySelector(s);
+      const thumb = (id) => `../gallery-halls/thumbs/${id}.png`;
+      const NS = "http://www.w3.org/2000/svg";
+      function el(tag, attrs = {}, parent) {
+        const e = document.createElementNS(NS, tag);
+        for (const k in attrs) e.setAttribute(k, attrs[k]);
+        if (parent) parent.appendChild(e);
+        return e;
+      }
+      const tip = $("#tip");
+      function showTip(ev, html) {
+        tip.innerHTML = html;
+        tip.style.display = "block";
+        const r = tip.getBoundingClientRect();
+        let x = ev.clientX + 18,
+          y = ev.clientY + 12;
+        if (x + r.width > innerWidth - 8) x = ev.clientX - r.width - 18;
+        if (y + r.height > innerHeight - 8) y = innerHeight - r.height - 8;
+        tip.style.left = x + "px";
+        tip.style.top = y + "px";
+      }
+      const hideTip = () => (tip.style.display = "none");
+
+      Promise.all(
+        [
+          "./analysis.json",
+          "./plan.json",
+          "../gallery-halls/manifest.json",
+          "../gallery-halls/halls.json",
+        ].map((u) => fetch(u).then((r) => r.json()))
+      ).then(([a, p, m, h]) => {
+        A = a;
+        P = p;
+        M = m;
+        H = h;
+        H.halls.forEach((x) => HALL_ORDER.push(x.id));
+        A.byId = Object.fromEntries(A.pieces.map((x) => [x.id, x]));
+        A.roomOf = (c) => P.rooms.find((r) => r.cluster === c);
+        $("#lede").textContent =
+          `${A.pieces.length} works, ${A.n_features} code features, ` +
+          `${A.k} rooms by k-means on ${A.n_components} PCA components`;
+        buildMap();
+        buildPlan();
+        buildRooms();
+        route();
+        window.__galleryReady = true;
+      });
+
+      function route() {
+        const h = (location.hash || "#map").slice(1);
+        document
+          .querySelectorAll("section")
+          .forEach((s) => s.classList.toggle("on", s.id === h));
+        document
+          .querySelectorAll("nav a")
+          .forEach((a) =>
+            a.classList.toggle("on", a.getAttribute("href") === "#" + h)
+          );
+        hideTip();
+        if (h === "map") drawMap();
+        if (h === "plan") drawPlan();
+      }
+      addEventListener("hashchange", route);
+
+      const hallColor = (hall) =>
+        PALETTE[HALL_ORDER.indexOf(hall) % PALETTE.length];
+      const roomColor = (c) => PALETTE[c % PALETTE.length];
+      const hallName = (id) => A.hall_names[id];
+
+      // ---------------------------------------------------------------- map
+      let colorBy = "room",
+        posBy = "pca";
+      function buildMap() {
+        document.querySelectorAll("[data-color]").forEach((b) =>
+          b.addEventListener("click", () => {
+            colorBy = b.dataset.color;
+            document
+              .querySelectorAll("[data-color]")
+              .forEach((x) => x.classList.toggle("on", x === b));
+            drawMap();
+          })
+        );
+        document.querySelectorAll("[data-pos]").forEach((b) =>
+          b.addEventListener("click", () => {
+            posBy = b.dataset.pos;
+            document
+              .querySelectorAll("[data-pos]")
+              .forEach((x) => x.classList.toggle("on", x === b));
+            drawMap();
+          })
+        );
+        addEventListener("resize", drawMap);
+        drawMap();
+      }
+
+      function hull(pts) {
+        pts = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+        if (pts.length < 3) return pts;
+        const cross = (o, a, b) =>
+          (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+        const lo = [],
+          up = [];
+        for (const p of pts) {
+          while (
+            lo.length >= 2 &&
+            cross(lo[lo.length - 2], lo[lo.length - 1], p) <= 0
+          )
+            lo.pop();
+          lo.push(p);
+        }
+        for (const p of pts.slice().reverse()) {
+          while (
+            up.length >= 2 &&
+            cross(up[up.length - 2], up[up.length - 1], p) <= 0
+          )
+            up.pop();
+          up.push(p);
+        }
+        return lo.slice(0, -1).concat(up.slice(0, -1));
+      }
+
+      function drawMap() {
+        if (innerWidth < 400 || !$("#map").classList.contains("on")) return;
+        const svg = $("#map-svg");
+        const W = innerWidth,
+          Hh = innerHeight - 100;
+        svg.setAttribute("width", W);
+        svg.setAttribute("height", Hh);
+        svg.innerHTML = "";
+        const padL = 150,
+          padR = 150,
+          padT = 64,
+          padB = 50;
+        const raw = A.pieces.map((p) =>
+          posBy === "pca" ? [p.pc[0], -p.pc[1]] : [p.umap[0], -p.umap[1]]
+        );
+        const xs = raw.map((r) => r[0]),
+          ys = raw.map((r) => r[1]);
+        const [x0, x1, y0, y1] = [
+          Math.min(...xs),
+          Math.max(...xs),
+          Math.min(...ys),
+          Math.max(...ys),
+        ];
+        const sx = (x) => padL + ((x - x0) / (x1 - x0)) * (W - padL - padR);
+        const sy = (y) => padT + ((y - y0) / (y1 - y0)) * (Hh - padT - padB);
+        const exact = raw.map(([x, y]) => [sx(x), sy(y)]);
+        // nudge thumbnails apart so they do not cover each other
+        const T = 34;
+        const pos = exact.map((p) => p.slice());
+        for (let it = 0; it < 160; it++) {
+          for (let i = 0; i < pos.length; i++)
+            for (let j = i + 1; j < pos.length; j++) {
+              const dx = pos[j][0] - pos[i][0],
+                dy = pos[j][1] - pos[i][1];
+              const ox = T + 2 - Math.abs(dx),
+                oy = T * 0.72 + 2 - Math.abs(dy);
+              if (ox > 0 && oy > 0) {
+                if (ox < oy) {
+                  const s = (dx >= 0 ? 1 : -1) * ox * 0.5;
+                  pos[i][0] -= s;
+                  pos[j][0] += s;
+                } else {
+                  const s = (dy >= 0 ? 1 : -1) * oy * 0.5;
+                  pos[i][1] -= s;
+                  pos[j][1] += s;
+                }
+              }
+            }
+          for (let i = 0; i < pos.length; i++) {
+            pos[i][0] += (exact[i][0] - pos[i][0]) * 0.04;
+            pos[i][1] += (exact[i][1] - pos[i][1]) * 0.04;
+            pos[i][0] = Math.max(padL - 40, Math.min(W - padR + 40, pos[i][0]));
+            pos[i][1] = Math.max(padT, Math.min(Hh - padB, pos[i][1]));
+          }
+        }
+        const key = (p) => (colorBy === "room" ? p.cluster : p.hall);
+        const color = (k) => (colorBy === "room" ? roomColor(k) : hallColor(k));
+        const groups = {};
+        A.pieces.forEach((p, i) =>
+          (groups[key(p)] = groups[key(p)] || []).push(i)
+        );
+        const gH = el("g", {}, svg);
+        const gL = el("g", {}, svg);
+        // axes annotations
+        if (posBy === "pca") {
+          const v = A.variance.map((x) => Math.round(x * 100));
+          const ax = el("g", { fill: "#6e6457", "font-size": 12 }, svg);
+          const t1 = el("text", { x: 16, y: Hh / 2 - 10 }, ax);
+          t1.innerHTML = `<tspan x="16" font-weight="600">PC1 low (${v[0]}%)</tspan><tspan x="16" dy="16">chart().flow().mark()</tspan><tspan x="16" dy="16">spread, stack</tspan><tspan x="16" dy="16">Color.palette, dir</tspan>`;
+          const t2 = el(
+            "text",
+            { x: W - 16, y: Hh / 2 - 10, "text-anchor": "end" },
+            ax
+          );
+          t2.innerHTML = `<tspan x="${W - 16}" font-weight="600">PC1 high</tspan><tspan x="${W - 16}" dy="16">GoTree grammar</tspan><tspan x="${W - 16}" dy="16">tree, combine</tspan><tspan x="${W - 16}" dy="16">kind: distribute, align</tspan>`;
+          el(
+            "text",
+            { x: W / 2, y: 20, "text-anchor": "middle", "font-weight": 600 },
+            ax
+          ).textContent =
+            `PC2 high (${v[1]}%): spread, flow, mark, rect, palettes; categories side by side`;
+          el(
+            "text",
+            {
+              x: W / 2,
+              y: Hh - 12,
+              "text-anchor": "middle",
+              "font-weight": 600,
+            },
+            ax
+          ).textContent =
+            "PC2 low: .bin(), Calendar, Unit.time, partition; values cut into bins and months";
+        } else {
+          el(
+            "text",
+            { x: 16, y: 22, fill: "#6e6457", "font-size": 12 },
+            svg
+          ).textContent =
+            "UMAP of the same TF-IDF features (cosine). Its axes have no meaning; only closeness does.";
+        }
+        $("#map-note").textContent =
+          "Thumbnails are nudged apart so none covers another; hover one to see it.";
+        for (const k in groups) {
+          const idx = groups[k];
+          const pts = [];
+          idx.forEach((i) => {
+            const [x, y] = pos[i];
+            pts.push(
+              [x - T / 2 - 4, y - T * 0.36 - 4],
+              [x + T / 2 + 4, y - T * 0.36 - 4],
+              [x - T / 2 - 4, y + T * 0.36 + 4],
+              [x + T / 2 + 4, y + T * 0.36 + 4]
+            );
+          });
+          const h = hull(pts);
+          const c = color(isNaN(+k) ? k : +k);
+          el(
+            "polygon",
+            {
+              points: h.map((p) => p.join(",")).join(" "),
+              fill: c,
+              "fill-opacity": 0.05,
+              stroke: c,
+              "stroke-opacity": 0.45,
+              "stroke-width": 1.2,
+              "stroke-linejoin": "round",
+            },
+            gH
+          );
+          const cx = idx.reduce((s, i) => s + pos[i][0], 0) / idx.length;
+          const top = idx.reduce((s, i) => s + pos[i][1], 0) / idx.length + 5;
+          const name = colorBy === "room" ? A.roomOf(+k).name : hallName(k);
+          const t = el(
+            "text",
+            {
+              x: cx,
+              y: top,
+              "text-anchor": "middle",
+              "font-family": "Fraunces, serif",
+              "font-weight": 700,
+              "font-size": 15,
+              fill: c,
+              stroke: "#f7f2e9",
+              "stroke-width": 5,
+              "pointer-events": "none",
+              "paint-order": "stroke",
+            },
+            gL
+          );
+          t.textContent = `${name} (${idx.length})`;
+        }
+        const gT = el("g", {}, svg);
+        gT.parentNode.insertBefore(gT, gL);
+        A.pieces.forEach((p, i) => {
+          const [x, y] = pos[i];
+          const m = M[p.id] || { w: 4, h: 3 };
+          const s = Math.min(T / m.w, (T * 0.72) / m.h);
+          const w = m.w * s,
+            h = m.h * s;
+          const g = el(
+            "g",
+            { transform: `translate(${x},${y})`, style: "cursor:pointer" },
+            gT
+          );
+          el(
+            "rect",
+            {
+              x: -w / 2 - 1.5,
+              y: -h / 2 - 1.5,
+              width: w + 3,
+              height: h + 3,
+              fill: "white",
+              stroke: color(key(p)),
+              "stroke-width": 2,
+            },
+            g
+          );
+          el(
+            "image",
+            { href: thumb(p.id), x: -w / 2, y: -h / 2, width: w, height: h },
+            g
+          );
+          g.addEventListener("mouseenter", (ev) => {
+            gT.appendChild(g);
+            g.setAttribute("transform", `translate(${x},${y}) scale(1.8)`);
+            const room = A.roomOf(p.cluster);
+            showTip(
+              ev,
+              `<img src="${thumb(p.id)}" alt=""><b>${p.title}</b><div class="meta">Room: ${room.name}. Curated hall: ${hallName(p.hall)}.</div><div class="meta mono">${p.top.join("  ")}</div>`
+            );
+          });
+          g.addEventListener("mousemove", (ev) => showTip(ev, tip.innerHTML));
+          g.addEventListener("mouseleave", () => {
+            g.setAttribute("transform", `translate(${x},${y})`);
+            hideTip();
+          });
+        });
+      }
+
+      // ---------------------------------------------------------------- plan
+      function buildPlan() {
+        addEventListener("resize", drawPlan);
+        drawPlan();
+      }
+      function drawPlan() {
+        if (innerWidth < 600 || !$("#plan").classList.contains("on")) return;
+        const svg = $("#plan-svg");
+        const W = innerWidth - 330,
+          Hh = innerHeight - 64;
+        svg.setAttribute("width", W);
+        svg.setAttribute("height", Hh);
+        svg.innerHTML = "";
+        const all = P.rooms
+          .flatMap((r) => r.polygon)
+          .concat(P.entrance.polygon);
+        const xs = all.map((p) => p[0]),
+          ys = all.map((p) => p[1]);
+        const [x0, x1, y0, y1] = [
+          Math.min(...xs),
+          Math.max(...xs),
+          Math.min(...ys),
+          Math.max(...ys),
+        ];
+        const s = Math.min((W - 60) / (x1 - x0), (Hh - 70) / (y1 - y0));
+        const ox = (W - s * (x1 - x0)) / 2 - s * x0,
+          oy = 30 - s * y0;
+        const X = (x) => ox + s * x,
+          Y = (y) => oy + s * y;
+        const pts = (poly) => poly.map(([x, y]) => `${X(x)},${Y(y)}`).join(" ");
+        const g = el("g", {}, svg);
+        // atrium
+        el(
+          "polygon",
+          {
+            points: pts(P.atrium.polygon),
+            fill: "#efe7d8",
+            stroke: "#26211b",
+            "stroke-width": 3,
+          },
+          g
+        );
+        const ac = P.atrium.polygon.reduce(
+          (a, p) => [a[0] + p[0] / 4, a[1] + p[1] / 4],
+          [0, 0]
+        );
+        el(
+          "text",
+          {
+            x: X(ac[0]),
+            y: Y(ac[1]) - 4,
+            "text-anchor": "middle",
+            "font-family": "Fraunces, serif",
+            "font-size": 26,
+            "font-weight": 700,
+            fill: "#6e6457",
+          },
+          g
+        ).textContent = "Atrium";
+        el(
+          "text",
+          {
+            x: X(ac[0]),
+            y: Y(ac[1]) + 18,
+            "text-anchor": "middle",
+            "font-size": 12,
+            fill: "#6e6457",
+          },
+          g
+        ).textContent = "the visitor arrives down the stairs";
+        // entrance and stairs
+        el(
+          "polygon",
+          {
+            points: pts(P.entrance.polygon),
+            fill: "#e4dac6",
+            stroke: "#26211b",
+            "stroke-width": 3,
+          },
+          g
+        );
+        const st = P.stairs;
+        const horiz = st.down === "W" || st.down === "E";
+        const steps = 12;
+        for (let k = 0; k <= steps; k++) {
+          if (horiz) {
+            const x = st.x + (st.w * k) / steps;
+            el(
+              "line",
+              {
+                x1: X(x),
+                y1: Y(st.y),
+                x2: X(x),
+                y2: Y(st.y + st.h),
+                stroke: "#6e6457",
+                "stroke-width": 1,
+              },
+              g
+            );
+          } else {
+            const y = st.y + (st.h * k) / steps;
+            el(
+              "line",
+              {
+                x1: X(st.x),
+                y1: Y(y),
+                x2: X(st.x + st.w),
+                y2: Y(y),
+                stroke: "#6e6457",
+                "stroke-width": 1,
+              },
+              g
+            );
+          }
+        }
+        const mx = st.x + st.w / 2,
+          my = st.y + st.h / 2;
+        const d = { W: [-1, 0], E: [1, 0], N: [0, -1], S: [0, 1] }[st.down];
+        const L = (horiz ? st.w : st.h) * 0.38;
+        el(
+          "line",
+          {
+            x1: X(mx - d[0] * L),
+            y1: Y(my - d[1] * L),
+            x2: X(mx + d[0] * L),
+            y2: Y(my + d[1] * L),
+            stroke: "#26211b",
+            "stroke-width": 2.5,
+            "marker-end": "url(#arrow)",
+          },
+          g
+        );
+        const defs = el("defs", {}, svg);
+        const mk = el(
+          "marker",
+          {
+            id: "arrow",
+            viewBox: "0 0 10 10",
+            refX: 8,
+            refY: 5,
+            markerWidth: 6,
+            markerHeight: 6,
+            orient: "auto-start-reverse",
+          },
+          defs
+        );
+        el("path", { d: "M0,0 L10,5 L0,10 z", fill: "#26211b" }, mk);
+        const lx = horiz ? X(st.x + st.w) + 0 : X(mx);
+        const lab = el(
+          "text",
+          {
+            x: X(mx),
+            y: Y(my) - 14,
+            "text-anchor": "middle",
+            "font-size": 12,
+            fill: "#26211b",
+            "font-weight": 600,
+            stroke: "#e4dac6",
+            "stroke-width": 4,
+            "paint-order": "stroke",
+          },
+          g
+        );
+        lab.textContent = "Entrance, stairs down";
+        // rooms
+        const gR = el("g", {}, svg);
+        P.rooms.forEach((r) => {
+          const c = roomColor(r.cluster);
+          const rg = el("g", { style: "cursor:pointer" }, gR);
+          const poly = el(
+            "polygon",
+            {
+              points: pts(r.polygon),
+              fill: c,
+              "fill-opacity": 0.12,
+              stroke: "#26211b",
+              "stroke-width": 3,
+              "stroke-linejoin": "miter",
+            },
+            rg
+          );
+          // a few thumbnails in a grid around the room's centroid
+          const [bx0, by0, bw, bh] = r.label_box;
+          const cx = bx0 + bw / 2,
+            cy = by0 + bh / 2 - 1;
+          const tw = Math.min(4.4, (bw - 2) / 2.3),
+            th = tw * 0.73;
+          const picks = r.members
+            .filter((_, k) => k % Math.ceil(r.members.length / 4) === 0)
+            .slice(0, 4);
+          picks.forEach((id, k) => {
+            const m = M[id] || { w: 4, h: 3 };
+            const sc = Math.min((tw * s) / m.w, (th * s) / m.h);
+            const px = X(cx) + ((k % 2) - 0.5) * (tw + 0.8) * s,
+              py = Y(cy) + 10 + (Math.floor(k / 2) - 0.2) * (th + 0.8) * s;
+            el(
+              "rect",
+              {
+                x: px - (m.w * sc) / 2 - 1,
+                y: py - (m.h * sc) / 2 - 1,
+                width: m.w * sc + 2,
+                height: m.h * sc + 2,
+                fill: "white",
+                stroke: c,
+              },
+              rg
+            );
+            el(
+              "image",
+              {
+                href: thumb(id),
+                x: px - (m.w * sc) / 2,
+                y: py - (m.h * sc) / 2,
+                width: m.w * sc,
+                height: m.h * sc,
+              },
+              rg
+            );
+          });
+          const t = el(
+            "text",
+            {
+              x: X(cx),
+              y: Y(cy) - th * s * 0.6 - 8,
+              "text-anchor": "middle",
+              "font-family": "Fraunces, serif",
+              "font-weight": 700,
+              "font-size": 14,
+              fill: "#26211b",
+            },
+            rg
+          );
+          t.textContent = r.name;
+          el(
+            "text",
+            {
+              x: X(cx),
+              y: Y(cy) - th * s * 0.6 + 7,
+              "text-anchor": "middle",
+              "font-size": 11,
+              fill: "#6e6457",
+            },
+            rg
+          ).textContent = `${r.members.length} works`;
+          rg.addEventListener("mouseenter", () => {
+            poly.setAttribute("fill-opacity", 0.28);
+            sideRoom(r);
+          });
+          rg.addEventListener("mouseleave", () =>
+            poly.setAttribute("fill-opacity", 0.12)
+          );
+        });
+        // doors: a gap in the wall with a small swing mark
+        const gD = el("g", {}, svg);
+        P.doors.forEach((dd) => {
+          const half = 1.2;
+          const [a, b] =
+            dd.orient === "v"
+              ? [
+                  [dd.x, dd.y - half],
+                  [dd.x, dd.y + half],
+                ]
+              : [
+                  [dd.x - half, dd.y],
+                  [dd.x + half, dd.y],
+                ];
+          el(
+            "line",
+            {
+              x1: X(a[0]),
+              y1: Y(a[1]),
+              x2: X(b[0]),
+              y2: Y(b[1]),
+              stroke: "#fbf8f2",
+              "stroke-width": 6,
+            },
+            gD
+          );
+          if (dd.kind === "access")
+            el(
+              "line",
+              {
+                x1: X(a[0]),
+                y1: Y(a[1]),
+                x2: X(b[0]),
+                y2: Y(b[1]),
+                stroke: "#c0504d",
+                "stroke-width": 1.5,
+                "stroke-dasharray": "2 2",
+              },
+              gD
+            );
+        });
+        // adjacency graph from the PCA plane, faint
+        const gA = el("g", { "pointer-events": "none" }, svg);
+        const cen = Object.fromEntries(P.rooms.map((r) => [r.id, r.centroid]));
+        const doorPairs = new Set(
+          P.doors.map((d) => [d.a, d.b].sort().join("|"))
+        );
+        P.adjacency.pca_plane.forEach(([a, b]) => {
+          const has = doorPairs.has([a, b].sort().join("|"));
+          el(
+            "line",
+            {
+              x1: X(cen[a][0]),
+              y1: Y(cen[a][1]),
+              x2: X(cen[b][0]),
+              y2: Y(cen[b][1]),
+              stroke: has ? "#2f9e6e" : "#c0504d",
+              "stroke-width": 1.6,
+              "stroke-opacity": 0.45,
+              "stroke-dasharray": has ? "" : "5 4",
+            },
+            gA
+          );
+        });
+        // legend
+        const lg = el("g", { "font-size": 12, fill: "#6e6457" }, svg);
+        const ly = Hh - 14;
+        el(
+          "line",
+          {
+            x1: 14,
+            y1: ly - 4,
+            x2: 40,
+            y2: ly - 4,
+            stroke: "#2f9e6e",
+            "stroke-width": 1.6,
+            "stroke-opacity": 0.6,
+          },
+          lg
+        );
+        el("text", { x: 46, y: ly }, lg).textContent =
+          "neighbors in the PCA plane, with a door";
+        el(
+          "line",
+          {
+            x1: 300,
+            y1: ly - 4,
+            x2: 326,
+            y2: ly - 4,
+            stroke: "#c0504d",
+            "stroke-width": 1.6,
+            "stroke-opacity": 0.6,
+            "stroke-dasharray": "5 4",
+          },
+          lg
+        );
+        el("text", { x: 332, y: ly }, lg).textContent =
+          "neighbors in the PCA plane, not side by side in the plan";
+        el("text", { x: 14, y: 18 }, lg).textContent =
+          `One meter grid. Gaps in the walls are doors. Rooms go around the atrium in the order of the shortest loop through their PCA centroids.`;
+        sideRoom(null);
+      }
+      function sideRoom(r) {
+        const side = $("#plan-side");
+        if (!r) {
+          const st = P.stats;
+          side.innerHTML = `<h2>How the plan keeps the map</h2>
+          <p class="note">${P.rooms.length} rooms around one atrium; ${st.rooms_on_atrium} of them open onto it.</p>
+          <p class="note">${st.pca_edges} pairs of rooms are neighbors in the PCA plane. ${st.pca_edges_sharing_wall} of those pairs share a wall in the plan, and ${st.pca_edges_with_door} have a door in it.</p>
+          <p class="note">Rank correlation between distances of room centers in the PCA plane and in the plan: ${st.spearman_plan_vs_pca2d.toFixed(2)}. Against the full ${A.n_components}-component space: ${st.spearman_plan_vs_pca9d.toFixed(2)}.</p>
+          <p class="note">Hover a room to list its works in hanging order.</p>`;
+          return;
+        }
+        const nb = new Set();
+        P.doors.forEach((d) => {
+          if (d.a === r.id) nb.add(d.b);
+          if (d.b === r.id) nb.add(d.a);
+        });
+        const nm = (id) =>
+          id === "atrium" ? "Atrium" : P.rooms.find((x) => x.id === id).name;
+        side.innerHTML = `<h2>${r.name}</h2><div class="note">${r.blurb}</div>
+          <div class="note" style="margin-top:6px">${r.members.length} works, ${r.area} m², room for about ${r.wall_capacity} on its walls. Doors to: ${[...nb].map(nm).join(", ")}.</div>
+          <div class="note mono" style="margin-top:6px">${r.distinctive.slice(0, 6).join("  ")}</div>
+          <ul>${r.members.map((id) => `<li><img src="${thumb(id)}" alt=""><span>${A.byId[id].title}</span></li>`).join("")}</ul>`;
+      }
+
+      // ---------------------------------------------------------------- rooms
+      function buildRooms() {
+        const body = $("#rooms-body");
+        const nbOf = (r) => {
+          const out = [];
+          P.adjacency.pca_plane.forEach(([a, b]) => {
+            if (a === r.id) out.push(b);
+            if (b === r.id) out.push(a);
+          });
+          return out.map((id) => P.rooms.find((x) => x.id === id).name);
+        };
+        let html = `<h2>Rooms</h2><table><tr><th>Room</th><th>Works</th><th>Distinctive constructs</th><th>Works in hanging order</th><th>Neighbors in the PCA plane</th></tr>`;
+        const rooms = P.rooms
+          .slice()
+          .sort((a, b) => b.members.length - a.members.length);
+        for (const r of rooms) {
+          html += `<tr><td><span class="swatch" style="background:${roomColor(r.cluster)}"></span><b>${r.name}</b><div class="note" style="font-size:12px;max-width:220px">${r.blurb}</div></td>
+            <td>${r.members.length}</td>
+            <td class="mono" style="max-width:220px">${r.distinctive.slice(0, 7).join("<br>")}</td>
+            <td class="thumbs" style="max-width:560px">${r.members.map((id) => `<img src="${thumb(id)}" title="${A.byId[id].title}" alt="">`).join("")}</td>
+            <td style="max-width:200px">${nbOf(r).join(", ")}</td></tr>`;
+        }
+        html += `</table>`;
+        // contingency table
+        html += `<h2 style="margin-top:28px">Computed rooms against the curated halls</h2>
+          <p class="note">Each cell counts the works that a curator hung in that hall (column) and the clustering put in that room (row). Adjusted Rand index between the two groupings: <b>${A.ari.toFixed(2)}</b> (0 is chance, 1 is the same grouping). Silhouette of the clustering: ${A.silhouette.toFixed(2)}.</p>`;
+        html += `<table class="ct"><tr><th></th>${HALL_ORDER.map((h) => `<th style="writing-mode:vertical-rl;transform:rotate(180deg);height:120px">${hallName(h)}</th>`).join("")}</tr>`;
+        for (const r of rooms) {
+          html += `<tr><td style="text-align:left!important"><span class="swatch" style="background:${roomColor(r.cluster)}"></span>${r.name}</td>`;
+          for (const h of HALL_ORDER) {
+            const n = r.members.filter((id) => A.byId[id].hall === h).length;
+            const a = n / r.members.length;
+            html += `<td style="background:rgba(47,158,110,${(a * 0.75).toFixed(2)})">${n || ""}</td>`;
+          }
+          html += `</tr>`;
+        }
+        html += `</table>`;
+        // disagreements: works whose curated hall is a minority in their room
+        html += `<h2 style="margin-top:28px">Where the code and the curator disagree</h2>
+          <p class="note">Works whose curated hall is not the main hall of the room the code put them in.</p><table>
+          <tr><th>Work</th><th>Curated hall</th><th>Computed room</th><th>Main hall of that room</th><th>What its code uses most</th></tr>`;
+        for (const r of rooms) {
+          const counts = {};
+          r.members.forEach(
+            (id) =>
+              (counts[A.byId[id].hall] = (counts[A.byId[id].hall] || 0) + 1)
+          );
+          const main = Object.entries(counts).sort((a, b) => b[1] - a[1])[0][0];
+          r.members
+            .filter((id) => A.byId[id].hall !== main)
+            .forEach((id) => {
+              const p = A.byId[id];
+              html += `<tr><td style="white-space:nowrap"><span class="thumbs"><img src="${thumb(id)}" alt="" style="vertical-align:middle;margin:0 8px 0 0"></span>${p.title}</td><td>${hallName(p.hall)}</td><td>${r.name}</td><td>${hallName(main)}</td><td class="mono">${p.top.slice(0, 4).join("  ")}</td></tr>`;
+            });
+        }
+        html += `</table>`;
+        body.innerHTML = html;
+      }
+    </script>
+  </body>
+</html>
