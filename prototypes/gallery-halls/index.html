@@ -2571,6 +2571,7 @@
         C3.arts = [];
         C3.visitors = [];
         C3.signs = [];
+        C3.depthOnly = null;
         C3.hover = null;
         const VC = vcBuilder();
         const dpr = Math.min(devicePixelRatio || 1, phone() ? 1.5 : 2);
@@ -2715,8 +2716,6 @@
           ring: basic({ color: 0x2f9e6e }),
         };
         for (const d of doors) buildDoor(S, VC, d, roomMats);
-        const signScale = clamp(dpr * G.k * 1.1, 1, 2.5);
-        for (const d of doors) buildSign(S, VC, d, signScale);
         const poolT = texture(poolCanvas(), S),
           washT = texture(washCanvas(), S),
           shadowT = texture(shadowCanvas(), S);
@@ -2726,18 +2725,12 @@
           shadow: decal(shadowT),
           outline: basic({ color: 0x2f9e6e }),
         };
-        for (const side of [-1, 1]) {
-          const mine = doors.filter((d) => d.side === side);
-          mine.forEach((d, j) => {
-            // a hall's pictures hang just past its door, packed close; the
-            // bare wall before the next door is at least 3 times that gap
-            const next = mine[j + 1];
-            const gap = DW / 4,
-              casing = DW / 2 + 14;
-            const from = d.d + casing + gap;
-            const to = (next ? next.d - casing : L - 90) - 3 * gap;
-            buildTeasers(S, VC, d, from, to, lights);
-          });
+        // each hall's sign, with a few of its works hanging beneath it
+        const signScale = clamp(dpr * G.k * 1.1, 1, 2.5);
+        C3.sway = [];
+        for (const d of doors) {
+          buildSign(S, d, signScale, lights);
+          doorLight(S, VC, d, lights);
         }
 
         // two visitors
@@ -2916,7 +2909,7 @@
       // A blade sign hangs from the ceiling rail and faces down the corridor.
       // Its board is a canvas drawn at the screen's resolution.
       const nameFont = (px) => `700 ${px}px Fraunces, serif`;
-      function buildSign(S, VC, d, scale) {
+      function buildSign(S, d, scale, lights) {
         const { HW } = G;
         const W = G.portrait ? 236 : 330;
         const B = 4,
@@ -2963,7 +2956,7 @@
         );
 
         const left = d.side < 0 ? -HW + 44 : HW - 44 - W;
-        const TOP = 318;
+        const TOP = 334; // high, so the works beneath it can be large
         const board = quadMesh(
           W,
           h,
@@ -2994,8 +2987,8 @@
         // the rod and two chains
         const [r0, r1] =
           d.side < 0 ? [left - 42, left + W - 18] : [left + 18, left + W + 42];
-        RV.box(r0, r1, TOP + 26, TOP + 34, d.z - 4, d.z + 4, (p, f) =>
-          f === "y-" ? 0x2f2822 : p[1] > TOP + 30 ? 0x6b6058 : 0x2f2822
+        RV.box(r0, r1, TOP + 10, TOP + 17, d.z - 4, d.z + 4, (p, f) =>
+          f === "y-" ? 0x2f2822 : p[1] > TOP + 14 ? 0x6b6058 : 0x2f2822
         );
         for (const cx of d.side < 0
           ? [left + 40, left + W - 60]
@@ -3004,7 +2997,7 @@
             cx,
             cx + 3,
             TOP - 2,
-            TOP + 28,
+            TOP + 12,
             d.z - 1.5,
             d.z + 1.5,
             () => 0x5e544b
@@ -3012,7 +3005,20 @@
         const rod = RV.mesh();
         rod.material.transparent = true;
         S.add(rod);
-        C3.signs.push({ z: d.z, parts: [board, back, rod] });
+        const parts = [board, back, rod];
+        hangWorks(S, d, { left, W, bottom: TOP - h }, lights, parts);
+        // While the group fades, each pixel should blend once with what is
+        // behind it, not the frame's back and sides through its picture: a
+        // twin of each part writes only depth first, then the parts draw
+        // where they are the nearest surface.
+        C3.depthOnly ||= basic({ colorWrite: false, transparent: true });
+        for (const m of parts) {
+          const twin = new T.Mesh(m.geometry, C3.depthOnly);
+          twin.renderOrder = 1;
+          m.renderOrder = 2;
+          m.add(twin);
+        }
+        C3.signs.push({ z: d.z, parts });
       }
 
       const FRAME_STYLE = {
@@ -3021,120 +3027,123 @@
         "f-ink": { b: 5, c: [0x2c2620, 0x2c2620, 0x2c2620] },
         "f-float": { b: 3, c: [0xfbf8f1, 0xf7f2e9, 0xe9e1d2] },
       };
-      // Teasers: one or two framed works from the hall on the stretch of
-      // wall past its door, each turned a little toward the corridor's
-      // center line (hinged at its near edge), so they read from afar.
-      function buildTeasers(S, VC, d, from, to, lights) {
-        const { HW, CEIL, FLOOR, H, ZNEAR } = G;
-        const avail = to - from;
-        if (avail < 160) return;
-        const TH = G.portrait ? 160 : 200,
-          GAPX = 22,
-          MAT = 9,
-          TILT = (14 * Math.PI) / 180;
-        const chosen = [];
-        let used = 0;
-        for (const p of d.hall.pieces.filter(
+      // The works that hang beneath a hall's sign, under its wall end. In
+      // perspective each sign further down a side shows just below and
+      // inside the one before it, so whatever hangs under a sign must stay
+      // near the wall, out of that spot: ROW is the width that keeps the
+      // next two signs on the side clear from the start. One work, or two
+      // side by side where they stay nearly as large; each hangs from the
+      // board on two wires.
+      function hangWorks(S, d, sg, lights, parts) {
+        const { FLOOR, DH } = G;
+        const GAPX = 12,
+          MAT = 6,
+          WIRE = 16,
+          ROW = G.portrait ? 104 : 196;
+        const top = sg.bottom - WIRE; // the frames' top edge
+        const floorY = FLOOR + DH + 14 + 12; // clear of the door's casing
+        const pool = d.hall.pieces.filter(
           (p) => p.hasThumb && thumbs.teaser(p.id)
-        )) {
-          const fs = FRAME_STYLE[p.frameClass];
-          const aw = clamp((TH * p.w) / p.h, 110, 300);
-          const w = aw + 2 * (MAT + fs.b);
-          const add = (chosen.length ? GAPX : 0) + w * Math.cos(TILT);
-          if (used + add > avail) continue;
-          chosen.push({ p, w, aw, fs });
-          used += add;
-          if (chosen.length === 2) break;
-        }
-        if (!chosen.length) return;
+        );
+        // the row's art height for its first n works
+        const fit = (n) => {
+          const row = pool.slice(0, n);
+          if (row.length < n) return null;
+          const rim = row.map((p) => 2 * (MAT + FRAME_STYLE[p.frameClass].b));
+          const asp = row.map((p) => clamp(p.w / p.h, 0.62, 2.1));
+          const byW =
+            (ROW - (n - 1) * GAPX - rim.reduce((a, b) => a + b, 0)) /
+            asp.reduce((a, b) => a + b, 0);
+          const byH = top - floorY - Math.max(...rim);
+          return { row, asp, th: Math.min(byW, byH) };
+        };
+        // two across only where they stay nearly as large as one
+        const one = fit(1),
+          two = fit(2);
+        const pick = two && one && two.th >= 0.86 * one.th ? two : one;
+        if (!pick) return;
+        const { row, asp, th } = pick;
         const sx = d.side;
-        let cursor = from;
-        const m = new T.Matrix4();
-        for (const { p, w, aw, fs } of chosen) {
-          const h = TH + 2 * (MAT + fs.b);
-          const zNear = ZNEAR - cursor;
-          const cx = sx * (HW - 2) - sx * (w / 2) * Math.sin(TILT);
-          const cz = zNear - (w / 2) * Math.cos(TILT);
-          const cy = 30 - p.jY;
-          const rotY = sx < 0 ? Math.PI / 2 - TILT : -Math.PI / 2 + TILT;
-          const group = new T.Group();
-          group.position.set(cx, cy, cz);
-          group.rotation.set(0, rotY, (p.jRot * Math.PI) / 180);
-          group.updateMatrix();
-          m.copy(group.matrix);
-          // the frame and its mat, in the frame's own space (front is +z)
-          VC.matrix(m);
+        let edge = sx < 0 ? sg.left : sg.left + sg.W; // the wall end of the row
+        row.forEach((p, i) => {
+          const fs = FRAME_STYLE[p.frameClass];
+          const aw = th * asp[i];
+          const w = aw + 2 * (MAT + fs.b),
+            h = th + 2 * (MAT + fs.b);
+          const cx = edge - sx * (w / 2);
+          edge -= sx * (w + GAPX);
+          // a group pivoting at the frame's top center, for the sway
+          const g = new T.Group();
+          g.position.set(cx, top, d.z);
+          S.add(g);
+          const FV = vcBuilder();
           const [c0, c1, c2] = fs.c;
-          VC.box(-w / 2, w / 2, -h / 2, h / 2, -2, 5, (q, f) => {
+          FV.box(-w / 2, w / 2, -h, 0, -2, 4, (q, f) => {
             if (f !== "z+") return c2;
-            const t = clamp(
-              ((q[0] + w / 2) / w + (h / 2 - q[1]) / h) / 2,
-              0,
-              1
-            );
+            const t = clamp(((q[0] + w / 2) / w + -q[1] / h) / 2, 0, 1);
             return t < 0.5
               ? mixHex(c0, c1, t / 0.5)
               : mixHex(c1, c2, (t - 0.5) / 0.5);
           });
-          const iw = w / 2 - fs.b,
-            ih = h / 2 - fs.b;
-          VC.quad(
-            [-iw, -ih, 5.4],
-            [iw, -ih, 5.4],
-            [iw, ih, 5.4],
-            [-iw, ih, 5.4],
+          const iw = w / 2 - fs.b;
+          FV.quad(
+            [-iw, -h + fs.b, 4.4],
+            [iw, -h + fs.b, 4.4],
+            [iw, -fs.b, 4.4],
+            [-iw, -fs.b, 4.4],
             0xf7f2e9
           );
-          VC.matrix(null);
+          for (const wx of [-w * 0.32, w * 0.32])
+            FV.box(wx - 0.8, wx + 0.8, 0, WIRE, -0.8, 0.8, () => 0x4f463e);
+          const frame = FV.mesh();
+          frame.material.transparent = true;
+          g.add(frame);
           // the work, white until its image arrives
           const art = quadMesh(
             aw,
-            TH,
-            basic({ color: 0xffffff, side: T.FrontSide })
+            th,
+            basic({ color: 0xffffff, side: T.FrontSide, transparent: true })
           );
-          art.position.z = 5.8;
-          art.userData.teaser = p.id;
-          group.add(art);
-          loadTeaser(art, thumbs.teaser(p.id), aw, TH);
+          art.position.set(0, -h / 2, 4.8);
+          g.add(art);
+          loadTeaser(art, thumbs.teaser(p.id), aw, th);
           C3.arts.push({
             mesh: art,
             id: p.id,
             hall: d.hall.id,
             aw,
-            ah: TH,
-            z: ZNEAR - cursor,
+            ah: th,
+            z: d.z,
           });
-          const shadow = quadMesh(w + 34, h + 34, lights.shadow);
-          shadow.position.set(7, -11, -3);
-          group.add(shadow);
-          const outline = quadMesh(w + 12, h + 12, lights.outline);
-          outline.position.z = -2.5;
+          const outline = quadMesh(w + 10, h + 10, lights.outline);
+          outline.position.set(0, -h / 2, -2.5);
           outline.visible = false;
-          group.add(outline);
-          const hit = quadMesh(w, h, hitMat());
-          hit.position.z = 6;
-          hit.userData = { hall: d.hall.id };
+          g.add(outline);
           d.outlines.push(outline);
-          group.add(hit);
+          const hit = quadMesh(w, h + WIRE, hitMat());
+          hit.position.set(0, -(h - WIRE) / 2, 5);
+          hit.userData = { hall: d.hall.id };
+          g.add(hit);
           C3.hits.push(hit);
-          S.add(group);
-          cursor += w * Math.cos(TILT) + GAPX;
-        }
-        // one light for the door and its pictures: a wash on the wall, a
-        // fixture on the rail, a pool on the floor
-        const start = d.d - G.DW / 2 - 14;
-        const mid = (start + from + used) / 2;
-        const z = ZNEAR - mid;
-        const ww = from + used - start + 160;
-        const wash = quadMesh(ww, H - 40, lights.wash);
+          parts.push(frame, art);
+          C3.sway.push({ g, phase: d.i * 1.7 + i * 2.3 });
+        });
+      }
+      // one light per door: a wash down the wall over it, a fixture on the
+      // rail just before it, a pool on the floor
+      function doorLight(S, VC, d, lights) {
+        const { HW, CEIL, FLOOR, H, DW } = G;
+        const sx = d.side;
+        const wash = quadMesh(DW + 300, H - 40, lights.wash);
         wash.rotation.y = (-sx * Math.PI) / 2;
-        wash.position.set(sx * (HW - 1.5), CEIL - 30 - (H - 40) / 2, z);
+        wash.position.set(sx * (HW - 1.5), CEIL - 30 - (H - 40) / 2, d.z);
         S.add(wash);
         const pool = quadMesh(520, 260, lights.pool);
         pool.rotation.x = -Math.PI / 2;
-        pool.position.set(sx * (HW - 104), FLOOR + 1.5, z);
+        pool.position.set(sx * (HW - 104), FLOOR + 1.5, d.z);
         S.add(pool);
-        const fx = sx * (HW - 124);
+        const fx = sx * (HW - 124),
+          z = d.z + DW / 2 + 70;
         VC.box(
           fx - 2,
           fx + 2,
@@ -3457,11 +3466,27 @@
         const c = C3.camera;
         c.position.set(cam.x, 0, cam.z);
         c.rotation.set(0, (-cam.yaw * Math.PI) / 180, 0);
-        for (const v of C3.visitors) v.rotation.y = c.rotation.y;
-        // a sign right over the eye would fill the screen, so signs fade out
-        // over the last stretch before the eye reaches them
+        for (const v of C3.visitors) {
+          v.rotation.y = c.rotation.y;
+          // one the eye would walk through fades away first
+          const near = Math.hypot(v.position.x - cam.x, v.position.z - cam.z);
+          v.material.opacity = clamp((near - 140) / 220, 0, 1);
+          v.visible = v.material.opacity > 0;
+        }
+        // the hanging works sway a little as you walk: tied to the walk, not
+        // a clock, so nothing renders while the corridor is still
+        const sway = reduceMotion ? 0 : (1.2 * Math.PI) / 180;
+        for (const s of C3.sway)
+          s.g.rotation.z = sway * Math.sin(cam.walk / 190 + s.phase);
+        // a sign right over the eye would fill the screen, so signs (and the
+        // works hanging from them) fade out over the last stretch before the
+        // eye reaches them; on a flight through a door, from further away,
+        // eased in along the path so it starts where walking left off
+        const early = cam.anim
+          ? 520 * smooth(clamp((cam.anim.u || 0) * 2.5, 0, 1))
+          : 0;
         for (const sg of C3.signs) {
-          const o = clamp((cam.z - sg.z - 540) / 240, 0, 1);
+          const o = clamp((cam.z - sg.z - 540 - early) / 240, 0, 1);
           for (const m of sg.parts) {
             m.material.opacity = o;
             m.visible = o > 0;
@@ -3481,7 +3506,8 @@
         if (cam.anim) {
           const a = cam.anim;
           const t = clamp((now - a.t0) / a.dur, 0, 1);
-          Object.assign(cam, a.at(a.reverse ? 1 - t : t));
+          a.u = a.reverse ? 1 - t : t; // where on the path
+          Object.assign(cam, a.at(a.u));
           if (a.onFrame) a.onFrame(t);
           applyCam();
           if (t >= 1) {
