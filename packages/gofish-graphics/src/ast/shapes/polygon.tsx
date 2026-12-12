@@ -233,14 +233,12 @@ export const polygon = (opts: PolygonMarkProps): NameableMark<any> => {
         // mark factory resolves `fill`/`stroke` against
         // the row exactly as it does for a literal ring (and as `rect` does),
         // and the `value(...)` ring passes through as the data-bound reading.
-        const node = (await callMark(
+        return (await callMark(
           basePolygon({ ...opts, points: value(ring as Ring) } as any),
           types ? setColumnTypes([row], types) : [row],
           undefined,
           layerContext
         )) as GoFishNode;
-        node.name("");
-        return node;
       })
     );
     if (nodes.length === 1) return nodes[0];
