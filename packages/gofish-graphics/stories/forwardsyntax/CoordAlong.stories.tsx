@@ -23,7 +23,8 @@ const meta: Meta = {
 export default meta;
 
 /** Du Bois, assessed value of household and kitchen furniture owned by
- *  Georgia Negroes, in dollars (1900 Paris Exposition). */
+ *  Georgia Negroes, in dollars (1900 Paris Exposition), with each year's
+ *  label. */
 const furniture = [
   { year: "1875", value: 21186 },
   { year: "1880", value: 498532 },
@@ -31,7 +32,10 @@ const furniture = [
   { year: "1890", value: 1173624 },
   { year: "1895", value: 1322694 },
   { year: "1899", value: 1434975 },
-];
+].map((d) => ({
+  ...d,
+  label: `${d.year}: $${d.value.toLocaleString("en-US")}`,
+}));
 
 const YEARS = Color.palette({
   1875: "#e8a0a8",
@@ -76,9 +80,6 @@ const spiral = chart(spiralPts, { axes: false })
   .flow(scatter({ x: "x", y: "y" }))
   .mark(line());
 
-const yearValue = (rows: { year: string; value: number }[]) =>
-  `${rows[0].year}: $${rows[0].value.toLocaleString("en-US")}`;
-
 export const FurnitureSpiral: StoryObj = {
   tags: ["gallery"],
   parameters: {
@@ -104,7 +105,7 @@ export const FurnitureSpiral: StoryObj = {
     })
       .flow(lanes)
       .mark(
-        rect({ w: "value", h: 8, fill: "year" }).label(yearValue, {
+        rect({ w: "value", h: 8, fill: "year" }).label("label", {
           placement: "outset-left",
           fontSize: 10,
         })
