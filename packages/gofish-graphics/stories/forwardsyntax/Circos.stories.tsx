@@ -283,6 +283,28 @@ export const TickScales: StoryObj = {
   },
 };
 
+/** PROTOTYPE (circos-ticks-proto): the ideogram asks for its theta axis at
+ *  the outer edge, and the coord draws it along the sector's box only. */
+export const TickScalesProto: StoryObj = {
+  render: () => {
+    const container = initializeContainer();
+    genome()
+      .mark(
+        layer({ w: "length" }, [
+          spread({ dir: "r", spacing: 4 }, [
+            heatRing(),
+            barRing(),
+            chart({ color: STAINS, axes: { theta: { at: "end" } } })
+              .flow(join(bands, { on: "chrom" }), span())
+              .mark(rect({ h: 12, fill: "stain" })),
+          ]),
+        ])
+      )
+      .render(container);
+    return container;
+  },
+};
+
 // ─── Stage 4: links through the center ───────────────────────────────────
 
 /** Both ends of every link, as loci: the anchors the links attach to. */

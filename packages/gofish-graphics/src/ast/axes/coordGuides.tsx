@@ -499,6 +499,10 @@ export type GuideFrame = {
   /** The coord's content, laid out and placed in its frame; absent when
    *  the guides are only measured, before the content is laid out. */
   content?: readonly GoFishAST[];
+  /** PROTOTYPE (circos-ticks-proto): per axis of the box, the part of it
+   *  the guides run over, in coordinates: a nested chart's box. Absent: the
+   *  whole box, `[0, budget]`. */
+  windows?: [[number, number] | undefined, [number, number] | undefined];
 };
 
 /** The guides, laid out in the coord's frame: what draws under its content
@@ -678,7 +682,7 @@ export function coordGuides(read: GuideRead[], frame: GuideFrame): Guides {
   // Where each coordinate is in the box (`coordinateGeometry`).
   const range = (k: number): [number, number] => {
     const axis = axisOfCoordinate(k);
-    if (axis !== undefined) return [0, budget[axis]];
+    if (axis !== undefined) return frame.windows?.[axis] ?? [0, budget[axis]];
     const f = frameOf(k);
     const w = spaces[k];
     if (f === undefined || !isCONTINUOUS(w))

@@ -1069,6 +1069,123 @@ export const coord = createNodeOperator(
      *  built before it is laid out, to measure how far they reach. */
     function guidesAt(
       node: GoFishNode,
+      frame: Frame,
+      content?: readonly GoFishAST[]
+    ): Guides | undefined {
+      const own = ownGuidesAt(node, frame, content);
+      const nested =
+        content === undefined ? [] : nestedGuides(node, frame, content);
+      if (nested.length === 0) return own;
+      const all = own === undefined ? nested : [own, ...nested];
+      return {
+        under: all.flatMap((g) => g.under),
+        over: all.flatMap((g) => g.over),
+        pageBox: all.map((g) => g.pageBox).reduce(union),
+      };
+    }
+
+    /**
+     * PROTOTYPE (circos-ticks-proto): the axes a chart nested in this coord
+     * asks for by the coord's coordinate names (`axes: { theta: { at:
+     * "end" } }`), each drawn along that chart's box only: over the part of
+     * the coordinate its box spans, ticked by the scale it places its
+     * content with, its data 0 at its box's start. A nested chart's own
+     * `axes` is read only for the coordinate names it gives, and only once
+     * the content is laid out (the measuring pass before layout does not see
+     * them). Nested coords are not entered.
+     */
+    function nestedGuides(
+      node: GoFishNode,
+      frame: Frame,
+      content: readonly GoFishAST[]
+    ): Guides[] {
+      const out: Guides[] = [];
+      const visit = (n: GoFishNode) => {
+        const axes = n._chartAxes;
+        if (
+          n !== node &&
+          typeof axes === "object" &&
+          axes !== null &&
+          guideNames.some(
+            (name) => name in axes && name !== "x" && name !== "y"
+          )
+        ) {
+          const named = Object.fromEntries(
+            guideNames.map((name) => [
+              name,
+              (axes as Record<string, unknown>)[name] ?? false,
+            ])
+          ) as CoordAxesOptions;
+          const read = readGuideOptions(named, undefined, guideNames);
+          const windows: [
+            [number, number] | undefined,
+            [number, number] | undefined,
+          ] = [undefined, undefined];
+          const scopes: [ScopeSolution | undefined, ScopeSolution | undefined] =
+            [frame.scopes[0], frame.scopes[1]];
+          const spaces = coordinates.map((_, k) => {
+            const axis = axisOfCoordinate(k);
+            return axis !== undefined
+              ? (spaceRef.current?.[axis] ?? UNDEFINED)
+              : UNDEFINED;
+          });
+          read.forEach(({ on }, k) => {
+            const axis = axisOfCoordinate(k);
+            if (!on || axis === undefined) return;
+            const { min, max } = n.dims[axis];
+            const local = n.layoutFrames?.[axis];
+            if (min === undefined || max === undefined || local === undefined)
+              return;
+            // From the chart's parent's frame up to the coord's.
+            let shift = 0;
+            for (let p = n.parent; p !== undefined && p !== node; p = p.parent)
+              shift += p.projectedTranslate(axis) ?? 0;
+            // The chart's own frame sits at its own translate in its parent.
+            const own = n.projectedTranslate(axis) ?? 0;
+            windows[axis] = [min + shift, max + shift];
+            scopes[axis] = {
+              sigma: local.sigma,
+              originPx: local.originPx + own + shift,
+            };
+            const lo = (min - local.originPx - own) / local.sigma;
+            const hi = (max - local.originPx - own) / local.sigma;
+            const reported = n._underlyingSpace?.[axis];
+            spaces[k] = CONTINUOUS(
+              { min: Math.min(lo, hi), max: Math.max(lo, hi) },
+              "pinned",
+              reported !== undefined && isCONTINUOUS(reported)
+                ? reported.measure
+                : undefined
+            );
+          });
+          if (windows.some((w) => w !== undefined))
+            out.push(
+              coordGuides(read, {
+                coord: node,
+                transform: frame.transform,
+                budget: frame.budget,
+                framed: framesOwnWindow,
+                spaces,
+                scopes,
+                traits: coordinates.map((c) => c.traits ?? {}),
+                units: coordinates.map((c) => c.unit),
+                map,
+                names: guideNames,
+                content,
+                windows,
+              })
+            );
+        }
+        // A nested coord draws its own.
+        if (n !== node && n._space !== undefined) return;
+        n.children.forEach((c) => c instanceof GoFishNode && visit(c));
+      };
+      content.forEach((c) => c instanceof GoFishNode && visit(c));
+      return out;
+    }
+
+    function ownGuidesAt(
+      node: GoFishNode,
       { transform, budget, scopes }: Frame,
       content?: readonly GoFishAST[]
     ): Guides | undefined {

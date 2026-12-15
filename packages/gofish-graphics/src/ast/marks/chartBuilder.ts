@@ -1249,11 +1249,11 @@ async function frameChart(
       );
     if (typeof options.axes === "object" && options.axes !== null)
       for (const [key, axis] of Object.entries(options.axes)) {
-        if (key !== "x" && key !== "y")
-          throw new Error(
-            `[gofish] chart({ axes }): "${key}" is not an axis of a chart ` +
-              `with no coord; its axes are "x" and "y".`
-          );
+        // PROTOTYPE (circos-ticks-proto): any other key may name a
+        // coordinate of a coord this chart is nested in, which draws that
+        // axis along the chart's box (`nestedGuides` in coord.tsx). The
+        // error for a key no coord names is not checked yet.
+        if (key !== "x" && key !== "y") continue;
         if (typeof axis === "object" && axis?.at !== undefined)
           throw new Error(
             `[gofish] chart({ axes: { ${key}: { at } } }): at places an ` +
