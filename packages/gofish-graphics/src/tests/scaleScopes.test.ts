@@ -1728,6 +1728,7 @@ async function main() {
   await midpoints();
   await nestedRanges();
   await sizes();
+  await literalColors();
 
   report();
 }
@@ -2556,6 +2557,54 @@ async function sizes() {
     "size, domain and color share one entry",
     near(shared[1], 20),
     shared
+  );
+}
+
+/** A value that is a literal color is drawn as itself under every range,
+ *  and takes no palette slot. */
+async function literalColors() {
+  const flags = [
+    { team: "Reds", wins: 12, hex: "#e15759", kind: "a" },
+    { team: "Blues", wins: 15, hex: "#4e79a7", kind: "b" },
+    { team: "Plain", wins: 9, hex: "plain", kind: "c" },
+  ];
+  const bars = (scales?: object) =>
+    chart(flags, { w: 200, h: 100, ...(scales ? { scales } : {}) })
+      .flow(spread({ by: "team", dir: "x" }))
+      .mark(rect({ h: "wins", fill: "hex" }))
+      .toDisplayList({ axes: false, legend: false });
+  const gold = Color.palette(["gold", "silver"]);
+  for (const [what, scales] of [
+    ["the default range", undefined],
+    ["a discrete palette", { discrete: { color: gold } }],
+  ] as const) {
+    const f = fillsByKey(await bars(scales), "hex");
+    check(
+      `literal colors under ${what}: drawn as themselves, the rest take the first slot`,
+      f.get("#e15759") === "#e15759" &&
+        f.get("#4e79a7") === "#4e79a7" &&
+        f.get("plain") === (scales ? "gold" : "#4190c5"),
+      [...f]
+    );
+  }
+  // A mixed field may state a palette of its own: the colors keep theirs.
+  const mixed = fillsByKey(await bars({ hex: { color: gold } }), "hex");
+  check(
+    "a field of some literal colors under its own palette",
+    mixed.get("#e15759") === "#e15759" && mixed.get("plain") === "gold",
+    [...mixed]
+  );
+  // A field whose values are all colors cannot state a color of its own.
+  const message = await thrown(() =>
+    chart(flags.slice(0, 2), { scales: { hex: { color: gold } } })
+      .flow(spread({ by: "team", dir: "x" }))
+      .mark(rect({ h: "wins", fill: "hex" }))
+      .toDisplayList({ w: 200, h: 100 })
+  );
+  check(
+    "a palette on a field of colors is an error",
+    message.includes("the values of `hex` are colors and are drawn as themselves"),
+    message
   );
 }
 

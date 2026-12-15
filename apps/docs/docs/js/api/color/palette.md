@@ -8,7 +8,8 @@ Creates a categorical color scale. Pass it as the `color` of an entry in a
 chart's [`scales`](/js/api/core/chart#scales): one column's
 (`{ species: { color } }`), or every discrete column's
 (`{ discrete: { color } }`). A palette holds paints: each is a color or a
-[pattern](/js/api/pattern).
+[pattern](/js/api/pattern). A value that is itself a CSS color is drawn as
+itself and takes no slot of the palette.
 
 | `values` type                               | Behavior                         |
 | ------------------------------------------- | -------------------------------- |

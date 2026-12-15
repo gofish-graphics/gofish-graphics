@@ -256,6 +256,10 @@ type ColorDomain = ColorValues & {
    *  written by hand (`Tone("muted")`): a legend is drawn only for a scale
    *  whose domain came from data. */
   fromData?: boolean;
+  /** Whether a value that is a literal color reached it ({@link
+   *  isLiteralColor}), which is drawn as itself and so is not one of its
+   *  `values`. */
+  literalColors?: boolean;
 };
 
 /** Ids for the parts of a range that have no value to compare (a
@@ -292,8 +296,10 @@ const rangeKey = (range: ColorConfig): string => {
 /** The key of the default range among a domain's drawn scales. */
 const DEFAULT_RANGE = "default";
 
-/** Whether a color is written as a literal CSS color, which the default
- *  range draws as itself. */
+/** Whether a value is written as a literal CSS color. Such a value is drawn
+ *  as itself under every range: it never joins a color domain, so it takes
+ *  no slot of a palette and no legend entry (`collectColorValues`), and a
+ *  scale that misses a value draws it as it is (`resolveColorChannel`). */
 const isLiteralColor = (color: unknown): boolean =>
   typeof color === "string" &&
   (color.startsWith("#") || color.startsWith("rgb") || color.startsWith("hsl"));
@@ -414,7 +420,10 @@ const roleColor = (
   seen: readonly unknown[] = []
 ): PalettePaint | undefined => {
   const v: unknown = value.datum;
-  const levels = value.fieldType?.HasLevels?.levels ?? [];
+  if (isLiteralColor(v)) return v as string;
+  const levels = (value.fieldType?.HasLevels?.levels ?? []).filter(
+    (level) => !isLiteralColor(level)
+  );
   const range = rangeAround(statements, {
     names: new Set(colorNames(value)),
     values: levels.length > 0 ? [...levels] : [v],
@@ -423,9 +432,7 @@ const roleColor = (
   const i = Math.max(0, levels.indexOf(v as Level));
   const paint =
     range === undefined
-      ? isLiteralColor(v)
-        ? (v as string)
-        : color6[i % color6.length]
+      ? color6[i % color6.length]
       : assignPaletteColor(range, String(v), i);
   if (!isUnitValue(paint)) return paint;
   const key = `${(paint as DatumValueImpl).fieldType?.HasUnit?.unit}:${String(getValue(paint))}`;
@@ -485,6 +492,21 @@ const rangeAround = (
   return undefined;
 };
 
+/** Throw when a field's own entry states a color for a field whose values
+ *  are all literal colors: they are drawn as themselves ({@link
+ *  isLiteralColor}), so the range would draw nothing. */
+const checkLiteralColorField = (
+  statements: readonly Scales[],
+  domain: ColorDomain
+): void => {
+  if (!domain.literalColors || domain.values.length > 0) return;
+  for (const { key } of partsAround(statements, domain.names, "color"))
+    throw new Error(
+      `[gofish] scales.${key} states a color, but the values of \`${key}\` ` +
+        `are colors and are drawn as themselves: delete scales.${key}.color.`
+    );
+};
+
 /** The scale drawn over `domain` with `range` (undefined: the default),
  *  made the first time a mark is drawn with it and added to `found`. A
  *  gradient maps numbers, so over a domain with none it is the default.
@@ -492,8 +514,7 @@ const rangeAround = (
  *  first-seen order, or in the order of their columns' levels when every
  *  value comes from a column with declared levels and those levels are the
  *  same list, so the legend follows the order the schema declares. The
- *  default cycles color6 over the domain in first-seen order and draws a
- *  literal CSS color as itself. A gradient's `scaleFn` is made once the
+ *  default cycles color6 over the domain in first-seen order. A gradient's `scaleFn` is made once the
  *  keyed domains are built (`GoFishNode.fitColorDomains`). */
 const drawnScale = (
   domain: ColorDomain,
@@ -512,8 +533,7 @@ const drawnScale = (
   if (config === undefined) {
     const color = (unit.color = new Map());
     for (const value of domain.values)
-      if (!isLiteralColor(value))
-        color.set(value, color6[color.size % color6.length]);
+      color.set(value, color6[color.size % color6.length]);
   } else if (config._tag === "gradient") {
     unit.colorConfig = config;
   } else {
@@ -1710,6 +1730,10 @@ export class GoFishNode {
    *  (`fromData`). */
   private collectColorValues(): void {
     const add = (domain: ColorDomain, val: unknown) => {
+      if (isLiteralColor(val)) {
+        domain.literalColors = true;
+        return;
+      }
       if (domain.seen.has(val)) return;
       domain.seen.add(val);
       domain.values.push(val);
@@ -1882,6 +1906,7 @@ export class GoFishNode {
         for (const [paint, domain] of h._paintDomains ?? []) {
           let unit = byDomain.get(domain);
           if (unit === undefined) {
+            checkLiteralColorField(statements, domain);
             unit = drawnScale(
               domain,
               resolveRoleEntries(rangeAround(statements, domain), statements),
