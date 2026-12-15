@@ -33,6 +33,7 @@ import {
   getTableKeys,
   keyId,
   keyText,
+  levelRanks,
   showLevel,
   showRowKey,
   type ColumnType,
@@ -41,6 +42,7 @@ import {
 import {
   addsUp as quantityAddsUp,
   checkSummable,
+  quoteList,
   type Quantity,
   type Table,
 } from "./measure";
@@ -161,7 +163,7 @@ export function mergeAlong(data: unknown, column: string, key: string): Merge {
   if (!keys.includes(key))
     throw new Error(
       `"${key}" is not a key of the data (its keys are ` +
-        `${keys.map((k) => `"${k}"`).join(", ") || "none"}), so "${column}" ` +
+        `${quoteList(keys) || "none"}), so "${column}" ` +
         `does not combine along it.`
     );
   return resolve(types, column, key);
@@ -297,7 +299,7 @@ export function checkTableMerges(
         if (!isKey.has(key))
           throw new Error(
             `${who} has a merge along "${key}", which is not a key. merge ` +
-              `names keys: ${keys.map((k) => `"${k}"`).join(", ") || "none"}.`
+              `names keys: ${quoteList(keys) || "none"}.`
           );
     }
     // Each Merge with the key it holds along: every declared key, or, with
@@ -687,9 +689,8 @@ export function checkDivides(
     record(assumedSum(q, site, byKey ? [by] : table?.keys));
     return;
   }
-  const declared = table!;
-  for (const key of byKey ? [by!] : declared.keys) {
-    const m = resolve(declared.types, column, key);
+  for (const key of byKey ? [by!] : table!.keys) {
+    const m = resolve(table!.types, column, key);
     if (m.kind === "sum") continue;
     const of = by === undefined ? "" : ` by ${by}`;
     const why = byKey
@@ -699,9 +700,9 @@ export function checkDivides(
     record(
       diagnostic("cannot-sum", "error", site, [
         `can't ${verb} \`${column}\`${of}: ${why} ` +
-          `${whyNotSum(declared, column, key, m)}.`,
-        describe(declared, column),
-        `declared at ${declaredAt(declared, column, key)}`,
+          `${whyNotSum(table!, column, key, m)}.`,
+        describe(table!, column),
+        `declared at ${declaredAt(table!, column, key)}`,
         foldFix(column, key),
       ])
     );
@@ -719,12 +720,13 @@ export function assumedSum(
 ): Diagnostic {
   const column = q.column ?? q.name ?? "value";
   const unit = q.unit?.unit;
-  const sums = `${column}: { unit: ${unit === undefined ? "..." : JSON.stringify(unit)} }`;
+  const u = unit === undefined ? "..." : JSON.stringify(unit);
+  const sums = `${column}: { unit: ${u} }`;
   const key = along?.[0];
   const not =
     key === undefined
       ? ""
-      : `, or ${column}: { unit: ${unit === undefined ? "..." : JSON.stringify(unit)}, ` +
+      : `, or ${column}: { unit: ${u}, ` +
         `merge: { ${key}: Merge.none("overlapping") } } if not`;
   const where =
     q.table === undefined
@@ -798,9 +800,8 @@ export function checkWrittenSum(
 function keyOrder(
   type: ColumnType | undefined
 ): (a: unknown, b: unknown) => number {
-  const levels = type?.HasLevels?.levels;
-  if (levels !== undefined) {
-    const rank = new Map<unknown, number>(levels.map((l, i) => [l, i]));
+  if (type?.HasLevels !== undefined) {
+    const rank = levelRanks(type.HasLevels);
     return (a, b) => (rank.get(a) ?? Infinity) - (rank.get(b) ?? Infinity);
   }
   return (a, b) => {

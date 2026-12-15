@@ -14,7 +14,13 @@ import {
   type Cell as LineCell,
 } from "./cells";
 import { tagArray } from "./data";
-import { DURATION, INSTANT, meetInto, type UnitOccurrence } from "./measure";
+import {
+  DURATION,
+  INSTANT,
+  meetInto,
+  quoteList,
+  type UnitOccurrence,
+} from "./measure";
 import { discrete } from "../families/domain";
 import { isDistData } from "./dist";
 import { Frontend } from "gofish-ir";
@@ -1096,7 +1102,7 @@ export function typed<T>(rows: readonly T[], options: TypedOptions = {}): T[] {
   const both = Object.keys(values).filter((c) => keyNames?.includes(c));
   if (both.length > 0)
     throw new Error(
-      `typed: ${both.map((c) => `"${c}"`).join(", ")} ` +
+      `typed: ${quoteList(both)} ` +
         `${both.length === 1 ? "is" : "are"} in both keys and values. A key ` +
         `picks out a row and a value says something about it, so a column ` +
         `is one or the other.`
@@ -1167,8 +1173,7 @@ function checkKeysUnique(
   );
   if (missing.length > 0)
     throw new Error(
-      `typed: keys names ${missing.map((k) => `"${k}"`).join(", ")}, which ` +
-        `no row holds.`
+      `typed: keys names ${quoteList(missing)}, which ` + `no row holds.`
     );
   const byKey = new Map<string, number[]>();
   records.forEach((r, i) => {
@@ -1517,7 +1522,7 @@ export function toEpochMs(v: unknown, zone: string, column: string): unknown {
 }
 
 /** Each level of `levels`, mapped to its rank (its index in the list). */
-const levelRanks = (levels: HasLevels): Map<unknown, number> =>
+export const levelRanks = (levels: HasLevels): Map<unknown, number> =>
   new Map(levels.levels.map((level, i) => [level, i]));
 
 /** `keys` in the order of `levels`. A key the levels do not list is a stray

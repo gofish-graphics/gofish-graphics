@@ -78,6 +78,8 @@ export const mean = bareKind(
  */
 export const none = bareKind(
   "Merge.none",
-  (reason?: Kind<"none">["reason"]): Kind<"none"> =>
-    reason === undefined ? { kind: "none" } : { kind: "none", reason }
+  (reason?: Kind<"none">["reason"]): Kind<"none"> => ({
+    kind: "none",
+    ...given({ reason }),
+  })
 );

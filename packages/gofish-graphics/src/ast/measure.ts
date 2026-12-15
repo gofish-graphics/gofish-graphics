@@ -221,7 +221,7 @@ export const sqrtQuantity = (q: Quantity): Quantity => {
 };
 
 /** `xs` quoted and joined, for a message: `"a", "b"`. */
-const quoteList = (xs: readonly string[]): string =>
+export const quoteList = (xs: readonly string[]): string =>
   xs.map((x) => `"${x}"`).join(", ");
 
 /** Whether values of quantity `q` may be summed (#1197): its unit has

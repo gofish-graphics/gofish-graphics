@@ -2908,7 +2908,7 @@ class Cell:
             "_type",
             {
                 "HasCells": {"bin": wire},
-                **({"HasUnit": {**_INSTANT, "zone": "UTC"}} if calendar else {}),
+                **(Unit.time().type if calendar else {}),
             },
         )
         object.__setattr__(self, "_spelling", repr(bin))

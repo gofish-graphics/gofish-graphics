@@ -1092,7 +1092,7 @@ export async function layout(
       drawnColorScales.flatMap((s) => [...(s.fields ?? [])])
     ),
     warnings: contexts.session.warnings ?? [],
-    diagnostics: contexts.session.diagnostics?.list ?? [],
+    diagnostics: diagnostics.list,
   };
 }
 
