@@ -33,7 +33,7 @@ region({ fill?, stroke?, strokeWidth?, opacity?, effect?, inset?, debug? })
 
 ```ts
 // A 2D histogram: each cell colored by its count
-chart(movies, { color: Color.gradient("blues"), axes: true })
+chart(movies, { scales: { continuous: { color: Color.gradient("blues") } }, axes: true })
   .flow(
     partition({
       by: {

@@ -119,9 +119,9 @@ that field off each row and sends it through the chart's color scale. Any other
 string is a literal color. When `stroke` is omitted it follows the fill.
 
 ```ts
-chart(counties, { color: Color.gradient(["#fff5eb", "#7f2704"]) }).mark(
-  polygon({ points: "ring", fill: "rate" })
-);
+chart(counties, {
+  scales: { continuous: { color: Color.gradient(["#fff5eb", "#7f2704"]) } },
+}).mark(polygon({ points: "ring", fill: "rate" }));
 ```
 
 ## Notes

@@ -68,7 +68,7 @@ export const AtNeutral: StoryObj<Args> = {
         values: { response: Unit({ domain: Domain.discrete(LEVELS) }) },
       }),
       {
-        color: likertColors,
+        scales: { discrete: { color: likertColors } },
         axes: { x: { title: "Respondents" }, y: true },
         w: args.w,
         h: args.h,

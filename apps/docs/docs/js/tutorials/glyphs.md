@@ -133,7 +133,7 @@ const marker = (d) =>
     gf.ellipse({ cx: 0, cy: 0, w: 34, h: 34, fill: d.color }),
     gf.ellipse({ cx: 0, cy: 0, w: 18, h: 18, fill: "white" }),
     gf.rect({ cx: 0, cy: 0, w: 8, h: 8, fill: d.color }),
-    gf.text({ cx: 32, cy: 0, text: d.id, fontSize: 14, fill: "#333" }),
+    gf.text({ cx: 32, cy: 0, text: d.id, font: { size: 14 }, fill: "#333" }),
   ]);
 
 const stations = [

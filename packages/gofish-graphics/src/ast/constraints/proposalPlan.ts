@@ -355,7 +355,13 @@ export function solveLayerScales(
   origin: Size<number | undefined> = [undefined, undefined],
   // Per axis: the tied unit the layer maps alone there
   // (`KeyedDomains.tiedUnitOf`), for equal measure.
-  tiedUnit?: (axis: 0 | 1) => string | undefined
+  tiedUnit?: (axis: 0 | 1) => string | undefined,
+  // Per axis: the σ its scope's `scales` fixes for the domain its content
+  // maps (an entry's `size`, `KeyedDomains.statedSigma`), if any.
+  stated?: (
+    axis: 0 | 1,
+    space: UnderlyingSpace | undefined
+  ) => number | undefined
 ): LayerScales {
   const frames: [AxisMap | undefined, AxisMap | undefined] = [
     undefined,
@@ -406,7 +412,8 @@ export function solveLayerScales(
       node,
       space,
       nicedClaim,
-      { px: room, limit: given }
+      { px: room, limit: given },
+      stated?.(axis, content)
     );
     const solution = fitted?.scope;
     solvedHere[axis] = true;

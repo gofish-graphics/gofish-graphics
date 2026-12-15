@@ -14,6 +14,7 @@ import {
   breadthFirst,
   debugUnderlyingSpaceTree,
   GoFishNode,
+  OUTERMOST_STATEMENTS,
   type ColorUnit,
   type RenderSession,
 } from "./_node";
@@ -23,7 +24,7 @@ import { resolveReferences } from "./_ref";
 import { axisScale, pxOf, type AxisMap, type AxisScale } from "./domain";
 import { lowerToDisplayList } from "./displayList/lower";
 import { layoutPatterns } from "./patternUnits";
-import type { PalettePaint, ScalePatterns } from "./paint";
+import type { PaintsFound, PalettePaint, ScalePatterns } from "./paint";
 import { paintDocument } from "./displayList/paintSVG";
 import type { InteractionRuntime } from "../interaction/runtime";
 import { renderWithInteraction } from "../interaction/renderTerminal";
@@ -130,12 +131,6 @@ export type ContinuousColorScale = {
   colorConfig: GradientScale;
   /** The data fields the scale maps from (see `CategoricalScale.fields`). */
   fields?: Set<string>;
-  /**
-   * Internal: set once the gradient domain has been resolved over every
-   * value the scale maps (the first statement to reach the scale gives its
-   * range), so a later statement does not resolve it again.
-   */
-  resolved?: boolean;
 };
 
 export type Scale = CategoricalScale | ContinuousScale | ContinuousColorScale;
@@ -160,11 +155,12 @@ export type PixelPosScales = [
 export type AxesOptions = boolean | { x?: AxisOptions; y?: AxisOptions };
 
 /** Whether a color scale has anything for a legend to show: keys, or a
- *  gradient's extent. A gradient that maps no value (every value is owned
- *  by a chart's own scale, `scales`) has none. */
+ *  gradient's extent, over a domain that came from data (a scale of only
+ *  values of a unit written by hand, `Tone("muted")`, gets no legend). */
 const drawsLegend = (scale: ColorUnit): scale is ColorUnit & ColorScale =>
-  (scale.color !== undefined && scale.color.size > 0) ||
-  (scale.scaleFn !== undefined && scale.resolved === true);
+  scale.declared !== true &&
+  ((scale.color !== undefined && scale.color.size > 0) ||
+    scale.scaleFn !== undefined);
 
 /** The color scales a node owns that its legend draws. */
 const legendScales = (node: GoFishNode): ColorScale[] =>
@@ -448,6 +444,7 @@ export async function layout(
     legend,
     labelRowSettings,
     interaction,
+    paints,
   }: {
     w?: number;
     h?: number;
@@ -463,6 +460,10 @@ export async function layout(
     /** The chart's interaction runtime: the registrar its resolve read
      *  inputs through, so a tooltip in it has a focus. */
     interaction?: InteractionRuntime;
+    /** What the render's color pass found: its patterns are laid out here,
+     *  once the gradients they may draw in are fit (`layoutPatterns`). A
+     *  pattern's unit, laid out by this pipeline too, has none. */
+    paints?: PaintsFound;
   },
   child: GoFishNode | Promise<GoFishNode>,
   contexts: {
@@ -520,7 +521,7 @@ export async function layout(
   // installed included (one round of the fixed point; see `reresolve`).
   resolveReferences(child);
   child.resolveUnderlyingSpace();
-  checkScaleKeys(child, rootScaleOption);
+  checkScaleKeys(child, rootScaleOption, OUTERMOST_STATEMENTS);
   perfAdd("resolve", perfNow() - __tResolve);
 
   // Re-resolve after an elaboration pass rewrote `child`. The inserted nodes
@@ -545,8 +546,10 @@ export async function layout(
   // chrome only reads them. Axis ownership reads which keyed domain each
   // axis is over, and the demand half (an axis drawn over a domain is what
   // nices it) is refreshed once the axes are assigned.
-  const keyedDomains = (contexts.session.keyedDomains =
-    KeyedDomains.build(child));
+  const keyedDomains = (contexts.session.keyedDomains = KeyedDomains.build(
+    child,
+    rootScaleOption
+  ));
 
   const __tAxes = perfNow();
   // Axis ownership: which node draws each axis (`resolveAxes`). The render
@@ -566,6 +569,15 @@ export async function layout(
   const enabled = axesEnabled(axes);
   child.resolveAxes(new Map(), enabled);
   keyedDomains.refreshDemand();
+  // A gradient's domain is its field's one domain in its scope: the values
+  // it colors and what the field's marks occupy there, which the keyed
+  // domains hold, or the domain the scope states. So it is fit here, after
+  // the table, before the legend draws it. The color pass, which ran before
+  // the type walk (`layoutOnce`), gave each scale its range.
+  child.fitColorDomains(keyedDomains);
+  // Every pattern is laid out and tiled now, with its gradients fit and
+  // before the legend, which draws a palette's patterns, is elaborated.
+  if (paints !== undefined) await layoutPatterns(paints, layOutUnit);
 
   // Chrome elaboration (src/ast/axes/elaborate.tsx): every node that owns
   // chrome wraps itself in it, as ordinary shapes + constraints — its axes,
@@ -697,7 +709,7 @@ export async function layout(
   // glyph's room in the final tree, before the claim walk reads them.
   scopes.fitGlyphs(
     [...breadthFirst(child)].flatMap((n) => n.glyphRooms()),
-    (key) => keyedDomains.unitWidth(key)
+    (key) => keyedDomains.glyphScale(key)
   );
 
   // Author each dim's `embedded` flag (point/line/area) now that underlying
@@ -793,8 +805,16 @@ export async function layout(
     const fitsSlot =
       given[axis] !== undefined &&
       mapsDomain(root0._underlyingSpace?.[axis], contentExtent[axis]);
+    // A σ the scope states (a `scales` entry's `size`) is the σ, wherever
+    // the root is fit.
+    const stated =
+      key === undefined
+        ? undefined
+        : keyedDomains.statedSigma(root, axis, root._underlyingSpace![axis]);
     const keyed =
-      key === undefined || fitsSlot ? undefined : scopes.keyedSigma(key, axis);
+      key === undefined || fitsSlot || stated !== undefined
+        ? undefined
+        : scopes.keyedSigma(key, axis);
     const allocated = given[axis] ?? DEFAULT_CANVAS_SIZE;
     // A root whose nodes with a literal size map its keyed domain maps it
     // at their σ, unless it fits its content to the render's slot. Any
@@ -812,10 +832,14 @@ export async function layout(
             scope: scopes.scopeAt(meta, space, claim, keyed),
             box: Pwl.at(claim!.width, keyed),
           }
-        : scopes.fit(meta, root, space, claim, {
-            px: allocated,
-            limit: given[axis] !== undefined,
-          });
+        : scopes.fit(
+            meta,
+            root,
+            space,
+            claim,
+            { px: allocated, limit: given[axis] !== undefined },
+            stated
+          );
     const px = fitted?.box;
     return {
       scope: fitted?.scope,
@@ -1235,7 +1259,6 @@ export type GoFishRenderOptions = {
    *  scales with no origin). Default true; `false` draws none. See
    *  `ChartOptions.legend`. */
   legend?: LegendOptions;
-  colorConfig?: ColorConfig;
   /** Whether a note the checks find (`View.diagnostics`), such as a sum of
    *  a number whose merge is not declared (`assumed-sum`), is thrown as an
    *  error instead. Default false. */
@@ -1307,12 +1330,10 @@ async function layoutOnce(
     debug = false,
     axes,
     legend,
-    colorConfig,
     strict = false,
   } = options;
   const session: RenderSession = {
     tokenContext: new Map(),
-    colorConfig,
     diagnostics: new Diagnostics(strict),
   };
   // Reset the per-pass accumulator at the start of every render so the bench
@@ -1342,11 +1363,11 @@ async function layoutOnce(
     // node that holds it, and gives each node of a pattern's unit the
     // scopes of the node the pattern paints. Every pattern the render
     // paints with, the tree's and its scales' palettes', is then laid out by
-    // this same pipeline (`layout`, which runs no color pass of its own),
-    // and lowered into one tile (`ast/paint.ts`).
+    // this same pipeline (`layout`, which runs no color pass of its own)
+    // once the gradients are fit, and lowered into one tile (`ast/paint.ts`).
     const root = await child;
     root.setRenderSession(session);
-    await layoutPatterns(root.resolveColorScale(), layOutUnit);
+    const paints = root.resolveColorScale();
 
     const laidOut = await layout(
       {
@@ -1360,6 +1381,7 @@ async function layoutOnce(
         legend,
         labelRowSettings,
         interaction: options.interaction,
+        paints,
       },
       root,
       contexts

@@ -17,7 +17,7 @@ def story_default():
     return (
         chart(
             year2000,
-            color=Color.palette({"Female": "#675193", "Male": "#ca8861"}),
+            scales={"discrete": {"color": Color.palette({"Female": "#675193", "Male": "#ca8861"})}},
             w=19 * 17,
             h=300,
         )

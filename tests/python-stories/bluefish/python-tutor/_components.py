@@ -35,16 +35,16 @@ def stack_slot(variable: str, value=None):
     box_tag = create_name("box")
     value_tag = create_name("value")
     if isinstance(value, str):
-        val_text = text(text=value, font_size=24, font_family=FONT_FAMILY).name(
+        val_text = text(text=value, font={"size": 24, "family": FONT_FAMILY}).name(
             value_tag
         )
     else:
         val_text = text(
-            text="", font_size=24, font_family=FONT_FAMILY
+            text="", font={"size": 24, "family": FONT_FAMILY}
         ).name(value_tag).hidden()
     return spread(
         [
-            text(text=variable, font_size=24, font_family=FONT_FAMILY).name(
+            text(text=variable, font={"size": 24, "family": FONT_FAMILY}).name(
                 "variable"
             ),
             layer(
@@ -78,11 +78,11 @@ def elm_tuple(tuple_index: str, tuple_data=None):
     val_tag = create_name("val")
     if isinstance(tuple_data, str):
         val_text = text(
-            text=tuple_data, font_size=24, font_family=FONT_FAMILY, fill="black"
+            text=tuple_data, font={"size": 24, "family": FONT_FAMILY}, fill="black"
         ).name(val_tag)
     else:
         val_text = text(
-            text="", font_size=24, font_family=FONT_FAMILY
+            text="", font={"size": 24, "family": FONT_FAMILY}
         ).name(val_tag).hidden()
     return layer(
         [
@@ -95,8 +95,7 @@ def elm_tuple(tuple_index: str, tuple_data=None):
             ).name("box"),
             text(
                 text=tuple_index,
-                font_size=16,
-                font_family=FONT_FAMILY,
+                font={"size": 16, "family": FONT_FAMILY},
                 fill="gray",
             ).name("label"),
             val_text,
@@ -117,8 +116,7 @@ def heap_object(object_type: str, object_values: list):
         [
             text(
                 text=object_type,
-                font_family=FONT_FAMILY,
-                font_size=16,
+                font={"family": FONT_FAMILY, "size": 16},
                 fill="grey",
             ),
             spread(
@@ -202,8 +200,7 @@ def global_frame(stack: list):
             rect(h=300, w=5, fill="#a6b3b6").name("frameBorder"),
             text(
                 text="Global Frame",
-                font_size=24,
-                font_family="Andale Mono, monospace",
+                font={"size": 24, "family": "Andale Mono, monospace"},
                 fill="black",
             ).name("label"),
             spread(

@@ -79,7 +79,7 @@ gf.chart(fruit, { axes: false })
         gf.rect({ w: 40, h: "count", fill: "#a8b8d8" }).name("bar"),
         gf.rect({ w: 70, h: 1, fill: "#666", y: "count" }).name("line"),
         gf
-          .text({ text: (d) => `${d.count}`, fontSize: 12, fill: "#666" })
+          .text({ text: (d) => `${d.count}`, font: { size: 12 }, fill: "#666" })
           .name("label"),
       ])
       .relate(({ bar, line, label }) => [

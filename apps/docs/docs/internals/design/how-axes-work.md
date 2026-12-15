@@ -75,7 +75,10 @@ chart(
       }),
     },
   }),
-  { color: likertColors, axes: { x: { title: "Respondents" }, y: true } }
+  {
+    scales: { discrete: { color: likertColors } },
+    axes: { x: { title: "Respondents" }, y: true },
+  }
 )
   .flow(
     spread({ by: "question", dir: "y" }),

@@ -31,7 +31,7 @@ export const Default: StoryObj<Args> = {
   render: (args: Args) => {
     const container = initializeContainer();
     chart(titanicPassengers, {
-      color: Color.palette(["#2b8cbe", "#ff8408"]),
+      scales: { survived: { color: Color.palette(["#2b8cbe", "#ff8408"]) } },
       w: args.w,
       h: args.h,
     }).facet({by: "pclass", dir: "x"})

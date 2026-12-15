@@ -15,8 +15,7 @@ export const heapObject = createMark(
       { dir: "y", alignment: "start", spacing: 10 },
       [
         text({
-          fontFamily,
-          fontSize: 16,
+          font: { family: fontFamily, size: 16 },
           fill: "grey",
           text: objectType,
         }),

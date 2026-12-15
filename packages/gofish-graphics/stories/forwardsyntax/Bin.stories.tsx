@@ -469,7 +469,7 @@ export const CalendarHeatmap: StoryObj<Args> = {
   render: (args: Args) => {
     const container = initializeContainer();
     chart(typed(weather, { values: { date: Unit.time() } }), {
-      color: Color.gradient(["#fee8c8", "#fd8d3c", "#bd0026"]),
+      scales: { continuous: { color: Color.gradient(["#fee8c8", "#fd8d3c", "#bd0026"]) } },
       axes: {
         x: { title: false, levels: [false, Calendar.month, Calendar.year] },
         y: { title: false },

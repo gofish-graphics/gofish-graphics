@@ -11,7 +11,7 @@ annotations, node names in diagrams, and axis titles.
 
 ```js
 gf.chart([{ label: "GoFish" }])
-  .mark(gf.text({ text: "label", fontSize: 28, fill: "steelblue" }))
+  .mark(gf.text({ text: "label", font: { size: 28 }, fill: "steelblue" }))
   .render(root);
 ```
 
@@ -20,9 +20,8 @@ gf.chart([{ label: "GoFish" }])
 ## Signature
 
 ```ts
-text({ text, fill = "black", stroke?, strokeWidth = 0, fontSize = 12,
-       fontFamily = "system-ui, sans-serif", fontStyle?, fontWeight?, rotate = 0,
-       textAnchor = "start", debugBoundingBox = false, x?, y?, w?, h? })
+text({ text, fill = "black", stroke?, strokeWidth = 0, font = TextStyle("body"),
+       rotate = 0, textAnchor = "start", debugBoundingBox = false, x?, y?, w?, h? })
 ```
 
 ## Parameters
@@ -44,11 +43,22 @@ the anchor.
 `rotate` turns the glyphs about the point on their baseline at `textAnchor`; the
 box is then the rotated glyphs' footprint.
 
+## Font
+
+`font` takes one of three things. A literal font, `{ size, family, weight, style }`,
+states its own fields; the fields it leaves out come from the `body` text style.
+A text style, `TextStyle("title")`, is read through the `font` range of the
+nearest [`scales`](/js/api/core/chart#scales) that states one, up to the
+[theme](/js/api/core/theme). A field name or accessor is read through the
+`font` range its field states: a [`Font.modular`](/js/api/font) for a depth or
+a rank, or a [`Font.styles`](/js/api/font) table for a field of named levels.
+In the default theme a text with no `font` is 12 pixels, `system-ui`.
+
 ## Examples
 
 ```ts
 // Static label
-.mark(text({ text: "Hello", fontSize: 24, fill: "steelblue" }))
+.mark(text({ text: "Hello", font: { size: 24 }, fill: "steelblue" }))
 
 // Text content read from a data field
 .mark(text({ text: "name" }))
@@ -70,11 +80,19 @@ layer([
 ]);
 
 // Rotated y-axis title (reads bottom-to-top): rotate is clockwise on screen
-.mark(text({ text: "count", rotate: -90, fontSize: 13 }))
+.mark(text({ text: "count", rotate: -90, font: { size: 13 } }))
 
 // Italic label
-.mark(text({ text: "note", fontStyle: "italic" }))
+.mark(text({ text: "note", font: { style: "italic" } }))
 
 // Light-weight label
-.mark(text({ text: "caption", fontWeight: 300 }))
+.mark(text({ text: "caption", font: { weight: 300 } }))
+
+// A text style, sized by the theme
+.mark(text({ text: "name", font: TextStyle("title") }))
+
+// Size by a depth field
+chart(tree, {
+  scales: { depth: { font: Font.modular({ size: 20, ratio: 0.8, min: 10 }) } },
+}).mark(text({ text: "name", font: "depth" }))
 ```

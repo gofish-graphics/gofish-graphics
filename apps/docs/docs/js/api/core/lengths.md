@@ -1,8 +1,8 @@
 ---
-title: percent / fr
+title: percent / fr / em
 ---
 
-# percent / fr
+# percent / fr / em
 
 A length is a size or a gap. It is a number of pixels, a `percent(n)` of the
 room it is laid out in, or an `fr(k)` weight that takes k shares of the room
@@ -28,6 +28,7 @@ gf.chart(seafood, { w: 560, h: 240 })
 ```ts
 percent(n: number): LengthValue;
 fr(k: number): LengthValue;
+em(k: number): LengthValue;
 
 percent(n).offset(px: number): LengthValue;
 ```
@@ -37,7 +38,7 @@ adds pixels to a percent, like CSS `calc(30% + 10px)`. An `fr` takes no
 offset.
 
 ```ts
-import { percent, fr } from "gofish-graphics";
+import { percent, fr, em } from "gofish-graphics";
 ```
 
 ## Where a length goes
@@ -140,6 +141,18 @@ layer({ w: 720, h: 260 }, [
     panel({ w: fr(1), h: 260 }, "#fde7d4", "inspector"),
   ]),
 ]).render(container, {});
+```
+
+## em
+
+`em(k)` is a font size: k times the `base` size of the
+[`Font.styles`](/js/api/font) table it is stated in. It is a length only
+in a font scale. An `em` anywhere else, such as a gap, a mark's size or the
+size of a `text`'s own literal font, is an error that says where an `em`
+goes. An `em` takes no offset.
+
+```ts
+Font.styles({ base: { size: 12 }, title: { size: em(1.5), weight: 600 } });
 ```
 
 ## Limits

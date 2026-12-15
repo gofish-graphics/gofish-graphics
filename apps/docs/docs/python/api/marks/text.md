@@ -11,7 +11,7 @@ annotations, node names in diagrams, and axis titles.
 from gofish import chart, text
 
 chart([{"label": "GoFish"}]).mark(
-    text(text="label", font_size=28, fill="steelblue")
+    text(text="label", font={"size": 28}, fill="steelblue")
 ).render()
 ```
 
@@ -19,7 +19,7 @@ chart([{"label": "GoFish"}]).mark(
 
 ```python
 text(*, text=None, fill=None, stroke=None, stroke_width=None, effect=None,
-     font_size=None, font_family=None, font_style=None, font_weight=None,
+     font=None,
      debug_bounding_box=None, rotate=None, text_anchor=None,
      x=None, cx=None, x2=None, w=None, em_x=None,
      y=None, cy=None, y2=None, h=None, em_y=None,
@@ -61,11 +61,22 @@ text(text="name")                # content from a field
 text(text=lambda row: f"{row['amount']}%")  # computed per row
 ```
 
+## Font
+
+`font` takes one of three things. A literal font, `{"size": ..., "family": ..., "weight": ..., "style": ...}`,
+states its own fields; the fields it leaves out come from the `body` text style.
+A text style, `TextStyle("title")`, is read through the `font` range of the
+nearest `scales` that states one, up to the [theme](/python/api/core/theme). A
+field name or accessor is read through the `font` range its field states: a
+[`Font.modular`](/python/api/font) for a depth or a rank, or a
+[`Font.styles`](/python/api/font) table for a field of named levels. In the
+default theme a text with no `font` is 12 pixels, `system-ui`.
+
 ## Examples
 
 ```python
 # Static label
-chart([{"label": "GoFish"}]).mark(text(text="label", font_size=24, fill="steelblue"))
+chart([{"label": "GoFish"}]).mark(text(text="label", font={"size": 24}, fill="steelblue"))
 
 # Value labels: layer text totals on top of bars
 layer([
@@ -81,11 +92,11 @@ layer([
 ])
 
 # Computed per-row label
-chart(bottles).mark(text(text=lambda d: f"{d['amount']}%", font_size=35, fill="#666"))
+chart(bottles).mark(text(text=lambda d: f"{d['amount']}%", font={"size": 35}, fill="#666"))
 
 # Italic label
-text(text="note", font_style="italic")
+text(text="note", font={"style": "italic"})
 
 # Light-weight label
-text(text="caption", font_weight=300)
+text(text="caption", font={"weight": 300})
 ```

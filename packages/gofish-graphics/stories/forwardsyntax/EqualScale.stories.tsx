@@ -51,7 +51,7 @@ export const Sunflower: StoryObj<Args> = {
 
     // Same unit on both axes ⇒ one shared scale ⇒ a true circle.
     chart(typed(sunflower, { values: { x: "plane", y: "plane" } }), {
-      color: Color.gradient(["#fde725", "#21918c", "#440154"]),
+      scales: { continuous: { color: Color.gradient(["#fde725", "#21918c", "#440154"]) } },
       w: args.w,
       h: args.h,
     })
@@ -71,7 +71,7 @@ export const Uncoupled: StoryObj<Args> = {
     const container = initializeContainer();
 
     chart(sunflower, {
-      color: Color.gradient(["#fde725", "#21918c", "#440154"]),
+      scales: { continuous: { color: Color.gradient(["#fde725", "#21918c", "#440154"]) } },
       w: args.w,
       h: args.h,
     })

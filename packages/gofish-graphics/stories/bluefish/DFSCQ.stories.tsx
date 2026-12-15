@@ -98,7 +98,7 @@ const BigBracket = (side: "left" | "right") =>
     rect({ w: 15, h: 3, fill: "black" }),
   ]);
 
-const BigComma = () => text({ text: ",", fontFamily: "monospace", fontSize: 30 });
+const BigComma = () => text({ text: ",", font: { family: "monospace", size: 30 } });
 
 // A fixed CONTENT width every stage row is padded up to (Bluefish's
 // `TitledBackground`'s `<Rect width={680} fill="transparent">` inside its
@@ -124,13 +124,13 @@ const withMinWidth = (width: number, content: ReturnType<typeof spread>) =>
 const TitledBackground = (title: string, content: ReturnType<typeof spread>) =>
   enclose({ padding: 15, fill: "white", stroke: "black", strokeWidth: 3, shape: Shape.box({ rx: 0 }) }, [
     spread({ dir: "y", spacing: 4, alignment: "start" }, [
-      text({ text: title, fontFamily: "serif", fontWeight: 300, fontSize: 20 }),
+      text({ text: title, font: { family: "serif", weight: 300, size: 20 } }),
       withMinWidth(CONTENT_WIDTH, content),
     ]),
   ]);
 
 const ActionText = (t: string) =>
-  text({ text: t, fontFamily: "monospace", fontWeight: 500, fontSize: 20, fill: BLUE });
+  text({ text: t, font: { family: "monospace", weight: 500, size: 20 }, fill: BLUE });
 
 // Right-aligns an action label ("commit"/"flush"/"apply") against a stage
 // box's right edge, vertically centered in the gap slot reserved for it in
@@ -219,7 +219,7 @@ export const DFSCQ: StoryObj<Args> = {
     const logAPIRow = spread({ dir: "x", spacing: 12, alignment: "middle" }, [
       BoxedAlign(
         LEFT_COLUMN_WIDTH,
-        text({ text: "activeTxn:", fontFamily: "monospace", fontWeight: 300, fontSize: 18 })
+        text({ text: "activeTxn:", font: { family: "monospace", weight: 300, size: 18 } })
       ),
       Blocks([BLUE, BLUE, BLUE], 18).name(activeTxnBlock),
     ]);
@@ -228,7 +228,7 @@ export const DFSCQ: StoryObj<Args> = {
     const groupLogRow = spread({ dir: "x", spacing: 8, alignment: "middle" }, [
       BoxedAlign(
         LEFT_COLUMN_WIDTH,
-        text({ text: "committedTxns:", fontFamily: "monospace", fontWeight: 300, fontSize: 18 })
+        text({ text: "committedTxns:", font: { family: "monospace", weight: 300, size: 18 } })
       ),
       BigBracket("left").name(bigleftbracket),
       spread({ dir: "x", spacing: 0, alignment: "end" }, [Blocks(Array(2).fill("gray"), 18), BigComma()]),
@@ -313,7 +313,7 @@ export const DFSCQ: StoryObj<Args> = {
     const Label = (anchor: ReturnType<typeof createName>, labelText: string) =>
       layer([
         ref(anchor).name("a"),
-        text({ text: labelText, fontFamily: "serif", fontWeight: 300, fontSize: 18 }).name(
+        text({ text: labelText, font: { family: "serif", weight: 300, size: 18 } }).name(
           "t"
         ),
       ]).relate(({ a, t }) => [
@@ -328,7 +328,7 @@ export const DFSCQ: StoryObj<Args> = {
         ref(anchor).name("a"),
         spread(
           { dir: "y", spacing: 0, alignment: "middle" },
-          lines.map((l) => text({ text: l, fontFamily: "serif", fontWeight: 300, fontSize: 18 }))
+          lines.map((l) => text({ text: l, font: { family: "serif", weight: 300, size: 18 } }))
         ).name("t"),
       ]).relate(({ a, t }) => [
         Constraint.distribute({ dir: "y", spacing: 30 }, [a, t]),
@@ -401,15 +401,11 @@ export const DFSCQ: StoryObj<Args> = {
     // 5-cell table.
     const diskLogLabel = text({
       text: "disk log:",
-      fontFamily: "monospace",
-      fontWeight: 300,
-      fontSize: 18,
+      font: { family: "monospace", weight: 300, size: 18 },
     }).name("diskLogLabel");
     const diskDataLabel = text({
       text: "disk data:",
-      fontFamily: "monospace",
-      fontWeight: 300,
-      fontSize: 18,
+      font: { family: "monospace", weight: 300, size: 18 },
     }).name("diskDataLabel");
     // Two more small self-contained ref-anchored layers (same pattern as
     // Tick/Label): a placeholder point above the 5-cell table for the

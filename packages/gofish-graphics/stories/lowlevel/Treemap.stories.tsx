@@ -55,7 +55,7 @@ export const Default: StoryObj<Args> = {
           strokeWidth: 1,
           rx: 2,
           ry: 2,
-        }).label("Major Genre", { placement: "center", color: "white", fontSize: 12 })
+        }).label("Major Genre", { placement: "center", color: "white", font: { size: 12 } })
       )
       .render(container);
 

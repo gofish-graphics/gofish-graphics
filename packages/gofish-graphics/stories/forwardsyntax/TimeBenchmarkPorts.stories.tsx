@@ -199,7 +199,7 @@ export const SurplusDeficitLine: StoryObj<Args> = {
     ]);
     const values = { date: Unit.time() };
     chart(typed(area, { values }), {
-      color: Color.palette({ Surplus: "#2a9d8f", Deficit: "#e76f51" }),
+      scales: { discrete: { color: Color.palette({ Surplus: "#2a9d8f", Deficit: "#e76f51" }) } },
       w: args.w,
       h: args.h,
     })

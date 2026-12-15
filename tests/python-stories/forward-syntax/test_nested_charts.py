@@ -95,7 +95,7 @@ def story_captioned_bars_per_group():
                     chart()
                     .flow(spread(by="quarter", dir="x", spacing=4))
                     .mark(rect(w=16, h="sales", fill="#08519c")),
-                    text(text="store", font_size=12),
+                    text(text="store", font={"size": 12}),
                 ],
                 dir="y",
                 spacing=8,

@@ -43,7 +43,8 @@ import {
   seatInScope,
   type ScopeSolution,
 } from "../solver/scopes";
-import { axisTitle, TITLE_COLOR, TITLE_FONT_SIZE } from "../axes/elaborate";
+import { axisTitle, TITLE_COLOR } from "../axes/elaborate";
+import { DEFAULT_STYLE, DEFAULT_TONE } from "../roles";
 import { createNodeOperator } from "../withGoFish";
 import { computeTransformedBoundingBox } from "./coordUtils";
 import { empty, union } from "../../util/bbox";
@@ -702,13 +703,24 @@ export const coord = createNodeOperator(
           const pixelTransform = inPixels(effectiveTransform);
           const angularBudget = coordTransform.domain[0].size ?? 2 * Math.PI;
 
+          // The polar guides are drawn straight into the display list, in
+          // the muted tone of the scopes around this coord.
+          const muted = node.roleColor(DEFAULT_TONE.muted);
+          // A polar axis is drawn here, with no Text node, in the sizes of
+          // the styles its Text nodes would read (the family is left to the
+          // page, as before text styles).
+          const tickSize = node.font(
+            undefined,
+            DEFAULT_STYLE.caption,
+            "axis labels"
+          ).size;
           // Overlay primitive helpers (all in the math-handed plane, y up).
           const lineItem = (
             x1: number,
             y1: number,
             x2: number,
             y2: number,
-            stroke: string,
+            stroke: string | undefined,
             sw: number
           ): DisplayList.PathItem => ({
             kind: "path",
@@ -724,7 +736,7 @@ export const coord = createNodeOperator(
             anchor: DisplayList.TextItem["textAnchor"],
             baseline: DisplayList.TextItem["dominantBaseline"],
             fontSize: number,
-            fill: string
+            fill: string | undefined
           ): DisplayList.TextItem => {
             const [px, py] = planeToPixel([x, y]);
             return {
@@ -901,7 +913,7 @@ export const coord = createNodeOperator(
                 role: "overlay",
                 style: lowerStyle({
                   fill: "none",
-                  stroke: "gray",
+                  stroke: muted,
                   strokeWidth: 1,
                 }),
               });
@@ -913,14 +925,14 @@ export const coord = createNodeOperator(
                   theta,
                   rOuter + 6,
                 ]);
-                items.push(lineItem(ix, iy, ox, oy, "gray", 1));
+                items.push(lineItem(ix, iy, ox, oy, muted, 1));
                 const [lx, ly] = effectiveTransform.transform([
                   theta,
                   rOuter + 16,
                 ]);
                 const anchor = lx < -5 ? "end" : lx > 5 ? "start" : "middle";
                 items.push(
-                  textItem(lx, ly, label, anchor, "middle", 10, "gray")
+                  textItem(lx, ly, label, anchor, "middle", tickSize, muted)
                 );
               };
               if (xIv) {
@@ -946,7 +958,7 @@ export const coord = createNodeOperator(
                     thetaStart,
                     rOuter + 6,
                   ]);
-                  items.push(lineItem(ix, iy, ox, oy, "gray", 1));
+                  items.push(lineItem(ix, iy, ox, oy, muted, 1));
                   const [lx, ly] = effectiveTransform.transform([
                     thetaStart + sectorWidth / 2,
                     rOuter + 16,
@@ -959,8 +971,8 @@ export const coord = createNodeOperator(
                       String(keys[i]),
                       anchor,
                       "middle",
-                      10,
-                      "gray"
+                      tickSize,
+                      muted
                     )
                   );
                 }
@@ -980,14 +992,14 @@ export const coord = createNodeOperator(
                 dataToScreenR(yMin),
               ]);
               const [x1, y1] = effectiveTransform.transform([0, rContent]);
-              items.push(lineItem(x0 - H_GAP, y0, x1 - H_GAP, y1, "gray", 1));
+              items.push(lineItem(x0 - H_GAP, y0, x1 - H_GAP, y1, muted, 1));
               for (const t of tickVals) {
                 const [tx, ty] = effectiveTransform.transform([
                   0,
                   dataToScreenR(t),
                 ]);
                 items.push(
-                  lineItem(tx - H_GAP - 4, ty, tx - H_GAP + 4, ty, "gray", 1)
+                  lineItem(tx - H_GAP - 4, ty, tx - H_GAP + 4, ty, muted, 1)
                 );
                 items.push(
                   textItem(
@@ -996,8 +1008,8 @@ export const coord = createNodeOperator(
                     String(t),
                     "end",
                     "middle",
-                    10,
-                    "gray"
+                    tickSize,
+                    muted
                   )
                 );
               }
@@ -1039,10 +1051,14 @@ export const coord = createNodeOperator(
                   text: title,
                   textAnchor: flipped ? "end" : "start",
                   dominantBaseline: "middle",
-                  fontSize: TITLE_FONT_SIZE,
+                  fontSize: node.font(
+                    undefined,
+                    DEFAULT_STYLE.label,
+                    "axis title"
+                  ).size,
                   rotate: deg,
                   role: "overlay",
-                  style: lowerStyle({ fill: TITLE_COLOR }),
+                  style: lowerStyle({ fill: node.roleColor(TITLE_COLOR) }),
                 });
               }
             }

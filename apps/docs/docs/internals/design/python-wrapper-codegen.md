@@ -448,7 +448,12 @@ gofish-python gen`, CI-checked for freshness). Net about -450 lines in
   required `kind` string literal (or each a `_tag` one, as a `Color` scale
   is), not a ref to a named option type, the tag values do not overlap, and
   `_to_wire` picks the branch by the dict's tag (`tile`'s `tiling`
-  strategies). A union whose dict branches
+  strategies). A union whose dict branches are told apart by the keys each
+  requires is keyed (`("keyed", ...)`): each branch must hold some key, and
+  of any two branches one requires a key the other does not take, so
+  `_to_wire` picks the branch whose required keys the dict holds (a
+  `background` is a `Pattern`, which requires its `kind`, or a record that
+  requires its `fill`). A union whose dict branches
   mix a type with a Python class (`Length`, built by `percent(n)`) and
   types without one is told apart by class: a `LengthValue` takes the
   `Length` branch and a plain dict the other (spread's `spacing` routes a

@@ -260,7 +260,7 @@ export const ChartAccentSubSaharanAfrica: StoryObj = {
       axes: true,
       w: 520,
       h: 320,
-      color: Color.palette(REGION_COLORS),
+      scales: { discrete: { color: Color.palette(REGION_COLORS) } },
     })
       .flow(scatter({ x: "FertilityRate", y: "LifeExpectancy" }))
       .mark(circle({ r: 3.5, fill: "Region", opacity: 0.8 }).name("countries"))
@@ -448,7 +448,7 @@ const africa = countryPopulations
 
 const filletPanel = (radius: number) =>
   spread({ dir: "y", spacing: 8, alignment: "middle" }, [
-    text({ text: `Shape.fillet({ radius: ${radius} })`, fontSize: 12 }),
+    text({ text: `Shape.fillet({ radius: ${radius} })`, font: { size: 12 } }),
     enclose(
       {
         shape: Shape.fillet({ radius }),
@@ -511,7 +511,7 @@ const U: Pt[] = (() => {
  *  names start with `key`, so each panel's are its own. */
 const blobPanel = (title: string, shape: Shape.Shape, pts: Pt[], key: string) =>
   spread({ dir: "y", spacing: 36, alignment: "middle" }, [
-    text({ text: title, fontSize: 12 }),
+    text({ text: title, font: { size: 12 } }),
     layer(pts.map((p, i) => dot(p, "#3366aa", `${key}${i}`))).relate(
       (names: any) => [
         enclose(
@@ -600,7 +600,7 @@ const GROUPS = [
 
 const neckPanel = (neck: number, key: string) =>
   spread({ dir: "y", spacing: 8, alignment: "middle" }, [
-    text({ text: `Shape.fillet({ radius: 16, neck: ${neck} })`, fontSize: 12 }),
+    text({ text: `Shape.fillet({ radius: 16, neck: ${neck} })`, font: { size: 12 } }),
     layer([
       spread(
         { dir: "x", spacing: 40, alignment: "middle" },

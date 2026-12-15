@@ -40,7 +40,7 @@ const Node = createMark(({ label }: { label: string }) =>
       stroke: "#457b9d",
       strokeWidth: 2,
     }).name("box"),
-    text({ text: label, fontSize: 14, fill: "#1d3557" }).name("label"),
+    text({ text: label, font: { size: 14 }, fill: "#1d3557" }).name("label"),
   ]).relate(({ box, label }) => [
     Constraint.align({ x: "middle", y: "middle" }, [box, label]),
   ])
@@ -110,9 +110,9 @@ export const NodeLink: StoryObj<Args> = {
         .zOrder(-1),
 
       // ── tier 3: edge labels ─────────────────────────────────────────────
-      text({ text: "open", fontSize: 11, fill: "#607d8b" }).name("t1"),
-      text({ text: "run", fontSize: 11, fill: "#607d8b" }).name("t2"),
-      text({ text: "drop", fontSize: 11, fill: "#607d8b" }).name("t3"),
+      text({ text: "open", font: { size: 11 }, fill: "#607d8b" }).name("t1"),
+      text({ text: "run", font: { size: 11 }, fill: "#607d8b" }).name("t2"),
+      text({ text: "drop", font: { size: 11 }, fill: "#607d8b" }).name("t3"),
     ])
       .relate((c) => [
         // horizontal edges: label centered just above the edge

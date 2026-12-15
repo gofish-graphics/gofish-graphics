@@ -208,7 +208,7 @@ export const Asymptotics: StoryObj<Args> = {
         "log₁₀ solve ms": log10(p.passes.solve?.median ?? 0.001),
       }));
 
-    chart(pts, { color: Color.palette(FAMILY_COLORS), w: args.w, h: args.h })
+    chart(pts, { scales: { discrete: { color: Color.palette(FAMILY_COLORS) } }, w: args.w, h: args.h })
       .flow(scatter({ by: "id", x: "log₁₀ nodes", y: "log₁₀ solve ms" }))
       .mark(circle({ r: 2.5, fill: "family" }))
       .layer(
@@ -251,7 +251,7 @@ export const PassBreakdown: StoryObj<Args & { family: string }> = {
         }))
       );
 
-    chart(pts, { color: Color.palette(PASS_COLORS), w: args.w, h: args.h })
+    chart(pts, { scales: { discrete: { color: Color.palette(PASS_COLORS) } }, w: args.w, h: args.h })
       .flow(scatter({ by: "id", x: "log₁₀ nodes", y: "log₁₀ pass ms" }))
       .mark(circle({ r: 2.5, fill: "pass" }))
       .layer(
@@ -289,12 +289,12 @@ export const Ecological: StoryObj<Args> = {
     ];
 
     chart(data, {
-      color: Color.palette({
+      scales: { discrete: { color: Color.palette({
         "JS engine": "#4e79a7",
         "PY engine": "#59a14f",
         "PY load": "#f28e2b",
         "PY RPC": "#e15759",
-      }),
+      }) } },
       h: args.h,
     })
       .flow(spread({ by: "stage", dir: "x", spacing: 36 }))
@@ -381,7 +381,7 @@ export const Trend: StoryObj<Args> = {
       index: run.ecologicalIndex?.total ?? 1,
     }));
 
-    chart(idxPts, { color: Color.palette(PASS_COLORS), w: args.w, h: args.h })
+    chart(idxPts, { scales: { discrete: { color: Color.palette(PASS_COLORS) } }, w: args.w, h: args.h })
       .flow(scatter({ by: "id", x: "run", y: "index" }))
       .mark(circle({ r: 2, fill: "pass" }))
       .layer(
@@ -390,7 +390,7 @@ export const Trend: StoryObj<Args> = {
           .mark(line({ strokeWidth: 1.5 }))
       )
       .layer(
-        chart(totalPts, { color: Color.palette(PASS_COLORS) })
+        chart(totalPts, { scales: { discrete: { color: Color.palette(PASS_COLORS) } } })
           .flow(scatter({ by: "id", x: "run", y: "index" }))
           .mark(circle({ r: 3, fill: "pass" }))
       )
@@ -416,7 +416,7 @@ export const Trend: StoryObj<Args> = {
       }))
     );
 
-    chart(expPts, { color: Color.palette(FAMILY_COLORS), w: args.w, h: args.h })
+    chart(expPts, { scales: { discrete: { color: Color.palette(FAMILY_COLORS) } }, w: args.w, h: args.h })
       .flow(scatter({ by: "id", x: "run", y: "b" }))
       .mark(circle({ r: 2, fill: "family" }))
       .layer(
@@ -473,7 +473,7 @@ export const Envelope: StoryObj<Args> = {
       }));
 
     const base = chart(synPts, {
-      color: Color.palette(FAMILY_COLORS),
+      scales: { discrete: { color: Color.palette(FAMILY_COLORS) } },
       w: args.w,
       h: args.h,
     })

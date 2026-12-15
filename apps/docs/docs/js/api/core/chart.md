@@ -33,8 +33,9 @@ never mistaken for data.
 [`typed`](/js/api/core/typed) rows: `chart(typed(rows, { values }))`.
 
 `options` holds the chart-level options. See [Axes](#axes) for the full `axes`
-shape, [Legend](#legend) for `legend`, [`Color.palette()`](/js/api/color/palette) and
-and [`Color.gradient()`](/js/api/color/gradient) for `color`.
+shape, [Legend](#legend) for `legend`, and [Scales](#scales) for `scales`
+(with [`Color.palette()`](/js/api/color/palette) and
+[`Color.gradient()`](/js/api/color/gradient) for the `color` of an entry).
 
 ::: gofish-ref ChartOptions
 :::
@@ -247,22 +248,136 @@ Every chart shares its scales with the chart around it, and the render root
 owns them all: one domain per unit for position, size and color. `scales`
 gives a chart a scale of its own for some units.
 
-| Value                         | The chart owns                      |
-| ----------------------------- | ----------------------------------- |
-| omitted, `"shared"` (default) | no scale                            |
-| `"independent"`               | the scale of every unit it uses     |
-| `{ rain: "independent" }`     | the scale of `rain`; the rest share |
+| Value                                 | The chart owns                      |
+| ------------------------------------- | ----------------------------------- |
+| omitted, `"shared"` (default)         | no scale                            |
+| `"independent"`                       | the scale of every unit it uses     |
+| `{ rain: { domain: "independent" } }` | the scale of `rain`; the rest share |
+| `{ pct: { domain: [0, 100] } }`       | the scale of `pct`, over 0 to 100   |
 
-A chart owns two kinds of scale. A continuous position or size is keyed by
-its unit: a column, a quantity or a declared unit's name. A color is keyed by
-the column it reads. A column the marks are only split by, such as a
-`spread`'s `by`, has no scale to own. A key that names no scale under the
-chart is an error that names the key and the scales there.
+A record has one entry per unit, and each entry is a record of the parts of
+the unit's scale the chart states: `domain`, `color`, `font` and `size`. A part an entry
+leaves out is the one around it, so an entry that states only a `color` owns
+no scale. An entry holds both parts at once:
+
+```ts
+chart(rain, {
+  scales: {
+    rain: { domain: "independent", color: Color.gradient("blues") },
+  },
+});
+```
+
+An entry's `domain` is one of these, and any of them owns the unit's scale:
+
+| `domain`                 | The domain                                            |
+| ------------------------ | ----------------------------------------------------- |
+| `"independent"`          | the unit's values under the chart, rounded on an axis |
+| `[low, high]`            | exactly `low` to `high`, not rounded                  |
+| `Domain.extent()`        | the unit's values under the chart, not rounded        |
+| `Domain.extent().nice()` | the unit's values under the chart, rounded outward    |
+
+A stated pair is the domain of every channel the unit is on: an axis runs
+over exactly it, and a gradient spans it. A value past it is not an error. A
+bar longer than the domain is drawn past the axis end, and a color past an
+end of a gradient takes that end's color.
+
+```ts
+chart(scores, { scales: { pct: { domain: [0, 100] } } })
+  .flow(spread({ by: "student", dir: "x" }))
+  .mark(rect({ h: "pct", fill: "pct" }));
+```
+
+An entry's `size` is how many pixels long the top of the unit's domain is
+drawn. It fixes the unit's pixels per unit of data in the chart that owns the
+domain, so every mark of the unit there is drawn at that scale. A bubble whose
+area is the top value is `size` wide, and every other bubble keeps its area in
+proportion to its value. A bar of the top value is `size` tall, whatever the
+chart's height, and a chart too small for it is drawn past its edge, with a
+layout warning. Without `size`, the glyphs at points are fit so the largest is
+30 pixels wide, and lengths in the plot fill the room the chart is given.
+
+```ts
+chart(gapminder, { scales: { Population: { size: 60 } } })
+  .flow(scatter({ by: "Country", x: "FertilityRate", y: "LifeExpectancy" }))
+  .mark(circle({ area: "Population", fill: "Region" }));
+```
+
+With a stated domain, the stated top is what is drawn `size` long, so
+`{ Population: { domain: [0, 1e9], size: 60 } }` draws one billion people 60
+pixels wide whatever data is shown. Only the chart that owns the domain states
+a `size`: an entry with a `size` and no `domain` on a nested chart is an error,
+and so is a `size` under `discrete` or `continuous`.
+
+`font` is the unit's font range, a value of the [`Font`](/js/api/font) family.
+A `text` or a label whose `font` reads the unit is drawn through it, and
+`textStyle` restyles every text that names a [`TextStyle`](/js/api/core/theme):
+
+```ts
+chart(seafood, {
+  scales: { textStyle: { font: Font.styles({ base: { size: 15 } }) } },
+});
+chart(tree, {
+  scales: { depth: { font: Font.modular({ size: 20, ratio: 0.8 }) } },
+});
+```
+
+The two keys `discrete` and `continuous` name a kind of values, not a unit.
+Their `color` is the color range of every unit that states none of its own:
+`discrete` takes a palette and colors every unit whose values are not
+numbers, and `continuous` takes a gradient and colors every unit of numbers.
+`discrete` never colors numbers: a unit of numbers with no color of its own
+takes the nearest `continuous` color, which the [theme](/js/api/core/theme)
+states. A column of numbers
+that wants a palette names itself, as `cyl` does below.
+
+```ts
+chart(seafood, { scales: { discrete: { color: Color.palette("tableau10") } } });
+chart(scores, { scales: { continuous: { color: Color.gradient("blues") } } });
+chart(seafood, { scales: { species: { color: Color.palette("tableau10") } } });
+chart(cars, { scales: { cyl: { color: Color.palette("tableau10") } } });
+```
+
+A column or unit named `discrete` or `continuous` cannot be a key: naming one
+is an error.
+
+A value that is a CSS color (`"#e15759"`, `"rgb(...)"`, `"hsl(...)"`) is drawn
+as itself under any range. It must parse as one, so `"#1"` is a category, and
+a named color such as `"red"` is a category too. It takes no slot of a palette and no legend entry,
+so a column of team colors keeps them under a `discrete` palette, and the
+other values of a mixed column take the palette's slots in order. A column
+whose values are all colors states no color of its own:
+`{ hex: { color: ... } }` is an error.
+
+A key is always a unit's name. A column in a unit the
+[`schema`](/js/api/core/schema) declares is keyed by the unit's name, which
+covers every column in it: with `schema: { price: "usd", cost: "usd" }`,
+`scales: { usd: { domain: [0, 200] } }` states the domain of both. A column
+in no declared unit is its own unit, keyed by its name, as `rain` and
+`species` are above. This holds for every part of an entry, and for a
+position, a size, a color and a font alike. A column the marks are only
+split by, such as a `spread`'s `by`, has no scale to own. A time column is in
+the unit `Unit.time()` declares, so it is keyed by that unit's name,
+`instant`, not by its column name. These are errors, each with the fix in its
+message:
+
+- A key that names no scale under the chart.
+- A key that names a column in a declared unit: `scales: { price: ... }`
+  above. Key the unit.
+- A key stated around a mark, by a chart or by the theme, that is the name
+  of both a declared unit and a column in no declared unit that the mark
+  draws through a part the entry states. The theme states the color of
+  [`tone`](/js/api/core/theme), so a column named `tone` used as a fill is
+  an error. Give the column a unit of its own:
+  `schema: { tone: Unit("mood") }`. With no such key there is nothing to
+  confuse: a column named `count` beside `field("w").count()` is fine until
+  a chart states `scales: { count: ... }`.
 
 A chart that owns a unit's scale is that scale's scope:
 
 - **Domain.** The domain is every value of the unit under the chart, and
-  only those. The chart around it does not see them.
+  only those, unless the entry states a pair. The chart around it does not
+  see them.
 - **Range.** The chart maps that domain onto its plot box: its size, where
   it has one. With no size of its own, on an axis that runs across siblings
   that share the unit (beside them in a `spread`, over them in a `layer`), its
@@ -286,16 +401,48 @@ the column's type declares, else the column. So a domain never mixes
 units. Every color read from data takes a scale, a fill's and a stroke's
 alike: `stroke: d => d.rain > 50 ? "black" : "white"` draws in palette colors and has legend entries. A literal color is
 given as a constant. A function reads no column, so its values have a scale
-of their own. A color statement (`color`) gives the range of the
-scales of the values under it. It does not give their domain: two charts
-that state one gradient on one column share one extent. When two charts
-state different ranges for one column, the first wins.
+of their own.
+
+A color statement (an entry's `color`, or a kind key's) gives the range of
+the values under the chart that states it, and nothing else. A mark takes
+the nearest statement around it that names its unit, else the nearest kind
+key for its values, else the default. The domain stays the one around it:
+two charts that state one gradient on one column share one extent, and two
+charts that state different ranges draw one domain two ways. A palette gives
+a value the same slot in every range of its domain, so a nested chart that
+states another palette for `species` draws each species in the slot it has
+everywhere else, whatever order its marks come in.
+
+```ts
+const grays = Color.palette(["#4d4d4d", "#7a7a7a", "#a6a6a6", "#d0d0d0"]);
+const colors = Color.palette(["#4e79a7", "#f28e2b", "#e15759", "#76b7b2"]);
+
+chart(catches, { w: 640, h: 160 })
+  .flow(spread({ by: "lake", dir: "x", spacing: 30 }))
+  .mark((d) =>
+    chart(d, {
+      scales: { species: { color: d[0].lake === "Lake B" ? colors : grays } },
+    })
+      .flow(spread({ by: "species", dir: "x", spacing: 2 }))
+      .mark(rect({ h: "count", fill: "species" }))
+  );
+```
+
+The chart that owns the domain draws its legend, with one entry for each
+range its values are drawn in. Ranges equal by value are one range, so a
+chart that restates the range around it adds no entry, and a range no mark
+is drawn in has none.
+
+A unit has one domain in a scope, for position, size and color alike. A
+gradient spans every value of its unit in the scope, so a column that is
+both a bar's height and its fill takes a gradient from 0, where the bars
+start.
 
 ```ts
 chart(rain, { w: 520, h: 160 })
   .flow(spread({ by: "station", dir: "x", spacing: 40 }))
   .mark(
-    chart({ scales: { rain: "independent" } })
+    chart({ scales: { rain: { domain: "independent" } } })
       .flow(spread({ by: "quarter", dir: "x" }))
       .mark(rect({ h: "rain" }))
   )
@@ -306,6 +453,50 @@ A [`layer`](/js/api/operators/layer) takes `scales` and `legend` too, with the s
 [Where the statement goes](/internals/design/measure-keyed-domains#where-the-statement-goes)
 explains why `scales` is on the chart and not on the operator that makes the
 panels.
+
+## Background
+
+`background` draws a page under the chart's whole box: its plot, axes,
+titles, legend and labels. It takes a color, a role or a pattern. A role is
+read in the chart's own `scales`, so the dark theme's page is dark.
+
+```ts
+chart(totals, { background: Tone("background"), scales: { ...Theme.dark } })
+  .flow(spread({ by: "lake", dir: "x" }))
+  .mark(rect({ h: "count" }));
+```
+
+It is the same as a `rect` nested around the chart and drawn below it:
+
+```ts
+layer([rect({ fill: "#fe0" }).name("page"), bars.name("plot")]).relate(
+  ({ page, plot }) => [
+    Constraint.nest({ x: 0, y: 0 }, [page, plot]),
+    Constraint.zBelow(page, plot),
+  ]
+);
+```
+
+`background` also takes a record `{ fill, padding }`. `fill` takes what the
+short form takes. `padding` is a number of pixels, default 0, that the page
+reaches past the chart on each side. The padding is part of the chart's box,
+so a padded chart takes more room beside other charts, and the chart inside
+draws as it does without padding.
+
+```ts
+chart(totals, {
+  background: { fill: Tone("background"), padding: 12 },
+  scales: { ...Theme.dark },
+})
+  .flow(spread({ by: "lake", dir: "x" }))
+  .mark(rect({ h: "count" }));
+```
+
+The padded page is the same rect nested with `Constraint.nest({ x: 12, y: 12 })`.
+
+A chart with no `background` has no page. A nested chart's `background`
+draws under that chart alone, and a [`layer`](/js/api/operators/layer) takes
+`background` too.
 
 ## Equal scale from a shared unit
 

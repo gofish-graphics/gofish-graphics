@@ -83,7 +83,7 @@ export const Likert: StoryObj<Args> = {
         },
       }),
       {
-        color: likertColors,
+        scales: { discrete: { color: likertColors } },
         axes: { x: { title: "Respondents" }, y: true },
         w: args.w,
         h: args.h,
@@ -116,7 +116,7 @@ export const LikertWithGaps: StoryObj<Args> = {
   render: (args: Args) => {
     const container = initializeContainer();
     chart(survey, {
-      color: likertColors,
+      scales: { discrete: { color: likertColors } },
       axes: { x: false, y: true },
       w: args.w,
       h: args.h,
@@ -167,7 +167,7 @@ export const LikertEven: StoryObj<Args> = {
         },
       }),
       {
-        color: likertColors,
+        scales: { discrete: { color: likertColors } },
         axes: { x: { title: "Respondents" }, y: true },
         w: args.w,
         h: args.h,
@@ -233,7 +233,7 @@ export const PopulationPyramid: StoryObj<Args> = {
         },
       }),
       {
-        color: Color.palette({ Women: "#c05780", Men: "#3b75af" }),
+        scales: { discrete: { color: Color.palette({ Women: "#c05780", Men: "#3b75af" }) } },
         axes: { x: { title: "People (millions)" }, y: true },
         w: args.w,
         h: args.h,

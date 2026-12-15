@@ -19,6 +19,7 @@ import {
 } from "./placeStep";
 import { avoidedRefs } from "../nodeRefs";
 import type { Placement } from "../../families/placement";
+import { DEFAULT_STYLE } from "../roles";
 import type { DrawnTier, SelectionLayer } from "../selectionLayer";
 import { selectNode } from "../marks/resolveRefData";
 import { Frontend } from "gofish-ir";
@@ -57,7 +58,6 @@ import {
 
 // Visual constants — chosen to match the previous bespoke label styling.
 const DEFAULT_OFFSET = 6; // tuned down from the old 10px baseOffset now that the offset is real layout space
-const LABEL_FONT_FAMILY = "source-sans-pro, sans-serif";
 
 /**
  * Whether a placed label sits inside its mark: its center is inside one of
@@ -384,10 +384,9 @@ function drawLabels(
 
     const label = LabelText({
       text,
-      fontSize: spec.fontSize ?? 11,
-      fontFamily: spec.fontFamily ?? LABEL_FONT_FAMILY,
-      fontWeight: spec.fontWeight,
-      fontStyle: spec.fontStyle,
+      // In the data label style of the scopes of the mark it labels, the
+      // label's own `font` filled in over it.
+      font: target.font(spec.font, DEFAULT_STYLE.dataLabel, ".label(): font"),
       fill: spec.color ?? autoLabelColor(target, stand),
       rotate: spec.rotate,
       halo: spec.halo,

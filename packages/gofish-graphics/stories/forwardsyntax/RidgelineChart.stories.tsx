@@ -136,7 +136,7 @@ export const Default: StoryObj<Args> = {
               fill: "#999",
             }).label("month", {
               placement: "outset-left-end",
-              fontSize: 11,
+              font: { size: 11 },
               color: "#666",
             })
           )

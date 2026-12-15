@@ -50,9 +50,9 @@ RULE_COLOR = {
     "end": "#EE092D",
 }
 
-BIG_FONT = {"font_family": "monospace", "font_weight": 500, "font_size": 25}
-LABEL_FONT = {"font_family": "monospace", "font_weight": 300, "font_size": 14}
-NOTE_FONT = {**LABEL_FONT, "font_style": "italic", "fill": "#777"}
+BIG_FONT = {"font": {"family": "monospace", "weight": 500, "size": 25}}
+LABEL_FONT = {"font": {"family": "monospace", "weight": 300, "size": 14}}
+NOTE_FONT = {"font": {**LABEL_FONT["font"], "style": "italic"}, "fill": "#777"}
 SPECIAL_FONT = {**LABEL_FONT, "fill": "green"}
 
 

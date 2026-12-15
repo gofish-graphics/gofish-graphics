@@ -35,7 +35,7 @@ def story_diagrams():
                 stroke="none",
                 shape=Shape.box(rx=16),
             ).name("planets"),
-            text(text="Mercury", fill="#E94560", font_size=14).name("label"),
+            text(text="Mercury", fill="#E94560", font={"size": 14}).name("label"),
         ]).relate(lambda mercury, planets, label, **_: [
             Constraint.align([mercury, label], x="middle"),
             Constraint.distribute([planets, label], dir="y", spacing=20),

@@ -22,7 +22,7 @@ def story_sunflower():
     return (
         chart(
             typed(SUNFLOWER, values={"x": "plane", "y": "plane"}),
-            color=Color.gradient(["#fde725", "#21918c", "#440154"]),
+            scales={"continuous": {"color": Color.gradient(["#fde725", "#21918c", "#440154"])}},
             w=640,
             h=380,
         )
@@ -36,7 +36,7 @@ def story_uncoupled():
     return (
         chart(
             SUNFLOWER,
-            color=Color.gradient(["#fde725", "#21918c", "#440154"]),
+            scales={"continuous": {"color": Color.gradient(["#fde725", "#21918c", "#440154"])}},
             w=640,
             h=380,
         )

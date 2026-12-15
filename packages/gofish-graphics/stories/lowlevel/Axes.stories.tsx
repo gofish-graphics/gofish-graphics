@@ -57,22 +57,22 @@ export const OrdinalXAxis: StoryObj<Args> = {
       // labels: layer of 3 spreadY(referenced bar, label)
       layer([
         spread({ dir: "y", spacing: 8, alignment: "middle" }, [
-          text({ text: "salmon", fontSize: 12, fill: "#666" }),
+          text({ text: "salmon", font: { size: 12 }, fill: "#666" }),
           ref(a),
         ]),
         spread({ dir: "y", spacing: 8, alignment: "middle" }, [
-          text({ text: "bass", fontSize: 12, fill: "#666" }),
+          text({ text: "bass", font: { size: 12 }, fill: "#666" }),
           ref(b),
         ]),
         spread({ dir: "y", spacing: 8, alignment: "middle" }, [
-          text({ text: "trout", fontSize: 12, fill: "#666" }),
+          text({ text: "trout", font: { size: 12 }, fill: "#666" }),
           ref(c),
         ]),
       ]),
 
       // title: spreadY(barsTok, title)
       spread({ dir: "y", spacing: 24, alignment: "middle" }, [
-        text({ text: "species", fontSize: 14, fill: "#333" }),
+        text({ text: "species", font: { size: 14 }, fill: "#333" }),
         ref(barsTok),
       ]),
     ]).render(container, { w: args.w, h: args.h });
@@ -108,7 +108,7 @@ export const ContinuousYAxis: StoryObj<Args> = {
     // each tick = spreadX(label, tick)
     const tick = (v: number, i: number) =>
       spread({ dir: "x", spacing: 3, alignment: "middle" }, [
-        text({ text: String(v), fontSize: 11, fill: "#666" }),
+        text({ text: String(v), font: { size: 11 }, fill: "#666" }),
         rect({ w: 5, h: 1, fill: "#999" }),
       ]).name(`t${i}`);
 
@@ -122,7 +122,7 @@ export const ContinuousYAxis: StoryObj<Args> = {
       // axis line spanning the data range [0, yMax]
       rect({ w: 1, h: datum(yMax), fill: "#999" }).name("axis"),
       ...tickValues.map(tick),
-      text({ text: "count", fontSize: 13, fill: "#333" }).name("title"),
+      text({ text: "count", font: { size: 13 }, fill: "#333" }).name("title"),
     ])
       .relate((g) => {
         const ticks = Array.from({ length: N }, (_, i) => g[`t${i}`]);
@@ -175,7 +175,7 @@ export const NonUniformYAxis: StoryObj<Args> = {
 
     const tick = (v: number, i: number) =>
       spread({ dir: "x", spacing: 3, alignment: "middle" }, [
-        text({ text: String(v), fontSize: 11, fill: "#666" }),
+        text({ text: String(v), font: { size: 11 }, fill: "#666" }),
         rect({ w: 5, h: 1, fill: "#999" }),
       ]).name(`t${i}`);
 
@@ -183,7 +183,7 @@ export const NonUniformYAxis: StoryObj<Args> = {
       // axis line spanning the [0, 100] domain
       rect({ w: 1, h: datum(100), fill: "#999" }).name("axis"),
       ...tickValues.map(tick),
-      text({ text: "score", fontSize: 13, fill: "#333" }).name("title"),
+      text({ text: "score", font: { size: 13 }, fill: "#333" }).name("title"),
     ])
       .relate((g) => {
         const ticks = Array.from({ length: N }, (_, i) => g[`t${i}`]);

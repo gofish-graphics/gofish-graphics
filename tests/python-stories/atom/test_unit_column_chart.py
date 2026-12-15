@@ -17,7 +17,7 @@ def story_default():
     return (
         chart(
             titanic_passengers,
-            color=Color.palette(["#2b8cbe", "#ff8408"]),
+            scales={"survived": {"color": Color.palette(["#2b8cbe", "#ff8408"])}},
             axes={"x": {"side": "end"}, "y": False},
         )
         # Bottom-align the columns (y-down free space: "end" = bottom) so the

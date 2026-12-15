@@ -73,9 +73,7 @@ const BoxedSymbol = createMark(({ label }: { label: string }) =>
     // falls back to the default font, upright.)
     text({
       text: label,
-      fontSize: 30,
-      fontFamily: "serif",
-      fontStyle: "italic",
+      font: { size: 30, family: "serif", style: "italic" },
       fill: "black",
     }).name("label"),
   ]).relate(({ box, label }) => [
@@ -196,7 +194,7 @@ export const QuantumCircuit: StoryObj<Args> = {
           Wire({ slots: [WireSlot({ content: ControlDot() }).name(c1)] }),
           Wire({ slots: [BoxedSymbol({ label: "Z" }).name(z)] }),
         ]),
-        text({ text: "≡", fontSize: 40, fontWeight: 300 }),
+        text({ text: "≡", font: { size: 40, weight: 300 } }),
         // Right circuit: H-CNOT-H. Both wires span 3 columns (Bluefish
         // passes depth={3} to both), so the two rails have equal extent
         // even though the control wire only carries 2 slots.
