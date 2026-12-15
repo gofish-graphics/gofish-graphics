@@ -13,6 +13,9 @@ import {
   Unit,
   Calendar,
   typed,
+  Cell,
+  partition,
+  stack,
 } from "../../src/lib";
 
 const meta: Meta = {
@@ -310,6 +313,51 @@ export const MonthlyHighs: StoryObj<Args> = {
         spread({ by: "month", dir: "x" })
       )
       .mark(rect({ h: "price", fill: "steelblue" }))
+      .render(container);
+    return container;
+  },
+};
+
+// Units shipped from two warehouses each month of 2025, one row per
+// warehouse and month. The month column is already binned, so it is typed
+// as a column of month cells, and the two keys pick out one row. No row
+// holds August (a stocktake), so its cell stays empty.
+const shipped = [
+  [1, 120, 80],
+  [2, 135, 90],
+  [3, 150, 110],
+  [4, 160, 105],
+  [5, 170, 125],
+  [6, 185, 140],
+  [7, 175, 150],
+  [9, 190, 160],
+  [10, 205, 170],
+  [11, 230, 190],
+  [12, 260, 210],
+].flatMap(([m, north, south]) => {
+  const month = `2025-${String(m).padStart(2, "0")}`;
+  return [
+    { warehouse: "North", month, units: north },
+    { warehouse: "South", month, units: south },
+  ];
+});
+
+export const MonthlyShipmentsByWarehouse: StoryObj<Args> = {
+  args: { w: 560, h: 220 },
+  render: (args: Args) => {
+    const container = initializeContainer();
+    chart(
+      typed(shipped, {
+        keys: { warehouse: {}, month: Cell([Calendar.year, Calendar.month]) },
+        values: { units: Unit("units", { traits: [Trait.summable()] }) },
+      }),
+      { w: args.w, h: args.h }
+    )
+      .flow(
+        partition({ by: "month", dir: "x" }),
+        stack({ by: "warehouse", dir: "y" })
+      )
+      .mark(rect({ h: "units", fill: "warehouse" }))
       .render(container);
     return container;
   },

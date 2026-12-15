@@ -19,6 +19,9 @@ from gofish import (
     Unit,
     Calendar,
     typed,
+    Cell,
+    partition,
+    stack,
 )
 
 DAY = timedelta(days=1)
@@ -197,5 +200,41 @@ def story_monthly_highs():
             spread(by="month", dir="x"),
         )
         .mark(rect(h="price", fill="steelblue")),
+        {},
+    )
+
+
+# Units shipped from two warehouses each month of 2025; no row holds August.
+_SHIPPED = [
+    (1, 120, 80), (2, 135, 90), (3, 150, 110), (4, 160, 105),
+    (5, 170, 125), (6, 185, 140), (7, 175, 150), (9, 190, 160),
+    (10, 205, 170), (11, 230, 190), (12, 260, 210),
+]
+SHIPPED = [
+    {"warehouse": w, "month": f"2025-{m:02d}", "units": n}
+    for m, north, south in _SHIPPED
+    for w, n in (("North", north), ("South", south))
+]
+
+
+def story_monthly_shipments_by_warehouse():
+    return (
+        chart(
+            typed(
+                SHIPPED,
+                keys={
+                    "warehouse": {},
+                    "month": Cell([Calendar.year, Calendar.month]),
+                },
+                values={"units": Unit("units", traits=[Trait.summable()])},
+            ),
+            w=560,
+            h=220,
+        )
+        .flow(
+            partition(by="month", dir="x"),
+            stack(by="warehouse", dir="y"),
+        )
+        .mark(rect(h="units", fill="warehouse")),
         {},
     )
