@@ -23,6 +23,7 @@ covers:
   - packages/gofish-graphics/src/ast/datumProjection.ts
   - packages/gofish-graphics/src/ast/schema.ts
   - packages/gofish-graphics/src/ast/merge.ts
+  - packages/gofish-graphics/src/ast/diagnostics.ts
   - packages/gofish-graphics/src/ast/calendar.ts
   - packages/gofish-graphics/src/ast/cells.ts
   - packages/gofish-graphics/src/ast/polygonCells.ts
@@ -2801,9 +2802,12 @@ compares the cells its values fall in (`binCells(...).cellOf`), which needs
 the values as instants and the column's domain. A repeat is the
 `keys-not-unique` error, which names up to two repeated key tuples with
 their row counts and a column whose values differ inside each repeat. Keys
-are of the rows they were declared on: an operator's result and a split
-leaf do not inherit them (`copyColumnTypes` copies only the types), and a
-`derive` that returns `typed` rows declares its own. On the wire the key
+are of the table they were declared on. A split leaf or a `filter`'s result
+holds some of the same rows, a part of the same table, so `copyColumnTypes`
+copies the keys with the types when the target declares none: one path, the
+one that already carries the types through splits. A `derive` makes a new
+table: `applySchema` keeps only the keys the rows declare, so its result has
+the keys its function's `typed` rows declare, or none. On the wire the key
 columns' records ride the table reference as `keys`, the rest as `values`
 (`typesToWire`), and `typedRows` hands both back to `typed`.
 
@@ -2822,18 +2826,60 @@ value's `merge` (`checkMergeOption`: each Merge against the family's
 rules that need the whole table (`checkTableMerges`): a `merge` record names
 keys, `per` and a `weight` name value columns, a `per` chain does not loop,
 `Merge.first`/`last` have an ordered key, `Merge.max`/`min` ordered values,
-and a `Merge.sum`, written or the default along a declared key, a unit that
-adds by the rule every sum reads (`addsUp`: `CanSum`, no unit, or a unit's
-name alone). `applySchema` checks `Merge.constant` against the converted
+and a written `Merge.sum` a unit that adds by the rule every sum reads
+(`addsUp`: `CanSum`, no unit, or a unit's name alone). A default sum is not
+checked there: a value whose unit does not add is never summable, which the
+sum that takes it says (`checkSummable`). `applySchema` checks `Merge.constant` against the converted
 rows beside the key check, with the same key ids (`keyIds`), so a key of
 cells compares by cell. The resolver, `mergeAlong(data, column, key)` and
 `mergesAlongKeys(data, column)`, gives the Merge a value combines by along
 a key after the default and `per` (a bottom that sums or takes a bare mean
 gives `Merge.mean({ weight: bottom })`, a constant bottom `Merge.sum`, any
 other `Merge.none`), and `combine(merge, entries, weights?)` folds entries
-by it. Nothing draws by them yet: a visualization that combines rows will
-call the resolver. The unit rule for `per`, that the bottom is in the
-bottom of a ratio unit, waits for a ratio unit (`Unit.per`).
+by it. The unit rule for `per`, that the bottom is in the bottom of a ratio
+unit, waits for a ratio unit (`Unit.per`).
+
+**What reads the merges.** A column's `Quantity` carries the table it was
+read from when that declares keys (`Quantity.table`: the key names and the
+column types; `resolveColumn` reads it off the data with `tableOfData`, and
+`columnQuantity` caches one quantity per table and column). A value is a
+column the table types with more than the domain `applySchema` gives every
+column (`isDeclaredValue`); any other column is undeclared. Four readers
+share the resolver, all in `ast/merge.ts`:
+
+- `checkDivides(q, divider, record)`: a stack (`distribute.ts`, for each
+  free part's summands, which now list every quantity and not only those in
+  a declared unit) and a tile (`tile.tsx`, at build, by its children's
+  `keyBy`) need `Merge.sum` along their `by` when it is a key, and along
+  every key when it is not. Otherwise `cannot-sum`.
+- `checkWrittenSum(q, rows, site)`: the `sum` fold of a field expression
+  (`NAMED_FOLDS.sum.check`, which now takes the group's rows when no map ran)
+  needs `Merge.sum` along each key the rows differ in (`differingKeys`).
+- `combineRows(rows, column, table, site, q)`: a channel given a column name
+  alone (`bareColumn` in `channels.ts`) over a value of a keyed table, in
+  `inferNumeric`, before the channel's own fold. With no differing key it
+  returns undefined and the channel sums or averages as before. One key:
+  `combine` by its merge, `Merge.none` the `cannot-combine` error. Two or
+  more: only when every merge is a sum, or the value's `per` weighted mean;
+  those agree in any order, so the rows are combined one key at a time, the
+  bottom along with them by its own merge. Any other mix is `merge-order`.
+  `Merge.first`/`last` sort a key's cells by its levels, else by value.
+- `assumedSum(q, site, along)`: a sum of an undeclared number goes ahead and
+  makes the note `assumed-sum`, from `inferNumeric` (a size or area channel
+  over several rows that no written fold folded) and from `checkDivides`.
+
+The findings are `Diagnostic` records (`ast/diagnostics.ts`: `code`,
+`severity`, `site`, `message`). An error throws a `DiagnosticError`. A note
+goes on the render's one list, `RenderSession.diagnostics`, which the value
+`render` returns exposes as `View.diagnostics` and which `runLayout`
+returns. A note found during layout reaches the list through the type walk's
+`Units`, built with the session's `Diagnostics`. A note found while a chart
+is built, before it has a session, is collected in a synchronous scope
+(`collectNotes`) around a mark's channel inference (`withGoFish.ts`) and an
+operator's channels and layout call (`createOperator.ts`), kept on the node
+built (`GoFishNode.notes`), and read into the list when `layout` starts.
+The render option `strict` makes `Diagnostics.add` throw a note as an error.
+Notes are never printed.
 
 A column's **domain** (`HasDomain`) moves with the rest of its type, by the
 rules above, with one difference: it is of the rows it was computed over.

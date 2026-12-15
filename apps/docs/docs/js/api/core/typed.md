@@ -144,8 +144,10 @@ value column.
 - `keys: {}` declares that no column picks out a row, and checks nothing.
   Without `keys`, the keys are not declared, and nothing is checked.
 - Typing rows that already declare keys keeps them, unless `keys` is given.
-  An operator's result does not keep its input's keys. A `derive` whose
-  function returns `typed(...)` rows declares its own.
+  An operator that only splits or filters the rows (`spread`, `stack`,
+  `filter`, ...) hands the keys on with them. A `derive` makes a new table:
+  it declares the keys its function's `typed(...)` rows declare, and none
+  otherwise.
 
 **`merge` and `per`.**
 
@@ -173,7 +175,8 @@ value column.
 - `Merge.constant` along a key is checked when a chart reads the rows, with
   the keys: rows that agree on every other key must agree on the value
   (`merge-not-constant`).
-- A visualization does not read the merges yet.
+- What reads the merges is below, in
+  [What reads the merges](#what-reads-the-merges).
 
 **`Cell`.**
 
@@ -321,7 +324,8 @@ value column.
   a column whose unit is a name alone (`"km²"`), since that says nothing
   about whether the amounts add up.
 - A size channel adds up its rows whenever it reads a column, even when a
-  group has one row. A pipeline op that folds the rows first
+  group has one row. A value of rows with keys combines by its merges
+  instead (see [What reads the merges](#what-reads-the-merges)). A pipeline op that folds the rows first
   (`field(x).mean()`, `.count()`) adds nothing.
 - `.count()`, `.distinct()` and `.normalize()` shares add up.
 - The difference of two amounts is in their unit (USD − USD is USD, °C − °C
@@ -347,6 +351,69 @@ value column.
 - The cells of `field(x).bin(p)` take `x`'s quantity. `.sum()` and `.mean()`
   keep the column's quantity. `.count()` is the quantity `"count"`.
 - An `axes` option's `title` replaces the inferred title.
+
+## What reads the merges
+
+Every visualization that combines a value's rows reads its merges. A value
+is a column `values` declares with a type. Any other column of the table,
+and every column of rows with no keys, is an undeclared number.
+
+- A [`stack`](/js/api/operators/stack) and a
+  [`tile`](/js/api/operators/tile) show the sum of their parts, so the value
+  they add needs `Merge.sum` along their `by` when it is a key, and along
+  every key when it is not. A value that combines otherwise is the
+  `cannot-sum` error. A stack is checked when the chart is laid out, a tile
+  when it is built. A stack in [`Coord.polar()`](/js/api/coords/polar), a
+  pie, is a stack.
+- A channel given a column name alone (`h: "price"` or `field("price")`)
+  over rows that differ in one or more keys draws the value's merge, in
+  place of the sum a size takes and the mean a position takes:
+
+  | The rows differ in | The channel draws                                                                                                                                                                                   |
+  | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | no key             | the sum or the mean, as for an undeclared number                                                                                                                                                    |
+  | one key            | the merge along it; `Merge.none` is the `cannot-combine` error                                                                                                                                      |
+  | two keys or more   | the merge, when it is `Merge.sum` along each, or the value has `per` (the sum, or `Σ value · bottom / Σ bottom`, the bottom combined along the same keys); any other mix is the `merge-order` error |
+
+- A fold written in the channel (`field(x).sum()`, `.mean()`, `.median()`)
+  is used as written. `field(x).sum()` over rows that differ in a key needs
+  `Merge.sum` along it, or it is the `cannot-sum` error.
+- A sum of a value checks its unit where it is taken (see `CanSum`). A
+  written `Merge.sum` is also checked when `typed` is called.
+- A sum of an undeclared number goes ahead and records the note
+  `assumed-sum` on the render's `view.diagnostics` (see
+  [render › Diagnostics](/js/api/core/render#diagnostics)). Notes are not
+  printed. The `strict` render option makes the note an error. A mark over
+  one row, and a fold written in the channel, sum nothing to note.
+
+```text
+error[cannot-sum] at stack({ by: "month" })
+  can't stack `stock` by month: stacking adds lengths, and `stock` does not combine along month: the same items are in more than one month.
+  stock: items; along warehouse: Merge.sum; along month: Merge.none("overlapping")
+  declared at values.stock.merge.month
+  fix: keep one month, or write the fold you mean, such as field("stock").mean()
+```
+
+```ts
+const inventory = typed(rows, {
+  keys: { warehouse: {}, month: Cell([Calendar.year, Calendar.month]) },
+  values: {
+    sold: Unit("items", { traits: [Trait.summable()] }),
+    stock: { unit: "items", merge: { month: Merge.none("overlapping") } },
+    price: { unit: Unit("USD"), per: "sold" },
+  },
+});
+
+// One bar per month over both warehouses: the mean of price weighted by sold.
+chart(inventory)
+  .flow(spread({ by: "month", dir: "x" }))
+  .mark(rect({ h: "price" }));
+
+// Refused: stock does not combine along month.
+chart(inventory)
+  .flow(spread({ by: "warehouse", dir: "x" }), stack({ by: "month", dir: "y" }))
+  .mark(rect({ h: "stock" }));
+```
 
 ## Example
 

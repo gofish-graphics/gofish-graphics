@@ -28,6 +28,12 @@ data `h`, or another stack. A part sized in pixels or by its content (a
 is an error that names the part. Parts like these only touch. Lay them out
 with [`spread`](/python/api/operators/spread)`(dir=..., spacing=0)`.
 
+The parts' amounts are added, so a value of [`typed`](/python/api/core/typed)
+rows with keys needs `Merge.sum` along the stack's `by` when it is a key, and
+along every key when it is not. Stacking a value that combines otherwise is
+the `cannot-sum` error, raised when the chart is laid out (see
+[typed › What reads the merges](/python/api/core/typed#what-reads-the-merges)).
+
 ## Signature
 
 ```python

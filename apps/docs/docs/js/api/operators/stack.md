@@ -29,6 +29,12 @@ with a data `h`, or another stack. A part sized in pixels or by its content (a
 it is an error that names the part. Parts like these only touch. Lay them out
 with [`spread`](/js/api/operators/spread)`({ dir, spacing: 0 })`.
 
+The parts' amounts are added, so a value of [`typed`](/js/api/core/typed)
+rows with keys needs `Merge.sum` along the stack's `by` when it is a key, and
+along every key when it is not. Stacking a value that combines otherwise is
+the `cannot-sum` error, raised when the chart is laid out (see
+[typed › What reads the merges](/js/api/core/typed#what-reads-the-merges)).
+
 ## Signature
 
 ```ts

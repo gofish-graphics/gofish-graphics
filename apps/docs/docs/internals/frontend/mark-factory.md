@@ -103,7 +103,16 @@ needs one.
 
 `inferSize` and `inferPos` are two instantiations of one numeric-inference
 factory, `inferNumeric(agg)` — they differ only in the aggregation
-(`sumIn` vs `meanOf`, `fieldExpr.ts`). `agg` also gets the column's
+(`sumIn` vs `meanOf`, `fieldExpr.ts`), which `agg` holds with whether it sums
+and the channel's name for errors. Before it folds, a channel given a column
+name alone over a value of a table with keys draws the value's merges
+(`combineRows`, see [Underlying
+Space](/internals/core/underlying-space)), and a sum of several rows of an
+undeclared column reports the note `assumed-sum`. Both name the channel by
+its site, `rect({ h: "price" })` (`channelSite`), which `CHANNEL_INFER`
+takes as a fourth argument. `buildCreatedMark` runs the channels in a
+`collectNotes` scope and keeps the notes on the node it builds
+(`GoFishNode.notes`). `agg` also gets the column's
 quantity, so `inferSize`'s sum checks that the column's unit can be summed
 (`sumIn`, #1197). When a pipeline op already folded the rows
 (`evalFieldValues` reports it as `folded`), the channel takes the op's value
@@ -533,7 +542,7 @@ Today's channels are `"size"` and `"color"`. To add (say) `"angle"`:
 
 1. Add `"angle"` to the `ChannelType` union in `channels.ts`.
 2. If a numeric aggregation fits, instantiate the existing factory —
-   `export const inferAngle = inferNumeric(meanOf)` (or whatever aggregation
+   `export const inferAngle = inferNumeric({ fold: meanOf, sums: false, where: "An angle channel" })` (or whatever aggregation
    makes sense) — and measure tagging comes along for free. Otherwise write
    `inferAngle(accessor, data, column?)` next to it with the same signature.
 3. Extend `DeriveMarkProps`'s conditional with the input type for `"angle"`.

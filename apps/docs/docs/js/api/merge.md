@@ -67,9 +67,9 @@ count of distinct values does. The reason changes only the error's text.
 
 Each Merge is checked where `typed` is called:
 
-- `Merge.sum` needs a unit with `Trait.summable()`, a unit's name alone, or
-  no unit. It is checked along every declared key the value does not give
-  another Merge.
+- A written `Merge.sum` needs a unit with `Trait.summable()`, a unit's name
+  alone, or no unit. The default sum along a key is checked where something
+  sums the value.
 - `Merge.max` and `Merge.min` need numbers or levels with `Trait.ordered()`.
 - `Merge.first` and `Merge.last` need an ordered key: a `Cell` of a cutting
   of a line, such as `Cell([Calendar.year, Calendar.month])`, a time, amounts
@@ -81,7 +81,8 @@ Each Merge is checked where `typed` is called:
   the `merge-not-constant` error, which names both rows.
 
 Every key counts each of its cells once, so a bare `Merge.mean` is the plain
-mean. A visualization does not read the merges yet.
+mean. A stack, a tile, a channel over several rows and `field(x).sum()`
+read the merges: see [typed › What reads the merges](/js/api/core/typed#what-reads-the-merges).
 
 ## `Merge.sum`
 

@@ -159,7 +159,7 @@ Walking `createOperator.ts:391-415`:
    `Map<key, subdata>`. (Some operators also return `layoutOpts`, opts the
    split computed that get merged into the layout opts: `table`'s row/column
    labels, or a `stack`'s `origin` when its `by` column has `HasMidpoint`.) Each
-   leaf (always an array) is then re-tagged with `d`'s column types (`copyColumnTypes`,
+   leaf (always an array) is then re-tagged with `d`'s column types and keys (`copyColumnTypes`,
    see [Column
    types](/internals/core/underlying-space#column-types-typed-data)): a
    leaf is a fresh sub-array that wouldn't otherwise inherit them, so without
@@ -211,7 +211,10 @@ Walking `createOperator.ts:391-415`:
    there is no longer any field-name title _hint_ or fallback (the former
    `__axisFields` tag is gone).
 6. **Combine** — call the low-level `layout` with the encoded opts and the
-   array of child nodes.
+   array of child nodes (`layOut`). The notes the channels found (a sum of an
+   undeclared column, `assumed-sum`) and the ones the layout call finds (a
+   `tile`'s sum) are collected in a `collectNotes` scope and kept on the node
+   built (`GoFishNode.notes`), for the render to read.
 
 ### Combinator form (`spread({ dir }, [m1, m2, m3])`)
 

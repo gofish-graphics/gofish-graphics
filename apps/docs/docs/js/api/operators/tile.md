@@ -132,4 +132,8 @@ chart(countryPopulations)
   `sort: "desc"`, that is the largest tile.
 - A `tile` accepts a **flat list of children**; for multi-level treemaps, chain one `tile(...)` per level in `.flow(...)`, or nest `tile(...)` calls.
 - A `tile` with no size of its own fills the shape its parent hands it: a cell of the `tile` around it, or the shape of an `enclose` around it.
+- The tiles' sizes are added, so a `size` read from a value of
+  [`typed`](/js/api/core/typed) rows with keys needs `Merge.sum` along the
+  tile's `by` (every key, when it is not a key), or it is the `cannot-sum`
+  error (see [typed › What reads the merges](/js/api/core/typed#what-reads-the-merges)).
 - In the combinator form, `size` is an **explicit array**, one weight per child in child order — it does not read back off each child's bound datum.
