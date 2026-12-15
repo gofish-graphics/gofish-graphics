@@ -299,7 +299,7 @@ const rangeKey = (range: ColorConfig): string => {
 const literalColors = new Map<string, boolean>();
 
 /** Whether a value is written as a literal CSS color: it starts as a hex,
- *  `rgb` or `hsl` color does and parses as one, so a category such as
+ *  `rgb` or `hsl` color does, and a hex one parses, so a category such as
  *  `"#1"` is not one. A named color (`"red"`) is not one either, since a
  *  column of categories may hold such words. Such a value is drawn as
  *  itself under every range: it never joins a color domain, so it takes no
@@ -309,11 +309,13 @@ const isLiteralColor = (color: unknown): boolean => {
   if (typeof color !== "string") return false;
   let known = literalColors.get(color);
   if (known === undefined) {
+    // Only the hex form is checked by parsing: `rgb(` and `hsl(` take CSS
+    // the parser does not read (`rgb(var(--brand))`), and no category is
+    // written that way.
     known =
-      (color.startsWith("#") ||
-        color.startsWith("rgb") ||
-        color.startsWith("hsl")) &&
-      parseColor(color) !== undefined;
+      color.startsWith("rgb") ||
+      color.startsWith("hsl") ||
+      (color.startsWith("#") && parseColor(color) !== undefined);
     literalColors.set(color, known);
   }
   return known;
@@ -425,9 +427,8 @@ const hasNumbers = (domain: Pick<ColorDomain, "values">): boolean =>
  * value's place among the levels the unit declares. A palette entry that
  * is itself such a value is resolved the same way, so
  * `Color.palette({ yes: Tone("accent") })` draws the theme's accent; a
- * loop is an error. Undefined when the range has no paint for it (a
- * gradient, which needs a domain of numbers a hand-written value does not
- * have).
+ * loop is an error. Under a gradient the value is placed among the numbers
+ * its unit declares; undefined when the unit declares none.
  */
 const roleColor = (
   value: DatumValueImpl,
@@ -443,7 +444,16 @@ const roleColor = (
     names: new Set(colorNames(value)),
     values: levels.length > 0 ? [...levels] : [v],
   });
-  if (range._tag === "gradient") return undefined;
+  if (range._tag === "gradient") {
+    // A hand-written value has no collected domain, so a gradient places
+    // it among the numbers its unit declares.
+    const numbers = levels.filter((l): l is number => typeof l === "number");
+    if (typeof v !== "number" || numbers.length === 0) return undefined;
+    return createGradientScale(range, [
+      Math.min(...numbers),
+      Math.max(...numbers),
+    ])(v);
+  }
   const i = Math.max(0, levels.indexOf(v as Level));
   const paint = assignPaletteColor(range, String(v), i);
   if (!isUnitValue(paint)) return paint;

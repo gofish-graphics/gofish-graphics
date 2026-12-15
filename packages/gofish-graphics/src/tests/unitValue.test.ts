@@ -148,6 +148,23 @@ async function main() {
       back
     );
 
+  // A unit of numbered levels with no color stated meets the theme's
+  // gradient: a hand-written value is placed among the unit's numbers.
+  const Cyl = Unit("cyl", { domain: Domain.discrete([4, 6, 8]) });
+  const cylDl = await chart(rows)
+    .flow(spread({ by: "k", dir: "x" }))
+    .mark(rect({ h: "v", fill: Cyl(8) }))
+    .toDisplayList({ w: 200, h: 100 });
+  const cylFills = items(cylDl)
+    .filter((i) => i.kind === "rect" && i.datum?.[0]?.k !== undefined)
+    .map((i) => i.style?.fill);
+  check(
+    "a numbered unit value under the theme's gradient keeps a fill",
+    cylFills.length === 2 &&
+      cylFills.every((f) => typeof f === "string" && f !== "none"),
+    cylFills
+  );
+
   report();
 }
 
