@@ -87,11 +87,12 @@ gf.chart(nightingale, {
   },
   {
     id: "strata",
-    loupe: { x: 0.19, y: 0.18, zoom: 4, at: [0.45, 1.3] },
+    loupe: { x: 0.25, y: 0.68, zoom: 3.5, at: [0.5, 2] },
     title: "Stratigraphic Column",
     code: `
 const bar = (x, y, w, h) => gf.rect({ x, y, w, h, fill: "black" });
-const stone = (cx, cy, r) => gf.circle({ cx, cy, r, fill: "white", stroke: "black" });
+const ink = { fill: "white", stroke: "black", strokeWidth: 1 };
+const stone = (cx, cy, r) => gf.circle({ cx, cy, r, ...ink });
 const pebbles = gf.layer([stone(4, 4, 3.5), stone(12, 9, 2.5)]);
 const dashes = gf.layer([bar(0, 0, 7, 1), bar(6, 4, 7, 1)]);
 const bricks = gf.layer([bar(0, 0, 16, 0.8), bar(0, 0, 0.8, 5), bar(0, 5, 16, 0.8), bar(8, 5, 0.8, 5)]);
@@ -109,7 +110,7 @@ gf.chart(strata, {
   }),
 })
   .flow(gf.stack({ by: "bed", dir: "y", alignment: "start" }))
-  .mark(gf.rect({ h: "thickness", w: "grain", fill: "rock", stroke: "black" }))
+  .mark(gf.rect({ h: "thickness", w: "grain", fill: "rock", stroke: "black", strokeWidth: 1 }))
   .render(root);
 `,
     excerpt: [
@@ -145,7 +146,7 @@ gf.chart(seafood, { w: 420, h: 190 })
   },
   {
     id: "actual-projected",
-    loupe: { x: 0.57, y: 0.27, zoom: 3.5, at: [0.5, -1] },
+    loupe: { x: 0.57, y: 0.27, zoom: 3.5, at: [2, 0.62] },
     title: "Actual Versus Projected",
     code: `
 gf.chart(sales, {
