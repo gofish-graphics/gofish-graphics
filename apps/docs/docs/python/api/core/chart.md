@@ -354,9 +354,10 @@ other values of a mixed column take the palette's slots in order. A column
 whose values are all colors states no color of its own:
 `{"hex": {"color": ...}}` is an error.
 
-A key is always a unit's name. A column in a unit the
-[`schema`](/python/api/core/schema) declares is keyed by the unit's name,
-which covers every column in it: with `schema={"price": "usd", "cost": "usd"}`,
+A key is always a unit's name. A column in a unit its
+[`typed`](/python/api/core/typed) entry declares is keyed by the unit's name,
+which covers every column in it: with
+`typed(rows, values={"price": "usd", "cost": "usd"})`,
 `scales={"usd": {"domain": [0, 200]}}` states the domain of both. A column
 in no declared unit is its own unit, keyed by its name, as `rain` and
 `species` are above. This holds for every part of an entry, and for a
@@ -374,7 +375,7 @@ message:
   draws through a part the entry states. The theme states the color of
   [`tone`](/python/api/core/theme), so a column named `tone` used as a fill
   is an error. Give the column a unit of its own:
-  `schema={"tone": Unit("mood")}`. With no such key there is nothing to
+  `typed(rows, values={"tone": Unit("mood")})`. With no such key there is nothing to
   confuse: a column named `count` beside `field("w").count()` is fine until
   a chart states `scales={"count": ...}`.
 

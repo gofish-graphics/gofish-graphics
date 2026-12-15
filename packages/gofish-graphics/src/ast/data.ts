@@ -90,7 +90,7 @@ type DatumValue = {
 };
 
 /** The WIRE shape of a value of a unit written by hand (`Tone("muted")`):
- *  the unit's type, as a schema's wire record writes it, and the value. */
+ *  the unit's type, as a column type's wire record writes it, and the value. */
 export type UnitValueWire = {
   type: "unitValue";
   unit: ColumnType;
@@ -174,7 +174,7 @@ export class DatumValueImpl {
   toJSON(): DatumValue | UnitValueWire {
     // A value of a unit written by hand (`Tone("muted")`, schema.ts's
     // `unitValue`) has a unit's type and no column: the wire carries the
-    // type, since no schema declares it.
+    // type, since no column type declares it.
     if (this.field === undefined && this.fieldType !== undefined)
       return { type: "unitValue", unit: this.fieldType, value: this.datum };
     return {

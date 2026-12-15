@@ -33,8 +33,8 @@ chart(data, {
 **Built-in schemes:** `"viridis"`, `"blues"`, `"reds"`
 
 A gradient takes no other options. Over a field whose unit diverges from a
-value (`Trait.diverging(midpoint)` in the chart's
-[`schema`](/js/api/core/schema)), the middle stop sits at the midpoint. Both
+value (`Trait.diverging(midpoint)` in its
+[`typed`](/js/api/core/typed) entry), the middle stop sits at the midpoint. Both
 sides change color at one rate per unit of data, so the side farther from the
 midpoint reaches its end stop and the other stops short. Over any other field,
 the stops are spread evenly over the domain. A second argument is an error
@@ -42,12 +42,16 @@ that shows the type spelling.
 
 ```ts
 // Anomalies from -1.2 to 0.5: white at 0, the blue end at -1.2
-chart(anomalies, {
-  schema: { anomaly: Unit({ traits: [Trait.diverging(0)] }) },
-  scales: {
-    anomaly: { color: Color.gradient(["#2166ac", "#ffffff", "#b2182b"]) },
-  },
-});
+chart(
+  typed(anomalies, {
+    values: { anomaly: Unit({ traits: [Trait.diverging(0)] }) },
+  }),
+  {
+    scales: {
+      anomaly: { color: Color.gradient(["#2166ac", "#ffffff", "#b2182b"]) },
+    },
+  }
+);
 ```
 
 The colorbar shows the domain only, here -1.2 to 0.5.

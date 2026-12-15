@@ -20,6 +20,7 @@ import {
   Binning,
   Constraint,
   Unit,
+  typed,
   Trait,
   Tone,
   Theme,
@@ -883,14 +884,18 @@ export const CorpusDiverging: StoryObj = {
 export const CorpusDivergingPadded: StoryObj = {
   render: () =>
     corpus((container) =>
-      chart(anomalies, {
-        schema: { anomaly: Unit({ traits: [Trait.diverging(0)] }) },
-        scales: {
-          anomaly: {
-            color: Color.gradient(["#2166ac", "#f7f7f7", "#b2182b"]),
+      chart(
+        typed(anomalies, {
+          values: { anomaly: Unit({ traits: [Trait.diverging(0)] }) },
+        }),
+        {
+          scales: {
+            anomaly: {
+              color: Color.gradient(["#2166ac", "#f7f7f7", "#b2182b"]),
+            },
           },
-        },
-      })
+        }
+      )
         .flow(spread({ by: "year", dir: "x", spacing: 1 }))
         .mark(rect({ w: 28, h: 40, fill: "anomaly" }))
         .render(container)
@@ -939,16 +944,20 @@ export const DivergingBarsExtent: StoryObj = {
 export const DivergingBarsSymmetric: StoryObj = {
   render: () =>
     corpus((container) =>
-      chart(signedAnomaly, {
-        w: 260,
-        h: 160,
-        schema: { a: Unit({ traits: [Trait.diverging(0)] }) },
-        scales: {
-          continuous: {
-            color: Color.gradient(["#2166ac", "#f7f7f7", "#b2182b"]),
+      chart(
+        typed(signedAnomaly, {
+          values: { a: Unit({ traits: [Trait.diverging(0)] }) },
+        }),
+        {
+          w: 260,
+          h: 160,
+          scales: {
+            continuous: {
+              color: Color.gradient(["#2166ac", "#f7f7f7", "#b2182b"]),
+            },
           },
-        },
-      })
+        }
+      )
         .flow(spread({ by: "year", dir: "x", spacing: 2 }))
         .mark(rect({ h: "a", fill: "a" }))
         .render(container)
@@ -1093,12 +1102,11 @@ const flags = [
   { team: "Blues", wins: 15, hex: "#4e79a7", tone: "cool" },
   { team: "Greens", wins: 7, hex: "#59a14f", tone: "cool" },
 ];
-const flagBars = (fill: string, scales?: object, schema?: object) =>
-  chart(flags, {
+const flagBars = (fill: string, scales?: object, values?: object) =>
+  chart(values ? typed(flags, { values } as any) : flags, {
     w: 260,
     h: 160,
     ...(scales ? { scales } : {}),
-    ...(schema ? { schema } : {}),
   })
     .flow(spread({ by: "team", dir: "x" }))
     .mark(rect({ h: "wins", fill }));

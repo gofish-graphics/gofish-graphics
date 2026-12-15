@@ -567,7 +567,7 @@ const checkUnitNames = (
         `The column "${column}" has the same name as the unit ` +
           `"${column}", and ${where} states scales.${column}, which would ` +
           `name both; give the column a unit of its own: ` +
-          `schema: { ${column}: Unit("<name>") }.`
+          `typed(rows, { values: { ${column}: Unit("<name>") } }).`
       );
     }
   }

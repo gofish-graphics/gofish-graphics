@@ -67,7 +67,7 @@ The themes state the same text styles, in `em` of one base size:
 
 ## Behavior
 
-- `Tone` and `TextStyle` are units declared with [`Unit`](/js/api/core/schema),
+- `Tone` and `TextStyle` are units declared with [`Unit`](/js/api/core/typed),
   and a value of one is the unit called with a value. It takes a color from
   the `tone` scale of its scope, as a field's value takes one from its
   field's scale. It never draws a legend.

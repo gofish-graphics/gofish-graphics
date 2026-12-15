@@ -2027,8 +2027,10 @@ async function midpoints() {
   const stops = ["#2166ac", "#f7f7f7", "#b2182b"];
   const anomalies = [-1.2, -0.5, 0, 0.5].map((a, i) => ({ year: `y${i}`, a }));
   const diverging = { a: Unit({ traits: [Trait.diverging(0)] }) };
-  const cells = (gradient: any, schema?: object, legend = false) =>
-    chart(anomalies, { schema, scales: { a: { color: gradient } } } as any)
+  const cells = (gradient: any, values?: object, legend = false) =>
+    chart(values ? typed(anomalies, { values } as any) : anomalies, {
+      scales: { a: { color: gradient } },
+    })
       .flow(spread({ by: "year", dir: "x" }))
       .mark(rect({ w: 10, h: 10, fill: "a" }))
       .toDisplayList({ legend, axes: false });
@@ -2088,8 +2090,7 @@ async function midpoints() {
     (await cells(Color.gradient("blues"), diverging)) !== undefined
   );
   const kindKey = fillsByKey(
-    await chart(anomalies, {
-      schema: diverging,
+    await chart(typed(anomalies, { values: diverging }), {
       scales: { continuous: { color: Color.gradient(stops) } },
     })
       .flow(spread({ by: "year", dir: "x" }))
@@ -2128,7 +2129,7 @@ async function midpoints() {
     { q: "A", r: "yes", n: 4 },
   ];
   const bars = (items(
-    await chart(votes, { w: 200, h: 100, schema: { r: likert } })
+    await chart(typed(votes, { values: { r: likert } }), { w: 200, h: 100 })
       .flow(stack({ by: "r", dir: "x" }))
       .mark(rect({ w: "n", h: 10 }))
       .toDisplayList({ legend: false, axes: false })
@@ -2640,12 +2641,12 @@ async function unitKeys() {
     { item: "a", price: 40, cost: 10, qty: 3 },
     { item: "b", price: 60, cost: 30, qty: 5 },
   ];
-  const twoCharts = (scales: object, schema: object) =>
+  const twoCharts = (scales: object, values: object) =>
     spread({ dir: "x" }, [
-      chart(prices, { w: 120, h: 100, schema, scales })
+      chart(typed(prices, { values } as any), { w: 120, h: 100, scales })
         .flow(spread({ by: "item", dir: "x" }))
         .mark(rect({ h: "price" })),
-      chart(prices, { w: 120, h: 100, schema, scales })
+      chart(typed(prices, { values } as any), { w: 120, h: 100, scales })
         .flow(spread({ by: "item", dir: "x" }))
         .mark(rect({ h: "cost" })),
     ]).toDisplayList({ w: 300, h: 140 });
@@ -2668,8 +2669,7 @@ async function unitKeys() {
     byColumn
   );
   const byColor = await thrown(() =>
-    chart(prices, {
-      schema: { qty: "pieces" },
+    chart(typed(prices, { values: { qty: "pieces" } }), {
       scales: { qty: { color: Color.gradient("blues") } },
     })
       .flow(spread({ by: "item", dir: "x" }))
@@ -2702,8 +2702,8 @@ async function unitKeys() {
     { team: "Reds", wins: 12, tone: "warm" },
     { team: "Blues", wins: 15, tone: "cool" },
   ];
-  const toneBars = (schema?: object) =>
-    chart(flags, { w: 200, h: 100, ...(schema ? { schema } : {}) })
+  const toneBars = (values?: object) =>
+    chart(values ? typed(flags, { values } as any) : flags, { w: 200, h: 100 })
       .flow(spread({ by: "team", dir: "x" }))
       .mark(rect({ h: "wins", fill: "tone" }))
       .toDisplayList({ axes: false, legend: false });
@@ -2778,7 +2778,7 @@ async function unitKeys() {
     { t: "2024-02-01", instant: 4 },
   ];
   const instant = await thrown(() =>
-    chart(times, { schema: { t: Unit.time() } })
+    chart(typed(times, { values: { t: Unit.time() } }))
       .flow(scatter({ x: "t", y: "instant" }))
       .mark(circle({ r: 3 }))
       .toDisplayList({ w: 200, h: 100 })

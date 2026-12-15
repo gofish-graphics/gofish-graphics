@@ -533,11 +533,10 @@ class TestColorConfig:
             Color.gradient("blues", midpoint=0)
         anomaly = Unit(traits=[Trait.diverging(0)])
         c = chart(
-            [{"year": "a", "anomaly": -1.2}],
-            schema={"anomaly": anomaly},
+            typed([{"year": "a", "anomaly": -1.2}], values={"anomaly": anomaly}),
             scales={"anomaly": {"color": g}},
         ).mark(rect(w=10, h=10, fill="anomaly"))
-        assert c.to_ir()["root"]["options"]["schema"]["anomaly"] == {
+        assert c.to_ir()["root"]["data"]["values"]["anomaly"] == {
             "HasMidpoint": {"at": 0}
         }
         assert repr(anomaly) == "Unit(traits=[Trait.diverging(0)])"
