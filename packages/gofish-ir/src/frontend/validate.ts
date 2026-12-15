@@ -220,6 +220,19 @@ function walkLayerChain(
   rejectUnknown(node, ["type", "tiers", "origin", "meta"], path, ctx);
 }
 
+/** The traits of a value's column type whose shape the IR declares
+ *  ({@link TableRef}): `HasMerge`, its `merge` (one Merge for every key, or a
+ *  record of them by key name), and `HasPer`, the column its `per` names. */
+const VALUE_TRAIT_TYPES = {
+  HasMerge: t.object({
+    merge: {
+      type: t.union(t.ref("Merge"), t.record(t.ref("Merge"))),
+      required: true,
+    },
+  }),
+  HasPer: t.object({ per: { type: t.string, required: true } }),
+};
+
 function walkData(node: unknown, path: string, ctx: Context): void {
   if (!isObject(node)) {
     ctx.errors.push({ path, message: "expected object" });
@@ -239,8 +252,20 @@ function walkData(node: unknown, path: string, ctx: Context): void {
         optionalField(node, group, path, ctx, (v, p) => {
           expectObject(v, p, ctx);
           if (isObject(v))
-            for (const [column, type] of Object.entries(v))
+            for (const [column, type] of Object.entries(v)) {
               expectObject(type, `${p}.${column}`, ctx);
+              // A value's merges and its `per` have a shape the IR knows;
+              // the rest of a column type is the JS side's to check.
+              if (isObject(type))
+                for (const [trait, record] of Object.entries(VALUE_TRAIT_TYPES))
+                  if (type[trait] !== undefined)
+                    walkFieldType(
+                      record,
+                      type[trait],
+                      `${p}.${column}.${trait}`,
+                      ctx
+                    );
+            }
         });
       rejectUnknown(node, ["type", "id", "keys", "values"], path, ctx);
       return;
@@ -300,6 +325,15 @@ function walkDescriptorFields(
 /** Whether `value` is of the JSON kind a field type takes (a number, a
  *  string, an object, ...), whatever its finer constraints. A channel, a
  *  ref, or `any` takes values of several kinds, so it is never singled out. */
+/** The field types whose values are never objects. */
+const SCALAR_KINDS: ReadonlySet<FieldType["kind"]> = new Set([
+  "number",
+  "string",
+  "enum",
+  "boolean",
+  "literal",
+]);
+
 function sameKind(type: FieldType, value: unknown): boolean {
   switch (type.kind) {
     case "number":
@@ -388,8 +422,14 @@ function walkFieldType(
       // every branch a ref tagged by its `type`, as `field(...)` and
       // `struct(...)` are): the value's tag picks the one branch to check it
       // against, as the Python generator's `_to_wire` does, so an unknown
-      // tag and a bad param each get their own message.
-      const tagged = taggedBranches(type.options);
+      // tag and a bad param each get their own message. An object is
+      // matched against the union's branches that can hold one, so a union
+      // of a name and tagged objects (`by`) still dispatches on the tag.
+      const tagged = taggedBranches(
+        isObject(value)
+          ? type.options.filter((b) => !SCALAR_KINDS.has(b.kind))
+          : type.options
+      );
       if (tagged !== null) {
         const { key, byTag } = tagged;
         if (!isObject(value)) {

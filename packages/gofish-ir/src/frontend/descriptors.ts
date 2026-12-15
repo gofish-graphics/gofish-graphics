@@ -1398,11 +1398,59 @@ export const STRATEGIES = {
       },
     },
   },
+  Merge: {
+    doc: "How the entries of a value column from two cells of a key combine: the value of a `typed` value's `merge` option, one Merge for every key or a record of them by key name. A key the record does not name sums.",
+    kinds: {
+      sum: {
+        doc: "The sum of the entries. The default. The column's unit must add (`Trait.summable()`, or a unit whose traits are unknown).",
+        params: {},
+      },
+      max: {
+        doc: "The largest entry. The column's values must be ordered: numbers, or ordered levels.",
+        params: {},
+      },
+      min: {
+        doc: "The smallest entry. The column's values must be ordered: numbers, or ordered levels.",
+        params: {},
+      },
+      first: {
+        doc: "The entry of the earliest cell along the key. The key must be ordered: a `Cell` of a cutting of a line, a time, numbers, or a unit with `Trait.ordered()`.",
+        params: {},
+      },
+      last: {
+        doc: "The entry of the latest cell along the key. The key must be ordered, as for `first`.",
+        params: {},
+      },
+      constant: {
+        doc: "The value every cell holds. The rows that agree on every other key must agree on the value, which is checked against the data.",
+        params: {},
+      },
+      mean: {
+        doc: "The mean of the entries. Bare, each cell counts once.",
+        params: {
+          weight: {
+            type: t.string,
+            doc: "A value column of the same table to weight each entry by.",
+          },
+        },
+      },
+      none: {
+        doc: "No combination: combining the entries is an error.",
+        positional: ["reason"],
+        params: {
+          reason: {
+            type: t.enum("overlapping", "holistic"),
+            doc: 'Why, for the error: "overlapping", the same things are in more than one cell; "holistic", the combination needs the raw rows, as a median or a count of distinct values does.',
+          },
+        },
+      },
+    },
+  },
 } satisfies Record<string, StrategyFamily>;
 
 /** The name of a strategy family: `"Effect"`, `"Tiling"`, `"Overlap"`,
  *  `"Curve"`, `"Binning"`, `"Calendar"`, `"Shape"`, `"Placement"`,
- *  `"Baseline"`, `"Spacing"` or `"Pattern"`. */
+ *  `"Baseline"`, `"Spacing"`, `"Pattern"` or `"Merge"`. */
 export type StrategyFamilyName = keyof typeof STRATEGIES;
 
 /** The `Binning` kinds by the key they bin: one field, `field(x).bin(b)`, whose

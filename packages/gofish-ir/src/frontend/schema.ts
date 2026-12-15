@@ -173,8 +173,11 @@ export type DataIR = TableRef | SelectRefIR | { type: "previous-tier" };
  *  wire form, a record keyed by trait name (e.g. `{ HasLevels: { levels } }`,
  *  `{}` for a key with no type). `keys` names the columns that together pick
  *  out one row; absent, the keys are not declared, and `{}` declares that no
- *  column does. The types are on the reference, not on the table, so one
- *  table can be typed differently by two charts. */
+ *  column does. A value's record may hold its merges, `HasMerge: { merge }`
+ *  (one {@link MergeIR} for every key, or a record of them by key name), and
+ *  the column its `per` names, `HasPer: { per }`. The types are on the
+ *  reference, not on the table, so one table can be typed differently by two
+ *  charts. */
 export type TableRef = {
   type: "table";
   id: string;
@@ -730,6 +733,21 @@ export type SpacingIR =
       distance: number | LengthIR;
       at?: AlignAnchorIR;
     };
+
+/** How the entries of a value column from two cells of a key combine, made
+ *  by a member of the `Merge` family (`Merge.sum`, `Merge.mean({ weight })`,
+ *  `Merge.none("overlapping")`, ...): a `typed` value's `merge`, one for every
+ *  key or one per key. On the wire it rides the value's column type, under
+ *  `HasMerge` ({@link TableRef}). */
+export type MergeIR =
+  | { kind: "sum" }
+  | { kind: "max" }
+  | { kind: "min" }
+  | { kind: "first" }
+  | { kind: "last" }
+  | { kind: "constant" }
+  | { kind: "mean"; weight?: string }
+  | { kind: "none"; reason?: "overlapping" | "holistic" };
 
 /** How a path runs through its points, made by a call in the `Curve` family
  *  (`Curve.monotone()`, `Curve.arc({ direction: "down" })`, ...). */

@@ -97,7 +97,7 @@ for the API.
               "additionalProperties": {
                 "type": "object"
               },
-              "description": "The column types the rows were typed with (typed(rows, { values })), keyed by column name, each a record keyed by trait name."
+              "description": "The column types the rows were typed with (typed(rows, { values })), keyed by column name, each a record keyed by trait name. A value's record may hold its merges, HasMerge: { merge }, one Merge for every key or a record of them by key name, and the column its per names, HasPer: { per }."
             }
           },
           "description": "Rows of the chart's own, by id: they travel beside the IR (a document's tables, or a Python host's Arrow tables), with the column types they were typed with."
@@ -6168,6 +6168,91 @@ for the API.
         }
       ],
       "description": "A paint that repeats a picture, the unit, across the shape it fills or strokes: the value `fill` and `stroke` take beside a color, and a value a `Color.palette` may hold. `repeat` repeats any mark but text; `lines`, `cross`, `dots` and `solid` are named cases of it. A pattern is anchored to the page by default, so it runs unbroken across neighboring shapes that share it, and it is not bent by a coordinate transform."
+    },
+    "Merge": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "sum"
+            }
+          },
+          "required": ["kind"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "max"
+            }
+          },
+          "required": ["kind"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "min"
+            }
+          },
+          "required": ["kind"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "first"
+            }
+          },
+          "required": ["kind"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "last"
+            }
+          },
+          "required": ["kind"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "constant"
+            }
+          },
+          "required": ["kind"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "mean"
+            },
+            "weight": {
+              "type": "string",
+              "description": "A value column of the same table to weight each entry by."
+            }
+          },
+          "required": ["kind"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "none"
+            },
+            "reason": {
+              "enum": ["overlapping", "holistic"],
+              "description": "Why, for the error: \"overlapping\", the same things are in more than one cell; \"holistic\", the combination needs the raw rows, as a median or a count of distinct values does."
+            }
+          },
+          "required": ["kind"]
+        }
+      ],
+      "description": "How the entries of a value column from two cells of a key combine: the value of a `typed` value's `merge` option, one Merge for every key or a record of them by key name. A key the record does not name sums."
     }
   }
 }

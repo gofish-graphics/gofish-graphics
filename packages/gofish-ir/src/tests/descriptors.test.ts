@@ -59,6 +59,7 @@ import type {
   TilingIR,
   BaselineIR,
   EffectIR,
+  MergeIR,
 } from "../frontend/schema.js";
 
 declare const process: { exit(code: number): never };
@@ -401,6 +402,16 @@ const SCHEMA_STRATEGY_KEYS: Record<
       anchor: true,
     },
   } satisfies StrategyKeys<PatternIR>,
+  Merge: {
+    sum: {},
+    max: {},
+    min: {},
+    first: {},
+    last: {},
+    constant: {},
+    mean: { weight: true },
+    none: { reason: true },
+  } satisfies StrategyKeys<MergeIR>,
 };
 
 console.log(

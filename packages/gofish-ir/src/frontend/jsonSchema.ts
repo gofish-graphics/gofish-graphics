@@ -340,7 +340,7 @@ export const FRONTEND_IR_JSON_SCHEMA = {
               type: "object",
               additionalProperties: { type: "object" },
               description:
-                "The column types the rows were typed with (typed(rows, { values })), keyed by column name, each a record keyed by trait name.",
+                "The column types the rows were typed with (typed(rows, { values })), keyed by column name, each a record keyed by trait name. A value's record may hold its merges, HasMerge: { merge }, one Merge for every key or a record of them by key name, and the column its per names, HasPer: { per }.",
             },
           },
           description:
