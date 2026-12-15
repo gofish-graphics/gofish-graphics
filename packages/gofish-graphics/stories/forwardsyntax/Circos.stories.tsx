@@ -8,11 +8,9 @@ import type { Meta, StoryObj } from "@storybook/html";
 import { initializeContainer } from "../helper";
 import {
   chart,
-  circle,
   join,
   layer,
   rect,
-  scatter,
   spread,
   stack,
   Color,
@@ -84,18 +82,8 @@ const bins = chromosomes.flatMap(({ chrom, length }, c) => {
   return out;
 });
 
-/** Twenty scattered measurements on each chromosome. */
-const points = chromosomes.flatMap(({ chrom, length }, c) => {
-  const next = random(1001 + c);
-  return Array.from({ length: 20 }, () => ({
-    chrom,
-    pos: Math.round(length * next()),
-    score: Math.round(100 * next()) / 100,
-  }));
-});
-
 /** Every genomic coordinate is in megabases, so one scale reads them all. */
-const schema = { length: "Mb", size: "Mb", pos: "Mb" } as const;
+const schema = { length: "Mb", size: "Mb" } as const;
 
 const CHROMS = Color.palette({
   chr1: "#e15759",
@@ -148,13 +136,9 @@ export const Sectors: StoryObj = {
  *  lengths along theta, from the chromosome's start. */
 const tiles = () => stack({ by: "start", dir: "theta" });
 
-const scatterRing = () =>
-  chart({ h: 60 })
-    .flow(
-      join(points, { on: "chrom" }),
-      scatter({ dims: { theta: "pos", r: "score" } })
-    )
-    .mark(circle({ r: 1.5, fill: "#333" }));
+// A ring of scattered dots waits on a rule for pixel-sized dots on an
+// angle: today a dot's pixel size is read in the clock's units (radians),
+// which squashes the sectors.
 const heatRing = () =>
   chart({ color: HEAT })
     .flow(join(bins, { on: "chrom" }), tiles())
@@ -195,12 +179,12 @@ const genome = () =>
     h: 560,
   }).flow(spread({ by: "chrom", dir: "theta", spacing: 0.02 }));
 
-/** The rings of every sector: dots, a heat map, bars and the ideogram. */
+/** The rings of every sector: a heat map, bars and the ideogram. */
 export const Rings: StoryObj = {
   render: () => {
     const container = initializeContainer();
     genome()
-      .mark(sector([scatterRing(), heatRing(), barRing(), ideogram()]))
+      .mark(sector([heatRing(), barRing(), ideogram()]))
       .render(container);
     return container;
   },
@@ -217,7 +201,7 @@ export const Circos: StoryObj = {
     gallery: {
       title: "Circos",
       description:
-        "A synthetic eight-chromosome genome drawn as a Circos plot, with a ring of measurements, a heat map, bars and a banded ideogram in every chromosome's sector, and a megabase scale along each one.",
+        "A synthetic eight-chromosome genome drawn as a Circos plot, with a heat map, bars and a banded ideogram in every chromosome's sector, and a megabase scale along each one.",
     },
   },
   render: () => {
@@ -225,7 +209,6 @@ export const Circos: StoryObj = {
     genome()
       .mark(
         sector([
-          scatterRing(),
           heatRing(),
           barRing(),
           ideogram({ theta: { at: "end" } }),

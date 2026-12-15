@@ -10,11 +10,9 @@ from gofish import (
     Color,
     Coord,
     chart,
-    circle,
     join,
     layer,
     rect,
-    scatter,
     spread,
     stack,
 )
@@ -89,22 +87,10 @@ def _bins():
     return out
 
 
-def _points():
-    out = []
-    for c, row in enumerate(CHROMOSOMES):
-        nxt = _random(1001 + c)
-        for _ in range(20):
-            pos = _round(row["length"] * nxt())
-            score = _round(100 * nxt()) / 100
-            out.append({"chrom": row["chrom"], "pos": pos, "score": score})
-    return out
-
-
 BANDS = _bands()
 BINS = _bins()
-POINTS = _points()
 
-SCHEMA = {"length": "Mb", "size": "Mb", "pos": "Mb"}
+SCHEMA = {"length": "Mb", "size": "Mb"}
 
 CHROMS = Color.palette(
     {
@@ -151,12 +137,9 @@ def _tiles():
     return stack(by="start", dir="theta")
 
 
-def _scatter_ring():
-    return (
-        chart(h=60)
-        .flow(join(POINTS, on="chrom"), scatter(dims={"theta": "pos", "r": "score"}))
-        .mark(circle(r=1.5, fill="#333"))
-    )
+# A ring of scattered dots waits on a rule for pixel-sized dots on an
+# angle: today a dot's pixel size is read in the clock's units (radians),
+# which squashes the sectors.
 
 
 def _heat_ring():
@@ -202,7 +185,7 @@ def _genome():
 
 def story_rings():
     return (
-        _genome().mark(_sector([_scatter_ring(), _heat_ring(), _bar_ring(), _ideogram()])),
+        _genome().mark(_sector([_heat_ring(), _bar_ring(), _ideogram()])),
         {},
     )
 
@@ -212,7 +195,6 @@ def story_circos():
         _genome().mark(
             _sector(
                 [
-                    _scatter_ring(),
                     _heat_ring(),
                     _bar_ring(),
                     _ideogram({"theta": {"at": "end"}}),
