@@ -27,7 +27,12 @@ import {
 import { runLayout } from "../ast/gofish";
 import { inferPos, inferSize } from "../ast/channels";
 import { getValue } from "../ast/data";
-import { getTableKeys } from "../ast/schema";
+import {
+  getColumnTypes,
+  getTableKeys,
+  setColumnTypes,
+} from "../ast/schema";
+import { combine, isDeclaredValue } from "../ast/merge";
 import { check, items, report } from "./testHelpers";
 
 const Items = Unit("items", { traits: [Trait.summable()] });
@@ -507,6 +512,92 @@ async function main() {
       "a mark summing a unit that does not add along its default is refused",
       has(summed, `sums the column "t"`, `"°C"`),
       summed
+    );
+  }
+
+  console.log("\n# fixes from the review of #1480");
+  {
+    // Two rows in one month of a key of cells differ in their values but
+    // not in their cell, so the mark combines along warehouse only.
+    const oneMonth = typed(
+      [
+        { warehouse: "A", month: "2026-01-05", stock: 4 },
+        { warehouse: "B", month: "2026-01-20", stock: 6 },
+      ],
+      {
+        keys: { warehouse: {}, month: Cell(Calendar.month) },
+        values: {
+          stock: { unit: Items, merge: { month: Merge.none("overlapping") } },
+        },
+      }
+    );
+    const monthBar = await errorOf(() =>
+      heights(
+        chart(oneMonth)
+          .flow(spread({ by: "month", dir: "x" }))
+          .mark(rect({ h: "stock" }))
+      )
+    );
+    check(
+      "rows in one cell of a key do not differ along it",
+      monthBar === undefined,
+      monthBar
+    );
+
+    // A tiling's note reaches the render's list, and strict throws it.
+    const perWarehouse = typed(
+      [
+        { warehouse: "A", stock: 4 },
+        { warehouse: "B", stock: 6 },
+      ],
+      { keys: { warehouse: {} } }
+    );
+    const tiled = () =>
+      chart(perWarehouse)
+        .flow(tile({ by: "warehouse", size: "stock" }))
+        .mark(rect());
+    const tileNotes = await layoutOf(tiled());
+    check(
+      "a tiling's assumed-sum note is on the render's list",
+      tileNotes.diagnostics.some(
+        (d: any) =>
+          d.code === "assumed-sum" && d.site === `tile({ by: "warehouse" })`
+      ),
+      tileNotes.diagnostics
+    );
+    const tileStrict = await errorOf(() => layoutOf(tiled(), true));
+    check(
+      "strict throws a tiling's note",
+      has(tileStrict, `error[assumed-sum] at tile({ by: "warehouse" })`),
+      tileStrict
+    );
+
+    check(
+      "a mean whose weights add to 0 has no value",
+      combine(Merge.mean({ weight: "w" }), [5, 7], [0, 0]) === undefined
+    );
+
+    // An entry with no traits keeps the type the rows carry (a host
+    // decode's), and a host's HasInteger declares nothing.
+    const decoded = setColumnTypes(
+      [
+        { k: "a", n: 1 },
+        { k: "b", n: 2 },
+      ],
+      { k: { HasInteger: {} }, n: { HasInteger: {} } }
+    );
+    const kept = getColumnTypes(typed(decoded, { keys: { k: {} } }));
+    check(
+      "a key typed {} keeps the type it carries",
+      JSON.stringify(kept?.k) === `{"HasInteger":{}}`,
+      kept
+    );
+    check(
+      "a column typed only HasInteger is undeclared",
+      !isDeclaredValue(
+        { keys: ["k"], types: getColumnTypes(decoded)! },
+        "n"
+      )
     );
   }
 

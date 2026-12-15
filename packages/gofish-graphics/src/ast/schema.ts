@@ -934,8 +934,16 @@ export const copyColumnTypes = <T>(target: T, source: unknown): T => {
     : target;
 };
 
-const showLevel = (level: unknown): string =>
+export const showLevel = (level: unknown): string =>
   typeof level === "string" ? JSON.stringify(level) : String(level);
+
+/** A row's key, as a message quotes it: its one key's value, or the tuple
+ *  of its keys' values (`("North", "2026-01")`). */
+export const showRowKey = (row: unknown, keys: readonly string[]): string => {
+  const r = (row ?? {}) as Record<string, unknown>;
+  const parts = keys.map((k) => showLevel(r[k]));
+  return parts.length === 1 ? parts[0] : `(${parts.join(", ")})`;
+};
 
 /** The loud error for values of a column with levels that its levels do
  *  not list. The user defines the levels, so GoFish never guesses where a
@@ -1038,7 +1046,8 @@ function entriesOf(
 /**
  * `rows`, typed: a copy of the array carrying the column types `keys` and
  * `values` declare, over the types `rows` already carries (a declared
- * column's type replaces the one it had). Each entry is checked here, as it
+ * column's type replaces the one it had; an entry with no traits, `{}`,
+ * declares none and keeps it). Each entry is checked here, as it
  * is written ({@link columnTypeOf}). The copy leaves the caller's array
  * untyped, so one array can feed charts typed differently, and shares its
  * rows.
@@ -1096,8 +1105,13 @@ export function typed<T>(rows: readonly T[], options: TypedOptions = {}): T[] {
   for (const [column, entry] of [
     ...Object.entries(keys),
     ...Object.entries(values),
-  ])
-    types[column] = columnTypeOf(column, entry);
+  ]) {
+    const type = columnTypeOf(column, entry);
+    // An entry with no traits (`{}`) declares no type, so the column keeps
+    // the one it carries (a host decode's time or integer).
+    if (Object.keys(type).length > 0 || types[column] === undefined)
+      types[column] = type;
+  }
   checkTableMerges(types, keyNames, (column) =>
     rows.some((r) => r != null && typeof r === "object" && column in r)
   );
@@ -1106,35 +1120,41 @@ export function typed<T>(rows: readonly T[], options: TypedOptions = {}): T[] {
 
 /** How a key value is compared: its type and its text, so 1 and "1" differ,
  *  and a missing value (null, undefined) is one value. */
-const keyText = (v: unknown): string =>
+export const keyText = (v: unknown): string =>
   v == null ? "null" : `${typeof v}:${String(v)}`;
 
-/** How each key column's values are compared, in the order of `keys`: a
- *  key of cells ({@link HasCells}) by the cell its value is in, so
- *  "2026-01-05" and "2026-01-20" are one month, and any other key by
- *  {@link keyText}. `types` are the rows' column types, after their values
- *  were converted and their domains computed. */
-const keyIds = (
-  keys: readonly string[],
-  types: ColumnTypes
-): ((v: unknown) => string)[] =>
-  keys.map((k): ((v: unknown) => string) => {
-    const t = types[k];
-    if (t?.HasCells === undefined) return keyText;
+/** The comparer of each key column's type, built once per type. */
+const keyIdMemo = new WeakMap<ColumnType, (v: unknown) => string>();
+
+/** How the values of the key column `key` are compared, given the rows'
+ *  column types `types` (after their values were converted and their
+ *  domains computed): a key of cells ({@link HasCells}) by the cell its
+ *  value is in, so "2026-01-05" and "2026-01-20" are one month, and any
+ *  other key by {@link keyText}. Every check that compares keys (the keys'
+ *  uniqueness, `Merge.constant`, the keys a mark's rows differ in) reads
+ *  this one rule. */
+export function keyId(types: ColumnTypes, key: string): (v: unknown) => string {
+  const t = types[key];
+  if (t?.HasCells === undefined) return keyText;
+  let id = keyIdMemo.get(t);
+  if (id === undefined) {
     const { cellOf } = binCells(
       t.HasCells.bin,
       t.HasDomain,
       t.HasUnit?.zone,
-      `typed: key "${k}"`
+      `typed: key "${key}"`
     );
-    return (v) =>
+    id = (v) =>
       typeof v === "number" ? (cellOf(v)?.id ?? keyText(v)) : keyText(v);
-  });
+    keyIdMemo.set(t, id);
+  }
+  return id;
+}
 
 /**
  * The rule that `rows` are unique on their key columns `keys`, a loud
  * `keys-not-unique` error when two rows have the same key, each key's
- * values compared by `idOf` ({@link keyIds}). `written` are the rows as
+ * values compared by `idOf` ({@link keyId}). `written` are the rows as
  * written, which the message quotes. A key column that no row holds is an
  * error too.
  */
@@ -1165,11 +1185,7 @@ function checkKeysUnique(
   });
   const repeated = [...byKey.values()].filter((at) => at.length > 1);
   if (repeated.length === 0) return;
-  const show = (i: number): string => {
-    const r = written[i] as Record<string, unknown>;
-    const parts = keys.map((k) => showLevel(r[k]));
-    return parts.length === 1 ? parts[0] : `(${parts.join(", ")})`;
-  };
+  const show = (i: number): string => showRowKey(written[i], keys);
   const listed = repeated
     .slice(0, 2)
     .map((at) => `${show(at[0])} is on ${at.length} rows`);
@@ -1335,7 +1351,7 @@ export async function applySchema<T>(
   // not inherit: its rows are new.
   const keys = getTableKeys(rows);
   if (keys !== undefined && keys.length > 0) {
-    const idOf = keyIds(keys, types);
+    const idOf = keys.map((k) => keyId(types, k));
     checkKeysUnique(out, rows, keys, idOf);
     checkConstantMerges(out, rows, keys, types, idOf);
   }

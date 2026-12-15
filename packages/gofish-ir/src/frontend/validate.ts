@@ -322,9 +322,6 @@ function walkDescriptorFields(
   rejectUnknown(node, [...callerKeys, ...Object.keys(fields)], path, ctx);
 }
 
-/** Whether `value` is of the JSON kind a field type takes (a number, a
- *  string, an object, ...), whatever its finer constraints. A channel, a
- *  ref, or `any` takes values of several kinds, so it is never singled out. */
 /** The field types whose values are never objects. */
 const SCALAR_KINDS: ReadonlySet<FieldType["kind"]> = new Set([
   "number",
@@ -334,6 +331,9 @@ const SCALAR_KINDS: ReadonlySet<FieldType["kind"]> = new Set([
   "literal",
 ]);
 
+/** Whether `value` is of the JSON kind a field type takes (a number, a
+ *  string, an object, ...), whatever its finer constraints. A channel, a
+ *  ref, or `any` takes values of several kinds, so it is never singled out. */
 function sameKind(type: FieldType, value: unknown): boolean {
   switch (type.kind) {
     case "number":

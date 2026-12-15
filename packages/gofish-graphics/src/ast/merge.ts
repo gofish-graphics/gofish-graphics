@@ -31,10 +31,19 @@ import { withKindValues } from "./strategyKind";
 import {
   getColumnTypes,
   getTableKeys,
+  keyId,
+  keyText,
+  showLevel,
+  showRowKey,
   type ColumnType,
   type ColumnTypes,
 } from "./schema";
-import { checkSummable, type Quantity, type Table } from "./measure";
+import {
+  addsUp as quantityAddsUp,
+  checkSummable,
+  type Quantity,
+  type Table,
+} from "./measure";
 import { diagnostic, fail, type Diagnostic } from "./diagnostics";
 
 /** What a value's `merge` option holds: one Merge for every key, or a record
@@ -126,22 +135,19 @@ const perLoop = (chain: readonly string[]): Error =>
   );
 
 /** The types and key names a typed data array carries, for the resolver. */
-function tableOf(
-  data: unknown,
-  column: string
-): { types: ColumnTypes; keys: readonly string[] } {
-  const keys = getTableKeys(data);
-  if (keys === undefined)
+function tableOf(data: unknown, column: string): Table {
+  const table = tableOfData(data);
+  if (table === undefined)
     throw new Error(
       `The data declares no keys, so "${column}" combines along none: type ` +
         `it with typed(rows, { keys, values }).`
     );
-  if (keys.includes(column))
+  if (table.keys.includes(column))
     throw new Error(
       `"${column}" is a key of the data, and a key's entries do not ` +
         `combine: a merge is a value's.`
     );
-  return { types: getColumnTypes(data) ?? {}, keys };
+  return table;
 }
 
 /**
@@ -195,8 +201,9 @@ function addsUp(
 ): boolean {
   const unit = type?.HasUnit;
   if (unit === undefined) return true;
-  const traits = unit.traits ?? known.get(unit.unit)?.traits;
-  return traits === undefined || traits.CanSum !== undefined;
+  return quantityAddsUp({
+    unit: { ...unit, traits: unit.traits ?? known.get(unit.unit)?.traits },
+  });
 }
 
 /**
@@ -369,12 +376,8 @@ export function checkConstantMerges(
   types: ColumnTypes,
   idOf: readonly ((v: unknown) => string)[]
 ): void {
-  const valueText = (v: unknown): string => `${typeof v}:${String(v)}`;
-  const show = (v: unknown): string =>
-    typeof v === "string" ? JSON.stringify(v) : String(v);
   for (const [column, type] of Object.entries(types)) {
     if (keys.includes(column) || type.HasMerge === undefined) continue;
-    const option = type.HasMerge.merge;
     keys.forEach((key, j) => {
       if (declared(type, key).kind !== "constant") return;
       const others = keys.flatMap((_, i) => (i === j ? [] : [i]));
@@ -388,15 +391,11 @@ export function checkConstantMerges(
         const at = seen.get(id);
         if (at === undefined) return void seen.set(id, i);
         if (
-          valueText((rows[at] as Record<string, unknown>)[column]) ===
-          valueText(v)
+          keyText((rows[at] as Record<string, unknown>)[column]) === keyText(v)
         )
           return;
         const w = (k: number) => written[k] as Record<string, unknown>;
-        const rowKey = (k: number) => {
-          const parts = keys.map((c) => show(w(k)[c]));
-          return parts.length === 1 ? parts[0] : `(${parts.join(", ")})`;
-        };
+        const rowKey = (k: number) => showRowKey(written[k], keys);
         const agree =
           others.length === 0
             ? "the rows"
@@ -404,10 +403,9 @@ export function checkConstantMerges(
         throw new Error(
           `error[merge-not-constant] at typed(rows, { values })\n` +
             `  "${column}" is Merge.constant along ${key}, but ${agree} ` +
-            `differ in it: ${rowKey(at)} has ${show(w(at)[column])} and ` +
-            `${rowKey(i)} has ${show(w(i)[column])}.\n` +
-            `  declared at values.${column}.merge` +
-            `${isOneMerge(option) ? "" : `.${key}`}\n` +
+            `differ in it: ${rowKey(at)} has ${showLevel(w(at)[column])} and ` +
+            `${rowKey(i)} has ${showLevel(w(i)[column])}.\n` +
+            `  declared at ${declaredAt({ keys, types }, column, key)}\n` +
             `  fix: correct the rows, or declare how "${column}" combines ` +
             `along ${key} with another Merge`
         );
@@ -457,11 +455,11 @@ export function combine(
     case "max":
       return values.length === 0
         ? undefined
-        : Math.max(...(values as number[]));
+        : (values as number[]).reduce((a, b) => (b > a ? b : a));
     case "min":
       return values.length === 0
         ? undefined
-        : Math.min(...(values as number[]));
+        : (values as number[]).reduce((a, b) => (b < a ? b : a));
     case "first":
       return values[0];
     case "last":
@@ -481,6 +479,8 @@ export function combine(
         ? at.map((i) => weights![i] as number)
         : values.map(() => 1);
       const total = w.reduce((a, b) => a + b, 0);
+      // Weights that add to 0 weigh nothing, so the mean has no value.
+      if (total === 0) return undefined;
       return (values as number[]).reduce((a, v, k) => a + v * w[k], 0) / total;
     }
   }
@@ -506,32 +506,34 @@ export const tableOfData = (data: unknown): Table | undefined => {
     : { keys, types: getColumnTypes(data) ?? {} };
 };
 
-/** Whether `column` is a value `table` declares: typed with more than the
- *  domain every column of a chart's data is given (`applySchema`), and not
- *  a key. Any other column is undeclared. */
+/** The traits no entry declares: the domain every column of a chart's data
+ *  is given (`applySchema`), and the integers a host's decode marks. */
+const UNDECLARED_TRAITS = new Set(["HasDomain", "HasInteger"]);
+
+/** Whether `column` is a value `table` declares: typed with a trait an
+ *  entry declares ({@link UNDECLARED_TRAITS} aside), and not a key. Any
+ *  other column is undeclared, in JS and from a host alike. */
 export const isDeclaredValue = (
   table: Table | undefined,
   column: string
 ): boolean =>
   table !== undefined &&
   !table.keys.includes(column) &&
-  Object.keys(table.types[column] ?? {}).some((t) => t !== "HasDomain");
+  Object.keys(table.types[column] ?? {}).some((t) => !UNDECLARED_TRAITS.has(t));
 
-/** The text of a key's value, as keys are compared: by type and text. */
-const keyText = (v: unknown): string =>
-  v == null ? "null" : `${typeof v}:${String(v)}`;
-
-/** The declared keys along which `rows` differ: a key whose values are not
- *  all one. */
+/** The keys `table` declares along which `rows` differ: a key whose values
+ *  are not all one, compared as every key check compares them
+ *  ({@link keyId}: a key of cells by cell). */
 export function differingKeys(
   rows: readonly unknown[],
-  keys: readonly string[]
+  table: Table
 ): string[] {
-  return keys.filter((k) => {
+  return table.keys.filter((k) => {
+    const id = keyId(table.types, k);
     let first: string | undefined;
     for (const r of rows) {
       if (r == null || typeof r !== "object") continue;
-      const t = keyText((r as Record<string, unknown>)[k]);
+      const t = id((r as Record<string, unknown>)[k]);
       if (first === undefined) first = t;
       else if (t !== first) return true;
     }
@@ -639,6 +641,20 @@ export type Divider = {
   by?: string;
 };
 
+/** How each divider's messages name what it does. */
+const DIVIDERS = {
+  stack: { doing: "stacking", adds: "lengths" },
+  tile: { doing: "tiling", adds: "areas" },
+} as const;
+
+/** The stack or tiling split by `by`, as its messages name it. */
+export const divider = (verb: keyof typeof DIVIDERS, by?: string): Divider => ({
+  site: by === undefined ? verb : `${verb}({ by: ${JSON.stringify(by)} })`,
+  verb,
+  ...DIVIDERS[verb],
+  by,
+});
+
 /**
  * The rule that a stack or a tiling, which lays its parts end to end and so
  * shows their sum, divides a whole that sums: the values of quantity `q`
@@ -737,7 +753,7 @@ export function checkWrittenSum(
     !isDeclaredValue(table, column)
   )
     return;
-  for (const key of differingKeys(rows, table.keys)) {
+  for (const key of differingKeys(rows, table)) {
     const m = resolve(table.types, column, key);
     if (m.kind === "sum") continue;
     const present = rows
@@ -817,7 +833,7 @@ export function combineRows(
   q?: Quantity,
   where = site
 ): { value: unknown } | undefined {
-  const along = differingKeys(rows, table.keys);
+  const along = differingKeys(rows, table);
   if (along.length === 0) return undefined;
   const merges = along.map((k) => resolve(table.types, column, k));
   const per = table.types[column]?.HasPer?.per;
@@ -858,16 +874,18 @@ export function combineRows(
   });
   along.forEach((key, i) => {
     const rest = along.slice(i + 1);
+    const restIds = rest.map((k) => keyId(table.types, k));
     const order = keyOrder(table.types[key]);
-    const groups = new Map<string, Cell[]>();
-    for (const c of cells) {
-      const id = rest.map((k) => keyText(c.row[k])).join("\u001f");
-      const g = groups.get(id);
-      if (g === undefined) groups.set(id, [c]);
-      else g.push(c);
-    }
+    // The bottom combines along the key by its own merge.
+    const weightMerge =
+      weight === undefined || rest.length === 0
+        ? undefined
+        : resolve(table.types, weight, key);
+    const groups = Map.groupBy(cells, (c) =>
+      rest.map((k, j) => restIds[j](c.row[k])).join("\u001f")
+    );
     cells = [...groups.values()].map((g) => {
-      const sorted = [...g].sort((a, b) => order(a.row[key], b.row[key]));
+      const sorted = g.sort((a, b) => order(a.row[key], b.row[key]));
       const ws = sorted.map((c) => c.w);
       return {
         row: sorted[0].row,
@@ -876,11 +894,7 @@ export function combineRows(
           sorted.map((c) => c.v),
           ws
         ),
-        // The bottom combines along the key by its own merge.
-        w:
-          weight === undefined || rest.length === 0
-            ? undefined
-            : combine(resolve(table.types, weight, key), ws),
+        w: weightMerge === undefined ? undefined : combine(weightMerge, ws),
       };
     });
   });

@@ -365,7 +365,7 @@ const inferNumeric =
         assumedSum(
           quantity,
           site,
-          quantity.table && differingKeys(data, quantity.table.keys)
+          quantity.table && differingKeys(data, quantity.table)
         )
       );
     const result = folded

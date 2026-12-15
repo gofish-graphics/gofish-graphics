@@ -2830,8 +2830,11 @@ and a written `Merge.sum` a unit that adds by the rule every sum reads
 (`addsUp`: `CanSum`, no unit, or a unit's name alone). A default sum is not
 checked there: a value whose unit does not add is never summable, which the
 sum that takes it says (`checkSummable`). `applySchema` checks `Merge.constant` against the converted
-rows beside the key check, with the same key ids (`keyIds`), so a key of
-cells compares by cell. The resolver, `mergeAlong(data, column, key)` and
+rows beside the key check, with the same key ids (`keyId`), so a key of
+cells compares by cell. Every check that compares keys reads `keyId`,
+including the keys a mark's rows differ in (`differingKeys`). A `typed`
+entry with no traits (`{}`) declares no type, so its column keeps the type
+it carries, such as a host decode's time. The resolver, `mergeAlong(data, column, key)` and
 `mergesAlongKeys(data, column)`, gives the Merge a value combines by along
 a key after the default and `per` (a bottom that sums or takes a bare mean
 gives `Merge.mean({ weight: bottom })`, a constant bottom `Merge.sum`, any
@@ -2843,14 +2846,16 @@ unit, waits for a ratio unit (`Unit.per`).
 read from when that declares keys (`Quantity.table`: the key names and the
 column types; `resolveColumn` reads it off the data with `tableOfData`, and
 `columnQuantity` caches one quantity per table and column). A value is a
-column the table types with more than the domain `applySchema` gives every
-column (`isDeclaredValue`); any other column is undeclared. Four readers
+column the table types with a trait an entry declares, not the domain
+`applySchema` gives every column or a host decode's `HasInteger`
+(`isDeclaredValue`); any other column is undeclared. Four readers
 share the resolver, all in `ast/merge.ts`:
 
 - `checkDivides(q, divider, record)`: a stack (`distribute.ts`, for each
   free part's summands, which now list every quantity and not only those in
-  a declared unit) and a tile (`tile.tsx`, at build, by its children's
-  `keyBy`) need `Merge.sum` along their `by` when it is a key, and along
+  a declared unit; an untyped column's quantity is one shared object per
+  name, so the list stays one entry per column) and a tile (`tile.tsx`, at
+  build, by its children's `keyBy`, whose note it keeps on its node) need `Merge.sum` along their `by` when it is a key, and along
   every key when it is not. Otherwise `cannot-sum`.
 - `checkWrittenSum(q, rows, site)`: the `sum` fold of a field expression
   (`NAMED_FOLDS.sum.check`, which now takes the group's rows when no map ran)

@@ -21,9 +21,10 @@
  */
 
 /** The kinds of finding: a sum the data's merges refuse
- *  (`cannot-sum`), a mark that combines along two keys in an order the
- *  merges leave open (`merge-order`), and a sum of a number whose merge is
- *  not declared (`assumed-sum`, a note). */
+ *  (`cannot-sum`), a mark that combines along a key its value does not
+ *  combine along (`cannot-combine`), a mark that combines along two keys
+ *  in an order the merges leave open (`merge-order`), and a sum of a
+ *  number whose merge is not declared (`assumed-sum`, a note). */
 export type DiagnosticCode =
   | "cannot-sum"
   | "cannot-combine"

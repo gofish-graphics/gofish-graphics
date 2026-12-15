@@ -135,10 +135,27 @@ export const PROBABILITY = {
  *  quantities (`summands` in underlyingSpace.ts, the sums waiting in
  *  {@link Units}) holds it once. */
 const columnQuantities = new WeakMap<ColumnType, Map<string, Quantity>>();
+/** The quantity of an untyped column read from no declared table, by
+ *  column: it holds only the column's name, so one object per name. */
+const untypedQuantities = new Map<string, Quantity>();
 const tableQuantities = new WeakMap<
   ColumnTypes,
   WeakMap<readonly string[], Map<string, Quantity>>
 >();
+
+/** `m`'s entry for `k`, made by `make` the first time. */
+function getOrMake<K extends object, V>(
+  m: WeakMap<K, V>,
+  k: K,
+  make: () => V
+): V {
+  let v = m.get(k);
+  if (v === undefined) {
+    v = make();
+    m.set(k, v);
+  }
+  return v;
+}
 
 /** The {@link Quantity} of column `column`, whose type is `type`: its
  *  declared unit, with the unit's zone when its values are instants, and
@@ -150,24 +167,10 @@ export const columnQuantity = (
 ): Quantity => {
   let byColumn: Map<string, Quantity> | undefined;
   if (table !== undefined) {
-    let byKeys = tableQuantities.get(table.types);
-    if (byKeys === undefined) {
-      byKeys = new WeakMap();
-      tableQuantities.set(table.types, byKeys);
-    }
-    byColumn = byKeys.get(table.keys);
-    if (byColumn === undefined) {
-      byColumn = new Map();
-      byKeys.set(table.keys, byColumn);
-    }
-  } else {
-    if (type === undefined) return { name: column, column };
-    byColumn = columnQuantities.get(type);
-    if (byColumn === undefined) {
-      byColumn = new Map();
-      columnQuantities.set(type, byColumn);
-    }
-  }
+    const byKeys = getOrMake(tableQuantities, table.types, () => new WeakMap());
+    byColumn = getOrMake(byKeys, table.keys, () => new Map());
+  } else if (type === undefined) byColumn = untypedQuantities;
+  else byColumn = getOrMake(columnQuantities, type, () => new Map());
   let q = byColumn.get(column);
   if (q === undefined) {
     q = {

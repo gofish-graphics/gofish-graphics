@@ -53,7 +53,7 @@ import {
 } from "../fun";
 import type { Baseline, Point } from "../../families/baseline";
 import { currentUnits } from "../measure";
-import { checkDivides } from "../merge";
+import { checkDivides, divider } from "../merge";
 import {
   inCoordinateSpace,
   yDirection,
@@ -525,22 +525,13 @@ export function distributeSpaceFold(
     // combine by a sum along the key the stack divides by (`checkDivides`
     // in merge.ts): its merge, when the data declares it, or else a sum
     // assumed and noted on the render's list.
-    const divider = {
-      site:
-        opts.measure === undefined
-          ? "stack"
-          : `stack({ by: ${JSON.stringify(opts.measure)} })`,
-      verb: "stack",
-      doing: "stacking",
-      adds: "lengths",
-      by: opts.measure,
-    };
+    const stackDivider = divider("stack", opts.measure);
     for (const t of targets)
       if (t.origin === "free")
         for (const q of t.measure?.summands ?? []) {
           const units = currentUnits();
           units.sum(q, "stack");
-          checkDivides(q, divider, (d) => units.diagnostics.add(d));
+          checkDivides(q, stackDivider, (d) => units.diagnostics.add(d));
         }
     const { baseline } = opts;
     const sides = targets.map(tailSides);
