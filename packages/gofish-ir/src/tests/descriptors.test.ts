@@ -486,8 +486,7 @@ const ROLE_NAMED_SLOTS: Readonly<Record<string, string>> = {
   "OPTION_TYPES.ChartOptions.background": "Pattern",
   "combinator-mark layer.background": "Pattern",
   // The paint of a page given as a record ({ fill, padding }).
-  "OPTION_TYPES.ChartOptions.background.fill": "Pattern",
-  "combinator-mark layer.background.fill": "Pattern",
+  "OPTION_TYPES.Background.fill": "Pattern",
 };
 const roleNamedSlotsSeen = new Set<string>();
 

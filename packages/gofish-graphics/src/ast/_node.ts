@@ -294,6 +294,10 @@ const rangeKey = (range: ColorConfig): string => {
   return key;
 };
 
+/** Whether each string seen is a literal color, so a column of colors is
+ *  parsed once per distinct value. */
+const literalColors = new Map<string, boolean>();
+
 /** Whether a value is written as a literal CSS color: it starts as a hex,
  *  `rgb` or `hsl` color does and parses as one, so a category such as
  *  `"#1"` is not one. A named color (`"red"`) is not one either, since a
@@ -301,12 +305,19 @@ const rangeKey = (range: ColorConfig): string => {
  *  itself under every range: it never joins a color domain, so it takes no
  *  slot of a palette and no legend entry (`collectColorValues`), and a
  *  scale that misses a value draws it as it is (`resolveColorChannel`). */
-const isLiteralColor = (color: unknown): boolean =>
-  typeof color === "string" &&
-  (color.startsWith("#") ||
-    color.startsWith("rgb") ||
-    color.startsWith("hsl")) &&
-  parseColor(color) !== undefined;
+const isLiteralColor = (color: unknown): boolean => {
+  if (typeof color !== "string") return false;
+  let known = literalColors.get(color);
+  if (known === undefined) {
+    known =
+      (color.startsWith("#") ||
+        color.startsWith("rgb") ||
+        color.startsWith("hsl")) &&
+      parseColor(color) !== undefined;
+    literalColors.set(color, known);
+  }
+  return known;
+};
 
 /** The unit a color value comes from, which keys its scale within a scope
  *  (`GoFishNode.resolveColorScale`): the unit its column's schema declares
@@ -534,10 +545,8 @@ const drawnScale = (
     fields: new Set(domain.fields),
     ...(domain.fromData ? {} : { declared: true as const }),
   };
-  if (config._tag === "gradient") {
-    unit.colorConfig = config;
-  } else {
-    unit.colorConfig = config;
+  unit.colorConfig = config;
+  if (config._tag !== "gradient") {
     // Levels compare by value: each column read from the wire has its own
     // copy of its unit's levels.
     // TODO(#996): a default diverging palette for a column with

@@ -174,7 +174,7 @@ const statedRule = (scales: Scales | undefined, d: KeyedDomain): DomainRule => {
       : statedEntry(scales, unitVarNames(v), "domain");
   if (stated === undefined) return DEFAULT_RULE;
   const rule = domainRule(stated.entry.domain);
-  const depth = rootDepth(v!, stated.name) ?? 0;
+  const depth = rootDepth(v!, new Set([stated.name])) ?? 0;
   if (rule.values === undefined || depth === 0) return rule;
   const root = (x: number) => Math.pow(Math.max(0, x), 1 / 2 ** depth);
   return { ...rule, values: [root(rule.values[0]), root(rule.values[1])] };
@@ -324,12 +324,8 @@ export class KeyedDomains {
       for (const d of domains.values()) {
         const v = domainVar(d);
         if (v === undefined) continue;
-        const depth = Math.min(
-          ...unitVarNames(v)
-            .filter((n) => names.has(n))
-            .map((n) => rootDepth(v, n) ?? Infinity)
-        );
-        if (depth === Infinity) continue;
+        const depth = rootDepth(v, names);
+        if (depth === undefined) continue;
         const factor =
           d.unit === undefined
             ? 1

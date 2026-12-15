@@ -19,6 +19,7 @@ import {
 } from "../lib";
 import { check, items, report } from "./testHelpers";
 import { createGradientScale } from "../ast/colorSchemes";
+import themeColorsFixture from "./fixtures/theme-colors.json";
 
 const rows = [
   { k: "a", v: 10, yes: "y" },
@@ -234,6 +235,23 @@ async function main() {
     JSON.stringify(darkNumbers) === JSON.stringify(expected(darkStops)) &&
       darkNumbers[4] === "#f7fbff",
     { got: darkNumbers, want: expected(darkStops) }
+  );
+
+  // The colors of both themes, which Python's test_families.py compares
+  // with the same fixture, so the two themes cannot drift apart.
+  const colorsOf = ({ discrete, continuous, tone }: typeof Theme.light) => ({
+    discrete,
+    continuous,
+    tone,
+  });
+  const themeColors = {
+    light: colorsOf(Theme.light),
+    dark: colorsOf(Theme.dark),
+  };
+  check(
+    "the themes' colors are the ones the shared fixture states",
+    JSON.stringify(themeColors) === JSON.stringify(themeColorsFixture),
+    { got: themeColors, want: themeColorsFixture }
   );
 
   report();

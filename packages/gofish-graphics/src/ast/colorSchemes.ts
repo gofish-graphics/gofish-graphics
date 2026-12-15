@@ -46,6 +46,11 @@ const schemes: Record<string, Scheme> = {
   },
 };
 
+/** The colors of a named scheme, in their order, or `undefined` for a name
+ *  that is not a scheme. */
+export const schemeColors = (name: string): string[] | undefined =>
+  schemes[name]?.colors.slice();
+
 /** Assign a palette color by cycling through colors by index. */
 export function assignPaletteColor(
   config: PaletteScale,

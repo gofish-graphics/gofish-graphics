@@ -227,27 +227,27 @@ async function main() {
   };
   await refuses(
     { fill: "#fe0", padding: -1 },
-    /padding is a non-negative number of pixels/,
+    /background\.padding: expected a number of at least 0/,
     "a negative padding is an error"
   );
   await refuses(
     { fill: "#fe0", padding: "12px" },
-    /padding is a non-negative number of pixels/,
+    /background\.padding: expected number/,
     "a padding that is not a number is an error"
   );
   await refuses(
     { fill: "#fe0", padding: Infinity },
-    /padding is a non-negative number of pixels/,
+    /background\.padding: expected a finite number/,
     "an infinite padding is an error"
   );
   await refuses(
     { fill: "#fe0", shape: "box" },
-    /unknown key "shape"/,
+    /background\.shape: unknown field "shape"/,
     "an unknown key is an error"
   );
   await refuses(
     { padding: 12 },
-    /needs a fill/,
+    /required field "fill" is missing/,
     "a record with no fill is an error"
   );
 

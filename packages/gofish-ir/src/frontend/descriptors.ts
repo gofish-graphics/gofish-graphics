@@ -1471,15 +1471,18 @@ function strategyType(
 /** A paint a `Color.palette` holds, and a `background`: a color, a
  *  pattern, or a value of a unit (`Tone("accent")`), drawn with the color
  *  its scope gives it. */
-const PALETTE_PAINT = t.union(t.string, t.ref("Pattern"), t.ref("UnitValue"));
+const PALETTE_PAINT_OPTIONS = [
+  t.string,
+  t.ref("Pattern"),
+  t.ref("UnitValue"),
+] as const;
+const PALETTE_PAINT = t.union(...PALETTE_PAINT_OPTIONS);
 
 /** A chart's or a layer's `background`: a paint, or the page as a record
  *  of its paint and its padding. One flat union, so a dict value picks its
  *  branch among all of them. */
 const BACKGROUND = t.union(
-  t.string,
-  t.ref("Pattern"),
-  t.ref("UnitValue"),
+  ...PALETTE_PAINT_OPTIONS,
   t.object({
     fill: {
       type: PALETTE_PAINT,
@@ -1539,7 +1542,7 @@ export const CHART_OPTIONS: FieldGroup = group({
     doc: "Room in pixels between a non-linear coordinate space's drawing (a polar disc, a map) and the edge of the chart's box. It has no effect on a chart in linear coordinates.",
   },
   background: {
-    type: BACKGROUND,
+    type: t.ref("Background"),
     doc: "The page under the chart's whole box, its axes, titles, legend and labels included: a color, a role such as Tone(\"background\"), read in the chart's own `scales`, or a pattern; or a record { fill, padding } whose padding, in pixels, grows the page and the chart's box past the chart on each side. It is a rect nested around the chart with that padding (default 0) and painted below it. Omitted, the chart has no page and what is under it shows through.",
   },
   scales: {
@@ -1579,6 +1582,10 @@ export const OPTION_TYPES: Readonly<Record<string, FieldSpec>> = {
         y: { type: t.ref("AxisOptions"), doc: "Options for the y axis." },
       })
     ),
+  },
+  Background: {
+    doc: "A chart's or a layer's `background`: a paint (a color, a role such as Tone(\"background\"), or a pattern), or the page as a record { fill, padding }.",
+    type: BACKGROUND,
   },
   LegendOptions: {
     doc: "Which legend entries to draw: a boolean for every entry; an object sets each on its own, and an entry left out keeps its default (the color entry is drawn, and a length entry is drawn along a dimension whose axes are drawn).",
@@ -2925,7 +2932,7 @@ export const COMBINATOR_MARKS: Record<string, ConstructDescriptor> = {
         doc: "Pixels the content of this layer's `coord` keeps from the edge of its box (a polar space's outer radius is half the shorter side less this). Ignored on a layer with no `coord`.",
       },
       background: {
-        type: BACKGROUND,
+        type: t.ref("Background"),
         doc: "The page under the layer's whole box, the axes and legend it draws included, as a chart's `background`: a color, a role such as Tone(\"background\"), read in the layer's own `scales`, or a pattern; or a record { fill, padding } whose padding, in pixels, grows the page and the layer's box. Omitted, the layer has no page.",
       },
       transform: {
@@ -3558,7 +3565,7 @@ export function hasShapeOf(type: FieldType, value: unknown): boolean {
       const authored = AUTHORED_REFS[type.name];
       if (authored?.tag !== undefined)
         return (
-          isPlainObject(value) &&
+          isObjectNotList(value) &&
           (value as { type?: unknown }).type === authored.tag
         );
       return !Array.isArray(value) || authored?.takesList === true;
@@ -3570,20 +3577,21 @@ export function hasShapeOf(type: FieldType, value: unknown): boolean {
       return Array.isArray(value);
     case "object":
       return (
-        isPlainObject(value) &&
+        isObjectNotList(value) &&
         Object.entries(type.fields).every(
           ([k, f]) => f.required !== true || Object.hasOwn(value, k)
         )
       );
     case "record":
-      return isPlainObject(value);
+      return isObjectNotList(value);
     default:
       return false;
   }
 }
 
-/** An object that is not a list. */
-const isPlainObject = (value: unknown): value is object =>
+/** An object that is not a list, of any prototype: looser than
+ *  `isPlainObject` (`nonFinite.ts`), which takes only a plain record. */
+const isObjectNotList = (value: unknown): value is object =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** Whether a value of this type may hold a channel at some depth: a channel,

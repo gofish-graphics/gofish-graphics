@@ -41,6 +41,7 @@ import {
   unitKeyNames,
   unitVarClasses,
   unitVarNames,
+  type UnitClass,
   type UnitVar,
 } from "./measure";
 import { getQuantity, getValueField, getValueFieldType, isValue } from "./data";
@@ -376,9 +377,7 @@ export const ownsSpace = (
 /** The class of a mark's color or font value as a key of `scales` reads
  *  it: the declared unit its column's schema (or its quantity) puts it in,
  *  if any, and its column. Undefined for a literal. */
-const valueClass = (
-  value: unknown
-): { unit?: string; columns: string[] } | undefined => {
+const valueClass = (value: unknown): UnitClass | undefined => {
   if (!isValue(value)) return undefined;
   const field = getValueField(value);
   return {
@@ -457,57 +456,6 @@ export const ownedUnitKeys = (node: ScopedNode): Set<string> => {
   return keys;
 };
 
-/** The names of the scales under one `scales` record: every name a key may
- *  give, and the first name of each scale, in first-seen order, for an
- *  error to list. */
-type ScaleNames = {
-  names: Set<string>;
-  firsts: Set<string>;
-  /** The unit variables already read, whose names are in. */
-  units: Set<UnitVar>;
-};
-
-const emptyScaleNames = (): ScaleNames => ({
-  names: new Set(),
-  firsts: new Set(),
-  units: new Set(),
-});
-
-/** The classes of the scales under `node` (a class: the declared unit its
- *  values are in, if any, and their columns): the unit of each continuous
- *  space in its subtree, the units it is a square root of included, and
- *  each data value a range maps (`scaledValues`). `units` holds the unit
- *  variables already read, which are skipped. */
-const scaleClassesUnder = (
-  node: ScopedNode,
-  units: Set<UnitVar>
-): { unit?: string; columns: readonly string[] }[][] => {
-  const out: { unit?: string; columns: readonly string[] }[][] = [];
-  for (const n of subtree(node)) {
-    for (const s of spacesOf(n)) {
-      const v = unitVarOf(s);
-      if (v === undefined || units.has(v)) continue;
-      units.add(v);
-      out.push(unitVarClasses(v));
-    }
-    for (const { value } of n.scaledValues?.() ?? []) {
-      const c = valueClass(value);
-      if (c !== undefined) out.push([c]);
-    }
-  }
-  return out;
-};
-
-/** Add the names of the scales under `node` to `named` (`unitKeyNames`). */
-const scaleNamesUnder = (node: ScopedNode, named: ScaleNames): void => {
-  for (const classes of scaleClassesUnder(node, named.units)) {
-    const names = classes.flatMap((c) => unitKeyNames(c.unit, c.columns));
-    if (names.length === 0) continue;
-    named.firsts.add(names[0]);
-    for (const name of names) named.names.add(name);
-  }
-};
-
 /** The parts of a `scales` entry that give the range of each kind of
  *  channel: a domain is read by every channel that reads the unit, a color,
  *  a font and a size by one kind each. */
@@ -520,63 +468,101 @@ const PARTS_OF: Record<
   font: ["domain", "font"],
 };
 
-/** A `scales` record around a node: the node it is stated on (the render
- *  root for the theme and the root's own option) and the word an error
- *  uses for it. */
-type StatedScales = {
-  scales: Scales;
-  node: ScopedNode;
-  where: string;
+/** The names of the scales under one `scales` record: every name a key may
+ *  give, and the first name of each scale, in first-seen order, for an
+ *  error to list; and what `checkUnitNames` reads of them. */
+type ScaleNames = {
+  names: Set<string>;
+  firsts: Set<string>;
+  /** The unit variables already read, whose names are in. */
+  units: Set<UnitVar>;
+  /** The names of the declared units under the record. */
+  declared: Set<string>;
+  /** Each column in no declared unit read under the record, with the
+   *  parts of an entry that give a range it is drawn through
+   *  (`PARTS_OF`). */
+  plain: Map<string, Set<keyof ScaleEntry>>;
+};
+
+const emptyScaleNames = (): ScaleNames => ({
+  names: new Set(),
+  firsts: new Set(),
+  units: new Set(),
+  declared: new Set(),
+  plain: new Map(),
+});
+
+/** The classes of the scales under `node` (a class: the declared unit its
+ *  values are in, if any, and their columns), each with the kind of
+ *  channel that reads it: the unit of each continuous space in its
+ *  subtree, the units it is a square root of included, and each data value
+ *  a range maps (`scaledValues`). `units` holds the unit variables already
+ *  read, which are skipped. */
+const scaleClassesUnder = (
+  node: ScopedNode,
+  units: Set<UnitVar>
+): { classes: readonly UnitClass[]; kind: keyof typeof PARTS_OF }[] => {
+  const out: { classes: readonly UnitClass[]; kind: keyof typeof PARTS_OF }[] =
+    [];
+  for (const n of subtree(node)) {
+    for (const s of spacesOf(n)) {
+      const v = unitVarOf(s);
+      if (v === undefined || units.has(v)) continue;
+      units.add(v);
+      out.push({ classes: unitVarClasses(v), kind: "space" });
+    }
+    for (const { value, part } of n.scaledValues?.() ?? []) {
+      const c = valueClass(value);
+      if (c !== undefined) out.push({ classes: [c], kind: part });
+    }
+  }
+  return out;
+};
+
+/** Add the names of the scales under `node` to `named` (`unitKeyNames`),
+ *  with the declared units under it and the parts its plain columns are
+ *  drawn through. */
+const scaleNamesUnder = (node: ScopedNode, named: ScaleNames): void => {
+  for (const { classes, kind } of scaleClassesUnder(node, named.units)) {
+    for (const { unit, columns } of classes)
+      if (unit !== undefined) named.declared.add(unit);
+      else
+        for (const column of columns) {
+          let parts = named.plain.get(column);
+          if (parts === undefined) named.plain.set(column, (parts = new Set()));
+          for (const part of PARTS_OF[kind]) parts.add(part);
+        }
+    const names = classes.flatMap((c) => unitKeyNames(c.unit, c.columns));
+    if (names.length === 0) continue;
+    named.firsts.add(names[0]);
+    for (const name of names) named.names.add(name);
+  }
 };
 
 /**
  * Check that no key stated around a mark names two units (`unitKeyNames`).
- * An ambiguity exists only where a key exists: a key stated in a `scales`
- * record around a mark (a chart's or layer's, or the theme's, `outer`,
- * outermost, which states `tone` and `textStyle`) is an error when it is
- * the name of a declared unit under the chart that states it (the role
- * units `tone` and `textStyle` are under every chart, since the defaults of
- * marks and guides refer to them) and also of a plain column, in no
- * declared unit, that the mark draws through a channel the entry gives the
- * range of (`PARTS_OF`). A column only split by is drawn through no range.
- * Returns, for every column in a declared unit, that unit's name, for the
- * error of a key that names the column.
+ * A record is around a mark when the mark is under the node that states
+ * it, so `named` holds what the marks around which `scales` is stated
+ * read: the theme's records (`outer`, outermost, which states `tone` and
+ * `textStyle`) count as the root's. A key is an error when it is the name
+ * of a declared unit under the chart that states it (the role units `tone`
+ * and `textStyle` are under every chart, since the defaults of marks and
+ * guides refer to them) and also of a plain column, in no declared unit,
+ * that a mark under it draws through a channel the entry gives the range
+ * of (`PARTS_OF`). A column only split by is drawn through no range.
  */
 const checkUnitNames = (
-  root: ScopedNode,
-  rootScales: Scales | undefined,
-  outer: readonly Scales[]
-): Map<string, string> => {
-  const inUnit = new Map<string, string>();
-  for (const classes of scaleClassesUnder(root, new Set()))
-    for (const { unit, columns } of classes)
-      if (unit !== undefined)
-        for (const column of columns)
-          if (!inUnit.has(column)) inUnit.set(column, unit);
-
-  const declared = new Map<ScopedNode, Set<string>>();
-  const declaredUnder = (node: ScopedNode): Set<string> => {
-    let names = declared.get(node);
-    if (names === undefined) {
-      names = new Set(ROLE_UNIT_NAMES);
-      for (const classes of scaleClassesUnder(node, new Set()))
-        for (const { unit } of classes) if (unit !== undefined) names.add(unit);
-      declared.set(node, names);
-    }
-    return names;
-  };
-  const checkColumn = (
-    column: string,
-    kind: keyof typeof PARTS_OF,
-    around: readonly StatedScales[]
-  ) => {
-    if (isKindKey(column)) return;
-    for (const { scales, node, where } of around) {
-      if (typeof scales !== "object") continue;
+  stated: readonly { scales: Scales; named: ScaleNames; where: string }[]
+): void => {
+  for (const { scales, named, where } of stated) {
+    if (typeof scales !== "object") continue;
+    for (const [column, parts] of named.plain) {
+      if (isKindKey(column)) continue;
       const entry = scales[column];
       if (entry === undefined) continue;
-      if (!PARTS_OF[kind].some((part) => entry[part] !== undefined)) continue;
-      if (!declaredUnder(node).has(column)) continue;
+      if (![...parts].some((part) => entry[part] !== undefined)) continue;
+      if (!named.declared.has(column) && !ROLE_UNIT_NAMES.includes(column))
+        continue;
       throw new Error(
         `The column "${column}" has the same name as the unit ` +
           `"${column}", and ${where} states scales.${column}, which would ` +
@@ -584,53 +570,19 @@ const checkUnitNames = (
           `schema: { ${column}: Unit("<name>") }.`
       );
     }
-  };
-
-  const top: StatedScales[] = outer.map((scales) => ({
-    scales,
-    node: root,
-    where: "the theme",
-  }));
-  if (rootScales !== undefined)
-    top.push({
-      scales: rootScales,
-      node: root,
-      where: root._chartBox ? "the chart" : "the layer",
-    });
-  // The unit variables already checked under each list of records around.
-  const seen = new Map<readonly StatedScales[], Set<UnitVar>>();
-  const stack: [ScopedNode, readonly StatedScales[]][] = [[root, top]];
-  while (stack.length > 0) {
-    const [n, outside] = stack.pop()!;
-    const around =
-      n !== root && n._scales !== undefined
-        ? [
-            ...outside,
-            {
-              scales: n._scales,
-              node: n,
-              where: n._chartBox ? "a chart" : "a layer",
-            },
-          ]
-        : outside;
-    let vars = seen.get(around);
-    if (vars === undefined) seen.set(around, (vars = new Set()));
-    for (const s of spacesOf(n)) {
-      const v = unitVarOf(s);
-      if (v === undefined || vars.has(v)) continue;
-      vars.add(v);
-      for (const { unit, columns } of unitVarClasses(v))
-        if (unit === undefined)
-          for (const column of columns) checkColumn(column, "space", around);
-    }
-    for (const { value, part } of n.scaledValues?.() ?? []) {
-      const c = valueClass(value);
-      if (c !== undefined && c.unit === undefined)
-        for (const column of c.columns) checkColumn(column, part, around);
-    }
-    for (const c of n.children) if (isScopedNode(c)) stack.push([c, around]);
   }
-  return inUnit;
+};
+
+/** The declared unit of the first column named `column` under `root`, for
+ *  the error of a key that names the column. */
+const declaredUnitOf = (
+  root: ScopedNode,
+  column: string
+): string | undefined => {
+  for (const { classes } of scaleClassesUnder(root, new Set()))
+    for (const { unit, columns } of classes)
+      if (unit !== undefined && columns.includes(column)) return unit;
+  return undefined;
 };
 
 /**
@@ -652,30 +604,52 @@ const checkUnitNames = (
  * one names none, and names the unit when the key is a column in one. It
  * first checks that no key stated around a mark names two units
  * (`checkUnitNames`); `outer` are the records every render is drawn
- * inside, the theme.
+ * inside, the theme. One walk of each record's subtree gathers what both
+ * checks read.
  */
 export const checkScaleKeys = (
   root: ScopedNode,
   rootScales: Scales | undefined,
   outer: readonly Scales[]
 ): void => {
-  const inUnit = checkUnitNames(root, rootScales, outer);
-  const specs = new Map<object, { where: string; named: ScaleNames }>();
+  const specs = new Map<
+    object,
+    { where: string; around: string; named: ScaleNames }
+  >();
   const add = (node: ScopedNode, scales: Scales | undefined) => {
     if (scales === undefined || typeof scales !== "object") return;
     let spec = specs.get(scales);
-    if (spec === undefined)
+    if (spec === undefined) {
+      const word = node._chartBox ? "chart" : "layer";
       specs.set(
         scales,
         (spec = {
-          where: node._chartBox ? "chart" : "layer",
+          where: word,
+          around: node === root ? `the ${word}` : `a ${word}`,
           named: emptyScaleNames(),
         })
       );
+    }
     scaleNamesUnder(node, spec.named);
   };
   add(root, rootScales);
   for (const n of subtree(root)) if (n !== root) add(n, n._scales);
+  // The theme's records are around every mark, as the root's is.
+  let rootNamed = specs.get(rootScales as object)?.named;
+  if (rootNamed === undefined && outer.length > 0)
+    scaleNamesUnder(root, (rootNamed = emptyScaleNames()));
+  checkUnitNames([
+    ...outer.map((scales) => ({
+      scales,
+      named: rootNamed!,
+      where: "the theme",
+    })),
+    ...[...specs].map(([scales, { around, named }]) => ({
+      scales: scales as Scales,
+      named,
+      where: around,
+    })),
+  ]);
   // A size fixes a unit's pixels per unit of data in the scope that owns
   // the unit, which is one σ for every mark of the unit there: a chart that
   // shares the domain around it cannot set a σ of its own for part of it.
@@ -709,7 +683,7 @@ export const checkScaleKeys = (
       // refer to it (`ast/roles.ts`), so a theme spread into any chart is
       // read there.
       if (named.names.has(key) || ROLE_UNIT_NAMES.includes(key)) continue;
-      const unit = inUnit.get(key);
+      const unit = declaredUnitOf(root, key);
       if (unit !== undefined)
         throw new Error(
           `${where}: scales names "${key}", which is in the unit ` +

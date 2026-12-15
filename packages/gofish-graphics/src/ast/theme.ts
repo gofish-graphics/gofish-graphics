@@ -16,7 +16,9 @@
  * palette of every field that is not numbers (`discrete`), and the
  * gradient of every field of numbers (`continuous`).
  */
+import { color6 } from "../color";
 import { gradient, palette } from "../families/color";
+import { schemeColors } from "./colorSchemes";
 import { styles } from "../families/font";
 import { em } from "./length";
 import { FALLBACK_FONT_FAMILY } from "./shapes/fontUtils";
@@ -42,14 +44,7 @@ const textStyle = {
 /** The categorical colors of the built-in themes, which color every field
  *  that is not numbers and states no color of its own. */
 const discrete = {
-  color: palette([
-    "#4190c5",
-    "#f2cf57",
-    "#a181c8",
-    "#ff9666",
-    "#43b780",
-    "#d45e83",
-  ]),
+  color: palette(color6),
 };
 
 /** The light theme, the default: black ink, gray guides, the first
@@ -76,7 +71,7 @@ export const light = {
 export const dark = {
   discrete,
   continuous: {
-    color: gradient(["#08306b", "#3182bd", "#9ecae1", "#deebf7", "#f7fbff"]),
+    color: gradient(schemeColors("blues")!.reverse()),
   },
   tone: {
     color: palette({

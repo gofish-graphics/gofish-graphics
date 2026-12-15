@@ -259,58 +259,27 @@ export type LayerOptions = {
 } & WithEffect &
   FancyDims;
 
-/** A `background` as a node holds it ({@link Page}): its paint, a pattern
- *  built (its unit made, as a mark's pattern is) and any other paint as
- *  given, and its padding, 0 unless the record form gives one. */
+/** A `background` as a node holds it ({@link Page}): checked against its
+ *  declared type (`OPTION_TYPES.Background`), its paint, a pattern built
+ *  (its unit made, as a mark's pattern is) and any other paint as given,
+ *  and its padding, 0 unless the record form `{ fill, padding }` gives
+ *  one. A plain object that is no paint (a pattern, or a value such as
+ *  `Tone("background")`) is the record form. */
 async function builtPage(
   background: Background | undefined
 ): Promise<Page | undefined> {
   if (background === undefined) return undefined;
-  const { fill, padding } = pageRecord(background);
+  Frontend.checkOption("Background", background, "background");
+  const { fill, padding = 0 } =
+    Frontend.isPlainObject(background) &&
+    !isPattern(background) &&
+    !isValue(background as PaintValue)
+      ? (background as Partial<Page> & Pick<Page, "fill">)
+      : { fill: background as PaintValue };
   if (!isPattern(fill)) return { fill, padding };
   // Its module builds marks, which import this one, so it is loaded here.
   const { resolvePattern } = await import("../patternUnits");
   return { fill: await resolvePattern(fill), padding };
-}
-
-/** A `background` as the record `{ fill, padding }`. A plain object that is
- *  no paint (a pattern, or a value such as `Tone("background")`) is the
- *  record form, checked here: only those two keys, a `fill`, and a padding
- *  that is a non-negative number of pixels. Anything else is a paint, with
- *  no padding. */
-function pageRecord(background: Background): {
-  fill: PaintValue;
-  padding: number;
-} {
-  if (
-    typeof background !== "object" ||
-    background === null ||
-    Object.getPrototypeOf(background) !== Object.prototype ||
-    isPattern(background) ||
-    isValue(background as PaintValue)
-  )
-    return { fill: background as PaintValue, padding: 0 };
-  const record = background as Record<string, unknown>;
-  const unknown = Object.keys(record).filter(
-    (k) => k !== "fill" && k !== "padding"
-  );
-  if (unknown.length > 0)
-    throw new Error(
-      `[gofish] background: unknown key ${unknown.map((k) => `"${k}"`).join(", ")}. ` +
-        `A background is a paint, or a record { fill, padding }.`
-    );
-  if (record.fill === undefined)
-    throw new Error(
-      `[gofish] background: the record form needs a fill, as in ` +
-        `{ fill: Tone("background"), padding: 12 }.`
-    );
-  const padding = record.padding ?? 0;
-  if (typeof padding !== "number" || !Number.isFinite(padding) || padding < 0)
-    throw new Error(
-      `[gofish] background: padding is a non-negative number of pixels, ` +
-        `got ${JSON.stringify(padding)}.`
-    );
-  return { fill: record.fill as PaintValue, padding };
 }
 
 export const layer = createNodeOperatorSequential(

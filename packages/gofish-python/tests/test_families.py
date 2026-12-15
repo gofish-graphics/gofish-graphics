@@ -437,6 +437,27 @@ def test_an_axis_constraint_needs_an_axis(name):
         getattr(Constraint, name)([None, None])
 
 
+def test_theme_colors_match_the_js_fixture():
+    # The colors of both themes, which JS's roles.test.ts compares with the
+    # same fixture, so the Python themes cannot drift from the JS ones.
+    import json
+    import pathlib
+
+    from gofish import Theme
+
+    fixture = pathlib.Path(__file__).parents[2] / (
+        "gofish-graphics/src/tests/fixtures/theme-colors.json"
+    )
+
+    def colors(theme):
+        return {k: theme[k] for k in ("discrete", "continuous", "tone")}
+
+    assert {
+        "light": colors(Theme.light),
+        "dark": colors(Theme.dark),
+    } == json.loads(fixture.read_text(encoding="utf-8"))
+
+
 def test_distribute_pitch_matches_the_js_wire_fixture():
     # The document JS's spacing.test.ts validates and rebuilds: both compare
     # with one fixture, so Python's IR is the one JS lays out.
