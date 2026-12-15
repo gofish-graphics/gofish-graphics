@@ -2608,6 +2608,29 @@ async function literalColors() {
     message.includes("the values of `hex` are colors and are drawn as themselves"),
     message
   );
+  // A literal color starts as one and parses as one: "#1" and "#2" are
+  // categories, which take palette slots.
+  const numbered = fillsByKey(
+    await chart(
+      [
+        { team: "#1", wins: 12 },
+        { team: "#2", wins: 15 },
+        { team: "#e15759", wins: 9 },
+      ],
+      { w: 200, h: 100 }
+    )
+      .flow(spread({ by: "team", dir: "x" }))
+      .mark(rect({ h: "wins", fill: "team" }))
+      .toDisplayList({ axes: false, legend: false }),
+    "team"
+  );
+  check(
+    'categories "#1" and "#2" take palette colors; "#e15759" is drawn as itself',
+    numbered.get("#1") === "#4190c5" &&
+      numbered.get("#2") === "#f2cf57" &&
+      numbered.get("#e15759") === "#e15759",
+    [...numbered]
+  );
 }
 
 /** A key of `scales` is always a unit's name: a declared unit's, or a

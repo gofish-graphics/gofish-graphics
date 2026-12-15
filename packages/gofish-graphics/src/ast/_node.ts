@@ -24,6 +24,7 @@ import {
   type Scales,
 } from "./scaleScopes";
 import { nice as d3Nice } from "d3-array";
+import { parse as parseColor } from "../colorModes";
 import type { SplitBy } from "./datumProjection";
 import {
   Anchor,
@@ -295,13 +296,19 @@ const rangeKey = (range: ColorConfig): string => {
   return key;
 };
 
-/** Whether a value is written as a literal CSS color. Such a value is drawn
- *  as itself under every range: it never joins a color domain, so it takes
- *  no slot of a palette and no legend entry (`collectColorValues`), and a
+/** Whether a value is written as a literal CSS color: it starts as a hex,
+ *  `rgb` or `hsl` color does and parses as one, so a category such as
+ *  `"#1"` is not one. A named color (`"red"`) is not one either, since a
+ *  column of categories may hold such words. Such a value is drawn as
+ *  itself under every range: it never joins a color domain, so it takes no
+ *  slot of a palette and no legend entry (`collectColorValues`), and a
  *  scale that misses a value draws it as it is (`resolveColorChannel`). */
 const isLiteralColor = (color: unknown): boolean =>
   typeof color === "string" &&
-  (color.startsWith("#") || color.startsWith("rgb") || color.startsWith("hsl"));
+  (color.startsWith("#") ||
+    color.startsWith("rgb") ||
+    color.startsWith("hsl")) &&
+  parseColor(color) !== undefined;
 
 /** The unit a color value comes from, which keys its scale within a scope
  *  (`GoFishNode.resolveColorScale`): the unit its column's schema declares

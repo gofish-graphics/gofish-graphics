@@ -341,7 +341,8 @@ A column or unit named `discrete` or `continuous` cannot be a key: naming one
 is an error.
 
 A value that is a CSS color (`"#e15759"`, `"rgb(...)"`, `"hsl(...)"`) is drawn
-as itself under any range. It takes no slot of a palette and no legend entry,
+as itself under any range. It must parse as one, so `"#1"` is a category, and
+a named color such as `"red"` is a category too. It takes no slot of a palette and no legend entry,
 so a column of team colors keeps them under a `discrete` palette, and the
 other values of a mixed column take the palette's slots in order. A column
 whose values are all colors states no color of its own:
