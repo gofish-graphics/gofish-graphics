@@ -1076,3 +1076,31 @@ export const ThemeOnePanel: StoryObj = {
     return container;
   },
 };
+
+// --- Open questions: a field of literal colors, and a column named `tone`
+
+const flags = [
+  { team: "Reds", wins: 12, hex: "#e15759", tone: "warm" },
+  { team: "Golds", wins: 9, hex: "#edc948", tone: "warm" },
+  { team: "Blues", wins: 15, hex: "#4e79a7", tone: "cool" },
+  { team: "Greens", wins: 7, hex: "#59a14f", tone: "cool" },
+];
+const flagBars = (fill: string, scales?: object) =>
+  chart(flags, { w: 260, h: 160, ...(scales ? { scales } : {}) })
+    .flow(spread({ by: "team", dir: "x" }))
+    .mark(rect({ h: "wins", fill }));
+
+export const LiteralColorsDefault: StoryObj = {
+  render: () => corpus((container) => flagBars("hex").render(container)),
+};
+export const LiteralColorsPalette: StoryObj = {
+  render: () =>
+    corpus((container) =>
+      flagBars("hex", {
+        discrete: { color: Color.palette("tableau10") },
+      }).render(container)
+    ),
+};
+export const ColumnNamedTone: StoryObj = {
+  render: () => corpus((container) => flagBars("tone").render(container)),
+};
