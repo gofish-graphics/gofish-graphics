@@ -5,7 +5,9 @@
 import {
   GoFishNode,
   placedByOwnData,
+  type Background,
   type ChainMembers,
+  type Page,
   type ToPixel,
 } from "../_node";
 import type { DisplayList } from "gofish-ir";
@@ -248,23 +250,67 @@ export type LayerOptions = {
   padding?: number;
   /** A page under the layer's whole box, its chrome included: a rect
    *  painted with this paint, nested around the layer and drawn below it
-   *  (`elaborateChrome`). Its role, such as `Tone("background")`, is read in the
-   *  layer's own scales. */
-  background?: PaintValue;
+   *  (`elaborateChrome`), or a record `{ fill, padding }` whose padding (px,
+   *  default 0) grows the page past the box on each side. Its role, such as
+   *  `Tone("background")`, is read in the layer's own scales. */
+  background?: Background;
   transform?: { scale?: { x?: number; y?: number } };
   box?: boolean;
 } & WithEffect &
   FancyDims;
 
-/** A `background` as a node holds it: a pattern built (its unit made, as a
- *  mark's pattern is), any other paint as given. */
-async function builtPaint(
-  paint: PaintValue | undefined
-): Promise<PaintValue | undefined> {
-  if (!isPattern(paint)) return paint;
+/** A `background` as a node holds it ({@link Page}): its paint, a pattern
+ *  built (its unit made, as a mark's pattern is) and any other paint as
+ *  given, and its padding, 0 unless the record form gives one. */
+async function builtPage(
+  background: Background | undefined
+): Promise<Page | undefined> {
+  if (background === undefined) return undefined;
+  const { fill, padding } = pageRecord(background);
+  if (!isPattern(fill)) return { fill, padding };
   // Its module builds marks, which import this one, so it is loaded here.
   const { resolvePattern } = await import("../patternUnits");
-  return resolvePattern(paint);
+  return { fill: await resolvePattern(fill), padding };
+}
+
+/** A `background` as the record `{ fill, padding }`. A plain object that is
+ *  no paint (a pattern, or a value such as `Tone("background")`) is the
+ *  record form, checked here: only those two keys, a `fill`, and a padding
+ *  that is a non-negative number of pixels. Anything else is a paint, with
+ *  no padding. */
+function pageRecord(background: Background): {
+  fill: PaintValue;
+  padding: number;
+} {
+  if (
+    typeof background !== "object" ||
+    background === null ||
+    Object.getPrototypeOf(background) !== Object.prototype ||
+    isPattern(background) ||
+    isValue(background as PaintValue)
+  )
+    return { fill: background as PaintValue, padding: 0 };
+  const record = background as Record<string, unknown>;
+  const unknown = Object.keys(record).filter(
+    (k) => k !== "fill" && k !== "padding"
+  );
+  if (unknown.length > 0)
+    throw new Error(
+      `[gofish] background: unknown key ${unknown.map((k) => `"${k}"`).join(", ")}. ` +
+        `A background is a paint, or a record { fill, padding }.`
+    );
+  if (record.fill === undefined)
+    throw new Error(
+      `[gofish] background: the record form needs a fill, as in ` +
+        `{ fill: Tone("background"), padding: 12 }.`
+    );
+  const padding = record.padding ?? 0;
+  if (typeof padding !== "number" || !Number.isFinite(padding) || padding < 0)
+    throw new Error(
+      `[gofish] background: padding is a non-negative number of pixels, ` +
+        `got ${JSON.stringify(padding)}.`
+    );
+  return { fill: record.fill as PaintValue, padding };
 }
 
 export const layer = createNodeOperatorSequential(
@@ -314,7 +360,7 @@ export const layer = createNodeOperatorSequential(
       );
       space._scales = options.scales;
       space._chartLegend = legend;
-      space.setBackground(await builtPaint(background));
+      space.setBackground(await builtPage(background));
       return applyFilter(space, filter);
     }
 
@@ -1968,7 +2014,7 @@ export const layer = createNodeOperatorSequential(
       node._chartAxes = options.axes ?? true;
       node._chartLegend = options.legend;
     }
-    node.setBackground(await builtPaint(options.background));
+    node.setBackground(await builtPage(options.background));
     // Default zBelow(connector, operand) for relational marks (line/ribbon/…)
     // found anywhere in this layer's subtree, kept apart so a later
     // `.relate()` keeps them (see `applyRelationalZBelowDefaults`).

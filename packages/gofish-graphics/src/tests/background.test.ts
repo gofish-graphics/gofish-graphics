@@ -1,12 +1,13 @@
 /**
  * The `background` option of `chart` and `layer`: a rect nested around the
- * node's whole box, its chrome included, and painted below it
+ * node's whole box, its chrome included, grown by its padding (the
+ * record form `{ fill, padding }`), and painted below it
  * (`backgroundRing` in axes/elaborate.tsx).
  *
  * Run: `tsx src/tests/background.test.ts` (wired as `pnpm test:background`).
  */
 import { chart, spread, rect, layer, Pattern, Theme, Tone, Serialize } from "../lib";
-import { check, items, report } from "./testHelpers";
+import { check, items, report, type Item } from "./testHelpers";
 
 const rows = [
   { k: "a", v: 10 },
@@ -25,6 +26,19 @@ const SIZE = {};
 /** A display list as JSON, without the node ids each build mints. */
 const shape = (dl: unknown) =>
   JSON.stringify(dl, (k, v) => (k === "id" ? undefined : v));
+
+/** Drawn items as JSON, without ids, each position moved by `d` on both
+ *  axes and rounded, so a move does not show as float noise. */
+const movedShape = (list: Item[], d: number) =>
+  JSON.stringify(
+    list.map((item) => ({
+      ...item,
+      ...(item.x !== undefined ? { x: item.x + d } : {}),
+      ...(item.y !== undefined ? { y: item.y + d } : {}),
+    })),
+    (k, v) =>
+      k === "id" ? undefined : typeof v === "number" ? +v.toFixed(6) : v
+  );
 
 async function main() {
   // A string: the first thing painted is a rect of that color the size of
@@ -127,6 +141,141 @@ async function main() {
     "a background reads back from its IR",
     shape(rebuilt) === shape(dark),
     doc.options
+  );
+
+  // The record form: a page with padding.
+  const PAD = 12;
+  const padded = await bars({
+    background: { fill: "#fe0", padding: PAD },
+  }).toDisplayList(SIZE);
+  const [padPage, ...padRest] = items(padded);
+  check(
+    "padding grows the figure by twice the padding each way",
+    Math.abs(padded.viewport.w - (paged.viewport.w + 2 * PAD)) < 1e-6 &&
+      Math.abs(padded.viewport.h - (paged.viewport.h + 2 * PAD)) < 1e-6,
+    { padded: padded.viewport, paged: paged.viewport }
+  );
+  check(
+    "and the page covers it",
+    padPage.kind === "rect" &&
+      padPage.style?.fill === "#fe0" &&
+      padPage.x === 0 &&
+      padPage.y === 0 &&
+      Math.abs(padPage.w! - padded.viewport.w) < 1e-6 &&
+      Math.abs(padPage.h! - padded.viewport.h) < 1e-6,
+    padPage
+  );
+  check(
+    "the chart inside draws as without padding, moved in by the padding",
+    movedShape(padRest, -PAD) === movedShape(rest, 0),
+    { padded: padRest.slice(0, 2), plain: rest.slice(0, 2) }
+  );
+  const zero = await bars({ background: { fill: "#fe0" } }).toDisplayList(
+    SIZE
+  );
+  check(
+    "a record with no padding draws as the short form",
+    shape(zero) === shape(paged)
+  );
+  const toned = await bars({
+    background: { fill: Tone("background"), padding: PAD },
+    scales: { ...Theme.dark },
+  }).toDisplayList(SIZE);
+  check(
+    "a record's fill takes a role",
+    items(toned)[0].style?.fill === "#16161d",
+    items(toned)[0]
+  );
+
+  // A padded chart takes more room beside another.
+  const side = async (background?: object) =>
+    (
+      await spread({ dir: "x", spacing: 40 }, [
+        bars(),
+        bars(background === undefined ? {} : { background }),
+      ]).toDisplayList({})
+    ).viewport;
+  const [bare, pad] = [await side(), await side({ fill: "#eee", padding: PAD })];
+  check(
+    "a padded chart in a spread takes twice the padding more room",
+    Math.abs(pad.w - (bare.w + 2 * PAD)) < 1e-6 &&
+      Math.abs(pad.h - (bare.h + 2 * PAD)) < 1e-6,
+    { bare, pad }
+  );
+
+  // A layer's record.
+  const padLayer = await layer({ background: { fill: "#eee", padding: 5 } }, [
+    rect({ w: 40, h: 20, fill: "red" }),
+    rect({ x: 60, w: 40, h: 30, fill: "blue" }),
+  ]).toDisplayList({});
+  const plp = items(padLayer)[0];
+  check(
+    "a layer's padded page reaches past its children",
+    plp.style?.fill === "#eee" && plp.w === 110 && plp.h === 40,
+    plp
+  );
+
+  // What the record form refuses.
+  const refuses = async (background: unknown, says: RegExp, name: string) => {
+    let message = "";
+    try {
+      await bars({ background }).toDisplayList(SIZE);
+    } catch (e) {
+      message = (e as Error).message;
+    }
+    check(name, says.test(message), message);
+  };
+  await refuses(
+    { fill: "#fe0", padding: -1 },
+    /padding is a non-negative number of pixels/,
+    "a negative padding is an error"
+  );
+  await refuses(
+    { fill: "#fe0", padding: "12px" },
+    /padding is a non-negative number of pixels/,
+    "a padding that is not a number is an error"
+  );
+  await refuses(
+    { fill: "#fe0", padding: Infinity },
+    /padding is a non-negative number of pixels/,
+    "an infinite padding is an error"
+  );
+  await refuses(
+    { fill: "#fe0", shape: "box" },
+    /unknown key "shape"/,
+    "an unknown key is an error"
+  );
+  await refuses(
+    { padding: 12 },
+    /needs a fill/,
+    "a record with no fill is an error"
+  );
+
+  // The record over the wire, as Python sends it.
+  const wiredPad = bars({
+    background: { fill: Tone("background"), padding: PAD },
+    scales: { ...Theme.dark },
+  });
+  const padDoc = JSON.parse(JSON.stringify(await wiredPad.toJSON()));
+  const padRebuilt = await Serialize.buildIR(padDoc).toDisplayList(SIZE);
+  check(
+    "a padded background reads back from its IR",
+    shape(padRebuilt) === shape(toned),
+    padDoc.options
+  );
+  const patDoc = JSON.parse(
+    JSON.stringify(
+      await bars({
+        background: { fill: Pattern.lines({ color: "#999" }), padding: PAD },
+      }).toJSON()
+    )
+  );
+  const patRebuilt = await Serialize.buildIR(patDoc).toDisplayList(SIZE);
+  check(
+    "and so does one with a pattern fill",
+    typeof items(patRebuilt)[0].style?.fill === "object" &&
+      Math.abs(patRebuilt.viewport.w - padded.viewport.w) < 1e-6,
+    patDoc.options
   );
 
   report();

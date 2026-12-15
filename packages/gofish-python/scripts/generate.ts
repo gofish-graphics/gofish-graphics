@@ -174,8 +174,67 @@ function taggedShape(branches: FieldType[], where: string): string | null {
   return `("tagged", ${pyStr(tagged.key)}, {${entries.join(", ")}})`;
 }
 
+/** The keys a dict value of `type` must hold, and the keys it may hold, in
+ *  Python spelling, or null when it must hold none. An object must hold its
+ *  required fields, and a tagged union (`taggedBranches`) its tag. */
+function dictKeys(
+  type: FieldType
+): { required: string[]; declared: Set<string> } | null {
+  switch (type.kind) {
+    case "object": {
+      const keys = Object.entries(type.fields);
+      const required = keys
+        .filter(([, f]) => f.required === true)
+        .map(([k]) => pyKwarg(k));
+      return required.length === 0
+        ? null
+        : { required, declared: new Set(keys.map(([k]) => pyKwarg(k))) };
+    }
+    case "ref":
+      return type.name in OPTION_TYPES
+        ? dictKeys(OPTION_TYPES[type.name].type)
+        : null;
+    case "union": {
+      const tagged = taggedBranches(type.options);
+      if (tagged === null) return null;
+      const declared = new Set<string>();
+      for (const branch of type.options)
+        for (const k of dictKeys(branch)?.declared ?? []) declared.add(k);
+      return { required: [tagged.key], declared };
+    }
+    default:
+      return null;
+  }
+}
+
+/** The keyed shape of a union's dict-shaped branches,
+ *  `("keyed", ((required_keys, branch_shape), ...))`, or null when they are
+ *  not told apart by the keys they require: each branch must hold some key,
+ *  and of any two branches, one requires a key the other does not take, so
+ *  no dict is a value of both. A dict takes the branch whose required keys
+ *  it holds (a `Pattern`, which requires its `kind`, beside a record of
+ *  options that requires its `fill`). */
+function keyedShape(branches: FieldType[], where: string): string | null {
+  const keys = branches.map(dictKeys);
+  if (keys.some((k) => k === null)) return null;
+  const known = keys as { required: string[]; declared: Set<string> }[];
+  const apart = (
+    a: { required: string[] },
+    b: { declared: Set<string> }
+  ): boolean => a.required.some((k) => !b.declared.has(k));
+  for (let i = 0; i < known.length; i++)
+    for (let j = i + 1; j < known.length; j++)
+      if (!apart(known[i], known[j]) && !apart(known[j], known[i])) return null;
+  const entries = branches.map(
+    (b, i) =>
+      `((${known[i].required.map((k) => `${pyStr(k)},`).join(" ")}), ${wireShape(b, where) ?? "None"})`
+  );
+  return `("keyed", (${entries.join(", ")},))`;
+}
+
 /** The shape a dict value of a union takes: its one dict-shaped branch's,
- *  a ("class", ...) shape, or a tagged one (see {@link wireShape}). */
+ *  a ("class", ...) shape, a tagged one, or a keyed one (see
+ *  {@link wireShape}). */
 function dictShape(
   options: readonly FieldType[],
   where: string
@@ -201,11 +260,13 @@ function dictShape(
   }
   const tagged = taggedShape(dictBranches, where);
   if (tagged !== null) return tagged;
+  const keyed = keyedShape(dictBranches, where);
+  if (keyed !== null) return keyed;
   throw new Error(
     `${where}: a union with more than one dict-shaped branch, one of ` +
       `them with option keys, and the branches are not told apart by ` +
-      `distinct \`kind\` or \`_tag\` values; a Python dict value could ` +
-      `mean either.`
+      `distinct \`kind\` or \`_tag\` values or by the keys they require; ` +
+      `a Python dict value could mean either.`
   );
 }
 
@@ -239,8 +300,9 @@ function acceptsList(type: FieldType): boolean {
  *  dict-shaped branches are allowed only as a
  *  tagged union, as gofish-ir's `taggedBranches` reads one: each branch an
  *  object with a required string-literal `kind` (or each `_tag`) that no
- *  other branch takes, so `_to_wire` picks the branch by the dict's tag.
- *  Any other union with several dict-shaped branches would leave
+ *  other branch takes, so `_to_wire` picks the branch by the dict's tag;
+ *  or as a keyed union, its branches told apart by the keys each requires
+ *  (`keyedShape`). Any other union with several dict-shaped branches would leave
  *  `_to_wire` guessing, so it fails generation. A list-shaped branch beside
  *  them makes an `("either", list, dict)` shape. A record's keys are data
  *  (column names, axis names), so only its values are walked. */
@@ -506,6 +568,7 @@ parts.push(
       `# ("object", {py_key: (wire_key, shape)}), ("ref", name), ("array", shape),`,
       `# ("tuple", (shape, ...)), ("record", value_shape),`,
       `# ("tagged", tag_key, {tag_value: shape}),`,
+      `# ("keyed", ((required_keys, shape), ...)),`,
       `# ("class", ((py_class, shape), ...), rest_shape),`,
       `# ("either", list_shape, dict_shape); None passes a value through.`,
       `_OPTION_TYPES: Dict[str, Any] = {`,
@@ -523,7 +586,9 @@ parts.push(
       `    Record keys (column names,`,
       `    axis names) and values of any other type pass through unchanged. A`,
       `    tagged union picks its branch by the dict's tag key (\`kind\`); a missing`,
-      `    or unknown tag raises TypeError. A channel value built by field(...) or`,
+      `    or unknown tag raises TypeError. A keyed union picks the branch whose`,
+      `    required keys the dict holds; a dict holding none of them raises`,
+      `    TypeError. A channel value built by field(...) or`,
       `    datum(...), or a unit called with a value, is a dict already in wire`,
       `    form, so it passes through too:`,
       `    that is how a \`dims\` entry tells a channel value from an interval.`,
@@ -576,6 +641,14 @@ parts.push(
       `        if not isinstance(branch, str) or branch not in branches:`,
       `            raise TypeError(f"{path}[{tag!r}] got an unexpected value {branch!r}; expected one of {expected}")`,
       `        return _to_wire(branches[branch], value, path)`,
+      `    if kind == "keyed":`,
+      `        if not isinstance(value, dict):`,
+      `            return value`,
+      `        for required, sub in shape[1]:`,
+      `            if all(k in value for k in required):`,
+      `                return _to_wire(sub, value, path)`,
+      `        expected = " or ".join("/".join(map(repr, required)) for required, _ in shape[1])`,
+      `        raise TypeError(f"{path} holds none of the keys its forms require; expected {expected}")`,
       `    if kind == "record":`,
       `        if not isinstance(value, dict):`,
       `            return value`,

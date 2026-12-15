@@ -3,9 +3,8 @@
 // </gofish-wiki>
 
 import type { Size } from "../dims";
-import { breadthFirst, GoFishNode } from "../_node";
+import { breadthFirst, GoFishNode, type Page } from "../_node";
 import { Rect } from "../shapes/rect";
-import type { PaintValue } from "../paint";
 import { Text, estimateTextDimensions } from "../shapes/text";
 import { Spread } from "../graphicalOperators/spread";
 import { ref } from "../shapes/ref";
@@ -1577,20 +1576,22 @@ const axesRing = (elaborations: AxisElaboration[]): ChromeRing => ({
  *
  *   layer([rect({ fill }).name("page"), node.name("plot")])
  *     .relate(({ page, plot }) => [
- *       Constraint.nest({ x: 0, y: 0 }, [page, plot]),
+ *       Constraint.nest({ x: padding, y: padding }, [page, plot]),
  *       Constraint.zBelow(page, plot),
  *     ])
  *
  * a rect with no size of its own, nested around the box inside the ring
- * with no padding, so it is exactly that box, and painted below it. It is
- * a ring of the node's chrome, so its fill is read in the node's scales.
+ * with the page's padding (default 0) on each side, so it is that box grown
+ * by the padding, and painted below it. The ring's box covers the page, so
+ * the padding is part of the node's box. It is a ring of the node's chrome,
+ * so its fill is read in the node's scales.
  */
-const backgroundRing = (fill: PaintValue): ChromeRing => {
+const backgroundRing = ({ fill, padding }: Page): ChromeRing => {
   const page = Rect({ fill });
   return {
     nodes: [page],
     constraints: (at, inner) => [
-      Constraint.nest({ x: 0, y: 0 }, [at(page), inner]),
+      Constraint.nest({ x: padding, y: padding }, [at(page), inner]),
       Constraint.zBelow(at(page), inner),
     ],
   };

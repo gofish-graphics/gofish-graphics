@@ -94,6 +94,8 @@ The themes state the same text styles, in `em` of one base size:
   `background: Tone("background")` paints the background tone of the chart's own scales, so
   `chart(data, { background: Tone("background"), scales: { ...Theme.dark } })`
   draws the dark page under the chart, its axes and legend included.
+  `background: { fill: Tone("background"), padding: 12 }` gives the page a
+  margin of 12 pixels past the chart on each side.
 - A `TextStyle` value takes a font from the `textStyle` font range of its
   scope, a [`Font.styles`](/js/api/font) table. A `text`'s `font` and a label's
   `font` take one: `font: TextStyle("title")`. Tick labels and legend labels

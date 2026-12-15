@@ -4710,9 +4710,35 @@ for the API.
             },
             {
               "$ref": "#/$defs/UnitValue"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "fill": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "$ref": "#/$defs/Pattern"
+                    },
+                    {
+                      "$ref": "#/$defs/UnitValue"
+                    }
+                  ],
+                  "description": "The page's paint: a color, a role such as Tone(\"background\"), or a pattern."
+                },
+                "padding": {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "Pixels the page reaches past the box on each side. The padding is part of the box.",
+                  "default": 0
+                }
+              },
+              "required": ["fill"]
             }
           ],
-          "description": "The page under the chart's whole box, its axes, titles, legend and labels included: a color, a role such as Tone(\"background\"), read in the chart's own `scales`, or a pattern. It is a rect nested around the chart with no padding and painted below it. Omitted, the chart has no page and what is under it shows through."
+          "description": "The page under the chart's whole box, its axes, titles, legend and labels included: a color, a role such as Tone(\"background\"), read in the chart's own `scales`, or a pattern; or a record { fill, padding } whose padding, in pixels, grows the page and the chart's box past the chart on each side. It is a rect nested around the chart with that padding (default 0) and painted below it. Omitted, the chart has no page and what is under it shows through."
         },
         "scales": {
           "$ref": "#/$defs/Scales",

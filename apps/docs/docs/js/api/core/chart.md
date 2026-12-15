@@ -477,6 +477,23 @@ layer([rect({ fill: "#fe0" }).name("page"), bars.name("plot")]).relate(
 );
 ```
 
+`background` also takes a record `{ fill, padding }`. `fill` takes what the
+short form takes. `padding` is a number of pixels, default 0, that the page
+reaches past the chart on each side. The padding is part of the chart's box,
+so a padded chart takes more room beside other charts, and the chart inside
+draws as it does without padding.
+
+```ts
+chart(totals, {
+  background: { fill: Tone("background"), padding: 12 },
+  scales: { ...Theme.dark },
+})
+  .flow(spread({ by: "lake", dir: "x" }))
+  .mark(rect({ h: "count" }));
+```
+
+The padded page is the same rect nested with `Constraint.nest({ x: 12, y: 12 })`.
+
 A chart with no `background` has no page. A nested chart's `background`
 draws under that chart alone, and a [`layer`](/js/api/operators/layer) takes
 `background` too.

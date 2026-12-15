@@ -65,13 +65,18 @@ A node gets only the rings it has shapes for. Its chrome is:
   on the chart root; `elaborateChrome` reads it, synchronously, and clears it;
 - a page, when the node has a `background` (`GoFishNode._background`, set by
   the `background` option of `chart` and `layer`): the outermost ring, one
-  `Rect` with no size of its own, nested around the ring inside it with no
-  padding (`Constraint.nest({ x: 0, y: 0 })`) and painted below it
+  `Rect` with no size of its own, nested around the ring inside it with the
+  page's padding (`Constraint.nest({ x: padding, y: padding })`, 0 unless
+  the record form `{ fill, padding }` gives one) and painted below it
   (`Constraint.zBelow`). That is what a user writes to put a rect under a
-  node, and since it is a ring of the node's chrome, its paint is read in
-  the node's own scales: `Tone("background")` under `Theme.dark` is the
-  dark page. The node holds the paint among its `paints` from when it is built,
-  so the color pass binds it in that scope and lays out its pattern.
+  node. The ring's box covers the page, so the padding is part of the node's
+  box: a padded chart takes more room in a `spread`, and draws inside it as
+  it would without padding. Since the page is a ring of the node's chrome,
+  its paint is read in the node's own scales: `Tone("background")` under
+  `Theme.dark` is the dark page. The node holds the paint among its `paints`
+  from when it is built (`GoFishNode.setBackground`, a `Page` of its fill and
+  padding), so the color pass binds it in that scope and lays out its
+  pattern.
 
 The node's identity (name, key, visibility) moves onto the outermost ring.
 Nothing records the boxes inside it. Each ring is marked `GoFishNode._chromeRing`:

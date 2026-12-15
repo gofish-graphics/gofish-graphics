@@ -1473,6 +1473,27 @@ function strategyType(
  *  its scope gives it. */
 const PALETTE_PAINT = t.union(t.string, t.ref("Pattern"), t.ref("UnitValue"));
 
+/** A chart's or a layer's `background`: a paint, or the page as a record
+ *  of its paint and its padding. One flat union, so a dict value picks its
+ *  branch among all of them. */
+const BACKGROUND = t.union(
+  t.string,
+  t.ref("Pattern"),
+  t.ref("UnitValue"),
+  t.object({
+    fill: {
+      type: PALETTE_PAINT,
+      required: true,
+      doc: 'The page\'s paint: a color, a role such as Tone("background"), or a pattern.',
+    },
+    padding: {
+      type: t.num({ min: 0, finite: true }),
+      default: 0,
+      doc: "Pixels the page reaches past the box on each side. The padding is part of the box.",
+    },
+  })
+);
+
 /** What an `effect` option takes: an `Effect` strategy or a list of them
  *  applied in order. */
 const EFFECT_TYPE = t.union(
@@ -1518,8 +1539,8 @@ export const CHART_OPTIONS: FieldGroup = group({
     doc: "Room in pixels between a non-linear coordinate space's drawing (a polar disc, a map) and the edge of the chart's box. It has no effect on a chart in linear coordinates.",
   },
   background: {
-    type: PALETTE_PAINT,
-    doc: "The page under the chart's whole box, its axes, titles, legend and labels included: a color, a role such as Tone(\"background\"), read in the chart's own `scales`, or a pattern. It is a rect nested around the chart with no padding and painted below it. Omitted, the chart has no page and what is under it shows through.",
+    type: BACKGROUND,
+    doc: "The page under the chart's whole box, its axes, titles, legend and labels included: a color, a role such as Tone(\"background\"), read in the chart's own `scales`, or a pattern; or a record { fill, padding } whose padding, in pixels, grows the page and the chart's box past the chart on each side. It is a rect nested around the chart with that padding (default 0) and painted below it. Omitted, the chart has no page and what is under it shows through.",
   },
   scales: {
     type: t.ref("Scales"),
@@ -2904,8 +2925,8 @@ export const COMBINATOR_MARKS: Record<string, ConstructDescriptor> = {
         doc: "Pixels the content of this layer's `coord` keeps from the edge of its box (a polar space's outer radius is half the shorter side less this). Ignored on a layer with no `coord`.",
       },
       background: {
-        type: PALETTE_PAINT,
-        doc: "The page under the layer's whole box, the axes and legend it draws included, as a chart's `background`: a color, a role such as Tone(\"background\"), read in the layer's own `scales`, or a pattern. Omitted, the layer has no page.",
+        type: BACKGROUND,
+        doc: "The page under the layer's whole box, the axes and legend it draws included, as a chart's `background`: a color, a role such as Tone(\"background\"), read in the layer's own `scales`, or a pattern; or a record { fill, padding } whose padding, in pixels, grows the page and the layer's box. Omitted, the layer has no page.",
       },
       transform: {
         type: t.object({
@@ -3521,19 +3542,26 @@ export function mapHeldNodes(
 }
 
 /** Whether `value` has the shape a value of `type` has: a list for a list
- *  or tuple, a plain object for an object or record, the shape of some
- *  option of a union, and for a hand-authored ref anything but a list
- *  unless its entry takes one (`AUTHORED_REFS`' `takesList`: a mark is
- *  never a list, a node selection may be). Tells apart the branches of a
- *  union that are not tagged. */
+ *  or tuple, a plain object for a record, a plain object holding every
+ *  field an object requires for an object (so a strategy, which requires
+ *  its `kind`, is told apart from a record of options), the shape of some
+ *  option of a union, for a hand-authored ref with a `tag` a plain object
+ *  whose `type` is that tag, and for any other hand-authored ref anything
+ *  but a list unless its entry takes one (`AUTHORED_REFS`' `takesList`: a
+ *  mark is never a list, a node selection may be). Tells apart the branches
+ *  of a union that are not tagged. */
 export function hasShapeOf(type: FieldType, value: unknown): boolean {
   switch (type.kind) {
     case "ref": {
       const named = deref(type);
       if (named !== undefined) return hasShapeOf(named, value);
-      return (
-        !Array.isArray(value) || AUTHORED_REFS[type.name]?.takesList === true
-      );
+      const authored = AUTHORED_REFS[type.name];
+      if (authored?.tag !== undefined)
+        return (
+          isPlainObject(value) &&
+          (value as { type?: unknown }).type === authored.tag
+        );
+      return !Array.isArray(value) || authored?.takesList === true;
     }
     case "union":
       return type.options.some((o) => hasShapeOf(o, value));
@@ -3541,14 +3569,22 @@ export function hasShapeOf(type: FieldType, value: unknown): boolean {
     case "tuple":
       return Array.isArray(value);
     case "object":
-    case "record":
       return (
-        typeof value === "object" && value !== null && !Array.isArray(value)
+        isPlainObject(value) &&
+        Object.entries(type.fields).every(
+          ([k, f]) => f.required !== true || Object.hasOwn(value, k)
+        )
       );
+    case "record":
+      return isPlainObject(value);
     default:
       return false;
   }
 }
+
+/** An object that is not a list. */
+const isPlainObject = (value: unknown): value is object =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** Whether a value of this type may hold a channel at some depth: a channel,
  *  or a union, array, tuple, record, object or named option type containing

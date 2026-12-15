@@ -28,6 +28,7 @@ if TYPE_CHECKING:
 # ("object", {py_key: (wire_key, shape)}), ("ref", name), ("array", shape),
 # ("tuple", (shape, ...)), ("record", value_shape),
 # ("tagged", tag_key, {tag_value: shape}),
+# ("keyed", ((required_keys, shape), ...)),
 # ("class", ((py_class, shape), ...), rest_shape),
 # ("either", list_shape, dict_shape); None passes a value through.
 _OPTION_TYPES: Dict[str, Any] = {
@@ -44,7 +45,7 @@ _OPTION_TYPES: Dict[str, Any] = {
     "ScaleEntry": ("object", {"domain": ("domain", ("ref", "ExtentDomain")), "color": ("color", ("ref", "Color")), "font": ("font", ("ref", "Font")), "size": ("size", None)}),
     "ExtentDomain": ("object", {"kind": ("kind", None), "rounded": ("rounded", None)}),
     "Color": ("tagged", "_tag", {"palette": ("object", {"_tag": ("_tag", None), "values": ("values", ("either", ("array", ("class", (("UnitValue", None),), ("ref", "Pattern"))), ("record", ("class", (("UnitValue", None),), ("ref", "Pattern")))))}), "gradient": ("object", {"_tag": ("_tag", None), "stops": ("stops", None)})}),
-    "ChartOptions": ("object", {"w": ("w", ("ref", "Length")), "h": ("h", ("ref", "Length")), "coord": ("coord", None), "axes": ("axes", ("ref", "AxesOptions")), "legend": ("legend", ("ref", "LegendOptions")), "padding": ("padding", None), "background": ("background", ("class", (("UnitValue", None),), ("ref", "Pattern"))), "scales": ("scales", ("ref", "Scales")), "effect": ("effect", ("either", ("array", ("ref", "Effect")), ("ref", "Effect"))), "schema": ("schema", None)}),
+    "ChartOptions": ("object", {"w": ("w", ("ref", "Length")), "h": ("h", ("ref", "Length")), "coord": ("coord", None), "axes": ("axes", ("ref", "AxesOptions")), "legend": ("legend", ("ref", "LegendOptions")), "padding": ("padding", None), "background": ("background", ("class", (("UnitValue", None),), ("keyed", ((("kind",), ("ref", "Pattern")), (("fill",), ("object", {"fill": ("fill", ("class", (("UnitValue", None),), ("ref", "Pattern"))), "padding": ("padding", None)})),)))), "scales": ("scales", ("ref", "Scales")), "effect": ("effect", ("either", ("array", ("ref", "Effect")), ("ref", "Effect"))), "schema": ("schema", None)}),
     "AxisDimsValue": ("ref", "AxisInterval"),
     "Partition": ("tagged", "kind", {"second": ("object", {"kind": ("kind", None), "every": ("every", None)}), "minute": ("object", {"kind": ("kind", None), "every": ("every", None)}), "hour": ("object", {"kind": ("kind", None), "every": ("every", None)}), "day": ("object", {"kind": ("kind", None), "every": ("every", None)}), "weekday": ("object", {"kind": ("kind", None), "start": ("start", None)}), "week": ("object", {"kind": ("kind", None), "every": ("every", None), "start": ("start", None)}), "month": ("object", {"kind": ("kind", None), "every": ("every", None)}), "quarter": ("object", {"kind": ("kind", None), "every": ("every", None)}), "year": ("object", {"kind": ("kind", None), "every": ("every", None)}), "step": ("object", {"kind": ("kind", None), "size": ("size", None)}), "thresholds": ("object", {"kind": ("kind", None), "thresholds": ("thresholds", None)}), "quantiles": ("object", {"kind": ("kind", None), "quantiles": ("quantiles", None)})}),
     "StructBinning": ("tagged", "kind", {"hex": ("object", {"kind": ("kind", None), "radius": ("radius", ("object", {"x": ("x", None), "y": ("y", None)}))}), "voronoi": ("object", {"kind": ("kind", None), "seeds": ("seeds", None)})}),
@@ -73,7 +74,9 @@ def _to_wire(shape: Any, value: Any, path: str) -> Any:
     Record keys (column names,
     axis names) and values of any other type pass through unchanged. A
     tagged union picks its branch by the dict's tag key (`kind`); a missing
-    or unknown tag raises TypeError. A channel value built by field(...) or
+    or unknown tag raises TypeError. A keyed union picks the branch whose
+    required keys the dict holds; a dict holding none of them raises
+    TypeError. A channel value built by field(...) or
     datum(...), or a unit called with a value, is a dict already in wire
     form, so it passes through too:
     that is how a `dims` entry tells a channel value from an interval.
@@ -126,6 +129,14 @@ def _to_wire(shape: Any, value: Any, path: str) -> Any:
         if not isinstance(branch, str) or branch not in branches:
             raise TypeError(f"{path}[{tag!r}] got an unexpected value {branch!r}; expected one of {expected}")
         return _to_wire(branches[branch], value, path)
+    if kind == "keyed":
+        if not isinstance(value, dict):
+            return value
+        for required, sub in shape[1]:
+            if all(k in value for k in required):
+                return _to_wire(sub, value, path)
+        expected = " or ".join("/".join(map(repr, required)) for required, _ in shape[1])
+        raise TypeError(f"{path} holds none of the keys its forms require; expected {expected}")
     if kind == "record":
         if not isinstance(value, dict):
             return value
@@ -1271,7 +1282,7 @@ def _layer_opts(*, x: Optional[int | float | str] = None, cx: Optional[int | flo
         axes: Draw the axes of this layer's `coord`, or of the scales it owns (`scales`). Ignored on a layer with neither.
         legend: Draw the legend of the color scales this layer owns (`scales`), as a chart's `legend`. Ignored on a layer that owns none.
         padding: Pixels the content of this layer's `coord` keeps from the edge of its box (a polar space's outer radius is half the shorter side less this). Ignored on a layer with no `coord`. Default 30.
-        background: The page under the layer's whole box, the axes and legend it draws included, as a chart's `background`: a color, a role such as Tone("background"), read in the layer's own `scales`, or a pattern. Omitted, the layer has no page.
+        background: The page under the layer's whole box, the axes and legend it draws included, as a chart's `background`: a color, a role such as Tone("background"), read in the layer's own `scales`, or a pattern; or a record { fill, padding } whose padding, in pixels, grows the page and the layer's box. Omitted, the layer has no page.
         transform: Non-affine-foldable scale applied to the composed children.
         box: True renders this as a coordinate-space transparent "box" boundary rather than a plain layer.
     """
@@ -1295,7 +1306,7 @@ def _layer_opts(*, x: Optional[int | float | str] = None, cx: Optional[int | flo
         ("axes", _to_wire(("ref", "AxesOptions"), axes, "axes")),
         ("legend", _to_wire(("ref", "LegendOptions"), legend, "legend")),
         ("padding", padding),
-        ("background", _channel(_to_wire(("class", (("UnitValue", None),), ("ref", "Pattern")), background, "background"))),
+        ("background", _channel(_to_wire(("class", (("UnitValue", None),), ("keyed", ((("kind",), ("ref", "Pattern")), (("fill",), ("object", {"fill": ("fill", ("class", (("UnitValue", None),), ("ref", "Pattern"))), "padding": ("padding", None)})),))), background, "background"))),
         ("transform", _to_wire(("object", {"scale": ("scale", ("object", {"x": ("x", None), "y": ("y", None)}))}), transform, "transform")),
         ("box", box),
     ]:
@@ -1389,7 +1400,7 @@ def _chart_opts(*, w: Optional[float | LengthValue] = None, h: Optional[float | 
         axes: Draw this chart's axes: a boolean for both axes, or per-axis options {x?, y?}. It applies at this chart: a nested chart reads its own, and draws only the axes of the domains it owns. A chart that turns an axis off hides it; no chart inside it draws that axis instead. Default true.
         legend: Draw this chart's legend: a boolean for every entry, or per-entry options {color?, x?, y?}. A legend holds the guides of the scales that have no place in the plot: the color scale, and a length scale (the widths of a space with no origin, such as a streamgraph's thickness), which gets a bracket of a round amount. Scales that have positions get axes instead. Omitted, the color entry is drawn, and a length entry is drawn along a dimension whose axes the chart draws (`axes`): it stands in for that dimension's axis. Turned off, the marks keep their colors and sizes and only the entry is dropped.
         padding: Room in pixels between a non-linear coordinate space's drawing (a polar disc, a map) and the edge of the chart's box. It has no effect on a chart in linear coordinates. Default 30.
-        background: The page under the chart's whole box, its axes, titles, legend and labels included: a color, a role such as Tone("background"), read in the chart's own `scales`, or a pattern. It is a rect nested around the chart with no padding and painted below it. Omitted, the chart has no page and what is under it shows through.
+        background: The page under the chart's whole box, its axes, titles, legend and labels included: a color, a role such as Tone("background"), read in the chart's own `scales`, or a pattern; or a record { fill, padding } whose padding, in pixels, grows the page and the chart's box past the chart on each side. It is a rect nested around the chart with that padding (default 0) and painted below it. Omitted, the chart has no page and what is under it shows through.
         scales: This chart's scales: "shared" (every scale is the one around it), "independent" (it owns the scale of every unit its marks use), or a record with one entry per unit, keyed by the unit's name (a declared unit's name, which covers every column in it, or the name of a column in no declared unit, which is its own unit), that states the parts of the unit's scale it sets: { rain: { domain: "independent" } } owns the domain, { pct: { domain: [0, 100] } } owns it and states it, { species: { color: Color.palette("tableau10") } } gives the color range. { Population: { size: 60 } } draws the top of its domain 60 pixels long, in the chart that owns the domain. A part an entry leaves out is the one around it: a nested chart that states only a `color` draws its own marks in it over the domain around it, and the chart that owns the domain draws one legend entry per range its values are drawn in. A mark takes the nearest statement around it. The keys `discrete` and `continuous` give the color range of every unit that states none: `discrete` a palette for values that are not numbers, `continuous` a gradient for numbers. `discrete` never colors numbers; a column of numbers that wants a palette names itself ({ cyl: { color: Color.palette(...) } }). A unit has one domain in a scope, everything its marks occupy on any channel (a bar occupies 0 to its value, so a gradient over a field drawn as bars starts at 0). A chart that owns a unit's domain takes it over its own marks only, unless it states it, maps it onto the room it is given, and draws its own axis and legend for it. The render root owns every scale; nothing else does, so a glyph at a datum, a mosaic column or a chart with a `coord` shares the domain around it. Default "shared".
         effect: A filter over the whole figure, its axes, titles and legend included, drawn after layout so no box moves: an `Effect` strategy, or a list of them applied in order (`[Effect.roughen(), Effect.threshold()]`).
         schema: Column types, keyed by column name: a Unit (Unit("USD", { traits: [Trait.summable()] }), Unit({ domain: Domain.discrete(levels), traits: [Trait.ordered()] }), Unit.time() for a time), a unit's name ("km²"), or a column record { name, unit }.
@@ -1402,7 +1413,7 @@ def _chart_opts(*, w: Optional[float | LengthValue] = None, h: Optional[float | 
         ("axes", _to_wire(("ref", "AxesOptions"), axes, "axes")),
         ("legend", _to_wire(("ref", "LegendOptions"), legend, "legend")),
         ("padding", padding),
-        ("background", _channel(_to_wire(("class", (("UnitValue", None),), ("ref", "Pattern")), background, "background"))),
+        ("background", _channel(_to_wire(("class", (("UnitValue", None),), ("keyed", ((("kind",), ("ref", "Pattern")), (("fill",), ("object", {"fill": ("fill", ("class", (("UnitValue", None),), ("ref", "Pattern"))), "padding": ("padding", None)})),))), background, "background"))),
         ("scales", _channel(_to_wire(("ref", "Scales"), scales, "scales"))),
         ("effect", _to_wire(("either", ("array", ("ref", "Effect")), ("ref", "Effect")), effect, "effect")),
         ("schema", schema),

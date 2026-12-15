@@ -1,6 +1,6 @@
 import { Frontend } from "gofish-ir";
 import { checkScalesShape, type Scales } from "../scaleScopes";
-import { GoFishNode } from "../_node";
+import { GoFishNode, type Background } from "../_node";
 import { checkLengths, type LengthValue } from "../length";
 import { CoordinateTransform } from "../coordinateTransforms/coord";
 import { type ColorConfig } from "../colorSchemes";
@@ -8,7 +8,6 @@ import { applySchema, type SchemaEntry } from "../schema";
 import { withKindValues } from "../strategyKind";
 import { rowsReached } from "../datumProjection";
 import type { AxesOptions, LegendOptions } from "../gofish";
-import type { PaintValue } from "../paint";
 import { Mark, Operator } from "../types";
 import { layer as Layer } from "../graphicalOperators/layer";
 import { applyFilter, displayFilter, type EffectValue } from "../drawEffect";
@@ -98,10 +97,12 @@ export type ChartOptions = {
   padding?: number;
   /** A page under the chart's whole box, its axes, titles, legend and
    *  labels included: a rect painted with this paint, nested around the
-   *  chart and drawn below it (`elaborateChrome`). A role such as
+   *  chart and drawn below it (`elaborateChrome`), or a record
+   *  `{ fill, padding }` whose padding (px, default 0) grows the page, and
+   *  the chart's box, past the chart on each side. A role such as
    *  `Tone("background")` is read in the chart's own `scales`. Default none: the
    *  chart is transparent. */
-  background?: PaintValue;
+  background?: Background;
   /** A filter over the whole figure, its axes, titles and legend included
    *  (`drawEffect.ts`): an `Effect` strategy or a list of them. It moves
    *  onto the chart's outermost chrome ring. */

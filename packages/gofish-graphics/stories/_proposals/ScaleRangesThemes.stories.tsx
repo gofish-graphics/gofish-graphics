@@ -154,14 +154,14 @@ const totals = lakeTotals.map((d) => ({
 
 /** The highlight, on the real API: the palette maps the data onto roles,
  *  and the theme spread into `scales` states the roles' colors. The dark
- *  story draws the page in the theme's background tone (`background`). */
-const highlight = (theme: object, page = false) => {
+ *  stories draw the page in the theme's background tone (`background`). */
+const highlight = (theme: object, background?: object) => {
   const container = initializeContainer();
   container.style.display = "inline-block";
   chart(totals, {
     w: 360,
     h: 220,
-    ...(page ? { background: Tone("background") } : {}),
+    ...(background !== undefined ? { background } : {}),
     scales: {
       ...theme,
       top: {
@@ -253,7 +253,14 @@ export const RainOwn: StoryObj = {
 };
 
 export const HighlightDark: StoryObj = {
-  render: () => highlight(Theme.dark, true),
+  render: () => highlight(Theme.dark, Tone("background")),
+};
+
+// The page with a margin: the record form of `background`, whose padding
+// grows the page past the chart, so its labels clear the page's edge.
+export const BackgroundPadded: StoryObj = {
+  render: () =>
+    highlight(Theme.dark, { fill: Tone("background"), padding: 12 }),
 };
 
 // ─── D. Text size that follows a data column (depth) ────────────────────────

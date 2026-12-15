@@ -36,6 +36,8 @@ from gofish import (
     arrow,
     Color,
     Coord,
+    Pattern,
+    Tone,
 )
 import base64
 import pathlib
@@ -551,6 +553,31 @@ class TestColorConfig:
         ).mark(circle(area="pop"))
         entry = c.to_ir()["root"]["options"]["scales"]["pop"]
         assert entry["size"] == 60 and entry["domain"] == [0, 1e9]
+
+    def test_background_record_in_chart_options(self):
+        """A background is a paint, or a record of its fill and padding; a
+        dict takes the record form by its `fill` and a pattern by its
+        `kind`."""
+        data = [{"x": 1}]
+        bg = lambda b: (
+            chart(data, background=b).mark(rect(h="x")).to_ir()["root"]["options"]["background"]
+        )
+        tone = bg(Tone("background"))
+        assert tone["type"] == "unitValue"
+        assert bg({"fill": Tone("background"), "padding": 12}) == {
+            "fill": tone,
+            "padding": 12,
+        }
+        hatch = Pattern.lines(color="#999")
+        assert bg({"fill": hatch, "padding": 4}) == {"fill": hatch, "padding": 4}
+        assert bg(hatch) == hatch
+        assert bg("#fe0") == "#fe0"
+        with pytest.raises(TypeError, match=r"unexpected key 'shape'"):
+            bg({"fill": "#fe0", "shape": "box"})
+        with pytest.raises(TypeError, match=r"'fill'"):
+            bg({"padding": 12})
+        node = layer([rect(w=1, h=1)], background={"fill": "#eee", "padding": 5}).to_ir()["root"]
+        assert node["options"]["background"] == {"fill": "#eee", "padding": 5}
 
 
 class TestDataUtilities:

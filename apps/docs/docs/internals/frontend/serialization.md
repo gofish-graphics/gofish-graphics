@@ -733,7 +733,12 @@ the one branch its value's tag names: a strategy's `kind`, or the `type` of
 a hand-authored ref that declares a `tag` in `AUTHORED_REFS` (`"field"` for
 `FieldAccessor`, `"struct"` for `StructAccessor`). So `partition`'s `by`, a
 field accessor or a struct, reports what is wrong with a bad bin, not that
-no shape matched. The JS
+no shape matched. Where a branch is told apart by shape alone
+(`hasShapeOf`, which finds the part of a value that holds nodes), an object
+type matches only a plain object holding every field it requires, so a
+strategy, which requires its `kind`, is told apart from a record of options
+such as a `background`'s `{ fill, padding }`, and a tagged authored ref
+matches only an object whose `type` is its tag. The JS
 layout checks a strategy where it reads it, with `checkStrategy(family,
 value, where)` from `validate.ts`, the same walk the validator runs over a
 whole document. Every JS-side check is that one walk (`walkOrThrow`), so

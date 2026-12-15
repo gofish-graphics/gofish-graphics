@@ -478,7 +478,28 @@ read in the chart's own `scales`, so the dark theme's page is dark.
 ```
 
 It is the same as a `rect` nested around the chart and drawn below it, with
-`Constraint.nest(x=0, y=0)` and `Constraint.z_below`. A chart with no
+`Constraint.nest(x=0, y=0)` and `Constraint.z_below`.
+
+`background` also takes a dict `{"fill": ..., "padding": ...}`. `fill` takes
+what the short form takes. `padding` is a number of pixels, default 0, that
+the page reaches past the chart on each side, as with
+`Constraint.nest(x=12, y=12)`. The padding is part of the chart's box, so a
+padded chart takes more room beside other charts, and the chart inside draws
+as it does without padding.
+
+```python
+(
+    chart(
+        totals,
+        background={"fill": Tone("background"), "padding": 12},
+        scales={**Theme.dark},
+    )
+    .flow(spread(by="lake", dir="x"))
+    .mark(rect(h="count"))
+)
+```
+
+A chart with no
 `background` has no page. A nested chart's `background` draws under that
 chart alone, and a [`layer`](/python/api/operators/layer) takes
 `background` too.

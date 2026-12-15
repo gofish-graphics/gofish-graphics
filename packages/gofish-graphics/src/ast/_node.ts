@@ -871,6 +871,16 @@ export type Lower = (
   node: GoFishNode
 ) => DisplayList.DisplayItem[];
 
+/** A `chart`'s or a `layer`'s `background` as written: the paint of the
+ *  page under its whole box, or a record of that paint and how many pixels
+ *  past the box the page reaches on each side (`padding`, default 0). */
+export type Background = PaintValue | { fill: PaintValue; padding?: number };
+
+/** A `chart`'s or a `layer`'s `background` as a node holds it: the paint of
+ *  the page under its whole box, and how many pixels past the box the page
+ *  reaches on each side. */
+export type Page = { fill: PaintValue; padding: number };
+
 /** The paints and patterns of a node that has none, shared. */
 const NO_PAINTS: readonly (PaintValue | undefined)[] = Object.freeze([]);
 const NO_PATTERNS: readonly ResolvedPattern[] = Object.freeze([]);
@@ -1460,19 +1470,20 @@ export class GoFishNode {
    */
   public _chromeRequest?: { axes?: AxesOptions; legend?: ChromeRing };
   /** Set on the node a `chart()` or `layer()` with a `background` resolves
-   *  to ({@link setBackground}): the paint of the page under its whole box.
-   *  Chrome elaboration draws it as the outermost ring, a rect nested
-   *  around everything else the node draws, its chrome included, and
-   *  painted below it. */
-  public _background?: PaintValue;
+   *  to ({@link setBackground}): the page under its whole box, its paint
+   *  and its padding. Chrome elaboration draws it as the outermost ring, a
+   *  rect nested around everything else the node draws, its chrome
+   *  included, with that padding, and painted below it. */
+  public _background?: Page;
   /** Give the node a page ({@link _background}). The page is part of its
    *  drawing, so its paint is one of the node's `paints`: the color pass
    *  binds it in the node's own scope, and lays out its pattern. */
-  public setBackground(paint: PaintValue | undefined): void {
-    if (paint === undefined) return;
-    this._background = paint;
-    this.paints = [...this.paints, paint];
-    if (isResolvedPattern(paint)) this.patterns = [...this.patterns, paint];
+  public setBackground(page: Page | undefined): void {
+    if (page === undefined) return;
+    this._background = page;
+    this.paints = [...this.paints, page.fill];
+    if (isResolvedPattern(page.fill))
+      this.patterns = [...this.patterns, page.fill];
   }
   /** Explicit key→node map for ordinal axis label positioning. Set by
    * operators (e.g. table) whose domain keys differ from children's .key. */

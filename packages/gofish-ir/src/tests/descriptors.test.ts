@@ -19,6 +19,7 @@
  */
 
 import {
+  AUTHORED_REFS,
   COMBINATOR_MARKS,
   CONSTRAINTS,
   DESCRIPTOR_TABLES,
@@ -484,6 +485,9 @@ const ROLE_NAMED_SLOTS: Readonly<Record<string, string>> = {
   // `fill` takes either.
   "OPTION_TYPES.ChartOptions.background": "Pattern",
   "combinator-mark layer.background": "Pattern",
+  // The paint of a page given as a record ({ fill, padding }).
+  "OPTION_TYPES.ChartOptions.background.fill": "Pattern",
+  "combinator-mark layer.background.fill": "Pattern",
 };
 const roleNamedSlotsSeen = new Set<string>();
 
@@ -720,6 +724,31 @@ for (const [kind, table] of Object.entries(DESCRIPTOR_TABLES)) {
 // alike would leave it guessing.
 {
   const shapes: unknown[] = [[], {}, "x"];
+  // A value of each object a type may be: one holding exactly the fields
+  // that object requires, which is the least a value of it holds.
+  const samples = (type: FieldType, seen: Set<string>): unknown[] => {
+    switch (type.kind) {
+      case "ref": {
+        const tag = AUTHORED_REFS[type.name]?.tag;
+        if (tag !== undefined) return [{ type: tag }];
+        return type.name in OPTION_TYPES && !seen.has(type.name)
+          ? samples(OPTION_TYPES[type.name].type, new Set([...seen, type.name]))
+          : [];
+      }
+      case "union":
+        return type.options.flatMap((o) => samples(o, seen));
+      case "object":
+        return [
+          Object.fromEntries(
+            Object.entries(type.fields)
+              .filter(([, f]) => f.required === true)
+              .map(([k]) => [k, 1])
+          ),
+        ];
+      default:
+        return [];
+    }
+  };
   const ambiguous: string[] = [];
   const visit = (type: FieldType, where: string, seen: Set<string>): void => {
     switch (type.kind) {
@@ -736,7 +765,7 @@ for (const [kind, table] of Object.entries(DESCRIPTOR_TABLES)) {
           const holding = type.options.filter(carriesNodes);
           if (
             holding.length > 1 &&
-            shapes.some(
+            [...shapes, ...holding.flatMap((b) => samples(b, seen))].some(
               (v) => holding.filter((b) => hasShapeOf(b, v)).length > 1
             )
           )
