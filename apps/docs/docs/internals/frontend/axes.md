@@ -842,8 +842,8 @@ box is its plot and its axes. A coord with a size of its own claims that
 box, so the canvas grows around the plot. With none, the plot is the largest
 whose box fits the room (#1290, `solvePlot` in `coord.tsx`), measured with
 guides built before the content is laid out: an ordinal axis's labels then
-sit at the centers of equal bands of its budget, an estimate of where its
-keys' content will be. A chart's own axes are still elaborated by the Cartesian path
+sit at the centers of equal bands of the part of its budget the guides run
+over, an estimate of where its keys' content will be. A chart's own axes are still elaborated by the Cartesian path
 above, not by this rule.
 
 The keys of `axes` and `grid` are resolved the way `dims` keys are, by the
@@ -859,7 +859,9 @@ by the coord, along its own box (`nestedGuides` in `coord.tsx`). The coord
 walks its content for such charts, stopping at a nested coord, and builds a
 guide set for each: the chart's options read per coordinate, its box on
 each axis as a window, and the frame it lays its content out in, so its
-ticks start at its data 0. All the sets of one coord go through one
+ticks start at its data 0, and its ordinal ticks at the keys in its own
+content. A frame of σ 0 (a scope over one value) maps no data across the
+box, so such a chart's guides read its own data instead. All the sets of one coord go through one
 `coordGuides` call, so a tick label that would overlap one placed by any
 set on the same coordinate is dropped, and the room they take is measured
 in the same plot solve as the coord's own guides. Before layout the window

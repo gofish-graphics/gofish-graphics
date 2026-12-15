@@ -1210,7 +1210,15 @@ export const coord = createNodeOperator(
             if (axis === undefined) return UNDEFINED;
             const own = chart._underlyingSpace?.[axis];
             const { window, scope } = axis === 0 ? px : py;
-            if (own === undefined || !isCONTINUOUS(own) || scope === undefined)
+            // A frame of σ 0 maps no data across the box (a scope over one
+            // value): the chart's own data is what it covers.
+            if (
+              own === undefined ||
+              !isCONTINUOUS(own) ||
+              scope === undefined ||
+              scope.sigma === 0 ||
+              !Number.isFinite(scope.sigma)
+            )
               return own ?? UNDEFINED;
             // The data its box covers, read through the chart's frame.
             const lo = (window[0] - scope.originPx) / scope.sigma;
@@ -1223,6 +1231,7 @@ export const coord = createNodeOperator(
           }),
           scopes: [px.scope, py.scope],
           windows: [px.window, py.window],
+          chart,
         });
       }
       return sets;
@@ -1342,10 +1351,16 @@ export const coord = createNodeOperator(
     function claimImage(node: GoFishNode, frame: Frame): BoundingBox {
       if (framesOwnWindow) return empty();
       const [x, y] = AXES.map((axis): [number, number] => {
-        const claim = contentOn(node, axis)[1];
+        const [space, claim] = contentOn(node, axis);
         if (claim === undefined) return [0, frame.budget[axis]];
         const sigma = frame.sigmas[axis] ?? 0;
-        return [-Pwl.at(claim.descent, sigma), Pwl.at(claim.ascent, sigma)];
+        // Seated where the layout seats it (`seatInScope`), as
+        // `plannedWindow` reads a nested chart's seat: its data 0 at the
+        // seat, or its box's start there.
+        const { seat } = seatInScope(frame.scopes[axis], space);
+        const descent = Pwl.at(claim.descent, sigma);
+        const origin = seat.anchor === "baseline" ? seat.px : seat.px + descent;
+        return [origin - descent, origin + Pwl.at(claim.ascent, sigma)];
       });
       return withOutline(
         computeTransformedBoundingBox(x[0], x[1], y[0], y[1], frame.transform)

@@ -468,6 +468,32 @@ async function nestedAxes() {
     () => render({ lon: true }),
     'does not declare the axis name "lon"'
   );
+  // A nested chart over one value on r has a frame of σ 0 there: its axis
+  // ticks that value, as a coord's own axis over one value does.
+  const one = textsOf(
+    await chart(sectors, {
+      coord: Coord.clock({ innerRadius: 0.5 }),
+      axes: false,
+    })
+      .flow(spread({ by: "k", dir: "theta", spacing: 0.05 }))
+      .mark((d: any[]) =>
+        chart(
+          cells
+            .filter((c) => c.k === d[0].k)
+            .slice(0, 1)
+            .map((c) => ({ ...c, t: 4 })),
+          { axes: { r: true, theta: false } }
+        )
+          .flow(scatter({ x: "s", y: "t" }))
+          .mark(circle({ r: 3 }))
+      )
+      .toDisplayList({ w: 300, h: 300 })
+  );
+  check(
+    "nested: an axis over one value ticks it",
+    one.filter((t: string) => t === "4").length === 2,
+    one
+  );
 }
 
 await clock();

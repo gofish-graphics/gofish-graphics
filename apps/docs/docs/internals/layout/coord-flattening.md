@@ -670,7 +670,7 @@ the room (#1290), as a Cartesian plot gets the room less its chrome's reach
 follows the length of the axis path and the labels sit around curves. So
 `solvePlot` measures the box at a trial plot (`measuredInterior`) as a pure
 function of the plot: the frame, its window's image, the image of the box the
-content claims at the frame's σ (`claimImage`: content of a fixed pixel size,
+content claims at the frame's σ, seated where the layout seats it (`claimImage`: content of a fixed pixel size,
 such as a ring band wider than the room the plot leaves it, reaches past the
 window), and the guides built before any content is laid out, an ordinal
 axis's keys at the centers of equal bands. It measures the room first, and if that does not fit takes a
