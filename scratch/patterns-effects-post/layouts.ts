@@ -30,35 +30,50 @@ function codeMetrics(className: string) {
 
 const PANEL_PAD = 28;
 
-/** A card's code cut into two columns of about equal height, at a line
- *  that starts a statement, an option or a method (indent 4 at most). A
- *  blank line at the cut is dropped. */
-function columns(lines: string[]): [string[], string[]] {
+/** A card's code cut into `n` columns of about equal height, at lines
+ *  that start a statement, an option or a method (indent 4 at most). A
+ *  blank line at a cut is dropped. */
+function columns(lines: string[], n: number): string[][] {
   const indent = (l: string) => l.match(/^ */)![0].length;
-  let best = 1;
+  const ok = (i: number) =>
+    lines[i].trim() && indent(lines[i]) <= 4 && !/^\s*[\]})]/.test(lines[i]);
+  const cuts = lines.map((_, i) => i).filter((i) => i > 0 && ok(i));
+  const height = (a: number, b: number) => {
+    let e = b;
+    while (e > a && !lines[e - 1].trim()) e--;
+    return e - a;
+  };
+  let best: number[] = [];
   let bestCost = Infinity;
-  for (let i = 1; i < lines.length; i++) {
-    const l = lines[i];
-    if (!l.trim() || indent(l) > 4 || /^\s*[\]})]/.test(l)) continue;
-    const blankBefore = !lines[i - 1].trim();
-    const cost =
-      Math.max(i - (blankBefore ? 1 : 0), lines.length - i) +
-      indent(l) / 4 -
-      (blankBefore ? 1 : 0);
-    if (cost < bestCost) [best, bestCost] = [i, cost];
-  }
-  const head = lines.slice(0, best);
-  while (head.length && !head[head.length - 1].trim()) head.pop();
-  return [head, lines.slice(best)];
+  const tryCuts = (picked: number[]) => {
+    const bounds = [0, ...picked, lines.length];
+    let cost = 0;
+    for (let k = 0; k < bounds.length - 1; k++)
+      cost = Math.max(cost, height(bounds[k], bounds[k + 1]));
+    cost += picked.reduce((c, i) => c + indent(lines[i]) / 4, 0);
+    if (cost < bestCost) [best, bestCost] = [picked, cost];
+  };
+  if (n === 2) for (const i of cuts) tryCuts([i]);
+  else
+    for (const i of cuts) for (const j of cuts) if (j > i + 2) tryCuts([i, j]);
+  const bounds = [0, ...best, lines.length];
+  return bounds.slice(0, -1).map((b, k) => {
+    const col = lines.slice(b, bounds[k + 1]);
+    while (col.length && !col[col.length - 1].trim()) col.pop();
+    return col;
+  });
 }
 
 type Plan = {
   kind: "side" | "stack" | "columns";
   width: number;
+  cols: number;
+  tight?: boolean;
   scale: number;
   codeW: number;
-  codeH: number;
 };
+
+const LOUPE = 330;
 
 async function card(app: HTMLElement, kit: Kit, id: string) {
   const page = el("section", "card");
@@ -69,74 +84,91 @@ async function card(app: HTMLElement, kit: Kit, id: string) {
   app.append(page);
 
   // Measure the picture once, then pick the arrangement and print width
-  // that draw it largest with all of the code shown.
+  // that draw it (with its loupe) largest with all of the code shown.
   const probe = await kit.draw(await kit.format(source));
-  const box = probe.getBoundingClientRect();
+  const r = probe.getBoundingClientRect();
+  const box = { w: r.width, h: r.height };
   probe.parentElement!.remove();
-  const { cw, lh, padX, padY } = codeMetrics("code");
+  const one = codeMetrics("code");
   const col = codeMetrics("code col");
+  const tight = codeMetrics("code col tight");
+  const oneTight = codeMetrics("code tight");
   const W = body.clientWidth;
   const H = body.clientHeight;
   const gap = 36;
-  const pad = source.panel ? PANEL_PAD : 0;
+  const opts = {
+    pad: source.panel ? PANEL_PAD : 0,
+    loupe: source.loupe,
+    d: LOUPE,
+  };
+  // The loupe is no wider than the room it has.
+  const dIn = (w: number) => Math.min(LOUPE, w - 4);
   const scaleIn = (w: number, h: number) =>
-    Math.min((w - 2 * pad) / box.width, (h - 2 * pad) / box.height);
-  const size = (lines: string[], m = { cw, lh, padX, padY }) => ({
+    kit.scaleFor(box, w, h, { ...opts, d: dIn(w) });
+  const size = (lines: string[], m = one) => ({
     w: Math.ceil(Math.max(...lines.map((l) => l.length)) * m.cw + m.padX + 4),
     h: Math.ceil(lines.length * m.lh + m.padY),
   });
   const plans: Plan[] = [];
-  for (const width of [68, 64, 60, 54, 48, 42, 38]) {
+  for (const width of [68, 64, 60, 54, 48, 42, 38, 34]) {
     const { lines } = await kit.format(source, width);
-    const one = size(lines);
-    if (one.h <= H && one.w < W - 220)
-      plans.push({
-        kind: "side",
-        width,
-        scale: scaleIn(W - one.w - gap, H),
-        codeW: one.w,
-        codeH: one.h,
-      });
-    if (one.h <= H - 200)
+    const c = size(lines);
+    for (const t of [false, true]) {
+      const cs = t ? size(lines, oneTight) : c;
+      if (cs.h <= H && cs.w < W - 220)
+        plans.push({
+          kind: "side",
+          width,
+          cols: 1,
+          tight: t,
+          scale: scaleIn(W - cs.w - gap, H) * (t ? 0.95 : 1),
+          codeW: cs.w,
+        });
+    }
+    if (c.h <= H - 200)
       plans.push({
         kind: "stack",
         width,
-        scale: scaleIn(W, H - one.h - gap),
-        codeW: one.w,
-        codeH: one.h,
+        cols: 1,
+        scale: scaleIn(W, H - c.h - gap),
+        codeW: c.w,
       });
-    const [first, second] = columns(lines);
-    const a = size(first, col);
-    const b = size(second, col);
-    const colH = Math.max(a.h, b.h);
-    if (a.w + b.w <= W && colH <= H - 200)
-      plans.push({
-        kind: "columns",
-        width,
-        // Two columns read worse than one: take them only for a clearly
-        // larger picture.
-        scale: scaleIn(W, H - colH - gap) * 0.97,
-        codeW: W,
-        codeH: colH,
-      });
+    for (const n of [2, 3])
+      for (const t of [false, true]) {
+        const parts = columns(lines, n).map((p) => size(p, t ? tight : col));
+        const w = parts.reduce((s, p) => s + p.w, 0);
+        const h = Math.max(...parts.map((p) => p.h));
+        if (w <= W && h <= H - 200)
+          plans.push({
+            kind: "columns",
+            width,
+            cols: n,
+            tight: t,
+            // More columns and smaller type read worse: take them only
+            // for a clearly larger picture.
+            scale:
+              scaleIn(W, H - h - gap) *
+              (n === 2 ? 0.97 : 0.93) *
+              (t ? 0.95 : 1),
+            codeW: W,
+          });
+      }
   }
   if (!plans.length) throw new Error(`${id}: the code does not fit`);
   const plan = plans.reduce((p, q) => (q.scale > p.scale ? q : p));
 
   const ex = await kit.format(source, plan.width);
-  const drawing = await kit.draw(ex);
   body.classList.add(plan.kind === "side" ? "side" : "stack");
-  const slot = el("div", `pic ${ex.panel ? `panel panel-${ex.panel}` : ""}`);
+  const slot = el("div", "pic");
   let code: HTMLElement;
   if (plan.kind === "columns") {
-    const [first, second] = columns(ex.lines);
     code = el("div", "code-columns");
-    code.append(
-      kit.codeBlock(first.join("\n"), "code col"),
-      kit.codeBlock(second.join("\n"), "code col")
-    );
+    for (const part of columns(ex.lines, plan.cols))
+      code.append(
+        kit.codeBlock(part.join("\n"), `code col ${plan.tight ? "tight" : ""}`)
+      );
   } else {
-    code = kit.codeBlock(ex.formatted);
+    code = kit.codeBlock(ex.formatted, `code ${plan.tight ? "tight" : ""}`);
   }
   if (plan.kind === "side") {
     code.style.width = `${plan.codeW}px`;
@@ -145,7 +177,7 @@ async function card(app: HTMLElement, kit: Kit, id: string) {
     slot.style.flex = "1";
   }
   body.append(slot, code);
-  kit.fit(drawing, slot, pad);
+  await kit.show(ex, slot, { ...opts, d: dIn(slot.clientWidth) });
 }
 
 /** The poster's rows: the examples in each and the share of the row each
@@ -153,8 +185,11 @@ async function card(app: HTMLElement, kit: Kit, id: string) {
 const POSTER: { cols: string; ids: string[] }[] = [
   { cols: "1fr 1fr", ids: ["paper-cutout", "vintage-rose"] },
   { cols: "1fr 1.1fr", ids: ["blueprint", "neon"] },
-  { cols: "1fr 1fr", ids: ["fish-pictogram", "zine"] },
+  { cols: "1fr 1fr", ids: ["actual-projected", "zine"] },
 ];
+
+/** Poster tiles that get a small loupe. */
+const POSTER_LOUPES = new Set(["vintage-rose"]);
 
 async function poster(app: HTMLElement, kit: Kit) {
   const page = el("section", "poster");
@@ -174,7 +209,7 @@ async function poster(app: HTMLElement, kit: Kit) {
 
   const rows = el("div", "poster-rows");
   page.append(rows);
-  const todo: [HTMLElement, string, number][] = [];
+  const todo: [HTMLElement, string][] = [];
   for (const row of POSTER) {
     const r = el("div", "poster-row");
     r.style.gridTemplateColumns = row.cols;
@@ -183,13 +218,10 @@ async function poster(app: HTMLElement, kit: Kit) {
       const ex = await kit.format(kit.byId(id));
       const cell = el("div", "poster-cell");
       cell.append(el("h2", "", ex.title));
-      const slot = el(
-        "div",
-        `pic ${ex.panel ? `panel panel-${ex.panel}` : ""}`
-      );
+      const slot = el("div", "pic");
       cell.append(slot, kit.codeBlock(kit.excerpt(ex), "code small"));
       r.append(cell);
-      todo.push([slot, id, ex.panel ? 14 : 0]);
+      todo.push([slot, id]);
     }
   }
   const foot = el("footer", "poster-foot");
@@ -201,38 +233,62 @@ async function poster(app: HTMLElement, kit: Kit) {
   page.append(foot);
 
   // Draw once the layout has settled, so each slot has its final size.
-  const title = await kit.format(kit.byId("title"));
-  kit.fit(await kit.draw(title), titleSlot);
-  for (const [slot, id, pad] of todo)
-    kit.fit(await kit.draw(await kit.format(kit.byId(id))), slot, pad);
+  await kit.show(await kit.format(kit.byId("title")), titleSlot);
+  for (const [slot, id] of todo) {
+    const ex = await kit.format(kit.byId(id));
+    await kit.show(ex, slot, {
+      pad: ex.panel ? 14 : 0,
+      loupe: POSTER_LOUPES.has(id) ? ex.loupe : undefined,
+      d: 150,
+    });
+  }
 }
 
-/** The collage's pictures, each in a named grid area (see style.css). */
-const COLLAGE = [
-  "paper-cutout",
-  "vintage-rose",
-  "blueprint",
-  "neon",
-  "zine",
-  "riso",
-];
-
-async function collage(app: HTMLElement, kit: Kit) {
-  const page = el("section", "collage");
-  app.append(page);
-  const slots = COLLAGE.map((id) => {
+/** Pictures only, each in a named grid area of `className` (see
+ *  style.css). */
+async function tiles(page: HTMLElement, kit: Kit, ids: string[]) {
+  const slots = ids.map((id, i) => {
     const ex = kit.byId(id);
-    const tile = el(
-      "div",
-      `tile tile-${id} ${ex.panel ? `panel-${ex.panel}` : ""}`
-    );
+    const tile = el("div", `tile ${ex.panel ? `panel-${ex.panel}` : ""}`);
+    tile.style.gridArea = "abcdefgh"[i];
     const slot = el("div", "pic");
     tile.append(slot);
     page.append(tile);
     return slot;
   });
-  for (const [i, id] of COLLAGE.entries())
-    kit.fit(await kit.draw(await kit.format(kit.byId(id))), slots[i], 14);
+  for (const [i, id] of ids.entries())
+    await kit.show(await kit.format(kit.byId(id)), slots[i], { pad: 14 });
 }
 
-export const layouts = { card, poster, collage };
+async function collage(app: HTMLElement, kit: Kit) {
+  const page = el("section", "collage");
+  app.append(page);
+  await tiles(page, kit, [
+    "paper-cutout",
+    "vintage-rose",
+    "blueprint",
+    "neon",
+    "zine",
+    "actual-projected",
+  ]);
+}
+
+/** The post's first image: the title art over a few pictures. */
+async function cover(app: HTMLElement, kit: Kit) {
+  const page = el("section", "cover");
+  app.append(page);
+  const titleSlot = el("div", "pic cover-title");
+  page.append(titleSlot);
+  const grid = el("div", "cover-grid");
+  page.append(grid);
+  await kit.show(await kit.format(kit.byId("title")), titleSlot);
+  await tiles(grid, kit, [
+    "neon",
+    "riso",
+    "paper-cutout",
+    "actual-projected",
+    "blueprint",
+  ]);
+}
+
+export const layouts = { card, poster, collage, cover };

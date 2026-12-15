@@ -1,12 +1,12 @@
 // The specimen sheet: one view per PNG. `?view=card&id=<id>`, `?view=poster`,
-// `?view=collage`, `?view=list` (the ids, for render.mjs) and `?view=all`
+// `?view=collage`, `?view=cover`, `?view=list` (the ids, for render.mjs) and `?view=all`
 // (every card, for looking at in a browser). The page sets `window.__done`
 // when it has drawn, or `window.__error` when something failed.
 import * as gf from "../../packages/gofish-graphics/src/lib";
 import * as prettier from "prettier/standalone";
 import babel from "prettier/plugins/babel";
 import estree from "prettier/plugins/estree";
-import { examples, type Example } from "./examples";
+import { examples, type Example, type Loupe } from "./examples";
 import { data } from "./data";
 import { layouts } from "./layouts";
 import "./style.css";
@@ -160,26 +160,122 @@ function crop(root: HTMLElement, margin = 24): HTMLElement {
   return box;
 }
 
-/** Put a drawing in a slot, scaled to fit and centered. */
-function fit(drawing: HTMLElement, slot: HTMLElement, pad = 0) {
-  drawing.style.zoom = "1";
-  const box = drawing.getBoundingClientRect();
-  const s = slot.getBoundingClientRect();
-  const scale = Math.min(
-    (s.width - 2 * pad) / box.width,
-    (s.height - 2 * pad) / box.height
-  );
-  drawing.style.zoom = String(scale);
-  slot.append(drawing);
-  // A panel hugs its picture.
-  if (slot.classList.contains("panel")) {
-    slot.style.flex = "none";
-    slot.style.alignSelf = "center";
-    slot.style.margin = "auto";
-    slot.style.width = `${box.width * scale + 2 * pad}px`;
-    slot.style.height = `${box.height * scale + 2 * pad}px`;
+type Box = { w: number; h: number };
+type Opts = { pad?: number; loupe?: Loupe; d?: number };
+
+/** Where the picture (with its panel's padding) and the loupe sit at a
+ *  scale, relative to the top left of the area they cover together. */
+function arrange(box: Box, s: number, { pad = 0, loupe, d = 320 }: Opts) {
+  const pw = box.w * s + 2 * pad;
+  const ph = box.h * s + 2 * pad;
+  let [x0, y0, x1, y1] = [0, 0, pw, ph];
+  let center: [number, number] | undefined;
+  if (loupe) {
+    // Inside 0 to 1, a fraction of the picture's box; past either end,
+    // just outside that edge of the picture.
+    const place = (f: number, len: number, outer: number) =>
+      f > 1 ? outer + 16 + d / 2 : f < 0 ? -16 - d / 2 : pad + f * len * s;
+    center = [place(loupe.at[0], box.w, pw), place(loupe.at[1], box.h, ph)];
+    const r = d / 2 + 2;
+    x0 = Math.min(x0, center[0] - r);
+    y0 = Math.min(y0, center[1] - r);
+    x1 = Math.max(x1, center[0] + r);
+    y1 = Math.max(y1, center[1] + r);
   }
-  return scale;
+  return { w: x1 - x0, h: y1 - y0, picX: -x0, picY: -y0, center, pw, ph };
+}
+
+/** The largest scale at which the picture and its loupe fit in w by h. */
+function scaleFor(box: Box, w: number, h: number, opts: Opts = {}) {
+  let [lo, hi] = [0, 20];
+  for (let i = 0; i < 40; i++) {
+    const m = (lo + hi) / 2;
+    const a = arrange(box, m, opts);
+    if (a.w <= w && a.h <= h) lo = m;
+    else hi = m;
+  }
+  return lo;
+}
+
+/** Draw an example into a slot, scaled to fit and centered, on its panel
+ *  if it has one, with its loupe if `opts.loupe` is given: a circle that
+ *  shows a second drawing of the same code magnified, a ring on the
+ *  picture around the part it shows, and a line between the two. */
+async function show(ex: Formatted, slot: HTMLElement, opts: Opts = {}) {
+  const { pad = 0, loupe, d = 320 } = opts;
+  const drawing = await draw(ex);
+  const r0 = drawing.getBoundingClientRect();
+  const box = { w: r0.width, h: r0.height };
+  const s0 = slot.getBoundingClientRect();
+  const s = scaleFor(box, s0.width, s0.height, opts);
+  const a = arrange(box, s, opts);
+
+  const stage = document.createElement("div");
+  stage.className = "stage";
+  stage.style.width = `${a.w}px`;
+  stage.style.height = `${a.h}px`;
+  const pic = document.createElement("div");
+  pic.className = `stage-pic ${ex.panel ? `panel panel-${ex.panel}` : ""}`;
+  Object.assign(pic.style, {
+    left: `${a.picX}px`,
+    top: `${a.picY}px`,
+    width: `${a.pw}px`,
+    height: `${a.ph}px`,
+    padding: `${pad}px`,
+  });
+  drawing.style.zoom = String(s);
+  pic.append(drawing);
+  stage.append(pic);
+  slot.append(stage);
+
+  if (loupe && a.center) {
+    const z = s * loupe.zoom;
+    const fx = a.picX + pad + loupe.x * box.w * s;
+    const fy = a.picY + pad + loupe.y * box.h * s;
+    const cx = a.picX + a.center[0];
+    const cy = a.picY + a.center[1];
+    const ring = d / 2 / loupe.zoom;
+
+    const NS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("class", "loupe-marks");
+    svg.setAttribute("width", String(a.w));
+    svg.setAttribute("height", String(a.h));
+    const dist = Math.hypot(cx - fx, cy - fy);
+    const [ux, uy] = [(cx - fx) / dist, (cy - fy) / dist];
+    const line = document.createElementNS(NS, "line");
+    line.setAttribute("x1", String(fx + ux * ring));
+    line.setAttribute("y1", String(fy + uy * ring));
+    line.setAttribute("x2", String(cx - (ux * d) / 2));
+    line.setAttribute("y2", String(cy - (uy * d) / 2));
+    const mark = document.createElementNS(NS, "circle");
+    mark.setAttribute("cx", String(fx));
+    mark.setAttribute("cy", String(fy));
+    mark.setAttribute("r", String(ring));
+    svg.append(line, mark);
+    stage.append(svg);
+
+    const lens = document.createElement("div");
+    lens.className = `loupe ${ex.panel ? `panel-${ex.panel}` : ""}`;
+    Object.assign(lens.style, {
+      left: `${cx - d / 2}px`,
+      top: `${cy - d / 2}px`,
+      width: `${d}px`,
+      height: `${d}px`,
+    });
+    // A second drawing of the same code, so its patterns and filters are
+    // its own and it is drawn at the magnified size, not upscaled.
+    const detail = await draw(ex);
+    detail.style.zoom = String(z);
+    const hold = document.createElement("div");
+    hold.className = "loupe-hold";
+    hold.style.left = `${d / 2 - loupe.x * box.w * z}px`;
+    hold.style.top = `${d / 2 - loupe.y * box.h * z}px`;
+    hold.append(detail);
+    lens.append(hold);
+    stage.append(lens);
+  }
+  return s;
 }
 
 export type Kit = {
@@ -187,7 +283,8 @@ export type Kit = {
   excerpt: typeof excerpt;
   codeBlock: typeof codeBlock;
   draw: typeof draw;
-  fit: typeof fit;
+  show: typeof show;
+  scaleFor: typeof scaleFor;
   byId: typeof byId;
 };
 
@@ -199,11 +296,12 @@ async function main() {
     return;
   }
   await document.fonts.ready;
-  const kit: Kit = { format, excerpt, codeBlock, draw, fit, byId };
+  const kit: Kit = { format, excerpt, codeBlock, draw, show, scaleFor, byId };
   const app = document.getElementById("app")!;
   if (view === "card") await layouts.card(app, kit, params.get("id")!);
   else if (view === "poster") await layouts.poster(app, kit);
   else if (view === "collage") await layouts.collage(app, kit);
+  else if (view === "cover") await layouts.cover(app, kit);
   else
     for (const ex of examples) {
       const wrap = document.createElement("div");

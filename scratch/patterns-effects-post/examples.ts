@@ -12,11 +12,25 @@ export type Example = {
   excerpt: string[];
   /** The panel the picture sits on, when it is not the paper. */
   panel?: "neon" | "blueprint";
+  /** A magnified detail shown beside the picture on its card: the point
+   *  it centers on (`x`, `y`, as fractions of the picture's box), how much
+   *  it magnifies, and where the loupe's center sits (`at`, also as
+   *  fractions of the picture's box; past 0 or 1, just outside that
+   *  edge). */
+  loupe?: Loupe;
+};
+
+export type Loupe = {
+  x: number;
+  y: number;
+  zoom: number;
+  at: [number, number];
 };
 
 export const examples: Example[] = [
   {
     id: "paper-cutout",
+    loupe: { x: 0.52, y: 0.66, zoom: 3.5, at: [2, 0.62] },
     title: "Paper Cutout Streamgraph",
     code: `
 gf.chart(jobs, {
@@ -33,7 +47,7 @@ gf.chart(jobs, {
       x: "date",
       h: "count",
       fill: "series",
-      effect: gf.Effect.shadow({ y: 3, blur: 3 }),
+      effect: gf.Effect.shadow({ y: 4, blur: 4 }),
     })
   )
   .render(root);
@@ -42,6 +56,7 @@ gf.chart(jobs, {
   },
   {
     id: "vintage-rose",
+    loupe: { x: 0.31, y: 0.45, zoom: 4, at: [1.2, 0.62] },
     title: "Vintage Nightingale Rose",
     code: `
 gf.chart(nightingale, {
@@ -63,7 +78,7 @@ gf.chart(nightingale, {
       fill: "Type",
       stroke: "#3b3026",
       strokeWidth: 0.8,
-      effect: [gf.Effect.roughen(), gf.Effect.grain({ amount: 0.4 })],
+      effect: [gf.Effect.roughen(), gf.Effect.grain({ amount: 0.6 })],
     })
   )
   .render(root);
@@ -72,6 +87,7 @@ gf.chart(nightingale, {
   },
   {
     id: "strata",
+    loupe: { x: 0.19, y: 0.18, zoom: 4, at: [0.45, 1.3] },
     title: "Stratigraphic Column",
     code: `
 const bar = (x, y, w, h) => gf.rect({ x, y, w, h, fill: "black" });
@@ -129,6 +145,7 @@ gf.chart(seafood, { w: 420, h: 190 })
   },
   {
     id: "actual-projected",
+    loupe: { x: 0.57, y: 0.27, zoom: 3.5, at: [0.5, -1] },
     title: "Actual Versus Projected",
     code: `
 gf.chart(sales, {
@@ -143,10 +160,11 @@ gf.chart(sales, {
   .mark(gf.rect({ h: "value", fill: "status", stroke: "#2f6690", strokeWidth: 1.5 }))
   .render(root);
 `,
-    excerpt: ["color: gf.Color.palette({", "actual:", "projected:"],
+    excerpt: ["actual:", "projected:", "color:", "gap:", "width:", "}),"],
   },
   {
     id: "neon",
+    loupe: { x: 0.88, y: 0.37, zoom: 3, at: [0.5, 0.25] },
     title: "Neon Lines",
     panel: "neon",
     code: `
@@ -170,6 +188,7 @@ gf.chart(jobs3, { w: 560, h: 300, axes: false, schema: { date: gf.Unit.time() } 
   },
   {
     id: "zine",
+    loupe: { x: 0.3, y: 0.4, zoom: 3, at: [2, 0.72] },
     title: "Photocopied Streamgraph",
     code: `
 gf.chart(jobs, {
@@ -195,6 +214,7 @@ gf.chart(jobs, {
   },
   {
     id: "blueprint",
+    loupe: { x: 0.39, y: 0.71, zoom: 4, at: [1.5, 0.5] },
     title: "Blueprint Treemap",
     panel: "blueprint",
     code: `
@@ -229,13 +249,14 @@ gf.chart(countries, {
     id: "title",
     title: "Patterns and Effects",
     code: `
-gf.spread({ dir: "x", spacing: 40, alignment: "end" }, [
+gf.spread({ dir: "x", spacing: 30, alignment: "end" }, [
   gf.text({
     text: "Patterns",
     fontSize: 130,
     fontWeight: 800,
     fill: gf.Pattern.lines({ color: "#c2410c", gap: 5, width: 2 }),
   }),
+  gf.text({ text: "&", fontSize: 110, fontWeight: 400, fill: "#1b1a17" }),
   gf.text({
     text: "Effects",
     fontSize: 130,
@@ -243,12 +264,13 @@ gf.spread({ dir: "x", spacing: 40, alignment: "end" }, [
     fill: "#1b1a17",
     effect: [gf.Effect.roughen({ amount: 3 }), gf.Effect.shadow({ x: 6, y: 6, blur: 0, color: "#c2410c" })],
   }),
-]).render(root, { w: 1100, h: 180 });
+]).render(root, { w: 1250, h: 180 });
 `,
     excerpt: ["fill: gf.Pattern.lines(", "effect: ["],
   },
   {
     id: "riso",
+    loupe: { x: 0.2, y: 0.55, zoom: 3.5, at: [-0.5, 0.5] },
     title: "Risograph Pie",
     code: `
 const pink = "#ff48b0";

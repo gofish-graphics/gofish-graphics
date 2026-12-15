@@ -3,7 +3,7 @@
 //   node scratch/patterns-effects-post/render.mjs [view ...]
 //
 // With no arguments it renders every card, the poster and the collage into
-// out/. A view is `poster`, `collage` or `card-<id>`. It starts a Vite server
+// out/. A view is `poster`, `collage`, `cover` or `card-<id>`. It starts a Vite server
 // on this folder (the library is imported from source), opens each view in
 // headless Chromium and fails on any page error or console error.
 //
@@ -51,8 +51,8 @@ try {
   const ids = await probe.evaluate(() => window.__ids);
   await probe.close();
 
-  const sizes = { poster: [1200, 1500], collage: [1200, 1200] };
-  const all = [...ids.map((id) => `card-${id}`), "poster", "collage"];
+  const sizes = { poster: [1200, 1500] };
+  const all = [...ids.map((id) => `card-${id}`), "poster", "collage", "cover"];
   const wanted = process.argv.slice(2);
   const views = wanted.length ? wanted : all;
 

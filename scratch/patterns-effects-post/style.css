@@ -132,6 +132,12 @@ pre.code mark {
 pre.code.col {
   padding: 20px 20px;
 }
+pre.code.tight {
+  font-size: 18px;
+}
+pre.code.col.tight {
+  padding: 18px 16px;
+}
 .code-columns pre.code {
   border: none;
   flex: 1 1 auto;
@@ -229,20 +235,11 @@ pre.code.col {
   display: grid;
   gap: 14px;
   grid-template-columns: repeat(12, 1fr);
-  grid-template-rows: repeat(12, 1fr);
+  grid-template-rows: repeat(3, 1fr);
   grid-template-areas:
     "a a a a a a a b b b b b"
-    "a a a a a a a b b b b b"
-    "a a a a a a a b b b b b"
-    "a a a a a a a b b b b b"
     "c c c c c d d d d d d d"
-    "c c c c c d d d d d d d"
-    "c c c c c d d d d d d d"
-    "c c c c c d d d d d d d"
-    "e e e e e e e f f f f f"
-    "e e e e e e e f f f f f"
-    "e e e e e e e f f f f f"
-    "e e e e e e e f f f f f";
+    "e e e e e e f f f f f f";
 }
 .tile {
   display: flex;
@@ -253,21 +250,68 @@ pre.code.col {
 .tile .pic {
   flex: 1;
 }
-.tile-paper-cutout {
-  grid-area: a;
+
+/* Cover */
+
+.cover {
+  width: 1200px;
+  height: 1200px;
+  padding: 36px 36px 36px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
 }
-.tile-vintage-rose {
-  grid-area: b;
+.cover-title {
+  height: 170px;
+  flex: none;
 }
-.tile-blueprint {
-  grid-area: c;
+.cover-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(12, 1fr);
+  grid-template-rows: 3fr 2fr;
+  grid-template-areas:
+    "a a a a a a a b b b b b"
+    "c c c c d d d d e e e e";
 }
-.tile-neon {
-  grid-area: d;
+
+/* Stage: a picture, and its loupe when it has one */
+
+.stage {
+  position: relative;
+  flex: none;
 }
-.tile-zine {
-  grid-area: e;
+.stage-pic {
+  position: absolute;
 }
-.tile-riso {
-  grid-area: f;
+.loupe-marks {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+.loupe-marks line,
+.loupe-marks circle {
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  fill: none;
+}
+.loupe {
+  position: absolute;
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--paper);
+  box-shadow: 0 0 0 1.5px var(--ink);
+}
+.loupe.panel-neon {
+  background: #0b0a1a;
+}
+.loupe.panel-blueprint {
+  background: #1f4e8c;
+}
+.loupe-hold {
+  position: absolute;
 }
