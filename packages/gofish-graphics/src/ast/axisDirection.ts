@@ -138,16 +138,14 @@ export const inCoordinateSpace = (node: FramedNode): boolean =>
 type TreeNode = FramedNode & {
   readonly parent?: TreeNode;
   readonly _space?: { operand?: unknown };
-  readonly type?: string;
 };
 
 /** Is `node` drawn through a coordinate space: inside one, and not in the
- *  shape a space reads (its operand), which is read and never drawn, nor
- *  inside a box, whose parts are drawn in pixels and bent as one unit. */
+ *  shape a space reads (its operand), which is read and never drawn. */
 export const drawnInCoordinateSpace = (node: TreeNode): boolean => {
   if (!inCoordinateSpace(node)) return false;
   for (let c: TreeNode | undefined = node; c?.parent; c = c.parent)
-    if (c.parent._space?.operand === c || c.parent.type === "box") return false;
+    if (c.parent._space?.operand === c) return false;
   return true;
 };
 
