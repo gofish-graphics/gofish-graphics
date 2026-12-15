@@ -172,6 +172,12 @@ packages/gofish-graphics/stories/forwardsyntax/LabelPlacement.stories.tsx::Arrow
 # UsdStacks are ported.
 packages/gofish-graphics/stories/forwardsyntax/Bar/StackNeedsCanSum.stories.tsx::CelsiusRefused
 
+# Merges: the two refused stories show the error GoFish throws in place of
+# the chart, as CelsiusRefused does, so there is no chart to byte-match. The
+# other Merges stories are ported.
+packages/gofish-graphics/stories/forwardsyntax/Bar/Merges.stories.tsx::StockStackedByMonthRefused
+packages/gofish-graphics/stories/forwardsyntax/Bar/Merges.stories.tsx::OneBarOfHighsRefused
+
 # Scale scopes: the mark is a JS function that picks each panel's options
 # from its rows.
 packages/gofish-graphics/stories/forwardsyntax/ScaleScopes.stories.tsx::ZoomedInset
