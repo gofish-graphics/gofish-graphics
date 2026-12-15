@@ -9,7 +9,6 @@ import { initializeContainer } from "../helper";
 import {
   chart,
   join,
-  layer,
   rect,
   spread,
   stack,
@@ -156,16 +155,9 @@ const ideogram = (axes?: { theta: { at: "end" } }) =>
  * A sector: its rings, from the inside out, each reading its own rows of
  * the sector's chromosome. The sector is a box as long as its chromosome
  * (`w: "length"`), so every sector is in one scale of megabases.
- *
- * TODO: the sector's box is sized right, but its rings, also in megabases,
- * are fitted to it from the one megabase domain every sector shares (0 to
- * the longest chromosome), so a short chromosome's rings fall short of its
- * sector. Content in the unit its box is sized in should be drawn at the
- * scale that sized the box (an open design question). Once it is, this is
- * `spread({ dir: "r", spacing: 4, w: "length" }, rings)`.
  */
 const sector = (rings: ReturnType<typeof chart>[]) =>
-  layer({ w: "length" }, [spread({ dir: "r", spacing: 4 }, rings)]);
+  spread({ dir: "r", spacing: 4, w: "length" }, rings);
 
 /** The genome under the clock: one sector per chromosome. */
 const genome = () =>

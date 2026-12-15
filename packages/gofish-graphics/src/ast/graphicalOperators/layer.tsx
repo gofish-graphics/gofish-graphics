@@ -24,6 +24,7 @@ import {
   isUNDEFINED,
   isVisualized,
   magnitude,
+  unitKeyOf,
 } from "../underlyingSpace";
 import { Extent, impliedExtent, padExtent, shiftExtent } from "../extent";
 import * as Pwl from "../solver/pwl";
@@ -1167,7 +1168,7 @@ export const layer = createNodeOperatorSequential(
           const viaSet = (axis: 0 | 1) => !isValue(dataSize(axis));
           const scopes = getScopeRegistry(node.tryGetRenderSession());
           const layerScales = solveLayerScales(
-            [node.fixedSize(0) !== undefined, node.fixedSize(1) !== undefined],
+            [node.ownsScopeOn?.(0) === true, node.ownsScopeOn?.(1) === true],
             [node.ownsScaleOn(0), node.ownsScaleOn(1)],
             layerTypes?.resolved,
             contentExtents,
@@ -1968,8 +1969,24 @@ export const layer = createNodeOperatorSequential(
     // Give it its own box, and defer the axis-name-keyed `dims` option to
     // the resolveAliases pass.
     own.bind(node);
-    // A size of its own makes it a scope of its own there.
-    node.ownsScopeOn = (axis) => node.fixedSize(axis) !== undefined;
+    // A size of its own makes it a scope of its own there, except a
+    // data-valued size whose content is in the unit it is sized in: that
+    // size is a magnitude its parent's σ maps, so the content is drawn at
+    // that σ, and only content in another unit is fitted to the box.
+    //
+    // TODO(#528): declared shortcut. The unit comparison is here because a
+    // scale is handed to a box as a bare number with no unit. When scales
+    // are handed down keyed by unit, a node draws a unit with the scale it
+    // is handed for it and fits a unit only when handed none, and this
+    // branch goes away.
+    node.ownsScopeOn = (axis) => {
+      if (node.fixedSize(axis) === undefined) return false;
+      if (!isValue(dataSize(axis))) return true;
+      const unit = unitKeyOf(layerTypes?.resolved[axis]);
+      return (
+        unit === undefined || unit !== unitKeyOf(node._underlyingSpace?.[axis])
+      );
+    };
     // Like a chart, a layer that owns scales draws their axes and its color
     // legend, by its own `axes` and `legend` options.
     node._scales = options.scales;

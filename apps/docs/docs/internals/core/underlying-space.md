@@ -1829,7 +1829,8 @@ an axis when its size there is given to it rather than computed from σ:
 - each coordinate transform, sized by its box;
 - a node with a literal `w`/`h`;
 - a node with a data-valued `w`/`h`, whose box its parent's σ sizes and whose
-  content it maps into that box;
+  content it maps into that box, when that content is in another unit than
+  the size (content in the size's own unit inherits; see below);
 - a node whose room its parent gives it (a region's cell, a `tile` cell),
   with content that σ sizes, sized by that room;
 - a node with pinned data in a slot its parent nests it in (a spread, grid
@@ -2158,6 +2159,18 @@ is the top of a set of its own, and the node maps the content's keyed domain
 into the box its parent's σ sized. This is the one inherent special case of
 the sharing table, and the note justifies it: a data-valued size already has
 a type on its axis, so its content is a second coordinate inside the box.
+
+That holds only when the content is in another unit than the size. Content
+in the unit the box is sized in is drawn at the σ that sized the box: a
+198 Mb sector holding 198 Mb of bands is full, whatever the longest
+chromosome is. So a data-valued box is a scope of its own (`ownsScopeOn` in
+`layer.tsx`) only when its content's unit (`unitKeyOf` of its resolved
+content type) differs from its own size's unit, or when the content has
+none. This unit comparison is a declared shortcut: a scale is handed to a
+box as a bare number with no unit, so the box has to compare units to know
+whether its parent's σ applies. When scales are handed down keyed by unit
+(#528), a node draws a unit with the scale it is handed for it and fits a
+unit only when handed none, and the comparison goes away.
 
 ### Space-filling spines: `normalize` nests each part
 

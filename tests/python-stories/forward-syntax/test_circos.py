@@ -11,7 +11,6 @@ from gofish import (
     Coord,
     chart,
     join,
-    layer,
     rect,
     spread,
     stack,
@@ -168,7 +167,7 @@ def _ideogram(axes=None):
 
 
 def _sector(rings):
-    return layer([spread(rings, dir="r", spacing=4)], w="length")
+    return spread(rings, dir="r", spacing=4, w="length")
 
 
 def _genome():
