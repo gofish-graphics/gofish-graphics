@@ -36,6 +36,7 @@ import { axisScale, type AxisMap } from "../domain";
 import { CoordinateTransform } from "../coordinateTransforms/coord";
 import { coord } from "../coordinateTransforms/coord";
 import { bakeChildren } from "../coordinateTransforms/bake";
+import { placedShift } from "../displayList/lowerHelpers";
 import { applyFilter, displayFilter, type WithEffect } from "../drawEffect";
 import {
   createNodeOperatorSequential,
@@ -1889,16 +1890,35 @@ export const layer = createNodeOperatorSequential(
         // resolved by the shared bake walk exactly as the root bake does. A
         // non-identity scale can't fold into coordinates, so it stays a `group`
         // item wrapping the children.
-        lower: ({ transform, coordinateTransform }, _children, node) => {
+        lower: (
+          { intrinsicDims, transform, coordinateTransform },
+          _children,
+          node
+        ) => {
           const scaleX = options.transform?.scale?.x ?? 1;
           const scaleY = options.transform?.scale?.y ?? 1;
-          const [wrapTx, wrapTy] = displayTranslate(transform);
+          const [tx, ty] = displayTranslate(transform);
           // A `box` is a coordinate-transform barrier: its children render in
-          // linear box-local space (the box positions itself in the parent
-          // coord, but its content does not warp). Mirror the render's
-          // `this.type !== "box" ? coordinateTransform : undefined`.
-          const childCoord =
-            node.type === "box" ? undefined : coordinateTransform;
+          // linear box-local space, and inside a coordinate space the box is
+          // placed as a text is: one point of it goes through the transform,
+          // and the box moves with it, upright and unscaled (`placedShift`).
+          // That point is the one its position names: on an axis where it
+          // is placed by its start (`x`, `y`), its start, and elsewhere its
+          // center. Its box here is in the display frame, where a y that
+          // points up runs from its end.
+          const isBox = node.type === "box";
+          const pinned = ([0, 1] as const).map((axis) => {
+            const { min = 0, size = 0 } = intrinsicDims?.[axis] ?? {};
+            const along = dims[axis].min !== undefined ? 0 : 0.5;
+            const flipped = axis === 1 && node.yFrame.direction === -1;
+            const t = axis === 0 ? tx : ty;
+            return t + min + size * (flipped ? 1 - along : along);
+          }) as [number, number];
+          const [shiftX, shiftY] = isBox
+            ? placedShift(coordinateTransform, pinned)
+            : [0, 0];
+          const [wrapTx, wrapTy] = [tx + shiftX, ty + shiftY];
+          const childCoord = isBox ? undefined : coordinateTransform;
 
           // Seed the subtree bake at the box's absolute translate only — scale
           // is applied by the group below, not folded into coordinates.

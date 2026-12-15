@@ -130,7 +130,11 @@ given is both, and neither is the shape's own default (0 for `rect`, 2 for the b
 A text, an image or a label is not bent by a coordinate transform. It is placed:
 its box's center goes through the transform, and every point it draws moves by
 that same shift (`placedShift` in `lowerHelpers.ts`), so it keeps its size and
-stays upright, as a rect with no embedded axis does. A label also reads the page
+stays upright, as a rect with no embedded axis does. A `layer({ box: true })` is
+placed the same way, and its parts are drawn inside it in pixels. The point that
+goes through the transform is the one its position names: its start on an axis
+where it has `x` or `y`, and its center on an axis where it has neither, so a
+box at `y` is placed by its bottom center. A label also reads the page
 direction an axis of the space takes at a point (`pageDirection`), the image of a
 short step along it, so its pixel gap goes the way "out" goes on the page, and it
 clears what its mark drew there (see [Labels](/internals/frontend/labels)).

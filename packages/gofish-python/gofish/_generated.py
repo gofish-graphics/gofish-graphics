@@ -1280,7 +1280,7 @@ def _layer_opts(*, x: Optional[int | float | str] = None, cx: Optional[int | flo
         legend: Draw the legend of the color scales this layer owns (`scales`), as a chart's `legend`. Ignored on a layer that owns none.
         padding: A margin in pixels the content of this layer's `coord` keeps from the edge of its box (a polar space's outer radius is half the shorter side less this). Ignored on a layer with no `coord`. Default 0.
         transform: Non-affine-foldable scale applied to the composed children.
-        box: True renders this as a coordinate-space transparent "box" boundary rather than a plain layer.
+        box: True draws the children in pixels, not bent by an enclosing coordinate space. Inside one, the box is placed as a text is: the point its position names (its start on an axis where it has `x` or `y`, its center on an axis where it has neither) goes through the transform, and the box keeps its size and stays upright.
     """
     opts: Dict[str, Any] = {}
     for _k, _v in [

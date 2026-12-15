@@ -2852,7 +2852,7 @@ export const COMBINATOR_MARKS: Record<string, ConstructDescriptor> = {
       },
       box: {
         type: t.boolean,
-        doc: 'True renders this as a coordinate-space transparent "box" boundary rather than a plain layer.',
+        doc: "True draws the children in pixels, not bent by an enclosing coordinate space. Inside one, the box is placed as a text is: the point its position names (its start on an axis where it has `x` or `y`, its center on an axis where it has neither) goes through the transform, and the box keeps its size and stays upright.",
       },
     },
   }),

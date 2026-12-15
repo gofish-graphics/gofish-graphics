@@ -105,6 +105,55 @@ for (const [name, coord] of [
   ok(`${name}: the text stays upright`, t?.rotate === undefined);
 }
 
+// A box of pixels under a coord is placed as a text is: the point its
+// position names goes through the transform, its start on an axis where it
+// has one (`x`, `y`) and its center elsewhere. A box at `y: 60` with its
+// bottom center on its parent's x, or at `x: 0, y: 60` by its bottom left
+// corner, meets a line of the coord drawn up to (0, 60) at the line's end.
+for (const [name, pos, part, corner] of [
+  [
+    "bottom center",
+    { y: 60 },
+    { cx: 0, cy: 2, w: 8, h: 4 },
+    (r: any) => [r.x + r.w / 2, r.y + r.h],
+  ],
+  [
+    "bottom left corner",
+    { x: 0, y: 60 },
+    { cx: 4, cy: 2, w: 8, h: 4 },
+    (r: any) => [r.x, r.y + r.h],
+  ],
+] as const) {
+  console.log(`# a box under wavy is placed by its ${name}`);
+  const doc = await toDisplayList(
+    Layer({ coord: Coord.wavy() }, [
+      Layer({ x: 40 }, [
+        Rect({ cx: 0, y: 0, w: 1, h: 60, emY: true, fill: "black" }),
+        Layer({ box: true, ...pos }, [Rect({ ...part, fill: "red" })]),
+      ]),
+    ]),
+    { w: 400, h: 400 }
+  );
+  const all = items(doc);
+  const line = all.find((i) => i.kind === "path");
+  const box = all.find((i) => i.kind === "rect" && i.style?.fill === "red");
+  const ends = line === undefined ? [] : points(line.d);
+  const at = box === undefined ? undefined : corner(box);
+  const gap =
+    at === undefined || ends.length === 0
+      ? Infinity
+      : Math.min(
+          ...[ends[0], ends[ends.length - 1]].map(([x, y]) =>
+            Math.hypot(x - at[0], y - at[1])
+          )
+        );
+  ok(
+    `the box's ${name} is where the line ends`,
+    gap < 1e-6,
+    `line ${ends[0]} to ${ends[ends.length - 1]}, box ${name} at ${at}`
+  );
+}
+
 const wedges = [
   { k: "a", v: 3 },
   { k: "b", v: 5 },

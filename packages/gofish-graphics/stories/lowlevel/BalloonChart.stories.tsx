@@ -46,58 +46,24 @@ export const Default: StoryObj<Args> = {
       5: color.orange,
     };
 
+    // A balloon drawn in pixels, y up, centered on x = 0, with its knot at
+    // the bottom. The box is placed by its bottom (`y`) and centered where
+    // its parent puts it, so under the coord its bottom center, the bottom
+    // of the knot, lands where the string ends.
     const Balloon = (options) =>
-      layer(
-        {
-          x: options?.x - 15 * (options?.scale ?? 1),
-          y: options?.y + 27 * (options?.scale ?? 1),
-          box: true,
-          transform: {
-            scale: { x: options?.scale ?? 1, y: (options?.scale ?? 1) * -1 },
-          },
-        },
-        [
-          ellipse({
-            cx: 15,
-            cy: 15,
-            w: 24,
-            h: 30,
-            fill: (options?.color ?? color.red)[4],
-          }),
-          ellipse({
-            cx: 12,
-            cy: 11,
-            w: 7,
-            h: 11,
-            fill: (options?.color ?? color.red)[3],
-          }),
-          rect({
-            cx: 15,
-            cy: 32,
-            w: 8,
-            h: 4,
-            fill: (options?.color ?? color.red)[5],
-            rx: 3,
-            ry: 2,
-          }),
-          rect({
-            cx: 15,
-            cy: 32,
-            w: 5,
-            h: 2.4,
-            fill: (options?.color ?? color.red)[6],
-            rx: 2,
-            ry: 1,
-          }),
-        ]
-      );
+      layer({ box: true, y: options.y }, [
+        ellipse({ cx: 0, cy: 19, w: 24, h: 30, fill: options.color[4] }),
+        ellipse({ cx: -3, cy: 23, w: 7, h: 11, fill: options.color[3] }),
+        rect({ cx: 0, cy: 2, w: 8, h: 4, fill: options.color[5], rx: 3, ry: 2 }),
+        rect({ cx: 0, cy: 2, w: 5, h: 2.4, fill: options.color[6], rx: 2, ry: 1 }),
+      ]);
 
     layer(
       { coord: Coord.wavy(), x: 0, y: 0 },
       scatterData.map((data, i) =>
         layer({ x: data.x }, [
           rect({
-            x: 0,
+            cx: 0,
             y: 0,
             w: 1,
             h: data.y,
@@ -105,8 +71,6 @@ export const Default: StoryObj<Args> = {
             fill: color.black,
           }),
           Balloon({
-            scale: 1,
-            x: 0,
             y: data.y,
             color: /* colorMap[i % 6] */[
               null,
