@@ -157,13 +157,12 @@ const ideogram = (axes?: { theta: { at: "end" } }) =>
  * the sector's chromosome. The sector is a box as long as its chromosome
  * (`w: "length"`), so every sector is in one scale of megabases.
  *
- * TODO: `w: "length"` here is not read as a field: the layer's own size is
- * the string "length", which has no room, so the sector inherits the
- * genome's scale and takes the length of its rings. It draws right only for
- * that. `spread({ dir: "r", w: "length" }, rings)` reads the field, but
- * fits the one megabase domain all sectors share into each sector's box,
- * which shrinks the short chromosomes (an open question about the content
- * of a data-valued box in its own unit).
+ * TODO: the sector's box is sized right, but its rings, also in megabases,
+ * are fitted to it from the one megabase domain every sector shares (0 to
+ * the longest chromosome), so a short chromosome's rings fall short of its
+ * sector. Content in the unit its box is sized in should be drawn at the
+ * scale that sized the box (an open design question). Once it is, this is
+ * `spread({ dir: "r", spacing: 4, w: "length" }, rings)`.
  */
 const sector = (rings: ReturnType<typeof chart>[]) =>
   layer({ w: "length" }, [spread({ dir: "r", spacing: 4 }, rings)]);

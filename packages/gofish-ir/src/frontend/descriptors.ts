@@ -2806,6 +2806,14 @@ export const COMBINATOR_MARKS: Record<string, ConstructDescriptor> = {
     include: [lengthBoxDims, withEffect],
     fields: {
       key: { type: t.string, doc: "Internal per-node key override." },
+      w: lengthSize(
+        "Width of the layer's box: pixels, or a field name sizing it from data, as on spread." +
+          PERCENT_FR
+      ),
+      h: lengthSize(
+        "Height of the layer's box: pixels, or a field name sizing it from data, as on spread." +
+          PERCENT_FR
+      ),
       // A real `layer` option, not a chart-only one: `layer({ coord }, children)`
       // makes the layer the `coord` transform's box (layer.tsx's
       // `options.coord !== undefined` branch), and the deserializer resolves a
