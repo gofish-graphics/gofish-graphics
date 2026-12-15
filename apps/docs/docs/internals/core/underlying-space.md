@@ -2795,7 +2795,10 @@ is `{}`), so one grammar, `ColumnEntry`, serves both groups, and a column in
 both is an error. The key names ride the array under a second symbol,
 `TABLE_KEYS`, beside `COLUMN_TYPES`, which holds the types of both groups:
 no `TABLE_KEYS` means the keys were not declared, and `[]` (`keys: {}`)
-declares that no column picks out a row. `typed` without `keys` keeps the
+declares that no column picks out a row. A third symbol, `TABLE_VALUES`,
+holds the names of the declared values: the columns `values` names, and a
+key that a later `typed`'s `keys` leaves out (its declared type stays, as in
+Python, where it moves to `values`). `typed` without `keys` keeps the
 keys the rows already declare. With one key or more, the rows must be
 unique on them. `applySchema` checks it (`checkKeysUnique`), not `typed`,
 because the check compares converted values: a key typed `Cell(c)`
@@ -2805,12 +2808,15 @@ the values as instants and the column's domain. A repeat is the
 their row counts and a column whose values differ inside each repeat. Keys
 are of the table they were declared on. A split leaf or a `filter`'s result
 holds some of the same rows, a part of the same table, so `copyColumnTypes`
-copies the keys with the types when the target declares none: one path, the
-one that already carries the types through splits. A `derive` makes a new
-table: `applySchema` keeps only the keys the rows declare, so its result has
-the keys its function's `typed` rows declare, or none. On the wire the key
-columns' records ride the table reference as `keys`, the rest as `values`
-(`typesToWire`), and `typedRows` hands both back to `typed`.
+copies the keys and the value names with the types, each when the target
+declares none: one path, the one that already carries the types through
+splits. A `derive` makes a new table: `applySchema` keeps only the keys and
+value names the rows declare, so its result has those its function's
+`typed` rows declare, or none. On the wire the key columns' records ride
+the table reference as `keys`, the declared values' as `values`
+(`typesToWire`), and `typedRows` hands both back to `typed`. A column typed
+only by inference or a host's decode is not written: the other side types
+it the same way, and it stays undeclared.
 
 **Merges.** A value says how its entries from two cells of a key combine
 with `merge`, one Merge for every key or a record of them by key name, or
@@ -2847,12 +2853,14 @@ by it. The unit rule for `per`, that the bottom is in the bottom of a ratio
 unit, waits for a ratio unit (`Unit.per`).
 
 **What reads the merges.** A column's `Quantity` carries the table it was
-read from when that declares keys (`Quantity.table`: the key names and the
-column types; `resolveColumn` reads it off the data with `tableOfData`, and
-`columnQuantity` caches one quantity per table and column). A value is a
-column the table types with a trait an entry declares, not the domain
-`applySchema` gives every column or a host decode's `HasInteger`
-(`isDeclaredValue`); any other column is undeclared. Four readers
+read from when that declares keys (`Quantity.table`: the key names, the
+declared value names and the column types; `resolveColumn` reads it off the
+data with `tableOfData`, and `columnQuantity` caches one quantity per table
+and column). A value is a column the table names in `TABLE_VALUES`
+(`isDeclaredValue`); any other column is undeclared, whatever type it
+carries, so a time inferred from `Date`s or decoded from a host's datetime
+column, with no merge declared, takes the mean in a position as an
+undeclared number does. Four readers
 share the resolver, all in `ast/merge.ts`:
 
 - `checkDivides(q, divider, record)`: a stack (`distribute.ts`, for each

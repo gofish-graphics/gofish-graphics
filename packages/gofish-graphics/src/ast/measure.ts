@@ -77,10 +77,12 @@ export type Quantity = {
   table?: Table;
 };
 
-/** A table that declares its keys: the key columns' names, and the column
- *  types it carries (`typed`, schema.ts). */
+/** A table that declares its keys: the key columns' names, the names of
+ *  the values it declares (`typed`'s `values`, `TABLE_VALUES` in
+ *  schema.ts), and the column types it carries. */
 export type Table = {
   readonly keys: readonly string[];
+  readonly values: readonly string[];
   readonly types: ColumnTypes;
 };
 

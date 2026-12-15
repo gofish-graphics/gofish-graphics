@@ -231,9 +231,11 @@ carries their types, and the registry applies them (`typedRows`, which calls
 types those rows carry are the ones the host's decode attached (a time,
 `HasInteger`), so `typedRows` keeps a column's decoded type when its entry
 is `{}`, and any other entry replaces it. JS
-`toJSON` writes the types an array carries (`typesToWire`, which splits
-them by the keys the array declares and writes a `Cell`'s cutting in its
-wire form; the rest is already in wire form since `typed` checks each entry
+`toJSON` writes the types an array declares (`typesToWire`: the key
+columns' under `keys`, and under `values` only the columns `typed`'s
+`values` named, `TABLE_VALUES`, never a type inferred or decoded, so a
+round trip keeps declared and undeclared values apart; it writes a `Cell`'s
+cutting in its wire form; the rest is already in wire form since `typed` checks each entry
 with `columnTypeOf`), and Python's
 `typed` turns each entry into its record with `_column_type_of`, so a
 `Unit`, a unit's name and a column record `{ name, unit, merge, per }`

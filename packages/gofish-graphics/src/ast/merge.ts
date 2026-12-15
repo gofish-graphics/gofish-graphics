@@ -31,6 +31,7 @@ import { withKindValues } from "./strategyKind";
 import {
   getColumnTypes,
   getTableKeys,
+  getTableValues,
   keyId,
   keyText,
   levelRanks,
@@ -505,29 +506,30 @@ export function combine(
 // ({@link combineRows}). A number whose merge is not declared sums as it
 // always has, and the sum records a note ({@link assumedSum}).
 
-/** The table `data` is, when it declares its keys: their names and its
- *  column types. */
+/** The table `data` is, when it declares its keys: their names, the names
+ *  of the values it declares, and its column types. */
 export const tableOfData = (data: unknown): Table | undefined => {
   const keys = getTableKeys(data);
   return keys === undefined
     ? undefined
-    : { keys, types: getColumnTypes(data) ?? {} };
+    : {
+        keys,
+        values: getTableValues(data) ?? [],
+        types: getColumnTypes(data) ?? {},
+      };
 };
 
-/** The traits no entry declares: the domain every column of a chart's data
- *  is given (`applySchema`), and the integers a host's decode marks. */
-const UNDECLARED_TRAITS = new Set(["HasDomain", "HasInteger"]);
-
-/** Whether `column` is a value `table` declares: typed with a trait an
- *  entry declares ({@link UNDECLARED_TRAITS} aside), and not a key. Any
- *  other column is undeclared, in JS and from a host alike. */
+/** Whether `column` is a value `table` declares: one `typed`'s `values`
+ *  names (`TABLE_VALUES` in schema.ts), `{}` included. A column typed any
+ *  other way, by inference from its values or a host's decode, is
+ *  undeclared, in JS and from a host alike. */
 export const isDeclaredValue = (
   table: Table | undefined,
   column: string
 ): boolean =>
   table !== undefined &&
   !table.keys.includes(column) &&
-  Object.keys(table.types[column] ?? {}).some((t) => !UNDECLARED_TRAITS.has(t));
+  table.values.includes(column);
 
 /** The keys `table` declares along which `rows` differ: a key whose values
  *  are not all one, compared as every key check compares them
@@ -586,7 +588,11 @@ function describe(table: Table, column: string): string {
 /** Where `column`'s merge along `key` is declared, for a message:
  *  `values.stock.merge.month`, `values.temp.merge`, `values.price.per`,
  *  `values.stock` (the default). */
-function declaredAt(table: Table, column: string, key: string): string {
+function declaredAt(
+  table: Pick<Table, "keys" | "types">,
+  column: string,
+  key: string
+): string {
   const type = table.types[column];
   if (type?.HasPer !== undefined) return `values.${column}.per`;
   const option = type?.HasMerge?.merge;

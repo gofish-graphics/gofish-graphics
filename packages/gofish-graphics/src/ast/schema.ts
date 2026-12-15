@@ -99,9 +99,12 @@ import {
  *    follows the keys the table has.
  *
  * `typed`'s `keys` say which columns together pick out one row. The data
- * array carries their names under {@link TABLE_KEYS}; every other column it
- * types is a value. {@link applySchema} checks that the rows are unique on
- * the keys.
+ * array carries their names under {@link TABLE_KEYS}, and the names of the
+ * values `typed` declares under {@link TABLE_VALUES}: the columns its
+ * `values` names, and a key that new `keys` left out. A column typed any
+ * other way (a time inferred from `Date`s, a host's decode) is not
+ * declared. {@link applySchema} checks that the rows are unique on the
+ * keys.
  *
  * A unit definition ({@link Unit}) stands for every trait but HasQuantity,
  * HasDomain and HasInteger: its name is the column's HasUnit (with CanSum
@@ -923,7 +926,8 @@ export const setColumnTypes = <T>(data: T, types: ColumnTypes): T =>
 
 /** Copy `source`'s column types onto `target` (both arrays), for every
  *  column `target` does not type itself, and `source`'s keys
- *  ({@link TABLE_KEYS}) when `target` declares none. A split leaf or a
+ *  ({@link TABLE_KEYS}) and declared values ({@link TABLE_VALUES}), each
+ *  when `target` declares none. A split leaf or a
  *  filter's result is a fresh array of some of the same rows, a part of the
  *  same table, so it has to be told. Without it, a mark channel over a
  *  split leaf would lose its column's order, time, unit, quantity and
@@ -935,6 +939,8 @@ export const copyColumnTypes = <T>(target: T, source: unknown): T => {
   if (types === undefined) return target;
   const own = getColumnTypes(target);
   setColumnTypes(target, own === undefined ? types : { ...types, ...own });
+  if (getTableValues(target) === undefined)
+    setTableValues(target, getTableValues(source));
   return getTableKeys(target) === undefined
     ? setTableKeys(target, getTableKeys(source))
     : target;
@@ -984,6 +990,29 @@ export const getTableKeys = (data: unknown): readonly string[] | undefined =>
 const setTableKeys = <T>(data: T, keys: readonly string[] | undefined): T =>
   keys === undefined ? data : tagArray(data, TABLE_KEYS, keys);
 
+/**
+ * Well-known symbol under which a data array carries the names of the
+ * values `typed` declares: the columns its `values` names (`{}` included),
+ * and a key that later `keys` left out, whose declared type stays. Only
+ * these sum by default where a mark combines rows (`isDeclaredValue` in
+ * merge.ts); a column typed any other way, by inference or a host's decode,
+ * is not declared.
+ */
+export const TABLE_VALUES: unique symbol = Symbol.for("gofish.tableValues");
+
+/** The names of the values a data array declares ({@link TABLE_VALUES}),
+ *  if it was typed. */
+export const getTableValues = (data: unknown): readonly string[] | undefined =>
+  data != null
+    ? ((data as any)[TABLE_VALUES] as readonly string[] | undefined)
+    : undefined;
+
+/** Tag a data array with the names of the values it declares. */
+const setTableValues = <T>(
+  data: T,
+  values: readonly string[] | undefined
+): T => (values === undefined ? data : tagArray(data, TABLE_VALUES, values));
+
 /** One column type in its wire form, a record keyed by trait name whose
  *  records are plain data: a `HasCells`'s cutting is written as its wire
  *  form (a loud error for one with a JS `.format`). */
@@ -992,19 +1021,20 @@ const columnTypeToWire = (type: ColumnType): Record<string, unknown> =>
     ? type
     : { ...type, HasCells: { bin: binStepToJSON(type.HasCells.bin) } };
 
-/** The column types a data array carries, split as `typed` declares them,
+/** The column types a data array declares, split as `typed` declares them,
  *  in their wire form: `keys`, the key columns' (present when the array
- *  declares keys, `{}` for a key column with no type), and `values`, every
- *  other column's (absent when there are none). `typed(rows, { keys,
- *  values })` reads them back as they are. */
+ *  declares keys, `{}` for a key column with no type), and `values`, the
+ *  declared values' ({@link TABLE_VALUES}; absent when there are none). A
+ *  column typed only by inference or a host's decode is not written: the
+ *  other side types it the same way. `typed(rows, { keys, values })` reads
+ *  them back as they are. */
 export function typesToWire(data: unknown): {
   keys?: Record<string, Record<string, unknown>>;
   values?: Record<string, Record<string, unknown>>;
 } {
   const types = getColumnTypes(data) ?? {};
   const keyNames = getTableKeys(data);
-  const isKey = new Set(keyNames);
-  const values = Object.entries(types).filter(([c]) => !isKey.has(c));
+  const values = getTableValues(data) ?? [];
   return {
     ...(keyNames !== undefined
       ? {
@@ -1016,7 +1046,7 @@ export function typesToWire(data: unknown): {
     ...(values.length > 0
       ? {
           values: Object.fromEntries(
-            values.map(([c, t]) => [c, columnTypeToWire(t)])
+            values.map((c) => [c, columnTypeToWire(types[c] ?? {})])
           ),
         }
       : {}),
@@ -1063,6 +1093,10 @@ function entriesOf(
  * Left out, the keys `rows` declares stay, and with none the keys are not
  * declared. `keys: {}` declares that no column picks out a row. A column
  * may not be both a key and a value.
+ *
+ * The copy carries the names of the values it declares
+ * ({@link TABLE_VALUES}): those `rows` declares, those `values` names, and
+ * a key of `rows` that `keys` leaves out, less the keys.
  *
  * A value's `merge` and `per` are checked against the whole table here
  * (`checkTableMerges` in merge.ts): the keys a `merge` names, the column a
@@ -1116,7 +1150,18 @@ export function typed<T>(rows: readonly T[], options: TypedOptions = {}): T[] {
   checkTableMerges(types, keyNames, (column) =>
     rows.some((r) => r != null && typeof r === "object" && column in r)
   );
-  return setTableKeys(setColumnTypes([...rows], types), keyNames);
+  const isKey = new Set(keyNames);
+  const valueNames = [
+    ...new Set([
+      ...(getTableValues(rows) ?? []),
+      ...(options.keys !== undefined ? (getTableKeys(rows) ?? []) : []),
+      ...Object.keys(values),
+    ]),
+  ].filter((c) => !isKey.has(c));
+  return setTableValues(
+    setTableKeys(setColumnTypes([...rows], types), keyNames),
+    valueNames
+  );
 }
 
 /** How a key value is compared: its type and its text, so 1 and "1" differ,
@@ -1253,8 +1298,9 @@ function checkKeysUnique(
  * an error where the order is used (`orderByLevels`), so a `filter` in the
  * flow can drop it first.
  *
- * The rows keep the keys they declare (`typed`'s, {@link TABLE_KEYS}), never
- * `inherited`'s, and must be unique on them ({@link checkKeysUnique}), and a
+ * The rows keep the keys and values they declare (`typed`'s,
+ * {@link TABLE_KEYS}, {@link TABLE_VALUES}), never `inherited`'s: a type
+ * inferred here declares nothing. The rows must be unique on them ({@link checkKeysUnique}), and a
  * value merged by `Merge.constant` along a key must be constant along it
  * (`checkConstantMerges` in merge.ts). The checks run here and not in
  * `typed`, because they compare converted values: a key of cells compares
@@ -1355,9 +1401,12 @@ export async function applySchema<T>(
     checkKeysUnique(out, rows, keys, idOf);
     checkConstantMerges(out, rows, keys, types, idOf);
   }
-  return setTableKeys(
-    Object.keys(types).length === 0 ? out : setColumnTypes(out, types),
-    keys
+  return setTableValues(
+    setTableKeys(
+      Object.keys(types).length === 0 ? out : setColumnTypes(out, types),
+      keys
+    ),
+    getTableValues(rows)
   );
 }
 

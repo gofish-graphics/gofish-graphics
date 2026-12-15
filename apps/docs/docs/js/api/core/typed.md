@@ -355,8 +355,10 @@ value column.
 ## What reads the merges
 
 Every visualization that combines a value's rows reads its merges. A value
-is a column `values` declares with a type. Any other column of the table,
-and every column of rows with no keys, is an undeclared number.
+is a column `values` names, `{}` included, or a key that a later `typed`'s
+`keys` leaves out. Any other column of the table, and every column of rows
+with no keys, is an undeclared number, even when it has a type that was not
+declared, such as the time a column of dates gets.
 
 - A [`stack`](/js/api/operators/stack) and a
   [`tile`](/js/api/operators/tile) show the sum of their parts, so the value

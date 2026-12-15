@@ -27,8 +27,15 @@ import {
 import { runLayout } from "../ast/gofish";
 import { inferPos, inferSize } from "../ast/channels";
 import { getValue } from "../ast/data";
-import { getColumnTypes, getTableKeys, setColumnTypes } from "../ast/schema";
-import { combine, isDeclaredValue } from "../ast/merge";
+import {
+  applySchema,
+  copyColumnTypes,
+  getColumnTypes,
+  getTableKeys,
+  setColumnTypes,
+  typesToWire,
+} from "../ast/schema";
+import { combine, isDeclaredValue, tableOfData } from "../ast/merge";
 import { typedRows } from "../serialize/registry";
 import { check, items, report } from "./testHelpers";
 
@@ -711,8 +718,140 @@ async function main() {
     const plainY = getValue(inferPos("sold", northSold) as any);
     check("y over an undeclared number is the mean", plainY === 200, plainY);
     check(
-      "a column typed only HasInteger is undeclared",
-      !isDeclaredValue({ keys: ["k"], types: getColumnTypes(decoded)! }, "n")
+      "a column typed only by a decode is undeclared",
+      !isDeclaredValue(
+        { keys: ["k"], values: [], types: getColumnTypes(decoded)! },
+        "n"
+      )
+    );
+  }
+
+  console.log("\n# a declared value is one typed's values names");
+  {
+    // A Date column gets a time by inference, and is not named in values:
+    // a mark over several rows draws its mean, as for an undeclared number.
+    const day = (d: number) => new Date(Date.UTC(2026, 0, d));
+    const taskRows = [
+      { region: "N", task: "a", start: day(1) },
+      { region: "S", task: "a", start: day(3) },
+      { region: "N", task: "b", start: day(5) },
+      { region: "S", task: "b", start: day(9) },
+    ];
+    const tasks = typed(taskRows, { keys: { region: {}, task: {} } });
+    const startsOf = async (data: unknown[]) => {
+      const c = chart(data)
+        .flow(spread({ by: "task", dir: "y" }))
+        .mark(rect({ x: "start", w: 10 }));
+      const error = await errorOf(() => layoutOf(c));
+      if (error !== undefined) return error;
+      return items(await c.toDisplayList({ w: 400, h: 300, axes: false }))
+        .filter((i) => i.kind === "rect")
+        .map((i) => i.x!);
+    };
+    const inferred = await startsOf(tasks);
+    const plain = await startsOf(
+      taskRows.map((r) => ({ ...r, start: r.start.getTime() }))
+    );
+    check(
+      "an inferred time is undeclared, and a position draws its mean",
+      Array.isArray(inferred) &&
+        JSON.stringify(inferred) === JSON.stringify(plain),
+      { inferred, plain }
+    );
+    const meanX = getValue(
+      inferPos(
+        "start",
+        await applySchema(
+          typed(taskRows.slice(0, 2), { keys: { region: {}, task: {} } })
+        )
+      ) as any
+    );
+    check(
+      "x over an inferred time is the mean",
+      meanX === Date.UTC(2026, 0, 2),
+      meanX
+    );
+    // The same column from a host: its decode types it a time, and the
+    // reference names only the keys.
+    const fromHost = typedRows(
+      setColumnTypes(
+        taskRows.map((r) => ({ ...r, start: r.start.getTime() })),
+        { start: Unit.time().type }
+      ),
+      { type: "table", id: "t0", keys: { region: {}, task: {} } }
+    );
+    check(
+      "a decoded time is undeclared",
+      !isDeclaredValue(tableOfData(fromHost), "start")
+    );
+    const hostStarts = await startsOf(fromHost);
+    check(
+      "a position over a decoded time draws its mean",
+      JSON.stringify(hostStarts) === JSON.stringify(plain),
+      { hostStarts, plain }
+    );
+
+    // A value named with {} is declared, and sums by default.
+    const named = typed(
+      rows.filter((r) => r.warehouse === "North").slice(0, 2),
+      {
+        keys: { warehouse: {}, month: {} },
+        values: { sold: {} },
+      }
+    );
+    check(
+      "values: { sold: {} } declares sold",
+      isDeclaredValue(tableOfData(named), "sold") &&
+        isDeclaredValue(tableOfData(await applySchema(named)), "sold")
+    );
+    const namedY = getValue(inferPos("sold", await applySchema(named)) as any);
+    check("y over a {} value draws its sum", namedY === 400, namedY);
+    // Retyping keeps the declared values, and a key left out by new keys
+    // stays declared, its type kept, as Python's typed keeps it.
+    const rekeyed = typed(named, { keys: { warehouse: {}, region: {} } });
+    check(
+      "new keys keep the values and declare a key they leave out",
+      isDeclaredValue(tableOfData(rekeyed), "sold") &&
+        isDeclaredValue(tableOfData(rekeyed), "month")
+    );
+    // A split leaf keeps the declared values.
+    const leaf = copyColumnTypes([named[0], named[1]], named);
+    check(
+      "a split leaf keeps the declared values",
+      isDeclaredValue(tableOfData(leaf), "sold")
+    );
+
+    // The wire writes only the declared values, so a round trip keeps
+    // declared and undeclared apart.
+    const wire = typesToWire(tasks);
+    check(
+      "an inferred time is not written under values",
+      wire.values === undefined &&
+        JSON.stringify(wire.keys) === `{"region":{},"task":{}}`,
+      wire
+    );
+    const hostWire = typesToWire(fromHost);
+    check(
+      "a decoded time is not written under values",
+      hostWire.values === undefined,
+      hostWire
+    );
+    const mixed = typed(taskRows, {
+      keys: { region: {}, task: {} },
+      values: { n: {}, u: Items },
+    });
+    const mixedWire = typesToWire(mixed);
+    const back = typedRows(
+      taskRows.map((r) => ({ ...r })),
+      { type: "table", id: "t0", ...mixedWire }
+    );
+    check(
+      "a round trip keeps the named values declared and no other",
+      JSON.stringify(Object.keys(mixedWire.values ?? {})) === `["n","u"]` &&
+        isDeclaredValue(tableOfData(back), "n") &&
+        isDeclaredValue(tableOfData(back), "u") &&
+        !isDeclaredValue(tableOfData(back), "start"),
+      mixedWire
     );
   }
 

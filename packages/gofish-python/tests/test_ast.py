@@ -1498,6 +1498,34 @@ class TestKeys:
         schema = pa.ipc.open_stream(data_to_arrow_bytes(df)).read_all().schema
         assert pa.types.is_timestamp(schema.field("item").type.field("t").type)
 
+    def test_a_datetime_column_not_in_values_is_undeclared(self):
+        """A datetime column that ``values`` does not name crosses as its
+        Arrow time only, never under ``values``: JS declares exactly the
+        columns ``values`` names, so a mark over several rows draws its
+        mean, not a sum (``isDeclaredValue``). One ``values`` names, ``{}``
+        included, crosses under ``values`` and is declared."""
+        pd = pytest.importorskip("pandas")
+        df = pd.DataFrame(
+            {
+                "region": ["N", "S"],
+                "task": ["a", "a"],
+                "start": pd.to_datetime(["2024-02-28", "2024-02-29"]),
+                "n": [1, 2],
+            }
+        )
+        data = ir(
+            chart(typed(df, keys={"region": {}, "task": {}}))
+            .flow(spread(by="task", dir="y"))
+            .mark(rect(x="start", w=10))
+        )["data"]
+        assert data["keys"] == {"region": {}, "task": {}} and "values" not in data
+        named = ir(
+            chart(typed(df, keys={"region": {}, "task": {}}, values={"n": {}})).mark(
+                rect()
+            )
+        )["data"]
+        assert named["values"] == {"n": {}}
+
     def test_a_column_is_a_key_or_a_value(self):
         with pytest.raises(TypeError) as error:
             typed([], keys={"m": {}}, values={"m": "x"})
