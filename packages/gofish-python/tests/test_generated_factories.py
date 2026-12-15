@@ -129,10 +129,17 @@ def test_partition_serializes_a_binned_key():
     }
 
 
-def test_partition_requires_a_key_with_a_region():
-    for by in ["rating", field("rating")]:
-        with pytest.raises(ValueError, match=r'field\("rating"\)\.bin\('):
-            partition(by=by, dir="x")
+def test_partition_takes_a_column_of_cells():
+    # A plain field has a region when its column is typed Cell(...). The
+    # type is on the data, which a partition does not see, so the render
+    # checks it (JS typedKeys.test.ts); here it serializes as written.
+    assert ir(partition(by="month", dir="x"))["by"] == "month"
+    assert ir(partition(by=field("month"), dir="x"))["by"] == {
+        "type": "field",
+        "name": "month",
+    }
+    with pytest.raises(ValueError, match="a key that has a region"):
+        partition(by=3, dir="x")
 
 
 def test_partition_key_per_axis_is_two_partitions():
@@ -153,8 +160,8 @@ def test_partition_key_per_axis_checks():
         partition(by={"x": a, "y": a}, dir="x")
     with pytest.raises(ValueError, match="divides both axes"):
         partition(by={"x": a, "y": a}, alignment="middle")
-    with pytest.raises(ValueError, match=r'field\("b"\)\.bin\('):
-        partition(by={"x": a, "y": field("b")})
+    with pytest.raises(ValueError, match="a key that has a region"):
+        partition(by={"x": a, "y": 3})
     with pytest.raises(ValueError, match="`dir` names the axis"):
         partition(by=a)
 

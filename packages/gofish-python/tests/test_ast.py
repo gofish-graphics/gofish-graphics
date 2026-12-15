@@ -37,6 +37,7 @@ from gofish import (
     Color,
     Coord,
     typed,
+    Cell,
 )
 import base64
 import pathlib
@@ -1347,7 +1348,7 @@ class TestSchema:
             chart(typed([], values={"pay": 3}))
         assert str(error.value) == (
             'typed: column "pay" has the entry 3. A column\'s entry is a Unit, '
-            'a unit\'s name, or a column record {"name": ..., "unit": ...}.'
+            'a unit\'s name, a Cell, or a column record {"name": ..., "unit": ...}.'
         )
 
     def test_old_spellings_are_gone(self):
@@ -1431,6 +1432,74 @@ class TestSchema:
             .to_ir()["root"]
         )
         assert node["data"]["values"]["r"]["HasMidpoint"] == {"at": 0.5}
+
+
+class TestKeys:
+    """`typed`'s `keys` and `Cell(...)`, mirroring JS typedKeys.test.ts."""
+
+    def test_keys_and_values_ride_the_table_reference(self):
+        rows = typed(
+            [{"warehouse": "North", "month": "2026-01", "sold": 1}],
+            keys={"warehouse": {}, "month": Cell([Calendar.year, Calendar.month])},
+            values={"sold": "items"},
+        )
+        data = ir(chart(rows).mark(rect(h="sold")))["data"]
+        assert data["keys"] == {
+            "warehouse": {},
+            "month": {
+                "HasCells": {"bin": [{"kind": "year"}, {"kind": "month"}]},
+                "HasUnit": {
+                    "unit": "instant",
+                    "traits": {},
+                    "difference": {"unit": "duration", "traits": {"CanSum": {}}},
+                    "zone": "UTC",
+                },
+            },
+        }
+        assert data["values"] == {"sold": {"HasUnit": {"unit": "items", "symbol": "items"}}}
+
+    def test_keys_left_out_and_keys_empty(self):
+        assert "keys" not in ir(chart(typed([], values={"a": "x"})).mark(rect()))["data"]
+        data = ir(chart(typed([], keys={})).mark(rect()))["data"]
+        assert data["keys"] == {} and "values" not in data
+
+    def test_retyping_keeps_the_keys(self):
+        once = typed([], keys={"a": {}})
+        twice = typed(once, values={"b": "x"})
+        assert twice.keys == {"a": {}} and twice.values == {"b": {"HasUnit": {"unit": "x", "symbol": "x"}}}
+        # New keys replace the old: the old key's type stays, as a value.
+        moved = typed(typed([], keys={"a": "u"}), keys={"b": {}})
+        assert moved.keys == {"b": {}} and "a" in moved.values
+
+    def test_a_column_is_a_key_or_a_value(self):
+        with pytest.raises(TypeError) as error:
+            typed([], keys={"m": {}}, values={"m": "x"})
+        assert str(error.value) == (
+            'typed: "m" is in both keys and values. A key picks out a row and '
+            "a value says something about it, so a column is one or the other."
+        )
+        with pytest.raises(TypeError, match="in both keys and values"):
+            typed(typed([], keys={"m": {}}), values={"m": "x"})
+        with pytest.raises(TypeError, match="keys must be a dict"):
+            typed([], keys=["m"])
+
+    def test_cell(self):
+        assert Cell(Calendar.month).type == {
+            "HasCells": {"bin": {"kind": "month"}},
+            "HasUnit": {
+                "unit": "instant",
+                "traits": {},
+                "difference": {"unit": "duration", "traits": {"CanSum": {}}},
+                "zone": "UTC",
+            },
+        }
+        assert Cell(Binning.step(10)).type == {
+            "HasCells": {"bin": {"kind": "step", "size": 10}}
+        }
+        with pytest.raises(TypeError, match="Cell: expected a Calendar value"):
+            Cell("month")
+        with pytest.raises(TypeError, match="two or more"):
+            Cell([Calendar.month])
 
 
 class TestTime:

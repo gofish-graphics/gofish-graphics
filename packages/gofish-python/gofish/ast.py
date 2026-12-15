@@ -2163,7 +2163,11 @@ def group(*, by: Union[str, "FieldAccessor"], **options: Any) -> Operator:
 def partition(
     *,
     by: Union[
-        "FieldAccessor", Dict[str, "FieldAccessor"], "StructAccessor", DistAccessor
+        str,
+        "FieldAccessor",
+        Dict[str, Union[str, "FieldAccessor"]],
+        "StructAccessor",
+        DistAccessor,
     ],
     dir: Optional[str] = None,
     **options: Any,
@@ -2201,9 +2205,11 @@ def partition(
 
     Args:
         by: A key that has a region: a binned field, ``field(x).bin(...)``,
-            a dict of one per axis, ``{"x": ..., "y": ...}``, or a binned
-            struct, ``struct(x=..., y=...).bin(...)``. A plain field, or a
-            struct with no bin, has no region and is an error.
+            the name of a column typed ``Cell(...)`` (already binned), a dict
+            of one per axis, ``{"x": ..., "y": ...}``, or a binned struct,
+            ``struct(x=..., y=...).bin(...)``. A field that is neither
+            binned nor typed ``Cell(...)``, or a struct with no bin, has no
+            region and is an error.
         dir: The axis to divide: ``"x"``, ``"y"``, or an axis name the
             enclosing coordinate space declares. Required with a single key,
             and not allowed with a key per axis.
@@ -2215,17 +2221,13 @@ def partition(
     """
 
     def check_key(key: Any) -> None:
-        if not (
-            isinstance(key, FieldAccessor)
-            and any(op.get("op") == "bin" for op in key.get("ops", []))
-        ):
-            name = key["name"] if isinstance(key, FieldAccessor) else key
+        # A field is a key with a region when it is binned or its column is
+        # typed Cell(...). The column's type is on the data, which a
+        # partition does not see, so the render checks it.
+        if not isinstance(key, (str, FieldAccessor)):
             raise ValueError(
                 f"partition: `by` must be a key that has a region, such as "
-                f'field("{name}").bin(Calendar.month) or '
-                f'field("{name}").bin(Binning.step(1)). Each group is placed in its '
-                f"cell, so the key must say what the cells are. To give each "
-                f"value an equal slot instead, use spread(by=..., dir=...)."
+                f'field("date").bin(Calendar.month), got {key!r}.'
             )
 
     if isinstance(by, DistAccessor):
@@ -2853,6 +2855,7 @@ _TRAIT_NAMES = (
     "HasQuantity",
     "HasDomain",
     "HasInteger",
+    "HasCells",
 )
 
 # The keys a column record takes: JS ``ColumnRecord`` in schema.ts.
@@ -2868,18 +2871,67 @@ def _unit_type(unit: Union[Unit, str]) -> Dict[str, Any]:
     return copy.deepcopy(unit._type)
 
 
+class Cell:
+    """The type of a column of cells: a column already binned by the cutting
+    ``bin``, a Calendar value, a product of them (a list), or a ``Binning``
+    call, as ``field(x).bin`` takes it. ``field(x).bin(c)`` yields a key of
+    type ``Cell(c)``, so a column typed ``Cell(c)`` splits, labels and
+    orders as ``field(x).bin(c)`` does::
+
+        typed(sales, keys={"month": Cell([Calendar.year, Calendar.month])})
+
+    Each value names the cell that holds it: any instant in the cell for a
+    calendar cutting (``"2026-01"``, ``"2026-01-15"``, a datetime), any
+    number in it for a ``Binning``. A calendar ``Cell`` is a time in UTC.
+    Mirrors JS ``Cell(bin)`` in schema.ts."""
+
+    __slots__ = ("_type", "_spelling")
+
+    def __init__(self, bin: Any):
+        wire = _bin_step_wire(bin, "Cell")
+        from ._generated import _OPTION_TYPES
+
+        calendar = isinstance(wire, list) or wire.get("kind") in _OPTION_TYPES[
+            "Calendar"
+        ][2]
+        object.__setattr__(
+            self,
+            "_type",
+            {
+                "HasCells": {"bin": wire},
+                **({"HasUnit": {**_INSTANT, "zone": "UTC"}} if calendar else {}),
+            },
+        )
+        object.__setattr__(self, "_spelling", repr(bin))
+
+    @property
+    def type(self) -> Dict[str, Any]:
+        """The traits of a column of these cells, as the wire writes them:
+        JS ``CellDefinition.type``."""
+        return copy.deepcopy(self._type)
+
+    def __setattr__(self, key: str, value: Any) -> None:
+        raise AttributeError("Cell is immutable.")
+
+    def __repr__(self) -> str:
+        return f"Cell({self._spelling})"
+
+
 def _column_type_of(column: str, entry: Any) -> Dict[str, Any]:
-    """The record of traits a ``values`` entry stands for, the wire form: a
-    unit's, a column record's, or a wire record as is.
-    JS ``traitsOf`` in schema.ts, with the same messages, code spelled in
-    Python."""
+    """The record of traits a ``keys`` or ``values`` entry stands for, the
+    wire form: a unit's, a cell's, a column record's, or a wire record as is
+    (``{}`` for a key with no type). JS ``traitsOf`` in schema.ts, with the
+    same messages, code spelled in Python."""
     who = f'typed: column "{column}"'
     if isinstance(entry, (Unit, str)):
         return _unit_type(entry)
+    if isinstance(entry, Cell):
+        return entry.type
     if not isinstance(entry, dict):
         raise TypeError(
             f"{who} has the entry {entry!r}. A column's entry is a Unit, a "
-            "unit's name, or a column record {\"name\": ..., \"unit\": ...}."
+            "unit's name, a Cell, or a column record "
+            "{\"name\": ..., \"unit\": ...}."
         )
     if all(k in _TRAIT_NAMES for k in entry):
         return dict(entry)
@@ -2908,53 +2960,109 @@ def _column_type_of(column: str, entry: Any) -> Dict[str, Any]:
 
 class Typed:
     """Rows with the types of their columns, what ``typed`` returns: the
-    rows as they were given (a list, a dataframe, ...) and ``values``, each
-    column's record of traits as the wire carries it. ``chart`` and a
-    ``derive``'s result send them together: the table of the rows, and the
-    types on the reference to it. Mirrors the typed copy JS ``typed``
-    returns."""
+    rows as they were given (a list, a dataframe, ...), ``keys``, the
+    records of the columns that together pick out one row (``None`` when
+    the keys are not declared, ``{}`` when no column does), and ``values``,
+    the records of the other typed columns, each as the wire carries it.
+    ``chart`` and a ``derive``'s result send them together: the table of the
+    rows, and the types on the reference to it. Mirrors the typed copy JS
+    ``typed`` returns."""
 
-    __slots__ = ("rows", "values")
+    __slots__ = ("rows", "keys", "values")
 
-    def __init__(self, rows: Any, values: Dict[str, Dict[str, Any]]):
+    def __init__(
+        self,
+        rows: Any,
+        values: Dict[str, Dict[str, Any]],
+        keys: Optional[Dict[str, Dict[str, Any]]] = None,
+    ):
         self.rows = rows
+        self.keys = keys
         self.values = values
 
     def __repr__(self) -> str:
-        return f"typed({self.rows!r}, values={self.values!r})"
+        keys = "" if self.keys is None else f", keys={self.keys!r}"
+        return f"typed({self.rows!r}{keys}, values={self.values!r})"
 
 
-def typed(rows: Any, *, values: Optional[Dict[str, Any]] = None) -> Typed:
+def _entries_of(group: str, given: Any) -> Dict[str, Any]:
+    if given is None:
+        return {}
+    if not isinstance(given, dict):
+        raise TypeError(
+            f"typed: {group} must be a dict of column types, keyed by column "
+            f"name, got {given!r}"
+        )
+    return given
+
+
+def typed(
+    rows: Any,
+    *,
+    keys: Optional[Dict[str, Any]] = None,
+    values: Optional[Dict[str, Any]] = None,
+) -> Typed:
     """``rows``, typed: the types of their columns, written on the data.
-    Mirrors JS ``typed(rows, { values })``::
+    Mirrors JS ``typed(rows, { keys, values })``::
 
         chart(typed(rows, values={"date": Unit.time()}))
         chart(typed(survey, values={"response": Likert}))
+        chart(typed(stock, keys={"warehouse": {}, "month": Cell(Calendar.month)}))
         derive(lambda d: typed(summarize(d), values={"day": Unit.time()}))
 
     Args:
         rows: The rows: a list of dicts, a dataframe, or rows already typed,
-            whose types the new ones are written over.
+            whose types the new ones are written over, and whose keys they
+            keep unless ``keys`` is given.
+        keys: The columns that together pick out one row, keyed by column
+            name, each with its type: what a ``values`` entry takes, a
+            ``Cell(...)`` for a column of cells, or ``{}`` for no type. With
+            one key or more, the rows must be unique on the keys. ``{}``
+            says no column picks out a row. Left out, the keys are not
+            declared and nothing is checked.
         values: The types of the columns that hold the rows' values, keyed by
             column name: a ``Unit`` (``Unit.time(zone=...)`` for a time), a
-            unit's name (``"km²"``), or a column record
-            ``{"name": ..., "unit": ...}``.
+            unit's name (``"km²"``), a ``Cell(...)``, or a column record
+            ``{"name": ..., "unit": ...}``. A column is a key or a value,
+            not both.
 
     Returns:
         The rows with their column types, which ``chart`` takes as data and
         a ``derive`` function may return.
     """
-    if values is None:
-        values = {}
-    if not isinstance(values, dict):
+    key_entries = _entries_of("keys", keys)
+    value_entries = _entries_of("values", values)
+    inherited = (
+        {**(rows.keys or {}), **rows.values} if isinstance(rows, Typed) else {}
+    )
+    key_names = (
+        list(key_entries)
+        if keys is not None
+        else list(rows.keys)
+        if isinstance(rows, Typed) and rows.keys is not None
+        else None
+    )
+    both = [c for c in value_entries if key_names is not None and c in key_names]
+    if both:
+        names = ", ".join(f'"{c}"' for c in both)
         raise TypeError(
-            "typed: values must be a dict of column types, keyed by column "
-            f"name, got {values!r}"
+            f"typed: {names} {'is' if len(both) == 1 else 'are'} in both keys "
+            "and values. A key picks out a row and a value says something "
+            "about it, so a column is one or the other."
         )
-    wire = {column: _column_type_of(column, e) for column, e in values.items()}
-    if isinstance(rows, Typed):
-        return Typed(rows.rows, {**rows.values, **wire})
-    return Typed(rows, wire)
+    types = {
+        **inherited,
+        **{c: _column_type_of(c, e) for c, e in key_entries.items()},
+        **{c: _column_type_of(c, e) for c, e in value_entries.items()},
+    }
+    base = rows.rows if isinstance(rows, Typed) else rows
+    if key_names is None:
+        return Typed(base, types)
+    return Typed(
+        base,
+        {c: t for c, t in types.items() if c not in key_names},
+        {c: types.get(c, {}) for c in key_names},
+    )
 
 
 # Color helpers (the scales themselves are the `Color` family, color.py)
@@ -3383,25 +3491,8 @@ class FieldAccessor(dict):
         empty cells are kept. Valid only in a `by` (domain) slot. Emits the
         wire op ``{"op": "bin", "partition": ...}``, one per ``.bin``."""
         op: dict = {"op": "bin"}
-        if isinstance(partition, (list, tuple)):
-            from ._generated import _OPTION_TYPES, _to_wire
-
-            calendar = _OPTION_TYPES["Calendar"]
-            if len(partition) < 2 or not all(
-                isinstance(p, dict) and p.get("kind") in calendar[2]
-                for p in partition
-            ):
-                raise TypeError(
-                    "field(...).bin: a product of bins is a list of two or more "
-                    "Calendar values, e.g. [Calendar.year, Calendar.month]; got "
-                    f"{partition!r}."
-                )
-            op["partition"] = [
-                _to_wire(calendar, p, f"field(...).bin[{i}]")
-                for i, p in enumerate(partition)
-            ]
-        elif partition is not None:
-            op["partition"] = _check_bin("field", partition, "field(...).bin")
+        if partition is not None:
+            op["partition"] = _bin_step_wire(partition, "field(...).bin")
         return self._with_op(op)
 
     def drop_nulls(self) -> "FieldAccessor":
@@ -3749,6 +3840,30 @@ def chunk(size: int) -> ChunkKey:
     if isinstance(size, bool) or not isinstance(size, int) or size < 1:
         raise ValueError(f"chunk(size): size must be a positive integer, got {size!r}")
     return ChunkKey({"type": "chunk", "size": size})
+
+
+def _bin_step_wire(partition: Any, where: str) -> Any:
+    """The wire form of the cutting a field is binned by: a Calendar value,
+    a ``Binning`` call, or a product of two or more Calendar values (a
+    list), as ``field(x).bin`` and ``Cell`` take it. JS ``checkBinStep``
+    in cells.ts."""
+    from ._generated import _OPTION_TYPES, _to_wire
+
+    if isinstance(partition, (list, tuple)):
+        calendar = _OPTION_TYPES["Calendar"]
+        if len(partition) < 2 or not all(
+            isinstance(p, dict) and p.get("kind") in calendar[2]
+            for p in partition
+        ):
+            raise TypeError(
+                f"{where}: a product of bins is a list of two or more "
+                "Calendar values, e.g. [Calendar.year, Calendar.month]; got "
+                f"{partition!r}."
+            )
+        return [
+            _to_wire(calendar, p, f"{where}[{i}]") for i, p in enumerate(partition)
+        ]
+    return _check_bin("field", partition, where)
 
 
 def _check_bin(key: str, value: Any, where: str) -> Dict[str, Any]:
@@ -4285,10 +4400,15 @@ class _Payload:
 
     def table(self, data: Any) -> dict:
         """The data IR of a chart over ``data``: its table's id, and, for
-        rows ``typed(...)``, their column types (``values``). The types are
-        on the reference, so the same rows typed two ways are one table."""
+        rows ``typed(...)``, their column types (``keys``, when declared,
+        and ``values``, when any). The types are on the reference, so the
+        same rows typed two ways are one table."""
         if isinstance(data, Typed):
-            return {**self.table(data.rows), "values": data.values}
+            return {
+                **self.table(data.rows),
+                **({"keys": data.keys} if data.keys is not None else {}),
+                **({"values": data.values} if data.values else {}),
+            }
         table_id = self._ids.get(id(data))
         if table_id is None:
             table_id = f"t{len(self._ids)}"
