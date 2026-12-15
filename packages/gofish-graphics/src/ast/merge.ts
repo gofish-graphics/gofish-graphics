@@ -452,14 +452,20 @@ export function combine(
       );
     case "sum":
       return (values as number[]).reduce((a, b) => a + b, 0);
-    case "max":
-      return values.length === 0
-        ? undefined
-        : (values as number[]).reduce((a, b) => (b > a ? b : a));
-    case "min":
-      return values.length === 0
-        ? undefined
-        : (values as number[]).reduce((a, b) => (b < a ? b : a));
+    // Math.max and Math.min, one value at a time so a long list is not
+    // spread into arguments: each value as a number, and NaN if any is.
+    case "max": {
+      if (values.length === 0) return undefined;
+      let max = -Infinity;
+      for (const v of values as number[]) max = Math.max(max, v);
+      return max;
+    }
+    case "min": {
+      if (values.length === 0) return undefined;
+      let min = Infinity;
+      for (const v of values as number[]) min = Math.min(min, v);
+      return min;
+    }
     case "first":
       return values[0];
     case "last":

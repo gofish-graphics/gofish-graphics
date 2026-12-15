@@ -2406,8 +2406,9 @@ column's is `"instant"`), or else unknown. A function accessor or a
 literal has no column, so no quantity: its value makes no claim.
 `inferSize`/`inferPos` tag the `value(...)` they emit with it, and a pipeline
 that determines its own quantity (`.count()`) overrides it; `.sum()` and
-`.mean()` keep the column's. The channel aggregators are a sum for size
-and a mean for position (`sumIn` and `meanOf` in `fieldExpr.ts`), and both
+`.mean()` keep the column's. The channel aggregators for an undeclared
+number are a sum for size and a mean for position (a value of a keyed table
+draws its merge instead, `combineRows` below) (`sumIn` and `meanOf` in `fieldExpr.ts`), and both
 skip a missing value (null or undefined, `isMissing`, the rule `dropNulls`
 uses). The mean of no values has no value (see
 [Cells](#cells-a-binned-key)); so has the sum of values that are all
@@ -2833,8 +2834,11 @@ sum that takes it says (`checkSummable`). `applySchema` checks `Merge.constant` 
 rows beside the key check, with the same key ids (`keyId`), so a key of
 cells compares by cell. Every check that compares keys reads `keyId`,
 including the keys a mark's rows differ in (`differingKeys`). A `typed`
-entry with no traits (`{}`) declares no type, so its column keeps the type
-it carries, such as a host decode's time. The resolver, `mergeAlong(data, column, key)` and
+entry replaces the type its column carries, and `{}` declares a column with
+no type, in both languages. The one exception is a host's decode: a table
+reference's entry of `{}` keeps the type the decode attached to its rows (a
+time, `HasInteger`), since those are the only types the rows carry there
+(`typedRows`, `serialize/registry.ts`). The resolver, `mergeAlong(data, column, key)` and
 `mergesAlongKeys(data, column)`, gives the Merge a value combines by along
 a key after the default and `per` (a bottom that sums or takes a bare mean
 gives `Merge.mean({ weight: bottom })`, a constant bottom `Merge.sum`, any
@@ -2862,8 +2866,10 @@ share the resolver, all in `ast/merge.ts`:
   needs `Merge.sum` along each key the rows differ in (`differingKeys`).
 - `combineRows(rows, column, table, site, q)`: a channel given a column name
   alone (`bareColumn` in `channels.ts`) over a value of a keyed table, in
-  `inferNumeric`, before the channel's own fold. With no differing key it
-  returns undefined and the channel sums or averages as before. One key:
+  `inferNumeric`, before the channel's own fold, for a size and a position
+  alike: a position over a value draws its merge, not the mean. With no
+  differing key it returns undefined and the channel sums or averages as an
+  undeclared number does. One key:
   `combine` by its merge, `Merge.none` the `cannot-combine` error. Two or
   more: only when every merge is a sum, or the value's `per` weighted mean;
   those agree in any order, so the rows are combined one key at a time, the

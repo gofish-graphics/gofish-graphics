@@ -43,7 +43,8 @@
  * callback's result goes through `applySchema` where the deserializer reads
  * it (an accessor's values, a `derive`'s rows). A type the rows were typed
  * with (`typed(rows, values=...)`, the `values` on the table reference) wins
- * over the decode's type.
+ * over the decode's type, except an entry of `{}`, which declares no type and
+ * keeps the decode's (`typedRows`).
  */
 
 import * as Arrow from "apache-arrow";

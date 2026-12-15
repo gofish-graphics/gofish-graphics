@@ -1472,6 +1472,32 @@ class TestKeys:
         moved = typed(typed([], keys={"a": "u"}), keys={"b": {}})
         assert moved.keys == {"b": {}} and "a" in moved.values
 
+    def test_an_entry_replaces_an_earlier_type(self):
+        """A declared entry, ``{}`` included, replaces what an earlier
+        ``typed`` declared for its column, as in JS."""
+        once = typed(
+            [{"a": "x", "month": 1}], keys={"a": {}}, values={"month": {"merge": Merge.max}}
+        )
+        twice = typed(once, keys={"a": {}, "month": {}})
+        assert twice.keys == {"a": {}, "month": {}} and twice.values == {}
+        dropped = typed(typed(once, values={"month": "items"}), values={"month": {}})
+        assert dropped.values == {"month": {}}
+
+    def test_an_empty_key_leaves_the_decode_type_to_js(self):
+        """A key typed ``{}`` crosses as ``{}``, over a column whose Arrow
+        type is a time: JS keeps the type its decode attaches
+        (``typedRows``)."""
+        pd = pytest.importorskip("pandas")
+        import pyarrow as pa
+
+        from gofish.arrow_utils import data_to_arrow_bytes
+
+        df = pd.DataFrame({"t": pd.to_datetime(["2024-02-28", "2024-02-29"]), "n": [1, 2]})
+        data = ir(chart(typed(df, keys={"t": {}})).mark(rect(w=1)))["data"]
+        assert data["keys"] == {"t": {}}
+        schema = pa.ipc.open_stream(data_to_arrow_bytes(df)).read_all().schema
+        assert pa.types.is_timestamp(schema.field("item").type.field("t").type)
+
     def test_a_column_is_a_key_or_a_value(self):
         with pytest.raises(TypeError) as error:
             typed([], keys={"m": {}}, values={"m": "x"})

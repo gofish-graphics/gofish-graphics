@@ -227,7 +227,10 @@ which is not the same as no `keys` (keys not declared). That holds for a
 chart's data and for the reply to a bridge call alike, so a Python `derive`
 whose callback returns `typed(...)` rows answers with a table reference that
 carries their types, and the registry applies them (`typedRows`, which calls
-`typed`) to the rows it reads, as `dataFromIR` does for chart data. JS
+`typed`) to the rows it reads, as `dataFromIR` does for chart data. The only
+types those rows carry are the ones the host's decode attached (a time,
+`HasInteger`), so `typedRows` keeps a column's decoded type when its entry
+is `{}`, and any other entry replaces it. JS
 `toJSON` writes the types an array carries (`typesToWire`, which splits
 them by the keys the array declares and writes a `Cell`'s cutting in its
 wire form; the rest is already in wire form since `typed` checks each entry

@@ -375,6 +375,10 @@ and every column of rows with no keys, is an undeclared number.
   | one key            | the merge along it; `Merge.none` is the `cannot-combine` error                                                                                                                                      |
   | two keys or more   | the merge, when it is `Merge.sum` along each, or the value has `per` (the sum, or `Σ value · bottom / Σ bottom`, the bottom combined along the same keys); any other mix is the `merge-order` error |
 
+- A position channel draws the merge as a size does. `y: "price"` over rows of
+  a `Merge.sum` value draws their sum, and over rows of a `Merge.max`
+  value their largest, not their mean. A position over an undeclared
+  number, which includes every column of rows with no keys, draws the mean.
 - A fold written in the channel (`field(x).sum()`, `.mean()`, `.median()`)
   is used as written. `field(x).sum()` over rows that differ in a key needs
   `Merge.sum` along it, or it is the `cannot-sum` error.

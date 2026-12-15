@@ -27,12 +27,9 @@ import {
 import { runLayout } from "../ast/gofish";
 import { inferPos, inferSize } from "../ast/channels";
 import { getValue } from "../ast/data";
-import {
-  getColumnTypes,
-  getTableKeys,
-  setColumnTypes,
-} from "../ast/schema";
+import { getColumnTypes, getTableKeys, setColumnTypes } from "../ast/schema";
 import { combine, isDeclaredValue } from "../ast/merge";
+import { typedRows } from "../serialize/registry";
 import { check, items, report } from "./testHelpers";
 
 const Items = Unit("items", { traits: [Trait.summable()] });
@@ -116,7 +113,10 @@ async function main() {
     const sold = await errorOf(() =>
       layoutOf(
         chart(inventory())
-          .flow(spread({ by: "warehouse", dir: "x" }), stack({ by: "month", dir: "y" }))
+          .flow(
+            spread({ by: "warehouse", dir: "x" }),
+            stack({ by: "month", dir: "y" })
+          )
           .mark(rect({ h: "sold" }))
       )
     );
@@ -125,7 +125,10 @@ async function main() {
     const stock = await errorOf(() =>
       layoutOf(
         chart(inventory())
-          .flow(spread({ by: "warehouse", dir: "x" }), stack({ by: "month", dir: "y" }))
+          .flow(
+            spread({ by: "warehouse", dir: "x" }),
+            stack({ by: "month", dir: "y" })
+          )
           .mark(rect({ h: "stock" }))
       )
     );
@@ -145,7 +148,10 @@ async function main() {
     const byWarehouse = await errorOf(() =>
       layoutOf(
         chart(inventory())
-          .flow(spread({ by: "month", dir: "x" }), stack({ by: "warehouse", dir: "y" }))
+          .flow(
+            spread({ by: "month", dir: "x" }),
+            stack({ by: "warehouse", dir: "y" })
+          )
           .mark(rect({ h: "stock" }))
       )
     );
@@ -257,7 +263,10 @@ async function main() {
     const one = await errorOf(() =>
       heights(
         chart(inventory())
-          .flow(spread({ by: "month", dir: "x" }), spread({ by: "warehouse", dir: "x" }))
+          .flow(
+            spread({ by: "month", dir: "x" }),
+            spread({ by: "warehouse", dir: "x" })
+          )
           .mark(rect({ h: field("stock").sum() }))
       )
     );
@@ -293,7 +302,9 @@ async function main() {
       values: { stock: { unit: Items, merge: { month: Merge.last } } },
     });
     const stock = await heights(
-      chart(last).flow(spread({ by: "warehouse", dir: "x" })).mark(rect({ h: "stock" }))
+      chart(last)
+        .flow(spread({ by: "warehouse", dir: "x" }))
+        .mark(rect({ h: "stock" }))
     );
     check(
       "stock with Merge.last over the quarter draws March",
@@ -334,7 +345,9 @@ async function main() {
 
     // Daily highs: one bar per station draws the max along day.
     const station = await heights(
-      chart(highs()).flow(spread({ by: "station", dir: "x" })).mark(rect({ h: "high" }))
+      chart(highs())
+        .flow(spread({ by: "station", dir: "x" }))
+        .mark(rect({ h: "high" }))
     );
     check(
       "one bar per station draws the max along day",
@@ -429,7 +442,9 @@ async function main() {
       { k: "b", v: 3 },
     ];
     const data = await layoutOf(
-      chart(plain).flow(spread({ by: "k", dir: "x" })).mark(rect({ h: "v" }))
+      chart(plain)
+        .flow(spread({ by: "k", dir: "x" }))
+        .mark(rect({ h: "v" }))
     );
     check(
       "a sum over several rows of plain data records assumed-sum",
@@ -445,7 +460,9 @@ async function main() {
       data.diagnostics
     );
     const oneRow = await layoutOf(
-      chart(plain.slice(1)).flow(spread({ by: "k", dir: "x" })).mark(rect({ h: "v" }))
+      chart(plain.slice(1))
+        .flow(spread({ by: "k", dir: "x" }))
+        .mark(rect({ h: "v" }))
     );
     check(
       "a mark over one row sums nothing",
@@ -464,7 +481,10 @@ async function main() {
     );
     const stacked = await layoutOf(
       chart(typed(rows, { keys, values: { sold: Items } }))
-        .flow(spread({ by: "warehouse", dir: "x" }), stack({ by: "month", dir: "y" }))
+        .flow(
+          spread({ by: "warehouse", dir: "x" }),
+          stack({ by: "month", dir: "y" })
+        )
         .mark(rect({ h: "stock" }))
     );
     check(
@@ -480,7 +500,9 @@ async function main() {
     );
     const strict = await errorOf(() =>
       layoutOf(
-        chart(plain).flow(spread({ by: "k", dir: "x" })).mark(rect({ h: "v" })),
+        chart(plain)
+          .flow(spread({ by: "k", dir: "x" }))
+          .mark(rect({ h: "v" })),
         true
       )
     );
@@ -577,27 +599,120 @@ async function main() {
       combine(Merge.mean({ weight: "w" }), [5, 7], [0, 0]) === undefined
     );
 
-    // An entry with no traits keeps the type the rows carry (a host
-    // decode's), and a host's HasInteger declares nothing.
+    // A table reference's entry with no traits keeps the type a host's
+    // decode attached to the rows, and a host's HasInteger declares nothing.
+    const time = Unit.time().type;
     const decoded = setColumnTypes(
       [
-        { k: "a", n: 1 },
-        { k: "b", n: 2 },
+        { k: "a", t: 0, n: 1 },
+        { k: "b", t: 1, n: 2 },
       ],
-      { k: { HasInteger: {} }, n: { HasInteger: {} } }
+      { k: { HasInteger: {} }, t: time, n: { HasInteger: {} } }
     );
-    const kept = getColumnTypes(typed(decoded, { keys: { k: {} } }));
+    const kept = getColumnTypes(
+      typedRows(decoded, {
+        type: "table",
+        id: "t0",
+        keys: { k: {}, t: {} },
+        values: { n: { HasUnit: { unit: "items" } } },
+      })
+    );
     check(
-      "a key typed {} keeps the type it carries",
-      JSON.stringify(kept?.k) === `{"HasInteger":{}}`,
+      "a reference's key typed {} keeps the type its decode attached",
+      JSON.stringify(kept?.k) === `{"HasInteger":{}}` &&
+        JSON.stringify(kept?.t) === JSON.stringify(time),
       kept
     );
     check(
-      "a column typed only HasInteger is undeclared",
-      !isDeclaredValue(
-        { keys: ["k"], types: getColumnTypes(decoded)! },
-        "n"
+      "a reference's typed entry replaces the decode's type",
+      JSON.stringify(kept?.n) === `{"HasUnit":{"unit":"items"}}`,
+      kept
+    );
+
+    // In typed itself, every entry replaces what an earlier typed declared,
+    // {} included.
+    const once = typed(
+      [
+        { a: "x", month: 1 },
+        { a: "y", month: 2 },
+      ],
+      { keys: { a: {} }, values: { month: { merge: Merge.max } } }
+    );
+    const retyped = await errorOf(() =>
+      typed(once, { keys: { a: {}, month: {} } })
+    );
+    check(
+      "a value retyped as a key with {} drops its merge",
+      retyped === undefined &&
+        JSON.stringify(
+          getColumnTypes(typed(once, { keys: { a: {}, month: {} } }))?.month
+        ) === "{}",
+      retyped
+    );
+    const unitDropped = getColumnTypes(
+      typed(typed(once, { values: { month: Items } }), {
+        values: { month: {} },
+      })
+    )?.month;
+    check(
+      "a value retyped {} drops its earlier unit",
+      JSON.stringify(unitDropped) === "{}",
+      unitDropped
+    );
+
+    // Merge.max and Merge.min are Math.max and Math.min.
+    check(
+      "Merge.max compares numeric text as numbers",
+      combine(Merge.max, ["10", "9"] as any) === 10 &&
+        combine(Merge.min, ["10", "9"] as any) === 9
+    );
+    check(
+      "Merge.max and Merge.min are NaN when any entry is",
+      [
+        [NaN, 1],
+        [1, NaN],
+      ].every(
+        (v) =>
+          Number.isNaN(combine(Merge.max, v)) &&
+          Number.isNaN(combine(Merge.min, v))
       )
+    );
+    check(
+      "Merge.max of a long list does not spread it",
+      combine(
+        Merge.max,
+        Array.from({ length: 200_000 }, (_, i) => i)
+      ) === 199_999
+    );
+
+    // A position over a value draws its merge, as a size does; an
+    // undeclared number takes the mean.
+    const northSold = rows.filter((r) => r.warehouse === "North").slice(0, 2);
+    const soldY = getValue(
+      inferPos(
+        "sold",
+        typed(northSold, { keys, values: { sold: Items } })
+      ) as any
+    );
+    check("y over two months of a sum is their sum", soldY === 400, soldY);
+    const highY = getValue(
+      inferPos(
+        "high",
+        typed(
+          highs().filter((r: any) => r.station === "A"),
+          {
+            keys: { station: {}, day: {} },
+            values: { high: { merge: Merge.max } },
+          }
+        )
+      ) as any
+    );
+    check("y over two days of a Merge.max is their max", highY === 20, highY);
+    const plainY = getValue(inferPos("sold", northSold) as any);
+    check("y over an undeclared number is the mean", plainY === 200, plainY);
+    check(
+      "a column typed only HasInteger is undeclared",
+      !isDeclaredValue({ keys: ["k"], types: getColumnTypes(decoded)! }, "n")
     );
   }
 

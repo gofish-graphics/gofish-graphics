@@ -1046,9 +1046,9 @@ function entriesOf(
 /**
  * `rows`, typed: a copy of the array carrying the column types `keys` and
  * `values` declare, over the types `rows` already carries (a declared
- * column's type replaces the one it had; an entry with no traits, `{}`,
- * declares none and keeps it). Each entry is checked here, as it
- * is written ({@link columnTypeOf}). The copy leaves the caller's array
+ * column's type replaces the one it had, and `{}` declares a column with
+ * no type). Each entry is checked here, as it is written
+ * ({@link columnTypeOf}). The copy leaves the caller's array
  * untyped, so one array can feed charts typed differently, and shares its
  * rows.
  *
@@ -1105,13 +1105,8 @@ export function typed<T>(rows: readonly T[], options: TypedOptions = {}): T[] {
   for (const [column, entry] of [
     ...Object.entries(keys),
     ...Object.entries(values),
-  ]) {
-    const type = columnTypeOf(column, entry);
-    // An entry with no traits (`{}`) declares no type, so the column keeps
-    // the one it carries (a host decode's time or integer).
-    if (Object.keys(type).length > 0 || types[column] === undefined)
-      types[column] = type;
-  }
+  ])
+    types[column] = columnTypeOf(column, entry);
   checkTableMerges(types, keyNames, (column) =>
     rows.some((r) => r != null && typeof r === "object" && column in r)
   );
