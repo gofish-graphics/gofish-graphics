@@ -6,7 +6,7 @@ import { applyFilter, displayFilter, type WithEffect } from "./drawEffect";
 import { Frontend } from "gofish-ir";
 import { checkLengths } from "./length";
 
-import { getColumnTypes, setColumnTypes } from "./schema";
+import { copyColumnTypes } from "./schema";
 import type { JSX } from "solid-js";
 import { GoFishAST } from "./_ast";
 import { breadthFirst, GoFishNode } from "./_node";
@@ -23,8 +23,10 @@ import {
   resolveMarkResult,
 } from "./marks/markResult";
 import { withRegistrar } from "../interaction/resolveContext";
+import { collectNotes, keepNotes } from "./diagnostics";
 import {
   CHANNEL_INFER,
+  channelSite,
   hasNoValue,
   resolveChannelAccessors,
   ChannelAnnotations,
@@ -548,56 +550,65 @@ function buildCreatedMark(
     let noValue = false;
     // The one call of a mark's channel functions and of a `createMark` body,
     // after the `await` above, in the scope of the mark's context.
-    const raw = await withRegistrar(_layerContext.registrar, () => {
-      for (const propName of Object.keys(resolvedOpts)) {
-        if (propName === "debug") continue;
-        const channelSpec = channels[propName];
-        const markValue = resolvedOpts[propName];
+    // The notes the channels find (a sum of a column whose merge is not
+    // declared) are kept on the node built (`GoFishNode.notes`).
+    const [pendingRaw, notes] = collectNotes(() =>
+      withRegistrar(_layerContext.registrar, () => {
+        for (const propName of Object.keys(resolvedOpts)) {
+          if (propName === "debug") continue;
+          const channelSpec = channels[propName];
+          const markValue = resolvedOpts[propName];
 
-        const channelType: ChannelType | undefined =
-          typeof channelSpec === "string" ? channelSpec : channelSpec?.type;
-        const isEntry =
-          typeof channelSpec === "object" && channelSpec?.entry === true;
+          const channelType: ChannelType | undefined =
+            typeof channelSpec === "string" ? channelSpec : channelSpec?.type;
+          const isEntry =
+            typeof channelSpec === "object" && channelSpec?.entry === true;
 
-        if (isEntry && channelType === "size") {
-          // An already-wrapped value (`v(...)`) is the size as it is.
-          shapeProps[propName] = isValue(markValue)
-            ? markValue
-            : inferEntrySize(markValue, d);
-        } else if (channelType !== undefined) {
-          // A function value is read only by a mark that draws along a path
-          // (the shape form of ribbon and line, which is no createMark).
-          if (groupFun(markValue, d) !== undefined)
-            throw functionInChannelError(serialize ?? "mark", propName);
-          // Each kind reads an already-wrapped value (`datum(...)`) itself
-          // (`CHANNEL_INFER`): an area roots it, the others keep it.
-          shapeProps[propName] = CHANNEL_INFER[channelType](markValue, d);
-          if (
-            markValue !== undefined &&
-            hasNoValue(channelType, shapeProps[propName])
-          )
-            noValue = true;
-        } else {
-          shapeProps[propName] = markValue;
+          if (isEntry && channelType === "size") {
+            // An already-wrapped value (`v(...)`) is the size as it is.
+            shapeProps[propName] = isValue(markValue)
+              ? markValue
+              : inferEntrySize(markValue, d);
+          } else if (channelType !== undefined) {
+            // A function value is read only by a mark that draws along a path
+            // (the shape form of ribbon and line, which is no createMark).
+            if (groupFun(markValue, d) !== undefined)
+              throw functionInChannelError(serialize ?? "mark", propName);
+            // Each kind reads an already-wrapped value (`datum(...)`) itself
+            // (`CHANNEL_INFER`): an area roots it, the others keep it.
+            shapeProps[propName] = CHANNEL_INFER[channelType](
+              markValue,
+              d,
+              undefined,
+              channelSite(serialize ?? "mark", propName, markValue)
+            );
+            if (
+              markValue !== undefined &&
+              hasNoValue(channelType, shapeProps[propName])
+            )
+              noValue = true;
+          } else {
+            shapeProps[propName] = markValue;
+          }
         }
-      }
-      // For expand-kind marks, hand the data array to shapeFn so it can
-      // build N output nodes 1:1 with input rows. shapeFn may be async.
-      // A component body may return anything a combinator child may be (a
-      // built node, or a mark such as `layer([...])`), so it is reified
-      // through the same `resolveMarkResult` path. The name context is fresh:
-      // the component is a naming boundary. An expand mark (its kind,
-      // declared at `createMark`) returns an array of slices, each reified
-      // the same way, in one boundary.
-      return shapeFn(shapeProps, kind === "expand" ? d : undefined);
-    });
+        // For expand-kind marks, hand the data array to shapeFn so it can
+        // build N output nodes 1:1 with input rows. shapeFn may be async.
+        // A component body may return anything a combinator child may be (a
+        // built node, or a mark such as `layer([...])`), so it is reified
+        // through the same `resolveMarkResult` path. The name context is fresh:
+        // the component is a naming boundary. An expand mark (its kind,
+        // declared at `createMark`) returns an array of slices, each reified
+        // the same way, in one boundary.
+        return shapeFn(shapeProps, kind === "expand" ? d : undefined);
+      })
+    );
+    const raw = await pendingRaw;
     // A fresh ROOT registry, a name boundary, for the same chart.
     const boundary = new LayerContext(undefined, _layerContext.registrar);
     if (kind === "expand") {
       const result = await Promise.all(
         (raw as MarkChild[]).map((slice) => resolveMarkResult(slice, boundary))
       );
-      const types = getColumnTypes(d);
       // Expand path: stamp each slice with its own datum, a one-row group
       // `[row]` tagged with the column types like any split leaf. A slice
       // past the last row (a `size` array longer than the data) has no row of
@@ -605,17 +616,15 @@ function buildCreatedMark(
       for (let i = 0; i < result.length; i++) {
         const node = result[i];
         node.datum =
-          i >= d.length
-            ? datumOfInput(d)
-            : types
-              ? setColumnTypes([d[i]], types)
-              : [d[i]];
+          i >= d.length ? datumOfInput(d) : copyColumnTypes([d[i]], d);
+        keepNotes(node, notes);
         if (liveChannels) node.__gfLive = liveChannels;
         applyFilter(node, filter);
       }
       return result as unknown as GoFishNode;
     }
     const node = await resolveMarkResult(raw, boundary);
+    keepNotes(node, notes);
     if (liveChannels) node.__gfLive = liveChannels;
     applyFilter(node, filter);
     // Its whole drawing, not only its own lowering: a component's children

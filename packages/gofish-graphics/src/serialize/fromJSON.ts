@@ -884,6 +884,9 @@ export interface RenderIROptions {
   axes?: AxesOptions;
   legend?: LegendOptions;
   debug?: boolean;
+  /** Whether a note the checks find is thrown as an error
+   *  (`GoFishRenderOptions.strict`). */
+  strict?: boolean;
 }
 
 /** Drop undefined fields, so a render option the host left unset is absent

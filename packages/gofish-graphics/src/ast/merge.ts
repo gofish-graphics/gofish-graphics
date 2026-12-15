@@ -34,6 +34,8 @@ import {
   type ColumnType,
   type ColumnTypes,
 } from "./schema";
+import { checkSummable, type Quantity, type Table } from "./measure";
+import { diagnostic, fail, type Diagnostic } from "./diagnostics";
 
 /** What a value's `merge` option holds: one Merge for every key, or a record
  *  of them by key name. */
@@ -213,9 +215,10 @@ function addsUp(
  *    no key yet to check.
  *  - `Merge.max` and `Merge.min` need ordered values: levels with no order
  *    are refused.
- *  - `Merge.sum`, written or the default along a declared key, needs a unit
- *    whose amounts add ({@link addsUp}). A value with `per` is not checked
- *    here: its merges are its bottom's, resolved.
+ *  - A written `Merge.sum` needs a unit whose amounts add ({@link addsUp}).
+ *    The default is not checked: a value whose unit does not add is never
+ *    summable, and a sum of it is refused where it is taken. A value with
+ *    `per` is not checked here: its merges are its bottom's, resolved.
  *
  * TODO(Unit.per): the unit rule, that the column `per` names is in the
  * bottom of a ratio unit, waits for `Unit.per`, which does not exist yet.
@@ -332,7 +335,10 @@ export function checkTableMerges(
             `and Merge.min need ordered values: numbers, or levels with ` +
             `Trait.ordered().`
         );
-      if (m.kind === "sum" && !addsUp(type, known)) {
+      // Only a written Merge.sum: a value that sums by default along a key
+      // and whose unit does not add is simply never summable, which every
+      // sum of it says where it is taken (`checkSummable` in measure.ts).
+      if (m.kind === "sum" && written && !addsUp(type, known)) {
         const unit = type.HasUnit!.unit;
         throw new Error(
           `${who} is ${how}${at}, but its unit "${unit}" does not add up: ` +
@@ -478,4 +484,405 @@ export function combine(
       return (values as number[]).reduce((a, v, k) => a + v * w[k], 0) / total;
     }
   }
+}
+
+// ---------------------------------------------------------------------------
+// The checks that read the merges, and a mark that draws them.
+//
+// Every visualization that combines rows reads the same fact, a value's
+// Merge along a key: a stack and a tiling need `Merge.sum` along the key
+// they divide by ({@link checkDivides}), a sum written by hand needs it
+// along each key its rows differ in ({@link checkWrittenSum}), and a mark
+// that covers several rows combines them by the column's merges
+// ({@link combineRows}). A number whose merge is not declared sums as it
+// always has, and the sum records a note ({@link assumedSum}).
+
+/** The table `data` is, when it declares its keys: their names and its
+ *  column types. */
+export const tableOfData = (data: unknown): Table | undefined => {
+  const keys = getTableKeys(data);
+  return keys === undefined
+    ? undefined
+    : { keys, types: getColumnTypes(data) ?? {} };
+};
+
+/** Whether `column` is a value `table` declares: typed with more than the
+ *  domain every column of a chart's data is given (`applySchema`), and not
+ *  a key. Any other column is undeclared. */
+export const isDeclaredValue = (
+  table: Table | undefined,
+  column: string
+): boolean =>
+  table !== undefined &&
+  !table.keys.includes(column) &&
+  Object.keys(table.types[column] ?? {}).some((t) => t !== "HasDomain");
+
+/** The text of a key's value, as keys are compared: by type and text. */
+const keyText = (v: unknown): string =>
+  v == null ? "null" : `${typeof v}:${String(v)}`;
+
+/** The declared keys along which `rows` differ: a key whose values are not
+ *  all one. */
+export function differingKeys(
+  rows: readonly unknown[],
+  keys: readonly string[]
+): string[] {
+  return keys.filter((k) => {
+    let first: string | undefined;
+    for (const r of rows) {
+      if (r == null || typeof r !== "object") continue;
+      const t = keyText((r as Record<string, unknown>)[k]);
+      if (first === undefined) first = t;
+      else if (t !== first) return true;
+    }
+    return false;
+  });
+}
+
+/** A number for a message: at most two decimals, with thousands
+ *  separators. */
+const num = (v: unknown): string =>
+  typeof v === "number"
+    ? Number(v.toFixed(2)).toLocaleString("en-US")
+    : String(v);
+
+/** The unit of `column`'s values, for a message, with its bottom when it is
+ *  a ratio: `items`, `USD per sold`. */
+function unitText(table: Table, column: string): string | undefined {
+  const type = table.types[column];
+  const unit = type?.HasUnit?.unit;
+  const per = type?.HasPer?.per;
+  if (per === undefined) return unit;
+  return unit === undefined ? `per ${per}` : `${unit} per ${per}`;
+}
+
+/** `stock: items; along warehouse: Merge.sum; along month:
+ *  Merge.none("overlapping")`, or `temp: K; merge: Merge.mean`: a value's
+ *  unit and its merges as they resolve. */
+function describe(table: Table, column: string): string {
+  const unit = unitText(table, column);
+  const head = unit === undefined ? column : `${column}: ${unit}`;
+  const option = table.types[column]?.HasMerge?.merge;
+  if (option !== undefined && isOneMerge(option))
+    return `${head}; merge: ${spellMerge(option)}`;
+  return [
+    head,
+    ...table.keys.map(
+      (k) => `along ${k}: ${spellMerge(resolve(table.types, column, k))}`
+    ),
+  ].join("; ");
+}
+
+/** Where `column`'s merge along `key` is declared, for a message:
+ *  `values.stock.merge.month`, `values.temp.merge`, `values.price.per`,
+ *  `values.stock` (the default). */
+function declaredAt(table: Table, column: string, key: string): string {
+  const type = table.types[column];
+  if (type?.HasPer !== undefined) return `values.${column}.per`;
+  const option = type?.HasMerge?.merge;
+  if (option === undefined) return `values.${column}`;
+  return isOneMerge(option)
+    ? `values.${column}.merge`
+    : `values.${column}.merge.${key}`;
+}
+
+/** Why `column` does not combine along `key` by a sum, as a clause:
+ *  "`stock` does not combine along month: the same items are in more than
+ *  one month", "`price` is per sold, so along warehouse it combines by the
+ *  mean weighted by sold". */
+function whyNotSum(
+  table: Table,
+  column: string,
+  key: string,
+  m: Merge
+): string {
+  const type = table.types[column];
+  const per = type?.HasPer?.per;
+  if (m.kind === "none") {
+    if (per !== undefined)
+      return (
+        `\`${column}\` is per ${per}, and ${per} does not combine along ` +
+        `${key} by a sum or a mean, so \`${column}\` does not combine along it`
+      );
+    const unit = type?.HasUnit?.unit;
+    const reason =
+      m.reason === "overlapping"
+        ? `: the same ${unit ?? "things"} are in more than one ${key}`
+        : m.reason === "holistic"
+          ? `: combining its entries needs the raw rows`
+          : "";
+    return `\`${column}\` does not combine along ${key}${reason}`;
+  }
+  if (per !== undefined && m.kind === "mean" && m.weight === per)
+    return (
+      `\`${column}\` is per ${per}, so along ${key} it combines by the ` +
+      `mean weighted by ${per}`
+    );
+  return `\`${column}\` combines along ${key} by ${spellMerge(m)}, not by a sum`;
+}
+
+/** The fix that names a fold: keep one cell of `key`, or write one. */
+const foldFix = (column: string, key: string): string =>
+  `fix: keep one ${key}, or write the fold you mean, such as ` +
+  `field("${column}").mean()`;
+
+/** A stack or a tiling, as its messages name it. */
+export type Divider = {
+  /** What it is, as written: `stack({ by: "month" })`. */
+  site: string;
+  /** Its verb, `stack`, the verb as a noun, `stacking`, and what it
+   *  adds, `lengths`. */
+  verb: string;
+  doing: string;
+  adds: string;
+  /** Its `by` column, if it names one. */
+  by?: string;
+};
+
+/**
+ * The rule that a stack or a tiling, which lays its parts end to end and so
+ * shows their sum, divides a whole that sums: the values of quantity `q`
+ * must combine by `Merge.sum` along its `by` when that is a key of their
+ * table, and along every key when it is not, since its parts then combine
+ * rows along every key. A refusal is a `cannot-sum` error. A number whose
+ * merge is not declared sums as before, and the sum is noted
+ * ({@link assumedSum}). Each finding goes to `record`, which throws an
+ * error. Values read from no column (a count, a literal) and a key column
+ * are not checked.
+ */
+export function checkDivides(
+  q: Quantity,
+  divider: Divider,
+  record: (d: Diagnostic) => void
+): void {
+  const column = q.column;
+  if (column === undefined || q.undeclared !== undefined) return;
+  const table = q.table;
+  if (table?.keys.includes(column) === true) return;
+  const { site, verb, doing, adds, by } = divider;
+  const byKey = by !== undefined && table?.keys.includes(by) === true;
+  if (!isDeclaredValue(table, column)) {
+    record(assumedSum(q, site, byKey ? [by] : table?.keys));
+    return;
+  }
+  const declared = table!;
+  for (const key of byKey ? [by!] : declared.keys) {
+    const m = resolve(declared.types, column, key);
+    if (m.kind === "sum") continue;
+    const of = by === undefined ? "" : ` by ${by}`;
+    const why = byKey
+      ? `${doing} adds ${adds}, and`
+      : `${by === undefined ? "its parts are split by no key" : `${by} is not a key`}, ` +
+        `so its parts combine rows along every key, and`;
+    record(
+      diagnostic("cannot-sum", "error", site, [
+        `can't ${verb} \`${column}\`${of}: ${why} ` +
+          `${whyNotSum(declared, column, key, m)}.`,
+        describe(declared, column),
+        `declared at ${declaredAt(declared, column, key)}`,
+        foldFix(column, key),
+      ])
+    );
+    return;
+  }
+}
+
+/** The note that the values of quantity `q`, whose merge is not declared,
+ *  were assumed to sum (`assumed-sum`) at `site`, along the keys `along`
+ *  when the data declares keys. */
+export function assumedSum(
+  q: Quantity,
+  site: string,
+  along: readonly string[] | undefined
+): Diagnostic {
+  const column = q.column ?? q.name ?? "value";
+  const unit = q.unit?.unit;
+  const sums = `${column}: { unit: ${unit === undefined ? "..." : JSON.stringify(unit)} }`;
+  const key = along?.[0];
+  const not =
+    key === undefined
+      ? ""
+      : `, or ${column}: { unit: ${unit === undefined ? "..." : JSON.stringify(unit)}, ` +
+        `merge: { ${key}: Merge.none("overlapping") } } if not`;
+  const where =
+    q.table === undefined
+      ? `the data declares no keys, so \`${column}\` was assumed to sum.`
+      : `\`${column}\` is not in values, so it was assumed to sum along ` +
+        `${along !== undefined && along.length > 0 ? along.join(" and ") : "every key"}.`;
+  return diagnostic("assumed-sum", "note", site, [
+    where,
+    `fix: declare it${q.table === undefined ? " with typed(rows, { keys, values })" : ""}, ` +
+      `as ${sums} if it sums${not}`,
+  ]);
+}
+
+/**
+ * The rule that a sum written by hand (`field(x).sum()`) adds `rows` only
+ * along keys their column sums along: along each declared key the rows
+ * differ in, the values of quantity `q` must resolve to `Merge.sum`, or the
+ * sum is a `cannot-sum` error, which shows what the merge draws instead. A
+ * column whose merge is not declared is not checked: the sum is written,
+ * so nothing is assumed.
+ */
+export function checkWrittenSum(
+  q: Quantity | undefined,
+  rows: readonly unknown[],
+  site: string
+): void {
+  const column = q?.column;
+  const table = q?.table;
+  if (
+    column === undefined ||
+    table === undefined ||
+    !isDeclaredValue(table, column)
+  )
+    return;
+  for (const key of differingKeys(rows, table.keys)) {
+    const m = resolve(table.types, column, key);
+    if (m.kind === "sum") continue;
+    const present = rows
+      .map((r) => (r as Record<string, unknown> | null)?.[column])
+      .filter((v) => v != null);
+    const total = present.reduce<number>((a, v) => a + (v as number), 0);
+    const shown =
+      present.length > 1 && present.length <= 4
+        ? `: ${present.map(num).join(" + ")} = ${num(total)} is no ${column}`
+        : "";
+    let fix = foldFix(column, key);
+    if (m.kind !== "none")
+      try {
+        const drawn = combineRows(rows, column, table, site, q)?.value;
+        const unit = table.types[column]?.HasUnit?.unit;
+        if (typeof drawn === "number")
+          fix =
+            `fix: name the column alone, "${column}", which draws its ` +
+            `merge: ${num(drawn)}${unit === undefined ? "" : ` ${unit}`}`;
+      } catch {
+        // The merge has no one value over these rows either.
+      }
+    throw fail("cannot-sum", site, [
+      `each mark sums \`${column}\` along ${key}, but ` +
+        `${whyNotSum(table, column, key, m)}${shown}.`,
+      describe(table, column),
+      `declared at ${declaredAt(table, column, key)}`,
+      fix,
+    ]);
+  }
+}
+
+/** The order of a key's cells, for `Merge.first` and `Merge.last`: by the
+ *  rank of its levels when it has them, else numbers and times ascending,
+ *  else text. */
+function keyOrder(
+  type: ColumnType | undefined
+): (a: unknown, b: unknown) => number {
+  const levels = type?.HasLevels?.levels;
+  if (levels !== undefined) {
+    const rank = new Map<unknown, number>(levels.map((l, i) => [l, i]));
+    return (a, b) => (rank.get(a) ?? Infinity) - (rank.get(b) ?? Infinity);
+  }
+  return (a, b) => {
+    const x = a instanceof Date ? a.getTime() : a;
+    const y = b instanceof Date ? b.getTime() : b;
+    return typeof x === "number" && typeof y === "number"
+      ? x - y
+      : String(x).localeCompare(String(y));
+  };
+}
+
+/**
+ * The one value a mark that covers `rows` draws for the value `column` of
+ * `table`: the rows combined by the column's merges. The declared keys the
+ * rows differ in ({@link differingKeys}) say what is combined:
+ *
+ *  - none (one row, or rows that agree on every key): undefined, and the
+ *    channel folds the rows as it always has. Otherwise `{ value }`, the
+ *    value undefined when the merge has none (no entries but missing);
+ *  - one key: the column's Merge along it ({@link combine});
+ *  - two or more: only when along each of them the column sums, or is a
+ *    `per` ratio that combines by the mean weighted by its bottom. Those
+ *    give one answer in any order, so the rows are combined one key at a
+ *    time, the bottom along with them. Any other mix is a `merge-order`
+ *    error.
+ *
+ * `Merge.none` along a key the rows differ in is a `cannot-combine` error.
+ * A sum checks that the values of quantity `q` add (`checkSummable`, which
+ * names the channel, `where`). `site` names the mark in the messages.
+ */
+export function combineRows(
+  rows: readonly unknown[],
+  column: string,
+  table: Table,
+  site: string,
+  q?: Quantity,
+  where = site
+): { value: unknown } | undefined {
+  const along = differingKeys(rows, table.keys);
+  if (along.length === 0) return undefined;
+  const merges = along.map((k) => resolve(table.types, column, k));
+  const per = table.types[column]?.HasPer?.per;
+  along.forEach((key, i) => {
+    const m = merges[i];
+    if (m.kind === "none")
+      throw fail("cannot-combine", site, [
+        `each mark combines \`${column}\` along ${key}, but ` +
+          `${whyNotSum(table, column, key, m)}.`,
+        describe(table, column),
+        `declared at ${declaredAt(table, column, key)}`,
+        foldFix(column, key),
+      ]);
+    if (m.kind === "sum") checkSummable(q, where);
+  });
+  const inAnyOrder = (m: Merge) =>
+    m.kind === "sum" ||
+    (per !== undefined && m.kind === "mean" && m.weight === per);
+  if (along.length > 1 && !merges.every(inAnyOrder))
+    throw fail("merge-order", site, [
+      `each mark combines \`${column}\` along ${along.join(" and along ")}, ` +
+        `and the answer depends on which comes first.`,
+      describe(table, column),
+      `fix: split by ${along.join(" or by ")} in the flow, so each mark ` +
+        `combines along one key, or write one fold over all the rows, such ` +
+        `as field("${column}").mean()`,
+    ]);
+  // The weight each step reads: a mean's weight, which for a ratio is its
+  // bottom. Several keys combine only sums and that one weighted mean.
+  const weight = merges.find(
+    (m): m is Extract<Merge, { kind: "mean" }> => m.kind === "mean"
+  )?.weight;
+  type Cell = { row: Record<string, unknown>; v: unknown; w: unknown };
+  let cells: Cell[] = rows.flatMap((r) => {
+    if (r == null || typeof r !== "object") return [];
+    const row = r as Record<string, unknown>;
+    return [{ row, v: row[column], w: weight && row[weight] }];
+  });
+  along.forEach((key, i) => {
+    const rest = along.slice(i + 1);
+    const order = keyOrder(table.types[key]);
+    const groups = new Map<string, Cell[]>();
+    for (const c of cells) {
+      const id = rest.map((k) => keyText(c.row[k])).join("\u001f");
+      const g = groups.get(id);
+      if (g === undefined) groups.set(id, [c]);
+      else g.push(c);
+    }
+    cells = [...groups.values()].map((g) => {
+      const sorted = [...g].sort((a, b) => order(a.row[key], b.row[key]));
+      const ws = sorted.map((c) => c.w);
+      return {
+        row: sorted[0].row,
+        v: combine(
+          merges[i],
+          sorted.map((c) => c.v),
+          ws
+        ),
+        // The bottom combines along the key by its own merge.
+        w:
+          weight === undefined || rest.length === 0
+            ? undefined
+            : combine(resolve(table.types, weight, key), ws),
+      };
+    });
+  });
+  return { value: cells[0]?.v };
 }

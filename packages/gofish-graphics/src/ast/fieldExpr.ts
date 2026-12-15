@@ -32,6 +32,7 @@
 import type { MaybeValue } from "./data";
 import { median } from "d3-array";
 import { checkSummable, type Quantity } from "./measure";
+import { checkWrittenSum } from "./merge";
 import { withWire, wireOf } from "./wire";
 import {
   binStepToJSON,
@@ -791,8 +792,12 @@ type MapStep = {
 type FoldStep = {
   op: FieldOp & object;
   fn: (xs: readonly unknown[]) => unknown;
-  /** Checks run on the values' quantity before the fold (`sum` adds). */
-  check?: (quantity: Quantity | undefined) => void;
+  /** Checks run on the values' quantity before the fold (`sum` adds), given
+   *  the group's rows when the values are the column's own (no map ran). */
+  check?: (
+    quantity: Quantity | undefined,
+    rows: readonly unknown[] | undefined
+  ) => void;
   /** A named fold's quantity, given the values' quantity; undefined keeps
    *  the column's (the caller's). */
   quantity?: (base: Quantity | undefined) => Quantity | undefined;
@@ -829,10 +834,16 @@ export const distLeafQuantity = (
  * values as SQL does, except `count`, the number of rows.
  */
 const NAMED_FOLDS = {
-  /** `xs => Σ xs` (missing values aside); the values' unit must add up. */
+  /** `xs => Σ xs` (missing values aside); the values' unit must add up,
+   *  and the column must sum along each key its rows differ in
+   *  (`checkWrittenSum` in merge.ts). */
   sum: {
     fn: (xs: readonly unknown[]) => sumOf(xs),
-    check: (q: Quantity | undefined) => checkSummable(q, "field(...).sum()"),
+    check: (q: Quantity | undefined, rows: readonly unknown[] | undefined) => {
+      if (rows !== undefined)
+        checkWrittenSum(q, rows, `field(${JSON.stringify(q?.column)}).sum()`);
+      checkSummable(q, "field(...).sum()");
+    },
   },
   /** `xs => Σ xs / n` (missing values aside). */
   mean: { fn: (xs: readonly unknown[]) => meanOf(xs) },
@@ -1241,7 +1252,7 @@ export function evalGroup<T>(
   const mapped = maps.length > 0;
   if (fold === undefined)
     return { kind: "rows", values: xs, ...(mapped ? { quantity } : {}) };
-  fold.check?.(quantity);
+  fold.check?.(quantity, mapped ? undefined : rows);
   const values = xs;
   const result = cachedStep(fold.op, rows, `field("${name}").reduce(...)`, () =>
     fold.fn(values)

@@ -87,6 +87,7 @@ import {
 } from "./data";
 import { color6 } from "../color";
 import { hasUnits, tieUnit, Units, withUnits } from "./measure";
+import { Diagnostics, type Diagnostic } from "./diagnostics";
 import { orderByLevels, type HasLevels } from "./schema";
 import {
   hasOrigin,
@@ -288,6 +289,12 @@ export type RenderSession = {
   /** What layout found and drew through anyway (`layoutWarnings.ts`):
    *  fixed parts larger than their slot, a drawing past the canvas. */
   warnings?: LayoutWarning[];
+  /** What the checks that read the data's merges found (`diagnostics.ts`,
+   *  `merge.ts`): the notes of every node built for the render
+   *  (`GoFishNode.notes`) and of the walk's sums, and an error that was
+   *  thrown during layout. Under the `strict` render option a note throws.
+   *  The value `render` returns exposes the list (`View.diagnostics`). */
+  diagnostics?: Diagnostics;
   /** The layers whose claim walk found ink children (`ClaimWalk.ink`), so
    *  the render looks for what is drawn past the root's box only where
    *  there is some (`drawnOverflow` in gofish.tsx). */
@@ -890,6 +897,11 @@ export class GoFishNode {
   /** The union-find of unknown units a walk rooted here owns, when there is
    *  no render session to hold it (see `walkUnits`). */
   private units?: Units;
+  /** The notes found while this node was built (`collectNotes` in
+   *  diagnostics.ts): a channel that summed rows of a column whose merge is
+   *  not declared. The render reads them into its list
+   *  (`RenderSession.diagnostics`) when it starts to lay the tree out. */
+  public notes?: Diagnostic[];
   public datum?: any;
   /** Paint-time reactive channels (a `live()` value per channel), stamped by the
    *  mark builders at resolve. Baked into the `liveSlots` side table at lower
@@ -4012,7 +4024,10 @@ export class GoFishNode {
    *  so they see the type walk's bindings. */
   private walkUnits(): Units {
     const session = this.tryGetRenderSession();
-    if (session !== undefined) return (session.units ??= new Units());
+    if (session !== undefined)
+      return (session.units ??= new Units(
+        (session.diagnostics ??= new Diagnostics())
+      ));
     for (let n: GoFishNode | undefined = this; n; n = n.parent) {
       if (n.units !== undefined) return n.units;
     }

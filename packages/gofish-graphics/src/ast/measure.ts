@@ -2,7 +2,8 @@
 // @wiki Underlying Space — /internals/core/underlying-space
 // </gofish-wiki>
 
-import type { ColumnType, HasUnit, UnitTraits } from "./schema";
+import type { ColumnType, ColumnTypes, HasUnit, UnitTraits } from "./schema";
+import { Diagnostics } from "./diagnostics";
 
 /**
  * Measures: what the values along an axis are amounts of, and in what unit.
@@ -69,6 +70,18 @@ export type Quantity = {
    *  unit: what computed them (`field("v").reduce(...)`). Their unit is
    *  unknown, and has no CanSum. */
   undeclared?: string;
+  /** The table the values' column was read from, when it declares its keys
+   *  (`typed`'s `keys`): their names and every column's type. The checks
+   *  that read merges (`ast/merge.ts`) find there how the column combines
+   *  along each key. Absent: the data declares no keys. */
+  table?: Table;
+};
+
+/** A table that declares its keys: the key columns' names, and the column
+ *  types it carries (`typed`, schema.ts). */
+export type Table = {
+  readonly keys: readonly string[];
+  readonly types: ColumnTypes;
 };
 
 // A declared unit is a `HasUnit` (schema.ts): its `unit` says which units
@@ -117,29 +130,51 @@ export const PROBABILITY = {
 } satisfies HasUnit;
 
 /** The quantities {@link columnQuantity} has made, by column type and
- *  column: one object per column, so the marks that read a column share its
- *  quantity, and a list of quantities (`summands` in underlyingSpace.ts, the
- *  sums waiting in {@link Units}) holds it once. */
+ *  column, and by the table they were read from: one object per column, so
+ *  the marks that read a column share its quantity, and a list of
+ *  quantities (`summands` in underlyingSpace.ts, the sums waiting in
+ *  {@link Units}) holds it once. */
 const columnQuantities = new WeakMap<ColumnType, Map<string, Quantity>>();
+const tableQuantities = new WeakMap<
+  ColumnTypes,
+  WeakMap<readonly string[], Map<string, Quantity>>
+>();
 
 /** The {@link Quantity} of column `column`, whose type is `type`: its
- *  declared unit, with the unit's zone when its values are instants. */
+ *  declared unit, with the unit's zone when its values are instants, and
+ *  the table it was read from when that declares its keys. */
 export const columnQuantity = (
   column: string,
-  type: ColumnType | undefined
+  type: ColumnType | undefined,
+  table?: Table
 ): Quantity => {
-  if (type === undefined) return { name: column, column };
-  let byColumn = columnQuantities.get(type);
-  if (byColumn === undefined) {
-    byColumn = new Map();
-    columnQuantities.set(type, byColumn);
+  let byColumn: Map<string, Quantity> | undefined;
+  if (table !== undefined) {
+    let byKeys = tableQuantities.get(table.types);
+    if (byKeys === undefined) {
+      byKeys = new WeakMap();
+      tableQuantities.set(table.types, byKeys);
+    }
+    byColumn = byKeys.get(table.keys);
+    if (byColumn === undefined) {
+      byColumn = new Map();
+      byKeys.set(table.keys, byColumn);
+    }
+  } else {
+    if (type === undefined) return { name: column, column };
+    byColumn = columnQuantities.get(type);
+    if (byColumn === undefined) {
+      byColumn = new Map();
+      columnQuantities.set(type, byColumn);
+    }
   }
   let q = byColumn.get(column);
   if (q === undefined) {
     q = {
-      name: type.HasQuantity?.name ?? column,
+      name: type?.HasQuantity?.name ?? column,
       column,
-      ...(type.HasUnit !== undefined ? { unit: type.HasUnit } : {}),
+      ...(type?.HasUnit !== undefined ? { unit: type.HasUnit } : {}),
+      ...(table !== undefined ? { table } : {}),
     };
     byColumn.set(column, q);
   }
@@ -452,6 +487,10 @@ export const unitKey = (unit: UnitTerm): string =>
  * the walk meets them does not matter.
  */
 export class Units {
+  /** The render's findings (`RenderSession.diagnostics`): the checks the
+   *  walk runs on a sum record their notes here. */
+  constructor(readonly diagnostics: Diagnostics = new Diagnostics()) {}
+
   private readonly vars = new Map<string, UnitVar>();
   /** Each unit's traits as its occurrences have met so far, by name. */
   private readonly definitions = new Map<string, UnitOccurrence>();

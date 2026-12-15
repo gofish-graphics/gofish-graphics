@@ -46,8 +46,10 @@ import {
   stashLayerName,
 } from "./markResult";
 import { withRegistrar } from "../../interaction/resolveContext";
+import { collectNotes, keepNotes, type Diagnostic } from "../diagnostics";
 import {
   CHANNEL_INFER,
+  channelSite,
   isBatchAccessor,
   resolveChannelAccessors,
   resolveValue,
@@ -1146,27 +1148,28 @@ function applyChannels<Options extends Record<string, any>>(
 ): Options {
   if (!channels) return opts;
   const out: any = { ...opts };
-  const infer = (
-    type: Exclude<ChannelType, "dims">,
-    spec: ChannelSpec,
-    val: any
-  ) => {
-    const flags =
-      typeof spec === "object" && !isDimsFormSpec(spec) ? spec : undefined;
-    return applyChannel(
-      type,
-      flags?.entry === true,
-      flags?.discrete === true,
-      val,
-      d,
-      entries,
-      opts
-    );
-  };
   for (const key of Object.keys(channels) as Array<keyof Options>) {
     const spec = channels[key];
     const val = out[key];
     if (val === undefined || spec === undefined) continue;
+    const infer = (
+      type: Exclude<ChannelType, "dims">,
+      spec: ChannelSpec,
+      val: any
+    ) => {
+      const flags =
+        typeof spec === "object" && !isDimsFormSpec(spec) ? spec : undefined;
+      return applyChannel(
+        type,
+        flags?.entry === true,
+        flags?.discrete === true,
+        val,
+        d,
+        entries,
+        opts,
+        channelSite(operator, String(key), val)
+      );
+    };
     // Only the shape form of ribbon and line reads a function value.
     if (isFunValue(val)) throw functionInChannelError(operator, String(key));
     const type: ChannelType = typeof spec === "string" ? spec : spec.type;
@@ -1229,7 +1232,8 @@ function applyChannel(
   val: any,
   wholeData: any[],
   entries: Map<SplitKey, any> | undefined,
-  opts: Record<string, any>
+  opts: Record<string, any>,
+  site: string
 ): any {
   // User already supplied the final-form array — leave it alone. This is
   // also the path for combinator-form callsites that pre-built per-child
@@ -1262,7 +1266,7 @@ function applyChannel(
     if (type === "size" && hasWindowMaps(val)) {
       const { pre, maps } = splitWindowMaps(val);
       const rawEntryValues = [...entries.values()].map((items) =>
-        CHANNEL_INFER[type](pre, items, column)
+        CHANNEL_INFER[type](pre, items, column, site)
       );
       return applyWindowMaps(
         rawEntryValues,
@@ -1275,10 +1279,10 @@ function applyChannel(
     // `wholeData` (the binned array still carries the symbol — each per-entry
     // slice does not).
     return [...entries.values()].map((items) =>
-      CHANNEL_INFER[type](val, items, column)
+      CHANNEL_INFER[type](val, items, column, site)
     );
   }
-  return CHANNEL_INFER[type](val, wholeData, column);
+  return CHANNEL_INFER[type](val, wholeData, column, site);
 }
 
 /**
@@ -1311,7 +1315,7 @@ async function buildLayoutOpts<Datum, Options extends Record<string, any>>(
   layoutOpts: Record<string, unknown> | undefined,
   layerContext: LayerContext,
   operator = "operator"
-): Promise<Options> {
+): Promise<[Options, Diagnostic[]]> {
   const pending = resolveChannelAccessors(
     opts,
     channels,
@@ -1329,13 +1333,35 @@ async function buildLayoutOpts<Datum, Options extends Record<string, any>>(
     () => [d, ...(entries?.values() ?? [])]
   );
   const resolved = isThenable(pending) ? await pending : pending;
-  // The one call of an operator's channel functions.
-  const withChannels = withRegistrar(layerContext.registrar, () =>
-    applyChannels(resolved, channels, d, entries, operator)
+  // The one call of an operator's channel functions, with the notes they
+  // find (a sum of a column whose merge is not declared).
+  const [withChannels, notes] = collectNotes(() =>
+    withRegistrar(layerContext.registrar, () =>
+      applyChannels(resolved, channels, d, entries, operator)
+    )
   );
   const stripped = stripFactoryKeys(withChannels);
   // Merge the opts the split computed (e.g. colKeys, rowKeys for table).
-  return { ...stripped, ...layoutOpts } as Options;
+  return [{ ...stripped, ...layoutOpts } as Options, notes];
+}
+
+/** The one call of an operator's layout function, in the scope of the
+ *  context the operator is applied in (`time.sequence` reads its clock in
+ *  it). The node built keeps the notes its channels found (`notes`) and the
+ *  ones the layout function finds (a tiling's sum). */
+async function layOut<Options>(
+  layout: (opts: Options, nodes: GoFishNode[]) => unknown,
+  opts: Options,
+  nodes: GoFishNode[],
+  layerContext: LayerContext,
+  notes: readonly Diagnostic[]
+): Promise<GoFishNode> {
+  const [pending, more] = collectNotes(() =>
+    withRegistrar(layerContext.registrar, () => layout(opts, nodes))
+  );
+  const node = (await pending) as GoFishNode;
+  keepNotes(node, [...notes, ...more]);
+  return node;
 }
 
 /**
@@ -1382,7 +1408,7 @@ export function createOperator<Datum, Options extends Record<string, any>>(
               resolveMarkResult(mark, layerContext, d, i)
             )
           );
-          const lowOpts = await buildLayoutOpts(
+          const [lowOpts, notes] = await buildLayoutOpts(
             cfg.channels,
             opts,
             d,
@@ -1391,11 +1417,13 @@ export function createOperator<Datum, Options extends Record<string, any>>(
             layerContext,
             cfg.serialize
           );
-          // The one call of the layout function, in the scope of the context
-          // the operator is applied in (`time.sequence` reads its clock in it).
-          const node = (await withRegistrar(layerContext.registrar, () =>
-            layout(lowOpts, nodes)
-          )) as GoFishNode;
+          const node = await layOut(
+            layout as any,
+            lowOpts,
+            nodes as GoFishNode[],
+            layerContext,
+            notes
+          );
           node.datum = datumOfInput(d);
           return node;
         };
@@ -1568,7 +1596,7 @@ export function createOperator<Datum, Options extends Record<string, any>>(
           })
         );
         const nodes = nodesPerLeaf.flat();
-        const lowOpts = await buildLayoutOpts(
+        const [lowOpts, notes] = await buildLayoutOpts(
           cfg.channels,
           opts,
           d,
@@ -1591,9 +1619,13 @@ export function createOperator<Datum, Options extends Record<string, any>>(
           (lowOpts as any).axisMeasures = groupMeasures;
         }
         // The one call of the layout function, as in the combinator form.
-        const built = (await withRegistrar(layerContext.registrar, () =>
-          layout(lowOpts, nodes)
-        )) as unknown as GoFishNode;
+        const built = await layOut(
+          layout as any,
+          lowOpts,
+          nodes as GoFishNode[],
+          layerContext,
+          notes
+        );
         if (transitionState !== undefined) {
           recordOperatorTransition(built, transitionState);
         }

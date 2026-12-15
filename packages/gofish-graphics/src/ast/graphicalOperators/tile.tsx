@@ -38,6 +38,8 @@ import { SplitBy, splitEntries } from "../datumProjection";
 import type { FieldExpr } from "../fieldExpr";
 import type { ValueExpr } from "../groupExpr";
 import { checkSummable } from "../measure";
+import { checkDivides } from "../merge";
+import { report } from "../diagnostics";
 import { squarify, type Tiling } from "../../families/tiling";
 import { Frontend } from "gofish-ir";
 import { insetConvex, isConvex } from "../geometry/clip";
@@ -238,12 +240,27 @@ const TileNode = createNodeOperator(
     rejectLength("tile's spacing", spacing);
     rejectLength("tile's padding", padding);
     // A tile's area is its entry's share of the total, so the operator adds
-    // its entries: their unit must add up (`checkSummable`, #1197). It is
-    // checked once here, so the layout below sums the weights as they are.
-    checkSummable(
-      sizeChannel?.map(getQuantity).find((q) => q !== undefined),
-      "tile({ size })"
-    );
+    // its entries: their unit must add up (`checkSummable`, #1197), and
+    // they must sum along the key the tiling divides by (`checkDivides`).
+    // It is checked once here, so the layout below sums the weights as
+    // they are.
+    const summed = sizeChannel?.map(getQuantity).find((q) => q !== undefined);
+    checkSummable(summed, "tile({ size })");
+    if (summed !== undefined) {
+      const by = fieldNameOf((children[0] as GoFishNode | undefined)?.keyBy);
+      checkDivides(
+        summed,
+        {
+          site:
+            by === undefined ? "tile" : `tile({ by: ${JSON.stringify(by)} })`,
+          verb: "tile",
+          doing: "tiling",
+          adds: "areas",
+          by,
+        },
+        report
+      );
+    }
 
     const node = new GoFishNode(
       {

@@ -18,6 +18,7 @@ import {
   type RenderSession,
 } from "./_node";
 import type { GoFishAST } from "./_ast";
+import { Diagnostics, type Diagnostic } from "./diagnostics";
 import { resolveReferences } from "./_ref";
 import { axisScale, pxOf, type AxisMap, type AxisScale } from "./domain";
 import { lowerToDisplayList } from "./displayList/lower";
@@ -476,6 +477,7 @@ export async function layout(
   height: number;
   legendFields: ReadonlySet<string>;
   warnings: LayoutWarning[];
+  diagnostics: Diagnostic[];
 }> {
   child = await child;
   // The render's size is the outermost room: pixels only (a size from the
@@ -484,6 +486,11 @@ export async function layout(
   rejectLength("render's h", h);
   contexts.session.canvas = [w, h];
   child.setRenderSession(contexts.session);
+  // The notes the tree's nodes were built with join the render's list
+  // (under `strict`, the first throws).
+  const diagnostics = (contexts.session.diagnostics ??= new Diagnostics());
+  for (const n of breadthFirst(child))
+    for (const d of n.notes ?? []) diagnostics.add(d);
   // Note: callers must await `document.fonts.ready` before invoking
   // `layout()`. The public `gofish()` entry handles this; standalone
   // callers of `layout()` are responsible for the wait themselves.
@@ -1085,6 +1092,7 @@ export async function layout(
       drawnColorScales.flatMap((s) => [...(s.fields ?? [])])
     ),
     warnings: contexts.session.warnings ?? [],
+    diagnostics: contexts.session.diagnostics?.list ?? [],
   };
 }
 
@@ -1228,6 +1236,10 @@ export type GoFishRenderOptions = {
    *  `ChartOptions.legend`. */
   legend?: LegendOptions;
   colorConfig?: ColorConfig;
+  /** Whether a note the checks find (`View.diagnostics`), such as a sum of
+   *  a number whose merge is not declared (`assumed-sum`), is thrown as an
+   *  error instead. Default false. */
+  strict?: boolean;
   /**
    * Interaction runtime (see src/interaction/). When present, the render pass
    * publishes each lowered frame to it, emits `data-gf-id` hit-test hooks, and
@@ -1256,6 +1268,8 @@ type LayoutData = {
   legendFields: ReadonlySet<string>;
   /** What layout found and drew through anyway (`layoutWarnings.ts`). */
   warnings: LayoutWarning[];
+  /** What the checks that read the data's merges found (`diagnostics.ts`). */
+  diagnostics: Diagnostic[];
 };
 
 /**
@@ -1294,10 +1308,12 @@ async function layoutOnce(
     axes,
     legend,
     colorConfig,
+    strict = false,
   } = options;
   const session: RenderSession = {
     tokenContext: new Map(),
     colorConfig,
+    diagnostics: new Diagnostics(strict),
   };
   // Reset the per-pass accumulator at the start of every render so the bench
   // harness reads a clean slate (the `lower`/`paint` passes land later, during
@@ -1402,6 +1418,8 @@ type ChartState = {
    *  re-render prints each problem once. */
   warnings: LayoutWarning[];
   warned: Set<string>;
+  /** The latest layout's findings. */
+  diagnostics: Diagnostic[];
 };
 type ChartHost = HTMLElement & { __gofishState?: ChartState };
 
@@ -1423,6 +1441,15 @@ export interface View {
    * each re-render.
    */
   readonly warnings: readonly LayoutWarning[];
+  /**
+   * What the checks that read the data's merges found in the latest layout
+   * of the chart (`diagnostics.ts`): a record per finding, with its `code`,
+   * `severity`, `site` and `message`. A note, such as a sum of a number
+   * whose merge is not declared (`assumed-sum`), is never printed; the
+   * `strict` render option throws it instead. Empty until the chart is
+   * laid out, and replaced on each re-render.
+   */
+  readonly diagnostics: readonly Diagnostic[];
   /** Tear the chart down: its DOM, its Solid root, its interaction runtime. */
   unmount(): void;
 }
@@ -1447,6 +1474,9 @@ const viewOf = (container: HTMLElement, state: ChartState): View => ({
   container,
   get warnings() {
     return state.warnings;
+  },
+  get diagnostics() {
+    return state.diagnostics;
   },
   unmount() {
     if ((container as ChartHost).__gofishState === state)
@@ -1537,6 +1567,7 @@ export function gofish(
       runtime: options.interaction,
       warnings: [],
       warned: new Set(),
+      diagnostics: [],
     };
   }
 
@@ -1547,6 +1578,7 @@ export function gofish(
   const [layoutData] = createResource(() =>
     runLayout(options, child).then((data) => {
       state.warnings = data.warnings;
+      state.diagnostics = data.diagnostics;
       reportLayoutWarnings(data.warnings, state.warned);
       return data;
     })

@@ -53,6 +53,7 @@ import {
 } from "../fun";
 import type { Baseline, Point } from "../../families/baseline";
 import { currentUnits } from "../measure";
+import { checkDivides } from "../merge";
 import {
   inCoordinateSpace,
   yDirection,
@@ -519,10 +520,28 @@ export function distributeSpaceFold(
     // A pinned part is not summed: the stack adds only its width. The
     // figure's units decide (`Units.sum`): a unit known only by its name
     // here waits for a definition met elsewhere in the figure.
+    //
+    // A stack shows the sum of its parts, so the column it adds must also
+    // combine by a sum along the key the stack divides by (`checkDivides`
+    // in merge.ts): its merge, when the data declares it, or else a sum
+    // assumed and noted on the render's list.
+    const divider = {
+      site:
+        opts.measure === undefined
+          ? "stack"
+          : `stack({ by: ${JSON.stringify(opts.measure)} })`,
+      verb: "stack",
+      doing: "stacking",
+      adds: "lengths",
+      by: opts.measure,
+    };
     for (const t of targets)
       if (t.origin === "free")
-        for (const q of t.measure?.summands ?? [])
-          currentUnits().sum(q, "stack");
+        for (const q of t.measure?.summands ?? []) {
+          const units = currentUnits();
+          units.sum(q, "stack");
+          checkDivides(q, divider, (d) => units.diagnostics.add(d));
+        }
     const { baseline } = opts;
     const sides = targets.map(tailSides);
     // How far each part reaches below its tail: read by the centered

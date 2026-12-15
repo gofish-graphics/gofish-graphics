@@ -90,6 +90,7 @@ export type {
   View,
 } from "./ast/gofish";
 export type { LayoutWarning } from "./ast/layoutWarnings";
+export type { Diagnostic, DiagnosticCode } from "./ast/diagnostics";
 
 // Display-list (render-IR) export
 export { toDisplayList } from "./ast/displayList/toDisplayList";

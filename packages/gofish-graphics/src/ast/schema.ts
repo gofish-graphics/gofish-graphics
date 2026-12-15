@@ -916,18 +916,22 @@ export const setColumnTypes = <T>(data: T, types: ColumnTypes): T =>
   tagArray(data, COLUMN_TYPES, types);
 
 /** Copy `source`'s column types onto `target` (both arrays), for every
- *  column `target` does not type itself. A split leaf or a filter's result
- *  is a fresh array, so it has to be told. Without it, a mark channel over a
- *  split leaf would lose its column's order, time, unit, and quantity (see
- *  `resolveColumn`), and a binned key its domain ({@link HasDomain}). */
+ *  column `target` does not type itself, and `source`'s keys
+ *  ({@link TABLE_KEYS}) when `target` declares none. A split leaf or a
+ *  filter's result is a fresh array of some of the same rows, a part of the
+ *  same table, so it has to be told. Without it, a mark channel over a
+ *  split leaf would lose its column's order, time, unit, quantity and
+ *  merges (see `resolveColumn`), and a binned key its domain
+ *  ({@link HasDomain}). A `derive` makes a new table, so it does not copy:
+ *  its result keeps only the types that still fit (`applySchema`). */
 export const copyColumnTypes = <T>(target: T, source: unknown): T => {
   const types = getColumnTypes(source);
   if (types === undefined) return target;
   const own = getColumnTypes(target);
-  return setColumnTypes(
-    target,
-    own === undefined ? types : { ...types, ...own }
-  );
+  setColumnTypes(target, own === undefined ? types : { ...types, ...own });
+  return getTableKeys(target) === undefined
+    ? setTableKeys(target, getTableKeys(source))
+    : target;
 };
 
 const showLevel = (level: unknown): string =>

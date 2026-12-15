@@ -496,15 +496,16 @@ async function main(): Promise<void> {
       });
     })) === undefined
   );
-  await throws(
-    "the default sum needs a unit that adds up",
-    () =>
+  // A default sum is checked where something sums the value
+  // (mergeChecks.test.ts), not at typed().
+  check(
+    "the default sum along a key is not checked at typed()",
+    (await errorOf(() =>
       typed([{ station: "A", day: 1, t: 3 }], {
         keys: { station: {}, day: {} },
         values: { t: { unit: Celsius, merge: { day: Merge.max } } },
-      }),
-    `is Merge.sum, the default along "station"`,
-    `"°C" does not add up`
+      })
+    )) === undefined
   );
   await throws(
     "a written Merge.sum too, with no keys declared",
@@ -513,14 +514,14 @@ async function main(): Promise<void> {
     `is Merge.sum`,
     `does not add up`
   );
-  await throws(
-    "a time does not sum",
-    () =>
+  check(
+    "a time is typed, though it does not sum",
+    (await errorOf(() =>
       typed([{ k: "a", at: "2026-01-01" }], {
         keys: { k: {} },
         values: { at: Unit.time() },
-      }),
-    `"instant" does not add up`
+      })
+    )) === undefined
   );
   check(
     "a non-sum merge along every key needs no sum",
@@ -550,9 +551,10 @@ async function main(): Promise<void> {
     () =>
       typed([{ k: "a", v: 1, w: 2 }], {
         keys: { k: {} },
-        values: { v: "°C", w: { unit: Celsius, merge: Merge.mean } },
+        values: { v: { unit: "°C", merge: Merge.sum }, w: Celsius },
       }),
-    `column "v" is Merge.sum, the default along "k"`
+    `column "v" is Merge.sum`,
+    `"°C" does not add up`
   );
   check(
     "keys left undeclared check no default",
