@@ -82,7 +82,7 @@ export const SoilTexture: StoryObj<Args> = {
         c: { title: "Silt (%)" },
       },
       grid: true,
-      color: Color.palette(TEXTURE_COLORS),
+      scales: { discrete: { color: Color.palette(TEXTURE_COLORS) } },
       legend: false,
       w: args.w,
       h: args.h,
@@ -97,7 +97,7 @@ export const SoilTexture: StoryObj<Args> = {
       .layer(
         chart(soilClasses)
           .flow(scatter({ by: "texture", dims: at }))
-          .mark(text({ text: "texture", fontSize: 10, fill: "#555" }))
+          .mark(text({ text: "texture", font: { size: 10 }, fill: "#555" }))
       )
       .layer(
         chart(soilSamples)

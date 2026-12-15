@@ -62,7 +62,11 @@ def _filled_bottle(share, measure):
                 coord=Coord.envelope(ref(glass), y=measure),
                 axes=False,
                 legend=False,
-                color=Color.palette({"wine": "#8c1c3a", "air": "white"}),
+                scales={
+                    "discrete": {
+                        "color": Color.palette({"wine": "#8c1c3a", "air": "white"})
+                    }
+                },
             )
             .flow(stack(by="part", dir="y"))
             .mark(rect(h="amount", fill="part")),
@@ -76,7 +80,7 @@ _SHARES = [30, 60, 75, 100]
 def _titled(title, parts):
     """`parts` in a row under a title."""
     return spread(
-        [text(text=title, font_size=14), spread(parts, dir="x", spacing=24)],
+        [text(text=title, font={"size": 14}), spread(parts, dir="x", spacing=24)],
         dir="y",
         spacing=16,
         alignment="middle",
@@ -127,14 +131,18 @@ def story_stacked_by_area():
                             parts,
                             coord=Coord.envelope(ref(glass), y="area"),
                             axes=False,
-                            color=Color.palette(
-                                {
-                                    "grenadine": "#b3123a",
-                                    "juice": "#f2a33a",
-                                    "rum": "#c9822f",
-                                    "air": "white",
+                            scales={
+                                "discrete": {
+                                    "color": Color.palette(
+                                        {
+                                            "grenadine": "#b3123a",
+                                            "juice": "#f2a33a",
+                                            "rum": "#c9822f",
+                                            "air": "white",
+                                        }
+                                    )
                                 }
-                            ),
+                            },
                         )
                         .flow(stack(by="part", dir="y"))
                         .mark(rect(h="amount", fill="part")),
@@ -216,7 +224,13 @@ def _filled_picture(share):
                 coord=Coord.envelope(ref(glass), y="area"),
                 axes=False,
                 legend=False,
-                color=Color.palette({"wine": "#8c1c3a", "air": "transparent"}),
+                scales={
+                    "discrete": {
+                        "color": Color.palette(
+                            {"wine": "#8c1c3a", "air": "transparent"}
+                        )
+                    }
+                },
             )
             .flow(stack(by="part", dir="y"))
             .mark(rect(h="amount", fill="part")),

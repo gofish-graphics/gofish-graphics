@@ -100,14 +100,14 @@ export const FurnitureSpiral: StoryObj = {
       coord: Coord.along(spiral, { width: PITCH }),
       w: span("x"),
       h: span("y"),
-      color: YEARS,
+      scales: { discrete: { color: YEARS } },
       legend: false,
     })
       .flow(lanes)
       .mark(
         rect({ w: "value", h: 8, fill: "year" }).label("label", {
           placement: "outset-left",
-          fontSize: 10,
+          font: { size: 10 },
         })
       )
       .render(container, { legend: false });

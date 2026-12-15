@@ -83,7 +83,7 @@ for (const [name, coord] of [
   const doc = await toDisplayList(
     Layer({ coord }, [
       Rect({ x: 40, y: 120, w, h: FONT, fill: "red" }),
-      Text({ x: 40, y: 120, text: WORD, fontSize: FONT }),
+      Text({ x: 40, y: 120, text: WORD, font: { size: FONT } }),
     ]),
     { w: 400, h: 400 }
   );
@@ -625,7 +625,7 @@ console.log("# a label under a coord takes no room in the coord's units");
   const bars = ["a", "b", "c", "d", "e", "f"].map((k, i) => ({ k, v: 3 + i }));
   const doc = await chart(bars, { coord: Coord.spiral() })
     .flow(spread({ by: "k", dir: "x", spacing: 0 }))
-    .mark(rect({ h: "v" }).label("k", { fontSize: 20 }))
+    .mark(rect({ h: "v" }).label("k", { font: { size: 20 } }))
     .toDisplayList({ w: 300, h: 300 });
   ok(
     "six bars with 20 px labels round a spiral, all drawn",

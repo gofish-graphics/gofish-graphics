@@ -112,7 +112,7 @@ export const Sectors: StoryObj = {
     const container = initializeContainer();
     chart(chromosomes, {
       coord: Coord.clock({ innerRadius: 0.6 }),
-      color: CHROMS,
+      scales: { discrete: { color: CHROMS } },
       axes: false,
       legend: false,
       w: 520,
@@ -139,7 +139,7 @@ const tiles = () => stack({ by: "start", dir: "theta" });
 // angle: today a dot's pixel size is read in the clock's units (radians),
 // which squashes the sectors.
 const heatRing = () =>
-  chart({ color: HEAT })
+  chart({ scales: { continuous: { color: HEAT } } })
     .flow(join(bins, { on: "chrom" }), tiles())
     .mark(rect({ w: "size", h: 10, fill: "value" }));
 const barRing = () =>
@@ -147,7 +147,7 @@ const barRing = () =>
     .flow(join(bins, { on: "chrom" }), tiles())
     .mark(rect({ w: "size", h: "value", fill: "#4a6fa5" }));
 const ideogram = (axes?: { theta: { at: "end" } }) =>
-  chart({ color: STAINS, axes })
+  chart({ scales: { discrete: { color: STAINS } }, axes })
     .flow(join(bands, { on: "chrom" }), tiles())
     .mark(rect({ w: "size", h: 12, fill: "stain" }));
 

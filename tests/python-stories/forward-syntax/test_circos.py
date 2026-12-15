@@ -120,7 +120,7 @@ def story_sectors():
         chart(
             CHROMOSOMES,
             coord=Coord.clock(inner_radius=0.6),
-            color=CHROMS,
+            scales={"discrete": {"color": CHROMS}},
             axes=False,
             legend=False,
             w=520,
@@ -143,7 +143,7 @@ def _tiles():
 
 def _heat_ring():
     return (
-        chart(color=HEAT)
+        chart(scales={"continuous": {"color": HEAT}})
         .flow(join(BINS, on="chrom"), _tiles())
         .mark(rect(w="size", h=10, fill="value"))
     )
@@ -160,7 +160,7 @@ def _bar_ring():
 def _ideogram(axes=None):
     opts = {} if axes is None else {"axes": axes}
     return (
-        chart(color=STAINS, **opts)
+        chart(scales={"discrete": {"color": STAINS}}, **opts)
         .flow(join(BANDS, on="chrom"), _tiles())
         .mark(rect(w="size", h=12, fill="stain"))
     )

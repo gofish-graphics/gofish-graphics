@@ -70,13 +70,19 @@ def _grid():
 # told from a color name.
 def _cell():
     return rect(fill=field("block"), stroke="white").label(
-        "symbol", placement="center", font_size=9
+        "symbol", placement="center", font={"size": 9}
     )
 
 
 def story_flat():
     return (
-        chart(_left_step_table(), color=_BLOCKS, axes=False, w=800, h=240)
+        chart(
+            _left_step_table(),
+            scales={"discrete": {"color": _BLOCKS}},
+            axes=False,
+            w=800,
+            h=240,
+        )
         .flow(_grid())
         .mark(_cell()),
         {},
@@ -88,7 +94,7 @@ def story_spiral():
         chart(
             _left_step_table(),
             coord=Coord.spiral(pitch=1),
-            color=_BLOCKS,
+            scales={"discrete": {"color": _BLOCKS}},
             axes=False,
             w=600,
             h=600,
@@ -104,7 +110,7 @@ def story_race_track():
         chart(
             _left_step_table(),
             coord=Coord.along(rect(w=480, h=160, rx=80), width=120),
-            color=_BLOCKS,
+            scales={"discrete": {"color": _BLOCKS}},
             axes=False,
             w=760,
             h=440,

@@ -80,13 +80,13 @@ def story_furniture_spiral():
             coord=Coord.along(_SPIRAL, width=_PITCH),
             w=_span("x"),
             h=_span("y"),
-            color=_YEARS,
+            scales={"discrete": {"color": _YEARS}},
             legend=False,
         )
         .flow(spread(by="year", dir="y", spacing=4, reverse=True))
         .mark(
             rect(w="value", h=8, fill="year").label(
-                "label", placement="outset-left", font_size=10
+                "label", placement="outset-left", font={"size": 10}
             )
         ),
         {"legend": False},

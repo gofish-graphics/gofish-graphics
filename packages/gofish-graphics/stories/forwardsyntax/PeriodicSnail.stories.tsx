@@ -88,14 +88,14 @@ const grid = table({
 // told from a color name, so it would be drawn in the color "block" (black).
 const cell = rect({ fill: field("block"), stroke: "white" }).label("symbol", {
   placement: "center",
-  fontSize: 9,
+  font: { size: 9 },
 });
 
 /** The flat table: the spec the coords below wind. */
 export const Flat: StoryObj = {
   render: () => {
     const container = initializeContainer();
-    chart(leftStepTable(), { color: BLOCKS, axes: false, w: 800, h: 240 })
+    chart(leftStepTable(), { scales: { discrete: { color: BLOCKS } }, axes: false, w: 800, h: 240 })
       .flow(grid)
       .mark(cell)
       .render(container);
@@ -117,7 +117,7 @@ export const Spiral: StoryObj = {
     const container = initializeContainer();
     chart(leftStepTable(), {
       coord: Coord.spiral({ pitch: 1 }),
-      color: BLOCKS,
+      scales: { discrete: { color: BLOCKS } },
       axes: false,
       w: 600,
       h: 600,
@@ -133,7 +133,7 @@ export const Spiral: StoryObj = {
       .mark(
         rect({ fill: field("block"), stroke: "white" }).label("symbol", {
           placement: "center",
-          fontSize: 9,
+          font: { size: 9 },
         })
       )
       .render(container);
@@ -156,7 +156,7 @@ export const RaceTrack: StoryObj = {
     const container = initializeContainer();
     chart(leftStepTable(), {
       coord: Coord.along(rect({ w: 480, h: 160, rx: 80 }), { width: 120 }),
-      color: BLOCKS,
+      scales: { discrete: { color: BLOCKS } },
       axes: false,
       w: 760,
       h: 440,
@@ -172,7 +172,7 @@ export const RaceTrack: StoryObj = {
       .mark(
         rect({ fill: field("block"), stroke: "white" }).label("symbol", {
           placement: "center",
-          fontSize: 9,
+          font: { size: 9 },
         })
       )
       .render(container);

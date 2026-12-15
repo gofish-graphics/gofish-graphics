@@ -41,7 +41,7 @@ def story_soil_texture():
                 "c": {"title": "Silt (%)"},
             },
             grid=True,
-            color=Color.palette(_TEXTURE_COLORS),
+            scales={"discrete": {"color": Color.palette(_TEXTURE_COLORS)}},
             legend=False,
             w=600,
             h=540,
@@ -58,7 +58,7 @@ def story_soil_texture():
         .layer(
             chart(SOIL_CLASSES)
             .flow(scatter(by="texture", dims=at))
-            .mark(text(text="texture", font_size=10, fill="#555"))
+            .mark(text(text="texture", font={"size": 10}, fill="#555"))
         )
         .layer(
             chart(SOIL_SAMPLES)

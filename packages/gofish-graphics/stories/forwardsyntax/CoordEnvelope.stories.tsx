@@ -70,7 +70,7 @@ const filledBottle = (share: number, measure: "length" | "area") => {
       axes: false,
       legend: false,
       // The air is the bottle's own white: what is left of 100 percent.
-      color: Color.palette({ wine: "#8c1c3a", air: "white" }),
+      scales: { discrete: { color: Color.palette({ wine: "#8c1c3a", air: "white" }) } },
     })
       .flow(stack({ by: "part", dir: "y" }))
       .mark(rect({ h: "amount", fill: "part" })),
@@ -82,7 +82,7 @@ const SHARES = [30, 60, 75, 100];
 /** `parts` in a row under a title. */
 const titled = (title: string, parts: ReturnType<typeof layer>[]) =>
   spread({ dir: "y", spacing: 16, alignment: "middle" }, [
-    text({ text: title, fontSize: 14 }),
+    text({ text: title, font: { size: 14 } }),
     spread({ dir: "x", spacing: 24 }, parts),
   ]);
 
@@ -139,12 +139,16 @@ export const StackedByArea: StoryObj = {
         chart(parts, {
           coord: Coord.envelope(ref(glass), { y: "area" }),
           axes: false,
-          color: Color.palette({
-            grenadine: "#b3123a",
-            juice: "#f2a33a",
-            rum: "#c9822f",
-            air: "white",
-          }),
+          scales: {
+            discrete: {
+              color: Color.palette({
+                grenadine: "#b3123a",
+                juice: "#f2a33a",
+                rum: "#c9822f",
+                air: "white",
+              }),
+            },
+          },
         })
           .flow(stack({ by: "part", dir: "y" }))
           .mark(rect({ h: "amount", fill: "part" })),
@@ -223,7 +227,7 @@ const filledPicture = (share: number) => {
         coord: Coord.envelope(ref(glass), { y: "area" }),
         axes: false,
         legend: false,
-        color: Color.palette({ wine: "#8c1c3a", air: "transparent" }),
+        scales: { discrete: { color: Color.palette({ wine: "#8c1c3a", air: "transparent" }) } },
       }
     )
       .flow(stack({ by: "part", dir: "y" }))
