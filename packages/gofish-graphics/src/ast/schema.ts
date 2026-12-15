@@ -18,6 +18,12 @@ import { DURATION, INSTANT, meetInto, type UnitOccurrence } from "./measure";
 import { discrete } from "../families/domain";
 import { isDistData } from "./dist";
 import { Frontend } from "gofish-ir";
+import {
+  checkConstantMerges,
+  checkMergeOption,
+  checkTableMerges,
+  type MergeOption,
+} from "./merge";
 
 /**
  * Column types (#984): `typed(rows, { values })` declares, per column, the
@@ -77,6 +83,14 @@ import { Frontend } from "gofish-ir";
  *    is a split by `field(x).bin(bin)` (datumProjection.ts): its groups are
  *    the cells over the column's domain, in order. A column of calendar
  *    cells is also a time (`Unit.time()`), whose values name instants.
+ *  - {@link HasMerge}: how a value's entries from two cells of a key
+ *    combine, declared with its `merge`: one Merge for every key, or a
+ *    record of them by key name (the `Merge` family). A key the record does
+ *    not name sums. Stored as written; `ast/merge.ts` resolves it.
+ *  - {@link HasPer}: the value is a ratio whose bottom is another value
+ *    column, declared with its `per`. Along each key it combines as its
+ *    bottom gives (`ast/merge.ts`). Stored as written, not expanded, so it
+ *    follows the keys the table has.
  *
  * `typed`'s `keys` say which columns together pick out one row. The data
  * array carries their names under {@link TABLE_KEYS}; every other column it
@@ -208,6 +222,15 @@ export type HasDomain = {
  *  number line. Its wire form holds `bin`'s wire form. */
 export type HasCells = { bin: BinStep };
 
+/** The trait of a value column whose entries from two cells of a key combine
+ *  as `merge` says: one Merge for every key, or a record of them by key
+ *  name, as written in the value's `merge` (`ast/merge.ts`). */
+export type HasMerge = { merge: MergeOption };
+
+/** The trait of a value column that is a ratio whose bottom is the value
+ *  column `per`, as written in the value's `per` (`ast/merge.ts`). */
+export type HasPer = { per: string };
+
 /** A column's type: the traits it has, keyed by trait name. */
 export type ColumnType = {
   HasLevels?: HasLevels;
@@ -218,6 +241,8 @@ export type ColumnType = {
   HasDomain?: HasDomain;
   HasInteger?: HasInteger;
   HasCells?: HasCells;
+  HasMerge?: HasMerge;
+  HasPer?: HasPer;
 };
 
 /** Whether `v` is a time column's value as the engine reads it: epoch
@@ -245,7 +270,9 @@ const isEpochMs = (v: unknown): boolean =>
  *  - `HasInteger`: integers.
  *  - `HasCells`: numbers, or valid `Date`s: the values a cutting puts in
  *    its cells. A calendar cell's column is also a time, whose `HasUnit`
- *    says which numbers. */
+ *    says which numbers.
+ *  - `HasMerge`, `HasPer`: anything; they say how values combine, not what
+ *    they are. */
 const ACCEPTS: {
   [K in keyof ColumnType]-?: (
     v: unknown,
@@ -264,6 +291,8 @@ const ACCEPTS: {
     v == null || (typeof v === "number" && lo <= v && v <= hi),
   HasInteger: (v) => v == null || Number.isInteger(v),
   HasCells: (v) => v == null || typeof v === "number" || isDate(v),
+  HasMerge: () => true,
+  HasPer: () => true,
 };
 
 /** Whether `v` is a valid `Date`. */
@@ -542,13 +571,21 @@ Unit.time = ({ zone = "UTC" }: { zone?: string } = {}): UnitDefinition =>
 Unit.duration = new UnitDefinition({ HasUnit: DURATION });
 
 /** A column record in `typed`'s `values`: the quantity the column's values
- *  are amounts of (`name`, `HasQuantity`), and the unit they are in
- *  (`unit`): a {@link Unit} definition, which gives the column every trait
- *  of the unit's type ({@link UnitType}), or a unit's name alone. */
-export type ColumnRecord = { name?: string; unit?: Unit | string };
+ *  are amounts of (`name`, `HasQuantity`), the unit they are in (`unit`): a
+ *  {@link Unit} definition, which gives the column every trait of the
+ *  unit's type ({@link UnitType}), or a unit's name alone; and how its
+ *  entries from two cells of a key combine: `merge` ({@link HasMerge}), one
+ *  Merge for every key or a record of them by key name, or `per`
+ *  ({@link HasPer}), the value column that is its bottom. */
+export type ColumnRecord = {
+  name?: string;
+  unit?: Unit | string;
+  merge?: MergeOption;
+  per?: string;
+};
 
 /** The keys a {@link ColumnRecord} takes. */
-const RECORD_KEYS: readonly string[] = ["name", "unit"];
+const RECORD_KEYS: readonly string[] = ["name", "unit", "merge", "per"];
 
 /**
  * The type of a column whose values are cells of a cutting
@@ -638,9 +675,10 @@ function traitsOf(who: string, entry: ColumnEntry): ColumnType {
     throw new Error(
       `${who} has the unknown ${unknown.length === 1 ? "key" : "keys"} ` +
         `${unknown.map((k) => JSON.stringify(k)).join(", ")}. A column ` +
-        `record takes name and unit: { name: "Pay", unit: Unit("USD") }.`
+        `record takes name, unit, merge and per: { name: "Pay", unit: ` +
+        `Unit("USD") }.`
     );
-  const { name, unit } = entry as ColumnRecord;
+  const { name, unit, merge, per } = entry as ColumnRecord;
   if (name !== undefined && typeof name !== "string")
     throw new Error(`${who} has the name ${String(name)}, which is not text.`);
   if (
@@ -655,6 +693,8 @@ function traitsOf(who: string, entry: ColumnEntry): ColumnType {
   return {
     ...(name !== undefined ? { HasQuantity: { name } } : {}),
     ...(unit !== undefined ? unitType(unit) : {}),
+    ...(merge !== undefined ? { HasMerge: { merge } } : {}),
+    ...(per !== undefined ? { HasPer: { per } } : {}),
   };
 }
 
@@ -684,6 +724,8 @@ const TRAIT_KEYS: {
   HasDomain: { lo: true, hi: true, sorted: true },
   HasInteger: {},
   HasCells: { bin: true },
+  HasMerge: { merge: true },
+  HasPer: { per: true },
 };
 
 /** The keys of each unit trait's record ({@link KeysOf}). */
@@ -780,6 +822,16 @@ export function columnTypeOf(column: string, entry: ColumnEntry): ColumnType {
       );
     type = { ...type, HasCells: { bin } };
   }
+  if (type.HasMerge !== undefined)
+    type = {
+      ...type,
+      HasMerge: { merge: checkMergeOption(column, type.HasMerge.merge) },
+    };
+  if (type.HasPer !== undefined && typeof type.HasPer.per !== "string")
+    throw new Error(
+      `${who} has the per ${JSON.stringify(type.HasPer.per) ?? String(type.HasPer.per)}. ` +
+        `per names the value column that is its bottom: per: "sold".`
+    );
   if (type.HasDomain !== undefined)
     throw new Error(
       `${who} declares HasDomain ${JSON.stringify(type.HasDomain)}, but ` +
@@ -993,10 +1045,15 @@ function entriesOf(
  * declared. `keys: {}` declares that no column picks out a row. A column
  * may not be both a key and a value.
  *
+ * A value's `merge` and `per` are checked against the whole table here
+ * (`checkTableMerges` in merge.ts): the keys a `merge` names, the column a
+ * `per` or a `weight` names, the orders and sums the merges need.
+ *
  * It only writes the types down. `chart` and `derive` read them off the
  * data they are handed, where {@link applySchema} turns a time column's
  * values into epoch milliseconds, computes each column's domain, and
- * checks that the rows are unique on the keys.
+ * checks that the rows are unique on the keys and that a `Merge.constant`
+ * value is constant.
  */
 export function typed<T>(rows: readonly T[], options: TypedOptions = {}): T[] {
   if (!Array.isArray(rows))
@@ -1037,6 +1094,9 @@ export function typed<T>(rows: readonly T[], options: TypedOptions = {}): T[] {
     ...Object.entries(values),
   ])
     types[column] = columnTypeOf(column, entry);
+  checkTableMerges(types, keyNames, (column) =>
+    rows.some((r) => r != null && typeof r === "object" && column in r)
+  );
   return setTableKeys(setColumnTypes([...rows], types), keyNames);
 }
 
@@ -1045,20 +1105,40 @@ export function typed<T>(rows: readonly T[], options: TypedOptions = {}): T[] {
 const keyText = (v: unknown): string =>
   v == null ? "null" : `${typeof v}:${String(v)}`;
 
+/** How each key column's values are compared, in the order of `keys`: a
+ *  key of cells ({@link HasCells}) by the cell its value is in, so
+ *  "2026-01-05" and "2026-01-20" are one month, and any other key by
+ *  {@link keyText}. `types` are the rows' column types, after their values
+ *  were converted and their domains computed. */
+const keyIds = (
+  keys: readonly string[],
+  types: ColumnTypes
+): ((v: unknown) => string)[] =>
+  keys.map((k): ((v: unknown) => string) => {
+    const t = types[k];
+    if (t?.HasCells === undefined) return keyText;
+    const { cellOf } = binCells(
+      t.HasCells.bin,
+      t.HasDomain,
+      t.HasUnit?.zone,
+      `typed: key "${k}"`
+    );
+    return (v) =>
+      typeof v === "number" ? (cellOf(v)?.id ?? keyText(v)) : keyText(v);
+  });
+
 /**
  * The rule that `rows` are unique on their key columns `keys`, a loud
- * `keys-not-unique` error when two rows have the same key. `types` are the
- * rows' column types, after their values were converted and their domains
- * computed: a key of cells ({@link HasCells}) is compared by the cell its
- * value is in, so "2026-01-05" and "2026-01-20" are one month. `written`
- * are the rows as written, which the message quotes. A key column that no
- * row holds is an error too.
+ * `keys-not-unique` error when two rows have the same key, each key's
+ * values compared by `idOf` ({@link keyIds}). `written` are the rows as
+ * written, which the message quotes. A key column that no row holds is an
+ * error too.
  */
 function checkKeysUnique(
   rows: readonly unknown[],
   written: readonly unknown[],
   keys: readonly string[],
-  types: ColumnTypes
+  idOf: readonly ((v: unknown) => string)[]
 ): void {
   const records = rows as readonly (Record<string, unknown> | null)[];
   const isRecord = (r: unknown): r is Record<string, unknown> =>
@@ -1071,18 +1151,6 @@ function checkKeysUnique(
       `typed: keys names ${missing.map((k) => `"${k}"`).join(", ")}, which ` +
         `no row holds.`
     );
-  const idOf = keys.map((k): ((v: unknown) => string) => {
-    const t = types[k];
-    if (t?.HasCells === undefined) return keyText;
-    const { cellOf } = binCells(
-      t.HasCells.bin,
-      t.HasDomain,
-      t.HasUnit?.zone,
-      `typed: key "${k}"`
-    );
-    return (v) =>
-      typeof v === "number" ? (cellOf(v)?.id ?? keyText(v)) : keyText(v);
-  });
   const byKey = new Map<string, number[]>();
   records.forEach((r, i) => {
     if (!isRecord(r)) return;
@@ -1166,10 +1234,12 @@ function checkKeysUnique(
  * flow can drop it first.
  *
  * The rows keep the keys they declare (`typed`'s, {@link TABLE_KEYS}), never
- * `inherited`'s, and must be unique on them ({@link checkKeysUnique}). The
- * check runs here and not in `typed`, because it compares converted values:
- * a key of cells compares the cells its values are in, which needs the
- * values as instants and the column's domain.
+ * `inherited`'s, and must be unique on them ({@link checkKeysUnique}), and a
+ * value merged by `Merge.constant` along a key must be constant along it
+ * (`checkConstantMerges` in merge.ts). The checks run here and not in
+ * `typed`, because they compare converted values: a key of cells compares
+ * the cells its values are in, which needs the values as instants and the
+ * column's domain.
  */
 export async function applySchema<T>(
   rows: T[],
@@ -1260,8 +1330,11 @@ export async function applySchema<T>(
   // The keys the rows declare (`typed`'s), which an operator's result does
   // not inherit: its rows are new.
   const keys = getTableKeys(rows);
-  if (keys !== undefined && keys.length > 0)
-    checkKeysUnique(out, rows, keys, types);
+  if (keys !== undefined && keys.length > 0) {
+    const idOf = keyIds(keys, types);
+    checkKeysUnique(out, rows, keys, idOf);
+    checkConstantMerges(out, rows, keys, types, idOf);
+  }
   return setTableKeys(
     Object.keys(types).length === 0 ? out : setColumnTypes(out, types),
     keys

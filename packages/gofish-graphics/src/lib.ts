@@ -130,10 +130,12 @@ export { pluck, projectPath as project } from "./ast/datumProjection";
 // definition, its domain and its traits (`Unit("USD", { traits:
 // [Trait.summable()] })`), declared once and used by every column in it.
 // `Domain` is the family of what a unit's values are (one choice), and
-// `Trait` the family of their traits (a set).
+// `Trait` the family of their traits (a set). `Merge` is the family of how a
+// value's entries from two cells of a key combine (a value's `merge`).
 export { Unit, typed, Cell } from "./ast/schema";
 export * as Domain from "./families/domain";
 export * as Trait from "./families/trait";
+export * as Merge from "./families/merge";
 export type {
   ColumnRecord,
   UnitTraits,

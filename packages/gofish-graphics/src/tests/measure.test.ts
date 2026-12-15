@@ -1205,7 +1205,7 @@ console.log("# measure: CanSum");
     "a column record with an unknown key throws, naming it",
     unknownKey !== undefined &&
       /column "usd" has the unknown key "entity"/.test(unknownKey) &&
-      /takes name and unit/.test(unknownKey),
+      /takes name, unit, merge and per/.test(unknownKey),
     unknownKey
   );
 

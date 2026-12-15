@@ -83,7 +83,7 @@ async function main() {
       applySchema(
         srcTyped(inventory, {
           keys: { warehouse: {}, month: SrcCell(LINE_MONTH) },
-          values: { sold: SrcUnit("items") },
+          values: { sold: "items" },
         })
       )
     );
