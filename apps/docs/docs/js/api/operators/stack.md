@@ -96,21 +96,23 @@ stack({ by: "response", dir: "x", baseline: Baseline.at("Neutral", 0.5) });
 
 ## Centered stacks
 
-When the chart's `schema` gives the `by` column a midpoint
+When the `by` column is typed with a midpoint
 ([`Unit({ domain: Domain.discrete(levels), traits: [Trait.diverging()] })`](/js/api/core/schema)), the stack's 0 is
 the midpoint of that order instead of the start of its first part: a
 `Baseline.at` at that midpoint. The parts must be nonnegative, and the stack
 takes no `baseline` option. This draws Likert charts and population pyramids:
 
 ```ts
-chart(survey, {
-  schema: {
-    response: Unit({
-      domain: Domain.discrete(LEVELS),
-      traits: [Trait.diverging()],
-    }),
-  },
-})
+chart(
+  typed(survey, {
+    values: {
+      response: Unit({
+        domain: Domain.discrete(LEVELS),
+        traits: [Trait.diverging()],
+      }),
+    },
+  })
+)
   .flow(
     spread({ by: "question", dir: "y" }),
     stack({ by: "response", dir: "x" })
@@ -127,7 +129,7 @@ moved by the baseline. Each band keeps its thickness at every `x`. Outside its
 own rows a band has thickness 0, so series may be sampled at different `x`.
 
 ```ts
-chart(unemployment, { schema: { date: Unit.time() } })
+chart(typed(unemployment, { values: { date: Unit.time() } }))
   .flow(stack({ by: "series", dir: "y" }))
   .mark(ribbon({ x: "date", h: "count", fill: "series" }));
 ```
@@ -139,7 +141,7 @@ With `Baseline.wiggle()` the stack is a streamgraph. With `Baseline.middle()`
 it is centered at every `x`.
 
 ```ts
-chart(unemployment, { schema: { date: Unit.time() } })
+chart(typed(unemployment, { values: { date: Unit.time() } }))
   .flow(stack({ by: "series", dir: "y", baseline: Baseline.wiggle() }))
   .mark(ribbon({ x: "date", h: "count", fill: "series" }));
 ```

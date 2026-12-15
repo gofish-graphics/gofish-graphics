@@ -59,7 +59,7 @@ first. The curve defaults to `Curve.monotone()` and takes `Curve.linear()`,
 
 ```python
 (
-    chart(prices, schema={"date": Unit.time()})
+    chart(typed(prices, values={"date": Unit.time()}))
     .flow(group(by="symbol"))
     .mark(line(x="date", y="price", stroke="symbol"))
 )

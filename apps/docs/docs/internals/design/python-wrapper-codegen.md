@@ -441,8 +441,7 @@ gofish-python gen`, CI-checked for freshness). Net about -450 lines in
   raises `TypeError` on any other key, as an unknown kwarg does. `chart()`
   now calls a generated `_chart_opts` core, so its keywords are checked as
   well, and so does the chart-tier `layer([chart1, chart2], **options)`.
-  Keys that are data are never touched: a `record` type's keys (the
-  `schema` column names, `dims` axis names, a palette's map keyed by
+  Keys that are data are never touched: a `record` type's keys (`dims` axis names, a palette's map keyed by
   category) and a field typed `any` (a `coord` config) pass through
   unchanged. A union with several dict branches is allowed only when it is
   tagged (gofish-ir's `taggedBranches`): each branch is an object with a

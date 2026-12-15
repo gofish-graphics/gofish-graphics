@@ -61,21 +61,22 @@ The cases we have met so far, from #1115:
 | Mosaic plot            | Nested conditional shares                                        | Proposed (see [section 5](#_5-the-mosaic-plot))                                              |
 
 The built rows each read their shape off the column's type. The diverging case is a
-good example. The schema says the response column has an order with a midpoint, and
+good example. The response column's type says it has an order with a midpoint, and
 the stack puts its 0 there. Nothing on the axis is set by hand:
 
 ```ts
 // stories/forwardsyntax/Bar/Diverging.stories.tsx (Likert)
-chart(survey, {
-  schema: {
-    response: Unit({
-      domain: Domain.discrete(LEVELS),
-      traits: [Trait.diverging()],
-    }),
-  },
-  color: likertColors,
-  axes: { x: { title: "Respondents" }, y: true },
-})
+chart(
+  typed(survey, {
+    values: {
+      response: Unit({
+        domain: Domain.discrete(LEVELS),
+        traits: [Trait.diverging()],
+      }),
+    },
+  }),
+  { color: likertColors, axes: { x: { title: "Respondents" }, y: true } }
+)
   .flow(
     spread({ by: "question", dir: "y" }),
     stack({ by: "response", dir: "x" })
@@ -88,7 +89,7 @@ axis draws one row per calendar level:
 
 ```ts
 // stories/forwardsyntax/Time.stories.tsx
-chart(prices, { schema: { date: Unit.time() } })
+chart(typed(prices, { values: { date: Unit.time() } }))
   .flow(scatter({ by: "date", x: "date", y: "price" }))
   .mark(line({ stroke: "steelblue", strokeWidth: 2 }));
 ```

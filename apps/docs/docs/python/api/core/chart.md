@@ -31,10 +31,11 @@ tier's marks inside [`.layer(...)`](/python/api/core/layer).
 dict rows, or any dataframe [narwhals](https://narwhals-dev.github.io/narwhals/)
 supports (pandas, polars, pyarrow, a DuckDB relation, ...), or
 [`select_all()` / `ref()`](#cross-chart-references) for a layer reference.
+To give its columns types, pass [`typed`](/python/api/core/schema) rows:
+`chart(typed(rows, values={...}))`.
 
 The chart-level options are keyword arguments. Any other keyword raises a
-`TypeError`. See [Axes](#axes) for the full `axes` shape and
-[`Schema`](/python/api/core/schema) for `schema`.
+`TypeError`. See [Axes](#axes) for the full `axes` shape.
 
 ::: gofish-ref ChartOptions
 :::
@@ -166,12 +167,12 @@ a label under what it names, and `"start"` puts it at the start of its run,
 3 pixels past the divider before it (the first run starts at the axis
 start). By default:
 
-| Level                                                                                                      | Labels                   |
-| ---------------------------------------------------------------------------------------------------------- | ------------------------ |
-| the innermost level of the dimension (one label per slot)                                                  | centered                 |
-| an outer level over unordered categories                                                                   | centered                 |
-| an outer level over ordered groups: cells of time, numeric bins, or a column the `schema` declares ordered | at the start of each run |
-| a continuous axis's ticks                                                                                  | centered on the tick     |
+| Level                                                                                         | Labels                   |
+| --------------------------------------------------------------------------------------------- | ------------------------ |
+| the innermost level of the dimension (one label per slot)                                     | centered                 |
+| an outer level over unordered categories                                                      | centered                 |
+| an outer level over ordered groups: cells of time, numeric bins, or a column typed as ordered | at the start of each run |
+| a continuous axis's ticks                                                                     | centered on the tick     |
 
 A single value applies to every level where it can: a single `"start"`
 skips a continuous axis's levels, since their labels name points. A list is
@@ -209,7 +210,7 @@ The legend sits beside the plot and holds one entry for each such scale:
 
 - **Color.** When the marks color by a field, the entry is a swatch column for
   a categorical scale, or a colorbar for a gradient. Each unit the marks
-  color by has its own entry: the unit the column's schema declares, else
+  color by has its own entry: the unit the column's type declares, else
   the column.
 - **Length.** A space with no origin is a length scale. Its data has lengths
   but no places, as in a streamgraph or a stack centered with
@@ -289,7 +290,7 @@ the scope around it. So the glyphs of a scatter draw their values to one
 domain, and pies of raw counts are parts of one turn.
 
 Within a scope, each unit a color reads has a scale of its own: the unit
-the column's schema declares, else the column. So a domain never mixes
+the column's type declares, else the column. So a domain never mixes
 units. Every color read from data takes a scale, a fill's and a stroke's
 alike: `stroke=lambda d: "black" if d["rain"] > 50 else "white"` draws in palette colors and has legend entries. A literal color is
 given as a constant. A function reads no column, so its values have a scale
@@ -326,7 +327,7 @@ their scales must be equal — a circle stays circular. GoFish does this from th
 
 ```python
 (
-    chart(data, schema={"x": "plane", "y": "plane"})
+    chart(typed(data, values={"x": "plane", "y": "plane"}))
     .flow(scatter(x="x", y="y"))
     .mark(circle(r=4))
     .render(w=640, h=380)  # a true circle, not an ellipse

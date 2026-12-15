@@ -32,10 +32,10 @@ labels can replace a legend. Labels that would cover each other slide apart
 vertically. Use `Placement.start()` to name the lines where they begin.
 
 ```python
-from gofish import Placement, Unit, chart, group, line
+from gofish import Placement, Unit, chart, group, line, typed
 
 (
-    chart(stocks, schema={"date": Unit.time()})
+    chart(typed(stocks, values={"date": Unit.time()}))
     .flow(group(by="symbol"))
     .mark(
         line(x="date", y="price", stroke="symbol", stroke_width=2).label(
@@ -58,10 +58,10 @@ own. `side` puts the label beside the line instead: `"above"`, `"below"`, or
 a list such as `["above", "below"]`, tried in order at each spot.
 
 ```python
-from gofish import Placement, Unit, chart, group, line
+from gofish import Placement, Unit, chart, group, line, typed
 
 (
-    chart(stocks, schema={"date": Unit.time()})
+    chart(typed(stocks, values={"date": Unit.time()}))
     .flow(group(by="symbol"))
     .mark(
         line(x="date", y="price", stroke="symbol", stroke_width=2).label(
@@ -85,10 +85,10 @@ label's box can grow largest. A band too thin for its label leaves it out.
 A `polygon` is labeled the same way.
 
 ```python
-from gofish import chart, ribbon, stack, Baseline, Unit
+from gofish import chart, ribbon, stack, Baseline, Unit, typed
 
 (
-    chart(unemployment, schema={"date": Unit.time()})
+    chart(typed(unemployment, values={"date": Unit.time()}))
     .flow(stack(by="series", dir="y", baseline=Baseline.wiggle()))
     .mark(ribbon(x="date", h="count", fill="series").label("series"))
     .render(w=560, h=360, legend=False)

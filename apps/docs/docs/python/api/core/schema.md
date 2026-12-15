@@ -1,19 +1,23 @@
-# Schema
+# typed
 
-Declares the types of a chart's columns. Pass a dict of column types as the
-`schema` keyword of [`chart`](/python/api/core/chart).
+Declares the types of a chart's columns. `typed(rows, values={...})` returns
+the rows with a dict of column types, to pass to
+[`chart`](/python/api/core/chart) or to return from a
+[`derive`](/python/api/operators/derive).
 
 ::: gofish example:diverging-likert-chart hidden
 :::
 
 ```python
-from gofish import chart, spread, stack, rect, Unit, Domain, Trait
+from gofish import chart, spread, stack, rect, typed, Unit, Domain, Trait
 
 LEVELS = ["Strongly disagree", "Disagree", "Neutral", "Agree", "Strongly agree"]
 
 chart(
-    survey,
-    schema={"response": Unit(domain=Domain.discrete(LEVELS), traits=[Trait.diverging()])},
+    typed(
+        survey,
+        values={"response": Unit(domain=Domain.discrete(LEVELS), traits=[Trait.diverging()])},
+    ),
     axes=True,
 ).flow(
     spread(by="question", dir="y"),
@@ -24,6 +28,8 @@ chart(
 ## Signature
 
 ```python
+typed(rows, values={...})               # the rows, with the column types in `values`
+
 Unit(name)                              # a unit
 Unit(name, domain=..., traits=[...])    # a unit with a domain and traits
 Unit(domain=..., traits=[...])          # a unit with no name: a type of levels
@@ -52,7 +58,7 @@ traits. A `Unit` is declared once and used by every column in it, so its
 columns agree on what it can do:
 
 ```python
-from gofish import Unit, Domain, Trait
+from gofish import chart, typed, Unit, Domain, Trait
 
 Likert = Unit(
     domain=Domain.discrete(["SD", "D", "N", "A", "SA"]),
@@ -63,14 +69,16 @@ Party = Unit(domain=Domain.discrete(["Dem", "Rep", "Ind"]))
 USD = Unit("USD", traits=[Trait.summable()])
 
 chart(
-    survey,
-    schema={
-        "answer": Likert,
-        "rating": {"name": "Rating", "unit": Stars},
-        "party": Party,
-        "cost": USD,
-        "area": "km²",
-    },
+    typed(
+        survey,
+        values={
+            "answer": Likert,
+            "rating": {"name": "Rating", "unit": Stars},
+            "party": Party,
+            "cost": USD,
+            "area": "km²",
+        },
+    )
 )
 ```
 
@@ -93,6 +101,8 @@ A column record takes the keys `"name"` and `"unit"`. Any other key raises a
 
 | Parameter  | Type               | Description                                                                                                                                                                                                                  |
 | ---------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `rows`     | list, DataFrame    | The rows to type: a list of dicts or a dataframe. `typed` returns them with the types; `rows` itself is left as it is.                                                                                                       |
+| `values`   | `dict[str, entry]` | The column types, keyed by column name: a `Unit`, a unit's name, or a column record `{"name": ..., "unit": ...}`.                                                                                                            |
 | `name`     | `str`              | `Unit`'s name, e.g. `"USD"` or `"mm"`. Two units are the same when their names are equal. A record's `"name"` is its quantity, e.g. `"Pay"`, which titles the axis in place of the column's name.                            |
 | `domain`   | `Domain`           | Which values the unit has: `Domain.discrete(levels)`. Without it, a named unit's values are amounts (numbers).                                                                                                               |
 | `traits`   | `list[Trait]`      | The traits the unit's values have, as `Trait` values: `Trait.ordered()` declares `HasOrder`, `Trait.diverging()` declares `HasMidpoint` and `HasOrder`, and `Trait.summable()` declares `CanSum`. Each appears at most once. |
@@ -102,6 +112,20 @@ A column record takes the keys `"name"` and `"unit"`. Any other key raises a
 | `unit`     | `Unit \| str`      | A record's unit: a `Unit`, or a unit's name.                                                                                                                                                                                 |
 
 ## Behavior
+
+**`typed`.**
+
+- `typed` returns the rows with the column types. The rows are not copied,
+  and `rows` itself carries no types.
+- Typing rows that are already typed keeps their types for the columns
+  `values` does not name.
+- Each entry is checked when `typed` is called: an entry that is not a
+  `Unit`, a unit's name or a column record raises an error that names the
+  column.
+- The values are converted when a chart reads the rows: a `Unit.time()`
+  column's values become epoch milliseconds then.
+- A `derive` whose function returns `typed(...)` rows gives its result those
+  types. They win over the types the result keeps from its input.
 
 **`Unit`.**
 
@@ -130,7 +154,8 @@ A column record takes the keys `"name"` and `"unit"`. Any other key raises a
   legend in the same order.
 - A value that is not in `levels` is an error that names the column and the
   value. Add it to the levels, filter those rows out, or, if a `derive`
-  changed the values, give the column its type with `derive(fn, schema={...})`.
+  changed the values, type its result:
+  `derive(lambda rows: typed(..., values={...}))`.
 
 **`HasOrder`.**
 
@@ -149,7 +174,7 @@ A column record takes the keys `"name"` and `"unit"`. Any other key raises a
   even.
 - A `midpoint` that is not a finite number, or that is below 0 or above `n`,
   is an error from `Unit`. The message names the midpoint, the range `0..n`,
-  and the levels. `chart` checks a column-type record passed as is
+  and the levels. `typed` checks a column-type record passed as is
   (the wire form) the same way, with the same message.
 - A [`stack`](/python/api/operators/stack) whose `by` column has `HasMidpoint` puts its 0 at
   the midpoint instead of at its first part's start. A stack laid out in the
@@ -168,15 +193,15 @@ A column record takes the keys `"name"` and `"unit"`. Any other key raises a
 
 **`Unit.time()`.**
 
-- Each value becomes epoch milliseconds (UTC) when the chart applies its
-  schema. A value may be an ISO 8601 string, a datetime, or epoch
+- Each value becomes epoch milliseconds (UTC) when the chart reads the
+  rows. A value may be an ISO 8601 string, a datetime, or epoch
   milliseconds.
 - A date alone (`"2024-03-05"`) is the start of that day in `zone`. A
   date-time with an offset (`"2024-03-05T14:30:00Z"`) is that instant. A
   date-time without one (`"2024-03-05T14:30"`) is that wall-clock time in
   `zone`. Any other value is an error that names the column and the value.
 - A pandas, polars or pyarrow datetime column is a time column without a
-  schema entry. A tz-aware datetime is an instant, read in its own time
+  `typed` entry. A tz-aware datetime is an instant, read in its own time
   zone. A naive datetime or a date is a wall-clock time, like a string
   without an offset: it is read in the `zone` of the column's
   `Unit.time()` entry, or in UTC without one. Strings and numbers are
@@ -243,7 +268,7 @@ A column record takes the keys `"name"` and `"unit"`. Any other key raises a
   (`Unit.duration`). A size
   read from a time column is a duration too, never a time.
 - `CanSum` is the unit's, not the column's. A unit is its name, so two
-  `Unit`s of one name in one chart's schema, or in the columns two charts
+  `Unit`s of one name in one chart's `typed` data, or in the columns two charts
   of one figure draw, must agree on `Trait.summable()`: a disagreement is an
   error that names both columns. A column whose unit is a name alone takes the `CanSum` of a
   `Unit` of that name in the same chart; a stack of it also takes the
@@ -272,8 +297,10 @@ both sides:
 
 ```python
 chart(
-    population,
-    schema={"sex": Unit(domain=Domain.discrete(["Women", "Men"]), traits=[Trait.diverging()])},
+    typed(
+        population,
+        values={"sex": Unit(domain=Domain.discrete(["Women", "Men"]), traits=[Trait.diverging()])},
+    )
 ).flow(
     spread(by=field("age").reverse(), dir="y", spacing=1),
     stack(by="sex", dir="x"),
@@ -288,8 +315,7 @@ data stays a circle:
 
 ```python
 chart(
-    sunflower,
-    schema={"x": "plane", "y": "plane"},
+    typed(sunflower, values={"x": "plane", "y": "plane"}),
 ).flow(scatter(x="x", y="y")).mark(circle(r=4, fill="i"))
 ```
 
@@ -299,7 +325,7 @@ A column of date strings is a time in `Unit.time()`:
 :::
 
 ```python
-chart(prices, schema={"date": Unit.time()}, axes=True).mark(
+chart(typed(prices, values={"date": Unit.time()}), axes=True).mark(
     line(x="date", y="price", stroke="steelblue", stroke_width=2)
 )
 ```
@@ -310,8 +336,7 @@ Five summary columns of one quantity title their axis once:
 pay = {"name": "Pay", "unit": Unit("USD")}
 
 chart(
-    boxes,
-    schema={"lo": pay, "q1": pay, "q3": pay, "hi": pay},
+    typed(boxes, values={"lo": pay, "q1": pay, "q3": pay, "hi": pay}),
     axes=True,
 ).flow(spread(by="grade", dir="x")).mark(
     layer(

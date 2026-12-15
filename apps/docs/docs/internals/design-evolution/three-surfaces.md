@@ -62,10 +62,10 @@ operator works both inside `.flow(...)` and as a combinator over marks, and a
 `createMark` resolves whatever its body returns the same way a combinator
 resolves a child. The async map over a collection, once the capitalized
 `For`, is now the lowercase `map`, so a capital letter now means only a
-namespace or a class: the factory namespaces `Constraint` (constraints) and
-`Schema` (column types for `chart`'s `schema` option), the strategy
-families described below, and `Unit`, which makes a unit definition, a
-class instance. The fluent
+namespace or a class: the factory namespace `Constraint` (constraints), the
+strategy families described below, and `Unit`, which makes a unit
+definition, a class instance. Column types are written on the data with the
+lowercase `typed(rows, { values })`. The fluent
 surface also carries the
 operators used inside `.flow(...)` — `spread`, `stack`, `scatter`, `group`,
 `tile`, `pack`, `derive`, `resolve`, and `join` (`tile` takes a tiling

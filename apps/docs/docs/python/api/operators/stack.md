@@ -84,7 +84,7 @@ stack(by="response", dir="x", baseline=Baseline.at("Neutral", 0.5))
 
 ## Centered stacks
 
-When the chart's `schema` gives the `by` column a midpoint
+When the `by` column is typed with a midpoint
 ([`Unit(domain=Domain.discrete(levels), traits=[Trait.diverging()])`](/python/api/core/schema)), the stack's 0 is
 the midpoint of that order instead of the start of its first part: a
 `Baseline.at` at that midpoint. The parts must be nonnegative, and the stack
@@ -92,7 +92,10 @@ takes no `baseline` option. This draws Likert charts and population pyramids:
 
 ```python
 chart(
-    survey, schema={"response": Unit(domain=Domain.discrete(LEVELS), traits=[Trait.diverging()])}
+    typed(
+        survey,
+        values={"response": Unit(domain=Domain.discrete(LEVELS), traits=[Trait.diverging()])},
+    )
 ).flow(
     spread(by="question", dir="y"),
     stack(by="response", dir="x"),
@@ -109,7 +112,7 @@ Outside its own rows a band has thickness 0, so series may be sampled at
 different `x`.
 
 ```python
-chart(unemployment, schema={"date": Unit.time()}).flow(
+chart(typed(unemployment, values={"date": Unit.time()})).flow(
     stack(by="series", dir="y"),
 ).mark(ribbon(x="date", h="count", fill="series"))
 ```
@@ -121,7 +124,7 @@ With `Baseline.wiggle()` the stack is a streamgraph. With `Baseline.middle()`
 it is centered at every `x`.
 
 ```python
-chart(unemployment, schema={"date": Unit.time()}).flow(
+chart(typed(unemployment, values={"date": Unit.time()})).flow(
     stack(by="series", dir="y", baseline=Baseline.wiggle()),
 ).mark(ribbon(x="date", h="count", fill="series"))
 ```

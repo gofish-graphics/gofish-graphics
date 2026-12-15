@@ -82,9 +82,11 @@ is 0, so it is the same as `Baseline.start()`.
 | `point`  | `number \| "start" \| "middle" \| "end" \| "baseline"` | A fraction of the way from the part's tail to its head (0 is the tail, 1 the head), or one of the part's anchors. `"baseline"` is the part's own 0: the tail of a bar, or the baseline of a nested spread or stack. |
 
 ```js
-gf.chart(survey, {
-  schema: { response: gf.Unit({ domain: gf.Domain.discrete(LEVELS) }) },
-})
+gf.chart(
+  gf.typed(survey, {
+    values: { response: gf.Unit({ domain: gf.Domain.discrete(LEVELS) }) },
+  })
+)
   .flow(
     gf.spread({ by: "question", dir: "y" }),
     gf.stack({
@@ -99,7 +101,7 @@ gf.chart(survey, {
 A part that the data lacks takes no room, and the baseline falls on the
 boundary where the part would be. The stack finds that boundary from the order
 of the `by` column, so the column must declare its levels with
-`Domain.discrete(levels)` in the chart's `schema`. Without them, a baseline on
+`Domain.discrete(levels)` in its `typed` entry. Without them, a baseline on
 a missing part is an error.
 
 `Trait.diverging()` on the unit of the `by` column is `Baseline.at` at the

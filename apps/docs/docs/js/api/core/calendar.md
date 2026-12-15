@@ -218,8 +218,7 @@ holds days, `weekday`, `hour`, `minute` and `second`.
 ## Example
 
 ```ts
-chart(prices, {
-  schema: { date: Unit.time() },
+chart(typed(prices, { values: { date: Unit.time() } }), {
   axes: {
     x: {
       levels: [
@@ -239,7 +238,7 @@ chart(prices, {
 ```
 
 ```ts
-chart(weather, { schema: { date: Unit.time() }, axes: true })
+chart(typed(weather, { values: { date: Unit.time() } }), { axes: true })
   .flow(spread({ by: field("date").bin(Calendar.month), dir: "x" }))
   .mark(rect({ h: field("precipitation").mean() }));
 ```

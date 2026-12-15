@@ -118,7 +118,7 @@ the singleton `[undefined]`, which the channel takes as it is, so a size
 read as a mean of no rows has no value either, while a size read as a sum of no rows is 0. A `count`
 counts rows, missing values included. Both take an optional third argument, the accessor's
 resolved column (`ColumnInfo`, from `resolveColumn(data, accessor)`): its
-`Quantity` and its type in the chart's `schema`. A string/`field()` accessor's
+`Quantity` and the column type its data was `typed` with. A string/`field()` accessor's
 produced value is tagged with its quantity so the underlying-space
 layer can unify units and title axes (see
 [Underlying Space](/internals/core/underlying-space)). When the caller doesn't
@@ -132,7 +132,7 @@ result down, since the accessor and what the data carries are loop-invariant
 across split entries. A value read from a column with a type also records
 that type (`DatumValueImpl.fieldType`) and the field it read, so a position
 over a `Unit.time()` column builds a space on that column's calendar (see
-[Underlying Space](/internals/core/underlying-space#column-types-the-chart-schema)).
+[Underlying Space](/internals/core/underlying-space#column-types-typed-data)).
 
 Inference is synchronous. A Python lambda reaches JS as an accessor with a
 batch form (`RESOLVE_ROWS`), and it is resolved over the mark's rows before
@@ -234,12 +234,12 @@ Walking `withGoFish.ts:431-477`:
      A fold with no value (the mean of no rows) gives no color. A text
      (`"raw"`) channel folds the same way, and `DeriveMarkProps` types
      both kinds to accept a `FieldExpr`, as it does a size. It
-     also records the field's type from the chart's `schema`
+     also records the field's type from the data's column types
      (`DatumValueImpl.fieldType`), read off `data`, so a color scale over an
      ordered column lists its domain in that order. (A `derive` types its
      result with `applySchema`, like chart data: a column keeps its input's
-     type while its values still fit it, and `derive(fn, { schema })`
-     overrides that, so the types reach the mark. A unit's values fit it
+     type while its values still fit it, and a function that returns
+     `typed` rows overrides that, so the types reach the mark. A unit's values fit it
      when they are numbers or distributions as data, so the column that
      `derive(kde("x"))` fills with a distribution keeps `x`'s name and unit.
      `kde` is a function of rows, in `chart.ts` beside `normalize` and

@@ -161,7 +161,7 @@ Walking `createOperator.ts:391-415`:
    labels, or a `stack`'s `origin` when its `by` column has `HasMidpoint`.) Each
    leaf (always an array) is then re-tagged with `d`'s column types (`copyColumnTypes`,
    see [Column
-   types](/internals/core/underlying-space#column-types-the-chart-schema)): a
+   types](/internals/core/underlying-space#column-types-typed-data)): a
    leaf is a fresh sub-array that wouldn't otherwise inherit them, so without
    this a _mark_ channel applied per leaf would lose its column's quantity
    and unit (`HasQuantity`, `HasUnit`) and fall back to the literal field
@@ -270,7 +270,7 @@ slot as given (`tile`'s `min` stands for its unannotated `x`), and the
 counterparts on the two axes must share one spec.
 
 A `size` or `pos` channel resolves its column (`resolveColumn`: its quantity
-and its type from the chart's `schema`) off the whole input once, and passes
+and its type from the data's column types) off the whole input once, and passes
 it to every entry's inference, since a split entry's slice may not carry
 the column types. The value then records the type (`fieldType`), which is
 how a scatter's `x` over a `Unit.time()` column puts its points on a

@@ -183,8 +183,7 @@ A week row over a month row:
 
 ```python
 chart(
-    visits,
-    schema={"day": Unit.time()},
+    typed(visits, values={"day": Unit.time()}),
     axes={"x": {"levels": [Calendar.week, Calendar.month]}, "y": True},
 ).mark(line(x="day", y="visits", stroke="steelblue", stroke_width=2))
 ```
@@ -192,7 +191,7 @@ chart(
 Rain by month of the year, all Junes in one bar:
 
 ```python
-chart(weather, schema={"date": Unit.time()}, axes=True).flow(
+chart(typed(weather, values={"date": Unit.time()}), axes=True).flow(
     spread(by=field("date").bin(Calendar.month), dir="x")
 ).mark(rect(h=field("precipitation").mean()))
 ```

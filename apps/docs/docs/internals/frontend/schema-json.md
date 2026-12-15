@@ -84,9 +84,16 @@ for the API.
             },
             "id": {
               "type": "string"
+            },
+            "values": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object"
+              },
+              "description": "The column types the rows were typed with (typed(rows, { values })), keyed by column name, each a record keyed by trait name."
             }
           },
-          "description": "Rows of the chart's own, by id: they travel beside the IR (a document's tables, or a Python host's Arrow tables)."
+          "description": "Rows of the chart's own, by id: they travel beside the IR (a document's tables, or a Python host's Arrow tables), with the column types they were typed with."
         },
         {
           "$ref": "#/$defs/SelectRefIR"
@@ -1054,11 +1061,6 @@ for the API.
         "lambdaId": {
           "type": "string",
           "description": "Python-bridge handle for the remote callable."
-        },
-        "schema": {
-          "type": "object",
-          "additionalProperties": {},
-          "description": "Column types of the result, keyed by column name, as in a chart's schema, e.g. Unit({ domain: Domain.discrete(levels), traits: [Trait.ordered()] }) or Unit.time(). They override the types the result keeps from its input or infers, and convert values (an ISO string in a time column becomes an instant)."
         },
         "label": {
           "$ref": "#/$defs/LabelIR"
@@ -4309,7 +4311,7 @@ for the API.
               }
             }
           ],
-          "description": "Where each level's labels sit along the axis: \"center\" centers a label under what it names, \"start\" puts it at the start of its run, just past the divider before it (the first run starts at the axis start). Omitted, an ordinal axis's outer level over ordered groups (cells of time, numeric bins, or a column the schema declares ordered) starts its runs, and every other level centers: an outer level over unordered categories, the innermost level (one label per slot), and a continuous axis, whose labels name points. A plain value applies to every level where it can, so a plain \"start\" skips a continuous axis's levels; an array is per level, by the same depths as `levels`, nearest the plot first, with true keeping a level's inferred alignment, and \"start\" at a continuous level's depth, or an entry past the last level, is an error."
+          "description": "Where each level's labels sit along the axis: \"center\" centers a label under what it names, \"start\" puts it at the start of its run, just past the divider before it (the first run starts at the axis start). Omitted, an ordinal axis's outer level over ordered groups (cells of time, numeric bins, or a column typed as ordered) starts its runs, and every other level centers: an outer level over unordered categories, the innermost level (one label per slot), and a continuous axis, whose labels name points. A plain value applies to every level where it can, so a plain \"start\" skips a continuous axis's levels; an array is per level, by the same depths as `levels`, nearest the plot first, with true keeping a level's inferred alignment, and \"start\" at a continuous level's depth, or an entry past the last level, is an error."
         }
       },
       "description": "How one axis's labels are drawn: their angle and their alignment, each per level by the same depths as `levels`."
@@ -4616,11 +4618,6 @@ for the API.
             }
           ],
           "description": "A filter over the whole figure, its axes, titles and legend included, drawn after layout so no box moves: an `Effect` strategy, or a list of them applied in order (`[Effect.roughen(), Effect.threshold()]`)."
-        },
-        "schema": {
-          "type": "object",
-          "additionalProperties": {},
-          "description": "Column types, keyed by column name: a Unit (Unit(\"USD\", { traits: [Trait.summable()] }), Unit({ domain: Domain.discrete(levels), traits: [Trait.ordered()] }), Unit.time() for a time), a unit's name (\"km²\"), or a column record { name, unit }."
         }
       },
       "description": "Chart-level options: chart(data, {...}) in JS, chart(data, **options) in Python."
