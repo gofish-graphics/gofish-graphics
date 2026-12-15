@@ -196,7 +196,11 @@ gf.chart(data, { axes: false })
           .name("bottle"),
         gf.rect({ h: 1, fill: "#666", w: 175, y: "amount" }).name("line"),
         gf
-          .text({ fontSize: 35, fill: "#666", text: (d) => `${d.amount}%` })
+          .text({
+            font: { size: 35 },
+            fill: "#666",
+            text: (d) => `${d.amount}%`,
+          })
           .name("label"),
       ])
       .relate(({ line, label, bottle }) => [

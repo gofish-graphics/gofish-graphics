@@ -22,7 +22,7 @@ def marker(d):
             ellipse(cx=0, cy=0, w=34, h=34, fill=d["color"]),
             ellipse(cx=0, cy=0, w=18, h=18, fill="white"),
             rect(cx=0, cy=0, w=8, h=8, fill=d["color"]),
-            text(cx=32, cy=0, text=d["id"], font_size=14, fill="#333"),
+            text(cx=32, cy=0, text=d["id"], font={"size": 14}, fill="#333"),
         ]
     )
 

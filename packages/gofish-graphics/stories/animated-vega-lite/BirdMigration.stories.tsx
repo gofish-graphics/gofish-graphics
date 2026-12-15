@@ -110,7 +110,7 @@ export const B_HoverHighlight: StoryObj<Args> = {
       .layer(
         text({
           text: live(() => hover.datum()?.[0]?.species ?? ""),
-          fontSize: 14,
+          font: { size: 14 },
           fill: "#333",
         })
       )

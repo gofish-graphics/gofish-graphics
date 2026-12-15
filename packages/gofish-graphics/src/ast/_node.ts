@@ -12,11 +12,19 @@ import type { ScopeRegistry } from "./solver/scopes";
 import type { LocalSpan } from "./constraints/placementProgramLowerer";
 import { LayerContext } from "./marks/markResult";
 import {
+  colorNames,
   colorOwner,
+  domainRule,
+  isKindKey,
   scopeSpaceOf,
   startsScope,
+  statedDomain,
+  type ScaledValue,
+  type ScaleEntry,
   type Scales,
 } from "./scaleScopes";
+import { nice as d3Nice } from "d3-array";
+import { parse as parseColor } from "../colorModes";
 import type { SplitBy } from "./datumProjection";
 import {
   Anchor,
@@ -66,7 +74,7 @@ import {
   BAKE_BOUNDARY_TYPES,
   COMPOSITE_TYPES,
 } from "./coordinateTransforms/bake";
-import type { DisplayList } from "gofish-ir";
+import { Frontend, type DisplayList } from "gofish-ir";
 import { setLiveSlots } from "../interaction/liveSlots";
 import { walkItems } from "../interaction/runtime";
 import { readLive, sharedDecision } from "../interaction/live";
@@ -85,9 +93,26 @@ import {
   baseEmbedded,
   valueUnitKey,
 } from "./data";
-import { color6 } from "../color";
 import { hasUnits, tieUnit, Units, withUnits } from "./measure";
-import { orderByLevels, type HasLevels } from "./schema";
+import {
+  isUnitValue,
+  orderByLevels,
+  type HasLevels,
+  type Level,
+} from "./schema";
+import { DatumValueImpl } from "./data";
+import * as Theme from "./theme";
+import type { Font as FontRange } from "../families/font";
+import {
+  completeFont,
+  fillFont,
+  fontThrough,
+  isFontSpec,
+  literalFont,
+  rejectRemovedFontOptions,
+  type PartialFont,
+  type ResolvedFont,
+} from "./font";
 import {
   hasOrigin,
   CONTINUOUS,
@@ -160,6 +185,7 @@ import {
   assignPaletteColor,
   createGradientScale,
   type ColorConfig,
+  type GradientScale,
 } from "./colorSchemes";
 import {
   type LabelAccessor,
@@ -189,25 +215,110 @@ import {
   type Outline,
 } from "./geometry";
 
-/** A color scale as the color pass builds it (`resolveColorScale`): a
- *  categorical scale (a `color` Map) or a continuous one (a `scaleFn` over a
- *  numeric `domain`), filled in place, so shapes read the one object at
- *  render time. */
+/** A color scale as a mark is drawn through it: the domain of its unit in
+ *  the scope that owns it ({@link ColorDomain}) with one range, the range
+ *  the nearest color statement around the mark gives (`resolveColorScale`).
+ *  A categorical scale has a `color` Map, a continuous one a `scaleFn`
+ *  over a numeric `domain`. Filled in place, so shapes read the one object
+ *  at render time. */
 export type ColorUnit = {
   /** A categorical scale's map from each value to its paint: a color, or a
    *  pattern from a palette of patterns. */
   color?: Map<any, PalettePaint>;
+  /** Its range, a palette or a gradient. */
   colorConfig?: ColorConfig;
   scaleFn?: (v: number) => string;
   domain?: [number, number];
-  /** Set once a statement gave the scale its range: the first statement to
-   *  reach a scale gives it, a palette's or a gradient's. */
-  resolved?: boolean;
   fields?: Set<string>;
   /** The patterns built from the palette patterns `color` maps to, one per
    *  pattern value, laid out before anything lowers through the scale
    *  (`layoutPatterns`). */
   patterns?: ScalePatterns;
+  /** Set when no value read from data reached the scale's domain, only
+   *  values of a unit written by hand (`Tone("muted")`): the unit declared
+   *  its values, and the scale gets no legend. */
+  declared?: true;
+};
+
+/** The domain of a color scale: the values of one unit ({@link colorKey})
+ *  in the color scope that owns it, in first-seen order, and the scales
+ *  drawn over it, one per range its values are drawn with. Every range of
+ *  one domain gives a value the same place: a palette the same slot, a
+ *  gradient the same position. */
+type ColorDomain = ColorValues & {
+  /** The names its values answer to as a key of `scales` (`colorNames`):
+   *  what a `scales` entry's `color` matches. */
+  names: Set<string>;
+  /** The scale drawn over it with each range, by the range's value
+   *  ({@link rangeKey}), in first-seen order: ranges equal by value are
+   *  one scale. */
+  drawn: Map<string, ColorUnit>;
+  /** Whether a value read from data reached it, not only values of a unit
+   *  written by hand (`Tone("muted")`): a legend is drawn only for a scale
+   *  whose domain came from data. */
+  fromData?: boolean;
+  /** Whether a value that is a literal color reached it ({@link
+   *  isLiteralColor}), which is drawn as itself and so is not one of its
+   *  `values`. */
+  literalColors?: boolean;
+};
+
+/** Ids for the parts of a range that have no value to compare (a
+ *  function, a mark a pattern repeats): each compares by identity. */
+const opaqueIds = new WeakMap<object, number>();
+let nextOpaqueId = 0;
+const rangeKeys = new WeakMap<object, string>();
+
+/** A color range's value as a string, so two ranges stated apart compare
+ *  equal when they state the same thing: a statement equal to the range it
+ *  would inherit draws the same scale. A part with no plain value (a
+ *  function, a pattern's mark) is compared by identity. */
+const rangeKey = (range: ColorConfig): string => {
+  let key = rangeKeys.get(range);
+  if (key === undefined) {
+    key = JSON.stringify(range, (_, v: unknown) => {
+      const opaque =
+        typeof v === "function" ||
+        (typeof v === "object" &&
+          v !== null &&
+          !Array.isArray(v) &&
+          Object.getPrototypeOf(v) !== Object.prototype &&
+          Object.getPrototypeOf(v) !== null);
+      if (!opaque) return v;
+      let id = opaqueIds.get(v as object);
+      if (id === undefined) opaqueIds.set(v as object, (id = nextOpaqueId++));
+      return `#opaque${id}`;
+    });
+    rangeKeys.set(range, key);
+  }
+  return key;
+};
+
+/** Whether each string seen is a literal color, so a column of colors is
+ *  parsed once per distinct value. */
+const literalColors = new Map<string, boolean>();
+
+/** Whether a value is written as a literal CSS color: it starts as a hex,
+ *  `rgb` or `hsl` color does, and a hex one parses, so a category such as
+ *  `"#1"` is not one. A named color (`"red"`) is not one either, since a
+ *  column of categories may hold such words. Such a value is drawn as
+ *  itself under every range: it never joins a color domain, so it takes no
+ *  slot of a palette and no legend entry (`collectColorValues`), and a
+ *  scale that misses a value draws it as it is (`resolveColorChannel`). */
+const isLiteralColor = (color: unknown): boolean => {
+  if (typeof color !== "string") return false;
+  let known = literalColors.get(color);
+  if (known === undefined) {
+    // Only the hex form is checked by parsing: `rgb(` and `hsl(` take CSS
+    // the parser does not read (`rgb(var(--brand))`), and no category is
+    // written that way.
+    known =
+      color.startsWith("rgb") ||
+      color.startsWith("hsl") ||
+      (color.startsWith("#") && parseColor(color) !== undefined);
+    literalColors.set(color, known);
+  }
+  return known;
 };
 
 /** The unit a color value comes from, which keys its scale within a scope
@@ -228,14 +339,17 @@ const colorKey = (value: unknown): string => {
 };
 
 /** The values a color scale maps, in first-seen order (`seen` is their
- *  membership index), the columns they are read from, and the levels each
+ *  membership index), the columns they are read from, the levels each
  *  value's column declares (`HasLevels`), `undefined` for a column with
- *  none. */
+ *  none, and the value each value's column of numbers diverges from
+ *  (`HasMidpoint` on a unit with no levels, `Trait.diverging(midpoint)`),
+ *  `undefined` for a column with none. */
 type ColorValues = {
   values: unknown[];
   seen: Set<unknown>;
   fields: Set<string>;
   orders: Set<HasLevels | undefined>;
+  midpoints: Set<number | undefined>;
 };
 
 const emptyColorValues = (): ColorValues => ({
@@ -243,13 +357,231 @@ const emptyColorValues = (): ColorValues => ({
   seen: new Set(),
   fields: new Set(),
   orders: new Set(),
+  midpoints: new Set(),
 });
 
-/** Add `fields` to the columns `unit` maps (`ColorUnit.fields`), after the
- *  ones it has. */
-const mergeFields = (unit: ColorUnit, fields: Iterable<string>): void => {
-  unit.fields ??= new Set();
-  for (const field of fields) unit.fields.add(field);
+/** Whether a `scales` option states a range: an entry's or a kind key's
+ *  `color`, or an entry's `font`. */
+const statesRange = (scales: Scales | undefined): boolean =>
+  typeof scales === "object" &&
+  Object.values(scales).some(
+    (entry) =>
+      entry?.color !== undefined ||
+      (entry as ScaleEntry | undefined)?.font !== undefined
+  );
+
+/** The `part` each of `statements` (nearest first) states in an entry one
+ *  of `names` answers to, nearest first, at most one per statement: a
+ *  field's own entry, never a kind key. */
+function* partsAround<P extends "color" | "font">(
+  statements: readonly Scales[],
+  names: ReadonlySet<string>,
+  part: P
+): Generator<{ key: string; value: NonNullable<ScaleEntry[P]> }> {
+  for (const scales of statements) {
+    if (typeof scales !== "object") continue;
+    for (const [key, entry] of Object.entries(scales)) {
+      const value = (entry as ScaleEntry | undefined)?.[part];
+      if (!isKindKey(key) && value !== undefined && names.has(key)) {
+        yield { key, value: value as NonNullable<ScaleEntry[P]> };
+        break;
+      }
+    }
+  }
+}
+
+/** The font ranges already checked against the IR, so a range a theme
+ *  states is checked once, not once per text it sizes. */
+const checkedFonts = new WeakSet<object>();
+
+/** The font ranges `statements` (nearest first) state in an entry one of
+ *  `names` answers to, nearest first ({@link partsAround}). There is no
+ *  kind key for a font. */
+const fontRangesAround = (
+  statements: readonly Scales[],
+  names: ReadonlySet<string>
+): FontRange[] => {
+  const out: FontRange[] = [];
+  for (const { key, value: font } of partsAround(statements, names, "font")) {
+    if (!checkedFonts.has(font)) {
+      Frontend.checkStrategy("Font", font, `scales.${key}.font`);
+      checkedFonts.add(font);
+    }
+    out.push(font);
+  }
+  return out;
+};
+
+/** The statements every render is drawn inside, outermost: the light
+ *  theme (`ast/theme.ts`), as if a chart around the render stated it. */
+export const OUTERMOST_STATEMENTS: readonly Scales[] = [Theme.light];
+
+/** Whether a domain holds numbers, which a gradient maps. */
+const hasNumbers = (domain: Pick<ColorDomain, "values">): boolean =>
+  domain.values.some((v) => typeof v === "number");
+
+/**
+ * The paint a value of a unit written by hand (`Tone("muted")`,
+ * `isUnitValue`) is drawn with under `statements` (nearest first): the
+ * range of its unit found as any value's is ({@link rangeAround}), at the
+ * value's place among the levels the unit declares. A palette entry that
+ * is itself such a value is resolved the same way, so
+ * `Color.palette({ yes: Tone("accent") })` draws the theme's accent; a
+ * loop is an error. Under a gradient the value is placed among the numbers
+ * its unit declares; undefined when the unit declares none.
+ */
+const roleColor = (
+  value: DatumValueImpl,
+  statements: readonly Scales[],
+  seen: readonly unknown[] = []
+): PalettePaint | undefined => {
+  const v: unknown = value.datum;
+  if (isLiteralColor(v)) return v as string;
+  const levels = (value.fieldType?.HasLevels?.levels ?? []).filter(
+    (level) => !isLiteralColor(level)
+  );
+  const range = rangeAround(statements, {
+    names: new Set(colorNames(value)),
+    values: levels.length > 0 ? [...levels] : [v],
+  });
+  if (range._tag === "gradient") {
+    // A hand-written value has no collected domain, so a gradient places
+    // it among the numbers its unit declares.
+    const numbers = levels.filter((l): l is number => typeof l === "number");
+    if (typeof v !== "number" || numbers.length === 0) return undefined;
+    return createGradientScale(range, [
+      Math.min(...numbers),
+      Math.max(...numbers),
+    ])(v);
+  }
+  const i = Math.max(0, levels.indexOf(v as Level));
+  const paint = assignPaletteColor(range, String(v), i);
+  if (!isUnitValue(paint)) return paint;
+  const key = `${(paint as DatumValueImpl).fieldType?.HasUnit?.unit}:${String(getValue(paint))}`;
+  if (seen.includes(key))
+    throw new Error(
+      `[gofish] the color of ${key} refers back to itself through ` +
+        `${seen.join(" -> ")}: a palette entry that is a value of a unit ` +
+        `must reach a color.`
+    );
+  return roleColor(paint as DatumValueImpl, statements, [...seen, key]);
+};
+
+/** `range` with each palette entry that is a value of a unit written by
+ *  hand replaced by the paint it resolves to under `statements`
+ *  ({@link roleColor}), so the scale draws, and compares by, the paints
+ *  its scope gives them. */
+const resolveRoleEntries = (
+  range: ColorConfig,
+  statements: readonly Scales[]
+): ColorConfig => {
+  if (range._tag !== "palette" || typeof range.values === "string")
+    return range;
+  const values = range.values;
+  const has = Array.isArray(values)
+    ? values.some(isUnitValue)
+    : Object.values(values).some(isUnitValue);
+  if (!has) return range;
+  const at = (p: PalettePaint): PalettePaint =>
+    isUnitValue(p)
+      ? (roleColor(p as unknown as DatumValueImpl, statements) ?? "none")
+      : p;
+  return {
+    ...range,
+    values: Array.isArray(values)
+      ? values.map(at)
+      : Object.fromEntries(Object.entries(values).map(([k, p]) => [k, at(p)])),
+  };
+};
+
+/** The color range `statements` (nearest first, the theme outermost,
+ *  `OUTERMOST_STATEMENTS`) give the values of `domain`: the nearest that
+ *  states a `color` in an entry its values answer to, else the nearest that
+ *  states one for its kind of values (`continuous` for a domain with
+ *  numbers, `discrete` for any other). A field's own entry comes before
+ *  every kind key, however near. A gradient maps numbers, so over a domain
+ *  with none it is passed over. The outermost theme states both kind keys,
+ *  so every domain finds one. */
+const rangeAround = (
+  statements: readonly Scales[],
+  domain: Pick<ColorDomain, "names" | "values">
+): ColorConfig => {
+  const numbers = hasNumbers(domain);
+  for (const { value } of partsAround(statements, domain.names, "color"))
+    if (numbers || (value as ColorConfig)._tag !== "gradient")
+      return value as ColorConfig;
+  const kind = numbers ? "continuous" : "discrete";
+  for (const scales of statements) {
+    const color = typeof scales === "object" ? scales[kind]?.color : undefined;
+    if (color !== undefined) return color;
+  }
+  throw new Error(
+    `[gofish] no statement around a mark states a ${kind} color; the ` +
+      `outermost theme states both.`
+  );
+};
+
+/** Throw when a field's own entry states a color for a field whose values
+ *  are all literal colors: they are drawn as themselves ({@link
+ *  isLiteralColor}), so the range would draw nothing. */
+const checkLiteralColorField = (
+  statements: readonly Scales[],
+  domain: ColorDomain
+): void => {
+  if (!domain.literalColors || domain.values.length > 0) return;
+  for (const { key } of partsAround(statements, domain.names, "color"))
+    throw new Error(
+      `[gofish] scales.${key} states a color, but the values of \`${key}\` ` +
+        `are colors and are drawn as themselves: delete scales.${key}.color.`
+    );
+};
+
+/** The scale drawn over `domain` with `range`, made the first time a mark
+ *  is drawn with it and added to `found`. A palette gives each value its place in the domain: its values in
+ *  first-seen order, or in the order of their columns' levels when every
+ *  value comes from a column with declared levels and those levels are the
+ *  same list, so the legend follows the order the schema declares. A
+ *  gradient's `scaleFn` is made once the
+ *  keyed domains are built (`GoFishNode.fitColorDomains`). */
+const drawnScale = (
+  domain: ColorDomain,
+  config: ColorConfig,
+  found: PaintsFound
+): ColorUnit => {
+  const key = rangeKey(config);
+  const known = domain.drawn.get(key);
+  if (known !== undefined) return known;
+  const unit: ColorUnit = {
+    fields: new Set(domain.fields),
+    ...(domain.fromData ? {} : { declared: true as const }),
+  };
+  unit.colorConfig = config;
+  if (config._tag !== "gradient") {
+    // Levels compare by value: each column read from the wire has its own
+    // copy of its unit's levels.
+    // TODO(#996): a default diverging palette for a column with
+    // HasMidpoint, neutral at the midpoint.
+    const { orders, values } = domain;
+    const [order] = orders;
+    const oneOrder =
+      order !== undefined &&
+      [...orders].every(
+        (o) =>
+          o !== undefined &&
+          o.levels.length === order.levels.length &&
+          o.levels.every((level, i) => level === order.levels[i])
+      );
+    const ordered = oneOrder
+      ? orderByLevels([...domain.fields].join(", "), order, values)
+      : values;
+    const color = (unit.color = new Map());
+    ordered.forEach((value, i) =>
+      color.set(value, assignPaletteColor(config, String(value), i))
+    );
+  }
+  domain.drawn.set(key, unit);
+  found.scales.push(unit);
+  return unit;
 };
 
 /** A data-valued paint: a color read from data, which a color scale
@@ -258,10 +590,6 @@ export type DataPaint = Exclude<MaybeValue<string>, string>;
 
 export type RenderSession = {
   tokenContext: TokenContext;
-  /** The render's own color statement (its `colorConfig`), applied at the
-   *  render root unless the root states one of its own. The color scales
-   *  live on the scopes that own them (`GoFishNode.ownColorScales`). */
-  colorConfig?: ColorConfig;
   /** The render's union-find of unknown units (measure.ts): the unit
    *  variable of each quantity and what it is bound to, for the whole
    *  figure. Created on first use by the type walk
@@ -561,6 +889,16 @@ export type Lower = (
   children: DisplayList.DisplayItem[],
   node: GoFishNode
 ) => DisplayList.DisplayItem[];
+
+/** A `chart`'s or a `layer`'s `background` as written: the paint of the
+ *  page under its whole box, or a record of that paint and how many pixels
+ *  past the box the page reaches on each side (`padding`, default 0). */
+export type Background = PaintValue | { fill: PaintValue; padding?: number };
+
+/** A `chart`'s or a `layer`'s `background` as a node holds it: the paint of
+ *  the page under its whole box, and how many pixels past the box the page
+ *  reaches on each side. */
+export type Page = { fill: PaintValue; padding: number };
 
 /** The paints and patterns of a node that has none, shared. */
 const NO_PAINTS: readonly (PaintValue | undefined)[] = Object.freeze([]);
@@ -1002,12 +1340,12 @@ export class GoFishNode {
    *  its rows. The color pass binds every data value among them to its
    *  scale (`resolveColorScale`), a pattern's data background and the data
    *  paints of its unit included ({@link dataPaints}). */
-  public readonly paints: readonly (PaintValue | undefined)[];
+  public paints: readonly (PaintValue | undefined)[];
   /** The patterns among its paints, each built over its rows where its mark
    *  read its channels. Their units are part of its drawing: their data
    *  paints are bound in this node's scope ({@link dataPaints}), and
    *  `layoutPatterns` lays them out. */
-  public readonly patterns: readonly ResolvedPattern[];
+  public patterns: readonly ResolvedPattern[];
   /** The style of the first item this node painted itself that puts down
    *  paint (a fill or a stroke), at rest, before any paint-time animation.
    *  Cleared by every `layout()` and set by the node's first lowering after
@@ -1015,7 +1353,6 @@ export class GoFishNode {
    *  (not yet lowered, silenced, or no own paint, as on a compositor). Its
    *  labels lower after it and read it (see `autoLabelColorForStyle`). */
   public paintedStyle?: DisplayList.Style;
-  public colorConfig?: ColorConfig;
   public _labels?: LabelSpec[];
   /** Where a `.label()` with no `placement` goes (see the constructor). */
   public labelPlacement?: LabelPlacement | "outline";
@@ -1151,6 +1488,22 @@ export class GoFishNode {
    * elaboration reads it and clears it.
    */
   public _chromeRequest?: { axes?: AxesOptions; legend?: ChromeRing };
+  /** Set on the node a `chart()` or `layer()` with a `background` resolves
+   *  to ({@link setBackground}): the page under its whole box, its paint
+   *  and its padding. Chrome elaboration draws it as the outermost ring, a
+   *  rect nested around everything else the node draws, its chrome
+   *  included, with that padding, and painted below it. */
+  public _background?: Page;
+  /** Give the node a page ({@link _background}). The page is part of its
+   *  drawing, so its paint is one of the node's `paints`: the color pass
+   *  binds it in the node's own scope, and lays out its pattern. */
+  public setBackground(page: Page | undefined): void {
+    if (page === undefined) return;
+    this._background = page;
+    this.paints = [...this.paints, page.fill];
+    if (isResolvedPattern(page.fill))
+      this.patterns = [...this.patterns, page.fill];
+  }
   /** Explicit key→node map for ordinal axis label positioning. Set by
    * operators (e.g. table) whose domain keys differ from children's .key. */
   public _ordinalKeyMap?: Record<string, GoFishNode>;
@@ -1387,65 +1740,80 @@ export class GoFishNode {
     return own;
   }
 
-  /** Each data paint of this node's drawing ({@link dataPaints}) with the
-   *  scale the color pass gave it ({@link colorScaleOf}), as the pass
-   *  bound them. */
-  private boundPaints(): [DataPaint, ColorUnit][] {
-    return this.paintHolders().flatMap((h) => [...(h._paintScales ?? [])]);
+  /** Set by {@link resolveColorScale} on every node that holds data
+   *  paints ({@link heldDataPaints}): the domain each is in, before the
+   *  pass finds its range. */
+  private _paintDomains?: Map<DataPaint, ColorDomain>;
+
+  /** Each data paint of this node's drawing ({@link dataPaints}) with its
+   *  domain, as the pass bound them. */
+  private paintDomains(): [DataPaint, ColorDomain][] {
+    return this.paintHolders().flatMap((h) => [...(h._paintDomains ?? [])]);
   }
 
-  /** The values each color scale maps, collected in one walk of this
-   *  subtree in first-seen order ({@link ColorValues}). The color pass
-   *  reads them from the render root once ({@link colorValuesOf}). */
-  private collectColorValues(): Map<ColorUnit, ColorValues> {
-    const out = new Map<ColorUnit, ColorValues>();
+  /** Add the value of every data paint of this subtree to its domain, in
+   *  first-seen order: a node's own before its children's, the children
+   *  in order. A value of a unit written by hand (`Tone("muted")`,
+   *  `isUnitValue`) adds the values its unit declares, its levels in
+   *  order, and never itself: the unit declares its values, so there is
+   *  nothing to collect. A domain any other value reaches came from data
+   *  (`fromData`). */
+  private collectColorValues(): void {
+    const add = (domain: ColorDomain, val: unknown) => {
+      if (isLiteralColor(val)) {
+        domain.literalColors = true;
+        return;
+      }
+      if (domain.seen.has(val)) return;
+      domain.seen.add(val);
+      domain.values.push(val);
+    };
     const visit = (n: GoFishNode) => {
-      for (const [paint, scale] of n.boundPaints()) {
-        let v = out.get(scale);
-        if (v === undefined) out.set(scale, (v = emptyColorValues()));
-        const val = getValue(paint);
-        if (!v.seen.has(val)) {
-          v.seen.add(val);
-          v.values.push(val);
+      for (const [paint, domain] of n.paintDomains()) {
+        if (isUnitValue(paint))
+          for (const level of paint.fieldType!.HasLevels?.levels ?? [])
+            add(domain, level);
+        else {
+          add(domain, getValue(paint));
+          domain.fromData = true;
         }
         const field = getValueField(paint);
-        if (field !== undefined) v.fields.add(field);
-        v.orders.add(getValueFieldType(paint)?.HasLevels);
+        if (field !== undefined) domain.fields.add(field);
+        const type = getValueFieldType(paint);
+        domain.orders.add(type?.HasLevels);
+        domain.midpoints.add(
+          type?.HasLevels === undefined ? type?.HasMidpoint?.at : undefined
+        );
       }
       for (const child of n.children)
         if (child instanceof GoFishNode) visit(child);
     };
     visit(this);
-    return out;
-  }
-
-  /** On the render root, during the color pass: the values each scale
-   *  maps, collected on first use ({@link collectColorValues}). */
-  private _colorValues?: Map<ColorUnit, ColorValues>;
-
-  /** The values `scale` maps, wherever they are under the render root:
-   *  a scale's domain, whatever node states its range. */
-  private colorValuesOf(scale: ColorUnit): ColorValues {
-    const root = this._colorScopes!.at(-1)!;
-    root._colorValues ??= root.collectColorValues();
-    return root._colorValues.get(scale) ?? emptyColorValues();
   }
 
   /** On a color scope (the render root, and a chart or layer that owns
-   *  scales, `scales`): its color scales, one per unit its values come
-   *  from ({@link colorKey}), in first-seen order. Made by
+   *  scales, `scales`): the domains of its color scales, one per unit its
+   *  values come from ({@link colorKey}), in first-seen order. Made by
    *  {@link resolveColorScale}. */
-  private _colorScales?: Map<string, ColorUnit>;
-  /** The color scales this node owns (the render root's, or those its
-   *  `scales` names), once the color pass made them: what its legend
-   *  draws. */
+  private _colorScales?: Map<string, ColorDomain>;
+  /** The color scales drawn over the domains this node owns (the render
+   *  root's, or those its `scales` names), once the color pass made them:
+   *  what its legend draws, one entry per range each domain is drawn
+   *  with. */
   public ownColorScales(): ColorUnit[] {
-    return [...(this._colorScales?.values() ?? [])];
+    return [...(this._colorScales?.values() ?? [])].flatMap((d) => [
+      ...d.drawn.values(),
+    ]);
   }
   /** Set by {@link resolveColorScale} on every node it visits: the color
    *  scopes around this node, nearest first, itself included, out to the
    *  render root. */
   private _colorScopes?: readonly GoFishNode[];
+  /** Set by {@link resolveColorScale} on every node it visits: the
+   *  `scales` records around this node that state a color (an entry's
+   *  `color` or a kind key's), nearest first, its own included. A node
+   *  that states none shares its parent's list. */
+  private _statements?: readonly Scales[];
 
   /** The color scope a color value of this node is mapped in: the nearest
    *  scope around it that owns the value's scale (`scales`,
@@ -1459,44 +1827,56 @@ export class GoFishNode {
    *  paints ({@link heldDataPaints}): the scale each is drawn with. */
   private _paintScales?: Map<DataPaint, ColorUnit>;
 
-  /** The color scale a data paint this node holds is drawn with: the scale
-   *  of its unit ({@link colorKey}) in the color scope of the node whose
-   *  drawing it is ({@link colorScopeOf}), as the color pass found it. A
-   *  node of a pattern's unit holds its paints in the scope of the node the
-   *  pattern paints. Undefined for a paint the pass did not see on this
-   *  node (a node made after it, or a paint borrowed from another node,
-   *  which is drawn with the node it is borrowed from). */
+  /** The color scale a data paint this node holds is drawn with: the
+   *  domain of its unit ({@link colorKey}) in the color scope of the node
+   *  whose drawing it is ({@link colorScopeOf}), with the range the
+   *  nearest statement around that node gives, as the color pass found
+   *  them. A node of a pattern's unit holds its paints in the scope of the
+   *  node the pattern paints. Undefined for a paint the pass did not see
+   *  on this node (a node made after it, or a paint borrowed from another
+   *  node, which is drawn with the node it is borrowed from). */
   public colorScaleOf(paint: DataPaint): ColorUnit | undefined {
     return this._paintScales?.get(paint);
   }
 
   /**
-   * Resolve the color scales of this subtree. A color scale belongs to a
-   * scope (the render root, or a chart whose `scales` names the values'
-   * column) and to a unit: within a scope, the values of each column have
-   * a scale of their own ({@link colorKey}), so a domain never mixes
-   * columns. Every data-valued paint of every node (its `paints`: a fill,
-   * a stroke) is bound here, once per node that holds it, to the scale of
-   * its unit in that node's scope, and is drawn through that scale
-   * ({@link colorScaleOf}, read by `resolvePaint`, `ast/paint.ts`): so one
-   * paint object held by nodes in two scopes is drawn by each scope's own
-   * scale. A color statement (a chart's `color`,
-   * `colorConfig`) gives the range of the scales of the values under it;
-   * the domain is every value of that unit in its scope, wherever the
-   * statement is, so sibling charts that state one gradient or one
-   * palette on one column share one extent and one assignment (#1422).
+   * Resolve the color scales of this subtree. A color scale is a domain
+   * and a range, found apart.
+   *
+   * The domain belongs to a scope (the render root, or a chart whose
+   * `scales` states a domain for the values' column) and to a unit: within
+   * a scope, the values of each column have a domain of their own
+   * ({@link colorKey}), so a domain never mixes columns. It is every value
+   * of that unit in its scope, wherever the marks are, so sibling charts
+   * share one extent and one assignment (#1422).
+   *
+   * The range is found from the mark: the nearest `scales` around the
+   * node that holds the paint and states a `color` for its unit, else the
+   * nearest that states one for its kind of values (`continuous` for a
+   * domain with numbers, `discrete` for any other), else the default
+   * range. A statement changes what it states and inherits the rest
+   * (#1324): a nested chart that states only a color draws its own
+   * subtree in it over the domain around it, so a palette gives a value
+   * the same slot in every range of its domain. Ranges equal by value are
+   * one scale ({@link rangeKey}), so a statement equal to the one it
+   * would inherit changes nothing.
+   *
+   * Every data-valued paint of every node (its `paints`: a fill, a stroke)
+   * is bound here, once per node that holds it, and is drawn through its
+   * scale ({@link colorScaleOf}, read by `resolvePaint`, `ast/paint.ts`):
+   * so one paint object held by nodes in two scopes, or under two ranges,
+   * is drawn by each one's own scale.
    *
    * A pattern is a paint like a color. The data paints of a pattern's unit
    * and its data background are the drawing of the node it paints, so they
-   * are bound in that node's scope ({@link dataPaints}). A palette of
-   * patterns is the range of a categorical scale, keyed and scoped like a
-   * palette of colors. The walk returns what `layoutPatterns` lays out
-   * next: every pattern the tree paints with, its units' own included, and
-   * every scale it made, whose palette patterns are built per scale.
+   * are bound in that node's scope, under its statements ({@link
+   * dataPaints}). A palette of patterns is the range of a categorical
+   * scale, keyed and scoped like a palette of colors. The walk returns
+   * what `layoutPatterns` lays out next: every pattern the tree paints
+   * with, its units' own included, and every scale it made, whose palette
+   * patterns are built per scale.
    */
   public resolveColorScale(): PaintsFound {
-    const session = this.getRenderSession();
-    this._colorValues = undefined;
     const found: PaintsFound = { patterns: [], scales: [] };
     const gather = (patterns: readonly ResolvedPattern[]) => {
       for (const p of patterns) {
@@ -1504,132 +1884,235 @@ export class GoFishNode {
         for (const n of breadthFirst(p.unit)) gather(n.patterns);
       }
     };
-    // Every scale exists before any statement is applied, so a statement
-    // maps each value it reaches into the scale that owns it.
-    for (const n of breadthFirst(this)) {
-      const outer = n === this ? [] : n.parent!._colorScopes!;
+    // Every domain exists before any value is read, so each value is read
+    // into the domain of the scope that owns it.
+    const nodes = [...breadthFirst(this)];
+    for (const n of nodes) {
+      const parent = n === this ? undefined : n.parent!;
+      const outer = parent?._colorScopes ?? [];
       const isScope = n === this || startsScope(n._scales);
       n._colorScales = isScope ? new Map() : undefined;
       n._colorScopes = isScope ? [n, ...outer] : outer;
+      // Made again each render: the parent's are already made (breadth first).
+      n._statements = undefined;
+      n.statements();
       gather(n.patterns);
       for (const h of n.paintHolders()) {
         const held = h.heldDataPaints();
-        h._paintScales = held.length > 0 ? new Map() : undefined;
+        h._paintDomains = held.length > 0 ? new Map() : undefined;
         for (const paint of held) {
-          const scales = n.colorScopeOf(paint)._colorScales!;
+          const domains = n.colorScopeOf(paint)._colorScales!;
           const key = colorKey(paint);
-          let unit = scales.get(key);
+          let domain = domains.get(key);
+          if (domain === undefined)
+            domains.set(
+              key,
+              (domain = {
+                ...emptyColorValues(),
+                names: new Set(),
+                drawn: new Map(),
+              })
+            );
+          for (const name of colorNames(paint)) domain.names.add(name);
+          h._paintDomains!.set(paint, domain);
+        }
+      }
+    }
+    this.collectColorValues();
+    // Then each paint takes the scale of its domain under the range around
+    // its node. Nodes under the same statements share one list of them, so
+    // the range is looked up once per list and domain.
+    const drawnUnder = new WeakMap<
+      readonly Scales[],
+      Map<ColorDomain, ColorUnit>
+    >();
+    for (const n of nodes) {
+      const statements = n._statements!;
+      let byDomain = drawnUnder.get(statements);
+      if (byDomain === undefined)
+        drawnUnder.set(statements, (byDomain = new Map()));
+      for (const h of n.paintHolders()) {
+        h._paintScales = h._paintDomains === undefined ? undefined : new Map();
+        for (const [paint, domain] of h._paintDomains ?? []) {
+          let unit = byDomain.get(domain);
           if (unit === undefined) {
-            scales.set(key, (unit = { color: new Map() }));
-            found.scales.push(unit);
+            checkLiteralColorField(statements, domain);
+            unit = drawnScale(
+              domain,
+              resolveRoleEntries(rangeAround(statements, domain), statements),
+              found
+            );
+            byDomain.set(domain, unit);
           }
           h._paintScales!.set(paint, unit);
         }
       }
     }
-    const config = session.colorConfig;
-    // The render's own statement is applied at the root, unless the root
-    // states one of its own.
-    if (this.colorConfig === undefined && config !== undefined)
-      this._applyColorConfig(config);
-    this.resolveColorScaleUnder();
     return found;
   }
 
-  /** {@link resolveColorScale} over this subtree: apply each statement
-   *  where it is made, then give each value no statement gave a color the
-   *  default range. */
-  private resolveColorScaleUnder(): void {
-    // A statement is applied where it is made; below it, every value it
-    // reaches is already in its scale's domain.
-    if (this.colorConfig !== undefined)
-      this._applyColorConfig(this.colorConfig);
-    // A value whose scale no statement gave a color for it (none around
-    // it, or a gradient, which maps only numbers) takes the default range:
-    // cycle color6, skip literal CSS colors.
-    for (const [paint, unit] of this.boundPaints()) {
-      const color: unknown = getValue<string>(paint);
-      const isLiteralColor =
-        typeof color === "string" &&
-        (color.startsWith("#") ||
-          color.startsWith("rgb") ||
-          color.startsWith("hsl"));
-      if (isLiteralColor || !unit.color) continue;
-      if (!unit.color.has(color))
-        unit.color.set(color, color6[unit.color.size % 6]);
-      // The scale describes which fields it maps, not just which values:
-      // a color read from a named field carries that field (its
-      // provenance).
-      const field = getValueField(paint);
-      if (field !== undefined) (unit.fields ??= new Set()).add(field);
-    }
-    this.children.forEach((child) => {
-      if (child instanceof GoFishNode) child.resolveColorScaleUnder();
-    });
-  }
-
-  /** The color scales of the values in this subtree. */
-  private colorScalesUnder(): Set<ColorUnit> {
-    const out = new Set<ColorUnit>();
+  /**
+   * Bind the values of a unit written by hand (`Tone("muted")`) that nodes
+   * made after the color pass hold: the chrome and labels elaboration adds
+   * (an axis's ticks and text, a legend's labels, a `.label()`'s text),
+   * whose default paints refer to roles. Such a value never joins a
+   * domain (its unit declares its values), so binding it late changes no
+   * scale: it is drawn with the paint the statements around its node give
+   * it ({@link roleColor}), as the pass would have. A node the pass did
+   * not visit takes its parent's color scopes and statements, its own
+   * `scales` first. Run once, before lowering.
+   */
+  public bindRolePaints(): void {
     for (const n of breadthFirst(this))
-      for (const [, scale] of n.boundPaints()) out.add(scale);
-    return out;
+      for (const h of n.paintHolders())
+        for (const paint of h.heldDataPaints()) {
+          if (!isUnitValue(paint) || h._paintScales?.has(paint)) continue;
+          const drawn = roleColor(paint, n.statements());
+          (h._paintScales ??= new Map()).set(paint, {
+            color: new Map(
+              drawn === undefined ? [] : [[getValue(paint), drawn]]
+            ),
+            declared: true,
+          });
+        }
   }
 
-  /** Give the color scales of the values under this node the range
-   *  `colorConfig` states. */
-  private _applyColorConfig(colorConfig: ColorConfig): void {
-    // A scale's domain is every value it maps, wherever it is in the
-    // scale's scope, so it is read from the render root, collected once per
-    // pass (`colorValuesOf`), whatever node states the range.
-    for (const unit of this.colorScalesUnder()) {
-      // The first statement to reach a scale gives its range, a palette's
-      // or a gradient's.
-      if (unit.resolved) continue;
-      const { values, fields, orders } = this.colorValuesOf(unit);
-      if (colorConfig._tag === "gradient") {
-        const numericKeys = values.filter((k) => typeof k === "number");
-        // A gradient maps numbers: a scale with no numeric value stays
-        // categorical.
-        if (numericKeys.length === 0) continue;
-        const min = Math.min(...numericKeys);
-        const max = Math.max(...numericKeys);
-        // Upgrade the scale to a continuous color scale: one scaleFn over
-        // [min, max], the source of truth for both mark fills and the
-        // colorbar legend. The per-value `color` Map is not used for
-        // gradients.
-        unit.scaleFn = createGradientScale(colorConfig, [min, max]);
-        unit.domain = [min, max];
-        unit.resolved = true;
-        mergeFields(unit, fields);
-        delete unit.color;
-      } else {
-        mergeFields(unit, fields);
-        // The domain lists its values in first-seen order, or in the order
-        // of their columns' levels when every value comes from a column
-        // with declared levels and those levels are the same list, so the
-        // legend follows the order the schema declares. Levels compare by
-        // value: each column read from the wire has its own copy of its
-        // unit's levels.
-        // TODO(#996): a diverging palette driven by HasMidpoint.
-        const [order] = orders;
-        const oneOrder =
-          order !== undefined &&
-          [...orders].every(
-            (o) =>
-              o !== undefined &&
-              o.levels.length === order.levels.length &&
-              o.levels.every((level, i) => level === order.levels[i])
+  /** The `scales` statements around this node that state a range,
+   *  nearest first, which the color pass set (`resolveColorScale`); for a
+   *  node made after the pass, its own `scales` first and then its
+   *  parent's. */
+  private statements(): readonly Scales[] {
+    if (this._statements !== undefined) return this._statements;
+    const around = this.parent?.statements() ?? OUTERMOST_STATEMENTS;
+    return (this._statements = statesRange(this._scales)
+      ? [this._scales!, ...around]
+      : around);
+  }
+
+  /**
+   * The font a text at this node is drawn in, given its `font` option
+   * (`font`: a value of a unit such as `TextStyle("title")`, a value read
+   * from a column, a literal font, or nothing) and its text style
+   * (`style`, the default its kind of mark or guide refers to, as
+   * `TextStyle("body")` for a `text`). A value is read through the font
+   * ranges stated for its unit in the statements around this node, as a
+   * color is ({@link fontRangesAround}, `fontThrough`); a field the font
+   * leaves out is filled in from the style. `what` names the option for a
+   * message.
+   */
+  public font(
+    font: unknown,
+    style: DatumValueImpl,
+    what: string
+  ): ResolvedFont {
+    const statements = this.statements();
+    const through = (v: DatumValueImpl): PartialFont =>
+      fontThrough(
+        getValue(v),
+        v.fieldType?.HasLevels?.levels ?? [],
+        fontRangesAround(statements, new Set(colorNames(v)))
+      );
+    const own: PartialFont =
+      font === undefined
+        ? {}
+        : isValue(font)
+          ? through(font as DatumValueImpl)
+          : isFontSpec(font)
+            ? literalFont(font, what)
+            : (() => {
+                throw new Error(
+                  `${what} is ${JSON.stringify(font)}. A font is a text ` +
+                    `style (TextStyle("title")), a field, or a literal ` +
+                    `font ({ size: 14, weight: 600 }).`
+                );
+              })();
+    return completeFont(fillFont(through(style), own), what);
+  }
+
+  /** The data values of this node that a range maps, whose columns a key
+   *  of `scales` can name: its data-valued paints ({@link dataPaints})
+   *  and a data-valued font, each with the part of a `scales` entry that
+   *  gives its range. */
+  public scaledValues(): ScaledValue[] {
+    const font = (this.args as { font?: unknown } | undefined)?.font;
+    const paints: ScaledValue[] = this.dataPaints().map((value) => ({
+      value,
+      part: "color",
+    }));
+    return isValue(font) ? [...paints, { value: font, part: "font" }] : paints;
+  }
+
+  /** Draw this node, made after the color pass to dress `content` (a ring
+   *  of chrome around a chart), in the scopes of the content: a chart's
+   *  axes and legends are the chart's, so a theme its `scales` states
+   *  restyles them too, though the ring is around the chart's node. */
+  public INTERNAL_dress(content: GoFishNode): void {
+    this._statements ??= content._statements;
+  }
+
+  /** The color a value of a unit written by hand (`Tone("muted")`) is
+   *  drawn with at this node: what its scopes' statements give it. For a
+   *  guide drawn straight into the display list (a polar axis), which has
+   *  no node of its own to hold the paint. */
+  public roleColor(value: DatumValueImpl): string | undefined {
+    const paint = roleColor(value, this.statements());
+    return typeof paint === "string" ? paint : undefined;
+  }
+
+  /**
+   * Fit the domain of every gradient the color pass made in this render
+   * (this node is its root), once the keyed domains are built, reading each
+   * scope's `scales` from them (`KeyedDomains.scalesOf`). A field has
+   * one domain in a scope, everything its marks occupy in that field on any
+   * channel: so a gradient's domain is the union of the values it colors
+   * and the keyed domains of its unit in the scope that owns it
+   * (`KeyedDomains.unitDomain`). A bar occupies 0 to its value, so a field
+   * drawn as bars and filled by itself has a gradient from 0, while a field
+   * drawn only as a fill keeps its own smallest to largest value. A domain
+   * the scope states replaces that (`scales: { v: { domain: [0, 100] } }`),
+   * and `Domain.extent().nice()` rounds it outward. Every gradient drawn
+   * over one domain spans the same interval. Over a field of numbers that
+   * diverges from a value (`Trait.diverging(midpoint)` on its unit, in every
+   * column the domain reads), each puts its middle stop there
+   * (`createGradientScale`).
+   */
+  public fitColorDomains(keyed: KeyedDomains): void {
+    for (const scope of breadthFirst(this)) {
+      if (scope._colorScales === undefined) continue;
+      const scales = keyed.scalesOf(scope);
+      for (const d of scope._colorScales.values()) {
+        const gradients = [...d.drawn.values()].filter(
+          (u) => u.colorConfig?._tag === "gradient"
+        );
+        if (gradients.length === 0) continue;
+        const rule = domainRule(statedDomain(scales, d.names));
+        let domain: [number, number];
+        if (rule.values !== undefined) domain = [...rule.values];
+        else {
+          const numbers = d.values.filter(
+            (v): v is number => typeof v === "number"
           );
-        const orderedKeys = oneOrder
-          ? orderByLevels([...unit.fields!].join(", "), order, values)
-          : values;
-        const color = (unit.color ??= new Map());
-        unit.resolved = true;
-        orderedKeys.forEach((key, i) => {
-          if (!color.has(key))
-            color.set(key, assignPaletteColor(colorConfig, String(key), i));
-        });
+          const occupied = keyed.unitDomain(scope, d.names);
+          if (occupied !== undefined) numbers.push(occupied.min, occupied.max);
+          domain = [Math.min(...numbers), Math.max(...numbers)];
+          if (rule.nice === true)
+            domain = d3Nice(domain[0], domain[1], DEFAULT_AXIS_TICKS.count) as [
+              number,
+              number,
+            ];
+        }
+        // A midpoint every column of the domain states; columns that state
+        // none, or different ones, give the gradient none.
+        const [midpoint] = d.midpoints;
+        const diverges = d.midpoints.size === 1 ? midpoint : undefined;
+        for (const unit of gradients) {
+          unit.domain = [...domain];
+          unit.scaleFn = createGradientScale(
+            unit.colorConfig as GradientScale,
+            domain,
+            diverges
+          );
+        }
       }
     }
   }
@@ -4106,6 +4589,7 @@ export class GoFishNode {
     options?: LabelOptions,
     call: object = {}
   ): this {
+    rejectRemovedFontOptions(options as Record<string, unknown>, ".label()");
     (this._labels ??= []).push({
       accessor,
       ...withKindValues(options),

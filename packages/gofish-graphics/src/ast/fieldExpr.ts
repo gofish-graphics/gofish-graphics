@@ -662,7 +662,10 @@ export type UnitSpec = UnitLike | { readonly [member: string]: UnitSpec };
  *  (a record of units, or nothing). */
 const hasUnitOf = (u: unknown): HasUnit | undefined => {
   if (typeof u === "string") return { unit: u, symbol: u };
-  if (u === null || typeof u !== "object") return undefined;
+  // A declared unit (`Unit("USD")`) is a function: it is called with a
+  // value to make a value of the unit.
+  if (u === null || (typeof u !== "object" && typeof u !== "function"))
+    return undefined;
   const t = (u as any).type;
   if (t !== null && typeof t === "object" && "HasUnit" in t) return t.HasUnit;
   if ("HasUnit" in u) return (u as any).HasUnit;

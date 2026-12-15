@@ -34,6 +34,7 @@ import { Extent, mapsDomain } from "../extent";
 import type { AxisMap } from "../domain";
 import { envFlag, room } from "../../util";
 import type { GoFishNode, RenderSession } from "../_node";
+import type { GlyphScale } from "../keyedDomains";
 import { fixedOverflow, warnLayout } from "../layoutWarnings";
 import { reachPast, type PlotForms } from "./plotForms";
 import { fromFrameStart, type AxisDirection } from "../axisDirection";
@@ -241,13 +242,10 @@ const inOneTiedUnit = (x: EqualMeasureAxis, y: EqualMeasureAxis): boolean => {
 const DUMP_SCOPES = envFlag("GOFISH_DUMP_SCOPES");
 
 /**
- * The room a glyph placed at a point is fit to: its unit's largest glyph
- * spans this many pixels.
- *
- * PLACEHOLDER (#1324): how a chart sets the range of a non-spatial scale (a
- * size scale's largest glyph, beside its color scales) is an open API
- * proposal. Until it lands, every glyph unit takes this one internal range,
- * read only here.
+ * The room a glyph placed at a point is fit to when its scope states no
+ * `size` for its unit: its unit's largest glyph spans this many pixels.
+ * It is the fallback for a glyph with nothing to fill, which no slot
+ * sizes; a `scales` entry's `size` replaces it (#1324).
  */
 const GLYPH_ROOM_PX = 30;
 
@@ -288,12 +286,16 @@ export class ScopeRegistry {
 
   /** Build each glyph unit's bounds (#972) from every glyph's room, by
    *  the key of its unit in its scale scope (`GoFishNode.glyphRooms`),
-   *  once, before the claim walk. `widthOf` is the unit's widest domain in
-   *  that scope (`KeyedDomains.unitWidth`). See
+   *  once, before the claim walk. `scaleOf` is what sizes the unit in that
+   *  scope (`KeyedDomains.glyphScale`). A unit with a glyph at a point, or
+   *  whose scope states a `size`, is bounded so that a glyph of the top
+   *  of its domain is that size, else {@link GLYPH_ROOM_PX}, long. The top
+   *  is its widest glyph, or, where the scope states the domain, a glyph
+   *  of the stated top (`KeyedDomains.drawnTop`). See
    *  [glyph sizes](/internals/core/underlying-space#glyph-sizes-and-lengths-of-the-space). */
   fitGlyphs(
     rooms: Iterable<readonly [string, GlyphRoom]>,
-    widthOf: (unit: string) => number
+    scaleOf: (unit: string) => GlyphScale
   ): void {
     const atPoint = new Set<string>();
     const glyphs = new Map<string, GlyphUnit>();
@@ -317,14 +319,16 @@ export class ScopeRegistry {
           room.span / room.width
         );
     }
-    for (const unit of atPoint) {
-      const domain = widthOf(unit);
-      if (!(domain >= 0))
+    for (const [unit, g] of glyphs) {
+      const { width, statedTop, size } = scaleOf(unit);
+      if (!atPoint.has(unit) && size === undefined) continue;
+      const top = statedTop ?? width;
+      if (!(top >= 0))
         throw new Error(
-          `[gofish:layout] the glyph unit "${unit}" has a domain ${domain} ` +
+          `[gofish:layout] the glyph unit "${unit}" has a domain ${top} ` +
             `wide: it must be finite and at least 0.`
         );
-      if (domain > 0) glyphs.get(unit)!.pointSigma = GLYPH_ROOM_PX / domain;
+      if (top > 0) g.pointSigma = (size ?? GLYPH_ROOM_PX) / top;
     }
     this.glyphs = glyphs;
   }
@@ -373,7 +377,8 @@ export class ScopeRegistry {
    * claims upward, and its layout reuses the solution ({@link fixedSolve}).
    * `key` names the keyed domain the node maps (`KeyedDomains.axisKey`), so
    * a render root with no size of its own can map that domain at the same σ
-   * ({@link keyedSigma}).
+   * ({@link keyedSigma}). `stated` is a σ its scope's `scales` fixes
+   * ({@link fit}).
    */
   solveFixed(
     node: GoFishNode,
@@ -381,11 +386,19 @@ export class ScopeRegistry {
     meta: ScopeMeta,
     space: UnderlyingSpace | undefined,
     forms: PlotForms | undefined,
-    plot: number
+    plot: number,
+    stated?: number
   ): ScopeSolution | undefined {
     const fitted =
       forms &&
-      this.fit(meta, node, space, forms.plot, { px: plot, limit: true });
+      this.fit(
+        meta,
+        node,
+        space,
+        forms.plot,
+        { px: plot, limit: true },
+        stated
+      );
     const scope = fitted?.scope;
     // The σ the box is read at: the scope's, else the σ at which the plot
     // fills the size (`Pwl.fill`), 0 where none does, and where a slot of
@@ -531,16 +544,32 @@ export class ScopeRegistry {
    * pixels with it warns falsely (35 lines in 26 stories). Whether a
    * coord's budget is a limit, and in which units, is open; until then a
    * coord does not warn, as before.
+   *
+   * A σ the scope's `scales` fixes (`stated`, an entry's `size`:
+   * `KeyedDomains.statedSigma`) is not solved: the claim's data lengths are
+   * pixels at it, so the claim is a claim of only pixels, laid out and
+   * warned about as one.
    */
   fit(
     meta: ScopeMeta,
     node: GoFishNode,
     space: UnderlyingSpace | undefined,
     claim: Extent | undefined,
-    { px, limit }: Slot
+    { px, limit }: Slot,
+    stated?: number
   ): Fitted | undefined {
     if (claim === undefined) return undefined;
     const maps = mapsDomain(space, claim);
+    if (maps && stated !== undefined) {
+      const scope = this.scopeAt(meta, space, claim, stated);
+      const at = Pwl.at(claim.width, stated);
+      if (limit)
+        warnLayout(
+          node,
+          fixedOverflow(node, meta.axis, Extent(Pwl.constant(at)), px)
+        );
+      return { scope, box: Pwl.overflows(at, px) ? at : px };
+    }
     let scope = maps ? this.solveScope(meta, space, claim, px) : undefined;
     if (scope === undefined) {
       if (limit) warnLayout(node, fixedOverflow(node, meta.axis, claim, px));

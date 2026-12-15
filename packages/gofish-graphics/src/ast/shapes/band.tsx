@@ -26,7 +26,6 @@
  *   gives each row's point (`rowPoints`), which lowering records where it
  *   draws it (`drawnRowPoints`), so a tooltip can focus one row of it.
  */
-import { color6 } from "../../color";
 import { shapeColor, resolvePaint, type PaintValue } from "../paint";
 import {
   curve as bezierCurve,
@@ -88,6 +87,7 @@ import { resolveColumn } from "../channels";
 import { groupFun } from "../groupExpr";
 import { setDrawnRowPoints } from "../displayList/drawnRowPoints";
 import { cellOn } from "../groupCell";
+import { DEFAULT_TONE } from "../roles";
 
 /** A band's or a path's two edges: functions of the parameter, in data
  *  units, over one domain (the parameter's extent). */
@@ -286,7 +286,7 @@ export const Band = ({
   rows,
   parameterQuantity,
   valueQuantity,
-  fill = color6[0],
+  fill = DEFAULT_TONE.accent,
   stroke,
   strokeWidth = closed ? 0 : 1,
   strokeDasharray,

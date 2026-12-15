@@ -1566,7 +1566,7 @@ class ChartBuilder(_Root):
         Args:
             data: Input data, or a `_RefProxy` (`ref(name)` /
                 `select_all(name)`) for cross-chart references
-            options: Chart options (w, h, coord, color, etc.)
+            options: Chart options (w, h, coord, scales, etc.)
             operators: List of operators to apply
         """
         self.data = data
@@ -2606,6 +2606,10 @@ def _check_levels_fit(who: str, column_type: Dict[str, Any]) -> None:
     schema.ts, which explains the rule."""
     for level in column_type.get("HasLevels", {}).get("levels", []):
         for cls, accepts in _ACCEPTS.items():
+            # In a named unit of levels the levels are the unit's values, so
+            # its HasUnit accepts what the levels do (JS ``rejectingTrait``).
+            if cls == "HasUnit":
+                continue
             if cls in column_type and not accepts(level, column_type[cls]):
                 raise TypeError(
                     f"{who} has the level {_show_level(level)}, which is not "
@@ -2655,6 +2659,20 @@ def _check_midpoint_on_order(levels: List[Any], at: Any) -> None:
 _TRAIT_KINDS = ("ordered", "diverging", "summable")
 
 
+def _check_midpoint_value(at: Any) -> None:
+    """The midpoint of a unit of numbers must be a finite number: JS
+    ``checkMidpointValue`` in schema.ts, with the same message."""
+    if (
+        isinstance(at, bool)
+        or not isinstance(at, (int, float))
+        or not math.isfinite(at)
+    ):
+        raise ValueError(
+            "diverging: midpoint must be a finite number, the value the "
+            "unit's numbers diverge from."
+        )
+
+
 def _unit_type_of(name: Optional[str], domain: Any, traits: Any) -> Dict[str, Any]:
     """The traits of the unit ``name`` with ``domain`` and ``traits``,
     checked: JS ``unitTypeOf`` in schema.ts, with the same messages, code
@@ -2675,11 +2693,6 @@ def _unit_type_of(name: Optional[str], domain: Any, traits: Any) -> Dict[str, An
         from .domain import discrete
 
         discrete(domain["levels"])
-    if name is None and domain is None:
-        raise TypeError(
-            'Unit needs a name, a domain, or both: Unit("USD"), '
-            'Unit(domain=Domain.discrete(["low", "high"])).'
-        )
     if traits is None:
         traits = []
     if not isinstance(traits, (list, tuple)):
@@ -2698,19 +2711,32 @@ def _unit_type_of(name: Optional[str], domain: Any, traits: Any) -> Dict[str, An
         kinds.append(kind)
         if kind == "diverging":
             midpoint = trait.get("midpoint")
-    # Trait.diverging() implies Trait.ordered(): a midpoint is a point along
-    # an order. Listing both is allowed.
-    ordered = "ordered" in kinds or "diverging" in kinds
+    # A unit of numbers that diverge from a value needs neither a name nor
+    # levels: the midpoint is what it says.
+    if name is None and domain is None and "diverging" not in kinds:
+        raise TypeError(
+            'Unit needs a name, a domain, or both: Unit("USD"), '
+            'Unit(domain=Domain.discrete(["low", "high"])).'
+        )
+    # Over levels, Trait.diverging() implies Trait.ordered(): a midpoint is a
+    # point along an order. Listing both is allowed. Over numbers, which are
+    # already ordered, the midpoint is a value.
+    ordered = "ordered" in kinds or ("diverging" in kinds and domain is not None)
     # TODO(Domain.continuous): an order over numbers comes with
     # Domain.continuous. Until then, an order is an order of listed levels.
-    if ordered and domain is None:
-        listed = "diverging" if "diverging" in kinds else "ordered"
+    if "ordered" in kinds and domain is None:
         named = "" if name is None else '"' + name + '", '
         raise TypeError(
-            f"{who}: Trait.{listed}() needs a domain of levels to order: "
-            f"Unit({named}domain=Domain.discrete(levels), traits=[Trait.{listed}()]). "
+            f"{who}: Trait.ordered() needs a domain of levels to order: "
+            f"Unit({named}domain=Domain.discrete(levels), traits=[Trait.ordered()]). "
             "A unit's amounts are numbers, which are already ordered; an order "
             "over them comes with Domain.continuous, which is not supported yet."
+        )
+    if "diverging" in kinds and domain is None and midpoint is None:
+        raise TypeError(
+            f"{who}: Trait.diverging() on a unit of numbers needs the value "
+            "they diverge from: Trait.diverging(0). Only an order of levels has "
+            "a middle of its own."
         )
     if "summable" in kinds and name is None:
         raise TypeError(
@@ -2730,12 +2756,24 @@ def _unit_type_of(name: Optional[str], domain: Any, traits: Any) -> Dict[str, An
     if ordered:
         type_["HasOrder"] = {}
     if "diverging" in kinds:
-        levels = domain["levels"]
-        at = len(levels) / 2 if midpoint is None else midpoint
-        _check_midpoint_on_order(levels, at)
+        if domain is None:
+            _check_midpoint_value(midpoint)
+            at = midpoint
+        else:
+            levels = domain["levels"]
+            at = len(levels) / 2 if midpoint is None else midpoint
+            _check_midpoint_on_order(levels, at)
         type_["HasMidpoint"] = {"at": at}
     _check_levels_fit(who, type_)
     return type_
+
+
+
+class UnitValue(dict):
+    """A value of a unit written by hand, ``Tone("muted")``: the
+    ``{type: "unitValue", unit, value}`` wire shape, where ``unit`` is the
+    unit's type. A dict subclass, so it crosses the IR bridge unchanged and
+    an option's key renaming passes it through as a channel value."""
 
 
 class Unit:
@@ -2795,6 +2833,25 @@ class Unit:
 
     def __setattr__(self, key: str, value: Any) -> None:
         raise AttributeError("Unit is immutable.")
+
+    def __call__(self, value: Union[str, int, float]) -> "UnitValue":
+        """A value of the unit that no column supplied, written by hand:
+        ``Tone("muted")``, ``USD(1200)``. A channel takes it where it takes
+        a field, and it maps through the scale of its unit. Mirrors JS
+        ``unitValue`` in schema.ts, and raises its messages."""
+        name = self.name
+        who = "Unit" if name is None else f"Unit({json.dumps(name)})"
+        levels = self._type.get("HasLevels", {}).get("levels")
+        if levels is not None and value not in levels:
+            shown = ", ".join(_show_level(v) for v in levels)
+            raise ValueError(
+                f"{who}({_show_level(value)}): the unit's values are {shown}."
+            )
+        if levels is None and not _is_number(value):
+            raise ValueError(
+                f"{who}({_show_level(value)}): a value of the unit is a number."
+            )
+        return UnitValue(type="unitValue", unit=self.type, value=value)
 
     @staticmethod
     def time(zone: str = "UTC") -> "Unit":
@@ -3050,8 +3107,8 @@ def assign_gradient_color(gradient_config: dict, t: float) -> str:
 
     Python-side counterpart of `assignGradientColor` (colorSchemes.ts). Meant for
     use inside a `derive()` callback that needs to precompute a literal hex fill
-    (a raw `fill` channel) rather than going through the JS-side `color:
-    Color.gradient(...)` chart option. Gives the same hex as the JS function: evenly
+    (a raw `fill` channel) rather than going through a gradient in the chart's
+    `scales` option. Gives the same hex as the JS function: evenly
     spaced stops mixed linearly in CIE Lab (D65 white point, CSS Color 4
     conversions), clipped to the sRGB gamut and rounded to 8 bits per channel.
 
@@ -3214,6 +3271,8 @@ class LengthValue(dict):
             return NotImplemented
         if "fr" in self:
             raise TypeError(f"fr({self['fr']}) + px: an fr weight takes no offset")
+        if "em" in self:
+            raise TypeError(f"em({self['em']}) + px: an em size takes no offset")
         if not math.isfinite(px):
             raise TypeError(f"percent(...) + px: px must be a finite number, got {px!r}")
         px = self.get("px", 0) + px
@@ -3265,6 +3324,21 @@ def fr(n: float) -> LengthValue:
     if not _is_number(n) or not (0 <= n < float("inf")):
         raise TypeError(f"fr(n): n must be a finite number, 0 or more, got {n!r}")
     return LengthValue({"type": "length", "fr": n})
+
+
+def em(k: float) -> LengthValue:
+    """
+    A font size of `k` times the base size of the ``Font.styles`` table it
+    is stated in: ``Font.styles({"title": {"size": em(1.5)}})``. It is a
+    length only in a font scale; anywhere else it is an error. Mirrors JS
+    `em(k)`.
+
+    Args:
+        k: The factor, a finite number above 0.
+    """
+    if not _is_number(k) or not (0 < k < float("inf")):
+        raise TypeError(f"em(k): k must be a finite number above 0, got {k!r}")
+    return LengthValue({"type": "length", "em": k})
 
 
 class FieldAccessor(dict):
@@ -4174,8 +4248,8 @@ def chart(
     Chart-level options are keyword arguments (the JS options object
     ``chart(data, { axes, coord, ... })`` becomes kwargs):
 
-        chart(data, color=Color.palette("tableau10"))
-        chart(data, color=Color.gradient("blues"), coord=Coord.clock())
+        chart(data, scales={"discrete": {"color": Color.palette("tableau10")}})
+        chart(data, scales={"continuous": {"color": Color.gradient("blues")}}, coord=Coord.clock())
 
     Axes are a chart option (``.render(axes=...)`` can also set them, as in
     JS). ``axes`` accepts:
@@ -4210,7 +4284,7 @@ def chart(
         data: Input data, or `ref(name)` / `select_all(name)` for cross-chart
             layer references
         **options: Chart options as keywords — ``w``, ``h``, ``coord``,
-            ``color``, ``axes``, ``legend``, ``padding``, ``schema``. Any
+            ``axes``, ``legend``, ``padding``, ``scales``, ``effect``, ``schema``. Any
             other keyword raises TypeError.
 
     Returns:

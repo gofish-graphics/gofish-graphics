@@ -27,7 +27,7 @@ from gofish import layer, rect, text, Constraint
 
 layer([
     rect(w=200, h=150, fill="#e2ebf6").name("bg"),
-    text(text="Title", font_size=18).name("label"),
+    text(text="Title", font={"size": 18}).name("label"),
 ]).relate(
     lambda bg, label: [
         Constraint.align([label, bg], x="middle", y="end"),
@@ -371,7 +371,7 @@ order the constraints don't pin, the existing default order is preserved
 layer([
     rect(w=80, h=40, fill="lightgray").name("bg"),
     rect(w=60, h=60, fill="steelblue").name("box"),
-    text(text="label", font_size=14).name("label"),
+    text(text="label", font={"size": 14}).name("label"),
 ]).relate(
     lambda bg, box, label: [
         # box paints over bg; label paints over both.

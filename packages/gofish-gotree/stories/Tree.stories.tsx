@@ -126,8 +126,10 @@ const labeledNode = (d: any) =>
     }).name("box"),
     text({
       text: d.data.name,
-      fontSize: 12,
-      fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
+      font: {
+        size: 12,
+        family: "ui-monospace, SFMono-Regular, Menlo, monospace",
+      },
       fill: "#1d3557",
     }).name("label"),
   ]).relate(({ box, label }: any) => [
@@ -222,8 +224,10 @@ const labeledHeader = (d: any) =>
     }).name("box"),
     text({
       text: d.data.name,
-      fontSize: 11,
-      fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
+      font: {
+        size: 11,
+        family: "ui-monospace, SFMono-Regular, Menlo, monospace",
+      },
       fill: "#1d3557",
     }).name("label"),
   ]).relate(({ box, label }: any) => [

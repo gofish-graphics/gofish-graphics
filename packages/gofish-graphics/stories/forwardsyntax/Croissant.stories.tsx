@@ -242,7 +242,7 @@ export const SeattleHighsByMonth: StoryObj<Args> = {
             cx: field("date").median(),
             y: 6,
             text: "letter",
-            fontSize: 11,
+            font: { size: 11 },
             fill: "#333",
           }),
         ])

@@ -73,7 +73,7 @@ chart(survey, {
       traits: [Trait.diverging()],
     }),
   },
-  color: likertColors,
+  scales: { discrete: { color: likertColors } },
   axes: { x: { title: "Respondents" }, y: true },
 })
   .flow(

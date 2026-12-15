@@ -554,18 +554,14 @@ async function main() {
       SrcUnit.duration.type.HasUnit?.traits?.CanSum !== undefined &&
         SrcUnit.duration.name === "duration"
     );
-    // The levels-fit rule: text levels are not amounts, numbers are.
-    const textUnit = await errorOf(() =>
+    // In a named unit of levels the levels are the unit's values, so text
+    // levels take a name (`Unit("tone", { domain })`, #1324).
+    check(
+      "a record with text levels and a unit names the levels",
       columnTypeOf("r", {
         HasLevels: { levels: LEVELS5 },
         HasUnit: { unit: "pts" },
-      })
-    );
-    check(
-      "a record with text levels and a unit is an error",
-      textUnit ===
-        `schema: column "r" has the level "SD", which is not a value HasUnit accepts.`,
-      textUnit
+      }).HasUnit?.unit === "pts"
     );
     check(
       "numeric levels take a unit",
@@ -621,17 +617,22 @@ async function main() {
     const errors: [string, () => unknown, string][] = [
       [
         "a unit with neither a name nor a domain",
-        () => Unit({ traits: [Trait.diverging()] } as any),
+        () => Unit({ traits: [Trait.ordered()] } as any),
         `Unit needs a name, a domain, or both: Unit("USD"), ` +
           `Unit({ domain: Domain.discrete(["low", "high"]) }).`,
       ],
       [
-        "a midpoint on a unit's amounts",
-        () => Unit("pp", { traits: [Trait.summable(), Trait.diverging(0)] }),
-        `Unit("pp"): Trait.diverging() needs a domain of levels to order: ` +
-          `Unit("pp", { domain: Domain.discrete(levels), traits: [Trait.diverging()] }). ` +
-          `A unit's amounts are numbers, which are already ordered; an order ` +
-          `over them comes with Domain.continuous, which is not supported yet.`,
+        "a diverging unit of amounts with no midpoint",
+        () => Unit("pp", { traits: [Trait.summable(), Trait.diverging()] }),
+        `Unit("pp"): Trait.diverging() on a unit of numbers needs the value ` +
+          `they diverge from: Trait.diverging(0). Only an order of levels has ` +
+          `a middle of its own.`,
+      ],
+      [
+        "a diverging unit of amounts with a midpoint that is no number",
+        () => Unit({ traits: [Trait.diverging(Infinity)] }),
+        `diverging: midpoint must be a finite number, the value the unit's ` +
+          `numbers diverge from.`,
       ],
       [
         "an order on a unit's amounts",
@@ -704,12 +705,6 @@ async function main() {
         () => Unit("USD", { levels: [1] } as any),
         `Unit("USD") has the unknown option "levels". A unit takes domain ` +
           `and traits.`,
-      ],
-      [
-        "text levels in a named unit",
-        () => Unit("pts", { domain: Domain.discrete(["low", "high"]) }),
-        `Unit("pts") has the level "low", which is not a value HasUnit ` +
-          `accepts.`,
       ],
       [
         "a level listed twice",
@@ -896,7 +891,7 @@ async function main() {
     const colored = await errorOf(() =>
       chart(rows, {
         schema: { r: Unit({ domain: Domain.discrete(LEVELS5), traits: [Trait.ordered()] }) },
-        color: Color.palette(["red", "green", "blue", "cyan", "magenta"]),
+        scales: { discrete: { color: Color.palette(["red", "green", "blue", "cyan", "magenta"]) } },
       })
         .flow(spread({ by: "q", dir: "x" }))
         .mark(rect({ h: "n", fill: "r" }))
@@ -921,7 +916,7 @@ async function main() {
     const grade = () => Unit({ domain: Domain.discrete(["low", "mid", "high"]), traits: [Trait.ordered()] });
     const dl = await chart(rows, {
       schema: { g1: grade(), g2: grade() },
-      color: Color.palette(["red", "green", "blue"]),
+      scales: { discrete: { color: Color.palette(["red", "green", "blue"]) } },
     })
       .flow(scatter({ x: "a", y: "b" }))
       .mark(layer([circle({ r: 3, fill: "g1" }), circle({ r: 2, fill: "g2" })]))
@@ -950,7 +945,7 @@ async function main() {
             domain: Domain.discrete(["low", "mid", "high"]), traits: [Trait.ordered()],
           }),
         },
-        color: Color.palette(["red", "green", "blue"]),
+        scales: { discrete: { color: Color.palette(["red", "green", "blue"]) } },
       })
         .flow(scatter({ ...(by === undefined ? {} : { by }), x: "a", y: "b" }))
         .mark(circle({ r: 3, fill: "grade" }))
@@ -977,7 +972,7 @@ async function main() {
       k: i % 2 ? "x" : "y",
     }));
     const grid = (by: unknown) =>
-      chart(units, { color: Color.palette(["red", "blue"]), axes: false })
+      chart(units, { scales: { discrete: { color: Color.palette(["red", "blue"]) } }, axes: false })
         .flow(
           spread({ by, dir: "y", spacing: 1 }),
           spread({ dir: "x", spacing: 1 })

@@ -155,7 +155,7 @@ export const InlineSlopedLabels: StoryObj = {
         }).label("symbol", {
           placement: Placement.along({ at: 0.6, orient: "sloped" }),
           halo: {},
-          fontWeight: 600,
+          font: { weight: 600 },
         })
       )
       .render(container, { axes: true, legend: false });
@@ -325,7 +325,7 @@ const stateDiagram = (side: "left" | "above" | "on") => {
             stroke: "#457b9d",
             strokeWidth: 2,
           }).name("box"),
-          text({ text: n.id, fontSize: 13, fill: "#1d3557" }).name("id"),
+          text({ text: n.id, font: { size: 13 }, fill: "#1d3557" }).name("id"),
         ]).relate(({ box, id }) => [
           Constraint.align({ x: "middle", y: "middle" }, [box, id]),
         ]),
@@ -406,7 +406,7 @@ const budgetChart = (side: "above" | ("above" | "below")[]) =>
         "series",
         {
           placement: Placement.along({ at: 0.5, side, orient: "sloped" }),
-          fontWeight: 600,
+          font: { weight: 600 },
         }
       )
     );

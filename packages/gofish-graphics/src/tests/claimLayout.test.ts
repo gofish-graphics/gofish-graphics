@@ -381,7 +381,7 @@ async function main() {
         chart(data, { axes: false, w: 100, h: 50 })
           .flow(spread({ by: "k", dir: "x" }))
           .mark(rect({ h: "v" }).label(field("v").sum(), { placement: position })),
-        text({ x: 0, y: 132, text: "CAP", fontSize: 12 }),
+        text({ x: 0, y: 132, text: "CAP", font: { size: 12 } }),
       ]).toDisplayList({});
       const all = items(dl);
       const rects = all.filter((i) => i.kind === "rect");

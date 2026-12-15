@@ -2,7 +2,7 @@ import { colorOf, resolvePaint, type PaintValue } from "../paint";
 import { posFn } from "../domain";
 import { GoFishNode, outlineOverhang } from "../_node";
 import { orientDims } from "../axisDirection";
-import { getValue, isValue, MaybeValue } from "../data";
+import { getValue, isValue, MaybeValue, type DatumValueImpl } from "../data";
 import {
   displayTranslate,
   elaborateDims,
@@ -17,7 +17,8 @@ import { boxExtent, literalStart } from "../extent";
 import { boxOfDims } from "../geometry";
 import { turnedBox, turnedCorners } from "../geometry/plane";
 import type { BoundingBox } from "../../util/bbox";
-import { FALLBACK_FONT_FAMILY } from "./fontUtils";
+import type { FontSpec } from "../../families/font";
+import { rejectRemovedFontOptions, type ResolvedFont } from "../font";
 import { createMark } from "../withGoFish";
 import { MARK_CHANNELS } from "../markChannels.generated";
 import type { DisplayList } from "gofish-ir";
@@ -26,6 +27,7 @@ import {
   rectItemFromBox,
   roleFor,
 } from "../displayList/lowerHelpers";
+import { DEFAULT_STYLE, DEFAULT_TONE } from "../roles";
 type TextDimensions = {
   width: number;
   height: number;
@@ -48,11 +50,14 @@ const getMeasureContext = (): CanvasRenderingContext2D | null => {
 
 export const estimateTextDimensions = (
   text: string,
-  fontSize: number,
-  fontFamily: string,
-  fontStyle?: string,
-  fontWeight?: number | string
+  font: ResolvedFont
 ): TextDimensions => {
+  const {
+    size: fontSize,
+    family: fontFamily,
+    style: fontStyle,
+    weight: fontWeight,
+  } = font;
   const ctx = getMeasureContext();
   if (ctx) {
     // Measure using the same font-family/style/weight that the <text> element
@@ -87,6 +92,7 @@ export const estimateTextDimensions = (
 };
 
 type TextLayout = {
+  font: ResolvedFont;
   dims: TextDimensions;
   bbox: { minX: number; minY: number; maxX: number; maxY: number };
   anchor: { x: number; y: number };
@@ -94,20 +100,11 @@ type TextLayout = {
 
 const resolveTextLayout = (
   text: string,
-  fontSize: number,
-  fontFamily: string,
+  font: ResolvedFont,
   textAnchor: "start" | "middle" | "end",
-  dominantBaseline: "auto" | "central" | "hanging" | "mathematical",
-  fontStyle?: string,
-  fontWeight?: number | string
+  dominantBaseline: "auto" | "central" | "hanging" | "mathematical"
 ): TextLayout => {
-  const dims = estimateTextDimensions(
-    text ?? "",
-    fontSize,
-    fontFamily,
-    fontStyle,
-    fontWeight
-  );
+  const dims = estimateTextDimensions(text ?? "", font);
   // Pixel (y-down) box about the baseline: the glyphs rise `ascent` above it
   // (negative y) and hang `-descent` below it.
   const bbox = {
@@ -133,49 +130,52 @@ const resolveTextLayout = (
     anchorY = -dims.ascent * 0.5;
   }
 
-  return { dims, bbox, anchor: { x: anchorX, y: anchorY } };
+  return { font, dims, bbox, anchor: { x: anchorX, y: anchorY } };
 };
 
-export const Text = ({
-  key,
-  text: textContent,
-  fill = "black",
-  stroke,
-  strokeWidth = 0,
-  fontSize = 12,
-  fontFamily = FALLBACK_FONT_FAMILY,
-  fontStyle,
-  fontWeight,
-  debugBoundingBox = false,
-  rotate = 0,
-  textAnchor = "start",
-  ...fancyDims
-}: {
-  key?: string;
-  text: MaybeValue<string | number>;
-  fill?: PaintValue;
-  stroke?: PaintValue;
-  strokeWidth?: number;
-  fontSize?: number;
-  fontFamily?: string;
-  fontStyle?: string;
-  fontWeight?: number | string;
-  debugBoundingBox?: boolean;
-  /** Rotation in degrees, clockwise on screen, about the text anchor (SVG's
-   *  `rotate`). `rotate: -90` yields a conventional y-axis title — it reads
-   *  bottom-to-top with glyph tops facing left. */
-  rotate?: number;
-  /** Which end of the (pre-rotation) text is its x origin — the x of the
-   *  point `rotate` pivots about, and the x an `align`/`position`
-   *  constraint's `"baseline"` anchor pins (see `_node.ts`'s `_pinAnchor`).
-   *  (In y the origin is the box's start edge, as for a rect.) Defaults to
-   *  `"start"` (the first character), matching ordinary left-to-right text
-   *  flow; `"end"` pivots at the last character instead — used for an
-   *  obliquely-rotated label that should hang from its end rather than its
-   *  start (see `axes/elaborate.tsx`'s hanging-point rule for rotated axis
-   *  labels). */
-  textAnchor?: "start" | "middle" | "end";
-} & FancyDims<MaybeValue<number>>) => {
+export const Text = (
+  props: {
+    key?: string;
+    text: MaybeValue<string | number>;
+    fill?: PaintValue;
+    stroke?: PaintValue;
+    strokeWidth?: number;
+    /** The font: a value of a unit (`TextStyle("title")`), a value read from
+     *  a column, whose unit's `font` range maps it, or a literal font
+     *  (`{ size: 14 }`), filled in field by field from `TextStyle("body")`.
+     *  Resolved in the scopes around the text when it is measured
+     *  (`GoFishNode.font`). */
+    font?: FontSpec | MaybeValue<unknown>;
+    debugBoundingBox?: boolean;
+    /** Rotation in degrees, clockwise on screen, about the text anchor (SVG's
+     *  `rotate`). `rotate: -90` yields a conventional y-axis title — it reads
+     *  bottom-to-top with glyph tops facing left. */
+    rotate?: number;
+    /** Which end of the (pre-rotation) text is its x origin — the x of the
+     *  point `rotate` pivots about, and the x an `align`/`position`
+     *  constraint's `"baseline"` anchor pins (see `_node.ts`'s `_pinAnchor`).
+     *  (In y the origin is the box's start edge, as for a rect.) Defaults to
+     *  `"start"` (the first character), matching ordinary left-to-right text
+     *  flow; `"end"` pivots at the last character instead — used for an
+     *  obliquely-rotated label that should hang from its end rather than its
+     *  start (see `axes/elaborate.tsx`'s hanging-point rule for rotated axis
+     *  labels). */
+    textAnchor?: "start" | "middle" | "end";
+  } & FancyDims<MaybeValue<number>>
+) => {
+  rejectRemovedFontOptions(props, "text");
+  const {
+    key,
+    text: textContent,
+    fill = DEFAULT_TONE.ink,
+    stroke,
+    strokeWidth = 0,
+    font,
+    debugBoundingBox = false,
+    rotate = 0,
+    textAnchor = "start",
+    ...fancyDims
+  } = props;
   // `embedded` is authored by the resolveEmbedding pass — see rect.tsx.
   const dims = elaborateDims(fancyDims);
 
@@ -194,12 +194,9 @@ export const Text = ({
     if (measured !== undefined) return measured;
     const layout = resolveTextLayout(
       finalText(),
-      fontSize,
-      fontFamily,
+      node.font(font, DEFAULT_STYLE.body, "text: font"),
       textAnchor,
-      dominantBaseline,
-      fontStyle,
-      fontWeight
+      dominantBaseline
     );
     const relRaw: BoundingBox = {
       minX: layout.bbox.minX - layout.anchor.x,
@@ -223,10 +220,7 @@ export const Text = ({
         fill,
         stroke,
         strokeWidth,
-        fontSize,
-        fontFamily,
-        fontStyle,
-        fontWeight,
+        font,
         textAnchor,
         debugBoundingBox,
         rotate,
@@ -348,19 +342,16 @@ export const Text = ({
 
         const items: DisplayList.DisplayItem[] = [];
 
+        const layout =
+          (renderData as { layout?: TextLayout })?.layout ?? measure().layout;
+        const {
+          size: fontSize,
+          family: fontFamily,
+          style: fontStyle,
+          weight: fontWeight,
+        } = layout.font;
         // Debug bbox (rare): the true rotated footprint, dashed.
         if (debugBoundingBox) {
-          const layout =
-            (renderData as { layout?: TextLayout })?.layout ??
-            resolveTextLayout(
-              text,
-              fontSize,
-              fontFamily,
-              textAnchor,
-              dominantBaseline,
-              fontStyle,
-              fontWeight
-            );
           const relRaw = {
             minX: layout.bbox.minX - layout.anchor.x,
             minY: layout.bbox.minY - layout.anchor.y,

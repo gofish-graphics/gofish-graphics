@@ -175,3 +175,8 @@ packages/gofish-graphics/stories/forwardsyntax/Bar/StackNeedsCanSum.stories.tsx:
 # Scale scopes: the mark is a JS function that picks each panel's options
 # from its rows.
 packages/gofish-graphics/stories/forwardsyntax/ScaleScopes.stories.tsx::ZoomedInset
+
+# Proposal prototype pictures (#1324): throwaway renders for a design
+# proposal, many drawn with DOM restyling hacks that have no Python form.
+# Not shipped; removed when the proposal is built.
+packages/gofish-graphics/stories/_proposals/ScaleRangesThemes.stories.tsx

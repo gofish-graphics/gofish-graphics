@@ -59,13 +59,13 @@ const panel = (effect: any, name: string) =>
       w: 160,
       h: 110,
       axes: false,
-      color: Color.gradient(["#fde68a", "#f97316", "#7c2d12"]),
+      scales: { continuous: { color: Color.gradient(["#fde68a", "#f97316", "#7c2d12"]) } },
     })
       .flow(spread({ by: "k", dir: "x", spacing: 6 }))
       .mark(
         rect({ h: "v", fill: "v", stroke: "black", strokeWidth: 1, effect })
       ),
-    text({ text: name, fontSize: 12, fill: "black" }),
+    text({ text: name, font: { size: 12 }, fill: "black" }),
   ]);
 
 // One bar chart under each effect. The bars are where they are with no
@@ -128,11 +128,11 @@ export const Sketch: StoryObj = {
     chart(methods, {
       w: 360,
       h: 260,
-      color: Color.palette([
+      scales: { discrete: { color: Color.palette([
         Pattern.lines({ gap: 6 }),
         Pattern.cross({ angle: 0, gap: 8 }),
         Pattern.dots({ gap: 6, r: 1.5 }),
-      ]),
+      ]) } },
     })
       .flow(
         spread({ by: "region", dir: "x", spacing: 24 }),
@@ -171,11 +171,11 @@ export const Scan: StoryObj = {
     chart(methods, {
       w: 360,
       h: 260,
-      color: Color.palette([
+      scales: { discrete: { color: Color.palette([
         Pattern.lines({ gap: 5 }),
         Pattern.cross({ angle: 0, gap: 7 }),
         Pattern.dots({ gap: 6, r: 1.4 }),
-      ]),
+      ]) } },
       effect: [Effect.roughen(), Effect.threshold({ level: 0.25 })],
     })
       .flow(
@@ -210,11 +210,11 @@ export const VintageRose: StoryObj = {
       w: 400,
       h: 400,
       padding: 20,
-      color: Color.palette({
+      scales: { discrete: { color: Color.palette({
         Disease: "#8fa9b8",
         Wounds: "#d9908a",
         Other: "#4a4a48",
-      }),
+      }) } },
     })
       .flow(
         spread({ by: "Month", dir: "x", spacing: 0 }),
@@ -265,14 +265,14 @@ export const PaperCutout: StoryObj = {
         schema: { date: Unit.time() },
         axes: { x: { title: false } },
         legend: { y: { title: "unemployed (thousands)" } },
-        color: Color.palette([
+        scales: { discrete: { color: Color.palette([
           "#264653",
           "#2a9d8f",
           "#8ab17d",
           "#e9c46a",
           "#f4a261",
           "#e76f51",
-        ]),
+        ]) } },
       }
     )
       .flow(stack({ by: "series", dir: "y", baseline: Baseline.wiggle() }))

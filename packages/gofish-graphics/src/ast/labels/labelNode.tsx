@@ -17,6 +17,8 @@ import {
 } from "../geometry/plane";
 import type { HalfSize } from "./collide";
 import type { LabelBackdrop } from "./autoLabelColor";
+import type { DatumValueImpl } from "../data";
+import type { ResolvedFont } from "../font";
 
 /** A text outline painted behind the glyphs (SVG `paint-order: stroke`),
  *  so a label stays legible over lines and fills. */
@@ -65,14 +67,15 @@ export type LabelState = {
 
 export type LabelNodeOptions = {
   text: string;
-  fontSize: number;
-  fontFamily: string;
-  fontWeight?: number | string;
-  fontStyle?: string;
+  /** The font, resolved in the scopes of the mark it labels. */
+  font: ResolvedFont;
   /** The text color, or a function that picks it when the label is lowered
    *  (the auto color reads where the label landed), given the paint the
    *  label draws behind its own glyphs. */
-  fill: string | ((node: GoFishNode, backdrop: LabelBackdrop) => string);
+  fill:
+    | string
+    | DatumValueImpl
+    | ((node: GoFishNode, backdrop: LabelBackdrop) => string);
   /** A fixed rotation in degrees, clockwise on screen. */
   rotate?: number;
   halo?: LabelHalo;
@@ -114,14 +117,8 @@ export type LabelNode = {
  * about its anchor sits too, once its box is placed.
  */
 export function LabelText(opts: LabelNodeOptions): LabelNode {
-  const { text, fontSize, fontFamily, fontWeight, fontStyle } = opts;
-  const dims = estimateTextDimensions(
-    text,
-    fontSize,
-    fontFamily,
-    fontStyle,
-    fontWeight
-  );
+  const { text, font } = opts;
+  const dims = estimateTextDimensions(text, font);
   const haloPad = opts.halo ? (opts.halo.width ?? HALO.width) / 2 : 0;
   const bgPad: [number, number] =
     opts.background === undefined
@@ -226,7 +223,11 @@ export function LabelText(opts: LabelNodeOptions): LabelNode {
         // The glyph anchor: the start of the baseline.
         const [gx, gy] = turnPoint([-w / 2, -h / 2 + ascent], deg, [cx, cy]);
         const fill =
-          typeof opts.fill === "string" ? opts.fill : opts.fill(self, backdrop);
+          typeof opts.fill === "string"
+            ? opts.fill
+            : typeof opts.fill === "function"
+              ? opts.fill(self, backdrop)
+              : self.roleColor(opts.fill);
         const style = lowerStyle({
           fill,
           stroke: backdrop.halo,
@@ -242,10 +243,10 @@ export function LabelText(opts: LabelNodeOptions): LabelNode {
           x: gx,
           y: gy,
           text,
-          fontSize,
-          fontFamily,
-          fontStyle,
-          fontWeight,
+          fontSize: font.size,
+          fontFamily: font.family,
+          fontStyle: font.style,
+          fontWeight: font.weight,
           textAnchor: "start",
           dominantBaseline: "auto",
           role: roleFor(self.datum),

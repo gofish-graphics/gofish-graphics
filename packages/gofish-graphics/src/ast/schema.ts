@@ -5,7 +5,7 @@
 import type { StackBaseline } from "./constraints/distribute";
 import type { Baseline } from "../families/baseline";
 import { loadTemporal, temporal } from "./calendar";
-import { tagArray } from "./data";
+import { DatumValueImpl, tagArray } from "./data";
 import { DURATION, INSTANT, meetInto, type UnitOccurrence } from "./measure";
 import { discrete } from "../families/domain";
 import { isDistData } from "./dist";
@@ -29,10 +29,12 @@ import { Frontend } from "gofish-ir";
  *    nominal: they keep the list's order for display, but an ordinal axis
  *    over them treats its groups as unordered (it centers its outer
  *    labels), and they cannot have a midpoint.
- *  - {@link HasMidpoint}: the order has a midpoint, a point along it.
- *    Declared with `Trait.diverging(midpoint?)` in the unit's `traits`,
- *    which implies `Trait.ordered()`. A stack over the column puts its
- *    origin (its 0) at the midpoint.
+ *  - {@link HasMidpoint}: the values diverge from a midpoint. Declared
+ *    with `Trait.diverging(midpoint?)` in the unit's `traits`. Over levels
+ *    it is a point along their order, it implies `Trait.ordered()`, and a
+ *    stack over the column puts its origin (its 0) at it. Over numbers it
+ *    is a value, `Trait.diverging(0)`, and a gradient over the column puts
+ *    its middle stop there.
  *  - {@link HasUnit}: the column's values are amounts. Declared with a
  *    unit in the column's entry: a {@link Unit} definition (`Unit("USD")`),
  *    which says what unit the values are in and what the unit can do (its
@@ -97,13 +99,18 @@ export type HasLevels = { levels: readonly Level[] };
  *  list. It requires {@link HasLevels}. */
 export type HasOrder = Record<string, never>;
 
-/** The trait of an ordered column whose order has a midpoint: the point `at`
- *  along the order, in edge coordinates. 0 is the first level's leading
- *  edge, `n` is the last level's trailing edge (`n` levels), and level `i`
- *  spans `[i, i + 1]`, so 2.25 has two levels and a quarter of the third
- *  before it. `Trait.diverging()` defaults it to `n / 2`: the middle of the
- *  middle level when `n` is odd, the boundary between the two middle levels
- *  when it is even. It requires {@link HasOrder}, and `0 <= at <= n`. */
+/** The trait of a column whose values diverge from a midpoint, `at`. Over
+ *  an order of levels, `at` is a point along the order, in edge
+ *  coordinates. 0 is the first level's leading edge, `n` is the last
+ *  level's trailing edge (`n` levels), and level `i` spans `[i, i + 1]`, so
+ *  2.25 has two levels and a quarter of the third before it.
+ *  `Trait.diverging()` defaults it to `n / 2`: the middle of the middle
+ *  level when `n` is odd, the boundary between the two middle levels when
+ *  it is even. It then requires {@link HasOrder}, and `0 <= at <= n`. Over
+ *  numbers (no {@link HasLevels}), `at` is a value, which a gradient over
+ *  the column puts its middle stop at. The two are told apart by whether
+ *  the column has levels, as an order of levels and an order of numbers
+ *  are two kinds of order. */
 export type HasMidpoint = { at: number };
 
 /** The trait of a column whose values are integers. It has no options. */
@@ -240,7 +247,10 @@ const isDate = (v: unknown): boolean =>
 
 const TRAITS = Object.keys(ACCEPTS) as (keyof ColumnType)[];
 
-/** The first trait of `type` that does not accept `v` ({@link ACCEPTS}). */
+/** The first trait of `type` that does not accept `v` ({@link ACCEPTS}).
+ *  In a named unit of levels (`Unit("tone", { domain:
+ *  Domain.discrete([...]) })`) the levels are the unit's values, so its
+ *  `HasUnit` names them and accepts what the levels do. */
 const rejectingTrait = (
   type: ColumnType,
   v: unknown
@@ -248,6 +258,7 @@ const rejectingTrait = (
   TRAITS.find(
     (k) =>
       type[k] !== undefined &&
+      !(k === "HasUnit" && type.HasLevels !== undefined) &&
       !(ACCEPTS[k] as (v: unknown, c: unknown) => boolean)(v, type[k])
   );
 
@@ -271,10 +282,11 @@ export type UnitTraits = { CanSum?: CanSum };
  *  domain of levels (`Domain.discrete(levels)`). */
 export type OrderedTrait = { readonly kind: "ordered" };
 
-/** A trait that the order of a unit's levels has a midpoint
- *  (`Trait.diverging(midpoint?)`): its columns have {@link HasMidpoint}. It
- *  implies {@link OrderedTrait}, so they have {@link HasOrder} too. Without
- *  `midpoint`, the midpoint is the middle of the order. */
+/** A trait that a unit's values diverge from a midpoint
+ *  (`Trait.diverging(midpoint?)`): its columns have {@link HasMidpoint}.
+ *  Over levels it implies {@link OrderedTrait}, so they have
+ *  {@link HasOrder} too, and without `midpoint` the midpoint is the middle
+ *  of the order. Over numbers `midpoint` is a value, and is required. */
 export type DivergingTrait = {
   readonly kind: "diverging";
   readonly midpoint?: number;
@@ -332,12 +344,35 @@ export type UnitType = Pick<
  * `Unit.time()`): the traits every column in the unit has (`type`). It is
  * immutable, and is meant to be declared once and used by every column in
  * the unit.
+ *
+ * A unit is also a function: called with a value, it gives a value of the
+ * unit that no column supplied (`Tone("muted")`, `USD(1200)`), which a
+ * channel takes where it takes a field ({@link unitValue}).
  */
 export class UnitDefinition {
-  constructor(readonly type: UnitType) {
+  declare readonly type: UnitType;
+  constructor(type: UnitType) {
     for (const c of Object.values(type)) freezeDeep(c);
     Object.freeze(type);
-    Object.freeze(this);
+    // The instance is the function that makes the unit's values, with this
+    // class's prototype, so it is still a `UnitDefinition`.
+    const unit = ((value: Level) =>
+      unitValue(unit as unknown as UnitDefinition, value)) as unknown as {
+      type: UnitType;
+    };
+    Object.setPrototypeOf(unit, new.target.prototype);
+    // A function's own `name` and `length` would hide the unit's.
+    delete (unit as { name?: unknown }).name;
+    delete (unit as { length?: unknown }).length;
+    Object.defineProperty(unit, "type", { value: type, enumerable: true });
+    Object.freeze(unit);
+    return unit as unknown as UnitDefinition;
+  }
+
+  /** The definition whose traits are `type`, typed as the function it is
+   *  ({@link Unit}). */
+  static of(type: UnitType): Unit {
+    return new UnitDefinition(type) as Unit;
   }
 
   /** The unit's name, if it has one: two units are the same when their
@@ -355,8 +390,54 @@ function freezeDeep(value: unknown): void {
   Object.freeze(value);
 }
 
-/** A unit definition ({@link UnitDefinition}). */
-export type Unit = UnitDefinition;
+/** A unit definition ({@link UnitDefinition}), which is also the function
+ *  that makes its values ({@link unitValue}). */
+export type Unit = UnitDefinition & ((value: Level) => DatumValueImpl);
+
+/** How a value of a unit is written in a message. */
+const levelText = (v: unknown): string => JSON.stringify(v) ?? String(v);
+
+/**
+ * `unit(value)`: a value of `unit` that no column supplied, written by hand
+ * (`Tone("muted")`, `USD(1200)`). A channel takes it where it takes a
+ * field's value: it is looked up in the scale of its unit, found by the same
+ * walk as any mark's scale, and is drawn as a value of a column in the unit
+ * would be. It never joins the domain the scale collects from the data: the
+ * unit declares its values. It records the unit's type and no column
+ * (`getValueFieldType`, {@link isUnitValue}), and, for a unit with a name,
+ * the unit as its quantity, so a size channel joins it to the unit's
+ * columns. The value must be one the unit has: one of its levels, or a
+ * number.
+ */
+export function unitValue(unit: UnitDefinition, value: Level): DatumValueImpl {
+  const type = unit.type;
+  const who = unitWho(unit.name);
+  const levels = type.HasLevels?.levels;
+  if (levels !== undefined && !levels.includes(value))
+    throw new Error(
+      `${who}(${levelText(value)}): the unit's values are ` +
+        `${levels.map(levelText).join(", ")}.`
+    );
+  if (levels === undefined && rejectingTrait(type, value) !== undefined)
+    throw new Error(
+      `${who}(${levelText(value)}): a value of the unit is a number.`
+    );
+  return new DatumValueImpl(
+    value,
+    type.HasUnit === undefined ? undefined : { unit: type.HasUnit },
+    undefined,
+    undefined,
+    undefined,
+    type
+  );
+}
+
+/** Whether `v` is a value of a unit written by hand ({@link unitValue}):
+ *  it has a unit's type and was read from no column. */
+export const isUnitValue = (v: unknown): v is DatumValueImpl =>
+  v instanceof DatumValueImpl &&
+  v.field === undefined &&
+  v.fieldType !== undefined;
 
 /** How the unit `name` is written in a message. */
 const unitWho = (name: string | undefined): string =>
@@ -372,14 +453,14 @@ const unitWho = (name: string | undefined): string =>
  * but no name is a type of levels for the columns that use it, with no
  * unit for an axis to show.
  */
-export function Unit(name: string, options?: UnitOptions): UnitDefinition;
-export function Unit(options: UnitOptions): UnitDefinition;
+export function Unit(name: string, options?: UnitOptions): Unit;
+export function Unit(options: UnitOptions): Unit;
 export function Unit(
   nameOrOptions: string | UnitOptions,
   options?: UnitOptions
-): UnitDefinition {
+): Unit {
   if (typeof nameOrOptions === "string")
-    return new UnitDefinition(unitTypeOf(nameOrOptions, options ?? {}));
+    return UnitDefinition.of(unitTypeOf(nameOrOptions, options ?? {}));
   // Python's `Unit` raises the same message, with code spelled in Python.
   if (
     options !== undefined ||
@@ -390,7 +471,7 @@ export function Unit(
     throw new Error(
       `Unit: the name must be a string, got ${String(nameOrOptions)}`
     );
-  return new UnitDefinition(unitTypeOf(undefined, nameOrOptions));
+  return UnitDefinition.of(unitTypeOf(undefined, nameOrOptions));
 }
 
 /** The traits of the unit `name` with `options` ({@link UnitType}),
@@ -428,11 +509,6 @@ function unitTypeOf(name: string | undefined, options: UnitOptions): UnitType {
     );
   // A domain written as a record, not with `Domain`, gets the same checks.
   if (domain !== undefined) discrete(domain.levels);
-  if (name === undefined && domain === undefined)
-    throw new Error(
-      `Unit needs a name, a domain, or both: Unit("USD"), ` +
-        `Unit({ domain: Domain.discrete(["low", "high"]) }).`
-    );
   if (!Array.isArray(traits))
     throw new Error(`${who}: traits must be a list of Trait values.`);
   const kinds = new Set<Trait["kind"]>();
@@ -450,20 +526,33 @@ function unitTypeOf(name: string | undefined, options: UnitOptions): UnitType {
     kinds.add(kind as Trait["kind"]);
     if (kind === "diverging") midpoint = (trait as DivergingTrait).midpoint;
   }
-  // Trait.diverging() implies Trait.ordered(): a midpoint is a point along
-  // an order. Listing both is allowed.
-  const ordered = kinds.has("ordered") || kinds.has("diverging");
+  // A unit of numbers that diverge from a value needs neither a name nor
+  // levels: the midpoint is what it says.
+  if (name === undefined && domain === undefined && !kinds.has("diverging"))
+    throw new Error(
+      `Unit needs a name, a domain, or both: Unit("USD"), ` +
+        `Unit({ domain: Domain.discrete(["low", "high"]) }).`
+    );
+  // Over levels, Trait.diverging() implies Trait.ordered(): a midpoint is a
+  // point along an order. Listing both is allowed. Over numbers, which are
+  // already ordered, the midpoint is a value.
+  const ordered =
+    kinds.has("ordered") || (kinds.has("diverging") && domain !== undefined);
   // TODO(Domain.continuous): an order over numbers comes with
   // Domain.continuous. Until then, an order is an order of listed levels.
-  if (ordered && domain === undefined) {
-    const listed = kinds.has("diverging") ? "diverging" : "ordered";
+  if (kinds.has("ordered") && domain === undefined)
     throw new Error(
-      `${who}: Trait.${listed}() needs a domain of levels to order: ` +
-        `Unit(${name === undefined ? "" : `"${name}", `}{ domain: Domain.discrete(levels), traits: [Trait.${listed}()] }). ` +
+      `${who}: Trait.ordered() needs a domain of levels to order: ` +
+        `Unit(${name === undefined ? "" : `"${name}", `}{ domain: Domain.discrete(levels), traits: [Trait.ordered()] }). ` +
         `A unit's amounts are numbers, which are already ordered; an order ` +
         `over them comes with Domain.continuous, which is not supported yet.`
     );
-  }
+  if (kinds.has("diverging") && domain === undefined && midpoint === undefined)
+    throw new Error(
+      `${who}: Trait.diverging() on a unit of numbers needs the value they ` +
+        `diverge from: Trait.diverging(0). Only an order of levels has a ` +
+        `middle of its own.`
+    );
   if (kinds.has("summable") && name === undefined)
     throw new Error(
       `Unit: Trait.summable() needs a name. Whether amounts add up belongs ` +
@@ -486,9 +575,9 @@ function unitTypeOf(name: string | undefined, options: UnitOptions): UnitType {
     ...(ordered ? { HasOrder: {} } : {}),
   };
   if (kinds.has("diverging")) {
-    const levels = domain!.levels;
-    const at = midpoint ?? levels.length / 2;
-    checkMidpointOnOrder(levels, at);
+    const at = midpoint ?? domain!.levels.length / 2;
+    if (domain !== undefined) checkMidpointOnOrder(domain.levels, at);
+    else checkMidpointValue(at);
     type.HasMidpoint = { at };
   }
   checkLevelsFit(who, type);
@@ -502,12 +591,12 @@ function unitTypeOf(name: string | undefined, options: UnitOptions): UnitType {
  *  milliseconds, and an axis over it is a time axis. Instants do not add up;
  *  a difference of two is in {@link Unit.duration}. A column of JS `Date`
  *  values is in `Unit.time()` without a schema entry. */
-Unit.time = ({ zone = "UTC" }: { zone?: string } = {}): UnitDefinition =>
-  new UnitDefinition({ HasUnit: { ...INSTANT, zone } });
+Unit.time = ({ zone = "UTC" }: { zone?: string } = {}): Unit =>
+  UnitDefinition.of({ HasUnit: { ...INSTANT, zone } });
 
 /** The unit of a span of time, a difference of two instants
  *  ({@link Unit.time}). Durations add up. */
-Unit.duration = new UnitDefinition({ HasUnit: DURATION });
+Unit.duration = UnitDefinition.of({ HasUnit: DURATION });
 
 /** A column record in `chart`'s `schema`: the quantity the column's values
  *  are amounts of (`name`, `HasQuantity`), and the unit they are in
@@ -712,6 +801,11 @@ export function columnTypeOf(column: string, entry: SchemaEntry): ColumnType {
         `Unit({ domain: Domain.discrete(levels), traits: [Trait.ordered()] }).`
     );
   if (type.HasMidpoint === undefined) return type;
+  // A column of numbers diverges from a value of its own.
+  if (type.HasLevels === undefined) {
+    checkMidpointValue(type.HasMidpoint.at);
+    return type;
+  }
   if (type.HasOrder === undefined)
     throw new Error(
       `${who} has HasMidpoint but no HasOrder. A midpoint is a point along ` +
@@ -736,6 +830,17 @@ function checkLevelsFit(who: string, type: ColumnType): void {
       );
     }
   }
+}
+
+/** The loud error for the midpoint of a unit of numbers that is not a
+ *  number: the value they diverge from must be finite. Python's `Unit`
+ *  raises the same message. */
+function checkMidpointValue(at: unknown): void {
+  if (typeof at !== "number" || !Number.isFinite(at))
+    throw new Error(
+      `diverging: midpoint must be a finite number, the value the unit's ` +
+        `numbers diverge from.`
+    );
 }
 
 /** The loud error for a midpoint off its order: `at` must be a finite number
@@ -1137,22 +1242,24 @@ export function stackBaseline(
 ): StackBaseline<number> | undefined {
   const by =
     column === undefined ? operator : `${operator}({ by: "${column}" })`;
-  if (type?.HasMidpoint !== undefined && given !== undefined)
+  // A midpoint of numbers is no point along an order of parts.
+  const midpoint = type?.HasLevels === undefined ? undefined : type.HasMidpoint;
+  if (midpoint !== undefined && given !== undefined)
     throw new Error(
       `${by}: it is given \`baseline\`, but its \`by\` column has ` +
         `HasMidpoint (declared with \`Trait.diverging()\`), which already ` +
         `puts its 0 at the midpoint of the column's order. Drop the ` +
         `\`baseline\`, or the trait.`
     );
-  if (type?.HasMidpoint !== undefined) {
+  if (midpoint !== undefined) {
     if (column === undefined || keys.length === 0) return undefined;
     return baselineAlongOrder(
       by,
-      type.HasLevels!,
+      type!.HasLevels!,
       split!,
       keys,
       reverse,
-      type.HasMidpoint.at,
+      midpoint.at,
       "HasMidpoint (declared with `Trait.diverging()`)"
     );
   }

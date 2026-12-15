@@ -5,7 +5,9 @@
 import {
   GoFishNode,
   placedByOwnData,
+  type Background,
   type ChainMembers,
+  type Page,
   type ToPixel,
 } from "../_node";
 import type { DisplayList } from "gofish-ir";
@@ -30,7 +32,12 @@ import * as Pwl from "../solver/pwl";
 import type { KeyedDomains } from "../keyedDomains";
 import { isValue } from "../data";
 import { Frontend } from "gofish-ir";
-import { ownsSpace, startsScope, type Scales } from "../scaleScopes";
+import {
+  checkScalesShape,
+  ownsSpace,
+  startsScope,
+  type Scales,
+} from "../scaleScopes";
 import { computeSize, foldFinite, room } from "../../util";
 import { axisScale, type AxisMap } from "../domain";
 import { CoordinateTransform } from "../coordinateTransforms/coord";
@@ -40,6 +47,7 @@ import { applyFilter, displayFilter, type WithEffect } from "../drawEffect";
 import { createNodeOperatorSequential } from "../withGoFish";
 import { GoFishAST } from "../_ast";
 import type { AxesOptions, LegendOptions } from "../gofish";
+import { isPattern, type PaintValue } from "../paint";
 import { NestedOperand, nestedGap } from "../constraints/nestedOperand";
 import { fromFrameStart, orientView, rawPlaceable } from "../axisDirection";
 import {
@@ -240,10 +248,39 @@ export type LayerOptions = {
    *  chart's `legend`. */
   legend?: LegendOptions;
   padding?: number;
+  /** A page under the layer's whole box, its chrome included: a rect
+   *  painted with this paint, nested around the layer and drawn below it
+   *  (`elaborateChrome`), or a record `{ fill, padding }` whose padding (px,
+   *  default 0) grows the page past the box on each side. Its role, such as
+   *  `Tone("background")`, is read in the layer's own scales. */
+  background?: Background;
   transform?: { scale?: { x?: number; y?: number } };
   box?: boolean;
 } & WithEffect &
   FancyDims;
+
+/** A `background` as a node holds it ({@link Page}): checked against its
+ *  declared type (`OPTION_TYPES.Background`), its paint, a pattern built
+ *  (its unit made, as a mark's pattern is) and any other paint as given,
+ *  and its padding, 0 unless the record form `{ fill, padding }` gives
+ *  one. A plain object that is no paint (a pattern, or a value such as
+ *  `Tone("background")`) is the record form. */
+async function builtPage(
+  background: Background | undefined
+): Promise<Page | undefined> {
+  if (background === undefined) return undefined;
+  Frontend.checkOption("Background", background, "background");
+  const { fill, padding = 0 } =
+    Frontend.isPlainObject(background) &&
+    !isPattern(background) &&
+    !isValue(background as PaintValue)
+      ? (background as Partial<Page> & Pick<Page, "fill">)
+      : { fill: background as PaintValue };
+  if (!isPattern(fill)) return { fill, padding };
+  // Its module builds marks, which import this one, so it is loaded here.
+  const { resolvePattern } = await import("../patternUnits");
+  return { fill: await resolvePattern(fill), padding };
+}
 
 export const layer = createNodeOperatorSequential(
   async (
@@ -262,8 +299,10 @@ export const layer = createNodeOperatorSequential(
     // The scales it owns apart from what is around it (`scaleScopes.ts`).
     // `"shared"`, what an omitted option means, owns nothing. A record is
     // kept even when it owns nothing, so its keys are checked.
-    if (options.scales !== undefined)
+    if (options.scales !== undefined) {
+      checkScalesShape(options.scales, "layer");
       Frontend.checkOption("Scales", options.scales, "scales");
+    }
 
     // With a coord, the layer is the coordinate space's box: the space takes
     // the layer's dims (`w`, `h`, `dims`, ...), key, axes and padding (#535).
@@ -278,6 +317,7 @@ export const layer = createNodeOperatorSequential(
         effect: _effect,
         scales: _scales,
         legend,
+        background,
         ...rest
       } = options;
       // A coordinate space lays out nodes. A `ref` stand-in's place is its
@@ -289,6 +329,7 @@ export const layer = createNodeOperatorSequential(
       );
       space._scales = options.scales;
       space._chartLegend = legend;
+      space.setBackground(await builtPage(background));
       return applyFilter(space, filter);
     }
 
@@ -996,7 +1037,8 @@ export const layer = createNodeOperatorSequential(
               plotForms(resolved[axis], plot[axis], (claim) =>
                 widen(axis, claim)
               ),
-              px
+              px,
+              keyed?.statedSigma(node, axis, t.resolved[axis])
             );
           }
           if (fixedPx[0] !== undefined && fixedPx[1] !== undefined)
@@ -1170,7 +1212,10 @@ export const layer = createNodeOperatorSequential(
             node,
             [scopes.fixedSolve(node, 0), scopes.fixedSolve(node, 1)],
             [ranged[0]?.origin, ranged[1]?.origin],
-            keyed && ((axis) => keyed.tiedUnitOf(node, axis))
+            keyed && ((axis) => keyed.tiedUnitOf(node, axis)),
+            keyed &&
+              ((axis, space) =>
+                keyed.statedSigma(node, axis, space, viaSet(axis)))
           );
           const childScaleFactors = layerScales.sigmas;
           // Every reference as the last `resolveReferences` round resolved
@@ -1938,6 +1983,7 @@ export const layer = createNodeOperatorSequential(
       node._chartAxes = options.axes ?? true;
       node._chartLegend = options.legend;
     }
+    node.setBackground(await builtPage(options.background));
     // Default zBelow(connector, operand) for relational marks (line/ribbon/…)
     // found anywhere in this layer's subtree, kept apart so a later
     // `.relate()` keeps them (see `applyRelationalZBelowDefaults`).

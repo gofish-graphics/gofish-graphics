@@ -305,7 +305,7 @@ const ThreePointTopology = (
           // y: 10 keeps the label snug under the dot so the label-containing
           // pill sizes (NEIGHBOURHOOD_PAD) stay compact.
           { x: x - 4, y: 10 },
-          [text({ text: p, fontStyle: "italic" })]
+          [text({ text: p, font: { style: "italic" } })]
         );
       })
     : [];

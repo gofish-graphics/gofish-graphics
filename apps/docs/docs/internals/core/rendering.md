@@ -419,7 +419,8 @@ its `paints`, and the patterns among them are its `patterns`. The color pass,
 which runs once per render before `layout()`, binds the data paints of each
 pattern's unit in the scope of the node the pattern paints, and returns every
 pattern the tree paints with and every color scale it made (`PaintsFound`).
-Right after it `layoutPatterns` (`ast/patternUnits.ts`) runs once. It builds
+`layout()` runs `layoutPatterns` (`ast/patternUnits.ts`) once, right after
+`fitColorDomains`, so a pattern drawn in a gradient has its domain. It builds
 each pattern a scale maps a value to (a palette of patterns), from the values
 the scale maps, with no rows, into that scale's `patterns` map, kept apart from
 its `color` map. Then each gathered pattern has its unit laid out by `layout()`

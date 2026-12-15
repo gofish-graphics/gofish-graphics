@@ -501,7 +501,7 @@ async function main() {
       .mark(
         layer([
           rect({ w: 10, h: 20, fill: "steelblue" }),
-          text({ text: "label", fontSize: 12 }),
+          text({ text: "label", font: { size: 12 } }),
         ])
       );
     const doc = await c.toJSON();
@@ -956,7 +956,7 @@ async function main() {
   // Chained .label("accessor", {options})
   {
     const c = chart([{ a: 1, count: 5 }]).mark(
-      rect({ h: "count" }).label("count", { placement: "outset", fontSize: 10 })
+      rect({ h: "count" }).label("count", { placement: "outset", font: { size: 10 } })
     );
     const doc = await c.toJSON();
     validateDoc(doc, "chart with chained .label()");
@@ -967,7 +967,7 @@ async function main() {
     check(
       ".label() options preserved",
       mark.label?.[0]?.placement === "outset" &&
-        mark.label?.[0]?.fontSize === 10
+        mark.label?.[0]?.font?.size === 10
     );
   }
 
@@ -979,9 +979,9 @@ async function main() {
         .label("count", {
           placement: "center",
           color: "white",
-          fontWeight: "bold",
+          font: { weight: "bold" },
         })
-        .label("lake", { placement: "outset-top", fontSize: 9 })
+        .label("lake", { placement: "outset-top", font: { size: 9 } })
     );
     const doc = await c.toJSON();
     validateDoc(doc, "chart with two chained .label() calls");
@@ -992,13 +992,13 @@ async function main() {
       mark.label?.[0]?.accessor === "count" &&
         mark.label?.[0]?.placement === "center" &&
         mark.label?.[0]?.color === "white" &&
-        mark.label?.[0]?.fontWeight === "bold"
+        mark.label?.[0]?.font?.weight === "bold"
     );
     check(
       "second .label() entry preserved",
       mark.label?.[1]?.accessor === "lake" &&
         mark.label?.[1]?.placement === "outset-top" &&
-        mark.label?.[1]?.fontSize === 9
+        mark.label?.[1]?.font?.size === 9
     );
 
     const rebuilt = Serialize.buildIR(doc);
@@ -1012,33 +1012,31 @@ async function main() {
     );
   }
 
-  // fontFamily / fontWeight / fontStyle round-trip through toJSON/fromJSON.
+  // A label's font round-trips through toJSON/fromJSON.
   {
     const c = chart([{ a: 1, count: 5 }]).mark(
       rect({ h: "count" }).label("count", {
-        fontFamily: "Georgia, serif",
-        fontWeight: 700,
-        fontStyle: "italic",
+        font: { family: "Georgia, serif", weight: 700, style: "italic" },
       })
     );
     const doc = await c.toJSON();
     validateDoc(doc, "chart with label font-style options");
     const mark = (doc.root as Frontend.ChartIR).mark as any;
     check(
-      "fontFamily/fontWeight/fontStyle preserved in emitted IR",
-      mark.label?.[0]?.fontFamily === "Georgia, serif" &&
-        mark.label?.[0]?.fontWeight === 700 &&
-        mark.label?.[0]?.fontStyle === "italic"
+      "a label's font is preserved in emitted IR",
+      mark.label?.[0]?.font?.family === "Georgia, serif" &&
+        mark.label?.[0]?.font?.weight === 700 &&
+        mark.label?.[0]?.font?.style === "italic"
     );
 
     const rebuilt = Serialize.buildIR(doc);
     const doc2 = await rebuilt.toJSON();
     const mark2 = (doc2.root as Frontend.ChartIR).mark as any;
     check(
-      "fontFamily/fontWeight/fontStyle round-trip",
-      mark2.label?.[0]?.fontFamily === "Georgia, serif" &&
-        mark2.label?.[0]?.fontWeight === 700 &&
-        mark2.label?.[0]?.fontStyle === "italic"
+      "a label's font round-trips",
+      mark2.label?.[0]?.font?.family === "Georgia, serif" &&
+        mark2.label?.[0]?.font?.weight === 700 &&
+        mark2.label?.[0]?.font?.style === "italic"
     );
   }
 

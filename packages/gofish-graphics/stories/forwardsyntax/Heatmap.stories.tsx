@@ -51,7 +51,7 @@ export const Default: StoryObj<Args> = {
     const container = initializeContainer();
 
     chart(heatmapData, {
-      color: Color.gradient(["#ffffcc", "#fd8d3c", "#bd0026"]),
+      scales: { continuous: { color: Color.gradient(["#ffffcc", "#fd8d3c", "#bd0026"]) } },
       w: args.w,
       h: args.h,
     })

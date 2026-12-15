@@ -68,7 +68,7 @@ def story_ordinal_xaxis():
                 layer([
                     spread(
                         [
-                            text(text="salmon", font_size=12, fill="#666"),
+                            text(text="salmon", font={"size": 12}, fill="#666"),
                             ref(a),
                         ],
                         dir="y",
@@ -77,7 +77,7 @@ def story_ordinal_xaxis():
                     ),
                     spread(
                         [
-                            text(text="bass", font_size=12, fill="#666"),
+                            text(text="bass", font={"size": 12}, fill="#666"),
                             ref(b),
                         ],
                         dir="y",
@@ -86,7 +86,7 @@ def story_ordinal_xaxis():
                     ),
                     spread(
                         [
-                            text(text="trout", font_size=12, fill="#666"),
+                            text(text="trout", font={"size": 12}, fill="#666"),
                             ref(c),
                         ],
                         dir="y",
@@ -97,7 +97,7 @@ def story_ordinal_xaxis():
                 # tier 3: title above the bars group, x-centered on its bbox
                 spread(
                     [
-                        text(text="species", font_size=14, fill="#333"),
+                        text(text="species", font={"size": 14}, fill="#333"),
                         ref(bars_tok),
                     ],
                     dir="y",
@@ -124,7 +124,7 @@ def story_continuous_yaxis():
     def _tick(v, i):
         return spread(
             [
-                text(text=str(v), font_size=11, fill="#666"),
+                text(text=str(v), font={"size": 11}, fill="#666"),
                 rect(w=5, h=1, fill="#999"),
             ],
             dir="x",
@@ -175,7 +175,7 @@ def story_continuous_yaxis():
                 # axis line spanning the data range [0, yMax]
                 rect(w=1, h=datum(_Y_MAX), fill="#999").name("axis"),
                 *ticks,
-                text(text="count", font_size=13, fill="#333").name("title"),
+                text(text="count", font={"size": 13}, fill="#333").name("title"),
             ]
         ).relate(_relate),
         {"w": 400, "h": 300},
@@ -192,7 +192,7 @@ def story_non_uniform_yaxis():
     def _tick(v, i):
         return spread(
             [
-                text(text=str(v), font_size=11, fill="#666"),
+                text(text=str(v), font={"size": 11}, fill="#666"),
                 rect(w=5, h=1, fill="#999"),
             ],
             dir="x",
@@ -229,7 +229,7 @@ def story_non_uniform_yaxis():
                 # axis line spanning the [0, 100] domain
                 rect(w=1, h=datum(100), fill="#999").name("axis"),
                 *ticks,
-                text(text="score", font_size=13, fill="#333").name("title"),
+                text(text="score", font={"size": 13}, fill="#333").name("title"),
             ]
         ).relate(_relate),
         {"w": 400, "h": 300},

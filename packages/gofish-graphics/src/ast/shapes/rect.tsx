@@ -2,7 +2,6 @@
 // @wiki Overview — /internals/layout/passes
 // </gofish-wiki>
 
-import { color6 } from "../../color";
 import { shapeColor, resolvePaint, type PaintValue } from "../paint";
 import { path, transformPath } from "../../path";
 import { GoFishNode, outlineOverhang } from "../_node";
@@ -67,13 +66,14 @@ import {
   rectItemFromBox,
   roleFor,
 } from "../displayList/lowerHelpers";
+import { DEFAULT_TONE } from "../roles";
 
 const DEFAULT_RECT_SIZE = 16;
 
 /* TODO: what should default embedding behavior be when all values are aesthetic? */
 export const Rect = ({
   key,
-  fill = color6[0],
+  fill = DEFAULT_TONE.accent,
   stroke = fill,
   strokeWidth = 0,
   rx: rxGiven,

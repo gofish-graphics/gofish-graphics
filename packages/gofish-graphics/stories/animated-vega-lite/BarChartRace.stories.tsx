@@ -129,7 +129,7 @@ const yearReadout = (clock: () => number, h: number) =>
     .mark(
       text({
         text: live(() => String(Math.floor(clock()))),
-        fontSize: 48,
+        font: { size: 48 },
         fill: "#ccc",
         y: h - 130,
       }).zOrder(-1)

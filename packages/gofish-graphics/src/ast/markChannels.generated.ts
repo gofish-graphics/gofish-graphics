@@ -72,6 +72,7 @@ export const MARK_CHANNELS = {
     text: "raw",
     fill: "color",
     stroke: "color",
+    font: "font",
   },
   image: {
     x: "pos",

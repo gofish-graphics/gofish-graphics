@@ -50,7 +50,7 @@ export const Default: StoryObj<Args> = {
       .mark(
         circle({ fill: "Major Genre", stroke: gray, strokeWidth: 1 }).label(
           "Major Genre",
-          { placement: "center", color: "white", fontSize: 12 }
+          { placement: "center", color: "white", font: { size: 12 } }
         )
       )
       .render(container);

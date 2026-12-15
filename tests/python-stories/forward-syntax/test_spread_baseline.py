@@ -73,7 +73,7 @@ def story_concordance():
     return (
         chart(
             WORDS,
-            color=Color.palette({"keyword": "#c0392b", "context": "#333333"}),
+            scales={"discrete": {"color": Color.palette({"keyword": "#c0392b", "context": "#333333"})}},
             axes=False,
             legend=False,
             w=520,
@@ -83,7 +83,7 @@ def story_concordance():
             spread(by="line", dir="y", spacing=6),
             spread(by="at", dir="x", spacing=4, baseline=Baseline.at(0, 0.5)),
         )
-        .mark(text(text="word", font_size=13, fill="role")),
+        .mark(text(text="word", font={"size": 13}, fill="role")),
         {},
     )
 
@@ -94,7 +94,7 @@ def _age_or_bar(d):
         return spread(
             [
                 rect(w=40, h=0, fill="none"),
-                text(text=d[0]["age"], font_size=11),
+                text(text=d[0]["age"], font={"size": 11}),
             ],
             dir="y",
             spacing=0,
@@ -107,7 +107,7 @@ def story_pyramid_with_age_labels():
     return (
         chart(
             POPULATION,
-            color=Color.palette({"Women": "#c05780", "Men": "#3b75af"}),
+            scales={"discrete": {"color": Color.palette({"Women": "#c05780", "Men": "#3b75af"})}},
             axes=False,
             w=480,
             h=440,

@@ -97,7 +97,7 @@ def story_default():
                 ).label(
                     "month",
                     placement="outset-left-end",
-                    font_size=11,
+                    font={"size": 11},
                     color="#666",
                 )
             )

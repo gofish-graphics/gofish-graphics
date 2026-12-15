@@ -134,7 +134,7 @@ export const exampleCustomMark: FrontendIRDocument = {
     type: "text",
     origin: { name: "title" },
     text: "Catch by Lake",
-    fontSize: 16,
+    font: { size: 16 },
   },
 };
 
