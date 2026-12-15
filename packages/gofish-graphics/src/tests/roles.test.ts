@@ -165,6 +165,61 @@ async function main() {
     .toDisplayList({ w: 200, h: 100 });
   check("a theme on a chart with no role-filled mark is read", !!painted);
 
+  // The themes state the default palette: one path for a field's colors.
+  const MAIN = ["#4190c5", "#f2cf57", "#a181c8", "#ff9666", "#43b780"];
+  const five = MAIN.map((_, i) => ({ k: `k${i}`, v: i + 1 }));
+  const byK = (scales?: object) =>
+    chart(five, scales ? { scales } : {})
+      .flow(spread({ by: "k", dir: "x" }))
+      .mark(rect({ h: "v", fill: "k" }))
+      .toDisplayList({ w: 200, h: 100, axes: false, legend: false });
+  check(
+    "both themes state main's categorical colors as `discrete`",
+    [Theme.light, Theme.dark].every(
+      (t) =>
+        t.discrete.color._tag === "palette" &&
+        JSON.stringify(t.discrete.color.values).startsWith(
+          JSON.stringify(MAIN).slice(0, -1)
+        )
+    )
+  );
+  for (const [what, scales] of [
+    ["nothing stated", undefined],
+    ["Theme.dark", { ...Theme.dark }],
+  ] as const) {
+    const f = fillsOf(await byK(scales), "rect");
+    check(
+      `a field of categories with ${what} draws main's colors in order`,
+      JSON.stringify(f) === JSON.stringify(MAIN),
+      f
+    );
+  }
+  const swapped = fillsOf(
+    await byK({
+      ...Theme.dark,
+      discrete: { color: Color.palette(["red", "blue"]) },
+    }),
+    "rect"
+  );
+  check(
+    "a discrete palette stated after the theme replaces it",
+    swapped[0] === "red" && swapped[1] === "blue",
+    swapped
+  );
+  // A field of numbers with nothing stated keeps main's colors, cycled.
+  const numbers = fillsOf(
+    await chart(five)
+      .flow(spread({ by: "k", dir: "x" }))
+      .mark(rect({ h: "v", fill: "v" }))
+      .toDisplayList({ w: 200, h: 100, axes: false, legend: false }),
+    "rect"
+  );
+  check(
+    "a field of numbers with nothing stated draws main's colors in order",
+    JSON.stringify(numbers) === JSON.stringify(MAIN),
+    numbers
+  );
+
   report();
 }
 

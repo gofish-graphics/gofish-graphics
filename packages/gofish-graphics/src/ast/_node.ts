@@ -92,6 +92,7 @@ import {
   valueUnitKey,
 } from "./data";
 import { color6 } from "../color";
+import { palette } from "../families/color";
 import { hasUnits, tieUnit, Units, withUnits } from "./measure";
 import {
   isUnitValue,
@@ -224,7 +225,7 @@ export type ColorUnit = {
   /** A categorical scale's map from each value to its paint: a color, or a
    *  pattern from a palette of patterns. */
   color?: Map<any, PalettePaint>;
-  /** Its range, a palette or a gradient; undefined for the default range. */
+  /** Its range, a palette or a gradient. */
   colorConfig?: ColorConfig;
   scaleFn?: (v: number) => string;
   domain?: [number, number];
@@ -292,9 +293,6 @@ const rangeKey = (range: ColorConfig): string => {
   }
   return key;
 };
-
-/** The key of the default range among a domain's drawn scales. */
-const DEFAULT_RANGE = "default";
 
 /** Whether a value is written as a literal CSS color. Such a value is drawn
  *  as itself under every range: it never joins a color domain, so it takes
@@ -428,12 +426,9 @@ const roleColor = (
     names: new Set(colorNames(value)),
     values: levels.length > 0 ? [...levels] : [v],
   });
-  if (range !== undefined && range._tag === "gradient") return undefined;
+  if (range._tag === "gradient") return undefined;
   const i = Math.max(0, levels.indexOf(v as Level));
-  const paint =
-    range === undefined
-      ? color6[i % color6.length]
-      : assignPaletteColor(range, String(v), i);
+  const paint = assignPaletteColor(range, String(v), i);
   if (!isUnitValue(paint)) return paint;
   const key = `${(paint as DatumValueImpl).fieldType?.HasUnit?.unit}:${String(getValue(paint))}`;
   if (seen.includes(key))
@@ -450,10 +445,10 @@ const roleColor = (
  *  ({@link roleColor}), so the scale draws, and compares by, the paints
  *  its scope gives them. */
 const resolveRoleEntries = (
-  range: ColorConfig | undefined,
+  range: ColorConfig,
   statements: readonly Scales[]
-): ColorConfig | undefined => {
-  if (range?._tag !== "palette" || typeof range.values === "string")
+): ColorConfig => {
+  if (range._tag !== "palette" || typeof range.values === "string")
     return range;
   const values = range.values;
   const has = Array.isArray(values)
@@ -472,24 +467,37 @@ const resolveRoleEntries = (
   };
 };
 
-/** The color range `statements` (nearest first) give the values of
- *  `domain`: the nearest that states a `color` in an entry its values
- *  answer to, else the nearest that states one for its kind of values
- *  (`continuous` for a domain with numbers, `discrete` for any other),
- *  else none, the default. A field's own entry comes before every kind
- *  key, however near. */
+// TODO(#1324): the range of a domain of numbers that no statement gives a
+// range: the default categorical colors, cycled, as before the themes stated
+// them. The themes state a `discrete` palette, which colors every domain
+// that is not numbers, but no `continuous` gradient, which would recolor
+// every field of numbers drawn with nothing stated. The right fix is a
+// decision on what such a field draws (a gradient in the themes, or the
+// `discrete` palette for numbers too), after which this goes.
+const NUMBERS_FALLBACK = palette([...color6]);
+
+/** The color range `statements` (nearest first, the theme outermost,
+ *  `OUTERMOST_STATEMENTS`) give the values of `domain`: the nearest that
+ *  states a `color` in an entry its values answer to, else the nearest that
+ *  states one for its kind of values (`continuous` for a domain with
+ *  numbers, `discrete` for any other). A field's own entry comes before
+ *  every kind key, however near. A gradient maps numbers, so over a domain
+ *  with none it is passed over. The themes state `discrete`, so only a
+ *  domain of numbers can find none ({@link NUMBERS_FALLBACK}). */
 const rangeAround = (
   statements: readonly Scales[],
   domain: Pick<ColorDomain, "names" | "values">
-): ColorConfig | undefined => {
+): ColorConfig => {
+  const numbers = hasNumbers(domain);
   for (const { value } of partsAround(statements, domain.names, "color"))
-    return value as ColorConfig;
-  const kind = hasNumbers(domain) ? "continuous" : "discrete";
+    if (numbers || (value as ColorConfig)._tag !== "gradient")
+      return value as ColorConfig;
+  const kind = numbers ? "continuous" : "discrete";
   for (const scales of statements) {
     const color = typeof scales === "object" ? scales[kind]?.color : undefined;
     if (color !== undefined) return color;
   }
-  return undefined;
+  return NUMBERS_FALLBACK;
 };
 
 /** Throw when a field's own entry states a color for a field whose values
@@ -507,34 +515,26 @@ const checkLiteralColorField = (
     );
 };
 
-/** The scale drawn over `domain` with `range` (undefined: the default),
- *  made the first time a mark is drawn with it and added to `found`. A
- *  gradient maps numbers, so over a domain with none it is the default.
- *  A palette gives each value its place in the domain: its values in
+/** The scale drawn over `domain` with `range`, made the first time a mark
+ *  is drawn with it and added to `found`. A palette gives each value its place in the domain: its values in
  *  first-seen order, or in the order of their columns' levels when every
  *  value comes from a column with declared levels and those levels are the
- *  same list, so the legend follows the order the schema declares. The
- *  default cycles color6 over the domain in first-seen order. A gradient's `scaleFn` is made once the
+ *  same list, so the legend follows the order the schema declares. A
+ *  gradient's `scaleFn` is made once the
  *  keyed domains are built (`GoFishNode.fitColorDomains`). */
 const drawnScale = (
   domain: ColorDomain,
-  range: ColorConfig | undefined,
+  config: ColorConfig,
   found: PaintsFound
 ): ColorUnit => {
-  const config =
-    range?._tag === "gradient" && !hasNumbers(domain) ? undefined : range;
-  const key = config === undefined ? DEFAULT_RANGE : rangeKey(config);
+  const key = rangeKey(config);
   const known = domain.drawn.get(key);
   if (known !== undefined) return known;
   const unit: ColorUnit = {
     fields: new Set(domain.fields),
     ...(domain.fromData ? {} : { declared: true as const }),
   };
-  if (config === undefined) {
-    const color = (unit.color = new Map());
-    for (const value of domain.values)
-      color.set(value, color6[color.size % color6.length]);
-  } else if (config._tag === "gradient") {
+  if (config._tag === "gradient") {
     unit.colorConfig = config;
   } else {
     unit.colorConfig = config;

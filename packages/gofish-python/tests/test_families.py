@@ -584,6 +584,9 @@ def test_font_family_builds_its_wire_objects():
     assert style["type"] == "unitValue" and style["value"] == "title"
     assert ir(text(text="t", font="depth"))["font"] == "depth"
     assert Theme.light["textStyle"] == Theme.dark["textStyle"]
+    # Both themes state the default categorical palette, as JS's do.
+    assert Theme.light["discrete"] == Theme.dark["discrete"]
+    assert Theme.light["discrete"]["color"]["values"][0] == "#4190c5"
     assert Theme.light["textStyle"]["font"]["styles"]["title"] == {
         "size": {"type": "length", "em": 1.5},
         "weight": 600,

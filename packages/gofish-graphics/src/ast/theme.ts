@@ -12,7 +12,8 @@
  * A render behaves as if `light` were the outermost definition around it
  * (`GoFishNode.resolveColorScale`), so a chart with no `scales` draws in
  * it. The default options of marks and guides refer to the roles of `Tone`
- * and `TextStyle` (`ast/roles.ts`); a theme sets only the roles' ranges.
+ * and `TextStyle` (`ast/roles.ts`); a theme sets the roles' ranges, and
+ * the palette of every field that is not numbers (`discrete`).
  */
 import { palette } from "../families/color";
 import { styles } from "../families/font";
@@ -37,10 +38,23 @@ const textStyle = {
   }),
 };
 
-/** The light theme, the default: black ink, gray guides, the first color
- *  of the default categorical palette for a mark with no fill, and a white
- *  page. */
+/** The categorical colors of the built-in themes, which color every field
+ *  that is not numbers and states no color of its own. */
+const discrete = {
+  color: palette([
+    "#4190c5",
+    "#f2cf57",
+    "#a181c8",
+    "#ff9666",
+    "#43b780",
+    "#d45e83",
+  ]),
+};
+
+/** The light theme, the default: black ink, gray guides, the first
+ *  categorical color for a mark with no fill, and a white page. */
 export const light = {
+  discrete,
   tone: {
     color: palette({
       ink: "black",
@@ -54,6 +68,7 @@ export const light = {
 
 /** The dark theme: light ink and guides on a near-black page. */
 export const dark = {
+  discrete,
   tone: {
     color: palette({
       ink: "#c9c9d3",

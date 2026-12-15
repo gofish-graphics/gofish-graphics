@@ -24,10 +24,17 @@ _text_style = {
     )
 }
 
+# The categorical colors, which color every field that is not numbers and
+# states no color of its own.
+_discrete = {
+    "color": palette(["#4190c5", "#f2cf57", "#a181c8", "#ff9666", "#43b780", "#d45e83"])
+}
+
 __all__ = ["light", "dark"]
 
 #: The light theme, the default.
 light = {
+    "discrete": _discrete,
     "tone": {
         "color": palette(
             {"ink": "black", "muted": "gray", "accent": "#4190c5", "background": "white"}
@@ -38,6 +45,7 @@ light = {
 
 #: The dark theme: light ink and guides on a near-black page.
 dark = {
+    "discrete": _discrete,
     "tone": {
         "color": palette(
             {

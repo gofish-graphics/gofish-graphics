@@ -100,10 +100,9 @@ scope (below); the range is found from the mark.
 
 1. **Domains.** One breadth-first walk makes, on every scope, one `ColorDomain` per unit its values come from, and records on each node that holds data paints the domain of each paint (`_paintDomains`). The same walk records on each node the `scales` records around it that state a color, nearest first (`_colorStatements`); a node that states none shares its parent's list.
 2. **Values.** `collectColorValues()` walks the render root once, in pre-order, and collects each domain's unique values in encounter order, skipping a value that is a literal CSS color (`isLiteralColor`: `#…`, `rgb…`, `hsl…`). Such a value is drawn as itself under every range: it takes no slot and no legend entry, and the scale that misses it draws it as it is (`resolveColorChannel`). The domain records that one reached it (`literalColors`), and a field's own entry that states a color for a field of nothing but literal colors is an error (`checkLiteralColorField`). It collects the columns they come from, their declared levels, and the midpoints their columns of numbers diverge from. The pass reads each paint once, however many charts state a color, so its work grows with the figure.
-3. **Ranges.** Each paint takes the range `rangeAround(statements, domain)` gives: the nearest statement that names its unit, else the nearest kind key for its values, else none (the default). `drawnScale(domain, range)` makes one `ColorUnit` per domain and range, keyed by the range's value (`rangeKey`, its JSON with each function or class instance compared by identity), so equal ranges stated apart are one scale. The lookup is cached per list of statements and domain.
-   - `"gradient"` → the scale keeps the gradient (`colorConfig`) and no per-value map. Its domain and `scaleFn` are fit later, by `fitColorDomains` (see [One domain per field](#one-domain-per-field)), once per domain, so every gradient drawn over one domain spans one interval: sibling charts that each state one gradient share one extent, whatever their order (#1422), and two gradients stated on two groups of one field span the same values. A gradient maps numbers: over a domain with no number it is the default range.
+3. **Ranges.** Each paint takes the range `rangeAround(statements, domain)` gives: the nearest statement that names its unit, else the nearest kind key for its values. The outermost statement is the light theme (`OUTERMOST_STATEMENTS`, `ast/theme.ts`), which states `discrete`, so the theme's palette is the one default and a domain that is not numbers always finds a range. A domain of numbers that no statement gives a gradient or palette takes `NUMBERS_FALLBACK`, the same colors cycled (TODO(#1324): the themes state no `continuous` gradient, which would recolor every such field). `drawnScale(domain, range)` makes one `ColorUnit` per domain and range, keyed by the range's value (`rangeKey`, its JSON with each function or class instance compared by identity), so equal ranges stated apart are one scale. The lookup is cached per list of statements and domain.
+   - `"gradient"` → the scale keeps the gradient (`colorConfig`) and no per-value map. Its domain and `scaleFn` are fit later, by `fitColorDomains` (see [One domain per field](#one-domain-per-field)), once per domain, so every gradient drawn over one domain spans one interval: sibling charts that each state one gradient share one extent, whatever their order (#1422), and two gradients stated on two groups of one field span the same values. A gradient maps numbers: over a domain with no number, `rangeAround` passes it over and looks further out.
    - `"palette"` → `assignPaletteColor(config, key, index)` per value of the domain into the `color` map (`CategoricalScale`). The index is the value's place in the domain, so a value has one slot in every palette of its domain, whatever order the marks under each statement list it in. When every value was read from a column whose levels the chart's `schema` declares (`HasLevels`, from `Domain.discrete`, carried on the value as `DatumValueImpl.fieldType`), and those columns' levels are the same list, compared by value, the values are placed in the levels' order instead, so the legend follows the declared order even when the first row lacks a level (see [Column types](/internals/core/underlying-space#column-types-the-chart-schema)). TODO(#996): a default diverging palette for a column with `HasMidpoint`, neutral at the midpoint.
-   - none → `color6` cycled over the domain's values in first-seen order.
 
 A color scale belongs to a scope and to a unit. The scope is the chart that
 owns the values' scale: the nearest chart around the node that holds them
@@ -137,7 +136,7 @@ A fill and a stroke follow one rule: every data paint takes a scale. A
 function's values are data like a column's, so a stroke
 `d => d.rain > 50 ? "black" : "white"` maps `"black"` and `"white"` to
 palette colors and lists them in the legend. (A value that is already a
-hex, `rgb` or `hsl` color is drawn as it is, as the default range skips it.)
+hex, `rgb` or `hsl` color is drawn as it is under every range.)
 A literal color is given as a constant (`stroke: "black"`), which no scale reads. A function reads no
 column, so its values have a scale of their own in the scope, apart from a
 column's even when they are the same categories: `fill: "station"` beside
@@ -155,7 +154,7 @@ kind key for its values: `continuous` (a gradient) for a domain with a numeric
 value, `discrete` (a palette) for any other. A unit's own entry comes before
 every kind key, however near the kind key. `discrete` never colors numbers: a
 domain of numbers with no color of its own and no `continuous` color takes
-`color6`, as one no statement reaches does. A column of numbers that wants a
+the themes' categorical colors, cycled (`NUMBERS_FALLBACK`). A column of numbers that wants a
 palette names itself (`scales: { cyl: { color: Color.palette(...) } }`). So a
 nested chart that states another palette for a shared column draws its own
 marks in it over the shared domain, and two charts that state different
@@ -168,7 +167,7 @@ entry. The render root's legend sits beside the whole graphic and a nested
 owner's beside that chart, unless its `legend` or the render's turns color
 off. A nested chart that states only a range draws no legend of its own: its
 entry is in the legend of the chart that owns the domain. Two units colored
-in one scope each cycle `color6`, or take the palette, from its start, so
+in one scope each take the palette from its start, so
 their colors can repeat; where the legends go and how scales of several
 columns share colors is left to the legends step (#1322).
 

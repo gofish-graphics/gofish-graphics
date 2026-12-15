@@ -2,7 +2,7 @@
 
 `Tone` and `TextStyle` are built-in units whose values name a job, not a
 look: `Tone("muted")`, `TextStyle("title")`. A `Theme` is a plain `scales`
-record that states the colors of the roles. A chart spreads it into its
+record that states the colors of the roles and the palette of categories. A chart spreads it into its
 [`scales`](/js/api/core/chart): `chart(data, { scales: { ...Theme.dark } })`.
 
 ```ts
@@ -40,6 +40,10 @@ chart(data, { scales: { tone: { color: Color.palette({ accent: "#0a0" }) } } });
 | `Theme.light` | `black`   | `gray`    | `#4190c5` | `white`      |
 | `Theme.dark`  | `#c9c9d3` | `#8a8a99` | `#ffac8a` | `#16161d`    |
 
+Both themes state the same categorical palette as `discrete`, the color range of
+every field that is not numbers and states no color of its own:
+`#4190c5`, `#f2cf57`, `#a181c8`, `#ff9666`, `#43b780`, `#d45e83`, cycled.
+
 The themes state the same text styles, in `em` of one base size:
 
 | `TextStyle` | Font                                              | Drawn by                   |
@@ -64,6 +68,10 @@ The themes state the same text styles, in `em` of one base size:
   and text, axis titles and legend labels draw `Tone("muted")`.
 - A render draws as if `Theme.light` were stated around it, so a chart with
   no `scales` draws as before.
+- A field of categories with no color of its own takes the theme's
+  `discrete` palette. A palette stated after the theme replaces it. A field
+  of numbers with no color of its own and no `continuous` gradient is drawn in
+  the same colors, cycled.
 - A theme states only the parts it names. A `tone` record that names only
   `accent` takes the other tones from the scopes around it.
 - A palette entry may be a role: `Color.palette({ yes: Tone("accent") })`
