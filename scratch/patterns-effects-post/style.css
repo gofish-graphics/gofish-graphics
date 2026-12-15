@@ -1,0 +1,273 @@
+:root {
+  --paper: #f5f0e6;
+  --paper-dark: #ebe4d6;
+  --ink: #1b1a17;
+  --muted: #6d665a;
+  --accent: #c2410c;
+  --serif: "Fraunces", "Iowan Old Style", Georgia, serif;
+  --mono: "JetBrains Mono", Menlo, monospace;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--serif);
+}
+
+.offstage {
+  position: absolute;
+  left: -5000px;
+  top: 0;
+}
+
+.drawing {
+  display: inline-block;
+  line-height: 0;
+}
+/* An effect may reach past the figure's box (a glow, a wobble); the page
+   shows that instead of cutting it at the SVG's edge. */
+.drawing svg {
+  overflow: visible;
+}
+
+.pic {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.panel {
+  border-radius: 6px;
+}
+.panel-neon {
+  background: #0b0a1a;
+}
+.panel-blueprint {
+  background: #1f4e8c;
+}
+
+/* Code */
+
+pre.code {
+  margin: 0;
+  padding: 22px 26px;
+  background: var(--paper-dark);
+  border-top: 1.5px solid var(--ink);
+  border-bottom: 1.5px solid var(--ink);
+  font-family: var(--mono);
+  font-size: 20px;
+  line-height: 1.32;
+  color: var(--ink);
+  white-space: pre;
+  overflow: hidden;
+  flex: none;
+}
+pre.code.small {
+  font-size: 17px;
+  line-height: 1.32;
+  padding: 10px 12px;
+}
+pre.code code {
+  font-family: inherit;
+}
+.hljs-string {
+  color: #5b6b3a;
+}
+.hljs-number,
+.hljs-literal {
+  color: #7a4f8c;
+}
+.hljs-keyword {
+  color: var(--muted);
+}
+.hljs-comment {
+  color: var(--muted);
+  font-style: italic;
+}
+pre.code mark {
+  background: none;
+  color: var(--accent);
+  font-weight: 700;
+}
+
+/* Card */
+
+.card {
+  width: 1200px;
+  height: 1200px;
+  padding: 48px 52px;
+  display: flex;
+  flex-direction: column;
+}
+.card h1 {
+  margin: 0 0 26px;
+  padding-bottom: 16px;
+  border-bottom: 1.5px solid var(--ink);
+  font-size: 46px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.05;
+}
+.card-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 36px;
+}
+.code-columns {
+  flex: none;
+  display: flex;
+  background: var(--paper-dark);
+  border-top: 1.5px solid var(--ink);
+  border-bottom: 1.5px solid var(--ink);
+}
+pre.code.col {
+  padding: 20px 20px;
+}
+.code-columns pre.code {
+  border: none;
+  flex: 1 1 auto;
+}
+.code-columns pre.code + pre.code {
+  border-left: 1px solid rgba(27, 26, 23, 0.25);
+}
+.card-body.side {
+  flex-direction: row;
+  align-items: stretch;
+}
+.card-body.side pre.code {
+  align-self: center;
+}
+.card-body.stack {
+  flex-direction: column;
+}
+
+/* Poster */
+
+.poster {
+  width: 1200px;
+  height: 1500px;
+  padding: 40px 48px 36px;
+  display: flex;
+  flex-direction: column;
+}
+.poster-head {
+  border-bottom: 1.5px solid var(--ink);
+  padding-bottom: 14px;
+  margin-bottom: 22px;
+}
+.poster-title {
+  height: 150px;
+}
+.deck {
+  margin: 8px 0 0;
+  font-size: 23px;
+  line-height: 1.3;
+  font-weight: 400;
+}
+.poster-rows {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+}
+.poster-row {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  gap: 36px;
+}
+.poster-cell {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+.poster-cell h2 {
+  margin: 0 0 6px;
+  font-size: 22px;
+  font-weight: 600;
+}
+.poster-cell .pic {
+  flex: 1;
+  margin-bottom: 10px;
+}
+.poster-foot {
+  display: flex;
+  gap: 28px;
+  align-items: baseline;
+  border-top: 1.5px solid var(--ink);
+  padding-top: 14px;
+  margin-top: 22px;
+  font-size: 19px;
+}
+.poster-foot code {
+  font-family: var(--mono);
+}
+.poster-foot .url {
+  margin-left: auto;
+  color: var(--accent);
+  font-weight: 600;
+  font-size: 22px;
+}
+
+/* Collage */
+
+.collage {
+  width: 1200px;
+  height: 1200px;
+  padding: 36px;
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(12, 1fr);
+  grid-template-rows: repeat(12, 1fr);
+  grid-template-areas:
+    "a a a a a a a b b b b b"
+    "a a a a a a a b b b b b"
+    "a a a a a a a b b b b b"
+    "a a a a a a a b b b b b"
+    "c c c c c d d d d d d d"
+    "c c c c c d d d d d d d"
+    "c c c c c d d d d d d d"
+    "c c c c c d d d d d d d"
+    "e e e e e e e f f f f f"
+    "e e e e e e e f f f f f"
+    "e e e e e e e f f f f f"
+    "e e e e e e e f f f f f";
+}
+.tile {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  border: 1.5px solid var(--ink);
+}
+.tile .pic {
+  flex: 1;
+}
+.tile-paper-cutout {
+  grid-area: a;
+}
+.tile-vintage-rose {
+  grid-area: b;
+}
+.tile-blueprint {
+  grid-area: c;
+}
+.tile-neon {
+  grid-area: d;
+}
+.tile-zine {
+  grid-area: e;
+}
+.tile-riso {
+  grid-area: f;
+}
