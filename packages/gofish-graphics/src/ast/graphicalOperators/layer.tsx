@@ -30,12 +30,7 @@ import * as Pwl from "../solver/pwl";
 import type { KeyedDomains } from "../keyedDomains";
 import { isValue } from "../data";
 import { Frontend } from "gofish-ir";
-import {
-  checkScalesShape,
-  ownsSpace,
-  startsScope,
-  type Scales,
-} from "../scaleScopes";
+import { checkScalesShape, startsScope, type Scales } from "../scaleScopes";
 import { computeSize, foldFinite, room } from "../../util";
 import { axisScale, type AxisMap } from "../domain";
 import { CoordinateTransform } from "../coordinateTransforms/coord";
@@ -832,40 +827,15 @@ export const layer = createNodeOperatorSequential(
           // Its content is nested in that box (see `resolveSharing`). A
           // literal size carries no data, so it changes nothing here.
           // On an axis whose content's scale the layer owns (`scales`), it
-          // keeps its content's type for its own scope and reports nothing
-          // upward, as a coordinate space does: its parent maps none of its
-          // values, and to its parent it is a box (`scaleScopes.ts`).
-          const ownScale = ([0, 1] as const).map((axis) =>
-            !isValue(dataSize(axis)) &&
-            ownsSpace(node._scales, layerTypes!.resolved[axis])
-              ? layerTypes!.resolved[axis]
-              : undefined
-          ) as [UnderlyingSpace | undefined, UnderlyingSpace | undefined];
-          node._ownScale = ownScale;
-          const reported = ([0, 1] as const).map((axis) => {
-            const dsize = dataSize(axis);
-            if (ownScale[axis] !== undefined) return UNDEFINED;
-            return isValue(dsize)
-              ? magnitude(dsize)
-              : layerTypes!.resolved[axis];
-          }) as Size<UnderlyingSpace>;
-          // A layer that reports no y type and orders nothing along y
-          // overlays its children's y, so it reads its direction from the
-          // y type of the owners it holds, which they do not report
-          // (`yFrameIn`). Undefined where it holds none.
-          node._heldY = undefined;
-          if (isUNDEFINED(reported[1]) && node.axisDir !== 1)
-            for (const c of _childNodes) {
-              const held =
-                c instanceof GoFishNode
-                  ? (c._ownScale?.[1] ?? c._heldY)
-                  : undefined;
-              if (held !== undefined) {
-                node._heldY = held;
-                break;
-              }
+          // reports nothing upward (`GoFishNode.reportContent`).
+          return node.reportContent(
+            layerTypes.resolved,
+            _childNodes,
+            (axis) => {
+              const dsize = dataSize(axis);
+              return isValue(dsize) ? magnitude(dsize) : undefined;
             }
-          return reported;
+          );
         },
         // The claim half: the nest padding on the children's claims, then
         // the layer's plan on each axis.

@@ -2083,7 +2083,10 @@ axes, title and y direction read the owned type (`scopeSpace`, `yFrameIn`).
 Reporting no type upward gives up the domain, not the direction: a layer
 that reports no y type and orders nothing along y keeps the y type of the
 owners it holds (`_heldY`) and reads its direction from it, so a layer of
-owners seats its category axis where a layer of sharing charts does. Its
+owners seats its category axis where a layer of sharing charts does. A
+layer and an `enclose` around fresh members report their content through
+one step (`GoFishNode.reportContent`), so an enclosure keeps and reports
+types exactly as a layer of its members would. Its
 `scales` moves to the outermost ring of chrome around it, so the
 scope holds its tick labels. That ring is the chart's box (`_chartRing`),
 for a chart and for a layer with `scales` alike. Where an owner puts its

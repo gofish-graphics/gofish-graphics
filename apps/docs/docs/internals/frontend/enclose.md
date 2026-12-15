@@ -86,6 +86,20 @@ nothing; it is a child only so that it is resolved and laid out like any ref,
 which gives its box in the enclosure's frame. Only the members count toward
 the enclosure's own box.
 
+An enclosure over fresh members is their overlay, as a `layer` of them is.
+Its type on each axis is the type its members compose to, by the fold a
+layer with no constraints uses (`resolveLayerBaseSpaces`), and it reports
+that type upward through the step a layer reports through
+(`GoFishNode.reportContent`): where it owns its content's scale it keeps the
+type and reports nothing, and where it reports no y type it reads its
+direction from the owners it holds. So an enclosed chart in a `spread` is
+laid out as the bare chart plus `padding` on each side, and two charts in
+one enclosure share their axes as they would in a layer. The outline and its
+padding are decoration around that space: the padding is pixels, so it goes
+on the claim, not on the type. Around refs, which are placed elsewhere, the
+enclosure reports nothing on either axis, and an enclosure whose members mix
+fresh nodes and refs reports nothing too.
+
 Layout lays the children out in the box the enclosure is handed less `padding`
 on each side (a ref keeps its target's box whatever size it is handed). So on
 an axis that a member fills, the padded box is the size it is handed. A parent

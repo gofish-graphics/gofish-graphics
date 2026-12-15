@@ -16,6 +16,7 @@ import {
   colorOwner,
   domainRule,
   isKindKey,
+  ownsSpace,
   scopeSpaceOf,
   startsScope,
   statedDomain,
@@ -119,6 +120,7 @@ import {
   isCONTINUOUS,
   isORDINAL,
   isUNDEFINED,
+  UNDEFINED,
   UnderlyingSpace,
   axisOver,
   domainOver,
@@ -2380,6 +2382,46 @@ export class GoFishNode {
    *  draws the axis of. */
   public ownsScaleOn(axis: 0 | 1): boolean {
     return this._ownScale?.[axis] !== undefined;
+  }
+
+  /**
+   * What a node that overlays its children (a `layer`, or an `enclose`
+   * around fresh members) reports upward, given `content`, the type its
+   * children compose to. On an axis whose content's scale it owns
+   * (`scales`), it keeps that type for its own scope ({@link _ownScale})
+   * and reports nothing upward, as a coordinate space does: its parent maps
+   * none of its values, and to its parent it is a box (`scaleScopes.ts`).
+   * On an axis where `sized` gives a type (a layer's data-valued size, a
+   * magnitude in its parent's unit), it reports that and owns nothing.
+   * Elsewhere it reports its content's type. Where it reports no y type and
+   * orders nothing along y, it reads its direction from the y type of the
+   * owners among `children` ({@link _heldY}).
+   */
+  public reportContent(
+    content: Size<UnderlyingSpace>,
+    children: readonly GoFishAST[],
+    sized: (axis: 0 | 1) => UnderlyingSpace | undefined = () => undefined
+  ): Size<UnderlyingSpace> {
+    const ownScale = ([0, 1] as const).map((axis) =>
+      sized(axis) === undefined && ownsSpace(this._scales, content[axis])
+        ? content[axis]
+        : undefined
+    ) as [UnderlyingSpace | undefined, UnderlyingSpace | undefined];
+    this._ownScale = ownScale;
+    const reported = ([0, 1] as const).map((axis) =>
+      ownScale[axis] !== undefined ? UNDEFINED : (sized(axis) ?? content[axis])
+    ) as Size<UnderlyingSpace>;
+    this._heldY = undefined;
+    if (isUNDEFINED(reported[1]) && this.axisDir !== 1)
+      for (const c of children) {
+        const held =
+          c instanceof GoFishNode ? (c._ownScale?.[1] ?? c._heldY) : undefined;
+        if (held !== undefined) {
+          this._heldY = held;
+          break;
+        }
+      }
+    return reported;
   }
 
   /** The type of what this node draws on `axis` in its own scope, which its

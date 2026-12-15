@@ -43,7 +43,8 @@ import { GoFishRef } from "../_ref";
 import { gray } from "../../color";
 import { shapeColor, resolvePaint, type PaintValue } from "../paint";
 import { foldFinite } from "../../util";
-import { UNDEFINED, type UnderlyingSpace } from "../underlyingSpace";
+import { UNDEFINED } from "../underlyingSpace";
+import { resolveLayerBaseSpaces } from "../constraints/compose";
 import type { LiveValue } from "../../interaction/live";
 import type { LayerContext } from "../marks/chart";
 import { box, type Shape } from "../../families/shape";
@@ -165,16 +166,27 @@ function Enclose(
   const { fill = "none", stroke = gray, strokeWidth = 1 } = o;
   const { strokeDasharray, opacity = 1, fillOpacity } = o;
   const memberCount = members.length;
-  const node = new GoFishNode(
+  // Its members are its own children, not nodes placed elsewhere (refs).
+  const fresh =
+    memberCount > 0 && members.every((m) => !(m instanceof GoFishRef));
+  const node: GoFishNode = new GoFishNode(
     {
       type: "enclose",
       color: shapeColor(fill, stroke),
       paints: [fill, stroke],
       strokeOverhang: outlineOverhang(stroke, strokeWidth),
-      resolveUnderlyingSpace: (): [UnderlyingSpace, UnderlyingSpace] => [
-        UNDEFINED,
-        UNDEFINED,
-      ],
+      // Over fresh members, the enclosure is their overlay, as a `layer` of
+      // them is: it reports the type they compose to (`resolveLayerBaseSpaces`),
+      // and owns a scale the way a layer does (`GoFishNode.reportContent`).
+      // The outline and its padding are decoration around that space. Around
+      // refs, which are placed elsewhere, it reports nothing.
+      resolveUnderlyingSpace: (childSpaces, childNodes) =>
+        fresh
+          ? node.reportContent(
+              resolveLayerBaseSpaces(childSpaces.slice(0, memberCount), {}),
+              childNodes.slice(0, memberCount)
+            )
+          : [UNDEFINED, UNDEFINED],
       // Over fresh members, whose baselines sit at its origin, the outline
       // claims their union grown by the padding on each side, and its
       // baseline is theirs. Around refs it is placed from them
