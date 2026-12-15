@@ -233,8 +233,12 @@ them by the keys the array declares and writes a `Cell`'s cutting in its
 wire form; the rest is already in wire form since `typed` checks each entry
 with `columnTypeOf`), and Python's
 `typed` turns each entry into its record with `_column_type_of`, so a
-`Unit`, a unit's name and a column record `{ name, unit }` reach the wire
-the same from both languages. A JS document writes one table per typed
+`Unit`, a unit's name and a column record `{ name, unit, merge, per }`
+reach the wire the same from both languages. A value's `merge` and `per`
+ride its record as `HasMerge: { merge }` (each Merge a `STRATEGIES`
+object) and `HasPer: { per }`, the one part of a column type whose shape
+the validator checks (`VALUE_TRAIT_TYPES` in `validate.ts`); the rest of the
+record is the JS side's to check. A JS document writes one table per typed
 array, so the same rows typed twice are two tables; Python's
 `_Payload.table` keys a typed table on its rows, so they are one.
 A unit's traits ride in its `HasUnit`: `Unit("USD", { traits: [Trait.summable()] })` is

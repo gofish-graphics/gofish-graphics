@@ -621,6 +621,11 @@ export default defineConfig({
               items: [{ text: "Effect", link: "/js/api/effect" }],
             },
             {
+              text: "Merge",
+              collapsed: true,
+              items: [{ text: "Merge", link: "/js/api/merge" }],
+            },
+            {
               text: "Pattern",
               collapsed: true,
               items: [{ text: "Pattern", link: "/js/api/pattern" }],
@@ -775,6 +780,11 @@ export default defineConfig({
               text: "Effect",
               collapsed: true,
               items: [{ text: "Effect", link: "/python/api/effect" }],
+            },
+            {
+              text: "Merge",
+              collapsed: true,
+              items: [{ text: "Merge", link: "/python/api/merge" }],
             },
             {
               text: "Pattern",

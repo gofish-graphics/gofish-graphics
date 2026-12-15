@@ -35,6 +35,8 @@ Cell(bin); // a column already binned by `bin`: HasCells
 {
   (name, unit);
 } // a column record: HasQuantity and the unit's traits
+({ unit, merge }); // a value and how it combines along the keys: HasMerge
+({ unit, per }); // a ratio whose bottom is the value column `per`: HasPer
 unit; // a Unit: the same as { unit }
 ("km²"); // a unit's name: the same as { unit: "km²" }
 ({}); // in keys: a column with no type
@@ -72,8 +74,10 @@ chart(
 );
 ```
 
-A column record takes the keys `name` and `unit`. Any other key is an error.
-`unit` is a `Unit` or a unit's name.
+A column record takes the keys `name`, `unit`, `merge` and `per`. Any other
+key is an error. `unit` is a `Unit` or a unit's name. `merge` is one
+[`Merge`](/js/api/merge) or a record of them by key name, and `per` names a
+value column.
 
 | Entry                        | Trait                     | Meaning                                                 |
 | ---------------------------- | ------------------------- | ------------------------------------------------------- |
@@ -87,22 +91,26 @@ A column record takes the keys `name` and `unit`. Any other key is an error.
 | `{ unit }`, a unit's name    | `HasUnit`                 | The same, with no word on whether the amounts add up.   |
 | `{ name }`                   | `HasQuantity`             | The column's values are amounts of the quantity `name`. |
 | `Cell(bin)`                  | `HasCells`                | The column is already binned by `bin`. See below.       |
+| `{ merge }`                  | `HasMerge`                | How the value's entries combine along each key.         |
+| `{ per }`                    | `HasPer`                  | The value is a ratio whose bottom is the column `per`.  |
 
 ## Parameters
 
-| Parameter  | Type                    | Description                                                                                                                                                                                                                  |
-| ---------- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `rows`     | `T[]`                   | The rows to type. `typed` returns a new array of the same rows; `rows` itself is left as it is.                                                                                                                              |
-| `keys`     | `Record<string, entry>` | The columns that together pick out one row, keyed by column name, each with its type: what `values` takes, or `{}` for a column with no type. `{}` says no column picks out a row. Default: the keys are not declared.       |
-| `values`   | `Record<string, entry>` | The column types, keyed by column name: a `Unit`, a unit's name, a `Cell`, or a column record `{ name, unit }`.                                                                                                              |
-| `bin`      | `Calendar \| Binning`   | `Cell`'s cutting, as `field(x).bin` takes it: a `Calendar` value, a list of them (a product), or a `Binning` value.                                                                                                          |
-| `name`     | `string`                | `Unit`'s name, e.g. `"USD"` or `"mm"`. Two units are the same when their names are equal. A record's `name` is its quantity, e.g. `"Pay"`, which titles the axis in place of the column's name.                              |
-| `domain`   | `Domain`                | Which values the unit has: `Domain.discrete(levels)`. Without it, a named unit's values are amounts (numbers).                                                                                                               |
-| `traits`   | `Trait[]`               | The traits the unit's values have, as `Trait` values: `Trait.ordered()` declares `HasOrder`, `Trait.diverging()` declares `HasMidpoint` and `HasOrder`, and `Trait.summable()` declares `CanSum`. Each appears at most once. |
-| `levels`   | `(string \| number)[]`  | Every value the column takes, in the order to lay them out in.                                                                                                                                                               |
-| `midpoint` | `number`                | Where the midpoint lies along the order, from 0 (before the first level) to `n` (after the last). Default `n / 2`.                                                                                                           |
-| `zone`     | `string`                | The IANA time zone the column's instants are read in, e.g. `"America/New_York"`. Default `"UTC"`.                                                                                                                            |
-| `unit`     | `Unit \| string`        | A record's unit: a `Unit`, or a unit's name.                                                                                                                                                                                 |
+| Parameter  | Type                             | Description                                                                                                                                                                                                                  |
+| ---------- | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `rows`     | `T[]`                            | The rows to type. `typed` returns a new array of the same rows; `rows` itself is left as it is.                                                                                                                              |
+| `keys`     | `Record<string, entry>`          | The columns that together pick out one row, keyed by column name, each with its type: what `values` takes, or `{}` for a column with no type. `{}` says no column picks out a row. Default: the keys are not declared.       |
+| `values`   | `Record<string, entry>`          | The column types, keyed by column name: a `Unit`, a unit's name, a `Cell`, or a column record `{ name, unit, merge, per }`.                                                                                                  |
+| `bin`      | `Calendar \| Binning`            | `Cell`'s cutting, as `field(x).bin` takes it: a `Calendar` value, a list of them (a product), or a `Binning` value.                                                                                                          |
+| `name`     | `string`                         | `Unit`'s name, e.g. `"USD"` or `"mm"`. Two units are the same when their names are equal. A record's `name` is its quantity, e.g. `"Pay"`, which titles the axis in place of the column's name.                              |
+| `domain`   | `Domain`                         | Which values the unit has: `Domain.discrete(levels)`. Without it, a named unit's values are amounts (numbers).                                                                                                               |
+| `traits`   | `Trait[]`                        | The traits the unit's values have, as `Trait` values: `Trait.ordered()` declares `HasOrder`, `Trait.diverging()` declares `HasMidpoint` and `HasOrder`, and `Trait.summable()` declares `CanSum`. Each appears at most once. |
+| `levels`   | `(string \| number)[]`           | Every value the column takes, in the order to lay them out in.                                                                                                                                                               |
+| `midpoint` | `number`                         | Where the midpoint lies along the order, from 0 (before the first level) to `n` (after the last). Default `n / 2`.                                                                                                           |
+| `zone`     | `string`                         | The IANA time zone the column's instants are read in, e.g. `"America/New_York"`. Default `"UTC"`.                                                                                                                            |
+| `unit`     | `Unit \| string`                 | A record's unit: a `Unit`, or a unit's name.                                                                                                                                                                                 |
+| `merge`    | `Merge \| Record<string, Merge>` | How a value's entries from two cells of a key combine: one [`Merge`](/js/api/merge) for every key, or a record of them by key name. A key the record does not name sums. Default: `Merge.sum` along every key.               |
+| `per`      | `string`                         | The value column that is the value's bottom. A value with `per` takes no `merge`.                                                                                                                                            |
 
 ## Behavior
 
@@ -138,6 +146,34 @@ A column record takes the keys `name` and `unit`. Any other key is an error.
 - Typing rows that already declare keys keeps them, unless `keys` is given.
   An operator's result does not keep its input's keys. A `derive` whose
   function returns `typed(...)` rows declares its own.
+
+**`merge` and `per`.**
+
+- A value's `merge` is stored as written. One Merge holds along every key,
+  the keys declared later included. A record of them names keys, so it needs
+  `keys`, and a key it does not name sums. `Merge.sum` is the default along
+  every key.
+- `per` is stored as written, not as the merges it gives. Along each key the
+  value combines as its bottom, the column `per` names, does:
+
+  | The bottom combines by       | The value combines by            |
+  | ---------------------------- | -------------------------------- |
+  | `Merge.sum`, or `Merge.mean` | `Merge.mean({ weight: bottom })` |
+  | `Merge.constant`             | `Merge.sum`                      |
+  | anything else                | `Merge.none`                     |
+
+- These are errors when `typed` is called, each naming the column: a name in
+  a `merge` record that is not a key; a `merge` record with no `keys`; a
+  `per` or a `weight` that names a key, the value itself, or no column of
+  the table; `per` and `merge` on one value; a chain of `per` that comes
+  back to a column; a key with `merge` or `per`. The Merges' own needs, an
+  order, a sum, are on the [`Merge`](/js/api/merge) page.
+- A unit that is a ratio of two units, whose bottom `per` must be in, is not
+  supported yet, so `per` is not checked against the value's unit.
+- `Merge.constant` along a key is checked when a chart reads the rows, with
+  the keys: rows that agree on every other key must agree on the value
+  (`merge-not-constant`).
+- A visualization does not read the merges yet.
 
 **`Cell`.**
 
@@ -404,6 +440,22 @@ chart(
     stack({ by: "warehouse", dir: "y" })
   )
   .mark(rect({ h: "units", fill: "warehouse" }));
+```
+
+A value says how it combines along each key. Cans on the shelf do not add up
+over months, and a price combines as the mean weighted by the cans sold:
+
+```ts
+const Items = Unit("items", { traits: [Trait.summable()] });
+
+typed(inventory, {
+  keys: { warehouse: {}, month: Cell([Calendar.year, Calendar.month]) },
+  values: {
+    sold: { unit: Items }, // Merge.sum along both keys
+    stock: { unit: Items, merge: { month: Merge.none("overlapping") } },
+    price: { unit: "USD/item", per: "sold" }, // Merge.mean({ weight: "sold" })
+  },
+});
 ```
 
 Five summary columns of one quantity title their axis once:

@@ -22,6 +22,7 @@ covers:
   - packages/gofish-graphics/src/ast/groupCell.ts
   - packages/gofish-graphics/src/ast/datumProjection.ts
   - packages/gofish-graphics/src/ast/schema.ts
+  - packages/gofish-graphics/src/ast/merge.ts
   - packages/gofish-graphics/src/ast/calendar.ts
   - packages/gofish-graphics/src/ast/cells.ts
   - packages/gofish-graphics/src/ast/polygonCells.ts
@@ -31,6 +32,7 @@ covers:
   - packages/gofish-graphics/src/families/calendar.ts
   - packages/gofish-graphics/src/families/domain.ts
   - packages/gofish-graphics/src/families/spacing.ts
+  - packages/gofish-graphics/src/families/merge.ts
   - packages/gofish-graphics/src/families/trait.ts
   - packages/gofish-graphics/src/ast/graphicalOperators/partition.tsx
   - packages/gofish-graphics/src/ast/shapes/region.tsx
@@ -2803,8 +2805,35 @@ are of the rows they were declared on: an operator's result and a split
 leaf do not inherit them (`copyColumnTypes` copies only the types), and a
 `derive` that returns `typed` rows declares its own. On the wire the key
 columns' records ride the table reference as `keys`, the rest as `values`
-(`typesToWire`), and `typedRows` hands both back to `typed`. Nothing
-reads the keys yet beyond the uniqueness check.
+(`typesToWire`), and `typedRows` hands both back to `typed`.
+
+**Merges.** A value says how its entries from two cells of a key combine
+with `merge`, one Merge for every key or a record of them by key name, or
+with `per`, the value column that is its bottom (the `Merge` family,
+`families/merge.ts`). They are two more traits of the value's column type,
+`HasMerge: { merge }` and `HasPer: { per }`, stored as written: one Merge is
+not spread over the keys, since it holds along keys declared later, and
+`per` is not replaced by the merges it gives, since it re-derives when the
+keys change. So they ride the table reference with the rest of the value's
+record, and a wire record from Python reaches `columnTypeOf` the same way.
+`ast/merge.ts` reads them in four places. `columnTypeOf` checks one
+value's `merge` (`checkMergeOption`: each Merge against the family's
+`STRATEGIES` entry, a bare kind replaced by its value). `typed` checks the
+rules that need the whole table (`checkTableMerges`): a `merge` record names
+keys, `per` and a `weight` name value columns, a `per` chain does not loop,
+`Merge.first`/`last` have an ordered key, `Merge.max`/`min` ordered values,
+and a `Merge.sum`, written or the default along a declared key, a unit that
+adds by the rule every sum reads (`addsUp`: `CanSum`, no unit, or a unit's
+name alone). `applySchema` checks `Merge.constant` against the converted
+rows beside the key check, with the same key ids (`keyIds`), so a key of
+cells compares by cell. The resolver, `mergeAlong(data, column, key)` and
+`mergesAlongKeys(data, column)`, gives the Merge a value combines by along
+a key after the default and `per` (a bottom that sums or takes a bare mean
+gives `Merge.mean({ weight: bottom })`, a constant bottom `Merge.sum`, any
+other `Merge.none`), and `combine(merge, entries, weights?)` folds entries
+by it. Nothing draws by them yet: a visualization that combines rows will
+call the resolver. The unit rule for `per`, that the bottom is in the
+bottom of a ratio unit, waits for a ratio unit (`Unit.per`).
 
 A column's **domain** (`HasDomain`) moves with the rest of its type, by the
 rules above, with one difference: it is of the rows it was computed over.
