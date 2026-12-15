@@ -11,10 +11,14 @@
 
 // @ts-ignore -- dist may not exist at typecheck time; the test script builds first.
 import * as GoFish from "../../dist/index.js";
-import { check, items, report, type Pt } from "./testHelpers";
+import { check, items, pointsOf, report, type Pt } from "./testHelpers";
 
 const {
   chart,
+  layer,
+  ref,
+  createName,
+  table,
   rect,
   circle,
   spread,
@@ -173,9 +177,8 @@ function alongMap() {
   );
   check(
     "in toward the center, the lanes are shorter: 50 of x is still 50 px, and the budget is the lane 30 in",
-    [0, 10, 30].every((d) =>
-      within(drawnLength(inward, 10, 60, d), 50)
-    ) && Math.abs(inward.budget[0] - 2 * Math.PI * (r - 30)) < 0.05,
+    [0, 10, 30].every((d) => within(drawnLength(inward, 10, 60, d), 50)) &&
+      Math.abs(inward.budget[0] - 2 * Math.PI * (r - 30)) < 0.05,
     inward.budget
   );
 
@@ -194,9 +197,9 @@ function alongMap() {
     const b = wave.transform([x, 40]);
     // The sine's slope where the line meets it, in the plane, y up.
     const u = (a[0] / W) * 8;
-    const slope = (H / 2) * (Math.PI / 4) * Math.cos((Math.PI * u) / 4) * (8 / W);
-    const turn =
-      Math.atan2(b[1] - a[1], b[0] - a[0]) - Math.atan2(slope, 1);
+    const slope =
+      (H / 2) * (Math.PI / 4) * Math.cos((Math.PI * u) / 4) * (8 / W);
+    const turn = Math.atan2(b[1] - a[1], b[0] - a[0]) - Math.atan2(slope, 1);
     const deg = Math.abs((((turn * 180) / Math.PI + 540) % 360) - 180);
     worst = Math.max(worst, Math.abs(deg - 90));
   }
@@ -237,9 +240,12 @@ function alongSpiral() {
     const rr = 230 - (72 / (2 * Math.PI)) * th;
     pts.push([250 + rr * Math.sin(th), 250 - rr * Math.cos(th)]);
   }
-  const spiral = lengthsOn(Coord.along({}, { width: 72 }), pts, false, [
-    500, 500,
-  ]);
+  const spiral = lengthsOn(
+    Coord.along({}, { width: 72 }),
+    pts,
+    false,
+    [500, 500]
+  );
   check(
     "along a spiral, x of lengths keeps length: a unit of x is a pixel on the page 0, 12, 36 and 72 out",
     [0, 12, 36, 72].every((d) =>
@@ -417,8 +423,15 @@ const pathPoints = (d: string): Pt[] => {
     const p = [out[out.length - 1], [v[0], v[1]], [v[2], v[3]], [v[4], v[5]]];
     for (let k = 1; k <= 20; k++) {
       const t = k / 20;
-      const w = [(1 - t) ** 3, 3 * (1 - t) ** 2 * t, 3 * (1 - t) * t * t, t ** 3];
-      out.push([0, 1].map((c) => w.reduce((a, wj, j) => a + wj * p[j][c], 0)) as Pt);
+      const w = [
+        (1 - t) ** 3,
+        3 * (1 - t) ** 2 * t,
+        3 * (1 - t) * t * t,
+        t ** 3,
+      ];
+      out.push(
+        [0, 1].map((c) => w.reduce((a, wj, j) => a + wj * p[j][c], 0)) as Pt
+      );
     }
   }
   return out;
@@ -524,8 +537,7 @@ async function charts() {
   );
   check(
     "lengths along a circle keep length: a unit of value is as long in each pixel lane, within 0.5%",
-    perUnit.length === 3 &&
-      perUnit.every((u: number) => within(u, perUnit[0])),
+    perUnit.length === 3 && perUnit.every((u: number) => within(u, perUnit[0])),
     perUnit
   );
 
@@ -618,8 +630,7 @@ async function charts() {
   // In data order: lane p's dots at t = 0, 4, 8, then q's, then r's.
   const byT = [0, 1, 2].map((t) => [0, 3, 6].map((lane) => dotsAt[lane + t]));
   const offLine = byT.map(([a, b, c]) => {
-    const cross =
-      (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    const cross = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
     return Math.abs(cross) / Math.hypot(c[0] - a[0], c[1] - a[1]);
   });
   check(
@@ -867,12 +878,81 @@ async function charts() {
   }
 }
 
+/** The box of the points of every path a display list draws, on the
+ *  page: each moved by the groups it is in, and grown by half its stroke. */
+const pathsBox = (dl: any) => {
+  const box = {
+    minX: Infinity,
+    minY: Infinity,
+    maxX: -Infinity,
+    maxY: -Infinity,
+  };
+  const walk = (it: any, [tx, ty]: Pt, [sx, sy]: Pt) => {
+    if (it.kind === "group") {
+      const [ax, ay] = it.transform?.translate ?? [0, 0];
+      const [bx, by] = it.transform?.scale ?? [1, 1];
+      for (const c of it.children)
+        walk(c, [tx + sx * ax, ty + sy * ay], [sx * bx, sy * by]);
+      return;
+    }
+    if (it.kind !== "path") return;
+    const half = (it.style?.strokeWidth ?? 0) / 2;
+    for (const [x, y] of pointsOf(it.d)) {
+      box.minX = Math.min(box.minX, tx + sx * x - half);
+      box.maxX = Math.max(box.maxX, tx + sx * x + half);
+      box.minY = Math.min(box.minY, ty + sy * y - half);
+      box.maxY = Math.max(box.maxY, ty + sy * y + half);
+    }
+  };
+  for (const it of dl.items) walk(it, [0, 0], [1, 1]);
+  return box;
+};
+
+async function alongBandOnRef() {
+  // A line 3000 px long with one spike 40 px tall and 20 px wide, drawn in a
+  // layer, and a band 20 px wide along it, on its left (up), by a ref: past
+  // the spike's tip it reaches 20 px past the top of the line's box, and
+  // more at the miter there. The canvas holds all of it, where a lattice of
+  // samples 32 px apart along the path falls either side of the tip.
+  const spike = [
+    { x: 0, y: 0 },
+    { x: 1000, y: 0 },
+    { x: 1010, y: 40 },
+    { x: 1020, y: 0 },
+    { x: 3000, y: 0 },
+  ];
+  const path = createName("spike");
+  const cells = Array.from({ length: 30 }, (_, i) => ({ i, lane: 0 }));
+  const dl = await layer({ w: 3000, h: 40 }, [
+    chart(spike, { axes: false })
+      .flow(scatter({ x: "x", y: "y" }))
+      .mark(line().name(path)),
+    chart(cells, {
+      coord: Coord.along(ref(path), { width: 20 }),
+      axes: false,
+    })
+      .flow(table({ by: { x: "i", y: "lane" } }))
+      .mark(rect({ stroke: "white" })),
+  ]).toDisplayList({});
+  const { w, h } = dl.viewport;
+  const drawn = pathsBox(dl);
+  check(
+    "a band along a ref path with a spike, in a layer, is inside the canvas",
+    drawn.minX > -0.5 &&
+      drawn.minY > -0.5 &&
+      drawn.maxX < w + 0.5 &&
+      drawn.maxY < h + 0.5,
+    { viewport: dl.viewport, drawn }
+  );
+}
+
 async function main() {
   alongMap();
   alongSpiral();
   envelopeMap();
   spiralMap();
   await charts();
+  await alongBandOnRef();
   report();
 }
 

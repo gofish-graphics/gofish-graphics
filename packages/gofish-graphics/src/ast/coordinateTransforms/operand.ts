@@ -78,24 +78,34 @@ export const flipToPlane = (
   height: number
 ): PlanePoint[] => points.map(([x, y]) => [x, height - y]);
 
-/** The box of a plane map's image of its whole budget, sampled on a
- *  lattice. */
+/**
+ * The box of a plane map's image of its whole budget, sampled on a
+ * lattice. A map that bends its lines at corners (`along`'s band, at its
+ * path's corners) gives them as `corners`, the `u` of each corner of the
+ * line at `v`: each line is sampled at them too, where it reaches
+ * farthest, which a lattice over a long path falls between.
+ */
 export const planeImage = (
   map: (u: number, v: number) => PlanePoint,
   budget: [number, number],
-  N = 96
+  N = 96,
+  corners?: (v: number) => Iterable<number>
 ): BoundingBox => {
   const box = empty();
+  const add = (u: number, v: number) => {
+    const [x, y] = map(u, v);
+    box.minX = Math.min(box.minX, x);
+    box.minY = Math.min(box.minY, y);
+    box.maxX = Math.max(box.maxX, x);
+    box.maxY = Math.max(box.maxY, y);
+  };
   // v outermost: a map that caches per v (`along`'s folded lines) reads
   // each v once.
-  for (let j = 0; j <= N; j++)
-    for (let i = 0; i <= N; i++) {
-      const [x, y] = map((i / N) * budget[0], (j / N) * budget[1]);
-      box.minX = Math.min(box.minX, x);
-      box.minY = Math.min(box.minY, y);
-      box.maxX = Math.max(box.maxX, x);
-      box.maxY = Math.max(box.maxY, y);
-    }
+  for (let j = 0; j <= N; j++) {
+    const v = (j / N) * budget[1];
+    for (let i = 0; i <= N; i++) add((i / N) * budget[0], v);
+    for (const u of corners?.(v) ?? []) if (u > 0 && u < budget[0]) add(u, v);
+  }
   return box;
 };
 
@@ -109,18 +119,20 @@ export const planeImage = (
  * that box: the box of the shape the space is built on, at 0 and
  * `plotSize`, or else the map's image.
  * `image` is the image of the whole budget in the same frame, which may
- * reach past it: the band of an `along` beside its path.
+ * reach past it: the band of an `along` beside its path. A map with
+ * corners gives them as `planeImage` reads them.
  */
 export const placePlane = (
   map: (u: number, v: number) => PlanePoint,
   budget: [number, number],
-  plotSize?: [number, number]
+  plotSize?: [number, number],
+  corners?: (v: number) => Iterable<number>
 ): {
   transform: (p: [number, number]) => [number, number];
   extent: { width: number; height: number };
   image: BoundingBox;
 } => {
-  const image = planeImage(map, budget);
+  const image = planeImage(map, budget, undefined, corners);
   const box = plotSize
     ? { minX: 0, minY: 0, maxX: plotSize[0], maxY: plotSize[1] }
     : image;

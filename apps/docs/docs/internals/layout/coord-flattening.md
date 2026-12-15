@@ -552,7 +552,10 @@ three more arguments.
 None of the three scales its map. `placePlane` (`operand.ts`) moves the map
 so its plot starts at the origin, and reports the plot as the extent and the
 image of the budget rectangle (sampled on a 96x96 lattice by `planeImage`) as
-`image`, what the window draws past the plot. For `along` and `envelope` the
+`image`, what the window draws past the plot. A map whose lines bend at
+corners gives them, and each line is sampled at them too: `along`'s band
+reaches farthest at its path's corners, which a lattice over a long, winding
+path falls between. For `along` and `envelope` the
 plot is the shape's box, so the shape keeps its size, a pixel size in the
 content stays in pixels, and the band past the path takes room past the plot.
 A `spiral` has no shape: it bisects for the largest radius whose image fits

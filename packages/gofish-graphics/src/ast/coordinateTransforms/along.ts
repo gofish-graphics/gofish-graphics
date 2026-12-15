@@ -97,9 +97,10 @@ export const along = (
         ];
         // The path is the plot: its box is what the coord fits, and the
         // band beside it is drawn past it, in pixels.
+        const map = lengths ? "lane" : "at";
         return {
           budget,
-          ...placePlane(lengths ? band.lane : band.at, budget, box),
+          ...placePlane(band[map], budget, box, band.corners[map]),
         };
       },
     },
@@ -124,6 +125,9 @@ export const pathBand = (
   shortest: (w: number) => number;
   at: (s: number, d: number) => PlanePoint;
   lane: (x: number, d: number) => PlanePoint;
+  /** Per map, where its line at `d` bends, as the map reads `x` there:
+   *  the band reaches farthest at those (`planeImage`). */
+  corners: Record<"at" | "lane", (d: number) => Iterable<number>>;
 } => {
   // Repeated points have no direction.
   const P: PlanePoint[] = [];
@@ -265,5 +269,17 @@ export const pathBand = (
     }
     return Math.min(lengthOf(0), lengthOf(w), lengthOf((a + b) / 2));
   };
-  return { length, shortest, at: point, lane: (x, d) => point(sAt(x, d), d) };
+  /** The corners of the line at `d`, measured along it by its own
+   *  length: where `lane` bends it. */
+  function* laneCorners(d: number): Iterable<number> {
+    const ell = lengthsAt(d);
+    for (let i = 0; i <= m; i++) yield ell(i);
+  }
+  return {
+    length,
+    shortest,
+    at: point,
+    lane: (x, d) => point(sAt(x, d), d),
+    corners: { at: () => cum, lane: laneCorners },
+  };
 };
