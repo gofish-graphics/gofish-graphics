@@ -1,7 +1,7 @@
 # typed
 
-Declares the types of a chart's columns. `typed(rows, values={...})` returns
-the rows with a dict of column types, to pass to
+Declares the types of a chart's columns. `typed(rows, keys={...}, values={...})`
+returns the rows with a dict of column types, to pass to
 [`chart`](/python/api/core/chart) or to return from a
 [`derive`](/python/api/operators/derive).
 
@@ -29,6 +29,8 @@ chart(
 
 ```python
 typed(rows, values={...})               # the rows, with the column types in `values`
+typed(rows, keys={...}, values={...})   # the same, and the columns in `keys` pick out one row
+typed(rows, keys={})                    # no column picks out one row
 
 Unit(name)                              # a unit
 Unit(name, domain=..., traits=[...])    # a unit with a domain and traits
@@ -45,9 +47,12 @@ Unit.time()                             # the unit of instants (a time), read in
 Unit.time(zone=zone)                    # the same, read in the time zone `zone`
 Unit.duration                           # the unit of a span of time, which adds up
 
+Cell(bin)                               # a column already binned by `bin`: HasCells
+
 {"name": name, "unit": unit}            # a column record: HasQuantity and the unit's traits
 unit                                    # a Unit: the same as {"unit": unit}
 "km²"                                   # a unit's name: the same as {"unit": "km²"}
+{}                                      # in keys: a column with no type
 ```
 
 A column type is a set of traits. A unit definition separates which values
@@ -96,20 +101,23 @@ A column record takes the keys `"name"` and `"unit"`. Any other key raises a
 | `Trait.summable()`            | `CanSum`                  | The unit's amounts add up. See below.                   |
 | `{"unit": ...}`, a name       | `HasUnit`                 | The same, with no word on whether the amounts add up.   |
 | `{"name": ...}`               | `HasQuantity`             | The column's values are amounts of the quantity `name`. |
+| `Cell(bin)`                   | `HasCells`                | The column is already binned by `bin`. See below.       |
 
 ## Parameters
 
-| Parameter  | Type               | Description                                                                                                                                                                                                                  |
-| ---------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `rows`     | list, DataFrame    | The rows to type: a list of dicts or a dataframe. `typed` returns them with the types; `rows` itself is left as it is.                                                                                                       |
-| `values`   | `dict[str, entry]` | The column types, keyed by column name: a `Unit`, a unit's name, or a column record `{"name": ..., "unit": ...}`.                                                                                                            |
-| `name`     | `str`              | `Unit`'s name, e.g. `"USD"` or `"mm"`. Two units are the same when their names are equal. A record's `"name"` is its quantity, e.g. `"Pay"`, which titles the axis in place of the column's name.                            |
-| `domain`   | `Domain`           | Which values the unit has: `Domain.discrete(levels)`. Without it, a named unit's values are amounts (numbers).                                                                                                               |
-| `traits`   | `list[Trait]`      | The traits the unit's values have, as `Trait` values: `Trait.ordered()` declares `HasOrder`, `Trait.diverging()` declares `HasMidpoint` and `HasOrder`, and `Trait.summable()` declares `CanSum`. Each appears at most once. |
-| `levels`   | `list[str \| int]` | Every value the column takes, in the order to lay them out in.                                                                                                                                                               |
-| `midpoint` | `float`            | Where the midpoint lies along the order, from 0 (before the first level) to `n` (after the last). Default `n / 2`.                                                                                                           |
-| `zone`     | `str`              | The IANA time zone the column's instants are read in, e.g. `"America/New_York"`. Default `"UTC"`.                                                                                                                            |
-| `unit`     | `Unit \| str`      | A record's unit: a `Unit`, or a unit's name.                                                                                                                                                                                 |
+| Parameter  | Type                  | Description                                                                                                                                                                                                                  |
+| ---------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `rows`     | list, DataFrame       | The rows to type: a list of dicts or a dataframe. `typed` returns them with the types; `rows` itself is left as it is.                                                                                                       |
+| `keys`     | `dict[str, entry]`    | The columns that together pick out one row, keyed by column name, each with its type: what `values` takes, or `{}` for a column with no type. `{}` says no column picks out a row. Default: the keys are not declared.       |
+| `values`   | `dict[str, entry]`    | The column types, keyed by column name: a `Unit`, a unit's name, a `Cell`, or a column record `{"name": ..., "unit": ...}`.                                                                                                  |
+| `bin`      | `Calendar \| Binning` | `Cell`'s cutting, as `field(x).bin` takes it: a `Calendar` value, a list of them (a product), or a `Binning` value.                                                                                                          |
+| `name`     | `str`                 | `Unit`'s name, e.g. `"USD"` or `"mm"`. Two units are the same when their names are equal. A record's `"name"` is its quantity, e.g. `"Pay"`, which titles the axis in place of the column's name.                            |
+| `domain`   | `Domain`              | Which values the unit has: `Domain.discrete(levels)`. Without it, a named unit's values are amounts (numbers).                                                                                                               |
+| `traits`   | `list[Trait]`         | The traits the unit's values have, as `Trait` values: `Trait.ordered()` declares `HasOrder`, `Trait.diverging()` declares `HasMidpoint` and `HasOrder`, and `Trait.summable()` declares `CanSum`. Each appears at most once. |
+| `levels`   | `list[str \| int]`    | Every value the column takes, in the order to lay them out in.                                                                                                                                                               |
+| `midpoint` | `float`               | Where the midpoint lies along the order, from 0 (before the first level) to `n` (after the last). Default `n / 2`.                                                                                                           |
+| `zone`     | `str`                 | The IANA time zone the column's instants are read in, e.g. `"America/New_York"`. Default `"UTC"`.                                                                                                                            |
+| `unit`     | `Unit \| str`         | A record's unit: a `Unit`, or a unit's name.                                                                                                                                                                                 |
 
 ## Behavior
 
@@ -120,12 +128,49 @@ A column record takes the keys `"name"` and `"unit"`. Any other key raises a
 - Typing rows that are already typed keeps their types for the columns
   `values` does not name.
 - Each entry is checked when `typed` is called: an entry that is not a
-  `Unit`, a unit's name or a column record raises an error that names the
-  column.
+  `Unit`, a unit's name, a `Cell` or a column record raises an error that
+  names the column.
 - The values are converted when a chart reads the rows: a `Unit.time()`
   column's values become epoch milliseconds then.
 - A `derive` whose function returns `typed(...)` rows gives its result those
   types. They win over the types the result keeps from its input.
+
+**`keys`.**
+
+- A column is a key or a value. A column in both `keys` and `values`
+  raises a `TypeError`, and so does a value over a column the rows already
+  declare a key.
+- With one key or more, the rows must be unique on the keys: no two rows
+  have the same value in every key column. Two rows that do are the
+  `keys-not-unique` error, raised when the chart renders. It names up to two
+  repeated keys and the number of rows of each, and a column that tells the
+  repeated rows apart.
+- A key typed `Cell(bin)` compares cells: two values in the same cell are
+  the same key.
+- A key that no row holds is an error.
+- `keys={}` declares that no column picks out a row, and checks nothing.
+  Without `keys`, the keys are not declared, and nothing is checked.
+- Typing rows that already declare keys keeps them, unless `keys` is given.
+  An operator's result does not keep its input's keys. A `derive` whose
+  function returns `typed(...)` rows declares its own.
+
+**`Cell`.**
+
+- `field(x).bin(bin)` yields a key of type `Cell(bin)`. A column typed
+  `Cell(bin)` is that key already: `by="month"` over it splits, orders,
+  labels and sizes its groups as `by=field("month").bin(bin)` does, and a
+  [`partition`](/python/api/operators/partition) takes it. A further
+  `field("month").bin(next)` splits each of its cells, as a chain does.
+- Each value names the cell that holds it. For a `Calendar` cutting, a value
+  is any instant in the cell: an ISO 8601 string (`"2026-01"`,
+  `"2026-01-15"`), a datetime, or epoch milliseconds. For a `Binning`
+  cutting, it is any number in the cell.
+- A column typed with a `Calendar` cutting is a time in UTC, as
+  `Unit.time()`. A `Cell` has no zone of its own.
+- `Cell(Calendar.month)` is the month of the year, as
+  `field(x).bin(Calendar.month)` is: every January is one cell. The months
+  of the time line are `Cell([Calendar.year, Calendar.month])`.
+- A `bin` that `field(x).bin` does not take raises a `TypeError` from `Cell`.
 
 **`Unit`.**
 
@@ -196,7 +241,8 @@ A column record takes the keys `"name"` and `"unit"`. Any other key raises a
 - Each value becomes epoch milliseconds (UTC) when the chart reads the
   rows. A value may be an ISO 8601 string, a datetime, or epoch
   milliseconds.
-- A date alone (`"2024-03-05"`) is the start of that day in `zone`. A
+- A year (`"2024"`) or a year and month (`"2024-03"`) is the start of that
+  year or month in `zone`. A date alone (`"2024-03-05"`) is the start of that day in `zone`. A
   date-time with an offset (`"2024-03-05T14:30:00Z"`) is that instant. A
   date-time without one (`"2024-03-05T14:30"`) is that wall-clock time in
   `zone`. Any other value is an error that names the column and the value.
@@ -328,6 +374,22 @@ A column of date strings is a time in `Unit.time()`:
 chart(typed(prices, values={"date": Unit.time()}), axes=True).mark(
     line(x="date", y="price", stroke="steelblue", stroke_width=2)
 )
+```
+
+A month column already binned is a key typed `Cell`. With the warehouse, it
+picks out one row:
+
+```python
+chart(
+    typed(
+        shipped,
+        keys={"warehouse": {}, "month": Cell([Calendar.year, Calendar.month])},
+        values={"units": Unit("units", traits=[Trait.summable()])},
+    )
+).flow(
+    partition(by="month", dir="x"),
+    stack(by="warehouse", dir="y"),
+).mark(rect(h="units", fill="warehouse"))
 ```
 
 Five summary columns of one quantity title their axis once:

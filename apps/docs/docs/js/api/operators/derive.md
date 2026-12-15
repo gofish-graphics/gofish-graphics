@@ -32,7 +32,7 @@ derive(fn);
 this point in the flow (inside `.flow()`, the current group's rows) and returns
 the list of rows the rest of the pipeline sees. It returns a list even for one
 row (`(d) => [d[0]]`). It may be `async`. To give the result column types,
-`fn` returns [`typed`](/js/api/core/schema) rows. `derive` takes no options:
+`fn` returns [`typed`](/js/api/core/typed) rows. `derive` takes no options:
 
 ::: gofish-ref derive
 :::
@@ -130,7 +130,7 @@ units to decide when two axes may share a scale. A column with no declared
 unit has an unknown unit, which shares an axis with any column, so the
 columns a `derive` computes (`lo`, `hi`, a box plot's quartiles) share an
 axis with no annotation. Two different declared units on one axis are an
-error. See [`Unit`](/js/api/core/schema).
+error. See [`Unit`](/js/api/core/typed).
 
 - **A column's type** (its declared quantity and unit, `HasQuantity` and
   `HasUnit`) rides the data array, so a column the input declares keeps it
@@ -146,7 +146,7 @@ error. See [`Unit`](/js/api/core/schema).
 
 An axis is titled by the quantities of its columns (each column's name,
 unless its type declares a quantity), then a declared unit in parentheses:
-`"Pay (USD)"`. See [`typed`](/js/api/core/schema).
+`"Pay (USD)"`. See [`typed`](/js/api/core/typed).
 
 If an axis combines two different units, you have two remedies:
 

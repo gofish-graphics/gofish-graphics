@@ -31,7 +31,7 @@ tier's marks inside [`.layer(...)`](/python/api/core/layer).
 dict rows, or any dataframe [narwhals](https://narwhals-dev.github.io/narwhals/)
 supports (pandas, polars, pyarrow, a DuckDB relation, ...), or
 [`select_all()` / `ref()`](#cross-chart-references) for a layer reference.
-To give its columns types, pass [`typed`](/python/api/core/schema) rows:
+To give its columns types, pass [`typed`](/python/api/core/typed) rows:
 `chart(typed(rows, values={...}))`.
 
 The chart-level options are keyword arguments. Any other keyword raises a
@@ -323,7 +323,7 @@ By default each axis resolves its data→pixel scale independently, so a circle 
 data space becomes an ellipse. But when **x and y are in the same unit**,
 their scales must be equal — a circle stays circular. GoFish does this from the
 **unit**, not a knob: declare both columns in the same unit with
-[`Unit`](/python/api/core/schema) or a unit's name and the shared scale follows.
+[`Unit`](/python/api/core/typed) or a unit's name and the shared scale follows.
 
 ```python
 (

@@ -2,7 +2,7 @@
 
 Partitions of the time line into calendar cells: seconds, minutes, hours,
 days, days of the week, weeks, months, quarters and years, over a time column (see
-[`Unit.time`](/js/api/core/schema)). A Calendar value has two uses. It bins
+[`Unit.time`](/js/api/core/typed)). A Calendar value has two uses. It bins
 a time column's rows into cells, as the partition of
 [`field(name).bin(...)`](/js/api/operators/spread#field-expression-pipeline).
 And it names a level of an axis, an entry of the `levels` of an axis in the

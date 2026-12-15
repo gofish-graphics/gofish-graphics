@@ -525,7 +525,7 @@ export default defineConfig({
               collapsed: true,
               items: [
                 { text: "chart", link: "/js/api/core/chart" },
-                { text: "typed", link: "/js/api/core/schema" },
+                { text: "typed", link: "/js/api/core/typed" },
                 { text: "Calendar", link: "/js/api/core/calendar" },
                 { text: "flow", link: "/js/api/core/flow" },
                 { text: "mark", link: "/js/api/core/mark" },
@@ -677,7 +677,7 @@ export default defineConfig({
               collapsed: true,
               items: [
                 { text: "chart", link: "/python/api/core/chart" },
-                { text: "typed", link: "/python/api/core/schema" },
+                { text: "typed", link: "/python/api/core/typed" },
                 { text: "Calendar", link: "/python/api/core/calendar" },
                 { text: "flow", link: "/python/api/core/flow" },
                 { text: "mark", link: "/python/api/core/mark" },

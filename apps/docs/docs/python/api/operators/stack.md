@@ -85,7 +85,7 @@ stack(by="response", dir="x", baseline=Baseline.at("Neutral", 0.5))
 ## Centered stacks
 
 When the `by` column is typed with a midpoint
-([`Unit(domain=Domain.discrete(levels), traits=[Trait.diverging()])`](/python/api/core/schema)), the stack's 0 is
+([`Unit(domain=Domain.discrete(levels), traits=[Trait.diverging()])`](/python/api/core/typed)), the stack's 0 is
 the midpoint of that order instead of the start of its first part: a
 `Baseline.at` at that midpoint. The parts must be nonnegative, and the stack
 takes no `baseline` option. This draws Likert charts and population pyramids:

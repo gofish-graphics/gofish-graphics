@@ -30,7 +30,7 @@ never mistaken for data.
 ## Parameters
 
 `data` (`T`) is the dataset to visualize. To give its columns types, pass
-[`typed`](/js/api/core/schema) rows: `chart(typed(rows, { values }))`.
+[`typed`](/js/api/core/typed) rows: `chart(typed(rows, { values }))`.
 
 `options` holds the chart-level options. See [Axes](#axes) for the full `axes`
 shape, [Legend](#legend) for `legend`, [`Color.palette()`](/js/api/color/palette) and
@@ -317,7 +317,7 @@ quantity, so their scales must be equal — a circle stays circular, a 45° line
 looks 45°. The way maps, geometric data, and correlation plots need.
 
 GoFish does this from the **unit**, not a knob: declare both columns in the
-same unit with [`Unit`](/js/api/core/schema) or a unit's name and the shared scale
+same unit with [`Unit`](/js/api/core/typed) or a unit's name and the shared scale
 follows.
 
 ```ts
