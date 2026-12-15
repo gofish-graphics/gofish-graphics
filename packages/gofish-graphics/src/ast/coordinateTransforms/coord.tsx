@@ -1530,7 +1530,7 @@ export const coord = createNodeOperator(
       // is drawn.
       return interiorOf(
         frame,
-        union(content, placedLabelsBox(node)),
+        union(content, placedPointsBox(node)),
         guidesRef.current
       );
     }
@@ -1589,22 +1589,25 @@ export const coord = createNodeOperator(
     }
 
     /**
-     * The box on the plane (math-handed) of the labels the content draws. A
-     * label inside a coordinate space is drawn on the page, against what its
-     * mark drew (`placeOnPage`), not where the content laid it out, so the
-     * content's box does not hold it. It is read where it is drawn: by
-     * lowering the interior once through the plane, which lowers each mark
-     * before its labels. Empty when the content draws no label.
+     * The box on the plane (math-handed) of what the content lays out as a
+     * point and draws on the page around it: a label, drawn against what its
+     * mark drew (`placeOnPage`), and a dot, drawn flat at its center with
+     * its radii in pixels (`ellipse.tsx`). The content's box holds only the
+     * point, so each is read where it is drawn: by lowering the interior
+     * once through the plane, which lowers each mark before its labels.
+     * Empty when the content lays out no such point.
      */
-    function placedLabelsBox(node: GoFishNode): BoundingBox {
-      const labels: GoFishNode[] = [];
+    function placedPointsBox(node: GoFishNode): BoundingBox {
+      const points: GoFishNode[] = [];
       const stack = [...ofContent(node.children)];
       for (let n = stack.pop(); n !== undefined; n = stack.pop()) {
         if (!(n instanceof GoFishNode) || readNotDrawn(n)) continue;
-        if (n.type === "label") labels.push(n);
-        else stack.push(...n.children);
+        if (n.children.length === 0) {
+          const d = n.intrinsicDims;
+          if (d?.[0]?.size === 0 && d?.[1]?.size === 0) points.push(n);
+        } else stack.push(...n.children);
       }
-      if (labels.length === 0) return empty();
+      if (points.length === 0) return empty();
       const session = node.getRenderSession();
       const before = session.drawn;
       const drawnBy = new WeakMap<GoFishNode, DisplayList.DisplayItem[]>();
@@ -1615,7 +1618,7 @@ export const coord = createNodeOperator(
         session.drawn = before;
       }
       // Their box in pixels, y down, turned to the plane's y up.
-      const b = itemsBox(labels.flatMap((l) => drawnBy.get(l) ?? []));
+      const b = itemsBox(points.flatMap((p) => drawnBy.get(p) ?? []));
       return { minX: b.minX, maxX: b.maxX, minY: -b.maxY, maxY: -b.minY };
     }
 

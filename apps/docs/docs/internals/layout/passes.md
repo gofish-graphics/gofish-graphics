@@ -548,7 +548,9 @@ Each node resolves its direction once, top-down, into `GoFishNode.yFrame` (the
 direction plus whether the node is in a coordinate space), from its resolved spaces
 and its parent's frame. The frame is cleared with the spaces
 (`clearUnderlyingSpace`), which every rewrite of the tree re-resolves; reading it
-before the node's spaces are resolved is an error.
+before the node's spaces are resolved is an error. Whether a node is drawn through
+a coordinate space is a separate question (`drawnInCoordinateSpace`): the shape a
+space reads (its operand) is inside the coord but never drawn through it.
 
 Operators never consult it directly. A node's `_layout` reasons in its own **axis
 order** (`order = direction · pixel`), and `GoFishNode.layout` converts at the node

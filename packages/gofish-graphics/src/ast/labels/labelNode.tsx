@@ -104,7 +104,7 @@ export type LabelNodeOptions = {
   /** How the label sits against its mark inside a coordinate space
    *  ({@link placeOnPage}), given only to a label drawn there. Such a label
    *  is laid out as a point, which takes no room in the space's units: what
-   *  it takes on the page is measured where it is drawn (`placedLabelsBox`
+   *  it takes on the page is measured where it is drawn (`placedPointsBox`
    *  in `coord.tsx`). Undefined for a label the layout places, outside a
    *  coordinate space, and for one the chooser places, which is never inside
    *  one (`placementOf` in `elaborate.tsx`). */

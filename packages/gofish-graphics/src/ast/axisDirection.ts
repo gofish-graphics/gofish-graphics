@@ -135,6 +135,20 @@ export const yDirection = (node: FramedNode | undefined): AxisDirection =>
 export const inCoordinateSpace = (node: FramedNode): boolean =>
   node.yFrame.inCoord;
 
+type TreeNode = FramedNode & {
+  readonly parent?: TreeNode;
+  readonly _space?: { operand?: unknown };
+};
+
+/** Is `node` drawn through a coordinate space: inside one, and not in the
+ *  shape a space reads (its operand), which is read and never drawn. */
+export const drawnInCoordinateSpace = (node: TreeNode): boolean => {
+  if (!inCoordinateSpace(node)) return false;
+  for (let c: TreeNode | undefined = node; c?.parent; c = c.parent)
+    if (c.parent._space?.operand === c) return false;
+  return true;
+};
+
 /**
  * The y direction of a layer that will wrap `node` in its place (an
  * elaboration wrapper: axes, labels, titles, a legend). The wrapper reports
