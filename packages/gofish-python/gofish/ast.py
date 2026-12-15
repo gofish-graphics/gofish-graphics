@@ -2856,10 +2856,12 @@ _TRAIT_NAMES = (
     "HasDomain",
     "HasInteger",
     "HasCells",
+    "HasMerge",
+    "HasPer",
 )
 
 # The keys a column record takes: JS ``ColumnRecord`` in schema.ts.
-_RECORD_KEYS = ("name", "unit")
+_RECORD_KEYS = ("name", "unit", "merge", "per")
 
 
 def _unit_type(unit: Union[Unit, str]) -> Dict[str, Any]:
@@ -2940,11 +2942,13 @@ def _column_type_of(column: str, entry: Any) -> Dict[str, Any]:
         keys = ", ".join(json.dumps(k, ensure_ascii=False) for k in unknown)
         raise TypeError(
             f"{who} has the unknown {'key' if len(unknown) == 1 else 'keys'} "
-            f'{keys}. A column record takes name and unit: {{"name": "Pay", '
-            '"unit": Unit("USD")}.'
+            f"{keys}. A column record takes name, unit, merge and per: "
+            '{"name": "Pay", "unit": Unit("USD")}.'
         )
     name = entry.get("name")
     unit = entry.get("unit")
+    merge = entry.get("merge")
+    per = entry.get("per")
     if name is not None and not isinstance(name, str):
         raise TypeError(f"{who} has the name {name!r}, which is not text.")
     if unit is not None and not isinstance(unit, (Unit, str)):
@@ -2952,10 +2956,33 @@ def _column_type_of(column: str, entry: Any) -> Dict[str, Any]:
             f"{who} has the unit {unit!r}, which is neither a Unit nor a "
             "unit's name."
         )
+    if merge is not None and not isinstance(merge, dict):
+        raise TypeError(
+            f"{who} has the merge {merge!r}. A value's merge is one Merge for "
+            'every key, "merge": Merge.max, or a dict of them by key name, '
+            '"merge": {"month": Merge.none("overlapping")}.'
+        )
+    if per is not None and not isinstance(per, str):
+        raise TypeError(
+            f"{who} has the per {per!r}. per names the value column that is "
+            'its bottom: "per": "sold".'
+        )
     return {
         **({"HasQuantity": {"name": name}} if name is not None else {}),
         **(_unit_type(unit) if unit is not None else {}),
+        # A Merge is a dict already in its wire form (a bare kind too), and
+        # the JS side checks the merges against the whole table.
+        **({"HasMerge": {"merge": _merge_wire(merge)}} if merge is not None else {}),
+        **({"HasPer": {"per": per}} if per is not None else {}),
     }
+
+
+def _merge_wire(merge: Dict[str, Any]) -> Dict[str, Any]:
+    """A value's ``merge`` as the wire writes it: one Merge, or a dict of
+    them by key name, each a plain dict (a bare kind is a dict subclass)."""
+    if isinstance(merge.get("kind"), str):
+        return dict(merge)
+    return {k: dict(m) if isinstance(m, dict) else m for k, m in merge.items()}
 
 
 class Typed:
@@ -3023,8 +3050,12 @@ def typed(
         values: The types of the columns that hold the rows' values, keyed by
             column name: a ``Unit`` (``Unit.time(zone=...)`` for a time), a
             unit's name (``"km²"``), a ``Cell(...)``, or a column record
-            ``{"name": ..., "unit": ...}``. A column is a key or a value,
-            not both.
+            ``{"name": ..., "unit": ..., "merge": ..., "per": ...}``.
+            ``merge`` is how the value's entries from two cells of a key
+            combine: one ``Merge`` for every key, or a dict of them by key
+            name, where a key it does not name sums. ``per`` names the value
+            column that is the value's bottom, and takes no ``merge``. A
+            column is a key or a value, not both.
 
     Returns:
         The rows with their column types, which ``chart`` takes as data and

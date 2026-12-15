@@ -79,6 +79,7 @@ from . import curve as Curve
 from . import dist as Dist
 from . import domain as Domain
 from . import effect as Effect
+from . import merge as Merge
 from . import overlap as Overlap
 from . import pattern as Pattern
 from . import placement as Placement
@@ -103,6 +104,7 @@ __all__ = [
     "typed",
     "Domain",
     "Trait",
+    "Merge",
     "Calendar",
     "ref",
     "arrow",

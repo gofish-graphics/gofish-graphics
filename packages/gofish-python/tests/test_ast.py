@@ -38,6 +38,7 @@ from gofish import (
     Coord,
     typed,
     Cell,
+    Merge,
 )
 import base64
 import pathlib
@@ -1338,7 +1339,7 @@ class TestSchema:
             chart(typed([], values={"pay": {"name": "Pay", "entity": "grade"}}))
         assert str(error.value) == (
             'typed: column "pay" has the unknown key "entity". A column '
-            'record takes name and unit: {"name": "Pay", "unit": Unit("USD")}.'
+            'record takes name, unit, merge and per: {"name": "Pay", "unit": Unit("USD")}.'
         )
         with pytest.raises(TypeError, match=r"which is neither a Unit nor"):
             chart(typed([], values={"pay": {"unit": 3}}))
@@ -1500,6 +1501,54 @@ class TestKeys:
             Cell("month")
         with pytest.raises(TypeError, match="two or more"):
             Cell([Calendar.month])
+
+
+class TestMerge:
+    """The `Merge` family and a value's `merge` and `per`, mirroring JS
+    merge.test.ts. The checks that need the whole table run on the JS side,
+    where the types arrive."""
+
+    def test_members(self):
+        assert Merge.sum == {"kind": "sum"} and Merge.sum() == Merge.sum
+        assert Merge.max == Merge.max() == {"kind": "max"}
+        assert Merge.mean(weight="sold") == {"kind": "mean", "weight": "sold"}
+        assert Merge.none == {"kind": "none"}
+        assert Merge.none("overlapping") == {"kind": "none", "reason": "overlapping"}
+        assert Merge.none("holistic") == {"kind": "none", "reason": "holistic"}
+        with pytest.raises(ValueError, match="overlapping"):
+            Merge.none("never")
+        from gofish.merge import constant
+
+        assert constant is Merge.constant
+
+    def test_merge_and_per_ride_the_value_record(self):
+        rows = typed(
+            [{"warehouse": "North", "month": "2026-01", "sold": 1, "stock": 4, "price": 10}],
+            keys={"warehouse": {}, "month": Cell([Calendar.year, Calendar.month])},
+            values={
+                "sold": {"unit": "items"},
+                "stock": {"unit": "items", "merge": {"month": Merge.none("overlapping")}},
+                "price": {"per": "sold"},
+                "high": {"merge": Merge.max},
+            },
+        )
+        values = ir(chart(rows).mark(rect(h="sold")))["data"]["values"]
+        assert values["stock"] == {
+            "HasUnit": {"unit": "items", "symbol": "items"},
+            "HasMerge": {"merge": {"month": {"kind": "none", "reason": "overlapping"}}},
+        }
+        assert values["price"] == {"HasPer": {"per": "sold"}}
+        # A bare kind is written as its plain dict.
+        assert values["high"] == {"HasMerge": {"merge": {"kind": "max"}}}
+        assert type(values["high"]["HasMerge"]["merge"]) is dict
+
+    def test_record_errors(self):
+        with pytest.raises(TypeError, match="merge is one Merge"):
+            typed([], values={"a": {"merge": "sum"}})
+        with pytest.raises(TypeError, match="per names the value column"):
+            typed([], values={"a": {"per": 3}})
+        with pytest.raises(TypeError, match="takes name, unit, merge and per"):
+            typed([], values={"a": {"along": {}}})
 
 
 class TestTime:
