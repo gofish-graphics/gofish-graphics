@@ -32,11 +32,12 @@ import {
   unionChildExtents,
   unionChildSpaces,
 } from "../graphicalOperators/alignment";
-import { axisScale, type AxisMap } from "../domain";
+import { axisScale, scalesData, type AxisMap } from "../domain";
 import { reflectInterval, yDirection } from "../axisDirection";
 import {
   getScopeRegistry,
   seatInScope,
+  seatOrigin,
   type ScopeSolution,
 } from "../solver/scopes";
 import {
@@ -1164,11 +1165,11 @@ export const coord = createNodeOperator(
       for (let n = stack.pop(); n !== undefined; n = stack.pop()) {
         if (!(n instanceof GoFishNode) || readNotDrawn(n)) continue;
         if (n._space !== undefined) continue;
-        const said = n._saidGuides;
-        if (said !== undefined) {
+        const guides = n._saidGuides;
+        if (guides !== undefined) {
           const read = readGuideOptions(
-            said.axes,
-            said.grid,
+            guides.axes,
+            guides.grid,
             guideNames,
             nameScope
           );
@@ -1210,14 +1211,14 @@ export const coord = createNodeOperator(
             if (axis === undefined) return UNDEFINED;
             const own = chart._underlyingSpace?.[axis];
             const { window, scope } = axis === 0 ? px : py;
-            // A frame of σ 0 maps no data across the box (a scope over one
-            // value): the chart's own data is what it covers.
+            // A frame of σ 0 (a scope over one value), or of no finite σ,
+            // maps no data across the box (`scalesData`): the chart's own
+            // data is what it covers.
             if (
               own === undefined ||
               !isCONTINUOUS(own) ||
               scope === undefined ||
-              scope.sigma === 0 ||
-              !Number.isFinite(scope.sigma)
+              !scalesData(scope)
             )
               return own ?? UNDEFINED;
             // The data its box covers, read through the chart's frame.
@@ -1292,14 +1293,11 @@ export const coord = createNodeOperator(
         return undefined;
       // Where the coord seats the content child that holds the chart: its
       // data 0 at the seat, or its box's start there.
-      const { seat } = seatInScope(
+      const origin = seatOrigin(
         frame.scopes[axis],
-        top.resolveUnderlyingSpace()[axis]
+        top.resolveUnderlyingSpace()[axis],
+        Pwl.at(claim.descent, sigma)
       );
-      const origin =
-        seat.anchor === "baseline"
-          ? seat.px
-          : seat.px + Pwl.at(claim.descent, sigma);
       // The chart's box and data 0 from that child's data 0.
       const at =
         chart === top
@@ -1354,12 +1352,8 @@ export const coord = createNodeOperator(
         const [space, claim] = contentOn(node, axis);
         if (claim === undefined) return [0, frame.budget[axis]];
         const sigma = frame.sigmas[axis] ?? 0;
-        // Seated where the layout seats it (`seatInScope`), as
-        // `plannedWindow` reads a nested chart's seat: its data 0 at the
-        // seat, or its box's start there.
-        const { seat } = seatInScope(frame.scopes[axis], space);
         const descent = Pwl.at(claim.descent, sigma);
-        const origin = seat.anchor === "baseline" ? seat.px : seat.px + descent;
+        const origin = seatOrigin(frame.scopes[axis], space, descent);
         return [origin - descent, origin + Pwl.at(claim.ascent, sigma)];
       });
       return withOutline(

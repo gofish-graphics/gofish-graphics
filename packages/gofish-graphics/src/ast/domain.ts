@@ -71,6 +71,11 @@ export type AxisScale = {
 export const pxOf = (map: AxisMap, d: number): number =>
   map.sigma * d + map.originPx;
 
+/** Whether a map scales data across the box: a map of σ 0 (a scope over one
+ *  value) or of no finite σ maps no data across it. */
+export const scalesData = (map: AxisMap): boolean =>
+  map.sigma !== 0 && Number.isFinite(map.sigma);
+
 /** Function view of an anchored map, for consumers that take a `(d)=>px`
  *  callback (`computeAesthetic`). A local derivation at the consumption site —
  *  never threaded between nodes. Undefined when the axis is unanchored. */

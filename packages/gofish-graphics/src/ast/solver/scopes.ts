@@ -137,6 +137,18 @@ export const seatInScope = (
   };
 };
 
+/** The pixel of data 0 for content seated in `scope` (`seatInScope`): the
+ *  seat itself where it seats the content's data 0, or `descentPx` past it
+ *  where it seats the content's box start. */
+export const seatOrigin = (
+  scope: ScopeSolution | undefined,
+  child: UnderlyingSpace | undefined,
+  descentPx: number
+): number => {
+  const { seat } = seatInScope(scope, child);
+  return seat.anchor === "baseline" ? seat.px : seat.px + descentPx;
+};
+
 /** A seat in pixels from the start edge of the band that holds the child,
  *  for a seat read in `direction` relative to that band: `1` where the seat
  *  is in the band's own axis order, `-1` where it is in the other (a root

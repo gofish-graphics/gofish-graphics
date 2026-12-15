@@ -53,6 +53,7 @@ import {
   type AxisScope,
 } from "../dims";
 import { boxExtent } from "../extent";
+import { scalesData } from "../domain";
 import {
   UNDEFINED,
   isCONTINUOUS,
@@ -661,6 +662,8 @@ export function coordGuides(
 
   /** Draw one set's lines, and place its ticks and labels. */
   function addSet({ read, spaces, scopes, windows, chart }: GuideSet): void {
+    // The nodes that hold each key's band, collected once, on first use.
+    let keys: Record<string, GoFishNode> | undefined;
     // Where an ordinal key sits on axis k, in coordinates: the center of the
     // node that holds its band in the set's content (a nested chart's, or
     // all of the coord's), read up to the coord. Before the content is
@@ -669,7 +672,6 @@ export function coordGuides(
     // across the part of the axis the set runs over, the place a spread of
     // equal bands puts them. Only an axis of the box has bands: a
     // coordinate that is not an axis has no content laid out along it.
-    let keys: Record<string, GoFishNode> | undefined;
     const keyBand = (
       k: number,
       key: string
@@ -679,7 +681,7 @@ export function coordGuides(
       if (frame.content === undefined) {
         const domain = (spaces[k] as { domain?: string[] }).domain ?? [];
         const i = domain.indexOf(key);
-        const [lo, hi] = windows?.[axis] ?? [0, budget[axis]];
+        const [lo, hi] = range(k);
         const w = (hi - lo) / domain.length;
         return i < 0 ? undefined : { min: lo + i * w, max: lo + (i + 1) * w };
       }
@@ -864,7 +866,7 @@ export function coordGuides(
         // A scope over one value has no scale (σ 0): its axis ticks the data
         // itself, as a Cartesian axis ticks its domain.
         const f = frameOf(k)!;
-        const scaled = f.sigma !== 0 && Number.isFinite(f.sigma);
+        const scaled = scalesData(f);
         const data = isCONTINUOUS(space) ? space.dataInterval : undefined;
         let vLo: number;
         let vHi: number;
