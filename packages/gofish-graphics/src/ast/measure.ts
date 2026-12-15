@@ -370,43 +370,56 @@ const findRoot = (v: UnitVar): UnitVar => {
   return root;
 };
 
-/** The names a unit variable's class answers to: its quantity names, its
- *  columns, its declared unit's name, if any, and the names of each unit it
- *  is the square root of, so an area channel's length answers to the column
- *  it reads. A key of a chart's `scales` names a unit by one of them
- *  (`scaleScopes.ts`). */
-export const unitVarNames = (v: UnitVar): string[] => {
+/** The names a unit answers to as a key of `scales` (#1324): a key names a
+ *  unit. Values in a declared unit (`unit`, the name of its `HasUnit`)
+ *  answer to that name only, never to their columns' names; values in no
+ *  declared unit answer to their columns, since a plain column is its own
+ *  unit, named after it. The one rule every key is matched by
+ *  ({@link unitVarNames} for a continuous space, `colorNames` in
+ *  scaleScopes.ts for a color or font value). */
+export const unitKeyNames = (
+  unit: string | undefined,
+  columns: readonly string[]
+): string[] => (unit !== undefined ? [unit] : [...columns]);
+
+/** What a unit variable's class is, as a key of `scales` reads it: the
+ *  declared unit it is bound to, if any, and its columns. */
+export type UnitClass = { unit?: string; columns: readonly string[] };
+
+/** The class of a unit variable, then the classes of each unit it is the
+ *  square root of ({@link UnitVar.rootOf}), each with how many square roots
+ *  the variable's values are from that class's values: 0 for its own. */
+export const unitVarClasses = (
+  v: UnitVar,
+  depth = 0
+): (UnitClass & { depth: number })[] => {
   const root = findRoot(v);
-  return root.rootOf.reduce(
-    (names, of) => unionInOrder(names, unitVarNames(of)),
-    unionInOrder(
-      unionInOrder([...root.names], root.columns),
-      root.unit === undefined ? [] : [root.unit.unit]
-    )
-  );
+  return [
+    { unit: root.unit?.unit, columns: root.columns, depth },
+    ...root.rootOf.flatMap((of) => unitVarClasses(of, depth + 1)),
+  ];
 };
+
+/** The names a unit variable answers to as a key of `scales`
+ *  ({@link unitKeyNames}): its class's, then those of each unit it is the
+ *  square root of, so an area channel's length answers to the unit of the
+ *  area it reads (`scaleScopes.ts`). */
+export const unitVarNames = (v: UnitVar): string[] =>
+  unitVarClasses(v).reduce<string[]>(
+    (names, c) => unionInOrder(names, unitKeyNames(c.unit, c.columns)),
+    []
+  );
 
 /** How many square roots a value of the unit `v` is from a value of the
  *  unit `name` answers to ({@link unitVarNames}): 0 when `v`'s class answers
  *  to it itself, 1 when a unit it is the square root of does (an area
- *  channel's length answers to the area's column), and so on. Undefined
+ *  channel's length answers to the area's unit), and so on. Undefined
  *  when no name of `v` is `name`. A `scales` entry states a domain in the
  *  values of the unit its key names, and a unit that is a square root of
  *  it takes that domain's square root. */
-export const rootDepth = (v: UnitVar, name: string): number | undefined => {
-  const root = findRoot(v);
-  if (
-    root.names.includes(name) ||
-    root.columns.includes(name) ||
-    root.unit?.unit === name
-  )
-    return 0;
-  for (const of of root.rootOf) {
-    const d = rootDepth(of, name);
-    if (d !== undefined) return d + 1;
-  }
-  return undefined;
-};
+export const rootDepth = (v: UnitVar, name: string): number | undefined =>
+  unitVarClasses(v).find((c) => unitKeyNames(c.unit, c.columns).includes(name))
+    ?.depth;
 
 /** A unit variable's representative in the union-find: its declared unit
  *  when its class is bound to one, else the unknown its class stands for

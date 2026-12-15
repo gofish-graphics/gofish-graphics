@@ -1076,7 +1076,9 @@ export const ThemeOnePanel: StoryObj = {
   },
 };
 
-// --- Open questions: a field of literal colors, and a column named `tone`
+// --- A field of literal colors draws them under any palette. A column named
+// `tone` would share its key with the role unit `tone`, so it takes a unit
+// of its own.
 
 const flags = [
   { team: "Reds", wins: 12, hex: "#e15759", tone: "warm" },
@@ -1084,8 +1086,13 @@ const flags = [
   { team: "Blues", wins: 15, hex: "#4e79a7", tone: "cool" },
   { team: "Greens", wins: 7, hex: "#59a14f", tone: "cool" },
 ];
-const flagBars = (fill: string, scales?: object) =>
-  chart(flags, { w: 260, h: 160, ...(scales ? { scales } : {}) })
+const flagBars = (fill: string, scales?: object, schema?: object) =>
+  chart(flags, {
+    w: 260,
+    h: 160,
+    ...(scales ? { scales } : {}),
+    ...(schema ? { schema } : {}),
+  })
     .flow(spread({ by: "team", dir: "x" }))
     .mark(rect({ h: "wins", fill }));
 
@@ -1101,5 +1108,8 @@ export const LiteralColorsPalette: StoryObj = {
     ),
 };
 export const ColumnNamedTone: StoryObj = {
-  render: () => corpus((container) => flagBars("tone").render(container)),
+  render: () =>
+    corpus((container) =>
+      flagBars("tone", undefined, { tone: Unit("mood") }).render(container)
+    ),
 };

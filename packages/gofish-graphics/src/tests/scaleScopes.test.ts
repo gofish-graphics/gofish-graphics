@@ -1729,6 +1729,7 @@ async function main() {
   await nestedRanges();
   await sizes();
   await literalColors();
+  await unitKeys();
 
   report();
 }
@@ -2606,6 +2607,104 @@ async function literalColors() {
     message.includes("the values of `hex` are colors and are drawn as themselves"),
     message
   );
+}
+
+/** A key of `scales` is always a unit's name: a declared unit's, or a
+ *  plain column's, which is its own unit. */
+async function unitKeys() {
+  const prices = [
+    { item: "a", price: 40, cost: 10, qty: 3 },
+    { item: "b", price: 60, cost: 30, qty: 5 },
+  ];
+  const twoCharts = (scales: object, schema: object) =>
+    spread({ dir: "x" }, [
+      chart(prices, { w: 120, h: 100, schema, scales })
+        .flow(spread({ by: "item", dir: "x" }))
+        .mark(rect({ h: "price" })),
+      chart(prices, { w: 120, h: 100, schema, scales })
+        .flow(spread({ by: "item", dir: "x" }))
+        .mark(rect({ h: "cost" })),
+    ]).toDisplayList({ w: 300, h: 140 });
+  const usd = { price: "usd", cost: "usd" };
+  // The unit's name covers every column in it.
+  const byUnit = textsOf(await twoCharts({ usd: { domain: [0, 200] } }, usd));
+  check(
+    "a unit's key covers every column in it",
+    byUnit.filter((t) => t === "200").length === 2,
+    byUnit
+  );
+  // A column in a declared unit is reached through the unit only.
+  const byColumn = await thrown(() =>
+    twoCharts({ price: { domain: [0, 200] } }, usd)
+  );
+  check(
+    "a key that names a column in a unit is an error that names the unit",
+    byColumn.includes(`scales names "price", which is in the unit "usd"`) &&
+      byColumn.includes("scales: { usd: ... }"),
+    byColumn
+  );
+  const byColor = await thrown(() =>
+    chart(prices, {
+      schema: { qty: "pieces" },
+      scales: { qty: { color: Color.gradient("blues") } },
+    })
+      .flow(spread({ by: "item", dir: "x" }))
+      .mark(rect({ h: 10, fill: "qty" }))
+      .toDisplayList({ w: 200, h: 100 })
+  );
+  check(
+    "a color key that names a column in a unit is an error too",
+    byColor.includes(`which is in the unit "pieces"`),
+    byColor
+  );
+  // A declared quantity name is a title, not a unit: the column keys it.
+  const named = { price: { name: "Pay" } };
+  const byQuantity = await thrown(() =>
+    twoCharts({ Pay: { domain: [0, 200] } }, named)
+  );
+  check(
+    "a quantity's name is not a key",
+    byQuantity.includes(`scales names "Pay", which is no scale under it`),
+    byQuantity
+  );
+  check(
+    "a plain column is its own unit, even with a quantity name",
+    textsOf(await twoCharts({ price: { domain: [0, 200] } }, named)).includes(
+      "200"
+    )
+  );
+  // A plain column named as a unit it is not in would make a key name both.
+  const flags = [
+    { team: "Reds", wins: 12, tone: "warm" },
+    { team: "Blues", wins: 15, tone: "cool" },
+  ];
+  const toneBars = (schema?: object) =>
+    chart(flags, { w: 200, h: 100, ...(schema ? { schema } : {}) })
+      .flow(spread({ by: "team", dir: "x" }))
+      .mark(rect({ h: "wins", fill: "tone" }))
+      .toDisplayList({ axes: false, legend: false });
+  const clash = await thrown(() => toneBars());
+  check(
+    "a plain column named as a unit is an error",
+    clash.includes(
+      `The column "tone" has the same name as the unit "tone"; give the column a unit of its own`
+    ),
+    clash
+  );
+  const mood = fillsByKey(await toneBars({ tone: Unit("mood") }), "tone");
+  check(
+    "a column named tone in a unit of its own draws the default colors",
+    mood.get("warm") === "#4190c5" && mood.get("cool") === "#f2cf57",
+    [...mood]
+  );
+  // A column only split by, never drawn through a range, may share a name.
+  const splitOnly = await thrown(() =>
+    chart(flags)
+      .flow(spread({ by: "tone", dir: "x" }))
+      .mark(rect({ h: "wins" }))
+      .toDisplayList({ w: 200, h: 100 })
+  );
+  check("a column named tone that is only split by is fine", splitOnly === "", splitOnly);
 }
 
 main().catch((e) => {

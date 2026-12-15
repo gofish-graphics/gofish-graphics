@@ -2046,10 +2046,23 @@ that shares the unit's domain with the chart around it, which sizes every
 mark of the unit at one σ, so it is an error (`checkScaleKeys`), except on
 the render root, which owns every unit. The table keeps each scope root's
 `scales` as it was built (`scopeScales`), since chrome elaboration later
-moves them onto the ring around the chart. A key names a unit
-by a column, quantity or declared unit name of its class, or of the unit it
-is the square root of (`UnitVar.rootOf`, `unitVarNames`), so `rain` names the
-`√rain` an area channel draws. Nothing else starts a
+moves them onto the ring around the chart. A key is always a unit's name
+(#1324, `unitKeyNames` in `measure.ts`, the one rule every part of an entry
+and every channel is matched by): a class bound to a declared unit answers
+to that unit's name only, and a class with no declared unit answers to its
+columns, since a plain column is its own unit named after the column. A
+quantity's name (`HasQuantity`, a column record's `name`) titles an axis and
+names the union-find variable, but is no key. A unit also answers to the
+names of the unit it is the square root of (`UnitVar.rootOf`,
+`unitVarClasses`, `unitVarNames`), so `rain` names the `√rain` an area
+channel draws. A derived quantity is keyed by its unit: a count by `count`,
+a share by its share unit, a sum or mean by its column's unit. A user's
+`map` or `reduce` with no `unit` option is in a unit of its own, named for
+the computation, so a key reaches it only once the option declares one.
+`checkScaleKeys` turns a key that names a column in a declared unit into an
+error that names the unit, and a plain column a range maps whose name is a
+declared unit's (the role units `tone` and `textStyle` included) into an
+error that says to give the column a unit of its own. Nothing else starts a
 scope: a coordinate transform, a size, a slot and a child placed at a datum
 give their content an origin and a range over the scope's domains.
 Such a chart keeps its content's type on an owned axis (`_ownScale`) and

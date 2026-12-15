@@ -351,11 +351,23 @@ other values of a mixed column take the palette's slots in order. A column
 whose values are all colors states no color of its own:
 `{"hex": {"color": ...}}` is an error.
 
-A chart owns two kinds of scale. A continuous position or size is keyed by
-its unit: a column, a quantity or a declared unit's name. A color is keyed by
-the column it reads. A column the marks are only split by, such as a
-`spread`'s `by`, has no scale to own. A key that names no scale under the
-chart is an error that names the key and the scales there.
+A key is always a unit's name. A column in a unit the
+[`schema`](/python/api/core/schema) declares is keyed by the unit's name,
+which covers every column in it: with `schema={"price": "usd", "cost": "usd"}`,
+`scales={"usd": {"domain": [0, 200]}}` states the domain of both. A column
+in no declared unit is its own unit, keyed by its name, as `rain` and
+`species` are above. This holds for every part of an entry, and for a
+position, a size, a color and a font alike. A column the marks are only
+split by, such as a `spread`'s `by`, has no scale to own. These are errors,
+each with the fix in its message:
+
+- A key that names no scale under the chart.
+- A key that names a column in a declared unit: `scales={"price": ...}`
+  above. Key the unit.
+- A column in no declared unit whose name is the name of a unit, such as
+  [`tone`](/python/api/core/theme), when a scale maps it, since a key would
+  name both. Give the column a unit of its own:
+  `schema={"tone": Unit("mood")}`.
 
 A chart that owns a unit's scale is that scale's scope:
 

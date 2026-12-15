@@ -109,7 +109,8 @@ export type ChartOptions = {
   /**
    * This chart's scales (`scaleScopes.ts`). `"shared"`, the default, owns
    * none; `"independent"` owns every unit's; a record has one entry per
-   * unit, keyed by a column, a quantity or a declared unit's name, stating
+   * unit, keyed by the unit's name (a declared unit's, or a plain
+   * column's, which is its own unit), stating
    * the parts of its scale it sets: `{ rain: { domain: "independent" } }`
    * owns the unit's domain, `{ species: { color: Color.palette(...) } }`
    * gives its color range. The kind keys `discrete` and `continuous` give

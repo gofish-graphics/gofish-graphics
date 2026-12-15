@@ -117,6 +117,13 @@ A column record takes the keys `"name"` and `"unit"`. Any other key raises a
   name keys its scale in a chart's [`scales`](/python/api/core/chart#scales):
   `Unit("stars", domain=Domain.discrete([1, 2, 3]))`,
   `Unit("tone", domain=Domain.discrete(["ink", "muted"]))`.
+- A key of [`scales`](/python/api/core/chart#scales) is a unit's name. A
+  column in a named unit is keyed by the unit's name and not its own:
+  `schema={"price": "usd", "cost": "usd"}` takes `scales={"usd": ...}`,
+  which covers both columns, and `scales={"price": ...}` is an error. A
+  column in no named unit is its own unit, keyed by its name. A column with
+  the name of a unit it is not in, such as `tone`, is an error when a scale
+  maps it: give it a unit of its own, `schema={"tone": Unit("mood")}`.
 - A unit is also a function. Called with a value, it gives a value of the
   unit that no column supplied: `Tone("muted")`, `USD(1200)`. A channel
   takes it where it takes a field (`fill=Tone("muted")`,

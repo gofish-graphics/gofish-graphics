@@ -106,7 +106,7 @@ scope (below); the range is found from the mark.
 
 A color scale belongs to a scope and to a unit. The scope is the chart that
 owns the values' scale: the nearest chart around the node that holds them
-whose `scales` names their column or quantity, or is `"independent"`
+whose `scales` names their unit, or is `"independent"`
 (which owns every color, one read through a function included, `colorOwner`), else the render root
 (`GoFishNode.colorScopeOf`, `scaleScopes.ts`). Within a scope, the values of each unit have a scale of
 their own (`colorKey`). The unit is the one the column's schema declares, by
@@ -147,8 +147,8 @@ A statement is a `color` in a chart's or a layer's `scales`. It gives the
 range of the values under the node that states it, and nothing else: the
 domain stays the one around it (#1324, "every part a definition leaves out is
 inherited"). A paint takes the `color` of the nearest entry its values answer
-to (a key that names their column, quantity or declared unit:
-`scales: { species: { color: P } }`, matched through the names the pass
+to (a key that names their unit, `colorNames`: a declared unit's name, or
+a plain column's, `scales: { species: { color: P } }`, matched through the names the pass
 records on the domain, `ColorDomain.names`), else the color of the nearest
 kind key for its values: `continuous` (a gradient) for a domain with a numeric
 value, `discrete` (a palette) for any other. A unit's own entry comes before
@@ -222,7 +222,7 @@ category row is still named somewhere (see
 
 A value of a unit written by hand (`fill: Tone("muted")`, schema.ts's
 `unitValue`) is keyed by its unit (`colorKey` reads its type's `HasUnit`)
-and answers to the unit's name (`colorNames` reads its quantity), so it is
+and answers to the unit's name (`colorNames` reads its type's `HasUnit`), so it is
 drawn through the same scale as a column in the unit, found by the same
 walk. `collectColorValues` adds the unit's declared levels to the domain
 for it, in order, and never the value: the unit declares its values, so
