@@ -345,8 +345,9 @@ async function labelsFollowTheirMarks() {
 
 /** A mark that draws nothing of its own (a blank) is not culled: under a
  *  coord its label is drawn at its center, where a dot's centered label
- *  is. A dot under a coord lays out as its point, as a label does, so the
- *  blank has no size: the two lay out alike. */
+ *  is. The blank is the dot's size, so the two lay out alike: a label
+ *  takes no room in the space, so a blank of no size would claim less than
+ *  the dot. */
 async function blankMarksKeepTheirLabels() {
   const rows = [
     { x: 1, y: 2, n: "A" },
@@ -363,7 +364,7 @@ async function blankMarksKeepTheirLabels() {
       .filter((i: any) => i.kind === "text")
       .map((i: any) => JSON.stringify([i.text, i.x, i.y, i.transform]));
   const onBlank = await labels(
-    GoFish.blank({ w: 0, h: 0 }).label("n", { placement: "center" })
+    GoFish.blank({ w: 6, h: 6 }).label("n", { placement: "center" })
   );
   const onDot = await labels(circle({ r: 3 }).label("n", { placement: "center" }));
   check(

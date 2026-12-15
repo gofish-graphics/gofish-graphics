@@ -26,8 +26,7 @@ import { createMark } from "../withGoFish";
 import { MARK_CHANNELS } from "../markChannels.generated";
 import { boxOfDims, ellipseOutline, outlinePaint } from "../geometry";
 import { around } from "../../families/placement";
-import { boxExtent, literalBoxExtents } from "../extent";
-import { drawnInCoordinateSpace } from "../axisDirection";
+import { literalBoxExtents } from "../extent";
 import { type LengthValue } from "../length";
 import type { DisplayList } from "gofish-ir";
 import {
@@ -61,16 +60,6 @@ export const Ellipse = ({
   const { dims, dataSize } = own;
   // How it paints its outline, read once.
   const paint = outlinePaint({ fill, stroke, strokeWidth });
-  // Inside a coordinate space an ellipse with neither axis embedded is
-  // drawn flat at the point its center lands on, with its radii in pixels
-  // on the page. So it lays out as that point: its pixels are not read as
-  // the space's units (radians round a clock). The room it takes on the
-  // page is measured where it is drawn (`placedPointsBox` in `coord.tsx`),
-  // as a label's is.
-  const asPoint = () =>
-    drawnInCoordinateSpace(node) && !dims[0].embedded && !dims[1].embedded;
-  // The radii it draws with, when it lays out as a point.
-  let pageRadii: [number, number] | undefined;
   const node: GoFishNode = new GoFishNode(
     {
       type: "ellipse",
@@ -97,13 +86,11 @@ export const Ellipse = ({
       },
       // A literal pixel size is the ellipse's own (#493), as a rect's is.
       resolveExtent: (_ce, _cs, spaces) =>
-        asPoint()
-          ? [boxExtent(spaces[0], 0, 0), boxExtent(spaces[1], 0, 0)]
-          : literalBoxExtents(
-              spaces,
-              [node.fixedBox(0), node.fixedBox(1)],
-              aspectRatio
-            ),
+        literalBoxExtents(
+          spaces,
+          [node.fixedBox(0), node.fixedBox(1)],
+          aspectRatio
+        ),
       layout: (size, scales, children) => {
         const [wSize, hSize] = [node.fixedSize(0), node.fixedSize(1)];
         let w = isValue(wSize)
@@ -128,22 +115,6 @@ export const Ellipse = ({
           }
         }
 
-        if (asPoint()) {
-          pageRadii = [w / 2, h / 2];
-          return {
-            intrinsicDims: [
-              { min: 0, size: 0, embedded: false },
-              { min: 0, size: 0, embedded: false },
-            ],
-            transform: {
-              translate: [
-                positionOf(dims[0], posFn(scales[0]?.map), 0),
-                positionOf(dims[1], posFn(scales[1]?.map), 0),
-              ],
-            },
-          };
-        }
-        pageRadii = undefined;
         const x = positionOf(dims[0], posFn(scales[0]?.map), w / 2);
         const y = positionOf(dims[1], posFn(scales[1]?.map), h / 2);
 
@@ -215,11 +186,11 @@ export const Ellipse = ({
             (displayDims[1].min ?? 0) + (displayDims[1].size ?? 0) / 2,
           ];
           const [transformedX, transformedY] = space.transform(center);
-          const [rx, ry] = pageRadii ?? [
-            (displayDims[0].size ?? 0) / 2,
-            (displayDims[1].size ?? 0) / 2,
+          const width = displayDims[0].size ?? 0;
+          const height = displayDims[1].size ?? 0;
+          return [
+            ellipseItem(transformedX, transformedY, width / 2, height / 2),
           ];
-          return [ellipseItem(transformedX, transformedY, rx, ry)];
         }
 
         // One dimension data — line.

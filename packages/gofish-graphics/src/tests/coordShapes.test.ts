@@ -878,37 +878,6 @@ async function charts() {
   }
 }
 
-/** A dot under a coord is drawn flat at its point, with its radius in
- *  pixels on the page, so it lays out as that point: its pixels are not
- *  read as the space's units. Round a clock, a dot of any size sits at the
- *  same angle, and the first one at 12 o'clock. */
-async function dotsArePoints() {
-  const data = [0, 3, 6, 9].map((x) => ({ x, y: 50 }));
-  const angles = async (r: number) => {
-    const dl = await chart(data, { coord: Coord.clock() })
-      .flow(scatter({ x: "x", y: "y" }))
-      .mark(circle({ r }))
-      .toDisplayList({ w: 300, h: 300 });
-    const dots = items(dl).filter((it: any) => it.kind === "ellipse");
-    const cx = dots.reduce((s: number, d: any) => s + d.cx, 0) / dots.length;
-    const cy = dots.reduce((s: number, d: any) => s + d.cy, 0) / dots.length;
-    return dots.map((d: any) => Math.atan2(d.cx - cx, cy - d.cy));
-  };
-  const small = await angles(0.5);
-  const large = await angles(8);
-  check(
-    "clock dots: the angles do not depend on the dot's size",
-    small.length === 4 &&
-      small.every((a: number, i: number) => Math.abs(a - large[i]) < 1e-6),
-    JSON.stringify({ small, large })
-  );
-  check(
-    "clock dots: the first dot is at 12 o'clock",
-    Math.abs(large[0]) < 1e-6,
-    JSON.stringify(large)
-  );
-}
-
 /** The box of the points of every path a display list draws, on the
  *  page: each moved by the groups it is in, and grown by half its stroke. */
 const pathsBox = (dl: any) => {
@@ -978,7 +947,6 @@ async function alongBandOnRef() {
 }
 
 async function main() {
-  await dotsArePoints();
   alongMap();
   alongSpiral();
   envelopeMap();

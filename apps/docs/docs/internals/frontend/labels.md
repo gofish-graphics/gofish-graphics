@@ -409,7 +409,7 @@ label's `fill`, and `sitsInside` in `elaborate.tsx` reads it). A mark with no
 filled region still has no inside.
 
 The labels a coord's content draws on the page are part of the coord's box,
-as its guides are: `placedPointsBox` in `coord.tsx` lowers the coord's
+as its guides are: `placedLabelsBox` in `coord.tsx` lowers the coord's
 interior once through the identity, before the coord is placed, and reads how
 far its labels reach (`itemsBox` in `displayList/reach.ts`). See [Flattening the Scenegraph](/internals/layout/coord-flattening).
 
@@ -454,7 +454,7 @@ point (`at`). An axis title is not placed against a mark: it sits past the
 tick labels of its whole axis, and its page point comes the same way.
 
 The room a label takes is claimed on the page, where it is drawn: the coord's
-box holds it (`placedPointsBox`, above), not the space's frame.
+box holds it (`placedLabelsBox`, above), not the space's frame.
 
 ## Placement strategies
 

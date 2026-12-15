@@ -645,16 +645,9 @@ is then only a margin the author asks for inside the plot, and it is 0 by
 default: a disc of `w: 300` is 300 px across, and its guides and labels take
 their own room around it.
 `fitInterior` fits and lays out the interior and returns its window's box
-and the box of all it draws. What the content lays out as a point and draws
-on the page around it is read where it is drawn, by `placedPointsBox`, which
-lowers the interior once through the identity: a label under a coord is
-placed only as it lowers (`placeOnPage`), and a dot (an ellipse with neither
-axis embedded) is drawn flat at the point its center lands on, with its
-radii in pixels. So a dot lays out as a point (`ellipse.tsx`): its pixels
-are not read as the space's units, which round a clock are radians and
-would turn the whole scatter. A dot inside the shape a space reads (its
-operand) is not drawn through the space, and keeps its box
-(`drawnInCoordinateSpace`). With neither a size of
+and the box of all it draws; the labels' part comes from `placedLabelsBox`,
+which lowers the interior once through the identity, since a label under a
+coord is placed only as it lowers (`placeOnPage`). With neither a size of
 its own nor guides, a coord is the tight box of its drawing (pie glyphs in a
 scatter). Its guides are its own and those a chart in its content says
 (`nestedGuides`, see [Axes](/internals/frontend/axes)): a chart that says

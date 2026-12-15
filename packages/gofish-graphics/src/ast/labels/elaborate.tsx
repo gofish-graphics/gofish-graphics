@@ -410,7 +410,7 @@ function drawLabels(
   // mark drew (`placeOnPage`), by its moves, not where the layout seats it:
   // the layout sees it as a point at its mark's center, so it takes no room
   // in the space's own units, which are not pixels (the room it takes on
-  // the page is measured where it is drawn, `placedPointsBox` in
+  // the page is measured where it is drawn, `placedLabelsBox` in
   // `coord.tsx`).
   const onPage = home.parent !== undefined && inCoordinateSpace(home.parent);
   const seated: LabelNode[] = [];
