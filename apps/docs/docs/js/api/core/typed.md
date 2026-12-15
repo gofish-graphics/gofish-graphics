@@ -391,6 +391,9 @@ declared, such as the time a column of dates gets.
   [render › Diagnostics](/js/api/core/render#diagnostics)). Notes are not
   printed. The `strict` render option makes the note an error. A mark over
   one row, and a fold written in the channel, sum nothing to note.
+- A map computes new values, so `field("stock").map((v) => v * 2)` is an
+  undeclared number even when `stock` is a declared value: a size over its
+  rows sums it and records the note, and does not read `stock`'s merges.
 
 ```text
 error[cannot-sum] at stack({ by: "month" })

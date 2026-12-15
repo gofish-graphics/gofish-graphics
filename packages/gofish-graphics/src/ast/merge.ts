@@ -718,11 +718,14 @@ export function checkDivides(
 
 /** The note that the values of quantity `q`, whose merge is not declared,
  *  were assumed to sum (`assumed-sum`) at `site`, along the keys `along`
- *  when the data declares keys. */
+ *  when the data declares keys. `computed` is the expression whose step
+ *  computed the values from a declared value (`field("stock").map(...)`),
+ *  when that, and not the column, is why they are undeclared. */
 export function assumedSum(
   q: Quantity,
   site: string,
-  along: readonly string[] | undefined
+  along: readonly string[] | undefined,
+  computed?: string
 ): Diagnostic {
   const column = q.column ?? q.name ?? "value";
   const unit = q.unit?.unit;
@@ -734,11 +737,19 @@ export function assumedSum(
       ? ""
       : `, or ${column}: { unit: ${u}, ` +
         `merge: { ${key}: Merge.none("overlapping") } } if not`;
+  const keys =
+    along !== undefined && along.length > 0 ? along.join(" and ") : "every key";
+  if (computed !== undefined)
+    return diagnostic("assumed-sum", "note", site, [
+      `\`${computed}\` computes new values, so they were assumed to sum ` +
+        `along ${keys}.`,
+      `fix: write the fold you mean, such as ${computed}.sum()`,
+    ]);
   const where =
     q.table === undefined
       ? `the data declares no keys, so \`${column}\` was assumed to sum.`
       : `\`${column}\` is not in values, so it was assumed to sum along ` +
-        `${along !== undefined && along.length > 0 ? along.join(" and ") : "every key"}.`;
+        `${keys}.`;
   return diagnostic("assumed-sum", "note", site, [
     where,
     `fix: declare it${q.table === undefined ? " with typed(rows, { keys, values })" : ""}, ` +

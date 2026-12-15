@@ -108,7 +108,8 @@ and the channel's name for errors. Before it folds, a channel given a column
 name alone over a value of a table with keys draws the value's merges
 (`combineRows`, see [Underlying
 Space](/internals/core/underlying-space)), and a sum of several rows of an
-undeclared column reports the note `assumed-sum`. Both name the channel by
+undeclared column, or of values a map computed, reports the note
+`assumed-sum`. Both name the channel by
 its site, `rect({ h: "price" })` (`channelSite`), which `CHANNEL_INFER`
 takes as a fourth argument. `buildCreatedMark` runs the channels in a
 `collectNotes` scope and keeps the notes on the node it builds

@@ -2883,9 +2883,13 @@ share the resolver, all in `ast/merge.ts`:
   those agree in any order, so the rows are combined one key at a time, the
   bottom along with them by its own merge. Any other mix is `merge-order`.
   `Merge.first`/`last` sort a key's cells by its levels, else by value.
-- `assumedSum(q, site, along)`: a sum of an undeclared number goes ahead and
-  makes the note `assumed-sum`, from `inferNumeric` (a size or area channel
-  over several rows that no written fold folded) and from `checkDivides`.
+- `assumedSum(q, site, along, computed?)`: a sum of an undeclared number
+  goes ahead and makes the note `assumed-sum`, from `inferNumeric` (a size or
+  area channel over several rows that no written fold folded) and from
+  `checkDivides`. A map in the channel's expression computes new values, so
+  `inferNumeric` treats them as undeclared whatever their column declares,
+  and does not read the column's merges; `computed` is then the expression
+  (`field("stock").map(...)`), which the note names as the cause.
 
 The findings are `Diagnostic` records (`ast/diagnostics.ts`: `code`,
 `severity`, `site`, `message`). An error throws a `DiagnosticError`. A note

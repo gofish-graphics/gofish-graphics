@@ -855,6 +855,46 @@ async function main() {
     );
   }
 
+  console.log("\n# a map's values are undeclared");
+  {
+    // stock is Merge.none along month: the bare column is refused, and a
+    // map's values sum as an undeclared number does, with the note.
+    const sized = (h: any) =>
+      chart(inventory())
+        .flow(spread({ by: "warehouse", dir: "x" }))
+        .mark(rect({ h }));
+    const bare = await errorOf(() => layoutOf(sized("stock")));
+    check(
+      "a size over bare stock is refused",
+      has(bare, "error[cannot-combine]"),
+      bare
+    );
+    const doubled = () => field("stock").map((v: number) => v * 2);
+    const mappedHs = await heights(sized(doubled()));
+    check(
+      "a size over a map of stock draws the sum",
+      mappedHs.length === 2 && close(mappedHs[1] / mappedHs[0], 1200 / 2100),
+      mappedHs
+    );
+    const notes = (await layoutOf(sized(doubled()))).diagnostics;
+    check(
+      "it records one assumed-sum note that names the map",
+      notes.length === 1 &&
+        notes[0].code === "assumed-sum" &&
+        has(
+          String(notes[0].message),
+          '`field("stock").map(...)` computes new values'
+        ),
+      notes
+    );
+    const strict = await errorOf(() => layoutOf(sized(doubled()), true));
+    check(
+      "strict makes the note an error",
+      has(strict, "error[assumed-sum]"),
+      strict
+    );
+  }
+
   report();
 }
 

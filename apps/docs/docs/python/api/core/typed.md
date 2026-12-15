@@ -413,6 +413,9 @@ declared, such as the time a datetime column gets.
   [render › Diagnostics](/python/api/core/render#diagnostics)). Notes are not
   printed. `render(strict=True)` makes the note an error. A mark over
   one row, and a fold written in the channel, sum nothing to note.
+- A map computes new values, so `field("stock").map(lambda v: v * 2)` is an
+  undeclared number even when `stock` is a declared value: a size over its
+  rows sums it and records the note, and does not read `stock`'s merges.
 
 ```text
 error[cannot-sum] at stack({ by: "month" })

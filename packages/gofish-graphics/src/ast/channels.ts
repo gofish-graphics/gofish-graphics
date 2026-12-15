@@ -353,19 +353,26 @@ const inferNumeric =
       quantity: pipelineQuantity,
     } = evalFieldValues(accessor, data, quantity);
     // A sum of several rows of a column whose merge is not declared is
-    // assumed, and noted.
+    // assumed, and noted. A step that computed new values (a map: the
+    // pipeline then has its own quantity) leaves an undeclared number too,
+    // whatever its column declares: its merge is not the column's.
+    const computed = !folded && pipelineQuantity !== undefined;
+    const declared =
+      quantity?.column !== undefined &&
+      isDeclaredValue(quantity.table, quantity.column);
     if (
       !folded &&
       agg.sums &&
       data.length > 1 &&
       quantity?.column !== undefined &&
-      !isDeclaredValue(quantity.table, quantity.column)
+      (!declared || computed)
     )
       report(
         assumedSum(
           quantity,
           site,
-          quantity.table && differingKeys(data, quantity.table)
+          quantity.table && differingKeys(data, quantity.table),
+          declared ? stepsText(quantity.column, accessor) : undefined
         )
       );
     const result = folded
@@ -378,6 +385,14 @@ const inferNumeric =
       fieldNameOf(accessor)
     );
   };
+
+/** A field expression's value steps as written, for a message:
+ *  `field("stock").map(...)`. */
+const stepsText = (column: string, accessor: unknown): string =>
+  `field(${JSON.stringify(column)})` +
+  getFieldOps(accessor)
+    .map((op) => (op.op === "map" ? ".map(...)" : `.${op.op}()`))
+    .join("");
 
 /** How a numeric channel folds its rows when no fold is written: `fold`,
  *  given the column's quantity; whether that fold `sums`; and the channel
