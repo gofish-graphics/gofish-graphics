@@ -207,8 +207,16 @@ past its tick labels, turned to run along the axis and never upside down.
 
 `grid` draws grid lines, the lines of constant coordinate at each continuous
 axis's ticks, through the coord: `true` for both coordinates, or an object
-keyed by coordinate name. A chart with no `coord` takes neither `grid` nor
-`at`.
+keyed by coordinate name. A chart that is not inside a coord takes neither
+`grid` nor `at`.
+
+A chart nested inside a coord takes the same `axes` and `grid`, keyed by the
+nearest enclosing coord's names or by `x` and `y`. A key that is not one of
+them is an error. The coord draws them along the nested chart's own box: each
+axis covers the part of its coordinate that the box covers, and it is ticked
+by the scale the chart places its content with, so it starts at the chart's
+data 0. The tick labels of all the axes in one coord are laid out together,
+and a label that would overlap one already placed is dropped.
 
 ```ts
 chart(data, { coord: Coord.clock(), axes: true, grid: true });
@@ -218,6 +226,20 @@ chart(data, {
   axes: { theta: { at: 50 }, r: { at: 6 } },
 });
 chart(world, { coord: Coord.geo("equalEarth"), grid: true });
+
+// One angle axis per sector, along the outside of each sector.
+chart(chromosomes, { coord: Coord.clock(), axes: false })
+  .flow(spread({ by: "chrom", dir: "theta" }))
+  .mark((d) =>
+    chart(
+      bands.filter((b) => b.chrom === d[0].chrom),
+      {
+        axes: { theta: { at: "end" } },
+      }
+    )
+      .flow(stack({ by: "start", dir: "theta" }))
+      .mark(rect({ w: "size", h: 12 }))
+  );
 ```
 
 ## Legend

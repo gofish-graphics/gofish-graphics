@@ -125,6 +125,7 @@ import { toJSON, width as intervalWidth } from "../util/interval";
 import type { AxisMap, AxisScale } from "./domain";
 import { envFlag } from "../util";
 import type { AxesOptions, AxisOptions, LegendOptions } from "./gofish";
+import type { GridOptions } from "./axes/coordGuides";
 import type { LabelRow } from "./axes/elaborate";
 import type { Ring } from "./geometry/ring";
 import type { ChromeRing } from "./elaborationUtils";
@@ -1129,6 +1130,14 @@ export class GoFishNode {
    *  setting is the render's `axes`, which is this one unless the render
    *  gives its own. Undefined on every other node. */
   public _chartAxes?: AxesOptions;
+  /** Set on the node a `chart()` with no coord of its own resolves to, when
+   *  the chart says `axes` or `grid`: the options as written, their keys
+   *  resolved to `x` and `y` against the axis names around the chart once
+   *  they are known (`frameChart`). A chart nested in another that says an
+   *  axis draws it along its own box: in a coord, the coord draws it
+   *  (`nestedGuides` in coord.tsx). Undefined where the chart says
+   *  neither. */
+  public _saidGuides?: { axes?: AxesOptions; grid?: GridOptions };
   /** Set on the node a `chart()` resolves to: the chart's own `legend`
    *  option. A nested chart reads it for the legend of a color scale it
    *  owns (`scales`). Undefined on every other node. */

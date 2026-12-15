@@ -7,7 +7,13 @@ import { type ColorConfig } from "../colorSchemes";
 import { applySchema, type SchemaEntry } from "../schema";
 import { withKindValues } from "../strategyKind";
 import { rowsReached } from "../datumProjection";
-import type { AxesOptions, CoordAxesOptions, LegendOptions } from "../gofish";
+import type {
+  AxesOptions,
+  AxisOptions,
+  CoordAxesOptions,
+  LegendOptions,
+} from "../gofish";
+import { resolveAxisName } from "../dims";
 import type { GridOptions } from "../axes/coordGuides";
 import { Mark, Operator } from "../types";
 import { layer as Layer } from "../graphicalOperators/layer";
@@ -1238,29 +1244,6 @@ async function frameChart(
   options: ChartOptions,
   children: GoFishNode[]
 ): Promise<GoFishNode> {
-  // A chart in linear coordinates draws its axes by elaboration
-  // (`axes/elaborate.tsx`), keyed by x and y, each on a side. The options a
-  // coord's axes take are errors there, as is `grid`.
-  // TODO(#1290): Cartesian grid lines, and `at` on a Cartesian axis.
-  if (options.coord === undefined) {
-    if (options.grid !== undefined && options.grid !== false)
-      throw new Error(
-        "[gofish] chart({ grid }): grid lines are drawn under a coord only."
-      );
-    if (typeof options.axes === "object" && options.axes !== null)
-      for (const [key, axis] of Object.entries(options.axes)) {
-        if (key !== "x" && key !== "y")
-          throw new Error(
-            `[gofish] chart({ axes }): "${key}" is not an axis of a chart ` +
-              `with no coord; its axes are "x" and "y".`
-          );
-        if (typeof axis === "object" && axis?.at !== undefined)
-          throw new Error(
-            `[gofish] chart({ axes: { ${key}: { at } } }): at places an ` +
-              `axis under a coord; a chart with no coord takes side.`
-          );
-      }
-  }
   const content = await Layer({}, children);
   content._chartContent = true;
   // The chart's effect is its own, checked and named as the chart's.
@@ -1282,7 +1265,67 @@ async function frameChart(
   node._chartBox = true;
   node._chartAxes = options.axes ?? true;
   node._chartLegend = options.legend;
+  if (options.coord === undefined) keyGuidesInScope(node, options);
   return node;
+}
+
+/**
+ * A chart with no coord of its own keys its `axes` and `grid` by the axis
+ * names around it, as a mark's `dims` are (`resolveAxisName`): `x` and `y`
+ * anywhere, and inside a coord also the coord's names for them (`theta`,
+ * `r`). They are resolved once those names are known (`resolveAliases`),
+ * to `x` and `y`, and a name no coord around the chart declares is an
+ * error there. Outside a coord the chart draws its axes by elaboration
+ * (`axes/elaborate.tsx`), each on a side, so `at` and `grid`, which place
+ * a coord's guides, are errors. Inside one, a nested chart's said guides
+ * are the coord's to draw along the chart's box (`nestedGuides` in
+ * coord.tsx).
+ * TODO(#1290): Cartesian grid lines, and `at` on a Cartesian axis.
+ */
+function keyGuidesInScope(node: GoFishNode, options: ChartOptions): void {
+  const { axes, grid } = options;
+  if (axes === undefined && grid === undefined) return;
+  const before = node._elaborateInAxisScope;
+  node._elaborateInAxisScope = async (outer, inner) => {
+    await before?.(outer, inner);
+    const inCoord = outer.warpedBy !== undefined;
+    const byAxis = <T>(
+      opt: Record<string, T>,
+      what: string
+    ): { x?: T; y?: T } => {
+      const out: { x?: T; y?: T } = {};
+      for (const [key, value] of Object.entries(opt)) {
+        const axis = resolveAxisName(outer, key, `[gofish] chart({ ${what} })`);
+        const name = axis === 0 ? "x" : "y";
+        if (out[name] !== undefined)
+          throw new Error(
+            `[gofish] chart({ ${what} }): two keys name the ${name} axis; ` +
+              `give one.`
+          );
+        out[name] = value;
+      }
+      return out;
+    };
+    const keyedAxes =
+      typeof axes === "object" && axes !== null
+        ? byAxis(axes as Record<string, AxisOptions>, "axes")
+        : axes;
+    if (!inCoord && typeof keyedAxes === "object")
+      for (const [key, axis] of Object.entries(keyedAxes))
+        if (typeof axis === "object" && axis?.at !== undefined)
+          throw new Error(
+            `[gofish] chart({ axes: { ${key}: { at } } }): at places an ` +
+              `axis under a coord; a chart with no coord takes side.`
+          );
+    if (!inCoord && grid !== undefined && grid !== false)
+      throw new Error(
+        "[gofish] chart({ grid }): grid lines are drawn under a coord only."
+      );
+    const keyedGrid =
+      typeof grid === "object" && grid !== null ? byAxis(grid, "grid") : grid;
+    node._chartAxes = keyedAxes ?? true;
+    node._saidGuides = { axes: keyedAxes, grid: keyedGrid };
+  };
 }
 
 /**

@@ -208,7 +208,16 @@ past its tick labels, turned to run along the axis and never upside down.
 
 `grid` draws grid lines, the lines of constant coordinate at each continuous
 axis's ticks, through the coord: `True` for both coordinates, or a dict keyed
-by coordinate name. A chart with no `coord` takes neither `grid` nor `"at"`.
+by coordinate name. A chart that is not inside a coord takes neither `grid`
+nor `"at"`.
+
+A chart nested inside a coord takes the same `axes` and `grid`, keyed by the
+nearest enclosing coord's names or by `"x"` and `"y"`. A key that is not one
+of them is an error. The coord draws them along the nested chart's own box:
+each axis covers the part of its coordinate that the box covers, and it is
+ticked by the scale the chart places its content with, so it starts at the
+chart's data 0. The tick labels of all the axes in one coord are laid out
+together, and a label that would overlap one already placed is dropped.
 
 ```python
 chart(data, coord=Coord.clock(), axes=True, grid=True)

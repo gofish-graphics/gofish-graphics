@@ -315,7 +315,7 @@ async function errors() {
   await rejects(
     "a chart with no coord rejects a coordinate name",
     () => cartesian({ axes: { theta: true } }),
-    '"theta" is not an axis'
+    'does not declare the axis name "theta"'
   );
   await rejects(
     "a chart with no coord rejects at",
@@ -325,7 +325,7 @@ async function errors() {
   await rejects(
     "a coord rejects a name that is not one of its coordinates",
     () => cartesian({ coord: Coord.clock(), axes: { lon: true } }),
-    'its coordinates are "theta" and "r"'
+    'does not declare the axis name "lon"'
   );
   await rejects(
     "a coord rejects one coordinate named twice",
@@ -421,7 +421,57 @@ async function oneValue() {
   );
 }
 
+/** A chart nested in a coord that says its own `axes` draws that axis
+ *  along its own box, ticked from its own data 0; its keys resolve like
+ *  dims (the coord's names, or the generic x/y). */
+async function nestedAxes() {
+  const sectors = [
+    { k: "a", n: 40 },
+    { k: "b", n: 20 },
+  ];
+  const cells = [
+    { k: "a", s: 10 },
+    { k: "a", s: 30 },
+    { k: "b", s: 20 },
+  ];
+  const render = (axes: unknown) =>
+    chart(sectors, { coord: Coord.clock({ innerRadius: 0.5 }), axes: false })
+      .flow(spread({ by: "k", dir: "theta", spacing: 0.05 }))
+      .mark((d: any[]) =>
+        chart(cells.filter((c) => c.k === d[0].k), { axes })
+          .flow(GoFish.stack({ by: "s", dir: "theta" }))
+          .mark(rect({ w: "s", h: 10 }))
+      )
+      .toDisplayList({ w: 300, h: 300 });
+  const none = textsOf(await render(undefined));
+  check("nested: no axes said, no labels", none.length === 0, none);
+  const theta = textsOf(await render({ theta: { at: "end" } }));
+  // Each sector ticks from its own 0: sector a runs to 40, b to 20.
+  check(
+    "nested: each sector's theta axis starts at 0",
+    theta.filter((t: string) => t === "0").length === 2,
+    theta
+  );
+  check(
+    "nested: sector a ticks past b's length",
+    theta.includes("40") || theta.includes("30"),
+    theta
+  );
+  const generic = textsOf(await render({ x: { at: "end" } }));
+  check(
+    "nested: x names the coord's first coordinate",
+    JSON.stringify(generic) === JSON.stringify(theta),
+    generic
+  );
+  await rejects(
+    "nested: a name not of the coord is an error",
+    () => render({ lon: true }),
+    'does not declare the axis name "lon"'
+  );
+}
+
 await clock();
+await nestedAxes();
 await oneValue();
 await polarAt();
 await wavy();

@@ -646,7 +646,12 @@ and the box of all it draws; the labels' part comes from `placedLabelsBox`,
 which lowers the interior once through the identity, since a label under a
 coord is placed only as it lowers (`placeOnPage`). With neither a size of
 its own nor guides, a coord is the tight box of its drawing (pie glyphs in a
-scatter).
+scatter). Its guides are its own and those a chart in its content says
+(`nestedGuides`, see [Axes](/internals/frontend/axes)): a chart that says
+`axes` inside a coord gives the coord a plot as the coord's own `axes` do.
+Before layout the solve measures those at the trial frame from the plans of
+the claim walk (`plannedWindow`); after, they are read from the laid-out
+boxes (`placedWindow`).
 
 With a size of its own in pixels on both axes, the room is known in the
 claim, so the coord fits its interior there, once, and claims its box, plot

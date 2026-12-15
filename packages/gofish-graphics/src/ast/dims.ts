@@ -234,6 +234,23 @@ export const axisScopeFor = (
     : { names, warpedBy };
 };
 
+/** Resolve a coordinate's name against `scope` to its place among the
+ *  space's coordinates: an axis name (`x`, `y`, or a name the space
+ *  declares, `theta`) to its axis, and, in a space whose coordinates are
+ *  not each an axis (`point`), a coordinate's own name to its place among
+ *  them (a ternary space's `c` is 2). A name the scope does not declare is
+ *  the error {@link resolveAxisName} raises. An `axes` or `grid` option
+ *  names its keys this way: a guide may follow a coordinate that is not an
+ *  axis of the box, a mark's `dims` may not. */
+export const resolveCoordinateName = (
+  scope: AxisScope,
+  name: string,
+  where: string
+): number => {
+  const k = scope.point?.names.indexOf(name) ?? -1;
+  return k >= 0 ? k : resolveAxisName(scope, name, where);
+};
+
 /** Resolve an axis name against `scope`, or throw an error that lists the
  *  names the scope declares. `where` prefixes the message. */
 export const resolveAxisName = (

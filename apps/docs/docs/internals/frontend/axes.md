@@ -846,6 +846,28 @@ sit at the centers of equal bands of its budget, an estimate of where its
 keys' content will be. A chart's own axes are still elaborated by the Cartesian path
 above, not by this rule.
 
+The keys of `axes` and `grid` are resolved the way `dims` keys are, by the
+axis-name scope (`resolveCoordinateName` in `dims.ts`): `x` and `y` always,
+and the names the nearest enclosing coord declares. A chart that is not a
+coord resolves its keys in the scope pass (`keyGuidesInScope` in
+`chartBuilder.ts`), so a chart nested in a coord reads that coord's names,
+and an unknown key fails there. It records them, normalized to `x` and `y`,
+as `_saidGuides`.
+
+A chart nested in a coord that says its own `axes` or `grid` has them drawn
+by the coord, along its own box (`nestedGuides` in `coord.tsx`). The coord
+walks its content for such charts, stopping at a nested coord, and builds a
+guide set for each: the chart's options read per coordinate, its box on
+each axis as a window, and the frame it lays its content out in, so its
+ticks start at its data 0. All the sets of one coord go through one
+`coordGuides` call, so a tick label that would overlap one placed by any
+set on the same coordinate is dropped, and the room they take is measured
+in the same plot solve as the coord's own guides. Before layout the window
+is read from the plans of the claim walk at the trial σ
+(`planPlacementInChild`); after, from the laid-out box and its translates. A
+chart's own `axes` outside any coord is unchanged: it draws only the axes of
+the scales it owns.
+
 The title ring (`axisTitles`) centers each title on the axis shape it
 describes, not on the plot:
 

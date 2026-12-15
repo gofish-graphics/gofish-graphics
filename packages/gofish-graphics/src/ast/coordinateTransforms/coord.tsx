@@ -6,11 +6,14 @@ import { GoFishAST } from "../_ast";
 import { GoFishNode, type ToPixel } from "../_node";
 import type { DisplayList } from "gofish-ir";
 import {
+  axisScopeFor,
+  BASE_AXIS_SCOPE,
   displayTranslate,
   elaborateOwnDims,
   FancyDims,
   Interval,
   Size,
+  type SpaceDeclaration,
 } from "../dims";
 import { rejectLength, type LengthValue } from "../length";
 import { bakeChildren } from "./bake";
@@ -30,7 +33,7 @@ import {
   unionChildSpaces,
 } from "../graphicalOperators/alignment";
 import { axisScale } from "../domain";
-import { reflectInterval } from "../axisDirection";
+import { reflectInterval, yDirection } from "../axisDirection";
 import {
   getScopeRegistry,
   seatInScope,
@@ -41,6 +44,7 @@ import {
   readGuideOptions,
   type GridOptions,
   type Guides,
+  type GuideSet,
 } from "../axes/coordGuides";
 import { createNodeOperator } from "../withGoFish";
 import { axisOfCoordinate, coordinateMap, type Affine } from "./coordinateMap";
@@ -49,7 +53,7 @@ import type { MaybeValue } from "../data";
 import { computeTransformedBoundingBox } from "./coordUtils";
 import { readOperand } from "./operand";
 import { itemsBox } from "../displayList/reach";
-import { planPlacement } from "../solver/plan";
+import { planPlacement, planPlacementInChild } from "../solver/plan";
 import { GoFishRef } from "../_ref";
 import type { Outline } from "../geometry/outline";
 import { empty, union, type BoundingBox } from "../../util/bbox";
@@ -285,6 +289,14 @@ export type Dependent = Coordinate & {
 export const coordinatesOf = (t: CoordinateTransform): Coordinate[] =>
   t.coordinates ?? [{ name: "x" }, { name: "y" }];
 
+/** Where a chart nested in a coord's content lies on one axis of its box,
+ *  in the coord's coordinates: its box, and the frame it places its
+ *  content in (`nestedGuides`). */
+type ChartWindow = {
+  window: [number, number];
+  scope: { sigma: number; originPx: number } | undefined;
+};
+
 /** The two axes, for the loops that walk both. */
 const AXES = [0, 1] as const;
 
@@ -433,7 +445,26 @@ export const coord = createNodeOperator(
     // axis reads, for its axis's title.
     const written: MaybeValue<number>[][] = coordinates.map(() => []);
     const guideNames = coordinates.map((c) => c.name);
-    const guideRead = readGuideOptions(axes, grid, guideNames);
+    // The names this space declares for its subtree (polar `theta`, `r`),
+    // which `resolveAliases` reads to rebind the axis-name scope there.
+    // Its own `axes` and `grid` are keyed in that scope, as a mark's `dims`
+    // inside it are.
+    const spaceDeclaration: SpaceDeclaration = {
+      coordinates: coordTransform.coordinates?.map((c) => c.name),
+      // Coordinates that are not each an axis take a point in all of them.
+      point:
+        map.dependency === undefined
+          ? undefined
+          : {
+              names: guideNames,
+              map,
+              wrote: (k, v) => written[k].push(v),
+            },
+      type: coordTransform.type,
+      operand,
+    };
+    const nameScope = axisScopeFor(spaceDeclaration, BASE_AXIS_SCOPE);
+    const guideRead = readGuideOptions(axes, grid, guideNames, nameScope);
     const guidesOn = guideRead.some((g) => g.on || g.grid);
     const guidesRef: { current: Guides | undefined } = { current: undefined };
     const spaceRef: { current: Size<UnderlyingSpace> | null } = {
@@ -617,7 +648,7 @@ export const coord = createNodeOperator(
           if (
             resolved === null ||
             framesOwnWindow ||
-            guidesOn ||
+            drawsGuides(coordNode) ||
             dims[0].size !== undefined ||
             dims[1].size !== undefined ||
             (coordTransform.innerRadius ?? 0) > 0
@@ -674,11 +705,12 @@ export const coord = createNodeOperator(
           // its plot and its axes (`boxOn`). Otherwise (a placed min, or no
           // guides and no size, e.g. pie glyphs in a scatter) the coord is
           // the tight box of what it draws.
+          const guided = drawsGuides(node);
           const plotOf = (
             p: [number, number]
           ): [number | undefined, number | undefined] => [
-            guidesOn || sized[0] ? p[0] : undefined,
-            guidesOn || sized[1] ? p[1] : undefined,
+            guided || sized[0] ? p[0] : undefined,
+            guided || sized[1] ? p[1] : undefined,
           ];
           // The plot is its size of its own, or, with none on an axis, the
           // largest whose box fits the room it is given (`solvePlot`). A
@@ -1069,37 +1101,215 @@ export const coord = createNodeOperator(
      *  built before it is laid out, to measure how far they reach. */
     function guidesAt(
       node: GoFishNode,
-      { transform, budget, scopes }: Frame,
+      frame: Frame,
       content?: readonly GoFishAST[]
     ): Guides | undefined {
-      if (!guidesOn) return undefined;
-      return coordGuides(guideRead, {
+      const { transform, budget, scopes } = frame;
+      const sets: GuideSet[] = [];
+      if (guidesOn)
+        sets.push({
+          read: guideRead,
+          // An axis's coordinate holds what the content laid out on that
+          // axis; a coordinate that is not an axis holds its window, in
+          // the quantity its points were written with.
+          spaces: coordinates.map((c, k) => {
+            const axis = axisOfCoordinate(k);
+            return axis !== undefined
+              ? (spaceRef.current?.[axis] ?? UNDEFINED)
+              : CONTINUOUS(
+                  c.window!,
+                  "pinned",
+                  joinAllUnits(written[k].map(valueUnits), true, {
+                    where: `the "${c.name}" coordinate`,
+                  })
+                );
+          }),
+          scopes,
+        });
+      sets.push(...nestedGuides(node, frame, content));
+      if (sets.length === 0) return undefined;
+      return coordGuides(sets, {
         coord: node,
         transform,
         budget,
         framed: framesOwnWindow,
-        // An axis's coordinate holds what the content laid out on that
-        // axis; a coordinate that is not an axis holds its window, in the
-        // quantity its points were written with.
-        spaces: coordinates.map((c, k) => {
-          const axis = axisOfCoordinate(k);
-          return axis !== undefined
-            ? (spaceRef.current?.[axis] ?? UNDEFINED)
-            : CONTINUOUS(
-                c.window!,
-                "pinned",
-                joinAllUnits(written[k].map(valueUnits), true, {
-                  where: `the "${c.name}" coordinate`,
-                })
-              );
-        }),
-        scopes,
         traits: coordinates.map((c) => c.traits ?? {}),
         units: coordinates.map((c) => c.unit),
         map,
         names: guideNames,
         content,
       });
+    }
+
+    /** Whether the coord draws guides: its own, or those a chart in its
+     *  content says (`saidCharts`). */
+    function drawsGuides(node: GoFishNode): boolean {
+      return guidesOn || saidCharts(node).length > 0;
+    }
+
+    /**
+     * The charts in the content that say their own `axes` or `grid`
+     * (`_saidGuides`), each with its options read per coordinate: this
+     * coord draws them along each one's box. A coord nested in the content
+     * draws those inside it, and the shape the space reads draws none.
+     */
+    function saidCharts(
+      node: GoFishNode
+    ): { chart: GoFishNode; read: ReturnType<typeof readGuideOptions> }[] {
+      const out: {
+        chart: GoFishNode;
+        read: ReturnType<typeof readGuideOptions>;
+      }[] = [];
+      const stack = [...ofContent(node.children)];
+      for (let n = stack.pop(); n !== undefined; n = stack.pop()) {
+        if (!(n instanceof GoFishNode) || readNotDrawn(n)) continue;
+        if (n._space !== undefined) continue;
+        const said = n._saidGuides;
+        if (said !== undefined) {
+          const read = readGuideOptions(
+            said.axes,
+            said.grid,
+            guideNames,
+            nameScope
+          );
+          if (read.some((g) => g.on || g.grid)) out.push({ chart: n, read });
+        }
+        stack.push(...n.children);
+      }
+      return out;
+    }
+
+    /**
+     * The guides the charts in the content say (`saidCharts`), each drawn
+     * along its own box: over the part of each axis of the box the chart's
+     * box covers, ticked by the scale the chart places its content with,
+     * from its data 0. Once the content is laid out they are read from the
+     * laid-out boxes and frames (`placedWindow`); before, to measure how far
+     * they reach at a trial plot, from the plans of the claim walk at the
+     * frame's σ (`plannedWindow`), as the content's own reach is
+     * (`claimImage`).
+     */
+    function nestedGuides(
+      node: GoFishNode,
+      frame: Frame,
+      content?: readonly GoFishAST[]
+    ): GuideSet[] {
+      const sets: GuideSet[] = [];
+      for (const { chart, read } of saidCharts(node)) {
+        const placed = AXES.map((axis) =>
+          content === undefined
+            ? plannedWindow(node, chart, axis, frame)
+            : placedWindow(node, chart, axis)
+        );
+        if (placed.some((p) => p === undefined)) continue;
+        const [px, py] = placed as ChartWindow[];
+        sets.push({
+          read,
+          spaces: coordinates.map((_, k) => {
+            const axis = axisOfCoordinate(k);
+            if (axis === undefined) return UNDEFINED;
+            const own = chart._underlyingSpace?.[axis];
+            const { window, scope } = axis === 0 ? px : py;
+            if (own === undefined || !isCONTINUOUS(own) || scope === undefined)
+              return own ?? UNDEFINED;
+            // The data its box covers, read through the chart's frame.
+            const lo = (window[0] - scope.originPx) / scope.sigma;
+            const hi = (window[1] - scope.originPx) / scope.sigma;
+            return CONTINUOUS(
+              { min: Math.min(lo, hi), max: Math.max(lo, hi) },
+              "pinned",
+              own.measure
+            );
+          }),
+          scopes: [px.scope, py.scope],
+          windows: [px.window, py.window],
+        });
+      }
+      return sets;
+    }
+
+    /**
+     * Where a chart nested in the content lies on `axis` once it is laid
+     * out, in the coord's coordinates: its box, and the frame it lays its
+     * content out in (`layoutFrames`), each moved up through the
+     * translates of the nodes between it and the coord.
+     */
+    function placedWindow(
+      node: GoFishNode,
+      chart: GoFishNode,
+      axis: 0 | 1
+    ): ChartWindow | undefined {
+      const { min, max } = chart.dims[axis];
+      if (min === undefined || max === undefined) return undefined;
+      let shift = 0;
+      for (let p = chart.parent; p !== undefined && p !== node; p = p.parent)
+        shift += p.projectedTranslate(axis) ?? 0;
+      // The boxes are stored in pixels, y down; the coordinates' y runs up
+      // (`axisDirection.ts`), as the chart's frame reads it.
+      const up = axis === 1 && yDirection(chart) < 0 ? -1 : 1;
+      const local = chart.layoutFrames?.[axis];
+      const origin = up * ((chart.projectedTranslate(axis) ?? 0) + shift);
+      const [lo, hi] = [up * (min + shift), up * (max + shift)];
+      return {
+        window: [Math.min(lo, hi), Math.max(lo, hi)],
+        scope: local && {
+          sigma: local.sigma,
+          originPx: local.originPx + origin,
+        },
+      };
+    }
+
+    /**
+     * Where a chart nested in the content will lie on `axis` at a trial
+     * frame, before the content is laid out: its box in its parent's plan,
+     * read up the plans to the content child of the coord that holds it
+     * (`planPlacementInChild`), at the frame's σ, from where the coord
+     * seats that child. Its data 0 is the plan's, and its σ the frame's:
+     * a chart whose content is a scope of its own between it and the coord
+     * (a sized layer) has no plan the coord can read before layout, and is
+     * not measured.
+     */
+    function plannedWindow(
+      node: GoFishNode,
+      chart: GoFishNode,
+      axis: 0 | 1,
+      frame: Frame
+    ): ChartWindow | undefined {
+      const sigma = frame.sigmas[axis];
+      let top: GoFishNode = chart;
+      while (top.parent !== undefined && top.parent !== node) top = top.parent;
+      const claim = top.resolveExtent()[axis];
+      if (top.parent !== node || sigma === undefined || claim === undefined)
+        return undefined;
+      // Where the coord seats the content child that holds the chart: its
+      // data 0 at the seat, or its box's start there.
+      const { seat } = seatInScope(
+        frame.scopes[axis],
+        top.resolveUnderlyingSpace()[axis]
+      );
+      const origin =
+        seat.anchor === "baseline"
+          ? seat.px
+          : seat.px + Pwl.at(claim.descent, sigma);
+      // The chart's box and data 0 from that child's data 0.
+      const at =
+        chart === top
+          ? {
+              lo: Pwl.negate(claim.descent),
+              hi: claim.ascent,
+              zero: Pwl.ZERO,
+            }
+          : (() => {
+              const p = planPlacementInChild(chart, top, axis);
+              return (
+                p && { ...p, zero: Pwl.add(p.hi, Pwl.negate(p.extent.ascent)) }
+              );
+            })();
+      if (at === undefined) return undefined;
+      return {
+        window: [origin + Pwl.at(at.lo, sigma), origin + Pwl.at(at.hi, sigma)],
+        scope: { sigma, originPx: origin + Pwl.at(at.zero, sigma) },
+      };
     }
 
     /**
@@ -1493,22 +1703,7 @@ export const coord = createNodeOperator(
       return items;
     }
 
-    // Declare this space's coordinate names (e.g. polar `theta`, `r`) so
-    // resolveAliases can rebind the axis-name scope for the coord's subtree.
-    coordNode._space = {
-      coordinates: coordTransform.coordinates?.map((c) => c.name),
-      // Coordinates that are not each an axis take a point in all of them.
-      point:
-        map.dependency === undefined
-          ? undefined
-          : {
-              names: guideNames,
-              map,
-              wrote: (k, v) => written[k].push(v),
-            },
-      type: coordTransform.type,
-      operand,
-    };
+    coordNode._space = spaceDeclaration;
     // The coord's own box lives in its parent's space, so its `dims` option
     // resolves against the parent's names (the hook's `outer` scope).
     own.bind(coordNode);
