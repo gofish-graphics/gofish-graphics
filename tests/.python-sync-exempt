@@ -181,3 +181,7 @@ packages/gofish-graphics/stories/forwardsyntax/ScaleScopes.stories.tsx::ZoomedIn
 # projection object holds functions, which have no wire form; Python names a
 # projection by its string only. The library ships no named solids.
 packages/gofish-graphics/stories/forwardsyntax/CoordSolids.stories.tsx
+
+# Circos: a work-in-progress example whose stages document open engine gaps
+# (per-sector ticks, pixel sizes on an angle, links across a coord, #605).
+packages/gofish-graphics/stories/forwardsyntax/Circos.stories.tsx
