@@ -45,6 +45,15 @@ Both themes state the same categorical palette as `"discrete"`, the color range 
 every field that is not numbers and states no color of its own:
 `#4190c5`, `#f2cf57`, `#a181c8`, `#ff9666`, `#43b780`, `#d45e83`, cycled.
 
+Each theme states a gradient as `"continuous"`, the color range of every
+field of numbers that states no color of its own. Both use the stops of the
+`blues` scheme, run so that a high value stands out from the page:
+
+| Theme         | `"continuous"`                                                                           |
+| ------------- | ---------------------------------------------------------------------------------------- |
+| `Theme.light` | `Color.gradient("blues")`: `#f7fbff` to `#08306b`, light to dark                         |
+| `Theme.dark`  | `Color.gradient(["#08306b", "#3182bd", "#9ecae1", "#deebf7", "#f7fbff"])`: dark to light |
+
 The themes state the same text styles, in `em` of one base size:
 
 | `TextStyle` | Font                                              | Drawn by                   |
@@ -71,8 +80,9 @@ The themes state the same text styles, in `em` of one base size:
   no `scales` draws as before.
 - A field of categories with no color of its own takes the theme's
   `discrete` palette. A palette stated after the theme replaces it. A field
-  of numbers with no color of its own and no `continuous` gradient is drawn in
-  the same colors, cycled.
+  of numbers with no color of its own takes the theme's `continuous`
+  gradient, over the field's one domain: a bar filled by its own height
+  starts the gradient at 0.
 - A theme states only the parts it names. A `"tone"` entry that names only
   `accent` takes the other tones from the scopes around it.
 - A palette entry may be a role: `Color.palette({"yes": Tone("accent")})`

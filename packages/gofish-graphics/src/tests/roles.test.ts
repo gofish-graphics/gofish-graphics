@@ -18,6 +18,7 @@ import {
   Serialize,
 } from "../lib";
 import { check, items, report } from "./testHelpers";
+import { createGradientScale } from "../ast/colorSchemes";
 
 const rows = [
   { k: "a", v: 10, yes: "y" },
@@ -206,18 +207,33 @@ async function main() {
     swapped[0] === "red" && swapped[1] === "blue",
     swapped
   );
-  // A field of numbers with nothing stated keeps main's colors, cycled.
-  const numbers = fillsOf(
-    await chart(five)
-      .flow(spread({ by: "k", dir: "x" }))
-      .mark(rect({ h: "v", fill: "v" }))
-      .toDisplayList({ w: 200, h: 100, axes: false, legend: false }),
-    "rect"
-  );
+  // A field of numbers with nothing stated draws the theme's gradient, over
+  // the field's one domain, which its bars' heights start at 0.
+  const numberFills = async (scales?: object) =>
+    fillsOf(
+      await chart(five, scales ? { scales } : {})
+        .flow(spread({ by: "k", dir: "x" }))
+        .mark(rect({ h: "v", fill: "v" }))
+        .toDisplayList({ w: 200, h: 100, axes: false, legend: false }),
+      "rect"
+    );
+  const expected = (stops: string | string[]) =>
+    five.map((d) =>
+      createGradientScale({ _tag: "gradient", stops }, [0, 5])(d.v)
+    );
+  const lightNumbers = await numberFills();
   check(
-    "a field of numbers with nothing stated draws main's colors in order",
-    JSON.stringify(numbers) === JSON.stringify(MAIN),
-    numbers
+    "a field of numbers with nothing stated draws the light theme's blues from 0",
+    JSON.stringify(lightNumbers) === JSON.stringify(expected("blues")),
+    { got: lightNumbers, want: expected("blues") }
+  );
+  const darkNumbers = await numberFills({ ...Theme.dark });
+  const darkStops = Theme.dark.continuous.color.stops;
+  check(
+    "under Theme.dark it draws the dark theme's gradient, dark to light",
+    JSON.stringify(darkNumbers) === JSON.stringify(expected(darkStops)) &&
+      darkNumbers[4] === "#f7fbff",
+    { got: darkNumbers, want: expected(darkStops) }
   );
 
   report();

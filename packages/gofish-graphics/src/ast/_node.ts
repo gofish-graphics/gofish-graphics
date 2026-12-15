@@ -93,8 +93,6 @@ import {
   baseEmbedded,
   valueUnitKey,
 } from "./data";
-import { color6 } from "../color";
-import { palette } from "../families/color";
 import { hasUnits, tieUnit, Units, withUnits } from "./measure";
 import {
   isUnitValue,
@@ -475,23 +473,14 @@ const resolveRoleEntries = (
   };
 };
 
-// TODO(#1324): the range of a domain of numbers that no statement gives a
-// range: the default categorical colors, cycled, as before the themes stated
-// them. The themes state a `discrete` palette, which colors every domain
-// that is not numbers, but no `continuous` gradient, which would recolor
-// every field of numbers drawn with nothing stated. The right fix is a
-// decision on what such a field draws (a gradient in the themes, or the
-// `discrete` palette for numbers too), after which this goes.
-const NUMBERS_FALLBACK = palette([...color6]);
-
 /** The color range `statements` (nearest first, the theme outermost,
  *  `OUTERMOST_STATEMENTS`) give the values of `domain`: the nearest that
  *  states a `color` in an entry its values answer to, else the nearest that
  *  states one for its kind of values (`continuous` for a domain with
  *  numbers, `discrete` for any other). A field's own entry comes before
  *  every kind key, however near. A gradient maps numbers, so over a domain
- *  with none it is passed over. The themes state `discrete`, so only a
- *  domain of numbers can find none ({@link NUMBERS_FALLBACK}). */
+ *  with none it is passed over. The outermost theme states both kind keys,
+ *  so every domain finds one. */
 const rangeAround = (
   statements: readonly Scales[],
   domain: Pick<ColorDomain, "names" | "values">
@@ -505,7 +494,10 @@ const rangeAround = (
     const color = typeof scales === "object" ? scales[kind]?.color : undefined;
     if (color !== undefined) return color;
   }
-  return NUMBERS_FALLBACK;
+  throw new Error(
+    `[gofish] no statement around a mark states a ${kind} color; the ` +
+      `outermost theme states both.`
+  );
 };
 
 /** Throw when a field's own entry states a color for a field whose values

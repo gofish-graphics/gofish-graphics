@@ -6,7 +6,7 @@ option. A render with no ``scales`` draws in ``light``. Mirrors JS
 """
 
 from .ast import em
-from .color import palette
+from .color import gradient, palette
 from .font import styles
 
 # The text styles, in em of one base size, so a base size rescales them all.
@@ -32,9 +32,11 @@ _discrete = {
 
 __all__ = ["light", "dark"]
 
-#: The light theme, the default.
+#: The light theme, the default. Numbers draw in the ``blues`` scheme, light
+#: to dark, so a high value stands out from the white page.
 light = {
     "discrete": _discrete,
+    "continuous": {"color": gradient("blues")},
     "tone": {
         "color": palette(
             {"ink": "black", "muted": "gray", "accent": "#4190c5", "background": "white"}
@@ -43,9 +45,14 @@ light = {
     "textStyle": _text_style,
 }
 
-#: The dark theme: light ink and guides on a near-black page.
+#: The dark theme: light ink and guides on a near-black page. Numbers draw
+#: in the stops of the ``blues`` scheme run the other way, dark to light, so
+#: a high value stands out from the dark page.
 dark = {
     "discrete": _discrete,
+    "continuous": {
+        "color": gradient(["#08306b", "#3182bd", "#9ecae1", "#deebf7", "#f7fbff"])
+    },
     "tone": {
         "color": palette(
             {

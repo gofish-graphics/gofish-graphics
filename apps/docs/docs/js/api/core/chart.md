@@ -327,7 +327,8 @@ Their `color` is the color range of every unit that states none of its own:
 `discrete` takes a palette and colors every unit whose values are not
 numbers, and `continuous` takes a gradient and colors every unit of numbers.
 `discrete` never colors numbers: a unit of numbers with no color of its own
-and no `continuous` color is drawn in the default categorical colors, cycled. A column of numbers
+takes the nearest `continuous` color, which the [theme](/js/api/core/theme)
+states. A column of numbers
 that wants a palette names itself, as `cyl` does below.
 
 ```ts

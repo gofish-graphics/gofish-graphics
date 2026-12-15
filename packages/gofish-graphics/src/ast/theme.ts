@@ -12,10 +12,11 @@
  * A render behaves as if `light` were the outermost definition around it
  * (`GoFishNode.resolveColorScale`), so a chart with no `scales` draws in
  * it. The default options of marks and guides refer to the roles of `Tone`
- * and `TextStyle` (`ast/roles.ts`); a theme sets the roles' ranges, and
- * the palette of every field that is not numbers (`discrete`).
+ * and `TextStyle` (`ast/roles.ts`); a theme sets the roles' ranges, the
+ * palette of every field that is not numbers (`discrete`), and the
+ * gradient of every field of numbers (`continuous`).
  */
-import { palette } from "../families/color";
+import { gradient, palette } from "../families/color";
 import { styles } from "../families/font";
 import { em } from "./length";
 import { FALLBACK_FONT_FAMILY } from "./shapes/fontUtils";
@@ -52,9 +53,12 @@ const discrete = {
 };
 
 /** The light theme, the default: black ink, gray guides, the first
- *  categorical color for a mark with no fill, and a white page. */
+ *  categorical color for a mark with no fill, a white page, and numbers in
+ *  the `blues` scheme, light to dark, so a high value stands out from the
+ *  page. */
 export const light = {
   discrete,
+  continuous: { color: gradient("blues") },
   tone: {
     color: palette({
       ink: "black",
@@ -66,9 +70,14 @@ export const light = {
   textStyle,
 } satisfies Scales;
 
-/** The dark theme: light ink and guides on a near-black page. */
+/** The dark theme: light ink and guides on a near-black page, and numbers
+ *  in the stops of the `blues` scheme run the other way, dark to light, so
+ *  a high value stands out from the dark page. */
 export const dark = {
   discrete,
+  continuous: {
+    color: gradient(["#08306b", "#3182bd", "#9ecae1", "#deebf7", "#f7fbff"]),
+  },
   tone: {
     color: palette({
       ink: "#c9c9d3",
