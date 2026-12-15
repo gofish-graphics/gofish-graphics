@@ -62,12 +62,19 @@ const bands = chromosomes.flatMap(({ chrom, length }, c) => {
   return out;
 });
 
-/** A value in 5 Mb bins that tile each chromosome: a smooth swell along
- *  it. */
+/** Two measurements in 5 Mb bins that tile each chromosome: a `value`
+ *  that swells smoothly along it, for the bars, and a `density` that
+ *  swells on a longer period, for the heat map. */
 const bins = chromosomes.flatMap(({ chrom, length }, c) => {
   const next = random(101 + c);
-  const out: { chrom: string; start: number; size: number; value: number }[] =
-    [];
+  const nextDensity = random(201 + c);
+  const out: {
+    chrom: string;
+    start: number;
+    size: number;
+    value: number;
+    density: number;
+  }[] = [];
   for (let start = 0; start < length; start += 5)
     out.push({
       chrom,
@@ -76,6 +83,11 @@ const bins = chromosomes.flatMap(({ chrom, length }, c) => {
       value:
         Math.round(
           100 * (0.5 + 0.3 * Math.sin(start / 17 + c) + 0.2 * next())
+        ) / 100,
+      density:
+        Math.round(
+          100 *
+            (0.5 + 0.4 * Math.cos(start / 31 + 2 * c) + 0.1 * nextDensity())
         ) / 100,
     });
   return out;
@@ -139,9 +151,9 @@ const tiles = () => stack({ by: "start", dir: "theta" });
 // angle: today a dot's pixel size is read in the clock's units (radians),
 // which squashes the sectors.
 const heatRing = () =>
-  chart({ scales: { continuous: { color: HEAT } } })
+  chart({ scales: { density: { color: HEAT } } })
     .flow(join(bins, { on: "chrom" }), tiles())
-    .mark(rect({ w: "size", h: 10, fill: "value" }));
+    .mark(rect({ w: "size", h: 10, fill: "density" }));
 const barRing = () =>
   chart()
     .flow(join(bins, { on: "chrom" }), tiles())

@@ -67,10 +67,14 @@ def _bands():
 
 
 def _bins():
+    """Two measurements in 5 Mb bins that tile each chromosome: a ``value``
+    that swells smoothly along it, for the bars, and a ``density`` that
+    swells on a longer period, for the heat map."""
     out = []
     for c, row in enumerate(CHROMOSOMES):
         chrom, length = row["chrom"], row["length"]
         nxt = _random(101 + c)
+        nxt_density = _random(201 + c)
         for start in range(0, length, 5):
             out.append(
                 {
@@ -79,6 +83,11 @@ def _bins():
                     "size": min(length, start + 5) - start,
                     "value": _round(
                         100 * (0.5 + 0.3 * math.sin(start / 17 + c) + 0.2 * nxt())
+                    )
+                    / 100,
+                    "density": _round(
+                        100
+                        * (0.5 + 0.4 * math.cos(start / 31 + 2 * c) + 0.1 * nxt_density())
                     )
                     / 100,
                 }
@@ -143,9 +152,9 @@ def _tiles():
 
 def _heat_ring():
     return (
-        chart(scales={"continuous": {"color": HEAT}})
+        chart(scales={"density": {"color": HEAT}})
         .flow(join(BINS, on="chrom"), _tiles())
-        .mark(rect(w="size", h=10, fill="value"))
+        .mark(rect(w="size", h=10, fill="density"))
     )
 
 
