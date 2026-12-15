@@ -27,6 +27,7 @@ import {
   TextStyle,
   Font,
 } from "../../src/lib";
+import type { TypedOptions } from "../../src/lib";
 import { penguins } from "../../src/data/penguins";
 import { seafood } from "../../src/data/catch";
 import { countryPopulations } from "../../src/data/countryPopulations";
@@ -388,7 +389,10 @@ const outlineRows = (node: Tree, depth: number): any[] => {
       fill: depth >= 3 ? "#444" : "#1d2433",
     }),
   ]);
-  return [row, ...(node.children ?? []).flatMap((c) => outlineRows(c, depth + 1))];
+  return [
+    row,
+    ...(node.children ?? []).flatMap((c) => outlineRows(c, depth + 1)),
+  ];
 };
 
 // The same range on a second layout: an outline, one row per node.
@@ -403,7 +407,10 @@ export const NestedOutline: StoryObj = {
         spread(
           { dir: "x", spacing: 36, alignment: "start" },
           world.children!.map((c) =>
-            spread({ dir: "y", spacing: 3, alignment: "start" }, outlineRows(c, 1))
+            spread(
+              { dir: "y", spacing: 3, alignment: "start" },
+              outlineRows(c, 1)
+            )
           )
         ),
       ]),
@@ -770,7 +777,11 @@ export const CorpusTwoChannels: StoryObj = {
 export const CorpusTwoChannelsPanelsOwn: StoryObj = {
   render: () =>
     corpus((container) =>
-      chart(stationRain, { w: 640, h: 140, scales: { rain: { color: rainGradient } } })
+      chart(stationRain, {
+        w: 640,
+        h: 140,
+        scales: { rain: { color: rainGradient } },
+      })
         .flow(spread({ by: "station", dir: "x", spacing: 40 }))
         .mark(
           chart({ scales: { rain: { domain: "independent" } } })
@@ -915,7 +926,11 @@ const seqGradient = Color.gradient(["#eef4fa", "#08306b"]);
 export const OneDomainExtent: StoryObj = {
   render: () =>
     corpus((container) =>
-      chart(oneDomain, { w: 260, h: 160, scales: { continuous: { color: seqGradient } } })
+      chart(oneDomain, {
+        w: 260,
+        h: 160,
+        scales: { continuous: { color: seqGradient } },
+      })
         .flow(spread({ by: "k", dir: "x", spacing: 4 }))
         .mark(rect({ h: "v", fill: "v" }))
         .render(container)
@@ -932,7 +947,11 @@ const divergingGradient = Color.gradient(["#2166ac", "#f7f7f7", "#b2182b"]);
 export const DivergingBarsExtent: StoryObj = {
   render: () =>
     corpus((container) =>
-      chart(signedAnomaly, { w: 260, h: 160, scales: { continuous: { color: divergingGradient } } })
+      chart(signedAnomaly, {
+        w: 260,
+        h: 160,
+        scales: { continuous: { color: divergingGradient } },
+      })
         .flow(spread({ by: "year", dir: "x", spacing: 2 }))
         .mark(rect({ h: "a", fill: "a" }))
         .render(container)
@@ -975,7 +994,11 @@ const outlier = [12, 25, 18, 33, 400, 22, 40, 15, 29, 36].map((v, i) => ({
 export const OutlierExtent: StoryObj = {
   render: () =>
     corpus((container) =>
-      chart(outlier, { w: 260, h: 160, scales: { continuous: { color: seqGradient } } })
+      chart(outlier, {
+        w: 260,
+        h: 160,
+        scales: { continuous: { color: seqGradient } },
+      })
         .flow(spread({ by: "k", dir: "x", spacing: 4 }))
         .mark(rect({ h: "v", fill: "v" }))
         .render(container)
@@ -986,7 +1009,11 @@ export const OutlierExtent: StoryObj = {
 export const OutlierClamped: StoryObj = {
   render: () =>
     corpus((container) =>
-      chart(outlier, { w: 260, h: 160, scales: { continuous: { color: seqGradient } } })
+      chart(outlier, {
+        w: 260,
+        h: 160,
+        scales: { continuous: { color: seqGradient } },
+      })
         .flow(spread({ by: "k", dir: "x", spacing: 4 }))
         .mark(rect({ h: "v", fill: "vClamped" }))
         .render(container)
@@ -1058,9 +1085,7 @@ export const RowFit: StoryObj = {
 // width.
 export const RowMax: StoryObj = {
   render: () =>
-    corpus((container) =>
-      lakeRow({ count: { size: 40 } }).render(container)
-    ),
+    corpus((container) => lakeRow({ count: { size: 40 } }).render(container)),
 };
 
 // `domain: [0, 200], size: 40`: a circle of 200 fish is 40 px across, so
@@ -1077,7 +1102,12 @@ export const RowAt: StoryObj = {
 // around it. Its `background` draws the page in the dark theme's background tone,
 // under its axes too.
 const lakeBars = (scales: object, background?: ReturnType<typeof Tone>) =>
-  chart(totals, { w: 240, h: 160, scales, ...(background ? { background } : {}) })
+  chart(totals, {
+    w: 240,
+    h: 160,
+    scales,
+    ...(background ? { background } : {}),
+  })
     .flow(spread({ by: "lake", dir: "x" }))
     .mark(rect({ h: "count" }));
 
@@ -1102,8 +1132,12 @@ const flags = [
   { team: "Blues", wins: 15, hex: "#4e79a7", tone: "cool" },
   { team: "Greens", wins: 7, hex: "#59a14f", tone: "cool" },
 ];
-const flagBars = (fill: string, scales?: object, values?: object) =>
-  chart(values ? typed(flags, { values } as any) : flags, {
+const flagBars = (
+  fill: string,
+  scales?: object,
+  values?: TypedOptions["values"]
+) =>
+  chart(typed(flags, { values }), {
     w: 260,
     h: 160,
     ...(scales ? { scales } : {}),
