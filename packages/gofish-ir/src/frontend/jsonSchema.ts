@@ -330,6 +330,12 @@ export const FRONTEND_IR_JSON_SCHEMA = {
           properties: {
             type: { const: "table" },
             id: { type: "string" },
+            keys: {
+              type: "object",
+              additionalProperties: { type: "object" },
+              description:
+                "The types of the columns that together pick out one row (typed(rows, { keys })), keyed by column name, each a record keyed by trait name ({} for a key with no type). Absent, the keys are not declared; {} declares that no column picks out a row.",
+            },
             values: {
               type: "object",
               additionalProperties: { type: "object" },

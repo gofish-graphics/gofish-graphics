@@ -4,7 +4,8 @@
 
 import { CycleCell, RegionCell, spell, type BinStep } from "../cells";
 import { columnValue, resolveColumn } from "../channels";
-import { isField, type FieldAccessor } from "../data";
+import { fieldNameOf, isField, type FieldAccessor } from "../data";
+import { columnType } from "../schema";
 import { splitEntries, type SplitBy } from "../datumProjection";
 import { resolveAxisName, type AxisName } from "../dims";
 import { binStepsOf, getFieldOps, type FieldExpr } from "../fieldExpr";
@@ -95,9 +96,10 @@ type PartitionCommon = {
 
 /** The 1D form: divide one axis. */
 export type PartitionAxisOptions = PartitionCommon & {
-  /** The key whose regions divide the space: `field(x).bin(p)`, or a
+  /** The key whose regions divide the space: `field(x).bin(p)`, the name
+   *  of a column of cells (typed `Cell(p)`, already binned), or a
    *  distribution's cells, `d.bin(p)`. */
-  by: FieldExpr<true> | DistExpr;
+  by: FieldExpr<true> | DistExpr | string;
   /** The axis to divide: `x`/`y` (axis 0/1 in any coordinate space), or a
    *  name the enclosing coordinate space declares (`theta`/`r` in polar). */
   dir: AxisName;
@@ -141,7 +143,8 @@ const noRegion = (by: unknown): Error => {
   return new Error(
     `partition: \`by\` must be a key that has a region, such as ` +
       `field("${name}").bin(Calendar.month) or ` +
-      `field("${name}").bin(Binning.step(1)). Each group is placed in its ` +
+      `field("${name}").bin(Binning.step(1)), or a column typed ` +
+      `Cell(Calendar.year) with \`typed\`. Each group is placed in its ` +
       `cell, so the key must say what the cells are. To give each value an ` +
       `equal slot instead, use spread({ by, dir }).`
   );
@@ -155,13 +158,23 @@ const noRegion = (by: unknown): Error => {
  *  too, keeping the key's levels after the cycle's unit: as one product of
  *  them all, or as a chain of them one at a time (a product cannot split
  *  another bin). */
-const cycleHasNoRegion = (by: FieldAccessor, cell: CycleCell): Error => {
+const cycleHasNoRegion = (
+  by: FieldAccessor | string,
+  d: unknown,
+  cell: CycleCell
+): Error => {
   const { unit, levels } = cell.cycle;
   const of = unit.unit;
-  const f = `field("${by.name}")`;
+  const name = fieldNameOf(by)!;
+  const f = `field("${name}")`;
   const chain = (steps: readonly BinStep[]) =>
     f + steps.map((s) => `.bin(${spell(s)})`).join("");
-  const key = chain(binStepsOf(getFieldOps(by), "partition: by"));
+  // A column of cells (`Cell(c)`) is binned by its type first.
+  const own = columnType(d, name)?.HasCells;
+  const key = chain([
+    ...(own !== undefined ? [own.bin] : []),
+    ...binStepsOf(getFieldOps(by), "partition: by"),
+  ]);
   return new Error(
     `partition: ${key} bins into the parts of a ${of} (the same part of ` +
       `every ${of} is one cell), and a part has no one region on the time ` +
@@ -264,13 +277,15 @@ function columnDatum(
   return (v) => columnValue(v, column, name);
 }
 
-/** Whether `by` has a region: a field binned by `.bin(p)`, or a struct
- *  binned by `.bin(b)`. */
-const hasRegion = (by: unknown): boolean =>
+/** Whether `by` has a region over `d`: a field binned by `.bin(p)`, a
+ *  column of cells (`Cell(c)`, already binned), or a struct binned by
+ *  `.bin(b)`. */
+const hasRegion = (by: unknown, d: unknown): boolean =>
   isDistKey(by) ||
   (isStruct(by)
     ? structBin(by) !== undefined
-    : isField(by) && getFieldOps(by).some((op) => op.op === "bin"));
+    : (isField(by) && getFieldOps(by).some((op) => op.op === "bin")) ||
+      columnType(d, fieldNameOf(by))?.HasCells !== undefined);
 
 const partitionOperator = createOperator<
   any,
@@ -282,11 +297,15 @@ const partitionOperator = createOperator<
     split: ({ by }, d) => {
       // A key has a region only through `.bin` (the type rules the rest out
       // in TS; the wire form from Python is checked here).
-      if (!hasRegion(by)) throw noRegion(by);
+      if (!hasRegion(by, d)) throw noRegion(by);
       const entries = splitEntries(by as SplitBy, d);
       const part = [...entries.keys()].find((k) => k instanceof CycleCell);
       if (part !== undefined)
-        throw cycleHasNoRegion(by as FieldAccessor, part as CycleCell);
+        throw cycleHasNoRegion(
+          by as FieldAccessor | string,
+          d,
+          part as CycleCell
+        );
       if (![...entries.keys()].every((k) => k instanceof RegionCell))
         throw noRegion(by);
       // A distribution's cells are placed along its variable, so the axis
@@ -296,7 +315,7 @@ const partitionOperator = createOperator<
         ? [columnDatum(d, by.fields.x), columnDatum(d, by.fields.y)]
         : variable !== undefined
           ? [(v) => columnValue(v, { quantity: variable }, undefined)]
-          : [columnDatum(d, (by as FieldAccessor).name, by)];
+          : [columnDatum(d, fieldNameOf(by)!, by)];
       return { entries, layoutOpts: { columns } };
     },
     // The axis it divides is a value axis (the cells' positions), as a

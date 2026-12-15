@@ -2570,7 +2570,7 @@ of a unit and a unit is known by its name. A unit with no name writes no
 Two units of one name with different domains are not compared yet.
 
 A column type is a record keyed by trait name (`ColumnType`), and the engine
-reads only the traits, never the definition. Seven column traits exist, and
+reads only the traits, never the definition. Eight column traits exist, and
 a unit has one trait of its own (`CanSum`):
 
 - `HasLevels` (`{ levels }`, from a domain): the values are the levels of a
@@ -2695,6 +2695,23 @@ a unit has one trait of its own (`CanSum`):
   the same values in order, for the cells of `Binning.quantiles`: it reads them
   off the typed rows on its first call only and keeps them, so a column no
   quantile reads is never copied.
+- `HasCells` (`{ bin }`, from `Cell(c)`): the column is already binned by
+  the cutting `c` (a `Calendar` value, a product list of them, or a
+  `Binning` value; `checkBinStep` checks it as `.bin` does). Each value
+  names the cell that holds it: any instant in the cell for a calendar
+  cutting (`"2026-01"`, `"2026-01-15"`, a `Date`, epoch milliseconds), any
+  number in it for a `Binning`. The rule is the one `.bin` follows:
+  `field(x).bin(c)` yields a key of type `Cell(c)`, so a column typed
+  `Cell(c)` is read as that key. `binKey` (`datumProjection.ts`) puts the
+  column's own cutting first in the chain, so `by: "month"` over a column
+  typed `Cell(c)` splits, labels, orders and sizes as
+  `by: field("month").bin(c)` does, and a further `.bin(d)` refines it as
+  the chain `[c, d]`. `partition` takes the column too (`hasRegion`). A
+  calendar `Cell` writes the time unit as well (UTC, the one zone a `Cell`
+  has), so `applySchema` converts its values to instants and computes its
+  `HasDomain`, which its cells cover. On the wire `bin` is the cutting's
+  wire form (`binStepToJSON`), and `columnTypeOf` reads it back, rejecting a
+  calendar cutting with no time unit beside it.
 - `HasInteger` (`{}`): the values are integers. JS has one number type, so
   no JS column has it and no builder writes it: the Python hosts' Arrow
   decode attaches it to a column that arrived as integers, and their encode
@@ -2766,6 +2783,28 @@ types: each trait's record has only its own keys, and a `HasUnit`'s
 `traits` is a record keyed by unit trait name. Both key lists are tables
 the compiler holds to the types (`TRAIT_KEYS`, `UNIT_TRAIT_KEYS`), so a
 misspelled key throws instead of being dropped.
+
+**Keys.** `typed(rows, { keys, values })` splits the typed columns in two:
+the keys, which together pick out one row, and the values, which say
+something about it. A key's entry takes what a value's does (an untyped key
+is `{}`), so one grammar, `ColumnEntry`, serves both groups, and a column in
+both is an error. The key names ride the array under a second symbol,
+`TABLE_KEYS`, beside `COLUMN_TYPES`, which holds the types of both groups:
+no `TABLE_KEYS` means the keys were not declared, and `[]` (`keys: {}`)
+declares that no column picks out a row. `typed` without `keys` keeps the
+keys the rows already declare. With one key or more, the rows must be
+unique on them. `applySchema` checks it (`checkKeysUnique`), not `typed`,
+because the check compares converted values: a key typed `Cell(c)`
+compares the cells its values fall in (`binCells(...).cellOf`), which needs
+the values as instants and the column's domain. A repeat is the
+`keys-not-unique` error, which names up to two repeated key tuples with
+their row counts and a column whose values differ inside each repeat. Keys
+are of the rows they were declared on: an operator's result and a split
+leaf do not inherit them (`copyColumnTypes` copies only the types), and a
+`derive` that returns `typed` rows declares its own. On the wire the key
+columns' records ride the table reference as `keys`, the rest as `values`
+(`typesToWire`), and `typedRows` hands both back to `typed`. Nothing
+reads the keys yet beyond the uniqueness check.
 
 A column's **domain** (`HasDomain`) moves with the rest of its type, by the
 rules above, with one difference: it is of the rows it was computed over.

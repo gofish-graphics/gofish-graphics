@@ -77,7 +77,7 @@ import {
   type ConstraintRef,
   type ConstraintSpec,
 } from "../ast/constraints";
-import { copyColumnTypes, typed, type ValueEntry } from "../ast/schema";
+import { copyColumnTypes, typed, type ColumnEntry } from "../ast/schema";
 import { Frontend } from "gofish-ir";
 
 export type { ChartBuilder, Mark, Operator };
@@ -222,16 +222,19 @@ export async function callBridge(
   return { reply: { ...reply, tables }, inputRefs };
 }
 
-/** The rows a table reference names, typed with its `values`, when it has
- *  them (each a record of traits, which `typed` reads as it is). A bridge
+/** The rows a table reference names, typed with its `keys` and `values`,
+ *  when it has them (each a record of traits, which `typed` reads as it is). A bridge
  *  call's reply names the rows a callback returned the same way. */
 export const typedRows = (
   rows: unknown[],
   ref: Frontend.TableRef
 ): unknown[] =>
-  ref.values === undefined
+  ref.keys === undefined && ref.values === undefined
     ? rows
-    : typed(rows, { values: ref.values as Record<string, ValueEntry> });
+    : typed(rows, {
+        keys: ref.keys as Record<string, ColumnEntry> | undefined,
+        values: ref.values as Record<string, ColumnEntry> | undefined,
+      });
 
 /**
  * Call a derive or an accessor through `bridge` and return the list its

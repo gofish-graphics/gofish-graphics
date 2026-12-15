@@ -33,7 +33,7 @@ import { RelateOperand } from "../ast/constraints/relate";
 import { wireOf } from "../ast/wire";
 import { flowStepMarkOf } from "../ast/marks/compose";
 import { nodeSelectionOf } from "../ast/nodeSelection";
-import { getColumnTypes } from "../ast/schema";
+import { typesToWire } from "../ast/schema";
 import { hasNoWireForm } from "../ast/groupExpr";
 
 // The widget IR uses these symbol-loose shapes; toJSON returns them as-is.
@@ -393,8 +393,8 @@ const NO_TABLE_ROWS: AnyObject[] = Object.freeze([]) as unknown as AnyObject[];
 
 /** A chart's data on the wire. Rows of the chart's own (and no data, which
  *  reads as no rows) go into `tables`, and the chart names them by id, with
- *  the column types the rows carry (`typed`) as the reference's `values`:
- *  each a record of traits, the form `typed` reads back. */
+ *  the column types the rows carry (`typed`) as the reference's `keys` and
+ *  `values`: each a record of traits, the form `typed` reads back. */
 function dataToIR(data: unknown, tables: TableIds): Frontend.DataIR {
   if (data == null) return tables.add(NO_TABLE_ROWS);
   // An empty `chart()` scope: the previous tier's marks in a `.layer(...)`
@@ -404,11 +404,8 @@ function dataToIR(data: unknown, tables: TableIds): Frontend.DataIR {
   // Only string-layer references serialize; `multiplicity` ("one" | "all")
   // becomes the wire `mode` (emitted unconditionally so JS and Python IR agree).
   if (data instanceof GoFishRef) return selectRefIR(data);
-  if (Array.isArray(data)) {
-    const ref = tables.add(data as AnyObject[]);
-    const values = getColumnTypes(data);
-    return values === undefined ? ref : { ...ref, values };
-  }
+  if (Array.isArray(data))
+    return { ...tables.add(data as AnyObject[]), ...typesToWire(data) };
   throw new Error(
     "toJSON: a chart's data must be an array of rows, a string-layer ref " +
       "(ref(name) / selectAll(name)), or an empty chart() scope; got " +

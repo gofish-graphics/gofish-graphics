@@ -1159,10 +1159,10 @@ async function main() {
         getColumnTypes(twice)?.b?.HasLevels !== undefined &&
         getColumnTypes(once)?.b === undefined
     );
-    const keys = await errorOf(() => srcTyped(rows, { keys: {} } as any));
+    const keys = await errorOf(() => srcTyped(rows, { schema: {} } as any));
     check(
-      "an option other than values is an error",
-      keys?.includes('typed has the unknown option "keys"') === true,
+      "an option other than keys and values is an error",
+      keys?.includes('typed has the unknown option "schema"') === true,
       keys
     );
     const bad = await errorOf(() => srcTyped(rows, { values: { a: 3 as any } }));

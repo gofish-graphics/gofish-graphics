@@ -145,8 +145,8 @@ the tiers that `previous-tier` data (below) speaks of.
 
 A chart's `data` is one of three:
 
-- `{type: "table", id, values?}` names rows of the chart's own, and
-  `values` the column types they were `typed` with. The rows travel
+- `{type: "table", id, keys?, values?}` names rows of the chart's own, and
+  `keys` and `values` the column types they were `typed` with. The rows travel
   beside the IR, keyed by that id, in the document's `tables`: JSON rows in a
   document JS `toJSON` or Python `to_ir()` writes, or base64 Arrow when a
   Python host ships it, which the host decodes before rebuilding (§ One
@@ -218,16 +218,20 @@ as `{ "type": "filter", "predicate": { "field": "day", "between": [100, 120],
 "closed": "right" } }`. The predicate is its own value, not an op in the field
 expression's `ops`. A `filter` over a hand-written JS predicate has no wire
 form and emits the opaque `derive`. Column types ride the table reference:
-rows written with `typed(rows, { values })` (Python
-`typed(rows, values={...})`) go on the wire as
-`{ "type": "table", "id": "t0", "values": { ... } }`, the record of traits
-each entry stands for, never the entry a user wrote. That holds for a
+rows written with `typed(rows, { keys, values })` (Python
+`typed(rows, keys={...}, values={...})`) go on the wire as
+`{ "type": "table", "id": "t0", "keys": { ... }, "values": { ... } }`, the
+record of traits each entry stands for, never the entry a user wrote. An
+untyped key is `{}`, and `keys: {}` (no key column) is an empty `keys`,
+which is not the same as no `keys` (keys not declared). That holds for a
 chart's data and for the reply to a bridge call alike, so a Python `derive`
 whose callback returns `typed(...)` rows answers with a table reference that
 carries their types, and the registry applies them (`typedRows`, which calls
 `typed`) to the rows it reads, as `dataFromIR` does for chart data. JS
-`toJSON` writes the types an array carries (`getColumnTypes`, already in
-wire form since `typed` checks each entry with `columnTypeOf`), and Python's
+`toJSON` writes the types an array carries (`typesToWire`, which splits
+them by the keys the array declares and writes a `Cell`'s cutting in its
+wire form; the rest is already in wire form since `typed` checks each entry
+with `columnTypeOf`), and Python's
 `typed` turns each entry into its record with `_column_type_of`, so a
 `Unit`, a unit's name and a column record `{ name, unit }` reach the wire
 the same from both languages. A JS document writes one table per typed

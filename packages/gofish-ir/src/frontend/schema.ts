@@ -168,14 +168,17 @@ export type DataIR = TableRef | SelectRefIR | { type: "previous-tier" };
 
 /** A reference to one of a document's `tables`, by id: a chart's rows of
  *  its own. A bridge call's reply names the rows a callback returned the
- *  same way. `values` is the column types the rows were typed with
- *  (`typed(rows, { values })`), keyed by column name, each in its wire
- *  form, a record keyed by trait name (e.g. `{ HasLevels: { levels } }`).
- *  The types are on the reference, not on the table, so one table can be
- *  typed differently by two charts. */
+ *  same way. `keys` and `values` are the column types the rows were typed
+ *  with (`typed(rows, { keys, values })`), keyed by column name, each in its
+ *  wire form, a record keyed by trait name (e.g. `{ HasLevels: { levels } }`,
+ *  `{}` for a key with no type). `keys` names the columns that together pick
+ *  out one row; absent, the keys are not declared, and `{}` declares that no
+ *  column does. The types are on the reference, not on the table, so one
+ *  table can be typed differently by two charts. */
 export type TableRef = {
   type: "table";
   id: string;
+  keys?: Record<string, Record<string, unknown>>;
   values?: Record<string, Record<string, unknown>>;
 };
 

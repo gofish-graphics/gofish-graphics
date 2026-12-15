@@ -123,13 +123,15 @@ export { GoFishRef } from "./ast/_ref";
 // from ./ast/datumProjection directly.)
 export { pluck, projectPath as project } from "./ast/datumProjection";
 
-// Column types, written on the data with `typed(rows, { values })` (#984,
-// #1197), which `chart` and `derive` read off the data. `Unit` is a unit
+// Column types, written on the data with `typed(rows, { keys, values })`
+// (#984, #1197), which `chart` and `derive` read off the data. `Cell(c)` is
+// the type of a column of cells of the cutting `c` (`Cell` is also the type
+// of one cell of a line, the value a label formatter receives). `Unit` is a unit
 // definition, its domain and its traits (`Unit("USD", { traits:
 // [Trait.summable()] })`), declared once and used by every column in it.
 // `Domain` is the family of what a unit's values are (one choice), and
 // `Trait` the family of their traits (a set).
-export { Unit, typed } from "./ast/schema";
+export { Unit, typed, Cell } from "./ast/schema";
 export * as Domain from "./families/domain";
 export * as Trait from "./families/trait";
 export type {
@@ -146,8 +148,10 @@ export type {
   CanSum,
   HasQuantity,
   Level,
-  ValueEntry,
+  ColumnEntry,
   TypedOptions,
+  HasCells,
+  CellDefinition,
 } from "./ast/schema";
 // Calendar partitions (#1057): the cells of `field(x).bin(...)`, and the
 // cells a time axis's levels are made of
@@ -170,7 +174,6 @@ export type { LevelOption } from "./ast/axes/levels";
 // (`[Calendar.year, Calendar.month]`). A level that is a part of a larger
 // one (`Calendar.month`, the month of the year) gives parts of a cycle.
 export type {
-  Cell,
   CycleCell,
   HasCycle,
   BinStep,

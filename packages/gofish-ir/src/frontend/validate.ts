@@ -235,13 +235,14 @@ function walkData(node: unknown, path: string, ctx: Context): void {
             message: `names table ${JSON.stringify(v)}, which the document's tables do not hold`,
           });
       });
-      optionalField(node, "values", path, ctx, (v, p) => {
-        expectObject(v, p, ctx);
-        if (isObject(v))
-          for (const [column, type] of Object.entries(v))
-            expectObject(type, `${p}.${column}`, ctx);
-      });
-      rejectUnknown(node, ["type", "id", "values"], path, ctx);
+      for (const group of ["keys", "values"])
+        optionalField(node, group, path, ctx, (v, p) => {
+          expectObject(v, p, ctx);
+          if (isObject(v))
+            for (const [column, type] of Object.entries(v))
+              expectObject(type, `${p}.${column}`, ctx);
+        });
+      rejectUnknown(node, ["type", "id", "keys", "values"], path, ctx);
       return;
     case "select":
       walkSelectRef(node, path, ctx);
