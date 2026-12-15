@@ -27,6 +27,9 @@ export const lowerToDisplayList = (
   const session = root.getRenderSession();
   session.toPixel = toPixel;
   session.drawn = new WeakMap();
+  // The chrome and labels added after the color pass draw with roles
+  // (`Tone("muted")`): bind them to their scopes' paints first.
+  root.bindRolePaints();
   return bake(root).flatMap((d) =>
     d.node.INTERNAL_lower(undefined, d.transform)
   );

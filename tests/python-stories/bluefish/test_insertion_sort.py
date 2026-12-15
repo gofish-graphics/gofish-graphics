@@ -98,8 +98,7 @@ def array_entry(value: int, color: str, highlight: bool):
             ellipse(w=26, h=26, fill="rgba(255,255,255,0.6)").name("circle"),
             text(
                 text=str(value),
-                font_family="serif",
-                font_size=14,
+                font={"family": "serif", "size": 14},
                 fill="orangered" if highlight else "black",
             ).name("label"),
         ]
@@ -191,10 +190,7 @@ def story_insertion_sort():
                         [
                             text(
                                 text=_stage_label(stage, len(stages)),
-                                font_family="serif",
-                                font_style="italic",
-                                font_weight=300,
-                                font_size=14,
+                                font={"family": "serif", "style": "italic", "weight": 300, "size": 14},
                                 fill="gray",
                             ),
                             ref(row_names[stage]),

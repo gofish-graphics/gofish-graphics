@@ -181,3 +181,8 @@ packages/gofish-graphics/stories/forwardsyntax/ScaleScopes.stories.tsx::ZoomedIn
 # projection object holds functions, which have no wire form; Python names a
 # projection by its string only. The library ships no named solids.
 packages/gofish-graphics/stories/forwardsyntax/CoordSolids.stories.tsx
+
+# Proposal prototype pictures (#1324): throwaway renders for a design
+# proposal, many drawn with DOM restyling hacks that have no Python form.
+# Not shipped; removed when the proposal is built.
+packages/gofish-graphics/stories/_proposals/ScaleRangesThemes.stories.tsx

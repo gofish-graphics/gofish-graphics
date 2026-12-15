@@ -1,6 +1,6 @@
 import { Frontend } from "gofish-ir";
-import type { Scales } from "../scaleScopes";
-import { GoFishNode } from "../_node";
+import { checkScalesShape, type Scales } from "../scaleScopes";
+import { GoFishNode, type Background } from "../_node";
 import { checkLengths, type LengthValue } from "../length";
 import { CoordinateTransform } from "../coordinateTransforms/coord";
 import { type ColorConfig } from "../colorSchemes";
@@ -66,7 +66,6 @@ export type ChartOptions = {
   /** The plot's height, as {@link ChartOptions.w}. */
   h?: number | LengthValue;
   coord?: CoordinateTransform;
-  color?: ColorConfig;
   /**
    * Whether to render axes for this chart. Default `true`.
    * - `true`  — auto-infer axes from underlying space (default inference rules apply).
@@ -109,18 +108,31 @@ export type ChartOptions = {
   /** A margin (px) between a coordinate space's drawing (a polar disc, a
    *  map) and the edge of the chart's box. Default 0. */
   padding?: number;
+  /** A page under the chart's whole box, its axes, titles, legend and
+   *  labels included: a rect painted with this paint, nested around the
+   *  chart and drawn below it (`elaborateChrome`), or a record
+   *  `{ fill, padding }` whose padding (px, default 0) grows the page, and
+   *  the chart's box, past the chart on each side. A role such as
+   *  `Tone("background")` is read in the chart's own `scales`. Default none: the
+   *  chart is transparent. */
+  background?: Background;
   /** A filter over the whole figure, its axes, titles and legend included
    *  (`drawEffect.ts`): an `Effect` strategy or a list of them. It moves
    *  onto the chart's outermost chrome ring. */
   effect?: EffectValue;
   /**
-   * Which scales this chart owns apart from the chart around it
-   * (`scaleScopes.ts`). `"shared"`, the default, owns none; `"independent"`
-   * owns every unit's; a record owns the units it names `"independent"`,
-   * keyed by a column, a quantity or a declared unit's name:
-   * `{ rain: "independent" }`. A chart that owns a unit's scale fits that
-   * unit's domain over its own marks, in the room it is given, and draws its
-   * own axis for it. A key that names no unit under the chart is an error.
+   * This chart's scales (`scaleScopes.ts`). `"shared"`, the default, owns
+   * none; `"independent"` owns every unit's; a record has one entry per
+   * unit, keyed by the unit's name (a declared unit's, or a plain
+   * column's, which is its own unit), stating
+   * the parts of its scale it sets: `{ rain: { domain: "independent" } }`
+   * owns the unit's domain, `{ species: { color: Color.palette(...) } }`
+   * gives its color range. The kind keys `discrete` and `continuous` give
+   * the color range of every unit with none of its own: a palette for
+   * discrete values, a gradient for numbers. A chart that owns a unit's
+   * domain fits it over its own marks, in the room it is given, and draws
+   * its own axis for it. A key that names no unit under the chart is an
+   * error.
    */
   scales?: Scales;
   /**
@@ -551,7 +563,6 @@ function rejectUnfusedOptions(fusable: RelationalFusable | undefined): void {
 type RenderMeta = {
   axes?: AxesOptions;
   legend?: LegendOptions;
-  colorConfig?: ColorConfig;
   /** The root tier's coordinate space, read by `LayerBuilder.resolve` so it can
    *  HOIST it over every tier rather than let the root tier keep it. */
   coord?: CoordinateTransform;
@@ -983,7 +994,6 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
       // render default of no axes (see `layout` in gofish.tsx).
       axes: this.state.options?.axes ?? true,
       legend: this.state.options?.legend,
-      colorConfig: this.state.options?.color,
       coord: this.state.options?.coord,
       padding: this.state.options?.padding,
     };
@@ -1080,15 +1090,10 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
   }
 
   /** `nodes` framed as this chart ({@link frameChart}), with the chart's
-   *  color config, z-order and name. `LayerBuilder` frames every tier's
+   *  z-order and name. `LayerBuilder` frames every tier's
    *  nodes as its root chart. */
   async frameNodes(nodes: GoFishNode[]): Promise<GoFishNode> {
     const node = await frameChart(this.state.options ?? {}, nodes);
-
-    // Embed colorConfig on the node so it survives .resolve() inside Layer
-    if (this.state.options?.color) {
-      (node as any).colorConfig = this.state.options.color;
-    }
 
     const result: GoFishNode = node;
 
@@ -1169,8 +1174,7 @@ export function chart(
 // incoming partition datum when used directly as a `.mark(...)` (issue #243).
 // Listed before the data overload so a lone options object types as options,
 // matching the runtime `isChartOptions` check below. Data does not match it:
-// an array shares no key with `ChartOptions`, and a ref's `color` is not a
-// `ColorConfig`.
+// an array shares no key with `ChartOptions`.
 export function chart(options?: ChartOptions): ChartBuilder<any, any>;
 export function chart<T>(data: T, options?: ChartOptions): ChartBuilder<T, T>;
 export function chart<T>(
@@ -1190,9 +1194,20 @@ export function chart<T>(
     : options;
   // A strategy kind used bare is read as its value from here on.
   const opts = withKindValues(resolvedOptions);
-  // A null or undefined color is no color option.
-  if (opts?.color != null)
-    Frontend.checkOption("Color", opts.color, "chart({ color })");
+  // The chart's color goes in `scales` (#1324).
+  if (opts !== undefined && "color" in opts)
+    throw new Error(
+      "chart: the color option is gone; a color range goes in `scales`: " +
+        "{ scales: { species: { color: Color.palette(...) } } } for one " +
+        "column, or { scales: { discrete: { color: Color.palette(...) } } } " +
+        "and { scales: { continuous: { color: Color.gradient(...) } } } for " +
+        "every column of that kind of values."
+    );
+  // A null or undefined `scales` is no option.
+  if (opts?.scales != null) {
+    checkScalesShape(opts.scales, "chart");
+    Frontend.checkOption("Scales", opts.scales, "chart({ scales })");
+  }
   return new ChartBuilder<any, any>({
     data: resolvedData,
     options: opts,
@@ -1205,11 +1220,11 @@ const CHART_OPTION_KEYS = new Set([
   "w",
   "h",
   "coord",
-  "color",
   "axes",
   "grid",
   "legend",
   "padding",
+  "background",
   "scales",
   "effect",
   "schema",
@@ -1569,7 +1584,6 @@ async function resolveForRender(
       ...options,
       axes: (options.axes as AxesOptions | undefined) ?? meta.axes,
       legend: (options.legend as LegendOptions | undefined) ?? meta.legend,
-      colorConfig: meta.colorConfig,
     },
   };
 }

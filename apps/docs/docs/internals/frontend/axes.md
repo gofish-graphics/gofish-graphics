@@ -47,7 +47,8 @@ shapes past everything inside it:
 inner  = Layer([ content, ...continuous shapes ])
 axes   = Layer([ inner, ...ordinal labels ])
 titles = Layer([ axes, ...title anchors, ...titles ])
-root   = Layer([ titles, legend ])
+legend = Layer([ titles, legend ])
+root   = Layer([ legend, page ])   // nest(page, legend) + zBelow(page, legend)
 ```
 
 No ring and no shape has a name. A ring's constraints refer to what it seats
@@ -63,7 +64,21 @@ A node gets only the rings it has shapes for. Its chrome is:
   each of those axes that the request's `axes` options name (see
   [Axis titles](#axis-titles)), and a legend ring (see
   [Legends](/internals/frontend/legends)). The chart options stamp the request
-  on the chart root; `elaborateChrome` reads it, synchronously, and clears it.
+  on the chart root; `elaborateChrome` reads it, synchronously, and clears it;
+- a page, when the node has a `background` (`GoFishNode._background`, set by
+  the `background` option of `chart` and `layer`): the outermost ring, one
+  `Rect` with no size of its own, nested around the ring inside it with the
+  page's padding (`Constraint.nest({ x: padding, y: padding })`, 0 unless
+  the record form `{ fill, padding }` gives one) and painted below it
+  (`Constraint.zBelow`). That is what a user writes to put a rect under a
+  node. The ring's box covers the page, so the padding is part of the node's
+  box: a padded chart takes more room in a `spread`, and draws inside it as
+  it would without padding. Since the page is a ring of the node's chrome,
+  its paint is read in the node's own scales: `Tone("background")` under
+  `Theme.dark` is the dark page. The node holds the paint among its `paints`
+  from when it is built (`GoFishNode.setBackground`, a `Page` of its fill and
+  padding), so the color pass binds it in that scope and lays out its
+  pattern.
 
 The node's identity (name, key, visibility) moves onto the outermost ring.
 Nothing records the boxes inside it. Each ring is marked `GoFishNode._chromeRing`:
@@ -792,6 +807,12 @@ the end edge when that coordinate has`HasZero` (its start is the point
   tick labels. An axis that cycles gets no title unless one is asked for;
   its line still starts where its data starts, so its middle is halfway
   around from there (6 o'clock on a clock).
+
+The guides draw in the tone and text styles of the scopes around the coord,
+as a Cartesian axis does: lines, ticks and labels in `Tone("muted")`, tick
+labels in `TextStyle("caption")`, titles in `TextStyle("label")`. They
+draw straight into the display list, so the coord reads the color and the
+fonts once (`roleColor`, `font`) and hands them to every guide.
 
 Two cases come from spaces whose edges are not all lines:
 

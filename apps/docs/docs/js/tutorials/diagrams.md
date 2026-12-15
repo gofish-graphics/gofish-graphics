@@ -89,7 +89,7 @@ gf.layer([
 ])
   .relate(({ mercury }) => [
     gf.spread({ dir: "y", spacing: 20, alignment: "middle" }, [
-      gf.text({ text: "Mercury", fill: "#E94560", fontSize: 14 }),
+      gf.text({ text: "Mercury", fill: "#E94560", font: { size: 14 } }),
       mercury,
     ]),
   ])
@@ -137,7 +137,7 @@ gf.layer([
       { padding: 10, stroke: "#E94560", strokeWidth: 3, shape: gf.Shape.box({ rx: 12 }) },
       [
         gf.spread({ dir: "y", spacing: 20, alignment: "middle" }, [
-          gf.text({ text: "Mercury", fill: "#E94560", fontSize: 14 }),
+          gf.text({ text: "Mercury", fill: "#E94560", font: { size: 14 } }),
           mercury,
         ]),
       ]
@@ -183,7 +183,7 @@ gf.layer([
       [
         gf.spread({ dir: "y", spacing: 20, alignment: "middle" }, [
           mercury,
-          gf.text({ text: "Mercury", fill: "#E94560", fontSize: 14 }),
+          gf.text({ text: "Mercury", fill: "#E94560", font: { size: 14 } }),
         ]),
       ]
     ),
@@ -226,7 +226,7 @@ gf.layer([
   .relate(({ mercury }) => [
     gf.spread({ dir: "y", spacing: 20, alignment: "middle" }, [
       mercury,
-      gf.text({ text: "Mercury", fill: "#E94560", fontSize: 14 }).name("label"),
+      gf.text({ text: "Mercury", fill: "#E94560", font: { size: 14 } }).name("label"),
     ]),
     gf.enclose(
       { padding: 10, stroke: "#E94560", strokeWidth: 3, shape: gf.Shape.box({ rx: 12 }) },
@@ -272,7 +272,7 @@ gf.layer([
   .relate(({ mercury }) => [
     gf.spread({ dir: "y", spacing: 20, alignment: "middle" }, [
       mercury,
-      gf.text({ text: "Mercury", fill: "#E94560", fontSize: 14 }).name("label"),
+      gf.text({ text: "Mercury", fill: "#E94560", font: { size: 14 } }).name("label"),
     ]),
     gf.arrow({ stroke: "#E94560" }, [gf.ref("label"), mercury]),
   ])
@@ -318,7 +318,7 @@ gf.layer([
       )
     ),
   ]),
-  gf.text({ text: "Mercury", fill: "#E94560", fontSize: 14 }).name("label"),
+  gf.text({ text: "Mercury", fill: "#E94560", font: { size: 14 } }).name("label"),
 ])
   .relate(({ mercury, label }) => [
     gf.Constraint.align({ x: "middle" }, [mercury, label]),
@@ -368,7 +368,7 @@ gf.layer([
       ),
     ])
     .name("planets"),
-  gf.text({ text: "Mercury", fill: "#E94560", fontSize: 14 }).name("label"),
+  gf.text({ text: "Mercury", fill: "#E94560", font: { size: 14 } }).name("label"),
 ])
   .relate(({ mercury, planets, label }) => [
     gf.Constraint.align({ x: "middle" }, [mercury, label]),

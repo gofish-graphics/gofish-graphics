@@ -120,7 +120,10 @@ A spread's baseline only places it: the spread keeps its space, a sequence of
 separate spaces, and draws no data axis along its direction.
 
 ```js
-gf.chart(survey, { color: likertColors, axes: { x: false, y: true } })
+gf.chart(survey, {
+  scales: { discrete: { color: likertColors } },
+  axes: { x: false, y: true },
+})
   .flow(
     gf.spread({ by: "question", dir: "y" }),
     gf.spread({

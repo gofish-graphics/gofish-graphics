@@ -9,7 +9,7 @@ Name each node you want to relate using `.name("key")`, then chain `.relate()` o
 ```ts
 layer([
   rect({ w: 200, h: 150, fill: "#e2ebf6" }).name("bg"),
-  text({ text: "Title", fontSize: 18 }).name("label"),
+  text({ text: "Title", font: { size: 18 } }).name("label"),
 ])
   .relate(({ bg, label }) => [
     Constraint.align({ x: "middle", y: "end" }, [label, bg]),
@@ -368,7 +368,7 @@ render time.
 layer([
   rect({ w: 80, h: 40, fill: "lightgray" }).name("bg"),
   rect({ w: 60, h: 60, fill: "steelblue" }).name("box"),
-  text({ text: "label", fontSize: 14 }).name("label"),
+  text({ text: "label", font: { size: 14 } }).name("label"),
 ]).relate(({ bg, box, label }) => [
   // box paints over bg; label paints over both.
   Constraint.zAbove(box, bg),

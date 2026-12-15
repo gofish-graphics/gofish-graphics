@@ -22,7 +22,7 @@ def story_default():
     return (
         chart(
             titanic_passengers,
-            color=Color.palette(["#2b8cbe", "#ff8408"]),
+            scales={"survived": {"color": Color.palette(["#2b8cbe", "#ff8408"])}},
             w=1000,
             h=320,
         )

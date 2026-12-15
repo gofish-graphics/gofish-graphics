@@ -3,10 +3,9 @@
 // </gofish-wiki>
 
 import type { Size } from "../dims";
-import { breadthFirst, GoFishNode } from "../_node";
+import { breadthFirst, GoFishNode, type Page } from "../_node";
 import { Rect } from "../shapes/rect";
 import { Text, estimateTextDimensions } from "../shapes/text";
-import { FALLBACK_FONT_FAMILY } from "../shapes/fontUtils";
 import { Spread } from "../graphicalOperators/spread";
 import { ref } from "../shapes/ref";
 import { Constraint } from "../constraints";
@@ -24,7 +23,6 @@ import {
   type ChromeRing,
 } from "../elaborationUtils";
 import { datum } from "../data";
-import { widenScope } from "../extent";
 import { ticksIn } from "../steps";
 import {
   isORDINAL,
@@ -69,6 +67,8 @@ import {
   nominalMs,
   zoned,
 } from "../calendar";
+import { DEFAULT_STYLE, DEFAULT_TONE } from "../roles";
+import type { ResolvedFont } from "../font";
 
 /**
  * Axis elaboration: turn an inferred axis into ordinary GoFish shapes +
@@ -95,8 +95,7 @@ export const TICK_LEN = 4;
 export const LABEL_TICK_GAP = 3; // gap between a continuous label and its tick mark
 export const ORDINAL_LABEL_GAP = 8; // gap between content edge and the ordinal label row
 const AXIS_CONTENT_GAP = 6; // gap between axis line and content
-export const LABEL_FONT_SIZE = 10;
-export const AXIS_COLOR = "gray";
+export const AXIS_COLOR = DEFAULT_TONE.muted;
 const TIME_OUTER_TICK_LEN = 8; // a time axis's ticks for its outer rows
 const ROW_GAP = 2; // gap between two label rows of an axis on one dim
 
@@ -252,7 +251,7 @@ function tickMark(
   const atPixelStart = side === orientSide("start", crossDirection);
   const text = Text({
     text: label,
-    fontSize: LABEL_FONT_SIZE,
+    font: DEFAULT_STYLE.caption,
     fill: AXIS_COLOR,
     rotate: labelAngle,
   });
@@ -373,7 +372,7 @@ function positionAxis(opts: {
   // axis ends up with a second row of ticks under its row labels.
   const extra = opts.extraLabels ?? [];
   const labelNodes = extra.map((e) =>
-    Text({ text: e.text, fontSize: LABEL_FONT_SIZE, fill: AXIS_COLOR })
+    Text({ text: e.text, font: DEFAULT_STYLE.caption, fill: AXIS_COLOR })
   );
 
   const constraints: RingConstraints = (slot, inner) => {
@@ -504,7 +503,7 @@ function elaborateContinuousAxis(
       ? (v) => {
           const label = Text({
             text: tickText(v),
-            fontSize: LABEL_FONT_SIZE,
+            font: DEFAULT_STYLE.caption,
             fill: AXIS_COLOR,
             rotate: labelRotation!.rotate,
             textAnchor: labelRotation!.textAnchor,
@@ -550,7 +549,8 @@ function elaborateTimeAxis(
   space: CONTINUOUS_TYPE,
   nice: [number, number],
   levels: readonly { level: CalendarPartition; hidden: boolean }[],
-  side: "start" | "end"
+  side: "start" | "end",
+  labelFont: ResolvedFont
 ): AxisElaboration {
   const [lo, hi] = nice;
   const zone = spaceZone(space)!;
@@ -588,8 +588,7 @@ function elaborateTimeAxis(
   // How far each row sits past the line: the ticks and gap, then every row
   // before it. A row's depth across the axis is its labels' height (x) or
   // its widest label (y).
-  const font = (t: string) =>
-    estimateTextDimensions(t, LABEL_FONT_SIZE, FALLBACK_FONT_FAMILY);
+  const font = (t: string) => estimateTextDimensions(t, labelFont);
   const rowDepth = (k: number) =>
     dim === 0
       ? font("0").height
@@ -822,7 +821,8 @@ function elaborateOrdinalAxis(
   levelAt: (depth: number) => LevelSetting,
   entries: readonly (LevelEntry | undefined)[],
   outermost: boolean,
-  below: DimFold
+  below: DimFold,
+  labelFont: ResolvedFont
 ): {
   elaboration: AxisElaboration;
   names: string[];
@@ -880,8 +880,7 @@ function elaborateOrdinalAxis(
   // Each run's label box, as rotated; each row's depth across the axis (its
   // labels' height on x, its widest label on y); and how far past the
   // content it sits.
-  const font = (t: string) =>
-    estimateTextDimensions(t, LABEL_FONT_SIZE, FALLBACK_FONT_FAMILY);
+  const font = (t: string) => estimateTextDimensions(t, labelFont);
   const boxes = levels.map((level, k) =>
     runs[k].map(([i]) => {
       const { width, height } = font(level.groups[i].label);
@@ -1013,7 +1012,7 @@ function elaborateOrdinalAxis(
     runs[k].forEach(([a, b], r) => {
       const label = Text({
         text: level.groups[a].label,
-        fontSize: LABEL_FONT_SIZE,
+        font: DEFAULT_STYLE.caption,
         fill: AXIS_COLOR,
         rotate: rotation?.rotate,
         textAnchor: rotation?.textAnchor,
@@ -1316,12 +1315,7 @@ function elaborationsFor(
     node.placedSpace(space[dim], dim)
   );
   const wide = ([0, 1] as const).map(
-    (dim) =>
-      widenScope(
-        placed[dim],
-        undefined,
-        keyed.domainOf(node, dim, placed[dim], true)
-      )[0]
+    (dim) => keyed.widen(node, dim, placed[dim], undefined)[0]
   );
   // Niced [min, max] per POSITION dim, computed ONCE for its axis line and
   // ticks. The plot's box covers the same niced domain
@@ -1434,6 +1428,10 @@ function elaborationsFor(
     );
     return ["the numeric ticks"];
   };
+  // The font the axis labels are measured in, to lay out their rows: the
+  // one their `Text`s are drawn in, the caption style in this node's scopes.
+  const labelFont = (): ResolvedFont =>
+    node.font(undefined, DEFAULT_STYLE.caption, "axis labels");
   for (const dim of [0, 1] as (0 | 1)[]) {
     if (!owns(dim)) continue;
     const s = wide[dim];
@@ -1454,7 +1452,14 @@ function elaborationsFor(
       );
       continuousAxis(
         dim,
-        elaborateTimeAxis(dim, s, nices[dim]!, rows, axisSide(dim)),
+        elaborateTimeAxis(
+          dim,
+          s,
+          nices[dim]!,
+          rows,
+          axisSide(dim),
+          labelFont()
+        ),
         rows.map((r) => String(r.level))
       );
     } else if (kind === "absolute" && isCONTINUOUS(s)) {
@@ -1500,7 +1505,8 @@ function elaborationsFor(
         levelAt,
         entriesFor(dim),
         !hasOuterAxis(node, dim),
-        d
+        d,
+        labelFont()
       );
       refBased.push(axis.elaboration);
       anchors[dim] = axis.elaboration.anchor;
@@ -1567,6 +1573,32 @@ const axesRing = (elaborations: AxisElaboration[]): ChromeRing => ({
   constraints: (at, inner) =>
     elaborations.flatMap((e) => e.constraints(at, inner)),
 });
+
+/**
+ * The ring of a `background`: the one a user writes as
+ *
+ *   layer([rect({ fill }).name("page"), node.name("plot")])
+ *     .relate(({ page, plot }) => [
+ *       Constraint.nest({ x: padding, y: padding }, [page, plot]),
+ *       Constraint.zBelow(page, plot),
+ *     ])
+ *
+ * a rect with no size of its own, nested around the box inside the ring
+ * with the page's padding (default 0) on each side, so it is that box grown
+ * by the padding, and painted below it. The ring's box covers the page, so
+ * the padding is part of the node's box. It is a ring of the node's chrome,
+ * so its fill is read in the node's scales.
+ */
+const backgroundRing = ({ fill, padding }: Page): ChromeRing => {
+  const page = Rect({ fill });
+  return {
+    nodes: [page],
+    constraints: (at, inner) => [
+      Constraint.nest({ x: padding, y: padding }, [at(page), inner]),
+      Constraint.zBelow(at(page), inner),
+    ],
+  };
+};
 
 /** How the chrome a chart asks for is drawn, beyond the axes `resolveAxes`
  *  assigned and the requests stamped on nodes (`GoFishNode._chromeRequest`). */
@@ -1647,13 +1679,16 @@ export async function elaborateChrome(
       : undefined
   ) as [string | undefined, string | undefined];
   const legend = request?.legend;
+  const background = node._background;
+  node._background = undefined;
 
   if (
     constrained.length === 0 &&
     refBased.length === 0 &&
     titles[0] === undefined &&
     titles[1] === undefined &&
-    legend === undefined
+    legend === undefined &&
+    background === undefined
   ) {
     return { node, changed, fold };
   }
@@ -1706,6 +1741,10 @@ export async function elaborateChrome(
 
       // The legend, beside everything inside it, titles included.
       if (legend !== undefined) ring = await wrapChromeRing(ring, legend);
+
+      // The page, under everything inside it, the legend included.
+      if (background !== undefined)
+        ring = await wrapChromeRing(ring, backgroundRing(background));
       return ring;
     },
     { carryEffect: true }
@@ -1729,8 +1768,7 @@ export async function elaborateChrome(
 // for a row of category labels. It falls back to the owner's content box only
 // for a category axis with no slots.
 
-export const TITLE_FONT_SIZE = 11;
-export const TITLE_COLOR = "gray";
+export const TITLE_COLOR = DEFAULT_TONE.muted;
 
 /** The title of the axis on `dim` from the chart's `axes` options: it is
  *  titled only when `axes` turns it on (`true`, or a dim's entry that is not
@@ -1765,7 +1803,7 @@ export const TITLE_CONTENT_GAP = 8; // gap between a title and the box it is sea
 /** The x-axis title: horizontal text below the plot. The customization seam
  *  (like `legendColumn` / `tickMark`) — a future public API can override it. */
 export function xAxisTitle(text: string): GoFishNode {
-  return Text({ text, fontSize: TITLE_FONT_SIZE, fill: TITLE_COLOR });
+  return Text({ text, font: DEFAULT_STYLE.label, fill: TITLE_COLOR });
 }
 
 /** The y-axis title, reading bottom-to-top (facing inward) in the left gutter:
@@ -1774,7 +1812,7 @@ export function xAxisTitle(text: string): GoFishNode {
 export function yAxisTitle(text: string): GoFishNode {
   return Text({
     text,
-    fontSize: TITLE_FONT_SIZE,
+    font: DEFAULT_STYLE.label,
     fill: TITLE_COLOR,
     rotate: -90,
   });

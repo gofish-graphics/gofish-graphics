@@ -104,9 +104,12 @@ const RULE_COLOR: Record<string, string> = {
   end: "#EE092D",
 };
 
-const BIG_FONT = { fontFamily: "monospace", fontWeight: 500, fontSize: 25 };
-const LABEL_FONT = { fontFamily: "monospace", fontWeight: 300, fontSize: 14 };
-const NOTE_FONT = { ...LABEL_FONT, fontStyle: "italic", fill: "#777" };
+const BIG_FONT = { font: { family: "monospace", weight: 500, size: 25 } };
+const LABEL_FONT = { font: { family: "monospace", weight: 300, size: 14 } };
+const NOTE_FONT = {
+  font: { ...LABEL_FONT.font, style: "italic" },
+  fill: "#777",
+};
 const SPECIAL_FONT = { ...LABEL_FONT, fill: "green" };
 
 // ── Hand-derived parse trace for "3 + (4 * 5)" ──────────────────────────

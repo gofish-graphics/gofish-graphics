@@ -89,6 +89,14 @@ type DatumValue = {
   field?: string;
 };
 
+/** The WIRE shape of a value of a unit written by hand (`Tone("muted")`):
+ *  the unit's type, as a schema's wire record writes it, and the value. */
+export type UnitValueWire = {
+  type: "unitValue";
+  unit: ColumnType;
+  value: unknown;
+};
+
 /**
  * Datum wrapper instance, as built by `datum(...)` / `value(...)` in JS. A
  * class (not a plain object) so `.offset(px)` can CHAIN while the serialized
@@ -116,7 +124,11 @@ export class DatumValueImpl {
     /** The type the chart's `schema` declares for {@link field}, when it
      *  declares one (schema.ts). A color scale over an ordered column lists
      *  its domain in the column's order. Read via {@link getValueFieldType}. */
-    public readonly fieldType?: ColumnType
+    public readonly fieldType?: ColumnType,
+    /** @internal the factor a mark drew the value it was made from at
+     *  ({@link scaleValue}: a circle's diameter is `2r`); read via
+     *  {@link getValueScale} */
+    public readonly _scale?: number
   ) {}
 
   /** A new value at the same datum, shifted `px` pixels post-scale —
@@ -128,7 +140,8 @@ export class DatumValueImpl {
       (this._offset ?? 0) + px,
       this._colorOps,
       this.field,
-      this.fieldType
+      this.fieldType,
+      this._scale
     );
   }
 
@@ -153,11 +166,17 @@ export class DatumValueImpl {
       this._offset,
       [...(this._colorOps ?? []), op],
       this.field,
-      this.fieldType
+      this.fieldType,
+      this._scale
     );
   }
 
-  toJSON(): DatumValue {
+  toJSON(): DatumValue | UnitValueWire {
+    // A value of a unit written by hand (`Tone("muted")`, schema.ts's
+    // `unitValue`) has a unit's type and no column: the wire carries the
+    // type, since no schema declares it.
+    if (this.field === undefined && this.fieldType !== undefined)
+      return { type: "unitValue", unit: this.fieldType, value: this.datum };
     return {
       type: this.type,
       datum: this.datum,
@@ -170,7 +189,8 @@ export class DatumValueImpl {
 }
 
 /** `s` times `k`, in the same measure: a data value keeps its quantity and
- *  the field it was read from; a number is scaled as pixels. */
+ *  the field it was read from, and records the factor
+ *  ({@link getValueScale}); a number is scaled as pixels. */
 export const scaleValue = (
   k: number,
   s: MaybeValue<number>
@@ -182,9 +202,17 @@ export const scaleValue = (
         undefined,
         undefined,
         getValueField(s),
-        getValueFieldType(s)
+        getValueFieldType(s),
+        k * getValueScale(s)
       )
     : k * s;
+
+/** The factor a data value was scaled by from the value a channel read
+ *  ({@link scaleValue}), 1 when it was not: a circle's diameter is its
+ *  `r` times 2. A domain is stated in the channel's values, and a mark of
+ *  the value at its top is drawn this many times as long. */
+export const getValueScale = <T>(value: MaybeValue<T>): number =>
+  value instanceof DatumValueImpl ? (value._scale ?? 1) : 1;
 
 export const value = <T>(datum: T): DatumValueImpl => new DatumValueImpl(datum);
 

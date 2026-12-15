@@ -81,7 +81,7 @@ const yearReadout = (clock: any) =>
     .mark(
       text({
         text: live(() => String(Math.floor(clock()))),
-        fontSize: 48,
+        font: { size: 48 },
         fill: "#ccc",
       }).zOrder(-1)
     );
@@ -309,7 +309,7 @@ const curvesRow = <C,>(
       spreadY({ spacing: 16, alignment: "middle" }, [
         text({
           text: live(() => String(Math.floor(clock()))),
-          fontSize: 40,
+          font: { size: 40 },
           fill: "#ccc",
         }),
         spreadX({ spacing: PANEL_GAP, alignment: "end" }, [
@@ -318,7 +318,7 @@ const curvesRow = <C,>(
             : [rect({ w: leadW, h: 1 }).hidden()]),
           ...readings.map(({ caption, curve }) =>
             spreadY({ spacing: 8, alignment: "middle" }, [
-              text({ text: caption, fontSize: 12, fill: "#555" }),
+              text({ text: caption, font: { size: 12 }, fill: "#555" }),
               panel(curve, { w: panelW, h: PANEL_H }),
             ])
           ),
@@ -661,7 +661,7 @@ const kinematicsBlock = (rows: any[], clock: any) => {
           // sparklines.
           layer({ w: LEAD_W + PANEL_CHROME, h: SPARK_H_PX }, [
             rect({ w: LEAD_W + PANEL_CHROME, h: SPARK_H_PX }).hidden(),
-            text({ text: q, fontSize: 11, fill: "#888", cy: SPARK_H_PX / 2 }),
+            text({ text: q, font: { size: 11 }, fill: "#888", cy: SPARK_H_PX / 2 }),
           ]),
           // The step column is a chart of its own, with its own scale: its
           // velocity and acceleration are combs of impulse weights, which

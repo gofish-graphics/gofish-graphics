@@ -97,7 +97,7 @@ def story_inline_sloped_labels():
                 "symbol",
                 placement=Placement.along(at=0.6, orient="sloped"),
                 halo={},
-                font_weight=600,
+                font={"weight": 600},
             )
         ),
         {"axes": True, "legend": False},
@@ -195,7 +195,7 @@ def _budget_chart(side):
             line(x="x", y="y", stroke="series", stroke_width=2).label(
                 "series",
                 placement=Placement.along(at=0.5, side=side, orient="sloped"),
-                font_weight=600,
+                font={"weight": 600},
             )
         )
     )

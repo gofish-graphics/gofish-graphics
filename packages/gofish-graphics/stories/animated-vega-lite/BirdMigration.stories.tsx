@@ -111,7 +111,7 @@ export const B_HoverHighlight: StoryObj<Args> = {
       // sits in the corner of the page and not at a point on the map.
       text({
         text: live(() => hover.datum()?.[0]?.species ?? ""),
-        fontSize: 14,
+        font: { size: 14 },
         fill: "#333",
       }),
       // The legend is a render option, so the map's own `legend: false` does

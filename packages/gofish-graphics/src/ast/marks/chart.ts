@@ -22,9 +22,6 @@ import { distOf, type DistData } from "../dist";
 import { GoFishRef } from "../_ref";
 import type { GoFishAST } from "../_ast";
 import type { Token } from "../createName";
-import { type ColorConfig } from "../colorSchemes";
-
-export type { ColorConfig };
 import {
   CHANNEL_INFER,
   colorValue,

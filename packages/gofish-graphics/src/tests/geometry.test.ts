@@ -330,7 +330,7 @@ console.log("# outline: polygon and text");
     filledMembers.length === 1 && filledMembers[0].kind === "box"
   );
 
-  const t = layOut(Text({ text: "hello", fontSize: 10, rotate: 90 }));
+  const t = layOut(Text({ text: "hello", font: { size: 10 }, rotate: 90 }));
   const tg = t.geometry();
   const [to] = tg.outline(0.5);
   ok(

@@ -29,8 +29,7 @@ def _label_texts():
         text(
             text=label["text"],
             fill=label["color"],
-            font_size=28,
-            font_family=FONT_FAMILY,
+            font={"size": 28, "family": FONT_FAMILY},
             text_anchor="start",
             debug_bounding_box=True,
         )
@@ -83,8 +82,7 @@ def story_polar_text():
                     x=math.pi / 4,
                     y=80,
                     fill="#ff7f50",
-                    font_size=20,
-                    font_family=FONT_FAMILY,
+                    font={"size": 20, "family": FONT_FAMILY},
                     text_anchor="middle",
                 )
             ],

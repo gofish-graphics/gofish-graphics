@@ -232,11 +232,11 @@ The input crosses to JS as the mark's `__datum` field (and `key` as
 
 ## Labeling a mark
 
-Call `.label(accessor, placement=..., avoiding=..., halo=..., background=..., font_size=..., color=..., offset=..., rotate=..., font_family=..., font_weight=..., font_style=...)`
+Call `.label(accessor, placement=..., avoiding=..., halo=..., background=..., font=..., color=..., offset=..., rotate=...)`
 on a mark to attach a deferred text label, mirroring JS's `.label(accessor, options?)`:
 
 ```python
-rect(h="count").label("count", placement="center", font_size=10)
+rect(h="count").label("count", placement="center", font={"size": 10})
 ```
 
 `placement` is a position string or a value of the [`Placement`](/python/api/placement)
@@ -256,8 +256,8 @@ adds its own label, and all of them round-trip through the IR as an array:
 
 ```python
 rect(h="count").label(
-    field("count").sum(), placement="center", color="white", font_weight="bold"
-).label("lake", placement="outset-top", font_size=9)
+    field("count").sum(), placement="center", color="white", font={"weight": "bold"}
+).label("lake", placement="outset-top", font={"size": 9})
 ```
 
 ### `.label()` on operators {#operator-label}

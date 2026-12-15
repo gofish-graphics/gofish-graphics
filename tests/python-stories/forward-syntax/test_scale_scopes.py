@@ -6,7 +6,6 @@ function that picks each panel's options from its rows."""
 from gofish import (
     Color,
     Coord,
-    blank,
     chart,
     circle,
     field,
@@ -50,7 +49,7 @@ def story_bar_panels_independent():
         chart(RAIN, w=520, h=160)
         .flow(spread(by="station", dir="x", spacing=40))
         .mark(
-            chart(scales={"rain": "independent"})
+            chart(scales={"rain": {"domain": "independent"}})
             .flow(spread(by="quarter", dir="x"))
             .mark(rect(h="rain"))
         ),
@@ -64,7 +63,7 @@ def story_owned_and_shared_units():
         chart(RAIN, w=720, h=160)
         .flow(spread(by="station", dir="x", spacing=40))
         .mark(
-            chart(scales={"rain": "independent"})
+            chart(scales={"rain": {"domain": "independent"}})
             .flow(scatter(by="quarter", x="temp", y="rain", axes={"x": True}))
             .mark(circle(r=4, fill="#54a24b"))
         ),
@@ -77,7 +76,7 @@ BLUES = Color.gradient(["#deebf7", "#08519c"])
 
 def _gradient_panel(s):
     return (
-        chart(_at(s), w=120, h=140, color=BLUES)
+        chart(_at(s), w=120, h=140, scales={"continuous": {"color": BLUES}})
         .flow(spread(by="quarter", dir="x", spacing=2))
         .mark(rect(h="rain", fill="rain"))
     )
@@ -110,10 +109,10 @@ def story_gradient_restated_reordered():
 def story_independent_color_extent():
     """Each station's strip owns its temperature, which only color shows."""
     return (
-        chart(RAIN, color=BLUES)
+        chart(RAIN, scales={"continuous": {"color": BLUES}})
         .flow(spread(by="station", dir="y", spacing=12))
         .mark(
-            chart(scales={"temp": "independent"})
+            chart(scales={"temp": {"domain": "independent"}})
             .flow(spread(by="quarter", dir="x", spacing=2))
             .mark(rect(w=32, h=32, fill="temp"))
         ),
@@ -121,8 +120,8 @@ def story_independent_color_extent():
     )
 
 
-# Where each station is on a map, in kilometers. Two blank marks at the
-# map's corners keep the axes at its extent.
+# Where each station is on a map, in kilometers. The map states its
+# extent, so the axes run over it.
 STATIONS = [
     {"station": "A", "east": 20, "north": 70},
     {"station": "B", "east": 55, "north": 30},
@@ -131,16 +130,15 @@ STATIONS = [
 
 
 def _glyph_map(glyph):
-    map_extent = (
-        chart([{"east": 0, "north": 0}, {"east": 110, "north": 100}])
-        .flow(scatter(x="east", y="north"))
-        .mark(blank())
-    )
     return (
-        chart(STATIONS, w=360, h=260)
+        chart(
+            STATIONS,
+            w=360,
+            h=260,
+            scales={"east": {"domain": [0, 110]}, "north": {"domain": [0, 100]}},
+        )
         .flow(scatter(by="station", x="east", y="north"))
         .mark(glyph)
-        .layer(map_extent)
     )
 
 
@@ -163,7 +161,7 @@ def story_glyphs_independent():
     """Each glyph owns its rain: its wettest quarter is its full height."""
     return (
         _glyph_map(
-            chart(w=60, h=40, scales={"rain": "independent"}, axes=False)
+            chart(w=60, h=40, scales={"rain": {"domain": "independent"}}, axes=False)
             .flow(
                 join(RAIN, on="station"),
                 spread(by="quarter", dir="x", spacing=2),
@@ -205,7 +203,7 @@ def story_pies_of_raw_values_independent():
     """Each pie owns its rain, so each is a full circle of its own total."""
     return (
         _glyph_map(
-            chart(coord=Coord.clock(), scales={"rain": "independent"})
+            chart(coord=Coord.clock(), scales={"rain": {"domain": "independent"}})
             .flow(join(RAIN, on="station"), stack(by="quarter", dir="x", h=24))
             .mark(rect(w="rain", fill="quarter"))
         ),
@@ -220,8 +218,7 @@ def story_nested_legends():
         .flow(spread(by="station", dir="x", spacing=40))
         .mark(
             chart(
-                scales={"quarter": "independent"},
-                color=Color.palette("tableau10"),
+                scales={"quarter": {"domain": "independent", "color": Color.palette("tableau10")}},
             )
             .flow(spread(by="quarter", dir="x", spacing=2))
             .mark(rect(h="rain", fill="quarter"))
@@ -236,7 +233,7 @@ def story_owners_with_no_size():
         chart(RAIN)
         .flow(spread(by="station", dir="x", spacing=40))
         .mark(
-            chart(scales={"rain": "independent"})
+            chart(scales={"rain": {"domain": "independent"}})
             .flow(spread(by="quarter", dir="x"))
             .mark(rect(h="rain"))
         ),
@@ -259,7 +256,7 @@ def story_owner_beside_shared():
             [
                 _rain_panel("A"),
                 _rain_panel("B"),
-                _rain_panel("C", {"rain": "independent"}),
+                _rain_panel("C", {"rain": {"domain": "independent"}}),
             ],
             dir="x",
             spacing=40,

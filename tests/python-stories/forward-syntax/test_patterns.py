@@ -53,7 +53,7 @@ def story_grid():
         return spread(
             [
                 rect(w=64, h=64, fill=fill, stroke="black", stroke_width=1),
-                text(text=name, font_size=12),
+                text(text=name, font={"size": 12}),
             ],
             dir="y",
             spacing=6,
@@ -89,12 +89,12 @@ def story_stacked_bars():
             CATCHES,
             w=360,
             h=260,
-            color=Color.palette(
+            scales={"discrete": {"color": Color.palette(
                 {
                     "wild": Pattern.lines(gap=7),
                     "farmed": Pattern.dots(gap=6, r=1.5),
                 }
-            ),
+            )}},
         )
         .flow(
             spread(by="lake", dir="x", spacing=0),
@@ -111,13 +111,13 @@ def story_palette():
             METHODS,
             w=360,
             h=260,
-            color=Color.palette(
+            scales={"discrete": {"color": Color.palette(
                 [
                     Pattern.lines(gap=5),
                     Pattern.cross(angle=0, gap=7),
                     Pattern.dots(gap=5, r=1.2),
                 ]
-            ),
+            )}},
         )
         .flow(
             spread(by="region", dir="x", spacing=24),
@@ -156,14 +156,14 @@ def story_polar():
             coord=Coord.clock(),
             w=300,
             h=300,
-            color=Color.palette(
+            scales={"discrete": {"color": Color.palette(
                 [
                     Pattern.lines,
                     Pattern.cross(angle=0, gap=8),
                     Pattern.dots,
                     Pattern.lines(angle=-45, gap=4),
                 ]
-            ),
+            )}},
         )
         .flow(stack(by="cat", dir="x"))
         .mark(rect(w="count", fill="cat", stroke="black", stroke_width=1)),
@@ -196,12 +196,12 @@ def story_palette_repeat():
             CATCHES,
             w=360,
             h=260,
-            color=Color.palette(
+            scales={"discrete": {"color": Color.palette(
                 [
                     Pattern.repeat(circle(r=2, fill="black"), spacing=3),
                     Pattern.lines(gap=5),
                 ]
-            ),
+            )}},
         )
         .flow(
             spread(by="lake", dir="x", spacing=8),
@@ -249,8 +249,7 @@ def story_pattern_text():
         chart(COUNTS[:1], w=320, h=100, axes=False).mark(
             text(
                 text="GoFish",
-                font_size=72,
-                font_weight="bold",
+                font={"size": 72, "weight": "bold"},
                 fill=Pattern.lines(gap=3, width=1.5),
             )
         ),
@@ -360,7 +359,7 @@ def story_stratigraphic_column():
             w=200,
             h=420,
             axes={"x": False, "y": {"title": "m"}},
-            color=Color.palette(
+            scales={"discrete": {"color": Color.palette(
                 {
                     "conglomerate": Pattern.repeat(PEBBLES, spacing=1),
                     "sandstone": Pattern.dots(gap=5, r=1),
@@ -368,7 +367,7 @@ def story_stratigraphic_column():
                     "coal": Pattern.solid(color="black"),
                     "limestone": Pattern.repeat(BRICKS),
                 }
-            ),
+            )}},
         )
         .flow(stack(by="bed", dir="y", alignment="start"))
         .mark(
@@ -405,12 +404,12 @@ def story_actual_versus_projected():
             SALES,
             w=440,
             h=260,
-            color=Color.palette(
+            scales={"discrete": {"color": Color.palette(
                 {
                     "actual": Pattern.solid(color="#2f6690"),
                     "projected": Pattern.lines(color="#2f6690", gap=5, width=1.5),
                 }
-            ),
+            )}},
         )
         .flow(spread(by="year", dir="x", spacing=6))
         .mark(rect(h="value", fill="status", stroke="#2f6690", stroke_width=1.5)),

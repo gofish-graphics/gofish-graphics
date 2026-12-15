@@ -153,7 +153,7 @@ def _center_to_center_rects():
 def _captioned(caption, body):
     """A drawing captioned above with `caption`."""
     return spread(
-        [text(text=caption, font_size=14), body],
+        [text(text=caption, font={"size": 14}), body],
         dir="y",
         spacing=12,
         alignment="start",

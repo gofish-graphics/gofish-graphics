@@ -154,7 +154,7 @@ const rings = (gaps: Gap[]) => {
     chart(labels)
       .flow(scatter({ by: "id", x: "miles", y: "gas" }))
       .mark((group: any[]) =>
-        text({ text: group[0].label, fontSize: 12, fill: RING })
+        text({ text: group[0].label, font: { size: 12 }, fill: RING })
       ),
   ];
 };
@@ -251,7 +251,7 @@ const animatedLadder = (clock: any) => {
   gofish(readout, { w: 200, h: 50 } as any, () =>
     text({
       text: live(() => clock().toFixed(1)),
-      fontSize: 36,
+      font: { size: 36 },
       fill: "#bbb",
     })
   );

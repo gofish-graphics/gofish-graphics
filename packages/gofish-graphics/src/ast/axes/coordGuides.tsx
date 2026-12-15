@@ -40,7 +40,8 @@ import type { DisplayList } from "gofish-ir";
 import { GoFishNode } from "../_node";
 import type { GoFishAST } from "../_ast";
 import { path, transformPath } from "../../path";
-import { FALLBACK_FONT_FAMILY } from "../shapes/fontUtils";
+import { DEFAULT_STYLE } from "../roles";
+import type { ResolvedFont } from "../font";
 import { LabelText, placeOnPage, type LabelNode } from "../labels/labelNode";
 import { linear } from "../coordinateTransforms/linear";
 import { itemsContain } from "../displayList/reach";
@@ -87,13 +88,10 @@ import {
 } from "../coordinateTransforms/coordinateMap";
 import {
   AXIS_COLOR,
-  LABEL_FONT_SIZE,
   LABEL_TICK_GAP,
   ORDINAL_LABEL_GAP,
   TICK_LEN,
-  TITLE_COLOR,
   TITLE_CONTENT_GAP,
-  TITLE_FONT_SIZE,
   axisTitle,
   collectKeyMap,
 } from "./elaborate";
@@ -319,12 +317,12 @@ type TickOptions = { at: Pt; dir: Pt; length: number; gap: number };
  * of no size. A tick of length 0 draws nothing: it is the point an ordinal
  * label or a title is placed from.
  */
-function GuideTick(opts: TickOptions): GoFishNode {
+function GuideTick(opts: TickOptions, stroke: string): GoFishNode {
   return guideNode(
     "guideTick",
     opts.at,
     (p, self, space, toPixel) => tickPath(opts, self, p, space, toPixel),
-    AXIS_COLOR
+    stroke
   );
 }
 
@@ -377,7 +375,7 @@ function GuideLine(opts: { from: Pt; to: Pt; color: string }): GoFishNode {
  * the frame the space is stored in, measured from the coord's origin, where
  * the node sits.
  */
-function GuideOutline(): GoFishNode {
+function GuideOutline(stroke: string): GoFishNode {
   return guideNode(
     "guideOutline",
     [0, 0],
@@ -387,7 +385,7 @@ function GuideOutline(): GoFishNode {
         path(space.outline.map(space.transform), { closed: true }),
         toPixel
       ),
-    AXIS_COLOR
+    stroke
   );
 }
 
@@ -437,9 +435,7 @@ function tickLabelCenter(
   const t = tick.dims;
   const p: Pt = [t[0].center!, t[1].center!];
   const d = tickPath(opts, tick, p, space);
-  const contains = itemsContain(
-    d === undefined ? [] : [guidePath(d, AXIS_COLOR)]
-  );
+  const contains = itemsContain(d === undefined ? [] : [guidePath(d, "none")]);
   const move = {
     dir: tickDirection(opts, tick, p, space),
     outside: true,
@@ -595,7 +591,10 @@ export function coordGuides(
   const { transform: T, budget, traits, units, names } = frame;
   const n = names.length;
   const before = (k: number): number => (k + n - 1) % n;
-  const { map } = frame;
+  const { map, coord } = frame;
+  // Guides draw straight into the display list, in the muted tone of the
+  // scopes around the coord (axis lines, ticks, their labels and titles).
+  const muted = coord.roleColor(AXIS_COLOR) ?? "none";
   // The transform as the coord's interior lowers through it, its geometry
   // stored y-down.
   const stored = inPixels(T);
@@ -612,11 +611,11 @@ export function coordGuides(
     axis: number | undefined,
     tickOptions: TickOptions,
     text: string,
-    font: { size: number; color: string },
+    font: ResolvedFont,
     angle = 0,
     center?: (tick: GoFishNode, label: LabelNode) => PlacedLabel["center"]
   ): PlacedLabel => {
-    const tick = GuideTick(tickOptions);
+    const tick = GuideTick(tickOptions, muted);
     const placed: PlacedLabel = {
       label: undefined!,
       tick,
@@ -627,9 +626,8 @@ export function coordGuides(
     };
     placed.label = LabelText({
       text,
-      fontSize: font.size,
-      fontFamily: FALLBACK_FONT_FAMILY,
-      fill: font.color,
+      font,
+      fill: muted,
       rotate: angle || undefined,
       mark: {
         get dims() {
@@ -645,7 +643,8 @@ export function coordGuides(
     labels.push(placed);
     return placed;
   };
-  const tickFont = { size: LABEL_FONT_SIZE, color: AXIS_COLOR };
+  const tickFont = coord.font(undefined, DEFAULT_STYLE.caption, "axis labels");
+  const titleFont = coord.font(undefined, DEFAULT_STYLE.label, "axis title");
 
   // Each set draws its lines and places its ticks and labels; the labels of
   // every set are then kept or dropped together, below, so where two sets
@@ -658,7 +657,7 @@ export function coordGuides(
     T.outline !== undefined &&
     sets.some((s) => s.windows === undefined && s.read.some((r) => r.grid))
   )
-    over.push(GuideOutline());
+    over.push(GuideOutline(muted));
 
   /** Draw one set's lines, and place its ticks and labels. */
   function addSet({ read, spaces, scopes, windows, chart }: GuideSet): void {
@@ -931,9 +930,7 @@ export function coordGuides(
         lineOf(segment(before(k), k, c), GRID_COLOR)
       )
     );
-    over.push(
-      ...plans.map((p) => lineOf(segment(p.k, p.on, p.edge), AXIS_COLOR))
-    );
+    over.push(...plans.map((p) => lineOf(segment(p.k, p.on, p.edge), muted)));
 
     // Ticks and labels. A tick whose segment would lie along another axis's
     // line says nothing (the radius axis's last tick, at the outer ring of a
@@ -1013,7 +1010,7 @@ export function coordGuides(
           undefined,
           tickOptions,
           plan.title,
-          { size: TITLE_FONT_SIZE, color: TITLE_COLOR },
+          titleFont,
           readableAngle(pageDirection(T, at, along)),
           (tick, label) => (space) =>
             titleCenter(

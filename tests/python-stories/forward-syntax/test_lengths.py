@@ -38,7 +38,7 @@ NORTH = [r for r in SALES if r["store"] == "North"]
 def _panel(fill, label, **dims):
     """A labeled box: a filled rect that fills its room, and its label."""
     return layer(
-        [rect(fill=fill, stroke="#555", stroke_width=1), text(text=label, font_size=12)],
+        [rect(fill=fill, stroke="#555", stroke_width=1), text(text=label, font={"size": 12})],
         **dims,
     )
 
@@ -167,7 +167,7 @@ STORE_COLORS = {"North": "#4e79a7", "Harbor": "#f28e2b", "Hill": "#59a14f"}
 def story_legend_column_percent():
     entries = [
         spread(
-            [rect(w=12, h=12, fill=fill), text(text=store, font_size=12)],
+            [rect(w=12, h=12, fill=fill), text(text=store, font={"size": 12})],
             dir="x",
             spacing=6,
             alignment="middle",
@@ -184,7 +184,7 @@ def story_legend_column_percent():
                             w=fr(1),
                             h=200,
                             legend=False,
-                            color=Color.palette(STORE_COLORS),
+                            scales={"discrete": {"color": Color.palette(STORE_COLORS)}},
                         )
                         .flow(
                             spread(by="quarter", dir="x", spacing=8),

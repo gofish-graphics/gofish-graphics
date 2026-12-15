@@ -114,13 +114,12 @@ function textReach(item: DisplayList.TextItem, p: Pt, u: Pt): number {
 /** A text's glyph box about its anchor, before its rotation: its measured
  *  width and line, placed by its anchor and baseline. */
 function textBox(item: DisplayList.TextItem): BoundingBox {
-  const m = estimateTextDimensions(
-    item.text,
-    item.fontSize ?? 12,
-    item.fontFamily ?? "sans-serif",
-    item.fontStyle,
-    item.fontWeight
-  );
+  const m = estimateTextDimensions(item.text, {
+    size: item.fontSize ?? 12,
+    family: item.fontFamily ?? "sans-serif",
+    style: item.fontStyle,
+    weight: item.fontWeight,
+  });
   const x0 =
     item.textAnchor === "middle"
       ? -m.width / 2

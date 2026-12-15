@@ -256,7 +256,7 @@ console.log("\n# a palette may hold patterns");
     w: 200,
     h: 200,
     axes: false,
-    color: Color.palette([Pattern.lines, Pattern.dots]),
+    scales: { discrete: { color: Color.palette([Pattern.lines, Pattern.dots]) } },
   })
     .flow(spread({ by: "cat", dir: "x" }), stack({ by: "sex", dir: "y" }))
     .mark(rect({ h: "count", fill: "sex" }))
@@ -283,11 +283,11 @@ console.log("\n# a legend's swatches are one size, each pattern from its corner"
     w: 200,
     h: 200,
     axes: false,
-    color: Color.palette({
+    scales: { discrete: { color: Color.palette({
       f: Pattern.lines({ gap: 8 }),
       m: "steelblue",
       x: Pattern.dots({ gap: 3 }),
-    }),
+    }) } },
   })
     .flow(spread({ by: "cat", dir: "x" }), stack({ by: "sex", dir: "y" }))
     .mark(rect({ h: "count", fill: "sex" }))
@@ -452,7 +452,7 @@ console.log("\n# a node lays out every pattern it paints with, fill or stroke");
     .mark(
       text({
         text: "GoFish",
-        fontSize: 48,
+        font: { size: 48 },
         fill: Pattern.lines({ gap: 3 }),
       })
     )
@@ -500,6 +500,28 @@ console.log("\n# marks that share a pattern value draw one def");
     colors.size === 2,
     [...colors]
   );
+  // A gradient's domain is fit inside `layout()`, so the patterns are laid
+  // out after it: each pattern's lines are drawn in a color, not the number.
+  const byGradient = await chart(rows, {
+    w: 200,
+    h: 200,
+    axes: false,
+    scales: { count: { color: Color.gradient("viridis") } },
+  })
+    .flow(spread({ by: "cat", dir: "x" }), stack({ by: "sex", dir: "y" }))
+    .mark(rect({ h: "count", fill: Pattern.lines({ color: "count" }) }))
+    .toDisplayList({ legend: false });
+  const inks = rectsOf(byGradient)
+    .map((r: any) => r.style.fill)
+    .filter(isPattern)
+    .flatMap((f: any) =>
+      JSON.stringify(f.unit).match(/"(?:stroke|fill)":[^,}]*/g) ?? []
+    );
+  check(
+    "a pattern drawn in a gradient is laid out once the gradient is fit",
+    inks.length > 0 && inks.every((s: string) => !/":-?\d/.test(s)),
+    inks
+  );
 }
 
 console.log("\n# a tween between patterned keyframes");
@@ -516,7 +538,7 @@ console.log("\n# a tween between patterned keyframes");
       h: 200,
       axes: false,
       legend: false,
-      ...(color ? { color } : {}),
+      ...(color ? { scales: { discrete: { color } } } : {}),
     })
       .flow(group({ by: "year" }), scatter({ by: "id", x: "x", y: "y" }))
       .mark(rect({ w: 40, h: 40, fill }).name("kf"))
@@ -652,10 +674,10 @@ console.log("\n# a palette's repeated mark round-trips through the IR");
     w: 200,
     h: 200,
     axes: false,
-    color: Color.palette([
+    scales: { discrete: { color: Color.palette([
       Pattern.repeat(circle({ r: 2, fill: "red" }), { spacing: 2 }),
       Pattern.lines,
-    ]),
+    ]) } },
   })
     .flow(spread({ by: "cat", dir: "x" }))
     .mark(rect({ h: "count", fill: "cat" }));
@@ -700,25 +722,29 @@ console.log("\n# a palette with no values is a named error");
       data: { type: "table", id: "t0" },
       operators: [],
       mark: { type: "rect" },
-      options: { color: { _tag: "palette" } },
+      options: { scales: { discrete: { color: { _tag: "palette" } } } },
     },
     tables: { t0: [] },
   };
   const wire = errorOf(() => Serialize.buildIR(ir));
   check(
     "from the IR",
-    wire.includes("[gofish] chart({ color })") && wire.includes("values"),
+    wire.includes("[gofish] chart({ scales })") && wire.includes("values"),
     wire
   );
-  const js = errorOf(() => chart(rows, { color: { _tag: "palette" } }));
+  const js = errorOf(() =>
+    chart(rows, {
+      scales: { discrete: { color: { _tag: "palette" } as any } },
+    })
+  );
   check(
     "and from JS",
-    js.includes("[gofish] chart({ color })") && js.includes("values"),
+    js.includes("[gofish] chart({ scales })") && js.includes("values"),
     js
   );
   check(
-    "a null color is no color option",
-    errorOf(() => chart(rows, { color: null })) === ""
+    "a null scales is no scales option",
+    errorOf(() => chart(rows, { scales: null as any })) === ""
   );
 }
 
@@ -793,7 +819,7 @@ console.log("\n# a pattern's unit may read a value the palette maps to a pattern
       h: 100,
       axes: false,
       legend: false,
-      color: Color.palette([Pattern.dots, Pattern.cross]),
+      scales: { discrete: { color: Color.palette([Pattern.dots, Pattern.cross]) } },
     })
       .flow(spread({ by: "cat", dir: "x" }))
       .mark(rect({ h: "count", fill: Pattern.lines({ color: "sex" }) }))
@@ -1039,7 +1065,7 @@ console.log("\n# a palette of patterns restarts in a chart that owns its scale")
       h: 100,
       axes: false,
       legend,
-      color: Color.palette([Pattern.lines, Pattern.dots]),
+      scales: { discrete: { color: Color.palette([Pattern.lines, Pattern.dots]) } },
     })
       .flow(spread({ by: "cat", dir: "x", spacing: 40 }))
       .mark(
@@ -1050,7 +1076,7 @@ console.log("\n# a palette of patterns restarts in a chart that owns its scale")
       .toDisplayList({ w: 300, h: 100 });
   const named = (dl: any) =>
     barsOf(dl).map((r: any) => [r.datum[0].cat + r.datum[0].sex, patternName(r)]);
-  const owned = new Map(named(await draw({ sex: "independent" })));
+  const owned = new Map(named(await draw({ sex: { domain: "independent" } })));
   check(
     "owned: panel b's only value takes the palette's first pattern",
     owned.get("af") === "lines" &&
@@ -1066,7 +1092,7 @@ console.log("\n# a palette of patterns restarts in a chart that owns its scale")
       shared.get("bm") === "dots",
     [...shared]
   );
-  const withLegend = await draw({ sex: "independent" }, true);
+  const withLegend = await draw({ sex: { domain: "independent" } }, true);
   const swatches = rectsOf(withLegend).filter(
     (r: any) => !r.datum?.[0] && isPattern(r.style?.fill)
   );
@@ -1130,7 +1156,7 @@ console.log("\n# sibling charts that state one palette of patterns share it");
 {
   const palette = Color.palette([Pattern.lines, Pattern.dots]);
   const panel = (data: any[]) =>
-    chart(data, { w: 80, h: 80, axes: false, color: palette })
+    chart(data, { w: 80, h: 80, axes: false, scales: { discrete: { color: palette } } })
       .flow(spread({ by: "cat", dir: "x" }))
       .mark(rect({ h: "count", fill: "sex" }));
   const dl = await spread({ dir: "x", spacing: 20 }, [

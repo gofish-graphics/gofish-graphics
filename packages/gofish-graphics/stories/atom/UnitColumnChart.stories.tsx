@@ -46,7 +46,7 @@ export const Default: StoryObj<Args> = {
     const container = initializeContainer();
 
     chart(titanicPassengers, {
-      color: Color.palette(["#2b8cbe", "#ff8408"]),
+      scales: { survived: { color: Color.palette(["#2b8cbe", "#ff8408"]) } },
       // x = pclass (the columns) at the bottom (y-end), under the upward-filling
       // columns; y is the dot-row index, so suppress it.
       axes: { x: { side: "end" }, y: false },

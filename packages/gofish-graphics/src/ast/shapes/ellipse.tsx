@@ -1,4 +1,3 @@
-import { color6 } from "../../color";
 import { shapeColor, resolvePaint, type PaintValue } from "../paint";
 import { path, transformPath } from "../../path";
 import { GoFishNode, outlineOverhang } from "../_node";
@@ -34,9 +33,10 @@ import {
   pathToPixelSVG,
   roleFor,
 } from "../displayList/lowerHelpers";
+import { DEFAULT_TONE } from "../roles";
 /* TODO: what should default embedding behavior be when all values are aesthetic? */
 export const Ellipse = ({
-  fill = color6[0],
+  fill = DEFAULT_TONE.accent,
   stroke = fill,
   strokeWidth = 0,
   opacity = 1,

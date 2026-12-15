@@ -35,6 +35,7 @@ import { Frontend, type DisplayList } from "gofish-ir";
 import { resolveColorChannel } from "../color";
 import type { Pattern, RepeatPattern } from "../families/pattern";
 import { isValue, type MaybeValue } from "./data";
+import { isUnitValue } from "./schema";
 import type { ColorUnit, DataPaint, GoFishNode } from "./_node";
 import { outlinePaint } from "./geometry/outline";
 import {
@@ -91,11 +92,13 @@ export const colorOf = (
   isResolvedPattern(paint) ? undefined : paint;
 
 /** The color that stands for a shape (`GoFishNode.color`): its fill when the
- *  fill is data, else its stroke, as a color (`colorOf`). */
+ *  fill is data, else its stroke, as a color (`colorOf`). A role
+ *  (`Tone("accent")`, the default fill) is written by hand, not data. */
 export const shapeColor = (
   fill: PaintValue | undefined,
   stroke: PaintValue | undefined
-): MaybeValue<string> | undefined => colorOf(isValue(fill) ? fill : stroke);
+): MaybeValue<string> | undefined =>
+  colorOf(isValue(fill) && !isUnitValue(fill) ? fill : stroke);
 
 /** What a categorical color scale maps a value to: a color, or a pattern
  *  from a palette of patterns. The scale keeps the patterns built from them

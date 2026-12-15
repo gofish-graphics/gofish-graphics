@@ -36,6 +36,8 @@ from gofish import (
     arrow,
     Color,
     Coord,
+    Pattern,
+    Tone,
 )
 import base64
 import pathlib
@@ -505,9 +507,77 @@ class TestColorConfig:
 
     def test_palette_in_chart_options(self):
         """Test palette flows through chart options to IR."""
-        c = chart([{"x": 1}], color=Color.palette("tableau10")).mark(rect(h="x"))
+        c = chart([{"x": 1}], scales={"discrete": {"color": Color.palette("tableau10")}}).mark(rect(h="x"))
         node = c.to_ir()["root"]
-        assert node["options"]["color"] == {"_tag": "palette", "values": "tableau10"}
+        assert node["options"]["scales"]["discrete"]["color"] == {"_tag": "palette", "values": "tableau10"}
+
+    def test_diverging_field(self):
+        """A field's midpoint is stated on its type, and crosses the wire as
+        its column type's HasMidpoint; the gradient takes only its stops."""
+        g = Color.gradient(["#00f", "#fff", "#f00"])
+        assert g == {"_tag": "gradient", "stops": ["#00f", "#fff", "#f00"]}
+        with pytest.raises(TypeError, match=r"Color.gradient takes only its stops"):
+            Color.gradient("blues", midpoint=0)
+        anomaly = Unit(traits=[Trait.diverging(0)])
+        c = chart(
+            [{"year": "a", "anomaly": -1.2}],
+            schema={"anomaly": anomaly},
+            scales={"anomaly": {"color": g}},
+        ).mark(rect(w=10, h=10, fill="anomaly"))
+        assert c.to_ir()["root"]["options"]["schema"]["anomaly"] == {
+            "HasMidpoint": {"at": 0}
+        }
+        assert repr(anomaly) == "Unit(traits=[Trait.diverging(0)])"
+
+    def test_stated_domains_in_chart_options(self):
+        """A pair, Domain.extent() and Domain.extent().nice() cross as plain
+        values."""
+        assert Domain.extent() == {"kind": "extent"}
+        assert Domain.extent().nice() == {"kind": "extent", "rounded": True}
+        c = chart(
+            [{"x": 1, "y": 2}],
+            scales={
+                "x": {"domain": [0, 100]},
+                "y": {"domain": Domain.extent().nice()},
+            },
+        ).mark(rect(h="x", w="y"))
+        scales = c.to_ir()["root"]["options"]["scales"]
+        assert scales["x"] == {"domain": [0, 100]}
+        assert scales["y"] == {"domain": {"kind": "extent", "rounded": True}}
+
+    def test_size_in_chart_options(self):
+        """An entry's size crosses the wire beside its domain and color."""
+        c = chart(
+            [{"x": 1, "pop": 2}],
+            scales={"pop": {"domain": [0, 1e9], "size": 60, "color": Color.gradient("blues")}},
+        ).mark(circle(area="pop"))
+        entry = c.to_ir()["root"]["options"]["scales"]["pop"]
+        assert entry["size"] == 60 and entry["domain"] == [0, 1e9]
+
+    def test_background_record_in_chart_options(self):
+        """A background is a paint, or a record of its fill and padding; a
+        dict takes the record form by its `fill` and a pattern by its
+        `kind`."""
+        data = [{"x": 1}]
+        bg = lambda b: (
+            chart(data, background=b).mark(rect(h="x")).to_ir()["root"]["options"]["background"]
+        )
+        tone = bg(Tone("background"))
+        assert tone["type"] == "unitValue"
+        assert bg({"fill": Tone("background"), "padding": 12}) == {
+            "fill": tone,
+            "padding": 12,
+        }
+        hatch = Pattern.lines(color="#999")
+        assert bg({"fill": hatch, "padding": 4}) == {"fill": hatch, "padding": 4}
+        assert bg(hatch) == hatch
+        assert bg("#fe0") == "#fe0"
+        with pytest.raises(TypeError, match=r"unexpected key 'shape'"):
+            bg({"fill": "#fe0", "shape": "box"})
+        with pytest.raises(TypeError, match=r"'fill'"):
+            bg({"padding": 12})
+        node = layer([rect(w=1, h=1)], background={"fill": "#eee", "padding": 5}).to_ir()["root"]
+        assert node["options"]["background"] == {"fill": "#eee", "padding": 5}
 
 
 class TestDataUtilities:
@@ -793,7 +863,7 @@ class TestChartBuilder:
         """Test a full chart spec round-trips to IR correctly."""
         data = [{"cat": "a", "grp": "x", "value": 1}]
         c = (
-            chart(data, color=Color.palette("tableau10"))
+            chart(data, scales={"discrete": {"color": Color.palette("tableau10")}})
             .facet(by="cat", dir="x")
             .stack(by="grp", dir="y")
             .mark(rect(h="value", fill="grp").name("bars"))
@@ -801,7 +871,7 @@ class TestChartBuilder:
         node = c.to_ir()["root"]
 
         assert node["data"] == {"type": "table", "id": "t0"}
-        assert node["options"]["color"] == {"_tag": "palette", "values": "tableau10"}
+        assert node["options"]["scales"]["discrete"]["color"] == {"_tag": "palette", "values": "tableau10"}
         assert len(node["operators"]) == 2
         assert node["operators"][0]["type"] == "spread"
         assert node["operators"][1]["type"] == "stack"
@@ -1135,6 +1205,53 @@ class TestSchema:
         }
         assert repr(stars) == "Unit('stars', domain=Domain.discrete([1, 2, 3, 4, 5]), traits=[Trait.ordered()])"
 
+    def test_unit_called_with_a_value(self):
+        # A unit called with a value is a value of the unit that no column
+        # supplied: JS `unitValue`, the same wire node.
+        mood = Unit("mood", domain=Domain.discrete(["calm", "quiet"]))
+        node = (
+            chart([{"k": "a", "v": 1}])
+            .flow(spread(by="k", dir="x"))
+            .mark(rect(h="v", fill=mood("quiet")))
+            .to_ir()["root"]["mark"]
+        )
+        assert node["fill"] == {
+            "type": "unitValue",
+            "unit": mood.type,
+            "value": "quiet",
+        }
+        with pytest.raises(ValueError, match=r'the unit\'s values are "calm", "quiet"'):
+            mood("loud")
+        assert Unit("USD")(1200)["value"] == 1200
+        with pytest.raises(ValueError, match=r"a value of the unit is a number"):
+            Unit("USD")("lots")
+
+    def test_roles_and_themes(self):
+        # The built-in role units and a theme spread into `scales`: the
+        # palette's roles cross the wire as unit values (JS roles.test.ts).
+        from gofish import Tone, TextStyle, Theme, Color
+
+        assert Tone.name == "tone" and TextStyle.name == "textStyle"
+        ir = (
+            chart(
+                [{"k": "a", "v": 1, "yes": "y"}],
+                scales={
+                    **Theme.dark,
+                    "yes": {"color": Color.palette({"y": Tone("accent")})},
+                },
+            )
+            .flow(spread(by="k", dir="x"))
+            .mark(rect(h="v", fill="yes"))
+            .to_ir()["root"]
+        )
+        scales = ir["options"]["scales"]
+        assert scales["tone"]["color"]["values"]["accent"] == "#ffac8a"
+        assert scales["yes"]["color"]["values"]["y"] == {
+            "type": "unitValue",
+            "unit": Tone.type,
+            "value": "accent",
+        }
+
     def test_unit_is_a_definition(self):
         usd = Unit("USD")
         assert usd.name == "USD" and repr(usd) == "Unit('USD')"
@@ -1169,16 +1286,20 @@ class TestSchema:
         "make, message",
         [
             (
-                lambda: Unit(traits=[Trait.diverging()]),
+                lambda: Unit(traits=[Trait.ordered()]),
                 'Unit needs a name, a domain, or both: Unit("USD"), '
                 'Unit(domain=Domain.discrete(["low", "high"])).',
             ),
             (
-                lambda: Unit("pp", traits=[Trait.summable(), Trait.diverging(0)]),
-                'Unit("pp"): Trait.diverging() needs a domain of levels to order: '
-                'Unit("pp", domain=Domain.discrete(levels), traits=[Trait.diverging()]). '
-                "A unit's amounts are numbers, which are already ordered; an order "
-                "over them comes with Domain.continuous, which is not supported yet.",
+                lambda: Unit("pp", traits=[Trait.summable(), Trait.diverging()]),
+                'Unit("pp"): Trait.diverging() on a unit of numbers needs the value '
+                "they diverge from: Trait.diverging(0). Only an order of levels has "
+                "a middle of its own.",
+            ),
+            (
+                lambda: Unit(traits=[Trait.diverging(float("inf"))]),
+                "diverging: midpoint must be a finite number, the value the unit's "
+                "numbers diverge from.",
             ),
             (
                 lambda: Unit("pts", traits=[Trait.ordered()]),
@@ -1232,11 +1353,6 @@ class TestSchema:
                 lambda: Unit("USD", traits=["summable"]),  # type: ignore[list-item]
                 'Unit("USD") has the trait \'summable\'. A unit\'s traits are '
                 "Trait.ordered(), Trait.diverging() and Trait.summable().",
-            ),
-            (
-                lambda: Unit("pts", domain=Domain.discrete(["low", "high"])),
-                'Unit("pts") has the level "low", which is not a value HasUnit '
-                "accepts.",
             ),
             (
                 lambda: Domain.discrete(["a", "b", "a"]),
