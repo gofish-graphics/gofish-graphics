@@ -12,6 +12,7 @@ import {
   Color,
   Curve,
   Unit,
+  typed,
 } from "../../src/lib";
 
 // Ports of the three reference programs of the authoring benchmark (#941,
@@ -118,7 +119,10 @@ export const StackedArea: StoryObj<Args> = {
   },
   render: (args: Args) => {
     const container = initializeContainer();
-    chart(quarterlySales, { schema: { date: Unit.time() }, w: args.w, h: args.h })
+    chart(typed(quarterlySales, { values: { date: Unit.time() } }), {
+      w: args.w,
+      h: args.h,
+    })
       .flow(stack({ by: "category", dir: "y" }))
       .mark(
         ribbon({
@@ -147,7 +151,9 @@ export const CircleTimeline: StoryObj<Args> = {
     const container = initializeContainer();
     // Area proportional to sales. A circle placed at a date is a glyph, so
     // its size is a scale of its own, not a length on the time axis.
-    chart(quarterlySales, { schema: { date: Unit.time() }, w: args.w })
+    chart(typed(quarterlySales, { values: { date: Unit.time() } }), {
+      w: args.w,
+    })
       .flow(
         spread({ by: "category", dir: "y", spacing: 60 }),
         scatter({ by: "date", x: "date", alignment: "middle" })
@@ -191,9 +197,8 @@ export const SurplusDeficitLine: StoryObj<Args> = {
       { date: d.date, side: "Surplus", balance: Math.max(d.balance, 0) },
       { date: d.date, side: "Deficit", balance: Math.min(d.balance, 0) },
     ]);
-    const schema = { date: Unit.time() };
-    chart(area, {
-      schema,
+    const values = { date: Unit.time() };
+    chart(typed(area, { values }), {
       color: Color.palette({ Surplus: "#2a9d8f", Deficit: "#e76f51" }),
       w: args.w,
       h: args.h,
@@ -203,7 +208,7 @@ export const SurplusDeficitLine: StoryObj<Args> = {
         ribbon({ x: "date", h: "balance", fill: "side", curve: Curve.linear() })
       )
       .layer(
-        chart(rows, { schema }).mark(
+        chart(typed(rows, { values })).mark(
           line({
             x: "date",
             y: "balance",

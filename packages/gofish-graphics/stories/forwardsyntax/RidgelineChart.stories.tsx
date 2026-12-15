@@ -12,6 +12,7 @@ import {
   datum,
   Unit,
   Spacing,
+  typed,
 } from "../../src/lib";
 import { ribbon } from "../../src/lib";
 
@@ -82,11 +83,12 @@ export const Default: StoryObj<Args> = {
     const container = initializeContainer();
 
     const temp = field("temp_max");
-    chart(days, {
-      axes: { x: true, y: false },
-      schema: { temp_max: { name: "Max temperature", unit: Unit("°C") } },
-      w: args.w,
-    })
+    chart(
+      typed(days, {
+        values: { temp_max: { name: "Max temperature", unit: Unit("°C") } },
+      }),
+      { axes: { x: true, y: false }, w: args.w }
+    )
       .flow(
         spread({
           by: field("month").sort(monthNames),

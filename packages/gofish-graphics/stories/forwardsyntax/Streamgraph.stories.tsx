@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/html";
 import { initializeContainer } from "../helper";
 import { unemployment } from "../../src/data/unemployment";
-import { chart, stack, ribbon, Baseline, Unit } from "../../src/lib";
+import { chart, stack, ribbon, Baseline, Unit, typed } from "../../src/lib";
 
 const meta: Meta = {
   title: "Forward Syntax/Streamgraph",
@@ -43,10 +43,9 @@ export const Default: StoryObj<Args> = {
     const container = initializeContainer();
     const rows = unemployment.filter((d) => largest.includes(d.series));
 
-    chart(rows, {
+    chart(typed(rows, { values: { date: Unit.time() } }), {
       w: args.w,
       h: args.h,
-      schema: { date: Unit.time() },
       axes: { x: { title: false } },
       legend: { y: { title: "unemployed (thousands)" } },
     })

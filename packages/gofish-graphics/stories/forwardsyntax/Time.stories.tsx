@@ -12,6 +12,7 @@ import {
   Trait,
   Unit,
   Calendar,
+  typed,
 } from "../../src/lib";
 
 const meta: Meta = {
@@ -64,15 +65,20 @@ export const DailyLine: StoryObj<Args> = {
   },
   render: (args: Args) => {
     const container = initializeContainer();
-    chart(prices, { schema: { date: Unit.time() }, w: args.w, h: args.h })
-      .mark(line({ x: "date", y: "price", stroke: "steelblue", strokeWidth: 2 }))
+    chart(typed(prices, { values: { date: Unit.time() } }), {
+      w: args.w,
+      h: args.h,
+    })
+      .mark(
+        line({ x: "date", y: "price", stroke: "steelblue", strokeWidth: 2 })
+      )
       .render(container);
     return container;
   },
 };
 
 // Hourly temperatures from Feb 28 00:00 to Mar 2 12:00, 2024 (UTC, a leap
-// year), as JS Dates: a Date column is a time without a schema entry.
+// year), as JS Dates: a Date column is a time without a `typed` entry.
 const readings = (() => {
   const start = Date.UTC(2024, 1, 28);
   const out: { time: Date; temp: number }[] = [];
@@ -109,7 +115,7 @@ export const HourlyLine: StoryObj<Args> = {
 // Hourly readings in New York across the spring daylight saving change: the
 // clock jumps from 2 AM to 3 AM on Mar 10, so that day is 23 hours long and
 // its 12 AM to 6 AM cell is 5 hours wide. The values are instants (epoch
-// milliseconds); the axis reads them in the schema's zone.
+// milliseconds); the axis reads them in the zone they are typed with.
 const newYork = Array.from({ length: 72 }, (_, h) => {
   const t = Date.UTC(2024, 2, 9, 5) + h * 36e5; // Mar 9, midnight in New York
   return {
@@ -122,11 +128,12 @@ export const DaylightSavingZone: StoryObj<Args> = {
   args: { w: 560, h: 200 },
   render: (args: Args) => {
     const container = initializeContainer();
-    chart(newYork, {
-      schema: { time: Unit.time({ zone: "America/New_York" }) },
-      w: args.w,
-      h: args.h,
-    })
+    chart(
+      typed(newYork, {
+        values: { time: Unit.time({ zone: "America/New_York" }) },
+      }),
+      { w: args.w, h: args.h }
+    )
       .mark(line({ x: "time", y: "load", stroke: "steelblue", strokeWidth: 2 }))
       .render(container);
     return container;
@@ -153,8 +160,7 @@ export const EventTimeline: StoryObj<Args> = {
   args: { w: 560 },
   render: (args: Args) => {
     const container = initializeContainer();
-    chart(releases, {
-      schema: { date: Unit.time() },
+    chart(typed(releases, { values: { date: Unit.time() } }), {
       axes: { x: true, y: false },
       w: args.w,
     })
@@ -181,8 +187,7 @@ export const WeekOverMonthRows: StoryObj<Args> = {
   args: { w: 560, h: 200 },
   render: (args: Args) => {
     const container = initializeContainer();
-    chart(visits, {
-      schema: { day: Unit.time() },
+    chart(typed(visits, { values: { day: Unit.time() } }), {
       axes: { x: { levels: [Calendar.week, Calendar.month] }, y: true },
       w: args.w,
       h: args.h,
@@ -212,25 +217,27 @@ export const QuarterlyBars: StoryObj<Args> = {
   args: { w: 560, h: 200 },
   render: (args: Args) => {
     const container = initializeContainer();
-    chart(revenue, {
-      schema: { start: Unit.time(), end: Unit.time() },
-      axes: {
-        x: {
-          title: false,
-          levels: [
-            Calendar.quarter.format((cell) =>
-              cell.kind === "cell"
-                ? `Q${cell.quarter} '${String(cell.year % 100).padStart(2, "0")}`
-                : `Q${cell.quarter}`
-            ),
-            false,
-          ],
+    chart(
+      typed(revenue, { values: { start: Unit.time(), end: Unit.time() } }),
+      {
+        axes: {
+          x: {
+            title: false,
+            levels: [
+              Calendar.quarter.format((cell) =>
+                cell.kind === "cell"
+                  ? `Q${cell.quarter} '${String(cell.year % 100).padStart(2, "0")}`
+                  : `Q${cell.quarter}`
+              ),
+              false,
+            ],
+          },
+          y: true,
         },
-        y: true,
-      },
-      w: args.w,
-      h: args.h,
-    })
+        w: args.w,
+        h: args.h,
+      }
+    )
       // The two ends are times, whose unit is an instant, so they share
       // the x axis.
       .flow(scatter({ by: "start", xMin: "start", xMax: "end" }))
@@ -246,7 +253,10 @@ export const VerticalDailyDots: StoryObj<Args> = {
   args: { w: 300, h: 480 },
   render: (args: Args) => {
     const container = initializeContainer();
-    chart(prices, { schema: { date: Unit.time() }, w: args.w, h: args.h })
+    chart(typed(prices, { values: { date: Unit.time() } }), {
+      w: args.w,
+      h: args.h,
+    })
       .flow(scatter({ by: "date", x: "price", y: "date" }))
       .mark(circle({ r: 1.5, fill: "steelblue" }))
       .render(container);
@@ -270,8 +280,8 @@ const MONTHS = [
 ];
 
 // The highest price of each month of 2024. The derive returns its months
-// highest first; its `schema` declares the month order, so the bars run
-// January to December.
+// highest first, typed with the month order, so the bars run January to
+// December.
 export const MonthlyHighs: StoryObj<Args> = {
   args: { w: 480, h: 200 },
   render: (args: Args) => {
@@ -285,14 +295,16 @@ export const MonthlyHighs: StoryObj<Args> = {
               const month = MONTHS[Number(r.date.slice(5, 7)) - 1];
               high.set(month, Math.max(high.get(month) ?? -Infinity, r.price));
             }
-            return [...high]
-              .map(([month, price]) => ({ month, price }))
-              .sort((a, b) => b.price - a.price);
-          },
-          {
-            schema: {
-              month: Unit({ domain: Domain.discrete(MONTHS), traits: [Trait.ordered()] }),
-            },
+            return typed(
+              [...high]
+                .map(([month, price]) => ({ month, price }))
+                .sort((a, b) => b.price - a.price),
+              {
+                values: {
+                  month: Unit({ domain: Domain.discrete(MONTHS), traits: [Trait.ordered()] }),
+                },
+              }
+            );
           }
         ),
         spread({ by: "month", dir: "x" })

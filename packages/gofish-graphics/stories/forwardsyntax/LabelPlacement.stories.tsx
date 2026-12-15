@@ -23,6 +23,7 @@ import {
   spread,
   stack,
   text,
+  typed,
 } from "../../src/lib";
 
 const meta: Meta = {
@@ -103,8 +104,7 @@ export const LineEndLabels: StoryObj = {
   loaders: [async () => ({ stocks: await yearlyStocks() })],
   render: (_args: unknown, context: any) => {
     const container = initializeContainer();
-    chart(context.loaded.stocks, {
-      schema: { date: Unit.time() },
+    chart(typed(context.loaded.stocks, { values: { date: Unit.time() } }), {
       w: 560,
       h: 320,
     })
@@ -140,8 +140,7 @@ export const InlineSlopedLabels: StoryObj = {
   loaders: [async () => ({ stocks: await yearlyStocks() })],
   render: (_args: unknown, context: any) => {
     const container = initializeContainer();
-    chart(context.loaded.stocks, {
-      schema: { date: Unit.time() },
+    chart(typed(context.loaded.stocks, { values: { date: Unit.time() } }), {
       w: 560,
       h: 320,
     })
@@ -189,7 +188,7 @@ export const StreamgraphInteriorLabels: StoryObj = {
     const rows = unemployment.filter((d) =>
       largestIndustries.includes(d.series)
     );
-    chart(rows, { w: 560, h: 360, schema: { date: Unit.time() } })
+    chart(typed(rows, { values: { date: Unit.time() } }), { w: 560, h: 360 })
       .flow(stack({ by: "series", dir: "y", baseline: Baseline.wiggle() }))
       .mark(ribbon({ x: "date", h: "count", fill: "series" }).label("series"))
       .render(container, {

@@ -1,6 +1,14 @@
 import type { Meta, StoryObj } from "@storybook/html";
 import { initializeContainer } from "../../helper";
-import { chart, spread, stack, rect, Unit, Trait } from "../../../src/lib";
+import {
+  chart,
+  spread,
+  stack,
+  rect,
+  Unit,
+  Trait,
+  typed,
+} from "../../../src/lib";
 
 const meta: Meta = {
   title: "Forward Syntax/Bar/Stack Needs CanSum",
@@ -18,8 +26,8 @@ export default meta;
 type Args = { w: number; h: number };
 
 // One dataset with a temperature column and a USD column, and three steps of
-// one spec (from the GUGOG 2026 talk). With no schema, GoFish checks nothing
-// and stacks the temperatures. With a schema, °C has no CanSum, so GoFish
+// one spec (from the GUGOG 2026 talk). With untyped data, GoFish checks
+// nothing and stacks the temperatures. With typed data, °C has no CanSum, so GoFish
 // refuses to stack "temp". USD declares Trait.summable(), so stacking "usd"
 // passes. The numbers are illustrative.
 const cities = [
@@ -31,7 +39,7 @@ const cities = [
   { month: "Aug", city: "Chicago", temp: 24, usd: 128 },
 ];
 
-const schema = {
+const values = {
   temp: Unit("°C"),
   usd: Unit("USD", { traits: [Trait.summable()] }),
 };
@@ -54,7 +62,7 @@ export const CelsiusRefused: StoryObj<Args> = {
   args: { w: 460, h: 300 },
   render: (args: Args) => {
     const container = initializeContainer();
-    chart(cities, { schema, w: args.w, h: args.h })
+    chart(typed(cities, { values }), { w: args.w, h: args.h })
       .flow(spread({ by: "month", dir: "x" }), stack({ by: "city", dir: "y" }))
       .mark(rect({ h: "temp", fill: "city" }))
       .render(container)
@@ -79,7 +87,7 @@ export const UsdStacks: StoryObj<Args> = {
   args: { w: 460, h: 300 },
   render: (args: Args) => {
     const container = initializeContainer();
-    chart(cities, { schema, w: args.w, h: args.h })
+    chart(typed(cities, { values }), { w: args.w, h: args.h })
       .flow(spread({ by: "month", dir: "x" }), stack({ by: "city", dir: "y" }))
       .mark(rect({ h: "usd", fill: "city" }))
       .render(container);
