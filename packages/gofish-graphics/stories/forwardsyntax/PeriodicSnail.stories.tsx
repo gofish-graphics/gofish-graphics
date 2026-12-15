@@ -4,7 +4,7 @@
  * in all three; only the coord differs (the snail periodic table, #1347).
  *
  * Benfey's snail, whose lobes bulge out for the d and f blocks, needs a
- * path made of pieces and is not drawn here.
+ * path made of pieces: BenfeySnail.stories.tsx tries it.
  */
 import type { Meta, StoryObj } from "@storybook/html";
 import { initializeContainer } from "../helper";

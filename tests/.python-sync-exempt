@@ -181,3 +181,7 @@ packages/gofish-graphics/stories/forwardsyntax/ScaleScopes.stories.tsx::ZoomedIn
 # projection object holds functions, which have no wire form; Python names a
 # projection by its string only. The library ships no named solids.
 packages/gofish-graphics/stories/forwardsyntax/CoordSolids.stories.tsx
+
+# Benfey Snail: a feasibility probe for #1347 (three tries at a snail made of
+# pieces), not a finished spec; port it once one of them is the story.
+packages/gofish-graphics/stories/forwardsyntax/BenfeySnail.stories.tsx
