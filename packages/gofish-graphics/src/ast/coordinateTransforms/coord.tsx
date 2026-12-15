@@ -32,7 +32,7 @@ import {
   unionChildExtents,
   unionChildSpaces,
 } from "../graphicalOperators/alignment";
-import { axisScale } from "../domain";
+import { axisScale, type AxisMap } from "../domain";
 import { reflectInterval, yDirection } from "../axisDirection";
 import {
   getScopeRegistry,
@@ -43,6 +43,7 @@ import {
   coordGuides,
   readGuideOptions,
   type GridOptions,
+  type GuideRead,
   type Guides,
   type GuideSet,
 } from "../axes/coordGuides";
@@ -56,7 +57,7 @@ import { itemsBox } from "../displayList/reach";
 import { planPlacement, planPlacementInChild } from "../solver/plan";
 import { GoFishRef } from "../_ref";
 import type { Outline } from "../geometry/outline";
-import { empty, union, type BoundingBox } from "../../util/bbox";
+import { empty, flipY, union, type BoundingBox } from "../../util/bbox";
 import type { CoordAxesOptions } from "../gofish";
 import type { HasUnit } from "../schema";
 import { pastBudget, warnLayout } from "../layoutWarnings";
@@ -294,8 +295,12 @@ export const coordinatesOf = (t: CoordinateTransform): Coordinate[] =>
  *  content in (`nestedGuides`). */
 type ChartWindow = {
   window: [number, number];
-  scope: { sigma: number; originPx: number } | undefined;
+  scope: AxisMap | undefined;
 };
+
+/** A chart in a coord's content that says its own guides, with its
+ *  options read per coordinate (`saidCharts`). */
+type SaidChart = { chart: GoFishNode; read: GuideRead[] };
 
 /** The two axes, for the loops that walk both. */
 const AXES = [0, 1] as const;
@@ -370,12 +375,7 @@ export const inPixels = (t: CoordinateTransform): CoordinateTransform => {
     },
     facing: facing && (([x, y]) => facing([x, -y])),
     outline: outline?.map(([x, y]) => [x, -y]),
-    frame: frame && {
-      minX: frame.minX,
-      maxX: frame.maxX,
-      minY: -frame.maxY,
-      maxY: -frame.minY,
-    },
+    frame: frame && flipY(frame),
   };
 };
 
@@ -495,6 +495,10 @@ export const coord = createNodeOperator(
     // once per claim pass, in `resolveExtent`, which `layout` resolves
     // first.
     let outline = 0;
+    // The charts in the content that say their own guides (`saidCharts`),
+    // found once per claim pass, as `outline` is: the content and the
+    // guides it says are fixed once the axis names are resolved.
+    let said: SaidChart[] = [];
     // The interior the claim fit, at the room it fit it in, for `layout` to
     // take instead of fitting it again, as a sized layer's claim solves its
     // scope once and its layout reuses it (`solveFixed`).
@@ -627,6 +631,7 @@ export const coord = createNodeOperator(
           const childExtents = ofContent(allExtents);
           const childSpaces = ofContent(allSpaces);
           outline = largestOutline();
+          said = saidCharts(coordNode);
           claimed = undefined;
           const resolved = spaceRef.current;
           const w = coordNode.fixedSize(0);
@@ -648,7 +653,7 @@ export const coord = createNodeOperator(
           if (
             resolved === null ||
             framesOwnWindow ||
-            drawsGuides(coordNode) ||
+            drawsGuides() ||
             dims[0].size !== undefined ||
             dims[1].size !== undefined ||
             (coordTransform.innerRadius ?? 0) > 0
@@ -705,7 +710,7 @@ export const coord = createNodeOperator(
           // its plot and its axes (`boxOn`). Otherwise (a placed min, or no
           // guides and no size, e.g. pie glyphs in a scatter) the coord is
           // the tight box of what it draws.
-          const guided = drawsGuides(node);
+          const guided = drawsGuides();
           const plotOf = (
             p: [number, number]
           ): [number | undefined, number | undefined] => [
@@ -1143,8 +1148,8 @@ export const coord = createNodeOperator(
 
     /** Whether the coord draws guides: its own, or those a chart in its
      *  content says (`saidCharts`). */
-    function drawsGuides(node: GoFishNode): boolean {
-      return guidesOn || saidCharts(node).length > 0;
+    function drawsGuides(): boolean {
+      return guidesOn || said.length > 0;
     }
 
     /**
@@ -1153,13 +1158,8 @@ export const coord = createNodeOperator(
      * coord draws them along each one's box. A coord nested in the content
      * draws those inside it, and the shape the space reads draws none.
      */
-    function saidCharts(
-      node: GoFishNode
-    ): { chart: GoFishNode; read: ReturnType<typeof readGuideOptions> }[] {
-      const out: {
-        chart: GoFishNode;
-        read: ReturnType<typeof readGuideOptions>;
-      }[] = [];
+    function saidCharts(node: GoFishNode): SaidChart[] {
+      const out: SaidChart[] = [];
       const stack = [...ofContent(node.children)];
       for (let n = stack.pop(); n !== undefined; n = stack.pop()) {
         if (!(n instanceof GoFishNode) || readNotDrawn(n)) continue;
@@ -1174,7 +1174,7 @@ export const coord = createNodeOperator(
           );
           if (read.some((g) => g.on || g.grid)) out.push({ chart: n, read });
         }
-        stack.push(...n.children);
+        for (const c of n.children) stack.push(c);
       }
       return out;
     }
@@ -1195,7 +1195,7 @@ export const coord = createNodeOperator(
       content?: readonly GoFishAST[]
     ): GuideSet[] {
       const sets: GuideSet[] = [];
-      for (const { chart, read } of saidCharts(node)) {
+      for (const { chart, read } of said) {
         const placed = AXES.map((axis) =>
           content === undefined
             ? plannedWindow(node, chart, axis, frame)
@@ -1615,8 +1615,7 @@ export const coord = createNodeOperator(
         session.drawn = before;
       }
       // Their box in pixels, y down, turned to the plane's y up.
-      const b = itemsBox(labels.flatMap((l) => drawnBy.get(l) ?? []));
-      return { minX: b.minX, maxX: b.maxX, minY: -b.maxY, maxY: -b.minY };
+      return flipY(itemsBox(labels.flatMap((l) => drawnBy.get(l) ?? [])));
     }
 
     /**

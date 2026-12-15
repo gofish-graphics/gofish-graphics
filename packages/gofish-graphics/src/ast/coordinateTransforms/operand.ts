@@ -88,8 +88,10 @@ export const flipToPlane = (
 export const planeImage = (
   map: (u: number, v: number) => PlanePoint,
   budget: [number, number],
-  N = 96,
-  corners?: (v: number) => Iterable<number>
+  {
+    N = 96,
+    corners,
+  }: { N?: number; corners?: (v: number) => Iterable<number> } = {}
 ): BoundingBox => {
   const box = empty();
   const add = (u: number, v: number) => {
@@ -132,7 +134,7 @@ export const placePlane = (
   extent: { width: number; height: number };
   image: BoundingBox;
 } => {
-  const image = planeImage(map, budget, undefined, corners);
+  const image = planeImage(map, budget, { corners });
   const box = plotSize
     ? { minX: 0, minY: 0, maxX: plotSize[0], maxY: plotSize[1] }
     : image;

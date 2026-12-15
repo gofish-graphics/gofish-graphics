@@ -97,7 +97,7 @@ export const spiral = (opts: SpiralOptions = {}): CoordinateTransform => {
         // room, found by bisection (the spiral grows with its budget).
         const fits = (radius: number) => {
           const { budget, map } = at(radius);
-          const b = planeImage(map, budget, 48);
+          const b = planeImage(map, budget, { N: 48 });
           return b.maxX - b.minX <= room[0] && b.maxY - b.minY <= room[1];
         };
         let lo = 0;

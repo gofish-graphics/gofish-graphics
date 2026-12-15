@@ -45,7 +45,12 @@ import { LabelText, placeOnPage, type LabelNode } from "../labels/labelNode";
 import { linear } from "../coordinateTransforms/linear";
 import { itemsContain } from "../displayList/reach";
 import type { HalfSize, Pt } from "../labels/collide";
-import { displayDims, resolveCoordinateName, type AxisScope } from "../dims";
+import {
+  displayDims,
+  keyBySlot,
+  resolveCoordinateName,
+  type AxisScope,
+} from "../dims";
 import { boxExtent } from "../extent";
 import {
   UNDEFINED,
@@ -145,24 +150,13 @@ export function readGuideOptions(
   names: readonly string[],
   scope: AxisScope
 ): GuideRead[] {
-  const keyed = <T,>(
-    opt: Record<string, T>,
-    what: string
-  ): (T | undefined)[] => {
-    const out: (T | undefined)[] = names.map(() => undefined);
-    const by: (string | undefined)[] = names.map(() => undefined);
-    for (const [key, value] of Object.entries(opt)) {
-      const k = resolveCoordinateName(scope, key, `[gofish] ${what}`);
-      if (by[k] !== undefined)
-        throw new Error(
-          `[gofish] ${what}: "${by[k]}" and "${key}" name the same ` +
-            `coordinate; give one.`
-        );
-      by[k] = key;
-      out[k] = value;
-    }
-    return out;
-  };
+  const keyed = <T,>(opt: Record<string, T>, what: string) =>
+    keyBySlot(
+      opt,
+      names.length,
+      (key, where) => resolveCoordinateName(scope, key, where),
+      `[gofish] ${what}`
+    );
   const axisOpts: (AxisOptions | undefined)[] =
     axes === undefined || typeof axes === "boolean"
       ? names.map(() => axes)

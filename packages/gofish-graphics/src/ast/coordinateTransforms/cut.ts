@@ -323,22 +323,15 @@ export function horizon(space: CoordinateTransform): Region<Sample> {
   };
 }
 
-/** The frame's edge, kept per frame. */
-const frameEdges = new WeakMap<BoundingBox, Point[]>();
-
 /** The frame of a space that frames its window, a box on the page. */
 export function frame(box: BoundingBox): Region<Point> {
   const { minX, maxX, minY, maxY } = box;
-  let edge = frameEdges.get(box);
-  if (!edge) {
-    edge = [
-      [minX, minY],
-      [maxX, minY],
-      [maxX, maxY],
-      [minX, maxY],
-    ];
-    frameEdges.set(box, edge);
-  }
+  const edge: Point[] = [
+    [minX, minY],
+    [maxX, minY],
+    [maxX, maxY],
+    [minX, maxY],
+  ];
   const center: Point = [(minX + maxX) / 2, (minY + maxY) / 2];
   return {
     page: (p) => p,

@@ -1908,15 +1908,15 @@ export const layer = createNodeOperatorSequential(
           // center. Its box here is in the display frame, where a y that
           // points up runs from its end.
           const isBox = node.type === "box";
-          const pinned = ([0, 1] as const).map((axis) => {
+          const pinned = (axis: 0 | 1): number => {
             const { min = 0, size = 0 } = intrinsicDims?.[axis] ?? {};
             const along = dims[axis].min !== undefined ? 0 : 0.5;
             const flipped = axis === 1 && node.yFrame.direction === -1;
             const t = axis === 0 ? tx : ty;
             return t + min + size * (flipped ? 1 - along : along);
-          }) as [number, number];
+          };
           const [shiftX, shiftY] = isBox
-            ? placedShift(coordinateTransform, pinned)
+            ? placedShift(coordinateTransform, [pinned(0), pinned(1)])
             : [0, 0];
           const [wrapTx, wrapTy] = [tx + shiftX, ty + shiftY];
           const childCoord = isBox ? undefined : coordinateTransform;

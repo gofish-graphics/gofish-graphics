@@ -251,6 +251,30 @@ export const resolveCoordinateName = (
   return k >= 0 ? k : resolveAxisName(scope, name, where);
 };
 
+/** An option keyed by names (an `axes` or `grid` record) filed by the slot
+ *  each key names (`resolve`, one of `count`), or undefined in a slot no
+ *  key names. Two keys that name one slot are an error. `where` prefixes
+ *  the messages. */
+export const keyBySlot = <T>(
+  opt: Record<string, T>,
+  count: number,
+  resolve: (name: string, where: string) => number,
+  where: string
+): (T | undefined)[] => {
+  const out: (T | undefined)[] = Array.from({ length: count }, () => undefined);
+  const by: (string | undefined)[] = out.map(() => undefined);
+  for (const [key, value] of Object.entries(opt)) {
+    const k = resolve(key, where);
+    if (by[k] !== undefined)
+      throw new Error(
+        `${where}: "${by[k]}" and "${key}" name the same coordinate; give one.`
+      );
+    by[k] = key;
+    out[k] = value;
+  }
+  return out;
+};
+
 /** Resolve an axis name against `scope`, or throw an error that lists the
  *  names the scope declares. `where` prefixes the message. */
 export const resolveAxisName = (

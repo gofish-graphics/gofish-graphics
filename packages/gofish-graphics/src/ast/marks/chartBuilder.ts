@@ -13,7 +13,7 @@ import type {
   CoordAxesOptions,
   LegendOptions,
 } from "../gofish";
-import { resolveAxisName } from "../dims";
+import { keyBySlot, resolveAxisName } from "../dims";
 import type { GridOptions } from "../axes/coordGuides";
 import { Mark, Operator } from "../types";
 import { layer as Layer } from "../graphicalOperators/layer";
@@ -1293,18 +1293,16 @@ function keyGuidesInScope(node: GoFishNode, options: ChartOptions): void {
       opt: Record<string, T>,
       what: string
     ): { x?: T; y?: T } => {
-      const out: { x?: T; y?: T } = {};
-      for (const [key, value] of Object.entries(opt)) {
-        const axis = resolveAxisName(outer, key, `[gofish] chart({ ${what} })`);
-        const name = axis === 0 ? "x" : "y";
-        if (out[name] !== undefined)
-          throw new Error(
-            `[gofish] chart({ ${what} }): two keys name the ${name} axis; ` +
-              `give one.`
-          );
-        out[name] = value;
-      }
-      return out;
+      const [x, y] = keyBySlot(
+        opt,
+        2,
+        (key, where) => resolveAxisName(outer, key, where),
+        `[gofish] chart({ ${what} })`
+      );
+      return {
+        ...(x !== undefined && { x }),
+        ...(y !== undefined && { y }),
+      };
     };
     const keyedAxes =
       typeof axes === "object" && axes !== null
