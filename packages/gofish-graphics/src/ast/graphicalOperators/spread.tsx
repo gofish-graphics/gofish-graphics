@@ -91,8 +91,8 @@ export const Spread = createNodeOperator(
        *  `baseline`: the split sets it, and the stack checks that each part
        *  is a nonnegative amount. Ignored without `glue`. */
       hasMidpoint?: boolean;
-      /** The `by` column's values have an order (`HasOrder`, from the chart's
-       *  `schema`): the split sets it, and the ORDINAL space this spread
+      /** The `by` column's values have an order (`HasOrder`, from the data's
+       *  column types): the split sets it, and the ORDINAL space this spread
        *  folds carries it, so its axis knows its keys are ordered. */
       hasOrder?: boolean;
       /** Per-entry stack-axis extent — one value per child, in child order.
@@ -268,7 +268,7 @@ export const spread = createOperator<any, SpreadOptions>(Spread as any, {
   // this split stays kind-agnostic.
   //
   // A `baseline` names its part by a value of the `by` column, and a spread
-  // or stack over a column with HasMidpoint (from the chart's `schema`) puts
+  // or stack over a column with HasMidpoint (from the data's column types) puts
   // its 0 at the midpoint of the column's order; the split knows the groups
   // present, so it resolves either to a child index (`stackBaseline` in
   // schema.ts). A part the data lacks is placed by the column's declared

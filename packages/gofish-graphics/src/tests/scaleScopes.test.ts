@@ -20,6 +20,7 @@ import {
   selectAll,
   Pattern,
   datum,
+  typed,
 } from "../lib";
 import { check, items, report } from "./testHelpers";
 import { GoFishNode } from "../ast/_node";
@@ -1357,11 +1358,10 @@ async function main() {
       { g: "b", id: 3, east: 0, north: 0 },
       { g: "b", id: 4, east: 20, north: 10 },
     ];
-    const dl = await chart(sites, {
-      w: 400,
-      h: 300,
-      schema: { east: "km", north: "km" },
-    })
+    const dl = await chart(
+      typed(sites, { values: { east: "km", north: "km" } }),
+      { w: 400, h: 300 }
+    )
       .flow(spread({ by: "g", dir: "x", spacing: 20 }))
       .mark((d: typeof sites) =>
         chart(d, { scales: "independent", axes: false })

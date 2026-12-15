@@ -318,8 +318,8 @@ export type AxisLabelOptions = {
    *  label under what it names, `"start"` puts it at the start of its
    *  run, just past the divider before it (the axis's first run starts
    *  at the axis start). By default an ordinal axis's outer level over
-   *  ordered groups (cells of time, numeric bins, or a column the
-   *  `schema` declares ordered) starts its runs, since each label marks
+   *  ordered groups (cells of time, numeric bins, or a column
+   *  typed as ordered) starts its runs, since each label marks
    *  where a run of ordered values begins, as a calendar's month labels
    *  do; an outer level over unordered categories centers, since its
    *  label collects the groups beneath it; and the innermost level, one

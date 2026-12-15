@@ -13,7 +13,7 @@
 import * as GoFish from "../../dist/index.js";
 import { check, items, report } from "./testHelpers";
 
-const { chart, stack, rect, Unit, Domain, Trait, Coord } = GoFish as any;
+const { chart, stack, rect, Unit, Domain, Trait, Coord, typed } = GoFish as any;
 
 type Pt = [number, number];
 const pointsOf = (d: string): Pt[] => {
@@ -76,17 +76,18 @@ const rows = [
   { r: "c", n: 1 },
 ];
 const centered = (coord: any) =>
-  chart(rows, {
-    coord,
-    axes: false,
-    // b is the middle level: midpoint 1.5 is the middle of its cell.
-    schema: {
-      r: Unit({
-        domain: Domain.discrete(LEVELS),
-        traits: [Trait.diverging(1.5)],
-      }),
-    },
-  })
+  chart(
+    typed(rows, {
+      values: {
+        // b is the middle level: midpoint 1.5 is the middle of its cell.
+        r: Unit({
+          domain: Domain.discrete(LEVELS),
+          traits: [Trait.diverging(1.5)],
+        }),
+      },
+    }),
+    { coord, axes: false }
+  )
     .flow(stack({ by: "r", dir: "x", h: 50 }))
     .mark(rect({ w: "n" }));
 

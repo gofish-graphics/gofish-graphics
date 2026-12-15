@@ -87,8 +87,8 @@ export interface DistributeOptions {
   /** The measure for an ORDINAL fold — the grouping field (spread's `by`) — so a
    *  category axis names itself off its own space, like a continuous axis does. */
   measure?: string;
-  /** The grouping field's values have an order (`HasOrder`, from the chart's
-   *  `schema`), so an ORDINAL fold's keys do too ({@link ORDINAL_TYPE}). */
+  /** The grouping field's values have an order (`HasOrder`, from the data's
+   *  column types), so an ORDINAL fold's keys do too ({@link ORDINAL_TYPE}). */
   hasOrder?: boolean;
   /** Where the chain puts its own 0, its `at` part one of the operands.
    *  Omitted, a stack's is `Baseline.start()`, the tail of the first part
@@ -97,7 +97,7 @@ export interface DistributeOptions {
    *  space stays a sequence of separate spaces. */
   baseline?: StackBaseline<ConstraintRef>;
   /** The grouping field's order has a midpoint (`HasMidpoint`, from the
-   *  chart's `schema`), which set the stack's baseline (glue only). Each
+   *  data's column types), which set the stack's baseline (glue only). Each
    *  part then lies on the side of the midpoint its level is on, so the fold
    *  checks that every part is a nonnegative amount. */
   hasMidpoint?: boolean;

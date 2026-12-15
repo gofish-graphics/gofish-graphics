@@ -155,7 +155,7 @@ export type ORDINAL_TYPE = {
    *  has them ({@link mergeAxisCells}), as a continuous axis's cells are. */
   cells?: readonly AxisCell[];
   /** True when the keys have an order: they are the levels of a column the
-   *  chart's `schema` declares ordered (`HasOrder`), or cells, which are
+   *  data's types declare ordered (`HasOrder`), or cells, which are
    *  ordered by nature (cells of the line by their starts, parts of a cycle
    *  by the cycle). An axis puts an outer level's labels over ordered keys at
    *  the start of each run, and centers them over unordered ones

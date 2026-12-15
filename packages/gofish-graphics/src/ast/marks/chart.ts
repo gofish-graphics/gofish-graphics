@@ -117,8 +117,6 @@ import {
   columnType,
   copyColumnTypes,
   getColumnTypes,
-  schemaToWire,
-  type SchemaEntry,
 } from "../schema";
 import { withWire } from "../wire";
 import { withKindValues } from "../strategyKind";
@@ -173,40 +171,26 @@ function mapOperator<T, U>(
  *  2. A column of `Date`s is a time (UTC), inferred as for chart data.
  *  3. Any other column has no type: a `derive` that rewrites a date to
  *     "Mar" makes it plain text.
- *  4. `schema` (the `derive(fn, { schema })` annotation) types the columns it
- *     names over all of that, and converts their values as a chart's schema
- *     does (an ISO string in a time column becomes epoch milliseconds).
  *
- * Types the result carries itself win over 1 and 2 (a datetime column a
- * Python callback returns arrives typed from the widget's decode). The
- * returned array itself is left as `fn` made it: `applySchema` types a copy.
+ * Types the result carries itself win over all of that: a `fn` that returns
+ * `typed(rows, { values })` types the columns it names, and their values
+ * are converted as a chart's are (an ISO string in a time column becomes
+ * epoch milliseconds); a datetime column a Python callback returns arrives
+ * typed from the widget's decode. The returned array itself is left as `fn`
+ * made it: `applySchema` types a copy.
  * The result is a list of rows, as all data is; only the types say so, and
  * nothing here checks its shape.
  */
-const typeLikeChartData =
-  (schema: Record<string, SchemaEntry> = {}) =>
-  async <U>(out: U[], input: unknown): Promise<U[]> =>
-    (await applySchema(out as any[], schema, getColumnTypes(input))) as U[];
-
-/** What `derive` takes besides its function: `schema`, the column types of
- *  its result, as a chart's `schema` takes them (see `typeLikeChartData`). */
-export type DeriveOptions = { schema?: Record<string, SchemaEntry> };
+const typeLikeChartData = async <U>(out: U[], input: unknown): Promise<U[]> =>
+  (await applySchema(out as any[], getColumnTypes(input))) as U[];
 
 export function derive<T, U>(
-  fn: (rows: T[]) => U[] | Promise<U[]>,
-  { schema }: DeriveOptions = {}
+  fn: (rows: T[]) => U[] | Promise<U[]>
 ): Operator<T[], U[]> {
   // The function body is not serializable; the frontend-IR emitter sees
-  // an opaque `{ type: "derive" }` (with its `schema`, if any). The
-  // Python-bridge widget emits its own `{ type: "derive", lambdaId }` shape.
-  // The schema is kept in its wire form (`schemaToWire`), as Python's
-  // `derive` keeps it, so the tag serializes as it stands.
-  const wire = schema !== undefined ? schemaToWire(schema) : undefined;
-  return mapOperator(
-    fn,
-    { type: "derive", opts: wire !== undefined ? { schema: wire } : {} },
-    typeLikeChartData(wire)
-  );
+  // an opaque `{ type: "derive" }`. The Python-bridge widget emits its own
+  // `{ type: "derive", lambdaId }` shape.
+  return mapOperator(fn, { type: "derive", opts: {} }, typeLikeChartData);
 }
 
 /**
@@ -395,7 +379,7 @@ export function resolve(
         ...(opts.key !== undefined ? { key: opts.key } : {}),
       },
     },
-    typeLikeChartData()
+    typeLikeChartData
   );
 }
 
@@ -438,7 +422,7 @@ export function join<
       return joined;
     },
     { type: "join", opts: { on: opts.on, right } },
-    typeLikeChartData()
+    typeLikeChartData
   );
 }
 

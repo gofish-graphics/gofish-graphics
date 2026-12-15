@@ -176,12 +176,12 @@ export type DeriveMarkProps<
 } & { debug?: boolean };
 
 /** What a channel's column says about its values: its {@link Quantity}
- *  (`columnQuantity` in measure.ts) and its type in the chart's schema
- *  (schema.ts). */
+ *  (`columnQuantity` in measure.ts) and its type on the chart's data
+ *  (`typed`, schema.ts). */
 export type ColumnInfo = { quantity?: Quantity; type?: ColumnType };
 
 /** `v` as a datum read from the column `name`: it carries what the column
- *  says about its values ({@link ColumnInfo}: its quantity, and its schema
+ *  says about its values ({@link ColumnInfo}: its quantity, and its column
  *  type, such as a time column's calendar), and, when the column has a type,
  *  the column's name. */
 export const columnValue = (
@@ -256,7 +256,7 @@ export const inferEntrySize = <T>(
  * Field/string accessors are tagged with what their column says
  * ({@link resolveColumn}): its {@link Quantity}, so the underlying-space
  * layer can unify units and title axes, and the column's type from
- * the chart's schema, when it has one, so a position over a time column
+ * the chart's data (`typed`), when it has one, so a position over a time column
  * (in `Unit.time()`) builds a time space. A value with a column type also
  * records the field it was read from. The caller may pass the column
  * (createOperator resolves it once per channel from the array carrying the

@@ -17,7 +17,7 @@
 // @ts-ignore -- dist may not exist at typecheck time; the test script builds first.
 import * as GoFish from "../../dist/index.js";
 
-const { chart, spread, circle, field, datum } = GoFish as any;
+const { chart, spread, circle, field, datum, typed } = GoFish as any;
 
 declare const process: { exit(code: number): never };
 
@@ -336,7 +336,7 @@ console.log("# area: a square root does not add up (#972, #1197)");
     ["a unit known by its name alone", "USD"],
   ] as const) {
     const message = await errorOf(() =>
-      chart(revenue, { schema: { revenue: unit } })
+      chart(typed(revenue, { values: { revenue: unit } }))
         .flow(stack({ by: "k", dir: "y" }))
         .mark(circle({ area: "revenue" }))
         .toDisplayList({ w: 300, h: 300 })
@@ -349,9 +349,11 @@ console.log("# area: a square root does not add up (#972, #1197)");
     );
   }
   const spreadMessage = await errorOf(() =>
-    chart(revenue, {
-      schema: { revenue: Unit("USD", { traits: [Trait.summable()] }) },
-    })
+    chart(
+      typed(revenue, {
+        values: { revenue: Unit("USD", { traits: [Trait.summable()] }) },
+      })
+    )
       .flow(spread({ by: "k", dir: "y" }))
       .mark(circle({ area: "revenue" }))
       .toDisplayList({ w: 300, h: 300 })

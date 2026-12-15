@@ -123,12 +123,13 @@ export { GoFishRef } from "./ast/_ref";
 // from ./ast/datumProjection directly.)
 export { pluck, projectPath as project } from "./ast/datumProjection";
 
-// Column types for `chart(data, { schema })` (#984, #1197): `Unit` is a unit
+// Column types, written on the data with `typed(rows, { values })` (#984,
+// #1197), which `chart` and `derive` read off the data. `Unit` is a unit
 // definition, its domain and its traits (`Unit("USD", { traits:
 // [Trait.summable()] })`), declared once and used by every column in it.
 // `Domain` is the family of what a unit's values are (one choice), and
 // `Trait` the family of their traits (a set).
-export { Unit } from "./ast/schema";
+export { Unit, typed } from "./ast/schema";
 export * as Domain from "./families/domain";
 export * as Trait from "./families/trait";
 export type {
@@ -145,7 +146,8 @@ export type {
   CanSum,
   HasQuantity,
   Level,
-  SchemaEntry,
+  ValueEntry,
+  TypedOptions,
 } from "./ast/schema";
 // Calendar partitions (#1057): the cells of `field(x).bin(...)`, and the
 // cells a time axis's levels are made of
@@ -286,11 +288,7 @@ export type {
   ExcludeOptions,
   AtopOptions,
 } from "./ast/graphicalOperators/porterDuff";
-export type {
-  RelatableMark,
-  DeriveOptions,
-  KdeOptions,
-} from "./ast/marks/chart";
+export type { RelatableMark, KdeOptions } from "./ast/marks/chart";
 export { compose } from "./ast/marks/compose";
 // Animation (JS-only, like the rest of the reactive layer: a sequence owns a
 // clock, which is a live signal and does not cross the Python bridge).

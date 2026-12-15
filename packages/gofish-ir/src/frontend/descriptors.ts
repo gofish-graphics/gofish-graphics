@@ -228,7 +228,7 @@ export const t = {
   tuple: (...items: FieldType[]): FieldType => ({ kind: "tuple", items }),
   object: (fields: FieldGroup): FieldType => ({ kind: "object", fields }),
   /** `Record<string, valueType>` — a string-keyed bag with no fixed key set
-   *  (e.g. `derive`'s `schema`: column name → column type). */
+   *  (e.g. a Voronoi seed row: column name → value). */
   record: (valueType: FieldType = { kind: "string" }): FieldType => ({
     kind: "record",
     valueType,
@@ -518,7 +518,7 @@ const axisLabelOptions: FieldSpec = {
         t.enum("start", "center"),
         t.array(t.union(t.enum("start", "center"), t.literal(true)))
       ),
-      doc: 'Where each level\'s labels sit along the axis: "center" centers a label under what it names, "start" puts it at the start of its run, just past the divider before it (the first run starts at the axis start). Omitted, an ordinal axis\'s outer level over ordered groups (cells of time, numeric bins, or a column the schema declares ordered) starts its runs, and every other level centers: an outer level over unordered categories, the innermost level (one label per slot), and a continuous axis, whose labels name points. A plain value applies to every level where it can, so a plain "start" skips a continuous axis\'s levels; an array is per level, by the same depths as `levels`, nearest the plot first, with true keeping a level\'s inferred alignment, and "start" at a continuous level\'s depth, or an entry past the last level, is an error.',
+      doc: 'Where each level\'s labels sit along the axis: "center" centers a label under what it names, "start" puts it at the start of its run, just past the divider before it (the first run starts at the axis start). Omitted, an ordinal axis\'s outer level over ordered groups (cells of time, numeric bins, or a column typed as ordered) starts its runs, and every other level centers: an outer level over unordered categories, the innermost level (one label per slot), and a continuous axis, whose labels name points. A plain value applies to every level where it can, so a plain "start" skips a continuous axis\'s levels; an array is per level, by the same depths as `levels`, nearest the plot first, with true keeping a level\'s inferred alignment, and "start" at a continuous level\'s depth, or an entry past the last level, is an error.',
     },
   }),
 };
@@ -1499,10 +1499,6 @@ export const CHART_OPTIONS: FieldGroup = group({
     type: EFFECT_TYPE,
     doc: "A filter over the whole figure, its axes, titles and legend included, drawn after layout so no box moves: an `Effect` strategy, or a list of them applied in order (`[Effect.roughen(), Effect.threshold()]`).",
   },
-  schema: {
-    type: t.record(t.any),
-    doc: 'Column types, keyed by column name: a Unit (Unit("USD", { traits: [Trait.summable()] }), Unit({ domain: Domain.discrete(levels), traits: [Trait.ordered()] }), Unit.time() for a time), a unit\'s name ("km²"), or a column record { name, unit }.',
-  },
 });
 
 /** Named option types: the nested option objects a field points at with
@@ -1978,10 +1974,6 @@ export const OPERATORS: Record<string, ConstructDescriptor> = {
         type: t.string,
         wireOnly: true,
         doc: "Python-bridge handle for the remote callable.",
-      },
-      schema: {
-        type: t.record(t.any),
-        doc: "Column types of the result, keyed by column name, as in a chart's schema, e.g. Unit({ domain: Domain.discrete(levels), traits: [Trait.ordered()] }) or Unit.time(). They override the types the result keeps from its input or infers, and convert values (an ISO string in a time column becomes an instant).",
       },
     },
   }),

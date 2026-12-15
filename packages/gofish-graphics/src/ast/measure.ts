@@ -11,7 +11,7 @@ import type { ColumnType, HasUnit, UnitTraits } from "./schema";
  * units of measure (and Siek and Vachharajani's gradual typing with
  * unification-based inference, 2008): a column whose
  * unit nobody declared has an UNKNOWN unit, a unit variable, which unifies
- * with anything. A declared unit (`Unit("USD")` or `"USD"` in a schema, `Unit.time()`'s
+ * with anything. A declared unit (`Unit("USD")` or `"USD"` in a `typed` entry, `Unit.time()`'s
  * "instant", the "count" of `.count()`) is concrete, and two different
  * concrete units on one shared axis are a type error ({@link MeasureClash};
  * the join itself is `joinUnits` in underlyingSpace.ts).
@@ -41,8 +41,8 @@ import type { ColumnType, HasUnit, UnitTraits } from "./schema";
  * occurrences meet their
  * traits meet by one rule ({@link meetUnitTraits}): unknown and known is
  * known, and two known definitions that disagree are a loud error. They
- * meet in two places: among the columns of one chart, when its schema is
- * applied (`applySchema` in schema.ts), and across the whole figure, in the
+ * meet in two places: among the columns of one chart, when its data is
+ * typed (`applySchema` in schema.ts), and across the whole figure, in the
  * type walk's {@link Units}. Every place that sums values checks the unit
  * of the values it sums ({@link checkSummable}).
  */
@@ -60,7 +60,7 @@ export type Quantity = {
    *  Absent: unknown, the variable `name`. */
   unit?: HasUnit;
   /** The column the values were read from, when they were read from one (a
-   *  count or a share was not): what a schema declares a unit for. */
+   *  count or a share was not): what `typed` declares a unit for. */
   column?: string;
   /** Set on the square root of an amount of a quantity, which an area
    *  channel hands its mark ({@link sqrtQuantity}): that quantity. */
@@ -334,7 +334,7 @@ export class UnitVar {
   unit?: HasUnit;
   /** @internal at a root: the quantity names in the class. */
   names: string[];
-  /** @internal at a root: the columns in the class, the keys a schema
+  /** @internal at a root: the columns in the class, the keys `typed`
    *  declares their unit by. */
   columns: string[];
   /** @internal at a root: whether some mark draws one value of the class as
@@ -691,15 +691,15 @@ export class MeasureClash extends Error {
         ? "This chart combines"
         : `The ${axisName ?? (site.axis === 0 ? "x" : "y")} axis combines`;
     const side = (s: ClashSide) => `"${s.unit}" (${quoteList(s.names)})`;
-    // A schema declares a unit by column, so the example names a column of
-    // one side, given the other side's unit. A side with no column is a
-    // count or a share, whose unit no schema declares.
+    // A unit is declared by column (`typed`), so the example names a column
+    // of one side, given the other side's unit. A side with no column is a
+    // count or a share, whose unit no column declares.
     const [named, other] = a.columns.length > 0 ? [a, b] : [b, a];
     const same =
       named.columns.length > 0
         ? `If they are the same kind of quantity, declare the same unit for ` +
-          `their columns in the chart's schema, e.g. ` +
-          `schema: { "${named.columns[0]}": "${other.unit}" }.\n`
+          `their columns with typed, e.g. ` +
+          `typed(rows, { values: { "${named.columns[0]}": "${other.unit}" } }).\n`
         : "";
     return (
       `${subject} two different units, ${side(a)} and ${side(b)} ` +

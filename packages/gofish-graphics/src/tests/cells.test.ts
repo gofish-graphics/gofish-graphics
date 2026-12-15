@@ -31,7 +31,7 @@ import { loadTemporal } from "../ast/calendar";
 import * as Calendar from "../families/calendar";
 import { splitEntries } from "../ast/datumProjection";
 import { field, getValue } from "../ast/data";
-import { partition as srcPartition } from "../lib";
+import { partition as srcPartition, typed as srcTyped } from "../lib";
 import {
   applySchema,
   copyColumnTypes,
@@ -59,6 +59,7 @@ const {
   Domain,
   Trait,
   Unit,
+  typed,
 } = GoFish as any;
 const DistCalendar = (GoFish as any).Calendar;
 const distField = (GoFish as any).field;
@@ -954,14 +955,11 @@ async function main() {
 
   console.log("\n# a split bins over its column type's domain");
   {
-    const rows = await applySchema(
-      [
-        { g: "A", x: 1 },
-        { g: "A", x: 2 },
-        { g: "B", x: 8 },
-      ],
-      {}
-    );
+    const rows = await applySchema([
+      { g: "A", x: 1 },
+      { g: "A", x: 2 },
+      { g: "B", x: 8 },
+    ]);
     // An operator hands each group its rows with their column types, the
     // domain among them (createOperator copies them).
     const groups = splitEntries("g", rows);
@@ -1048,8 +1046,9 @@ async function main() {
       stray
     );
     const times = await applySchema(
-      [{ d: "2024-01-05" }, { d: "2024-03-20" }],
-      { d: SrcUnit.time() }
+      srcTyped([{ d: "2024-01-05" }, { d: "2024-03-20" }], {
+        values: { d: SrcUnit.time() },
+      })
     );
     check(
       "a time column bins into calendar cells in its zone",
@@ -1094,8 +1093,7 @@ async function main() {
       (date) => ({ date, value: 1 })
     );
     const render = async (by: any, x: any = { title: false }) =>
-      await chart(daily, {
-        schema: { date: Unit.time() },
+      await chart(typed(daily, { values: { date: Unit.time() } }), {
         axes: { x, y: false },
       })
         .flow(spread({ by, dir: "x" }))
@@ -1261,13 +1259,15 @@ async function main() {
       date: `2024-${["01-01", "01-08", "01-15", "01-22", "01-29", "02-05"][i]}`,
       value: 1,
     }));
-    const weekDl = await chart(weekDays, {
-      schema: { date: Unit.time() },
-      axes: {
-        x: { title: false, levels: [true, DistCalendar.month] },
-        y: false,
-      },
-    })
+    const weekDl = await chart(
+      typed(weekDays, { values: { date: Unit.time() } }),
+      {
+        axes: {
+          x: { title: false, levels: [true, DistCalendar.month] },
+          y: false,
+        },
+      }
+    )
       .flow(spread({ by: distField("date").bin(DistCalendar.week), dir: "x" }))
       .mark(rect({ w: 20, h: distField("value").sum() }))
       .toDisplayList({ w: 400, h: 100 });
@@ -1315,8 +1315,11 @@ async function main() {
     // unless `divider` asks for them.
     const groupedBy = async (outer: any, x: any) =>
       await chart(
-        daily.flatMap((d) => ["a", "b"].map((g) => ({ ...d, g }))),
-        { schema: { date: Unit.time() }, axes: { x, y: false } }
+        typed(
+          daily.flatMap((d) => ["a", "b"].map((g) => ({ ...d, g }))),
+          { values: { date: Unit.time() } }
+        ),
+        { axes: { x, y: false } }
       )
         .flow(spread({ by: outer, dir: "x" }), spread({ by: "g", dir: "x" }))
         .mark(rect({ w: 10, h: distField("value").sum() }))
@@ -1397,8 +1400,7 @@ async function main() {
 
     // Nested splits that bin the same column partition one value, as one
     // chained key does: the same dividers and the same row gaps.
-    const split = await chart(daily, {
-      schema: { date: Unit.time() },
+    const split = await chart(typed(daily, { values: { date: Unit.time() } }), {
       axes: { x: { title: false }, y: false },
     })
       .flow(
@@ -1596,8 +1598,7 @@ async function main() {
       ["a", "b"].map((s) => ({ g, s, v: 1 }))
     );
     const outerX = async (schema: any) => {
-      const dl = await chart(catRows, {
-        schema,
+      const dl = await chart(typed(catRows, { values: schema }), {
         axes: { x: { title: false }, y: false },
       })
         .flow(spread({ by: "g", dir: "x" }), spread({ by: "s", dir: "x" }))
@@ -1680,10 +1681,10 @@ async function main() {
       date,
       v: 1,
     }));
-    const tableDl = await chart(days, {
-      schema: { date: Unit.time() },
-      axes: { x: { title: false }, y: { title: false } },
-    })
+    const tableDl = await chart(
+      typed(days, { values: { date: Unit.time() } }),
+      { axes: { x: { title: false }, y: { title: false } } }
+    )
       .flow(
         table({
           by: {
@@ -1732,7 +1733,7 @@ async function main() {
     console.log("\n# partition over the parts of a cycle");
     const cycleErr = async (step: any) =>
       await errorOfAsync(() =>
-        chart(days, { schema: { date: Unit.time() }, axes: false })
+        chart(typed(days, { values: { date: Unit.time() } }), { axes: false })
           .flow(partition({ by: distField("date").bin(step), dir: "x" }))
           .mark(rect({ h: 10 }))
           .toDisplayList({ w: 200, h: 100 })
@@ -1767,7 +1768,7 @@ async function main() {
     // the user's levels, with the cycle's unit first.
     const keyErr = async (by: any) =>
       await errorOfAsync(() =>
-        chart(days, { schema: { date: Unit.time() }, axes: false })
+        chart(typed(days, { values: { date: Unit.time() } }), { axes: false })
           .flow(partition({ by, dir: "x" }))
           .mark(rect({ h: 10 }))
           .toDisplayList({ w: 200, h: 100 })
@@ -1805,8 +1806,7 @@ async function main() {
     console.log("\n# a color with no value");
     const heat = async (fill: any) =>
       rectsOf(
-        await chart(days, {
-          schema: { date: Unit.time() },
+        await chart(typed(days, { values: { date: Unit.time() } }), {
           axes: false,
           legend: false,
         })
@@ -1835,8 +1835,7 @@ async function main() {
       (await heat(distField("v").sum())).length === 14 &&
         (await heat(distField("v").count())).length === 14
     );
-    const placed = await chart(days, {
-      schema: { date: Unit.time() },
+    const placed = await chart(typed(days, { values: { date: Unit.time() } }), {
       axes: false,
       legend: false,
     })
@@ -1906,7 +1905,9 @@ async function main() {
       value: 1,
     }));
     const months = rectsOf(
-      await chart(daily, { schema: { date: Unit.time() }, ...noAxes })
+      await chart(typed(daily, { values: { date: Unit.time() } }), {
+        ...noAxes,
+      })
         .flow(
           partition({
             by: distField("date").bin([DistCalendar.year, DistCalendar.month]),
@@ -1933,7 +1934,9 @@ async function main() {
       { date: "2024-03-10", region: "S", value: 3 },
     ];
     const stacked = rectsOf(
-      await chart(regions, { schema: { date: Unit.time() }, ...noAxes })
+      await chart(typed(regions, { values: { date: Unit.time() } }), {
+        ...noAxes,
+      })
         .flow(
           partition({
             by: distField("date")
@@ -2473,7 +2476,7 @@ async function main() {
     // A column with an infinite value has no domain (applySchema), so
     // binning it is an error that names it, and never a loop over cells to
     // the end of the line.
-    const typed = await applySchema([
+    const typedRows = await applySchema([
       { x: 0, a: 0, b: 0 },
       { x: Infinity, a: 1, b: Infinity },
     ]);
@@ -2486,7 +2489,7 @@ async function main() {
         'column "b"',
       ],
     ] as const) {
-      const message = errorOf(() => splitEntries(by as any, typed)) ?? "";
+      const message = errorOf(() => splitEntries(by as any, typedRows)) ?? "";
       check(
         `${name} over an infinite value is an error that names the column`,
         message.includes(column) && message.includes("finite"),

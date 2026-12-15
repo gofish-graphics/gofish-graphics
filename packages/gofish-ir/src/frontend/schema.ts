@@ -168,8 +168,16 @@ export type DataIR = TableRef | SelectRefIR | { type: "previous-tier" };
 
 /** A reference to one of a document's `tables`, by id: a chart's rows of
  *  its own. A bridge call's reply names the rows a callback returned the
- *  same way. */
-export type TableRef = { type: "table"; id: string };
+ *  same way. `values` is the column types the rows were typed with
+ *  (`typed(rows, { values })`), keyed by column name, each in its wire
+ *  form, a record keyed by trait name (e.g. `{ HasLevels: { levels } }`).
+ *  The types are on the reference, not on the table, so one table can be
+ *  typed differently by two charts. */
+export type TableRef = {
+  type: "table";
+  id: string;
+  values?: Record<string, Record<string, unknown>>;
+};
 
 // ---------------------------------------------------------------------------
 // Operators
@@ -202,14 +210,6 @@ export interface DeriveOperator
     OperatorFlagsIR {
   type: "derive";
   lambdaId?: string;
-  /** The column types of the derive's result, keyed by column name, in the
-   *  wire form of a chart's `schema` (e.g. `{ HasLevels: { levels } }`). They
-   *  type the result over the types it keeps or infers, and convert values
-   *  as a chart's schema does. A transform (e.g. Python's `bin`) writes the
-   *  quantities of its output columns here (`{ HasQuantity: { name } }`), since the
-   *  column types the JS-side array carries can't ride the rows across the
-   *  derive RPC. */
-  schema?: Record<string, Record<string, unknown>>;
 }
 
 /**

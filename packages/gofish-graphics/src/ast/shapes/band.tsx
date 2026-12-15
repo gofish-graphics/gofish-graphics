@@ -761,7 +761,7 @@ export function bandOfRows(
         `[gofish] ${mark}({ ${parameter.name} }): the parameter must be a ` +
           `number or a time, but a row${where} has ${JSON.stringify(ti)}. ` +
           `Use a numeric column, a time column (declare it with ` +
-          `Unit.time() in the chart's schema), or the connector form ` +
+          `Unit.time() with typed), or the connector form ` +
           `(${mark}() after a spread or scatter over the levels).`
       );
     if (typeof vi !== "number")

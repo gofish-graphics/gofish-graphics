@@ -77,7 +77,7 @@ import {
   type ConstraintRef,
   type ConstraintSpec,
 } from "../ast/constraints";
-import { copyColumnTypes } from "../ast/schema";
+import { copyColumnTypes, typed, type ValueEntry } from "../ast/schema";
 import { Frontend } from "gofish-ir";
 
 export type { ChartBuilder, Mark, Operator };
@@ -222,6 +222,17 @@ export async function callBridge(
   return { reply: { ...reply, tables }, inputRefs };
 }
 
+/** The rows a table reference names, typed with its `values`, when it has
+ *  them (each a record of traits, which `typed` reads as it is). A bridge
+ *  call's reply names the rows a callback returned the same way. */
+export const typedRows = (
+  rows: unknown[],
+  ref: Frontend.TableRef
+): unknown[] =>
+  ref.values === undefined
+    ? rows
+    : typed(rows, { values: ref.values as Record<string, ValueEntry> });
+
 /**
  * Call a derive or an accessor through `bridge` and return the list its
  * reply names, as the bridge decoded it (rows may carry column types,
@@ -235,16 +246,17 @@ export async function callForRows(
 ): Promise<any[]> {
   if (rows.length === 0) return [];
   const { reply } = await callBridge(bridge, lambdaId, rows);
-  // A derive's or an accessor's reply names a table by contract.
-  const { id } = reply.root as Frontend.TableRef;
-  const result = reply.tables?.[id];
+  // A derive's or an accessor's reply names a table by contract, with the
+  // column types the callback typed its rows with (`typed`), if any.
+  const ref = reply.root as Frontend.TableRef;
+  const result = reply.tables?.[ref.id];
   if (result === undefined) {
     throw new Error(
       `callback ${lambdaId} answered without the table of rows its root ` +
         `names (${JSON.stringify(reply.root)})`
     );
   }
-  return result;
+  return typedRows(result, ref);
 }
 
 /**
@@ -366,7 +378,8 @@ export const OPERATOR_BUILDERS: Record<
   (opts: Record<string, any>, bridge?: DeriveBridge) => Operator<any, any>
 > = {
   // The IR names a Python lambda: the rebuilt operator calls it through the
-  // bridge and types the returned rows by the operator's `schema`.
+  // bridge, and types the returned rows as a JS function's result, with the
+  // types the reply carries.
   derive: (opts, bridge) => {
     const lambdaId = opts.lambdaId;
     if (!lambdaId) {
@@ -388,11 +401,7 @@ export const OPERATOR_BUILDERS: Record<
       );
     }
     // Data always flows as a list, so the lambda gets the list itself.
-    // `derive` types what it returns with `schema`, as it does a JS
-    // function's result.
-    return derive((d: any[]) => callForRows(bridge, lambdaId, d), {
-      schema: opts.schema,
-    });
+    return derive((d: any[]) => callForRows(bridge, lambdaId, d));
   },
   // The IR names the layer to resolve against as a string; the factory takes
   // a selection.

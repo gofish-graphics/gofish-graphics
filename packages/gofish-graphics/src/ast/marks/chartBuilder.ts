@@ -4,7 +4,7 @@ import { GoFishNode } from "../_node";
 import { checkLengths, type LengthValue } from "../length";
 import { CoordinateTransform } from "../coordinateTransforms/coord";
 import { type ColorConfig } from "../colorSchemes";
-import { applySchema, type SchemaEntry } from "../schema";
+import { applySchema } from "../schema";
 import { withKindValues } from "../strategyKind";
 import { rowsReached } from "../datumProjection";
 import type { AxesOptions, LegendOptions } from "../gofish";
@@ -110,17 +110,6 @@ export type ChartOptions = {
    * own axis for it. A key that names no unit under the chart is an error.
    */
   scales?: Scales;
-  /**
-   * Column types, keyed by column name: the traits each column has (#984),
-   * e.g. `{ response: Unit({ domain: Domain.discrete(LEVELS), traits: [Trait.diverging()] }) }`.
-   * A column with levels (`HasLevels`, a unit's `domain`) splits in the
-   * order of its levels, and a value outside them is an error where the
-   * levels are used; a stack over a column with `HasMidpoint` puts its 0 at the
-   * midpoint of the order. A time column (in `Unit.time()`)
-   * becomes epoch milliseconds and gets a calendar axis; a column of JS
-   * `Date` values is a time column without a schema entry. See schema.ts.
-   */
-  schema?: Record<string, SchemaEntry>;
 };
 
 /**
@@ -1106,8 +1095,8 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
 
   /** The data this chart's mark gets, resolved where it enters. A selection
    *  (`ref`/`selectAll`) resolves to its list of refs. A list, of rows or of
-   *  those refs, is typed with the chart's schema (plus the time columns
-   *  inferred from `Date` values): a copy carrying the column types, which
+   *  those refs, is typed with the column types it carries (`typed`, plus the
+   *  time columns inferred from `Date` values): a copy carrying them, which
    *  every operator reads off the data it splits. An empty scope has no data
    *  of its own: inside `.layer(...)` it is given the previous tier's marks
    *  (`withData`) before it resolves, so it reaches here only when rendered
@@ -1115,16 +1104,11 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
   private async resolveData(): Promise<unknown> {
     if (this.usesPreviousLayerMarks()) return this.state.data;
     if (!(this.state.data instanceof GoFishRef))
-      return applySchema(this.state.data as any, this.state.options?.schema);
+      return applySchema(this.state.data as any);
     // A list of refs stands for the rows of the marks it names: its columns'
     // domains are over those rows.
     const refs = resolveRefData(this.state.data, this.state.layerContext);
-    return applySchema(
-      refs as any,
-      this.state.options?.schema,
-      undefined,
-      rowsReached(refs)
-    );
+    return applySchema(refs as any, undefined, rowsReached(refs));
   }
 
   withLayerContext(layerContext: LayerContext): ChartBuilder<TInput, TOutput> {
@@ -1198,7 +1182,6 @@ const CHART_OPTION_KEYS = new Set([
   "padding",
   "scales",
   "effect",
-  "schema",
 ]);
 
 /** True when `x` is an options-shaped object (used to tell `chart(options)`

@@ -19,6 +19,7 @@ import {
   stack,
   Serialize,
   Unit,
+  typed,
 } from "../lib";
 import { Frontend } from "gofish-ir";
 import {
@@ -720,11 +721,10 @@ check(
     formatValue(t, ny)
   );
   // Through a chart: the column's Unit.time({ zone }) decides the zone.
-  const dl = await chart([{ day: t, n: 1 }], {
-    w: 100,
-    h: 100,
-    schema: { day: Unit.time({ zone: ny }) },
-  })
+  const dl = await chart(
+    typed([{ day: t, n: 1 }], { values: { day: Unit.time({ zone: ny }) } }),
+    { w: 100, h: 100 }
+  )
     .flow(spread({ by: "day", dir: "x" }))
     .mark(rect({ h: "n" }).tooltip(["day", "n"]))
     .toDisplayList({});

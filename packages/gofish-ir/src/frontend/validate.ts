@@ -235,7 +235,13 @@ function walkData(node: unknown, path: string, ctx: Context): void {
             message: `names table ${JSON.stringify(v)}, which the document's tables do not hold`,
           });
       });
-      rejectUnknown(node, ["type", "id"], path, ctx);
+      optionalField(node, "values", path, ctx, (v, p) => {
+        expectObject(v, p, ctx);
+        if (isObject(v))
+          for (const [column, type] of Object.entries(v))
+            expectObject(type, `${p}.${column}`, ctx);
+      });
+      rejectUnknown(node, ["type", "id", "values"], path, ctx);
       return;
     case "select":
       walkSelectRef(node, path, ctx);

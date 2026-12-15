@@ -330,9 +330,15 @@ export const FRONTEND_IR_JSON_SCHEMA = {
           properties: {
             type: { const: "table" },
             id: { type: "string" },
+            values: {
+              type: "object",
+              additionalProperties: { type: "object" },
+              description:
+                "The column types the rows were typed with (typed(rows, { values })), keyed by column name, each a record keyed by trait name.",
+            },
           },
           description:
-            "Rows of the chart's own, by id: they travel beside the IR (a document's tables, or a Python host's Arrow tables).",
+            "Rows of the chart's own, by id: they travel beside the IR (a document's tables, or a Python host's Arrow tables), with the column types they were typed with.",
         },
         { $ref: "#/$defs/SelectRefIR" },
         {

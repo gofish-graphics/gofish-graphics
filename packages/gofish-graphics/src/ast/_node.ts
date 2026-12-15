@@ -211,7 +211,7 @@ export type ColorUnit = {
 };
 
 /** The unit a color value comes from, which keys its scale within a scope
- *  (`GoFishNode.resolveColorScale`): the unit its column's schema declares
+ *  (`GoFishNode.resolveColorScale`): the unit its column's type declares
  *  (by its name, or, for a unit of levels, by the levels, which compare by
  *  value since each column read from the wire has its own copy, #1197),
  *  else its column, since a bare column is its own unit (#1114). Values
@@ -1608,7 +1608,7 @@ export class GoFishNode {
         // The domain lists its values in first-seen order, or in the order
         // of their columns' levels when every value comes from a column
         // with declared levels and those levels are the same list, so the
-        // legend follows the order the schema declares. Levels compare by
+        // legend follows the order the column types declare. Levels compare by
         // value: each column read from the wire has its own copy of its
         // unit's levels.
         // TODO(#996): a diverging palette driven by HasMidpoint.

@@ -35,6 +35,7 @@ const {
   Baseline,
   field,
   v,
+  typed,
 } = GoFish as any;
 
 declare const process: { exit(code: number): never };
@@ -121,14 +122,16 @@ async function main() {
       ["the order", "r"],
       ["field(...).reverse()", field("r").reverse()],
     ] as const) {
-      const dl = await chart(rows, {
-        schema: {
-          r: Unit({
-            domain: Domain.discrete(LEVELS5),
-            traits: [Trait.diverging()],
-          }),
-        },
-      })
+      const dl = await chart(
+        typed(rows, {
+          values: {
+            r: Unit({
+              domain: Domain.discrete(LEVELS5),
+              traits: [Trait.diverging()],
+            }),
+          },
+        })
+      )
         .flow(spread({ by: "q", dir: "y" }), stack({ by, dir: "x" }))
         .mark(rect({ w: "n" }))
         .toDisplayList({ w: 300, h: 200 });
@@ -150,18 +153,20 @@ async function main() {
     // parts (D, N) happen to follow the order.
     const sorted = await errorOf(() =>
       chart(
-        [
-          { q: "q1", r: "D", n: 1 },
-          { q: "q1", r: "N", n: 2 },
-        ],
-        {
-          schema: {
-            r: Unit({
-              domain: Domain.discrete(LEVELS5),
-              traits: [Trait.diverging()],
-            }),
-          },
-        }
+        typed(
+          [
+            { q: "q1", r: "D", n: 1 },
+            { q: "q1", r: "N", n: 2 },
+          ],
+          {
+            values: {
+              r: Unit({
+                domain: Domain.discrete(LEVELS5),
+                traits: [Trait.diverging()],
+              }),
+            },
+          }
+        )
       )
         .flow(stack({ by: field("r").sort(), dir: "x" }))
         .mark(rect({ w: "n" }))
@@ -187,14 +192,16 @@ async function main() {
       ...LEVELS5.map((r, i) => ({ q: "q1", r, n: counts[i] })),
       { q: "q2", r: "SA", n: 5 },
     ];
-    const dl = await chart(rows, {
-      schema: {
-        r: Unit({
-          domain: Domain.discrete(LEVELS5),
-          traits: [Trait.diverging(2.25)],
-        }),
-      },
-    })
+    const dl = await chart(
+      typed(rows, {
+        values: {
+          r: Unit({
+            domain: Domain.discrete(LEVELS5),
+            traits: [Trait.diverging(2.25)],
+          }),
+        },
+      })
+    )
       .flow(
         spread({ by: "q", dir: "y" }),
         stack({ by: field("r").reverse(), dir: "x" })
@@ -371,13 +378,13 @@ async function main() {
       { q: "q2", r: "SA", n: 25 },
     ];
     const levels = (traits: unknown[] = []) => ({
-      schema: { r: Unit({ domain: Domain.discrete(LEVELS5), traits }) },
+      r: Unit({ domain: Domain.discrete(LEVELS5), traits }),
     });
     // The parts' boxes, without the axis, and without the ids a render
     // numbers its nodes by.
-    const bars = async (options: object, stackOpts: object, rows = likert) =>
+    const bars = async (values: object, stackOpts: object, rows = likert) =>
       partsOf(
-        await chart(rows, options)
+        await chart(typed(rows, { values }))
           .flow(
             spread({ by: "q", dir: "y" }),
             stack({ by: "r", dir: "x", ...stackOpts })
@@ -486,12 +493,10 @@ async function main() {
       { q: "q2", r: "A", n: 20 },
       { q: "q2", r: "SA", n: 25 },
     ];
-    const levels = {
-      schema: { r: Unit({ domain: Domain.discrete(LEVELS5) }) },
-    };
-    const rows = async (spreadOpts: object, data = likert, options = {}) =>
+    const levels = { r: Unit({ domain: Domain.discrete(LEVELS5) }) };
+    const rows = async (spreadOpts: object, data = likert, values = {}) =>
       partsOf(
-        await chart(data, { axes: false, legend: false, ...options })
+        await chart(typed(data, { values }), { axes: false, legend: false })
           .flow(
             spread({ by: "q", dir: "y" }),
             spread({ by: "r", dir: "x", spacing: 3, ...spreadOpts })

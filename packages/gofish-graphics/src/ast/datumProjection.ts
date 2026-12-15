@@ -732,8 +732,8 @@ export function splitEntries<T extends Record<string, any>>(
   }
   // A binned key's groups are its cells, in order, empty ones included
   // (`binEntries`). Any other key's are its values, in order of first
-  // appearance, or in the order of the column's levels when the chart's
-  // `schema` declares them (HasLevels). The groups have an order when the
+  // appearance, or in the order of the column's levels when the data's
+  // column types declare them (HasLevels). The groups have an order when the
   // levels are ordered (HasOrder). The ops below reorder from there.
   const binned = binKey(by, d);
   const column = fieldNameOf(by);

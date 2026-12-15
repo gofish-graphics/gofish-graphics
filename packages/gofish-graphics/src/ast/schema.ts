@@ -12,7 +12,7 @@ import { isDistData } from "./dist";
 import { Frontend } from "gofish-ir";
 
 /**
- * Column types (#984): `chart(data, { schema })` declares, per column, the
+ * Column types (#984): `typed(rows, { values })` declares, per column, the
  * traits its values have (`HasLevels`, `HasUnit`, ...). The
  * engine reasons over the traits, never over the builder words that declare
  * them:
@@ -45,8 +45,8 @@ import { Frontend } from "gofish-ir";
  *    in the type walk across the figure. A time is a column in a unit read
  *    on a calendar: `Unit.time({ zone })`, the instant, whose `zone` is a
  *    parameter of the unit. A column of JS `Date` values is in it without a
- *    schema entry. Its values become epoch milliseconds (UTC) when the
- *    schema is applied, and an axis over them is a time axis whose ticks are
+ *    `values` entry. Its values become epoch milliseconds (UTC) when the
+ *    chart types its data, and an axis over them is a time axis whose ticks are
  *    calendar cells (calendar.ts). An instant has no zero.
  *  - {@link HasQuantity}: what the column's values are amounts of, its
  *    quantity, when that is not the column's name. Declared with the
@@ -76,12 +76,14 @@ import { Frontend } from "gofish-ir";
  *
  * A column type is a record keyed by trait name, so a later trait (`HasZero`,
  * `HasCycle`, ...) is one more optional key. The record is also the wire form:
- * {@link columnTypeOf} turns every schema entry into it, {@link schemaToWire}
- * writes it, and `chart` accepts it as is (that is what arrives from Python,
- * which turns its entries into it the same way).
+ * {@link columnTypeOf} turns every `values` entry into it, `toJSON` writes
+ * the records a data array carries, and `typed` accepts them as they are
+ * (that is what arrives from Python, which turns its entries into them the
+ * same way).
  *
- * The types ride the chart's data ARRAY under {@link COLUMN_TYPES}, so an
- * operator reads a column's type off the data it splits.
+ * The types ride the data ARRAY under {@link COLUMN_TYPES}: {@link typed}
+ * writes them there, `chart` and `derive` read them off the data they are
+ * handed, and an operator reads a column's type off the data it splits.
  */
 
 /** One level of a column with a declared domain. */
@@ -209,7 +211,7 @@ const isEpochMs = (v: unknown): boolean =>
  *    calendar (one with a `zone`), an instant: epoch milliseconds (a finite
  *    number) or a valid `Date`. A `Date` is an instant, so turning it into
  *    epoch milliseconds reinterprets nothing; a string is not one, since
- *    reading it needs a zone (only a `schema` annotation converts strings).
+ *    reading it needs a zone (only a `typed` entry converts strings).
  *    And a distribution over such amounts (dist.ts's `DistData`, what
  *    `derive(kde(x))` puts in the column), so the column keeps its unit.
  *  - `HasQuantity`: anything; a name says nothing about the values.
@@ -501,7 +503,7 @@ function unitTypeOf(name: string | undefined, options: UnitOptions): UnitType {
  *  an offset is a wall-clock time in `zone`), a `Date`, or epoch
  *  milliseconds, and an axis over it is a time axis. Instants do not add up;
  *  a difference of two is in {@link Unit.duration}. A column of JS `Date`
- *  values is in `Unit.time()` without a schema entry. */
+ *  values is in `Unit.time()` without a `typed` entry. */
 Unit.time = ({ zone = "UTC" }: { zone?: string } = {}): UnitDefinition =>
   new UnitDefinition({ HasUnit: { ...INSTANT, zone } });
 
@@ -509,7 +511,7 @@ Unit.time = ({ zone = "UTC" }: { zone?: string } = {}): UnitDefinition =>
  *  ({@link Unit.time}). Durations add up. */
 Unit.duration = new UnitDefinition({ HasUnit: DURATION });
 
-/** A column record in `chart`'s `schema`: the quantity the column's values
+/** A column record in `typed`'s `values`: the quantity the column's values
  *  are amounts of (`name`, `HasQuantity`), and the unit they are in
  *  (`unit`): a {@link Unit} definition, which gives the column every trait
  *  of the unit's type ({@link UnitType}), or a unit's name alone. */
@@ -518,13 +520,13 @@ export type ColumnRecord = { name?: string; unit?: Unit | string };
 /** The keys a {@link ColumnRecord} takes. */
 const RECORD_KEYS: readonly string[] = ["name", "unit"];
 
-/** What `chart`'s `schema` option takes per column: a column record, or
+/** What `typed`'s `values` takes per column: a column record, or
  *  one of its two shorthands: a {@link Unit} for `{ unit }`, and a unit's name for
  *  `{ unit: name }`. The engine also reads the record of traits every entry
  *  stands for (the wire form, which Python sends), which is not a user form.
  *  A column's domain ({@link HasDomain}) is computed from its values;
  *  declaring one is not supported yet. */
-export type SchemaEntry =
+export type ValueEntry =
   | Unit
   | string
   | ColumnRecord
@@ -535,10 +537,10 @@ export type SchemaEntry =
 const unitType = (unit: Unit | string): ColumnType =>
   typeof unit === "string" ? { HasUnit: { unit, symbol: unit } } : unit.type;
 
-/** The record of traits a schema entry stands for, before any check: a
+/** The record of traits a `values` entry stands for, before any check: a
  *  unit's ({@link unitType}), a column record's, or the record itself (the
  *  wire form). An object with any other key throws. */
-function traitsOf(who: string, entry: SchemaEntry): ColumnType {
+function traitsOf(who: string, entry: ValueEntry): ColumnType {
   if (entry instanceof UnitDefinition || typeof entry === "string")
     return unitType(entry);
   if (entry === null || typeof entry !== "object")
@@ -677,32 +679,20 @@ function checkWireRecord(who: string, type: Record<string, unknown>): void {
   );
 }
 
-/** A schema as the wire carries it: each entry's record of traits
- *  ({@link traitsOf}), as Python's `chart` writes it. */
-export const schemaToWire = (
-  schema: Record<string, SchemaEntry>
-): Record<string, ColumnType> =>
-  Object.fromEntries(
-    Object.entries(schema).map(([column, entry]) => [
-      column,
-      traitsOf(`schema: column "${column}"`, entry),
-    ])
-  );
-
-/** The record a schema entry stands for ({@link traitsOf}), checked for the
+/** The record a `values` entry stands for ({@link traitsOf}), checked for the
  *  rules `Unit` enforces (a record from the wire, as Python sends it, is
  *  not a `Unit`): its levels must fit ({@link checkLevelsFit}), an order
  *  needs levels, and a midpoint needs an order and must lie on it, with the
  *  same check `Trait.diverging()` runs. */
-export function columnTypeOf(column: string, entry: SchemaEntry): ColumnType {
-  const who = `schema: column "${column}"`;
+export function columnTypeOf(column: string, entry: ValueEntry): ColumnType {
+  const who = `typed: column "${column}"`;
   const type = traitsOf(who, entry);
   if (type.HasDomain !== undefined)
     throw new Error(
       `${who} declares HasDomain ${JSON.stringify(type.HasDomain)}, but ` +
         `declaring a column's domain is not supported yet: a column's ` +
         `domain is computed from its values. Drop HasDomain from the ` +
-        `schema.`
+        `column's entry.`
     );
   checkLevelsFit(who, type);
   if (type.HasOrder !== undefined && type.HasLevels === undefined)
@@ -803,18 +793,69 @@ const showLevel = (level: unknown): string =>
  *  stray value goes. */
 export function strayLevelsError(column: string, strays: unknown[]): Error {
   return new Error(
-    `schema: column "${column}" has ${strays.length === 1 ? "a value" : "values"} ` +
+    `typed: column "${column}" has ${strays.length === 1 ? "a value" : "values"} ` +
       `outside its levels: ${strays.map(showLevel).join(", ")}. HasLevels ` +
       `(declared with a unit's \`domain\`) lists every level of the ` +
       `column, so add ${strays.length === 1 ? "it" : "them"} to the levels, ` +
-      `filter those rows out, or, if a derive changed the values, annotate ` +
-      `the derive's result type with \`derive(fn, { schema })\`.`
+      `filter those rows out, or, if a derive changed the values, type ` +
+      `the derive's result: \`derive((rows) => typed(..., { values }))\`.`
   );
 }
 
+/** What `typed` takes besides the rows: `values`, the types of the columns
+ *  that hold the rows' values, keyed by column name ({@link ValueEntry}). */
+export type TypedOptions = { values?: Record<string, ValueEntry> };
+
+/** The options {@link typed} takes. */
+const TYPED_OPTIONS: readonly string[] = ["values"];
+
 /**
- * Type `rows` with `schema`: a copy of the array carrying the column types.
- * The types are, each winning over the one before:
+ * `rows`, typed: a copy of the array carrying the column types `values`
+ * declares, over the types `rows` already carries (a declared column's
+ * type replaces the one it had). Each entry is checked here, as it is
+ * written ({@link columnTypeOf}). The copy leaves the caller's array
+ * untyped, so one array can feed charts typed differently, and shares its
+ * rows.
+ *
+ * It only writes the types down. `chart` and `derive` read them off the
+ * data they are handed, where {@link applySchema} turns a time column's
+ * values into epoch milliseconds and computes each column's domain.
+ */
+export function typed<T>(rows: readonly T[], options: TypedOptions = {}): T[] {
+  if (!Array.isArray(rows))
+    throw new Error(
+      `typed: the data must be a list of rows, got ${
+        rows === null ? "null" : typeof rows
+      }.`
+    );
+  if (options === null || typeof options !== "object" || Array.isArray(options))
+    throw new Error(
+      `typed: the options must be { values }, got ${String(options)}.`
+    );
+  const unknown = Object.keys(options).filter(
+    (k) => !TYPED_OPTIONS.includes(k)
+  );
+  if (unknown.length > 0)
+    throw new Error(
+      `typed has the unknown ${unknown.length === 1 ? "option" : "options"} ` +
+        `${unknown.map((k) => JSON.stringify(k)).join(", ")}. It takes ` +
+        `values: typed(rows, { values: { date: Unit.time() } }).`
+    );
+  const { values = {} } = options;
+  if (!Frontend.isPlainObject(values))
+    throw new Error(
+      `typed: values must be a record of column types, keyed by column ` +
+        `name, got ${String(values)}.`
+    );
+  const types: ColumnTypes = { ...getColumnTypes(rows) };
+  for (const [column, entry] of Object.entries(values))
+    types[column] = columnTypeOf(column, entry);
+  return setColumnTypes([...rows], types);
+}
+
+/**
+ * Type `rows` for an operator to read: a copy of the array carrying the
+ * column types. The types are, each winning over the one before:
  *
  *  1. `inherited` (an operator's input's, for its result), but its domains
  *     ({@link HasDomain}), each kept only
@@ -825,18 +866,17 @@ export function strayLevelsError(column: string, strays: unknown[]): Error {
  *     A time column of `Date`s fits its inherited time, zone and all, and
  *     its Dates become epoch milliseconds below. Fitting reads values, not
  *     meanings: a time recoded to plain numbers (years) still fits, since
- *     any finite number is epoch milliseconds (#1089); `schema` fixes it.
- *  2. The types the array already carries, but their domains.
- *  3. `schema`'s.
+ *     any finite number is epoch milliseconds (#1089); `typed` fixes it.
+ *  2. The types the array carries ({@link typed}'s, or a host decode's),
+ *     but their domains.
  *
- * A column none of these type is a time column (in `Unit.time()`, UTC) when
+ * A column neither types is a time column (in `Unit.time()`, UTC) when
  * its first non-null value is a JS `Date` (a column is a key of the first
  * row): inference is local, from the value alone, and a missing value says
  * nothing about the column. Strings and numbers are never inferred as time;
  * they need `Unit.time()`. Every time column's values become epoch milliseconds (see
  * {@link toEpochMs}); the rows are copied only when some value is not one
- * already. The copy leaves the caller's array untagged, so one array can
- * feed charts with different schemas.
+ * already. The copy leaves the caller's array untagged.
  *
  * Then every column whose values are all finite numbers (missing values
  * aside, a time's values as epoch milliseconds) gets its domain
@@ -844,7 +884,7 @@ export function strayLevelsError(column: string, strays: unknown[]): Error {
  * the rows typed here, or, for a list of refs (`chart(selectAll(...))`), in
  * `reached`, the rows they stand for. So the domain is decided once, here,
  * for every split after it; a `derive`'s result gets its own, and never its
- * input's. A `schema` that declares a domain is an error
+ * input's. A `typed` entry that declares a domain is an error
  * ({@link columnTypeOf}): declaring one is not supported yet.
  *
  * It does not check the values against an order: a value outside an order is
@@ -853,7 +893,6 @@ export function strayLevelsError(column: string, strays: unknown[]): Error {
  */
 export async function applySchema<T>(
   rows: T[],
-  schema: Record<string, SchemaEntry> = {},
   inherited?: ColumnTypes,
   reached?: readonly unknown[]
 ): Promise<T[]> {
@@ -881,9 +920,6 @@ export async function applySchema<T>(
   for (const [column, ownType] of Object.entries(own ?? {})) {
     const type = withoutDomain(ownType);
     if (type !== undefined) types[column] = type;
-  }
-  for (const [column, entry] of Object.entries(schema)) {
-    types[column] = columnTypeOf(column, entry);
   }
   meetChartUnits(types);
   // Date inference, in one pass over the rows: each untyped column of the
@@ -945,7 +981,7 @@ export async function applySchema<T>(
 }
 
 /**
- * The units of one chart's column types (its schema, and the types its data
+ * The units of one chart's column types (the types its data
  * carries or inherits) meet, in place: every column in units of one name is
  * in one unit, so their traits meet by THE rule (`meetUnitTraits` in
  * measure.ts). Two definitions that disagree throw, and a column whose unit
@@ -1043,7 +1079,7 @@ function checkZone(column: string, zone: string): void {
     knownZones.add(zone);
   } catch {
     throw new Error(
-      `schema: column "${column}" has the time zone ${JSON.stringify(zone)}, ` +
+      `typed: column "${column}" has the time zone ${JSON.stringify(zone)}, ` +
         `which is not an IANA time zone (e.g. "UTC", "America/New_York").`
     );
   }
@@ -1081,7 +1117,7 @@ export function toEpochMs(v: unknown, zone: string, column: string): unknown {
     }
   }
   throw new Error(
-    `schema: column "${column}" is a time (Unit.time()), but has the value ` +
+    `typed: column "${column}" is a time (Unit.time()), but has the value ` +
       `${typeof v === "string" ? JSON.stringify(v) : String(v)}, which is not ` +
       `an ISO 8601 date or date-time ("2024-03-05", "2024-03-05T14:30:00Z"), ` +
       `a Date, or epoch milliseconds.`
@@ -1169,7 +1205,7 @@ export function stackBaseline(
         (levels === undefined
           ? `its \`by\` column declares no order to place a missing part by. ` +
             `Declare the column's levels with \`Domain.discrete(levels)\` in ` +
-            `the chart's \`schema\`, or name a part the ${operator} has.`
+            `its \`typed\` entry, or name a part the ${operator} has.`
           : `${showLevel(given.part)} is not one of the levels of its \`by\` ` +
             `column (${levels.levels.map(showLevel).join(", ")}).`)
     );
