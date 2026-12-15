@@ -286,7 +286,7 @@ color ops returns at once, before any parsing, since every data-bound color goes
 ### Roles and themes
 
 `ast/roles.ts` declares two units with `Unit`: `Tone` (`ink`, `muted`,
-`accent`, `paper`) and `TextStyle` (`caption`, `label`, `dataLabel`, `body`,
+`accent`, `background`) and `TextStyle` (`caption`, `label`, `dataLabel`, `body`,
 `subtitle`, `title`, ordered). The
 default options of marks and guides are fixed values of them
 (`DEFAULT_TONE`): a rect's fill is `Tone("accent")`, a text's
@@ -315,7 +315,9 @@ label's color) read a role with `node.roleColor(value)`.
 `checkScaleKeys` accepts the keys `tone` and `textStyle` under any chart,
 since the guides elaborated after it read them.
 
-`Tone("paper")` paints nothing yet: no scope draws a page.
+A theme draws no page: a chart's or a layer's `background` draws one
+(`backgroundRing` in `axes/elaborate.tsx`), and `Tone("background")`
+there is read in the node's own statements.
 
 ### Fonts
 

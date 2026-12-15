@@ -43,11 +43,11 @@ export default meta;
  *  size is written. The axes and the bar labels read the same styles. The
  *  page color is the container's background, set by hand: a theme draws no
  *  page yet. */
-const seafoodFigure = (scales: object, w: number, paper?: string) => {
+const seafoodFigure = (scales: object, w: number, page?: string) => {
   const container = initializeContainer();
   container.style.display = "inline-block";
-  if (paper) {
-    container.style.background = paper;
+  if (page) {
+    container.style.background = page;
     container.style.padding = "16px";
   }
   layer({ scales }, [
@@ -76,7 +76,7 @@ const seafoodFigure = (scales: object, w: number, paper?: string) => {
           rect({
             h: "count",
             fill: "species",
-            ...(paper ? { stroke: Tone("paper"), strokeWidth: 1 } : {}),
+            ...(page ? { stroke: Tone("background"), strokeWidth: 1 } : {}),
           })
         ),
       text({
@@ -116,7 +116,7 @@ export const TypePrint: StoryObj = {
             ink: "#3b2a1e",
             muted: "#8a7c6d",
             accent: "#c27a54",
-            paper: "#f6f1e7",
+            background: "#f6f1e7",
           }),
         },
         textStyle: {
@@ -154,14 +154,14 @@ const totals = lakeTotals.map((d) => ({
 
 /** The highlight, on the real API: the palette maps the data onto roles,
  *  and the theme spread into `scales` states the roles' colors. The dark
- *  story draws the page in the theme's paper (`background`). */
+ *  story draws the page in the theme's background tone (`background`). */
 const highlight = (theme: object, page = false) => {
   const container = initializeContainer();
   container.style.display = "inline-block";
   chart(totals, {
     w: 360,
     h: 220,
-    ...(page ? { background: Tone("paper") } : {}),
+    ...(page ? { background: Tone("background") } : {}),
     scales: {
       ...theme,
       top: {
@@ -1058,7 +1058,7 @@ export const RowAt: StoryObj = {
 
 // One panel in the dark theme: `Theme.dark` spread into the right chart's
 // `scales` restyles its bars and axes; the left chart keeps the light theme
-// around it. Its `background` draws the page in the dark theme's paper,
+// around it. Its `background` draws the page in the dark theme's background tone,
 // under its axes too.
 const lakeBars = (scales: object, background?: ReturnType<typeof Tone>) =>
   chart(totals, { w: 240, h: 160, scales, ...(background ? { background } : {}) })
@@ -1070,7 +1070,7 @@ export const ThemeOnePanel: StoryObj = {
     const container = initializeContainer();
     spread({ dir: "x", spacing: 40 }, [
       lakeBars({}),
-      lakeBars({ ...Theme.dark }, Tone("paper")),
+      lakeBars({ ...Theme.dark }, Tone("background")),
     ]).render(container, {});
     return container;
   },

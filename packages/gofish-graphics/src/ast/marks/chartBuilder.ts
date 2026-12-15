@@ -99,7 +99,7 @@ export type ChartOptions = {
   /** A page under the chart's whole box, its axes, titles, legend and
    *  labels included: a rect painted with this paint, nested around the
    *  chart and drawn below it (`elaborateChrome`). A role such as
-   *  `Tone("paper")` is read in the chart's own `scales`. Default none: the
+   *  `Tone("background")` is read in the chart's own `scales`. Default none: the
    *  chart is transparent. */
   background?: PaintValue;
   /** A filter over the whole figure, its axes, titles and legend included

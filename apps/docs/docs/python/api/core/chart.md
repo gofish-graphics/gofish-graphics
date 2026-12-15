@@ -441,11 +441,11 @@ panels.
 
 `background` draws a page under the chart's whole box: its plot, axes,
 titles, legend and labels. It takes a color, a role or a pattern. A role is
-read in the chart's own `scales`, so the dark theme's paper is dark.
+read in the chart's own `scales`, so the dark theme's page is dark.
 
 ```python
 (
-    chart(totals, background=Tone("paper"), scales={**Theme.dark})
+    chart(totals, background=Tone("background"), scales={**Theme.dark})
     .flow(spread(by="lake", dir="x"))
     .mark(rect(h="count"))
 )

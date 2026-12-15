@@ -16,10 +16,10 @@ import { discrete } from "../families/domain";
 import { ordered } from "../families/trait";
 
 /** The tones of a figure: `ink` (text and lines), `muted` (guides and
- *  secondary text), `accent` (a mark with no fill of its own), `paper`
+ *  secondary text), `accent` (a mark with no fill of its own), `background`
  *  (the page). `scales: { tone: { color } }` states their colors. */
 export const Tone = Unit("tone", {
-  domain: discrete(["ink", "muted", "accent", "paper"]),
+  domain: discrete(["ink", "muted", "accent", "background"]),
 });
 
 /** The text styles of a figure, smallest to largest: `caption` (tick and

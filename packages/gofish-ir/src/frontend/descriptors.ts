@@ -1519,7 +1519,7 @@ export const CHART_OPTIONS: FieldGroup = group({
   },
   background: {
     type: PALETTE_PAINT,
-    doc: "The page under the chart's whole box, its axes, titles, legend and labels included: a color, a role such as Tone(\"paper\"), read in the chart's own `scales`, or a pattern. It is a rect nested around the chart with no padding and painted below it. Omitted, the chart has no page and what is under it shows through.",
+    doc: "The page under the chart's whole box, its axes, titles, legend and labels included: a color, a role such as Tone(\"background\"), read in the chart's own `scales`, or a pattern. It is a rect nested around the chart with no padding and painted below it. Omitted, the chart has no page and what is under it shows through.",
   },
   scales: {
     type: t.ref("Scales"),
@@ -2905,7 +2905,7 @@ export const COMBINATOR_MARKS: Record<string, ConstructDescriptor> = {
       },
       background: {
         type: PALETTE_PAINT,
-        doc: "The page under the layer's whole box, the axes and legend it draws included, as a chart's `background`: a color, a role such as Tone(\"paper\"), read in the layer's own `scales`, or a pattern. Omitted, the layer has no page.",
+        doc: "The page under the layer's whole box, the axes and legend it draws included, as a chart's `background`: a color, a role such as Tone(\"background\"), read in the layer's own `scales`, or a pattern. Omitted, the layer has no page.",
       },
       transform: {
         type: t.object({

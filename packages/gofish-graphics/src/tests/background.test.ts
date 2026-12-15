@@ -63,17 +63,17 @@ async function main() {
 
   // A role, read in the chart's own scales.
   const dark = await bars({
-    background: Tone("paper"),
+    background: Tone("background"),
     scales: { ...Theme.dark },
   }).toDisplayList(SIZE);
   check(
-    "Tone('paper') under Theme.dark on the same chart is the dark paper",
+    "Tone('background') under Theme.dark on the same chart is the dark page",
     items(dark)[0].style?.fill === "#16161d",
     items(dark)[0]
   );
-  const light = await bars({ background: Tone("paper") }).toDisplayList(SIZE);
+  const light = await bars({ background: Tone("background") }).toDisplayList(SIZE);
   check(
-    "and the light paper with no theme",
+    "and the light page with no theme",
     items(light)[0].style?.fill === "white",
     items(light)[0]
   );
@@ -91,7 +91,7 @@ async function main() {
   // A nested chart: only that panel gets a page.
   const nested = await spread({ dir: "x", spacing: 40 }, [
     bars(),
-    bars({ background: Tone("paper"), scales: { ...Theme.dark } }),
+    bars({ background: Tone("background"), scales: { ...Theme.dark } }),
   ]).toDisplayList({});
   const pages = items(nested).filter(
     (i) => i.kind === "rect" && i.style?.fill === "#16161d"
@@ -120,7 +120,7 @@ async function main() {
   );
 
   // Over the wire, as Python sends it.
-  const wired = bars({ background: Tone("paper"), scales: { ...Theme.dark } });
+  const wired = bars({ background: Tone("background"), scales: { ...Theme.dark } });
   const doc = JSON.parse(JSON.stringify(await wired.toJSON()));
   const rebuilt = await Serialize.buildIR(doc).toDisplayList(SIZE);
   check(

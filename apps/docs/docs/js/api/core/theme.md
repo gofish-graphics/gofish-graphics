@@ -19,12 +19,12 @@ chart(totals, {
 ## Signature
 
 ```ts
-Tone("ink"); // "ink" | "muted" | "accent" | "paper"
+Tone("ink"); // "ink" | "muted" | "accent" | "background"
 TextStyle("title"); // "caption" | "label" | "dataLabel" | "body" | "subtitle" | "title"
 Theme.light;
 Theme.dark;
 chart(data, { scales: { ...Theme.dark } });
-chart(data, { background: Tone("paper"), scales: { ...Theme.dark } });
+chart(data, { background: Tone("background"), scales: { ...Theme.dark } });
 chart(data, { scales: { tone: { color: Color.palette({ accent: "#0a0" }) } } });
 ```
 
@@ -32,13 +32,13 @@ chart(data, { scales: { tone: { color: Color.palette({ accent: "#0a0" }) } } });
 
 | Unit        | Values                                                                 | Key of `scales` |
 | ----------- | ---------------------------------------------------------------------- | --------------- |
-| `Tone`      | `ink`, `muted`, `accent`, `paper`                                      | `tone`          |
+| `Tone`      | `ink`, `muted`, `accent`, `background`                                 | `tone`          |
 | `TextStyle` | `caption`, `label`, `dataLabel`, `body`, `subtitle`, `title` (ordered) | `textStyle`     |
 
-| Theme         | `ink`     | `muted`   | `accent`  | `paper`   |
-| ------------- | --------- | --------- | --------- | --------- |
-| `Theme.light` | `black`   | `gray`    | `#4190c5` | `white`   |
-| `Theme.dark`  | `#c9c9d3` | `#8a8a99` | `#ffac8a` | `#16161d` |
+| Theme         | `ink`     | `muted`   | `accent`  | `background` |
+| ------------- | --------- | --------- | --------- | ------------ |
+| `Theme.light` | `black`   | `gray`    | `#4190c5` | `white`      |
+| `Theme.dark`  | `#c9c9d3` | `#8a8a99` | `#ffac8a` | `#16161d`    |
 
 The themes state the same text styles, in `em` of one base size:
 
@@ -73,8 +73,8 @@ The themes state the same text styles, in `em` of one base size:
 - A label's `color` takes a role: `.label("count", { color: Tone("ink") })`.
 - A theme draws no page. A chart's or layer's
   [`background`](/js/api/core/chart#background) draws one:
-  `background: Tone("paper")` paints the paper of the chart's own scales, so
-  `chart(data, { background: Tone("paper"), scales: { ...Theme.dark } })`
+  `background: Tone("background")` paints the background tone of the chart's own scales, so
+  `chart(data, { background: Tone("background"), scales: { ...Theme.dark } })`
   draws the dark page under the chart, its axes and legend included.
 - A `TextStyle` value takes a font from the `textStyle` font range of its
   scope, a [`Font.styles`](/js/api/font) table. A `text`'s `font` and a label's

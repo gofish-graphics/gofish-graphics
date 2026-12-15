@@ -4712,7 +4712,7 @@ for the API.
               "$ref": "#/$defs/UnitValue"
             }
           ],
-          "description": "The page under the chart's whole box, its axes, titles, legend and labels included: a color, a role such as Tone(\"paper\"), read in the chart's own `scales`, or a pattern. It is a rect nested around the chart with no padding and painted below it. Omitted, the chart has no page and what is under it shows through."
+          "description": "The page under the chart's whole box, its axes, titles, legend and labels included: a color, a role such as Tone(\"background\"), read in the chart's own `scales`, or a pattern. It is a rect nested around the chart with no padding and painted below it. Omitted, the chart has no page and what is under it shows through."
         },
         "scales": {
           "$ref": "#/$defs/Scales",

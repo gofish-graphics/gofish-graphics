@@ -248,7 +248,7 @@ export type LayerOptions = {
   padding?: number;
   /** A page under the layer's whole box, its chrome included: a rect
    *  painted with this paint, nested around the layer and drawn below it
-   *  (`elaborateChrome`). Its role, such as `Tone("paper")`, is read in the
+   *  (`elaborateChrome`). Its role, such as `Tone("background")`, is read in the
    *  layer's own scales. */
   background?: PaintValue;
   transform?: { scale?: { x?: number; y?: number } };

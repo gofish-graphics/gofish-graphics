@@ -69,8 +69,8 @@ A node gets only the rings it has shapes for. Its chrome is:
   padding (`Constraint.nest({ x: 0, y: 0 })`) and painted below it
   (`Constraint.zBelow`). That is what a user writes to put a rect under a
   node, and since it is a ring of the node's chrome, its paint is read in
-  the node's own scales: `Tone("paper")` under `Theme.dark` is the dark
-  paper. The node holds the paint among its `paints` from when it is built,
+  the node's own scales: `Tone("background")` under `Theme.dark` is the
+  dark page. The node holds the paint among its `paints` from when it is built,
   so the color pass binds it in that scope and lays out its pattern.
 
 The node's identity (name, key, visibility) moves onto the outermost ring.

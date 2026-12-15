@@ -30,7 +30,7 @@ __all__ = ["light", "dark"]
 light = {
     "tone": {
         "color": palette(
-            {"ink": "black", "muted": "gray", "accent": "#4190c5", "paper": "white"}
+            {"ink": "black", "muted": "gray", "accent": "#4190c5", "background": "white"}
         )
     },
     "textStyle": _text_style,
@@ -44,7 +44,7 @@ dark = {
                 "ink": "#c9c9d3",
                 "muted": "#8a8a99",
                 "accent": "#ffac8a",
-                "paper": "#16161d",
+                "background": "#16161d",
             }
         )
     },
