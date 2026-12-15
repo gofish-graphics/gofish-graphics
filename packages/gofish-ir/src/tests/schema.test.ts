@@ -660,6 +660,7 @@ check(
         "axes",
         "legend",
         "padding",
+        "background",
         "scales",
         "effect",
         "schema",

@@ -1291,12 +1291,12 @@ export class GoFishNode {
    *  its rows. The color pass binds every data value among them to its
    *  scale (`resolveColorScale`), a pattern's data background and the data
    *  paints of its unit included ({@link dataPaints}). */
-  public readonly paints: readonly (PaintValue | undefined)[];
+  public paints: readonly (PaintValue | undefined)[];
   /** The patterns among its paints, each built over its rows where its mark
    *  read its channels. Their units are part of its drawing: their data
    *  paints are bound in this node's scope ({@link dataPaints}), and
    *  `layoutPatterns` lays them out. */
-  public readonly patterns: readonly ResolvedPattern[];
+  public patterns: readonly ResolvedPattern[];
   /** The style of the first item this node painted itself that puts down
    *  paint (a fill or a stroke), at rest, before any paint-time animation.
    *  Cleared by every `layout()` and set by the node's first lowering after
@@ -1439,6 +1439,21 @@ export class GoFishNode {
    * elaboration reads it and clears it.
    */
   public _chromeRequest?: { axes?: AxesOptions; legend?: ChromeRing };
+  /** Set on the node a `chart()` or `layer()` with a `background` resolves
+   *  to ({@link setBackground}): the paint of the page under its whole box.
+   *  Chrome elaboration draws it as the outermost ring, a rect nested
+   *  around everything else the node draws, its chrome included, and
+   *  painted below it. */
+  public _background?: PaintValue;
+  /** Give the node a page ({@link _background}). The page is part of its
+   *  drawing, so its paint is one of the node's `paints`: the color pass
+   *  binds it in the node's own scope, and lays out its pattern. */
+  public setBackground(paint: PaintValue | undefined): void {
+    if (paint === undefined) return;
+    this._background = paint;
+    this.paints = [...this.paints, paint];
+    if (isResolvedPattern(paint)) this.patterns = [...this.patterns, paint];
+  }
   /** Explicit key→node map for ordinal axis label positioning. Set by
    * operators (e.g. table) whose domain keys differ from children's .key. */
   public _ordinalKeyMap?: Record<string, GoFishNode>;

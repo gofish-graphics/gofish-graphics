@@ -45,6 +45,7 @@ import { applyFilter, displayFilter, type WithEffect } from "../drawEffect";
 import { createNodeOperatorSequential } from "../withGoFish";
 import { GoFishAST } from "../_ast";
 import type { AxesOptions, LegendOptions } from "../gofish";
+import { isPattern, type PaintValue } from "../paint";
 import { NestedOperand, nestedGap } from "../constraints/nestedOperand";
 import { fromFrameStart, orientView, rawPlaceable } from "../axisDirection";
 import {
@@ -245,10 +246,26 @@ export type LayerOptions = {
    *  chart's `legend`. */
   legend?: LegendOptions;
   padding?: number;
+  /** A page under the layer's whole box, its chrome included: a rect
+   *  painted with this paint, nested around the layer and drawn below it
+   *  (`elaborateChrome`). Its role, such as `Tone("paper")`, is read in the
+   *  layer's own scales. */
+  background?: PaintValue;
   transform?: { scale?: { x?: number; y?: number } };
   box?: boolean;
 } & WithEffect &
   FancyDims;
+
+/** A `background` as a node holds it: a pattern built (its unit made, as a
+ *  mark's pattern is), any other paint as given. */
+async function builtPaint(
+  paint: PaintValue | undefined
+): Promise<PaintValue | undefined> {
+  if (!isPattern(paint)) return paint;
+  // Its module builds marks, which import this one, so it is loaded here.
+  const { resolvePattern } = await import("../patternUnits");
+  return resolvePattern(paint);
+}
 
 export const layer = createNodeOperatorSequential(
   async (
@@ -285,6 +302,7 @@ export const layer = createNodeOperatorSequential(
         effect: _effect,
         scales: _scales,
         legend,
+        background,
         ...rest
       } = options;
       // A coordinate space lays out nodes. A `ref` stand-in's place is its
@@ -296,6 +314,7 @@ export const layer = createNodeOperatorSequential(
       );
       space._scales = options.scales;
       space._chartLegend = legend;
+      space.setBackground(await builtPaint(background));
       return applyFilter(space, filter);
     }
 
@@ -1949,6 +1968,7 @@ export const layer = createNodeOperatorSequential(
       node._chartAxes = options.axes ?? true;
       node._chartLegend = options.legend;
     }
+    node.setBackground(await builtPaint(options.background));
     // Default zBelow(connector, operand) for relational marks (line/ribbon/…)
     // found anywhere in this layer's subtree, kept apart so a later
     // `.relate()` keeps them (see `applyRelationalZBelowDefaults`).

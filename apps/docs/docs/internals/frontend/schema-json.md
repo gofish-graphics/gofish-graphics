@@ -4700,6 +4700,20 @@ for the API.
           "description": "Room in pixels between a non-linear coordinate space's drawing (a polar disc, a map) and the edge of the chart's box. It has no effect on a chart in linear coordinates.",
           "default": 30
         },
+        "background": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/Pattern"
+            },
+            {
+              "$ref": "#/$defs/UnitValue"
+            }
+          ],
+          "description": "The page under the chart's whole box, its axes, titles, legend and labels included: a color, a role such as Tone(\"paper\"), read in the chart's own `scales`, or a pattern. It is a rect nested around the chart with no padding and painted below it. Omitted, the chart has no page and what is under it shows through."
+        },
         "scales": {
           "$ref": "#/$defs/Scales",
           "description": "This chart's scales: \"shared\" (every scale is the one around it), \"independent\" (it owns the scale of every unit its marks use), or a record with one entry per unit, keyed by a column, a quantity or a declared unit's name, that states the parts of the unit's scale it sets: { rain: { domain: \"independent\" } } owns the domain, { pct: { domain: [0, 100] } } owns it and states it, { species: { color: Color.palette(\"tableau10\") } } gives the color range. { Population: { size: 60 } } draws the top of its domain 60 pixels long, in the chart that owns the domain. A part an entry leaves out is the one around it: a nested chart that states only a `color` draws its own marks in it over the domain around it, and the chart that owns the domain draws one legend entry per range its values are drawn in. A mark takes the nearest statement around it. The keys `discrete` and `continuous` give the color range of every unit that states none: `discrete` a palette for values that are not numbers, `continuous` a gradient for numbers. `discrete` never colors numbers; a column of numbers that wants a palette names itself ({ cyl: { color: Color.palette(...) } }). A unit has one domain in a scope, everything its marks occupy on any channel (a bar occupies 0 to its value, so a gradient over a field drawn as bars starts at 0). A chart that owns a unit's domain takes it over its own marks only, unless it states it, maps it onto the room it is given, and draws its own axis and legend for it. The render root owns every scale; nothing else does, so a glyph at a datum, a mosaic column or a chart with a `coord` shares the domain around it.",

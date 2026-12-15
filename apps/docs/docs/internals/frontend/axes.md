@@ -45,7 +45,8 @@ shapes past everything inside it:
 inner  = Layer([ content, ...continuous shapes ])
 axes   = Layer([ inner, ...ordinal labels ])
 titles = Layer([ axes, ...title anchors, ...titles ])
-root   = Layer([ titles, legend ])
+legend = Layer([ titles, legend ])
+root   = Layer([ legend, page ])   // nest(page, legend) + zBelow(page, legend)
 ```
 
 No ring and no shape has a name. A ring's constraints refer to what it seats
@@ -61,7 +62,16 @@ A node gets only the rings it has shapes for. Its chrome is:
   each of those axes that the request's `axes` options name (see
   [Axis titles](#axis-titles)), and a legend ring (see
   [Legends](/internals/frontend/legends)). The chart options stamp the request
-  on the chart root; `elaborateChrome` reads it, synchronously, and clears it.
+  on the chart root; `elaborateChrome` reads it, synchronously, and clears it;
+- a page, when the node has a `background` (`GoFishNode._background`, set by
+  the `background` option of `chart` and `layer`): the outermost ring, one
+  `Rect` with no size of its own, nested around the ring inside it with no
+  padding (`Constraint.nest({ x: 0, y: 0 })`) and painted below it
+  (`Constraint.zBelow`). That is what a user writes to put a rect under a
+  node, and since it is a ring of the node's chrome, its paint is read in
+  the node's own scales: `Tone("paper")` under `Theme.dark` is the dark
+  paper. The node holds the paint among its `paints` from when it is built,
+  so the color pass binds it in that scope and lays out its pattern.
 
 The node's identity (name, key, visibility) moves onto the outermost ring.
 Nothing records the boxes inside it. Each ring is marked `GoFishNode._chromeRing`:

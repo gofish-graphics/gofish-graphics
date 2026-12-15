@@ -1468,8 +1468,9 @@ function strategyType(
   return t.union(...kindBranches(family, only));
 }
 
-/** A paint a `Color.palette` holds: a color, a pattern, or a value of a
- *  unit (`Tone("accent")`), drawn with the color its scope gives it. */
+/** A paint a `Color.palette` holds, and a `background`: a color, a
+ *  pattern, or a value of a unit (`Tone("accent")`), drawn with the color
+ *  its scope gives it. */
 const PALETTE_PAINT = t.union(t.string, t.ref("Pattern"), t.ref("UnitValue"));
 
 /** What an `effect` option takes: an `Effect` strategy or a list of them
@@ -1515,6 +1516,10 @@ export const CHART_OPTIONS: FieldGroup = group({
     type: t.number,
     default: 30,
     doc: "Room in pixels between a non-linear coordinate space's drawing (a polar disc, a map) and the edge of the chart's box. It has no effect on a chart in linear coordinates.",
+  },
+  background: {
+    type: PALETTE_PAINT,
+    doc: "The page under the chart's whole box, its axes, titles, legend and labels included: a color, a role such as Tone(\"paper\"), read in the chart's own `scales`, or a pattern. It is a rect nested around the chart with no padding and painted below it. Omitted, the chart has no page and what is under it shows through.",
   },
   scales: {
     type: t.ref("Scales"),
@@ -2897,6 +2902,10 @@ export const COMBINATOR_MARKS: Record<string, ConstructDescriptor> = {
         type: t.number,
         default: 30,
         doc: "Pixels the content of this layer's `coord` keeps from the edge of its box (a polar space's outer radius is half the shorter side less this). Ignored on a layer with no `coord`.",
+      },
+      background: {
+        type: PALETTE_PAINT,
+        doc: "The page under the layer's whole box, the axes and legend it draws included, as a chart's `background`: a color, a role such as Tone(\"paper\"), read in the layer's own `scales`, or a pattern. Omitted, the layer has no page.",
       },
       transform: {
         type: t.object({

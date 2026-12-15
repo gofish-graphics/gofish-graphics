@@ -427,6 +427,33 @@ A [`layer`](/js/api/operators/layer) takes `scales` and `legend` too, with the s
 explains why `scales` is on the chart and not on the operator that makes the
 panels.
 
+## Background
+
+`background` draws a page under the chart's whole box: its plot, axes,
+titles, legend and labels. It takes a color, a role or a pattern. A role is
+read in the chart's own `scales`, so the dark theme's paper is dark.
+
+```ts
+chart(totals, { background: Tone("paper"), scales: { ...Theme.dark } })
+  .flow(spread({ by: "lake", dir: "x" }))
+  .mark(rect({ h: "count" }));
+```
+
+It is the same as a `rect` nested around the chart and drawn below it:
+
+```ts
+layer([rect({ fill: "#fe0" }).name("page"), bars.name("plot")]).relate(
+  ({ page, plot }) => [
+    Constraint.nest({ x: 0, y: 0 }, [page, plot]),
+    Constraint.zBelow(page, plot),
+  ]
+);
+```
+
+A chart with no `background` has no page. A nested chart's `background`
+draws under that chart alone, and a [`layer`](/js/api/operators/layer) takes
+`background` too.
+
 ## Equal scale from a shared unit
 
 By default each axis resolves its data→pixel scale independently — `x` against

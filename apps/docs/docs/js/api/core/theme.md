@@ -24,6 +24,7 @@ TextStyle("title"); // "caption" | "label" | "dataLabel" | "body" | "subtitle" |
 Theme.light;
 Theme.dark;
 chart(data, { scales: { ...Theme.dark } });
+chart(data, { background: Tone("paper"), scales: { ...Theme.dark } });
 chart(data, { scales: { tone: { color: Color.palette({ accent: "#0a0" }) } } });
 ```
 
@@ -70,7 +71,11 @@ The themes state the same text styles, in `em` of one base size:
 - A theme spread into a nested chart restyles that chart, its axes and its
   legends, and nothing around it.
 - A label's `color` takes a role: `.label("count", { color: Tone("ink") })`.
-- `Tone("paper")` paints nothing yet: a theme draws no page.
+- A theme draws no page. A chart's or layer's
+  [`background`](/js/api/core/chart#background) draws one:
+  `background: Tone("paper")` paints the paper of the chart's own scales, so
+  `chart(data, { background: Tone("paper"), scales: { ...Theme.dark } })`
+  draws the dark page under the chart, its axes and legend included.
 - A `TextStyle` value takes a font from the `textStyle` font range of its
   scope, a [`Font.styles`](/js/api/font) table. A `text`'s `font` and a label's
   `font` take one: `font: TextStyle("title")`. Tick labels and legend labels

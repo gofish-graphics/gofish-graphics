@@ -5,6 +5,7 @@
 import type { Size } from "../dims";
 import { breadthFirst, GoFishNode } from "../_node";
 import { Rect } from "../shapes/rect";
+import type { PaintValue } from "../paint";
 import { Text, estimateTextDimensions } from "../shapes/text";
 import { Spread } from "../graphicalOperators/spread";
 import { ref } from "../shapes/ref";
@@ -1571,6 +1572,30 @@ const axesRing = (elaborations: AxisElaboration[]): ChromeRing => ({
     elaborations.flatMap((e) => e.constraints(at, inner)),
 });
 
+/**
+ * The ring of a `background`: the one a user writes as
+ *
+ *   layer([rect({ fill }).name("page"), node.name("plot")])
+ *     .relate(({ page, plot }) => [
+ *       Constraint.nest({ x: 0, y: 0 }, [page, plot]),
+ *       Constraint.zBelow(page, plot),
+ *     ])
+ *
+ * a rect with no size of its own, nested around the box inside the ring
+ * with no padding, so it is exactly that box, and painted below it. It is
+ * a ring of the node's chrome, so its fill is read in the node's scales.
+ */
+const backgroundRing = (fill: PaintValue): ChromeRing => {
+  const page = Rect({ fill });
+  return {
+    nodes: [page],
+    constraints: (at, inner) => [
+      Constraint.nest({ x: 0, y: 0 }, [at(page), inner]),
+      Constraint.zBelow(at(page), inner),
+    ],
+  };
+};
+
 /** How the chrome a chart asks for is drawn, beyond the axes `resolveAxes`
  *  assigned and the requests stamped on nodes (`GoFishNode._chromeRequest`). */
 export type ChromeOptions = {
@@ -1650,13 +1675,16 @@ export async function elaborateChrome(
       : undefined
   ) as [string | undefined, string | undefined];
   const legend = request?.legend;
+  const background = node._background;
+  node._background = undefined;
 
   if (
     constrained.length === 0 &&
     refBased.length === 0 &&
     titles[0] === undefined &&
     titles[1] === undefined &&
-    legend === undefined
+    legend === undefined &&
+    background === undefined
   ) {
     return { node, changed, fold };
   }
@@ -1709,6 +1737,10 @@ export async function elaborateChrome(
 
       // The legend, beside everything inside it, titles included.
       if (legend !== undefined) ring = await wrapChromeRing(ring, legend);
+
+      // The page, under everything inside it, the legend included.
+      if (background !== undefined)
+        ring = await wrapChromeRing(ring, backgroundRing(background));
       return ring;
     },
     { carryEffect: true }

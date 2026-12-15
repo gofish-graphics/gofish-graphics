@@ -480,6 +480,10 @@ const ROLE_NAMED_SLOTS: Readonly<Record<string, string>> = {
   // A palette's values: the paints it gives the values it meets, each a
   // color or a pattern, as `fill` takes either.
   "OPTION_TYPES.Color.values": "Pattern",
+  // The page under a chart or a layer: a paint, a color or a pattern, as
+  // `fill` takes either.
+  "OPTION_TYPES.ChartOptions.background": "Pattern",
+  "combinator-mark layer.background": "Pattern",
 };
 const roleNamedSlotsSeen = new Set<string>();
 

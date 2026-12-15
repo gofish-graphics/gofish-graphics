@@ -153,16 +153,15 @@ const totals = lakeTotals.map((d) => ({
 }));
 
 /** The highlight, on the real API: the palette maps the data onto roles,
- *  and the theme spread into `scales` states the roles' colors. A theme
- *  draws no page yet (`Tone("paper")` paints nothing), so the dark story
- *  sets its container's background to the dark paper by hand. */
-const highlight = (theme: object, paper?: string) => {
+ *  and the theme spread into `scales` states the roles' colors. The dark
+ *  story draws the page in the theme's paper (`background`). */
+const highlight = (theme: object, page = false) => {
   const container = initializeContainer();
   container.style.display = "inline-block";
-  if (paper) container.style.background = paper;
   chart(totals, {
     w: 360,
     h: 220,
+    ...(page ? { background: Tone("paper") } : {}),
     scales: {
       ...theme,
       top: {
@@ -254,7 +253,7 @@ export const RainOwn: StoryObj = {
 };
 
 export const HighlightDark: StoryObj = {
-  render: () => highlight(Theme.dark, "#16161d"),
+  render: () => highlight(Theme.dark, true),
 };
 
 // ─── D. Text size that follows a data column (depth) ────────────────────────
@@ -1059,10 +1058,10 @@ export const RowAt: StoryObj = {
 
 // One panel in the dark theme: `Theme.dark` spread into the right chart's
 // `scales` restyles its bars and axes; the left chart keeps the light theme
-// around it. A theme draws no page yet, so the panel has no dark background
-// of its own.
-const lakeBars = (scales: object) =>
-  chart(totals, { w: 240, h: 160, scales })
+// around it. Its `background` draws the page in the dark theme's paper,
+// under its axes too.
+const lakeBars = (scales: object, background?: ReturnType<typeof Tone>) =>
+  chart(totals, { w: 240, h: 160, scales, ...(background ? { background } : {}) })
     .flow(spread({ by: "lake", dir: "x" }))
     .mark(rect({ h: "count" }));
 
@@ -1071,7 +1070,7 @@ export const ThemeOnePanel: StoryObj = {
     const container = initializeContainer();
     spread({ dir: "x", spacing: 40 }, [
       lakeBars({}),
-      lakeBars({ ...Theme.dark }),
+      lakeBars({ ...Theme.dark }, Tone("paper")),
     ]).render(container, {});
     return container;
   },
