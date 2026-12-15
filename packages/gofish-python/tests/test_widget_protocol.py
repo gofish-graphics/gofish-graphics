@@ -207,6 +207,25 @@ class TestRenderResultStatus:
         assert widget.error == "boom"
 
 
+class TestDiagnostics:
+    def test_strict_reaches_the_widget(self):
+        c = chart([{"x": 1, "y": 2}]).mark(rect(h="y"))
+        assert c.render().strict is False
+        assert c.render(strict=True).strict is True
+
+    def test_diagnostics_read_what_js_reports(self):
+        widget = chart([{"x": 1, "y": 2}]).mark(rect(h="y")).render()
+        assert widget.diagnostics == []
+        note = {
+            "code": "assumed-sum",
+            "severity": "note",
+            "site": 'rect({ h: "y" })',
+            "message": "note[assumed-sum] at rect({ h: \"y\" })",
+        }
+        widget.diagnostic_list = [note]
+        assert widget.diagnostics == [note]
+
+
 def _table_rows(b64: str) -> int:
     reader = pa_ipc.open_stream(pa.BufferReader(base64.b64decode(b64)))
     return reader.read_all().num_rows

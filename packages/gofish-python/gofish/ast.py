@@ -894,19 +894,20 @@ class Mark(_Root):
         axes: Optional[Any] = None,
         legend: Optional[Any] = None,
         debug: bool = False,
+        strict: bool = False,
     ):
         """
         Render this Mark directly (no Chart wrapper) — mirrors the JS storybook
         pattern `spread({...}, [marks]).render(container, {w, h})`.
 
         The options are the JS ``.render(container, options)`` options
-        (``w``, ``h``, ``axes``, ``legend``, ``debug``); one left
+        (``w``, ``h``, ``axes``, ``legend``, ``debug``, ``strict``); one left
         unset (``None``) takes its default.
 
         Returns a GoFishChartWidget; in a notebook this auto-displays.
         """
         return _render_widget(
-            self, w=w, h=h, axes=axes, legend=legend, debug=debug
+            self, w=w, h=h, axes=axes, legend=legend, debug=debug, strict=strict
         )
 
     def save(
@@ -917,10 +918,11 @@ class Mark(_Root):
         axes: Optional[Any] = None,
         legend: Optional[Any] = None,
         debug: bool = False,
+        strict: bool = False,
     ):
         """Save this mark's render to ``path`` (see ``ChartBuilder.save``)."""
         widget = self.render(
-            w=w, h=h, axes=axes, legend=legend, debug=debug
+            w=w, h=h, axes=axes, legend=legend, debug=debug, strict=strict
         )
         widget.save(path)
         return widget
@@ -1752,6 +1754,7 @@ class ChartBuilder(_Root):
         axes: Optional[Any] = None,
         legend: Optional[Any] = None,
         debug: bool = False,
+        strict: bool = False,
     ):
         """
         Render the chart as an anywidget for Jupyter notebooks.
@@ -1769,6 +1772,9 @@ class ChartBuilder(_Root):
                 Leave unset for the default; a ``chart()`` ``legend`` option
                 wins over this one.
             debug: Whether to enable debug mode
+            strict: Whether a note the checks find (``widget.diagnostics``),
+                such as a sum of a number whose merge is not declared, is
+                an error instead (the JS render option ``strict``)
 
         Returns:
             GoFishChartWidget instance that will display in Jupyter
@@ -1785,7 +1791,7 @@ class ChartBuilder(_Root):
         if self._mark is None:
             raise ValueError("Chart must have a mark before rendering")
         return _render_widget(
-            self, w=w, h=h, axes=axes, legend=legend, debug=debug
+            self, w=w, h=h, axes=axes, legend=legend, debug=debug, strict=strict
         )
 
     def save(
@@ -1796,6 +1802,7 @@ class ChartBuilder(_Root):
         axes: Optional[Any] = None,
         legend: Optional[Any] = None,
         debug: bool = False,
+        strict: bool = False,
     ):
         """Save the rendered chart to ``path`` (format inferred from the
         extension — ``.svg`` today; PNG/HTML tracked in #578).
@@ -1809,7 +1816,7 @@ class ChartBuilder(_Root):
             >>> chart(data).mark(rect(h="y")).save("chart.svg")
         """
         widget = self.render(
-            w=w, h=h, axes=axes, legend=legend, debug=debug
+            w=w, h=h, axes=axes, legend=legend, debug=debug, strict=strict
         )
         widget.save(path)
         return widget
@@ -4643,6 +4650,7 @@ def _render_widget(
     axes: Optional[Any],
     legend: Optional[Any],
     debug: bool,
+    strict: bool,
 ):
     """Render ``root`` as a notebook widget: its document and the callbacks
     it names. The options are the JS ``.render(container, options)``
@@ -4658,6 +4666,7 @@ def _render_widget(
         axes=axes,
         legend=legend,
         debug=debug,
+        strict=strict,
     )
 
 
@@ -4701,6 +4710,7 @@ class LayerBuilder(_Root):
         axes: Optional[Any] = None,
         legend: Optional[Any] = None,
         debug: bool = False,
+        strict: bool = False,
     ):
         """
         Render the chain as an anywidget for Jupyter notebooks.
@@ -4718,12 +4728,15 @@ class LayerBuilder(_Root):
                 Leave unset for the default; a ``chart()`` ``legend`` option
                 wins over this one.
             debug: Whether to enable debug mode
+            strict: Whether a note the checks find (``widget.diagnostics``),
+                such as a sum of a number whose merge is not declared, is
+                an error instead (the JS render option ``strict``)
 
         Returns:
             GoFishChartWidget instance that will display in Jupyter
         """
         return _render_widget(
-            self, w=w, h=h, axes=axes, legend=legend, debug=debug
+            self, w=w, h=h, axes=axes, legend=legend, debug=debug, strict=strict
         )
 
     def save(
@@ -4734,10 +4747,11 @@ class LayerBuilder(_Root):
         axes: Optional[Any] = None,
         legend: Optional[Any] = None,
         debug: bool = False,
+        strict: bool = False,
     ):
         """Save the chain's render to ``path`` (see ``ChartBuilder.save``)."""
         widget = self.render(
-            w=w, h=h, axes=axes, legend=legend, debug=debug
+            w=w, h=h, axes=axes, legend=legend, debug=debug, strict=strict
         )
         widget.save(path)
         return widget
