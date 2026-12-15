@@ -19,6 +19,7 @@ import {
   scopeSpaceOf,
   startsScope,
   statedDomain,
+  type ScaledValue,
   type ScaleEntry,
   type Scales,
 } from "./scaleScopes";
@@ -395,7 +396,7 @@ const fontRangesAround = (
 
 /** The statements every render is drawn inside, outermost: the light
  *  theme (`ast/theme.ts`), as if a chart around the render stated it. */
-const OUTERMOST_STATEMENTS: readonly Scales[] = [Theme.light];
+export const OUTERMOST_STATEMENTS: readonly Scales[] = [Theme.light];
 
 /** Whether a domain holds numbers, which a gradient maps. */
 const hasNumbers = (domain: Pick<ColorDomain, "values">): boolean =>
@@ -2001,10 +2002,15 @@ export class GoFishNode {
 
   /** The data values of this node that a range maps, whose columns a key
    *  of `scales` can name: its data-valued paints ({@link dataPaints})
-   *  and a data-valued font. */
-  public scaledValues(): unknown[] {
+   *  and a data-valued font, each with the part of a `scales` entry that
+   *  gives its range. */
+  public scaledValues(): ScaledValue[] {
     const font = (this.args as { font?: unknown } | undefined)?.font;
-    return isValue(font) ? [...this.dataPaints(), font] : this.dataPaints();
+    const paints: ScaledValue[] = this.dataPaints().map((value) => ({
+      value,
+      part: "color",
+    }));
+    return isValue(font) ? [...paints, { value: font, part: "font" }] : paints;
   }
 
   /** Draw this node, made after the color pass to dress `content` (a ring

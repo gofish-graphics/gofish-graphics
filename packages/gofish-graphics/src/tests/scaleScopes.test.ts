@@ -20,6 +20,7 @@ import {
   selectAll,
   Pattern,
   datum,
+  field,
   Domain,
   Unit,
   Trait,
@@ -2687,7 +2688,7 @@ async function unitKeys() {
   check(
     "a plain column named as a unit is an error",
     clash.includes(
-      `The column "tone" has the same name as the unit "tone"; give the column a unit of its own`
+      `The column "tone" has the same name as the unit "tone", and the theme states scales.tone, which would name both; give the column a unit of its own`
     ),
     clash
   );
@@ -2705,6 +2706,65 @@ async function unitKeys() {
       .toDisplayList({ w: 200, h: 100 })
   );
   check("a column named tone that is only split by is fine", splitOnly === "", splitOnly);
+  // The theme's tone entry states a color only, so a plain tone column
+  // drawn as a position is no ambiguity.
+  const tonePosition = await thrown(() =>
+    chart([
+      { team: "Reds", tone: 3 },
+      { team: "Blues", tone: 5 },
+    ])
+      .flow(spread({ by: "team", dir: "x" }))
+      .mark(rect({ h: "tone" }))
+      .toDisplayList({ w: 200, h: 100 })
+  );
+  check(
+    "a plain tone column drawn as a height is fine: the theme states only its color",
+    tonePosition === "",
+    tonePosition
+  );
+  // An ambiguity exists only where a key exists: a plain column named as a
+  // declared unit is fine until a key of that name is stated around it.
+  const cats = [
+    { c: "a", count: 3, w: 1 },
+    { c: "a", count: 3, w: 2 },
+    { c: "b", count: 5, w: 3 },
+  ];
+  const countBars = (scales?: object) =>
+    chart(cats, scales ? { scales } : {})
+      .flow(spread({ by: "c", dir: "x" }))
+      .mark(rect({ h: "count", w: field("w").count() }))
+      .toDisplayList({ w: 200, h: 100 });
+  const noKey = await thrown(() => countBars());
+  check(
+    "a plain count column beside .count() is fine with no count key",
+    noKey === "",
+    noKey
+  );
+  const countKey = await thrown(() =>
+    countBars({ count: { domain: [0, 10] } })
+  );
+  check(
+    "a stated count key over a plain count column and .count() is an error",
+    countKey.includes(
+      `The column "count" has the same name as the unit "count", and the chart states scales.count`
+    ),
+    countKey
+  );
+  const times = [
+    { t: "2024-01-01", instant: 1 },
+    { t: "2024-02-01", instant: 4 },
+  ];
+  const instant = await thrown(() =>
+    chart(times, { schema: { t: Unit.time() } })
+      .flow(scatter({ x: "t", y: "instant" }))
+      .mark(circle({ r: 3 }))
+      .toDisplayList({ w: 200, h: 100 })
+  );
+  check(
+    "a plain instant column beside a time column is fine",
+    instant === "",
+    instant
+  );
 }
 
 main().catch((e) => {

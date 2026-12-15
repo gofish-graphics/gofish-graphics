@@ -354,15 +354,22 @@ covers every column in it: with `schema: { price: "usd", cost: "usd" }`,
 in no declared unit is its own unit, keyed by its name, as `rain` and
 `species` are above. This holds for every part of an entry, and for a
 position, a size, a color and a font alike. A column the marks are only
-split by, such as a `spread`'s `by`, has no scale to own. These are errors,
-each with the fix in its message:
+split by, such as a `spread`'s `by`, has no scale to own. A time column is in
+the unit `Unit.time()` declares, so it is keyed by that unit's name,
+`instant`, not by its column name. These are errors, each with the fix in its
+message:
 
 - A key that names no scale under the chart.
 - A key that names a column in a declared unit: `scales: { price: ... }`
   above. Key the unit.
-- A column in no declared unit whose name is the name of a unit, such as
-  [`tone`](/js/api/core/theme), when a scale maps it, since a key would name
-  both. Give the column a unit of its own: `schema: { tone: Unit("mood") }`.
+- A key stated around a mark, by a chart or by the theme, that is the name
+  of both a declared unit and a column in no declared unit that the mark
+  draws through a part the entry states. The theme states the color of
+  [`tone`](/js/api/core/theme), so a column named `tone` used as a fill is
+  an error. Give the column a unit of its own:
+  `schema: { tone: Unit("mood") }`. With no such key there is nothing to
+  confuse: a column named `count` beside `field("w").count()` is fine until
+  a chart states `scales: { count: ... }`.
 
 A chart that owns a unit's scale is that scale's scope:
 

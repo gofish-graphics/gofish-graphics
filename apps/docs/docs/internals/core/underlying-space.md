@@ -2060,9 +2060,16 @@ a share by its share unit, a sum or mean by its column's unit. A user's
 `map` or `reduce` with no `unit` option is in a unit of its own, named for
 the computation, so a key reaches it only once the option declares one.
 `checkScaleKeys` turns a key that names a column in a declared unit into an
-error that names the unit, and a plain column a range maps whose name is a
-declared unit's (the role units `tone` and `textStyle` included) into an
-error that says to give the column a unit of its own. Nothing else starts a
+error that names the unit. An ambiguity exists only where a key exists
+(`checkUnitNames`): a key stated in a `scales` record around a mark (a
+chart's, a layer's, or the theme's, which is outermost and states `tone`
+and `textStyle`) is an error when it is the name of a declared unit under
+the chart that states it (the role units are under every chart) and of a
+plain column the mark draws through a channel the entry states a part for
+(`domain` for any, `color` for a paint, `font` for a font, `size` for a
+position or size). The error says to give the column a unit of its own. A
+plain `count` column beside a `.count()` is fine until a key `count` is
+stated. Nothing else starts a
 scope: a coordinate transform, a size, a slot and a child placed at a datum
 give their content an origin and a range over the scope's domains.
 Such a chart keeps its content's type on an owned axis (`_ownScale`) and

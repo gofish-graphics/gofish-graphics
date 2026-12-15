@@ -14,6 +14,7 @@ import {
   breadthFirst,
   debugUnderlyingSpaceTree,
   GoFishNode,
+  OUTERMOST_STATEMENTS,
   type ColorUnit,
   type RenderSession,
 } from "./_node";
@@ -513,7 +514,7 @@ export async function layout(
   // installed included (one round of the fixed point; see `reresolve`).
   resolveReferences(child);
   child.resolveUnderlyingSpace();
-  checkScaleKeys(child, rootScaleOption);
+  checkScaleKeys(child, rootScaleOption, OUTERMOST_STATEMENTS);
   perfAdd("resolve", perfNow() - __tResolve);
 
   // Re-resolve after an elaboration pass rewrote `child`. The inserted nodes
