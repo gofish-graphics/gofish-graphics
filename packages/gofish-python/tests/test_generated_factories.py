@@ -53,6 +53,7 @@ from gofish import (
     Color,
     Overlap,
     Tiling,
+    typed,
 )
 
 
@@ -583,14 +584,21 @@ def test_unknown_chart_option_is_rejected():
 
 
 def test_data_keyed_dicts_are_untouched():
-    # A palette keyed by category, a schema keyed by column, join rows, and
+    # A palette keyed by category, typed values keyed by column, join rows, and
     # inline data rows keep their keys exactly, camelCase or not.
     colors = {"fooBar": "#f00", "baz_qux": "#00f"}
     node = (
         chart(
-            [{"myCategory": "fooBar", "v": 1}],
+            typed(
+                [{"myCategory": "fooBar", "v": 1}],
+                values={
+                    "myCategory": Unit(
+                        domain=Domain.discrete(["fooBar", "baz_qux"]),
+                        traits=[Trait.ordered()],
+                    )
+                },
+            ),
             color=Color.palette(colors),
-            schema={"myCategory": Unit(domain=Domain.discrete(["fooBar", "baz_qux"]), traits=[Trait.ordered()])},
         )
         .flow(
             join([{"myCategory": "fooBar", "otherCol": 2}], on="myCategory"),
@@ -600,7 +608,7 @@ def test_data_keyed_dicts_are_untouched():
         .to_ir()["root"]
     )
     assert node["options"]["color"]["values"] == colors
-    assert list(node["options"]["schema"]) == ["myCategory"]
+    assert list(node["data"]["values"]) == ["myCategory"]
     assert node["operators"][0]["right"] == [{"myCategory": "fooBar", "otherCol": 2}]
 
 

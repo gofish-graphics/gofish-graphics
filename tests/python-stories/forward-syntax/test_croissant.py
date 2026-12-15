@@ -27,6 +27,7 @@ from gofish import (
     ribbon,
     spread,
     text,
+    typed,
 )
 from python_stories.data import PENGUINS, SEATTLE_WEATHER
 
@@ -161,12 +162,12 @@ def _highs_2012():
 
 
 HIGHS_2012 = _highs_2012()
-SCHEMA_2012 = {"date": Unit.time()}
+VALUES_2012 = {"date": Unit.time()}
 
 
 def story_seattle_highs_by_month():
     return (
-        chart(HIGHS_2012, schema=SCHEMA_2012)
+        chart(typed(HIGHS_2012, values=VALUES_2012))
         .flow(
             partition(
                 by=field("date").bin([Calendar.year, Calendar.month]),

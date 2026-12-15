@@ -16,6 +16,7 @@ from gofish import (
     spread,
     stack,
     text,
+    typed,
 )
 from python_stories.data import NIGHTINGALE, UNEMPLOYMENT
 
@@ -219,10 +220,12 @@ LARGEST = [
 def story_paper_cutout():
     return (
         chart(
-            [d for d in UNEMPLOYMENT if d["series"] in LARGEST],
+            typed(
+                [d for d in UNEMPLOYMENT if d["series"] in LARGEST],
+                values={"date": Unit.time()},
+            ),
             w=560,
             h=360,
-            schema={"date": Unit.time()},
             axes={"x": {"title": False}},
             legend={"y": {"title": "unemployed (thousands)"}},
             color=Color.palette(

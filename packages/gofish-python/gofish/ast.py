@@ -132,18 +132,10 @@ class Operator:
 class DeriveOperator(Operator):
     """Operator for deriving new data via Python function."""
 
-    def __init__(
-        self,
-        fn: Callable,
-        schema: Optional[dict] = None,
-    ):
+    def __init__(self, fn: Callable):
         super().__init__("derive")
         self.fn = fn
         self.lambda_id = str(uuid.uuid4())
-        # The column types of the result (``derive(fn, schema={...})``), in
-        # the wire form of a chart's ``schema``; JS applies them to the rows
-        # the callback returns.
-        self.schema = schema
 
     def translate(
         self,
@@ -152,7 +144,7 @@ class DeriveOperator(Operator):
         y: Optional[float] = None,
     ) -> "DeriveOperator":
         """Translate a derived operator while preserving its lambda handle."""
-        new_op = DeriveOperator(self.fn, self.schema)
+        new_op = DeriveOperator(self.fn)
         new_op.lambda_id = self.lambda_id
         new_op._labels = list(self._labels)
         new_op._translate = {
@@ -181,14 +173,12 @@ class DeriveOperator(Operator):
         )
 
     def to_dict(self, payload: "_Payload") -> dict:
-        """The lambda id (+ the result's schema, if any). ``payload`` records
-        the callback, which answers with the rows ``fn`` returns."""
+        """The lambda id. ``payload`` records the callback, which answers
+        with the rows ``fn`` returns (typed, if it returns ``typed(...)``)."""
         out = {
             "type": "derive",
             "lambdaId": payload.callback(self.lambda_id, _table_reply(self.fn)),
         }
-        if self.schema is not None:
-            out["schema"] = self.schema
         if self._translate:
             out["translate"] = self._translate
         return out
@@ -2132,29 +2122,24 @@ def stack(
     return Operator("stack", **_stack_opts(**options))
 
 
-def derive(fn: Callable, *, schema: Optional[dict] = None) -> DeriveOperator:
+def derive(fn: Callable) -> DeriveOperator:
     """
     Derive operator - apply a Python function to transform data.
 
     Args:
         fn: Function that takes the list of rows and returns the new list of
             rows (a list of dicts, ``None``, or a dataframe). It returns a
-            list even for one row: ``lambda d: [d[0]]``, not ``d[0]``.
-        schema: Column types of the result, keyed by column name, as in
-            ``chart(data, schema={...})``: a ``Unit`` (``Unit.time(zone=...)``
-            for a time), a unit's name, a column record
-            ``{"name": ..., "unit": ...}``, e.g.
-            ``Unit(domain=Domain.discrete(levels), traits=[Trait.ordered()])``.
-            Without it, a result column keeps the
-            type it had in the input while its values still fit it, a
-            datetime column is a time, and any other column has no type. A
-            ``schema`` entry overrides those and converts the column's
-            values, as a chart's schema does.
+            list even for one row: ``lambda d: [d[0]]``, not ``d[0]``. A
+            result column keeps the type it had in the input while its
+            values still fit it, a datetime column is a time, and any other
+            column has no type. To type the result's columns, return
+            ``typed(rows, values={...})``: its entries override those and
+            convert the column's values, as a chart's are.
 
     Returns:
         DeriveOperator object
     """
-    return DeriveOperator(fn, None if schema is None else _schema_wire(schema))
+    return DeriveOperator(fn)
 
 
 def group(*, by: Union[str, "FieldAccessor"], **options: Any) -> Operator:
@@ -2191,7 +2176,7 @@ def partition(
     keeps its place. A mark with no size of its own fills its cell, and a mark
     with a size of its own is centered in it.
 
-        chart(daily, schema={"date": Unit.time()}).flow(
+        chart(typed(daily, values={"date": Unit.time()})).flow(
             partition(by=field("date").bin(Calendar.month), dir="x")
         ).mark(rect(h=field("value").sum()))
 
@@ -2744,7 +2729,7 @@ class Unit:
 
         USD = Unit("USD", traits=[Trait.summable()])
         Likert = Unit(domain=Domain.discrete(LEVELS), traits=[Trait.diverging()])
-        chart(ledger, schema={"balance": {"name": "Balance", "unit": USD}})
+        chart(typed(ledger, values={"balance": {"name": "Balance", "unit": USD}}))
 
     Its name is its identity: two units are the same when their names are
     equal. Its ``domain`` (``Domain.discrete(levels)``) is which values it
@@ -2804,7 +2789,7 @@ class Unit:
         A value may be an ISO 8601 string (``"2024-03-05"`` is the start of
         that day in ``zone``; a string without an offset is a wall-clock time
         in ``zone``), a datetime, or epoch milliseconds. A pandas or polars
-        datetime column is a time without a schema entry. An axis over the
+        datetime column is a time without a ``typed`` entry. An axis over the
         column labels its ticks with calendar cells (see ``Calendar``).
         Instants do not add up; a difference of two is a ``Unit.duration``.
         """
@@ -2884,11 +2869,11 @@ def _unit_type(unit: Union[Unit, str]) -> Dict[str, Any]:
 
 
 def _column_type_of(column: str, entry: Any) -> Dict[str, Any]:
-    """The record of traits a schema entry stands for, the wire form: a
+    """The record of traits a ``values`` entry stands for, the wire form: a
     unit's, a column record's, or a wire record as is.
     JS ``traitsOf`` in schema.ts, with the same messages, code spelled in
     Python."""
-    who = f'schema: column "{column}"'
+    who = f'typed: column "{column}"'
     if isinstance(entry, (Unit, str)):
         return _unit_type(entry)
     if not isinstance(entry, dict):
@@ -2921,13 +2906,55 @@ def _column_type_of(column: str, entry: Any) -> Dict[str, Any]:
     }
 
 
-def _schema_wire(schema: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
-    """A chart's (or a derive's) ``schema`` as the wire carries it: each
-    entry's record of traits (``_column_type_of``), as JS ``schemaToWire``
-    writes it."""
-    if not isinstance(schema, dict):
-        raise TypeError(f"schema must be a dict of column types, got {schema!r}")
-    return {column: _column_type_of(column, e) for column, e in schema.items()}
+class Typed:
+    """Rows with the types of their columns, what ``typed`` returns: the
+    rows as they were given (a list, a dataframe, ...) and ``values``, each
+    column's record of traits as the wire carries it. ``chart`` and a
+    ``derive``'s result send them together: the table of the rows, and the
+    types on the reference to it. Mirrors the typed copy JS ``typed``
+    returns."""
+
+    __slots__ = ("rows", "values")
+
+    def __init__(self, rows: Any, values: Dict[str, Dict[str, Any]]):
+        self.rows = rows
+        self.values = values
+
+    def __repr__(self) -> str:
+        return f"typed({self.rows!r}, values={self.values!r})"
+
+
+def typed(rows: Any, *, values: Optional[Dict[str, Any]] = None) -> Typed:
+    """``rows``, typed: the types of their columns, written on the data.
+    Mirrors JS ``typed(rows, { values })``::
+
+        chart(typed(rows, values={"date": Unit.time()}))
+        chart(typed(survey, values={"response": Likert}))
+        derive(lambda d: typed(summarize(d), values={"day": Unit.time()}))
+
+    Args:
+        rows: The rows: a list of dicts, a dataframe, or rows already typed,
+            whose types the new ones are written over.
+        values: The types of the columns that hold the rows' values, keyed by
+            column name: a ``Unit`` (``Unit.time(zone=...)`` for a time), a
+            unit's name (``"km²"``), or a column record
+            ``{"name": ..., "unit": ...}``.
+
+    Returns:
+        The rows with their column types, which ``chart`` takes as data and
+        a ``derive`` function may return.
+    """
+    if values is None:
+        values = {}
+    if not isinstance(values, dict):
+        raise TypeError(
+            "typed: values must be a dict of column types, keyed by column "
+            f"name, got {values!r}"
+        )
+    wire = {column: _column_type_of(column, e) for column, e in values.items()}
+    if isinstance(rows, Typed):
+        return Typed(rows.rows, {**rows.values, **wire})
+    return Typed(rows, wire)
 
 
 # Color helpers (the scales themselves are the `Color` family, color.py)
@@ -3657,8 +3684,8 @@ def field(name: str) -> FieldAccessor:
     trichotomy). Equivalent to passing a bare field-name string. Use it when
     a field name could be read as a literal, or to chain a pipeline.
 
-    A column's unit is declared in the chart's schema
-    (``Unit("USD")``), not here. A column with no declared unit may
+    A column's unit is declared on the data with ``typed``
+    (``typed(rows, values={"col": Unit("USD")})``), not here. A column with no declared unit may
     share an axis with any other.
 
     The returned `FieldAccessor` is chainable, mirroring JS's
@@ -4195,29 +4222,28 @@ def chart(
 
         spread(by="species", dir="x", axes={"x": True, "y": False})
 
-    ``schema`` declares column types, keyed by column name (see ``Unit``,
-    ``Domain`` and ``Trait``):
+    The data's column types are written on the data with ``typed`` (see
+    ``Unit``, ``Domain`` and ``Trait``):
 
         Likert = Unit(domain=Domain.discrete(LEVELS), traits=[Trait.diverging()])
-        chart(survey, schema={"response": Likert})
-        chart(ledger, schema={"balance": {"name": "Balance", "unit": USD}})
+        chart(typed(survey, values={"response": Likert}))
+        chart(typed(ledger, values={"balance": {"name": "Balance", "unit": USD}}))
 
     Keys inside the per-axis dict are snake_case like every kwarg; an
     unknown key (such as the old flat ``"label_angle"``) raises TypeError
     naming the keys it takes.
 
     Args:
-        data: Input data, or `ref(name)` / `select_all(name)` for cross-chart
-            layer references
+        data: Input data (rows, or rows with their column types,
+            ``typed(...)``), or `ref(name)` / `select_all(name)` for
+            cross-chart layer references
         **options: Chart options as keywords — ``w``, ``h``, ``coord``,
-            ``color``, ``axes``, ``legend``, ``padding``, ``schema``. Any
-            other keyword raises TypeError.
+            ``color``, ``axes``, ``legend``, ``padding``, ``scales``,
+            ``effect``. Any other keyword raises TypeError.
 
     Returns:
         ChartBuilder instance
     """
-    if options.get("schema") is not None:
-        options["schema"] = _schema_wire(options["schema"])
     return ChartBuilder(data, _chart_opts(**options) or None)
 
 
@@ -4258,7 +4284,11 @@ class _Payload:
         self._names: Dict[str, str] = {}
 
     def table(self, data: Any) -> dict:
-        """The data IR of a chart over ``data``: its table's id."""
+        """The data IR of a chart over ``data``: its table's id, and, for
+        rows ``typed(...)``, their column types (``values``). The types are
+        on the reference, so the same rows typed two ways are one table."""
+        if isinstance(data, Typed):
+            return {**self.table(data.rows), "values": data.values}
         table_id = self._ids.get(id(data))
         if table_id is None:
             table_id = f"t{len(self._ids)}"

@@ -40,7 +40,7 @@ _OPTION_TYPES: Dict[str, Any] = {
     "FieldPredicate": ("object", {"field": ("field", None), "between": ("between", None), "closed": ("closed", None)}),
     "Length": ("object", {"type": ("type", None), "percent": ("percent", None), "px": ("px", None), "fr": ("fr", None)}),
     "Color": ("tagged", "_tag", {"palette": ("object", {"_tag": ("_tag", None), "values": ("values", ("either", ("array", ("ref", "Pattern")), ("record", ("ref", "Pattern"))))}), "gradient": ("object", {"_tag": ("_tag", None), "stops": ("stops", None)})}),
-    "ChartOptions": ("object", {"w": ("w", ("ref", "Length")), "h": ("h", ("ref", "Length")), "coord": ("coord", None), "color": ("color", ("ref", "Color")), "axes": ("axes", ("ref", "AxesOptions")), "legend": ("legend", ("ref", "LegendOptions")), "padding": ("padding", None), "scales": ("scales", None), "effect": ("effect", ("either", ("array", ("ref", "Effect")), ("ref", "Effect"))), "schema": ("schema", None)}),
+    "ChartOptions": ("object", {"w": ("w", ("ref", "Length")), "h": ("h", ("ref", "Length")), "coord": ("coord", None), "color": ("color", ("ref", "Color")), "axes": ("axes", ("ref", "AxesOptions")), "legend": ("legend", ("ref", "LegendOptions")), "padding": ("padding", None), "scales": ("scales", None), "effect": ("effect", ("either", ("array", ("ref", "Effect")), ("ref", "Effect")))}),
     "AxisDimsValue": ("ref", "AxisInterval"),
     "Partition": ("tagged", "kind", {"second": ("object", {"kind": ("kind", None), "every": ("every", None)}), "minute": ("object", {"kind": ("kind", None), "every": ("every", None)}), "hour": ("object", {"kind": ("kind", None), "every": ("every", None)}), "day": ("object", {"kind": ("kind", None), "every": ("every", None)}), "weekday": ("object", {"kind": ("kind", None), "start": ("start", None)}), "week": ("object", {"kind": ("kind", None), "every": ("every", None), "start": ("start", None)}), "month": ("object", {"kind": ("kind", None), "every": ("every", None)}), "quarter": ("object", {"kind": ("kind", None), "every": ("every", None)}), "year": ("object", {"kind": ("kind", None), "every": ("every", None)}), "step": ("object", {"kind": ("kind", None), "size": ("size", None)}), "thresholds": ("object", {"kind": ("kind", None), "thresholds": ("thresholds", None)}), "quantiles": ("object", {"kind": ("kind", None), "quantiles": ("quantiles", None)})}),
     "StructBinning": ("tagged", "kind", {"hex": ("object", {"kind": ("kind", None), "radius": ("radius", ("object", {"x": ("x", None), "y": ("y", None)}))}), "voronoi": ("object", {"kind": ("kind", None), "seeds": ("seeds", None)})}),
@@ -1383,7 +1383,7 @@ def _nest_constraint_opts(*, x: Optional[float] = None, y: Optional[float] = Non
             opts[_k] = _v
     return opts
 
-def _chart_opts(*, w: Optional[float | LengthValue] = None, h: Optional[float | LengthValue] = None, coord: Optional[Any] = None, color: Optional[dict] = None, axes: Optional[bool | dict] = None, legend: Optional[bool | dict] = None, padding: Optional[float] = None, scales: Optional[str | dict] = None, effect: Optional[dict | list] = None, schema: Optional[dict] = None) -> Dict[str, Any]:
+def _chart_opts(*, w: Optional[float | LengthValue] = None, h: Optional[float | LengthValue] = None, coord: Optional[Any] = None, color: Optional[dict] = None, axes: Optional[bool | dict] = None, legend: Optional[bool | dict] = None, padding: Optional[float] = None, scales: Optional[str | dict] = None, effect: Optional[dict | list] = None) -> Dict[str, Any]:
     """Chart-level options for chart(data, **options).
 
     Args:
@@ -1396,7 +1396,6 @@ def _chart_opts(*, w: Optional[float | LengthValue] = None, h: Optional[float | 
         padding: Room in pixels between a non-linear coordinate space's drawing (a polar disc, a map) and the edge of the chart's box. It has no effect on a chart in linear coordinates. Default 30.
         scales: Which scales this chart owns apart from the chart around it: "shared" (every scale is the one around it), "independent" (it owns the scale of every unit its marks use), or one entry per unit, keyed by a column, a quantity or a declared unit's name ({ rain: "independent" }). A chart that owns a unit's scale takes that unit's domain over its own marks only, maps it onto the room it is given, and draws its own axis and legend for it. The render root owns every scale; nothing else does, so a glyph at a datum, a mosaic column or a chart with a `coord` shares the domain around it. Default "shared".
         effect: A filter over the whole figure, its axes, titles and legend included, drawn after layout so no box moves: an `Effect` strategy, or a list of them applied in order (`[Effect.roughen(), Effect.threshold()]`).
-        schema: Column types, keyed by column name: a Unit (Unit("USD", { traits: [Trait.summable()] }), Unit({ domain: Domain.discrete(levels), traits: [Trait.ordered()] }), Unit.time() for a time), a unit's name ("km²"), or a column record { name, unit }.
     """
     opts: Dict[str, Any] = {}
     for _k, _v in [
@@ -1409,7 +1408,6 @@ def _chart_opts(*, w: Optional[float | LengthValue] = None, h: Optional[float | 
         ("padding", padding),
         ("scales", scales),
         ("effect", _to_wire(("either", ("array", ("ref", "Effect")), ("ref", "Effect")), effect, "effect")),
-        ("schema", schema),
     ]:
         if _v is not None:
             opts[_k] = _v

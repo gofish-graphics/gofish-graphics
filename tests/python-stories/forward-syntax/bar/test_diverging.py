@@ -1,6 +1,6 @@
 """Equivalent of Diverging.stories.tsx — Forward Syntax/Bar/Diverging."""
 
-from gofish import chart, spread, stack, rect, field, Unit, Domain, Trait, Baseline, Color
+from gofish import chart, spread, stack, rect, field, Unit, Domain, Trait, Baseline, Color, typed
 
 LEVELS = [
     "Strongly disagree",
@@ -79,8 +79,14 @@ POPULATION = [
 def story_likert():
     return (
         chart(
-            SURVEY,
-            schema={"response": Unit(domain=Domain.discrete(LEVELS), traits=[Trait.diverging()])},
+            typed(
+                SURVEY,
+                values={
+                    "response": Unit(
+                        domain=Domain.discrete(LEVELS), traits=[Trait.diverging()]
+                    )
+                },
+            ),
             color=LIKERT_COLORS,
             axes={"x": {"title": "Respondents"}, "y": True},
             w=640,
@@ -121,8 +127,14 @@ def story_likert_with_gaps():
 def story_likert_even():
     return (
         chart(
-            FORCED_CHOICE,
-            schema={"response": Unit(domain=Domain.discrete(LEVELS4), traits=[Trait.diverging()])},
+            typed(
+                FORCED_CHOICE,
+                values={
+                    "response": Unit(
+                        domain=Domain.discrete(LEVELS4), traits=[Trait.diverging()]
+                    )
+                },
+            ),
             color=LIKERT_COLORS,
             axes={"x": {"title": "Respondents"}, "y": True},
             w=640,
@@ -140,8 +152,15 @@ def story_likert_even():
 def story_population_pyramid():
     return (
         chart(
-            POPULATION,
-            schema={"sex": Unit(domain=Domain.discrete(["Women", "Men"]), traits=[Trait.diverging()])},
+            typed(
+                POPULATION,
+                values={
+                    "sex": Unit(
+                        domain=Domain.discrete(["Women", "Men"]),
+                        traits=[Trait.diverging()],
+                    )
+                },
+            ),
             color=Color.palette({"Women": "#c05780", "Men": "#3b75af"}),
             axes={"x": {"title": "People (millions)"}, "y": True},
             w=480,

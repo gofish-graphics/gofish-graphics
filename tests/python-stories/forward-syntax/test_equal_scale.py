@@ -2,7 +2,7 @@
 
 import math
 
-from gofish import chart, circle, scatter, Color
+from gofish import chart, circle, scatter, Color, typed
 
 GOLDEN_ANGLE = math.pi * (3 - math.sqrt(5))  # ≈ 137.5°
 
@@ -21,9 +21,8 @@ def story_sunflower():
     # (#582). No aspectRatio knob.
     return (
         chart(
-            SUNFLOWER,
+            typed(SUNFLOWER, values={"x": "plane", "y": "plane"}),
             color=Color.gradient(["#fde725", "#21918c", "#440154"]),
-            schema={"x": "plane", "y": "plane"},
             w=640,
             h=380,
         )

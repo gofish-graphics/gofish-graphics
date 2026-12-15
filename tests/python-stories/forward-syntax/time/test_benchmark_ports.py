@@ -14,6 +14,7 @@ from gofish import (
     Unit,
     Color,
     Curve,
+    typed,
 )
 
 # A synthetic store's sales per category and quarter (the benchmark's
@@ -95,7 +96,7 @@ def _epoch_ms(date):
 
 def story_stacked_area():
     return (
-        chart(QUARTERLY_SALES, schema={"date": Unit.time()}, w=520, h=330)
+        chart(typed(QUARTERLY_SALES, values={"date": Unit.time()}), w=520, h=330)
         .flow(stack(by="category", dir="y"))
         .mark(ribbon(x="date", h="sales", fill="category", curve=Curve.linear())),
         {},
@@ -106,7 +107,7 @@ def story_circle_timeline():
     # Area proportional to sales. A circle placed at a date is a glyph, so
     # its size is a scale of its own, not a length on the time axis.
     return (
-        chart(QUARTERLY_SALES, schema={"date": Unit.time()}, w=440)
+        chart(typed(QUARTERLY_SALES, values={"date": Unit.time()}), w=440)
         .flow(
             spread(by="category", dir="y", spacing=60),
             scatter(by="date", x="date", alignment="middle"),
@@ -142,11 +143,10 @@ def story_surplus_deficit_line():
             {"date": d["date"], "side": "Deficit", "balance": min(d["balance"], 0)},
         )
     ]
-    schema = {"date": Unit.time()}
+    values = {"date": Unit.time()}
     return (
         chart(
-            area,
-            schema=schema,
+            typed(area, values=values),
             color=Color.palette({"Surplus": "#2a9d8f", "Deficit": "#e76f51"}),
             w=560,
             h=340,
@@ -154,7 +154,7 @@ def story_surplus_deficit_line():
         .flow(group(by="side"))
         .mark(ribbon(x="date", h="balance", fill="side", curve=Curve.linear()))
         .layer(
-            chart(rows, schema=schema).mark(
+            chart(typed(rows, values=values)).mark(
                 line(
                     x="date",
                     y="balance",

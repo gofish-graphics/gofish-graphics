@@ -4,7 +4,7 @@ CelsiusRefused is exempt (see tests/.python-sync-exempt): its JS story shows
 the error GoFish throws, which a Python spec cannot reproduce.
 """
 
-from gofish import chart, spread, stack, rect, Unit, Trait
+from gofish import chart, spread, stack, rect, Unit, Trait, typed
 
 CITIES = [
     {"month": "Jun", "city": "Boston", "temp": 21, "usd": 120},
@@ -15,7 +15,7 @@ CITIES = [
     {"month": "Aug", "city": "Chicago", "temp": 24, "usd": 128},
 ]
 
-SCHEMA = {
+VALUES = {
     "temp": Unit("°C"),
     "usd": Unit("USD", traits=[Trait.summable()]),
 }
@@ -35,7 +35,7 @@ def story_no_schema():
 
 def story_usd_stacks():
     return (
-        chart(CITIES, schema=SCHEMA, w=460, h=300)
+        chart(typed(CITIES, values=VALUES), w=460, h=300)
         .flow(
             spread(by="month", dir="x"),
             stack(by="city", dir="y"),

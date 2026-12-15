@@ -15,7 +15,7 @@
  *  - a struct becomes a plain object, each field converting by its own type;
  *    a list of structs is a list of rows, whose fields are its columns, so
  *    the list carries their column types (attached with
- *    `Serialize.setColumnTypes`, the way a chart's `schema` attaches types):
+ *    `Serialize.setColumnTypes`, the way `typed` attaches types):
  *    a timestamp or a date field is a time, in `Unit.time({ zone })` in the
  *    timestamp's `timezone` or in UTC, and an integer field is `HasInteger`, so the
  *    encode sends it back as integers. The list's records are read a field
@@ -29,8 +29,8 @@
  *    names it) becomes a `Serialize.BridgeRef`, the ref a reply hands back
  *    by its index in the call's refs.
  *
- * One exception, for the fields of the table's own records, which a chart's
- * schema can name: a naive timestamp (no time zone) or a date there is a
+ * One exception, for the fields of the table's own records, which `typed`
+ * column types can name: a naive timestamp (no time zone) or a date there is a
  * wall-clock value, not an instant, so it becomes an ISO 8601 string without
  * an offset ("2024-02-28T13:00:00", or "2024-02-28" for a date), typed
  * in `Unit.time()` (UTC). `applySchema` reads such a string in the zone of the
@@ -39,11 +39,11 @@
  * data, and a reader that declares nothing reads it in UTC.
  *
  * The decode attaches types and leaves converting values to `applySchema`,
- * which every reader of the rows runs first, with its own schema: a table is
- * chart data (`chart(rows, { schema })`), and a callback's result goes
- * through `applySchema` where the deserializer reads it (an accessor's
- * values, a `derive`'s rows with its `schema`). A `schema` entry the reader
- * declares for a column wins over the decode's type.
+ * which every reader of the rows runs first: a table is chart data, and a
+ * callback's result goes through `applySchema` where the deserializer reads
+ * it (an accessor's values, a `derive`'s rows). A type the rows were typed
+ * with (`typed(rows, values=...)`, the `values` on the table reference) wins
+ * over the decode's type.
  */
 
 import * as Arrow from "apache-arrow";

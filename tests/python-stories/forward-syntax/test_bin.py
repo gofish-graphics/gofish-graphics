@@ -3,7 +3,7 @@
 import math
 from datetime import datetime, timedelta, timezone
 
-from gofish import chart, rect, field, spread, stack, partition, table, Unit, Calendar, Binning, Color
+from gofish import chart, rect, field, spread, stack, partition, table, Unit, Calendar, Binning, Color, typed
 from python_stories.data import SEATTLE_WEATHER
 
 # Seventy-two movie ratings from 1 to 9.5, none from 2 to 2.5: a hump around
@@ -61,7 +61,7 @@ DAILY = [d for d in ALL_DAILY if not d["date"].startswith("2024-04")]
 
 def story_monthly_bars():
     return (
-        chart(DAILY, schema={"date": Unit.time()}, axes=True, w=560, h=200)
+        chart(typed(DAILY, values={"date": Unit.time()}), axes=True, w=560, h=200)
         .flow(spread(by=field("date").bin(Calendar.year).bin(Calendar.month), dir="x"))
         .mark(rect(h=field("value").sum(), fill="steelblue")),
         {},
@@ -70,7 +70,7 @@ def story_monthly_bars():
 
 def story_stacked_monthly_bars():
     return (
-        chart(ALL_DAILY, schema={"date": Unit.time()}, axes=True, w=560, h=200)
+        chart(typed(ALL_DAILY, values={"date": Unit.time()}), axes=True, w=560, h=200)
         .flow(
             spread(by=field("date").bin(Calendar.year).bin(Calendar.month), dir="x"),
             stack(by="region", dir="y"),
@@ -91,7 +91,7 @@ def story_rating_histogram_continuous():
 
 def story_month_bars_true_widths():
     return (
-        chart(ALL_DAILY, schema={"date": Unit.time()}, axes=True, w=560, h=200)
+        chart(typed(ALL_DAILY, values={"date": Unit.time()}), axes=True, w=560, h=200)
         .flow(partition(by=field("date").bin([Calendar.year, Calendar.month]), dir="x"))
         .mark(rect(h=field("value").sum(), fill="steelblue", inset=1)),
         {},
@@ -100,7 +100,7 @@ def story_month_bars_true_widths():
 
 def story_stacked_month_bars_true_widths():
     return (
-        chart(DAILY, schema={"date": Unit.time()}, axes=True, w=560, h=200)
+        chart(typed(DAILY, values={"date": Unit.time()}), axes=True, w=560, h=200)
         .flow(
             partition(by=field("date").bin(Calendar.year).bin(Calendar.month), dir="x"),
             stack(by="region", dir="y"),
@@ -112,7 +112,7 @@ def story_stacked_month_bars_true_widths():
 
 def story_grouped_month_bars_true_widths():
     return (
-        chart(ALL_DAILY, schema={"date": Unit.time()}, axes=True, w=560, h=200)
+        chart(typed(ALL_DAILY, values={"date": Unit.time()}), axes=True, w=560, h=200)
         .flow(
             partition(by=field("date").bin([Calendar.year, Calendar.month]), dir="x"),
             spread(by="region", dir="x"),
@@ -133,7 +133,7 @@ def _between(start, end):
 
 def story_seasonal_precipitation():
     return (
-        chart(WEATHER, schema={"date": Unit.time()}, axes=True, w=560, h=220)
+        chart(typed(WEATHER, values={"date": Unit.time()}), axes=True, w=560, h=220)
         .flow(spread(by=field("date").bin(Calendar.month), dir="x"))
         .mark(rect(h=field("precipitation").mean(), fill="steelblue")),
         {},
@@ -143,8 +143,7 @@ def story_seasonal_precipitation():
 def story_month_bars_product():
     return (
         chart(
-            _between("2014-07-01", "2015-07-01"),
-            schema={"date": Unit.time()},
+            typed(_between("2014-07-01", "2015-07-01"), values={"date": Unit.time()}),
             axes={"x": {"label": {"angle": "auto"}}, "y": True},
             w=600,
             h=220,
@@ -158,8 +157,7 @@ def story_month_bars_product():
 def story_month_bars_chained():
     return (
         chart(
-            _between("2014-01-01", "2016-01-01"),
-            schema={"date": Unit.time()},
+            typed(_between("2014-01-01", "2016-01-01"), values={"date": Unit.time()}),
             axes=True,
             w=640,
             h=220,
@@ -180,8 +178,7 @@ BY_WEATHER = field("weather").sort(["sun", "fog", "drizzle", "rain", "snow"])
 def story_grouped_month_bars():
     return (
         chart(
-            WINTER,
-            schema={"date": Unit.time()},
+            typed(WINTER, values={"date": Unit.time()}),
             axes={"x": {"label": {"angle": "auto"}}, "y": True},
             w=640,
             h=240,
@@ -202,8 +199,7 @@ def story_grouped_month_bars():
 def story_grouped_month_bars_hidden_inner():
     return (
         chart(
-            WINTER,
-            schema={"date": Unit.time()},
+            typed(WINTER, values={"date": Unit.time()}),
             axes={"x": {"levels": [False, True]}, "y": True},
             w=640,
             h=240,
@@ -224,8 +220,7 @@ def story_grouped_month_bars_hidden_inner():
 def story_month_bars_product_true_widths():
     return (
         chart(
-            _between("2014-01-01", "2016-01-01"),
-            schema={"date": Unit.time()},
+            typed(_between("2014-01-01", "2016-01-01"), values={"date": Unit.time()}),
             axes=True,
             w=640,
             h=220,
@@ -238,7 +233,7 @@ def story_month_bars_product_true_widths():
 
 def story_weekday_temperature():
     return (
-        chart(WEATHER, schema={"date": Unit.time()}, axes=True, w=420, h=220)
+        chart(typed(WEATHER, values={"date": Unit.time()}), axes=True, w=420, h=220)
         .flow(spread(by=field("date").bin(Calendar.weekday), dir="x"))
         .mark(rect(h=field("temp_max").mean(), fill="steelblue")),
         {},
@@ -248,8 +243,7 @@ def story_weekday_temperature():
 def story_calendar_heatmap():
     return (
         chart(
-            WEATHER,
-            schema={"date": Unit.time()},
+            typed(WEATHER, values={"date": Unit.time()}),
             color=Color.gradient(["#fee8c8", "#fd8d3c", "#bd0026"]),
             axes={
                 "x": {"title": False, "levels": [False, Calendar.month, Calendar.year]},
