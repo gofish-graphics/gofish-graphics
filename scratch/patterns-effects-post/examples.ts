@@ -397,6 +397,29 @@ gf.chart(jobs, {
     excerpt: [],
   },
   {
+    id: "pc-shadow-paper",
+    title: "An effect on a mark",
+    cardless: true,
+    code: `
+gf.chart(jobs, {
+  schema: { date: gf.Unit.time() },
+  legend: false,
+  color: gf.Color.palette(paper),
+})
+  .flow(gf.stack({ by: "series", dir: "y", baseline: gf.Baseline.wiggle() }))
+  .mark(
+    gf.ribbon({
+      x: "date",
+      h: "count",
+      fill: "series",
+      effect: gf.Effect.shadow({ y: 5, blur: 5 }),
+    }),
+  )
+  .render(root, size);
+`,
+    excerpt: [],
+  },
+  {
     id: "pc-zine",
     title: "An effect on the whole visualization",
     cardless: true,

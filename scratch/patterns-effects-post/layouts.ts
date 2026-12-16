@@ -489,18 +489,33 @@ const POSTER_CODE: string[][] = [
   ["pc-fill", "pc-zine"],
   ["pc-shadow", "pc-custom"],
 ];
+const POSTER_CODE_PAPER: string[][] = [
+  ["pc-fill", "pc-zine"],
+  ["pc-shadow-paper", "pc-custom"],
+];
+/** How much of its column's picture height each picture gets, where not
+ *  an equal share: the legendless streamgraph reads well short and wide. */
+const PICTURE_SHARE: Record<string, number> = { "pc-shadow-paper": 0.7 };
+
 const POSTER_CODE_OG: string[][] = [
   ["pc-fill", "pc-shadow-og"],
   ["pc-zine", "pc-custom"],
 ];
 const POSTER_CODE_WIDTH = 54;
 
-async function posterCode(app: HTMLElement, kit: Kit, og = false) {
+async function posterCode(
+  app: HTMLElement,
+  kit: Kit,
+  columns: string[][] = POSTER_CODE
+) {
   const body = el("div", "pcode");
   const titleSlot = posterFrame(app, body, "poster-code");
   const todo: [HTMLElement, string][] = [];
-  for (const ids of og ? POSTER_CODE_OG : POSTER_CODE) {
+  for (const ids of columns) {
     const col = el("div", "pcode-col");
+    col.style.gridTemplateRows = ids
+      .map((id) => `auto minmax(0, ${PICTURE_SHARE[id] ?? 1}fr) auto`)
+      .join(" ");
     body.append(col);
     for (const id of ids) {
       const ex = await kit.format(kit.byId(id), POSTER_CODE_WIDTH);
@@ -516,7 +531,7 @@ async function posterCode(app: HTMLElement, kit: Kit, og = false) {
   for (const [slot, id] of todo) {
     // Draw each picture for its own box. The axes and legend sit outside
     // the size given, so draw a few times, each time growing or shrinking
-    // the size by how far the drawing missed the box.
+    // the size in proportion to how far the drawing missed the box.
     const ex = await kit.format(kit.byId(id), POSTER_CODE_WIDTH);
     const [W, H] = [slot.clientWidth, slot.clientHeight];
     let size = { w: Math.round(W * 0.7), h: Math.round(H * 0.7) };
@@ -524,13 +539,19 @@ async function posterCode(app: HTMLElement, kit: Kit, og = false) {
       const probe = await kit.draw({ ...ex, vars: { size } });
       const r = probe.getBoundingClientRect();
       size = {
-        w: Math.max(80, Math.round(size.w + (W - r.width))),
-        h: Math.max(60, Math.round(size.h + (H - r.height))),
+        w: Math.round(size.w * Math.min(1.5, W / r.width)),
+        h: Math.round(size.h * Math.min(1.5, H / r.height)),
       };
     }
     await kit.show({ ...ex, vars: { size } }, slot);
   }
 }
+
+export const POSTER_CODE_VARIANTS: Record<string, string[][]> = {
+  "poster-code": POSTER_CODE,
+  "poster-code-og": POSTER_CODE_OG,
+  "poster-code-paper": POSTER_CODE_PAPER,
+};
 
 export const layouts = {
   card,

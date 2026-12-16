@@ -67,6 +67,17 @@ const weather = [
   ...(snow ? [{ month, kind: "snow", mm: snow }] : []),
 ]);
 
+/** The Paper Cutout Streamgraph's six colors, given to poster code as a
+ *  variable so its palette takes one line. */
+const paper = [
+  "#264653",
+  "#2a9d8f",
+  "#8ab17d",
+  "#e9c46a",
+  "#f4a261",
+  "#e76f51",
+];
+
 export const data: Record<string, unknown> = {
   nightingale,
   seafood,
@@ -76,4 +87,5 @@ export const data: Record<string, unknown> = {
   strata,
   sales,
   weather,
+  paper,
 };
