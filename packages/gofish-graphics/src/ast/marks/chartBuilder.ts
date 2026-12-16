@@ -1014,7 +1014,7 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
   overDomainRows(stand: GoFishNode): ChartBuilder<TInput, TOutput> {
     const source = this.domainSource()!;
     return this.with({
-      data: source.rows(scaleAt(stand, source.name).unit) as TInput,
+      data: source.rows(scaleAt(stand, source.name)) as TInput,
       nodeName: undefined,
       nodeZOrder: undefined,
       nodeHidden: undefined,
@@ -1193,6 +1193,10 @@ export function chart(
 // matching the runtime `isChartOptions` check below. Data does not match it:
 // an array shares no key with `ChartOptions`.
 export function chart(options?: ChartOptions): ChartBuilder<any, any>;
+export function chart(
+  data: DomainSource,
+  options?: ChartOptions
+): ChartBuilder<Record<string, unknown>[], Record<string, unknown>[]>;
 export function chart<T>(data: T, options?: ChartOptions): ChartBuilder<T, T>;
 export function chart<T>(
   dataOrOptions?: T | ChartOptions,

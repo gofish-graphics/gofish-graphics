@@ -10,10 +10,14 @@
  *
  *  - `Legend.swatches()` is a chart of `domain(field)`: one item per
  *    value, a sample filled by the field beside the value's text.
- *  - `Legend.ramp()` is today's colorbar over the gradient
- *    (`legendColorbar`).
- *  - `Legend.bracket()` is a bracket of a round amount of a length scale
- *    (`lengthEntryNode`).
+ *  - `Legend.ramp()` is a strip of the rows of `domain(field).sample(40)`
+ *    beside a chart of its ticks, `domain(field).ticks(5)`.
+ *  - `Legend.bracket()` is a chart of one round amount of a length scale,
+ *    drawn as a bracket of that length through the scale.
+ *
+ * A member is made by the render's legend step with the scale in hand, so
+ * it reads its rows off that scale with the reading `domain(field)` uses
+ * (`DomainSource`), and needs no name for it.
  *
  * `legend(field, member?)` is the node a field's legend is, for placing by
  * hand.
@@ -23,22 +27,26 @@ import type { ColorUnit } from "../_node";
 import type { Legend } from "../../families/legend";
 import type { Scales, ScaleEntry } from "../scaleScopes";
 import { chart, RenderableBuilder } from "../marks/chartBuilder";
+import { layer, rect } from "../marks/chart";
 import { spread } from "../graphicalOperators/spread";
 import { Spread } from "../graphicalOperators/spread";
-import { rect } from "../shapes/rect";
+import { scatter } from "../graphicalOperators/scatter";
 import { text } from "../shapes/text";
 import { Text } from "../shapes/text";
+import { Constraint } from "../constraints";
+import { fmtNum } from "../elaborationUtils";
 import { DEFAULT_STYLE, DEFAULT_TONE } from "../roles";
 import { LayerContext } from "../marks/markResult";
-import { domainRows, expandLateNodes, lateNode, scaleAt } from "./domainSource";
 import {
-  legendColorbar,
-  legendOrder,
-  asLegendDraws,
-  swatchSizeOf,
-  lengthEntryNode,
-  type LengthEntry,
-} from "./elaborate";
+  colorRead,
+  DomainSource,
+  domainRows,
+  expandLateNodes,
+  lateNode,
+  scaleAt,
+} from "./domainSource";
+import type { ColumnType } from "../schema";
+import { legendOrder, asLegendDraws, swatchSizeOf } from "./elaborate";
 
 /** What the `legend` part of a field's `scales` entry holds: no legend, a
  *  `Legend` member, or any node (a chart, a combinator, a builder). */
@@ -121,7 +129,7 @@ async function swatchesNode(
   const data = domainRows(
     column,
     legendOrder(unit, owner),
-    name === undefined ? {} : unit
+    name === undefined ? undefined : unit.fieldType
   );
   const size = swatchSizeOf(unit);
   const fill = name ?? ((d: Record<string, unknown>) => d.value);
@@ -194,14 +202,8 @@ export async function colorMemberNode(
           "[gofish] Legend.ramp() draws a gradient; this field's scale is a " +
             "palette, whose legend is Legend.swatches()."
         );
-      // TODO(#1322): the ramp keeps today's colorbar body. As a chart of
-      // `domain(field).sample(n)` with an ordinary axis it would need the
-      // legend's position scale to be the color scale's domain, which a
-      // node made after the keyed domains are built has no seat in; and
-      // its pictures would change (endpoint ticks, pinned bands). It has
-      // no `dir` yet: it is drawn vertical.
       return titled(
-        await legendColorbar(unit.scaleFn, unit.domain!),
+        await rampNode(unit, owner, member.dir ?? "y"),
         member.title
       );
     case "bracket":
@@ -212,14 +214,186 @@ export async function colorMemberNode(
   }
 }
 
-/** The node `member` draws for a length scale: a bracket of the entry's
- *  amount (TODO(#1322): today's bracket body, not yet a chart of the
- *  scale). The member's `title` names the amount, as "20 fish"; `false`
- *  leaves the amount alone. */
+// The ramp's strip and ticks.
+const RAMP_LENGTH = 120; // along the strip
+const RAMP_WIDTH = 14; // across it
+const RAMP_SAMPLES = 40; // ≈3 px apart: reads smooth
+const RAMP_OVERLAP = 1; // px each sample overhangs the next: no seam
+const RAMP_TICKS = 5;
+const TICK_MARK = 4;
+const TICK_LABEL_GAP = 4;
+
+/**
+ * `Legend.ramp()` over the gradient `unit`, which `owner` holds: a strip of
+ * samples of the scale and the scale's ticks beside it, two charts of the
+ * rows `domain(field)` reads, in a spread across the strip, so they share
+ * the position along it, which runs over the scale's domain. `dir` is the
+ * direction the strip runs: `"y"`, up the screen with its ticks on its
+ * right, or `"x"`, with its ticks below. Spelled out, the vertical one is:
+ *
+ * ```js
+ * spread({ dir: "x", h: 120, spacing: 0, alignment: "start" }, [
+ *   chart(domain("count").sample(40), { axes: false })
+ *     .flow(scatter({ y: "count" }))
+ *     .mark(rect({ w: 14, h: 4, fill: "count" })),
+ *   chart(domain("count").ticks(5), { axes: false })
+ *     .flow(scatter({ y: "count" }))
+ *     .mark(spread({ dir: "x", spacing: 4, alignment: "middle" }, [
+ *       rect({ w: 4, h: 1, fill: Tone("muted") }),
+ *       text({ text: "count", font: TextStyle("caption"), fill: Tone("muted") }),
+ *     ])),
+ * ]);
+ * ```
+ *
+ * The ticks are the scale's round values inside its domain, as an axis over
+ * it draws them; its two ends are labeled only where they are round.
+ */
+async function rampNode(
+  unit: ColorUnit,
+  owner: GoFishNode,
+  dir: "x" | "y"
+): Promise<GoFishNode> {
+  const name = rowName(unit);
+  // A scale of values read through a function answers to no name, so its
+  // rows are read under one of their own, and drawn through a function.
+  const column = name ?? "value";
+  const read = colorRead(unit, owner);
+  const rows = (source: DomainSource) =>
+    domainRows(
+      column,
+      source.values(read),
+      name === undefined ? undefined : unit.fieldType
+    );
+  const fill = name ?? ((d: Record<string, unknown>) => d.value);
+  const across = dir === "y" ? "x" : "y";
+  const step = RAMP_LENGTH / (RAMP_SAMPLES - 1) + RAMP_OVERLAP;
+  const sample = rect(
+    dir === "y"
+      ? { w: RAMP_WIDTH, h: step, fill: fill as any }
+      : { w: step, h: RAMP_WIDTH, fill: fill as any }
+  );
+  const mark = rect(
+    dir === "y"
+      ? { w: TICK_MARK, h: 1, fill: DEFAULT_TONE.muted }
+      : { w: 1, h: TICK_MARK, fill: DEFAULT_TONE.muted }
+  );
+  const label = text({
+    text: (d: Record<string, unknown>) => fmtNum(d[column] as number),
+    font: DEFAULT_STYLE.caption,
+    fill: DEFAULT_TONE.muted,
+  } as any);
+  const along = (rowsOf: Record<string, unknown>[]) =>
+    chart(rowsOf, { axes: false }).flow(scatter({ [dir]: column } as any));
+  const strip = await along(rows(new DomainSource(column).sample(RAMP_SAMPLES)))
+    .mark(sample as any)
+    .withLayerContext(new LayerContext())
+    .resolve();
+  const ticks = await along(rows(new DomainSource(column).ticks(RAMP_TICKS)))
+    .mark(
+      spread({ dir: across, spacing: TICK_LABEL_GAP, alignment: "middle" }, [
+        mark,
+        label,
+      ]) as any
+    )
+    .withLayerContext(new LayerContext())
+    .resolve();
+  return (await (Spread as any)(
+    {
+      dir: across,
+      [dir === "y" ? "h" : "w"]: RAMP_LENGTH,
+      spacing: 0,
+      alignment: "start",
+    },
+    [strip, ticks]
+  )) as GoFishNode;
+}
+
+const BRACKET_TICK = 6; // length of the tick at each end of the bracket
+const BRACKET_LABEL_GAP = 4; // between the bracket and its text
+
+/**
+ * `Legend.bracket()` over a length scale along `dim`: a chart of one round
+ * amount of it, drawn as a bracket of that length (a line with a short
+ * tick at each end) through the scale, and its text, `label(amount)`. The
+ * row holds the amount under `column`, a name its unit answers to
+ * (`"value"` for a scale no name reaches), typed as that column
+ * (`fieldType`). Spelled out, along y, for a scale of `count`:
+ *
+ * ```js
+ * chart([{ count: 20 }])
+ *   .mark(spread({ dir: "x", spacing: 4, alignment: "middle" }, [
+ *     layer([
+ *       rect({ w: 1, h: "count" }).name("line"),
+ *       rect({ w: 6, h: 1 }).name("lo"),
+ *       rect({ w: 6, h: 1 }).name("hi"),
+ *     ]).relate(({ line, lo, hi }) => [
+ *       Constraint.align({ x: "start" }, [line, lo, hi]),
+ *       Constraint.align({ y: "start" }, [line, lo]),
+ *       Constraint.align({ y: "end" }, [line, hi]),
+ *     ]),
+ *     text({ text: "20 count" }),
+ *   ]));
+ * ```
+ */
+async function bracketNode(
+  dim: 0 | 1,
+  amount: number,
+  column: string,
+  fieldType: ColumnType | undefined,
+  label: string
+): Promise<GoFishNode> {
+  const along = dim === 1 ? "y" : "x";
+  const across = dim === 1 ? "x" : "y";
+  const line = rect(
+    dim === 1
+      ? { w: 1, h: column, fill: DEFAULT_TONE.muted }
+      : { w: column, h: 1, fill: DEFAULT_TONE.muted }
+  );
+  const tick = () =>
+    rect(
+      dim === 1
+        ? { w: BRACKET_TICK, h: 1, fill: DEFAULT_TONE.muted }
+        : { w: 1, h: BRACKET_TICK, fill: DEFAULT_TONE.muted }
+    );
+  // The ticks hang from the line, one at each end, toward the start of
+  // the axis across it.
+  const bracket = (layer as any)([
+    line.name("line"),
+    tick().name("lo"),
+    tick().name("hi"),
+  ]).relate(({ line, lo, hi }: any) => [
+    Constraint.align({ [across]: "start" } as any, [line, lo, hi]),
+    Constraint.align({ [along]: "start" } as any, [line, lo]),
+    Constraint.align({ [along]: "end" } as any, [line, hi]),
+  ]);
+  return chart(domainRows(column, [amount], fieldType), { axes: false })
+    .mark(
+      spread({ dir: "x", spacing: BRACKET_LABEL_GAP, alignment: "middle" }, [
+        bracket,
+        text({
+          text: label,
+          font: DEFAULT_STYLE.caption,
+          fill: DEFAULT_TONE.muted,
+        } as any),
+      ]) as any
+    )
+    .withLayerContext(new LayerContext())
+    .resolve();
+}
+
+/** The node `member` draws for a length scale along `dim`: a bracket of
+ *  its round `amount` (`Legend.bracket()`), read under `column`. The
+ *  member's `title` names the amount, as "20 fish"; omitted, the scale's
+ *  own title, `inferred`, does; `false` leaves the amount alone. */
 export async function lengthMemberNode(
   member: Legend,
-  entry: Omit<LengthEntry, "label"> & { inferred: string | undefined },
-  fmt: (n: number) => string
+  scale: {
+    dim: 0 | 1;
+    amount: number;
+    column: string;
+    fieldType: ColumnType | undefined;
+    inferred: string | undefined;
+  }
 ): Promise<GoFishNode> {
   if (member.kind !== "bracket")
     throw new Error(
@@ -227,13 +401,15 @@ export async function lengthMemberNode(
         `origin is drawn as Legend.bracket().`
     );
   const title =
-    member.title === false ? undefined : (member.title ?? entry.inferred);
-  const amount = fmt(entry.amount);
-  return lengthEntryNode({
-    dim: entry.dim,
-    amount: entry.amount,
-    label: title === undefined ? amount : `${amount} ${title}`,
-  });
+    member.title === false ? undefined : (member.title ?? scale.inferred);
+  const amount = fmtNum(scale.amount);
+  return bracketNode(
+    scale.dim,
+    scale.amount,
+    scale.column,
+    scale.fieldType,
+    title === undefined ? amount : `${amount} ${title}`
+  );
 }
 
 /** A legend slot that is a node or a builder, as a node (bound where it
@@ -293,7 +469,12 @@ export class LegendBuilder extends RenderableBuilder {
 
   async resolve(): Promise<GoFishNode> {
     const node = await lateNode(async (stand) => {
-      const { unit, owner } = scaleAt(stand, this.field);
+      const { color: unit, owner } = scaleAt(stand, this.field);
+      // TODO(#1322): legend(field) of a length.
+      if (unit === undefined)
+        throw new Error(
+          `[gofish] legend("${this.field}") draws a color's legend.`
+        );
       return colorMemberNode(
         this.member ?? defaultColorMember(unit),
         unit,

@@ -67,7 +67,6 @@ import {
   labelRowSettingsFromAngles,
   type LabelRowSettings,
 } from "./axes/elaborate";
-import { fmtNum } from "./elaborationUtils";
 import { width as intervalWidth } from "../util/interval";
 import { layoutWithAutoLabelAngles } from "./axes/autoLabelAngle";
 import { dumpKeyedDomains, dumpSharing } from "./debug/dump";
@@ -559,7 +558,25 @@ export async function layout(
   ));
 
   const __tAxes = perfNow();
-  // Axis ownership: which node draws each axis (`resolveAxes`). The render
+  // A gradient's domain is its field's one domain in its scope: the values
+  // it colors and what the field's marks occupy there, which the keyed
+  // domains hold, or the domain the scope states. So it is fit here, after
+  // the table, before the legend draws it. The color pass, which ran before
+  // the type walk (`layoutOnce`), gave each scale its range.
+  child.fitColorDomains(keyedDomains);
+  // Every pattern is laid out and tiled now, with its gradients fit and
+  // before the legend, which draws a palette's patterns, is elaborated.
+  if (paints !== undefined) await layoutPatterns(paints, layOutUnit);
+  // Every chart of `domain(...)` and every `legend(field)` is made now,
+  // once the scales it reads are fixed and before any chrome is
+  // elaborated (`legends/domainSource.ts`): after every pass that collects
+  // a domain, so its rows add to none.
+  if (await expandLateNodes(child)) await reresolve(child);
+
+  // Axis ownership: which node draws each axis (`resolveAxes`), once the
+  // charts of `domain(...)` are made, so a guide draws its axes as any
+  // chart does. It reads the table and adds no demand to it: a guide is
+  // not in the table (`KeyedDomains.refreshDemand`). The render
   // root is the outermost chart, and the render's `axes` (the outermost
   // chart's own option, unless the render gives one) applies there; every
   // chart below it applies its own (`GoFishNode._chartAxes`). Each drawn dim
@@ -576,20 +593,6 @@ export async function layout(
   const enabled = axesEnabled(axes);
   child.resolveAxes(new Map(), enabled);
   keyedDomains.refreshDemand();
-  // A gradient's domain is its field's one domain in its scope: the values
-  // it colors and what the field's marks occupy there, which the keyed
-  // domains hold, or the domain the scope states. So it is fit here, after
-  // the table, before the legend draws it. The color pass, which ran before
-  // the type walk (`layoutOnce`), gave each scale its range.
-  child.fitColorDomains(keyedDomains);
-  // Every pattern is laid out and tiled now, with its gradients fit and
-  // before the legend, which draws a palette's patterns, is elaborated.
-  if (paints !== undefined) await layoutPatterns(paints, layOutUnit);
-  // Every chart of `domain(...)` and every `legend(field)` is made now,
-  // once the scales it reads are fixed and before any chrome is
-  // elaborated (`legends/domainSource.ts`): after every pass that collects
-  // a domain, so its rows add to none.
-  if (await expandLateNodes(child)) await reresolve(child);
 
   // Chrome elaboration (src/ast/axes/elaborate.tsx): every node that owns
   // chrome wraps itself in it, as ordinary shapes + constraints — its axes,
@@ -669,23 +672,30 @@ export async function layout(
     // stated for it draws it anyway.
     const lengths: GoFishNode[] = [];
     for (const dim of [0, 1] as const)
-      for (const { interval, space } of keyedDomains.lengthScales(root0, dim)) {
+      for (const { interval, space, names } of keyedDomains.lengthScales(
+        root0,
+        dim
+      )) {
         const r = spaceUnit(space);
         const slot = legendSlot(records, r?.titles ?? []);
         if (slot === false || (slot === undefined && !enabled.get(dim)))
           continue;
+        // The amount is read under the first name its unit answers to as
+        // a key of `scales`, or under one of its own where none does.
+        const column = names[0] ?? "value";
         lengths.push(
-          isLegendMember(slot)
-            ? await lengthMemberNode(
-                slot ?? { kind: "bracket" },
-                {
+          await bindIn(
+            isLegendMember(slot)
+              ? await lengthMemberNode(slot ?? { kind: "bracket" }, {
                   dim,
                   amount: entryAmount(intervalWidth(interval)),
+                  column,
+                  fieldType: keyedDomains.columnType(root0, column),
                   inferred: spaceTitle(space),
-                },
-                fmtNum
-              )
-            : await bindIn(await slotNode(slot), root0)
+                })
+              : await slotNode(slot),
+            root0
+          )
         );
       }
     // Length legends head the block, then the color legends, in the order

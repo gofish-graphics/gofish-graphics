@@ -21,6 +21,7 @@
 // (`GoFishNode.sharing()`), never a claim or a pixel.
 
 import * as Interval from "../util/interval";
+import type { ColumnType } from "./schema";
 import { getValueScale } from "./data";
 import { childRole, type SharingPlan } from "./constraints/compose";
 import { unionChildSpaces } from "./graphicalOperators/alignment";
@@ -345,6 +346,21 @@ export class KeyedDomains {
     return out;
   }
 
+  /** The type of the column `name` names in the scope whose space root is
+   *  `spaceRoot`, as far as rows of its values (`domain(name)`) need it to
+   *  read as the column does: its declared unit, read off the quantities
+   *  its keyed domains hold. Undefined for a unit that is unknown (the
+   *  variable of the column's name, which the rows meet by name). */
+  columnType(spaceRoot: KeyedNode, name: string): ColumnType | undefined {
+    for (const domains of this.domains.get(spaceRoot) ?? [])
+      for (const d of domains.values())
+        if (isCONTINUOUS(d.space))
+          for (const q of d.space.measure?.summands ?? [])
+            if ((q.column ?? q.name) === name && q.unit !== undefined)
+              return { HasUnit: q.unit };
+    return undefined;
+  }
+
   /**
    * The local domain of a unit holds the unit's domain of positions on the
    * axis, where the axis maps the unit (a mosaic column's bars of rain over
@@ -621,13 +637,17 @@ export class KeyedDomains {
 
   /** The length scales `spaceRoot` maps on `axis`: its keyed domains of
    *  widths, each with the type of the space that first added to it (what
-   *  titles it). A length scale has a scale factor and no place in the
+   *  titles it) and the names its unit answers to as a key of `scales`. A length scale has a scale factor and no place in the
    *  plot, so its guide is an entry in the legend, not an axis
    *  (`domainOver`). */
   lengthScales(
     spaceRoot: KeyedNode,
     axis: 0 | 1
-  ): { interval: Interval.Interval; space: UnderlyingSpace }[] {
+  ): {
+    interval: Interval.Interval;
+    space: UnderlyingSpace;
+    names: string[];
+  }[] {
     // A local domain is drawn at each part's own range, not at the space
     // root's, so a bracket in the legend cannot show it. TODO(#1322): a
     // coordinate transform's content (a polar stream's thickness along the
@@ -636,7 +656,11 @@ export class KeyedDomains {
     const domains = this.domains.get(spaceRoot)?.[axis];
     return [...(domains?.values() ?? [])]
       .filter((d) => d.kind === "width" && !d.local)
-      .map(({ interval, space }) => ({ interval, space }));
+      .map((d) => ({
+        interval: d.interval,
+        space: d.space,
+        names: domainNames(d),
+      }));
   }
 
   /** Whether some keyed domain's unit is tied (`tieUnit`). */

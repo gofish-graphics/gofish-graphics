@@ -23,7 +23,7 @@
 import { ticks as d3Ticks } from "d3-array";
 import { breadthFirst, type ColorUnit, GoFishNode } from "../_node";
 import { layer } from "../graphicalOperators/layer";
-import { setColumnTypes } from "../schema";
+import { setColumnTypes, type ColumnType } from "../schema";
 import { DEFAULT_AXIS_TICKS } from "../underlyingSpace";
 
 /** How a continuous scale's values are read as rows. */
@@ -62,23 +62,23 @@ export class DomainSource {
     return new DomainSource(this.name, { kind: "sample", count });
   }
 
-  /** The rows this source reads off `unit`. */
-  rows(unit: ColorUnit): Record<string, unknown>[] {
-    return domainRows(this.name, this.values(unit), unit);
+  /** The rows this source reads off `scale`. */
+  rows(scale: ScaleRead): Record<string, unknown>[] {
+    return domainRows(this.name, this.values(scale), scale.fieldType);
   }
 
-  /** The values this source reads off `unit`, in order. */
-  values(unit: ColorUnit): unknown[] {
-    if (unit.color !== undefined) {
+  /** The values this source reads off `scale`, in order. */
+  values(scale: ScaleRead): unknown[] {
+    if (scale.values !== undefined) {
       if (this.reading !== undefined)
         throw new Error(
           `[gofish] domain("${this.name}").${this.reading.kind}(...): the ` +
             `scale of "${this.name}" is discrete, so its rows are its ` +
             `values; ticks and samples read a continuous scale.`
         );
-      return [...unit.color.keys()];
+      return [...scale.values];
     }
-    const [lo, hi] = unit.domain!;
+    const [lo, hi] = scale.interval!;
     const reading = this.reading ?? {
       kind: "ticks",
       count: DEFAULT_AXIS_TICKS.count,
@@ -91,17 +91,17 @@ export class DomainSource {
   }
 }
 
-/** One row per value, the value under `name`, typed as the column `unit`
- *  read it from. */
+/** One row per value, the value under `name`, typed as the column the
+ *  scale read it from (`fieldType`). */
 export function domainRows(
   name: string,
   values: readonly unknown[],
-  unit: ColorUnit
+  fieldType: ColumnType | undefined
 ): Record<string, unknown>[] {
   const rows = values.map((v) => ({ [name]: v }));
-  return unit.fieldType === undefined
+  return fieldType === undefined
     ? rows
-    : setColumnTypes(rows, { [name]: unit.fieldType });
+    : setColumnTypes(rows, { [name]: fieldType });
 }
 
 /** The rows of the scale named `name` in the scales of the scope around
@@ -131,21 +131,61 @@ export async function lateNode(build: LateBuild): Promise<GoFishNode> {
   return stand;
 }
 
-/** The scale a stand-in reads for `name`, and the scope that owns it. An
- *  error when no scope around it colors by `name`. */
-export function scaleAt(
-  stand: GoFishNode,
-  name: string
-): { unit: ColorUnit; owner: GoFishNode } {
-  const found = stand.colorScaleNamed(name);
-  if (found === undefined)
-    throw new Error(
-      `[gofish] domain("${name}"): no scope around this chart has a scale ` +
-        `for "${name}". It names a key of \`scales\` (a unit's name, or a ` +
-        `column's), and is read from the nearest chart or layer whose marks ` +
-        `are colored by it. Only color scales can be read yet.`
-    );
-  return found;
+/** `node`, then each node around it, nearest first. */
+function* andAncestors(node: GoFishNode): Generator<GoFishNode> {
+  for (let n: GoFishNode | undefined = node; n !== undefined; n = n.parent)
+    yield n;
+}
+
+/** What `domain(name)` reads of a scale: a discrete scale's `values` in
+ *  its order, or a continuous one's `interval`; the type of the column its
+ *  values were read from; the scope that owns it; and the color scale,
+ *  when the scale is one. */
+export type ScaleRead = {
+  owner: GoFishNode;
+  values?: readonly unknown[];
+  interval?: readonly [number, number];
+  fieldType?: ColumnType;
+  color?: ColorUnit;
+};
+
+/** A color scale as {@link ScaleRead} reads it. */
+export const colorRead = (unit: ColorUnit, owner: GoFishNode): ScaleRead => ({
+  owner,
+  color: unit,
+  fieldType: unit.fieldType,
+  ...(unit.color !== undefined
+    ? { values: [...unit.color.keys()] }
+    : { interval: unit.domain! }),
+});
+
+/**
+ * The scale a stand-in reads for `name`, and the scope that owns it: the
+ * color scale the nearest color scope around it draws for `name`, else the
+ * domain the nearest scope around it that maps `name` holds of it on any
+ * channel, a length, a size or a position (`KeyedDomains.unitDomain`). A
+ * field has one domain in a scope, so the two agree where both exist. An
+ * error when no scope around it has a scale for `name`.
+ */
+export function scaleAt(stand: GoFishNode, name: string): ScaleRead {
+  const color = stand.colorScaleNamed(name);
+  if (color !== undefined) return colorRead(color.unit, color.owner);
+  const keyed = stand.getRenderSession().keyedDomains!;
+  for (const n of andAncestors(stand)) {
+    const iv = keyed.unitDomain(n, new Set([name]));
+    if (iv === undefined) continue;
+    return {
+      owner: n,
+      interval: [iv.min, iv.max],
+      fieldType: keyed.columnType(n, name),
+    };
+  }
+  throw new Error(
+    `[gofish] domain("${name}"): no scope around this chart has a scale ` +
+      `for "${name}". It names a key of \`scales\` (a unit's name, or a ` +
+      `column's), and is read from the nearest chart or layer whose marks ` +
+      `draw it.`
+  );
 }
 
 /**

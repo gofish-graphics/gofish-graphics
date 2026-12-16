@@ -12,10 +12,12 @@
  *  - `swatches()`: a chart of `domain(field)`, one row per value, each
  *    drawn as a sample filled through the scale beside its value's text.
  *    The default for a field that drives a color.
- *  - `ramp()`: a strip of the gradient over the field's domain, with ticks.
- *    The default for a continuous color.
- *  - `bracket()`: one round amount of a length with no origin, drawn as a
- *    bracket of that length. The default for a length scale.
+ *  - `ramp()`: a chart of `domain(field).sample(40)`, a strip of the
+ *    gradient over the field's domain, beside a chart of its ticks. The
+ *    default for a continuous color.
+ *  - `bracket()`: a chart of one round amount of a length with no origin,
+ *    drawn as a bracket of that length through the field's scale. The
+ *    default for a length scale.
  *
  * `lib.ts` binds this module as `Legend`, and `gofish-graphics/legend`
  * exports the same module. No member has a required option, so each is a
@@ -48,7 +50,12 @@ export type Swatches = Shared & {
   mark?: Mark<any>;
 };
 
-export type Ramp = Shared & { kind: "ramp" };
+export type Ramp = Shared & {
+  kind: "ramp";
+  /** The direction the strip runs: `"y"`, up the screen with its ticks on
+   *  its right, or `"x"`, along it with its ticks below. Omitted, `"y"`. */
+  dir?: "x" | "y";
+};
 
 export type Bracket = Shared & { kind: "bracket" };
 
@@ -70,8 +77,9 @@ export const swatches = bareKind(
 /** A strip of the field's gradient over its domain, with its ticks. */
 export const ramp = bareKind(
   "Legend.ramp",
-  ({ title }: Omit<Ramp, "kind"> = {}): Ramp => ({
+  ({ dir, title }: Omit<Ramp, "kind"> = {}): Ramp => ({
     kind: "ramp",
+    ...(dir !== undefined && { dir }),
     ...(title !== undefined && { title }),
   })
 );
