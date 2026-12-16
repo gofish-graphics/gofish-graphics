@@ -173,7 +173,6 @@ export function pyKwarg(fieldName: string): string {
   return PY_KEYWORDS.has(snake) ? `${snake}_` : snake;
 }
 
-/** The small type DSL referenced by the design doc as `t.*`. */
 /** The wire form of a `firstFit` choice among values of `type`. */
 const firstFitOf = (type: FieldType): FieldType => ({
   kind: "object",
@@ -195,6 +194,7 @@ export function isChoiceBranch(type: FieldType): boolean {
   return tag?.kind === "literal" && tag.value === "firstFit";
 }
 
+/** The small type DSL referenced by the design doc as `t.*`. */
 export const t = {
   string: { kind: "string" } as FieldType,
   number: { kind: "number" } as FieldType,
@@ -536,6 +536,8 @@ const axisLabelOptions: FieldSpec = {
         t.number,
         t.array(t.number),
         t.enum("auto"),
+        // Not `t.choosable(...)` of the whole union: "auto" is itself a
+        // choice per level, so it is not an alternative of a firstFit.
         firstFitOf(t.union(t.number, t.array(t.number)))
       ),
       doc: 'Rotate tick and category labels by this many degrees, clockwise on screen (like Vega-Lite\'s labelAngle). A number applies to every level of the axis where it can (a time axis does not rotate its labels yet, so it skips their rows); an array is per level, by the same depths as `levels`, nearest the plot first, and an entry that cannot apply at its depth, or one past the last level, is an error; "auto" makes each level a choice of 0, 45 or 90 degrees (or, for a category level, hidden), so labels do not collide; a firstFit value is a choice among angles.',

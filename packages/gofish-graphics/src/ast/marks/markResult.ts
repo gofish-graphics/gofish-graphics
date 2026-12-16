@@ -73,7 +73,7 @@ export class LayerContext {
    * nested registry has its parent's. A root has the one it was given: a
    * render's root gets its chart's (`RenderPass.registrar`), and a name
    * boundary (a `createMark` body) gets the registrar of the scope it bounds
-   * (`new LayerContext(undefined, ctx.registrar)`). A root built with none
+   * (`new LayerContext(undefined, ctx.registrar, ctx.straightline)`). A root built with none
    * takes the registrar of the synchronous user call it is built in, if any
    * (a node operator called in a component thunk, or a mark user code calls
    * directly, {@link markContext}), and carries it on from then on. This is the one fallback to the scope.

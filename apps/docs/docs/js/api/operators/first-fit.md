@@ -47,6 +47,11 @@ A mark position is a chart's `.mark(...)`, a child of a combinator such as
 [`layer`](/js/api/operators/layer), or a tier of `.layer(...)`. A list with no
 alternatives is an error.
 
+A relational mark that connects a chart's items (a `line` or a `ribbon`
+that a chart fuses with its items) cannot be an alternative of
+`.mark(firstFit([...]))`: it is an error. A choice between whole charts can hold
+one: `layer([firstFit([chart(...), chart(...)])])`.
+
 ## The check
 
 A straightline spec passes when its laid-out result:

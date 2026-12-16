@@ -151,6 +151,13 @@ export type LabelNode = {
   halfSize(angle: number): HalfSize;
 };
 
+/** Every label node by its node, so a check of the laid-out result can read
+ *  each label's box (`choice/score.ts`). */
+export const labelNodes = new WeakMap<
+  GoFishNode,
+  LabelNode & { onPage: boolean }
+>();
+
 /**
  * A label: text with optional chrome (a halo, a background box), drawn as
  * one mark, the node `.label()` elaborates into. Its box is the text's box
@@ -165,13 +172,6 @@ export type LabelNode = {
  * the box is the rotated text's bounding box, which is where a `Text` turned
  * about its anchor sits too, once its box is placed.
  */
-/** Every label node by its node, so a check of the laid-out result can read
- *  each label's box (`choice/score.ts`). */
-export const labelNodes = new WeakMap<
-  GoFishNode,
-  LabelNode & { onPage: boolean }
->();
-
 export function LabelText(opts: LabelNodeOptions): LabelNode {
   const { text, font } = opts;
   const dims = estimateTextDimensions(text, font);

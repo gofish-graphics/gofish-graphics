@@ -14,7 +14,7 @@ import {
   straightline,
 } from "../ast/choice/firstFit";
 import { scoreLabels, type LabelBox } from "../ast/choice/score";
-import { chart, firstFit, line, rect, spread } from "../lib";
+import { chart, createMark, firstFit, layer, line, rect, spread } from "../lib";
 import * as Serialize from "../serialize";
 import { Frontend } from "gofish-ir";
 import { check, items, report } from "./testHelpers";
@@ -281,6 +281,33 @@ async function main() {
           node.toDisplayList({ w: 120, h: 200, axes: { x: { label: { angle: "auto" } } } } as any)
         )
       )?.includes("not rebuildable") === true
+    );
+    const series = [0, 1, 2, 3].map((t) => ({ t, v: 3 + 2 * t }));
+    check(
+      "a relational mark as an alternative of .mark(firstFit(...)) throws",
+      (
+        await thrown(() =>
+          chart(series)
+            .flow(spread({ by: "t", dir: "x" }))
+            .mark(firstFit([line({ h: "v" }) as any, rect({ h: "v" })]))
+        )
+      )?.includes("relational mark") === true
+    );
+    // A component body is resolved in a boundary of its own, which carries
+    // the build's straightline spec, so a choice inside it is met.
+    const Card = createMark(() =>
+      layer([firstFit([rect({ w: 400, h: 20 }), rect({ w: 40, h: 20 })])])
+    );
+    const cards = items(
+      await chart(series)
+        .flow(spread({ by: "t", dir: "x", spacing: 4 }))
+        .mark(Card({}))
+        .toDisplayList({ w: 200, h: 40 })
+    ).filter((i: any) => i.kind === "rect");
+    check(
+      "a choice inside a createMark body is met in the render",
+      cards.length === 4 && cards.every((i: any) => i.w === 40),
+      JSON.stringify(cards.map((i: any) => i.w))
     );
   }
 

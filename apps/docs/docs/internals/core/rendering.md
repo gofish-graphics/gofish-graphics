@@ -603,14 +603,20 @@ neither throws: it is outside a render.
 which comes from the root's `rebuild` (set by the surface that built it: the
 builder terminals and the `gofish()` component thunk), together with the
 render options that spec renders with, since a chart's own options fill in the
-render's. `scoreLayout` (`choice/score.ts`) scores the finished layout:
+render's. The render's interaction runtime, which the render terminal adds to
+the options after the first resolve, is carried into every try.
+`scoreLayout` (`choice/score.ts`) scores the finished layout:
 `[pixels drawn past the size, label overlap area, overlapping label pairs]`,
 read off the layout's warnings and every label's box (axis labels and the text
-of `.label()`, `collectLabelBoxes`). The first spec with no pixels past the
+of `.label()`, `collectLabelBoxes`; a label node's box is centered on the
+middle of its extent, as it is lowered). The first spec with no pixels past the
 size and no overlapping pair is drawn; when none passes, the one with the
 least score, the earlier on a tie. Each try is a full build and layout, with no
 work shared between tries. A node built before the render has no `rebuild`, so
 if its first spec does not pass and another must be tried, `runLayout` throws.
+An `"auto"` axis has one choice per label row, so its straightline specs are
+every combination of its rows' settings: a run where nothing passes tries all
+of them.
 After the choice, `warnUnlabeledRows` warns about the hidden category rows of
 the chosen layout (see
 [Axes](/internals/frontend/axes#automatic-label-angle-label-angle-auto)).

@@ -606,7 +606,11 @@ function buildCreatedMark(
     );
     const raw = await pendingRaw;
     // A fresh ROOT registry, a name boundary, for the same chart.
-    const boundary = new LayerContext(undefined, _layerContext.registrar);
+    const boundary = new LayerContext(
+      undefined,
+      _layerContext.registrar,
+      _layerContext.straightline
+    );
     if (kind === "expand") {
       const result = await Promise.all(
         (raw as MarkChild[]).map((slice) => resolveMarkResult(slice, boundary))

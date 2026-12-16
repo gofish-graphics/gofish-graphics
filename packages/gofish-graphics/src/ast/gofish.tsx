@@ -1361,7 +1361,14 @@ export async function runLayout(
               "chart builder or a mark (.render(...)), or pass a component " +
               "thunk to gofish()."
           );
-        surface = await first.rebuild(line);
+        const rebuilt = await first.rebuild(line);
+        // The render's interaction runtime is not part of the spec: the
+        // render terminal adds it to the options after the first resolve
+        // (`renderWithInteraction`), so every straightline spec keeps it.
+        surface = {
+          node: rebuilt.node,
+          options: { ...rebuilt.options, interaction: options.interaction },
+        };
       }
       const tree = surface.node;
       // A node built by hand met no choice while it was built; a choice
@@ -1633,12 +1640,12 @@ export function gofish(
         node.straightline = line;
         return { node, options: { ...options } };
       };
-      const { node } = await build(new Straightline());
+      const first = await build(new Straightline());
       // A thunk can build the chart again as another straightline spec,
       // which a spec with `firstFit` choices needs (see `GoFishNode.rebuild`);
       // the rebuild is for the same render.
-      node.rebuild = build;
-      return { node, options: { ...options } };
+      first.node.rebuild = build;
+      return first;
     }, container);
   }
 

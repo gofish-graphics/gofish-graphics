@@ -16,6 +16,7 @@ import { GoFishNode } from "../_node";
 import type { LayoutWarning } from "../layoutWarnings";
 import { labelNodes } from "../labels/labelNode";
 import { turnPoint, turnedBox } from "../geometry/plane";
+import type { BoundingBox } from "../../util/bbox";
 import type { Score } from "./firstFit";
 
 /** Clearance (px) two labels need to count as not overlapping. Default
@@ -26,9 +27,6 @@ const LABEL_GAP = 2;
 /** Extents smaller than this are rounding noise, not overlap. */
 const EPS = 1e-6;
 
-/** A label box relative to its own origin, before rotation. */
-type RelBox = { minX: number; minY: number; maxX: number; maxY: number };
-
 /**
  * One label's final geometry, in the root node's frame: the label's
  * unrotated box `rel` around its origin `pivot`, turned by `rotate` degrees
@@ -37,7 +35,7 @@ type RelBox = { minX: number; minY: number; maxX: number; maxY: number };
 export type LabelBox = {
   pivot: [number, number];
   rotate: number;
-  rel: RelBox;
+  rel: BoundingBox;
 };
 
 /** Where `n`'s local origin is in the root's frame, plus `local`. */
@@ -71,15 +69,22 @@ export function collectLabelBoxes(root: GoFishNode): LabelBox[] {
       if (!label.state.hidden && !label.onPage && n.transform !== undefined) {
         const hx = label.metrics.w / 2 + label.metrics.pad[0];
         const hy = label.metrics.h / 2 + label.metrics.pad[1];
+        // The box's center is its extent's middle, as the label node lowers
+        // it: a placement that turns the label resizes its extent about the
+        // laid-out `min` (`setExtent`), so the center is not the origin.
+        const [x, y] = n.intrinsicDims ?? [];
         out.push({
-          pivot: inRootFrame(n, [0, 0]),
+          pivot: inRootFrame(n, [
+            x ? x.min! + x.size! / 2 : 0,
+            y ? y.min! + y.size! / 2 : 0,
+          ]),
           rotate: label.state.angle,
           rel: { minX: -hx, maxX: hx, minY: -hy, maxY: hy },
         });
       }
     } else if (n.axisLabel) {
       const layout = n.renderData?.layout as
-        | { bbox: RelBox; anchor: { x: number; y: number } }
+        | { bbox: BoundingBox; anchor: { x: number; y: number } }
         | undefined;
       if (layout) {
         // The pivot is the glyph anchor, which sits `glyphDy` below the
@@ -110,13 +115,11 @@ export function collectLabelBoxes(root: GoFishNode): LabelBox[] {
 const overlap1 = (a0: number, a1: number, b0: number, b1: number, pad = 0) =>
   Math.min(a1, b1) - Math.max(a0, b0) + 2 * pad;
 
-type Box = { minX: number; minY: number; maxX: number; maxY: number };
-
 /** `b`'s box, turned by `turn` about the frame's origin first: in the
  *  frame where labels at angle `-turn` are upright. */
-const boxIn = (b: LabelBox, turn: number): Box => {
+const boxIn = (b: LabelBox, turn: number): BoundingBox => {
   const [px, py] = turnPoint(b.pivot, turn);
-  const r = turn === -b.rotate ? b.rel : turnedBox(b.rel, b.rotate + turn);
+  const r = turnedBox(b.rel, b.rotate + turn);
   return {
     minX: px + r.minX,
     maxX: px + r.maxX,
@@ -126,7 +129,10 @@ const boxIn = (b: LabelBox, turn: number): Box => {
 };
 
 /** Whether two boxes overlap with the clearance, and the area they share. */
-function boxOverlap(a: Box, b: Box): { hit: boolean; area: number } {
+function boxOverlap(
+  a: BoundingBox,
+  b: BoundingBox
+): { hit: boolean; area: number } {
   const pad = LABEL_GAP / 2;
   const ox = overlap1(a.minX, a.maxX, b.minX, b.maxX, pad);
   const oy = overlap1(a.minY, a.maxY, b.minY, b.maxY, pad);
@@ -157,12 +163,12 @@ export function scoreLabels(labels: readonly LabelBox[]): [number, number] {
     for (let j = i + 1; j < screen.length; j++) {
       const b = screen[j];
       if (b.box.minX > a.box.maxX + LABEL_GAP) break;
-      if (!boxOverlap(a.box, b.box).hit) continue;
-      const o =
-        a.b.rotate === b.b.rotate
-          ? boxOverlap(boxIn(a.b, -a.b.rotate), boxIn(b.b, -a.b.rotate))
-          : boxOverlap(a.box, b.box);
+      let o = boxOverlap(a.box, b.box);
       if (!o.hit) continue;
+      if (a.b.rotate === b.b.rotate) {
+        o = boxOverlap(boxIn(a.b, -a.b.rotate), boxIn(b.b, -a.b.rotate));
+        if (!o.hit) continue;
+      }
       pairs++;
       area += o.area;
     }

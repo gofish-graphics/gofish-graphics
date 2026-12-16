@@ -531,13 +531,12 @@ function relateCallback(relate: RelateIR, ctx: IRContext): RelateFn {
 /** `value` with every `firstFit` choice in it (`Frontend.FirstFitIR`, in an
  *  option field whose type declares one) read back as a choice. */
 function choicesFromIR<T>(value: T): T {
-  if (Array.isArray(value)) return value.map(choicesFromIR) as T;
-  if (value === null || typeof value !== "object") return value;
-  const v = value as Record<string, unknown>;
-  if (v.type === "firstFit" && Array.isArray(v.alternatives))
-    return firstFit(v.alternatives.map(choicesFromIR)) as T;
-  return Object.fromEntries(
-    Object.entries(v).map(([k, x]) => [k, choicesFromIR(x)])
+  return Frontend.walk(value, (v) =>
+    Frontend.isPlainObject(v) &&
+    v.type === "firstFit" &&
+    Array.isArray(v.alternatives)
+      ? firstFit(v.alternatives.map(choicesFromIR))
+      : undefined
   ) as T;
 }
 

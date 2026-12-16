@@ -25,6 +25,8 @@
  * straightline specs that draw that alternative.
  */
 
+import { Frontend } from "gofish-ir";
+
 /** A lexicographic score: compare the first entry, then the second, and so
  *  on. Lower is better. */
 export type Score = readonly number[];
@@ -122,12 +124,6 @@ export class Straightline {
   }
 }
 
-const isPlainObject = (v: unknown): v is Record<string, unknown> =>
-  v !== null &&
-  typeof v === "object" &&
-  (Object.getPrototypeOf(v) === Object.prototype ||
-    Object.getPrototypeOf(v) === null);
-
 /**
  * `value` with every choice in it replaced by the alternative `line` gives
  * it: a choice, or a choice inside a plain object or an array, at any depth
@@ -139,32 +135,16 @@ export function straightline<T>(
   value: Choosable<T>,
   line: Straightline | undefined
 ): T {
-  if (value instanceof FirstFit) {
+  return Frontend.walk(value, (v) => {
+    if (!(v instanceof FirstFit)) return undefined;
     if (line === undefined)
       throw new Error(
         "[gofish] firstFit: met outside a render. A firstFit is resolved " +
           "when its chart is rendered: render it with chart(...).render(...), " +
           "a mark's .render(...), or a component thunk passed to gofish()."
       );
-    return straightline(line.pick(value.key, value.alternatives), line) as T;
-  }
-  if (Array.isArray(value)) {
-    let out: unknown[] | undefined;
-    value.forEach((v, i) => {
-      const s = straightline(v, line);
-      if (s !== v) (out ??= [...value])[i] = s;
-    });
-    return (out ?? value) as T;
-  }
-  if (isPlainObject(value)) {
-    let out: Record<string, unknown> | undefined;
-    for (const [k, v] of Object.entries(value)) {
-      const s = straightline(v, line);
-      if (s !== v) (out ??= { ...value })[k] = s;
-    }
-    return (out ?? value) as T;
-  }
-  return value as T;
+    return straightline(line.pick(v.key, v.alternatives), line);
+  }) as T;
 }
 
 /**

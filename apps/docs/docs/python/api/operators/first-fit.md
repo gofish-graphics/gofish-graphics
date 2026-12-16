@@ -47,6 +47,11 @@ chart's `.mark(...)`, a child of a combinator such as
 [`layer`](/python/api/operators/layer), or a tier of `.layer(...)`. A list
 with no alternatives raises `ValueError`.
 
+A relational mark that connects a chart's items (a `line` or a `ribbon`
+that a chart fuses with its items) cannot be an alternative of
+`.mark(first_fit([...]))`: it is an error. A choice between whole charts can hold
+one: `layer([first_fit([chart(...), chart(...)])])`.
+
 ## The check
 
 A straightline spec passes when its laid-out result:

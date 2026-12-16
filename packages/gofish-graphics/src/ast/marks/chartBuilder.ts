@@ -756,7 +756,25 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
     // A chart or chain is the mark itself, as in any mark position. So is a
     // choice among marks: `resolveMarkResult` resolves the alternative the
     // build's straightline spec gives it.
-    if (mark instanceof RenderableBuilder || mark instanceof FirstFit)
+    if (mark instanceof FirstFit) {
+      // A relational mark (a line, a ribbon) connects the chart's items: it
+      // fuses with the chart, which becomes a chain. A choice in the mark
+      // position is made once for every item, so it cannot hold one; a
+      // choice between whole charts can.
+      if (
+        mark.alternatives.some(
+          (a) => (a as any)?.__relationalFusable !== undefined
+        )
+      )
+        throw new Error(
+          "[gofish] firstFit: a relational mark (line, ribbon, ...) connects " +
+            "the chart's items, so it cannot be an alternative of " +
+            ".mark(firstFit([...])). Choose between whole charts instead: " +
+            "layer([firstFit([chart(rows).flow(...).mark(line(...)), ...])])."
+        );
+      return this.with({ finalMark: mark });
+    }
+    if (mark instanceof RenderableBuilder)
       return this.with({ finalMark: mark });
 
     // Only fuse when this chart's data is genuine per-row data that still

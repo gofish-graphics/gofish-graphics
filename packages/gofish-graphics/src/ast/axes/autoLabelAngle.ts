@@ -39,6 +39,9 @@ export const CONTINUOUS_CANDIDATES: readonly LabelRowSetting[] = [0, 45, 90];
 export const candidatesFor = (row: LabelRow): readonly LabelRowSetting[] =>
   row.kind === "ordinal" ? ORDINAL_CANDIDATES : CONTINUOUS_CANDIDATES;
 
+/** A label row's identity: its dimension, kind and depth. */
+const rowKey = (row: LabelRow): string => `${row.dim}:${row.kind}:${row.depth}`;
+
 /**
  * The setting of `row` on an axis whose angle is `"auto"`: the alternative
  * the render's straightline spec gives the row's choice. A row is one
@@ -57,21 +60,11 @@ export function autoRowSetting(
       'label.angle: "auto" is chosen by the render: lay the chart out with ' +
         "runLayout(), gofish(), or a chart builder's .render(...)."
     );
-  const setting = line.pick(
-    `label.angle auto ${row.dim}:${row.kind}:${row.depth}`,
-    candidatesFor(row)
-  );
+  const key = rowKey(row);
+  const setting = line.pick(`label.angle auto ${key}`, candidatesFor(row));
   if (setting === "hidden") {
     const hidden = (session.hiddenLabelRows ??= []);
-    if (
-      !hidden.some(
-        (h) =>
-          h.row.dim === row.dim &&
-          h.row.kind === row.kind &&
-          h.row.depth === row.depth
-      )
-    )
-      hidden.push({ row, field });
+    if (!hidden.some((h) => rowKey(h.row) === key)) hidden.push({ row, field });
   }
   return setting;
 }

@@ -902,17 +902,6 @@ export type PlacementIR =
 // ---------------------------------------------------------------------------
 
 /**
- * What a mark position holds: a chart's `mark`, a combinator's child, a cut's
- * `source`, a drawing `.relate(...)` clause. Besides the mark kinds, a mark
- * position may hold a whole chart, as in JS, where `.mark(chart(...))` and
- * `layer([rect(...), chart(...)])` are ordinary marks. A nested chart crosses
- * as its own `ChartIR` (an empty `chart()` scope as `{type: "previous-tier"}`
- * data, which inherits the rows of the partition it sits in), and a
- * `.layer(...)` chain as its `LayerChainIR`. A layer of charts is the `layer`
- * combinator mark with chart children, like any combinator. A root holds
- * the same things.
- */
-/**
  * A `firstFit` choice: the alternatives, in order. A spec with choices
  * stands for the straightline specs that take one alternative for each; the
  * render draws the first whose layout fits its size with no two labels
@@ -925,6 +914,17 @@ export interface FirstFitIR<T> {
   alternatives: T[];
 }
 
+/**
+ * What a mark position holds: a chart's `mark`, a combinator's child, a cut's
+ * `source`, a drawing `.relate(...)` clause. Besides the mark kinds, a mark
+ * position may hold a whole chart, as in JS, where `.mark(chart(...))` and
+ * `layer([rect(...), chart(...)])` are ordinary marks. A nested chart crosses
+ * as its own `ChartIR` (an empty `chart()` scope as `{type: "previous-tier"}`
+ * data, which inherits the rows of the partition it sits in), and a
+ * `.layer(...)` chain as its `LayerChainIR`. A layer of charts is the `layer`
+ * combinator mark with chart children, like any combinator. A root holds
+ * the same things.
+ */
 export type MarkIR =
   | FirstFitIR<MarkIR>
   | LeafMarkIR
