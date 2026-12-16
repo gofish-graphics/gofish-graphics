@@ -19,16 +19,17 @@ pub/ holds a few dozen files instead of one image per work:
                       "mapOf": {id: file}, "mapThumbs": [file, ...]}: which
                       file holds which image, loaded at boot
   teasers.json        {"teasers": {id: data URI}}: small teasers (TEASER_PX)
-                      of the works shown outside the rooms (beside the atrium
-                      doors, beside the doors between rooms and on the map,
-                      in every grouping), loaded when
-                      the museum opens
+                      of the works shown outside the rooms (each room's
+                      door picks, beside every door into it and on the
+                      map), loaded when the museum opens
   preview-<n>.json    {id: data URI}: the same works, and the lobby's
                       candidates, at PREVIEW_PX: the sharp previews on the
                       atrium walls and the lobby's large works
   room-<room>-<n>.json
-                      {id: data URI}: one computed room's frames (FULL_PX),
-                      fetched only while a room shows them
+                      {id: data URI}: the frames (FULL_PX) of the works
+                      whose own room (their leading construct) is this
+                      ground-floor room, fetched only while a room shows
+                      them
   map-<n>.json        {id: data URI}: every work small (MAP_PX), for the
                       index and the review page, in index order
 
@@ -55,7 +56,7 @@ PREVIEW_PX = 640  # the atrium previews: up to ~560 px drawn into the wall textu
 FULL_PX = 900  # a frame in a room (the thumbnails' own size)
 MAP_PX = 160  # the review page's thumbnails
 PACK_SIZE = 36  # at most this many images per file
-PREVIEWS_PER_ROOM = 3  # the atrium hangs at most 3 beside a door
+PREVIEWS_PER_ROOM = 3  # at most 3 hang beside a door
 FLAG_OFF = "const THUMB_PACKS = false;"
 FLAG_ON = "const THUMB_PACKS = true;"
 
@@ -114,7 +115,7 @@ def main() -> None:
     if not THUMBS.is_dir():
         sys.exit("No prototypes/gallery-halls/thumbs/; run its prepare.sh first.")
     manifest = json.loads((HALLS / "manifest.json").read_text())
-    plans = {g: json.loads((HERE / f).read_text()) for g, f in [("computed", "plan.json"), ("curated", "plan-curated.json"), ("operators", "plan-operators.json")]}
+    museum = json.loads((HERE / "plan-operators.json").read_text())
     tags = json.loads((HERE / "tags.json").read_text())
     has = lambda pid: pid in manifest and (THUMBS / f"{pid}.png").is_file()
 
@@ -136,15 +137,12 @@ def main() -> None:
     for f in ["halls.json", "manifest.json"]:
         shutil.copy(HALLS / f, PUB / f)
 
-    # the works shown outside the rooms: the first few with a thumbnail at
-    # each end of each room's wall, as the page picks them, in every
-    # grouping. The first ones hang beside the room's atrium door; the works
-    # at either end hang beside the doors into the room from its neighbors.
+    # the works shown outside the rooms: each room's door picks, beside
+    # every door into it (from the atrium, the balcony and its neighbors)
+    # and on the map
     shown = []
-    for plan in plans.values():
-        for r in plan["rooms"]:
-            ids = [pid for pid in r["members"] if has(pid)]
-            shown += ids[:PREVIEWS_PER_ROOM] + ids[::-1][:PREVIEWS_PER_ROOM]
+    for r in museum["rooms"]:
+        shown += [pid for pid in r["door_picks"] if has(pid)][:PREVIEWS_PER_ROOM]
     shown = list(dict.fromkeys(shown))
     lobby = [pid for pid in tags["featured"] if has(pid)]
 
@@ -159,10 +157,11 @@ def main() -> None:
             write(name, {pid: encode(THUMBS / f"{pid}.png", PREVIEW_PX, tmp) for pid in ids})
             for pid in ids:
                 preview_of[pid] = name
-        # the rooms' frames, packed by computed room
-        for r in sorted(plans["computed"]["rooms"], key=lambda r: r["ring_index"]):
-            ids = [pid for pid in r["members"] if has(pid)]
-            missing += [pid for pid in r["members"] if pid in manifest and not has(pid)]
+        # the rooms' frames, packed by each work's own ground-floor room
+        for r in sorted((r for r in museum["rooms"] if r["floor"] == 0), key=lambda r: r["ring_index"]):
+            own = [pid for pid in r["members"] if tags["works"][pid]["operator"] == r["id"]]
+            ids = [pid for pid in own if has(pid)]
+            missing += [pid for pid in own if pid in manifest and not has(pid)]
             for n, part in enumerate(chunks(ids), 1):
                 name = f"room-{r['id']}-{n}.json"
                 write(name, {pid: encode(THUMBS / f"{pid}.png", FULL_PX, tmp) for pid in part})

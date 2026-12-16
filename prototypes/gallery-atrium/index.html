@@ -1157,7 +1157,7 @@
           sorted.sort((a, b) => (a[0] === "") - (b[0] === ""));
         for (const [k, list] of sorted) {
           if (groupBy)
-            html += `<h3>${k ? (groupBy === "variant" ? title(k) : groupBy === "operator" ? TG.operator_names[k] + " (" + k + ")" : k) : "no variants"}</h3>`;
+            html += `<h3>${k ? (groupBy === "variant" ? title(k) : groupBy === "operator" ? TG.operator_names[k] : k) : "no variants"}</h3>`;
           html += `<table><tr><th></th><th>Work</th><th>Facets</th><th>Variant group</th><th>Similar</th></tr>`;
           for (const id of list)
             html += `<tr><td class="t"><img loading="lazy" src="${thumb(id)}" alt=""></td>

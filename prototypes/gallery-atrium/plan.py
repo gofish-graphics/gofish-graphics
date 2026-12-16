@@ -100,29 +100,42 @@ OPERATOR_BLURBS = {
     "spread": "Things set side by side: bars, swatches, small multiples, bottles, an icicle of nested spreads.",
     "stack": "Things piled end to end: stacked bars, pies, mosaics, streams.",
     "scatter": "Things placed by their values: points, glyphs, maps, moving dots.",
-    "tile": "Space cut into cells: heatmaps, bins, calendars, unit grids, treemaps.",
-    "pack": "Shapes pushed together until they touch: bubbles and swarms.",
-    "connect": "Lines, areas and ribbons drawn through their data.",
+    "partition": "A space cut by the data: bins, hexagons, Voronoi cells, months on a time axis.",
+    "table": "Cells in rows and columns: heatmaps, calendars, a grid of unit charts.",
+    "tile": "Treemaps: an area divided among the leaves of a hierarchy.",
+    "line": "Lines through ordered points: series, slopes, bumps.",
+    "ribbon": "Bands between two edges: areas, streams, violins, sankey flows.",
     "layer": "Pictures put together by hand, with constraints, names and arrows.",
     "tree": "Hierarchies laid out by GoTree.",
+}
+UPPER_BLURBS = {
+    "label": "Text and marks drawn over a picture to point at its parts: labels, callouts, outlines.",
+    "Pattern": "Fills drawn with hatching, dots and pictures instead of flat color.",
+    "Effect": "Paper, ink and print: filters that change how a picture is drawn.",
+    "Color": "Palettes, gradients and highlights that carry the data.",
+    "timer": "Pictures that move: races, trails and animated points.",
+    "Coord": "Pictures bent into another space: polar, wavy, a map projection.",
 }
 
 
 def operator_groups():
-    """One room per dominant operator (tags.py), variants left to their lead."""
+    """Ground floor: one room per layout construct (tags.py). A work hangs in
+    the room of its leading construct and in any room in its `also` list;
+    variants are left to their lead."""
     tags = json.loads((HERE / "tags.json").read_text())
-    names = tags["operator_names"]
+    W = tags["works"]
     out = []
-    for op in names:
-        mem = [p["id"] for p in HALLS["pieces"] if tags["works"][p["id"]]["operator"] == op and "variantOf" not in tags["works"][p["id"]]]
+    for op in tags["floors"]["ground"]:
+        mem = [p["id"] for p in HALLS["pieces"] if (W[p["id"]]["operator"] == op or op in W[p["id"]].get("also", [])) and "variantOf" not in W[p["id"]]]
         if not mem:
             continue
         out.append(
             {
                 "id": op,
-                "name": f"{names[op]} ({op})",
+                "name": op,
                 "blurb": OPERATOR_BLURBS[op],
                 "members": mem,
+                "home": [m for m in mem if W[m]["operator"] == op],
                 "lead": [],
                 "cluster": None,
                 "distinctive": [],
@@ -130,6 +143,59 @@ def operator_groups():
             }
         )
     return out
+
+
+def upper_groups():
+    """Upper floor: what cuts across the constructs (tags.py `upper`)."""
+    tags = json.loads((HERE / "tags.json").read_text())
+    W = tags["works"]
+    out = []
+    for name in tags["floors"]["upper"]:
+        mem = [p["id"] for p in HALLS["pieces"] if name in W[p["id"]].get("upper", []) and "variantOf" not in W[p["id"]]]
+        if not mem:
+            continue
+        out.append(
+            {
+                "id": name.lower(),
+                "name": name,
+                "blurb": UPPER_BLURBS[name],
+                "members": mem,
+                "home": mem,
+                "lead": [],
+                "cluster": None,
+                "distinctive": [],
+                "halls": [],
+            }
+        )
+    return out
+
+
+TITLES = {p["id"]: p["title"] for p in HALLS["pieces"]}
+MANIFEST = json.loads((ROOT / "prototypes/gallery-halls/manifest.json").read_text())
+
+
+def door_picks(c, k=3):
+    """The works that show what a room is, for the previews beside its doors:
+    near the middle of the room in the PCA space and unlike each other.
+    Greedy: the work nearest the room's 9-D centroid, then each next one the
+    farthest from those already picked, less how far it is from the centroid,
+    among the nearer half of the room. Works whose leading room is this one
+    come first."""
+    cen = np.array(c["centroid9"])
+    ids = [m for m in c["members"] if m in MANIFEST]
+    home = [m for m in ids if m in c.get("home", ids)] or ids
+    Zc = {m: np.array(pieces[m]["pc"]) for m in ids}
+    dc = {m: float(np.linalg.norm(Zc[m] - cen)) for m in ids}
+    pool = sorted(home, key=lambda m: dc[m])[: max(k + 2, (len(home) + 1) // 2)]
+    # two works whose titles share most words look alike on the wall too
+    stop = {"a", "of", "the", "and", "on", "by", "with", "chart", "plot", "in", "to", "an", "gotree", "layout"}
+    tw = {m: set(TITLES[m].lower().replace("-", " ").split()) - stop for m in ids}
+    jac = lambda a, b: len(tw[a] & tw[b]) / max(1, len(tw[a] | tw[b]))
+    picked = [pool[0]] if pool else []
+    while len(picked) < min(k, len(pool)):
+        best = max((m for m in pool if m not in picked), key=lambda m: min(np.linalg.norm(Zc[m] - Zc[q]) - 0.4 * jac(m, q) for q in picked) - 0.5 * dc[m])
+        picked.append(best)
+    return picked
 
 
 def gabriel(points):
@@ -178,7 +244,9 @@ def shortest_tour(points):
     return path[::-1]
 
 
-def make_plan(groups, out_name, label):
+def make_plan(groups, label, fixed=None):
+    """A ring of rooms around the atrium. `fixed` (DEPTH and ROT of the
+    ground floor) makes an upper floor over the same footprint."""
     K = len(groups)
     # ---- room sizes -----------------------------------------------------------
     M2_PER_WORK = 14.0  # floor area per work
@@ -260,7 +328,7 @@ def make_plan(groups, out_name, label):
     T = sum(c["target"] for c in groups)
     # ring area 4D^2 + 2(W+H)D, minus the entrance cut E*D, equals the room area T
     a_, b_ = 4, 2 * (ATRIUM_W + ATRIUM_H) - ENTRY_W
-    DEPTH = int(round((-b_ + math.sqrt(b_ * b_ + 16 * T)) / 8))
+    DEPTH = fixed["depth"] if fixed else int(round((-b_ + math.sqrt(b_ * b_ + 16 * T)) / 8))
     G = ATRIUM_W + 2 * DEPTH + 8
     GH = ATRIUM_H + 2 * DEPTH + 8
     G = max(G, GH)
@@ -334,7 +402,7 @@ def make_plan(groups, out_name, label):
         for s in range(K):
             order = direction[s:] + direction[:s]
             g, st = build(order)
-            for rot in range(4):
+            for rot in [fixed["rot"]] if fixed else range(4):
                 pa = plan_angles(g, rot)
                 d = (pa - angles + math.pi) % (2 * math.pi) - math.pi
                 cost = float((sizes * d * d).sum())
@@ -605,6 +673,7 @@ def make_plan(groups, out_name, label):
                 "label_box": largest_rect(grid == i),
                 "pca_centroid": c["centroid"],
                 "members": c["hang"],
+                "door_picks": door_picks(c),
                 "distinctive": c["distinctive"],
                 "halls": c["halls"],
             }
@@ -653,7 +722,7 @@ def make_plan(groups, out_name, label):
         },
         "stats": stats,
     }
-    (HERE / out_name).write_text(json.dumps(plan, indent=1, default=lambda o: o.item() if hasattr(o, "item") else str(o)))
+    plan["_fixed"] = {"depth": DEPTH, "rot": ROT}
 
     # ---- console picture --------------------------------------------------------------
     ys, xs = np.where(grid != -1)
@@ -669,7 +738,39 @@ def make_plan(groups, out_name, label):
     return plan
 
 
+def write(plan, out_name):
+    plan.pop("_fixed", None)
+    (HERE / out_name).write_text(json.dumps(plan, indent=1, default=lambda o: o.item() if hasattr(o, "item") else str(o)))
+
+
+def museum():
+    """The museum: the construct rooms on the ground floor and, over the same
+    footprint, the upper floor's rooms around a balcony. One plan file."""
+    ground = make_plan(operator_groups(), "ground floor")
+    upper = make_plan(upper_groups(), "upper floor", fixed=ground["_fixed"])
+    for r in ground["rooms"]:
+        r["floor"] = 0
+    for r in upper["rooms"]:
+        r["floor"] = 1
+    for d in ground["doors"]:
+        d["floor"] = 0
+    for d in upper["doors"]:
+        d["floor"] = 1
+    plan = dict(ground)
+    plan["grouping"] = "museum"
+    plan["floors"] = [
+        {"name": "Ground floor", "ring_order": ground["ring_order"], "stats": ground["stats"], "adjacency": ground["adjacency"]},
+        {"name": "Upper floor", "ring_order": upper["ring_order"], "stats": upper["stats"], "adjacency": upper["adjacency"]},
+    ]
+    plan["rooms"] = ground["rooms"] + upper["rooms"]
+    plan["doors"] = ground["doors"] + upper["doors"]
+    write(plan, "plan-operators.json")
+    print("DOOR PICKS")
+    for r in plan["rooms"]:
+        print(" ", r["floor"], r["name"], len(r["members"]), r["door_picks"])
+
+
 if __name__ == "__main__":
-    make_plan(computed_groups(), "plan.json", "computed")
-    make_plan(curated_groups(), "plan-curated.json", "curated")
-    make_plan(operator_groups(), "plan-operators.json", "operators")
+    write(make_plan(computed_groups(), "computed"), "plan.json")
+    write(make_plan(curated_groups(), "curated"), "plan-curated.json")
+    museum()

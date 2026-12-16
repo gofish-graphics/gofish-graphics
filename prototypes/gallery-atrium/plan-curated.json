@@ -101,6 +101,11 @@
         "normalized-stacked-bar-chart",
         "seattle-weather-stacked-bar-chart"
       ],
+      "door_picks": [
+        "stacked-bar-chart",
+        "diverging-likert-chart-with-gaps",
+        "bar-chart-with-negative-values"
+      ],
       "distinctive": [],
       "halls": [["bars", 14]]
     },
@@ -162,6 +167,7 @@
         "stringline-chart",
         "bump-chart"
       ],
+      "door_picks": ["ridgeline-chart", "layered-area-chart", "line-chart"],
       "distinctive": [],
       "halls": [["lines", 14]]
     },
@@ -241,6 +247,11 @@
         "scatter-plot-with-pie-glyphs",
         "violin-plot"
       ],
+      "door_picks": [
+        "croissant",
+        "penguin-mass-beeswarm",
+        "marginal-histogram-jointplot"
+      ],
       "distinctive": [],
       "halls": [["points", 20]]
     },
@@ -305,6 +316,11 @@
         "titanic-unit-mosaic",
         "waffle-chart"
       ],
+      "door_picks": [
+        "activity-heatmap",
+        "penguin-counts-by-flipper-length-and-body-mass",
+        "voronoi-cells-of-a-scatterplot"
+      ],
       "distinctive": [],
       "halls": [["grids", 17]]
     },
@@ -367,6 +383,11 @@
         "daily-price-line",
         "circle-timeline",
         "hourly-temperature-line"
+      ],
+      "door_picks": [
+        "seattle-highs-by-day-of-the-week",
+        "grouped-monthly-sales-on-a-time-axis",
+        "seattle-rain-by-month-of-the-year"
       ],
       "distinctive": [],
       "halls": [["time", 16]]
@@ -435,6 +456,11 @@
         "nightingale-rose-chart",
         "nightingale-rose-diagram",
         "sunflower-equal-scale"
+      ],
+      "door_picks": [
+        "polar-ribbon-chart",
+        "nightingale-rose-diagram",
+        "balloon-chart"
       ],
       "distinctive": [],
       "halls": [["coords", 11]]
@@ -531,6 +557,11 @@
         "icicle-chart",
         "sankey-tree"
       ],
+      "door_picks": [
+        "gotree-spiral-layout",
+        "gotree-indented-pixel-tree",
+        "gotree-hv-drawing"
+      ],
       "distinctive": [],
       "halls": [["trees", 36]]
     },
@@ -592,6 +623,11 @@
         "python-tutor-memory-diagram",
         "munkres-three-point-sets",
         "hyperedges-over-a-graph"
+      ],
+      "door_picks": [
+        "python-tutor-memory-diagram",
+        "quantum-circuit-equivalence",
+        "three-point-set-topologies"
       ],
       "distinctive": [],
       "halls": [["diagrams", 13]]
@@ -662,6 +698,11 @@
         "stacked-bar-with-centered-labels",
         "bar-chart-with-value-labels"
       ],
+      "door_picks": [
+        "chartaccent-sub-saharan-africa",
+        "line-chart-with-end-labels",
+        "bar-chart-with-value-labels"
+      ],
       "distinctive": [],
       "halls": [["annotations", 12]]
     },
@@ -728,6 +769,11 @@
         "bird-migration-c-animated",
         "bird-migration-a-static",
         "bird-migration-b-hover"
+      ],
+      "door_picks": [
+        "bird-migration-c-animated",
+        "connected-scatter-plot-animated",
+        "gapminder-animated"
       ],
       "distinctive": [],
       "halls": [["motion", 10]]
@@ -798,6 +844,11 @@
         "sequential-color-gradient",
         "categorical-color-palette",
         "selective-highlight"
+      ],
+      "door_picks": [
+        "actual-versus-projected",
+        "stratigraphic-column",
+        "color-and-pattern"
       ],
       "distinctive": [],
       "halls": [["color", 13]]

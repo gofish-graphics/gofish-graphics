@@ -51,10 +51,15 @@ OVERRIDES = {
     "hyperedges-over-a-graph": {"operator": "layer", "why": "hulls around a drawn graph; the lines are edges, not a series"},
     "three-point-set-topologies": {"operator": "layer", "why": "sets placed by hand; the spread only lines the panels up"},
     "three-point-set-topologies-outline-only": {"operator": "layer", "why": "sets placed by hand; the spread only lines the panels up"},
-    "sankey-tree": {"operator": "connect", "why": "the ribbons between levels are the picture; the spreads only stack the nodes"},
-    "titanic-survival-unit-grid": {"operator": "tile", "why": "a table of unit grids"},
+    "sankey-tree": {"operator": "ribbon", "why": "the ribbons between levels are the picture; the spreads only stack the nodes"},
+    "titanic-survival-unit-grid": {"operator": "table", "why": "a table of unit grids"},
+    "surplus-and-deficit-line": {"operator": "line", "why": "a line whose gap to the baseline is shaded; the line leads"},
+    "ribbon-chart": {"operator": "stack", "why": "stacked bars, joined by ribbons: the bars lead"},
+    "highlighted-ribbon-chart": {"operator": "stack", "why": "stacked bars, joined by ribbons: the bars lead"},
+    "ribbon-chart-with-flexible-gaps": {"operator": "stack", "why": "stacked bars, joined by ribbons: the bars lead"},
+    "polar-ribbon-chart": {"operator": "ribbon", "why": "ribbons wound around a circle are the picture"},
     "bird-migration-e-controls": {"operator": "scatter", "why": "points on a map; the spreads only lay out the controls"},
-    "barley-slope-chart": {"operator": "connect", "why": "lines between two columns are the picture"},
+    "barley-slope-chart": {"operator": "line", "why": "lines between two columns are the picture"},
     "balloon-chart": {"kind": "chart", "why": "a chart of data in a wavy space, not a diagram"},
     # the bars race by rank: the picture is a bar chart
     "bar-chart-race": {"operator": "spread", "why": "a bar chart whose bars move by rank"},
@@ -68,31 +73,75 @@ OVERRIDES = {
     "baking-recipes": {"data": ["relations", "text"], "why": "recipe steps and ingredients"},
 }
 
-OPERATORS = ["tree", "layer", "pack", "tile", "scatter", "stack", "connect", "spread"]  # tie-break order
+OPERATORS = ["tree", "layer", "tile", "table", "partition", "scatter", "ribbon", "stack", "line", "spread"]  # tie-break order
 
-# signals for each layout operator: feature name -> weight. A work's score for
-# an operator is the sum of the weights of the features it uses (each counted
-# once, or twice when used twice or more).
+# signals for each layout construct: feature name -> weight. A work's score for
+# a construct is the sum of the weights of the features it uses (each counted
+# once, or twice when used twice or more). `pack` and `chunk` are gone: the one
+# work with pack draws a treemap, and chunk only cuts rows for a spread.
 SIGNALS = {
     "tree": {"c:tree.tree": 3, "c:tree.combine": 1, "c:tree.alternate": 1},
     "layer": {"c:createMark": 1, "c:createName": 0.5, "c:ref": 1, "c:arrow": 1, "c:enclose": 0.75, "c:position": 1, "c:layer": 0.5, "c:Constraint": 1},
-    "pack": {"c:pack": 3, "ns:Overlap.separate": 2},
-    "tile": {"c:partition": 2, "c:table": 2, "c:tile": 2, "c:chunk": 2.5, "c:Binning": 1, "c:Tiling": 0.5},
-    "scatter": {"c:scatter": 2, "ns:Overlap.noise": 1, "ns:Overlap.sina": 1},
+    "tile": {"c:tile": 2, "c:Tiling": 0.5, "c:pack": 2},
+    "table": {"c:table": 2},
+    "partition": {"c:partition": 2, "c:Binning": 1},
+    "scatter": {"c:scatter": 2, "ns:Overlap.noise": 1, "ns:Overlap.sina": 1, "ns:Overlap.separate": 1},
+    "ribbon": {"c:ribbon": 2, "c:kde": 1},
     "stack": {"c:stack": 2},
-    "connect": {"c:line": 2, "c:ribbon": 2, "c:kde": 1},
+    "line": {"c:line": 2},
     "spread": {"c:spread": 1.5, "c:spreadX": 1.5, "c:spreadY": 1.5},
 }
-OPERATOR_NAMES = {
-    "spread": "Side by side",
-    "stack": "Stacked",
-    "scatter": "Placed by value",
-    "tile": "Tiled and binned",
-    "pack": "Packed",
-    "connect": "Connected",
-    "layer": "Layered and constrained",
-    "tree": "Trees",
+# The rooms are named by the construct itself, as it is written in code.
+OPERATOR_NAMES = {op: op for op in ["spread", "stack", "scatter", "partition", "table", "tile", "line", "ribbon", "layer", "tree"]}
+
+# Works that hang in a second ground-floor room as well, because a second
+# construct is as visible in the picture as the first.
+ALSO = {
+    # stacked areas and streams: ribbons, piled
+    "streamgraph": ["stack"],
+    "stacked-area-over-time": ["stack"],
+    "stacked-area-chart": ["stack"],
+    "paper-cutout-streamgraph": ["stack"],
+    "streamgraph-with-band-labels": ["stack"],
+    "polar-ribbon-chart": ["stack"],
+    # ribbon charts: stacked bars joined by ribbons
+    "ribbon-chart": ["ribbon"],
+    "highlighted-ribbon-chart": ["ribbon"],
+    "ribbon-chart-with-flexible-gaps": ["ribbon"],
+    # croissants: density ribbons cut into quantile bins
+    "croissant": ["ribbon"],
+    "penguin-body-mass-croissant": ["ribbon"],
+    "croissant-ridgeline-of-seattle-highs-by-month": ["ribbon"],
+    "seattle-highs-cut-by-month": ["ribbon"],
+    # a line with the gap to its baseline filled
+    "surplus-and-deficit-line": ["ribbon"],
+    "layered-bars-and-area": ["ribbon"],
+    # points joined in order
+    "connected-scatter-plot": ["line"],
+    "gapminder-trails": ["line"],
+    "barley-slope-chart": ["scatter"],
 }
+
+# The upper floor: what cuts across the layout constructs. Each room is named
+# by the GoFish word for it; a work here also hangs in its ground-floor room.
+UPPER = ["label", "Pattern", "Effect", "Color", "timer", "Coord"]
+
+
+def upper_rooms(t):
+    out = []
+    if "annotations" in t["dressing"]:
+        out.append("label")
+    if "patterns" in t["dressing"]:
+        out.append("Pattern")
+    if "effects" in t["dressing"]:
+        out.append("Effect")
+    if "color" in t["dressing"]:
+        out.append("Color")
+    if "motion" in t["dressing"]:
+        out.append("timer")
+    if t["coord"] != "none":
+        out.append("Coord")
+    return out
 
 
 def words(p):
@@ -103,9 +152,6 @@ def operator_scores(c):
     s = {}
     for op, sig in SIGNALS.items():
         v = sum(w * min(c.get(f, 0), 2) ** 0.5 for f, w in sig.items())
-        # circles tiled into a treemap are packed circles
-        if op == "pack" and c.get("c:tile") and c.get("c:circle"):
-            v += 3
         if v:
             s[op] = round(v, 2)
     return s
@@ -214,6 +260,8 @@ def main():
             t["kind"] = OVERRIDES.get(p["id"], {}).get("kind") or kind_of(p, t["operator"], grammar, p["hall"])
         if marks:
             over_marks[p["id"]] = {"facets": marks, "why": o["why"]}
+        t["also"] = [o for o in ALSO.get(p["id"], []) if o != t["operator"]]
+        t["upper"] = upper_rooms(t)
         out[p["id"]] = t
 
     # ---- variants: near-duplicate construct use AND one idea in the title ----
@@ -339,6 +387,7 @@ def main():
     res = {
         "note": "Facets per work, made by tags.py. 'overrides' lists the facets set by hand and why.",
         "operator_names": OPERATOR_NAMES,
+        "floors": {"ground": list(OPERATOR_NAMES), "upper": UPPER},
         "counts": counts,
         "overrides": over_marks,
         "variant_groups": variant_groups,
@@ -355,8 +404,14 @@ def main():
     by = defaultdict(list)
     for i, t in out.items():
         by[t["operator"]].append(i)
+    for i, t in out.items():
+        for o in t["also"]:
+            by[o].append(i)
+        for o in t["upper"]:
+            by[o].append(i)
     for op, ids in by.items():
-        print("OP", op, len(ids), ", ".join(ids))
+        lead = [i for i in ids if "variantOf" not in out[i]]
+        print("ROOM", op, len(lead), ", ".join(lead))
 
 
 def counts_of(out, f):
@@ -367,6 +422,8 @@ DOCS = "https://gofish.graphics/js/examples/"
 FACET_DOC = {
     "operator": "the one layout operator that most decides the picture",
     "operators": "every layout operator the work uses, heaviest first",
+    "also": "other ground-floor rooms the work also hangs in, when a second construct is as visible in the picture",
+    "upper": "the upper-floor rooms it also hangs in: label, Pattern, Effect, Color, timer, Coord",
     "coord": "the coordinate transform: none, polar, wavy or geo",
     "data": "what kind of data it shows (one or more)",
     "dressing": "what is laid over the picture: annotations, patterns, effects, color, axes and legends, motion, interaction (zero or more)",
@@ -389,7 +446,7 @@ def llm_index(res, halls):
                 "title": meta[i]["title"],
                 "description": meta[i].get("description", ""),
                 "url": DOCS + i,
-                **{k: t[k] for k in ("operator", "operators", "coord", "data", "dressing", "grammar", "kind", "constructs")},
+                **{k: t[k] for k in ("operator", "operators", "also", "upper", "coord", "data", "dressing", "grammar", "kind", "constructs")},
                 "variantOf": t.get("variantOf"),
                 "variants": next((g["members"] for g in res["variant_groups"] if g["lead"] == i), []),
                 "similar": t["similar"],
@@ -402,7 +459,7 @@ def llm_index(res, halls):
     lines = [
         "# GoFish gallery index",
         "",
-        "Every example in the GoFish gallery, grouped by the layout operator that most decides its picture. "
+        "Every example in the GoFish gallery, grouped by the layout construct that most decides its picture (its room on the ground floor of the museum). "
         "Each line is: title (id), a one-line description, then its facets. "
         "Open an example at https://gofish.graphics/js/examples/<id>. "
         "The same data is in gallery-index.json.",
@@ -413,11 +470,13 @@ def llm_index(res, halls):
     for k in ("operator", "coord", "data", "dressing", "grammar", "kind", "constructs", "variantOf"):
         lines.append(f"- `{k}`: {FACET_DOC[k]}")
     for op, ids in res["index_order"]["operator"]:
-        lines += ["", f"## {res['operator_names'][op]} (`{op}`)", ""]
+        lines += ["", f"## `{op}`", ""]
         for i in ids:
             for j in [i] + byid[i]["variants"]:
                 r = byid[j]
-                tags = [f"coord={r['coord']}"] if r["coord"] != "none" else []
+                tags = ["also=" + ",".join(r["also"])] if r["also"] else []
+                tags += ["upper=" + ",".join(r["upper"])] if r["upper"] else []
+                tags += [f"coord={r['coord']}"] if r["coord"] != "none" else []
                 tags += ["data=" + ",".join(r["data"])] if r["data"] else []
                 tags += ["dressing=" + ",".join(r["dressing"])] if r["dressing"] else []
                 tags += [f"grammar={r['grammar']}", f"kind={r['kind']}", "uses=" + ",".join(r["constructs"])]

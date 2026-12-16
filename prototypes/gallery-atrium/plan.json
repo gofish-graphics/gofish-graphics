@@ -91,6 +91,11 @@
         "seattle-highs-cut-by-month",
         "seattle-highs-calendar-heatmap"
       ],
+      "door_picks": [
+        "seattle-rain-by-month",
+        "stacked-monthly-sales-on-a-time-axis",
+        "monthly-sales-bars"
+      ],
       "distinctive": [
         "Calendar",
         "Unit.time",
@@ -178,6 +183,11 @@
         "penguins-four-shapes",
         "chartaccent-sub-saharan-africa"
       ],
+      "door_picks": [
+        "1d-strip-plot",
+        "hourly-temperature-line",
+        "colored-scatter-plot"
+      ],
       "distinctive": [
         "scatter",
         "circle",
@@ -255,6 +265,11 @@
         "gotree-indented-tree",
         "gotree-oval-treemap"
       ],
+      "door_picks": [
+        "gotree-indented-tree",
+        "gotree-oval-treemap",
+        "gotree-dendrogram"
+      ],
       "distinctive": [
         "x.kind:",
         "link:",
@@ -321,6 +336,11 @@
         "line-chart-with-end-labels",
         "line-chart-with-inline-labels",
         "surplus-and-deficit-line"
+      ],
+      "door_picks": [
+        "stacked-area-over-time",
+        "line-chart-with-end-labels",
+        "streamgraph"
       ],
       "distinctive": [
         "Unit.time",
@@ -420,6 +440,11 @@
         "population-pyramid",
         "vintage-nightingale-rose"
       ],
+      "door_picks": [
+        "titanic-survival-unit-grid",
+        "actual-versus-projected",
+        "diverging-likert-chart"
+      ],
       "distinctive": [
         "color:",
         "Color",
@@ -509,6 +534,11 @@
         "insertion-sort",
         "annotated-planets"
       ],
+      "door_picks": [
+        "bottle-fill-chart",
+        "pulley-diagram",
+        "nested-boxes-tree"
+      ],
       "distinctive": [
         ".name()",
         ".relate()",
@@ -577,6 +607,11 @@
         "small-multiple-pie-charts",
         "scatter-plot-with-pie-glyphs",
         "polar-ribbon-chart"
+      ],
+      "door_picks": [
+        "donut-chart",
+        "scatter-plot-with-pie-glyphs",
+        "nightingale-rose-diagram"
       ],
       "distinctive": [
         "Coord.clock",
@@ -662,6 +697,11 @@
         "croissant",
         "marginal-histogram-jointplot"
       ],
+      "door_picks": [
+        "penguin-counts-by-flipper-length-and-body-mass",
+        "croissant-ridgeline-of-seattle-highs-by-month",
+        "us-airports-by-nearest-hub"
+      ],
       "distinctive": [
         ".bin()",
         "Binning",
@@ -739,6 +779,11 @@
         "balloon-chart",
         "gotree-multilevel-silhouette-tree"
       ],
+      "door_picks": [
+        "grouped-box-and-whisker-plot",
+        "balloon-chart",
+        "nested-waffle-chart"
+      ],
       "distinctive": [
         "alignment:",
         "ellipse",
@@ -811,6 +856,11 @@
         "gapminder-trails",
         "connected-scatter-plot-animated",
         "bar-chart-race"
+      ],
+      "door_picks": [
+        "gapminder-animated",
+        "bird-migration-e-controls",
+        "connected-scatter-plot-animated"
       ],
       "distinctive": [
         "scatter",
@@ -892,6 +942,11 @@
         "layered-bars-and-area",
         "violin-plot"
       ],
+      "door_picks": [
+        "highlighted-ribbon-chart",
+        "violin-plot",
+        "stacked-bar-with-centered-labels"
+      ],
       "distinctive": [
         "stack",
         "field",
@@ -964,6 +1019,11 @@
         "aggregate-bar-chart",
         "horizontal-bar-chart",
         "stacked-bar-chart"
+      ],
+      "door_picks": [
+        "horizontal-bar-chart",
+        "bar-chart-with-negative-values",
+        "simple-bar-chart"
       ],
       "distinctive": ["spread", "rect", "dir:", "dir = \"x\"", "dir = \"y\""],
       "halls": [

@@ -1,5 +1,5 @@
-// Screenshots of the doors inside rooms: both ends of several rooms in all
-// three groupings, a hovered door, a click on a door's preview, and the
+// Screenshots of the doors inside rooms: both ends of several rooms on
+// both floors, a hovered door, a click on a door's preview, and the
 // frame times of that walk. Headless.
 //   node prototypes/gallery-atrium/shot-doors.mjs [base-url]
 // Shots go to tests/tmp/gallery-atrium-doors/ (pub/ under it for pub).
@@ -32,16 +32,12 @@ const SIZES = {
   phone: { width: 390, height: 844 },
 };
 
-async function open(room, size, grouping) {
+async function open(room, size) {
   const ctx = await browser.newContext({
     viewport: SIZES[size],
     hasTouch: size === "phone",
     isMobile: size === "phone",
   });
-  await ctx.addInitScript(
-    (g) => sessionStorage.setItem("atrium-grouping", g),
-    grouping
-  );
   const page = await ctx.newPage();
   page.on(
     "console",
@@ -68,39 +64,39 @@ const scrollTo = (p, end) =>
 const shot = (p, name) => p.screenshot({ path: `${OUT}/${name}.png` });
 
 const ROOMS = [
-  ["curated", "annotations"],
-  ["curated", "motion"],
-  ["curated", "coords"],
-  ["curated", "points"],
-  ["curated", "diagrams"], // no atrium door
-  ["operators", "spread"],
-  ["operators", "pack"],
-  ["computed", "nesting"], // no atrium door
+  "label",
+  "timer",
+  "coord",
+  "scatter",
+  "spread",
+  "line",
+  "table", // no atrium door
+  "partition", // no atrium door
 ];
 for (const size of ["desk", "phone"]) {
-  for (const [g, room] of ROOMS) {
-    const p = await open(room, size, g);
+  for (const room of ROOMS) {
+    const p = await open(room, size);
     await scrollTo(p, false);
     await p.waitForTimeout(300);
-    await shot(p, `${g}-${room}-${size}-start`);
+    await shot(p, `${room}-${size}-start`);
     await scrollTo(p, true);
     await p.waitForTimeout(300);
-    await shot(p, `${g}-${room}-${size}-end`);
+    await shot(p, `${room}-${size}-end`);
     await p.context().close();
   }
   // a crowded end: four doors to rooms at the start of a wall (made up by
   // adding neighbors, since no plan has one)
   {
-    const p = await open("annotations", size, "curated");
+    const p = await open("label", size);
     await p.evaluate(() => {
       const { data, go } = window.__gallery;
-      const r = data.roomById.get("annotations");
-      for (const id of ["bars", "grids", "time"])
+      const r = data.roomById.get("label");
+      for (const id of ["spread", "stack", "tree"])
         r.neighbors.push({ room: id, offset: -2 });
-      go("motion");
+      go("timer");
     });
     await p.waitForTimeout(1500);
-    await p.evaluate(() => window.__gallery.go("annotations"));
+    await p.evaluate(() => window.__gallery.go("label"));
     await p.waitForTimeout(1500);
     await scrollTo(p, false);
     await p.waitForTimeout(300);
@@ -109,7 +105,7 @@ for (const size of ["desk", "phone"]) {
   }
   // hover a door group, then click one of its previews and time the walk
   {
-    const p = await open("annotations", size, "curated");
+    const p = await open("label", size);
     await scrollTo(p, false);
     const door = p.locator(".door-row .doorway.to-room").first();
     const to = await door.getAttribute("data-to");
