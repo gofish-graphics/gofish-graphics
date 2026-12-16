@@ -3245,6 +3245,24 @@ export class GoFishNode {
   }
 
   /**
+   * Drop this node's size claims and the claim walk's memos, keeping its
+   * types, and with `subtree`, those of every node below it. A choice
+   * (`firstFit`) measures each alternative it tries by the claims of the
+   * nodes that hold it, so it clears theirs between tries
+   * (`graphicalOperators/firstFit.tsx`).
+   */
+  public clearClaims(subtree = false): void {
+    this._extent = undefined;
+    this._plotExtent = undefined;
+    this._bareExtent = undefined;
+    this._mixedPlot = undefined;
+    this._claimMemo = freshClaimMemo();
+    if (subtree)
+      for (const c of this.children)
+        if (c instanceof GoFishNode) c.clearClaims(true);
+  }
+
+  /**
    * Top-down pass that gives axis NAMES their meaning. `x`/`y` mean axis 0/1
    * everywhere; a coordinate space adds the names of the coordinates its
    * transform declares (polar `theta`/`r`, geo `lon`/`lat`). Mirrors {@link resolveAxes}:

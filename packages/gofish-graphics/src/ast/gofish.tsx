@@ -87,6 +87,7 @@ import {
   type EqualMeasureAxis,
   type ScopeSolution,
 } from "./solver/scopes";
+import { resolveChoices } from "./graphicalOperators/firstFit";
 import { entryAmount, legendRing } from "./legends/elaborate";
 import { labelLayer } from "./labels/elaborate";
 import { lowerSelectionLayers, type SelectionLayer } from "./selectionLayer";
@@ -750,6 +751,11 @@ export async function layout(
   // The root's claim walk and scope solve, up to `solve` (`claims`).
   const __tClaims = perfNow();
   const root = child;
+  // Each `firstFit` picks the alternative it draws, by re-measuring the
+  // claims of the scope that holds it with each alternative in turn
+  // (`graphicalOperators/firstFit.tsx`). Every pass above saw every
+  // alternative; the claim walk below sees only the picks.
+  resolveChoices(root);
   // The layout of the root at the render's slot: solve its scopes, lay it
   // out, and place it on the canvas.
   // The render root maps the keyed domain of its types (#1114). Its types

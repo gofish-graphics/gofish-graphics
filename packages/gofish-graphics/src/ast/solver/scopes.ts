@@ -284,18 +284,22 @@ type GlyphUnit = { pointSigma: number; cellFit: [number, number] };
  * (one per render, so no cross-render leakage); a render lays its tree out
  * once.
  */
+/** What each node with a literal size solves on each axis in the claim
+ *  walk ({@link ScopeRegistry.solveFixed}). */
+export type FixedSolves = Map<
+  object,
+  [
+    { box: number; solve: FixedSolve | undefined }?,
+    { box: number; solve: FixedSolve | undefined }?,
+  ]
+>;
+
 export class ScopeRegistry {
   private entries: ScopeEntry[] = [];
   /** What each node with a literal size solves on each axis in the claim
    *  walk ({@link solveFixed}): the box it lays out at, and the scope it
    *  solved, with the keyed domain it maps, where its content maps one. */
-  private fixed = new Map<
-    object,
-    [
-      { box: number; solve: FixedSolve | undefined }?,
-      { box: number; solve: FixedSolve | undefined }?,
-    ]
-  >();
+  private fixed: FixedSolves = new Map();
   /** Each glyph unit's bounds (`fitGlyphs`), by the unit's key in its
    *  scale scope. */
   private glyphs?: ReadonlyMap<string, GlyphUnit>;
@@ -500,6 +504,20 @@ export class ScopeRegistry {
         { ...solves[1]!, ...equalized[1] },
       ]
     );
+  }
+
+  /** What every node with a literal size has solved so far ({@link
+   *  solveFixed}), to put back with {@link restoreFixed}. A choice
+   *  (`firstFit`) measures its alternatives with claim walks of their own,
+   *  whose solves are not the render's
+   *  (`graphicalOperators/firstFit.tsx`). */
+  saveFixed(): FixedSolves {
+    return new Map(this.fixed);
+  }
+
+  /** Put back the solves {@link saveFixed} returned. */
+  restoreFixed(saved: FixedSolves): void {
+    this.fixed = new Map(saved);
   }
 
   /** The scope a node with a literal size solved on `axis` in the claim walk

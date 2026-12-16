@@ -257,6 +257,7 @@ export { arrow } from "./ast/graphicalOperators/arrow";
 export { table } from "./ast/graphicalOperators/table";
 export { cut, cutMark } from "./ast/graphicalOperators/cut";
 export { offset } from "./ast/graphicalOperators/offset";
+export { firstFit } from "./ast/graphicalOperators/firstFit";
 
 // Marks (lowercase, from createMark)
 export { ellipse } from "./ast/shapes/ellipse";
