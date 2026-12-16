@@ -391,6 +391,40 @@
       .small-plate {
         max-width: 240px;
       }
+      .rec {
+        display: inline-block;
+        vertical-align: middle;
+        font-family: var(--font-body);
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--sum);
+        background: var(--sum-soft);
+        border-radius: 999px;
+        padding: 2px 8px;
+        margin-left: 6px;
+      }
+      .strip {
+        margin: 18px 0 6px;
+      }
+      .strip-row {
+        display: grid;
+        grid-template-columns: 2fr 1fr 1fr;
+        gap: 10px;
+        align-items: center;
+      }
+      .strip-row > * {
+        min-width: 0;
+      }
+      @media (max-width: 760px) {
+        .strip-row {
+          grid-template-columns: 1fr;
+        }
+      }
+      table.wide {
+        min-width: 820px;
+      }
     </style>
   </head>
   <body>
@@ -437,23 +471,23 @@
           <code>spread</code> lays the anchors out.
         </li>
         <li>
-          <strong>The modifier means a <code>spread</code>.</strong> A mark with
-          a left and a right anchor is
-          <code
-            >spread({ dir: "x", spacing: 0 }, [left chart, mark, right
-            chart])</code
-          >, which runs on main today. Where the slack goes and how tall the
-          node is are whatever that spread already does.
-          <code>alignment</code> on the modifier is the spread's
+          <strong>The modifier means a <code>spread</code>.</strong>
+          <code>m.anchor({ at: "right" }, c)</code> is
+          <code>spread({ dir: "x", spacing: 0 }, [m, c])</code>, and a second
+          anchor wraps the first the same way. That runs on main today. Where
+          the slack goes and how tall the node is are whatever that spread
+          already does. <code>alignment</code> on the modifier is that spread's
           <code>alignment</code>.
         </li>
         <li>
           <strong>Anchors belong to their mark.</strong> Nothing outside sees
           <code>in</code> or <code>out</code> except through a node. In a flow,
           <code>anchors()</code> goes from each mark to all of its anchors and
-          <code>anchors("out")</code> to one set. One node's anchors are the
-          path <code>ref(node).out</code>, the same paths Bluefish-style
-          diagrams use.
+          <code>anchors("out")</code> to one set. As the source of a
+          <code>resolve</code>, <code>anchors("out")</code> reads the same marks
+          the tier was given. One node's anchors are the path
+          <code>ref(node).out</code>, the same paths Bluefish-style diagrams
+          use.
         </li>
         <li>
           <strong
@@ -462,6 +496,275 @@
           The ribbon has no size option.
         </li>
       </ol>
+
+      <h2 id="how-to-write-it">How to write it</h2>
+      <p class="prose">
+        Every form below hangs the anchors off the mark, means the same
+        <code>spread</code>, and draws the same pictures. They differ only in
+        how much is written and what it reads like. The node is the energy
+        sankey's; the port and the school-days bar are shown where a form
+        changes them.
+      </p>
+      <p class="prose">
+        What has to be said for one set of anchors: its name, its edge, which
+        rows it gets, how they are divided, and how long each one is. Everything
+        past that is overhead.
+      </p>
+      <figure class="strip">
+        <div class="strip-row">
+          <div class="plate">
+            <img src="img/r3-energy.png" alt="Energy sankey" />
+          </div>
+          <div class="plate">
+            <img src="img/r2-ports.png" alt="Boxes with named ports" />
+          </div>
+          <div class="plate">
+            <img src="img/r3-school-days.png" alt="School days ribbons" />
+          </div>
+        </div>
+        <figcaption>Every form draws these same pictures.</figcaption>
+      </figure>
+
+      <section class="card" id="form-a">
+        <h3>A. A whole chart inside the modifier</h3>
+        <pre><code class="language-js">rect({ w: 12, h: "value" })
+  .anchor(
+    { name: "in", at: "left" },
+    chart()
+      .flow(
+        join(links, { on: { name: "target" } }),
+        stack({ by: "id", dir: "y" })
+      )
+      .mark(anchor({ size: "value" }))
+  )
+  .anchor(
+    { name: "out", at: "right" },
+    chart()
+      .flow(
+        join(links, { on: { name: "source" } }),
+        stack({ by: "id", dir: "y" })
+      )
+      .mark(anchor({ size: "value" }))
+  );</code></pre>
+        <p>
+          The meaning written out in full. Nothing is new inside the modifier.
+          It is long, and <code>chart()</code> says nothing: the reader has to
+          work out that this chart is a row of anchors.
+        </p>
+      </section>
+
+      <section class="card" id="form-b">
+        <h3>
+          B. The mark flows on, and the anchor is the sink
+          <span class="rec">recommended</span>
+        </h3>
+        <pre><code class="language-js">rect({ w: 12, h: "value" })
+  .flow(join(links, { on: { name: "target" } }), stack({ by: "id", dir: "y" }))
+  .anchor({ name: "in", at: "left", size: "value" })
+  .flow(join(links, { on: { name: "source" } }), stack({ by: "id", dir: "y" }))
+  .anchor({ name: "out", at: "right", size: "value" });</code></pre>
+        <div class="row two">
+          <div>
+            <div class="label">A box with ports</div>
+            <pre><code class="language-js">rect({ w: 100, h: 90 })
+  .flow(join(inPorts, { on: "id" }), spread({ by: "port", dir: "y" }))
+  .anchor({ name: "in", at: "left" })
+  .flow(join(outPorts, { on: "id" }), spread({ by: "port", dir: "y" }))
+  .anchor({ name: "out", at: "right" });</code></pre>
+          </div>
+          <div>
+            <div class="label">A school-days bar: its own rows, no join</div>
+            <pre><code class="language-js">rect({ w: "count", h: 6 })
+  .flow(stack({ by: "emotion", dir: "x" }))
+  .anchor({ name: "down", at: "bottom", size: "count" });</code></pre>
+          </div>
+        </div>
+        <p>
+          A chart is <code>chart(data).flow(...).mark(...)</code>. A mark with
+          anchors is <code>mark.flow(...).anchor(...)</code>: the mark's rows
+          flow on through the same operators, and the sink is an anchor in place
+          of a mark. There is no <code>chart()</code> and no
+          <code>anchor</code> mark to nest, and it reads in the order things
+          happen. <code>m.flow(ops).anchor({ name, at, size })</code> is short
+          for form A, so the meaning stays writable.
+        </p>
+        <p>
+          What it costs: a mark gets a <code>.flow</code> method, and a
+          <code>.flow</code> on a mark must be followed by <code>.anchor</code>.
+          Each <code>.flow</code> starts again from the mark's rows.
+        </p>
+      </section>
+
+      <section class="card" id="form-c">
+        <h3>C. The operators are arguments of the modifier</h3>
+        <pre><code class="language-js">rect({ w: 12, h: "value" })
+  .anchor(
+    { name: "in", at: "left", size: "value" },
+    join(links, { on: { name: "target" } }),
+    stack({ by: "id", dir: "y" })
+  )
+  .anchor(
+    { name: "out", at: "right", size: "value" },
+    join(links, { on: { name: "source" } }),
+    stack({ by: "id", dir: "y" })
+  );</code></pre>
+        <p>
+          One call per set of anchors and no new method on a mark. The same
+          content as B, but the sink is written before the flow that feeds it,
+          so it reads backwards, and the operators sit in an argument list that
+          is a flow in all but name. This is the <code>slots</code> list again
+          without its brackets.
+        </p>
+      </section>
+
+      <section class="card" id="form-d">
+        <h3>D. One bag of options, no operators</h3>
+        <pre><code class="language-js">rect({ w: 12, h: "value" })
+  .anchor({
+    name: "in",
+    at: "left",
+    rows: links,
+    on: { name: "target" },
+    by: "id",
+    size: "value",
+  })
+  .anchor({
+    name: "out",
+    at: "right",
+    rows: links,
+    on: { name: "source" },
+    by: "id",
+    size: "value",
+  });</code></pre>
+        <div class="label">A box with ports</div>
+        <pre><code class="language-js">rect({ w: 100, h: 90 })
+  .anchor({ name: "in", at: "left", rows: inPorts, on: "id", by: "port" })
+  .anchor({ name: "out", at: "right", rows: outPorts, on: "id", by: "port" });</code></pre>
+        <p>
+          The shortest form that still hangs off the mark. The rule would be: a
+          set of anchors divides its edge, one anchor per value of
+          <code>by</code>, each as long as its <code>size</code>, or an equal
+          share with no <code>size</code>. It reads like a mark with channels.
+        </p>
+        <p>
+          What it costs: the bag has to grow its own <code>sort</code>,
+          <code>spacing</code>, <code>alignment</code> and join options, which
+          are <code>stack</code>, <code>spread</code> and
+          <code>join</code> again under other names. Anything those operators
+          can do that the bag has no option for cannot be written.
+        </p>
+      </section>
+
+      <section class="card" id="form-e">
+        <h3>E. The connector brings the rows</h3>
+        <pre><code class="language-js">chart(nodes)
+  .flow(
+    spread({ by: "depth", dir: "x", spacing: 150 }),
+    spread({ by: "name", dir: "y", spacing: 10 })
+  )
+  .mark(rect({ w: 12, h: "value" }))
+  .layer(
+    chart(links).mark(
+      ribbon({
+        from: { node: "source", at: "right" },
+        to: { node: "target", at: "left" },
+        size: "value",
+      })
+    )
+  );</code></pre>
+        <p>
+          No anchors at all: the ribbons name the edge they leave from and stack
+          there. This is the Graphviz and d3-sankey model and the shortest of
+          all. It is here as the floor to measure the others against. It was the
+          runner-up in October and lost because a port with no edge cannot
+          exist, the order and spacing of the ends have nowhere to be said, and
+          the stacking is a rule inside <code>ribbon</code>.
+        </p>
+      </section>
+
+      <h3 style="margin-top: 32px">Side by side</h3>
+      <div class="table-scroll">
+        <table class="wide">
+          <thead>
+            <tr>
+              <th></th>
+              <th>A. whole chart</th>
+              <th>B. mark flows on</th>
+              <th>C. operator arguments</th>
+              <th>D. one bag</th>
+              <th>E. connector brings rows</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Hangs off the mark</td>
+              <td>yes</td>
+              <td>yes</td>
+              <td>yes</td>
+              <td>yes</td>
+              <td>no anchors</td>
+            </tr>
+            <tr>
+              <td>Reads like the rest of the language</td>
+              <td>yes, but generic</td>
+              <td>yes: <code>flow</code> then a sink</td>
+              <td>partly: sink first</td>
+              <td>like a mark's options</td>
+              <td>yes</td>
+            </tr>
+            <tr>
+              <td>New things to learn</td>
+              <td>
+                <code>.anchor(opts, chart)</code>, <code>anchor</code> mark
+              </td>
+              <td><code>.flow</code> on a mark, <code>.anchor</code> sink</td>
+              <td><code>.anchor(opts, ...ops)</code></td>
+              <td><code>.anchor</code> bag with its own layout options</td>
+              <td>
+                <code>from</code>/<code>to</code> with <code>at</code>,
+                <code>size</code> on ribbon
+              </td>
+            </tr>
+            <tr>
+              <td>
+                Reuses <code>join</code>, <code>stack</code>,
+                <code>spread</code> as they are
+              </td>
+              <td>yes</td>
+              <td>yes</td>
+              <td>yes</td>
+              <td>no, copies them</td>
+              <td>no, hides them</td>
+            </tr>
+            <tr>
+              <td>A port with no edge</td>
+              <td>yes</td>
+              <td>yes</td>
+              <td>yes</td>
+              <td>yes</td>
+              <td>no</td>
+            </tr>
+            <tr>
+              <td>Short for something writable</td>
+              <td>is the long form</td>
+              <td>short for A</td>
+              <td>short for A</td>
+              <td>short for A only where the bag has the option</td>
+              <td>no</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="prose">
+        Recommendation: B. It is the only form that is both short and made of
+        the language's own parts, and it is the form of "anchor is the sink". A
+        stays as its meaning. D is the pick if the bag's short list of options
+        is enough and the copy of <code>stack</code> is acceptable.
+      </p>
+      <p class="prose">
+        The examples below are written in form A, the long form, because every
+        other form is short for it.
+      </p>
 
       <h2>Examples</h2>
 
@@ -514,6 +817,12 @@
       .flow(anchors(), group({ by: "id" }))
       .mark(ribbon({ fill: "source", opacity: 0.45 }))
   );</code></pre>
+        <p>
+          The real picture is drawn with <code>alignment: "middle"</code> on the
+          node, because today the default alignment gives each column its own
+          scale (see <a href="#general-rules">the table below</a>). With that
+          fixed, this code draws it with any slack at the top of the node.
+        </p>
 
         <h4 style="margin-top: 18px">
           The differences, which are the whole proposal
@@ -569,38 +878,6 @@
           </table>
         </div>
 
-        <h4 style="margin-top: 18px">Two ways to write the inside</h4>
-        <p>Both hang off the mark.</p>
-        <div class="row two">
-          <div>
-            <div class="label">A chart with an anchor mark (recommended)</div>
-            <pre><code class="language-js">rect({ w: 12, h: "value" }).anchor(
-  { name: "out", at: "right" },
-  chart()
-    .flow(
-      join(links, { on: { name: "source" } }),
-      stack({ by: "id", dir: "y" })
-    )
-    .mark(anchor({ size: "value" }))
-);</code></pre>
-          </div>
-          <div>
-            <div class="label">The modifier is the sink</div>
-            <pre><code class="language-js">rect({ w: 12, h: "value" }).anchor(
-  { name: "out", at: "right", size: "value" },
-  join(links, { on: { name: "source" } }),
-  stack({ by: "id", dir: "y" })
-);</code></pre>
-          </div>
-        </div>
-        <p>
-          The first is recommended. It is the same shape as the legend design,
-          where an option takes an ordinary chart, and the inside can be more
-          than one mark, such as an anchor with a dot on it for a port. The
-          second is shorter, but the operators are an argument list that is a
-          chart in all but name.
-        </p>
-
         <details>
           <summary>What runs today</summary>
           <p class="small">
@@ -650,8 +927,8 @@ layer([
         </p>
         <p>D takes in 7 and sends out 5, so its out side has slack.</p>
         <p>
-          <code>ins</code> and <code>outs</code> are the anchor charts from
-          example 1.
+          <code>inChart</code> and <code>outChart</code> are the anchor charts
+          from example 1.
         </p>
         <div class="row two">
           <figure>
@@ -669,8 +946,8 @@ layer([
               >
             </figcaption>
             <pre><code class="language-js">rect({ w: 12, h: "value" })
-  .anchor({ name: "in", at: "left" }, ins)
-  .anchor({ name: "out", at: "right" }, outs);</code></pre>
+  .anchor({ name: "in", at: "left" }, inChart)
+  .anchor({ name: "out", at: "right" }, outChart);</code></pre>
             <p class="small runs-as">Runs today as:</p>
             <pre><code class="language-js">spread({ dir: "x", spacing: 0 }, [
   ends(ins),
@@ -693,8 +970,8 @@ layer([
               >
             </figcaption>
             <pre><code class="language-js">rect({ w: 12, h: "value" })
-  .anchor({ name: "in", at: "left", alignment: "middle" }, ins)
-  .anchor({ name: "out", at: "right", alignment: "middle" }, outs);</code></pre>
+  .anchor({ name: "in", at: "left", alignment: "middle" }, inChart)
+  .anchor({ name: "out", at: "right", alignment: "middle" }, outChart);</code></pre>
             <p class="small runs-as">Runs today as:</p>
             <pre><code class="language-js">spread({ dir: "x", spacing: 0, alignment: "middle" }, [
   ends(ins),
@@ -780,9 +1057,13 @@ layer([
   )
   .mark(
     rect({ w: 12 })
-      .anchor({ name: "in", at: "left" }, ins)
-      .anchor({ name: "out", at: "right" }, outs)
+      .anchor({ name: "in", at: "left" }, inChart)
+      .anchor({ name: "out", at: "right" }, outChart)
   );</code></pre>
+        <p class="small">
+          The real pictures are drawn with <code>alignment: "middle"</code> for
+          the same reason as in example 1.
+        </p>
         <p>
           Today a <code>rect</code> with no <code>h</code> fills the room its
           parent gives it (right picture). The picture on the left is drawn
@@ -796,8 +1077,8 @@ layer([
   .mark(
     layer([
       spread({ dir: "x", spacing: 12, alignment: "middle" }, [
-        ends("target", "sourceOrder"),
-        ends("source", "targetOrder"),
+        ends(ins),
+        ends(outs),
       ]).name("sides"),
     ]).relate(({ sides }) =&gt; [enclose({ padding: 0, fill: gray }, [sides])])
   );</code></pre>
@@ -1033,7 +1314,8 @@ chart(cells, { coord: Coord.clock() }) // { from, to, value, lead }, lead = the 
         <li><code>anchor({ size })</code>, a mark.</li>
         <li>
           <code>.anchor({ name, at, alignment? }, chart)</code>, a modifier on
-          any mark, defined as the <code>spread</code> in rule 3.
+          any mark, defined as the <code>spread</code> in rule 3: one spread per
+          anchor, so each anchor's <code>alignment</code> is its own.
         </li>
         <li>
           <code>anchors(name?)</code>, a step in a flow (and a source for

@@ -10,9 +10,158 @@ Status: proposal, not implemented and not signed off. Issue #47 (stacked and div
 
 1. **An anchor is a mark.** `anchor({ size })` draws nothing. A ribbon, line or arrow can end on it. Its `size` is its length along the direction of the operator that lays it out, on the same scale as its neighbors. With no size it is a point.
 2. **A mark's anchors hang off it.** `.anchor({ name, at }, chart)` puts a chart on one edge of the mark (`at`: `"left"`, `"right"`, `"top"`, `"bottom"`). The chart has no data, so it takes the mark's own rows, as a nested `chart()` does today. `join` brings in the links, `stack` or `spread` lays the anchors out.
-3. **The modifier means a `spread`.** A mark with a left and a right anchor is `spread({ dir: "x", spacing: 0 }, [left chart, mark, right chart])`, which runs on main today. Where the slack goes and how tall the node is are whatever that spread already does. `alignment` on the modifier is the spread's `alignment`.
-4. **Anchors belong to their mark.** Nothing outside sees `in` or `out` except through a node. In a flow, `anchors()` goes from each mark to all of its anchors and `anchors("out")` to one set. One node's anchors are the path `ref(node).out`, the same paths Bluefish-style diagrams use.
+3. **The modifier means a `spread`.** `m.anchor({ at: "right" }, c)` is `spread({ dir: "x", spacing: 0 }, [m, c])`, and a second anchor wraps the first the same way. That runs on main today. Where the slack goes and how tall the node is are whatever that spread already does. `alignment` on the modifier is that spread's `alignment`.
+4. **Anchors belong to their mark.** Nothing outside sees `in` or `out` except through a node. In a flow, `anchors()` goes from each mark to all of its anchors and `anchors("out")` to one set. As the source of a `resolve`, `anchors("out")` reads the same marks the tier was given. One node's anchors are the path `ref(node).out`, the same paths Bluefish-style diagrams use.
 5. **A ribbon's width at each end is the size of its anchor.** The ribbon has no size option.
+
+## How to write it
+
+Every form below hangs the anchors off the mark, means the same `spread`, and draws the same pictures. They differ only in how much is written and what it reads like. The node is the energy sankey's; the port and the school-days bar are shown where a form changes them.
+
+What has to be said for one set of anchors: its name, its edge, which rows it gets, how they are divided, and how long each one is. Everything past that is overhead.
+
+### A. A whole chart inside the modifier
+
+```js
+rect({ w: 12, h: "value" })
+  .anchor(
+    { name: "in", at: "left" },
+    chart()
+      .flow(
+        join(links, { on: { name: "target" } }),
+        stack({ by: "id", dir: "y" })
+      )
+      .mark(anchor({ size: "value" }))
+  )
+  .anchor(
+    { name: "out", at: "right" },
+    chart()
+      .flow(
+        join(links, { on: { name: "source" } }),
+        stack({ by: "id", dir: "y" })
+      )
+      .mark(anchor({ size: "value" }))
+  );
+```
+
+The meaning written out in full. Nothing is new inside the modifier. It is long, and `chart()` says nothing: the reader has to work out that this chart is a row of anchors.
+
+### B. The mark flows on, and the anchor is the sink (recommended)
+
+```js
+rect({ w: 12, h: "value" })
+  .flow(join(links, { on: { name: "target" } }), stack({ by: "id", dir: "y" }))
+  .anchor({ name: "in", at: "left", size: "value" })
+  .flow(join(links, { on: { name: "source" } }), stack({ by: "id", dir: "y" }))
+  .anchor({ name: "out", at: "right", size: "value" });
+```
+
+```js
+// a box with ports
+rect({ w: 100, h: 90 })
+  .flow(join(inPorts, { on: "id" }), spread({ by: "port", dir: "y" }))
+  .anchor({ name: "in", at: "left" })
+  .flow(join(outPorts, { on: "id" }), spread({ by: "port", dir: "y" }))
+  .anchor({ name: "out", at: "right" });
+```
+
+```js
+// a school-days bar: its own rows, no join
+rect({ w: "count", h: 6 })
+  .flow(stack({ by: "emotion", dir: "x" }))
+  .anchor({ name: "down", at: "bottom", size: "count" });
+```
+
+A chart is `chart(data).flow(...).mark(...)`. A mark with anchors is `mark.flow(...).anchor(...)`: the mark's rows flow on through the same operators, and the sink is an anchor in place of a mark. There is no `chart()` and no `anchor` mark to nest, and it reads in the order things happen.
+`m.flow(ops).anchor({ name, at, size })` is short for form A, so the meaning stays writable.
+What it costs: a mark gets a `.flow` method, and a `.flow` on a mark must be followed by `.anchor`. Each `.flow` starts again from the mark's rows.
+
+### C. The operators are arguments of the modifier
+
+```js
+rect({ w: 12, h: "value" })
+  .anchor(
+    { name: "in", at: "left", size: "value" },
+    join(links, { on: { name: "target" } }),
+    stack({ by: "id", dir: "y" })
+  )
+  .anchor(
+    { name: "out", at: "right", size: "value" },
+    join(links, { on: { name: "source" } }),
+    stack({ by: "id", dir: "y" })
+  );
+```
+
+One call per set of anchors and no new method on a mark. The same content as B, but the sink is written before the flow that feeds it, so it reads backwards, and the operators sit in an argument list that is a flow in all but name. This is the `slots` list again without its brackets.
+
+### D. One bag of options, no operators
+
+```js
+rect({ w: 12, h: "value" })
+  .anchor({
+    name: "in",
+    at: "left",
+    rows: links,
+    on: { name: "target" },
+    by: "id",
+    size: "value",
+  })
+  .anchor({
+    name: "out",
+    at: "right",
+    rows: links,
+    on: { name: "source" },
+    by: "id",
+    size: "value",
+  });
+```
+
+```js
+// a box with ports
+rect({ w: 100, h: 90 })
+  .anchor({ name: "in", at: "left", rows: inPorts, on: "id", by: "port" })
+  .anchor({ name: "out", at: "right", rows: outPorts, on: "id", by: "port" });
+```
+
+The shortest form that still hangs off the mark. The rule would be: a set of anchors divides its edge, one anchor per value of `by`, each as long as its `size`, or an equal share with no `size`. It reads like a mark with channels.
+What it costs: the bag has to grow its own `sort`, `spacing`, `alignment` and join options, which are `stack`, `spread` and `join` again under other names. Anything those operators can do that the bag has no option for cannot be written.
+
+### E. The connector brings the rows
+
+```js
+chart(nodes)
+  .flow(
+    spread({ by: "depth", dir: "x", spacing: 150 }),
+    spread({ by: "name", dir: "y", spacing: 10 })
+  )
+  .mark(rect({ w: 12, h: "value" }))
+  .layer(
+    chart(links).mark(
+      ribbon({
+        from: { node: "source", at: "right" },
+        to: { node: "target", at: "left" },
+        size: "value",
+      })
+    )
+  );
+```
+
+No anchors at all: the ribbons name the edge they leave from and stack there. This is the Graphviz and d3-sankey model and the shortest of all. It is here as the floor to measure the others against. It was the runner-up in October and lost because a port with no edge cannot exist, the order and spacing of the ends have nowhere to be said, and the stacking is a rule inside `ribbon`.
+
+### Side by side
+
+|                                              | A. whole chart                        | B. mark flows on                  | C. operator arguments   | D. one bag                                    | E. connector brings rows                |
+| -------------------------------------------- | ------------------------------------- | --------------------------------- | ----------------------- | --------------------------------------------- | --------------------------------------- |
+| Hangs off the mark                           | yes                                   | yes                               | yes                     | yes                                           | no anchors                              |
+| Reads like the rest of the language          | yes, but generic                      | yes: `flow` then a sink           | partly: sink first      | like a mark's options                         | yes                                     |
+| New things to learn                          | `.anchor(opts, chart)`, `anchor` mark | `.flow` on a mark, `.anchor` sink | `.anchor(opts, ...ops)` | `.anchor` bag with its own layout options     | `from`/`to` with `at`, `size` on ribbon |
+| Reuses `join`, `stack`, `spread` as they are | yes                                   | yes                               | yes                     | no, copies them                               | no, hides them                          |
+| A port with no edge                          | yes                                   | yes                               | yes                     | yes                                           | no                                      |
+| Short for something writable                 | is the long form                      | short for A                       | short for A             | short for A only where the bag has the option | no                                      |
+
+Recommendation: B. It is the only form that is both short and made of the language's own parts, and it is the form of "anchor is the sink". A stays as its meaning. D is the pick if the bag's short list of options is enough and the copy of `stack` is acceptable.
+
+The examples below are written in form A, the long form, because every other form is short for it.
 
 ## Examples
 
@@ -55,6 +204,8 @@ chart(nodes) // { name, depth, value }
       .mark(ribbon({ fill: "source", opacity: 0.45 }))
   );
 ```
+
+The real picture is drawn with `alignment: "middle"` on the node, because today the default alignment gives each column its own scale (see the table below). With that fixed, this code draws it with any slack at the top of the node.
 
 Today (runs on main, story `RealToday2.stories.tsx` on branch `stacked-ribbons-real-today`). The modifier is written out by hand as its `spread`.
 
@@ -100,50 +251,24 @@ The differences, which are the whole proposal:
 | `chart(selectAll("end"))`, a name looked up in the whole layer      | `.layer(chart().flow(anchors(), ...))`    | Namespacing. Anchors are seen only through their node. Today two sankeys in one layer connect to each other's ends (tested).                   |
 | Two copies of the links with a renamed key                          | `join(links, { on: { name: "source" } })` | `join` takes one shared key name today.                                                                                                        |
 
-Two ways to write the inside. Both hang off the mark.
-
-```js
-// a chart with an anchor mark (recommended)
-rect({ w: 12, h: "value" }).anchor(
-  { name: "out", at: "right" },
-  chart()
-    .flow(
-      join(links, { on: { name: "source" } }),
-      stack({ by: "id", dir: "y" })
-    )
-    .mark(anchor({ size: "value" }))
-);
-```
-
-```js
-// the modifier is the sink
-rect({ w: 12, h: "value" }).anchor(
-  { name: "out", at: "right", size: "value" },
-  join(links, { on: { name: "source" } }),
-  stack({ by: "id", dir: "y" })
-);
-```
-
-The first is recommended. It is the same shape as the legend design, where an option takes an ordinary chart, and the inside can be more than one mark, such as an anchor with a dot on it for a port. The second is shorter, but the operators are an argument list that is a chart in all but name.
-
 ### 2. Where the slack goes
 
 D takes in 7 and sends out 5, so its out side has slack. Nothing is proposed here. These are what the node's `spread` does today.
 
 Pictures: `img/r3-slack-start.png` (default alignment) and `img/r3-slack-middle.png` (`alignment: "middle"`). Both real.
 
-`ins` and `outs` are the anchor charts from example 1.
+`inChart` and `outChart` are the anchor charts from example 1.
 
 ```js
 rect({ w: 12, h: "value" })
-  .anchor({ name: "in", at: "left" }, ins)
-  .anchor({ name: "out", at: "right" }, outs);
+  .anchor({ name: "in", at: "left" }, inChart)
+  .anchor({ name: "out", at: "right" }, outChart);
 ```
 
 ```js
 rect({ w: 12, h: "value" })
-  .anchor({ name: "in", at: "left", alignment: "middle" }, ins)
-  .anchor({ name: "out", at: "right", alignment: "middle" }, outs);
+  .anchor({ name: "in", at: "left", alignment: "middle" }, inChart)
+  .anchor({ name: "out", at: "right", alignment: "middle" }, outChart);
 ```
 
 Runs today as:
@@ -183,10 +308,12 @@ chart(nodes) // { name, depth }
   )
   .mark(
     rect({ w: 12 })
-      .anchor({ name: "in", at: "left" }, ins)
-      .anchor({ name: "out", at: "right" }, outs)
+      .anchor({ name: "in", at: "left" }, inChart)
+      .anchor({ name: "out", at: "right" }, outChart)
   );
 ```
+
+The real pictures are drawn with `alignment: "middle"` for the same reason.
 
 Today a `rect` with no `h` fills the room its parent gives it (right picture). The picture on the left is drawn today with `enclose` around the two anchor charts:
 
@@ -199,8 +326,8 @@ chart(nodes) // { name, depth }
   .mark(
     layer([
       spread({ dir: "x", spacing: 12, alignment: "middle" }, [
-        ends("target", "sourceOrder"),
-        ends("source", "targetOrder"),
+        ends(ins),
+        ends(outs),
       ]).name("sides"),
     ]).relate(({ sides }) => [enclose({ padding: 0, fill: gray }, [sides])])
   );
@@ -318,7 +445,7 @@ The gap between neighboring ends is still an open choice, shown in the two emula
 New in this proposal:
 
 - `anchor({ size })`, a mark.
-- `.anchor({ name, at, alignment? }, chart)`, a modifier on any mark, defined as the `spread` in rule 3.
+- `.anchor({ name, at, alignment? }, chart)`, a modifier on any mark, defined as the `spread` in rule 3: one spread per anchor, so each anchor's `alignment` is its own.
 - `anchors(name?)`, a step in a flow (and a source for `resolve`) from marks to their anchors. It is the plural of the path `ref(node).out`.
 - `join(table, { on: { left: "right" } })`, a key with a different name on each side.
 - `ribbon({ inset })` in the connector form, if the chord uses it.
