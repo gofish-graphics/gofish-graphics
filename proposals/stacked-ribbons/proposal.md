@@ -1,121 +1,82 @@
 # Stacked ribbons and anchors
 
-An anchor is a hidden row of slots along one edge of a mark. The slots are made by ordinary operators over the mark's own rows, and ribbons, lines and labels attach to them by name.
-This round defines the anchor by a rewrite into code that already runs on main today, and that code draws the full energy sankey.
-Recommendation: keep the October design (the node brings its rows), spell the slots as a list of operators with the existing `join`, and name the edge with `at`.
+An anchor is a hidden mark that connectors attach to. The anchors of a node are an ordinary chart inside the node's mark, written like any other chart.
+Almost all of this runs on main today. The pictures below marked "real" are drawn by today's library, with `blank` standing in for `anchor`.
+The proposal adds two things: the `anchor` mark, and a step in a flow that goes from a mark to the named marks inside it.
 
-Status: proposal, not implemented and not signed off. Issue #47 (stacked and divided ribbons: sankey, chord, parallel sets). The earlier rounds of this proposal are in git at commit `6a74f52c6` (`proposal.md`, `page.html`, `design-space.html`, `NOTES-*.md`).
+Status: proposal, not implemented and not signed off. Issue #47 (stacked and divided ribbons: sankey, chord, parallel sets). Earlier rounds are in git: October at `6a74f52c6`, the `.anchor({ name, at, slots })` round at `ef2d6353a`.
 
-## Terms
+## The proposal
 
-- **Anchor.** A named place on a mark that other marks attach to. GoFish already uses the word for the handles of a box (min, center, max, baseline). An anchor here is a place the user declares.
-- **Slot.** One place inside an anchor. A slot is a hidden mark. It is an interval when it has a size and a point when it has none.
-- **Edge.** A side of a mark named by axis: `x-min`, `x-max`, `y-min`, `y-max`, or the coordinate's own names such as `r-min`. These are the names `Placement.along({ at })` already takes.
-- **End.** The part of a ribbon that touches a node. In a sankey each link has two ends.
-- **Connector.** A mark drawn between other marks: `ribbon`, `line`, `arrow`.
-
-## The proposal in five rules
-
-1. `mark.anchor({ name, at, slots })` adds a hidden chart to the mark. The chart is laid along the edge `at`.
-2. `slots` is a list of flow operators. They run over the mark's own rows. `join(table, { on })` brings in the rows of another table, as it does in any nested chart today.
-3. Each slot is a hidden mark named `name`. Its size along the edge is the operator's `size`, measured on the mark's own scale. With no size the slot is a point.
-4. Connectors reach slots the way they reach any named mark: `chart(selectAll(name))` with `group`, or `resolve` onto them.
-5. A ribbon's width at each end is the size of its slot. The ribbon has no size option.
-
-```js
-rect({ w: 12, h: "value" }).anchor({
-  name: "out",
-  at: "x-max",
-  slots: [join(links, { on: { name: "source" } }), stack({ size: "value" })],
-});
-```
-
-```python
-rect(w=12, h="value").anchor(
-    name="out",
-    at="x-max",
-    slots=[join(links, on={"name": "source"}), stack(size="value")],
-)
-```
-
-The anchor means this. Example 1 has the exact version that runs today, with its workarounds:
-
-```js
-layer([
-  rect({ w: 12, h: "value" }),
-  chart() // no data: the mark's own rows
-    .flow(join(outs, { on: "name" }), stack({ by: "id", dir: "y" }))
-    .mark(blank({ w: 12, h: "value" }).name("out")),
-]);
-```
+1. **An anchor is a mark.** `anchor({ size })` draws nothing. A ribbon, line or arrow can end on it. Its `size` is its length along the direction of the operator that lays it out, on the same scale as its neighbors. With no size it is a point.
+2. **A node's anchors are a chart in the node's mark.** The chart has no data, so it takes the node's own rows, as a nested `chart()` does today. `join` brings in the links. `stack` or `spread` lays the anchors out. Nothing here is new.
+3. **The node's mark is an ordinary composition.** The anchors sit beside the node's rect in a `spread`. Where the slack goes and how tall the node is are whatever that composition already does.
+4. **Anchors are reached through their node.** A connector tier takes the nodes from the tier before it, as `.layer(...)` already passes them, and `selectAll("ends")` in its flow steps from each node to the anchors named `ends` inside it.
+5. **A ribbon's width at each end is the size of its anchor.** The ribbon has no size option.
 
 ## Examples
 
 ### 1. Energy sankey
 
-Picture: `img/r2-real-today-energy-centered.png`. Rendered on current main with today's API. No emulation.
+Picture: `img/r3-energy.png`. Real: rendered on main today.
 
 Proposed:
 
 ```js
-layer([
-  chart(nodes) // { name, depth, value }
+const ends = (side, far) =>
+  chart() // no data: this node's row
     .flow(
-      spread({ by: "depth", dir: "x", spacing: 150 }),
-      spread({ by: "name", dir: "y", spacing: 10 })
+      join(links, { on: { name: side } }),
+      stack({ by: field("id").sort(far), dir: "y" })
     )
-    .mark(
-      rect({ w: 12, h: "value" })
-        .anchor({
-          name: "in",
-          at: "x-min",
-          slots: [
-            join(links, { on: { name: "target" } }),
-            stack({ by: field("id").sort("sourceOrder"), size: "value" }),
-          ],
-        })
-        .anchor({
-          name: "out",
-          at: "x-max",
-          slots: [
-            join(links, { on: { name: "source" } }),
-            stack({ by: field("id").sort("targetOrder"), size: "value" }),
-          ],
-        })
-    ),
-  chart(selectAll(["out", "in"]))
-    .flow(group({ by: "id" }))
-    .mark(ribbon({ fill: "source", opacity: 0.45 })),
-]);
+    .mark(anchor({ size: "value" }).name("ends"));
+
+chart(nodes) // { name, depth, value }
+  .flow(
+    spread({ by: "depth", dir: "x", spacing: 150 }),
+    spread({ by: "name", dir: "y", spacing: 10 })
+  )
+  .mark(
+    spread({ dir: "x", spacing: 0, alignment: "middle" }, [
+      ends("target", "sourceOrder"),
+      rect({ w: 12, h: "value" }),
+      ends("source", "targetOrder"),
+    ])
+  )
+  .layer(
+    chart() // no data: the nodes from the tier before
+      .flow(selectAll("ends"), group({ by: "id" }))
+      .mark(ribbon({ fill: "source", opacity: 0.45 }))
+  );
 ```
 
-Today (runs on main, story `RealToday.stories.tsx` on branch `stacked-ribbons-real-today`):
+Today (runs on main, story `RealToday2.stories.tsx` on branch `stacked-ribbons-real-today`):
 
 ```js
 // Two copies of the links, keyed by the node each end sits on.
 // `far` is the row of the node at the other end, computed by hand.
 const outs = links.map((l) => ({ ...l, name: l.source, far: rank[l.target] }));
 const ins = links.map((l) => ({ ...l, name: l.target, far: rank[l.source] }));
-const by = field("id").sort("far", "desc");
-const mid = { baseline: Baseline.middle() };
+
+const ends = (table) =>
+  chart()
+    .flow(
+      join(table, { on: "name" }),
+      stack({ by: field("id").sort("far", "desc"), dir: "y" })
+    )
+    .mark(blank({ w: 0, h: "value" }).name("end"));
 
 layer([
-  chart(nodes) // value = max(sum in, sum out), computed by hand
+  chart(nodes)
     .flow(
       spread({ by: "depth", dir: "x", spacing: 150 }),
       spread({ by: field("name").sort(order), dir: "y", spacing: 10 })
     )
     .mark(
-      layer([
-        chart()
-          .flow(stack({ by: "name", dir: "y", ...mid }))
-          .mark(rect({ w: 12, h: "value", fill: gray })),
-        chart()
-          .flow(join(outs, { on: "name" }), stack({ by, dir: "y", ...mid }))
-          .mark(blank({ w: 12, h: "value" }).name("end")),
-        chart()
-          .flow(join(ins, { on: "name" }), stack({ by, dir: "y", ...mid }))
-          .mark(blank({ w: 12, h: "value" }).name("end")),
+      spread({ dir: "x", spacing: 0, alignment: "middle" }, [
+        ends(ins),
+        rect({ w: 12, h: "value", fill: gray }),
+        ends(outs),
       ])
     ),
   chart(selectAll("end"))
@@ -124,284 +85,219 @@ layer([
 ]);
 ```
 
-What the anchor removes: the `layer` around the node, the two copies of the links table, the `blank` and its width, and the centered baseline on every stack.
+The differences, which are the whole proposal:
+
+| Today                                                          | Proposed                                                                      | Why                                                                                                                                            |
+| -------------------------------------------------------------- | ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `blank({ w: 0, h: "value" })`                                  | `anchor({ size: "value" })`                                                   | A word for what it is. `size` follows the operator's direction, so moving the anchors to the top of a node does not mean swapping `h` for `w`. |
+| `chart(selectAll("end"))`, a name looked up in the whole layer | `.layer(chart().flow(selectAll("ends"), ...))`, a step from each node into it | Namespacing. Today two sankeys in one layer connect to each other's ends (tested).                                                             |
+| Two copies of the links with a renamed key                     | `join(links, { on: { name: "source" } })`                                     | `join` takes one shared key name today.                                                                                                        |
+
+Two spellings for the anchor were asked for. Both draw this picture.
+
+```js
+// anchor as a mark (recommended)
+chart()
+  .flow(join(links, { on: { name: "source" } }), stack({ by: "id", dir: "y" }))
+  .mark(anchor({ size: "value" }).name("ends"));
+```
+
+```js
+// anchor as the sink, in place of mark
+chart()
+  .flow(join(links, { on: { name: "source" } }), stack({ by: "id", dir: "y" }))
+  .anchor({ name: "ends", size: "value" });
+```
+
+The mark form is recommended. It adds no second sink, it takes `.name()` like every mark, and it can sit in a `layer` with something visible, which the ports example uses to draw a dot on each port.
 
 ### 2. Where the slack goes
 
-A node can be longer than the ends on one side. D takes in 10 and sends out 8. The three spellings below leave out the `join` shown in example 1.
+D takes in 7 and sends out 5, so its out side has slack. Nothing is proposed here. These are what the node's `spread` does today.
 
-Pictures: `img/r2-slack-start.png`, `img/r2-slack-middle.png`, `img/r2-slack-end.png` (emulated).
+Pictures: `img/r3-slack-start.png` (default alignment) and `img/r3-slack-middle.png` (`alignment: "middle"`). Both real.
 
 ```js
-.anchor({ name: "out", at: "x-max", slots: stack({ size: "value" }) })                              // start
-.anchor({ name: "out", at: "x-max", slots: stack({ size: "value", baseline: Baseline.middle() }) }) // middle
-.anchor({ name: "out", at: "x-max", slots: stack({ size: "value", baseline: Baseline.end() }) })    // end
+spread({ dir: "x", spacing: 0 }, [
+  ends(ins),
+  rect({ w: 12, h: "value" }),
+  ends(outs),
+]);
 ```
 
-The word is the stack's own `baseline`. The stack's baseline sits on the same point of the edge: the start, the middle or the end. The default is the start, which is d3-sankey's rule.
+```js
+spread({ dir: "x", spacing: 0, alignment: "middle" }, [
+  ends(ins),
+  rect({ w: 12, h: "value" }),
+  ends(outs),
+]);
+```
 
-Today only the middle can be written, and only by centering every stack in the node (picture `img/r2-real-today-centered-slack.png`, real). A `layer` has no alignment, and a baseline on one stack alone moves it off the node.
+- By default each stack of ends starts at the node's zero, like a stack beside a bar. Stacks grow up, so the slack is at the top.
+- `alignment: "middle"` centers the ends on the node.
+- `alignment: "start"` and `"end"` draw the same picture as the default. A stack keeps its zero on the shared baseline whatever the alignment says (`alignment.ts`: "a pinned child sits at its own data position either way"). So there is no way today to put the ends at the top of the node. That is a property of stacks and alignment in general, not of anchors.
 
 ### 3. A node sized by its ends
 
-Picture: `img/r2-node-from-anchors.png` (emulated; the node value is precomputed).
+Nothing is proposed here either. A node with no value of its own is the box around its ends, and `enclose` already draws that.
+
+Picture: `img/r3-node-enclose.png`. Real. The nodes table has no `value` column.
 
 ```js
-chart(nodes) // { name, depth }: no value column
-  .flow(/* as above */)
+chart(nodes) // { name, depth }
+  .flow(
+    spread({ by: "depth", dir: "x", spacing: 100 }),
+    spread({ by: "name", dir: "y", spacing: 10 })
+  )
   .mark(
-    rect({ w: 12 })
-      .anchor({
-        name: "in",
-        at: "x-min",
-        slots: [
-          join(links, { on: { name: "target" } }),
-          stack({ size: "value" }),
-        ],
-      })
-      .anchor({
-        name: "out",
-        at: "x-max",
-        slots: [
-          join(links, { on: { name: "source" } }),
-          stack({ size: "value" }),
-        ],
-      })
+    layer([
+      spread({ dir: "x", spacing: 12, alignment: "middle" }, [
+        ends("target"),
+        ends("source"),
+      ]).name("ends"),
+    ]).relate(({ ends }) => [enclose({ padding: 0, fill: gray }, [ends])])
   );
 ```
 
-Rule: a mark with no size along an anchored edge is as long as its longest anchor there. This is d3-sankey's node value, the larger of the two sides. It is possible because the slots are the node's own children, so their sizes are known before the node is placed.
-
-Today this does not work. A `rect` with no `h` fills the room its parent gives it, not the extent of the stacks beside it (picture `img/r2-real-today-no-node-height.png`, real: every node gets the same height and they overlap). This is the open rule in #1292 (what a rect with no height does).
-
-Shortcut for a first version: keep the node value in the node table.
+Each node comes out as tall as its longer side, which is d3-sankey's rule. A `rect` with no `h` does not do this: it fills the room its parent gives it (picture `img/r3-node-no-height.png`, real). That is the open rule in #1292.
 
 ### 4. School days: the nodes are drawn from the link rows
 
-Picture: `img/anchors-school-days.png` (emulated in October).
+Picture: `img/r3-school-days.png`. Real.
 
 ```js
+const ends = (by) =>
+  chart() // this bar's rows
+    .flow(stack({ by, dir: "x" }))
+    .mark(anchor({ size: "count" }).name("ends"));
+const bar = rect({ w: "count", h: 6 });
+
 layer([
-  spread({ dir: "y", spacing: 200 }, [
-    chart(links) // { id, day, emotion, count }
-      .flow(spread({ by: field("day").sort(DAYS), dir: "x", spacing: 60 }))
+  spread({ dir: "y", spacing: 140 }, [
+    chart(feelings) // { id, day, emotion, count }
+      .flow(spread({ by: "day", dir: "x", spacing: 16 }))
       .mark(
-        rect({ w: "count", h: 4 }).anchor({
-          name: "out",
-          at: "y-min",
-          slots: stack({ by: "emotion", size: "count" }),
-        })
+        spread({ dir: "y", spacing: 0, alignment: "middle" }, [
+          bar,
+          ends("emotion"),
+        ])
       ),
-    chart(links)
-      .flow(
-        spread({ by: field("emotion").sort(EMOTIONS), dir: "x", spacing: 50 })
-      )
+    chart(feelings)
+      .flow(spread({ by: "emotion", dir: "x", spacing: 16 }))
       .mark(
-        rect({ w: "count", h: 90, fill: "emotion" }).anchor({
-          name: "in",
-          at: "y-max",
-          slots: stack({ by: "day", size: "count" }),
-        })
+        spread({ dir: "y", spacing: 0, alignment: "middle" }, [
+          ends("day"),
+          bar,
+        ])
       ),
-  ]),
-  chart(selectAll(["out", "in"]))
-    .flow(group({ by: "id" }))
-    .mark(ribbon({ fill: "emotion", opacity: 0.6 })),
+  ]).name("rows"),
+  chart(selectAll("rows")) // the two rows of bars, then into them
+    .flow(selectAll("ends"), group({ by: "id" }))
+    .mark(ribbon({ dir: "y", fill: "emotion", opacity: 0.6 })),
 ]);
 ```
 
-Each node is a group of link rows, so the slots need no `join`. There is one rule for the rows of an anchor: they are the mark's rows.
+Each bar is a group of link rows, so its anchors need no `join`. The two charts have no tier before them to pass on, so the connector starts from a named selection and steps into it. The anchors run along x here, and `anchor({ size })` is the same call as in the sankey.
 
-### 5. FrankenSankey: the cells of a stacked area carry the anchors
+### 5. Named ports
 
-Picture: `img/anchors-frankensankey-nobar.png` (emulated in October, estimated data).
+Pictures: `img/r3-ports.png` (real, rough) and `img/r2-ports.png` (emulated, with labels).
 
 ```js
-// years: { year, decision, value }   links: { id, year, country, decision, value }
-layer([
-  spread({ dir: "x", spacing: 150, alignment: "end" }, [
-    chart(years)
+// boxes: { id, col }   inPorts, outPorts: { id, port, key }   edges: { from, to } hold port keys such as "mix.a"
+const ports = (table, name) =>
+  chart() // this box's row
+    .flow(
+      join(table, { on: "id" }),
+      spread({ by: "port", dir: "y", h: 90, spacing: 0 })
+    )
+    .mark(layer([anchor({ size: fr(1) }).name(name), circle({ r: 3 })]));
+
+chart(boxes)
+  .flow(
+    spread({ by: "col", dir: "x", spacing: 130 }),
+    spread({ by: "id", dir: "y", spacing: 40 })
+  )
+  .mark(
+    spread({ dir: "x", spacing: 0, alignment: "middle" }, [
+      ports(inPorts, "in"),
+      rect({ w: 100, h: 90 }),
+      ports(outPorts, "out"),
+    ])
+  )
+  .layer(
+    chart(edges)
       .flow(
-        spread({ by: "year", dir: "x", spacing: 22 }),
-        stack({ by: "decision", dir: "y" })
+        resolve(["from"], { from: selectAll("out"), key: "key" }),
+        resolve(["to"], { from: selectAll("in"), key: "key" })
       )
-      .mark(
-        rect({ w: 0, h: "value", fill: "decision" })
-          .anchor({
-            name: "out",
-            at: "x-max",
-            slots: [
-              join(links, { on: ["year", "decision"] }),
-              stack({ size: "value" }),
-            ],
-          })
-          .name("area")
-      ),
-    chart(links)
-      .flow(spread({ by: "country", dir: "y", spacing: 6 }))
-      .mark(
-        rect({ w: 14, h: "value" }).anchor({
-          name: "in",
-          at: "x-min",
-          slots: stack({ by: "decision", size: "value" }),
-        })
-      ),
-  ]),
-  chart(selectAll("area"))
-    .flow(group({ by: "decision" }))
-    .mark(ribbon({ fill: "decision" })),
-  chart(selectAll(["out", "in"]))
-    .flow(group({ by: "id" }))
-    .mark(ribbon({ fill: "decision", opacity: 0.55 })),
-]);
+      .mark(line({ from: "from", to: "to", curve: Curve.bezier() }))
+  );
 ```
 
-Only the 2017 cells match link rows, so only they get slots. An anchor with no rows is empty and draws nothing, which is what a nested chart with an empty join does today.
+The node declares its ports, so a port with no edge still exists (`scale.k`, `sum.out`), and two edges to one port meet at one point (`sum.b`). The edges reach the ports with the existing `resolve`, because an anchor is a named mark. Each port takes an equal share of the box's height and the line ends at the middle of its share. Today this runs with `blank` in place of `anchor`. The real picture has no labels, and its nested charts needed `chart({ axes: false })` to keep axis titles from pushing the ports off the box.
 
-### 6. Chord: gaps between the ends
+### 6. Chord
 
-Pictures: `img/r2-chord-grow.png` and `img/r2-chord-inset.png` (emulated).
+Pictures: `img/r2-chord-inset.png` and `img/r2-chord-grow.png` (emulated). `img/r3-chord-fails.png` (real).
 
 ```js
 const chordPair = (d) => [d.from, d.to].sort().join("-");
 
-layer([
-  chart(cells, { coord: Coord.clock() }) // { from, to, value, lead }: the matrix; lead is the group with the larger value of the pair
-    .flow(spread({ by: "from", dir: "theta", spacing: 0.04 }))
-    .mark(
-      rect({ w: "value", h: 16, fill: "from" }).anchor({
-        name: "ends",
-        at: "r-min",
-        slots: stack({ by: "to", size: "value" }),
-      })
-    ),
-  chart(selectAll("ends"))
-    .flow(group({ by: chordPair }))
-    .mark(ribbon({ inset: 2, fill: "lead", opacity: 0.67 })),
-]);
+chart(cells, { coord: Coord.clock() }) // { from, to, value, lead }
+  .flow(spread({ by: "from", dir: "theta", spacing: 0.04 }))
+  .mark(
+    spread({ dir: "r", spacing: 0 }, [
+      chart()
+        .flow(stack({ by: "to", dir: "theta" }))
+        .mark(anchor({ size: "value" }).name("ends")),
+      rect({ w: "value", h: 16, fill: "from" }),
+    ])
+  )
+  .layer(
+    chart()
+      .flow(selectAll("ends"), group({ by: chordPair }))
+      .mark(ribbon({ inset: 2, fill: "lead", opacity: 0.67 }))
+  );
 ```
 
-Two rules for the gap between neighboring ends were drawn.
+This is the one example that does not run today. The arcs and their stacks of ends build. The ribbons do not cross the circle: they follow the ring along theta, inside the coord layer or outside it (real picture). A ribbon between marks under a coord, drawn in the space of the page, is the missing piece. It is the same piece the 2026-12-09 rule for lines under a coord needs (#605).
 
-- **Inset (recommended).** The slots tile the group's arc with no gap. Each ribbon end is drawn in by `inset` pixels on each side. The ring is exactly the sum of its values. This is d3-chord's `padAngle` on ribbons, and `inset` already means this on `rect` and on the shape form of `ribbon`: paint only, the layout is unchanged.
-- **Grow.** The slots are a `spread` with spacing, and the gaps make the group's arc longer than its values.
+The gap between neighboring ends is still an open choice, shown in the two emulated pictures: `inset` on the ribbon (paint only, d3's rule) or a `spread` with spacing (the group's arc grows).
 
-The ribbons are in the outer layer, which has no coord, and read the slots by `selectAll`. This is the rule from 2026-12-09 for lines under a coord.
+## What is new, and what is a fix to a general rule
 
-### 7. Named ports
+New in this proposal:
 
-Picture: `img/r2-ports.png` (emulated).
+- `anchor({ size })`, a mark.
+- `selectAll(name)` as a step in a flow: from each incoming mark, the marks named `name` inside it. `selectAll(name)` as chart data stays as it is. The pair is `document.querySelectorAll` and `element.querySelectorAll`, and it is the plural of the path `ref(token).tag` that Bluefish-style diagrams already use.
+- `join(table, { on: { left: "right" } })`, a key with a different name on each side.
+- `ribbon({ inset })` in the connector form, if the chord uses it.
 
-```js
-// boxes: { id, col }   inPorts, outPorts: { id, port, key }   edges: { from, to } hold port keys such as "mix.a"
-layer([
-  chart(boxes)
-    .flow(
-      spread({ by: "col", dir: "x", spacing: 130 }),
-      spread({ by: "id", dir: "y", spacing: 40 })
-    )
-    .mark(
-      rect({ w: 100, h: 90 })
-        .anchor({
-          name: "in",
-          at: "x-min",
-          slots: [join(inPorts, { on: "id" }), spread({ by: "port" })],
-        })
-        .anchor({
-          name: "out",
-          at: "x-max",
-          slots: [join(outPorts, { on: "id" }), spread({ by: "port" })],
-        })
-    ),
-  chart(edges)
-    .flow(
-      resolve(["from"], { from: selectAll("out"), key: "key" }),
-      resolve(["to"], { from: selectAll("in"), key: "key" })
-    )
-    .mark(line({ from: "from", to: "to", curve: Curve.bezier() })),
-  chart(selectAll(["in", "out"])).mark(circle({ r: 3.5, fill: "#d9534f" })),
-]);
-```
+General rules the experiments ran into. None is about anchors, and each has a small failing spec in the story files:
 
-The slots have no size, so they are points. A `spread` with no spacing places them evenly along the edge. The node declares its ports, so a port with no edge still exists (`scale.k`, `sum.out`), and two edges to one port meet at one point (`sum.b`). The edges reach the ports with the existing `resolve`, because a slot is a named mark.
+| What happens today                                                                                                                                                                  | Where it shows                                        |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| A `stack` in a slot of a `spread` gets its own scale when the spread runs along the stack's axis. A `rect` in the same slot does not. `alignment: "middle"` on the glyph avoids it. | `img/r3-energy-start.png` against `img/r3-energy.png` |
+| `alignment: "start"` and `"end"` do not move a stack.                                                                                                                               | example 2                                             |
+| A `rect` with no height fills its room and ignores its siblings (#1292).                                                                                                            | `img/r3-node-no-height.png`                           |
+| A name used by `selectAll` in a `.layer(...)` tier is looked up in the whole enclosing layer, so two charts in one layer see each other's marks.                                    | two sankeys in one layer                              |
+| A nested chart draws its axis titles inside the glyph unless the chart itself says `axes: false`.                                                                                   | ports                                                 |
+| A stack counts up and a spread along y counts down, so an order column has to be sorted `desc`.                                                                                     | example 1, today's code                               |
+| A `createMark` body does not get the rows of its group, so a nested `chart()` inside it has no rows.                                                                                | reaching anchors by `ref` paths                       |
+| A ribbon between marks under a coord follows the coord.                                                                                                                             | chord                                                 |
 
-## What the hand-written version shows
+The order of the ends is a column the stack sorts by (`sourceOrder`, `targetOrder`). d3-sankey sorts by where the far node is. The helpers in the sankey node layout proposal compute a node's order from the links and are the place for that column.
 
-The experiment on main (branch `stacked-ribbons-real-today`) answers what the anchor must add. Each row is a workaround in the code that runs today.
+## Not redone in this round
 
-| Today's workaround                                                                                                                     | Evidence                                                             | What the anchor does                                                                                                      |
-| -------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| Every stack needs `Baseline.middle()`, and the node rect must be a one-part stack. Otherwise each column gets its own pixels per unit. | `img/r2-real-today-energy-pinned.png`                                | Slots are on the mark's own scale. An anchor never starts a scale scope.                                                  |
-| The node value is computed by hand. A rect with no `h` fills its room.                                                                 | `img/r2-real-today-no-node-height.png`                               | A mark with no size along an anchored edge takes its longest anchor (later; a first version keeps the value in the data). |
-| Slack can only be centered.                                                                                                            | `img/r2-real-today-centered-slack.png`                               | The stack's `baseline` places the block on the edge.                                                                      |
-| The order of the ends is a column computed by hand, sorted `desc` because a stack counts up and a spread counts down.                  | `img/r2-real-today-pull.png` against `img/r2-real-today-ordered.png` | Still a column. See below.                                                                                                |
-| Two copies of the links table, each with a `name` column, because `join` needs one shared key name.                                    | story code                                                           | `join(links, { on: { name: "source" } })`.                                                                                |
-| Both ends share one name, because `selectAll` takes one name.                                                                          | story code                                                           | `selectAll(["out", "in"])`.                                                                                               |
-| The `blank` is given the node's width so the ribbon can find the facing edges.                                                         | story code                                                           | `at` puts the slots on the edge.                                                                                          |
-
-The first row is a finding about scale scopes and not about ribbons. In a spread along y, a `rect({ h: "value" })` in each slot shares one scale, and a `stack` of one `rect({ h: "value" })` in each slot does not: each slot becomes its own scope (`_node.ts`, `isScope`: pinned data in a slot). That differs from the rule of #1445 (only the root and a chart with `scales` start a scope) and from "marks lay out alike". It may be intended for small multiples.
-
-### The order of the ends
-
-d3-sankey orders the ends at a node by where the far node is. In this design the order is the stack's own sort over a column, such as `field("id").sort("targetOrder")`. The column has to be in the links data. This is a declared shortcut. The October page promised this order with no option, but that needs the slots to know which connector will pair them, which is the kind of rule a user has to guess at. The helpers in the sankey node layout proposal (`derive(order(links, ...))`) already compute a node's order from the links and are the natural place for this column.
-
-## Additions to existing API
-
-- `mark.anchor({ name, at, slots })`: new.
-- `join(table, { on: { left: "right" } })`: a key with a different name on each side. Today `on` is one shared name.
-- `selectAll([a, b])`: a list of names. Today it takes one.
-- `ribbon({ inset })` in the connector form. Today `inset` is on the shape form.
-- `stack({ size })` and `spread({ by })` with no child mark: inside `slots` the child is the hidden slot.
-- A `spread` of point slots with no spacing places them evenly along the edge. Today a spread with no spacing does not do this.
-
-Changed from October: `position` is now `at`, because `Placement.along({ at: "x-max" })` and `Spacing.pitch(distance, { at })` both use `at` for a named place on a box, and the label position strings turned out to be screen directions (`"outset-top"`). `data(table, { on }).flow(ops)` is now `[join(table, { on }), ...ops]`, because `join` is that operator and already works inside a nested chart. `ribbon({ from: "nodes.out", to: "nodes.in" })` is gone: the connector is today's bag form, and the pairing key is written (`group({ by: "id" })`).
-
-## How it composes
-
-- **Overlap check.** `anchor` is exactly a composition of existing operators (a `layer` of the mark and a nested chart), plus placement along an edge. `cut` divides a mark's interior into visible pieces with relative sizes. An anchor's slots are hidden, sit on an edge, and have data sizes on the mark's scale. The shared part is small: a 1D flow over the mark's rows.
-- **Coordinates.** Slots are laid out in the mark's own space, so under `Coord.clock()` the `r-min` edge runs along theta. Connectors are written in an outer layer with no coord.
-- **Labels.** A slot is a named mark, so `.label()` and `Placement.along` work on it as on any mark.
-- **Curved outlines.** A slot row along the top of an ellipse needs layout along a path, which is the `Coord.along` work in draft PR #1455. Not in a first version.
-
-## Runner-up: the connector brings the rows
-
-```js
-rect({ w: 12, h: "value" })
-  .anchor({ name: "in", at: "x-min", slots: stack({ size: "value" }) })
-  .anchor({ name: "out", at: "x-max", slots: stack({ size: "value" }) })
-  .name("nodes");
-
-chart(links)
-  .flow(resolve(["source", "target"], { from: selectAll("nodes") }))
-  .mark(ribbon({ from: ["source", "out"], to: ["target", "in"] }));
-```
-
-The anchor declares only where it is and how the ends that attach share it. The join is stated once, by `resolve`. This is how node-link tools do ports: the node declares them and the edge names them.
-
-| System     | The node declares                                                                                      | The edge names                                                          |
-| ---------- | ------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------- | --------------- |
-| Graphviz   | `a [shape=record, label="<in> in                                                                       | <out> out"]`                                                            | `a:out -> b:in` |
-| React Flow | `<Handle id="out" type="source" position={Position.Right} />`                                          | `{ source: "a", sourceHandle: "out", target: "b", targetHandle: "in" }` |
-| ELK        | `ports: [{ id: "a.out", layoutOptions: { "port.side": "EAST" } }]`, `portConstraints`, `portAlignment` | `{ sources: ["a.out"], targets: ["b.in"] }`                             |
-| JointJS    | `ports: { groups: { in: { position: "left" } }, items: [{ id: "a", group: "in" }] }`                   | `source: { id, port: "a" }`                                             |
-| TikZ       | built-in and shape-defined anchors                                                                     | `(a.east) -- (b.west)`                                                  |
-| d3-sankey  | nothing; `linkSort` orders the ends                                                                    | `{ source, target, value }`                                             |
-| PiCCL      | nothing; `link(collection, { linkByData, linkWidth })` packs the ends itself                           | a links table                                                           |
-
-Why it is the runner-up: it does not reduce to code that runs today, a node cannot size itself from ends that arrive later, a port with no edge cannot exist, and the chord needs slots that hold the mark's own rows anyway. What would change the pick: if the default order of the ends (by the far node, with no column) matters more than these, since only this version can give it. Underneath, this version would mean "a flow over the links, grouped by a resolved ref and laid out in that node's box", which needs engine work: today a group's cell is stated in data, not taken from a placed mark.
-
-## Not in this proposal
-
-- Sankey node layout (layers, order, relaxation): the sankey node layout proposal.
-- Arrows that pick a side of a box and clip to its outline: the October page (`design-space.html` at `6a74f52c6`, section "Arrows between boxes").
-- The half violin, where bars are drawn in the slots: it is a nested chart placed on an edge, and would use `at` without `slots` being hidden. Left for a later round.
+FrankenSankey, the sankey tree and the Beatles diagram were drawn in October by emulation and have not been redrawn this way. Their pictures and specs are in git at `ef2d6353a`.
 
 ## Record of choices made in this round
 
-- The node brings its rows (October's choice), now because it is the version that reduces to today's core.
-- `slots` is a list of operators, or one operator. Not a builder with `.flow`, not a nested `chart()`.
-- `at`, not `position`.
-- Slack: the stack's `baseline`, default start.
-- Chord gaps: `inset` on the ribbon.
-- Order of ends: a column, sorted by the stack.
-- Connectors: the bag form with a written key. No `"nodes.out"` path syntax.
+- Anchors are written as ordinary charts in the node's mark. The `.anchor({ name, at, slots })` modifier is dropped.
+- The word is `anchor`, not `blank`.
+- The anchor is a mark, with the sink form shown as the alternative.
+- Which side of the node an anchor chart is on is its place in the node's `spread`. There is no `at`.
+- Slack and node size are not decided here. They are what `spread`, `alignment` and `enclose` do.
+- Anchors are reached through their node with `selectAll(name)` in a flow. `selectAll([a, b])` is dropped.
