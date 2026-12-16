@@ -16,8 +16,10 @@ import {
   text,
   petal,
   arrow,
+  blank,
   ref,
   field,
+  derive,
   typed,
   Unit,
   Color,
@@ -708,6 +710,247 @@ export const BugAreaKeyWidensPlotAxis: StoryObj = {
         chart(sizeValues, { axes: false })
           .flow(spread({ by: "Population", dir: "x", spacing: 10 }))
           .mark(ring()),
+      ]),
+      { legend: false }
+    ),
+};
+
+// ─── 9. One guide per field, two arrangements ───────────────────────────────
+// Each field's guide is one piece: a title and a small chart over the
+// field's values. The same pieces are listed in a column beside the plot,
+// or hung on one enlarged example of the plot's own mark.
+
+// The meadow with no size of its own: the render's size is the root's, so
+// the root fits the count scale, and a bracket outside the meadow (but in
+// the same render) is drawn by the same scale. With `h: 340` on the
+// meadow's chart, its scale is its own and the bracket gets another.
+const meadowFree = () =>
+  chart(stemData, { axes: false })
+    .flow(scatter({ by: "lake", x: "x" }))
+    .mark(flower(30));
+
+const heading = () =>
+  note("one flower = one lake", { font: { size: 12, weight: 600 } });
+
+/** One petal in the flower's own shape, filled through the species scale.
+ *  There is no petal outside a polar stack, so this is a polar stack of
+ *  three parts, the outer two hidden: the petal spans a fifth of the turn,
+ *  as an average petal does, and points left. */
+const petalSwatch = () =>
+  chart({ coord: Coord.polar(), axes: false })
+    .flow(
+      derive((rows: any[]) =>
+        (
+          [
+            ["before", 2],
+            ["petal", 1],
+            ["after", 2],
+          ] as const
+        ).map(([part, share]) => ({ ...rows[0], part, share }))
+      ),
+      stack({ by: "part", dir: "x", h: 12, size: "share" })
+    )
+    .mark(
+      petal({ fill: "species" }).hidden(
+        (d: any) => (Array.isArray(d) ? d[0] : d).part !== "petal"
+      )
+    );
+
+/** The species guide: a title over one row per species, a petal and its
+ *  name. The hidden parts of a swatch still take room (a full disc), so
+ *  rows, and petal and name, are pulled together by negative spacings. */
+const speciesGuide = () =>
+  spread({ dir: "y", spacing: 6, alignment: "start" }, [
+    note("petal color = species"),
+    chart(species, { axes: false })
+      .flow(spread({ by: "species", dir: "y", spacing: -10 }))
+      .mark(
+        spread({ dir: "x", spacing: -7, alignment: "middle" }, [
+          petalSwatch(),
+          note("species"),
+        ])
+      ),
+  ]);
+
+/** The count guide, listed: a title over a bracket 50 fish long, drawn by
+ *  the plot's own count scale. */
+const countGuide = () =>
+  spread({ dir: "y", spacing: 6, alignment: "start" }, [
+    note("stem height = the lake's catch"),
+    spread({ dir: "x", spacing: 6, alignment: "middle" }, [
+      chart([{ count: 50 }], { axes: false }).mark(bracket("count")),
+      note("50 fish"),
+    ]),
+  ]);
+
+export const FlowerGuidesListed: StoryObj = {
+  render: () =>
+    show(
+      spread({ dir: "x", spacing: 30, alignment: "end" }, [
+        meadowFree(),
+        spread({ dir: "y", spacing: 16, alignment: "start" }, [
+          heading(),
+          countGuide(),
+          speciesGuide(),
+        ]),
+      ]),
+      { legend: false, w: 580, h: 340 }
+    ),
+};
+
+// The same two guides hung on one flower, Lake B, drawn by the same
+// `flower` with twice the head. Its chart has no size, so its stem is
+// drawn by the plot's count scale, as tall as Lake B's in the meadow. The
+// count guide's bracket runs the length of the stem, and the species guide
+// sits right of the head, joined to it by a leader.
+const flowerExample = () =>
+  chart(
+    stemData.filter((d) => d.lake === "Lake B"),
+    { axes: false }
+  ).mark(
+    layer([
+      flower(60).name("glyph"),
+      bracket("count").name("dim"),
+      spread({ dir: "y", spacing: 3, alignment: "start" }, [
+        note("stem height = the lake's catch"),
+        note("137 fish"),
+      ]).name("nStem"),
+      speciesGuide().name("guide"),
+      heading().name("title"),
+    ]).relate(({ stem, head, dim, nStem, guide, title }) => [
+      Constraint.distribute({ dir: "x", spacing: 6 }, [stem, dim]),
+      Constraint.align({ y: "start" }, [stem, dim]),
+      Constraint.distribute({ dir: "x", spacing: 6 }, [dim, nStem]),
+      Constraint.align({ y: "middle" }, [dim, nStem]),
+      Constraint.distribute({ dir: "x", spacing: 40 }, [head, guide]),
+      Constraint.align({ y: "middle" }, [head, guide]),
+      arrow(leader, [ref("guide"), ref("head")]),
+      Constraint.distribute({ dir: "y", spacing: 28 }, [head, title]),
+      Constraint.align({ x: "start" }, [head, title]),
+    ])
+  );
+
+export const FlowerGuidesOnExample: StoryObj = {
+  render: () =>
+    show(
+      spread({ dir: "x", spacing: 30, alignment: "start" }, [
+        meadowFree(),
+        flowerExample(),
+      ]),
+      { legend: false, w: 720, h: 340 }
+    ),
+};
+
+// The bubble chart's two guides. Regions listed by hand, in name order.
+const regions = [
+  "America",
+  "East Asia & Pacific",
+  "Europe & Central Asia",
+  "Middle East & North Africa",
+  "South Asia",
+  "Sub-Saharan Africa",
+].map((r) => ({ Region: r }));
+
+const regionGuide = () =>
+  spread({ dir: "y", spacing: 6, alignment: "start" }, [
+    note("color = region"),
+    chart(regions, { axes: false })
+      .flow(spread({ by: "Region", dir: "y", spacing: 4 }))
+      .mark(
+        spread({ dir: "x", spacing: 6, alignment: "middle" }, [
+          circle({ r: 4, fill: "Region", opacity: 0.7 }),
+          note("Region"),
+        ])
+      ),
+  ]);
+
+/** The size guide, as SizeLadder draws it, under a title. */
+const populationGuide = () =>
+  spread({ dir: "y", spacing: 6, alignment: "start" }, [
+    note("area = population"),
+    spread({ dir: "y", spacing: 4 }, [
+      chart(sizeValues, { axes: false, w: 110, h: 30 })
+        .flow(scatter({ by: "Population", x: "i", y: 0 }))
+        .mark(ring()),
+      chart(sizeValues, { axes: false, w: 110, h: 12 })
+        .flow(scatter({ by: "Population", x: "i", y: 0 }))
+        .mark(note("label")),
+    ]),
+  ]);
+
+export const BubbleGuidesListed: StoryObj = {
+  render: () =>
+    show(
+      spread({ dir: "x", spacing: 24, alignment: "end" }, [
+        bubbles(),
+        spread({ dir: "y", spacing: 16, alignment: "start" }, [
+          regionGuide(),
+          populationGuide(),
+        ]),
+      ]),
+      { legend: false }
+    ),
+};
+
+/** A horizontal dimension bracket, `w` px long, ticks hanging up. */
+const hBracket = (w: number) =>
+  layer([
+    rect({ w, h: 1, fill: "#666" }).name("bar"),
+    rect({ w: 1, h: 5, fill: "#666" }).name("lo"),
+    rect({ w: 1, h: 5, fill: "#666" }).name("hi"),
+  ]).relate(({ bar, lo, hi }) => [
+    Constraint.align({ y: "start" }, [bar, lo, hi]),
+    Constraint.align({ x: "start" }, [bar, lo]),
+    Constraint.align({ x: "end" }, [bar, hi]),
+  ]);
+
+// The same two guides hung on one enlarged bubble, China, filled through
+// the plot's region scale (its size is not the plot's). The leader runs
+// from inside the bubble to China's own row, East Asia & Pacific.
+// SKETCH: hand-placed. A row of the guide cannot be named from outside its
+// chart, so the guide is set by hand so that the East Asia row (70 px above
+// the guide's bottom) is level with the bubble's middle, and the leader
+// starts at a zero-size `tip` left of the guide at that height.
+const R = 44;
+const EAST_ASIA_ROW = 70;
+const bubbleExample = () =>
+  chart(
+    gapminderCountries.filter((d) => d.Country === "China"),
+    { axes: false }
+  ).mark(
+    layer([
+      circle({ r: R, fill: "Region", opacity: 0.7 }).name("bubble"),
+      hBracket(2 * R).name("dim"),
+      spread({ dir: "y", spacing: 3, alignment: "middle" }, [
+        note("area = population"),
+        note("1.27B people"),
+      ]).name("nDim"),
+      note("China", { font: { size: 12, weight: 600 } }).name("title"),
+      regionGuide().name("guide"),
+      blank({ w: 1, h: EAST_ASIA_ROW }).name("spacer"),
+      blank({ w: 0, h: 0 }).name("tip"),
+    ]).relate(({ bubble, dim, nDim, guide, title, spacer, tip }) => [
+      Constraint.distribute({ dir: "y", spacing: 6 }, [dim, bubble]),
+      Constraint.align({ x: "middle" }, [bubble, dim]),
+      Constraint.distribute({ dir: "y", spacing: 4 }, [nDim, dim]),
+      Constraint.align({ x: "middle" }, [dim, nDim]),
+      Constraint.distribute({ dir: "x", spacing: 40 }, [bubble, guide]),
+      Constraint.align({ y: "start" }, [spacer, guide]),
+      Constraint.align({ y: ["end", "middle"] }, [spacer, bubble]),
+      Constraint.align({ y: "middle" }, [bubble, tip]),
+      Constraint.distribute({ dir: "x", spacing: 0 }, [tip, guide]),
+      arrow({ ...leader, padEnd: -R / 2 }, [ref("tip"), ref("bubble")]),
+      Constraint.distribute({ dir: "y", spacing: 16 }, [bubble, title]),
+      Constraint.align({ x: "middle" }, [bubble, title]),
+    ])
+  );
+
+export const BubbleGuidesOnExample: StoryObj = {
+  render: () =>
+    show(
+      spread({ dir: "x", spacing: 30, alignment: "end" }, [
+        bubbles(),
+        bubbleExample(),
       ]),
       { legend: false }
     ),

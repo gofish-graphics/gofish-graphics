@@ -4,20 +4,19 @@ API proposal for [#1322](https://github.com/gofish-graphics/gofish-graphics/issu
 
 <div class="summary" markdown="1">
 
-**In three lines.** A legend is an ordinary small chart whose data is a scale's values: `chart(domain("species"))`. The defaults are named charts of that kind, picked from the field's type and the channels it drives, and each one can be written out by hand. A "how to read" key is one example of the chart's own mark, drawn larger, with labels on its parts.
+**In three lines.** A legend is an ordinary small chart whose data is a scale's values: `chart(domain("species"))`. The defaults are named charts of that kind, picked from the field's type and the channels it drives, and each one can be written out by hand. A "how to read" legend is the same legends, hung on one enlarged example of the chart's own mark.
 
-**Recommendation.** Approach C below. A new data source, `domain(field)`, reads a scale the way `selectAll` reads a layer. A `Legend` family holds the defaults (`Legend.swatches`, `Legend.ramp`, `Legend.nested`, `Legend.bracket`). A field's legend is stated in its `scales` record, beside its color and its domain. A mark gets a key with `.key()`.
+**Recommendation.** Approach C below. A new data source, `domain(field)`, reads a scale the way `selectAll` reads a layer. A `Legend` family holds the defaults (`Legend.swatches`, `Legend.ramp`, `Legend.nested`, `Legend.bracket`). A field's legend is stated in its `scales` record, beside its color and its domain. The chart says how its legends are arranged: listed beside the plot, or hung on an example with `legend: { example }`.
 
 </div>
 
 ## Terms
 
-- **Guide.** Anything drawn to tell a reader how to read the picture: an axis, a legend, grid lines, a key. This is Wilkinson's word in _The Grammar of Graphics_, and ggplot2 uses it the same way.
+- **Guide.** Anything drawn to tell a reader how to read the picture: an axis, a legend, grid lines. This is Wilkinson's word in _The Grammar of Graphics_, and ggplot2 uses it the same way.
 - **Legend.** The guide for a scale that has no positions: a color, a pattern, a size, a length with no origin. A scale with positions gets an axis.
 - **Item.** One value's row in a legend: a sample and its text. (GoFish's docs already use "entry" for one scale's whole part of the legend, so this page keeps "entry" for that.)
 - **Sample.** The small mark drawn for one value. Other systems say swatch, symbol or key.
-- **Key.** A guide to a mark, not to a scale: one example of the mark with its parts labeled. Infographics title it "How to read".
-- **Exemplar.** The one data row a key draws.
+- **Example.** One of the chart's own marks, drawn again larger in the legend block so that the legends can point at its parts. Infographics title this "How to read". Cartographers call it a key, a word GoFish already uses for the keys of a split.
 - **Legend block.** All of one chart's legends and keys, placed together beside it.
 
 ## What the best hand-made legends do
@@ -60,16 +59,16 @@ The survey covers 34 published pieces (13 checked against the image itself). Ful
 
 What the corpus says a legend API has to cover:
 
-| Pattern                                                                                | How often (of 34) | What it needs from GoFish                      |
-| -------------------------------------------------------------------------------------- | ----------------- | ---------------------------------------------- |
-| A sentence that says what one mark is ("each dot is one satellite")                    | 15+               | Text in the legend block                       |
-| One cell per channel, headed "color = type of object"                                  | 11                | One legend per field, titled from the field    |
-| A list of samples in the mark's own shape (dots, line styles, symbols in the base dot) | 11                | The sample is the plot's mark                  |
-| A made-up or extracted example glyph with its parts labeled                            | 11                | A key: the same mark, one row, labels on parts |
-| Labels on real items in the chart                                                      | 6                 | `.label()` on a selection (exists)             |
-| A ladder of sizes, or one reference circle                                             | 5                 | A size legend through the plot's own scale     |
-| A small copy of the chart with arrows on its axes                                      | 4                 | A legend that is a chart with axes             |
-| Colored words in a sentence                                                            | 4                 | Text that reads a scale                        |
+| Pattern                                                                                | How often (of 34) | What it needs from GoFish                                |
+| -------------------------------------------------------------------------------------- | ----------------- | -------------------------------------------------------- |
+| A sentence that says what one mark is ("each dot is one satellite")                    | 15+               | Text in the legend block                                 |
+| One cell per channel, headed "color = type of object"                                  | 11                | One legend per field, titled from the field              |
+| A list of samples in the mark's own shape (dots, line styles, symbols in the base dot) | 11                | The sample is the plot's mark                            |
+| A made-up or extracted example glyph with its parts labeled                            | 11                | An example: the same mark, one row, legends on its parts |
+| Labels on real items in the chart                                                      | 6                 | `.label()` on a selection (exists)                       |
+| A ladder of sizes, or one reference circle                                             | 5                 | A size legend through the plot's own scale               |
+| A small copy of the chart with arrows on its axes                                      | 4                 | A legend that is a chart with axes                       |
+| Colored words in a sentence                                                            | 4                 | Text that reads a scale                                  |
 
 The main finding: a "how to read" block is a composite. Space Junk, Satellites in Space, Nobels and Migration Waves each combine a sentence, an example glyph or small chart, a cell per channel, and labels on real items. A system with one fixed legend per scale covers only the cells. Fragapane on why this matters: "I also focus my efforts on the legend, keeping in mind that it's often one of the first elements the readers look for."
 
@@ -82,7 +81,7 @@ GoFish draws a swatch column for a categorical color, a colorbar for a continuou
 - No size legend, no title, no way to move the legend. The only options are on and off: `legend: false`, `legend: { color: false }`, `legend: { y: { title } }`.
 - The builders are internal. A user who wants circles for samples, or a row on top, turns the legend off and rebuilds it from a color map typed twice (`Forward Syntax/Lengths/LegendColumnPercent`).
 - A chart's `legend` option is read only at the render root.
-- There is no leader line and no bracket a user can write, so a key cannot be hand-made cleanly either.
+- There is no leader line and no bracket a user can write, so a how-to-read legend cannot be hand-made cleanly either.
 
 ## Four approaches
 
@@ -104,7 +103,7 @@ chart(seafood, {
 
 - **Easy:** the common asks (title, side, direction).
 - **Wall:** a legend kind the library did not ship cannot be added. Plot's docs say it still has no legend for radius or length. Vega's `encode` blocks restyle six fixed parts and cannot add a seventh.
-- **For GoFish:** every new kind (nested circles, a ring for cyclic data, a grid for two fields) is library work, and a key is out of reach.
+- **For GoFish:** every new kind (nested circles, a ring for cyclic data, a grid for two fields) is library work, and an example with labeled parts is out of reach.
 
 </div>
 
@@ -241,7 +240,7 @@ The list of species and its order are typed by hand. The colors are not: the swa
 
 <div class="fork" markdown="1">
 
-**Fork: how a custom legend gets the scale's values.** `chart(domain("species"))` (recommended) makes the legend an ordinary chart that can sit anywhere in the scale's scope. The other choice is a function in the slot, `legend: (values) => node`, as a React render prop. The function form needs no lookup by name, but it can only be used in the slot, it does not cross to Python without a callback, and axes and grid lines could not share it.
+**Decided 2026-12-16: a custom legend is a chart of `domain(field)`.** The spelling stays open to revision. It makes the legend an ordinary chart that can sit anywhere in the scale's scope. The choice not taken is a function in the slot, `legend: (values) => node`, as a React render prop. The function form needs no lookup by name, but it can only be used in the slot, it does not cross to Python without a callback, and axes and grid lines could not share it.
 
 </div>
 
@@ -559,86 +558,106 @@ The axis titles are two `text` nodes placed with `distribute` and `align`, becau
 
 <div class="card" markdown="1">
 
-### 8. A key for a custom glyph
+### 8. One example, with the legends hung on it
 
-![A flower chart with one flower enlarged and its parts labeled](img/how-to-read-glyph.png)
-
-Each flower is one lake. The stem is as tall as the lake's catch, and each petal is as wide as its species' share.
+Each flower is one lake. The stem is as tall as the lake's catch, and each petal is colored by its species. Two fields, so two guides. They are stated once, each under its field.
 
 ```js
-chart(catchByLake)
-  .flow(scatter({ by: "lake", x: "x" }))
-  .mark(
-    flower(30).key({
-      at: { lake: "Lake B" },
-      title: "one flower = one lake",
-      h: 300,
-    })
-  );
+const scales = {
+  count: {
+    legend: Legend.bracket({ title: "stem height = the lake's catch" }),
+  },
+  species: { legend: Legend.swatches({ title: "petal color = species" }) },
+};
 ```
 
-`.key()` draws the mark once more, for the row `at` picks, in the chart's legend block. It reads what the mark already says about itself and labels each part by the kind of channel that part binds:
+The chart then says only how its guides are arranged.
 
-| The mark binds                              | The key draws                                                                            |
-| ------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| a length (`h`, `w`, `r`, `area`) to a field | a bracket along that length, with the field's title                                      |
-| a paint (`fill`, `stroke`) to a field       | a leader to the part, with the field's title; the field's own legend sits beside the key |
-| a share (`size: field.normalize()`)         | a bracket over one part, "share of" the field                                            |
-| a split (`by`) inside the mark              | `.label()` on each part with its key, as the petals have here                            |
-| a position on an axis the chart draws       | nothing; the axis says it                                                                |
+<div class="pair" markdown="1">
 
-A label's words can be replaced by the part's name, and a part can be left out:
+![The flower chart with its two guides listed in a column](img/flower-guides-listed.png)
+
+![The flower chart with the same two guides hung on one enlarged flower](img/flower-guides-on-example.png)
+
+</div>
 
 ```js
-flower(30).key({
-  at: { lake: "Lake B" },
-  labels: {
-    stem: "stem height = the lake's catch",
-    head: "petal angle = the species' share of it",
+// Left: listed apart. This is the default arrangement.
+chart(catchByLake, { scales, legend: { title: "one flower = one lake" } })
+  .flow(scatter({ by: "lake", x: "x" }))
+  .mark(flower(30));
+
+// Right: hung on one example of the mark.
+chart(catchByLake, {
+  scales,
+  legend: {
+    title: "one flower = one lake",
+    example: { where: { lake: "Lake B" }, h: 300 },
   },
+})
+  .flow(scatter({ by: "lake", x: "x" }))
+  .mark(flower(30));
+```
+
+`example` draws the chart's own mark once more, larger, in the legend block, and seats each field's guide on the part of the mark that the field drives. The guides are the same nodes in both pictures. What changes is the rows they are drawn over and where they sit.
+
+| The field drives                                     | Listed apart                                                                      | On the example                                                                                                  |
+| ---------------------------------------------------- | --------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| a length or a size of a part (`h`, `w`, `r`, `area`) | its guide over the domain's ticks: a bracket of a round amount, or a row of sizes | its guide over the example's own row: a bracket along that part, with the title and the value read ("137 fish") |
+| a paint of a part (`fill`, `stroke`)                 | its swatches or ramp                                                              | the same swatches or ramp, beside the example, with a leader from the part to the example's own value           |
+| a position on an axis the chart draws                | nothing; the axis is its guide                                                    | nothing                                                                                                         |
+
+So a guide is always a chart of some rows of its field. Listed apart, the rows are `domain(field)`. On an example, a length's rows are the example's. This is why the statement can stay per field: the whole-glyph form adds no second kind of legend, only a second arrangement.
+
+The same on a bubble chart:
+
+<div class="pair" markdown="1">
+
+![A bubble chart with its color and size guides listed](img/bubble-guides-listed.png)
+
+![The same chart with both guides hung on one enlarged bubble](img/bubble-guides-on-example.png)
+
+</div>
+
+```js
+chart(gapminder, {
+  scales: {
+    Population: {
+      size: 40,
+      legend: Legend.swatches({ title: "area = population" }),
+    },
+    Region: { legend: Legend.swatches({ title: "color = region" }) },
+  },
+  legend: { example: { where: { Country: "China" } } },
 });
 ```
 
-The key owns its own length scales, so `h: 300` makes it larger than the flowers in the plot. It keeps the plot's colors.
+- `example: true` lets GoFish pick: the mark whose bound values are nearest the middle of each field, so no part is tiny or huge.
+- `where` takes a record of values to match, or a predicate. It is the word SQL and Typst (`figure.where(kind: table)`) use for picking by value. `at` is avoided because in GoFish it already means a position (`Placement.along({ at })`, an axis's `at`).
+- `w` and `h` give the example its room. It owns its own length scales, so it can be larger than the marks in the plot. It keeps the plot's colors.
+- A title left out is made from the bindings, as "channel = field": "height = count", "fill = species".
+
+**The word.** Cartographers call this a key. That word is taken in GoFish (the keys of a split, `typed(rows, { keys })`, `key:` on a spread).
+
+| Word                   | Who uses it                                                        | Trouble                                          |
+| ---------------------- | ------------------------------------------------------------------ | ------------------------------------------------ |
+| `example`              | plain English; this page's survey calls the drawn glyph an example | none found                                       |
+| `key`                  | cartography, ggplot2's `key_glyph`, Datawrapper's "color key"      | already means a split's key in GoFish            |
+| `howToRead`            | the most common title on infographics                              | names the block's title, not the thing; a phrase |
+| `anatomy`              | Wang et al.'s visualization cheat sheets                           | odd for a bubble or a bar                        |
+| `exemplar`, `specimen` | psychology, type design                                            | rare words for a plain idea                      |
+| `sample`               |                                                                    | this page uses it for one item's small mark      |
 
 <details markdown="1">
 <summary>Prototype in today's API</summary>
 
-```js
-const flowerKey = () =>
-  chart(
-    stemData.filter((d) => d.lake === "Lake B"),
-    { axes: false, h: 300 }
-  ).mark(
-    layer([
-      flower(60, true).name("glyph"),
-      bracket("count").name("dim"),
-      note("stem height = the lake's catch (137 fish)").name("nStem"),
-      note("petal angle = the species' share of it").name("nPetal"),
-      note("one flower = one lake", { font: { size: 12, weight: 600 } }).name(
-        "title"
-      ),
-    ]).relate(({ stem, head, dim, nStem, nPetal, title }) => [
-      Constraint.distribute({ dir: "x", spacing: 6 }, [stem, dim]),
-      Constraint.align({ y: "start" }, [stem, dim]),
-      Constraint.distribute({ dir: "x", spacing: 6 }, [dim, nStem]),
-      Constraint.align({ y: "middle" }, [dim, nStem]),
-      Constraint.distribute({ dir: "x", spacing: 30 }, [head, nPetal]),
-      Constraint.align({ y: "middle" }, [head, nPetal]),
-      arrow(leader, [ref("nPetal"), ref("head")]),
-      Constraint.distribute({ dir: "y", spacing: 28 }, [head, title]),
-      Constraint.align({ x: "start" }, [head, title]),
-    ])
-  );
-```
-
-The exemplar is drawn by the same `flower` function as the plot, and the bracket beside the stem is sized through the plot's scale. The bracket is a helper of three rects. The petal names needed a `labeled` flag on the glyph. The arrow aims at the head's bounding box, which is larger than the petals, so it stops short. "137" is typed by hand.
+Both arrangements are built by hand from the same helper functions: a `bracket("count")` sized through the plot's scale, and a swatch chart filled through the plot's color scale. In the listed flower picture the 50 fish bracket measures 113.1 px against a 310 px stem for 137 fish, which is the plot's scale. On the flower example the bracket runs the height of the Lake B stem, the leader is an `arrow` from the swatches to the flower head, and "137 fish" is typed by hand. On the bubble example the leader reaches China's own row of the list only through a spacer measured by hand (a sketch), because one row of a nested chart cannot be named from outside it. The petal-shaped swatches needed a polar stack with hidden parts, since a petal draws only inside one. The stories are `FlowerGuidesListed`, `FlowerGuidesOnExample`, `BubbleGuidesListed` and `BubbleGuidesOnExample`.
 
 </details>
 
 <div class="fork" markdown="1">
 
-**Fork: generate the key, or only make it writable.** #1322 names generation as the goal and hand-writing as the acceptable compromise. This page recommends both, in that order of building: first the pieces a hand-written key needs (card 9), which the annotations work needs too, then `.key()` as their shorthand. The other choice is to stop at the pieces and let people (or agents) write each key.
+**Fork: is this the consistency you were after?** Stated per field: what a field's guide is (`scales`). Stated per chart: how the guides are arranged (`legend: { side }` or `legend: { example }`). The other design gives the example its own statement with its own labels, as the first round's `.key({ labels })` did. That one reads well for a single glyph but states each field's title twice, once for the legend and once for the label.
 
 </div>
 
@@ -646,11 +665,11 @@ The exemplar is drawn by the same `flower` function as the plot, and the bracket
 
 <div class="card" markdown="1">
 
-### 9. A key written by hand
+### 9. An example labeled by hand
 
 ![A box plot with one box enlarged and its five parts labeled](img/how-to-read-boxplot.png)
 
-A box plot's parts are five summaries of one field, and "75% of penguins weigh less" is not something a spec can know. So this key is written out. It is the same mark, one group of rows, and five labels.
+A box plot's parts are five summaries of one field, and "75% of penguins weigh less" is not something a spec can know. So this one is written out. It is the same mark, one group of rows, and five labels.
 
 ```js
 const boxKey = chart(penguins, {
@@ -755,7 +774,9 @@ The chart or layer that owns a field's scale draws its legend. That is already t
 
 <div class="fork" markdown="1">
 
-**Fork: by field, or by channel.** By field (recommended) matches the `scales` record decided for scale ranges (field, then channel), gives one legend for a field on two channels, and names the legend by something the user wrote. By channel (`legend: { color, size }`) is what most libraries do and what GoFish has today; it breaks when a chart has two color fields, which per-field palettes now allow.
+**By field, and what that says about the keys of `scales`.** By field matches the `scales` record decided for scale ranges (field, then channel), gives one legend for a field on two channels, and names the legend by something the user wrote. By channel (`legend: { color, size }`) breaks when a chart has two color fields, which per-field palettes now allow.
+
+A legend belongs to a scale, so its key is whatever a `scales` key is, and `domain(name)` takes the same name. Today that is a unit's name (#1473 asks whether it should be a column instead). Legends add one piece of evidence: when two columns share a unit (two dollar columns on one axis and one gradient), a reader wants one legend titled by what they share, which is the unit. When a column has no declared unit, the column is its own unit and the two readings agree. So legends work under either answer, and lean toward the current one.
 
 </div>
 
@@ -794,7 +815,7 @@ Shared options on every member: `title` (text, or `false`; the field's title by 
 | `Legend.nested()`                    | `chart(domain(field).ticks(3))` of the plot's mark, bottoms aligned, each with a leader label                                            |
 | `Legend.bracket()`                   | one rect of length `datum(amount)` with end ticks and one label                                                                          |
 | `legend(field)`                      | the node for that field's legend, for hand placement                                                                                     |
-| `.key(opts)` on a mark               | a chart of the rows `at` picks, drawn by the same mark with its own length scales, plus one label per bound channel                      |
+| `legend: { example }` on a chart     | a chart of the rows `where` picks, drawn by the same mark with its own length scales, with each field's guide seated on its part         |
 
 ### Axes and grid lines
 
@@ -813,6 +834,29 @@ chart(seafood)
 
 So `domain()` is the one source for all three guides, and a log or time axis gets matching grid lines and legend ticks from the same rows. This page does not redesign axis options. Those are #1457 (plain charts draw axes by the coord guide rule) and #1151 (per-chart axis titles, sides and angles). It only fixes the shape they should share: a guide is a chart of a field's values, stated by the node that owns the field's scale.
 
+### Where else `domain()` is used
+
+`domain(field)` is the read side of the `domain:` a `scales` record states. Besides legends:
+
+| Use                                | Spelling                                                                                                                                 |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Grid lines                         | `chart(domain("count")).mark(rect({ y: "count", h: 0.5 }))` under the plot                                                               |
+| An axis written by hand            | the same rows drawn as ticks and text beside the plot                                                                                    |
+| A slot per level, filled or not    | `spread({ by: "species" })` over `domain("species")` gives one slot per declared level, which is the gaps default decided for empty keys |
+| Panel headers of small multiples   | `chart(domain("station"))` of `text` marks above the panels                                                                              |
+| A filter control                   | a legend is already a row of marks with one row per value, so a click on an item is a selection of that value                            |
+| The list beside lettered notes     | `chart(domain("marker"))`, from the annotations proposal                                                                                 |
+| A reference line per tick or level | `.layer(chart(domain("quarter")).mark(...))`                                                                                             |
+
+Other spellings considered for the source:
+
+| Spelling                              | Reads as              | Trouble                                                                                    |
+| ------------------------------------- | --------------------- | ------------------------------------------------------------------------------------------ |
+| `domain("species")`                   | the domain of species | shares a word with the `Domain` family, which builds domains; here it reads one            |
+| `field("species").domain()`           | a method of the field | `field()` is a column of the chart's own rows; this source is not tied to any chart's rows |
+| `scale("species")`                    | the scale             | GoFish avoids "scale" in the API, and the rows are the domain, not the mapping             |
+| `levels("species")`, `ticks("count")` | by kind               | two names for one idea, and the caller must know the field's kind                          |
+
 ### What the build must fix
 
 The prototypes found these. Each is a place where today's engine treats a second chart of the same field as more data.
@@ -821,7 +865,8 @@ The prototypes found these. Each is a place where today's engine treats a second
 2. **Size is shared only by a bare mark at a point.** In a `spread`, each legend circle fills its band (radii 23, 52 and 73 px). In a `layer` with a text, the circle is refit to its room. Two minimal repros are in the stories: `BugAreaInLayerCollapsesScatter` (an area-sized circle in a layer feeds its size into the scatter's x domain) and `BugAreaKeyWidensPlotAxis` (area-sized circles beside a plot widen the plot's y axis to 40,000).
 3. **A nested chart's axis options are ignored.** `side`, `levels` and the title are read only from the render-level `axes` (#1151). A legend whose text is an axis needs them.
 4. **No leader and no bracket.** `arrow` always has a head and aims at boxes; the bracket in today's length legend is internal. Both belong to the annotations work (#521 leader, `Shape.bracket`), and the legend's bracket should become the public one.
-5. **One part of a glyph cannot be named from outside.** `.relate` reaches `stem` and `head`, but `petals` matches all five, and an arrow to a polar part aims at its box (#975).
+5. **One row of a legend cannot be named from outside it**, so a leader cannot end on the example's own value without hand measuring.
+6. **One part of a glyph cannot be named from outside.** `.relate` reaches `stem` and `head`, but `petals` matches all five, and an arrow to a polar part aims at its box (#975).
 
 ### Changes to existing code
 
@@ -834,13 +879,13 @@ The prototypes found these. Each is a place where today's engine treats a second
 
 - **Labels.** An item's text is `.label()` on the sample, with the same `Placement` family. Direct labels are the smallest legend: `.label("series")` on the marks and `legend: false`.
 - **Patterns.** A sample is filled through the scale, so a palette of `Pattern` members needs nothing new.
-- **Annotations.** A key is an annotated chart of one row. The annotation proposal's lettered notes ("A", "B", "C" badges with a list beside the chart) are the legend of a marker field: `chart(domain("marker"))`. Its round 6 reached the same conclusion from the other side.
+- **Annotations.** An example with its legends is an annotated chart of one row. The annotation proposal's lettered notes ("A", "B", "C" badges with a list beside the chart) are the legend of a marker field: `chart(domain("marker"))`. Its round 6 reached the same conclusion from the other side.
 - **Themes.** Legend text reads roles, so `scales: { ...Theme.dark }` restyles it.
 - **Scale scopes.** `domain(field)` resolves in the scope that owns the field. Panels that each own a scale each draw their legend; a scale stated one level up draws one.
 - **Interaction.** Items are marks with rows, so a hover or a click on an item is an ordinary selection. Clickable legends need no legend-specific design.
-- **Python.** `chart(domain("species"))`, `Legend.swatches(dir="x")`, `legend("species")` and `.key(at={"lake": "Lake B"})` are plain data on the wire. No callbacks.
+- **Python.** `chart(domain("species"))`, `Legend.swatches(dir="x")`, `legend("species")` and `legend={"example": {"where": {"lake": "Lake B"}}}` are plain data on the wire. No callbacks.
 
-**Overlap check.** `legend(field)` is exactly a chart of `domain(field)`, and is defined by that rewrite. `.key()` is exactly a chart of one row plus labels. `domain` and `selectAll` are both late-bound data sources and share nothing else: one reads a scale, the other reads nodes. `Legend.ramp` and an axis share their ticks through `domain`, on purpose.
+**Overlap check.** `legend(field)` is exactly a chart of `domain(field)`, and is defined by that rewrite. `legend: { example }` is exactly a chart of one row with the fields' guides placed on it. `domain` and `selectAll` are both late-bound data sources and share nothing else: one reads a scale, the other reads nodes. `Legend.ramp` and an axis share their ticks through `domain`, on purpose.
 
 **Why C, against the design rules** ([`api-design.md`](../../apps/docs/docs/internals/design/api-design.md)):
 
@@ -848,7 +893,7 @@ The prototypes found these. Each is a place where today's engine treats a second
 - _The small core._ The legend adds one data source and no node type. Today's `legendColumn`, `legendColorbar` and `lengthEntryNode` become the bodies of three `Legend` members.
 - _Meaning lives on the data type._ The legend kind comes from traits (`ordered`, `diverging`, later `HasCycle`), not from a `type: "gradient"` option.
 - _Strategy families._ `Legend` is a noun for what one member is, and its key is `legend`.
-- _Hard examples._ The bivariate grid, the histogram ramp and both keys are drawn with the same pieces as the swatch column.
+- _Hard examples._ The bivariate grid, the histogram ramp and both how-to-read examples are drawn with the same pieces as the swatch column.
 
 **The runner-up** is B with A's options: keep the fixed legend, let each mark draw its sample, add `side` and `title`. It is less to build and covers cards 1, 2, 3 and 6. Pick it if late binding of `domain()` in nested scopes turns out to be hard. It would leave cards 4, 5, 7, 8 and 9 to hand-built nodes with the scale typed twice.
 
@@ -857,7 +902,7 @@ The prototypes found these. Each is a place where today's engine treats a second
 1. `domain(field)` with the read-only rule, and `legend` in the `scales` record. Today's three builders move behind `Legend.swatches`, `Legend.ramp` and `Legend.bracket` with no change to pictures.
 2. `title`, `legend: { side, align }`, `legend(field)`, and the sample taken from the plot's mark.
 3. Size: the two bugs, then `Legend.swatches` over ticks and `Legend.nested`.
-4. With the annotations work: a public bracket, `leader`, labels on named parts from outside. Then `.key()`.
+4. With the annotations work: a public bracket, `leader`, labels on named parts from outside. Then `legend: { example }`.
 
 ## Related issues
 
