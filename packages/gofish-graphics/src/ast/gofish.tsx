@@ -699,7 +699,10 @@ export async function layout(
     };
     // A nested chart or layer that owns color scales (`scales`) draws their
     // legends beside itself, in a block its own `legend` option places.
-    // TODO(#1322): whether panels that own one scale share one legend.
+    // TODO(#1322): whether panels that own one scale share one legend. A
+    // nested chart's `legend: false` reaches only the scales it owns: the
+    // render root's block draws the rest, so a figure that places its
+    // legend by hand turns that block off where it is rendered.
     for (const n of breadthFirst(child)) {
       if (n === child) continue;
       const own = readLegendOptions(n._chartLegend);

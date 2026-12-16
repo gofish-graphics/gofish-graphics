@@ -823,8 +823,9 @@ async function main() {
         })
       )
       .toDisplayList({ axes: false });
+    // The bars: the legend's swatches carry their rows of the scale too.
     const strokes = (items(dl) as any[])
-      .filter((i) => i.kind === "rect" && i.datum)
+      .filter((i) => i.kind === "rect" && i.datum?.[0]?.rain !== undefined)
       .map((i) => i.style?.stroke);
     const texts = (items(dl) as any[])
       .filter((i) => i.kind === "text")

@@ -34,7 +34,7 @@ import { domainRows, expandLateNodes, lateNode, scaleAt } from "./domainSource";
 import {
   legendColorbar,
   legendOrder,
-  swatchPaint,
+  asLegendDraws,
   swatchSizeOf,
   lengthEntryNode,
   type LengthEntry,
@@ -124,15 +124,7 @@ async function swatchesNode(
     name === undefined ? {} : unit
   );
   const size = swatchSizeOf(unit);
-  // TODO(#1322): the default sample is filled through the field
-  // (`fill: name`) only when the palette holds no pattern. A pattern the
-  // scale draws is anchored to the page, and a sample shows it anchored to
-  // its own box, so its fill is the scale's paint read directly
-  // (`swatchPaint`). The right fix is a pattern anchor a mark can state.
-  const patterned = unit.patterns !== undefined && unit.patterns.size > 0;
-  const fill = patterned
-    ? (d: Record<string, unknown>) => swatchPaint(unit, d[column])
-    : (name ?? ((d: Record<string, unknown>) => d.value));
+  const fill = name ?? ((d: Record<string, unknown>) => d.value);
   const sample =
     member.mark ?? rect({ w: size.w, h: size.h, fill: fill as any });
   const dir = member.dir ?? blockDir;
@@ -202,6 +194,12 @@ export async function colorMemberNode(
           "[gofish] Legend.ramp() draws a gradient; this field's scale is a " +
             "palette, whose legend is Legend.swatches()."
         );
+      // TODO(#1322): the ramp keeps today's colorbar body. As a chart of
+      // `domain(field).sample(n)` with an ordinary axis it would need the
+      // legend's position scale to be the color scale's domain, which a
+      // node made after the keyed domains are built has no seat in; and
+      // its pictures would change (endpoint ticks, pinned bands). It has
+      // no `dir` yet: it is drawn vertical.
       return titled(
         await legendColorbar(unit.scaleFn, unit.domain!),
         member.title
@@ -215,7 +213,8 @@ export async function colorMemberNode(
 }
 
 /** The node `member` draws for a length scale: a bracket of the entry's
- *  amount. The member's `title` names the amount, as "20 fish"; `false`
+ *  amount (TODO(#1322): today's bracket body, not yet a chart of the
+ *  scale). The member's `title` names the amount, as "20 fish"; `false`
  *  leaves the amount alone. */
 export async function lengthMemberNode(
   member: Legend,
@@ -249,7 +248,8 @@ export async function slotNode(
 
 /** `node`, made after the color pass, read in `owner`'s scopes: its
  *  stand-ins filled and its paints bound to the scales there (to `drawn`,
- *  the scale it is the legend of, where it is given). It is
+ *  the scale it is the legend of, where it is given, as a legend draws
+ *  it: `asLegendDraws`). It is
  *  attached under `owner` while it reads them; the ring it is placed in
  *  attaches it for good. */
 export async function bindIn(
@@ -259,7 +259,7 @@ export async function bindIn(
 ): Promise<GoFishNode> {
   node.parent = owner;
   await expandLateNodes(node);
-  node.bindLatePaints(drawn);
+  node.bindLatePaints(drawn, drawn && asLegendDraws(drawn));
   return node;
 }
 

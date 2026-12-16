@@ -59,18 +59,24 @@ function builtPattern(
   return built;
 }
 
-/** What a sample of `value` in a swatch legend is filled with: the
- *  scale's paint for it, its pattern anchored to the sample's own box
- *  (the plot's are anchored to the page, so a sample would otherwise show
- *  an arbitrary phase of its tiles). A color is the scale's color. */
-export function swatchPaint(unit: ColorUnit, value: unknown): unknown {
-  const paint = unit.color!.get(value as any) as PalettePaint;
-  const built = builtPattern(paint, unit.patterns);
-  if (built === undefined) return paint;
-  return resolvedPattern({
-    ...built,
-    pattern: { ...built.pattern, anchor: "box" },
-  });
+/** `unit` as a legend draws it: the same scale, its patterns anchored to
+ *  the box of each shape they fill rather than to the page, so each
+ *  sample starts with a whole tile at its corner wherever it sits, while
+ *  the marks keep the palette's own anchor. */
+export function asLegendDraws(unit: ColorUnit): ColorUnit {
+  if (unit.patterns === undefined || unit.patterns.size === 0) return unit;
+  return {
+    ...unit,
+    patterns: new Map(
+      [...unit.patterns].map(([paint, built]) => [
+        paint,
+        resolvedPattern({
+          ...built,
+          pattern: { ...built.pattern, anchor: "box" },
+        }),
+      ])
+    ) as ScalePatterns,
+  };
 }
 
 /** The size a swatch needs: a color's (`built` undefined) is `SWATCH_SIZE`

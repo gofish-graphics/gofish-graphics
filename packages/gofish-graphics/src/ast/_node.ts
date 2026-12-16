@@ -2079,25 +2079,26 @@ export class GoFishNode {
    *
    * `drawn`, when given, is the one drawn scale this subtree is the guide
    * of (a legend of a scope that draws one domain under two ranges, one
-   * legend each): a paint over its domain is drawn with it.
+   * legend each): a paint over its domain is drawn with it, as `as` (the
+   * same scale as a legend draws it).
    */
-  public bindLatePaints(drawn?: ColorUnit): void {
+  public bindLatePaints(
+    drawn?: ColorUnit,
+    as: ColorUnit | undefined = drawn
+  ): void {
     for (const n of breadthFirst(this)) {
       if (n._colorScopes !== undefined) continue;
       for (const h of n.paintHolders())
         for (const paint of h.heldDataPaints()) {
           if (isUnitValue(paint) || h._paintScales?.has(paint)) continue;
-          // A literal color, and a pattern already built, are drawn as
-          // themselves.
-          const raw = getValue(paint);
-          if (isLiteralColor(raw) || isResolvedPattern(raw)) continue;
+          if (isLiteralColor(getValue(paint))) continue;
           const scopes = n.colorScopesAround();
           const owner = colorOwner(scopes, paint) ?? scopes.at(-1);
           const domain = owner?._colorScales?.get(colorKey(paint));
           const unit =
             domain &&
             (drawn !== undefined && [...domain.drawn.values()].includes(drawn)
-              ? drawn
+              ? as
               : n.drawnScaleOf(domain));
           if (unit === undefined)
             throw new Error(

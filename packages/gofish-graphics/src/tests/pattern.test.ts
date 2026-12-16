@@ -1050,7 +1050,9 @@ const patternName = (item: any) =>
       : "dots"
     : undefined;
 /** The bars a mark drew: the rects that carry a datum. */
-const barsOf = (dl: any) => rectsOf(dl).filter((r: any) => r.datum?.[0]);
+// The bars: the legend's swatches carry their rows of the scale too.
+const barsOf = (dl: any) =>
+  rectsOf(dl).filter((r: any) => r.datum?.[0]?.count !== undefined);
 
 console.log("\n# a palette of patterns restarts in a chart that owns its scale");
 {
@@ -1094,7 +1096,7 @@ console.log("\n# a palette of patterns restarts in a chart that owns its scale")
   );
   const withLegend = await draw({ sex: { domain: "independent" } }, true);
   const swatches = rectsOf(withLegend).filter(
-    (r: any) => !r.datum?.[0] && isPattern(r.style?.fill)
+    (r: any) => !r.datum?.[0]?.cat && isPattern(r.style?.fill)
   );
   check(
     "each owner's legend draws its own pattern swatches, 2 and 1",

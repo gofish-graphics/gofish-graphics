@@ -77,11 +77,12 @@ root = Layer([ titled, block ])
 
 A sample filled by the field reads the color scale after it is fixed
 ([below](#late-nodes-domain-and-the-read-only-rule)), so it takes the plot's
-color and adds none. A palette that holds patterns is the exception: its
-sample's fill is the pattern the scale built (`swatchPaint`), copied with
-`anchor: "box"`, so each swatch starts with a whole tile at its corner while
-the marks keep the palette's own anchor (TODO(#1322): a pattern anchor a mark
-can state). A colorbar's bands are literal colors, `scaleFn(value)`.
+color and adds none. A legend draws its scale with the scale's patterns
+anchored to the box of each shape they fill (`asLegendDraws`, passed to
+`bindLatePaints`), so each swatch starts with a whole tile at its corner
+while the marks keep the palette's own anchor. A chart of `domain(...)`
+written by hand draws them anchored as the palette says. A colorbar's bands
+are literal colors, `scaleFn(value)`.
 
 Every sample of a swatch legend is one size (`swatchSizeOf`): the largest any
 value needs each way. A value's need is its paint's (`swatchSize`): 10×10 px
