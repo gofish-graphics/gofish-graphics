@@ -125,6 +125,10 @@
         white-space: nowrap;
         margin-right: 4px;
       }
+      a.dir-brand {
+        color: var(--ink);
+        text-decoration: none;
+      }
       .dir-brand em {
         font-style: normal;
         color: var(--accent-deep);
@@ -1250,22 +1254,557 @@
           transition: none;
         }
       }
+
+      /* =====================================================================
+         THE LOBBY: the front door. A few works, the name, two doors.
+         ===================================================================== */
+      .lobby-view {
+        position: fixed;
+        inset: 0;
+        z-index: 60;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        overflow-x: hidden;
+        overflow-y: auto;
+        padding: 5vh 5vw 4vh;
+        background-color: var(--paper);
+        background-image:
+          radial-gradient(
+            ellipse at 50% 38%,
+            rgba(255, 253, 246, 0.95),
+            rgba(239, 231, 216, 0) 72%
+          ),
+          var(--paper-tex);
+        background-size:
+          auto,
+          600px 600px;
+      }
+      .lobby-head {
+        text-align: center;
+        margin-bottom: 5vh;
+      }
+      .lobby-head h1 {
+        font-family: "Fraunces", serif;
+        font-weight: 800;
+        font-size: clamp(34px, 4.6vw, 60px);
+        letter-spacing: -0.02em;
+        line-height: 1;
+        margin: 0;
+      }
+      .lobby-head h1 em {
+        font-style: normal;
+        color: var(--accent-deep);
+      }
+      .lobby-head p {
+        font-family: "Architects Daughter", cursive;
+        font-size: 18px;
+        color: var(--ink-soft);
+        margin: 12px 0 0;
+      }
+      .lobby-row {
+        width: 100%;
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        align-items: flex-end;
+      }
+      .lw-break {
+        flex-basis: 100%;
+        height: 0;
+      }
+      .lobby-work {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        color: var(--ink);
+        text-decoration: none;
+        transition:
+          transform 0.35s var(--ease-out),
+          opacity 0.6s ease;
+      }
+      .lobby-work.entering {
+        opacity: 0;
+        transform: translateY(8px);
+      }
+      .lobby-work:hover,
+      .lobby-work:focus-visible {
+        transform: translateY(-4px);
+      }
+      .lw-frame {
+        display: block;
+        background: #fff;
+        padding: 10px;
+        border: 1px solid rgba(120, 95, 55, 0.28);
+        box-shadow:
+          0 1px 2px rgba(0, 0, 0, 0.12),
+          10px 18px 34px rgba(38, 28, 18, 0.16);
+      }
+      .lw-frame img {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+      }
+      .lw-title {
+        margin-top: 12px;
+        max-width: 100%;
+        font-family: "Fraunces", serif;
+        font-weight: 600;
+        font-size: 14px;
+        line-height: 1.2;
+        text-align: center;
+      }
+      .lobby-doors {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        align-items: center;
+        gap: 14px 16px;
+        margin-top: 6vh;
+      }
+      .lobby-door {
+        font-family: "Fraunces", serif;
+        font-size: 18px;
+        font-weight: 700;
+        padding: 12px 28px;
+        border-radius: 999px;
+        border: 1.5px solid var(--ink);
+        background: var(--ink);
+        color: var(--paper);
+        text-decoration: none;
+        cursor: pointer;
+        transition: transform 0.2s var(--ease-out);
+      }
+      .lobby-door:hover {
+        transform: translateY(-2px);
+      }
+      .lobby-door.alt {
+        background: transparent;
+        color: var(--ink);
+      }
+      .lobby-shuffle {
+        border: 0;
+        background: none;
+        padding: 8px 6px;
+        font-size: 13px;
+        color: var(--ink-soft);
+        text-decoration: underline dotted;
+        text-underline-offset: 3px;
+        cursor: pointer;
+      }
+      @media (max-width: 640px) {
+        .lobby-view {
+          justify-content: flex-start;
+          padding: 7vh 18px 4vh;
+        }
+        .lobby-head p {
+          font-size: 15px;
+        }
+        .lw-frame {
+          padding: 6px;
+        }
+        .lw-title {
+          font-size: 12px;
+          margin-top: 8px;
+        }
+        .lobby-door {
+          font-size: 16px;
+          padding: 11px 22px;
+        }
+      }
+      .in-lobby .directory,
+      .in-lobby .map-folded,
+      .in-index .map-folded {
+        display: none;
+      }
+
+      /* =====================================================================
+         THE INDEX: every work on one page, filtered by facets and words.
+         ===================================================================== */
+      .index-view {
+        z-index: 6;
+        display: flex;
+        background-color: var(--paper);
+        background-image: var(--paper-tex);
+        background-size: 600px 600px;
+      }
+      .ix-facets {
+        flex: none;
+        width: 240px;
+        overflow-y: auto;
+        padding: 10px 14px 40px 20px;
+        border-right: 1px solid rgba(120, 95, 55, 0.25);
+      }
+      .ix-facet h3 {
+        font-family: "Fraunces", serif;
+        font-size: 14px;
+        margin: 14px 0 6px;
+      }
+      .ix-chip {
+        display: inline-flex;
+        align-items: baseline;
+        gap: 5px;
+        margin: 0 4px 5px 0;
+        padding: 3px 9px;
+        border-radius: 999px;
+        border: 1px solid rgba(120, 95, 55, 0.35);
+        background: #fdf9f0;
+        font-size: 12.5px;
+        line-height: 1.3;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .ix-chip .n {
+        font-size: 11px;
+        color: var(--ink-soft);
+        font-variant-numeric: tabular-nums;
+      }
+      .ix-chip:hover {
+        border-color: var(--accent);
+      }
+      .ix-chip[aria-pressed="true"],
+      .ix-chip.on {
+        background: var(--ink);
+        border-color: var(--ink);
+        color: var(--paper);
+      }
+      .ix-chip[aria-pressed="true"] .n {
+        color: rgba(247, 242, 233, 0.7);
+      }
+      .ix-chip:disabled {
+        opacity: 0.38;
+        cursor: default;
+      }
+      .ix-main {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+      }
+      .ix-bar {
+        flex: none;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px 14px;
+        padding: 10px 20px;
+        border-bottom: 1px solid rgba(120, 95, 55, 0.25);
+        font-size: 13px;
+        color: var(--ink-soft);
+      }
+      .ix-count {
+        font-weight: 600;
+        color: var(--ink);
+      }
+      .ix-active {
+        display: inline-flex;
+        flex-wrap: wrap;
+        align-items: center;
+      }
+      .ix-active .ix-chip {
+        margin: 2px 4px 2px 0;
+      }
+      .ix-clear {
+        border: 0;
+        background: none;
+        color: var(--accent-deep);
+        font-weight: 600;
+        font-size: 13px;
+        cursor: pointer;
+        padding: 2px 4px;
+      }
+      .ix-tools {
+        display: inline-flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px 14px;
+        margin-left: auto;
+      }
+      .ix-tools select {
+        font: inherit;
+        font-size: 13px;
+        padding: 3px 6px;
+        border-radius: 6px;
+        border: 1px solid rgba(120, 95, 55, 0.45);
+        background: #fdf9f0;
+        color: var(--ink);
+      }
+      .ix-tools label {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        white-space: nowrap;
+      }
+      .ix-results {
+        flex: 1;
+        overflow-y: auto;
+        padding: 4px 20px 60px;
+      }
+      .ix-sec h2 {
+        font-family: "Fraunces", serif;
+        font-size: 19px;
+        margin: 22px 0 10px;
+      }
+      .ix-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(166px, 1fr));
+        gap: 20px 16px;
+      }
+      .ix-card {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+      }
+      .ix-open {
+        display: block;
+        color: inherit;
+        text-decoration: none;
+      }
+      .ix-open:focus-visible {
+        outline: none;
+      }
+      .ix-thumb {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        aspect-ratio: 4 / 3;
+        padding: 6px;
+        background: #fff;
+        border: 1px solid rgba(120, 95, 55, 0.25);
+        box-shadow: 0 1px 2px var(--shadow-warm);
+        overflow: hidden;
+        font-size: 12px;
+        color: var(--ink-soft);
+        text-align: center;
+        transition:
+          box-shadow 0.2s ease,
+          transform 0.2s var(--ease-out);
+      }
+      .ix-thumb img {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+      }
+      .ix-open:hover .ix-thumb {
+        transform: translateY(-2px);
+        box-shadow:
+          0 1px 2px var(--shadow-warm),
+          4px 8px 18px rgba(38, 28, 18, 0.16);
+      }
+      .ix-open:focus-visible .ix-thumb {
+        box-shadow: 0 0 0 3px var(--accent);
+      }
+      .ix-card.variant .ix-thumb {
+        background: #fbf8f1;
+        border-style: dashed;
+      }
+      .ix-text {
+        display: block;
+      }
+      .ix-title {
+        display: block;
+        margin: 7px 0 4px;
+        font-weight: 600;
+        font-size: 13px;
+        line-height: 1.25;
+      }
+      .ix-desc {
+        display: none;
+      }
+      .ix-tags {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 3px;
+      }
+      .ix-tag {
+        font-size: 11px;
+        padding: 1px 6px;
+        border-radius: 8px;
+        background: var(--paper-shade);
+        color: var(--ink-soft);
+        white-space: nowrap;
+      }
+      .ix-tag.op {
+        background: #dcefe4;
+        color: var(--accent-deep);
+      }
+      .ix-foot {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 2px 8px;
+        margin-top: 3px;
+      }
+      .ix-more,
+      .ix-museum {
+        border: 0;
+        background: none;
+        padding: 2px 0;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .ix-more {
+        color: var(--accent-deep);
+      }
+      .ix-museum {
+        color: var(--ink-soft);
+        text-decoration: underline dotted;
+        text-underline-offset: 2px;
+      }
+      @media (hover: hover) {
+        .ix-grid .ix-museum {
+          opacity: 0;
+        }
+        .ix-grid .ix-card:hover .ix-museum,
+        .ix-grid .ix-card:focus-within .ix-museum {
+          opacity: 1;
+        }
+      }
+      .ix-list {
+        display: flex;
+        flex-direction: column;
+      }
+      .ix-list .ix-card {
+        flex-direction: row;
+        align-items: flex-start;
+        gap: 14px;
+        padding: 8px 0;
+        border-bottom: 1px solid rgba(120, 95, 55, 0.18);
+      }
+      .ix-list .ix-open {
+        flex: 1;
+        display: flex;
+        gap: 14px;
+        min-width: 0;
+      }
+      .ix-list .ix-thumb {
+        flex: none;
+        width: 96px;
+        padding: 3px;
+      }
+      .ix-list .ix-title {
+        margin-top: 0;
+      }
+      .ix-list .ix-desc {
+        display: block;
+        margin-bottom: 5px;
+        font-size: 12.5px;
+        line-height: 1.35;
+        color: var(--ink-soft);
+      }
+      .ix-list .ix-foot {
+        flex: none;
+        flex-direction: column;
+        align-items: flex-end;
+        width: 150px;
+      }
+      .ix-none {
+        margin: 40px 0;
+        font-family: "Architects Daughter", cursive;
+        font-size: 17px;
+        color: var(--ink-soft);
+      }
+      @media (max-width: 700px) {
+        .index-view {
+          display: block;
+          overflow-y: auto;
+        }
+        .ix-facets {
+          width: auto;
+          overflow: visible;
+          padding: 6px 0 6px 12px;
+          border-right: 0;
+          border-bottom: 1px solid rgba(120, 95, 55, 0.25);
+        }
+        .ix-facet {
+          display: flex;
+          align-items: center;
+          gap: 4px;
+          overflow-x: auto;
+          scrollbar-width: none;
+          padding: 2px 0;
+        }
+        .ix-facet::-webkit-scrollbar {
+          display: none;
+        }
+        .ix-facet h3 {
+          flex: none;
+          width: 76px;
+          margin: 0;
+          font-size: 12px;
+        }
+        .ix-chip {
+          margin: 0;
+        }
+        .ix-bar {
+          padding: 8px 12px;
+        }
+        .ix-tools {
+          margin-left: 0;
+        }
+        .ix-results {
+          overflow: visible;
+          padding: 4px 12px 60px;
+        }
+        .ix-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 16px 12px;
+        }
+        .ix-list .ix-thumb {
+          width: 72px;
+        }
+        .ix-list .ix-card {
+          flex-wrap: wrap;
+          gap: 4px 12px;
+        }
+        .ix-list .ix-foot {
+          width: 100%;
+          flex-direction: row;
+          padding-left: 84px;
+        }
+      }
+
+      /* a frame found from the index, lit for a moment */
+      .piece.spotlit .frame {
+        animation: spotlit 3s ease-out;
+      }
+      @keyframes spotlit {
+        0%,
+        55% {
+          box-shadow:
+            0 0 0 5px rgba(227, 170, 47, 0.95),
+            0 0 46px 14px rgba(255, 214, 120, 0.85);
+        }
+        100% {
+          box-shadow:
+            0 0 0 0 rgba(227, 170, 47, 0),
+            0 0 0 0 rgba(255, 214, 120, 0);
+        }
+      }
     </style>
   </head>
   <body>
     <header class="directory" id="directory">
-      <span class="dir-brand">GoFish <em>gallery</em></span>
+      <a class="dir-brand" href="#lobby">GoFish <em>gallery</em></a>
       <a class="dir-review" href="./index.html#plan">Review</a>
+      <button class="dir-atrium" id="go-index" type="button">Index</button>
       <button class="dir-atrium" id="go-atrium" type="button">Atrium</button>
       <nav class="chips" id="chips" aria-label="Rooms"></nav>
       <span class="grouping" data-grouping>
         <span>Rooms:</span>
         <span class="seg" role="group" aria-label="How the rooms are grouped">
-          <button type="button" data-g="computed" aria-pressed="true">
-            computed
-          </button>
-          <button type="button" data-g="curated" aria-pressed="false">
+          <button type="button" data-g="curated" aria-pressed="true">
             curated
+          </button>
+          <button type="button" data-g="operators" aria-pressed="false">
+            by operator
+          </button>
+          <button type="button" data-g="computed" aria-pressed="false">
+            computed
           </button>
         </span>
       </span>
@@ -1274,7 +1813,7 @@
         id="search"
         type="search"
         placeholder="Search all works"
-        aria-label="Search all works by title and description"
+        aria-label="Search all works: opens the index"
         autocomplete="off"
         spellcheck="false"
       />
@@ -1303,12 +1842,67 @@
         <div class="room" id="room"></div>
       </section>
       <section
-        class="view search-view"
-        id="search-view"
+        class="view index-view"
+        id="index-view"
         hidden
-        aria-label="Search results"
-      ></section>
+        aria-label="Index"
+      >
+        <aside class="ix-facets" id="ix-facets" aria-label="Filters"></aside>
+        <div class="ix-main">
+          <div class="ix-bar">
+            <span class="ix-count" id="ix-count" aria-live="polite"></span>
+            <span class="ix-active" id="ix-active"></span>
+            <button class="ix-clear" id="ix-clear" type="button" hidden>
+              Clear
+            </button>
+            <span class="ix-tools">
+              <label
+                >Group by
+                <select id="ix-group">
+                  <option value="none">none</option>
+                  <option value="operator">operator</option>
+                  <option value="data">data</option>
+                  <option value="grammar">grammar</option>
+                  <option value="dressing">dressing</option>
+                  <option value="coord">coordinates</option>
+                </select></label
+              >
+              <span class="grouping">
+                <span class="seg" role="group" aria-label="Show as">
+                  <button type="button" data-mode="grid" aria-pressed="true">
+                    Grid
+                  </button>
+                  <button type="button" data-mode="list" aria-pressed="false">
+                    List
+                  </button>
+                </span>
+              </span>
+              <label
+                ><input type="checkbox" id="ix-allvar" /> Show all
+                variations</label
+              >
+            </span>
+          </div>
+          <div class="ix-results" id="ix-results"></div>
+        </div>
+      </section>
     </main>
+
+    <!-- the lobby: the front door, over everything -->
+    <section class="lobby-view" id="lobby-view" hidden aria-label="Lobby">
+      <div class="lobby-head" id="lobby-head">
+        <h1>GoFish <em>gallery</em></h1>
+        <p>Visualizations made with GoFish, hung by how they are built.</p>
+      </div>
+      <div class="lobby-row" id="lobby-row"></div>
+      <div class="lobby-doors" id="lobby-doors">
+        <button class="lobby-door" id="walk-in" type="button">Walk in</button>
+        <a class="lobby-door alt" href="#index">Browse the index</a>
+        <button class="lobby-shuffle" id="shuffle" type="button">
+          Shuffle
+        </button>
+      </div>
+    </section>
 
     <!-- the museum map the visitor holds: folded in a hand, raised on tap -->
     <button
@@ -1429,11 +2023,14 @@
               role="group"
               aria-label="How the rooms are grouped"
             >
-              <button type="button" data-g="computed" aria-pressed="true">
-                computed
-              </button>
-              <button type="button" data-g="curated" aria-pressed="false">
+              <button type="button" data-g="curated" aria-pressed="true">
                 curated
+              </button>
+              <button type="button" data-g="operators" aria-pressed="false">
+                by operator
+              </button>
+              <button type="button" data-g="computed" aria-pressed="false">
+                computed
               </button>
             </span>
           </span>
@@ -1458,10 +2055,11 @@
       // page in pub/
       const SHARED = THUMB_PACKS ? "./" : "../gallery-halls/";
       const THUMB_DIR = "../gallery-halls/thumbs/";
-      // the two groupings of the works into rooms, both made by plan.py
+      // the three groupings of the works into rooms, all made by plan.py
       const PLAN_FILES = {
-        computed: "./plan.json",
         curated: "./plan-curated.json",
+        operators: "./plan-operators.json",
+        computed: "./plan.json",
       };
       const DEFAULT_SIZE = { w: 400, h: 300 }; // a piece with no manifest entry
       const ARRIVE_MS = 2500; // down the stairs into the atrium
@@ -1488,7 +2086,9 @@
       const hint = $("atr-hint");
       const hallView = $("hall-view");
       const room = $("room");
-      const searchView = $("search-view");
+      const lobbyView = $("lobby-view");
+      const indexView = $("index-view");
+      const indexBtn = $("go-index");
       const searchInput = $("search");
       const chipsNav = $("chips");
       const atriumBtn = $("go-atrium");
@@ -1545,12 +2145,14 @@
       };
 
       async function loadData() {
-        const [hallsJson, manifest] = await Promise.all([
+        const [hallsJson, manifest, tags] = await Promise.all([
           fetch(SHARED + "halls.json").then((r) => r.json()),
           fetch(SHARED + "manifest.json")
             .then((r) => (r.ok ? r.json() : {}))
             .catch(() => ({})),
+          fetch("./tags.json").then((r) => r.json()),
         ]);
+        data.tags = tags;
         hallsJson.pieces.forEach((p, uid) => {
           const size = manifest[p.id];
           const r = mulberry32(uid * 2654435761 + 12345);
@@ -1576,7 +2178,7 @@
           const g = sessionStorage.getItem("atrium-grouping");
           if (g && PLAN_FILES[g]) return g;
         } catch {}
-        return "computed";
+        return "curated";
       }
       function saveGrouping(g) {
         try {
@@ -1629,12 +2231,15 @@
 
       // =======================================================================
       // THUMBNAILS. Locally each work has ../gallery-halls/thumbs/<id>.png.
-      // The hosted copy (THUMB_PACKS) loads teasers.json at boot: small
-      // teasers of the works shown outside the rooms, which files hold the
-      // atrium's sharper previews, and which pack holds each work's frame.
+      // The hosted copy (THUMB_PACKS) loads packs.json at boot: which files
+      // hold the atrium's sharper previews, each work's frame and its small
+      // index thumbnail. The teasers of the works shown outside the rooms
+      // (teasers.json) come when the museum first opens.
       // A pack is fetched only while a room or a search needs one of its
       // works, turned into blob: URLs, and revoked after.
-      //   init()            load the teasers and the file lists
+      //   init()            load the file lists (packs.json)
+      //   teasersReady()    load the teasers; once, when the museum opens
+      //   small(id)         promise of a URL for the index's small thumbnail
       //   teaser(id)        URL for a small teaser, or "" if there is none
       //   preview(id)       promise of a URL for a sharp atrium preview
       //   src(id)           URL for a frame, or "" until its pack arrives
@@ -1647,6 +2252,8 @@
         const url = (id) => THUMB_DIR + encodeURIComponent(id) + ".png";
         return {
           init: async () => {},
+          teasersReady: async () => {},
+          small: async (id) => url(id),
           teaser: url,
           preview: async (id) => url(id),
           src: url,
@@ -1665,7 +2272,10 @@
         const wanted = new Set(); // pack files a view needs now
         const previewFiles = new Map(); // file -> promise of {id: blob URL}
         let packOf = {}, // id -> pack file
-          previewOf = {}; // id -> preview file
+          previewOf = {}, // id -> preview file
+          mapOf = {}; // id -> file of small thumbnails
+        const mapFiles = new Map(); // file -> promise of {id: blob URL}
+        let teasersP = null;
         let held = null; // ids that arrived during a move, filled after it
 
         function blobURL(dataURI) {
@@ -1719,11 +2329,45 @@
         ];
         return {
           async init() {
-            const json = await fetch("./teasers.json").then((r) => r.json());
+            const json = await fetch("./packs.json").then((r) => r.json());
             packOf = json.packOf;
             previewOf = json.previewOf;
-            for (const [id, uri] of Object.entries(json.teasers))
-              teasers.set(id, blobURL(uri));
+            mapOf = json.mapOf;
+          },
+          // the teasers come when the museum first opens, not at boot
+          teasersReady() {
+            teasersP ||= fetch("./teasers.json")
+              .then((r) => r.json())
+              .then((json) => {
+                for (const [id, uri] of Object.entries(json.teasers))
+                  teasers.set(id, blobURL(uri));
+                for (const img of document.querySelectorAll("img[data-thumb]"))
+                  if (
+                    !img.getAttribute("src") &&
+                    teasers.has(img.dataset.thumb)
+                  )
+                    img.src = teasers.get(img.dataset.thumb);
+              })
+              .catch(() => {});
+            return teasersP;
+          },
+          // the index's small thumbnails, a file at a time
+          small(id) {
+            const f = mapOf[id];
+            if (!f) return Promise.resolve("");
+            if (!mapFiles.has(f))
+              mapFiles.set(
+                f,
+                fetch("./" + f)
+                  .then((r) => r.json())
+                  .then((j) =>
+                    Object.fromEntries(
+                      Object.entries(j).map(([k, v]) => [k, blobURL(v)])
+                    )
+                  )
+                  .catch(() => ({}))
+              );
+            return mapFiles.get(f).then((m) => m[id] || "");
           },
           teaser: (id) => teasers.get(id) || "",
           // the sharp previews stay for the visit: a few files in all
@@ -1774,15 +2418,12 @@
           },
         };
       }
-      // the works whose frames are on screen: the current room and the search
+      // the works whose frames are on screen: the current room
       const idsOf = (roomId) =>
         (data.roomById.get(roomId)?.pieces || []).map((p) => p.id);
       function syncThumbs(dropOthers) {
         // mid-move the old room is still on screen; the end of the move drops it
-        thumbs.need(
-          [...idsOf(state.view), ...state.searchIds],
-          dropOthers && !state.busy
-        );
+        thumbs.need(idsOf(state.view), dropOthers && !state.busy);
       }
       function setThumb(img, id) {
         img.dataset.thumb = id;
@@ -4785,10 +5426,8 @@
         );
         if (startDoors.length) ent.appendChild(row(startDoors));
 
-        const extra = spec.showRoom ? 14 : 0;
-        const layout = pack(spec.pieces, e, extra);
-        for (const b of layout.boxes)
-          track.appendChild(buildPiece(b, e, spec.showRoom));
+        const layout = pack(spec.pieces, e, 0);
+        for (const b of layout.boxes) track.appendChild(buildPiece(b, e));
 
         // a row of doorways (the lite atrium), each under its own spotlight
         let doorsRight = e.entranceW + e.hGap;
@@ -4891,9 +5530,10 @@
         b.addEventListener("click", link.go);
         return b;
       }
-      function buildPiece(b, e, showHall) {
+      function buildPiece(b, e) {
         const p = b.p;
         const a = el("a", "piece");
+        a.dataset.id = p.id;
         a.href = EXAMPLE_URL + encodeURIComponent(p.id);
         a.target = "_blank";
         a.rel = "noopener";
@@ -4928,9 +5568,6 @@
           `<div class="ptitle">${esc(p.title)}</div>` +
           (p.description
             ? `<div class="pdesc">${esc(p.description)}</div>`
-            : "") +
-          (showHall && data.roomOfPiece.get(p.id)
-            ? `<div class="phall">in ${esc(data.roomOfPiece.get(p.id).name)}</div>`
             : "");
         return a;
       }
@@ -5047,8 +5684,10 @@
         view: undefined,
         busy: false,
         pending: undefined,
-        query: "",
-        searchIds: [], // works with search results on screen
+        overlay: undefined, // "lobby" or "index" over the museum, or null
+        museum: false, // the museum below has been shown
+        walkIn: false, // the visitor walked in from the lobby
+        highlight: null, // a work to light once its room is on screen
         fromMap: false, // the move was picked on the map
         moveAnims: [], // the running room-to-room animations
       };
@@ -5120,6 +5759,7 @@
           state.fromMap = false;
         }
         syncThumbs(true);
+        spotlight();
         if (state.pending !== undefined) {
           const p = state.pending;
           state.pending = undefined;
@@ -5391,67 +6031,617 @@
       }
 
       // =======================================================================
-      // SEARCH: a temporary wall over whatever view the visitor was in.
+      // OVERLAYS: the lobby (the front door) and the index (every work on
+      // one page, with filters). Both sit over the museum, which is only
+      // built and started when the visitor first goes into it.
       // =======================================================================
-      let searchT = 0;
-      function onSearchInput() {
-        clearTimeout(searchT);
-        searchT = setTimeout(() => {
-          const q = searchInput.value.trim();
-          if (q) showSearch(q);
-          else closeSearch();
-        }, 90);
-      }
-      function showSearch(q) {
+      function showOverlay(kind) {
         skipArrival();
-        state.query = q;
-        const terms = q.toLowerCase().split(/\s+/);
-        const hits = data.pieces.filter((p) => {
-          const hay = (p.title + " " + p.description).toLowerCase();
-          return terms.every((t) => hay.includes(t));
-        });
-        state.searchIds = hits.map((p) => p.id);
-        syncThumbs(true); // frames fill in as their packs arrive
-        const clear = { label: "← Clear search", go: () => closeSearch(true) };
-        const face = buildFace({
-          title: "Search results",
-          sub: esc(`Works whose title or description mentions “${q}”.`),
-          pieces: hits,
-          showRoom: true,
-          seed: "search:" + q,
-          puzzled: true,
-          startDoors: [clear],
-          endTitle: hits.length ? "End of the results" : "Nothing here yet",
-          endNote: hits.length
-            ? "Clear the search to go back where you were."
-            : "Try a shorter word, like bar, tree or polar.",
-          endDoors: [{ label: "Clear search →", go: () => closeSearch(true) }],
-        });
-        const wasHidden = searchView.hidden;
-        searchView.innerHTML = "";
-        searchView.appendChild(face);
-        searchView.hidden = false;
-        if (wasHidden) {
-          searchView.style.opacity = "0";
-          searchView.classList.add("fading");
-          requestAnimationFrame(() =>
-            requestAnimationFrame(() => (searchView.style.opacity = ""))
+        if (map.open) closeMap();
+        state.overlay = kind;
+        lobbyView.hidden = kind !== "lobby";
+        indexView.hidden = kind !== "index";
+        document.body.classList.toggle("in-lobby", kind === "lobby");
+        document.body.classList.toggle("in-index", kind === "index");
+        if (kind === "lobby") openLobby();
+        else openIndex();
+        markDirectory();
+      }
+      function hideOverlay() {
+        if (!state.overlay) return;
+        state.overlay = null;
+        lobbyView.hidden = indexView.hidden = true;
+        document.body.classList.remove("in-lobby", "in-index");
+        searchInput.value = "";
+        ix.q = "";
+        markDirectory();
+      }
+      // into the museum for the first time: the view at once, then the 3D
+      // atrium (the walk down the stairs only when the visitor walked in)
+      let museumStarted = false;
+      async function startMuseum(view) {
+        if (museumStarted) return;
+        museumStarted = true;
+        arrival.pending =
+          view === null && state.walkIn && !reduceMotion && !LITE;
+        if (view !== null) hint.classList.add("gone");
+        await thumbs.teasersReady();
+        if (!LITE) await startAtrium();
+        window.__atriumReady = true;
+      }
+
+      // ---- the lobby ----------------------------------------------------------
+      const LOBBY_N = 6;
+      const lobby = { set: [], seen: new Set() };
+      function openLobby() {
+        if (!lobby.set.length) shuffleLobby();
+        else layoutLobby();
+        // three can come while the visitor looks
+        if (!lobby.preload && !LITE && window.requestIdleCallback) {
+          lobby.preload = true;
+          setTimeout(
+            () =>
+              requestIdleCallback(() => import(THREE_URL).catch(() => {}), {
+                timeout: 4000,
+              }),
+            2500
           );
         }
-        markDirectory();
       }
-      function closeSearch(refocus) {
-        clearTimeout(searchT);
-        if (searchInput.value) searchInput.value = "";
-        if (!state.query && searchView.hidden) return;
-        state.query = "";
-        state.searchIds = [];
-        searchView.hidden = true;
-        searchView.innerHTML = "";
-        searchView.classList.remove("fading");
-        markDirectory();
-        syncThumbs(true);
-        if (refocus) searchInput.focus();
+      // A few lead works of the curated halls, picked at random but no two
+      // with the same layout operator, at least one diagram among them, and
+      // hung in the shortest order through the PCA space.
+      function pickLobby() {
+        const W = data.tags.works;
+        const cands = data.tags.featured.filter(
+          (id) => data.pieceById.get(id)?.hasThumb
+        );
+        const r = Math.random;
+        const order = cands
+          .map((id) => [id, r() + (lobby.seen.has(id) ? 1 : 0)])
+          .sort((a, b) => a[1] - b[1])
+          .map((x) => x[0]);
+        const pick = [],
+          ops = new Set();
+        const diagram = order.find((id) => W[id].kind === "diagram");
+        if (diagram) {
+          pick.push(diagram);
+          ops.add(W[diagram].operator);
+        }
+        for (const id of order)
+          if (pick.length < LOBBY_N && !ops.has(W[id].operator)) {
+            pick.push(id);
+            ops.add(W[id].operator);
+          }
+        for (const id of order)
+          if (pick.length < LOBBY_N && !pick.includes(id)) pick.push(id);
+        return shortestPath(pick, (id) => W[id].pc);
+      }
+      // the open path through a handful of points with the least total length
+      function shortestPath(ids, at) {
+        const d = (a, b) => Math.hypot(...at(a).map((v, k) => v - at(b)[k]));
+        let best = ids,
+          bestLen = Infinity;
+        const perm = (rest, path, len) => {
+          if (len >= bestLen) return;
+          if (!rest.length) {
+            best = path;
+            bestLen = len;
+            return;
+          }
+          for (const id of rest)
+            perm(
+              rest.filter((x) => x !== id),
+              [...path, id],
+              len + (path.length ? d(path[path.length - 1], id) : 0)
+            );
+        };
+        perm(ids, [], 0);
+        return best;
+      }
+      function shuffleLobby() {
+        lobby.set = pickLobby();
+        lobby.set.forEach((id) => lobby.seen.add(id));
+        const row = $("lobby-row");
+        row.innerHTML = "";
+        lobby.set.forEach((id, k) => {
+          const p = data.pieceById.get(id);
+          const a = el("a", "lobby-work entering", row);
+          a.href = EXAMPLE_URL + encodeURIComponent(id);
+          a.target = "_blank";
+          a.rel = "noopener";
+          a.dataset.id = id;
+          a.setAttribute("aria-label", p.title + ", opens the example");
+          const f = el("span", "lw-frame", a);
+          const img = el("img", "", f);
+          img.alt = "";
+          img.decoding = "async";
+          thumbs.preview(id).then((u) => u && (img.src = u));
+          el("span", "lw-title", a, esc(p.title));
+          setTimeout(
+            () => a.classList.remove("entering"),
+            reduceMotion ? 0 : 60 + k * 70
+          );
+        });
+        layoutLobby();
+      }
+      // Rows of frames all of one height, as large as the window allows: try
+      // one to four rows and keep the one with the tallest frames.
+      function layoutLobby() {
+        const row = $("lobby-row");
+        const items = [...row.children];
+        if (!items.length || lobbyView.hidden) return;
+        const mobile = innerWidth <= 640;
+        const W = row.clientWidth;
+        const gapX = mobile ? 14 : 34,
+          gapY = mobile ? 16 : 26;
+        const PAD = mobile ? 14 : 22; // the mat and border, both sides
+        const TITLE = mobile ? 34 : 40;
+        const asp = items.map((a) => {
+          const p = data.pieceById.get(a.dataset.id);
+          return clamp(p.w / p.h, 0.6, 2.1);
+        });
+        const head = $("lobby-head").offsetHeight;
+        const doors = $("lobby-doors").offsetHeight;
+        const availH =
+          lobbyView.clientHeight -
+          head -
+          doors -
+          (mobile ? 70 : innerHeight * 0.16);
+        let best = null;
+        for (let k = 1; k <= 4; k++) {
+          const per = Math.ceil(items.length / k);
+          const rows = [];
+          for (let i = 0; i < items.length; i += per)
+            rows.push([i, Math.min(items.length, i + per)]);
+          let h = (availH - rows.length * (TITLE + PAD + gapY)) / rows.length;
+          for (const [i, j] of rows) {
+            const sum = asp.slice(i, j).reduce((s, v) => s + v, 0);
+            h = Math.min(h, (W - (j - i - 1) * gapX - (j - i) * PAD) / sum);
+          }
+          h = Math.min(h, mobile ? 230 : 330);
+          if (!best || h > best.h) best = { h, rows };
+        }
+        const h = Math.max(60, Math.floor(best.h));
+        row.style.gap = `${gapY}px ${gapX}px`;
+        // break the rows where the layout chose to
+        row.querySelectorAll(".lw-break").forEach((b) => b.remove());
+        for (const [i] of best.rows.slice(1)) {
+          const br = document.createElement("span");
+          br.className = "lw-break";
+          row.insertBefore(br, items[i]);
+        }
+        items.forEach((a, k) => {
+          const f = a.firstChild;
+          f.style.width = Math.round(asp[k] * h + PAD) + "px";
+          f.style.height = Math.round(h + PAD) + "px";
+          a.style.width = f.style.width;
+        });
+      }
+      function walkIn() {
+        state.walkIn = true;
+        go(null);
+      }
+
+      // ---- the index ----------------------------------------------------------
+      const IX_FACETS = [
+        ["operator", "Operator"],
+        ["data", "Data"],
+        ["coord", "Coordinates"],
+        ["dressing", "Dressing"],
+        ["grammar", "Grammar"],
+        ["kind", "Kind"],
+      ];
+      const GRAMMAR_NAMES = {
+        gofish: "GoFish",
+        gotree: "GoTree",
+        "vega-lite": "Vega-Lite",
+        "animated vega-lite": "Animated Vega-Lite",
+        seaborn: "Seaborn",
+        bluefish: "Bluefish",
+        atom: "Atom",
+        piccl: "PiCCL",
+      };
+      const ix = {
+        q: "",
+        sel: {}, // facet -> Set of values
+        group: "operator",
+        mode: "grid",
+        allVar: false,
+        open: new Set(), // leads whose variations are shown
+        hay: null, // id -> text the query searches
+        prev: "", // the hash the visitor came from
+      };
+      const ixResults = $("ix-results");
+      const vals = (id, f) => {
+        const v = data.tags.works[id][f];
+        return Array.isArray(v) ? v : [v];
+      };
+      function valueName(f, v) {
+        if (f === "operator") return data.tags.operator_names[v] || v;
+        if (f === "grammar") return GRAMMAR_NAMES[v] || v;
+        return v;
+      }
+      function groupName(f, v) {
+        if (f === "operator") return valueName(f, v);
+        if (f === "grammar") return valueName(f, v);
+        if (f === "coord")
+          return v === "none" ? "No coordinate transform" : cap(v);
+        if (f === "dressing" && v === "none") return "Plain";
+        return cap(v);
+      }
+      const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+      function ixHay() {
+        if (ix.hay) return ix.hay;
+        ix.hay = new Map();
+        const T = data.tags;
+        for (const p of data.pieces) {
+          const w = T.works[p.id];
+          if (!w) continue;
+          ix.hay.set(
+            p.id,
+            [
+              p.title,
+              p.description,
+              ...IX_FACETS.flatMap(([f]) =>
+                vals(p.id, f).map((v) => v + " " + valueName(f, v))
+              ),
+              ...w.constructs,
+            ]
+              .join(" ")
+              .toLowerCase()
+          );
+        }
+        return ix.hay;
+      }
+      function ixMatch(id, skip) {
+        const hay = ixHay().get(id);
+        if (!hay) return false;
+        if (ix.q) {
+          for (const t of ix.q.toLowerCase().split(/\s+/))
+            if (t && !hay.includes(t)) return false;
+        }
+        for (const [f] of IX_FACETS) {
+          if (f === skip) continue;
+          const s = ix.sel[f];
+          if (s && s.size && !vals(id, f).some((v) => s.has(v))) return false;
+        }
+        return true;
+      }
+      function openIndex() {
+        if (location.hash !== "#index") return;
+        ix.q = searchInput.value.trim();
+        renderIndex();
+      }
+      function enterIndex(text) {
+        if (text !== undefined) searchInput.value = text;
+        if (state.overlay !== "index") location.hash = "index";
+        else openIndex();
+        if (text !== undefined) searchInput.focus();
+      }
+      function leaveIndex() {
+        const back = ix.prev && ix.prev !== "#index" ? ix.prev : "#lobby";
+        location.hash = back.slice(1);
+      }
+      function variantsOf(id) {
+        return (
+          data.tags.variant_groups.find((g) => g.lead === id)?.members || []
+        );
+      }
+      function ixToggle(f, v) {
+        const s = (ix.sel[f] ||= new Set());
+        s.has(v) ? s.delete(v) : s.add(v);
+        renderIndex();
+      }
+      function ixClear() {
+        ix.sel = {};
+        ix.q = "";
+        searchInput.value = "";
+        renderIndex();
+      }
+      // render, keeping focus on the same control across the rebuild
+      function renderIndex() {
+        const key = document.activeElement?.dataset?.key;
+        drawFacets();
+        drawResults();
+        if (key && key !== "search") {
+          const e = indexView.querySelector(`[data-key="${CSS.escape(key)}"]`);
+          e?.focus({ preventScroll: true });
+        }
+      }
+      function drawFacets() {
+        const T = data.tags;
+        const all = data.pieces.map((p) => p.id).filter((id) => T.works[id]);
+        const box = $("ix-facets");
+        box.innerHTML = "";
+        for (const [f, label] of IX_FACETS) {
+          const g = el("div", "ix-facet", box);
+          g.setAttribute("role", "group");
+          g.setAttribute("aria-label", label);
+          el("h3", "", g, label);
+          const ids = all.filter((id) => ixMatch(id, f));
+          for (const v of Object.keys(T.counts[f])) {
+            const n = ids.filter((id) => vals(id, f).includes(v)).length;
+            const on = !!ix.sel[f]?.has(v);
+            const b = el(
+              "button",
+              "ix-chip",
+              g,
+              `${esc(valueName(f, v))}<span class="n">${n}</span>`
+            );
+            b.type = "button";
+            b.dataset.key = `f:${f}:${v}`;
+            b.setAttribute("aria-pressed", String(on));
+            b.disabled = !n && !on;
+            b.addEventListener("click", () => ixToggle(f, v));
+          }
+        }
+      }
+      function drawResults() {
+        const T = data.tags;
+        const hits = new Set(
+          data.pieces
+            .map((p) => p.id)
+            .filter((id) => T.works[id] && ixMatch(id))
+        );
+        // the bar: results, active filters, clear
+        $("ix-count").textContent =
+          hits.size === 1 ? "1 result" : `${hits.size} results`;
+        const act = $("ix-active");
+        act.innerHTML = "";
+        if (ix.q) {
+          const b = el(
+            "button",
+            "ix-chip on",
+            act,
+            `“${esc(ix.q)}” <span aria-hidden="true">×</span>`
+          );
+          b.dataset.key = "a:q";
+          b.setAttribute("aria-label", `Remove the search ${ix.q}`);
+          b.addEventListener("click", () => {
+            searchInput.value = "";
+            ix.q = "";
+            renderIndex();
+          });
+        }
+        for (const [f, label] of IX_FACETS)
+          for (const v of ix.sel[f] || []) {
+            const b = el(
+              "button",
+              "ix-chip on",
+              act,
+              `${label}: ${esc(valueName(f, v))} <span aria-hidden="true">×</span>`
+            );
+            b.dataset.key = `a:${f}:${v}`;
+            b.setAttribute(
+              "aria-label",
+              `Remove the filter ${label} ${valueName(f, v)}`
+            );
+            b.addEventListener("click", () => ixToggle(f, v));
+          }
+        $("ix-clear").hidden = !act.children.length;
+
+        // the cards, section by section in the index's order
+        const sections =
+          ix.group === "none"
+            ? [["", T.index_order.none]]
+            : T.index_order[ix.group];
+        const frag = document.createDocumentFragment();
+        const listMode = ix.mode === "list";
+        for (const [v, units] of sections) {
+          const cards = [];
+          for (const u of units) {
+            const vars = variantsOf(u);
+            const shown = [u, ...vars].filter((id) => hits.has(id));
+            if (!shown.length) continue;
+            const open = ix.allVar || ix.open.has(u);
+            if (open || shown.length === 1)
+              shown.forEach((id, k) =>
+                cards.push(
+                  card(
+                    id,
+                    u,
+                    k ? 0 : vars.length && !ix.allVar ? -(shown.length - 1) : 0,
+                    k > 0
+                  )
+                )
+              );
+            else cards.push(card(shown[0], u, shown.length - 1, false));
+          }
+          if (!cards.length) continue;
+          const sec = el("section", "ix-sec", frag);
+          if (v) el("h2", "", sec, esc(groupName(ix.group, v)));
+          const grid = el("div", listMode ? "ix-list" : "ix-grid", sec);
+          cards.forEach((c) => grid.appendChild(c));
+        }
+        if (!frag.children.length)
+          el(
+            "p",
+            "ix-none",
+            frag,
+            "Nothing matches. Remove a filter, or try a shorter word, like bar, tree or polar."
+          );
+        ixResults.innerHTML = "";
+        ixResults.appendChild(frag);
+        for (const img of ixResults.querySelectorAll("img[data-small]"))
+          ixIO.observe(img);
+      }
+      // more > 0: a collapsed lead with `more` variations behind it;
+      // more < 0: an opened lead whose variations follow it
+      function card(id, lead, more, isVariant) {
+        const p = data.pieceById.get(id);
+        const w = data.tags.works[id];
+        const c = el("div", "ix-card" + (isVariant ? " variant" : ""));
+        c.dataset.id = id;
+        const a = el("a", "ix-open", c);
+        a.href = EXAMPLE_URL + encodeURIComponent(id);
+        a.target = "_blank";
+        a.rel = "noopener";
+        a.dataset.key = "card:" + id;
+        a.setAttribute("aria-label", p.title + ", opens the example");
+        const th = el("span", "ix-thumb", a);
+        if (p.hasThumb) {
+          const img = el("img", "", th);
+          img.alt = "";
+          img.decoding = "async";
+          const known = smallURL.get(id);
+          if (known) img.src = known;
+          else img.dataset.small = id;
+        } else th.textContent = p.title;
+        const tx = el("span", "ix-text", a);
+        el("span", "ix-title", tx, esc(p.title));
+        el("span", "ix-desc", tx, esc(p.description || ""));
+        const tags = el("span", "ix-tags", tx);
+        const t = [valueName("operator", w.operator)];
+        if (ix.mode === "list") {
+          if (w.coord !== "none") t.push(w.coord);
+          t.push(
+            ...w.data,
+            ...w.dressing,
+            valueName("grammar", w.grammar),
+            w.kind
+          );
+        } else {
+          if (w.coord !== "none") t.push(w.coord);
+          if (w.grammar !== "gofish") t.push(valueName("grammar", w.grammar));
+          else if (w.dressing.length) t.push(w.dressing[0]);
+          else if (w.data.length) t.push(w.data[0]);
+        }
+        tags.innerHTML = t
+          .slice(0, ix.mode === "list" ? 99 : 3)
+          .map(
+            (s, k) => `<span class="ix-tag${k ? "" : " op"}">${esc(s)}</span>`
+          )
+          .join("");
+        const foot = el("div", "ix-foot", c);
+        if (more) {
+          const b = el(
+            "button",
+            "ix-more",
+            foot,
+            more > 0
+              ? `+${more} variation${more > 1 ? "s" : ""}`
+              : "Hide variations"
+          );
+          b.type = "button";
+          b.dataset.key = "more:" + lead;
+          b.setAttribute("aria-expanded", String(more < 0));
+          b.addEventListener("click", () => {
+            ix.open.has(lead) ? ix.open.delete(lead) : ix.open.add(lead);
+            renderIndex();
+          });
+        }
+        const m = el("button", "ix-museum", foot, "Show in the museum");
+        m.type = "button";
+        m.dataset.key = "museum:" + id;
+        m.addEventListener("click", () => showInMuseum(id));
+        return c;
+      }
+      // the small thumbnails, fetched as their cards come near the screen
+      const smallURL = new Map();
+      const ixIO = new IntersectionObserver(
+        (entries) => {
+          for (const e of entries) {
+            if (!e.isIntersecting) continue;
+            const img = e.target;
+            ixIO.unobserve(img);
+            const id = img.dataset.small;
+            thumbs.small(id).then((u) => {
+              if (!u) return;
+              smallURL.set(id, u);
+              img.src = u;
+              img.removeAttribute("data-small");
+            });
+          }
+        },
+        { rootMargin: "600px 0px" }
+      );
+      // arrow keys between cards, by their places on screen
+      function moveCard(key) {
+        const cards = [...ixResults.querySelectorAll(".ix-open")];
+        if (!cards.length) return;
+        const cur = document.activeElement;
+        let i = cards.indexOf(cur);
+        let next;
+        if (i < 0) next = cards[0];
+        else if (key === "ArrowLeft") next = cards[i - 1];
+        else if (key === "ArrowRight") next = cards[i + 1];
+        else {
+          const r = cur.getBoundingClientRect();
+          const cx = r.left + r.width / 2;
+          let bd = Infinity;
+          for (const c of cards) {
+            const q = c.getBoundingClientRect();
+            const dy =
+              key === "ArrowDown" ? q.top - r.bottom : r.top - q.bottom;
+            if (dy < -4 || c === cur) continue;
+            const s = dy * 3 + Math.abs(q.left + q.width / 2 - cx);
+            if (s < bd) {
+              bd = s;
+              next = c;
+            }
+          }
+        }
+        if (next) {
+          next.focus({ preventScroll: true });
+          next.scrollIntoView({ block: "nearest" });
+        }
+      }
+      function bindIndex() {
+        $("ix-clear").addEventListener("click", ixClear);
+        const grp = $("ix-group");
+        grp.value = ix.group;
+        grp.addEventListener("change", () => {
+          ix.group = grp.value;
+          renderIndex();
+          ixResults.scrollTop = 0;
+        });
+        for (const b of indexView.querySelectorAll("[data-mode]"))
+          b.addEventListener("click", () => {
+            ix.mode = b.dataset.mode;
+            for (const o of indexView.querySelectorAll("[data-mode]"))
+              o.setAttribute("aria-pressed", String(o === b));
+            ixResults.classList.toggle("as-list", ix.mode === "list");
+            renderIndex();
+          });
+        const all = $("ix-allvar");
+        all.addEventListener("change", () => {
+          ix.allVar = all.checked;
+          renderIndex();
+        });
+      }
+
+      // ---- from the index into the museum -------------------------------------
+      // The work's room in the current grouping (a variation that does not
+      // hang there is found through its lead), its frame scrolled into view
+      // and lit for a moment.
+      function showInMuseum(id) {
+        let target = id,
+          r = data.roomOfPiece.get(id);
+        if (!r) {
+          target = data.tags.works[id]?.variantOf;
+          r = target && data.roomOfPiece.get(target);
+        }
+        if (!r) return;
+        state.highlight = target;
+        go(r.id);
+      }
+      function spotlight() {
+        const id = state.highlight;
+        if (!id || state.busy) return;
+        const face = currentFace();
+        const a = face?.querySelector(`.piece[data-id="${CSS.escape(id)}"]`);
+        if (!a) return;
+        state.highlight = null;
+        const s = face._scroller;
+        const r = a.getBoundingClientRect(),
+          q = s.getBoundingClientRect();
+        s.scrollLeft += r.left + r.width / 2 - (q.left + q.width / 2);
+        a.classList.remove("spotlit");
+        void a.offsetWidth;
+        a.classList.add("spotlit");
+        a.focus({ preventScroll: true });
+        setTimeout(() => a.classList.remove("spotlit"), 3200);
       }
 
       // =======================================================================
@@ -5928,7 +7118,7 @@
       // a room or the atrium: fold the map away and take the usual way there
       function mapGo(id) {
         closeMap();
-        if (id === state.view && !state.query) return;
+        if (id === state.view && !state.overlay) return;
         state.fromMap = true;
         go(id);
       }
@@ -5954,18 +7144,27 @@
       }
       function bindDirectory() {
         atriumBtn.addEventListener("click", () => go(null));
+        indexBtn.addEventListener("click", () =>
+          state.overlay === "index" ? leaveIndex() : enterIndex()
+        );
+        $("walk-in").addEventListener("click", walkIn);
+        $("shuffle").addEventListener("click", shuffleLobby);
+        bindIndex();
         for (const b of document.querySelectorAll("[data-grouping] button"))
           b.addEventListener("click", () => setGrouping(b.dataset.g));
         if (innerWidth <= 640) searchInput.placeholder = "Search";
       }
       function markDirectory() {
         markMap();
-        document.body.classList.toggle("in-hall", state.view !== null);
-        const searching = !!state.query;
+        document.body.classList.toggle("in-hall", state.view != null);
+        const searching = !!state.overlay;
         const target = state.view;
         atriumBtn.toggleAttribute("aria-current", false);
         if (!searching && target === null)
           atriumBtn.setAttribute("aria-current", "page");
+        indexBtn.toggleAttribute("aria-current", false);
+        if (state.overlay === "index")
+          indexBtn.setAttribute("aria-current", "page");
         for (const a of chipsNav.children) {
           const on = !searching && a.dataset.id === target;
           if (on) {
@@ -5985,17 +7184,17 @@
         }
       }
       // Another grouping is another building: back to the atrium, and the
-      // directory, the map and the 3D atrium made again from its plan.
+      // directory, the map and the 3D atrium made again from its plan. From
+      // the index, the index stays and the museum waits below it.
       async function setGrouping(g) {
         if (g === data.grouping || !PLAN_FILES[g]) return;
         while (state.busy) await wait(100);
         skipArrival();
         const wasOpen = map.open;
-        closeSearch();
+        const inIndex = state.overlay === "index";
         await loadPlan(g);
         saveGrouping(g);
-        if (location.hash)
-          history.pushState(null, "", location.pathname + location.search);
+        if (!inIndex) history.pushState(null, "", "#atrium");
         atriumGeometry();
         buildDirectory();
         if (C3.ready) rebuildScene();
@@ -6003,8 +7202,13 @@
         hallView.hidden = true;
         resetRoom();
         state.view = undefined;
-        showDirect(null);
-        if (C3.ready) showAtriumAt(G.stand.yaw);
+        if (inIndex) state.museum = false;
+        else {
+          hideOverlay();
+          showDirect(null);
+          startMuseum(null);
+          if (C3.ready) showAtriumAt(G.stand.yaw);
+        }
         if (wasOpen) {
           drawMap();
           markMap();
@@ -6012,28 +7216,41 @@
       }
 
       // =======================================================================
-      // ROUTING: the hash is exactly #<room-id>; no hash is the atrium. The
+      // ROUTING: #<room-id> is a room, #atrium the atrium, #index the
+      // index; no hash (or #lobby, or anything else) is the lobby. The
       // grouping is not in the URL. go() only changes the URL; route() turns
       // the URL into a transition.
       // =======================================================================
-      function parseHash() {
-        const id = decodeURIComponent(location.hash.slice(1));
-        return data.roomById.has(id) ? id : null;
+      function parseRoute() {
+        const h = decodeURIComponent(location.hash.slice(1));
+        if (h === "index") return { overlay: "index" };
+        if (h === "atrium") return { view: null };
+        if (data.roomById.has(h)) return { view: h };
+        return { overlay: "lobby" };
       }
       function go(id) {
-        closeSearch();
-        if (id) {
-          if (location.hash !== "#" + id) location.hash = id;
-          else route();
-        } else {
-          if (location.hash)
-            history.pushState(null, "", location.pathname + location.search);
-          route();
-        }
+        const h = "#" + (id || "atrium");
+        if (location.hash !== h) location.hash = h;
+        else route();
       }
+      let lastHash = "";
       function route() {
-        closeSearch();
-        transitionTo(parseHash());
+        const r = parseRoute();
+        if (r.overlay === "index" && state.overlay !== "index")
+          ix.prev = lastHash;
+        lastHash = location.hash;
+        if (r.overlay) return showOverlay(r.overlay);
+        hideOverlay();
+        if (!state.museum) {
+          // the first time into the museum: there at once
+          state.museum = true;
+          showDirect(r.view);
+          spotlight();
+          startMuseum(r.view);
+        } else if (r.view === null && state.view === null && state.walkIn) {
+          if (C3.ready && !state.busy) arrive();
+        } else transitionTo(r.view);
+        state.walkIn = false;
       }
 
       // =======================================================================
@@ -6058,7 +7275,14 @@
         atriumView.addEventListener("touchstart", () => skipArrival(), {
           passive: true,
         });
-        searchInput.addEventListener("input", onSearchInput);
+        // the search box is the index's filter: typing opens the index
+        searchInput.addEventListener("input", () => {
+          if (state.overlay !== "index") enterIndex();
+          else {
+            ix.q = searchInput.value.trim();
+            renderIndex();
+          }
+        });
 
         document.addEventListener("keydown", (ev) => {
           if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
@@ -6067,6 +7291,52 @@
             return;
           }
           const inSearch = ev.target === searchInput;
+          const typing = inSearch || !!ev.target.closest?.("input, select");
+          const printable =
+            ev.key.length === 1 && ev.key !== " " && ev.key !== "/";
+          if (state.overlay === "lobby") {
+            if (ev.key === "Enter" && !ev.target.closest?.("a, button")) {
+              ev.preventDefault();
+              walkIn();
+            } else if (ev.key === "i" || ev.key === "I" || ev.key === "/") {
+              ev.preventDefault();
+              enterIndex("");
+            } else if (printable && !typing) {
+              ev.preventDefault();
+              enterIndex(ev.key);
+            }
+            return;
+          }
+          if (state.overlay === "index") {
+            if (ev.key === "Escape") {
+              ev.preventDefault();
+              if (inSearch && searchInput.value) {
+                searchInput.value = "";
+                ix.q = "";
+                renderIndex();
+              } else leaveIndex();
+            } else if (inSearch && ev.key === "ArrowDown") {
+              ev.preventDefault();
+              moveCard("ArrowDown");
+            } else if (typing) return;
+            else if (ev.key === "/") {
+              ev.preventDefault();
+              searchInput.focus();
+              searchInput.select();
+            } else if (ev.key === "i" || ev.key === "I") {
+              ev.preventDefault();
+              leaveIndex();
+            } else if (ev.key.startsWith("Arrow")) {
+              ev.preventDefault();
+              moveCard(ev.key);
+            } else if (printable) searchInput.focus(); // the key types there
+            return;
+          }
+          if ((ev.key === "i" || ev.key === "I") && !typing && !map.open) {
+            ev.preventDefault();
+            enterIndex();
+            return;
+          }
           if (map.open) {
             if (ev.key === "Escape" || ev.key === "m" || ev.key === "M") {
               ev.preventDefault();
@@ -6081,19 +7351,15 @@
           }
           if (ev.key === "Escape") {
             ev.preventDefault();
-            if (searchInput.value || state.query) closeSearch(inSearch);
-            else if (inSearch) searchInput.blur();
-            else if (state.view !== null) go(null);
+            if (inSearch) searchInput.blur();
+            else if (state.view != null) go(null);
             return;
           }
-          if (inSearch) return;
-          const face = !searchView.hidden
-            ? searchView.querySelector(".face")
-            : !hallView.hidden
-              ? currentFace()
-              : atriumView.querySelector(".face");
-          const atriumActive =
-            searchView.hidden && !atriumView.hidden && state.view === null;
+          if (typing) return;
+          const face = !hallView.hidden
+            ? currentFace()
+            : atriumView.querySelector(".face");
+          const atriumActive = !atriumView.hidden && state.view === null;
           switch (ev.key) {
             case "/":
               ev.preventDefault();
@@ -6131,14 +7397,14 @@
             if (state.busy) return;
             if (LITE) buildLiteAtrium();
             else sizeRenderer();
-            if (state.view !== null) {
+            if (state.view != null) {
               const s = currentFace()?._scroller;
               const f = s ? s.scrollLeft / Math.max(1, s.scrollWidth) : 0;
               const face = buildFace(roomSpec(state.view));
               setFace(face);
               face._scroller.scrollLeft = f * face._scroller.scrollWidth;
             }
-            if (state.query) showSearch(state.query);
+            if (state.overlay === "lobby") layoutLobby();
             if (map.open) {
               drawMap();
               markMap();
@@ -6163,12 +7429,12 @@
           buildLiteAtrium();
         }
         bindInput();
-        const first = parseHash();
-        // the walk down the stairs, unless the page opens on a room
-        arrival.pending = first === null && !reduceMotion && !LITE;
-        if (first !== null) hint.classList.add("gone");
-        showDirect(first);
         window.__gallery = {
+          showInMuseum,
+          ix,
+          lobby,
+          shuffleLobby,
+          renderIndex,
           go,
           turnTo,
           setGrouping,
@@ -6184,9 +7450,9 @@
           openMap,
           closeMap,
         };
-        // the 3D atrium arrives when three has loaded (or the lite one
-        // stands in); everything else already works
-        if (!LITE) await startAtrium();
+        // the lobby or the index shows at once; the museum (and three) only
+        // when the visitor goes in
+        route();
         window.__galleryReady = true;
       })();
     </script>

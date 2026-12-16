@@ -10,22 +10,26 @@ pub/ holds a few dozen files instead of one image per work:
 
   index.html          atrium.html, with THUMB_PACKS flipped to true
   review.html         the review page (this folder's index.html), likewise
-  plan.json, plan-curated.json, analysis.json
+  plan.json, plan-curated.json, plan-operators.json, analysis.json,
+  tags.json, gallery-index.json, gallery-index.md
                       copied as is
   halls.json, manifest.json
                       copied from prototype 1
-  teasers.json        {"teasers": {id: data URI}, "packOf": {id: file},
-                      "previewOf": {id: file}, "mapThumbs": [file, ...]}:
-                      small teasers (TEASER_PX) of the works shown outside the
-                      rooms (beside the atrium doors and on the map, in both
-                      groupings), loaded at boot
-  preview-<n>.json    {id: data URI}: the same works at PREVIEW_PX, the sharp
-                      previews on the atrium walls
+  packs.json          {"packOf": {id: file}, "previewOf": {id: file},
+                      "mapOf": {id: file}, "mapThumbs": [file, ...]}: which
+                      file holds which image, loaded at boot
+  teasers.json        {"teasers": {id: data URI}}: small teasers (TEASER_PX)
+                      of the works shown outside the rooms (beside the atrium
+                      doors and on the map, in every grouping), loaded when
+                      the museum opens
+  preview-<n>.json    {id: data URI}: the same works, and the lobby's
+                      candidates, at PREVIEW_PX: the sharp previews on the
+                      atrium walls and the lobby's large works
   room-<room>-<n>.json
                       {id: data URI}: one computed room's frames (FULL_PX),
-                      fetched only while a room or a search shows them
+                      fetched only while a room shows them
   map-<n>.json        {id: data URI}: every work small (MAP_PX), for the
-                      review page's map and tables
+                      index and the review page, in index order
 
 No file holds more than PACK_SIZE images. Images are WebP (near-lossless,
 which keeps chart lines and text crisp) when cwebp is on the PATH, else PNG.
@@ -109,7 +113,8 @@ def main() -> None:
     if not THUMBS.is_dir():
         sys.exit("No prototypes/gallery-halls/thumbs/; run its prepare.sh first.")
     manifest = json.loads((HALLS / "manifest.json").read_text())
-    plans = {g: json.loads((HERE / f).read_text()) for g, f in [("computed", "plan.json"), ("curated", "plan-curated.json")]}
+    plans = {g: json.loads((HERE / f).read_text()) for g, f in [("computed", "plan.json"), ("curated", "plan-curated.json"), ("operators", "plan-operators.json")]}
+    tags = json.loads((HERE / "tags.json").read_text())
     has = lambda pid: pid in manifest and (THUMBS / f"{pid}.png").is_file()
 
     if PUB.exists():
@@ -125,7 +130,7 @@ def main() -> None:
         sys.exit("a cross link was left unfixed")
     (PUB / "index.html").write_text(atrium)
     (PUB / "review.html").write_text(review)
-    for f in ["plan.json", "plan-curated.json", "analysis.json"]:
+    for f in ["plan.json", "plan-curated.json", "plan-operators.json", "analysis.json", "tags.json", "gallery-index.json", "gallery-index.md"]:
         shutil.copy(HERE / f, PUB / f)
     for f in ["halls.json", "manifest.json"]:
         shutil.copy(HALLS / f, PUB / f)
@@ -137,6 +142,7 @@ def main() -> None:
         for r in plan["rooms"]:
             shown += [pid for pid in r["members"] if has(pid)][:PREVIEWS_PER_ROOM]
     shown = list(dict.fromkeys(shown))
+    lobby = [pid for pid in tags["featured"] if has(pid)]
 
     teasers, pack_of, preview_of, map_files = {}, {}, {}, []
     missing = []
@@ -144,7 +150,7 @@ def main() -> None:
         tmp = Path(t)
         for pid in shown:
             teasers[pid] = encode(THUMBS / f"{pid}.png", TEASER_PX, tmp)
-        for n, ids in enumerate(chunks(shown), 1):
+        for n, ids in enumerate(chunks(list(dict.fromkeys(shown + lobby))), 1):
             name = f"preview-{n}.json"
             write(name, {pid: encode(THUMBS / f"{pid}.png", PREVIEW_PX, tmp) for pid in ids})
             for pid in ids:
@@ -158,13 +164,20 @@ def main() -> None:
                 write(name, {pid: encode(THUMBS / f"{pid}.png", FULL_PX, tmp) for pid in part})
                 for pid in part:
                     pack_of[pid] = name
-        # every work, small, for the review page
-        every = [pid for r in plans["computed"]["rooms"] for pid in r["members"] if has(pid)]
+        # every work, small, for the index and the review page, in the
+        # index's default order so the first file covers its first screens
+        groups = {g["lead"]: g["members"] for g in tags["variant_groups"]}
+        every = [i for _, ids in tags["index_order"]["operator"] for u in ids for i in [u] + groups.get(u, [])]
+        every = [pid for pid in every if has(pid)]
+        map_of = {}
         for n, ids in enumerate(chunks(every), 1):
             name = f"map-{n}.json"
             write(name, {pid: encode(THUMBS / f"{pid}.png", MAP_PX, tmp) for pid in ids})
             map_files.append(name)
-    write("teasers.json", {"teasers": teasers, "packOf": pack_of, "previewOf": preview_of, "mapThumbs": map_files})
+            for pid in ids:
+                map_of[pid] = name
+    write("teasers.json", {"teasers": teasers})
+    write("packs.json", {"packOf": pack_of, "previewOf": preview_of, "mapOf": map_of, "mapThumbs": map_files})
 
     files = sorted(PUB.iterdir())
     total = sum(f.stat().st_size for f in files)

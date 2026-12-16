@@ -197,6 +197,58 @@
         text-align: center !important;
         min-width: 38px;
       }
+      .chip {
+        display: inline-block;
+        font-size: 11.5px;
+        padding: 1px 7px;
+        margin: 0 3px 3px 0;
+        border-radius: 10px;
+        background: var(--paper-shade);
+        border: 1px solid var(--line);
+        white-space: nowrap;
+      }
+      .chip.op {
+        background: #dcefe4;
+        border-color: #a9d3b9;
+      }
+      .chip.hand,
+      .hand {
+        box-shadow: inset 0 0 0 1.5px #c98a1a;
+      }
+      .hand {
+        padding: 0 5px;
+        border-radius: 8px;
+        font-size: 12px;
+      }
+      #tag-counts {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+        gap: 6px 18px;
+        margin: 10px 0 14px;
+        font-size: 12.5px;
+      }
+      #tag-counts b {
+        display: block;
+        font-family: "Fraunces", serif;
+        font-size: 14px;
+      }
+      #tags-body td {
+        border-bottom: 1px solid var(--line);
+        padding: 5px 8px;
+        vertical-align: top;
+        font-size: 13px;
+      }
+      #tags-body td.t img {
+        width: 72px;
+        height: 50px;
+        object-fit: contain;
+        background: white;
+        border: 1px solid var(--line);
+      }
+      #tags-body h3 {
+        font-family: "Fraunces", serif;
+        margin: 18px 0 4px;
+      }
       .note {
         color: var(--ink-soft);
         max-width: 860px;
@@ -209,7 +261,7 @@
       <h1>Gallery atrium</h1>
       <nav>
         <a href="#map">Similarity map</a><a href="#plan">Floor plan</a
-        ><a href="#rooms">Rooms</a
+        ><a href="#rooms">Rooms</a><a href="#tags">Tags</a
         ><a class="walk" href="./atrium.html">Walk the atrium</a>
       </nav>
       <span class="lede" id="lede"></span>
@@ -237,6 +289,44 @@
 
     <section id="rooms"><div class="rooms" id="rooms-body"></div></section>
 
+    <section id="tags">
+      <div class="rooms">
+        <p class="note">
+          Facets for every work, made by <code>tags.py</code>. A facet set by
+          hand is marked <span class="hand">by hand</span>; hover it for why.
+          For language models:
+          <a href="./gallery-index.json">gallery-index.json</a> and
+          <a href="./gallery-index.md">gallery-index.md</a>.
+        </p>
+        <div id="tag-counts"></div>
+        <div class="bar" style="padding-left: 0">
+          <span>Group by</span>
+          <select id="tag-group">
+            <option value="">nothing</option>
+            <option value="operator" selected>operator</option>
+            <option value="data">data</option>
+            <option value="coord">coordinates</option>
+            <option value="dressing">dressing</option>
+            <option value="grammar">grammar</option>
+            <option value="kind">kind</option>
+            <option value="variant">variant group</option>
+          </select>
+          <span style="margin-left: 14px">Sort by</span>
+          <select id="tag-sort">
+            <option value="path">index order</option>
+            <option value="title">title</option>
+            <option value="operator">operator</option>
+            <option value="data">data</option>
+            <option value="coord">coordinates</option>
+            <option value="dressing">dressing</option>
+            <option value="grammar">grammar</option>
+            <option value="kind">kind</option>
+          </select>
+        </div>
+        <div id="tags-body"></div>
+      </div>
+    </section>
+
     <div class="tip" id="tip"></div>
 
     <script>
@@ -255,11 +345,11 @@
         "#808080",
       ];
       const HALL_ORDER = [];
-      let A, P, M, H;
+      let A, P, M, H, TG;
       const $ = (s) => document.querySelector(s);
       // Where the works and thumbnails come from. build-pub.py flips this
       // one line to true for the hosted copy in pub/, where the small
-      // thumbnails come in a few JSON files listed in teasers.json.
+      // thumbnails come in a few JSON files listed in packs.json.
       const THUMB_PACKS = false;
       const SHARED = THUMB_PACKS ? "./" : "../gallery-halls/";
       const PACKED = {};
@@ -267,9 +357,7 @@
         THUMB_PACKS ? PACKED[id] || "" : `../gallery-halls/thumbs/${id}.png`;
       async function loadMapThumbs() {
         if (!THUMB_PACKS) return;
-        const { mapThumbs } = await fetch("./teasers.json").then((r) =>
-          r.json()
-        );
+        const { mapThumbs } = await fetch("./packs.json").then((r) => r.json());
         const packs = await Promise.all(
           mapThumbs.map((f) => fetch("./" + f).then((r) => r.json()))
         );
@@ -302,9 +390,11 @@
           "./plan.json",
           SHARED + "manifest.json",
           SHARED + "halls.json",
+          "./tags.json",
         ].map((u) => fetch(u).then((r) => r.json())),
         loadMapThumbs(),
-      ]).then(([a, p, m, h]) => {
+      ]).then(([a, p, m, h, t]) => {
+        TG = t;
         A = a;
         P = p;
         M = m;
@@ -318,6 +408,7 @@
         buildMap();
         buildPlan();
         buildRooms();
+        buildTags();
         route();
         window.__galleryReady = true;
       });
@@ -973,6 +1064,112 @@
       }
 
       // ---------------------------------------------------------------- rooms
+      // ---- the tags table --------------------------------------------------
+      const FACETS = [
+        "operator",
+        "coord",
+        "data",
+        "dressing",
+        "grammar",
+        "kind",
+      ];
+      const facetLabel = { coord: "coordinates" };
+      const valuesOf = (w, f) => (Array.isArray(w[f]) ? w[f] : [w[f]]);
+      function buildTags() {
+        $("#tag-counts").innerHTML = FACETS.map(
+          (f) =>
+            `<div><b>${facetLabel[f] || f}</b>${Object.entries(TG.counts[f])
+              .map(([v, n]) => `<span class="chip">${v} ${n}</span>`)
+              .join("")}</div>`
+        ).join("");
+        $("#tag-group").onchange = drawTags;
+        $("#tag-sort").onchange = drawTags;
+        drawTags();
+      }
+      function drawTags() {
+        const W = TG.works;
+        const order = [];
+        for (const id of TG.index_order.none) {
+          order.push(id);
+          const g = TG.variant_groups.find((g) => g.lead === id);
+          if (g) order.push(...g.members);
+        }
+        const rank = new Map(order.map((id, k) => [id, k]));
+        const title = (id) => A.byId[id]?.title || id;
+        const sortBy = $("#tag-sort").value;
+        const key = (id) =>
+          sortBy === "path"
+            ? rank.get(id)
+            : sortBy === "title"
+              ? title(id).toLowerCase()
+              : valuesOf(W[id], sortBy).join(",") || "~";
+        const ids = order.slice().sort((a, b) => {
+          const x = key(a),
+            y = key(b);
+          return x < y ? -1 : x > y ? 1 : rank.get(a) - rank.get(b);
+        });
+        const groupBy = $("#tag-group").value;
+        const groups = new Map();
+        for (const id of ids) {
+          const w = W[id];
+          const ks = !groupBy
+            ? [""]
+            : groupBy === "variant"
+              ? [
+                  w.variantOf ||
+                    (TG.variant_groups.some((g) => g.lead === id) ? id : ""),
+                ]
+              : valuesOf(w, groupBy).length
+                ? valuesOf(w, groupBy)
+                : ["none"];
+          for (const k of ks) {
+            if (!groups.has(k)) groups.set(k, []);
+            groups.get(k).push(id);
+          }
+        }
+        const chips = (id) => {
+          const w = W[id],
+            o = TG.overrides[id];
+          return FACETS.map((f) =>
+            valuesOf(w, f)
+              .filter((v) => v !== "none")
+              .map((v) => {
+                const hand = o && o.facets.includes(f);
+                return `<span class="chip${f === "operator" ? " op" : ""}${hand ? " hand" : ""}" title="${f}${hand ? ", by hand: " + o.why.replace(/"/g, "&quot;") : ""}">${v}</span>`;
+              })
+              .join("")
+          ).join("");
+        };
+        const variantCell = (id) => {
+          const w = W[id];
+          const g = TG.variant_groups.find(
+            (g) => g.lead === id || g.lead === w.variantOf
+          );
+          if (!g) return "";
+          const hand = TG.hand_variants.includes(g.lead);
+          return w.variantOf
+            ? `variant of <i>${title(w.variantOf)}</i>${hand ? ' <span class="hand">by hand</span>' : ""}`
+            : `<b>leads</b> ${g.members.length} variations${hand ? ' <span class="hand">by hand</span>' : ""}`;
+        };
+        let html = "";
+        const sorted = [...groups.entries()];
+        if (groupBy === "variant")
+          sorted.sort((a, b) => (a[0] === "") - (b[0] === ""));
+        for (const [k, list] of sorted) {
+          if (groupBy)
+            html += `<h3>${k ? (groupBy === "variant" ? title(k) : groupBy === "operator" ? TG.operator_names[k] + " (" + k + ")" : k) : "no variants"}</h3>`;
+          html += `<table><tr><th></th><th>Work</th><th>Facets</th><th>Variant group</th><th>Similar</th></tr>`;
+          for (const id of list)
+            html += `<tr><td class="t"><img loading="lazy" src="${thumb(id)}" alt=""></td>
+              <td style="max-width:260px"><b>${title(id)}</b><div class="note" style="font-size:12px">${A.byId[id]?.description || ""}</div><div class="mono" style="font-size:11px;color:var(--ink-soft)">${W[id].constructs.join(" ")}</div></td>
+              <td style="max-width:300px">${chips(id)}</td>
+              <td style="max-width:180px">${variantCell(id)}</td>
+              <td class="thumbs" style="min-width:250px">${W[id].similar.map((s) => `<img src="${thumb(s)}" title="${title(s)}" alt="">`).join("")}</td></tr>`;
+          html += `</table>`;
+        }
+        $("#tags-body").innerHTML = html;
+      }
+
       function buildRooms() {
         const body = $("#rooms-body");
         const nbOf = (r) => {

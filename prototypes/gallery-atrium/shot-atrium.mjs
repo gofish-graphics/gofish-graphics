@@ -81,6 +81,11 @@ async function open(name, hash = "", opts = {}) {
   await page.waitForFunction(() => window.__galleryReady, null, {
     timeout: 30000,
   });
+  // no hash is the lobby now: walk in, as a visitor does
+  if (!hash) await page.click("#walk-in");
+  await page.waitForFunction(() => window.__atriumReady, null, {
+    timeout: 30000,
+  });
   if (opts.grouping)
     await page.evaluate((g) => window.__gallery.setGrouping(g), opts.grouping);
   return page;

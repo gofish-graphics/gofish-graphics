@@ -22,6 +22,8 @@ from collections import defaultdict, deque
 from pathlib import Path
 
 import numpy as np
+from tour import neighbor_distance, random_distance
+from tour import path as tour_path
 from scipy.spatial import Delaunay
 from scipy.stats import spearmanr
 
@@ -94,6 +96,42 @@ def curated_groups():
     return out
 
 
+OPERATOR_BLURBS = {
+    "spread": "Things set side by side: bars, swatches, small multiples, bottles, an icicle of nested spreads.",
+    "stack": "Things piled end to end: stacked bars, pies, mosaics, streams.",
+    "scatter": "Things placed by their values: points, glyphs, maps, moving dots.",
+    "tile": "Space cut into cells: heatmaps, bins, calendars, unit grids, treemaps.",
+    "pack": "Shapes pushed together until they touch: bubbles and swarms.",
+    "connect": "Lines, areas and ribbons drawn through their data.",
+    "layer": "Pictures put together by hand, with constraints, names and arrows.",
+    "tree": "Hierarchies laid out by GoTree.",
+}
+
+
+def operator_groups():
+    """One room per dominant operator (tags.py), variants left to their lead."""
+    tags = json.loads((HERE / "tags.json").read_text())
+    names = tags["operator_names"]
+    out = []
+    for op in names:
+        mem = [p["id"] for p in HALLS["pieces"] if tags["works"][p["id"]]["operator"] == op and "variantOf" not in tags["works"][p["id"]]]
+        if not mem:
+            continue
+        out.append(
+            {
+                "id": op,
+                "name": f"{names[op]} ({op})",
+                "blurb": OPERATOR_BLURBS[op],
+                "members": mem,
+                "lead": [],
+                "cluster": None,
+                "distinctive": [],
+                "halls": [],
+            }
+        )
+    return out
+
+
 def gabriel(points):
     tri = Delaunay(points)
     edges = set()
@@ -138,38 +176,6 @@ def shortest_tour(points):
         mask ^= 1 << j
         j = prev
     return path[::-1]
-
-
-def hanging_order(members, lead):
-    """The lead works first, then a short path through the rest in the
-    9-component PCA space (nearest neighbor, then 2-opt), so works side by
-    side on the wall are alike. With no lead, start at the most typical work."""
-    Z = {m: np.array(pieces[m]["pc"]) for m in members}
-    if not lead:
-        c = np.mean([Z[m] for m in members], axis=0)
-        lead = [min(members, key=lambda m: np.linalg.norm(Z[m] - c))]
-    rest = [m for m in members if m not in lead]
-    path = list(lead)
-    while rest:
-        nxt = min(rest, key=lambda m: np.linalg.norm(Z[m] - Z[path[-1]]))
-        path.append(nxt)
-        rest.remove(nxt)
-    d = lambda a, b: np.linalg.norm(Z[a] - Z[b])
-    k0 = len(lead)  # the leads stay where they are
-    improved = True
-    while improved:
-        improved = False
-        for i in range(max(1, k0), len(path) - 1):
-            for j in range(i + 1, len(path)):
-                a, b = path[i - 1], path[i]
-                c = path[j]
-                e = path[j + 1] if j + 1 < len(path) else None
-                old = d(a, b) + (d(c, e) if e else 0)
-                new = d(a, c) + (d(b, e) if e else 0)
-                if new < old - 1e-9:
-                    path[i : j + 1] = path[i : j + 1][::-1]
-                    improved = True
-    return path
 
 
 def make_plan(groups, out_name, label):
@@ -495,9 +501,6 @@ def make_plan(groups, out_name, label):
         doors.append({"a": groups[j]["id"], "b": groups[i]["id"], "kind": "access", **door_on(i, j)})
     unreached = [groups[i]["id"] for i in range(K) if groups[i]["id"] not in reachable()]
 
-    # ---- hanging order: lead works, then a path of alike works -------------------
-    for c in groups:
-        c["hang"] = hanging_order(c["members"], c["lead"])
 
     def largest_rect(mask):
         """Largest axis-aligned rectangle of cells inside a mask (histogram method)."""
@@ -540,6 +543,34 @@ def make_plan(groups, out_name, label):
         out.sort(key=lambda n: n["offset"])
         return out
 
+
+    # ---- hanging order: a short path of alike works whose ends lean toward the
+    # rooms behind the doors at either end of the wall ------------------------------
+    idx_of = {g["id"]: k for k, g in enumerate(groups)}
+    Z = {m: pieces[m]["pc"] for c in groups for m in c["members"]}
+    for i, c in enumerate(groups):
+        nb = neighbors_of(i)
+        back = [D9[idx_of[n["room"]]] for n in nb if n["offset"] < 0]
+        on = [D9[idx_of[n["room"]]] for n in nb if n["offset"] > 0]
+        c["hang"] = tour_path(
+            c["members"],
+            Z,
+            start=np.mean(back, axis=0) if back else None,
+            end=np.mean(on, axis=0) if on else None,
+        )
+    seqs = [c["hang"] for c in groups]
+    near, rand = neighbor_distance(seqs, Z), random_distance(seqs, Z)
+    # how much nearer the end works are to the room behind their door than an
+    # average work of the room is
+    ends, avg = [], []
+    for i, c in enumerate(groups):
+        for n in neighbors_of(i):
+            other = D9[idx_of[n["room"]]]
+            w = c["hang"][-1] if n["offset"] > 0 else c["hang"][0]
+            ends.append(np.linalg.norm(np.array(Z[w]) - other))
+            avg.append(np.mean([np.linalg.norm(np.array(Z[m]) - other) for m in c["members"]]))
+    print(f"WALL continuity ({label}): neighbors {near:.3f}, random order {rand:.3f}, ratio {near / rand:.2f}; "
+          f"door-end work to the room behind the door {np.mean(ends):.3f} vs room average {np.mean(avg):.3f}")
 
     # ---- room polygons and stats ---------------------------------------------------
     out_rooms = []
@@ -641,3 +672,4 @@ def make_plan(groups, out_name, label):
 if __name__ == "__main__":
     make_plan(computed_groups(), "plan.json", "computed")
     make_plan(curated_groups(), "plan-curated.json", "curated")
+    make_plan(operator_groups(), "plan-operators.json", "operators")

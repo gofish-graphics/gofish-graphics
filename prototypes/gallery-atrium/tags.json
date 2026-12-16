@@ -1,0 +1,7001 @@
+{
+  "note": "Facets per work, made by tags.py. 'overrides' lists the facets set by hand and why.",
+  "operator_names": {
+    "spread": "Side by side",
+    "stack": "Stacked",
+    "scatter": "Placed by value",
+    "tile": "Tiled and binned",
+    "pack": "Packed",
+    "connect": "Connected",
+    "layer": "Layered and constrained",
+    "tree": "Trees"
+  },
+  "counts": {
+    "operator": {
+      "spread": 36,
+      "stack": 30,
+      "tree": 27,
+      "tile": 26,
+      "scatter": 24,
+      "layer": 15,
+      "connect": 14,
+      "pack": 4
+    },
+    "coord": {
+      "none": 153,
+      "polar": 17,
+      "geo": 5,
+      "wavy": 1
+    },
+    "grammar": {
+      "gofish": 110,
+      "gotree": 27,
+      "bluefish": 11,
+      "vega-lite": 10,
+      "animated vega-lite": 9,
+      "atom": 7,
+      "seaborn": 1,
+      "piccl": 1
+    },
+    "kind": {
+      "chart": 158,
+      "diagram": 15,
+      "other": 3
+    },
+    "data": {
+      "quantities": 154,
+      "categories": 120,
+      "time": 38,
+      "hierarchy": 36,
+      "distribution": 30,
+      "relations": 21,
+      "geography": 9,
+      "text": 3
+    },
+    "dressing": {
+      "axes and legends": 30,
+      "annotations": 26,
+      "color": 20,
+      "patterns": 8,
+      "motion": 7,
+      "effects": 5,
+      "interaction": 3
+    }
+  },
+  "overrides": {
+    "what-s-in-a-bottle-of-wine": {
+      "facets": ["operator"],
+      "why": "a row of bottles cut by share: side by side, constraints only place labels"
+    },
+    "python-tutor-memory-diagram": {
+      "facets": ["operator", "data"],
+      "why": "its constructs live in a helper file the features missed"
+    },
+    "hyperedges-over-a-graph": {
+      "facets": ["operator"],
+      "why": "hulls around a drawn graph; the lines are edges, not a series"
+    },
+    "bar-chart-race": {
+      "facets": ["operator"],
+      "why": "a bar chart whose bars move by rank"
+    },
+    "pattern-palette": {
+      "facets": ["kind"],
+      "why": "a swatch sheet of patterns"
+    },
+    "sequential-color-gradient": {
+      "facets": ["kind"],
+      "why": "a color ramp shown as swatches"
+    },
+    "barley-slope-chart": {
+      "facets": ["operator"],
+      "why": "lines between two columns are the picture"
+    },
+    "categorical-color-palette": {
+      "facets": ["kind"],
+      "why": "a swatch sheet of colors"
+    },
+    "titanic-survival-unit-grid": {
+      "facets": ["operator"],
+      "why": "a table of unit grids"
+    },
+    "bottle-fill-chart": {
+      "facets": ["operator"],
+      "why": "bars filling bottles: a bar chart, the constraints only hang the art"
+    },
+    "bird-migration-e-controls": {
+      "facets": ["operator"],
+      "why": "points on a map; the spreads only lay out the controls"
+    },
+    "balloon-chart": {
+      "facets": ["kind"],
+      "why": "a chart of data in a wavy space, not a diagram"
+    },
+    "grouped-box-and-whisker-plot": {
+      "facets": ["operator"],
+      "why": "box glyphs set side by side; the lines are the whiskers"
+    },
+    "sankey-tree": {
+      "facets": ["operator"],
+      "why": "the ribbons between levels are the picture; the spreads only stack the nodes"
+    },
+    "baking-recipes": {
+      "facets": ["data"],
+      "why": "recipe steps and ingredients"
+    },
+    "ohm-parse-tree": {
+      "facets": ["data"],
+      "why": "a parse tree of a source string"
+    },
+    "dfscq-file-system-log": {
+      "facets": ["data"],
+      "why": "a log of file system operations"
+    },
+    "three-point-set-topologies": {
+      "facets": ["operator"],
+      "why": "sets placed by hand; the spread only lines the panels up"
+    },
+    "three-point-set-topologies-outline-only": {
+      "facets": ["operator"],
+      "why": "sets placed by hand; the spread only lines the panels up"
+    },
+    "gotree-radial-deep-tree": {
+      "facets": ["operator", "coord"],
+      "why": "written in GoTree's text grammar, so no constructs were found"
+    },
+    "gotree-multilevel-silhouette-tree": {
+      "facets": ["operator"],
+      "why": "a GoTree tree drawn with low-level marks"
+    }
+  },
+  "variant_groups": [
+    {
+      "lead": "stacked-bar-chart",
+      "members": [
+        "horizontal-stacked-bar-chart",
+        "normalized-stacked-bar-chart",
+        "seattle-weather-stacked-bar-chart"
+      ]
+    },
+    {
+      "lead": "stacked-area-chart",
+      "members": ["stacked-area-over-time"]
+    },
+    {
+      "lead": "stacked-monthly-sales-on-a-time-axis",
+      "members": [
+        "monthly-sales-on-a-time-axis",
+        "grouped-monthly-sales-on-a-time-axis",
+        "monthly-sales-bars",
+        "stacked-monthly-sales"
+      ]
+    },
+    {
+      "lead": "bird-migration-e-controls",
+      "members": [
+        "bird-migration-d-trails",
+        "bird-migration-c-animated",
+        "bird-migration-a-static",
+        "bird-migration-b-hover"
+      ]
+    },
+    {
+      "lead": "seattle-winter-weather-by-month",
+      "members": [
+        "seattle-rain-by-month-of-the-year",
+        "seattle-rain-by-month",
+        "seattle-rain-by-month-and-year",
+        "seattle-rain-on-a-time-axis"
+      ]
+    },
+    {
+      "lead": "stacked-bar-chart-with-labels",
+      "members": ["stacked-bar-with-centered-labels"]
+    },
+    {
+      "lead": "bar-chart",
+      "members": [
+        "simple-bar-chart",
+        "horizontal-bar-chart",
+        "aggregate-bar-chart"
+      ]
+    },
+    {
+      "lead": "three-point-set-topologies",
+      "members": ["three-point-set-topologies-outline-only"]
+    },
+    {
+      "lead": "gotree-indented-pixel-tree",
+      "members": ["gotree-indented-tree"]
+    }
+  ],
+  "hand_variants": [
+    "bird-migration-e-controls",
+    "seattle-winter-weather-by-month",
+    "stacked-monthly-sales-on-a-time-axis",
+    "bar-chart",
+    "stacked-bar-chart",
+    "stacked-area-chart",
+    "three-point-set-topologies"
+  ],
+  "index_order": {
+    "none": [
+      "gotree-sector-tree",
+      "gotree-hierarchical-sector-chart",
+      "gotree-polar-icicle",
+      "gotree-sunburst",
+      "gotree-tyre-tree",
+      "gotree-oval-treemap",
+      "gotree-indented-pixel-tree",
+      "gotree-elastic-hierarchy",
+      "gotree-slice-treemap",
+      "gotree-barcode-tree",
+      "gotree-stair-tree",
+      "gotree-beam-tree",
+      "gotree-treemap",
+      "gotree-nested-pie-tree",
+      "gotree-cascaded-treemap",
+      "gotree-dendrogram",
+      "gotree-h-tree-layout",
+      "gotree-cartesian-deep-tree",
+      "gotree-garden-layout",
+      "gotree-node-link-tree",
+      "gotree-hv-drawing",
+      "gotree-readable-tree-layout",
+      "gotree-orthogonal-tree",
+      "gotree-spiral-layout",
+      "gotree-radial-deep-tree",
+      "chartaccent-sub-saharan-africa",
+      "penguins-four-shapes",
+      "point-labels-avoiding-a-trend-line",
+      "connected-scatter-plot",
+      "colored-scatter-plot",
+      "scatter-plot-with-point-labels",
+      "scatter-plot",
+      "faceted-scatter-plot",
+      "1d-strip-plot",
+      "penguin-mass-beeswarm",
+      "penguin-mass-noise",
+      "penguin-mass-sina-plot",
+      "barley-slope-chart",
+      "circle-timeline",
+      "daily-price-line",
+      "area-chart",
+      "layered-area-chart",
+      "stacked-area-chart",
+      "streamgraph",
+      "paper-cutout-streamgraph",
+      "diverging-likert-chart",
+      "population-pyramid",
+      "diverging-likert-chart-with-gaps",
+      "waffle-chart",
+      "selective-highlight",
+      "categorical-color-palette",
+      "titanic-unit-mosaic",
+      "titanic-unit-violin",
+      "titanic-unit-column-chart",
+      "titanic-unit-histogram",
+      "sequential-color-gradient",
+      "titanic-survival-unit-grid",
+      "titanic-fare-circle-treemap",
+      "voronoi-treemap",
+      "bubble-treemap",
+      "hourly-temperature-line",
+      "line-chart",
+      "fish-pictogram-bars",
+      "stratigraphic-column",
+      "color-and-pattern",
+      "scanned-pattern-bars",
+      "sketched-pattern-bars",
+      "pattern-palette",
+      "actual-versus-projected",
+      "hatched-stacked-bars",
+      "vintage-nightingale-rose",
+      "nightingale-rose-diagram",
+      "nightingale-rose-chart",
+      "donut-chart",
+      "pie-chart",
+      "small-multiple-pie-charts",
+      "scatter-plot-with-pie-glyphs",
+      "polar-ribbon-chart",
+      "flower-chart",
+      "marginal-histogram-jointplot",
+      "hyperedges-over-a-graph",
+      "munkres-three-point-sets",
+      "python-tutor-memory-diagram",
+      "bottle-fill-chart",
+      "what-s-in-a-bottle-of-wine",
+      "ohm-parse-tree",
+      "baking-recipes",
+      "node-link-diagram",
+      "pulley-diagram",
+      "quantum-circuit-equivalence",
+      "dfscq-file-system-log",
+      "nested-boxes-tree",
+      "insertion-sort",
+      "annotated-planets",
+      "bump-chart",
+      "three-point-set-topologies",
+      "grouped-box-and-whisker-plot",
+      "stringline-chart",
+      "sankey-tree",
+      "nested-waffle-chart",
+      "icicle-chart",
+      "balloon-chart",
+      "gotree-multilevel-silhouette-tree",
+      "inner-planets-to-scale",
+      "bar-chart-with-value-labels",
+      "bar-chart-with-tooltips",
+      "grouped-bar-chart",
+      "small-multiples-with-independent-scales",
+      "bar-chart-with-negative-values",
+      "bar-chart",
+      "stacked-bar-chart",
+      "stacked-bar-chart-with-labels",
+      "ribbon-chart-with-flexible-gaps",
+      "ribbon-chart",
+      "highlighted-ribbon-chart",
+      "normalized-stacked-bar-with-labels",
+      "titanic-survival-mosaic",
+      "mosaic-chart",
+      "nested-mosaic-chart",
+      "layered-bars-and-area",
+      "violin-plot",
+      "ridgeline-chart",
+      "treemap",
+      "circle-treemap",
+      "croissant-ridgeline-of-seattle-highs-by-month",
+      "penguin-body-mass-croissant",
+      "croissant",
+      "labeled-heatmap",
+      "activity-heatmap",
+      "sunflower-equal-scale",
+      "voronoi-cells-of-a-scatterplot",
+      "us-airports-by-nearest-hub",
+      "airport-counts-in-hexagons",
+      "hexbin-of-us-airports",
+      "hexbin-of-car-mileage-and-weight",
+      "2d-histogram-of-movie-ratings",
+      "penguin-counts-by-flipper-length-and-body-mass",
+      "rating-histogram-on-a-continuous-axis",
+      "rating-histogram",
+      "histogram",
+      "seattle-winter-weather-by-month",
+      "stacked-monthly-sales-on-a-time-axis",
+      "seattle-highs-by-day-of-the-week",
+      "seattle-highs-calendar-heatmap",
+      "seattle-highs-cut-by-month",
+      "line-chart-with-end-labels",
+      "line-chart-with-inline-labels",
+      "streamgraph-with-band-labels",
+      "surplus-and-deficit-line",
+      "bar-chart-race",
+      "connected-scatter-plot-animated",
+      "gapminder-trails",
+      "gapminder-animated",
+      "bird-migration-e-controls"
+    ],
+    "operator": [
+      [
+        "tree",
+        [
+          "gotree-sector-tree",
+          "gotree-hierarchical-sector-chart",
+          "gotree-polar-icicle",
+          "gotree-sunburst",
+          "gotree-tyre-tree",
+          "gotree-oval-treemap",
+          "gotree-indented-pixel-tree",
+          "gotree-elastic-hierarchy",
+          "gotree-slice-treemap",
+          "gotree-barcode-tree",
+          "gotree-stair-tree",
+          "gotree-beam-tree",
+          "gotree-treemap",
+          "gotree-nested-pie-tree",
+          "gotree-cascaded-treemap",
+          "gotree-dendrogram",
+          "gotree-h-tree-layout",
+          "gotree-cartesian-deep-tree",
+          "gotree-garden-layout",
+          "gotree-node-link-tree",
+          "gotree-hv-drawing",
+          "gotree-readable-tree-layout",
+          "gotree-orthogonal-tree",
+          "gotree-spiral-layout",
+          "gotree-multilevel-silhouette-tree",
+          "gotree-radial-deep-tree"
+        ]
+      ],
+      [
+        "stack",
+        [
+          "nested-mosaic-chart",
+          "mosaic-chart",
+          "titanic-survival-mosaic",
+          "normalized-stacked-bar-with-labels",
+          "highlighted-ribbon-chart",
+          "ribbon-chart",
+          "ribbon-chart-with-flexible-gaps",
+          "stacked-bar-chart-with-labels",
+          "stacked-bar-chart",
+          "small-multiple-pie-charts",
+          "pie-chart",
+          "donut-chart",
+          "nightingale-rose-chart",
+          "nightingale-rose-diagram",
+          "vintage-nightingale-rose",
+          "hatched-stacked-bars",
+          "color-and-pattern",
+          "stratigraphic-column",
+          "diverging-likert-chart",
+          "population-pyramid",
+          "paper-cutout-streamgraph",
+          "streamgraph",
+          "stacked-area-chart",
+          "streamgraph-with-band-labels"
+        ]
+      ],
+      [
+        "spread",
+        [
+          "layered-bars-and-area",
+          "bar-chart-with-value-labels",
+          "bar-chart-race",
+          "what-s-in-a-bottle-of-wine",
+          "bottle-fill-chart",
+          "grouped-box-and-whisker-plot",
+          "icicle-chart",
+          "nested-waffle-chart",
+          "inner-planets-to-scale",
+          "fish-pictogram-bars",
+          "scanned-pattern-bars",
+          "sketched-pattern-bars",
+          "pattern-palette",
+          "actual-versus-projected",
+          "sequential-color-gradient",
+          "diverging-likert-chart-with-gaps",
+          "categorical-color-palette",
+          "selective-highlight",
+          "titanic-unit-mosaic",
+          "titanic-unit-violin",
+          "bar-chart-with-tooltips",
+          "grouped-bar-chart",
+          "small-multiples-with-independent-scales",
+          "bar-chart",
+          "bar-chart-with-negative-values",
+          "histogram",
+          "rating-histogram",
+          "seattle-winter-weather-by-month",
+          "seattle-highs-by-day-of-the-week"
+        ]
+      ],
+      [
+        "tile",
+        [
+          "stacked-monthly-sales-on-a-time-axis",
+          "seattle-highs-cut-by-month",
+          "seattle-highs-calendar-heatmap",
+          "rating-histogram-on-a-continuous-axis",
+          "penguin-counts-by-flipper-length-and-body-mass",
+          "2d-histogram-of-movie-ratings",
+          "hexbin-of-car-mileage-and-weight",
+          "hexbin-of-us-airports",
+          "airport-counts-in-hexagons",
+          "us-airports-by-nearest-hub",
+          "voronoi-cells-of-a-scatterplot",
+          "marginal-histogram-jointplot",
+          "croissant",
+          "penguin-body-mass-croissant",
+          "croissant-ridgeline-of-seattle-highs-by-month",
+          "treemap",
+          "labeled-heatmap",
+          "activity-heatmap",
+          "titanic-survival-unit-grid",
+          "titanic-unit-column-chart",
+          "titanic-unit-histogram",
+          "waffle-chart",
+          "voronoi-treemap"
+        ]
+      ],
+      [
+        "pack",
+        [
+          "titanic-fare-circle-treemap",
+          "circle-treemap",
+          "bubble-treemap",
+          "penguin-mass-beeswarm"
+        ]
+      ],
+      [
+        "scatter",
+        [
+          "penguin-mass-noise",
+          "penguin-mass-sina-plot",
+          "faceted-scatter-plot",
+          "1d-strip-plot",
+          "scatter-plot",
+          "scatter-plot-with-point-labels",
+          "colored-scatter-plot",
+          "point-labels-avoiding-a-trend-line",
+          "connected-scatter-plot",
+          "gapminder-animated",
+          "gapminder-trails",
+          "connected-scatter-plot-animated",
+          "bird-migration-e-controls",
+          "scatter-plot-with-pie-glyphs",
+          "polar-ribbon-chart",
+          "flower-chart",
+          "penguins-four-shapes",
+          "chartaccent-sub-saharan-africa",
+          "sunflower-equal-scale",
+          "circle-timeline"
+        ]
+      ],
+      [
+        "connect",
+        [
+          "daily-price-line",
+          "layered-area-chart",
+          "area-chart",
+          "line-chart-with-end-labels",
+          "line-chart-with-inline-labels",
+          "surplus-and-deficit-line",
+          "hourly-temperature-line",
+          "line-chart",
+          "barley-slope-chart",
+          "violin-plot",
+          "ridgeline-chart",
+          "sankey-tree",
+          "stringline-chart",
+          "bump-chart"
+        ]
+      ],
+      [
+        "layer",
+        [
+          "three-point-set-topologies",
+          "annotated-planets",
+          "insertion-sort",
+          "nested-boxes-tree",
+          "dfscq-file-system-log",
+          "quantum-circuit-equivalence",
+          "pulley-diagram",
+          "node-link-diagram",
+          "baking-recipes",
+          "ohm-parse-tree",
+          "python-tutor-memory-diagram",
+          "munkres-three-point-sets",
+          "hyperedges-over-a-graph",
+          "balloon-chart"
+        ]
+      ]
+    ],
+    "data": [
+      ["text", ["baking-recipes", "ohm-parse-tree", "dfscq-file-system-log"]],
+      [
+        "quantities",
+        [
+          "what-s-in-a-bottle-of-wine",
+          "annotated-planets",
+          "bump-chart",
+          "stringline-chart",
+          "inner-planets-to-scale",
+          "nested-waffle-chart",
+          "balloon-chart",
+          "sunflower-equal-scale"
+        ]
+      ],
+      [
+        "relations",
+        [
+          "sketched-pattern-bars",
+          "color-and-pattern",
+          "vintage-nightingale-rose",
+          "gotree-multilevel-silhouette-tree",
+          "gotree-radial-deep-tree",
+          "three-point-set-topologies",
+          "insertion-sort",
+          "quantum-circuit-equivalence",
+          "node-link-diagram",
+          "pulley-diagram",
+          "python-tutor-memory-diagram",
+          "munkres-three-point-sets",
+          "hyperedges-over-a-graph",
+          "marginal-histogram-jointplot",
+          "gotree-orthogonal-tree",
+          "gotree-node-link-tree",
+          "gotree-garden-layout",
+          "gotree-cartesian-deep-tree"
+        ]
+      ],
+      [
+        "hierarchy",
+        [
+          "gotree-h-tree-layout",
+          "gotree-hv-drawing",
+          "gotree-readable-tree-layout",
+          "gotree-dendrogram",
+          "gotree-cascaded-treemap",
+          "gotree-nested-pie-tree",
+          "gotree-treemap",
+          "gotree-beam-tree",
+          "gotree-barcode-tree",
+          "gotree-slice-treemap",
+          "gotree-stair-tree",
+          "gotree-indented-pixel-tree",
+          "gotree-oval-treemap",
+          "gotree-sector-tree",
+          "gotree-hierarchical-sector-chart",
+          "gotree-polar-icicle",
+          "gotree-sunburst",
+          "gotree-tyre-tree",
+          "gotree-spiral-layout",
+          "bubble-treemap",
+          "voronoi-treemap",
+          "titanic-fare-circle-treemap",
+          "icicle-chart",
+          "sankey-tree",
+          "treemap",
+          "circle-treemap"
+        ]
+      ],
+      [
+        "geography",
+        [
+          "bird-migration-e-controls",
+          "scatter-plot-with-pie-glyphs",
+          "airport-counts-in-hexagons",
+          "hexbin-of-us-airports",
+          "us-airports-by-nearest-hub"
+        ]
+      ],
+      [
+        "distribution",
+        [
+          "hexbin-of-car-mileage-and-weight",
+          "2d-histogram-of-movie-ratings",
+          "penguin-counts-by-flipper-length-and-body-mass",
+          "rating-histogram-on-a-continuous-axis",
+          "rating-histogram",
+          "histogram",
+          "seattle-highs-cut-by-month",
+          "gotree-elastic-hierarchy",
+          "grouped-box-and-whisker-plot",
+          "nested-boxes-tree",
+          "penguins-four-shapes",
+          "flower-chart",
+          "mosaic-chart",
+          "violin-plot",
+          "ridgeline-chart",
+          "croissant-ridgeline-of-seattle-highs-by-month",
+          "penguin-body-mass-croissant",
+          "croissant",
+          "voronoi-cells-of-a-scatterplot",
+          "1d-strip-plot",
+          "penguin-mass-beeswarm",
+          "penguin-mass-sina-plot",
+          "penguin-mass-noise",
+          "titanic-unit-violin",
+          "titanic-unit-histogram"
+        ]
+      ],
+      [
+        "categories",
+        [
+          "titanic-unit-column-chart",
+          "titanic-unit-mosaic",
+          "categorical-color-palette",
+          "selective-highlight",
+          "grouped-bar-chart",
+          "small-multiples-with-independent-scales",
+          "bar-chart",
+          "bar-chart-with-negative-values",
+          "bar-chart-with-tooltips",
+          "stacked-bar-chart",
+          "stacked-bar-chart-with-labels",
+          "ribbon-chart-with-flexible-gaps",
+          "ribbon-chart",
+          "highlighted-ribbon-chart",
+          "normalized-stacked-bar-with-labels",
+          "titanic-survival-mosaic",
+          "nested-mosaic-chart",
+          "small-multiple-pie-charts",
+          "pie-chart",
+          "donut-chart",
+          "nightingale-rose-diagram",
+          "polar-ribbon-chart",
+          "bottle-fill-chart",
+          "chartaccent-sub-saharan-africa",
+          "labeled-heatmap",
+          "activity-heatmap",
+          "sequential-color-gradient",
+          "titanic-survival-unit-grid",
+          "hatched-stacked-bars",
+          "actual-versus-projected",
+          "pattern-palette",
+          "scanned-pattern-bars",
+          "stratigraphic-column",
+          "fish-pictogram-bars",
+          "barley-slope-chart",
+          "faceted-scatter-plot",
+          "scatter-plot",
+          "scatter-plot-with-point-labels",
+          "colored-scatter-plot",
+          "point-labels-avoiding-a-trend-line",
+          "connected-scatter-plot",
+          "gapminder-animated",
+          "gapminder-trails",
+          "bar-chart-race",
+          "bar-chart-with-value-labels",
+          "waffle-chart",
+          "diverging-likert-chart-with-gaps",
+          "diverging-likert-chart",
+          "population-pyramid"
+        ]
+      ],
+      [
+        "time",
+        [
+          "paper-cutout-streamgraph",
+          "streamgraph",
+          "stacked-area-chart",
+          "layered-area-chart",
+          "area-chart",
+          "daily-price-line",
+          "circle-timeline",
+          "hourly-temperature-line",
+          "line-chart",
+          "connected-scatter-plot-animated",
+          "surplus-and-deficit-line",
+          "streamgraph-with-band-labels",
+          "line-chart-with-inline-labels",
+          "line-chart-with-end-labels",
+          "seattle-highs-calendar-heatmap",
+          "stacked-monthly-sales-on-a-time-axis",
+          "seattle-winter-weather-by-month",
+          "seattle-highs-by-day-of-the-week",
+          "layered-bars-and-area",
+          "nightingale-rose-chart"
+        ]
+      ]
+    ],
+    "grammar": [
+      [
+        "gotree",
+        [
+          "gotree-sector-tree",
+          "gotree-hierarchical-sector-chart",
+          "gotree-polar-icicle",
+          "gotree-sunburst",
+          "gotree-tyre-tree",
+          "gotree-oval-treemap",
+          "gotree-indented-pixel-tree",
+          "gotree-elastic-hierarchy",
+          "gotree-slice-treemap",
+          "gotree-barcode-tree",
+          "gotree-stair-tree",
+          "gotree-beam-tree",
+          "gotree-treemap",
+          "gotree-nested-pie-tree",
+          "gotree-cascaded-treemap",
+          "gotree-dendrogram",
+          "gotree-h-tree-layout",
+          "gotree-cartesian-deep-tree",
+          "gotree-garden-layout",
+          "gotree-node-link-tree",
+          "gotree-hv-drawing",
+          "gotree-readable-tree-layout",
+          "gotree-orthogonal-tree",
+          "gotree-spiral-layout",
+          "gotree-radial-deep-tree",
+          "gotree-multilevel-silhouette-tree"
+        ]
+      ],
+      [
+        "bluefish",
+        [
+          "inner-planets-to-scale",
+          "annotated-planets",
+          "three-point-set-topologies",
+          "python-tutor-memory-diagram",
+          "insertion-sort",
+          "quantum-circuit-equivalence",
+          "pulley-diagram",
+          "baking-recipes",
+          "ohm-parse-tree",
+          "dfscq-file-system-log"
+        ]
+      ],
+      ["piccl", ["bottle-fill-chart"]],
+      ["seaborn", ["marginal-histogram-jointplot"]],
+      [
+        "vega-lite",
+        [
+          "colored-scatter-plot",
+          "scatter-plot",
+          "1d-strip-plot",
+          "histogram",
+          "layered-bars-and-area"
+        ]
+      ],
+      [
+        "atom",
+        [
+          "titanic-survival-mosaic",
+          "titanic-unit-histogram",
+          "titanic-unit-mosaic",
+          "titanic-unit-violin",
+          "titanic-unit-column-chart",
+          "titanic-survival-unit-grid",
+          "titanic-fare-circle-treemap"
+        ]
+      ],
+      [
+        "gofish",
+        [
+          "voronoi-treemap",
+          "fish-pictogram-bars",
+          "stratigraphic-column",
+          "scanned-pattern-bars",
+          "sketched-pattern-bars",
+          "pattern-palette",
+          "actual-versus-projected",
+          "hatched-stacked-bars",
+          "color-and-pattern",
+          "vintage-nightingale-rose",
+          "nightingale-rose-diagram",
+          "nightingale-rose-chart",
+          "donut-chart",
+          "pie-chart",
+          "small-multiple-pie-charts",
+          "scatter-plot-with-pie-glyphs",
+          "polar-ribbon-chart",
+          "flower-chart",
+          "what-s-in-a-bottle-of-wine",
+          "node-link-diagram",
+          "nested-boxes-tree",
+          "hyperedges-over-a-graph",
+          "munkres-three-point-sets",
+          "grouped-box-and-whisker-plot",
+          "bump-chart",
+          "stringline-chart",
+          "sankey-tree",
+          "nested-waffle-chart",
+          "icicle-chart",
+          "balloon-chart",
+          "treemap",
+          "circle-treemap",
+          "ridgeline-chart",
+          "violin-plot",
+          "nested-mosaic-chart",
+          "mosaic-chart",
+          "normalized-stacked-bar-with-labels",
+          "highlighted-ribbon-chart",
+          "ribbon-chart",
+          "ribbon-chart-with-flexible-gaps",
+          "stacked-bar-chart-with-labels",
+          "stacked-bar-chart",
+          "bar-chart",
+          "bar-chart-with-negative-values",
+          "small-multiples-with-independent-scales",
+          "grouped-bar-chart",
+          "bar-chart-with-tooltips",
+          "barley-slope-chart",
+          "penguin-mass-sina-plot",
+          "penguin-mass-noise",
+          "penguin-mass-beeswarm",
+          "faceted-scatter-plot",
+          "scatter-plot-with-point-labels",
+          "connected-scatter-plot",
+          "point-labels-avoiding-a-trend-line",
+          "chartaccent-sub-saharan-africa",
+          "penguins-four-shapes",
+          "line-chart",
+          "hourly-temperature-line",
+          "bubble-treemap",
+          "sunflower-equal-scale",
+          "voronoi-cells-of-a-scatterplot",
+          "us-airports-by-nearest-hub",
+          "airport-counts-in-hexagons",
+          "hexbin-of-us-airports",
+          "hexbin-of-car-mileage-and-weight",
+          "2d-histogram-of-movie-ratings",
+          "penguin-counts-by-flipper-length-and-body-mass",
+          "rating-histogram-on-a-continuous-axis",
+          "rating-histogram",
+          "croissant-ridgeline-of-seattle-highs-by-month",
+          "penguin-body-mass-croissant",
+          "croissant",
+          "labeled-heatmap",
+          "activity-heatmap",
+          "sequential-color-gradient",
+          "waffle-chart",
+          "selective-highlight",
+          "categorical-color-palette",
+          "diverging-likert-chart-with-gaps",
+          "population-pyramid",
+          "diverging-likert-chart",
+          "paper-cutout-streamgraph",
+          "streamgraph",
+          "stacked-area-chart",
+          "layered-area-chart",
+          "area-chart",
+          "daily-price-line",
+          "circle-timeline",
+          "seattle-highs-by-day-of-the-week",
+          "seattle-winter-weather-by-month",
+          "stacked-monthly-sales-on-a-time-axis",
+          "seattle-highs-calendar-heatmap",
+          "seattle-highs-cut-by-month",
+          "line-chart-with-end-labels",
+          "line-chart-with-inline-labels",
+          "streamgraph-with-band-labels",
+          "surplus-and-deficit-line",
+          "bar-chart-with-value-labels"
+        ]
+      ],
+      [
+        "animated vega-lite",
+        [
+          "bar-chart-race",
+          "connected-scatter-plot-animated",
+          "gapminder-trails",
+          "gapminder-animated",
+          "bird-migration-e-controls"
+        ]
+      ]
+    ],
+    "dressing": [
+      [
+        "motion",
+        [
+          "gapminder-animated",
+          "gapminder-trails",
+          "connected-scatter-plot-animated",
+          "bar-chart-race"
+        ]
+      ],
+      ["interaction", ["bird-migration-e-controls", "bar-chart-with-tooltips"]],
+      [
+        "none",
+        [
+          "grouped-bar-chart",
+          "small-multiples-with-independent-scales",
+          "bar-chart-with-negative-values",
+          "bar-chart",
+          "stacked-bar-chart",
+          "diverging-likert-chart-with-gaps",
+          "titanic-unit-mosaic",
+          "titanic-survival-unit-grid",
+          "titanic-fare-circle-treemap",
+          "voronoi-treemap",
+          "bubble-treemap",
+          "hourly-temperature-line",
+          "line-chart",
+          "gotree-multilevel-silhouette-tree",
+          "gotree-tyre-tree",
+          "gotree-sunburst",
+          "gotree-polar-icicle",
+          "gotree-hierarchical-sector-chart",
+          "gotree-sector-tree",
+          "gotree-oval-treemap",
+          "gotree-indented-pixel-tree",
+          "gotree-elastic-hierarchy",
+          "gotree-slice-treemap",
+          "gotree-barcode-tree",
+          "gotree-stair-tree",
+          "gotree-beam-tree",
+          "gotree-treemap",
+          "gotree-nested-pie-tree",
+          "gotree-cascaded-treemap",
+          "gotree-dendrogram",
+          "gotree-h-tree-layout",
+          "gotree-cartesian-deep-tree",
+          "gotree-garden-layout",
+          "gotree-node-link-tree",
+          "gotree-hv-drawing",
+          "gotree-readable-tree-layout",
+          "gotree-orthogonal-tree",
+          "gotree-spiral-layout",
+          "gotree-radial-deep-tree",
+          "balloon-chart",
+          "icicle-chart",
+          "nested-waffle-chart",
+          "sankey-tree",
+          "inner-planets-to-scale",
+          "stringline-chart",
+          "hyperedges-over-a-graph",
+          "munkres-three-point-sets",
+          "python-tutor-memory-diagram",
+          "insertion-sort",
+          "nested-boxes-tree",
+          "dfscq-file-system-log",
+          "quantum-circuit-equivalence",
+          "node-link-diagram",
+          "ohm-parse-tree",
+          "baking-recipes",
+          "flower-chart",
+          "polar-ribbon-chart",
+          "nightingale-rose-chart",
+          "pie-chart",
+          "donut-chart",
+          "scatter-plot-with-pie-glyphs",
+          "small-multiple-pie-charts",
+          "mosaic-chart",
+          "titanic-survival-mosaic",
+          "nested-mosaic-chart",
+          "violin-plot",
+          "layered-bars-and-area",
+          "ribbon-chart",
+          "ribbon-chart-with-flexible-gaps",
+          "histogram",
+          "rating-histogram",
+          "rating-histogram-on-a-continuous-axis",
+          "penguin-counts-by-flipper-length-and-body-mass",
+          "voronoi-cells-of-a-scatterplot",
+          "marginal-histogram-jointplot",
+          "colored-scatter-plot",
+          "connected-scatter-plot",
+          "scatter-plot",
+          "faceted-scatter-plot",
+          "1d-strip-plot",
+          "penguin-mass-beeswarm",
+          "penguin-mass-noise",
+          "penguin-mass-sina-plot",
+          "barley-slope-chart",
+          "circle-timeline",
+          "seattle-highs-by-day-of-the-week",
+          "stacked-monthly-sales-on-a-time-axis",
+          "surplus-and-deficit-line"
+        ]
+      ],
+      [
+        "annotations",
+        [
+          "line-chart-with-inline-labels",
+          "line-chart-with-end-labels",
+          "daily-price-line",
+          "streamgraph-with-band-labels",
+          "normalized-stacked-bar-with-labels",
+          "stacked-bar-chart-with-labels",
+          "bar-chart-with-value-labels",
+          "grouped-box-and-whisker-plot",
+          "three-point-set-topologies",
+          "annotated-planets",
+          "what-s-in-a-bottle-of-wine",
+          "pulley-diagram",
+          "penguins-four-shapes",
+          "point-labels-avoiding-a-trend-line",
+          "scatter-plot-with-point-labels",
+          "chartaccent-sub-saharan-africa",
+          "circle-treemap",
+          "treemap",
+          "ridgeline-chart"
+        ]
+      ],
+      [
+        "axes and legends",
+        [
+          "croissant-ridgeline-of-seattle-highs-by-month",
+          "penguin-body-mass-croissant",
+          "croissant",
+          "seattle-highs-cut-by-month",
+          "seattle-winter-weather-by-month",
+          "area-chart",
+          "layered-area-chart",
+          "stacked-area-chart",
+          "streamgraph",
+          "waffle-chart",
+          "titanic-unit-violin",
+          "titanic-unit-column-chart",
+          "titanic-unit-histogram"
+        ]
+      ],
+      [
+        "color",
+        [
+          "selective-highlight",
+          "categorical-color-palette",
+          "sequential-color-gradient",
+          "nightingale-rose-diagram",
+          "diverging-likert-chart",
+          "population-pyramid",
+          "highlighted-ribbon-chart",
+          "labeled-heatmap",
+          "activity-heatmap",
+          "sunflower-equal-scale",
+          "us-airports-by-nearest-hub",
+          "airport-counts-in-hexagons",
+          "hexbin-of-us-airports",
+          "hexbin-of-car-mileage-and-weight",
+          "2d-histogram-of-movie-ratings",
+          "seattle-highs-calendar-heatmap",
+          "bump-chart"
+        ]
+      ],
+      [
+        "effects",
+        [
+          "bottle-fill-chart",
+          "paper-cutout-streamgraph",
+          "vintage-nightingale-rose",
+          "sketched-pattern-bars",
+          "scanned-pattern-bars"
+        ]
+      ],
+      [
+        "patterns",
+        [
+          "pattern-palette",
+          "actual-versus-projected",
+          "hatched-stacked-bars",
+          "color-and-pattern",
+          "stratigraphic-column",
+          "fish-pictogram-bars"
+        ]
+      ]
+    ],
+    "coord": [
+      ["geo", ["bird-migration-e-controls"]],
+      ["wavy", ["balloon-chart"]],
+      [
+        "none",
+        [
+          "inner-planets-to-scale",
+          "icicle-chart",
+          "nested-waffle-chart",
+          "sankey-tree",
+          "stringline-chart",
+          "grouped-box-and-whisker-plot",
+          "three-point-set-topologies",
+          "bump-chart",
+          "annotated-planets",
+          "insertion-sort",
+          "nested-boxes-tree",
+          "dfscq-file-system-log",
+          "quantum-circuit-equivalence",
+          "pulley-diagram",
+          "node-link-diagram",
+          "baking-recipes",
+          "ohm-parse-tree",
+          "what-s-in-a-bottle-of-wine",
+          "bottle-fill-chart",
+          "python-tutor-memory-diagram",
+          "munkres-three-point-sets",
+          "hyperedges-over-a-graph",
+          "penguins-four-shapes",
+          "chartaccent-sub-saharan-africa",
+          "point-labels-avoiding-a-trend-line",
+          "connected-scatter-plot",
+          "colored-scatter-plot",
+          "scatter-plot-with-point-labels",
+          "scatter-plot",
+          "faceted-scatter-plot",
+          "1d-strip-plot",
+          "penguin-mass-beeswarm",
+          "penguin-mass-noise",
+          "penguin-mass-sina-plot",
+          "barley-slope-chart",
+          "circle-timeline",
+          "daily-price-line",
+          "area-chart",
+          "layered-area-chart",
+          "stacked-area-chart",
+          "streamgraph",
+          "paper-cutout-streamgraph",
+          "streamgraph-with-band-labels",
+          "line-chart-with-inline-labels",
+          "line-chart-with-end-labels",
+          "surplus-and-deficit-line",
+          "connected-scatter-plot-animated",
+          "gapminder-trails",
+          "gapminder-animated",
+          "bar-chart-race",
+          "bar-chart-with-value-labels",
+          "bar-chart-with-tooltips",
+          "grouped-bar-chart",
+          "small-multiples-with-independent-scales",
+          "bar-chart-with-negative-values",
+          "bar-chart",
+          "stacked-bar-chart",
+          "stacked-bar-chart-with-labels",
+          "ribbon-chart-with-flexible-gaps",
+          "ribbon-chart",
+          "highlighted-ribbon-chart",
+          "normalized-stacked-bar-with-labels",
+          "titanic-survival-mosaic",
+          "mosaic-chart",
+          "nested-mosaic-chart",
+          "violin-plot",
+          "layered-bars-and-area",
+          "population-pyramid",
+          "diverging-likert-chart",
+          "diverging-likert-chart-with-gaps",
+          "waffle-chart",
+          "selective-highlight",
+          "categorical-color-palette",
+          "titanic-unit-mosaic",
+          "titanic-unit-violin",
+          "titanic-unit-column-chart",
+          "titanic-unit-histogram",
+          "sequential-color-gradient",
+          "titanic-survival-unit-grid",
+          "hatched-stacked-bars",
+          "actual-versus-projected",
+          "pattern-palette",
+          "sketched-pattern-bars",
+          "scanned-pattern-bars",
+          "color-and-pattern",
+          "stratigraphic-column",
+          "fish-pictogram-bars",
+          "voronoi-treemap",
+          "titanic-fare-circle-treemap",
+          "activity-heatmap",
+          "labeled-heatmap",
+          "treemap",
+          "circle-treemap",
+          "ridgeline-chart",
+          "croissant-ridgeline-of-seattle-highs-by-month",
+          "penguin-body-mass-croissant",
+          "croissant",
+          "marginal-histogram-jointplot",
+          "seattle-highs-cut-by-month",
+          "seattle-highs-calendar-heatmap",
+          "seattle-highs-by-day-of-the-week",
+          "stacked-monthly-sales-on-a-time-axis",
+          "seattle-winter-weather-by-month",
+          "histogram",
+          "rating-histogram",
+          "rating-histogram-on-a-continuous-axis",
+          "penguin-counts-by-flipper-length-and-body-mass",
+          "2d-histogram-of-movie-ratings",
+          "hexbin-of-car-mileage-and-weight",
+          "hexbin-of-us-airports",
+          "airport-counts-in-hexagons",
+          "us-airports-by-nearest-hub",
+          "voronoi-cells-of-a-scatterplot",
+          "sunflower-equal-scale",
+          "bubble-treemap",
+          "hourly-temperature-line",
+          "line-chart",
+          "gotree-orthogonal-tree",
+          "gotree-readable-tree-layout",
+          "gotree-hv-drawing",
+          "gotree-node-link-tree",
+          "gotree-garden-layout",
+          "gotree-cartesian-deep-tree",
+          "gotree-h-tree-layout",
+          "gotree-dendrogram",
+          "gotree-cascaded-treemap",
+          "gotree-nested-pie-tree",
+          "gotree-treemap",
+          "gotree-beam-tree",
+          "gotree-barcode-tree",
+          "gotree-slice-treemap",
+          "gotree-elastic-hierarchy",
+          "gotree-stair-tree",
+          "gotree-indented-pixel-tree",
+          "gotree-oval-treemap"
+        ]
+      ],
+      [
+        "polar",
+        [
+          "gotree-spiral-layout",
+          "gotree-radial-deep-tree",
+          "vintage-nightingale-rose",
+          "nightingale-rose-diagram",
+          "nightingale-rose-chart",
+          "donut-chart",
+          "pie-chart",
+          "small-multiple-pie-charts",
+          "scatter-plot-with-pie-glyphs",
+          "polar-ribbon-chart",
+          "flower-chart",
+          "gotree-multilevel-silhouette-tree",
+          "gotree-tyre-tree",
+          "gotree-sunburst",
+          "gotree-polar-icicle",
+          "gotree-hierarchical-sector-chart",
+          "gotree-sector-tree"
+        ]
+      ]
+    ],
+    "kind": [
+      [
+        "diagram",
+        [
+          "hyperedges-over-a-graph",
+          "munkres-three-point-sets",
+          "python-tutor-memory-diagram",
+          "ohm-parse-tree",
+          "baking-recipes",
+          "node-link-diagram",
+          "pulley-diagram",
+          "quantum-circuit-equivalence",
+          "dfscq-file-system-log",
+          "nested-boxes-tree",
+          "insertion-sort",
+          "annotated-planets",
+          "three-point-set-topologies",
+          "inner-planets-to-scale"
+        ]
+      ],
+      [
+        "chart",
+        [
+          "bar-chart-with-value-labels",
+          "bar-chart-race",
+          "gapminder-trails",
+          "gapminder-animated",
+          "bird-migration-e-controls",
+          "connected-scatter-plot-animated",
+          "surplus-and-deficit-line",
+          "streamgraph-with-band-labels",
+          "line-chart-with-end-labels",
+          "line-chart-with-inline-labels",
+          "hourly-temperature-line",
+          "line-chart",
+          "penguins-four-shapes",
+          "chartaccent-sub-saharan-africa",
+          "point-labels-avoiding-a-trend-line",
+          "connected-scatter-plot",
+          "colored-scatter-plot",
+          "scatter-plot-with-point-labels",
+          "scatter-plot",
+          "faceted-scatter-plot",
+          "1d-strip-plot",
+          "penguin-mass-beeswarm",
+          "penguin-mass-noise",
+          "penguin-mass-sina-plot",
+          "barley-slope-chart",
+          "circle-timeline",
+          "daily-price-line",
+          "area-chart",
+          "layered-area-chart",
+          "stacked-area-chart",
+          "streamgraph",
+          "paper-cutout-streamgraph",
+          "diverging-likert-chart",
+          "population-pyramid",
+          "diverging-likert-chart-with-gaps",
+          "waffle-chart",
+          "titanic-unit-histogram",
+          "titanic-unit-column-chart",
+          "titanic-unit-mosaic",
+          "titanic-unit-violin",
+          "selective-highlight",
+          "bar-chart-with-tooltips",
+          "grouped-bar-chart",
+          "small-multiples-with-independent-scales",
+          "bar-chart-with-negative-values",
+          "bar-chart",
+          "stacked-bar-chart",
+          "stacked-bar-chart-with-labels",
+          "ribbon-chart-with-flexible-gaps",
+          "ribbon-chart",
+          "highlighted-ribbon-chart",
+          "normalized-stacked-bar-with-labels",
+          "titanic-survival-mosaic",
+          "mosaic-chart",
+          "nested-mosaic-chart",
+          "layered-bars-and-area",
+          "violin-plot",
+          "ridgeline-chart",
+          "circle-treemap",
+          "treemap",
+          "gotree-radial-deep-tree",
+          "gotree-spiral-layout",
+          "gotree-orthogonal-tree",
+          "gotree-readable-tree-layout",
+          "gotree-hv-drawing",
+          "gotree-node-link-tree",
+          "gotree-garden-layout",
+          "gotree-cartesian-deep-tree",
+          "gotree-h-tree-layout",
+          "gotree-dendrogram",
+          "gotree-cascaded-treemap",
+          "gotree-nested-pie-tree",
+          "gotree-treemap",
+          "gotree-beam-tree",
+          "gotree-stair-tree",
+          "gotree-barcode-tree",
+          "gotree-slice-treemap",
+          "gotree-elastic-hierarchy",
+          "gotree-indented-pixel-tree",
+          "gotree-oval-treemap",
+          "gotree-sector-tree",
+          "gotree-hierarchical-sector-chart",
+          "gotree-polar-icicle",
+          "gotree-sunburst",
+          "gotree-tyre-tree",
+          "gotree-multilevel-silhouette-tree",
+          "balloon-chart",
+          "icicle-chart",
+          "nested-waffle-chart",
+          "sankey-tree",
+          "grouped-box-and-whisker-plot",
+          "stringline-chart",
+          "bump-chart",
+          "bottle-fill-chart",
+          "what-s-in-a-bottle-of-wine",
+          "marginal-histogram-jointplot",
+          "flower-chart",
+          "polar-ribbon-chart",
+          "scatter-plot-with-pie-glyphs",
+          "small-multiple-pie-charts",
+          "pie-chart",
+          "donut-chart",
+          "nightingale-rose-chart",
+          "nightingale-rose-diagram",
+          "vintage-nightingale-rose",
+          "color-and-pattern",
+          "hatched-stacked-bars",
+          "actual-versus-projected",
+          "sketched-pattern-bars",
+          "scanned-pattern-bars",
+          "stratigraphic-column",
+          "fish-pictogram-bars",
+          "voronoi-treemap",
+          "bubble-treemap",
+          "sunflower-equal-scale",
+          "voronoi-cells-of-a-scatterplot",
+          "us-airports-by-nearest-hub",
+          "airport-counts-in-hexagons",
+          "hexbin-of-us-airports",
+          "hexbin-of-car-mileage-and-weight",
+          "2d-histogram-of-movie-ratings",
+          "penguin-counts-by-flipper-length-and-body-mass",
+          "rating-histogram-on-a-continuous-axis",
+          "rating-histogram",
+          "histogram",
+          "seattle-highs-by-day-of-the-week",
+          "seattle-winter-weather-by-month",
+          "stacked-monthly-sales-on-a-time-axis",
+          "seattle-highs-calendar-heatmap",
+          "seattle-highs-cut-by-month",
+          "croissant",
+          "penguin-body-mass-croissant",
+          "croissant-ridgeline-of-seattle-highs-by-month",
+          "labeled-heatmap",
+          "activity-heatmap",
+          "titanic-fare-circle-treemap",
+          "titanic-survival-unit-grid"
+        ]
+      ],
+      [
+        "other",
+        [
+          "sequential-color-gradient",
+          "categorical-color-palette",
+          "pattern-palette"
+        ]
+      ]
+    ]
+  },
+  "featured": [
+    "stacked-bar-chart",
+    "population-pyramid",
+    "grouped-bar-chart",
+    "streamgraph",
+    "bump-chart",
+    "ridgeline-chart",
+    "scatter-plot-with-pie-glyphs",
+    "penguin-mass-beeswarm",
+    "croissant",
+    "activity-heatmap",
+    "titanic-unit-mosaic",
+    "hexbin-of-us-airports",
+    "seattle-highs-calendar-heatmap",
+    "circle-timeline",
+    "stacked-area-chart",
+    "nightingale-rose-chart",
+    "polar-ribbon-chart",
+    "what-s-in-a-bottle-of-wine",
+    "gotree-sunburst",
+    "bubble-treemap",
+    "gotree-node-link-tree",
+    "python-tutor-memory-diagram",
+    "pulley-diagram",
+    "quantum-circuit-equivalence",
+    "chartaccent-sub-saharan-africa",
+    "line-chart-with-end-labels",
+    "penguins-four-shapes",
+    "gapminder-trails",
+    "bar-chart-race",
+    "bird-migration-e-controls",
+    "paper-cutout-streamgraph",
+    "stratigraphic-column"
+  ],
+  "works": {
+    "stacked-bar-chart": {
+      "operator": "stack",
+      "operators": ["stack", "spread"],
+      "scores": {
+        "stack": 2.0,
+        "spread": 1.5
+      },
+      "coord": "none",
+      "data": ["categories", "quantities"],
+      "dressing": [],
+      "grammar": "gofish",
+      "constructs": ["chart", "rect", "spread", "stack"],
+      "kind": "chart",
+      "similar": [
+        "stacked-bar-chart-with-labels",
+        "bar-chart-with-tooltips",
+        "bar-chart-with-negative-values",
+        "bar-chart"
+      ],
+      "pc": [
+        -0.3501, 0.3532, -0.1751, 0.2451, -0.0662, 0.2036, -0.1758, 0.0499,
+        0.0889
+      ]
+    },
+    "population-pyramid": {
+      "operator": "stack",
+      "operators": ["stack", "spread"],
+      "scores": {
+        "stack": 2.0,
+        "spread": 1.5
+      },
+      "coord": "none",
+      "data": ["categories", "quantities"],
+      "dressing": ["color", "axes and legends"],
+      "grammar": "gofish",
+      "constructs": [
+        "Color",
+        "Color.palette",
+        "Domain",
+        "Domain.discrete",
+        "Trait",
+        "Trait.diverging",
+        "Unit",
+        "chart",
+        "field",
+        "rect",
+        "spread",
+        "stack"
+      ],
+      "kind": "chart",
+      "similar": [
+        "diverging-likert-chart",
+        "diverging-likert-chart-with-gaps",
+        "titanic-fare-circle-treemap",
+        "voronoi-treemap"
+      ],
+      "pc": [
+        -0.2396, 0.1392, -0.1146, -0.0584, 0.0061, 0.031, 0.1751, 0.0307, 0.045
+      ]
+    },
+    "grouped-bar-chart": {
+      "operator": "spread",
+      "operators": ["spread"],
+      "scores": {
+        "spread": 2.12
+      },
+      "coord": "none",
+      "data": ["categories", "quantities"],
+      "dressing": [],
+      "grammar": "gofish",
+      "constructs": ["chart", "rect", "spread"],
+      "kind": "chart",
+      "similar": [
+        "small-multiples-with-independent-scales",
+        "bar-chart-with-negative-values",
+        "bar-chart-with-tooltips",
+        "bar-chart"
+      ],
+      "pc": [
+        -0.3579, 0.3948, -0.1568, 0.1707, 0.3107, 0.0645, -0.3774, -0.019,
+        -0.0415
+      ]
+    },
+    "diverging-likert-chart": {
+      "operator": "stack",
+      "operators": ["stack", "spread"],
+      "scores": {
+        "stack": 2.0,
+        "spread": 1.5
+      },
+      "coord": "none",
+      "data": ["categories", "quantities"],
+      "dressing": ["color", "axes and legends"],
+      "grammar": "gofish",
+      "constructs": [
+        "Color",
+        "Color.palette",
+        "Domain",
+        "Domain.discrete",
+        "Trait",
+        "Trait.diverging",
+        "Unit",
+        "chart",
+        "rect",
+        "spread",
+        "stack"
+      ],
+      "kind": "chart",
+      "similar": [
+        "population-pyramid",
+        "diverging-likert-chart-with-gaps",
+        "titanic-fare-circle-treemap",
+        "voronoi-treemap"
+      ],
+      "pc": [
+        -0.2292, 0.1614, -0.0984, -0.0829, 0.0262, 0.0454, 0.1894, 0.0221,
+        0.0448
+      ]
+    },
+    "streamgraph": {
+      "operator": "stack",
+      "operators": ["stack", "connect"],
+      "scores": {
+        "stack": 2.0,
+        "connect": 2.0
+      },
+      "coord": "none",
+      "data": ["time", "categories", "quantities"],
+      "dressing": ["axes and legends"],
+      "grammar": "gofish",
+      "constructs": [
+        "Baseline",
+        "Baseline.wiggle",
+        "Unit",
+        "Unit.time",
+        "chart",
+        "ribbon",
+        "stack"
+      ],
+      "kind": "chart",
+      "similar": [
+        "layered-area-chart",
+        "stacked-area-chart",
+        "paper-cutout-streamgraph",
+        "area-chart"
+      ],
+      "pc": [
+        -0.2114, 0.0041, -0.1371, -0.1877, -0.0367, 0.2999, 0.3244, 0.1138,
+        0.2216
+      ]
+    },
+    "bump-chart": {
+      "operator": "connect",
+      "operators": ["connect", "spread", "layer"],
+      "scores": {
+        "layer": 0.5,
+        "connect": 2.0,
+        "spread": 1.5
+      },
+      "coord": "none",
+      "data": ["quantities"],
+      "dressing": ["color"],
+      "grammar": "gofish",
+      "constructs": [
+        ".name()",
+        ".relate()",
+        ".sortBy()",
+        "ellipse",
+        "layer",
+        "line",
+        "map",
+        "spread",
+        "v"
+      ],
+      "kind": "chart",
+      "similar": [
+        "three-point-set-topologies",
+        "stringline-chart",
+        "annotated-planets",
+        "grouped-box-and-whisker-plot"
+      ],
+      "pc": [
+        0.046, -0.1199, 0.3746, 0.1928, 0.1918, 0.0755, 0.0442, 0.0464, -0.2569
+      ]
+    },
+    "ridgeline-chart": {
+      "operator": "connect",
+      "operators": ["connect", "spread", "layer"],
+      "scores": {
+        "layer": 0.5,
+        "connect": 3.0,
+        "spread": 2.12
+      },
+      "coord": "none",
+      "data": ["time", "distribution", "categories", "quantities"],
+      "dressing": ["annotations"],
+      "grammar": "gofish",
+      "constructs": [
+        ".density()",
+        ".domain()",
+        ".label()",
+        ".layer()",
+        ".zOrder()",
+        "Spacing",
+        "Spacing.pitch",
+        "Unit",
+        "chart",
+        "datum",
+        "derive",
+        "field",
+        "kde",
+        "layer",
+        "rect",
+        "ribbon",
+        "spread"
+      ],
+      "kind": "chart",
+      "similar": [
+        "circle-treemap",
+        "treemap",
+        "violin-plot",
+        "gotree-radial-deep-tree"
+      ],
+      "pc": [
+        -0.0165, -0.1037, 0.0153, 0.0459, -0.1558, 0.0314, 0.0204, 0.1393,
+        0.0564
+      ]
+    },
+    "line-chart": {
+      "operator": "connect",
+      "operators": ["connect"],
+      "scores": {
+        "connect": 2.0
+      },
+      "coord": "none",
+      "data": ["time", "quantities"],
+      "dressing": [],
+      "grammar": "gofish",
+      "constructs": ["chart", "line"],
+      "kind": "chart",
+      "similar": [
+        "hourly-temperature-line",
+        "bubble-treemap",
+        "penguins-four-shapes",
+        "chartaccent-sub-saharan-africa"
+      ],
+      "pc": [
+        -0.0366, 0.0085, 0.1941, -0.2854, 0.0433, 0.1046, 0.0608, -0.0601,
+        0.0134
+      ]
+    },
+    "scatter-plot-with-pie-glyphs": {
+      "operator": "scatter",
+      "operators": ["scatter", "stack"],
+      "scores": {
+        "scatter": 2.0,
+        "stack": 2.0
+      },
+      "coord": "polar",
+      "data": ["geography", "categories", "quantities"],
+      "dressing": [],
+      "grammar": "gofish",
+      "constructs": [
+        ".normalize()",
+        "Coord",
+        "Coord.clock",
+        "chart",
+        "field",
+        "join",
+        "rect",
+        "scatter",
+        "stack"
+      ],
+      "kind": "chart",
+      "similar": [
+        "small-multiple-pie-charts",
+        "donut-chart",
+        "pie-chart",
+        "nightingale-rose-chart"
+      ],
+      "pc": [
+        -0.0488, 0.0514, 0.007, 0.1123, -0.5991, 0.1506, -0.1384, -0.3309,
+        0.0306
+      ]
+    },
+    "penguin-mass-beeswarm": {
+      "operator": "pack",
+      "operators": ["pack", "scatter", "spread"],
+      "scores": {
+        "pack": 2.0,
+        "scatter": 2.0,
+        "spread": 1.5
+      },
+      "coord": "none",
+      "data": ["distribution", "categories", "quantities"],
+      "dressing": [],
+      "grammar": "gofish",
+      "constructs": [
+        "Overlap",
+        "Overlap.separate",
+        "chart",
+        "circle",
+        "scatter",
+        "spread"
+      ],
+      "kind": "chart",
+      "similar": [
+        "penguin-mass-noise",
+        "penguin-mass-sina-plot",
+        "1d-strip-plot",
+        "faceted-scatter-plot"
+      ],
+      "pc": [
+        -0.1752, 0.2064, 0.1063, -0.318, 0.123, -0.0726, -0.1518, -0.1652,
+        0.1244
+      ]
+    },
+    "croissant": {
+      "operator": "tile",
+      "operators": ["tile", "connect", "layer"],
+      "scores": {
+        "layer": 0.5,
+        "tile": 3.0,
+        "connect": 2.0
+      },
+      "coord": "none",
+      "data": ["distribution", "categories", "quantities"],
+      "dressing": ["axes and legends"],
+      "grammar": "gofish",
+      "constructs": [
+        ".bin()",
+        ".density()",
+        ".domain()",
+        "Binning",
+        "Binning.quantiles",
+        "Dist",
+        "Dist.normal",
+        "chart",
+        "circle",
+        "layer",
+        "partition",
+        "ribbon"
+      ],
+      "kind": "chart",
+      "similar": [
+        "penguin-body-mass-croissant",
+        "croissant-ridgeline-of-seattle-highs-by-month",
+        "circle-treemap",
+        "gotree-radial-deep-tree"
+      ],
+      "pc": [
+        -0.0048, -0.2325, 0.0258, -0.0459, -0.0745, -0.2005, 0.0697, 0.0542,
+        0.0838
+      ]
+    },
+    "violin-plot": {
+      "operator": "connect",
+      "operators": ["connect", "stack", "spread"],
+      "scores": {
+        "stack": 2.0,
+        "connect": 3.0,
+        "spread": 1.5
+      },
+      "coord": "none",
+      "data": ["distribution", "categories", "quantities"],
+      "dressing": [],
+      "grammar": "gofish",
+      "constructs": [
+        ".density()",
+        ".domain()",
+        "Baseline",
+        "Baseline.middle",
+        "chart",
+        "derive",
+        "field",
+        "kde",
+        "ribbon",
+        "spread",
+        "stack"
+      ],
+      "kind": "chart",
+      "similar": [
+        "layered-bars-and-area",
+        "ridgeline-chart",
+        "highlighted-ribbon-chart",
+        "treemap"
+      ],
+      "pc": [
+        -0.1061, -0.0274, -0.0403, 0.1281, -0.1801, 0.0228, 0.0809, 0.2276,
+        0.1446
+      ]
+    },
+    "activity-heatmap": {
+      "operator": "tile",
+      "operators": ["tile"],
+      "scores": {
+        "tile": 2.0
+      },
+      "coord": "none",
+      "data": ["categories", "quantities"],
+      "dressing": ["color"],
+      "grammar": "gofish",
+      "constructs": ["Color", "Color.gradient", "chart", "rect", "table"],
+      "kind": "chart",
+      "similar": [
+        "titanic-fare-circle-treemap",
+        "sequential-color-gradient",
+        "voronoi-treemap",
+        "titanic-survival-unit-grid"
+      ],
+      "pc": [
+        -0.1765, 0.1474, -0.0446, -0.0918, 0.0168, -0.2557, 0.2123, -0.0753,
+        0.005
+      ]
+    },
+    "titanic-unit-mosaic": {
+      "operator": "spread",
+      "operators": ["spread"],
+      "scores": {
+        "spread": 2.12
+      },
+      "coord": "none",
+      "data": ["categories", "quantities"],
+      "dressing": [],
+      "grammar": "atom",
+      "constructs": [
+        "Color",
+        "Color.palette",
+        "chart",
+        "circle",
+        "derive",
+        "spread"
+      ],
+      "kind": "chart",
+      "similar": [
+        "titanic-unit-histogram",
+        "titanic-unit-column-chart",
+        "titanic-unit-violin",
+        "categorical-color-palette"
+      ],
+      "pc": [
+        -0.3103, 0.351, -0.0517, 0.0203, 0.1306, -0.161, 0.0561, 0.1125, -0.0096
+      ]
+    },
+    "hexbin-of-us-airports": {
+      "operator": "tile",
+      "operators": ["tile"],
+      "scores": {
+        "tile": 3.0
+      },
+      "coord": "none",
+      "data": ["geography", "distribution", "categories", "quantities"],
+      "dressing": ["color"],
+      "grammar": "gofish",
+      "constructs": [
+        ".bin()",
+        ".count()",
+        "Binning",
+        "Binning.hex",
+        "Color",
+        "Color.gradient",
+        "chart",
+        "field",
+        "partition",
+        "region",
+        "struct"
+      ],
+      "kind": "chart",
+      "similar": [
+        "hexbin-of-car-mileage-and-weight",
+        "2d-histogram-of-movie-ratings",
+        "airport-counts-in-hexagons",
+        "us-airports-by-nearest-hub"
+      ],
+      "pc": [
+        -0.0536, -0.2699, -0.0754, 0.0297, -0.1512, -0.6113, 0.0681, -0.0638,
+        0.056
+      ]
+    },
+    "waffle-chart": {
+      "operator": "tile",
+      "operators": ["tile", "spread"],
+      "scores": {
+        "tile": 2.5,
+        "spread": 2.12
+      },
+      "coord": "none",
+      "data": ["categories", "quantities"],
+      "dressing": ["axes and legends"],
+      "grammar": "gofish",
+      "constructs": ["chart", "chunk", "derive", "rect", "repeat", "spread"],
+      "kind": "chart",
+      "similar": [
+        "titanic-unit-mosaic",
+        "titanic-unit-violin",
+        "titanic-unit-histogram",
+        "diverging-likert-chart-with-gaps"
+      ],
+      "pc": [
+        -0.2544, 0.2731, -0.0628, 0.0219, 0.1561, -0.0588, -0.0154, 0.0161,
+        -0.0174
+      ]
+    },
+    "seattle-highs-calendar-heatmap": {
+      "operator": "tile",
+      "operators": ["tile"],
+      "scores": {
+        "tile": 2.0
+      },
+      "coord": "none",
+      "data": ["time", "categories", "quantities"],
+      "dressing": ["color", "axes and legends"],
+      "grammar": "gofish",
+      "constructs": [
+        ".bin()",
+        "Calendar",
+        "Calendar.month",
+        "Calendar.week",
+        "Calendar.weekday",
+        "Calendar.year",
+        "Color",
+        "Color.gradient",
+        "Unit",
+        "Unit.time",
+        "chart",
+        "field",
+        "rect",
+        "table"
+      ],
+      "kind": "chart",
+      "similar": [
+        "seattle-highs-cut-by-month",
+        "seattle-highs-by-day-of-the-week",
+        "seattle-winter-weather-by-month",
+        "stacked-monthly-sales-on-a-time-axis"
+      ],
+      "pc": [
+        -0.1398, -0.5224, -0.376, -0.047, 0.0851, -0.0598, 0.0735, -0.0826,
+        -0.0682
+      ]
+    },
+    "circle-timeline": {
+      "operator": "scatter",
+      "operators": ["scatter", "spread"],
+      "scores": {
+        "scatter": 2.0,
+        "spread": 1.5
+      },
+      "coord": "none",
+      "data": ["time", "categories", "quantities"],
+      "dressing": [],
+      "grammar": "gofish",
+      "constructs": [
+        "Unit",
+        "Unit.time",
+        "chart",
+        "circle",
+        "scatter",
+        "spread"
+      ],
+      "kind": "chart",
+      "similar": [
+        "daily-price-line",
+        "layered-area-chart",
+        "barley-slope-chart",
+        "penguin-mass-beeswarm"
+      ],
+      "pc": [
+        -0.2455, -0.0029, -0.076, -0.4152, 0.1862, 0.2042, -0.0507, -0.041,
+        0.1859
+      ]
+    },
+    "stacked-area-over-time": {
+      "operator": "stack",
+      "operators": ["stack", "connect"],
+      "scores": {
+        "stack": 2.0,
+        "connect": 2.0
+      },
+      "coord": "none",
+      "data": ["time", "categories", "quantities"],
+      "dressing": [],
+      "grammar": "gofish",
+      "constructs": [
+        "Curve",
+        "Curve.linear",
+        "Unit",
+        "Unit.time",
+        "chart",
+        "ribbon",
+        "stack"
+      ],
+      "kind": "chart",
+      "variantOf": "stacked-area-chart",
+      "similar": [
+        "layered-area-chart",
+        "area-chart",
+        "streamgraph",
+        "line-chart-with-end-labels"
+      ],
+      "pc": [
+        -0.1281, -0.0286, -0.1678, -0.2493, -0.0201, 0.3402, 0.2194, 0.2157,
+        0.0916
+      ]
+    },
+    "monthly-sales-on-a-time-axis": {
+      "operator": "tile",
+      "operators": ["tile"],
+      "scores": {
+        "tile": 2.0
+      },
+      "coord": "none",
+      "data": ["time", "categories", "quantities"],
+      "dressing": [],
+      "grammar": "gofish",
+      "constructs": [
+        ".bin()",
+        "Calendar",
+        "Calendar.month",
+        "Calendar.year",
+        "Unit",
+        "Unit.time",
+        "chart",
+        "field",
+        "partition",
+        "rect"
+      ],
+      "kind": "chart",
+      "variantOf": "stacked-monthly-sales-on-a-time-axis",
+      "similar": [
+        "seattle-winter-weather-by-month",
+        "seattle-highs-by-day-of-the-week",
+        "seattle-highs-calendar-heatmap",
+        "seattle-highs-cut-by-month"
+      ],
+      "pc": [
+        -0.1552, -0.6515, -0.4631, -0.0441, 0.1419, 0.0671, -0.0399, -0.1182,
+        -0.0828
+      ]
+    },
+    "nightingale-rose-chart": {
+      "operator": "stack",
+      "operators": ["stack", "spread"],
+      "scores": {
+        "stack": 2.0,
+        "spread": 1.5
+      },
+      "coord": "polar",
+      "data": ["time", "categories", "quantities"],
+      "dressing": [],
+      "grammar": "gofish",
+      "constructs": [
+        "Coord",
+        "Coord.clock",
+        "chart",
+        "derive",
+        "rect",
+        "spread",
+        "stack"
+      ],
+      "kind": "chart",
+      "similar": [
+        "nightingale-rose-diagram",
+        "pie-chart",
+        "donut-chart",
+        "vintage-nightingale-rose"
+      ],
+      "pc": [
+        -0.2002, 0.291, -0.0976, 0.1101, -0.3064, 0.1763, 0.0383, -0.385, 0.0003
+      ]
+    },
+    "polar-ribbon-chart": {
+      "operator": "scatter",
+      "operators": ["scatter", "stack", "connect", "layer"],
+      "scores": {
+        "layer": 0.5,
+        "scatter": 2.0,
+        "stack": 2.0,
+        "connect": 2.0
+      },
+      "coord": "polar",
+      "data": ["categories", "quantities"],
+      "dressing": [],
+      "grammar": "gofish",
+      "constructs": [
+        ".name()",
+        ".translate()",
+        "Coord",
+        "Coord.clock",
+        "chart",
+        "field",
+        "group",
+        "layer",
+        "rect",
+        "ribbon",
+        "scatter",
+        "selectAll",
+        "stack"
+      ],
+      "kind": "chart",
+      "similar": [
+        "flower-chart",
+        "ridgeline-chart",
+        "treemap",
+        "circle-treemap"
+      ],
+      "pc": [
+        -0.063, -0.0359, 0.1883, 0.058, -0.2877, 0.2292, 0.0122, -0.1775, 0.158
+      ]
+    },
+    "what-s-in-a-bottle-of-wine": {
+      "operator": "spread",
+      "operators": ["layer", "spread"],
+      "scores": {
+        "layer": 2.12,
+        "spread": 1.5
+      },
+      "coord": "none",
+      "data": ["quantities"],
+      "dressing": ["annotations"],
+      "grammar": "gofish",
+      "constructs": [
+        ".cut()",
+        ".layer()",
+        ".name()",
+        ".relate()",
+        "Constraint",
+        "Constraint.align",
+        "Constraint.distribute",
+        "chart",
+        "image",
+        "layer",
+        "spread",
+        "text"
+      ],
+      "kind": "chart",
+      "similar": [
+        "ohm-parse-tree",
+        "dfscq-file-system-log",
+        "node-link-diagram",
+        "pulley-diagram"
+      ],
+      "pc": [
+        0.022, -0.1919, 0.4885, 0.316, 0.195, 0.0855, 0.0136, -0.044, 0.1924
+      ]
+    },
+    "flower-chart": {
+      "operator": "scatter",
+      "operators": ["scatter", "stack", "layer"],
+      "scores": {
+        "layer": 1.5,
+        "scatter": 2.0,
+        "stack": 2.0
+      },
+      "coord": "polar",
+      "data": ["distribution", "categories", "quantities"],
+      "dressing": [],
+      "grammar": "gofish",
+      "constructs": [
+        ".name()",
+        ".normalize()",
+        ".relate()",
+        "Constraint",
+        "Constraint.align",
+        "Coord",
+        "Coord.polar",
+        "chart",
+        "color",
+        "field",
+        "layer",
+        "petal",
+        "rect",
+        "scatter",
+        "stack"
+      ],
+      "kind": "chart",
+      "similar": [
+        "polar-ribbon-chart",
+        "python-tutor-memory-diagram",
+        "munkres-three-point-sets",
+        "hyperedges-over-a-graph"
+      ],
+      "pc": [
+        -0.0192, -0.12, 0.2915, 0.2673, -0.2061, 0.0946, -0.0254, -0.1946, 0.168
+      ]
+    },
+    "gotree-sunburst": {
+      "operator": "tree",
+      "operators": ["tree"],
+      "scores": {
+        "tree": 4.41
+      },
+      "coord": "polar",
+      "data": ["hierarchy", "quantities"],
+      "dressing": [],
+      "grammar": "gotree",
+      "constructs": [
+        "Coord",
+        "Coord.clock",
+        "datum",
+        "rect",
+        "tree.combine",
+        "tree.tree"
+      ],
+      "kind": "chart",
+      "similar": [
+        "gotree-hierarchical-sector-chart",
+        "gotree-polar-icicle",
+        "gotree-sector-tree",
+        "gotree-tyre-tree"
+      ],
+      "pc": [
+        0.6228, 0.162, -0.1674, 0.1005, -0.2074, 0.1251, -0.005, -0.3972,
+        -0.0569
+      ]
+    },
+    "bubble-treemap": {
+      "operator": "pack",
+      "operators": ["pack", "layer"],
+      "scores": {
+        "layer": 1.06,
+        "pack": 4.24
+      },
+      "coord": "none",
+      "data": ["hierarchy", "categories", "quantities"],
+      "dressing": [],
+      "grammar": "gofish",
+      "constructs": [
+        "Shape",
+        "Shape.fillet",
+        "chart",
+        "circle",
+        "enclose",
+        "pack"
+      ],
+      "kind": "chart",
+      "similar": [
+        "voronoi-treemap",
+        "hourly-temperature-line",
+        "line-chart",
+        "fish-pictogram-bars"
+      ],
+      "pc": [
+        -0.1039, 0.0883, 0.1422, -0.1516, 0.0845, -0.0632, 0.1468, -0.155,
+        0.0807
+      ]
+    },
+    "gotree-node-link-tree": {
+      "operator": "tree",
+      "operators": ["tree"],
+      "scores": {
+        "tree": 4.41
+      },
+      "coord": "none",
+      "data": ["hierarchy", "relations"],
+      "dressing": [],
+      "grammar": "gotree",
+      "constructs": [
+        "Curve",
+        "Curve.linear",
+        "circle",
+        "tree.combine",
+        "tree.tree"
+      ],
+      "kind": "chart",
+      "similar": [
+        "gotree-garden-layout",
+        "gotree-cartesian-deep-tree",
+        "gotree-h-tree-layout",
+        "gotree-hv-drawing"
+      ],
+      "pc": [
+        0.7027, 0.1132, -0.1232, -0.1426, 0.0708, -0.0405, 0.0044, 0.1992,
+        0.0256
+      ]
+    },
+    "voronoi-treemap": {
+      "operator": "tile",
+      "operators": ["tile", "layer"],
+      "scores": {
+        "layer": 0.75,
+        "tile": 3.54
+      },
+      "coord": "none",
+      "data": ["hierarchy", "categories", "quantities"],
+      "dressing": [],
+      "grammar": "gofish",
+      "constructs": [
+        "Shape",
+        "Shape.oval",
+        "Tiling",
+        "Tiling.voronoi",
+        "chart",
+        "enclose",
+        "region",
+        "tile"
+      ],
+      "kind": "chart",
+      "similar": [
+        "bubble-treemap",
+        "titanic-fare-circle-treemap",
+        "diverging-likert-chart",
+        "population-pyramid"
+      ],
+      "pc": [
+        -0.1207, 0.0914, 0.0608, -0.0964, 0.0157, -0.0742, 0.1824, -0.0922,
+        0.0034
+      ]
+    },
+    "python-tutor-memory-diagram": {
+      "operator": "layer",
+      "operators": ["layer"],
+      "scores": {},
+      "coord": "none",
+      "data": ["relations"],
+      "dressing": [],
+      "grammar": "bluefish",
+      "constructs": [".name()", ".path()"],
+      "kind": "diagram",
+      "similar": [
+        "munkres-three-point-sets",
+        "bottle-fill-chart",
+        "hyperedges-over-a-graph",
+        "what-s-in-a-bottle-of-wine"
+      ],
+      "pc": [
+        0.0778, -0.1741, 0.3733, 0.2062, 0.1161, 0.0523, 0.1115, -0.0353, 0.0319
+      ]
+    },
+    "pulley-diagram": {
+      "operator": "layer",
+      "operators": ["layer", "connect"],
+      "scores": {
+        "layer": 3.54,
+        "connect": 2.83
+      },
+      "coord": "none",
+      "data": ["relations"],
+      "dressing": ["annotations"],
+      "grammar": "bluefish",
+      "constructs": [
+        ".name()",
+        ".relate()",
+        ".zOrder()",
+        "Constraint",
+        "Constraint.align",
+        "Constraint.distribute",
+        "Constraint.zAbove",
+        "Constraint.zBelow",
+        "circle",
+        "createMark",
+        "layer",
+        "line",
+        "polygon",
+        "rect",
+        "text"
+      ],
+      "kind": "diagram",
+      "similar": [
+        "node-link-diagram",
+        "what-s-in-a-bottle-of-wine",
+        "quantum-circuit-equivalence",
+        "ohm-parse-tree"
+      ],
+      "pc": [
+        0.0714, -0.2224, 0.5375, 0.2372, 0.2052, 0.081, 0.0238, -0.06, 0.1898
+      ]
+    },
+    "quantum-circuit-equivalence": {
+      "operator": "layer",
+      "operators": ["layer", "connect", "spread"],
+      "scores": {
+        "layer": 6.72,
+        "connect": 2.83,
+        "spread": 2.12
+      },
+      "coord": "none",
+      "data": ["distribution", "relations"],
+      "dressing": [],
+      "grammar": "bluefish",
+      "constructs": [
+        ".hidden()",
+        ".name()",
+        ".relate()",
+        ".zOrder()",
+        "Constraint",
+        "Constraint.align",
+        "Shape",
+        "Shape.box",
+        "circle",
+        "createMark",
+        "createName",
+        "enclose",
+        "layer",
+        "line",
+        "rect",
+        "ref",
+        "spread",
+        "text"
+      ],
+      "kind": "diagram",
+      "similar": [
+        "dfscq-file-system-log",
+        "pulley-diagram",
+        "what-s-in-a-bottle-of-wine",
+        "node-link-diagram"
+      ],
+      "pc": [
+        0.0624, -0.1761, 0.533, 0.2617, 0.276, 0.0815, 0.0187, -0.0618, 0.1491
+      ]
+    },
+    "hyperedges-over-a-graph": {
+      "operator": "layer",
+      "operators": ["connect", "layer"],
+      "scores": {
+        "layer": 1.46,
+        "connect": 2.0
+      },
+      "coord": "none",
+      "data": ["relations"],
+      "dressing": [],
+      "grammar": "gofish",
+      "constructs": [
+        ".name()",
+        ".relate()",
+        "Shape",
+        "Shape.spine",
+        "circle",
+        "enclose",
+        "layer",
+        "line"
+      ],
+      "kind": "diagram",
+      "similar": [
+        "munkres-three-point-sets",
+        "penguins-four-shapes",
+        "python-tutor-memory-diagram",
+        "chartaccent-sub-saharan-africa"
+      ],
+      "pc": [
+        0.0755, -0.1642, 0.4203, 0.0221, 0.094, 0.0101, 0.1147, -0.0783, 0.0786
+      ]
+    },
+    "chartaccent-sub-saharan-africa": {
+      "operator": "scatter",
+      "operators": ["scatter", "layer"],
+      "scores": {
+        "layer": 0.75,
+        "scatter": 2.0
+      },
+      "coord": "none",
+      "data": ["categories", "quantities"],
+      "dressing": ["annotations"],
+      "grammar": "gofish",
+      "constructs": [
+        ".layer()",
+        ".name()",
+        "Color",
+        "Color.palette",
+        "Shape",
+        "Shape.blob",
+        "chart",
+        "circle",
+        "enclose",
+        "filter",
+        "project",
+        "scatter",
+        "selectAll"
+      ],
+      "kind": "chart",
+      "similar": [
+        "penguins-four-shapes",
+        "hourly-temperature-line",
+        "line-chart",
+        "circle-treemap"
+      ],
+      "pc": [
+        -0.031, -0.0282, 0.3007, -0.0976, -0.0636, -0.0338, 0.0424, 0.0386,
+        0.0991
+      ]
+    },
+    "line-chart-with-end-labels": {
+      "operator": "connect",
+      "operators": ["connect"],
+      "scores": {
+        "connect": 2.0
+      },
+      "coord": "none",
+      "data": ["time", "categories", "quantities"],
+      "dressing": ["annotations", "axes and legends"],
+      "grammar": "gofish",
+      "constructs": [
+        ".label()",
+        "Placement",
+        "Placement.end",
+        "Unit",
+        "Unit.time",
+        "chart",
+        "group",
+        "line"
+      ],
+      "kind": "chart",
+      "similar": [
+        "line-chart-with-inline-labels",
+        "streamgraph-with-band-labels",
+        "surplus-and-deficit-line",
+        "streamgraph"
+      ],
+      "pc": [
+        -0.0365, -0.2232, 0.0207, -0.241, -0.0498, 0.2344, 0.1375, 0.1385,
+        0.0985
+      ]
+    },
+    "penguins-four-shapes": {
+      "operator": "scatter",
+      "operators": ["scatter", "layer"],
+      "scores": {
+        "layer": 0.75,
+        "scatter": 2.0
+      },
+      "coord": "none",
+      "data": ["distribution", "categories", "quantities"],
+      "dressing": ["annotations"],
+      "grammar": "gofish",
+      "constructs": [
+        ".layer()",
+        ".name()",
+        "Shape",
+        "Shape.blob",
+        "Shape.box",
+        "Shape.hull",
+        "Shape.spine",
+        "chart",
+        "circle",
+        "enclose",
+        "group",
+        "scatter",
+        "selectAll"
+      ],
+      "kind": "chart",
+      "similar": [
+        "chartaccent-sub-saharan-africa",
+        "hyperedges-over-a-graph",
+        "munkres-three-point-sets",
+        "hourly-temperature-line"
+      ],
+      "pc": [
+        0.0096, -0.0842, 0.3345, -0.0939, -0.0171, 0.0267, 0.0229, -0.0341,
+        0.1122
+      ]
+    },
+    "labeled-heatmap": {
+      "operator": "tile",
+      "operators": ["tile"],
+      "scores": {
+        "tile": 2.0
+      },
+      "coord": "none",
+      "data": ["categories", "quantities"],
+      "dressing": ["annotations", "color"],
+      "grammar": "gofish",
+      "constructs": [
+        ".label()",
+        "Color",
+        "Color.gradient",
+        "chart",
+        "rect",
+        "table"
+      ],
+      "kind": "chart",
+      "similar": [
+        "circle-treemap",
+        "treemap",
+        "titanic-fare-circle-treemap",
+        "gotree-radial-deep-tree"
+      ],
+      "pc": [
+        -0.0574, 0.0001, 0.0208, 0.0004, -0.1082, -0.2373, 0.157, 0.076, 0.0383
+      ]
+    },
+    "gapminder-trails": {
+      "operator": "scatter",
+      "operators": ["scatter", "connect", "layer"],
+      "scores": {
+        "layer": 0.5,
+        "scatter": 2.83,
+        "connect": 2.0
+      },
+      "coord": "none",
+      "data": ["categories", "quantities"],
+      "dressing": ["motion"],
+      "grammar": "animated vega-lite",
+      "constructs": [
+        ".history()",
+        ".layer()",
+        ".sequence()",
+        ".transition()",
+        ".zOrder()",
+        "Animation",
+        "Animation.tween",
+        "Curve",
+        "Curve.monotone",
+        "chart",
+        "circle",
+        "layer",
+        "line",
+        "live",
+        "scatter",
+        "text",
+        "time",
+        "timer"
+      ],
+      "kind": "chart",
+      "similar": [
+        "gapminder-animated",
+        "connected-scatter-plot-animated",
+        "bar-chart-race",
+        "bird-migration-e-controls"
+      ],
+      "pc": [
+        0.0858, -0.0992, 0.3394, -0.3627, -0.1812, 0.0249, -0.2941, 0.2484,
+        -0.2371
+      ]
+    },
+    "bar-chart-race": {
+      "operator": "spread",
+      "operators": ["scatter", "spread"],
+      "scores": {
+        "scatter": 2.0,
+        "spread": 1.5
+      },
+      "coord": "none",
+      "data": ["categories", "quantities"],
+      "dressing": ["annotations", "axes and legends", "motion"],
+      "grammar": "animated vega-lite",
+      "constructs": [
+        ".label()",
+        ".layer()",
+        ".sequence()",
+        ".transition()",
+        ".zOrder()",
+        "Curve",
+        "Curve.linear",
+        "chart",
+        "field",
+        "live",
+        "rect",
+        "scatter",
+        "spread",
+        "text",
+        "time",
+        "timer"
+      ],
+      "kind": "chart",
+      "similar": [
+        "connected-scatter-plot-animated",
+        "gapminder-animated",
+        "gapminder-trails",
+        "bird-migration-e-controls"
+      ],
+      "pc": [
+        0.0467, -0.088, 0.2265, -0.206, -0.1996, 0.0448, -0.3236, 0.3215,
+        -0.2746
+      ]
+    },
+    "bird-migration-d-trails": {
+      "operator": "scatter",
+      "operators": ["scatter", "layer"],
+      "scores": {
+        "layer": 0.5,
+        "scatter": 2.0
+      },
+      "coord": "geo",
+      "data": ["geography", "categories", "quantities"],
+      "dressing": ["axes and legends", "motion"],
+      "grammar": "animated vega-lite",
+      "constructs": [
+        ".history()",
+        ".layer()",
+        ".sequence()",
+        "Coord",
+        "Coord.geo",
+        "chart",
+        "circle",
+        "layer",
+        "polygon",
+        "scatter",
+        "time",
+        "timer"
+      ],
+      "kind": "chart",
+      "variantOf": "bird-migration-e-controls",
+      "similar": [
+        "gapminder-animated",
+        "connected-scatter-plot-animated",
+        "bar-chart-race",
+        "gapminder-trails"
+      ],
+      "pc": [
+        0.0496, -0.0699, 0.2863, -0.3237, -0.2943, 0.0239, -0.3019, 0.0914,
+        -0.3487
+      ]
+    },
+    "connected-scatter-plot-animated": {
+      "operator": "scatter",
+      "operators": ["scatter", "connect"],
+      "scores": {
+        "scatter": 2.0,
+        "connect": 2.0
+      },
+      "coord": "none",
+      "data": ["time", "categories", "quantities"],
+      "dressing": ["motion"],
+      "grammar": "animated vega-lite",
+      "constructs": [
+        ".history()",
+        ".sequence()",
+        "Curve",
+        "Curve.linear",
+        "chart",
+        "line",
+        "scatter",
+        "time",
+        "timer"
+      ],
+      "kind": "chart",
+      "similar": [
+        "gapminder-trails",
+        "bar-chart-race",
+        "gapminder-animated",
+        "bird-migration-e-controls"
+      ],
+      "pc": [
+        0.102, -0.0797, 0.2281, -0.3366, -0.1796, 0.0271, -0.2295, 0.2312,
+        -0.3113
+      ]
+    },
+    "paper-cutout-streamgraph": {
+      "operator": "stack",
+      "operators": ["stack", "connect"],
+      "scores": {
+        "stack": 2.0,
+        "connect": 2.0
+      },
+      "coord": "none",
+      "data": ["time", "categories", "quantities"],
+      "dressing": ["effects", "axes and legends"],
+      "grammar": "gofish",
+      "constructs": [
+        "Baseline",
+        "Baseline.wiggle",
+        "Color",
+        "Color.palette",
+        "Effect",
+        "Effect.shadow",
+        "Unit",
+        "Unit.time",
+        "chart",
+        "ribbon",
+        "stack"
+      ],
+      "kind": "chart",
+      "similar": [
+        "streamgraph",
+        "layered-area-chart",
+        "area-chart",
+        "stacked-area-chart"
+      ],
+      "pc": [
+        -0.2449, 0.0819, -0.1325, -0.1597, -0.032, 0.1947, 0.4138, 0.124, 0.1731
+      ]
+    },
+    "pattern-palette": {
+      "operator": "spread",
+      "operators": ["spread"],
+      "scores": {
+        "spread": 2.12
+      },
+      "coord": "none",
+      "data": ["categories", "quantities"],
+      "dressing": ["patterns", "color"],
+      "grammar": "gofish",
+      "constructs": [
+        "Color",
+        "Color.palette",
+        "Pattern",
+        "Pattern.cross",
+        "Pattern.dots",
+        "Pattern.lines",
+        "chart",
+        "rect",
+        "spread"
+      ],
+      "kind": "other",
+      "similar": [
+        "sketched-pattern-bars",
+        "scanned-pattern-bars",
+        "actual-versus-projected",
+        "hatched-stacked-bars"
+      ],
+      "pc": [
+        -0.2347, 0.2941, -0.036, -0.1128, 0.1773, -0.1164, 0.3599, -0.111,
+        -0.3263
+      ]
+    },
+    "stratigraphic-column": {
+      "operator": "stack",
+      "operators": ["stack", "layer"],
+      "scores": {
+        "layer": 0.71,
+        "stack": 2.0
+      },
+      "coord": "none",
+      "data": ["categories", "quantities"],
+      "dressing": ["patterns", "axes and legends"],
+      "grammar": "gofish",
+      "constructs": [
+        "Color",
+        "Color.palette",
+        "Pattern",
+        "Pattern.dots",
+        "Pattern.repeat",
+        "Pattern.solid",
+        "chart",
+        "circle",
+        "layer",
+        "rect",
+        "stack"
+      ],
+      "kind": "chart",
+      "similar": [
+        "actual-versus-projected",
+        "scanned-pattern-bars",
+        "sketched-pattern-bars",
+        "pattern-palette"
+      ],
+      "pc": [
+        -0.1779, 0.2103, 0.0425, -0.1578, 0.1003, -0.0879, 0.3117, -0.1117,
+        -0.1743
+      ]
+    },
+    "sequential-color-gradient": {
+      "operator": "spread",
+      "operators": ["spread"],
+      "scores": {
+        "spread": 1.5
+      },
+      "coord": "none",
+      "data": ["categories", "quantities"],
+      "dressing": ["color"],
+      "grammar": "gofish",
+      "constructs": ["Color", "Color.gradient", "chart", "rect", "spread"],
+      "kind": "other",
+      "similar": [
+        "titanic-survival-unit-grid",
+        "titanic-unit-histogram",
+        "titanic-unit-column-chart",
+        "titanic-unit-mosaic"
+      ],
+      "pc": [
+        -0.2814, 0.2694, -0.1122, 0.0108, 0.0722, -0.2393, 0.084, -0.0448,
+        0.0122
+      ]
+    },
+    "munkres-three-point-sets": {
+      "operator": "layer",
+      "operators": ["layer", "spread"],
+      "scores": {
+        "layer": 1.56,
+        "spread": 1.5
+      },
+      "coord": "none",
+      "data": ["relations"],
+      "dressing": [],
+      "grammar": "gofish",
+      "constructs": [
+        ".name()",
+        ".relate()",
+        "Shape",
+        "Shape.oval",
+        "Shape.spine",
+        "circle",
+        "enclose",
+        "layer",
+        "spread"
+      ],
+      "kind": "diagram",
+      "similar": [
+        "hyperedges-over-a-graph",
+        "python-tutor-memory-diagram",
+        "penguins-four-shapes",
+        "bottle-fill-chart"
+      ],
+      "pc": [
+        0.0525, -0.1208, 0.3651, 0.0921, 0.1175, -0.0064, 0.0935, -0.0826,
+        0.0718
+      ]
+    },
+    "small-multiples-with-independent-scales": {
+      "operator": "spread",
+      "operators": ["spread"],
+      "scores": {
+        "spread": 2.12
+      },
+      "coord": "none",
+      "data": ["categories", "quantities"],
+      "dressing": [],
+      "grammar": "gofish",
+      "constructs": ["chart", "rect", "spread"],
+      "kind": "chart",
+      "similar": [
+        "grouped-bar-chart",
+        "bar-chart-with-negative-values",
+        "bar-chart",
+        "bar-chart-with-tooltips"
+      ],
+      "pc": [
+        -0.3609, 0.3904, -0.1622, 0.1599, 0.3082, 0.0644, -0.3788, -0.022,
+        -0.0335
+      ]
+    },
+    "area-chart": {
+      "operator": "connect",
+      "operators": ["connect"],
+      "scores": {
+        "connect": 2.0
+      },
+      "coord": "none",
+      "data": ["time", "quantities"],
+      "dressing": ["axes and legends"],
+      "grammar": "gofish",
+      "constructs": ["Unit", "Unit.time", "chart", "ribbon"],
+      "kind": "chart",
+      "similar": [
+        "layered-area-chart",
+        "stacked-area-chart",
+        "streamgraph",
+        "streamgraph-with-band-labels"
+      ],
+      "pc": [
+        -0.1662, -0.1787, -0.1647, -0.2755, 0.0446, 0.3673, 0.2969, 0.1243,
+        0.2037
+      ]
+    },
+    "stacked-area-chart": {
+      "operator": "stack",
+      "operators": ["stack", "connect"],
+      "scores": {
+        "stack": 2.0,
+        "connect": 2.0
+      },
+      "coord": "none",
+      "data": ["time", "categories", "quantities"],
+      "dressing": ["axes and legends"],
+      "grammar": "gofish",
+      "constructs": ["Unit", "Unit.time", "chart", "ribbon", "stack"],
+      "kind": "chart",
+      "similar": [
+        "layered-area-chart",
+        "streamgraph",
+        "area-chart",
+        "paper-cutout-streamgraph"
+      ],
+      "pc": [
+        -0.2552, -0.0643, -0.2165, -0.1915, -0.0534, 0.3991, 0.3052, 0.1119,
+        0.246
+      ]
+    },
+    "layered-area-chart": {
+      "operator": "connect",
+      "operators": ["connect"],
+      "scores": {
+        "connect": 2.0
+      },
+      "coord": "none",
+      "data": ["time", "categories", "quantities"],
+      "dressing": ["axes and legends"],
+      "grammar": "gofish",
+      "constructs": ["Unit", "Unit.time", "chart", "group", "ribbon"],
+      "kind": "chart",
+      "similar": [
+        "area-chart",
+        "streamgraph",
+        "stacked-area-chart",
+        "paper-cutout-streamgraph"
+      ],
+      "pc": [
+        -0.2039, -0.0915, -0.1343, -0.2927, 0.0436, 0.346, 0.2739, 0.0984, 0.187
+      ]
+    },
+    "connected-scatter-plot": {
+      "operator": "scatter",
+      "operators": ["scatter", "connect"],
+      "scores": {
+        "scatter": 2.0,
+        "connect": 2.0
+      },
+      "coord": "none",
+      "data": ["categories", "quantities"],
+      "dressing": [],
+      "grammar": "gofish",
+      "constructs": [".layer()", "chart", "circle", "line", "scatter"],
+      "kind": "chart",
+      "similar": [
+        "point-labels-avoiding-a-trend-line",
+        "scatter-plot-with-point-labels",
+        "colored-scatter-plot",
+        "line-chart"
+      ],
+      "pc": [
+        0.009, -0.0291, 0.3339, -0.4917, -0.1023, -0.0071, -0.2278, 0.0052,
+        0.1225
+      ]
+    },
+    "penguin-body-mass-croissant": {
+      "operator": "tile",
+      "operators": ["tile", "connect", "layer"],
+      "scores": {
+        "layer": 0.5,
+        "tile": 3.0,
+        "connect": 3.0
+      },
+      "coord": "none",
+      "data": ["distribution", "categories", "quantities"],
+      "dressing": ["axes and legends"],
+      "grammar": "gofish",
+      "constructs": [
+        ".bin()",
+        ".density()",
+        ".domain()",
+        "Binning",
+        "Binning.quantiles",
+        "chart",
+        "circle",
+        "derive",
+        "field",
+        "kde",
+        "layer",
+        "partition",
+        "ribbon"
+      ],
+      "kind": "chart",
+      "similar": [
+        "croissant-ridgeline-of-seattle-highs-by-month",
+        "croissant",
+        "circle-treemap",
+        "ridgeline-chart"
+      ],
+      "pc": [
+        -0.0417, -0.2284, -0.0047, -0.0047, -0.1288, -0.238, 0.0706, 0.0951,
+        0.1222
+      ]
+    },
+    "croissant-ridgeline-of-seattle-highs-by-month": {
+      "operator": "tile",
+      "operators": ["tile", "connect", "spread", "layer"],
+      "scores": {
+        "layer": 0.5,
+        "tile": 3.0,
+        "connect": 3.0,
+        "spread": 1.5
+      },
+      "coord": "none",
+      "data": ["time", "distribution", "categories", "quantities"],
+      "dressing": ["axes and legends"],
+      "grammar": "gofish",
+      "constructs": [
+        ".bin()",
+        ".density()",
+        ".domain()",
+        "Binning",
+        "Binning.quantiles",
+        "Dist",
+        "Dist.normal",
+        "Spacing",
+        "Spacing.pitch",
+        "chart",
+        "circle",
+        "derive",
+        "field",
+        "kde",
+        "layer",
+        "partition",
+        "ribbon",
+        "spread"
+      ],
+      "kind": "chart",
+      "similar": [
+        "penguin-body-mass-croissant",
+        "croissant",
+        "circle-treemap",
+        "ridgeline-chart"
+      ],
+      "pc": [
+        -0.0366, -0.2173, -0.0201, 0.0235, -0.1079, -0.2025, 0.0397, 0.106,
+        0.0823
+      ]
+    },
+    "seattle-highs-cut-by-month": {
+      "operator": "tile",
+      "operators": ["tile", "connect", "layer"],
+      "scores": {
+        "layer": 0.5,
+        "tile": 2.0,
+        "connect": 2.0
+      },
+      "coord": "none",
+      "data": ["time", "distribution", "categories", "quantities"],
+      "dressing": ["axes and legends"],
+      "grammar": "gofish",
+      "constructs": [
+        ".bin()",
+        "Calendar",
+        "Calendar.month",
+        "Calendar.year",
+        "Dist",
+        "Dist.normal",
+        "Unit",
+        "Unit.time",
+        "chart",
+        "field",
+        "layer",
+        "partition",
+        "ribbon",
+        "text"
+      ],
+      "kind": "chart",
+      "similar": [
+        "seattle-highs-by-day-of-the-week",
+        "seattle-highs-calendar-heatmap",
+        "seattle-winter-weather-by-month",
+        "stacked-monthly-sales-on-a-time-axis"
+      ],
+      "pc": [
+        -0.1082, -0.5527, -0.2605, -0.036, 0.0862, 0.022, 0.0268, -0.0487,
+        -0.0191
+      ]
+    },
+    "faceted-scatter-plot": {
+      "operator": "scatter",
+      "operators": ["scatter", "spread"],
+      "scores": {
+        "scatter": 2.0,
+        "spread": 1.5
+      },
+      "coord": "none",
+      "data": ["categories", "quantities"],
+      "dressing": [],
+      "grammar": "gofish",
+      "constructs": ["chart", "circle", "scatter", "spread"],
+      "kind": "chart",
+      "similar": [
+        "penguin-mass-beeswarm",
+        "1d-strip-plot",
+        "penguin-mass-sina-plot",
+        "penguin-mass-noise"
+      ],
+      "pc": [
+        -0.2308, 0.2281, 0.0997, -0.4112, 0.0958, -0.0927, -0.2845, -0.1351,
+        0.235
+      ]
+    },
+    "barley-slope-chart": {
+      "operator": "connect",
+      "operators": ["spread", "scatter", "connect"],
+      "scores": {
+        "scatter": 2.0,
+        "connect": 2.0,
+        "spread": 2.12
+      },
+      "coord": "none",
+      "data": ["categories", "quantities"],
+      "dressing": [],
+      "grammar": "gofish",
+      "constructs": ["chart", "line", "scatter", "spread"],
+      "kind": "chart",
+      "similar": [
+        "penguin-mass-sina-plot",
+        "penguin-mass-noise",
+        "penguin-mass-beeswarm",
+        "faceted-scatter-plot"
+      ],
+      "pc": [
+        -0.2528, 0.224, 0.1124, -0.2599, 0.1523, 0.047, -0.2724, -0.102, 0.0845
+      ]
+    },
+    "scatter-plot-with-point-labels": {
+      "operator": "scatter",
+      "operators": ["scatter"],
+      "scores": {
+        "scatter": 2.0
+      },
+      "coord": "none",
+      "data": ["categories", "quantities"],
+      "dressing": ["annotations"],
+      "grammar": "gofish",
+      "constructs": [".label()", "chart", "circle", "scatter"],
+      "kind": "chart",
+      "similar": [
+        "colored-scatter-plot",
+        "connected-scatter-plot",
+        "scatter-plot",
+        "point-labels-avoiding-a-trend-line"
+      ],
+      "pc": [
+        -0.0148, -0.014, 0.2311, -0.4498, -0.1137, -0.151, -0.2386, -0.0542,
+        0.2752
+      ]
+    },
+    "line-chart-with-inline-labels": {
+      "operator": "connect",
+      "operators": ["connect"],
+      "scores": {
+        "connect": 2.0
+      },
+      "coord": "none",
+      "data": ["time", "categories", "quantities"],
+      "dressing": ["annotations", "axes and legends"],
+      "grammar": "gofish",
+      "constructs": [
+        ".label()",
+        "Placement",
+        "Placement.along",
+        "Unit",
+        "Unit.time",
+        "chart",
+        "group",
+        "line"
+      ],
+      "kind": "chart",
+      "similar": [
+        "line-chart-with-end-labels",
+        "streamgraph-with-band-labels",
+        "surplus-and-deficit-line",
+        "streamgraph"
+      ],
+      "pc": [
+        -0.0308, -0.2103, 0.0342, -0.224, -0.0488, 0.2229, 0.139, 0.1394, 0.1028
+      ]
+    },
+    "streamgraph-with-band-labels": {
+      "operator": "stack",
+      "operators": ["stack", "connect"],
+      "scores": {
+        "stack": 2.0,
+        "connect": 2.0
+      },
+      "coord": "none",
+      "data": ["time", "categories", "quantities"],
+      "dressing": ["annotations", "axes and legends"],
+      "grammar": "gofish",
+      "constructs": [
+        ".label()",
+        "Baseline",
+        "Baseline.wiggle",
+        "Unit",
+        "Unit.time",
+        "chart",
+        "ribbon",
+        "stack"
+      ],
+      "kind": "chart",
+      "similar": [
+        "line-chart-with-inline-labels",
+        "line-chart-with-end-labels",
+        "area-chart",
+        "layered-area-chart"
+      ],
+      "pc": [
+        -0.0879, -0.1377, -0.0762, -0.1026, -0.1427, 0.2962, 0.2675, 0.2446,
+        0.2297
+      ]
+    },
+    "point-labels-avoiding-a-trend-line": {
+      "operator": "scatter",
+      "operators": ["scatter", "connect"],
+      "scores": {
+        "scatter": 2.0,
+        "connect": 2.0
+      },
+      "coord": "none",
+      "data": ["categories", "quantities"],
+      "dressing": ["annotations"],
+      "grammar": "gofish",
+      "constructs": [
+        ".label()",
+        ".layer()",
+        ".name()",
+        "chart",
+        "circle",
+        "line",
+        "scatter",
+        "selectAll"
+      ],
+      "kind": "chart",
+      "similar": [
+        "connected-scatter-plot",
+        "colored-scatter-plot",
+        "penguins-four-shapes",
+        "line-chart"
+      ],
+      "pc": [
+        0.0122, -0.0792, 0.3344, -0.293, -0.0928, 0.017, -0.1231, 0.0236, 0.1741
+      ]
+    },
+    "pie-chart": {
+      "operator": "stack",
+      "operators": ["stack"],
+      "scores": {
+        "stack": 2.0
+      },
+      "coord": "polar",
+      "data": ["categories", "quantities"],
+      "dressing": [],
+      "grammar": "gofish",
+      "constructs": ["Coord", "Coord.clock", "chart", "rect", "stack"],
+      "kind": "chart",
+      "similar": [
+        "donut-chart",
+        "nightingale-rose-chart",
+        "nightingale-rose-diagram",
+        "scatter-plot-with-pie-glyphs"
+      ],
+      "pc": [
+        -0.1327, 0.2348, -0.0638, 0.087, -0.4102, 0.2505, 0.0501, -0.5114,
+        -0.0311
+      ]
+    },
+    "donut-chart": {
+      "operator": "stack",
+      "operators": ["stack"],
+      "scores": {
+        "stack": 2.0
+      },
+      "coord": "polar",
+      "data": ["categories", "quantities"],
+      "dressing": [],
+      "grammar": "gofish",
+      "constructs": ["Coord", "Coord.clock", "chart", "rect", "stack"],
+      "kind": "chart",
+      "similar": [
+        "pie-chart",
+        "nightingale-rose-chart",
+        "nightingale-rose-diagram",
+        "scatter-plot-with-pie-glyphs"
+      ],
+      "pc": [
+        -0.1268, 0.233, -0.0563, 0.0794, -0.4085, 0.2473, 0.0479, -0.5143,
+        -0.0262
+      ]
+    },
+    "small-multiple-pie-charts": {
+      "operator": "stack",
+      "operators": ["stack", "spread"],
+      "scores": {
+        "stack": 2.0,
+        "spread": 1.5
+      },
+      "coord": "polar",
+      "data": ["categories", "quantities"],
+      "dressing": [],
+      "grammar": "gofish",
+      "constructs": [
+        ".normalize()",
+        "Coord",
+        "Coord.clock",
+        "chart",
+        "field",
+        "rect",
+        "spread",
+        "stack"
+      ],
+      "kind": "chart",
+      "similar": [
+        "scatter-plot-with-pie-glyphs",
+        "pie-chart",
+        "donut-chart",
+        "nightingale-rose-chart"
+      ],
+      "pc": [
+        -0.1037, 0.1158, -0.087, 0.3284, -0.5385, 0.2068, -0.1039, -0.3241,
+        -0.0417
+      ]
+    },
+    "penguin-mass-noise": {
+      "operator": "scatter",
+      "operators": ["scatter", "spread"],
+      "scores": {
+        "scatter": 3.0,
+        "spread": 1.5
+      },
+      "coord": "none",
+      "data": ["distribution", "categories", "quantities"],
+      "dressing": [],
+      "grammar": "gofish",
+      "constructs": [
+        "Overlap",
+        "Overlap.noise",
+        "chart",
+        "circle",
+        "scatter",
+        "spread"
+      ],
+      "kind": "chart",
+      "similar": [
+        "penguin-mass-sina-plot",
+        "penguin-mass-beeswarm",
+        "barley-slope-chart",
+        "1d-strip-plot"
+      ],
+      "pc": [
+        -0.1741, 0.2052, 0.1016, -0.3213, 0.1353, -0.081, -0.1596, -0.1414,
+        0.1192
+      ]
+    },
+    "penguin-mass-sina-plot": {
+      "operator": "scatter",
+      "operators": ["scatter", "spread"],
+      "scores": {
+        "scatter": 3.0,
+        "spread": 1.5
+      },
+      "coord": "none",
+      "data": ["distribution", "categories", "quantities"],
+      "dressing": [],
+      "grammar": "gofish",
+      "constructs": [
+        "Overlap",
+        "Overlap.sina",
+        "chart",
+        "circle",
+        "scatter",
+        "spread"
+      ],
+      "kind": "chart",
+      "similar": [
+        "penguin-mass-noise",
+        "penguin-mass-beeswarm",
+        "barley-slope-chart",
+        "1d-strip-plot"
+      ],
+      "pc": [
+        -0.1737, 0.2054, 0.1018, -0.3226, 0.1349, -0.0797, -0.1598, -0.1407,
+        0.1208
+      ]
+    },
+    "sunflower-equal-scale": {
+      "operator": "scatter",
+      "operators": ["scatter"],
+      "scores": {
+        "scatter": 2.0
+      },
+      "coord": "none",
+      "data": ["quantities"],
+      "dressing": ["color"],
+      "grammar": "gofish",
+      "constructs": ["Color", "Color.gradient", "chart", "circle", "scatter"],
+      "kind": "chart",
+      "similar": [
+        "penguin-mass-beeswarm",
+        "bubble-treemap",
+        "activity-heatmap",
+        "voronoi-treemap"
+      ],
+      "pc": [
+        -0.1861, 0.1386, 0.0421, -0.3775, -0.0118, -0.2684, 0.08, -0.1268, 0.174
+      ]
+    },
+    "hatched-stacked-bars": {
+      "operator": "stack",
+      "operators": ["stack", "spread"],
+      "scores": {
+        "stack": 2.0,
+        "spread": 1.5
+      },
+      "coord": "none",
+      "data": ["categories", "quantities"],
+      "dressing": ["patterns", "color"],
+      "grammar": "gofish",
+      "constructs": [
+        "Color",
+        "Color.palette",
+        "Pattern",
+        "Pattern.dots",
+        "Pattern.lines",
+        "chart",
+        "rect",
+        "spread",
+        "stack"
+      ],
+      "kind": "chart",
+      "similar": [
+        "actual-versus-projected",
+        "pattern-palette",
+        "scanned-pattern-bars",
+        "sketched-pattern-bars"
+      ],
+      "pc": [
+        -0.2625, 0.3185, -0.0538, -0.0649, 0.0965, -0.0851, 0.3704, -0.0699,
+        -0.2775
+      ]
+    },
+    "color-and-pattern": {
+      "operator": "stack",
+      "operators": ["stack", "spread"],
+      "scores": {
+        "stack": 2.0,
+        "spread": 1.5
+      },
+      "coord": "none",
+      "data": ["relations", "categories"],
+      "dressing": ["patterns", "color"],
+      "grammar": "gofish",
+      "constructs": [
+        "Pattern",
+        "Pattern.dots",
+        "Pattern.lines",
+        "chart",
+        "rect",
+        "spread",
+        "stack"
+      ],
+      "kind": "chart",
+      "similar": [
+        "actual-versus-projected",
+        "scanned-pattern-bars",
+        "sketched-pattern-bars",
+        "pattern-palette"
+      ],
+      "pc": [
+        -0.2255, 0.2745, -0.0369, -0.0828, 0.1056, -0.0371, 0.3186, -0.1246,
+        -0.2869
+      ]
+    },
+    "actual-versus-projected": {
+      "operator": "spread",
+      "operators": ["spread"],
+      "scores": {
+        "spread": 1.5
+      },
+      "coord": "none",
+      "data": ["categories", "quantities"],
+      "dressing": ["patterns"],
+      "grammar": "gofish",
+      "constructs": [
+        "Color",
+        "Color.palette",
+        "Pattern",
+        "Pattern.lines",
+        "Pattern.solid",
+        "chart",
+        "rect",
+        "spread"
+      ],
+      "kind": "chart",
+      "similar": [
+        "pattern-palette",
+        "hatched-stacked-bars",
+        "color-and-pattern",
+        "scanned-pattern-bars"
+      ],
+      "pc": [
+        -0.2263, 0.2779, -0.0391, -0.0962, 0.1409, -0.1223, 0.3401, -0.0764,
+        -0.2656
+      ]
+    },
+    "fish-pictogram-bars": {
+      "operator": "spread",
+      "operators": ["spread", "layer"],
+      "scores": {
+        "layer": 0.5,
+        "spread": 1.5
+      },
+      "coord": "none",
+      "data": ["categories", "quantities"],
+      "dressing": ["patterns"],
+      "grammar": "gofish",
+      "constructs": [
+        "Pattern",
+        "Pattern.repeat",
+        "chart",
+        "circle",
+        "ellipse",
+        "layer",
+        "polygon",
+        "rect",
+        "spread"
+      ],
+      "kind": "chart",
+      "similar": [
+        "stratigraphic-column",
+        "voronoi-treemap",
+        "color-and-pattern",
+        "titanic-fare-circle-treemap"
+      ],
+      "pc": [
+        -0.1483, 0.1693, 0.0935, -0.1435, 0.1406, -0.0368, 0.1031, -0.1146,
+        -0.2106
+      ]
+    },
+    "node-link-diagram": {
+      "operator": "layer",
+      "operators": ["layer", "connect"],
+      "scores": {
+        "layer": 5.24,
+        "connect": 2.83
+      },
+      "coord": "none",
+      "data": ["relations"],
+      "dressing": [],
+      "grammar": "gofish",
+      "constructs": [
+        ".name()",
+        ".relate()",
+        ".zOrder()",
+        "Constraint",
+        "Constraint.align",
+        "Constraint.distribute",
+        "createMark",
+        "createName",
+        "layer",
+        "line",
+        "rect",
+        "ref",
+        "text"
+      ],
+      "kind": "diagram",
+      "similar": [
+        "ohm-parse-tree",
+        "what-s-in-a-bottle-of-wine",
+        "baking-recipes",
+        "pulley-diagram"
+      ],
+      "pc": [
+        0.0765, -0.2288, 0.5363, 0.3081, 0.236, 0.0948, 0.0616, -0.0669, 0.2008
+      ]
+    },
+    "rating-histogram": {
+      "operator": "spread",
+      "operators": ["spread", "tile"],
+      "scores": {
+        "tile": 1.0,
+        "spread": 1.5
+      },
+      "coord": "none",
+      "data": ["distribution", "categories", "quantities"],
+      "dressing": [],
+      "grammar": "gofish",
+      "constructs": [
+        ".bin()",
+        ".count()",
+        "Binning",
+        "Binning.step",
+        "chart",
+        "field",
+        "rect",
+        "spread"
+      ],
+      "kind": "chart",
+      "similar": [
+        "rating-histogram-on-a-continuous-axis",
+        "penguin-counts-by-flipper-length-and-body-mass",
+        "2d-histogram-of-movie-ratings",
+        "histogram"
+      ],
+      "pc": [
+        -0.1353, -0.241, -0.1518, 0.2182, -0.0624, -0.4152, -0.2157, -0.0137,
+        0.0109
+      ]
+    },
+    "monthly-sales-bars": {
+      "operator": "spread",
+      "operators": ["spread"],
+      "scores": {
+        "spread": 1.5
+      },
+      "coord": "none",
+      "data": ["time", "categories", "quantities"],
+      "dressing": [],
+      "grammar": "gofish",
+      "constructs": [
+        ".bin()",
+        "Calendar",
+        "Calendar.month",
+        "Calendar.year",
+        "Unit",
+        "Unit.time",
+        "chart",
+        "field",
+        "rect",
+        "spread"
+      ],
+      "kind": "chart",
+      "variantOf": "stacked-monthly-sales-on-a-time-axis",
+      "similar": [
+        "seattle-winter-weather-by-month",
+        "seattle-highs-by-day-of-the-week",
+        "seattle-highs-calendar-heatmap",
+        "seattle-highs-cut-by-month"
+      ],
+      "pc": [
+        -0.1775, -0.6202, -0.4865, -0.0193, 0.181, 0.1531, -0.0889, -0.0905,
+        -0.0956
+      ]
+    },
+    "stacked-monthly-sales": {
+      "operator": "stack",
+      "operators": ["stack", "spread"],
+      "scores": {
+        "stack": 2.0,
+        "spread": 1.5
+      },
+      "coord": "none",
+      "data": ["time", "categories", "quantities"],
+      "dressing": [],
+      "grammar": "gofish",
+      "constructs": [
+        ".bin()",
+        "Calendar",
+        "Calendar.month",
+        "Calendar.year",
+        "Unit",
+        "Unit.time",
+        "chart",
+        "field",
+        "rect",
+        "spread",
+        "stack"
+      ],
+      "kind": "chart",
+      "variantOf": "stacked-monthly-sales-on-a-time-axis",
+      "similar": [
+        "seattle-winter-weather-by-month",
+        "seattle-highs-by-day-of-the-week",
+        "seattle-highs-cut-by-month",
+        "seattle-highs-calendar-heatmap"
+      ],
+      "pc": [
+        -0.2069, -0.5761, -0.4932, 0.0407, 0.1068, 0.1923, -0.088, -0.0561,
+        -0.062
+      ]
+    },
+    "rating-histogram-on-a-continuous-axis": {
+      "operator": "tile",
+      "operators": ["tile"],
+      "scores": {
+        "tile": 3.0
+      },
+      "coord": "none",
+      "data": ["distribution", "categories", "quantities"],
+      "dressing": [],
+      "grammar": "gofish",
+      "constructs": [
+        ".bin()",
+        ".count()",
+        "Binning",
+        "Binning.step",
+        "chart",
+        "field",
+        "partition",
+        "rect"
+      ],
+      "kind": "chart",
+      "similar": [
+        "penguin-counts-by-flipper-length-and-body-mass",
+        "rating-histogram",
+        "2d-histogram-of-movie-ratings",
+        "hexbin-of-car-mileage-and-weight"
+      ],
+      "pc": [
+        -0.0709, -0.3555, -0.1498, 0.1466, -0.1199, -0.4713, -0.1196, -0.0438,
+        0.0279
+      ]
+    },
+    "stacked-monthly-sales-on-a-time-axis": {
+      "operator": "tile",
+      "operators": ["tile", "stack"],
+      "scores": {
+        "tile": 2.0,
+        "stack": 2.0
+      },
+      "coord": "none",
+      "data": ["time", "categories", "quantities"],
+      "dressing": [],
+      "grammar": "gofish",
+      "constructs": [
+        ".bin()",
+        "Calendar",
+        "Calendar.month",
+        "Calendar.year",
+        "Unit",
+        "Unit.time",
+        "chart",
+        "field",
+        "partition",
+        "rect",
+        "stack"
+      ],
+      "kind": "chart",
+      "similar": [
+        "seattle-winter-weather-by-month",
+        "seattle-highs-by-day-of-the-week",
+        "seattle-highs-calendar-heatmap",
+        "seattle-highs-cut-by-month"
+      ],
+      "pc": [
+        -0.1686, -0.6283, -0.4661, 0.0204, 0.0655, 0.1046, -0.0431, -0.0791,
+        -0.054
+      ]
+    },
+    "grouped-monthly-sales-on-a-time-axis": {
+      "operator": "tile",
+      "operators": ["tile", "spread"],
+      "scores": {
+        "tile": 2.0,
+        "spread": 1.5
+      },
+      "coord": "none",
+      "data": ["time", "categories", "quantities"],
+      "dressing": [],
+      "grammar": "gofish",
+      "constructs": [
+        ".bin()",
+        "Calendar",
+        "Calendar.month",
+        "Calendar.year",
+        "Unit",
+        "Unit.time",
+        "chart",
+        "field",
+        "partition",
+        "rect",
+        "spread"
+      ],
+      "kind": "chart",
+      "variantOf": "stacked-monthly-sales-on-a-time-axis",
+      "similar": [
+        "seattle-winter-weather-by-month",
+        "seattle-highs-by-day-of-the-week",
+        "seattle-highs-calendar-heatmap",
+        "seattle-highs-cut-by-month"
+      ],
+      "pc": [
+        -0.1959, -0.6037, -0.4858, -0.0159, 0.1789, 0.0988, -0.0939, -0.1049,
+        -0.081
+      ]
+    },
+    "seattle-rain-by-month-of-the-year": {
+      "operator": "spread",
+      "operators": ["spread"],
+      "scores": {
+        "spread": 1.5
+      },
+      "coord": "none",
+      "data": ["time", "categories", "quantities"],
+      "dressing": [],
+      "grammar": "gofish",
+      "constructs": [
+        ".bin()",
+        "Calendar",
+        "Calendar.month",
+        "Unit",
+        "Unit.time",
+        "chart",
+        "field",
+        "rect",
+        "spread"
+      ],
+      "kind": "chart",
+      "variantOf": "seattle-winter-weather-by-month",
+      "similar": [
+        "stacked-monthly-sales-on-a-time-axis",
+        "seattle-highs-by-day-of-the-week",
+        "seattle-highs-cut-by-month",
+        "seattle-highs-calendar-heatmap"
+      ],
+      "pc": [
+        -0.2017, -0.5629, -0.4769, -0.0243, 0.1684, 0.1652, -0.08, -0.0636,
+        -0.0558
+      ]
+    },
+    "seattle-rain-by-month": {
+      "operator": "spread",
+      "operators": ["spread"],
+      "scores": {
+        "spread": 1.5
+      },
+      "coord": "none",
+      "data": ["time", "categories", "quantities"],
+      "dressing": ["annotations", "axes and legends"],
+      "grammar": "gofish",
+      "constructs": [
+        ".bin()",
+        "Calendar",
+        "Calendar.month",
+        "Calendar.year",
+        "Unit",
+        "Unit.time",
+        "chart",
+        "field",
+        "rect",
+        "spread"
+      ],
+      "kind": "chart",
+      "variantOf": "seattle-winter-weather-by-month",
+      "similar": [
+        "stacked-monthly-sales-on-a-time-axis",
+        "seattle-highs-by-day-of-the-week",
+        "seattle-highs-calendar-heatmap",
+        "seattle-highs-cut-by-month"
+      ],
+      "pc": [
+        -0.177, -0.5739, -0.4606, -0.0324, 0.1771, 0.1335, -0.0759, -0.0993,
+        -0.0896
+      ]
+    },
+    "seattle-rain-by-month-and-year": {
+      "operator": "spread",
+      "operators": ["spread"],
+      "scores": {
+        "spread": 1.5
+      },
+      "coord": "none",
+      "data": ["time", "categories", "quantities"],
+      "dressing": ["annotations"],
+      "grammar": "gofish",
+      "constructs": [
+        ".bin()",
+        "Calendar",
+        "Calendar.month",
+        "Calendar.year",
+        "Unit",
+        "Unit.time",
+        "chart",
+        "field",
+        "rect",
+        "spread"
+      ],
+      "kind": "chart",
+      "variantOf": "seattle-winter-weather-by-month",
+      "similar": [
+        "stacked-monthly-sales-on-a-time-axis",
+        "seattle-highs-by-day-of-the-week",
+        "seattle-highs-calendar-heatmap",
+        "seattle-highs-cut-by-month"
+      ],
+      "pc": [
+        -0.1786, -0.6183, -0.4864, -0.0201, 0.1851, 0.1576, -0.0919, -0.0907,
+        -0.0974
+      ]
+    },
+    "seattle-winter-weather-by-month": {
+      "operator": "spread",
+      "operators": ["spread"],
+      "scores": {
+        "spread": 2.12
+      },
+      "coord": "none",
+      "data": ["time", "categories", "quantities"],
+      "dressing": ["axes and legends"],
+      "grammar": "gofish",
+      "constructs": [
+        ".bin()",
+        ".count()",
+        "Calendar",
+        "Calendar.month",
+        "Calendar.year",
+        "Unit",
+        "Unit.time",
+        "chart",
+        "field",
+        "rect",
+        "spread"
+      ],
+      "kind": "chart",
+      "similar": [
+        "stacked-monthly-sales-on-a-time-axis",
+        "seattle-highs-by-day-of-the-week",
+        "seattle-highs-calendar-heatmap",
+        "seattle-highs-cut-by-month"
+      ],
+      "pc": [
+        -0.1799, -0.5581, -0.4429, 0.036, 0.145, 0.0463, -0.1257, -0.0606,
+        -0.0799
+      ]
+    },
+    "seattle-rain-on-a-time-axis": {
+      "operator": "tile",
+      "operators": ["tile"],
+      "scores": {
+        "tile": 2.0
+      },
+      "coord": "none",
+      "data": ["time", "categories", "quantities"],
+      "dressing": [],
+      "grammar": "gofish",
+      "constructs": [
+        ".bin()",
+        "Calendar",
+        "Calendar.month",
+        "Calendar.year",
+        "Unit",
+        "Unit.time",
+        "chart",
+        "field",
+        "partition",
+        "rect"
+      ],
+      "kind": "chart",
+      "variantOf": "seattle-winter-weather-by-month",
+      "similar": [
+        "stacked-monthly-sales-on-a-time-axis",
+        "seattle-highs-by-day-of-the-week",
+        "seattle-highs-calendar-heatmap",
+        "seattle-highs-cut-by-month"
+      ],
+      "pc": [
+        -0.1561, -0.6495, -0.464, -0.0439, 0.1436, 0.0698, -0.0411, -0.1181,
+        -0.0829
+      ]
+    },
+    "seattle-highs-by-day-of-the-week": {
+      "operator": "spread",
+      "operators": ["spread"],
+      "scores": {
+        "spread": 1.5
+      },
+      "coord": "none",
+      "data": ["time", "categories", "quantities"],
+      "dressing": [],
+      "grammar": "gofish",
+      "constructs": [
+        ".bin()",
+        "Calendar",
+        "Calendar.weekday",
+        "Unit",
+        "Unit.time",
+        "chart",
+        "field",
+        "rect",
+        "spread"
+      ],
+      "kind": "chart",
+      "similar": [
+        "stacked-monthly-sales-on-a-time-axis",
+        "seattle-highs-cut-by-month",
+        "seattle-winter-weather-by-month",
+        "seattle-highs-calendar-heatmap"
+      ],
+      "pc": [
+        -0.1691, -0.4668, -0.3806, -0.0272, 0.1288, 0.1137, -0.0486, -0.0464,
+        -0.0388
+      ]
+    },
+    "mosaic-chart": {
+      "operator": "stack",
+      "operators": ["stack"],
+      "scores": {
+        "stack": 2.83
+      },
+      "coord": "none",
+      "data": ["distribution", "categories", "quantities"],
+      "dressing": [],
+      "grammar": "gofish",
+      "constructs": [".normalize()", "chart", "field", "rect", "stack"],
+      "kind": "chart",
+      "similar": [
+        "titanic-survival-mosaic",
+        "violin-plot",
+        "nested-mosaic-chart",
+        "normalized-stacked-bar-with-labels"
+      ],
+      "pc": [
+        -0.1297, -0.0006, -0.1005, 0.3542, -0.4887, 0.1238, -0.0086, 0.1393,
+        0.089
+      ]
+    },
+    "surplus-and-deficit-line": {
+      "operator": "connect",
+      "operators": ["connect"],
+      "scores": {
+        "connect": 4.0
+      },
+      "coord": "none",
+      "data": ["time", "categories", "quantities"],
+      "dressing": [],
+      "grammar": "gofish",
+      "constructs": [
+        ".layer()",
+        "Color",
+        "Color.palette",
+        "Curve",
+        "Curve.linear",
+        "Unit",
+        "Unit.time",
+        "chart",
+        "group",
+        "line",
+        "ribbon"
+      ],
+      "kind": "chart",
+      "similar": [
+        "line-chart-with-inline-labels",
+        "line-chart-with-end-labels",
+        "streamgraph-with-band-labels",
+        "streamgraph"
+      ],
+      "pc": [
+        0.0078, -0.0882, 0.0368, -0.2849, -0.0928, 0.2159, 0.1414, 0.382,
+        -0.0306
+      ]
+    },
+    "categorical-color-palette": {
+      "operator": "spread",
+      "operators": ["spread"],
+      "scores": {
+        "spread": 1.5
+      },
+      "coord": "none",
+      "data": ["categories", "quantities"],
+      "dressing": ["color"],
+      "grammar": "gofish",
+      "constructs": ["Color", "Color.palette", "chart", "rect", "spread"],
+      "kind": "other",
+      "similar": [
+        "selective-highlight",
+        "titanic-unit-mosaic",
+        "titanic-unit-histogram",
+        "titanic-unit-column-chart"
+      ],
+      "pc": [
+        -0.35, 0.3935, -0.1498, 0.0925, 0.1022, -0.1611, 0.1182, 0.119, -0.0274
+      ]
+    },
+    "selective-highlight": {
+      "operator": "spread",
+      "operators": ["spread"],
+      "scores": {
+        "spread": 2.12
+      },
+      "coord": "none",
+      "data": ["categories", "quantities"],
+      "dressing": ["color"],
+      "grammar": "gofish",
+      "constructs": ["Color", "Color.palette", "chart", "rect", "spread"],
+      "kind": "chart",
+      "similar": [
+        "categorical-color-palette",
+        "titanic-unit-histogram",
+        "titanic-unit-mosaic",
+        "titanic-unit-column-chart"
+      ],
+      "pc": [
+        -0.3774, 0.419, -0.1498, 0.1284, 0.158, -0.1342, 0.0283, 0.1206, -0.0371
+      ]
+    },
+    "highlighted-ribbon-chart": {
+      "operator": "stack",
+      "operators": ["stack", "connect", "spread"],
+      "scores": {
+        "stack": 2.0,
+        "connect": 2.0,
+        "spread": 1.5
+      },
+      "coord": "none",
+      "data": ["categories", "quantities"],
+      "dressing": ["color"],
+      "grammar": "gofish",
+      "constructs": [
+        ".layer()",
+        "Color",
+        "Color.palette",
+        "chart",
+        "field",
+        "rect",
+        "ribbon",
+        "spread",
+        "stack"
+      ],
+      "kind": "chart",
+      "similar": [
+        "violin-plot",
+        "normalized-stacked-bar-with-labels",
+        "layered-bars-and-area",
+        "ribbon-chart"
+      ],
+      "pc": [
+        -0.2512, 0.1226, -0.0791, 0.2024, -0.2673, 0.0687, 0.0152, 0.4095,
+        0.0735
+      ]
+    },
+    "nightingale-rose-diagram": {
+      "operator": "stack",
+      "operators": ["stack", "spread"],
+      "scores": {
+        "stack": 2.0,
+        "spread": 1.5
+      },
+      "coord": "polar",
+      "data": ["categories", "quantities"],
+      "dressing": ["color"],
+      "grammar": "gofish",
+      "constructs": [
+        "Color",
+        "Color.gradient",
+        "Coord",
+        "Coord.clock",
+        "chart",
+        "rect",
+        "spread",
+        "stack"
+      ],
+      "kind": "chart",
+      "similar": [
+        "nightingale-rose-chart",
+        "pie-chart",
+        "donut-chart",
+        "vintage-nightingale-rose"
+      ],
+      "pc": [
+        -0.2094, 0.2854, -0.0991, 0.0819, -0.2958, 0.037, 0.095, -0.4126,
+        -0.0118
+      ]
+    },
+    "daily-price-line": {
+      "operator": "connect",
+      "operators": ["connect"],
+      "scores": {
+        "connect": 2.0
+      },
+      "coord": "none",
+      "data": ["time", "quantities"],
+      "dressing": ["annotations"],
+      "grammar": "gofish",
+      "constructs": ["Unit", "Unit.time", "chart", "line"],
+      "kind": "chart",
+      "similar": [
+        "layered-area-chart",
+        "area-chart",
+        "circle-timeline",
+        "line-chart-with-end-labels"
+      ],
+      "pc": [
+        -0.1216, -0.2105, -0.0719, -0.37, 0.1347, 0.3416, 0.2022, -0.0147,
+        0.0901
+      ]
+    },
+    "hourly-temperature-line": {
+      "operator": "connect",
+      "operators": ["connect"],
+      "scores": {
+        "connect": 2.0
+      },
+      "coord": "none",
+      "data": ["time", "quantities"],
+      "dressing": [],
+      "grammar": "gofish",
+      "constructs": ["chart", "line"],
+      "kind": "chart",
+      "similar": [
+        "line-chart",
+        "bubble-treemap",
+        "penguins-four-shapes",
+        "chartaccent-sub-saharan-africa"
+      ],
+      "pc": [
+        -0.0366, 0.0063, 0.1923, -0.2831, 0.045, 0.1024, 0.0627, -0.06, 0.0139
+      ]
+    },
+    "stacked-bar-with-centered-labels": {
+      "operator": "stack",
+      "operators": ["stack", "spread"],
+      "scores": {
+        "stack": 2.0,
+        "spread": 1.5
+      },
+      "coord": "none",
+      "data": ["categories", "quantities"],
+      "dressing": ["annotations"],
+      "grammar": "gofish",
+      "constructs": [".label()", "chart", "rect", "spread", "stack"],
+      "kind": "chart",
+      "variantOf": "stacked-bar-chart-with-labels",
+      "similar": [
+        "ribbon-chart-with-flexible-gaps",
+        "ribbon-chart",
+        "layered-bars-and-area",
+        "violin-plot"
+      ],
+      "pc": [
+        -0.1874, 0.1736, -0.0837, 0.2852, -0.215, 0.1835, -0.1645, 0.195, 0.1189
+      ]
+    },
+    "normalized-stacked-bar-with-labels": {
+      "operator": "stack",
+      "operators": ["stack", "spread"],
+      "scores": {
+        "stack": 2.0,
+        "spread": 1.5
+      },
+      "coord": "none",
+      "data": ["categories", "quantities"],
+      "dressing": ["annotations", "axes and legends"],
+      "grammar": "gofish",
+      "constructs": [
+        ".label()",
+        ".normalize()",
+        "Color",
+        "Color.palette",
+        "chart",
+        "derive",
+        "field",
+        "rect",
+        "spread",
+        "stack"
+      ],
+      "kind": "chart",
+      "similar": [
+        "titanic-survival-mosaic",
+        "highlighted-ribbon-chart",
+        "violin-plot",
+        "layered-bars-and-area"
+      ],
+      "pc": [
+        -0.2228, 0.0995, -0.1387, 0.3118, -0.334, -0.1075, 0.0945, 0.3005,
+        0.0947
+      ]
+    },
+    "ribbon-chart-with-flexible-gaps": {
+      "operator": "stack",
+      "operators": ["stack", "connect", "spread"],
+      "scores": {
+        "stack": 2.0,
+        "connect": 2.0,
+        "spread": 1.5
+      },
+      "coord": "none",
+      "data": ["categories", "quantities"],
+      "dressing": [],
+      "grammar": "gofish",
+      "constructs": [
+        ".layer()",
+        "chart",
+        "field",
+        "fr",
+        "rect",
+        "ribbon",
+        "spread",
+        "stack"
+      ],
+      "kind": "chart",
+      "similar": [
+        "ribbon-chart",
+        "stacked-bar-chart-with-labels",
+        "highlighted-ribbon-chart",
+        "layered-bars-and-area"
+      ],
+      "pc": [
+        -0.2056, 0.0268, -0.0698, 0.2075, -0.2756, 0.2296, -0.1627, 0.3397,
+        0.1097
+      ]
+    },
+    "sketched-pattern-bars": {
+      "operator": "spread",
+      "operators": ["spread"],
+      "scores": {
+        "spread": 2.12
+      },
+      "coord": "none",
+      "data": ["relations", "categories"],
+      "dressing": ["patterns", "effects"],
+      "grammar": "gofish",
+      "constructs": [
+        "Color",
+        "Color.palette",
+        "Effect",
+        "Effect.roughen",
+        "Pattern",
+        "Pattern.cross",
+        "Pattern.dots",
+        "Pattern.lines",
+        "chart",
+        "rect",
+        "spread"
+      ],
+      "kind": "chart",
+      "similar": [
+        "scanned-pattern-bars",
+        "pattern-palette",
+        "actual-versus-projected",
+        "color-and-pattern"
+      ],
+      "pc": [
+        -0.2262, 0.2832, -0.0287, -0.1152, 0.1666, -0.1006, 0.3794, -0.1316,
+        -0.3126
+      ]
+    },
+    "scanned-pattern-bars": {
+      "operator": "spread",
+      "operators": ["spread"],
+      "scores": {
+        "spread": 2.12
+      },
+      "coord": "none",
+      "data": ["categories", "quantities"],
+      "dressing": ["patterns", "effects"],
+      "grammar": "gofish",
+      "constructs": [
+        "Color",
+        "Color.palette",
+        "Effect",
+        "Effect.roughen",
+        "Effect.threshold",
+        "Pattern",
+        "Pattern.cross",
+        "Pattern.dots",
+        "Pattern.lines",
+        "chart",
+        "rect",
+        "spread"
+      ],
+      "kind": "chart",
+      "similar": [
+        "sketched-pattern-bars",
+        "pattern-palette",
+        "actual-versus-projected",
+        "color-and-pattern"
+      ],
+      "pc": [
+        -0.2239, 0.2773, -0.0263, -0.1167, 0.1644, -0.097, 0.3788, -0.1314,
+        -0.3039
+      ]
+    },
+    "vintage-nightingale-rose": {
+      "operator": "stack",
+      "operators": ["stack", "spread"],
+      "scores": {
+        "stack": 2.0,
+        "spread": 1.5
+      },
+      "coord": "polar",
+      "data": ["time", "relations", "categories"],
+      "dressing": ["effects"],
+      "grammar": "gofish",
+      "constructs": [
+        "Color",
+        "Color.palette",
+        "Coord",
+        "Coord.clock",
+        "Effect",
+        "Effect.grain",
+        "Effect.roughen",
+        "chart",
+        "derive",
+        "rect",
+        "spread",
+        "stack"
+      ],
+      "kind": "chart",
+      "similar": [
+        "titanic-fare-circle-treemap",
+        "voronoi-treemap",
+        "nightingale-rose-diagram",
+        "activity-heatmap"
+      ],
+      "pc": [
+        -0.2123, 0.2782, -0.0526, 0.0282, -0.1378, 0.0338, 0.2228, -0.2221,
+        -0.0656
+      ]
+    },
+    "ribbon-chart": {
+      "operator": "stack",
+      "operators": ["stack", "connect", "spread"],
+      "scores": {
+        "stack": 2.0,
+        "connect": 2.0,
+        "spread": 1.5
+      },
+      "coord": "none",
+      "data": ["categories", "quantities"],
+      "dressing": [],
+      "grammar": "gofish",
+      "constructs": [
+        ".layer()",
+        "chart",
+        "field",
+        "rect",
+        "ribbon",
+        "spread",
+        "stack"
+      ],
+      "kind": "chart",
+      "similar": [
+        "ribbon-chart-with-flexible-gaps",
+        "stacked-bar-chart-with-labels",
+        "highlighted-ribbon-chart",
+        "layered-bars-and-area"
+      ],
+      "pc": [
+        -0.2043, 0.0269, -0.0686, 0.2037, -0.2746, 0.2324, -0.1576, 0.3421,
+        0.1126
+      ]
+    },
+    "2d-histogram-of-movie-ratings": {
+      "operator": "tile",
+      "operators": ["tile"],
+      "scores": {
+        "tile": 3.41
+      },
+      "coord": "none",
+      "data": ["distribution", "categories", "quantities"],
+      "dressing": ["color"],
+      "grammar": "gofish",
+      "constructs": [
+        ".bin()",
+        ".count()",
+        "Binning",
+        "Binning.step",
+        "Color",
+        "Color.gradient",
+        "chart",
+        "field",
+        "partition",
+        "region"
+      ],
+      "kind": "chart",
+      "similar": [
+        "hexbin-of-car-mileage-and-weight",
+        "hexbin-of-us-airports",
+        "airport-counts-in-hexagons",
+        "penguin-counts-by-flipper-length-and-body-mass"
+      ],
+      "pc": [
+        -0.0719, -0.3304, -0.1279, 0.0938, -0.1514, -0.6173, 0.0129, -0.0468,
+        0.0325
+      ]
+    },
+    "penguin-counts-by-flipper-length-and-body-mass": {
+      "operator": "tile",
+      "operators": ["tile"],
+      "scores": {
+        "tile": 3.41
+      },
+      "coord": "none",
+      "data": ["distribution", "categories", "quantities"],
+      "dressing": [],
+      "grammar": "gofish",
+      "constructs": [
+        ".bin()",
+        ".count()",
+        "Binning",
+        "Binning.step",
+        "chart",
+        "field",
+        "partition",
+        "text"
+      ],
+      "kind": "chart",
+      "similar": [
+        "rating-histogram-on-a-continuous-axis",
+        "2d-histogram-of-movie-ratings",
+        "rating-histogram",
+        "hexbin-of-car-mileage-and-weight"
+      ],
+      "pc": [
+        -0.0409, -0.3757, -0.0661, 0.1241, -0.1026, -0.4856, -0.0709, -0.0401,
+        0.0246
+      ]
+    },
+    "hexbin-of-car-mileage-and-weight": {
+      "operator": "tile",
+      "operators": ["tile"],
+      "scores": {
+        "tile": 3.0
+      },
+      "coord": "none",
+      "data": ["distribution", "categories", "quantities"],
+      "dressing": ["color"],
+      "grammar": "gofish",
+      "constructs": [
+        ".bin()",
+        ".count()",
+        "Binning",
+        "Binning.hex",
+        "Color",
+        "Color.gradient",
+        "chart",
+        "field",
+        "partition",
+        "region",
+        "struct"
+      ],
+      "kind": "chart",
+      "similar": [
+        "hexbin-of-us-airports",
+        "2d-histogram-of-movie-ratings",
+        "airport-counts-in-hexagons",
+        "us-airports-by-nearest-hub"
+      ],
+      "pc": [
+        -0.0565, -0.2681, -0.0796, 0.0331, -0.1484, -0.6079, 0.0659, -0.0608,
+        0.058
+      ]
+    },
+    "us-airports-by-nearest-hub": {
+      "operator": "tile",
+      "operators": ["tile", "scatter", "layer"],
+      "scores": {
+        "layer": 0.5,
+        "tile": 3.0,
+        "scatter": 2.0
+      },
+      "coord": "none",
+      "data": ["geography", "distribution", "categories", "quantities"],
+      "dressing": ["color"],
+      "grammar": "gofish",
+      "constructs": [
+        ".bin()",
+        ".count()",
+        "Binning",
+        "Binning.voronoi",
+        "Color",
+        "Color.gradient",
+        "chart",
+        "circle",
+        "field",
+        "layer",
+        "partition",
+        "region",
+        "scatter",
+        "struct"
+      ],
+      "kind": "chart",
+      "similar": [
+        "hexbin-of-us-airports",
+        "hexbin-of-car-mileage-and-weight",
+        "voronoi-cells-of-a-scatterplot",
+        "airport-counts-in-hexagons"
+      ],
+      "pc": [
+        -0.0619, -0.2371, -0.0018, -0.098, -0.1288, -0.5764, -0.0197, -0.1084,
+        0.1188
+      ]
+    },
+    "voronoi-cells-of-a-scatterplot": {
+      "operator": "tile",
+      "operators": ["tile", "scatter", "layer"],
+      "scores": {
+        "layer": 0.5,
+        "tile": 3.0,
+        "scatter": 2.0
+      },
+      "coord": "none",
+      "data": ["distribution", "categories", "quantities"],
+      "dressing": [],
+      "grammar": "gofish",
+      "constructs": [
+        ".bin()",
+        "Binning",
+        "Binning.voronoi",
+        "chart",
+        "circle",
+        "layer",
+        "partition",
+        "region",
+        "scatter",
+        "struct"
+      ],
+      "kind": "chart",
+      "similar": [
+        "us-airports-by-nearest-hub",
+        "croissant",
+        "hexbin-of-us-airports",
+        "hexbin-of-car-mileage-and-weight"
+      ],
+      "pc": [
+        -0.0444, -0.2436, 0.0159, -0.1752, -0.0373, -0.4093, -0.0604, -0.1621,
+        0.0946
+      ]
+    },
+    "airport-counts-in-hexagons": {
+      "operator": "tile",
+      "operators": ["tile"],
+      "scores": {
+        "tile": 3.0
+      },
+      "coord": "none",
+      "data": ["geography", "distribution", "categories", "quantities"],
+      "dressing": ["annotations", "color"],
+      "grammar": "gofish",
+      "constructs": [
+        ".bin()",
+        ".count()",
+        ".label()",
+        "Binning",
+        "Binning.hex",
+        "Color",
+        "Color.gradient",
+        "Placement",
+        "Placement.interior",
+        "chart",
+        "field",
+        "partition",
+        "region",
+        "struct"
+      ],
+      "kind": "chart",
+      "similar": [
+        "hexbin-of-car-mileage-and-weight",
+        "hexbin-of-us-airports",
+        "2d-histogram-of-movie-ratings",
+        "us-airports-by-nearest-hub"
+      ],
+      "pc": [
+        -0.0441, -0.2627, -0.0505, 0.0321, -0.1991, -0.5384, 0.0717, 0.0142,
+        0.0874
+      ]
+    },
+    "bar-chart-with-value-labels": {
+      "operator": "spread",
+      "operators": ["spread"],
+      "scores": {
+        "spread": 2.12
+      },
+      "coord": "none",
+      "data": ["categories", "quantities"],
+      "dressing": ["annotations"],
+      "grammar": "gofish",
+      "constructs": [
+        ".layer()",
+        "chart",
+        "group",
+        "rect",
+        "spread",
+        "sumBy",
+        "text"
+      ],
+      "kind": "chart",
+      "similar": [
+        "inner-planets-to-scale",
+        "ridgeline-chart",
+        "three-point-set-topologies",
+        "waffle-chart"
+      ],
+      "pc": [
+        -0.1142, 0.0628, 0.1505, 0.0707, 0.0916, 0.1447, -0.2276, 0.1642,
+        -0.0788
+      ]
+    },
+    "bar-chart": {
+      "operator": "spread",
+      "operators": ["spread"],
+      "scores": {
+        "spread": 1.5
+      },
+      "coord": "none",
+      "data": ["categories", "quantities"],
+      "dressing": [],
+      "grammar": "gofish",
+      "constructs": ["chart", "rect", "spread"],
+      "kind": "chart",
+      "similar": [
+        "bar-chart-with-negative-values",
+        "small-multiples-with-independent-scales",
+        "grouped-bar-chart",
+        "bar-chart-with-tooltips"
+      ],
+      "pc": [
+        -0.3463, 0.3921, -0.1853, 0.1743, 0.286, 0.0812, -0.3882, -0.0333,
+        -0.0201
+      ]
+    },
+    "diverging-likert-chart-with-gaps": {
+      "operator": "spread",
+      "operators": ["spread"],
+      "scores": {
+        "spread": 2.12
+      },
+      "coord": "none",
+      "data": ["categories", "quantities"],
+      "dressing": [],
+      "grammar": "gofish",
+      "constructs": [
+        "Baseline",
+        "Baseline.at",
+        "Color",
+        "Color.palette",
+        "chart",
+        "rect",
+        "spread"
+      ],
+      "kind": "chart",
+      "similar": [
+        "titanic-unit-column-chart",
+        "titanic-unit-histogram",
+        "titanic-survival-unit-grid",
+        "diverging-likert-chart"
+      ],
+      "pc": [
+        -0.2936, 0.2915, -0.1092, -0.0009, 0.097, -0.0374, 0.155, 0.0979, 0.0682
+      ]
+    },
+    "bar-chart-with-negative-values": {
+      "operator": "spread",
+      "operators": ["spread"],
+      "scores": {
+        "spread": 1.5
+      },
+      "coord": "none",
+      "data": ["categories", "quantities"],
+      "dressing": [],
+      "grammar": "gofish",
+      "constructs": ["chart", "rect", "spread"],
+      "kind": "chart",
+      "similar": [
+        "bar-chart",
+        "small-multiples-with-independent-scales",
+        "grouped-bar-chart",
+        "bar-chart-with-tooltips"
+      ],
+      "pc": [
+        -0.3418, 0.3857, -0.181, 0.1678, 0.2869, 0.0777, -0.3814, -0.0318,
+        -0.0185
+      ]
+    },
+    "horizontal-bar-chart": {
+      "operator": "spread",
+      "operators": ["spread"],
+      "scores": {
+        "spread": 1.5
+      },
+      "coord": "none",
+      "data": ["categories", "quantities"],
+      "dressing": [],
+      "grammar": "gofish",
+      "constructs": ["chart", "rect", "spread"],
+      "kind": "chart",
+      "variantOf": "bar-chart",
+      "similar": [
+        "bar-chart-with-tooltips",
+        "bar-chart-with-negative-values",
+        "small-multiples-with-independent-scales",
+        "grouped-bar-chart"
+      ],
+      "pc": [
+        -0.3341, 0.3964, -0.1597, 0.1562, 0.2732, 0.0951, -0.3602, -0.0106,
+        -0.0046
+      ]
+    },
+    "stacked-bar-chart-with-labels": {
+      "operator": "stack",
+      "operators": ["stack", "spread"],
+      "scores": {
+        "stack": 2.0,
+        "spread": 1.5
+      },
+      "coord": "none",
+      "data": ["categories", "quantities"],
+      "dressing": ["annotations"],
+      "grammar": "gofish",
+      "constructs": [".label()", "chart", "rect", "spread", "stack"],
+      "kind": "chart",
+      "similar": [
+        "ribbon-chart-with-flexible-gaps",
+        "ribbon-chart",
+        "layered-bars-and-area",
+        "highlighted-ribbon-chart"
+      ],
+      "pc": [
+        -0.1961, 0.1818, -0.0877, 0.2901, -0.2193, 0.1709, -0.1521, 0.2001,
+        0.1181
+      ]
+    },
+    "titanic-unit-histogram": {
+      "operator": "tile",
+      "operators": ["tile", "spread"],
+      "scores": {
+        "tile": 2.5,
+        "spread": 2.12
+      },
+      "coord": "none",
+      "data": ["distribution", "categories", "quantities"],
+      "dressing": ["axes and legends"],
+      "grammar": "atom",
+      "constructs": [
+        "Color",
+        "Color.palette",
+        "chart",
+        "chunk",
+        "circle",
+        "derive",
+        "field",
+        "spread"
+      ],
+      "kind": "chart",
+      "similar": [
+        "titanic-unit-mosaic",
+        "titanic-unit-column-chart",
+        "titanic-unit-violin",
+        "sequential-color-gradient"
+      ],
+      "pc": [
+        -0.3108, 0.2889, -0.0849, 0.0027, 0.1062, -0.1754, 0.0531, 0.098, 0.0147
+      ]
+    },
+    "titanic-unit-column-chart": {
+      "operator": "tile",
+      "operators": ["tile", "spread"],
+      "scores": {
+        "tile": 2.5,
+        "spread": 2.12
+      },
+      "coord": "none",
+      "data": ["categories", "quantities"],
+      "dressing": ["axes and legends"],
+      "grammar": "atom",
+      "constructs": [
+        "Color",
+        "Color.palette",
+        "chart",
+        "chunk",
+        "circle",
+        "derive",
+        "spread"
+      ],
+      "kind": "chart",
+      "similar": [
+        "titanic-unit-mosaic",
+        "titanic-unit-histogram",
+        "titanic-unit-violin",
+        "titanic-survival-unit-grid"
+      ],
+      "pc": [
+        -0.2943, 0.3235, -0.0546, -0.0375, 0.1263, -0.1653, 0.0908, 0.0874,
+        0.0179
+      ]
+    },
+    "titanic-fare-circle-treemap": {
+      "operator": "pack",
+      "operators": ["pack", "tile"],
+      "scores": {
+        "pack": 3.0,
+        "tile": 2.5
+      },
+      "coord": "none",
+      "data": ["hierarchy", "categories", "quantities"],
+      "dressing": [],
+      "grammar": "atom",
+      "constructs": [
+        ".facet()",
+        "Color",
+        "Color.palette",
+        "Tiling",
+        "Tiling.squarify",
+        "chart",
+        "circle",
+        "tile"
+      ],
+      "kind": "chart",
+      "similar": [
+        "voronoi-treemap",
+        "activity-heatmap",
+        "titanic-survival-unit-grid",
+        "diverging-likert-chart"
+      ],
+      "pc": [
+        -0.1714, 0.1831, 0.0139, -0.1021, -0.0033, -0.1224, 0.2137, 0.001,
+        -0.0198
+      ]
+    },
+    "titanic-survival-mosaic": {
+      "operator": "stack",
+      "operators": ["stack"],
+      "scores": {
+        "stack": 2.83
+      },
+      "coord": "none",
+      "data": ["categories", "quantities"],
+      "dressing": [],
+      "grammar": "atom",
+      "constructs": [
+        ".normalize()",
+        "Color",
+        "Color.palette",
+        "chart",
+        "field",
+        "rect",
+        "stack"
+      ],
+      "kind": "chart",
+      "similar": [
+        "normalized-stacked-bar-with-labels",
+        "mosaic-chart",
+        "violin-plot",
+        "highlighted-ribbon-chart"
+      ],
+      "pc": [
+        -0.1861, 0.1013, -0.1097, 0.3387, -0.4419, -0.0267, 0.1551, 0.2312,
+        0.0565
+      ]
+    },
+    "titanic-survival-unit-grid": {
+      "operator": "tile",
+      "operators": ["spread", "tile"],
+      "scores": {
+        "tile": 2.0,
+        "spread": 2.12
+      },
+      "coord": "none",
+      "data": ["categories", "quantities"],
+      "dressing": [],
+      "grammar": "atom",
+      "constructs": [
+        "Color",
+        "Color.palette",
+        "chart",
+        "circle",
+        "derive",
+        "spread",
+        "table"
+      ],
+      "kind": "chart",
+      "similar": [
+        "titanic-unit-column-chart",
+        "sequential-color-gradient",
+        "titanic-unit-histogram",
+        "titanic-unit-mosaic"
+      ],
+      "pc": [
+        -0.2629, 0.2734, -0.0511, -0.0378, 0.0546, -0.2211, 0.1531, 0.0704,
+        0.0241
+      ]
+    },
+    "titanic-unit-violin": {
+      "operator": "spread",
+      "operators": ["spread"],
+      "scores": {
+        "spread": 2.12
+      },
+      "coord": "none",
+      "data": ["distribution", "categories", "quantities"],
+      "dressing": ["axes and legends"],
+      "grammar": "atom",
+      "constructs": ["Color", "Color.palette", "chart", "circle", "spread"],
+      "kind": "chart",
+      "similar": [
+        "titanic-unit-column-chart",
+        "titanic-unit-mosaic",
+        "titanic-unit-histogram",
+        "categorical-color-palette"
+      ],
+      "pc": [
+        -0.3251, 0.3809, -0.0585, -0.0416, 0.1888, -0.1649, 0.0273, 0.1122,
+        0.0067
+      ]
+    },
+    "marginal-histogram-jointplot": {
+      "operator": "tile",
+      "operators": ["tile", "scatter", "layer"],
+      "scores": {
+        "layer": 1.91,
+        "tile": 4.24,
+        "scatter": 2.83
+      },
+      "coord": "none",
+      "data": ["distribution", "relations", "categories"],
+      "dressing": [],
+      "grammar": "seaborn",
+      "constructs": [
+        ".bin()",
+        ".count()",
+        ".name()",
+        ".relate()",
+        ".resolve()",
+        "Binning",
+        "Binning.step",
+        "Constraint",
+        "Constraint.align",
+        "Constraint.distribute",
+        "Constraint.position",
+        "chart",
+        "circle",
+        "field",
+        "layer",
+        "partition",
+        "rect",
+        "scatter"
+      ],
+      "kind": "chart",
+      "similar": [
+        "munkres-three-point-sets",
+        "penguins-four-shapes",
+        "hyperedges-over-a-graph",
+        "chartaccent-sub-saharan-africa"
+      ],
+      "pc": [
+        -0.0225, -0.2643, 0.2574, 0.1147, 0.0292, -0.2801, -0.1538, -0.1268,
+        0.2744
+      ]
+    },
+    "bottle-fill-chart": {
+      "operator": "spread",
+      "operators": ["layer", "spread"],
+      "scores": {
+        "layer": 1.91,
+        "spread": 1.5
+      },
+      "coord": "none",
+      "data": ["categories", "quantities"],
+      "dressing": ["annotations", "effects"],
+      "grammar": "piccl",
+      "constructs": [
+        ".name()",
+        ".relate()",
+        "Constraint",
+        "Constraint.align",
+        "Constraint.distribute",
+        "Effect",
+        "Effect.grayscale",
+        "atop",
+        "chart",
+        "image",
+        "layer",
+        "rect",
+        "spread",
+        "text",
+        "v"
+      ],
+      "kind": "chart",
+      "similar": [
+        "dfscq-file-system-log",
+        "ohm-parse-tree",
+        "quantum-circuit-equivalence",
+        "nested-boxes-tree"
+      ],
+      "pc": [
+        0.0184, -0.1569, 0.4376, 0.3171, 0.2377, 0.0763, 0.072, -0.0899, 0.145
+      ]
+    },
+    "scatter-plot": {
+      "operator": "scatter",
+      "operators": ["scatter"],
+      "scores": {
+        "scatter": 2.0
+      },
+      "coord": "none",
+      "data": ["categories", "quantities"],
+      "dressing": [],
+      "grammar": "vega-lite",
+      "constructs": ["chart", "circle", "log", "scatter"],
+      "kind": "chart",
+      "similar": [
+        "penguin-mass-beeswarm",
+        "1d-strip-plot",
+        "faceted-scatter-plot",
+        "scatter-plot-with-point-labels"
+      ],
+      "pc": [
+        -0.1139, 0.1456, 0.1992, -0.5394, 0.0025, -0.1361, -0.1795, -0.1805,
+        0.2359
+      ]
+    },
+    "1d-strip-plot": {
+      "operator": "scatter",
+      "operators": ["scatter"],
+      "scores": {
+        "scatter": 2.0
+      },
+      "coord": "none",
+      "data": ["time", "distribution", "categories", "quantities"],
+      "dressing": [],
+      "grammar": "vega-lite",
+      "constructs": ["chart", "rect", "scatter"],
+      "kind": "chart",
+      "similar": [
+        "penguin-mass-beeswarm",
+        "faceted-scatter-plot",
+        "penguin-mass-sina-plot",
+        "penguin-mass-noise"
+      ],
+      "pc": [
+        -0.17, 0.1436, 0.0867, -0.3649, -0.0127, -0.017, -0.2016, -0.1714, 0.206
+      ]
+    },
+    "colored-scatter-plot": {
+      "operator": "scatter",
+      "operators": ["scatter", "layer"],
+      "scores": {
+        "layer": 0.5,
+        "scatter": 2.0
+      },
+      "coord": "none",
+      "data": ["categories", "quantities"],
+      "dressing": [],
+      "grammar": "vega-lite",
+      "constructs": [".resolve()", "chart", "circle", "layer", "scatter"],
+      "kind": "chart",
+      "similar": [
+        "scatter-plot-with-point-labels",
+        "point-labels-avoiding-a-trend-line",
+        "connected-scatter-plot",
+        "penguin-mass-beeswarm"
+      ],
+      "pc": [
+        0.0279, -0.0505, 0.2898, -0.3264, -0.0485, -0.137, -0.2196, -0.1059,
+        0.2147
+      ]
+    },
+    "simple-bar-chart": {
+      "operator": "spread",
+      "operators": ["spread"],
+      "scores": {
+        "spread": 1.5
+      },
+      "coord": "none",
+      "data": ["categories", "quantities"],
+      "dressing": [],
+      "grammar": "vega-lite",
+      "constructs": ["chart", "rect", "spread"],
+      "kind": "chart",
+      "variantOf": "bar-chart",
+      "similar": [
+        "bar-chart-with-negative-values",
+        "small-multiples-with-independent-scales",
+        "grouped-bar-chart",
+        "bar-chart-with-tooltips"
+      ],
+      "pc": [
+        -0.3412, 0.387, -0.1818, 0.1704, 0.2886, 0.076, -0.3829, -0.031, -0.0193
+      ]
+    },
+    "aggregate-bar-chart": {
+      "operator": "spread",
+      "operators": ["spread"],
+      "scores": {
+        "spread": 1.5
+      },
+      "coord": "none",
+      "data": ["time", "categories", "quantities"],
+      "dressing": [],
+      "grammar": "vega-lite",
+      "constructs": ["chart", "rect", "spread"],
+      "kind": "chart",
+      "variantOf": "bar-chart",
+      "similar": [
+        "bar-chart-with-tooltips",
+        "bar-chart-with-negative-values",
+        "small-multiples-with-independent-scales",
+        "grouped-bar-chart"
+      ],
+      "pc": [
+        -0.3313, 0.3905, -0.1582, 0.152, 0.2746, 0.089, -0.357, -0.0107, -0.0021
+      ]
+    },
+    "normalized-stacked-bar-chart": {
+      "operator": "stack",
+      "operators": ["stack", "spread"],
+      "scores": {
+        "stack": 2.0,
+        "spread": 1.5
+      },
+      "coord": "none",
+      "data": ["categories", "quantities"],
+      "dressing": [],
+      "grammar": "vega-lite",
+      "constructs": [
+        ".normalize()",
+        "Color",
+        "Color.palette",
+        "chart",
+        "derive",
+        "field",
+        "rect",
+        "spread",
+        "stack"
+      ],
+      "kind": "chart",
+      "variantOf": "stacked-bar-chart",
+      "similar": [
+        "normalized-stacked-bar-with-labels",
+        "titanic-survival-mosaic",
+        "highlighted-ribbon-chart",
+        "violin-plot"
+      ],
+      "pc": [
+        -0.2355, 0.1666, -0.1334, 0.3625, -0.3258, -0.1017, 0.087, 0.2592,
+        0.0448
+      ]
+    },
+    "layered-bars-and-area": {
+      "operator": "spread",
+      "operators": ["spread", "stack", "connect", "layer"],
+      "scores": {
+        "layer": 0.5,
+        "stack": 2.0,
+        "connect": 2.0,
+        "spread": 2.12
+      },
+      "coord": "none",
+      "data": ["time", "categories", "quantities"],
+      "dressing": [],
+      "grammar": "vega-lite",
+      "constructs": [
+        ".name()",
+        ".zOrder()",
+        "Color",
+        "Color.palette",
+        "chart",
+        "field",
+        "group",
+        "layer",
+        "project",
+        "rect",
+        "ribbon",
+        "selectAll",
+        "spread",
+        "stack"
+      ],
+      "kind": "chart",
+      "similar": [
+        "violin-plot",
+        "ridgeline-chart",
+        "highlighted-ribbon-chart",
+        "stacked-bar-chart-with-labels"
+      ],
+      "pc": [
+        -0.1777, 0.0479, 0.0894, 0.1919, -0.0692, 0.0783, 0.0269, 0.2224, 0.0999
+      ]
+    },
+    "seattle-weather-stacked-bar-chart": {
+      "operator": "stack",
+      "operators": ["stack", "spread"],
+      "scores": {
+        "stack": 2.0,
+        "spread": 1.5
+      },
+      "coord": "none",
+      "data": ["time", "categories", "quantities"],
+      "dressing": [],
+      "grammar": "vega-lite",
+      "constructs": [
+        ".count()",
+        "Color",
+        "Color.palette",
+        "chart",
+        "derive",
+        "field",
+        "rect",
+        "spread",
+        "stack"
+      ],
+      "kind": "chart",
+      "variantOf": "stacked-bar-chart",
+      "similar": [
+        "normalized-stacked-bar-with-labels",
+        "violin-plot",
+        "titanic-survival-mosaic",
+        "layered-bars-and-area"
+      ],
+      "pc": [
+        -0.2596, 0.1011, -0.1822, 0.3339, -0.2162, -0.2508, 0.0247, 0.2478,
+        0.0497
+      ]
+    },
+    "horizontal-stacked-bar-chart": {
+      "operator": "stack",
+      "operators": ["stack", "spread"],
+      "scores": {
+        "stack": 2.0,
+        "spread": 1.5
+      },
+      "coord": "none",
+      "data": ["categories", "quantities"],
+      "dressing": [],
+      "grammar": "vega-lite",
+      "constructs": [
+        "Color",
+        "Color.palette",
+        "chart",
+        "rect",
+        "spread",
+        "stack"
+      ],
+      "kind": "chart",
+      "variantOf": "stacked-bar-chart",
+      "similar": [
+        "categorical-color-palette",
+        "selective-highlight",
+        "diverging-likert-chart-with-gaps",
+        "titanic-unit-mosaic"
+      ],
+      "pc": [
+        -0.3791, 0.4034, -0.1698, 0.1792, -0.0587, -0.0367, 0.118, 0.1581,
+        0.0504
+      ]
+    },
+    "histogram": {
+      "operator": "spread",
+      "operators": ["spread"],
+      "scores": {
+        "spread": 1.5
+      },
+      "coord": "none",
+      "data": ["distribution", "categories", "quantities"],
+      "dressing": [],
+      "grammar": "vega-lite",
+      "constructs": [".bin()", ".count()", "chart", "field", "rect", "spread"],
+      "kind": "chart",
+      "similar": [
+        "rating-histogram",
+        "rating-histogram-on-a-continuous-axis",
+        "penguin-counts-by-flipper-length-and-body-mass",
+        "croissant-ridgeline-of-seattle-highs-by-month"
+      ],
+      "pc": [
+        -0.2036, -0.1543, -0.2332, 0.3175, -0.0215, -0.2113, -0.3279, 0.069,
+        -0.0356
+      ]
+    },
+    "bird-migration-b-hover": {
+      "operator": "scatter",
+      "operators": ["scatter", "connect"],
+      "scores": {
+        "scatter": 2.0,
+        "connect": 2.0
+      },
+      "coord": "geo",
+      "data": ["geography", "categories", "quantities"],
+      "dressing": ["axes and legends", "interaction"],
+      "grammar": "animated vega-lite",
+      "constructs": [
+        ".datum()",
+        ".layer()",
+        "Coord",
+        "Coord.geo",
+        "chart",
+        "group",
+        "line",
+        "live",
+        "pointer",
+        "polygon",
+        "scatter",
+        "text"
+      ],
+      "kind": "chart",
+      "variantOf": "bird-migration-e-controls",
+      "similar": [
+        "bar-chart-race",
+        "gapminder-animated",
+        "connected-scatter-plot-animated",
+        "gapminder-trails"
+      ],
+      "pc": [
+        0.0234, -0.0762, 0.2843, -0.2225, -0.2359, 0.1377, -0.1941, 0.0819,
+        -0.178
+      ]
+    },
+    "bird-migration-c-animated": {
+      "operator": "scatter",
+      "operators": ["scatter"],
+      "scores": {
+        "scatter": 2.0
+      },
+      "coord": "geo",
+      "data": ["time", "geography", "quantities"],
+      "dressing": ["axes and legends", "motion"],
+      "grammar": "animated vega-lite",
+      "constructs": [
+        ".layer()",
+        "Coord",
+        "Coord.geo",
+        "chart",
+        "circle",
+        "filter",
+        "polygon",
+        "scatter",
+        "timer"
+      ],
+      "kind": "chart",
+      "variantOf": "bird-migration-e-controls",
+      "similar": [
+        "gapminder-animated",
+        "connected-scatter-plot-animated",
+        "bar-chart-race",
+        "gapminder-trails"
+      ],
+      "pc": [
+        0.0145, -0.0247, 0.2399, -0.3, -0.2742, 0.0547, -0.2267, 0.022, -0.2163
+      ]
+    },
+    "bird-migration-e-controls": {
+      "operator": "scatter",
+      "operators": ["spread", "scatter", "layer"],
+      "scores": {
+        "layer": 0.5,
+        "scatter": 2.0,
+        "spread": 3.0
+      },
+      "coord": "geo",
+      "data": ["geography", "categories", "quantities"],
+      "dressing": ["axes and legends", "motion", "interaction"],
+      "grammar": "animated vega-lite",
+      "constructs": [
+        ".history()",
+        ".isPlaying()",
+        ".layer()",
+        ".pause()",
+        ".play()",
+        ".sequence()",
+        "Coord",
+        "Coord.geo",
+        "button",
+        "chart",
+        "circle",
+        "gofish",
+        "layer",
+        "polygon",
+        "scatter",
+        "slider",
+        "spreadX",
+        "spreadY",
+        "time",
+        "timer"
+      ],
+      "kind": "chart",
+      "similar": [
+        "connected-scatter-plot-animated",
+        "gapminder-animated",
+        "bar-chart-race",
+        "gapminder-trails"
+      ],
+      "pc": [
+        0.0498, -0.0773, 0.296, -0.2846, -0.2668, 0.0264, -0.2699, 0.1057,
+        -0.3904
+      ]
+    },
+    "gapminder-animated": {
+      "operator": "scatter",
+      "operators": ["scatter"],
+      "scores": {
+        "scatter": 2.83
+      },
+      "coord": "none",
+      "data": ["categories", "quantities"],
+      "dressing": ["axes and legends", "motion"],
+      "grammar": "animated vega-lite",
+      "constructs": [
+        ".layer()",
+        ".sequence()",
+        ".transition()",
+        ".zOrder()",
+        "chart",
+        "circle",
+        "live",
+        "scatter",
+        "text",
+        "time",
+        "timer"
+      ],
+      "kind": "chart",
+      "similar": [
+        "gapminder-trails",
+        "bar-chart-race",
+        "connected-scatter-plot-animated",
+        "bird-migration-e-controls"
+      ],
+      "pc": [
+        0.0379, -0.0936, 0.3187, -0.319, -0.1991, -0.0058, -0.3314, 0.1819,
+        -0.2244
+      ]
+    },
+    "bird-migration-a-static": {
+      "operator": "scatter",
+      "operators": ["scatter", "connect"],
+      "scores": {
+        "scatter": 2.0,
+        "connect": 2.0
+      },
+      "coord": "geo",
+      "data": ["time", "geography", "categories", "quantities"],
+      "dressing": ["axes and legends"],
+      "grammar": "animated vega-lite",
+      "constructs": [
+        ".layer()",
+        "Coord",
+        "Coord.geo",
+        "chart",
+        "group",
+        "line",
+        "polygon",
+        "scatter"
+      ],
+      "kind": "chart",
+      "variantOf": "bird-migration-e-controls",
+      "similar": [
+        "gapminder-animated",
+        "bar-chart-race",
+        "connected-scatter-plot-animated",
+        "line-chart"
+      ],
+      "pc": [
+        0.0016, -0.0382, 0.2576, -0.2934, -0.2703, 0.1625, -0.178, -0.0011,
+        -0.1478
+      ]
+    },
+    "icicle-chart": {
+      "operator": "spread",
+      "operators": ["spread"],
+      "scores": {
+        "spread": 4.24
+      },
+      "coord": "none",
+      "data": ["hierarchy", "quantities"],
+      "dressing": [],
+      "grammar": "gofish",
+      "constructs": [
+        ".groupBy()",
+        ".sumBy()",
+        ".value()",
+        "color6",
+        "gray",
+        "neutral",
+        "rect",
+        "spreadX",
+        "spreadY"
+      ],
+      "kind": "chart",
+      "similar": [
+        "nested-waffle-chart",
+        "sankey-tree",
+        "inner-planets-to-scale",
+        "balloon-chart"
+      ],
+      "pc": [
+        0.0703, -0.0835, 0.1718, 0.1042, 0.0103, -0.0276, 0.067, 0.1132, -0.3862
+      ]
+    },
+    "balloon-chart": {
+      "operator": "layer",
+      "operators": ["layer"],
+      "scores": {
+        "layer": 0.71
+      },
+      "coord": "wavy",
+      "data": ["quantities"],
+      "dressing": [],
+      "grammar": "gofish",
+      "constructs": [
+        ".groupBy()",
+        ".value()",
+        "Coord",
+        "Coord.wavy",
+        "color",
+        "color6",
+        "ellipse",
+        "layer",
+        "mix",
+        "rect"
+      ],
+      "kind": "chart",
+      "similar": [
+        "gotree-radial-deep-tree",
+        "icicle-chart",
+        "treemap",
+        "grouped-box-and-whisker-plot"
+      ],
+      "pc": [
+        0.075, -0.0936, 0.1535, 0.0686, -0.0805, -0.0097, 0.0683, -0.0334,
+        -0.2201
+      ]
+    },
+    "stringline-chart": {
+      "operator": "connect",
+      "operators": ["connect", "spread", "layer"],
+      "scores": {
+        "layer": 0.71,
+        "connect": 2.0,
+        "spread": 1.5
+      },
+      "coord": "none",
+      "data": ["quantities"],
+      "dressing": [],
+      "grammar": "gofish",
+      "constructs": [
+        ".name()",
+        ".orderBy()",
+        ".relate()",
+        "ellipse",
+        "layer",
+        "line",
+        "map",
+        "rect",
+        "spreadY",
+        "v"
+      ],
+      "kind": "chart",
+      "similar": [
+        "grouped-box-and-whisker-plot",
+        "bump-chart",
+        "three-point-set-topologies",
+        "inner-planets-to-scale"
+      ],
+      "pc": [
+        0.0697, -0.1426, 0.328, 0.1356, 0.129, 0.0493, 0.0709, 0.0435, -0.3032
+      ]
+    },
+    "grouped-box-and-whisker-plot": {
+      "operator": "spread",
+      "operators": ["spread", "connect", "layer"],
+      "scores": {
+        "layer": 0.71,
+        "connect": 2.0,
+        "spread": 2.12
+      },
+      "coord": "none",
+      "data": ["distribution", "quantities"],
+      "dressing": ["annotations"],
+      "grammar": "gofish",
+      "constructs": [
+        ".name()",
+        ".orderBy()",
+        ".relate()",
+        "Curve",
+        "Curve.bezier",
+        "groupBy",
+        "layer",
+        "line",
+        "map",
+        "rect",
+        "spreadX",
+        "v"
+      ],
+      "kind": "chart",
+      "similar": [
+        "stringline-chart",
+        "three-point-set-topologies",
+        "bump-chart",
+        "sankey-tree"
+      ],
+      "pc": [
+        0.0782, -0.1359, 0.2962, 0.1093, 0.0874, 0.0531, 0.0505, 0.0645, -0.2112
+      ]
+    },
+    "nested-waffle-chart": {
+      "operator": "spread",
+      "operators": ["spread"],
+      "scores": {
+        "spread": 4.24
+      },
+      "coord": "none",
+      "data": ["quantities"],
+      "dressing": [],
+      "grammar": "gofish",
+      "constructs": [
+        ".chunk()",
+        ".groupBy()",
+        ".sumBy()",
+        ".value()",
+        "color6",
+        "ellipse",
+        "gray",
+        "spreadX",
+        "spreadY"
+      ],
+      "kind": "chart",
+      "similar": [
+        "icicle-chart",
+        "sankey-tree",
+        "inner-planets-to-scale",
+        "stringline-chart"
+      ],
+      "pc": [
+        0.0623, -0.0901, 0.1874, 0.1047, 0.011, -0.0294, 0.0839, 0.1195, -0.4113
+      ]
+    },
+    "treemap": {
+      "operator": "tile",
+      "operators": ["tile"],
+      "scores": {
+        "tile": 2.5
+      },
+      "coord": "none",
+      "data": ["hierarchy", "categories", "quantities"],
+      "dressing": ["annotations"],
+      "grammar": "gofish",
+      "constructs": [
+        ".dropNulls()",
+        ".label()",
+        "Tiling",
+        "Tiling.squarify",
+        "chart",
+        "field",
+        "gray",
+        "rect",
+        "tile"
+      ],
+      "kind": "chart",
+      "similar": [
+        "circle-treemap",
+        "gotree-radial-deep-tree",
+        "ridgeline-chart",
+        "balloon-chart"
+      ],
+      "pc": [
+        0.0053, -0.0758, 0.0739, 0.0522, -0.1337, -0.0697, 0.0963, 0.0861,
+        -0.0584
+      ]
+    },
+    "nested-mosaic-chart": {
+      "operator": "stack",
+      "operators": ["stack"],
+      "scores": {
+        "stack": 2.83
+      },
+      "coord": "none",
+      "data": ["categories", "quantities"],
+      "dressing": [],
+      "grammar": "gofish",
+      "constructs": [
+        ".normalize()",
+        "chart",
+        "color6",
+        "field",
+        "gray",
+        "rect",
+        "stack"
+      ],
+      "kind": "chart",
+      "similar": [
+        "treemap",
+        "ridgeline-chart",
+        "circle-treemap",
+        "violin-plot"
+      ],
+      "pc": [
+        -0.0433, -0.0597, 0.0187, 0.258, -0.34, 0.0294, 0.0442, 0.1458, -0.1358
+      ]
+    },
+    "circle-treemap": {
+      "operator": "pack",
+      "operators": ["pack", "tile"],
+      "scores": {
+        "pack": 3.0,
+        "tile": 2.0
+      },
+      "coord": "none",
+      "data": ["hierarchy", "categories", "quantities"],
+      "dressing": ["annotations"],
+      "grammar": "gofish",
+      "constructs": [
+        ".dropNulls()",
+        ".label()",
+        "chart",
+        "circle",
+        "field",
+        "gray",
+        "tile"
+      ],
+      "kind": "chart",
+      "similar": [
+        "treemap",
+        "ridgeline-chart",
+        "gotree-radial-deep-tree",
+        "labeled-heatmap"
+      ],
+      "pc": [
+        0.001, -0.0905, 0.0845, 0.0121, -0.1613, -0.0998, 0.0547, 0.1022,
+        -0.0316
+      ]
+    },
+    "sankey-tree": {
+      "operator": "connect",
+      "operators": ["spread", "connect", "layer"],
+      "scores": {
+        "layer": 0.5,
+        "connect": 2.83,
+        "spread": 4.24
+      },
+      "coord": "none",
+      "data": ["hierarchy", "quantities"],
+      "dressing": [],
+      "grammar": "gofish",
+      "constructs": [
+        ".name()",
+        ".relate()",
+        ".sumBy()",
+        "Curve",
+        "Curve.bezier",
+        "color6",
+        "gray",
+        "layer",
+        "map",
+        "neutral",
+        "rect",
+        "ribbon",
+        "spreadX",
+        "spreadY"
+      ],
+      "kind": "chart",
+      "similar": [
+        "nested-waffle-chart",
+        "icicle-chart",
+        "grouped-box-and-whisker-plot",
+        "stringline-chart"
+      ],
+      "pc": [
+        0.0748, -0.1248, 0.2572, 0.1386, 0.0364, 0.0487, 0.0978, 0.1802, -0.3398
+      ]
+    },
+    "nested-boxes-tree": {
+      "operator": "layer",
+      "operators": ["layer", "spread"],
+      "scores": {
+        "layer": 3.12,
+        "spread": 1.5
+      },
+      "coord": "none",
+      "data": ["hierarchy", "distribution", "quantities"],
+      "dressing": [],
+      "grammar": "gofish",
+      "constructs": [
+        ".name()",
+        ".relate()",
+        "Constraint",
+        "Constraint.align",
+        "Constraint.nest",
+        "createMark",
+        "layer",
+        "rect",
+        "spreadY",
+        "text"
+      ],
+      "kind": "diagram",
+      "similar": [
+        "insertion-sort",
+        "dfscq-file-system-log",
+        "bottle-fill-chart",
+        "node-link-diagram"
+      ],
+      "pc": [
+        0.1012, -0.2162, 0.5177, 0.3169, 0.2252, 0.0665, 0.0722, -0.0765, 0.0942
+      ]
+    },
+    "bar-chart-with-tooltips": {
+      "operator": "spread",
+      "operators": ["spread"],
+      "scores": {
+        "spread": 1.5
+      },
+      "coord": "none",
+      "data": ["categories", "quantities"],
+      "dressing": ["interaction"],
+      "grammar": "gofish",
+      "constructs": [".tooltip()", "chart", "rect", "spread"],
+      "kind": "chart",
+      "similar": [
+        "small-multiples-with-independent-scales",
+        "grouped-bar-chart",
+        "bar-chart-with-negative-values",
+        "bar-chart"
+      ],
+      "pc": [
+        -0.3351, 0.3958, -0.1434, 0.1578, 0.289, 0.08, -0.3576, -0.0107, -0.0179
+      ]
+    },
+    "baking-recipes": {
+      "operator": "layer",
+      "operators": ["layer"],
+      "scores": {
+        "layer": 4.18
+      },
+      "coord": "none",
+      "data": ["relations", "text"],
+      "dressing": [],
+      "grammar": "bluefish",
+      "constructs": [
+        ".name()",
+        ".relate()",
+        "Constraint",
+        "Constraint.align",
+        "Constraint.distribute",
+        "enclose",
+        "layer",
+        "rect",
+        "ref",
+        "text"
+      ],
+      "kind": "diagram",
+      "similar": [
+        "ohm-parse-tree",
+        "node-link-diagram",
+        "what-s-in-a-bottle-of-wine",
+        "bottle-fill-chart"
+      ],
+      "pc": [
+        0.0676, -0.2099, 0.532, 0.3324, 0.215, 0.075, 0.0725, -0.1349, 0.2277
+      ]
+    },
+    "ohm-parse-tree": {
+      "operator": "layer",
+      "operators": ["layer"],
+      "scores": {
+        "layer": 3.83
+      },
+      "coord": "none",
+      "data": ["hierarchy", "text"],
+      "dressing": [],
+      "grammar": "bluefish",
+      "constructs": [
+        ".hidden()",
+        ".name()",
+        ".relate()",
+        "Constraint",
+        "Constraint.align",
+        "Constraint.distribute",
+        "createMark",
+        "createName",
+        "layer",
+        "rect",
+        "text"
+      ],
+      "kind": "diagram",
+      "similar": [
+        "node-link-diagram",
+        "what-s-in-a-bottle-of-wine",
+        "baking-recipes",
+        "dfscq-file-system-log"
+      ],
+      "pc": [
+        0.0828, -0.2126, 0.494, 0.3199, 0.2208, 0.0777, 0.0359, -0.075, 0.2086
+      ]
+    },
+    "dfscq-file-system-log": {
+      "operator": "layer",
+      "operators": ["layer", "connect", "spread"],
+      "scores": {
+        "layer": 6.72,
+        "connect": 2.83,
+        "spread": 2.12
+      },
+      "coord": "none",
+      "data": ["relations", "text"],
+      "dressing": [],
+      "grammar": "bluefish",
+      "constructs": [
+        ".hidden()",
+        ".name()",
+        ".relate()",
+        "Constraint",
+        "Constraint.align",
+        "Constraint.distribute",
+        "Shape",
+        "Shape.box",
+        "arrow",
+        "createName",
+        "enclose",
+        "layer",
+        "line",
+        "rect",
+        "ref",
+        "spread",
+        "text"
+      ],
+      "kind": "diagram",
+      "similar": [
+        "bottle-fill-chart",
+        "what-s-in-a-bottle-of-wine",
+        "quantum-circuit-equivalence",
+        "ohm-parse-tree"
+      ],
+      "pc": [
+        0.0564, -0.1801, 0.4946, 0.3328, 0.2738, 0.0861, 0.0426, -0.0747, 0.1535
+      ]
+    },
+    "three-point-set-topologies": {
+      "operator": "layer",
+      "operators": ["spread", "layer"],
+      "scores": {
+        "layer": 1.91,
+        "spread": 2.12
+      },
+      "coord": "none",
+      "data": ["relations"],
+      "dressing": ["annotations"],
+      "grammar": "bluefish",
+      "constructs": [
+        ".name()",
+        "ellipse",
+        "layer",
+        "polygon",
+        "position",
+        "spread",
+        "text"
+      ],
+      "kind": "diagram",
+      "similar": [
+        "bump-chart",
+        "grouped-box-and-whisker-plot",
+        "stringline-chart",
+        "annotated-planets"
+      ],
+      "pc": [
+        0.0625, -0.1244, 0.3614, 0.173, 0.14, 0.0635, 0.0056, 0.0208, -0.16
+      ]
+    },
+    "three-point-set-topologies-outline-only": {
+      "operator": "layer",
+      "operators": ["spread", "layer"],
+      "scores": {
+        "layer": 1.91,
+        "spread": 2.12
+      },
+      "coord": "none",
+      "data": ["relations"],
+      "dressing": [],
+      "grammar": "bluefish",
+      "constructs": [
+        ".name()",
+        "ellipse",
+        "layer",
+        "polygon",
+        "position",
+        "spread",
+        "text"
+      ],
+      "kind": "diagram",
+      "variantOf": "three-point-set-topologies",
+      "similar": [
+        "bump-chart",
+        "grouped-box-and-whisker-plot",
+        "stringline-chart",
+        "annotated-planets"
+      ],
+      "pc": [
+        0.0613, -0.1239, 0.3615, 0.1721, 0.1394, 0.0632, 0.007, 0.021, -0.1607
+      ]
+    },
+    "inner-planets-to-scale": {
+      "operator": "spread",
+      "operators": ["spread"],
+      "scores": {
+        "spread": 1.5
+      },
+      "coord": "none",
+      "data": ["quantities"],
+      "dressing": [],
+      "grammar": "bluefish",
+      "constructs": ["ellipse", "map", "spread"],
+      "kind": "diagram",
+      "similar": [
+        "icicle-chart",
+        "nested-waffle-chart",
+        "stringline-chart",
+        "sankey-tree"
+      ],
+      "pc": [
+        0.0277, -0.0277, 0.1858, 0.1432, 0.1646, 0.0196, -0.0305, 0.0716, -0.372
+      ]
+    },
+    "annotated-planets": {
+      "operator": "layer",
+      "operators": ["layer", "spread"],
+      "scores": {
+        "layer": 2.5,
+        "spread": 2.12
+      },
+      "coord": "none",
+      "data": ["quantities"],
+      "dressing": ["annotations"],
+      "grammar": "bluefish",
+      "constructs": [
+        ".name()",
+        ".relate()",
+        "arrow",
+        "ellipse",
+        "layer",
+        "map",
+        "ref",
+        "spread",
+        "text"
+      ],
+      "kind": "diagram",
+      "similar": [
+        "bump-chart",
+        "three-point-set-topologies",
+        "stringline-chart",
+        "grouped-box-and-whisker-plot"
+      ],
+      "pc": [
+        0.039, -0.1248, 0.4119, 0.2944, 0.2651, 0.0707, 0.0023, 0.0214, -0.1835
+      ]
+    },
+    "insertion-sort": {
+      "operator": "layer",
+      "operators": ["layer", "spread"],
+      "scores": {
+        "layer": 6.89,
+        "spread": 3.62
+      },
+      "coord": "none",
+      "data": ["relations"],
+      "dressing": [],
+      "grammar": "bluefish",
+      "constructs": [
+        ".name()",
+        ".relate()",
+        "Constraint",
+        "Constraint.align",
+        "Shape",
+        "Shape.box",
+        "arrow",
+        "createMark",
+        "createName",
+        "ellipse",
+        "enclose",
+        "layer",
+        "rect",
+        "ref",
+        "spreadX",
+        "spreadY",
+        "text"
+      ],
+      "kind": "diagram",
+      "similar": [
+        "nested-boxes-tree",
+        "bottle-fill-chart",
+        "dfscq-file-system-log",
+        "what-s-in-a-bottle-of-wine"
+      ],
+      "pc": [
+        0.0929, -0.2134, 0.5298, 0.2925, 0.2277, 0.0692, 0.1248, -0.0749, 0.0229
+      ]
+    },
+    "gotree-readable-tree-layout": {
+      "operator": "tree",
+      "operators": ["tree"],
+      "scores": {
+        "tree": 4.41
+      },
+      "coord": "none",
+      "data": ["hierarchy", "quantities"],
+      "dressing": [],
+      "grammar": "gotree",
+      "constructs": [
+        "Curve",
+        "Curve.orthogonal",
+        "circle",
+        "tree.combine",
+        "tree.tree"
+      ],
+      "kind": "chart",
+      "similar": [
+        "gotree-orthogonal-tree",
+        "gotree-hv-drawing",
+        "gotree-cartesian-deep-tree",
+        "gotree-node-link-tree"
+      ],
+      "pc": [
+        0.6126, 0.091, -0.1013, -0.1008, 0.0681, -0.0595, 0.0059, 0.1302, 0.0416
+      ]
+    },
+    "gotree-h-tree-layout": {
+      "operator": "tree",
+      "operators": ["tree"],
+      "scores": {
+        "tree": 5.41
+      },
+      "coord": "none",
+      "data": ["hierarchy", "quantities"],
+      "dressing": [],
+      "grammar": "gotree",
+      "constructs": [
+        "Curve",
+        "Curve.linear",
+        "circle",
+        "tree.alternate",
+        "tree.combine",
+        "tree.tree"
+      ],
+      "kind": "chart",
+      "similar": [
+        "gotree-node-link-tree",
+        "gotree-cartesian-deep-tree",
+        "gotree-garden-layout",
+        "gotree-hv-drawing"
+      ],
+      "pc": [
+        0.7191, 0.1195, -0.1501, -0.1153, 0.096, -0.0472, 0.0038, 0.1994, 0.0443
+      ]
+    },
+    "gotree-orthogonal-tree": {
+      "operator": "tree",
+      "operators": ["tree"],
+      "scores": {
+        "tree": 4.41
+      },
+      "coord": "none",
+      "data": ["hierarchy", "relations"],
+      "dressing": [],
+      "grammar": "gotree",
+      "constructs": [
+        "Curve",
+        "Curve.orthogonal",
+        "circle",
+        "tree.combine",
+        "tree.tree"
+      ],
+      "kind": "chart",
+      "similar": [
+        "gotree-readable-tree-layout",
+        "gotree-hv-drawing",
+        "gotree-cartesian-deep-tree",
+        "gotree-node-link-tree"
+      ],
+      "pc": [
+        0.5932, 0.0852, -0.0979, -0.1026, 0.0565, -0.0606, 0.0074, 0.1231,
+        0.0458
+      ]
+    },
+    "gotree-spiral-layout": {
+      "operator": "tree",
+      "operators": ["tree"],
+      "scores": {
+        "tree": 4.41
+      },
+      "coord": "polar",
+      "data": ["hierarchy", "quantities"],
+      "dressing": [],
+      "grammar": "gotree",
+      "constructs": [
+        "Coord",
+        "Coord.clock",
+        "Curve",
+        "Curve.linear",
+        "Spacing",
+        "Spacing.pitch",
+        "circle",
+        "tree.combine",
+        "tree.tree"
+      ],
+      "kind": "chart",
+      "similar": [
+        "gotree-radial-deep-tree",
+        "gotree-orthogonal-tree",
+        "treemap",
+        "balloon-chart"
+      ],
+      "pc": [
+        0.3742, 0.0179, -0.0192, -0.0466, -0.1099, 0.001, 0.0363, -0.0023,
+        -0.0226
+      ]
+    },
+    "gotree-slice-treemap": {
+      "operator": "tree",
+      "operators": ["tree"],
+      "scores": {
+        "tree": 4.41
+      },
+      "coord": "none",
+      "data": ["hierarchy", "quantities"],
+      "dressing": [],
+      "grammar": "gotree",
+      "constructs": ["rect", "tree.combine", "tree.tree"],
+      "kind": "chart",
+      "similar": [
+        "gotree-elastic-hierarchy",
+        "gotree-barcode-tree",
+        "gotree-stair-tree",
+        "gotree-indented-pixel-tree"
+      ],
+      "pc": [
+        0.7663, 0.1758, -0.2429, 0.0579, 0.1098, -0.0116, -0.0239, 0.0161,
+        0.0638
+      ]
+    },
+    "gotree-dendrogram": {
+      "operator": "tree",
+      "operators": ["tree"],
+      "scores": {
+        "tree": 4.41
+      },
+      "coord": "none",
+      "data": ["hierarchy", "quantities"],
+      "dressing": [],
+      "grammar": "gotree",
+      "constructs": [
+        "Curve",
+        "Curve.linear",
+        "rect",
+        "tree.combine",
+        "tree.tree"
+      ],
+      "kind": "chart",
+      "similar": [
+        "gotree-h-tree-layout",
+        "gotree-cartesian-deep-tree",
+        "gotree-node-link-tree",
+        "gotree-garden-layout"
+      ],
+      "pc": [
+        0.7175, 0.1308, -0.1784, -0.0386, 0.0729, 0.0129, -0.0043, 0.1705,
+        -0.0104
+      ]
+    },
+    "gotree-barcode-tree": {
+      "operator": "tree",
+      "operators": ["tree"],
+      "scores": {
+        "tree": 4.41
+      },
+      "coord": "none",
+      "data": ["hierarchy", "quantities"],
+      "dressing": [],
+      "grammar": "gotree",
+      "constructs": ["rect", "tree.combine", "tree.tree"],
+      "kind": "chart",
+      "similar": [
+        "gotree-slice-treemap",
+        "gotree-elastic-hierarchy",
+        "gotree-stair-tree",
+        "gotree-indented-pixel-tree"
+      ],
+      "pc": [
+        0.7652, 0.1752, -0.2514, 0.0632, 0.1093, -0.0106, -0.0276, 0.0247,
+        0.0657
+      ]
+    },
+    "gotree-garden-layout": {
+      "operator": "tree",
+      "operators": ["tree"],
+      "scores": {
+        "tree": 4.41
+      },
+      "coord": "none",
+      "data": ["hierarchy", "relations"],
+      "dressing": [],
+      "grammar": "gotree",
+      "constructs": [
+        "Curve",
+        "Curve.linear",
+        "circle",
+        "tree.combine",
+        "tree.tree"
+      ],
+      "kind": "chart",
+      "similar": [
+        "gotree-node-link-tree",
+        "gotree-cartesian-deep-tree",
+        "gotree-h-tree-layout",
+        "gotree-hv-drawing"
+      ],
+      "pc": [
+        0.7043, 0.114, -0.1263, -0.1475, 0.0689, -0.0395, 0.001, 0.1988, 0.0282
+      ]
+    },
+    "gotree-radial-deep-tree": {
+      "operator": "tree",
+      "operators": ["tree"],
+      "scores": {},
+      "coord": "polar",
+      "data": ["hierarchy", "relations"],
+      "dressing": [],
+      "grammar": "gotree",
+      "constructs": [".clock()"],
+      "kind": "chart",
+      "similar": [
+        "treemap",
+        "circle-treemap",
+        "balloon-chart",
+        "ridgeline-chart"
+      ],
+      "pc": [
+        0.1103, -0.0712, 0.0706, 0.002, -0.0387, -0.0411, 0.0574, 0.0265,
+        -0.0706
+      ]
+    },
+    "gotree-oval-treemap": {
+      "operator": "tree",
+      "operators": ["tree"],
+      "scores": {
+        "tree": 5.41
+      },
+      "coord": "none",
+      "data": ["hierarchy", "quantities"],
+      "dressing": [],
+      "grammar": "gotree",
+      "constructs": ["ellipse", "tree.alternate", "tree.combine", "tree.tree"],
+      "kind": "chart",
+      "similar": [
+        "gotree-dendrogram",
+        "gotree-treemap",
+        "gotree-cascaded-treemap",
+        "gotree-nested-pie-tree"
+      ],
+      "pc": [
+        0.6665, 0.0967, -0.1203, 0.0395, 0.1242, -0.0233, 0.0402, 0.0591,
+        -0.0617
+      ]
+    },
+    "gotree-polar-icicle": {
+      "operator": "tree",
+      "operators": ["tree"],
+      "scores": {
+        "tree": 4.41
+      },
+      "coord": "polar",
+      "data": ["hierarchy", "quantities"],
+      "dressing": [],
+      "grammar": "gotree",
+      "constructs": [
+        "Coord",
+        "Coord.clock",
+        "datum",
+        "rect",
+        "tree.combine",
+        "tree.tree"
+      ],
+      "kind": "chart",
+      "similar": [
+        "gotree-hierarchical-sector-chart",
+        "gotree-sunburst",
+        "gotree-sector-tree",
+        "gotree-tyre-tree"
+      ],
+      "pc": [
+        0.6201, 0.1634, -0.1691, 0.0998, -0.2108, 0.1248, -0.0073, -0.3976,
+        -0.0557
+      ]
+    },
+    "gotree-hv-drawing": {
+      "operator": "tree",
+      "operators": ["tree"],
+      "scores": {
+        "tree": 5.83
+      },
+      "coord": "none",
+      "data": ["hierarchy", "quantities"],
+      "dressing": [],
+      "grammar": "gotree",
+      "constructs": [
+        "Curve",
+        "Curve.linear",
+        "circle",
+        "tree.alternate",
+        "tree.combine",
+        "tree.tree"
+      ],
+      "kind": "chart",
+      "similar": [
+        "gotree-node-link-tree",
+        "gotree-garden-layout",
+        "gotree-cartesian-deep-tree",
+        "gotree-h-tree-layout"
+      ],
+      "pc": [
+        0.6537, 0.1015, -0.1222, -0.1092, 0.0918, -0.0514, 0.008, 0.1996, 0.0366
+      ]
+    },
+    "gotree-cartesian-deep-tree": {
+      "operator": "tree",
+      "operators": ["tree"],
+      "scores": {
+        "tree": 4.41
+      },
+      "coord": "none",
+      "data": ["hierarchy", "relations"],
+      "dressing": [],
+      "grammar": "gotree",
+      "constructs": [
+        "Curve",
+        "Curve.linear",
+        "circle",
+        "tree.combine",
+        "tree.tree"
+      ],
+      "kind": "chart",
+      "similar": [
+        "gotree-garden-layout",
+        "gotree-node-link-tree",
+        "gotree-h-tree-layout",
+        "gotree-hv-drawing"
+      ],
+      "pc": [
+        0.7081, 0.1149, -0.1315, -0.14, 0.0623, -0.0401, 0.0044, 0.1859, 0.0256
+      ]
+    },
+    "gotree-multilevel-silhouette-tree": {
+      "operator": "tree",
+      "operators": ["tree", "connect", "layer"],
+      "scores": {
+        "layer": 0.71,
+        "connect": 2.0
+      },
+      "coord": "polar",
+      "data": ["hierarchy", "relations"],
+      "dressing": [],
+      "grammar": "gotree",
+      "constructs": [
+        "Coord",
+        "Coord.clock",
+        "Curve",
+        "Curve.linear",
+        "ellipse",
+        "layer",
+        "line",
+        "rect"
+      ],
+      "kind": "chart",
+      "similar": [
+        "balloon-chart",
+        "grouped-box-and-whisker-plot",
+        "icicle-chart",
+        "treemap"
+      ],
+      "pc": [
+        0.2058, -0.0454, 0.1975, -0.0399, -0.1931, 0.1549, 0.0341, -0.1732,
+        -0.249
+      ]
+    },
+    "gotree-hierarchical-sector-chart": {
+      "operator": "tree",
+      "operators": ["tree"],
+      "scores": {
+        "tree": 4.41
+      },
+      "coord": "polar",
+      "data": ["hierarchy", "quantities"],
+      "dressing": [],
+      "grammar": "gotree",
+      "constructs": [
+        "Coord",
+        "Coord.clock",
+        "datum",
+        "rect",
+        "tree.combine",
+        "tree.tree"
+      ],
+      "kind": "chart",
+      "similar": [
+        "gotree-polar-icicle",
+        "gotree-sunburst",
+        "gotree-sector-tree",
+        "gotree-tyre-tree"
+      ],
+      "pc": [
+        0.6224, 0.1634, -0.1694, 0.0999, -0.21, 0.1255, -0.0054, -0.4009,
+        -0.0568
+      ]
+    },
+    "gotree-treemap": {
+      "operator": "tree",
+      "operators": ["tree"],
+      "scores": {
+        "tree": 5.41
+      },
+      "coord": "none",
+      "data": ["hierarchy", "quantities"],
+      "dressing": [],
+      "grammar": "gotree",
+      "constructs": ["rect", "tree.alternate", "tree.combine", "tree.tree"],
+      "kind": "chart",
+      "similar": [
+        "gotree-cascaded-treemap",
+        "gotree-nested-pie-tree",
+        "gotree-beam-tree",
+        "gotree-indented-pixel-tree"
+      ],
+      "pc": [
+        0.7499, 0.1581, -0.2267, 0.0416, 0.1262, -0.0293, -0.0076, 0.0649,
+        0.0678
+      ]
+    },
+    "gotree-indented-pixel-tree": {
+      "operator": "tree",
+      "operators": ["tree"],
+      "scores": {
+        "tree": 4.41
+      },
+      "coord": "none",
+      "data": ["hierarchy", "quantities"],
+      "dressing": [],
+      "grammar": "gotree",
+      "constructs": ["rect", "tree.combine", "tree.tree"],
+      "kind": "chart",
+      "similar": [
+        "gotree-stair-tree",
+        "gotree-slice-treemap",
+        "gotree-elastic-hierarchy",
+        "gotree-barcode-tree"
+      ],
+      "pc": [
+        0.7733, 0.166, -0.2403, 0.0466, 0.1008, -0.021, -0.0073, 0.0276, 0.0626
+      ]
+    },
+    "gotree-tyre-tree": {
+      "operator": "tree",
+      "operators": ["tree"],
+      "scores": {
+        "tree": 4.41
+      },
+      "coord": "polar",
+      "data": ["hierarchy", "quantities"],
+      "dressing": [],
+      "grammar": "gotree",
+      "constructs": [
+        "Coord",
+        "Coord.clock",
+        "datum",
+        "rect",
+        "tree.combine",
+        "tree.tree"
+      ],
+      "kind": "chart",
+      "similar": [
+        "gotree-sunburst",
+        "gotree-polar-icicle",
+        "gotree-hierarchical-sector-chart",
+        "gotree-sector-tree"
+      ],
+      "pc": [
+        0.6129, 0.1597, -0.165, 0.1017, -0.2085, 0.1224, -0.0023, -0.3944,
+        -0.0639
+      ]
+    },
+    "gotree-sector-tree": {
+      "operator": "tree",
+      "operators": ["tree"],
+      "scores": {
+        "tree": 4.41
+      },
+      "coord": "polar",
+      "data": ["hierarchy", "quantities"],
+      "dressing": [],
+      "grammar": "gotree",
+      "constructs": [
+        "Coord",
+        "Coord.clock",
+        "datum",
+        "rect",
+        "tree.combine",
+        "tree.tree"
+      ],
+      "kind": "chart",
+      "similar": [
+        "gotree-sunburst",
+        "gotree-hierarchical-sector-chart",
+        "gotree-polar-icicle",
+        "gotree-tyre-tree"
+      ],
+      "pc": [
+        0.6256, 0.1639, -0.1713, 0.099, -0.2095, 0.1242, -0.0057, -0.3965,
+        -0.056
+      ]
+    },
+    "gotree-indented-tree": {
+      "operator": "tree",
+      "operators": ["tree"],
+      "scores": {
+        "tree": 4.0
+      },
+      "coord": "none",
+      "data": ["hierarchy", "quantities"],
+      "dressing": [],
+      "grammar": "gotree",
+      "constructs": ["rect", "tree.combine", "tree.tree"],
+      "kind": "chart",
+      "variantOf": "gotree-indented-pixel-tree",
+      "similar": [
+        "gotree-stair-tree",
+        "gotree-elastic-hierarchy",
+        "gotree-slice-treemap",
+        "gotree-barcode-tree"
+      ],
+      "pc": [
+        0.7333, 0.1606, -0.2295, 0.057, 0.1025, -0.0164, -0.0148, 0.0309, 0.0553
+      ]
+    },
+    "gotree-nested-pie-tree": {
+      "operator": "tree",
+      "operators": ["tree"],
+      "scores": {
+        "tree": 5.41
+      },
+      "coord": "none",
+      "data": ["hierarchy", "quantities"],
+      "dressing": [],
+      "grammar": "gotree",
+      "constructs": ["rect", "tree.alternate", "tree.combine", "tree.tree"],
+      "kind": "chart",
+      "similar": [
+        "gotree-cascaded-treemap",
+        "gotree-treemap",
+        "gotree-beam-tree",
+        "gotree-indented-pixel-tree"
+      ],
+      "pc": [
+        0.7518, 0.158, -0.227, 0.0423, 0.1231, -0.0277, -0.0076, 0.0618, 0.0675
+      ]
+    },
+    "gotree-stair-tree": {
+      "operator": "tree",
+      "operators": ["tree"],
+      "scores": {
+        "tree": 4.41
+      },
+      "coord": "none",
+      "data": ["hierarchy", "quantities"],
+      "dressing": [],
+      "grammar": "gotree",
+      "constructs": ["rect", "tree.combine", "tree.tree"],
+      "kind": "chart",
+      "similar": [
+        "gotree-slice-treemap",
+        "gotree-elastic-hierarchy",
+        "gotree-barcode-tree",
+        "gotree-indented-pixel-tree"
+      ],
+      "pc": [
+        0.757, 0.1708, -0.2437, 0.0554, 0.1032, -0.0122, -0.0236, 0.019, 0.0691
+      ]
+    },
+    "gotree-cascaded-treemap": {
+      "operator": "tree",
+      "operators": ["tree"],
+      "scores": {
+        "tree": 5.41
+      },
+      "coord": "none",
+      "data": ["hierarchy", "quantities"],
+      "dressing": [],
+      "grammar": "gotree",
+      "constructs": ["rect", "tree.alternate", "tree.combine", "tree.tree"],
+      "kind": "chart",
+      "similar": [
+        "gotree-nested-pie-tree",
+        "gotree-treemap",
+        "gotree-beam-tree",
+        "gotree-indented-pixel-tree"
+      ],
+      "pc": [
+        0.7529, 0.1578, -0.2257, 0.0394, 0.1251, -0.028, -0.0064, 0.0629, 0.0678
+      ]
+    },
+    "gotree-elastic-hierarchy": {
+      "operator": "tree",
+      "operators": ["tree"],
+      "scores": {
+        "tree": 4.41
+      },
+      "coord": "none",
+      "data": ["hierarchy", "distribution", "quantities"],
+      "dressing": [],
+      "grammar": "gotree",
+      "constructs": ["rect", "tree.combine", "tree.tree"],
+      "kind": "chart",
+      "similar": [
+        "gotree-slice-treemap",
+        "gotree-stair-tree",
+        "gotree-barcode-tree",
+        "gotree-indented-pixel-tree"
+      ],
+      "pc": [
+        0.7659, 0.1741, -0.2402, 0.0588, 0.1092, -0.0101, -0.0242, 0.0147,
+        0.0616
+      ]
+    },
+    "gotree-beam-tree": {
+      "operator": "tree",
+      "operators": ["tree"],
+      "scores": {
+        "tree": 5.41
+      },
+      "coord": "none",
+      "data": ["hierarchy", "quantities"],
+      "dressing": [],
+      "grammar": "gotree",
+      "constructs": ["rect", "tree.alternate", "tree.combine", "tree.tree"],
+      "kind": "chart",
+      "similar": [
+        "gotree-treemap",
+        "gotree-nested-pie-tree",
+        "gotree-cascaded-treemap",
+        "gotree-indented-pixel-tree"
+      ],
+      "pc": [
+        0.7491, 0.1604, -0.2318, 0.0482, 0.125, -0.0283, -0.0125, 0.0659, 0.0687
+      ]
+    }
+  }
+}
