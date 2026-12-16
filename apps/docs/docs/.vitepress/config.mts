@@ -615,6 +615,15 @@ export default defineConfig({
               items: [{ text: "Placement", link: "/js/api/placement" }],
             },
             {
+              text: "Legend",
+              collapsed: true,
+              items: [
+                { text: "Legend", link: "/js/api/legend" },
+                { text: "legend", link: "/js/api/legends/legend" },
+                { text: "domain", link: "/js/api/legends/domain" },
+              ],
+            },
+            {
               text: "Spacing",
               collapsed: true,
               items: [{ text: "Spacing", link: "/js/api/spacing" }],
@@ -783,6 +792,15 @@ export default defineConfig({
               text: "Placement",
               collapsed: true,
               items: [{ text: "Placement", link: "/python/api/placement" }],
+            },
+            {
+              text: "Legend",
+              collapsed: true,
+              items: [
+                { text: "Legend", link: "/python/api/legend" },
+                { text: "legend", link: "/python/api/legends/legend" },
+                { text: "domain", link: "/python/api/legends/domain" },
+              ],
             },
             {
               text: "Spacing",

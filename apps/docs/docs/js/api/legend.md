@@ -1,0 +1,103 @@
+---
+title: Legend
+---
+
+# Legend
+
+The `Legend` family holds what a field's legend can be. A legend is the value
+of the `legend` part of the field's entry in a chart's
+[`scales`](/js/api/core/chart#scales). The chart that owns the field's scale
+draws it in its legend block, which the chart's own
+[`legend`](/js/api/core/chart#legend) option places.
+
+::: gofish
+
+```js
+gf.chart(seafood, {
+  w: 320,
+  h: 220,
+  legend: { side: "top" },
+  scales: {
+    species: { legend: gf.Legend.swatches({ dir: "x", title: "Species" }) },
+  },
+})
+  .flow(
+    gf.spread({ by: "lake", dir: "x" }),
+    gf.stack({ by: "species", dir: "y" })
+  )
+  .mark(gf.rect({ h: "count", fill: "species" }))
+  .render(root);
+```
+
+:::
+
+## Signature
+
+```ts
+Legend.swatches; // or Legend.swatches({ dir?, title?, mark? })
+Legend.ramp; // or Legend.ramp({ dir?, title? })
+Legend.bracket; // or Legend.bracket({ title? })
+```
+
+No legend has a required option, so each member is a legend as it is, and
+calling it sets options: `Legend.ramp` and `Legend.ramp()` are the same
+legend. A legend is a plain object, `{ kind, ...params }`, of type
+`Legend.Legend`, for example `{ kind: "swatches", dir: "x" }`. The same object
+is the legend's wire form; a swatch's `mark` crosses as that mark's IR.
+
+The family is also a module of its own:
+
+```ts
+import { Legend } from "gofish-graphics";
+import { swatches } from "gofish-graphics/legend"; // the same value as Legend.swatches
+```
+
+## Members
+
+| Member              | What it draws                                                        | Default for             |
+| ------------------- | -------------------------------------------------------------------- | ----------------------- |
+| `Legend.swatches()` | One sample per value, filled through the scale, beside its text.     | a palette               |
+| `Legend.ramp()`     | A strip of the gradient over the whole domain, with its round ticks. | a gradient              |
+| `Legend.bracket()`  | A bracket of one round amount of a length, with the amount's text.   | a length with no origin |
+
+Each member is a chart over the field's scale, made once the render has fixed
+the scale: `Legend.swatches()` is a chart of
+[`domain(field)`](/js/api/legends/domain), one row per value, and
+`Legend.ramp()` a chart of `domain(field).sample(40)` beside a chart of
+`domain(field).ticks()`. Its rows read the scale and add nothing to it.
+
+With no `legend` in the field's entry, the field gets the member its scale's
+kind gives. `legend: false` draws none, and the marks keep their colors and
+sizes. In place of a member, the slot also takes any node or chart, which is
+drawn where the member would be. A node in the slot has no wire form yet.
+
+```ts
+chart(rows, {
+  scales: {
+    series: { legend: false },
+    count: { legend: Legend.bracket({ title: "unemployed (thousands)" }) },
+  },
+});
+```
+
+## `Legend.swatches()`
+
+::: gofish-ref Legend.swatches
+:::
+
+## `Legend.ramp()`
+
+::: gofish-ref Legend.ramp
+:::
+
+## `Legend.bracket()`
+
+::: gofish-ref Legend.bracket
+:::
+
+## See also
+
+- [`legend(field)`](/js/api/legends/legend), a field's legend as a node to
+  place by hand.
+- [`domain(field)`](/js/api/legends/domain), the rows of a scale, for a
+  legend written as a chart.

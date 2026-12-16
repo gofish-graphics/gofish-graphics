@@ -241,9 +241,10 @@ Axes are for scales that have positions. Legends are for scales that do not.
 The legend sits beside the plot and holds one entry for each such scale:
 
 - **Color.** When the marks color by a field, the entry is a swatch column for
-  a categorical scale, or a colorbar for a gradient. Each unit the marks
-  color by has its own entry: the unit the column's type declares, else
-  the column.
+  a categorical scale (`Legend.swatches()`), or a ramp for a gradient
+  (`Legend.ramp()`: a strip of the gradient from one end of the domain to the
+  other, beside the scale's round ticks). Each unit the marks color by has
+  its own entry: the unit the column's type declares, else the column.
 - **Length.** A space with no origin is a length scale. Its data has lengths
   but no places, as in a streamgraph or a stack centered with
   `Baseline.middle()`. That dimension gets no axis. Its entry is a bracket of
@@ -259,29 +260,55 @@ drawn either. A figure rendered without `chart()` draws no axes by default,
 and no length entries. The color entry is drawn either way.
 
 Each field's legend is set in its `scales` entry, as `"legend"`: `False`
-for none, or a member of the legend family. The family is not in Python
-yet, so a member is written as its dict, `{"kind": "bracket", "title": ...}`
-(the kinds are `"swatches"`, `"ramp"` and `"bracket"`). A length scale is
-named by its measure (`count`), a color scale by its field (`species`). The
-chart's own `legend` places the block that holds them, or turns it off. The
-marks keep their colors and sizes; only the legend goes away.
+for none, or a member of the [`Legend`](/python/api/legend) family
+(`Legend.swatches()`, `Legend.ramp()`, `Legend.bracket()`), each of which
+takes a `title`. A length scale is named by its measure (`count`), a color
+scale by its field (`species`). A stated member is drawn even where the
+default would not be. The chart's own `legend` places the block that holds
+them, or turns it off. The marks keep their colors and sizes; only the
+legend goes away.
 
-| Value                        | Draws                                                          |
-| ---------------------------- | -------------------------------------------------------------- |
-| omitted (default)            | every legend, right of the plot, top-aligned                   |
-| `True`                       | the same                                                       |
-| `False`                      | no legends                                                     |
-| `{"side", "align", "title"}` | the block on `side`, aligned along it by `align`, with a title |
+| Value                        | Draws                                                           |
+| ---------------------------- | --------------------------------------------------------------- |
+| omitted (default)            | every legend, right of the plot, top-aligned                    |
+| `True`                       | the same                                                        |
+| `False`                      | no legends                                                      |
+| `{"side", "align", "title"}` | the block on `side`, aligned along it by `align`, with a title  |
+| `{"example": ...}`           | the legends hung on one example of the chart's mark (see below) |
 
 ```python
 chart(data, legend=False)
 chart(data, scales={"species": {"legend": False}})
-chart(rows, scales={"count": {"legend": {"kind": "bracket", "title": "unemployed (thousands)"}}})
+chart(rows, scales={"count": {"legend": Legend.bracket(title="unemployed (thousands)")}})
 chart(data, legend={"side": "top"})
 ```
 
 The length entry's title is set on its `legend`, not on `axes`: a dimension
 with no origin draws no axis, so `axes={"y": ...}` does not apply there.
+
+With `"example"`, the block draws the chart's own mark again over some of
+its rows, in a room of its own, and seats each field's legend on the part of
+the mark the field drives: a length gets a bracket along its part, and a
+color its swatches or ramp beside the example, with a leader to the part.
+`"example": True` takes the rows of the mark whose values sit nearest the
+middle of each field; `{"where": ..., "w": ..., "h": ...}` names the rows by
+their values and sets the room (120 by 120 by default).
+
+```python
+chart(
+    gapminder_countries,
+    scales={
+        "Population": {"legend": Legend.bracket(title="area = population")},
+        "Region": {"legend": Legend.swatches(title="color = region")},
+    },
+    legend={"example": {"where": {"Country": "China"}}},
+)
+```
+
+A legend placed by hand, as a chart of `domain(field)` or the node
+`legend(field)`, has no Python spelling yet; see
+[`domain`](/python/api/legends/domain) and
+[`legend`](/python/api/legends/legend).
 
 ## Scales
 
@@ -297,7 +324,8 @@ gives a chart a scale of its own for some units.
 | `{"pct": {"domain": [0, 100]}}`       | the scale of `pct`, over 0 to 100   |
 
 A dict has one entry per unit, and each entry is a dict of the parts of the
-unit's scale the chart states: `"domain"`, `"color"`, `"font"` and `"size"`. A part an entry
+unit's scale the chart states: `"domain"`, `"color"`, `"font"`, `"size"` and
+`"legend"` (the unit's [legend](#legend)). A part an entry
 leaves out is the one around it, so an entry that states only a `"color"`
 owns no scale. An entry holds both parts at once:
 
@@ -426,8 +454,8 @@ A chart that owns a unit's scale is that scale's scope:
   maps the domain onto the default canvas, as the render does with no size.
 - **Guides.** The chart draws its own axis for the unit, even under a chart
   that draws one for the same unit. A color the chart owns maps the chart's
-  own extent, and the chart draws its own legend for it, unless its `legend`
-  or the render's turns color off.
+  own extent, and the chart draws its own legend for it, unless the unit's
+  `"legend"` is `False`, or the chart's or the render's `legend` is `False`.
 
 Only the render root and a chart with `scales` own a scale. Any other part,
 such as a glyph placed at a datum, a column of a mosaic, or a chart with a
