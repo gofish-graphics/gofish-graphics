@@ -272,6 +272,33 @@ gf.spread({ dir: "x", spacing: 30, alignment: "end" }, [
     excerpt: ["fill: gf.Pattern.lines(", "effect: ["],
   },
   {
+    id: "title-patterns",
+    title: "Patterns",
+    code: `
+gf.text({
+  text: "Patterns",
+  fontSize: 130,
+  fontWeight: 800,
+  fill: gf.Pattern.lines({ color: "#c2410c", gap: 5, width: 2 }),
+}).render(root, { w: 640, h: 180 });
+`,
+    excerpt: [],
+  },
+  {
+    id: "title-effects",
+    title: "Effects",
+    code: `
+gf.text({
+  text: "Effects",
+  fontSize: 130,
+  fontWeight: 800,
+  fill: "#1b1a17",
+  effect: [gf.Effect.roughen({ amount: 3 }), gf.Effect.shadow({ x: 6, y: 6, blur: 0, color: "#c2410c" })],
+}).render(root, { w: 560, h: 180 });
+`,
+    excerpt: [],
+  },
+  {
     id: "riso",
     loupe: { x: 0.2, y: 0.55, zoom: 3.5, at: [-0.5, 0.5] },
     title: "Risograph Pie",

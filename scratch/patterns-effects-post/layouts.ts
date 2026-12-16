@@ -630,7 +630,10 @@ async function posterPair(app: HTMLElement, kit: Kit, view: string) {
     );
     todo.push([slot, ex, H0(aspect, legend), loupe]);
   }
-  await kit.show(await kit.format(kit.byId("title")), titleSlot);
+  await kit.show(
+    await kit.format(kit.byId(view.replace("poster-", "title-"))),
+    titleSlot
+  );
   for (const [slot, ex, widthFor, loupe] of todo) {
     const d = Math.min(PAIR_LOUPE, slot.clientHeight - 16);
     // The loupe sits just right of the picture: 16 px gap, its rim 7 px.
