@@ -567,10 +567,10 @@
           <div>
             <div class="label">A box with ports</div>
             <pre><code class="language-js">rect({ w: 100, h: 90 })
-  .flow(join(inPorts, { on: "id" }), spread({ by: "port", dir: "y" }))
-  .anchor({ name: "in", at: "left" })
-  .flow(join(outPorts, { on: "id" }), spread({ by: "port", dir: "y" }))
-  .anchor({ name: "out", at: "right" });</code></pre>
+  .flow(join(inPorts, { on: "id" }), spread({ by: "port", dir: "y", spacing: 0 }))
+  .anchor({ name: "in", at: "left", size: fr(1) })
+  .flow(join(outPorts, { on: "id" }), spread({ by: "port", dir: "y", spacing: 0 }))
+  .anchor({ name: "out", at: "right", size: fr(1) });</code></pre>
           </div>
           <div>
             <div class="label">A school-days bar: its own rows, no join</div>
@@ -612,8 +612,7 @@
           One call per set of anchors and no new method on a mark. The same
           content as B, but the sink is written before the flow that feeds it,
           so it reads backwards, and the operators sit in an argument list that
-          is a flow in all but name. This is the <code>slots</code> list again
-          without its brackets.
+          is a flow in all but name.
         </p>
       </section>
 
@@ -675,10 +674,10 @@
         <p>
           No anchors at all: the ribbons name the edge they leave from and stack
           there. This is the Graphviz and d3-sankey model and the shortest of
-          all. It is here as the floor to measure the others against. It was the
-          runner-up in October and lost because a port with no edge cannot
-          exist, the order and spacing of the ends have nowhere to be said, and
-          the stacking is a rule inside <code>ribbon</code>.
+          all. It is here as the floor to measure the others against. It is not
+          the pick because a port with no edge cannot exist, the order and
+          spacing of the ends have nowhere to be said, and the stacking is a
+          rule inside <code>ribbon</code>.
         </p>
       </section>
 
