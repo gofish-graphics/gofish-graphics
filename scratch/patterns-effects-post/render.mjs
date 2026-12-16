@@ -55,12 +55,14 @@ try {
     poster: [1200, 1500],
     "poster-features": [1200, 1500],
     "poster-code": [1200, 1500],
+    "poster-code-og": [1200, 1500],
   };
   const all = [
     ...ids.map((id) => `card-${id}`),
     "poster",
     "poster-features",
     "poster-code",
+    "poster-code-og",
     "collage",
     "cover",
     "cover-zoom",

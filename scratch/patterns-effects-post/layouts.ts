@@ -482,17 +482,24 @@ async function coverZoom(app: HTMLElement, kit: Kit, lens?: LensStyle) {
 
 /** The poster where every example shows its complete code: two columns,
  *  read down the left one and then the right. */
+/** The two columns, read down the left one and then the right, paired
+ *  so the columns' code is about as long. The "og" variant uses the
+ *  Paper Cutout Streamgraph for the mark effect. */
 const POSTER_CODE: string[][] = [
-  ["pc-fill", "pc-custom"],
-  ["pc-shadow", "pc-zine"],
+  ["pc-fill", "pc-zine"],
+  ["pc-shadow", "pc-custom"],
+];
+const POSTER_CODE_OG: string[][] = [
+  ["pc-fill", "pc-shadow-og"],
+  ["pc-zine", "pc-custom"],
 ];
 const POSTER_CODE_WIDTH = 54;
 
-async function posterCode(app: HTMLElement, kit: Kit) {
+async function posterCode(app: HTMLElement, kit: Kit, og = false) {
   const body = el("div", "pcode");
   const titleSlot = posterFrame(app, body, "poster-code");
   const todo: [HTMLElement, string][] = [];
-  for (const ids of POSTER_CODE) {
+  for (const ids of og ? POSTER_CODE_OG : POSTER_CODE) {
     const col = el("div", "pcode-col");
     body.append(col);
     for (const id of ids) {
@@ -508,17 +515,19 @@ async function posterCode(app: HTMLElement, kit: Kit) {
   await kit.show(await kit.format(kit.byId("title")), titleSlot);
   for (const [slot, id] of todo) {
     // Draw each picture for its own box. The axes and legend sit outside
-    // the size given, so draw once to measure them, then again at the
-    // size that leaves them room.
+    // the size given, so draw a few times, each time growing or shrinking
+    // the size by how far the drawing missed the box.
     const ex = await kit.format(kit.byId(id), POSTER_CODE_WIDTH);
     const [W, H] = [slot.clientWidth, slot.clientHeight];
-    const guess = { w: Math.round(W * 0.7), h: Math.round(H * 0.7) };
-    const probe = await kit.draw({ ...ex, vars: { size: guess } });
-    const r = probe.getBoundingClientRect();
-    const size = {
-      w: Math.round(W - (r.width - guess.w)),
-      h: Math.round(H - (r.height - guess.h)),
-    };
+    let size = { w: Math.round(W * 0.7), h: Math.round(H * 0.7) };
+    for (let i = 0; i < 4; i++) {
+      const probe = await kit.draw({ ...ex, vars: { size } });
+      const r = probe.getBoundingClientRect();
+      size = {
+        w: Math.max(80, Math.round(size.w + (W - r.width))),
+        h: Math.max(60, Math.round(size.h + (H - r.height))),
+      };
+    }
     await kit.show({ ...ex, vars: { size } }, slot);
   }
 }

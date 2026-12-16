@@ -366,8 +366,31 @@ gf.chart(jobs3, {
       x: "date",
       h: "count",
       fill: "series",
-      effect: gf.Effect.shadow({ y: 4, blur: 4 }),
+      effect: gf.Effect.shadow({ y: 6, blur: 6 }),
     }),
+  )
+  .render(root, size);
+`,
+    excerpt: [],
+  },
+  {
+    id: "pc-shadow-og",
+    title: "An effect on a mark",
+    cardless: true,
+    code: `
+gf.chart(jobs, {
+  schema: { date: gf.Unit.time() },
+  axes: { x: { title: false } },
+  color: gf.Color.palette(["#264653", "#2a9d8f", "#8ab17d", "#e9c46a", "#f4a261", "#e76f51"]),
+})
+  .flow(gf.stack({ by: "series", dir: "y", baseline: gf.Baseline.wiggle() }))
+  .mark(
+    gf.ribbon({
+      x: "date",
+      h: "count",
+      fill: "series",
+      effect: gf.Effect.shadow({ y: 4, blur: 4 }),
+    })
   )
   .render(root, size);
 `,

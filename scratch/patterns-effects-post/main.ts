@@ -321,6 +321,7 @@ async function main() {
     await layouts.coverZoom(app, kit, view.slice(11) as LensStyle);
   else if (view === "poster-features") await layouts.posterFeatures(app, kit);
   else if (view === "poster-code") await layouts.posterCode(app, kit);
+  else if (view === "poster-code-og") await layouts.posterCode(app, kit, true);
   else
     for (const ex of examples) {
       const wrap = document.createElement("div");
