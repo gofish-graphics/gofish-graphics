@@ -192,6 +192,7 @@ packages/gofish-graphics/stories/forwardsyntax/CoordSolids.stories.tsx
 # proposal, many drawn with DOM restyling hacks that have no Python form.
 # Not shipped; removed when the proposal is built.
 packages/gofish-graphics/stories/_proposals/ScaleRangesThemes.stories.tsx
+packages/gofish-graphics/stories/_proposals/LegendsGuides.stories.tsx
 
 # Legends (#1322): domain(), legend() and the Legend family are not in
 # gofish-python yet.

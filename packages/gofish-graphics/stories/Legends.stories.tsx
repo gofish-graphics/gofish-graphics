@@ -16,6 +16,11 @@ import {
   legend,
   Legend,
   Constraint,
+  Color,
+  partition,
+  field,
+  Binning,
+  derive,
 } from "../src/lib";
 import { seafood } from "../src/data/catch";
 import { penguins } from "../src/data/penguins";
@@ -114,9 +119,7 @@ export const RampAndSamples: StoryObj = {
     show(
       spread({ dir: "y", spacing: 16, alignment: "start" }, [
         chart(penguins, { w: 300, h: 220 })
-          .flow(
-            scatter({ x: "Flipper Length (mm)", y: "Body Mass (g)" })
-          )
+          .flow(scatter({ x: "Flipper Length (mm)", y: "Body Mass (g)" }))
           .mark(circle({ r: 3, fill: "Body Mass (g)" })),
         chart(domain("Body Mass (g)").sample(24))
           .flow(spread({ dir: "x", spacing: 0 }))
@@ -130,12 +133,93 @@ export const RampAndSamples: StoryObj = {
 export const PlacedByRelate: StoryObj = {
   render: () =>
     show(
-      layer([
-        bars().name("plot"),
-        legend("species").name("key"),
-      ]).relate(({ plot, key }: any) => [
-        Constraint.distribute({ dir: "x", spacing: 24 }, [key, plot]),
-        Constraint.align({ y: "start" }, [key, plot]),
+      layer([bars().name("plot"), legend("species").name("key")]).relate(
+        ({ plot, key }: any) => [
+          Constraint.distribute({ dir: "x", spacing: 24 }, [key, plot]),
+          Constraint.align({ y: "start" }, [key, plot]),
+        ]
+      ),
+      handPlaced
+    ),
+};
+
+/** A length legend written by hand: a chart of round values of the count
+ *  scale, each a bar drawn through the plot's own scale, beside the plot.
+ *  The guide stands on the bottom of the plot's box, which holds its axis,
+ *  not on the plot's zero. */
+export const HandWrittenLength: StoryObj = {
+  render: () =>
+    show(
+      spread({ dir: "x", spacing: 24, alignment: "start" }, [
+        bars(),
+        chart(domain("count").ticks(3), { axes: false })
+          .flow(
+            derive((rows) => rows.filter((d) => (d.count as number) > 0)),
+            spread({ dir: "x", spacing: 10, alignment: "start" })
+          )
+          .mark(
+            spread({ dir: "x", spacing: 4, alignment: "end" }, [
+              rect({ w: 8, h: "count", fill: "#bbb" }),
+              text({ text: "count", fill: "#555" }),
+            ])
+          ),
+      ]),
+      handPlaced
+    ),
+};
+
+const blues = Color.gradient(["#deebf7", "#08306b"]);
+
+// The catch, its count of fish named `fish`, so it is not read in the
+// unit of a count of rows (a histogram's bars), which is named `count`.
+const catches = seafood.map(({ count, ...d }) => ({ ...d, fish: count }));
+
+/** A heatmap of the catch, each cell filled by its count. */
+const heatmap = (options: Record<string, unknown> = {}) =>
+  chart(catches, options)
+    .flow(
+      spread({ by: "lake", dir: "x", spacing: 2 }),
+      spread({ by: "species", dir: "y", spacing: 2 })
+    )
+    .mark(rect({ w: 44, h: 28, fill: "fish" }));
+
+/** The gradient's ramp, laid along x, in a block above the plot. */
+export const RampOnTop: StoryObj = {
+  render: () =>
+    show(
+      heatmap({
+        legend: { side: "top" },
+        scales: { fish: { color: blues, legend: Legend.ramp({ dir: "x" }) } },
+      })
+    ),
+};
+
+/** The gradient's ramp written by hand, with a histogram of the plot's
+ *  counts above it: the two charts are spread along y, so they share one
+ *  map along x, and the strip of samples of the color scale lies under
+ *  the bins of the values it colors. */
+export const RampWithHistogram: StoryObj = {
+  render: () =>
+    show(
+      layer({ scales: { fish: { color: blues } } }, [
+        spread({ dir: "x", spacing: 24, alignment: "start" }, [
+          heatmap(),
+          spread({ dir: "y", spacing: 2, alignment: "start" }, [
+            chart(catches, { w: 160, h: 50, axes: false })
+              .flow(
+                partition({ by: field("fish").bin(Binning.step(5)), dir: "x" })
+              )
+              .mark(
+                rect({ h: field("fish").count(), fill: "#bbb", inset: 0.5 })
+              ),
+            chart(domain("fish").sample(40), {
+              w: 160,
+              axes: { x: { title: "fish" }, y: false },
+            })
+              .flow(scatter({ x: "fish" }))
+              .mark(rect({ w: 5, h: 12, fill: "fish" })),
+          ]),
+        ]),
       ]),
       handPlaced
     ),

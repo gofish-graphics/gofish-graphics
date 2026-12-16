@@ -16,6 +16,7 @@ import {
   domain,
   legend,
   Legend,
+  derive,
 } from "../lib";
 import { check, items, report, textsOf } from "./testHelpers";
 
@@ -207,6 +208,86 @@ async function main() {
       "Legend.ramp() over a palette is an error",
       wrong.includes("Legend.ramp()"),
       wrong
+    );
+  }
+
+  console.log("\n# a chart of domain(field) over a length draws through it");
+  {
+    // The bars' tallest stack is 30 count in 150 px: 5 px a count.
+    const guide = (rows: (r: Record<string, unknown>[]) => unknown[]) =>
+      chart(domain("count").ticks(4), { axes: false })
+        .flow(derive(rows as any), spread({ dir: "x", spacing: 2 }))
+        .mark(rect({ w: 7, h: "count" }));
+    const guideHeights = (dl: unknown) =>
+      items(dl)
+        .filter((i) => i.kind === "rect" && i.w === 7)
+        .map((i) => Math.round(i.h ?? 0));
+    // The plot's rects, measured from the top of the first: a taller
+    // guide beside it may move the plot as a whole, never its parts.
+    const plot = (dl: unknown) => {
+      const rs = items(dl).filter((i) => i.kind === "rect" && i.w !== 7);
+      const top = rs[0]?.y ?? 0;
+      return JSON.stringify(
+        rs.map((i) =>
+          [i.x, (i.y ?? 0) - top, i.w, i.h].map((v) => Math.round(v ?? 0))
+        )
+      );
+    };
+    const alone = await bars().toDisplayList(NO_LEGEND);
+    const same = await spread({ dir: "x", spacing: 20 }, [
+      bars(),
+      guide((r) => r),
+    ]).toDisplayList(NO_LEGEND);
+    check(
+      "its lengths are drawn at the plot's scale",
+      JSON.stringify(guideHeights(same)) ===
+        JSON.stringify([0, 50, 100, 150]),
+      guideHeights(same)
+    );
+    // Rows past the data's extent: three times each tick.
+    const past = await spread({ dir: "x", spacing: 20 }, [
+      bars(),
+      guide((r) => r.map((d) => ({ count: (d.count as number) * 3 }))),
+    ]).toDisplayList(NO_LEGEND);
+    check(
+      "a guide past the data's extent draws past it",
+      Math.max(...guideHeights(past)) === 450,
+      guideHeights(past)
+    );
+    check(
+      "and moves none of the plot's marks",
+      plot(past) === plot(alone),
+      [plot(alone), plot(past)]
+    );
+    const ticks = (dl: unknown) => textsOf(dl).filter((t) => /^\d+$/.test(t));
+    check(
+      "nor its axis",
+      JSON.stringify(ticks(past)) === JSON.stringify(ticks(alone)),
+      [ticks(alone), ticks(past)]
+    );
+  }
+
+  console.log("\n# Legend.ramp({ dir: 'x' }) lies along x");
+  {
+    const dl = await chart(DATA, {
+      w: 200,
+      h: 150,
+      scales: { count: { legend: Legend.ramp({ dir: "x" }) } },
+    })
+      .flow(spread({ by: "lake", dir: "x" }), stack({ by: "species", dir: "y" }))
+      .mark(rect({ h: "count", fill: "count" }))
+      .toDisplayList({});
+    const samples = items(dl).filter(
+      (i) => i.kind === "rect" && i.h === 14
+    );
+    const xs = samples.map((i) => i.x ?? 0);
+    const ys = new Set(samples.map((i) => Math.round(i.y ?? 0)));
+    check(
+      "its samples share one row, left to right",
+      samples.length === 40 &&
+        ys.size === 1 &&
+        xs.every((x, k) => k === 0 || x > xs[k - 1]),
+      { n: samples.length, ys: [...ys], xs }
     );
   }
 
