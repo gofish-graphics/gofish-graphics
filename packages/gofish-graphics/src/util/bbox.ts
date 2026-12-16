@@ -67,6 +67,14 @@ export const overlaps = (a: BoundingBox, b: BoundingBox): boolean => {
   );
 };
 
+/** The box mirrored across the x axis: y down turned to y up, or back. */
+export const flipY = (b: BoundingBox): BoundingBox => ({
+  minX: b.minX,
+  maxX: b.maxX,
+  minY: -b.maxY,
+  maxY: -b.minY,
+});
+
 /**
  * Computes the union of two bounding boxes
  */

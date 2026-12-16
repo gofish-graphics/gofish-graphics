@@ -177,7 +177,7 @@ const TOLERANCE = 0.25;
 /**
  * A placed operand's region as one exact ring in the composite's frame, or
  * undefined when it has none: its outline must be one closed loop that
- * traces its shape (not a box standing in for an image, a text or a group,
+ * traces its shape (not a box standing in for a text or a group,
  * `Outline.bounds`). An outline of no pieces is exact and empty (a cell its
  * inset leaves nothing of): the empty ring.
  */
@@ -406,8 +406,10 @@ function compositeNode(
         });
         // One exact path, painted as the composite says, when the outline
         // is exact and every operand's region is its outline.
-        const ring = exactRing();
-        if (ring !== undefined && shapes.every(coversItsOutline)) {
+        // Whether the paint covers the outline is read first: reading an
+        // outline can cost work (an image's is traced from its picture).
+        const ring = shapes.every(coversItsOutline) ? exactRing() : undefined;
+        if (ring !== undefined) {
           if (ring.length === 0) return [];
           return [
             ringItem(

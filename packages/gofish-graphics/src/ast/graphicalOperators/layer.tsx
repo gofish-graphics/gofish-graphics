@@ -26,6 +26,7 @@ import {
   isUNDEFINED,
   isVisualized,
   magnitude,
+  unitKeyOf,
 } from "../underlyingSpace";
 import { Extent, impliedExtent, padExtent, shiftExtent } from "../extent";
 import * as Pwl from "../solver/pwl";
@@ -43,10 +44,16 @@ import { axisScale, type AxisMap } from "../domain";
 import { CoordinateTransform } from "../coordinateTransforms/coord";
 import { coord } from "../coordinateTransforms/coord";
 import { bakeChildren } from "../coordinateTransforms/bake";
+import { placedShift } from "../displayList/lowerHelpers";
 import { applyFilter, displayFilter, type WithEffect } from "../drawEffect";
-import { createNodeOperatorSequential } from "../withGoFish";
+import {
+  createNodeOperatorSequential,
+  reifyChildren,
+  type GoFishChildrenInput,
+} from "../withGoFish";
 import { GoFishAST } from "../_ast";
-import type { AxesOptions, LegendOptions } from "../gofish";
+import type { CoordAxesOptions, LegendOptions } from "../gofish";
+import type { GridOptions } from "../axes/coordGuides";
 import { isPattern, type PaintValue } from "../paint";
 import { NestedOperand, nestedGap } from "../constraints/nestedOperand";
 import { fromFrameStart, orientView, rawPlaceable } from "../axisDirection";
@@ -129,6 +136,10 @@ import { plotForms, reachPast } from "../solver/plotForms";
 // (every node that paints its children orders them through the same function).
 
 const sum = ([a, b]: [number, number]) => a + b;
+
+/** Whether `c` is placed from refs (`GoFishNode.placedFromRefs`). */
+const placedFromRefs = (c: GoFishAST) =>
+  c instanceof GoFishNode && c.placedFromRefs !== undefined;
 
 /** `p` grown by an outline drawn `o` pixels past its box on each side
  *  (`GoFishNode.strokeOverhang`). */
@@ -238,12 +249,13 @@ const seatedAtDataZero = (
 export type LayerOptions = {
   key?: string;
   /** Lays the children out in this coordinate space: the layer is then the
-   *  space's box (`coord`), and takes its `axes` and `padding`. */
+   *  space's box (`coord`), and takes its `axes`, `grid` and `padding`. */
   coord?: CoordinateTransform;
   /** The scales this layer owns apart from what is around it
    *  (`scaleScopes.ts`); a chart's `scales` reaches its frame here. */
   scales?: Scales;
-  axes?: AxesOptions;
+  axes?: CoordAxesOptions;
+  grid?: GridOptions;
   /** The legend of the color scales the layer owns (`scales`), as a
    *  chart's `legend`. */
   legend?: LegendOptions;
@@ -323,8 +335,14 @@ export const layer = createNodeOperatorSequential(
       // A coordinate space lays out nodes. A `ref` stand-in's place is its
       // target's, which only a layer plans (`planPlacement`), so the space
       // gets the nodes alone.
+      // The shape the space reads (`Coord.along(path)`), made a node as a
+      // child of any combinator is: a mark, a chart, a node or a `ref`.
+      const [operand] =
+        coordTransform.operand === undefined
+          ? []
+          : await reifyChildren(coordTransform.operand as GoFishChildrenInput);
       const space = await coord(
-        { ...rest, transform: coordTransform },
+        { ...rest, transform: coordTransform, operand },
         children.filter((c): c is GoFishNode => c instanceof GoFishNode)
       );
       space._scales = options.scales;
@@ -392,13 +410,11 @@ export const layer = createNodeOperatorSequential(
         space: c.resolveUnderlyingSpace()[axis],
         visualized: isVisualized(partAt(layerTypes!.parts[axis], i, axis)),
         standIn: c instanceof GoFishRef,
-        fromRefs: c instanceof GoFishNode && c.placedFromRefs !== undefined,
+        fromRefs: placedFromRefs(c),
         placed: placed[i],
         inkOn:
           (c as GoFishNode).inkOn?.[axis] === true ||
-          (c instanceof GoFishNode &&
-            c.placedFromRefs !== undefined &&
-            placed[i] === undefined) ||
+          (placedFromRefs(c) && placed[i] === undefined) ||
           (alongOwnAxis(c, axis) && (held ??= heldInChain(axis))),
         dataPositioned: placedByOwnData(node, i, axis),
         startBaseline: c instanceof GoFishNode && c.baselineIsStart(axis),
@@ -1194,7 +1210,7 @@ export const layer = createNodeOperatorSequential(
           const viaSet = (axis: 0 | 1) => !isValue(dataSize(axis));
           const scopes = getScopeRegistry(node.tryGetRenderSession());
           const layerScales = solveLayerScales(
-            [node.fixedSize(0) !== undefined, node.fixedSize(1) !== undefined],
+            [node.ownsScopeOn?.(0) === true, node.ownsScopeOn?.(1) === true],
             [node.ownsScaleOn(0), node.ownsScaleOn(1)],
             layerTypes?.resolved,
             contentExtents,
@@ -1295,7 +1311,12 @@ export const layer = createNodeOperatorSequential(
             i: number,
             axis: 0 | 1
           ): { px: number; anchor: "baseline" | "min" } => {
+            // A stand-in or a child placed from refs has its origin at this
+            // layer's, where the claim walk places it (its `ref` preset), and
+            // its box is read off the refs there: it has no seat of its own.
             const child = children[i];
+            if (child instanceof GoFishRef || placedFromRefs(child))
+              return { px: 0, anchor: "baseline" };
             const { seat } = seatInScope(
               layerScales.scopes[axis],
               child instanceof GoFishNode
@@ -1310,7 +1331,7 @@ export const layer = createNodeOperatorSequential(
               axis === 1 &&
               layerScales.scopes[axis] === undefined &&
               direction === 1 &&
-              children[i].yFrame.direction !== 1;
+              child.yFrame.direction !== 1;
             if (!fromBand) return seat;
             const band = Number.isFinite(childFrames[i])
               ? childFrames[i]
@@ -1915,16 +1936,35 @@ export const layer = createNodeOperatorSequential(
         // resolved by the shared bake walk exactly as the root bake does. A
         // non-identity scale can't fold into coordinates, so it stays a `group`
         // item wrapping the children.
-        lower: ({ transform, coordinateTransform }, _children, node) => {
+        lower: (
+          { intrinsicDims, transform, coordinateTransform },
+          _children,
+          node
+        ) => {
           const scaleX = options.transform?.scale?.x ?? 1;
           const scaleY = options.transform?.scale?.y ?? 1;
-          const [wrapTx, wrapTy] = displayTranslate(transform);
+          const [tx, ty] = displayTranslate(transform);
           // A `box` is a coordinate-transform barrier: its children render in
-          // linear box-local space (the box positions itself in the parent
-          // coord, but its content does not warp). Mirror the render's
-          // `this.type !== "box" ? coordinateTransform : undefined`.
-          const childCoord =
-            node.type === "box" ? undefined : coordinateTransform;
+          // linear box-local space, and inside a coordinate space the box is
+          // placed as a text is: one point of it goes through the transform,
+          // and the box moves with it, upright and unscaled (`placedShift`).
+          // That point is the one its position names: on an axis where it
+          // is placed by its start (`x`, `y`), its start, and elsewhere its
+          // center. Its box here is in the display frame, where a y that
+          // points up runs from its end.
+          const isBox = node.type === "box";
+          const pinned = (axis: 0 | 1): number => {
+            const { min = 0, size = 0 } = intrinsicDims?.[axis] ?? {};
+            const along = dims[axis].min !== undefined ? 0 : 0.5;
+            const flipped = axis === 1 && node.yFrame.direction === -1;
+            const t = axis === 0 ? tx : ty;
+            return t + min + size * (flipped ? 1 - along : along);
+          };
+          const [shiftX, shiftY] = isBox
+            ? placedShift(coordinateTransform, [pinned(0), pinned(1)])
+            : [0, 0];
+          const [wrapTx, wrapTy] = [tx + shiftX, ty + shiftY];
+          const childCoord = isBox ? undefined : coordinateTransform;
 
           // Seed the subtree bake at the box's absolute translate only — scale
           // is applied by the group below, not folded into coordinates.
@@ -1974,8 +2014,24 @@ export const layer = createNodeOperatorSequential(
     // Give it its own box, and defer the axis-name-keyed `dims` option to
     // the resolveAliases pass.
     own.bind(node);
-    // A size of its own makes it a scope of its own there.
-    node.ownsScopeOn = (axis) => node.fixedSize(axis) !== undefined;
+    // A size of its own makes it a scope of its own there, except a
+    // data-valued size whose content is in the unit it is sized in: that
+    // size is a magnitude its parent's σ maps, so the content is drawn at
+    // that σ, and only content in another unit is fitted to the box.
+    //
+    // TODO(#528): declared shortcut. The unit comparison is here because a
+    // scale is handed to a box as a bare number with no unit. When scales
+    // are handed down keyed by unit, a node draws a unit with the scale it
+    // is handed for it and fits a unit only when handed none, and this
+    // branch goes away.
+    node.ownsScopeOn = (axis) => {
+      if (node.fixedSize(axis) === undefined) return false;
+      if (!isValue(dataSize(axis))) return true;
+      const unit = unitKeyOf(layerTypes?.resolved[axis]);
+      return (
+        unit === undefined || unit !== unitKeyOf(node._underlyingSpace?.[axis])
+      );
+    };
     // Like a chart, a layer that owns scales draws their axes and its color
     // legend, by its own `axes` and `legend` options.
     node._scales = options.scales;

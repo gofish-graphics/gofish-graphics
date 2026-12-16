@@ -97,21 +97,15 @@ function edgeBox(
  * disc sampled every 7.2° misses its leftmost point by up to 0.2% of its
  * radius, which the outline drawn there then reaches past). A polar box also
  * holds the center (r = 0), where the transform folds the box: a donut's
- * hole is inside the box it draws.
- *
- * `gridSamples` switches to a full (gridSamples+1)² lattice over the box. That
- * is what a MAP PROJECTION needs: it curves in both axes at once, so an
- * extremum of the projected box can sit strictly inside the box (Equal Earth
- * is widest at the equator), which the boundary would miss. `geo`'s `fit`
- * passes it.
+ * hole is inside the box it draws. A map projection, which curves in both
+ * axes at once, measures its own window instead (`geo`'s `fit`).
  */
 export function computeTransformedBoundingBox(
   minX: number,
   maxX: number,
   minY: number,
   maxY: number,
-  coordTransform: CoordinateTransform,
-  gridSamples?: number
+  coordTransform: CoordinateTransform
 ): TransformedBoundingBox {
   const box = {
     minX: Infinity,
@@ -128,23 +122,12 @@ export function computeTransformedBoundingBox(
   const addPoint = ([x, y]: [number, number]) =>
     add({ minX: x, maxX: x, minY: y, maxY: y });
 
-  if (gridSamples !== undefined) {
-    for (let i = 0; i <= gridSamples; i++)
-      for (let j = 0; j <= gridSamples; j++)
-        addPoint(
-          coordTransform.transform([
-            minX + ((maxX - minX) * i) / gridSamples,
-            minY + ((maxY - minY) * j) / gridSamples,
-          ])
-        );
-  } else {
-    const transform = coordTransform.transform;
-    add(edgeBox(transform, [minX, minY], [maxX, minY]));
-    add(edgeBox(transform, [minX, maxY], [maxX, maxY]));
-    add(edgeBox(transform, [minX, minY], [minX, maxY]));
-    add(edgeBox(transform, [maxX, minY], [maxX, maxY]));
-    if (coordTransform.polar) addPoint(transform([(minX + maxX) / 2, 0]));
-  }
+  const transform = coordTransform.transform;
+  add(edgeBox(transform, [minX, minY], [maxX, minY]));
+  add(edgeBox(transform, [minX, maxY], [maxX, maxY]));
+  add(edgeBox(transform, [minX, minY], [minX, maxY]));
+  add(edgeBox(transform, [maxX, minY], [maxX, maxY]));
+  if (coordTransform.polar) addPoint(transform([(minX + maxX) / 2, 0]));
 
   return { ...box, width: box.maxX - box.minX, height: box.maxY - box.minY };
 }

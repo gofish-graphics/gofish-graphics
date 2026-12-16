@@ -22,7 +22,12 @@ import { distOf, type DistData } from "../dist";
 import { GoFishRef } from "../_ref";
 import type { GoFishAST } from "../_ast";
 import type { Token } from "../createName";
-import { colorValue, resolveChannelAccessors } from "../channels";
+import {
+  CHANNEL_INFER,
+  colorValue,
+  resolveChannelAccessors,
+  type ChannelType,
+} from "../channels";
 import { isThenable } from "../../util";
 import { MARK_CHANNELS } from "../markChannels.generated";
 import {
@@ -1564,6 +1569,12 @@ function makeRelatableMark<T>(base: Mark<T>): RelatableMark<T> {
   ]) as unknown as RelatableMark<T>;
 }
 
+/** The channels of a layer's options (its box), from its descriptor. */
+const LAYER_CHANNELS = MARK_CHANNELS.layer as Record<
+  string,
+  ChannelType | undefined
+>;
+
 /**
  * Mark-combinator form of layer. Resolves each child against the per-datum
  * data and wraps the resulting nodes in a Layer. Children may be anything a
@@ -1603,7 +1614,21 @@ export function layer<T>(
         // (issue #243, #1181), as in every combinator and `.mark(...)`.
         resolved.push(await resolveMarkResult(m, sharedContext, d, key));
       }
-      const node = await Layer(opts, resolved);
+      // Its box is read off its rows, as a mark's channels are
+      // (`MARK_CHANNELS.layer`, from its descriptor): `w: "length"` is the
+      // sum of the rows' lengths, a data-valued size, as on `spread`.
+      const rows = d as unknown as unknown[];
+      const pending = resolveChannelAccessors(opts, LAYER_CHANNELS, () => rows);
+      const accessors = isThenable(pending) ? await pending : pending;
+      const box = withRegistrar(sharedContext.registrar, () =>
+        Object.fromEntries(
+          Object.entries(accessors).map(([k, v]) => {
+            const kind = LAYER_CHANNELS[k];
+            return [k, kind === undefined ? v : CHANNEL_INFER[kind](v, rows)];
+          })
+        )
+      );
+      const node = await Layer(box, resolved);
       node.datum = datumOfInput(d as unknown[]);
       // Its `.relate()` clauses are resolved in the same context.
       node._names = sharedContext;

@@ -57,12 +57,16 @@ Position scales under a `geo` space are the identity in degrees. There is no
 nicing, no zero included in the domain, and no padding: a longitude of −100 is
 100 degrees west, and the projection is what turns it into a pixel.
 
+The axes and grid lines of a `geo` space step by degrees: 1, 2, 5, 10, 15,
+30, 45 or 90 degrees, whichever gives about one tick per 30 pixels, and by
+decimal steps (0.5, 0.2, 0.1, and so on) below one degree.
+
 ## Axis names
 
 `x` and `y` always work, and inside a `geo` space they mean longitude and
 latitude. The space also declares the names `lon` and `lat`, which you can use
 wherever an axis is named: as a key of a mark's or a scatter's `dims` keyword,
-and as an operator's `dir`.
+as an operator's `dir`, and as a key of the chart's `axes` and `grid` keywords.
 
 ```python
 chart(cities, coord=Coord.geo("equalEarth")) \

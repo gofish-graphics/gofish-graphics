@@ -417,10 +417,17 @@ export interface ScatterOperator
  * depth).
  */
 export type AxesOptions = boolean | { x?: AxisOptions; y?: AxisOptions };
+/** A chart's or coord layer's axes: per axis, keyed by its name (`x`, `y`,
+ *  or under a coord its coordinates' names, `theta`, `r`, `lon`, `lat`). */
+export type CoordAxesOptions = boolean | Record<string, AxisOptions>;
+/** A coord's grid lines: for every coordinate, or per coordinate name. */
+export type GridOptions = boolean | Record<string, boolean>;
 export type AxisOptions =
   | boolean
   | {
       title?: string | false;
+      /** Under a coord: where the axis sits along the other coordinate. */
+      at?: "start" | "end" | number | string;
       side?: "start" | "end";
       label?: AxisLabelOptions;
       levels?: (boolean | CalendarPartitionIR)[];

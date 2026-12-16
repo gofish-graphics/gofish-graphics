@@ -10,6 +10,8 @@ import {
   spread,
   stack,
   rect,
+  scatter,
+  circle,
   enclose,
   selectAll,
   text,
@@ -18,6 +20,7 @@ import {
   value,
   percent,
   Spacing,
+  Coord,
 } from "../lib";
 import { runLayout } from "../ast/gofish";
 import * as Pwl from "../ast/solver/pwl";
@@ -490,6 +493,83 @@ async function main() {
             'spread(dir: "x"): spacing 12 × 1 = 12 px.'
         ),
       same.map((w) => w.message)
+    );
+  }
+
+  console.log("\n# a coord's plot leaves room for content past its window");
+  {
+    // A ring band 40 px wide round a clock whose hole is 79% of its
+    // radius: at a plot that fills the canvas the band reaches 19 px past
+    // it. The plot is solved with the band's reach counted, so the ring
+    // fits the canvas exactly.
+    const rows = Array.from({ length: 12 }, (_, i) => ({ k: `k${i}` }));
+    const doc = await chart(rows, { coord: Coord.clock({ innerRadius: 0.79 }) })
+      .flow(spread({ by: "k", dir: "theta", spacing: 0 }))
+      .mark(rect({ h: 40 }))
+      .toDisplayList({ w: 200, h: 200 });
+    const bands = items(doc).filter((i: any) => i.kind === "path");
+    // Each band is an arc stroked 40 px wide: its ink reaches half the
+    // stroke past the arc's radius.
+    const reach = Math.max(
+      ...bands.flatMap((b: any) => {
+        const n = (b.d.match(/-?\d+(\.\d+)?(e-?\d+)?/g) ?? []).map(Number);
+        const r: number[] = [];
+        for (let i = 0; i + 1 < n.length; i += 2)
+          r.push(Math.hypot(n[i] - 100, n[i + 1] - 100));
+        return r.map((x) => x + b.style.strokeWidth / 2);
+      })
+    );
+    check(
+      "the ring's outer edge is the canvas's edge",
+      bands.length === 12 && Math.abs(reach - 100) < 0.5,
+      `reaches ${reach} px from the center`
+    );
+  }
+
+  console.log("\n# a coord claims its content where the layout puts it");
+  {
+    // A scatter's positions are pinned: when its data starts above 0, the
+    // coord's map puts data 0 off the plot, and the content is claimed
+    // there, where it is laid out. The plot solved from that claim is the
+    // one the content is laid out in: the polar chart fills its room, and
+    // the wavy one draws its dots where it draws the same data moved to
+    // start at 0 (whose data 0 is on the plot).
+    const scatterIn = (coord: any, shift: number) =>
+      chart(
+        [
+          { x: 50, y: 50 },
+          { x: 60, y: 70 },
+          { x: 80, y: 100 },
+        ].map(({ x, y }) => ({ x: x - shift, y: y - shift })),
+        { coord, axes: true }
+      )
+        .flow(scatter({ x: "x", y: "y" }))
+        .mark(circle({ r: 3 }));
+    const { child } = await runLayout(
+      { w: 300, h: 300 },
+      scatterIn(Coord.polar(), 0).resolve()
+    );
+    const size = child.dims.map((d: any) => d.size);
+    check(
+      "polar: the chart fills its room",
+      Math.abs(Math.max(...size) - 300) < 1,
+      size
+    );
+    const dots = async (shift: number) =>
+      items(
+        await scatterIn(Coord.wavy(), shift).toDisplayList({ w: 300, h: 300 })
+      )
+        .filter((i: any) => i.kind === "ellipse")
+        .map((i: any) => [i.cx, i.cy]);
+    const [above, atZero] = [await dots(0), await dots(50)];
+    check(
+      "wavy: data from 50 draws as data from 0",
+      above.length === 3 &&
+        above.every(
+          ([x, y], i) =>
+            close(x, atZero[i][0], 0.5) && close(y, atZero[i][1], 0.5)
+        ),
+      { above, atZero }
     );
   }
 

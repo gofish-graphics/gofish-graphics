@@ -11,17 +11,10 @@
 
 // @ts-ignore -- dist may not exist at typecheck time; the test script builds first.
 import * as GoFish from "../../dist/index.js";
-import { check, items, report } from "./testHelpers";
+import { check, items, report, pointsOf, type Pt } from "./testHelpers";
 
 const { chart, stack, rect, Unit, Domain, Trait, Coord } = GoFish as any;
 
-type Pt = [number, number];
-const pointsOf = (d: string): Pt[] => {
-  const nums = (d.match(/-?\d+(\.\d+)?(e-?\d+)?/g) ?? []).map(Number);
-  const out: Pt[] = [];
-  for (let i = 0; i + 1 < nums.length; i += 2) out.push([nums[i], nums[i + 1]]);
-  return out;
-};
 const key = ([x, y]: Pt) => `${x.toFixed(3)},${y.toFixed(3)}`;
 
 /** Each wedge's angular span [from, to] in radians, counter-clockwise from

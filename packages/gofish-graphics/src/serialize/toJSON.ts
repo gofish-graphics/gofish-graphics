@@ -30,7 +30,7 @@ import {
 import { GoFishRef } from "../ast/_ref";
 import { GoFishNode } from "../ast/_node";
 import { RelateOperand } from "../ast/constraints/relate";
-import { wireOf } from "../ast/wire";
+import { wireOf, type CoordWire } from "../ast/wire";
 import { flowStepMarkOf } from "../ast/marks/compose";
 import { nodeSelectionOf } from "../ast/nodeSelection";
 import { schemaToWire } from "../ast/schema";
@@ -112,8 +112,22 @@ function wireFields(
   const out: AnyObject = {};
   const heldToIR = holdInto(held);
   for (const [key, value] of Object.entries(opts)) {
-    if (Object.hasOwn(accepted, key) && !hasNoWireForm(value))
-      out[key] = Frontend.mapHeldNodes(accepted[key].type, value, heldToIR);
+    // A mark held as a value is a function, and crosses as its IR.
+    if (
+      !Object.hasOwn(accepted, key) ||
+      (hasNoWireForm(value) && !Frontend.carriesNodes(accepted[key].type))
+    )
+      continue;
+    // A coord with a wire form (`Coord.along(path)`) crosses as its call:
+    // its type and its options, a shape it reads as that shape's IR.
+    const coord = wireOf<CoordWire>(value);
+    out[key] =
+      coord?.kind === "coord"
+        ? {
+            type: coord.type,
+            ...wireFields(Frontend.COORDS[coord.type].fields, coord.opts, held),
+          }
+        : Frontend.mapHeldNodes(accepted[key].type, value, heldToIR);
   }
   return out;
 }

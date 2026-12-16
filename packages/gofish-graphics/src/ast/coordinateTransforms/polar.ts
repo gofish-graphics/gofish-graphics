@@ -51,12 +51,14 @@ export const polarPreset = (type: "polar" | "clock") => {
     return {
       type,
       polar: true,
-      axisTraits: [{ HasCycle: { period: 2 * Math.PI } }, { HasZero: {} }],
       transform: ([theta, r]: [number, number]) => [
         center[0] + r * Math.cos(baselineAngle + direction * theta),
         center[1] + r * Math.sin(baselineAngle + direction * theta),
       ],
-      aliases: { x: "theta", y: "r" },
+      coordinates: [
+        { name: "theta", traits: { HasCycle: { period: 2 * Math.PI } } },
+        { name: "r", traits: { HasZero: {} } },
+      ],
       innerRadius,
       // domain[0] is the angular budget (CentralAngle); coord.layout reads its
       // `size` as the θ space children are allotted, replacing the old 2π literal.

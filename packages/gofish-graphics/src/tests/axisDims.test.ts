@@ -1,7 +1,7 @@
 /**
  * Axis names (#838): a mark's `dims` option and an operator's `dir` name axes
  * the way the enclosing coordinate space does. `x`/`y` mean axis 0/1 in every
- * space; a space adds the names it declares in its transform's `aliases`
+ * space; a space adds the names it declares as its transform's coordinates
  * (polar `theta`/`r`, geo `lon`/`lat`), and those are the only other names.
  *
  * Covers: the named spelling renders exactly like the x/y spelling (polar

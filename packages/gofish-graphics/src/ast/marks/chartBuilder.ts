@@ -7,7 +7,14 @@ import { type ColorConfig } from "../colorSchemes";
 import { applySchema, type SchemaEntry } from "../schema";
 import { withKindValues } from "../strategyKind";
 import { rowsReached } from "../datumProjection";
-import type { AxesOptions, LegendOptions } from "../gofish";
+import type {
+  AxesOptions,
+  AxisOptions,
+  CoordAxesOptions,
+  LegendOptions,
+} from "../gofish";
+import { keyBySlot, resolveAxisName } from "../dims";
+import type { GridOptions } from "../axes/coordGuides";
 import { Mark, Operator } from "../types";
 import { layer as Layer } from "../graphicalOperators/layer";
 import { applyFilter, displayFilter, type EffectValue } from "../drawEffect";
@@ -63,7 +70,9 @@ export type ChartOptions = {
    * Whether to render axes for this chart. Default `true`.
    * - `true`  — auto-infer axes from underlying space (default inference rules apply).
    * - `false` — suppress all axis rendering for this chart.
-   * - `{ x?, y? }` — control x and y independently.
+   * - `{ x?, y? }` — control x and y independently. Under a `coord`, the
+   *   keys are its coordinates' names (`theta`, `r`; `lon`, `lat`) or `x`
+   *   and `y`, and each axis takes `title` and `at` (`axes/coordGuides.tsx`).
    *
    * It applies at this chart: a chart nested in another reads its own option
    * and draws only the axes of the domains it owns. An axis a chart turns off
@@ -73,7 +82,10 @@ export type ChartOptions = {
    * Manual `axis: true/false` overrides on individual operators within the chart
    * are still respected when `axes: true`.
    */
-  axes?: AxesOptions;
+  axes?: CoordAxesOptions;
+  /** Under a `coord`, grid lines at the ticks of each continuous axis: for
+   *  every coordinate, or per coordinate name. Default `false`. */
+  grid?: GridOptions;
   /**
    * Which legend entries to draw for this chart. A legend holds the guides
    * of the scales that have no place in the plot: a color scale (a swatch
@@ -93,7 +105,8 @@ export type ChartOptions = {
    *   name, as an axis title is).
    */
   legend?: LegendOptions;
-  /** Extra padding (px) between the polar circle and the SVG edge. Default 30. */
+  /** A margin (px) between a coordinate space's drawing (a polar disc, a
+   *  map) and the edge of the chart's box. Default 0. */
   padding?: number;
   /** A page under the chart's whole box, its axes, titles, legend and
    *  labels included: a rect painted with this paint, nested around the
@@ -1208,6 +1221,7 @@ const CHART_OPTION_KEYS = new Set([
   "h",
   "coord",
   "axes",
+  "grid",
   "legend",
   "padding",
   "background",
@@ -1266,7 +1280,65 @@ async function frameChart(
   node._chartBox = true;
   node._chartAxes = options.axes ?? true;
   node._chartLegend = options.legend;
+  if (options.coord === undefined) keyGuidesInScope(node, options);
   return node;
+}
+
+/**
+ * A chart with no coord of its own keys its `axes` and `grid` by the axis
+ * names around it, as a mark's `dims` are (`resolveAxisName`): `x` and `y`
+ * anywhere, and inside a coord also the coord's names for them (`theta`,
+ * `r`). They are resolved once those names are known (`resolveAliases`),
+ * to `x` and `y`, and a name no coord around the chart declares is an
+ * error there. Outside a coord the chart draws its axes by elaboration
+ * (`axes/elaborate.tsx`), each on a side, so `at` and `grid`, which place
+ * a coord's guides, are errors. Inside one, a nested chart's said guides
+ * are the coord's to draw along the chart's box (`nestedGuides` in
+ * coord.tsx).
+ * TODO(#1290): Cartesian grid lines, and `at` on a Cartesian axis.
+ */
+function keyGuidesInScope(node: GoFishNode, options: ChartOptions): void {
+  const { axes, grid } = options;
+  if (axes === undefined && grid === undefined) return;
+  const before = node._elaborateInAxisScope;
+  node._elaborateInAxisScope = async (outer, inner) => {
+    await before?.(outer, inner);
+    const inCoord = outer.warpedBy !== undefined;
+    const byAxis = <T>(
+      opt: Record<string, T>,
+      what: string
+    ): { x?: T; y?: T } => {
+      const [x, y] = keyBySlot(
+        opt,
+        2,
+        (key, where) => resolveAxisName(outer, key, where),
+        `[gofish] chart({ ${what} })`
+      );
+      return {
+        ...(x !== undefined && { x }),
+        ...(y !== undefined && { y }),
+      };
+    };
+    const keyedAxes =
+      typeof axes === "object" && axes !== null
+        ? byAxis(axes as Record<string, AxisOptions>, "axes")
+        : axes;
+    if (!inCoord && typeof keyedAxes === "object")
+      for (const [key, axis] of Object.entries(keyedAxes))
+        if (typeof axis === "object" && axis?.at !== undefined)
+          throw new Error(
+            `[gofish] chart({ axes: { ${key}: { at } } }): at places an ` +
+              `axis under a coord; a chart with no coord takes side.`
+          );
+    if (!inCoord && grid !== undefined && grid !== false)
+      throw new Error(
+        "[gofish] chart({ grid }): grid lines are drawn under a coord only."
+      );
+    const keyedGrid =
+      typeof grid === "object" && grid !== null ? byAxis(grid, "grid") : grid;
+    node._chartAxes = keyedAxes ?? true;
+    node._saidGuides = { axes: keyedAxes, grid: keyedGrid };
+  };
 }
 
 /**
