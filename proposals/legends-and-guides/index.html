@@ -1,0 +1,2107 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Legends and Guides</title>
+    <meta
+      name="claude:search"
+      content="An API design proposal for GoFish, a visualization library, on extensible legends and guides. It recommends that a legend be an ordinary small chart of a scale&#x27;s values, with type-driven defaults and a key that labels one enlarged example of a custom glyph. The page shows reference legends from infographics, four approaches with precedent from ggplot2, matplotlib, Vega and Swift Charts, and ten example cards with rendered prototypes next to the proposed code."
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Fraunces:opsz,wght@9..144,600&display=swap"
+      rel="stylesheet"
+    />
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/python.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/r.min.js"></script>
+    <style>
+      :root {
+        --bg: #f6f7f9;
+        --panel: #ffffff;
+        --ink: #1d2330;
+        --muted: #5b6475;
+        --line: #dfe3ea;
+        --accent: #2f5fb3;
+        --code-bg: #f1f3f7;
+        --kw: #8a3ab9;
+        --str: #1f7a3a;
+        --num: #b5530b;
+        --com: #7b8494;
+        --display: "Fraunces", Georgia, serif;
+        --body: "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif;
+        --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-theme="light"]) {
+          --bg: #14171d;
+          --panel: #1c2029;
+          --ink: #e6e9ef;
+          --muted: #9aa3b4;
+          --line: #2e3442;
+          --accent: #8db3ff;
+          --code-bg: #232835;
+          --kw: #d3a6ff;
+          --str: #8fd9a0;
+          --num: #ffb37a;
+          --com: #8590a3;
+          color-scheme: dark;
+        }
+      }
+      :root[data-theme="dark"] {
+        --bg: #14171d;
+        --panel: #1c2029;
+        --ink: #e6e9ef;
+        --muted: #9aa3b4;
+        --line: #2e3442;
+        --accent: #8db3ff;
+        --code-bg: #232835;
+        --kw: #d3a6ff;
+        --str: #8fd9a0;
+        --num: #ffb37a;
+        --com: #8590a3;
+        color-scheme: dark;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font: 15px/1.55 var(--body);
+      }
+      main {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding: 32px 20px 80px;
+        display: grid;
+        gap: 28px;
+      }
+      main > * {
+        min-width: 0;
+      }
+      h1 {
+        font: 600 34px/1.15 var(--display);
+        margin: 0;
+        text-wrap: balance;
+      }
+      h2 {
+        font: 600 24px/1.2 var(--display);
+        margin: 8px 0 0;
+        text-wrap: balance;
+      }
+      h3 {
+        font: 600 17px/1.3 var(--body);
+        margin: 0;
+        text-wrap: balance;
+      }
+      p,
+      li {
+        max-width: 72ch;
+      }
+      p {
+        margin: 0;
+      }
+      a {
+        color: var(--accent);
+      }
+      .lede {
+        display: grid;
+        gap: 10px;
+      }
+      .summary {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-left: 4px solid var(--accent);
+        border-radius: 8px;
+        padding: 16px 20px;
+        display: grid;
+        gap: 8px;
+      }
+      .panel {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 18px 20px;
+        display: grid;
+        gap: 12px;
+        min-width: 0;
+      }
+      ul,
+      ol {
+        margin: 0;
+        padding-left: 22px;
+        display: grid;
+        gap: 4px;
+      }
+      code {
+        font: 13px/1.5 var(--mono);
+        background: var(--code-bg);
+        padding: 1px 4px;
+        border-radius: 4px;
+      }
+      pre {
+        margin: 0;
+        overflow-x: auto;
+        background: var(--code-bg);
+        border-radius: 6px;
+        padding: 12px 14px;
+        max-width: 100%;
+      }
+      pre code {
+        background: none;
+        padding: 0;
+        font-size: 12.5px;
+        display: block;
+        white-space: pre;
+      }
+      .hljs-keyword,
+      .hljs-built_in,
+      .hljs-literal {
+        color: var(--kw);
+      }
+      .hljs-string {
+        color: var(--str);
+      }
+      .hljs-number {
+        color: var(--num);
+      }
+      .hljs-comment {
+        color: var(--com);
+        font-style: italic;
+      }
+      .hljs-title,
+      .hljs-attr,
+      .hljs-property {
+        color: var(--ink);
+        font-weight: 500;
+      }
+      .cards {
+        display: grid;
+        gap: 22px;
+      }
+      .card {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 18px;
+        display: grid;
+        gap: 12px;
+        min-width: 0;
+      }
+      .card > * {
+        min-width: 0;
+      }
+      .step {
+        display: grid;
+        gap: 10px;
+        min-width: 0;
+      }
+      .step + .step {
+        border-top: 1px solid var(--line);
+        padding-top: 14px;
+      }
+      .side {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+        gap: 16px;
+        align-items: start;
+      }
+      .side > * {
+        min-width: 0;
+        display: grid;
+        gap: 10px;
+      }
+      figure {
+        margin: 0;
+        display: grid;
+        gap: 6px;
+        align-content: start;
+        justify-items: start;
+      }
+      figure img {
+        max-width: 100%;
+        height: auto;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: #fff;
+      }
+      figure.wide img {
+        width: 100%;
+      }
+      figcaption {
+        font-size: 13px;
+        color: var(--muted);
+      }
+      figcaption .how {
+        font-size: 12px;
+      }
+      .label {
+        font: 600 13px/1.3 var(--body);
+        color: var(--muted);
+      }
+      details {
+        border-top: 1px solid var(--line);
+        padding-top: 8px;
+      }
+      details.code {
+        border-top: 0;
+        padding-top: 0;
+      }
+      details.code pre {
+        margin-top: 6px;
+      }
+      summary {
+        cursor: pointer;
+        color: var(--muted);
+        font-size: 13px;
+      }
+      details.panel > summary {
+        font: 600 20px/1.2 var(--display);
+        color: var(--ink);
+      }
+      details.panel[open] > summary {
+        margin-bottom: 4px;
+      }
+      summary:focus-visible,
+      a:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+      .note {
+        font-size: 13.5px;
+        color: var(--muted);
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        font-size: 14px;
+      }
+      th,
+      td {
+        text-align: left;
+        vertical-align: top;
+        padding: 8px 10px;
+        border-bottom: 1px solid var(--line);
+      }
+      th {
+        font-weight: 600;
+        color: var(--muted);
+        font-size: 12.5px;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+      .tablewrap {
+        overflow-x: auto;
+        max-width: 100%;
+      }
+      .tablewrap table.mid {
+        min-width: 640px;
+      }
+      .tablewrap table.wide {
+        min-width: 1080px;
+      }
+      td code {
+        white-space: nowrap;
+      }
+      .tablewrap table.fork {
+        min-width: 1300px;
+      }
+      table.fork td:first-child {
+        min-width: 170px;
+      }
+      table.fork th.rec,
+      table.fork td.rec {
+        background: color-mix(in srgb, var(--accent) 8%, transparent);
+      }
+      main,
+      .card,
+      .step,
+      .panel,
+      .summary,
+      .side > *,
+      figure,
+      details.code,
+      .option {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .answer {
+        border-left: 4px solid var(--accent);
+        padding: 2px 0 2px 12px;
+      }
+      .options {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 14px;
+      }
+      .options.three {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+      @media (max-width: 960px) {
+        .options.three {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+      @media (max-width: 760px) {
+        .options {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+      .option {
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 14px 16px;
+        display: grid;
+        gap: 8px;
+      }
+      .option.rec {
+        border: 2px solid var(--accent);
+      }
+      .card > .head {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      .verdict {
+        font: 500 12px/1.2 var(--body);
+        padding: 3px 9px;
+        border-radius: 999px;
+        border: 1px solid var(--line);
+        color: var(--muted);
+        white-space: nowrap;
+      }
+      .verdict.r2 {
+        border-color: var(--accent);
+        color: var(--accent);
+        background: color-mix(in srgb, var(--accent) 8%, transparent);
+      }
+      .verdict.r1 {
+        white-space: normal;
+      }
+      .pair {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+        gap: 14px;
+        align-items: start;
+      }
+      table.tally th.rec,
+      table.tally td.rec {
+        background: color-mix(in srgb, var(--accent) 10%, transparent);
+      }
+
+      /* Page-specific rules: markdown output has no wrapper sections, so main is a simple flow. */
+      main {
+        gap: 18px;
+      }
+      main > h2 {
+        margin-top: 28px;
+        padding-top: 20px;
+        border-top: 1px solid var(--line);
+      }
+      main > p,
+      main > ul,
+      main > ol {
+        max-width: 76ch;
+      }
+      .summary p {
+        max-width: 80ch;
+      }
+      .card,
+      .approach {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 18px 20px;
+        display: grid;
+        gap: 12px;
+        min-width: 0;
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .card > h3,
+      .approach > h3 {
+        font: 600 19px/1.25 var(--display);
+      }
+      .card img,
+      .approach img,
+      .grid img {
+        max-width: 100%;
+        height: auto;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: #fff;
+        display: block;
+      }
+      .card > p > img,
+      .approach > p > img {
+        max-height: 380px;
+        width: auto;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr));
+        gap: 18px;
+        align-items: start;
+      }
+      .grid figure {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 12px;
+      }
+      .grid figure p {
+        margin: 0;
+      }
+      .grid figure img {
+        max-height: 260px;
+        width: auto;
+        margin: 0 auto;
+      }
+      .pair > p {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+        gap: 14px;
+        align-items: start;
+        max-width: none;
+      }
+      .pair img {
+        width: 100%;
+      }
+      .fork {
+        border-left: 4px solid var(--accent);
+        background: color-mix(in srgb, var(--accent) 7%, transparent);
+        border-radius: 0 6px 6px 0;
+        padding: 10px 14px;
+      }
+      .fork p {
+        max-width: 80ch;
+      }
+      details {
+        border-top: 1px solid var(--line);
+        padding-top: 8px;
+        display: grid;
+        gap: 8px;
+      }
+      details > summary {
+        font-size: 13px;
+      }
+      details > p {
+        font-size: 13.5px;
+        color: var(--muted);
+      }
+      td code {
+        white-space: normal;
+      }
+      h1 + p {
+        color: var(--muted);
+        font-size: 13.5px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1 id="legends-and-guides">Legends and guides</h1>
+      <p>
+        API proposal for
+        <a href="https://github.com/gofish-graphics/gofish-graphics/issues/1322"
+          >#1322</a
+        >
+        (good default legends, then extensible axes, legends and grid lines,
+        then legends that annotate an example glyph). Nothing here is built. The
+        pictures are real renders of prototype stories written in today's API.
+      </p>
+      <div class="summary">
+        <p>
+          <strong>In three lines.</strong> A legend is an ordinary small chart
+          whose data is a scale's values: <code>chart(domain("species"))</code>.
+          The defaults are named charts of that kind, picked from the field's
+          type and the channels it drives, and each one can be written out by
+          hand. A "how to read" key is one example of the chart's own mark,
+          drawn larger, with labels on its parts.
+        </p>
+        <p>
+          <strong>Recommendation.</strong> Approach C below. A new data source,
+          <code>domain(field)</code>, reads a scale the way
+          <code>selectAll</code> reads a layer. A <code>Legend</code> family
+          holds the defaults (<code>Legend.swatches</code>,
+          <code>Legend.ramp</code>, <code>Legend.nested</code>,
+          <code>Legend.bracket</code>). A field's legend is stated in its
+          <code>scales</code> record, beside its color and its domain. A mark
+          gets a key with <code>.key()</code>.
+        </p>
+      </div>
+      <h2 id="terms">Terms</h2>
+      <ul>
+        <li>
+          <strong>Guide.</strong> Anything drawn to tell a reader how to read
+          the picture: an axis, a legend, grid lines, a key. This is Wilkinson's
+          word in <em>The Grammar of Graphics</em>, and ggplot2 uses it the same
+          way.
+        </li>
+        <li>
+          <strong>Legend.</strong> The guide for a scale that has no positions:
+          a color, a pattern, a size, a length with no origin. A scale with
+          positions gets an axis.
+        </li>
+        <li>
+          <strong>Item.</strong> One value's row in a legend: a sample and its
+          text. (GoFish's docs already use "entry" for one scale's whole part of
+          the legend, so this page keeps "entry" for that.)
+        </li>
+        <li>
+          <strong>Sample.</strong> The small mark drawn for one value. Other
+          systems say swatch, symbol or key.
+        </li>
+        <li>
+          <strong>Key.</strong> A guide to a mark, not to a scale: one example
+          of the mark with its parts labeled. Infographics title it "How to
+          read".
+        </li>
+        <li><strong>Exemplar.</strong> The one data row a key draws.</li>
+        <li>
+          <strong>Legend block.</strong> All of one chart's legends and keys,
+          placed together beside it.
+        </li>
+      </ul>
+      <h2 id="what-the-best-hand-made-legends-do">
+        What the best hand-made legends do
+      </h2>
+      <p>
+        The survey covers 34 published pieces (13 checked against the image
+        itself). Full notes, taxonomy and credits are in
+        <a
+          href="https://github.com/gofish-graphics/gofish-graphics/blob/worktree-legends-guides-proposal/proposals/legends-and-guides/research/infographic-legends.md"
+          ><code>research/infographic-legends.md</code></a
+        >.
+      </p>
+      <div class="grid">
+        <figure>
+          <p>
+            <img
+              alt="The legend strip of Space Junk"
+              src="img/ref-space-junk.jpg"
+            />
+          </p>
+          <figcaption>
+            Federica Fragapane, "Space Junk", BBC Science Focus, 2019. Four
+            cells: a small copy of the glyph with dashed brackets on its parts,
+            color swatches, one reference circle, a ladder of line widths drawn
+            in the mark's own shape.
+          </figcaption>
+        </figure>
+        <figure>
+          <p>
+            <img
+              alt="The how to read strip of Satellites in Space"
+              src="img/ref-space-wars.jpg"
+            />
+          </p>
+          <figcaption>
+            Nadieh Bremer, "Satellites in Space", Scientific American, 2020. A
+            sentence that says what one dot is, then one cell per channel, each
+            headed by what the channel means.
+          </figcaption>
+        </figure>
+        <figure>
+          <p>
+            <img
+              alt="The how to read block of Olympic Feathers"
+              src="img/ref-olympic-feathers.jpg"
+            />
+          </p>
+          <figcaption>
+            Nadieh Bremer, "Olympic Feathers", 2016. One slice taken out of the
+            chart and drawn alone, with a dimension line from 1896 to 2016 along
+            its own axis.
+          </figcaption>
+        </figure>
+        <figure>
+          <p>
+            <img
+              alt="The how to read block of Nobels, no degrees"
+              src="img/ref-nobels.jpg"
+            />
+          </p>
+          <figcaption>
+            Giorgia Lupi and Accurat, "Nobels, no degrees", La Lettura, 2012.
+            The legend is one more band of the chart, drawn in the chart's own
+            rotated frame, with a "10 years" dimension marker.
+          </figcaption>
+        </figure>
+        <figure>
+          <p>
+            <img
+              alt="The explanation glyph of Poppy Field"
+              src="img/ref-poppy-field.png"
+            />
+          </p>
+          <figcaption>
+            Valentina D'Efilippo and Nicolas Pigelet, "Poppy Field", 2014. A
+            made-up glyph with dimension lines on its own geometry.
+          </figcaption>
+        </figure>
+        <figure>
+          <p>
+            <img
+              alt="The weather station model key"
+              src="img/ref-station-model.png"
+            />
+          </p>
+          <figcaption>
+            US National Weather Service station model. One real exemplar, each
+            part called out with its field and the value read.
+          </figcaption>
+        </figure>
+      </div>
+      <p>What the corpus says a legend API has to cover:</p>
+      <div class="tablewrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Pattern</th>
+              <th>How often (of 34)</th>
+              <th>What it needs from GoFish</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>
+                A sentence that says what one mark is ("each dot is one
+                satellite")
+              </td>
+              <td>15+</td>
+              <td>Text in the legend block</td>
+            </tr>
+            <tr>
+              <td>One cell per channel, headed "color = type of object"</td>
+              <td>11</td>
+              <td>One legend per field, titled from the field</td>
+            </tr>
+            <tr>
+              <td>
+                A list of samples in the mark's own shape (dots, line styles,
+                symbols in the base dot)
+              </td>
+              <td>11</td>
+              <td>The sample is the plot's mark</td>
+            </tr>
+            <tr>
+              <td>
+                A made-up or extracted example glyph with its parts labeled
+              </td>
+              <td>11</td>
+              <td>A key: the same mark, one row, labels on parts</td>
+            </tr>
+            <tr>
+              <td>Labels on real items in the chart</td>
+              <td>6</td>
+              <td><code>.label()</code> on a selection (exists)</td>
+            </tr>
+            <tr>
+              <td>A ladder of sizes, or one reference circle</td>
+              <td>5</td>
+              <td>A size legend through the plot's own scale</td>
+            </tr>
+            <tr>
+              <td>A small copy of the chart with arrows on its axes</td>
+              <td>4</td>
+              <td>A legend that is a chart with axes</td>
+            </tr>
+            <tr>
+              <td>Colored words in a sentence</td>
+              <td>4</td>
+              <td>Text that reads a scale</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p>
+        The main finding: a "how to read" block is a composite. Space Junk,
+        Satellites in Space, Nobels and Migration Waves each combine a sentence,
+        an example glyph or small chart, a cell per channel, and labels on real
+        items. A system with one fixed legend per scale covers only the cells.
+        Fragapane on why this matters: "I also focus my efforts on the legend,
+        keeping in mind that it's often one of the first elements the readers
+        look for."
+      </p>
+      <p>
+        No system or paper in the survey generates the example-glyph kind from a
+        spec. Charticulator, Data Illustrator, Lyra and Mascot.js all make one
+        legend per channel. That gap matters more for GoFish than for a bar
+        chart library, because GoFish's custom glyphs are the hard ones to read.
+      </p>
+      <h2 id="today">Today</h2>
+      <p>
+        GoFish draws a swatch column for a categorical color, a colorbar for a
+        continuous one, and a bracket for a length with no origin. All three are
+        already built from ordinary <code>rect</code>, <code>text</code>,
+        <code>spread</code> and <code>layer</code> nodes (<a
+          href="https://github.com/gofish-graphics/gofish-graphics/blob/worktree-legends-guides-proposal/apps/docs/docs/internals/frontend/legends.md"
+          ><code>legends.md</code></a
+        >). What is missing:
+      </p>
+      <ul>
+        <li>
+          No size legend, no title, no way to move the legend. The only options
+          are on and off: <code>legend: false</code>,
+          <code>legend: { color: false }</code>,
+          <code>legend: { y: { title } }</code>.
+        </li>
+        <li>
+          The builders are internal. A user who wants circles for samples, or a
+          row on top, turns the legend off and rebuilds it from a color map
+          typed twice (<code>Forward Syntax/Lengths/LegendColumnPercent</code>).
+        </li>
+        <li>
+          A chart's <code>legend</code> option is read only at the render root.
+        </li>
+        <li>
+          There is no leader line and no bracket a user can write, so a key
+          cannot be hand-made cleanly either.
+        </li>
+      </ul>
+      <h2 id="four-approaches">Four approaches</h2>
+      <div class="approach">
+        <h3 id="a-options-on-the-built-in-legend">
+          A. Options on the built-in legend
+        </h3>
+        <p>
+          The legend stays a fixed thing, and options adjust it. This is
+          Observable Plot, Vega-Lite, Plotly and ECharts.
+        </p>
+        <pre><code class="language-js">chart(seafood, {
+  legend: { color: { title: &quot;Species&quot;, side: &quot;top&quot;, dir: &quot;x&quot;, symbol: &quot;circle&quot; } },
+});
+</code></pre>
+        <p><img alt="Today's default legend" src="img/today-default.png" /></p>
+        <ul>
+          <li>
+            <strong>Easy:</strong> the common asks (title, side, direction).
+          </li>
+          <li>
+            <strong>Wall:</strong> a legend kind the library did not ship cannot
+            be added. Plot's docs say it still has no legend for radius or
+            length. Vega's <code>encode</code> blocks restyle six fixed parts
+            and cannot add a seventh.
+          </li>
+          <li>
+            <strong>For GoFish:</strong> every new kind (nested circles, a ring
+            for cyclic data, a grid for two fields) is library work, and a key
+            is out of reach.
+          </li>
+        </ul>
+      </div>
+      <div class="approach">
+        <h3 id="b-the-mark-draws-the-sample">B. The mark draws the sample</h3>
+        <p>
+          The legend's layout is fixed, but each mark kind says how to draw its
+          own sample. This is ggplot2's <code>draw_key_*</code> and
+          <code>key_glyph</code>, matplotlib's <code>handler_map</code> (looked
+          up by the artist's type), and Makie's
+          <code>legendelements</code> method per plot type.
+        </p>
+        <pre><code class="language-python">ax.legend(handler_map={tuple: HandlerTuple(ndivide=None)})
+</code></pre>
+        <pre><code class="language-r">geom_smooth(key_glyph = &quot;timeseries&quot;)
+</code></pre>
+        <p>
+          <img
+            alt="Samples in the plot's own mark"
+            src="img/legend-line-keys.png"
+          />
+        </p>
+        <ul>
+          <li>
+            <strong>Easy:</strong> a new mark gets the right sample for free.
+            Two channels on one field merge into one legend.
+          </li>
+          <li>
+            <strong>Wall:</strong> the sample is one row of data in a small box.
+            ggplot2's bivariate legends are drawn as a second plot (biscale),
+            and its <code>guide_custom</code> is a static picture that "can't
+            read plot properties".
+          </li>
+          <li>
+            <strong>For GoFish:</strong> worth keeping as a rule inside C (the
+            sample defaults to the plot's mark). Not enough alone.
+          </li>
+        </ul>
+      </div>
+      <div class="approach">
+        <h3 id="c-a-legend-is-a-chart-of-its-scale-recommended">
+          C. A legend is a chart of its scale (recommended)
+        </h3>
+        <p>
+          The legend is an ordinary chart. Its data is the scale's values, and
+          its marks read the same scale as the plot. Defaults are named charts
+          of this kind.
+        </p>
+        <pre><code class="language-js">chart(domain(&quot;species&quot;))
+  .flow(spread({ by: &quot;species&quot;, dir: &quot;y&quot;, spacing: 8 }))
+  .mark(
+    rect({ w: 10, h: 10, fill: &quot;species&quot; }).label(&quot;species&quot;, {
+      placement: &quot;outset-right&quot;,
+    })
+  );
+</code></pre>
+        <p>
+          <img
+            alt="The default legend rebuilt as an ordinary chart"
+            src="img/legend-as-chart.png"
+          />
+        </p>
+        <p>
+          The picture is a prototype in today's API with the species list typed
+          by hand. It matches the built-in legend above.
+        </p>
+        <ul>
+          <li>
+            <strong>Easy:</strong> every legend the library does not ship is a
+            few lines of chart code. Bivariate grids, legends with a histogram,
+            and bars as samples all appear below.
+          </li>
+          <li>
+            <strong>Precedent:</strong> this is what biscale, Bostock's
+            bivariate legend, Tableau's legend sheets and Dykes, Wood and
+            Slingsby's "Rethinking Map Legends with Visualization" (2010) do.
+            Everywhere else the scale is written twice and nothing keeps the
+            copies in step. QGIS has open bugs where the size legend recomputes
+            the mapping and draws wrong sizes. <code>domain()</code> removes the
+            second copy.
+          </li>
+          <li>
+            <strong>Cost:</strong> one new data source, and a rule that a guide
+            reads a scale and never changes it (see
+            <a href="#what-the-build-must-fix">what the build must fix</a>).
+          </li>
+        </ul>
+      </div>
+      <div class="approach">
+        <h3 id="d-a-slot-that-takes-any-node">D. A slot that takes any node</h3>
+        <p>
+          The chart has a legend slot, and the user fills it with anything. This
+          is Swift Charts' <code>chartLegend { ... }</code>, Recharts'
+          <code>content</code>, and a Leaflet control.
+        </p>
+        <pre><code class="language-js">chart(penguins, { legend: bivariateGrid });
+</code></pre>
+        <p>
+          <img
+            alt="A hand-built bivariate legend"
+            src="img/bivariate-legend.png"
+          />
+        </p>
+        <ul>
+          <li><strong>Easy:</strong> total freedom.</li>
+          <li>
+            <strong>Wall:</strong> the slot gets no data. In Swift Charts the
+            closure takes no argument, so people rebuild the colors and the list
+            of values by hand, often only to fix a text color. The prototype
+            above computes its tertiles and its nine colors in plain JavaScript
+            beside the chart.
+          </li>
+          <li>
+            <strong>For GoFish:</strong> C is D with the scale handed in. GoFish
+            needs no special slot, since a chart is already a node that sits
+            beside another node.
+          </li>
+        </ul>
+      </div>
+      <p>
+        Typst's show rules and SwiftUI's <code>LabelStyle</code> are a fifth
+        idea: a default rendering that a function replaces inside a scope. In
+        GoFish that is where a statement in <code>scales</code> already lives,
+        so it is folded into C as the place the legend is stated.
+      </p>
+      <h2 id="the-recommended-design-by-example">
+        The recommended design, by example
+      </h2>
+      <p>
+        Each card shows the picture, what a user would write under the proposal,
+        and what the prototype had to write today.
+      </p>
+      <div class="card">
+        <h3 id="1-the-default-and-what-it-stands-for">
+          1. The default, and what it stands for
+        </h3>
+        <p>
+          <img
+            alt="A stacked bar chart with its legend"
+            src="img/today-default.png"
+          />
+        </p>
+        <pre><code class="language-js">chart(seafood)
+  .flow(spread({ by: &quot;lake&quot;, dir: &quot;x&quot; }), stack({ by: &quot;species&quot;, dir: &quot;y&quot; }))
+  .mark(rect({ h: &quot;count&quot;, fill: &quot;species&quot; }))
+  .render(container);
+</code></pre>
+        <p>
+          Nothing about the legend is written. The default stands for three
+          layers of code a user could write. Each layer can be replaced without
+          restating the others.
+        </p>
+        <pre><code class="language-js">// 1. The chart's legend block: every legend of the fields this chart owns, right of the plot.
+chart(seafood, { legend: { side: &quot;right&quot;, align: &quot;start&quot; } });
+
+// 2. One field's legend, chosen from its type and its channels.
+chart(seafood, { scales: { species: { legend: Legend.swatches() } } });
+
+// 3. What Legend.swatches() draws for this field.
+chart(domain(&quot;species&quot;))
+  .flow(spread({ by: &quot;species&quot;, dir: &quot;y&quot;, spacing: 8 }))
+  .mark(
+    rect({ w: 10, h: 10, fill: &quot;species&quot; }).label(&quot;species&quot;, {
+      placement: &quot;outset-right&quot;,
+    })
+  );
+</code></pre>
+        <p>
+          <code>domain("species")</code> gives one row per value of the field,
+          <code>{ species: "Bass" }</code>, in the scale's order. It is found in
+          the nearest chart or layer that owns the field's scale, the way
+          <code>selectAll("bars")</code> finds a layer by name.
+        </p>
+        <details>
+          <summary>Prototype in today's API</summary>
+          <pre><code class="language-js">const species = [&quot;Salmon&quot;, &quot;Perch&quot;, &quot;Catfish&quot;, &quot;Trout&quot;, &quot;Bass&quot;].map((s) =&gt; ({
+  species: s,
+}));
+const speciesKey = chart(species, { axes: false })
+  .flow(spread({ by: &quot;species&quot;, dir: &quot;y&quot;, spacing: 4 }))
+  .mark(
+    spread({ dir: &quot;x&quot;, spacing: 6, alignment: &quot;middle&quot; }, [
+      rect({ w: 10, h: 10, fill: &quot;species&quot; }),
+      text({ text: &quot;species&quot;, font: { size: 10 }, fill: &quot;gray&quot; }),
+    ])
+  );
+spread({ dir: &quot;x&quot;, spacing: 20, alignment: &quot;start&quot; }, [
+  stackedBars(),
+  speciesKey,
+]).render(container, { legend: false });
+</code></pre>
+          <p>
+            The list of species and its order are typed by hand. The colors are
+            not: the swatches read the plot's scale, and both follow a palette
+            stated on the <code>layer</code> around them.
+          </p>
+        </details>
+        <div class="fork">
+          <p>
+            <strong>Fork: how a custom legend gets the scale's values.</strong>
+            <code>chart(domain("species"))</code> (recommended) makes the legend
+            an ordinary chart that can sit anywhere in the scale's scope. The
+            other choice is a function in the slot,
+            <code>legend: (values) =&gt; node</code>, as a React render prop.
+            The function form needs no lookup by name, but it can only be used
+            in the slot, it does not cross to Python without a callback, and
+            axes and grid lines could not share it.
+          </p>
+        </div>
+      </div>
+      <div class="card">
+        <h3 id="2-moving-it">2. Moving it</h3>
+        <p>
+          <img
+            alt="A legend in a row above the plot"
+            src="img/legend-row-on-top.png"
+          />
+        </p>
+        <pre><code class="language-js">chart(seafood, { legend: { side: &quot;top&quot; } });
+</code></pre>
+        <p>
+          <code>side</code> is <code>"right"</code>, <code>"left"</code>,
+          <code>"top"</code> or <code>"bottom"</code>, and <code>align</code> is
+          <code>"start"</code>, <code>"center"</code> or <code>"end"</code>. A
+          block on the top or bottom lays its legends and their items out along
+          x. The block is chrome, so it takes its room from the chart as the
+          axes do.
+        </p>
+        <p>
+          To put a legend anywhere else, turn the block off and place
+          <code>legend(field)</code> as a node.
+          <code>legend("species")</code> is the legend that field would have
+          had.
+        </p>
+        <pre><code class="language-js">layer([
+  chart(seafood, { legend: false })
+    .flow(spread({ by: &quot;lake&quot;, dir: &quot;x&quot; }), stack({ by: &quot;species&quot;, dir: &quot;y&quot; }))
+    .mark(rect({ h: &quot;count&quot;, fill: &quot;species&quot; }))
+    .name(&quot;plot&quot;),
+  legend(&quot;species&quot;).name(&quot;key&quot;),
+]).relate(({ plot, key }) =&gt; [Constraint.align({ x: &quot;end&quot;, y: &quot;end&quot; }, [plot, key])]);
+</code></pre>
+        <details>
+          <summary>Prototype in today's API</summary>
+          <pre><code class="language-js">spread({ dir: &quot;y&quot;, spacing: 12, alignment: &quot;start&quot; }, [
+  chart([...species].reverse(), { axes: false })
+    .flow(spread({ by: &quot;species&quot;, dir: &quot;x&quot;, spacing: 14 }))
+    .mark(swatchAndName),
+  stackedBars(),
+]).render(container, { legend: false });
+</code></pre>
+        </details>
+      </div>
+      <div class="card">
+        <h3 id="3-the-sample-is-the-plots-mark">
+          3. The sample is the plot's mark
+        </h3>
+        <div class="pair">
+          <p>
+            <img
+              alt="Circle samples for a scatterplot"
+              src="img/legend-circles.png"
+            />
+          </p>
+          <p>
+            <img
+              alt="Line samples for a line chart"
+              src="img/legend-line-keys.png"
+            />
+          </p>
+        </div>
+        <pre><code class="language-js">chart(penguins)
+  .flow(scatter({ x: &quot;Beak Length (mm)&quot;, y: &quot;Beak Depth (mm)&quot; }))
+  .mark(circle({ r: 3.5, fill: &quot;Species&quot; }));
+</code></pre>
+        <p>
+          Nothing is written. <code>Legend.swatches()</code> draws each item
+          with the mark that reads the field: circles for a scatterplot, short
+          strokes for lines, a filled tile for a pattern. This is approach B
+          kept as a default. To choose the sample, pass a mark.
+        </p>
+        <pre><code class="language-js">chart(penguins, {
+  scales: { Species: { legend: Legend.swatches({ mark: rect({ w: 10, h: 10 }) }) } },
+});
+</code></pre>
+        <p>
+          A field that drives two channels (fill and size, say) gets one legend
+          whose samples show both, because the legend belongs to the field and
+          not to a channel. ggplot2 reaches the same picture by merging two
+          legends that happen to share a title and labels.
+        </p>
+        <details>
+          <summary>Prototype in today's API (line samples)</summary>
+          <pre><code class="language-js">const seriesKeyRows = industries.flatMap((series) =&gt; [
+  { series, t: 0, v: 0 },
+  { series, t: 1, v: 0 },
+]);
+chart(seriesKeyRows, { axes: false })
+  .flow(spread({ by: &quot;series&quot;, dir: &quot;y&quot;, spacing: 8 }))
+  .mark(
+    spread({ dir: &quot;x&quot;, spacing: 6, alignment: &quot;middle&quot; }, [
+      chart({ w: 18, h: 2, axes: false }).mark(
+        line({ x: &quot;t&quot;, y: &quot;v&quot;, stroke: &quot;series&quot;, strokeWidth: 2 })
+      ),
+      text({ text: &quot;series&quot;, font: { size: 10 }, fill: &quot;gray&quot; }),
+    ])
+  );
+</code></pre>
+          <p>
+            Two made-up rows per series, so that a line has two ends to join.
+          </p>
+        </details>
+      </div>
+      <div class="card">
+        <h3 id="4-a-legend-that-shows-data">4. A legend that shows data</h3>
+        <p>
+          <img
+            alt="A legend whose samples are bars of each species' total"
+            src="img/legend-as-bars.png"
+          />
+        </p>
+        <pre><code class="language-js">chart(seafood, {
+  scales: {
+    species: {
+      legend: chart(seafood, { w: 120, scales: { count: { domain: &quot;independent&quot; } } })
+        .flow(spread({ by: &quot;species&quot;, dir: &quot;y&quot;, spacing: 3 }))
+        .mark(
+          rect({ w: &quot;count&quot;, h: 10, fill: &quot;species&quot; }).label(&quot;species&quot;, {
+            placement: &quot;outset-right&quot;,
+          })
+        ),
+    },
+  },
+});
+</code></pre>
+        <p>
+          The <code>legend</code> slot takes a <code>Legend</code> member or any
+          node. This one is a chart of the real data, not of the domain: one bar
+          per species, as long as that species' total catch. It needs no
+          <code>domain()</code> at all. It owns its own <code>count</code> scale
+          so that its bars do not join the plot's y axis.
+        </p>
+        <details>
+          <summary>Prototype in today's API</summary>
+          <pre><code class="language-js">chart(speciesTotals, { axes: false, w: 120 })
+  .flow(spread({ by: &quot;species&quot;, dir: &quot;y&quot;, spacing: 3 }))
+  .mark(
+    spread({ dir: &quot;x&quot;, spacing: 6, alignment: &quot;middle&quot; }, [
+      rect({ w: &quot;total&quot;, h: 10, fill: &quot;species&quot; }),
+      text({ text: &quot;species&quot;, font: { size: 10 }, fill: &quot;gray&quot; }),
+    ])
+  );
+</code></pre>
+          <p>The totals and the sort are computed in JavaScript first.</p>
+        </details>
+      </div>
+      <div class="card">
+        <h3 id="5-a-continuous-color">5. A continuous color</h3>
+        <div class="pair">
+          <p>
+            <img
+              alt="The legend as a strip with an ordinary axis"
+              src="img/gradient-as-chart.png"
+            />
+          </p>
+          <p>
+            <img
+              alt="The same strip with a histogram of the data above it"
+              src="img/gradient-with-histogram.png"
+            />
+          </p>
+        </div>
+        <pre><code class="language-js">chart(seafood, {
+  scales: {
+    count: {
+      color: Color.gradient([&quot;#deebf7&quot;, &quot;#08306b&quot;]),
+      legend: Legend.ramp({ dir: &quot;x&quot; }),
+    },
+  },
+});
+</code></pre>
+        <p>
+          <code>Legend.ramp()</code> is the default for a continuous color, so
+          only the direction is stated here. It stands for a strip of samples
+          with an ordinary axis of the field.
+        </p>
+        <pre><code class="language-js">chart(domain(&quot;count&quot;).sample(40), { w: 160, axes: { x: { title: &quot;count&quot; } } })
+  .flow(scatter({ x: &quot;count&quot; }))
+  .mark(rect({ w: 4, h: 12, fill: &quot;count&quot; }));
+</code></pre>
+        <p>
+          The numbers under the strip are an axis, not legend code. So a time
+          field gets calendar ticks, a log scale gets log ticks, and every axis
+          option works on a legend. <code>domain(field)</code> on a continuous
+          field gives rows at the axis's ticks, <code>.ticks(n)</code> asks for
+          about <code>n</code>, and <code>.sample(n)</code> gives
+          <code>n</code> evenly spaced values.
+        </p>
+        <p>The second picture adds a histogram over the same axis:</p>
+        <pre><code class="language-js">legend: spread({ dir: &quot;y&quot;, spacing: 2 }, [
+  chart(seafood, { w: 160, h: 50, axes: false })
+    .flow(partition({ by: field(&quot;count&quot;).bin(Binning.step(5)), dir: &quot;x&quot; }))
+    .mark(rect({ h: field(&quot;count&quot;).count(), fill: &quot;count&quot; })),
+  legend(&quot;count&quot;, Legend.ramp({ dir: &quot;x&quot; })),
+]);
+</code></pre>
+        <p>
+          <code>legend(field, member)</code> is the node form of a
+          <code>Legend</code> member, for use inside a larger legend.
+        </p>
+        <details>
+          <summary>Prototype in today's API</summary>
+          <pre><code class="language-js">const samples = Array.from({ length: hi - lo + 1 }, (_, i) =&gt; ({ count: lo + i }));
+const strip = () =&gt;
+  chart(samples, { w: 160, axes: { x: { title: &quot;count&quot; }, y: false } })
+    .flow(scatter({ x: &quot;count&quot; }))
+    .mark(rect({ w: 4, h: 12, fill: &quot;count&quot; }));
+</code></pre>
+          <p>
+            The samples are made by hand over the data's extent. The axis is
+            real. The histogram's bins are counted in JavaScript. Bars filled at
+            values outside the data's extent changed the plot's colors until
+            they were moved inside it.
+          </p>
+        </details>
+      </div>
+      <div class="card">
+        <h3 id="6-sizes">6. Sizes</h3>
+        <div class="pair">
+          <p>
+            <img
+              alt="A row of three circles with their values"
+              src="img/size-ladder.png"
+            />
+          </p>
+          <p>
+            <img
+              alt="Three nested circles sharing a base"
+              src="img/size-nested.png"
+            />
+          </p>
+        </div>
+        <pre><code class="language-js">chart(gapminder, { scales: { Population: { size: 40 } } })
+  .flow(scatter({ x: &quot;FertilityRate&quot;, y: &quot;LifeExpectancy&quot; }))
+  .mark(circle({ area: &quot;Population&quot;, fill: &quot;Region&quot; }));
+</code></pre>
+        <p>
+          A size at a point gets <code>Legend.swatches()</code> by default, over
+          the field's ticks: the first picture. The cartographers' nested form
+          is a second member.
+        </p>
+        <pre><code class="language-js">chart(gapminder, { scales: { Population: { size: 40, legend: Legend.nested() } } });
+</code></pre>
+        <p>
+          Both stand for a chart of
+          <code>domain("Population").ticks(3)</code> drawn with the plot's own
+          mark, so the circles are sized by the plot's scale and cannot drift
+          from it. In the prototype, the 1B circle in the legend measures r =
+          13.31 px and China (1.27B) measures 15 px in the plot, which is the
+          same scale.
+        </p>
+        <details>
+          <summary>Prototype in today's API (the row)</summary>
+          <pre><code class="language-js">const sizeValues = [1e8, 3e8, 1e9].map((p, i) =&gt; ({ Population: p, i, label: fmt(p) }));
+spread({ dir: &quot;y&quot;, spacing: 4 }, [
+  chart(sizeValues, { axes: false, w: 110, h: 30 })
+    .flow(scatter({ by: &quot;Population&quot;, x: &quot;i&quot;, y: 0 }))
+    .mark(circle({ area: &quot;Population&quot;, fill: &quot;none&quot;, stroke: &quot;gray&quot;, strokeWidth: 1 })),
+  chart(sizeValues, { axes: false, w: 110, h: 12 })
+    .flow(scatter({ by: &quot;Population&quot;, x: &quot;i&quot;, y: 0 }))
+    .mark(text({ text: &quot;label&quot;, font: { size: 10 }, fill: &quot;gray&quot; })),
+]);
+</code></pre>
+          <p>
+            The circles and their values are two charts, because a circle in a
+            layer with a text is refit to its room and loses the shared size.
+            The nested picture's leaders and values are placed by hand (a
+            sketch); its circles are real.
+          </p>
+        </details>
+      </div>
+      <div class="card">
+        <h3 id="7-two-fields-in-one-legend">7. Two fields in one legend</h3>
+        <p>
+          <img
+            alt="A scatterplot colored by two binned fields with a 3 by 3 grid legend"
+            src="img/bivariate-legend.png"
+          />
+        </p>
+        <pre><code class="language-js">// The palette is a table: one row per pair of classes, with its color.
+const grid = chart(palette, {
+  axes: { x: { title: &quot;longer beak →&quot; }, y: { title: &quot;deeper beak →&quot; } },
+})
+  .flow(
+    spread({ by: &quot;lengthClass&quot;, dir: &quot;x&quot;, spacing: 1 }),
+    spread({ by: &quot;depthClass&quot;, dir: &quot;y&quot;, spacing: 1 })
+  )
+  .mark(rect({ w: 22, h: 22, fill: &quot;color&quot; }));
+
+spread({ dir: &quot;x&quot;, spacing: 20, alignment: &quot;start&quot; }, [plot, grid]);
+</code></pre>
+        <p>
+          A legend that belongs to two fields has no single record to live in,
+          and it needs none. It is a chart, so it sits beside the plot like any
+          other node. The grid is two nested spreads, as any grid of cells is,
+          and its two titles are ordinary axis titles. A paint that reads two
+          fields is outside this proposal, so the colors here are a column of
+          color strings, and no <code>domain()</code> is involved. When a
+          two-field paint exists, this chart becomes its default legend.
+        </p>
+        <details>
+          <summary>Prototype in today's API</summary>
+          <pre><code class="language-js">chart(bivarCells, { axes: false })
+  .flow(
+    spread({ by: &quot;lx&quot;, dir: &quot;x&quot;, spacing: 1 }),
+    spread({ by: &quot;dy&quot;, dir: &quot;y&quot;, spacing: 1 })
+  )
+  .mark(rect({ w: 22, h: 22, fill: &quot;color&quot; }));
+</code></pre>
+          <p>
+            The axis titles are two <code>text</code> nodes placed with
+            <code>distribute</code> and <code>align</code>, because a nested
+            chart's axis titles and <code>side</code> are read only at the
+            render root.
+          </p>
+        </details>
+      </div>
+      <div class="card">
+        <h3 id="8-a-key-for-a-custom-glyph">8. A key for a custom glyph</h3>
+        <p>
+          <img
+            alt="A flower chart with one flower enlarged and its parts labeled"
+            src="img/how-to-read-glyph.png"
+          />
+        </p>
+        <p>
+          Each flower is one lake. The stem is as tall as the lake's catch, and
+          each petal is as wide as its species' share.
+        </p>
+        <pre><code class="language-js">chart(catchByLake)
+  .flow(scatter({ by: &quot;lake&quot;, x: &quot;x&quot; }))
+  .mark(
+    flower(30).key({
+      at: { lake: &quot;Lake B&quot; },
+      title: &quot;one flower = one lake&quot;,
+      h: 300,
+    })
+  );
+</code></pre>
+        <p>
+          <code>.key()</code> draws the mark once more, for the row
+          <code>at</code> picks, in the chart's legend block. It reads what the
+          mark already says about itself and labels each part by the kind of
+          channel that part binds:
+        </p>
+        <div class="tablewrap">
+          <table>
+            <thead>
+              <tr>
+                <th>The mark binds</th>
+                <th>The key draws</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>
+                  a length (<code>h</code>, <code>w</code>, <code>r</code>,
+                  <code>area</code>) to a field
+                </td>
+                <td>a bracket along that length, with the field's title</td>
+              </tr>
+              <tr>
+                <td>
+                  a paint (<code>fill</code>, <code>stroke</code>) to a field
+                </td>
+                <td>
+                  a leader to the part, with the field's title; the field's own
+                  legend sits beside the key
+                </td>
+              </tr>
+              <tr>
+                <td>a share (<code>size: field.normalize()</code>)</td>
+                <td>a bracket over one part, "share of" the field</td>
+              </tr>
+              <tr>
+                <td>a split (<code>by</code>) inside the mark</td>
+                <td>
+                  <code>.label()</code> on each part with its key, as the petals
+                  have here
+                </td>
+              </tr>
+              <tr>
+                <td>a position on an axis the chart draws</td>
+                <td>nothing; the axis says it</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          A label's words can be replaced by the part's name, and a part can be
+          left out:
+        </p>
+        <pre><code class="language-js">flower(30).key({
+  at: { lake: &quot;Lake B&quot; },
+  labels: {
+    stem: &quot;stem height = the lake's catch&quot;,
+    head: &quot;petal angle = the species' share of it&quot;,
+  },
+});
+</code></pre>
+        <p>
+          The key owns its own length scales, so <code>h: 300</code> makes it
+          larger than the flowers in the plot. It keeps the plot's colors.
+        </p>
+        <details>
+          <summary>Prototype in today's API</summary>
+          <pre><code class="language-js">const flowerKey = () =&gt;
+  chart(
+    stemData.filter((d) =&gt; d.lake === &quot;Lake B&quot;),
+    { axes: false, h: 300 }
+  ).mark(
+    layer([
+      flower(60, true).name(&quot;glyph&quot;),
+      bracket(&quot;count&quot;).name(&quot;dim&quot;),
+      note(&quot;stem height = the lake's catch (137 fish)&quot;).name(&quot;nStem&quot;),
+      note(&quot;petal angle = the species' share of it&quot;).name(&quot;nPetal&quot;),
+      note(&quot;one flower = one lake&quot;, { font: { size: 12, weight: 600 } }).name(&quot;title&quot;),
+    ]).relate(({ stem, head, dim, nStem, nPetal, title }) =&gt; [
+      Constraint.distribute({ dir: &quot;x&quot;, spacing: 6 }, [stem, dim]),
+      Constraint.align({ y: &quot;start&quot; }, [stem, dim]),
+      Constraint.distribute({ dir: &quot;x&quot;, spacing: 6 }, [dim, nStem]),
+      Constraint.align({ y: &quot;middle&quot; }, [dim, nStem]),
+      Constraint.distribute({ dir: &quot;x&quot;, spacing: 30 }, [head, nPetal]),
+      Constraint.align({ y: &quot;middle&quot; }, [head, nPetal]),
+      arrow(leader, [ref(&quot;nPetal&quot;), ref(&quot;head&quot;)]),
+      Constraint.distribute({ dir: &quot;y&quot;, spacing: 28 }, [head, title]),
+      Constraint.align({ x: &quot;start&quot; }, [head, title]),
+    ])
+  );
+</code></pre>
+          <p>
+            The exemplar is drawn by the same <code>flower</code> function as
+            the plot, and the bracket beside the stem is sized through the
+            plot's scale. The bracket is a helper of three rects. The petal
+            names needed a <code>labeled</code> flag on the glyph. The arrow
+            aims at the head's bounding box, which is larger than the petals, so
+            it stops short. "137" is typed by hand.
+          </p>
+        </details>
+        <div class="fork">
+          <p>
+            <strong>Fork: generate the key, or only make it writable.</strong>
+            <a
+              href="https://github.com/gofish-graphics/gofish-graphics/issues/1322"
+              >#1322</a
+            >
+            names generation as the goal and hand-writing as the acceptable
+            compromise. This page recommends both, in that order of building:
+            first the pieces a hand-written key needs (card 9), which the
+            annotations work needs too, then <code>.key()</code> as their
+            shorthand. The other choice is to stop at the pieces and let people
+            (or agents) write each key.
+          </p>
+        </div>
+      </div>
+      <div class="card">
+        <h3 id="9-a-key-written-by-hand">9. A key written by hand</h3>
+        <p>
+          <img
+            alt="A box plot with one box enlarged and its five parts labeled"
+            src="img/how-to-read-boxplot.png"
+          />
+        </p>
+        <p>
+          A box plot's parts are five summaries of one field, and "75% of
+          penguins weigh less" is not something a spec can know. So this key is
+          written out. It is the same mark, one group of rows, and five labels.
+        </p>
+        <pre><code class="language-js">const boxKey = chart(penguins, {
+  h: 320,
+  axes: false,
+  scales: { g: { domain: &quot;independent&quot; } },
+})
+  .flow(filter((d) =&gt; d.Species === &quot;Gentoo&quot;))
+  .mark(
+    boxGlyph().relate(({ whisker, box, median }) =&gt; [
+      label({ text: &quot;largest value&quot;, leader: {} }, [whisker.part(&quot;y-max&quot;)]),
+      label({ text: &quot;75% of penguins weigh less&quot;, leader: {} }, [box.part(&quot;y-max&quot;)]),
+      label({ text: &quot;median&quot;, leader: {} }, [median]),
+      label({ text: &quot;25% of penguins weigh less&quot;, leader: {} }, [box.part(&quot;y-min&quot;)]),
+      label({ text: &quot;smallest value&quot;, leader: {} }, [whisker.part(&quot;y-min&quot;)]),
+    ])
+  );
+
+spread({ dir: &quot;x&quot;, spacing: 40, alignment: &quot;end&quot; }, [plot, boxKey]);
+</code></pre>
+        <p>
+          This card leans on three pieces from the annotations proposal that are
+          not signed off there: a <code>label</code> mark that takes its target
+          as an operand, the <code>leader</code> option, and
+          <code>.part(...)</code> for an edge of a mark. Legends add one
+          requirement to that work: a label must be able to reach a named part
+          of a mark from outside the mark, without editing the mark.
+          <code>.relate(({ whisker, box }) =&gt; ...)</code> already reaches the
+          names.
+        </p>
+        <details>
+          <summary>Prototype in today's API</summary>
+          <pre><code class="language-js">const tick = (w) =&gt; rect({ w, h: 0.75, fill: &quot;#999&quot; });
+chart(
+  penguins.filter((d) =&gt; d.Species === &quot;Gentoo&quot;),
+  { axes: false, h: 320, scales: { g: { domain: &quot;independent&quot; } } }
+).mark(
+  layer([
+    boxGlyph(),
+    tick(41.5).name(&quot;tHi&quot;),
+    tick(30).name(&quot;tQ3&quot;),
+    tick(30).name(&quot;tMed&quot;),
+    tick(30).name(&quot;tQ1&quot;),
+    tick(41.5).name(&quot;tLo&quot;),
+    note(&quot;largest value&quot;).name(&quot;nHi&quot;),
+    note(&quot;75% of penguins weigh less&quot;).name(&quot;nQ3&quot;),
+    note(&quot;median&quot;).name(&quot;nMed&quot;),
+    note(&quot;25% of penguins weigh less&quot;).name(&quot;nQ1&quot;),
+    note(&quot;smallest value&quot;).name(&quot;nLo&quot;),
+  ]).relate((n) =&gt; [
+    ...[
+      [n.whisker, &quot;end&quot;, n.tHi, n.nHi],
+      [n.box, &quot;end&quot;, n.tQ3, n.nQ3],
+      [n.median, &quot;middle&quot;, n.tMed, n.nMed],
+      [n.box, &quot;start&quot;, n.tQ1, n.nQ1],
+      [n.whisker, &quot;start&quot;, n.tLo, n.nLo],
+    ].flatMap(([part, edge, t, label]) =&gt; [
+      Constraint.distribute({ dir: &quot;x&quot;, spacing: 1 }, [part, t]),
+      Constraint.distribute({ dir: &quot;x&quot;, spacing: 4 }, [t, label]),
+      Constraint.align({ y: [edge, &quot;middle&quot;, &quot;middle&quot;] }, [part, t, label]),
+    ]),
+  ])
+);
+</code></pre>
+          <p>
+            Each leader is a thin rect with a length typed by hand. The
+            whisker's leaders are 11.5 px longer because the whisker sits 12.5
+            px into the box.
+          </p>
+        </details>
+      </div>
+      <div class="card">
+        <h3 id="10-where-the-statement-lives">10. Where the statement lives</h3>
+        <pre><code class="language-js">// Today: by channel, on the chart, read only at the render root.
+chart(rows, { legend: { color: false, y: { title: &quot;unemployed (thousands)&quot; } } });
+
+// Proposed: by field, in the record that already holds the field's color and domain.
+chart(rows, {
+  scales: {
+    series: { legend: false },
+    count: { legend: Legend.bracket({ title: &quot;unemployed (thousands)&quot; }) },
+  },
+});
+</code></pre>
+        <pre><code class="language-python">chart(
+    rows,
+    scales={
+        &quot;series&quot;: {&quot;legend&quot;: False},
+        &quot;count&quot;: {&quot;legend&quot;: Legend.bracket(title=&quot;unemployed (thousands)&quot;)},
+    },
+    legend={&quot;side&quot;: &quot;top&quot;},
+)
+</code></pre>
+        <p>
+          The chart or layer that owns a field's scale draws its legend. That is
+          already the rule for nested charts since scale scopes, and it removes
+          the root-only reading. The chart-level <code>legend</code> option
+          keeps two jobs: <code>false</code> turns every legend off, and
+          <code>{ side, align }</code> places the block.
+        </p>
+        <div class="fork">
+          <p>
+            <strong>Fork: by field, or by channel.</strong> By field
+            (recommended) matches the <code>scales</code> record decided for
+            scale ranges (field, then channel), gives one legend for a field on
+            two channels, and names the legend by something the user wrote. By
+            channel (<code>legend: { color, size }</code>) is what most
+            libraries do and what GoFish has today; it breaks when a chart has
+            two color fields, which per-field palettes now allow.
+          </p>
+        </div>
+      </div>
+      <h2 id="the-rules">The rules</h2>
+      <h3 id="which-legend-a-field-gets">Which legend a field gets</h3>
+      <p>
+        The default is chosen from the field's type and the channels it drives.
+        Every cell is a <code>Legend</code> member a user can write.
+      </p>
+      <div class="tablewrap">
+        <table>
+          <thead>
+            <tr>
+              <th>The field</th>
+              <th>drives</th>
+              <th>Default</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>discrete</td>
+              <td>a color or pattern</td>
+              <td>
+                <code>Legend.swatches()</code>, in the order the plot stacks the
+                series, else the scale's order
+              </td>
+            </tr>
+            <tr>
+              <td>discrete with <code>Trait.ordered()</code></td>
+              <td>a color</td>
+              <td>
+                <code>Legend.swatches()</code> in level order with no gaps
+                between samples
+              </td>
+            </tr>
+            <tr>
+              <td>continuous</td>
+              <td>a color</td>
+              <td><code>Legend.ramp()</code></td>
+            </tr>
+            <tr>
+              <td>continuous with <code>Trait.diverging(m)</code></td>
+              <td>a color</td>
+              <td><code>Legend.ramp()</code> with a tick at <code>m</code></td>
+            </tr>
+            <tr>
+              <td>time</td>
+              <td>a color</td>
+              <td><code>Legend.ramp()</code>; its axis shows calendar ticks</td>
+            </tr>
+            <tr>
+              <td>continuous</td>
+              <td>a size at a point</td>
+              <td><code>Legend.swatches()</code> over the field's ticks</td>
+            </tr>
+            <tr>
+              <td>continuous, no origin</td>
+              <td>a length</td>
+              <td><code>Legend.bracket()</code> (today's length entry)</td>
+            </tr>
+            <tr>
+              <td>any</td>
+              <td>only positions</td>
+              <td>no legend; the axis is its guide</td>
+            </tr>
+            <tr>
+              <td>a role (<code>Tone</code>, <code>TextStyle</code>)</td>
+              <td>anything</td>
+              <td>none, as today</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p>
+        Later members, each forced by an example: <code>Legend.ring()</code> for
+        a field with <code>HasCycle</code>, and a grid for a paint that reads
+        two fields.
+      </p>
+      <p>
+        Shared options on every member: <code>title</code> (text, or
+        <code>false</code>; the field's title by default, which closes
+        <a href="https://github.com/gofish-graphics/gofish-graphics/issues/962"
+          >#962</a
+        >), <code>dir</code>, and <code>format</code> for the item text. There
+        are no options for the font or color of legend text. Those are
+        <code>TextStyle("caption")</code> and <code>Tone("muted")</code>, so a
+        theme changes them.
+      </p>
+      <h3 id="what-each-piece-stands-for">What each piece stands for</h3>
+      <div class="tablewrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Written</th>
+              <th>Stands for</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>nothing</td>
+              <td>
+                each field's default member, in a block at
+                <code>{ side: "right", align: "start" }</code>
+              </td>
+            </tr>
+            <tr>
+              <td><code>legend: { side, align }</code> on a chart</td>
+              <td>
+                a <code>layer</code> of the plot and a <code>spread</code> of
+                <code>legend(field)</code> nodes, seated with
+                <code>distribute</code> and <code>align</code> (the ring
+                <code>legendRing</code> builds today)
+              </td>
+            </tr>
+            <tr>
+              <td><code>Legend.swatches()</code> under a field</td>
+              <td>
+                <code>chart(domain(field))</code> split by the field, one sample
+                and one <code>.label()</code> per value
+              </td>
+            </tr>
+            <tr>
+              <td><code>Legend.ramp()</code></td>
+              <td>
+                <code>chart(domain(field).sample(40))</code> of thin filled
+                rects with the field's axis
+              </td>
+            </tr>
+            <tr>
+              <td><code>Legend.nested()</code></td>
+              <td>
+                <code>chart(domain(field).ticks(3))</code> of the plot's mark,
+                bottoms aligned, each with a leader label
+              </td>
+            </tr>
+            <tr>
+              <td><code>Legend.bracket()</code></td>
+              <td>
+                one rect of length <code>datum(amount)</code> with end ticks and
+                one label
+              </td>
+            </tr>
+            <tr>
+              <td><code>legend(field)</code></td>
+              <td>the node for that field's legend, for hand placement</td>
+            </tr>
+            <tr>
+              <td><code>.key(opts)</code> on a mark</td>
+              <td>
+                a chart of the rows <code>at</code> picks, drawn by the same
+                mark with its own length scales, plus one label per bound
+                channel
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <h3 id="axes-and-grid-lines">Axes and grid lines</h3>
+      <p>
+        An axis is the same idea on a position: the field's ticks, drawn as tick
+        marks and text in the gutter. Grid lines are the same ticks drawn as
+        rules across the plot.
+      </p>
+      <pre><code class="language-js">chart(seafood)
+  .flow(spread({ by: &quot;lake&quot;, dir: &quot;x&quot; }), stack({ by: &quot;species&quot;, dir: &quot;y&quot; }))
+  .mark(rect({ h: &quot;count&quot;, fill: &quot;species&quot; }))
+  .layer(
+    chart(domain(&quot;count&quot;)).mark(rect({ y: &quot;count&quot;, h: 0.5, fill: Tone(&quot;muted&quot;) }))
+  );
+</code></pre>
+      <p>
+        So <code>domain()</code> is the one source for all three guides, and a
+        log or time axis gets matching grid lines and legend ticks from the same
+        rows. This page does not redesign axis options. Those are
+        <a href="https://github.com/gofish-graphics/gofish-graphics/issues/1457"
+          >#1457</a
+        >
+        (plain charts draw axes by the coord guide rule) and
+        <a href="https://github.com/gofish-graphics/gofish-graphics/issues/1151"
+          >#1151</a
+        >
+        (per-chart axis titles, sides and angles). It only fixes the shape they
+        should share: a guide is a chart of a field's values, stated by the node
+        that owns the field's scale.
+      </p>
+      <h3 id="what-the-build-must-fix">What the build must fix</h3>
+      <p>
+        The prototypes found these. Each is a place where today's engine treats
+        a second chart of the same field as more data.
+      </p>
+      <ol>
+        <li>
+          <strong>A guide must read a scale and never change it.</strong> A
+          legend chart placed before the plot took the first palette colors and
+          recolored the plot (<code>LegendKeyFirst</code>). Histogram bars
+          filled at values past the data's extent changed the heatmap's colors.
+          A 2B circle in a size legend would shrink the plot's bubbles. Rule:
+          rows that come from <code>domain()</code> add nothing to any domain,
+          order or fit.
+        </li>
+        <li>
+          <strong>Size is shared only by a bare mark at a point.</strong> In a
+          <code>spread</code>, each legend circle fills its band (radii 23, 52
+          and 73 px). In a <code>layer</code> with a text, the circle is refit
+          to its room. Two minimal repros are in the stories:
+          <code>BugAreaInLayerCollapsesScatter</code> (an area-sized circle in a
+          layer feeds its size into the scatter's x domain) and
+          <code>BugAreaKeyWidensPlotAxis</code> (area-sized circles beside a
+          plot widen the plot's y axis to 40,000).
+        </li>
+        <li>
+          <strong>A nested chart's axis options are ignored.</strong>
+          <code>side</code>, <code>levels</code> and the title are read only
+          from the render-level <code>axes</code> (<a
+            href="https://github.com/gofish-graphics/gofish-graphics/issues/1151"
+            >#1151</a
+          >). A legend whose text is an axis needs them.
+        </li>
+        <li>
+          <strong>No leader and no bracket.</strong> <code>arrow</code> always
+          has a head and aims at boxes; the bracket in today's length legend is
+          internal. Both belong to the annotations work (<a
+            href="https://github.com/gofish-graphics/gofish-graphics/issues/521"
+            >#521</a
+          >
+          leader, <code>Shape.bracket</code>), and the legend's bracket should
+          become the public one.
+        </li>
+        <li>
+          <strong>One part of a glyph cannot be named from outside.</strong>
+          <code>.relate</code> reaches <code>stem</code> and <code>head</code>,
+          but <code>petals</code> matches all five, and an arrow to a polar part
+          aims at its box (<a
+            href="https://github.com/gofish-graphics/gofish-graphics/issues/975"
+            >#975</a
+          >).
+        </li>
+      </ol>
+      <h3 id="changes-to-existing-code">Changes to existing code</h3>
+      <ul>
+        <li>
+          <code>legend: { color: false }</code> becomes
+          <code>scales: { &lt;field&gt;: { legend: false } }</code>.
+        </li>
+        <li>
+          <code>legend: { x | y: { title } }</code> becomes
+          <code
+            >scales: { &lt;field&gt;: { legend: Legend.bracket({ title }) }
+            }</code
+          >.
+        </li>
+        <li>
+          A nested chart's or layer's <code>legend</code> option is read where
+          it is written.
+        </li>
+        <li>
+          Stories that set
+          <code>legend: { color: false, y: { title } }</code> change spelling
+          (the streamgraph label stories). No picture changes.
+        </li>
+      </ul>
+      <h2 id="how-it-fits-the-rest">How it fits the rest</h2>
+      <ul>
+        <li>
+          <strong>Labels.</strong> An item's text is <code>.label()</code> on
+          the sample, with the same <code>Placement</code> family. Direct labels
+          are the smallest legend: <code>.label("series")</code> on the marks
+          and <code>legend: false</code>.
+        </li>
+        <li>
+          <strong>Patterns.</strong> A sample is filled through the scale, so a
+          palette of <code>Pattern</code> members needs nothing new.
+        </li>
+        <li>
+          <strong>Annotations.</strong> A key is an annotated chart of one row.
+          The annotation proposal's lettered notes ("A", "B", "C" badges with a
+          list beside the chart) are the legend of a marker field:
+          <code>chart(domain("marker"))</code>. Its round 6 reached the same
+          conclusion from the other side.
+        </li>
+        <li>
+          <strong>Themes.</strong> Legend text reads roles, so
+          <code>scales: { ...Theme.dark }</code> restyles it.
+        </li>
+        <li>
+          <strong>Scale scopes.</strong> <code>domain(field)</code> resolves in
+          the scope that owns the field. Panels that each own a scale each draw
+          their legend; a scale stated one level up draws one.
+        </li>
+        <li>
+          <strong>Interaction.</strong> Items are marks with rows, so a hover or
+          a click on an item is an ordinary selection. Clickable legends need no
+          legend-specific design.
+        </li>
+        <li>
+          <strong>Python.</strong> <code>chart(domain("species"))</code>,
+          <code>Legend.swatches(dir="x")</code>,
+          <code>legend("species")</code> and
+          <code>.key(at={"lake": "Lake B"})</code> are plain data on the wire.
+          No callbacks.
+        </li>
+      </ul>
+      <p>
+        <strong>Overlap check.</strong> <code>legend(field)</code> is exactly a
+        chart of <code>domain(field)</code>, and is defined by that rewrite.
+        <code>.key()</code> is exactly a chart of one row plus labels.
+        <code>domain</code> and <code>selectAll</code> are both late-bound data
+        sources and share nothing else: one reads a scale, the other reads
+        nodes. <code>Legend.ramp</code> and an axis share their ticks through
+        <code>domain</code>, on purpose.
+      </p>
+      <p>
+        <strong>Why C, against the design rules</strong> (<a
+          href="https://github.com/gofish-graphics/gofish-graphics/blob/worktree-legends-guides-proposal/apps/docs/docs/internals/design/api-design.md"
+          ><code>api-design.md</code></a
+        >):
+      </p>
+      <ul>
+        <li>
+          <em>A default is sugar, not a branch.</em> Every default on this page
+          has a spelling.
+        </li>
+        <li>
+          <em>The small core.</em> The legend adds one data source and no node
+          type. Today's <code>legendColumn</code>,
+          <code>legendColorbar</code> and <code>lengthEntryNode</code> become
+          the bodies of three <code>Legend</code> members.
+        </li>
+        <li>
+          <em>Meaning lives on the data type.</em> The legend kind comes from
+          traits (<code>ordered</code>, <code>diverging</code>, later
+          <code>HasCycle</code>), not from a
+          <code>type: "gradient"</code> option.
+        </li>
+        <li>
+          <em>Strategy families.</em> <code>Legend</code> is a noun for what one
+          member is, and its key is <code>legend</code>.
+        </li>
+        <li>
+          <em>Hard examples.</em> The bivariate grid, the histogram ramp and
+          both keys are drawn with the same pieces as the swatch column.
+        </li>
+      </ul>
+      <p>
+        <strong>The runner-up</strong> is B with A's options: keep the fixed
+        legend, let each mark draw its sample, add <code>side</code> and
+        <code>title</code>. It is less to build and covers cards 1, 2, 3 and 6.
+        Pick it if late binding of <code>domain()</code> in nested scopes turns
+        out to be hard. It would leave cards 4, 5, 7, 8 and 9 to hand-built
+        nodes with the scale typed twice.
+      </p>
+      <h2 id="suggested-order-of-work">Suggested order of work</h2>
+      <ol>
+        <li>
+          <code>domain(field)</code> with the read-only rule, and
+          <code>legend</code> in the <code>scales</code> record. Today's three
+          builders move behind <code>Legend.swatches</code>,
+          <code>Legend.ramp</code> and <code>Legend.bracket</code> with no
+          change to pictures.
+        </li>
+        <li>
+          <code>title</code>, <code>legend: { side, align }</code>,
+          <code>legend(field)</code>, and the sample taken from the plot's mark.
+        </li>
+        <li>
+          Size: the two bugs, then <code>Legend.swatches</code> over ticks and
+          <code>Legend.nested</code>.
+        </li>
+        <li>
+          With the annotations work: a public bracket, <code>leader</code>,
+          labels on named parts from outside. Then <code>.key()</code>.
+        </li>
+      </ol>
+      <h2 id="related-issues">Related issues</h2>
+      <ul>
+        <li>
+          <h1
+            id="1322-this-effort-default-legends-extensible-guides-annotated-glyph-legends"
+          >
+            1322: this effort (default legends, extensible guides,
+            annotated-glyph legends).
+          </h1>
+        </li>
+        <li>
+          <h1
+            id="441-the-original-legend-stub-962-a-legend-title-from-the-scales-field-262-legend-order-matches-the-bars-270-legend-placement-when-the-width-is-omitted-489-turning-parts-of-a-legend-on-and-off"
+          >
+            441 the original legend stub.
+            <a
+              href="https://github.com/gofish-graphics/gofish-graphics/issues/962"
+              >#962</a
+            >
+            a legend title from the scale's field.
+            <a
+              href="https://github.com/gofish-graphics/gofish-graphics/issues/262"
+              >#262</a
+            >
+            legend order matches the bars.
+            <a
+              href="https://github.com/gofish-graphics/gofish-graphics/issues/270"
+              >#270</a
+            >
+            legend placement when the width is omitted.
+            <a
+              href="https://github.com/gofish-graphics/gofish-graphics/issues/489"
+              >#489</a
+            >
+            turning parts of a legend on and off.
+          </h1>
+        </li>
+        <li>
+          <h1
+            id="649-axes-and-legends-as-first-class-modifiers-1279-the-extensibility-audit-legends-cover-color-only-at-the-root-only-with-fixed-placement"
+          >
+            649 axes and legends as first-class modifiers.
+            <a
+              href="https://github.com/gofish-graphics/gofish-graphics/issues/1279"
+              >#1279</a
+            >
+            the extensibility audit (legends cover color only, at the root only,
+            with fixed placement).
+          </h1>
+        </li>
+        <li>
+          <h1
+            id="1477-nested-color-range-legends-do-not-say-which-chart-they-belong-to-1056-where-axis-options-live-per-scope"
+          >
+            1477 nested color-range legends do not say which chart they belong
+            to.
+            <a
+              href="https://github.com/gofish-graphics/gofish-graphics/issues/1056"
+              >#1056</a
+            >
+            where axis options live per scope.
+          </h1>
+        </li>
+        <li>
+          <h1
+            id="1457-plain-charts-draw-axes-and-grid-lines-by-the-coord-guide-rule-1151-per-chart-axis-titles-sides-and-label-angles-1310-chrome-rings-as-layers-a-user-could-write"
+          >
+            1457 plain charts draw axes and grid lines by the coord guide rule.
+            <a
+              href="https://github.com/gofish-graphics/gofish-graphics/issues/1151"
+              >#1151</a
+            >
+            per-chart axis titles, sides and label angles.
+            <a
+              href="https://github.com/gofish-graphics/gofish-graphics/issues/1310"
+              >#1310</a
+            >
+            chrome rings as layers a user could write.
+          </h1>
+        </li>
+        <li>
+          <h1
+            id="1324-scale-ranges-the-scales-record-this-builds-on-1473-revisit-what-a-scales-key-is"
+          >
+            1324 scale ranges (the <code>scales</code> record this builds on).
+            <a
+              href="https://github.com/gofish-graphics/gofish-graphics/issues/1473"
+              >#1473</a
+            >
+            revisit what a <code>scales</code> key is.
+          </h1>
+        </li>
+        <li>
+          <h1
+            id="521-leader-lines-975-arrows-end-on-outlines-not-boxes-1202-the-label-placement-decisions-1101-one-extensibility-model-for-strategy-families"
+          >
+            521 leader lines.
+            <a
+              href="https://github.com/gofish-graphics/gofish-graphics/issues/975"
+              >#975</a
+            >
+            arrows end on outlines, not boxes.
+            <a
+              href="https://github.com/gofish-graphics/gofish-graphics/issues/1202"
+              >#1202</a
+            >
+            the label placement decisions.
+            <a
+              href="https://github.com/gofish-graphics/gofish-graphics/issues/1101"
+              >#1101</a
+            >
+            one extensibility model for strategy families.
+          </h1>
+        </li>
+      </ul>
+      <h2 id="research">Research</h2>
+      <ul>
+        <li>
+          <a
+            href="https://github.com/gofish-graphics/gofish-graphics/blob/worktree-legends-guides-proposal/proposals/legends-and-guides/research/prior-work.md"
+            ><code>research/prior-work.md</code></a
+          >: 30 systems in four groups (grammars, maps, UI frameworks, papers),
+          eight architectural models, and a vocabulary count.
+        </li>
+        <li>
+          <a
+            href="https://github.com/gofish-graphics/gofish-graphics/blob/worktree-legends-guides-proposal/proposals/legends-and-guides/research/infographic-legends.md"
+            ><code>research/infographic-legends.md</code></a
+          >: the 34-piece corpus, a taxonomy of 21 patterns, practitioner
+          quotes, and image credits. Reference images are third-party work,
+          shown as cited precedent on the review page only. They are not
+          committed to the repository, so five of the pictures near the top of
+          this file load only on the artifact page. The Du Bois plate and the
+          weather keys are public domain and are committed.
+        </li>
+        <li>
+          Prototype stories:
+          <code
+            >packages/gofish-graphics/stories/_proposals/LegendsGuides.stories.tsx</code
+          >
+          (18 stories and 2 bug repros).
+        </li>
+      </ul>
+    </main>
+    <script>
+      document.querySelectorAll("pre code").forEach((el) => {
+        const m = el.className.match(/language-(\w+)/);
+        if (m)
+          el.classList.add(
+            m[1] === "js" ? "language-javascript" : "language-" + m[1]
+          );
+        hljs.highlightElement(el);
+      });
+    </script>
+  </body>
+</html>

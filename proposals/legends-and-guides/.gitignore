@@ -1,0 +1,7 @@
+# Third-party infographic images are shown on the private review page only.
+# They stay out of the repository. Public-domain images are kept.
+research/ref-img/*
+!research/ref-img/dubois-occupations-georgia.jpg
+!research/ref-img/science-*.gif
+img/ref-*
+!img/ref-station-model.png
