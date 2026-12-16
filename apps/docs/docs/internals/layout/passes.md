@@ -122,7 +122,7 @@ This pass traverses the tree and:
 - Identifies color encodings (e.g., `fill: "category"` in bar charts), on every paint a node has (its fill and its stroke)
 - Makes one color scale per unit in each color scope (the render root, and a chart or layer that owns a scale with `scales`), and binds each data-valued paint, on the node that holds it, to its scale in that node's scope (`GoFishNode.colorScaleOf`)
 - Gives each scale its range: the palette or gradient of a `color` in the `scales` of a chart or layer around it (its own entry's, else the `discrete` or `continuous` kind key's). The light theme is the outermost statement and states `discrete` and `continuous`, so its palette and its gradient are the defaults. A gradient is passed over for a domain with no numbers
-- Leaves a gradient's domain for later: `layout()` fits it with `fitColorDomains`, right after the keyed domains and the axis demand are known (`refreshDemand`), since a gradient spans the keyed domains of its unit too (see [Color Scales](/internals/layout/color-scales#one-domain-per-field))
+- Leaves a gradient's domain for later: `layout()` fits it with `fitColorDomains`, right after the keyed domains are built, since a gradient spans the keyed domains of its unit too (see [Color Scales](/internals/layout/color-scales#one-domain-per-field))
 
 **Example**: In a bar chart with `fill: "category"`, each unique category value gets assigned a color from the palette.
 
@@ -349,6 +349,11 @@ if (!isValue(dims[0].min) && !isValue(dims[0].size)) {
 
 **Location**: `src/ast/gofish.tsx` (`layout()`), `src/ast/axes/elaborate.tsx`
 
+`layout()` first fills the stand-ins of every chart of `domain(...)` and
+every `legend(field)` (`expandLateNodes`, after `fitColorDomains` and
+`layoutPatterns`), so a guide is in the tree when axes are assigned and adds
+to no domain (see
+[Legends](/internals/frontend/legends#late-nodes-domain-and-the-read-only-rule)).
 `resolveAxes` walks the tree top-down flagging which node _owns_ an axis on
 each dimension, and draws it where the nearest chart's `axes` option turns
 that dimension on (the render's `axes` at the root, each chart's own below

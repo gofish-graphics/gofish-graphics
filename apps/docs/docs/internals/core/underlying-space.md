@@ -2057,7 +2057,8 @@ owns the unit. The render root owns every unit; a chart or a layer with
 (`{ rain: { domain: "independent" } }`, `{ pct: { domain: [0, 100] } }`,
 `Domain.extent()`; `ownedKeys`), or every unit with `scales: "independent"`.
 An entry is a record of the parts of the unit's scale it states; one that
-states only a `color` owns nothing. A stated domain is in the values of the
+states only a `color` or a `legend` (the unit's legend, read by the legend
+block; see [Legends](/internals/frontend/legends)) owns nothing. A stated domain is in the values of the
 unit its key names, so a unit that is the square root of that one (an area
 channel's length) takes the square roots of its ends (`rootDepth`,
 `statedRule`). An entry's `size` fixes the unit's σ in the scope that owns

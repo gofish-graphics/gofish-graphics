@@ -81,7 +81,7 @@ Color.gradient(stops); // constructor
 
 - `string` → named scheme stops, interpolate in CIE Lab (D65 white point, CSS Color 4 conversions) via culori
 - `string[]` → use as stops, interpolate in CIE Lab (D65 white point, CSS Color 4 conversions) via culori
-- A gradient becomes a single **continuous color scale** — `createGradientScale(config, [min, max])` returns a reusable `(value) => string` (stops parsed once, `t = (value - min) / (max - min)` clamped to `[0, 1]`, each lookup computed afresh so a value's color never depends on earlier lookups; a `NaN` value gives `#cccccc`). This one `scaleFn` is the source of truth for the encoding: both the mark fills (`resolveColorChannel`) and the [colorbar legend](/internals/frontend/legends) read it, so a value and its swatch on the bar always agree. `min`/`max` span every value of the scale in its scope, wherever the statement is (see below), and the keyed domains of its unit there (see [One domain per field](#one-domain-per-field)).
+- A gradient becomes a single **continuous color scale** — `createGradientScale(config, [min, max])` returns a reusable `(value) => string` (stops parsed once, `t = (value - min) / (max - min)` clamped to `[0, 1]`, each lookup computed afresh so a value's color never depends on earlier lookups; a `NaN` value gives `#cccccc`). This one `scaleFn` is the source of truth for the encoding: both the mark fills (`resolveColorChannel`) and the [ramp legend](/internals/frontend/legends)'s samples read it, so a value and its color on the ramp always agree. `min`/`max` span every value of the scale in its scope, wherever the statement is (see below), and the keyed domains of its unit there (see [One domain per field](#one-domain-per-field)).
 - A gradient over a field whose unit diverges from a value (`Unit({ traits: [Trait.diverging(0)] })` in its `typed` entry, `HasMidpoint` with no `HasLevels`) puts its middle stop at the midpoint: `createGradientScale(config, [min, max], midpoint)`, `t = 0.5 + (value - midpoint) / (2 · reach)`, where `reach` is the larger of the domain's distances from the midpoint. Both sides change at one rate per unit of data, so the farther side reaches its end stop and the nearer one stops short. The domain is not widened, so the colorbar shows the domain only. The midpoint is a fact about the field, so it is stated on the type and not on the gradient: `Color.gradient(stops)` takes nothing else. `collectColorValues` collects the midpoint of each value's column (`ColorValues.midpoints`, `undefined` for a column with none), and `fitColorDomains` gives the gradients of a domain a midpoint only when every column of it states the same one; columns that state none, or different ones, give none.
 
 ### Named scheme registry (`colorSchemes.ts`)
@@ -248,8 +248,7 @@ radius and fill read one column takes a gradient from 0 to its largest value.
 The color pass runs before `layout()`, and the keyed domains are built inside
 it, after the type walk. So the color pass only marks a scale as a gradient,
 and `fitColorDomains` (`_node.ts`), called in `layout()` right after
-`KeyedDomains.refreshDemand` (`gofish.tsx`) and before the legend reads the
-scales, fits each gradient's domain and builds its `scaleFn`. It reads the
+`KeyedDomains.build` (`gofish.tsx`) and before any guide reads the scales, fits each gradient's domain and builds its `scaleFn`. It reads the
 keyed-domain table and does not walk the marks again.
 
 The domain statement of the unit's entry in the owning scope's `scales`

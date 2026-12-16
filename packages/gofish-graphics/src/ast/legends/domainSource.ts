@@ -18,7 +18,12 @@
  * the rows exist. The chart's paints are bound to the scales the pass made
  * (`GoFishNode.bindLatePaints`), which reads them and adds nothing.
  *
- * Only color scales are read yet (TODO(#1322): a size, and a position).
+ * A scale is read by name ({@link scaleAt}): a color scale the scope
+ * draws, else the keyed domain of a length or a position in the nearest
+ * space root around the chart. A guide takes no seat in the keyed domains,
+ * so it adds no axis demand. Two later passes still see it (TODO(#1322)):
+ * the root's room fit counts its extent, and the glyph fit counts its
+ * areas, so a size guide widens the plot's size scale.
  */
 import { ticks as d3Ticks } from "d3-array";
 import { breadthFirst, type ColorUnit, GoFishNode } from "../_node";

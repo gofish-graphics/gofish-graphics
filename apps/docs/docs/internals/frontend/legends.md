@@ -63,10 +63,18 @@ The members are built in `legends/members.ts`. `Legend.swatches()` is a chart
 of the scale's values (`swatchesNode`): a `spread` of one item per value, each
 a sample and the value's text in the caption style and the muted tone, laid
 out along the block's direction unless the member gives a `dir`. The sample
-is the member's `mark`, or a square filled by the field. `Legend.ramp()` is
-today's colorbar (`legendColorbar`), and `Legend.bracket()` today's length
-entry (`lengthEntryNode`), both kept as built-in bodies (TODO(#1322)). A
-member's `title` heads its legend; a bracket's names its amount instead.
+is the member's `mark`, or a square filled by the field. `Legend.ramp()`
+(`rampNode`) is two charts in a `spread` across the ramp, 120 px along it: a
+strip of `domain(field).sample(40)`, each sample a rect filled by the field,
+and the scale's ticks, `domain(field).ticks(5)`, each a short mark and its
+text. Both place their rows with `scatter` along the ramp's `dir` (`"y"`, the
+default, or `"x"`), so they share one map along it. The labels are the
+scale's round values inside its domain; its ends are labeled only where they
+are round. `Legend.bracket()` (`bracketNode`) is a chart of one row, a round
+amount of a length scale, drawn as a bracket of that length. A member's
+`title` heads its legend; a bracket's names its amount instead. A member is
+built with its scale in hand, so it reads its rows with `DomainSource` from
+that scale.
 
 The ring holds the box inside it (the root with its axes and titles) plus the
 legend block:
@@ -81,8 +89,8 @@ color and adds none. A legend draws its scale with the scale's patterns
 anchored to the box of each shape they fill (`asLegendDraws`, passed to
 `bindLatePaints`), so each swatch starts with a whole tile at its corner
 while the marks keep the palette's own anchor. A chart of `domain(...)`
-written by hand draws them anchored as the palette says. A colorbar's bands
-are literal colors, `scaleFn(value)`.
+written by hand draws them anchored as the palette says. A ramp's samples
+are filled by the field, through the scale, as any mark is.
 
 Every sample of a swatch legend is one size (`swatchSizeOf`): the largest any
 value needs each way. A value's need is its paint's (`swatchSize`): 10×10 px
@@ -173,19 +181,23 @@ its color legend is still drawn. A member stated under the measure's name
 and `legend: false` there drops it. A length scale is found under the names
 of its measure (`spaceUnit`).
 
-Each length scale gets one entry (`lengthEntryNode`): a thin bracket, a line
-with a short tick at each end, and one label beside it. Its length is a round
+Each length scale gets one entry (`lengthMemberNode`, which draws
+`bracketNode`): a thin bracket, a line with a short tick at each end, and one
+label beside it. Its length is a round
 amount near a quarter of the scale's widest extent (`entryAmount`, d3's
 `tickStep(0, width, 4)`), and the label is that amount and the measure's name
 (`fmtNum`, as an axis labels its ticks), or the member's title
 (`Legend.bracket({ title })`). Titles do not flow from `axes`: a dimension with
 no origin draws no axis, so `axes.y` does not apply there.
 
-The entry is not pinned in pixels. Its line is an ordinary `Rect` whose
-length along the scale's axis is the amount as data (`datum(amount)`), so the
-solver sizes it as it sizes a mark: the ring's claim is the hull of what it
-holds, and the entry adds an ordinary term in σ to the root's claim. A
-datum has no unit, so it joins the scale's keyed domain. The root maps that
+The entry is not pinned in pixels. It is a chart of one row that holds the
+amount under a name the scale's unit answers to (the first of `lengthScales`'
+`names`, or `"value"` for a scale no name reaches), typed as that column
+(`KeyedDomains.columnType`). Its line is a `rect` whose length along the
+scale's axis is that field, so the solver sizes it as it sizes a mark: the
+ring's claim is the hull of what it holds, and the entry adds an ordinary
+term in σ to the root's claim. The entry is built after the keyed domains,
+so its row joins none of them (`bindIn`). The root maps the scale's
 domain at the plot's σ: when it fits its content to the render's size, the
 entry shares the σ it solves, and when a node with a size of its own maps the
 domain (`chart({ w, h })`), the root takes that node's σ
@@ -225,13 +237,27 @@ scale: one row per value of a palette in the scale's order, or for a gradient
 under the field's name, typed as the field is. Such a chart, and
 `legend(field)`, resolve at build time to an empty stand-in (`lateNode`). The
 render fills each stand-in (`expandLateNodes`) after `fitColorDomains` and
-`layoutPatterns`, from the scale its scope draws (`colorScaleNamed`), and
-re-resolves the tree. The filled nodes bind their paints with
-`bindLatePaints`: each is drawn with the scale its scope already holds, and
-none is added to any domain. A guide made after every pass that collects a
-domain cannot change one, so a legend placed before its plot does not
-recolor it. Only color scales are read so far (TODO(#1322): size and
-position scales).
+`layoutPatterns`, and re-resolves the tree. The scale is found by name
+(`scaleAt`): a color scale its scope draws (`colorScaleNamed`), else a keyed
+domain of a unit the name reaches, in the nearest space root up from the
+stand-in (`KeyedDomains.unitDomain`), so a guide reads lengths and positions
+too. The filled nodes bind their paints with `bindLatePaints`: each is drawn
+with the scale its scope already holds, and none is added to any domain. A
+guide made after every pass that collects a domain cannot change one, so a
+legend placed before its plot does not recolor it, and a guide past the
+data's extent does not move its axis. A guide takes no seat in the keyed
+domains, so `refreshDemand` adds no axis demand for it; its lengths are
+drawn at the σ its place in the layout gives it, which beside the plot is
+the plot's. Axis ownership (`resolveAxes`) runs after the stand-ins are
+filled, so a guide chart draws its own axes as any chart does; the legend
+block, built after it, draws none.
+
+Two later passes still see a guide (TODO(#1322)). The room fit of the root
+counts a guide's extent, so a guide past the data's extent beside a plot
+with no size of its own takes room from it; the axis keeps its ticks. And
+the glyph fit (`fitGlyphs`) counts a guide's areas, so a guide of
+`circle({ area })` beside the plot widens the plot's size scale (the
+`BugAreaKeyWidensPlotAxis` story), and size guides are not drawn yet.
 
 ## Sizing: the legend takes room
 
@@ -265,12 +291,8 @@ or chart placed in its stead. The visual constants (swatch and bar size,
 gaps, label font and color) are module constants chosen to match the
 previous bespoke styling.
 
-`legendColorbar` builds the bar as a `layer` of fixed-pixel shapes —
-`BAND_COUNT` thin band `Rect`s (each filled `scaleFn(value)`) plus a tick mark +
-label per d3 tick — each placed by a literal-pixel `Constraint.position` in the
-colorbar's y-down layer (value `v` sits `t·BAR_HEIGHT` above the bar's base, so the
-domain max is at the top). The layer's bbox is the union of those shapes, so the
-colorbar is measured by normal layout like any other legend.
+A ramp and a bracket are charts of `domain(field)` rows, so a hand-written
+guide that draws them differently is the same kind of chart.
 
 ## Limitations
 
