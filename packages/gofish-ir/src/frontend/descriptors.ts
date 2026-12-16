@@ -3099,6 +3099,11 @@ export const COMBINATOR_MARKS: Record<string, ConstructDescriptor> = {
     },
   }),
 
+  firstFit: combinatorMark("firstFit", {
+    doc: "Draw the first alternative, in order, that fits the room it is given; when none fits, the one that overflows least. Each child is one alternative, and every alternative maps the same data on each axis.",
+    fields: {},
+  }),
+
   line: combinatorMark("line", { fields: resolveFields(LEAF_MARKS.line) }),
   ribbon: combinatorMark("ribbon", {
     fields: resolveFields(LEAF_MARKS.ribbon),

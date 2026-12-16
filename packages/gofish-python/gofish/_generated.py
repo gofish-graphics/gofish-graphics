@@ -700,6 +700,11 @@ def arrow(children: List["Mark"], *, bow: Optional[float] = None, stretch: Optio
             kwargs[_k] = _v
     return Mark("arrow", _children=list(children), **kwargs)
 
+def first_fit(children: List["Mark"]) -> Mark:
+    """Draw the first alternative, in order, that fits the room it is given; when none fits, the one that overflows least. Each child is one alternative, and every alternative maps the same data on each axis.
+    """
+    return Mark("firstFit", _children=list(children))
+
 
 # --- Dual-form cores (dispatch stays hand-written in ast.py) -----------------
 

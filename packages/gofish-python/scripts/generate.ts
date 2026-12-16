@@ -737,12 +737,13 @@ const COMBINATOR_ONLY = [
   "atop",
   "position",
   "arrow",
+  "firstFit",
 ];
 for (const wireType of COMBINATOR_ONLY) {
   const d = COMBINATOR_MARKS[wireType];
   parts.push(
     renderCombinatorFactory({
-      pyName: wireType,
+      pyName: pyKwarg(wireType),
       wireType: d.type,
       doc: d.doc,
       fields: resolveFields(d),

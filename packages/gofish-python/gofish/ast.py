@@ -1046,6 +1046,7 @@ from ._generated import (  # noqa: E402
     atop,
     position,
     arrow,
+    first_fit,
     _spread_opts,
     _stack_opts,
     _scatter_opts,

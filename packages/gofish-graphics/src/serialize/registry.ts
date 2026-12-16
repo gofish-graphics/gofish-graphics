@@ -55,6 +55,8 @@ import { arrow } from "../ast/graphicalOperators/arrow";
 import { position } from "../ast/graphicalOperators/position";
 import { tile } from "../ast/graphicalOperators/tile";
 import { pack } from "../ast/graphicalOperators/pack";
+import { firstFit } from "../ast/graphicalOperators/firstFit";
+import type { MarkChild } from "../ast/types";
 import { partition } from "../ast/graphicalOperators/partition";
 // `cut` (the pure slice primitive, returns an array of slice node promises)
 // and `cutMark` (the expand-mark form) — the deserializer dispatches
@@ -331,6 +333,8 @@ export const FACTORIES: Record<string, (...args: any[]) => any> = {
   layer,
   position,
   arrow,
+  // It takes no options: its children are its alternatives.
+  firstFit: (_opts: unknown, children: MarkChild[]) => firstFit(children),
   // The compositing operators (#1267).
   union,
   intersect,
