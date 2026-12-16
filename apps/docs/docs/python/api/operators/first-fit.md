@@ -73,9 +73,9 @@ among those, the earlier.
 - **Layouts.** Each straightline spec tried is built and laid out on its own,
   so a spec with choices costs up to one layout per straightline spec.
 - **One value, two places.** In Python a `first_fit` value used in two places
-  is two choices, one per place.
+  is two choices, one per place ([#1485](https://github.com/gofish-graphics/gofish-graphics/issues/1485)).
 - **`label.angle: "auto"`.** An axis with `"angle": "auto"` has one choice per
   label row, among 0, 45 and 90 degrees and, for a category row, hidden (see
   [chart](/python/api/core/chart#axes)).
 - **`.label()` options.** A choice among the options of `.label()` is
-  JavaScript-only for now.
+  JavaScript-only for now ([#1484](https://github.com/gofish-graphics/gofish-graphics/issues/1484)).

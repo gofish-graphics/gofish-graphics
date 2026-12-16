@@ -136,7 +136,9 @@ function wireFields(
 }
 
 /** `value` with every `firstFit` choice in it written as its wire form,
- *  `{ type: "firstFit", alternatives }` (`Frontend.FirstFitIR`). */
+ *  `{ type: "firstFit", alternatives }` (`Frontend.FirstFitIR`).
+ *  TODO(#1485): the wire form has no identity, so one choice written in two
+ *  places reads back as two choices. */
 function choicesToIR(value: unknown): unknown {
   if (value instanceof FirstFit)
     return {
@@ -187,7 +189,7 @@ function wireLabels(
 ): Frontend.LabelSpecIR[] {
   return label.flatMap(({ accessor, ...opts }) => {
     if (opts.options instanceof FirstFit) {
-      // TODO(firstFit): a choice of `.label()` options has no wire form
+      // TODO(#1484): a choice of `.label()` options has no wire form
       // yet: a label spec on the wire is flat (`Frontend.LabelSpecIR`), and
       // where its choice goes is a design question. Like a function
       // accessor, the label is left out of the IR.

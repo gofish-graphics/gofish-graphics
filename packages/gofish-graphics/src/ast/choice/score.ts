@@ -18,7 +18,9 @@ import { labelNodes } from "../labels/labelNode";
 import { turnPoint, turnedBox } from "../geometry/plane";
 import type { Score } from "./firstFit";
 
-/** Clearance (px) two labels need to count as not overlapping. */
+/** Clearance (px) two labels need to count as not overlapping. Default
+ *  y-axis tick labels are often closer than this at ordinary heights, so a
+ *  spec with them fails every straightline spec (#1487). */
 const LABEL_GAP = 2;
 
 /** Extents smaller than this are rounding noise, not overlap. */
@@ -58,6 +60,8 @@ function inRootFrame(n: GoFishNode, local: [number, number]): [number, number] {
  * `axisLabel`; a `.label()` label, or a coordinate space's axis label, is a
  * label node. A label drawn on the page inside a coordinate space (one with
  * moves) is placed only when it is lowered, so it is not read.
+ * TODO(#1486): a time axis's label rows are plain `Text` with no tag, so
+ * they are not read either.
  */
 export function collectLabelBoxes(root: GoFishNode): LabelBox[] {
   const out: LabelBox[] = [];

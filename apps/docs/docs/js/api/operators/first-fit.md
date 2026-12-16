@@ -83,4 +83,5 @@ among those, the earlier.
 - **Serialization.** A `firstFit` crosses to the IR as
   `{ type: "firstFit", alternatives }`, except in the options of `.label()`,
   which have no IR form yet: such a label is left out of the IR, with a
-  warning.
+  warning ([#1484](https://github.com/gofish-graphics/gofish-graphics/issues/1484)). The IR form has no identity, so one `firstFit` value used
+  in two places reads back as two choices ([#1485](https://github.com/gofish-graphics/gofish-graphics/issues/1485)).
