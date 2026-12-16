@@ -63,6 +63,15 @@ function inRootFrame(n: GoFishNode, local: [number, number]): [number, number] {
  */
 export function collectLabelBoxes(root: GoFishNode): LabelBox[] {
   const out: LabelBox[] = [];
+  let skipped = 0;
+  // A box with a coordinate that is not finite would never overlap
+  // anything, so it is skipped out loud instead of passing silently.
+  const push = (b: LabelBox) => {
+    const { minX, maxX, minY, maxY } = b.rel;
+    if ([...b.pivot, b.rotate, minX, maxX, minY, maxY].every(Number.isFinite))
+      out.push(b);
+    else skipped++;
+  };
   const visit = (n: GoFishNode) => {
     const label = labelNodes.get(n);
     if (label !== undefined) {
@@ -72,8 +81,12 @@ export function collectLabelBoxes(root: GoFishNode): LabelBox[] {
         // The box's center is its extent's middle, as the label node lowers
         // it: a placement that turns the label resizes its extent about the
         // laid-out `min` (`setExtent`), so the center is not the origin.
+        // Its translate is the one it is lowered at: a node is lowered at
+        // `_displayTransform`, which is `projectedTranslate` on each axis.
+        // An ancestor that shifts its children only when lowered (`offset`)
+        // is not seen here (#1491).
         const [x, y] = n.intrinsicDims ?? [];
-        out.push({
+        push({
           pivot: inRootFrame(n, [
             x ? x.min! + x.size! / 2 : 0,
             y ? y.min! + y.size! / 2 : 0,
@@ -89,7 +102,7 @@ export function collectLabelBoxes(root: GoFishNode): LabelBox[] {
       if (layout) {
         // The pivot is the glyph anchor, which sits `glyphDy` below the
         // text's origin (its box's start edge).
-        out.push({
+        push({
           pivot: inRootFrame(n, [
             0,
             (n.renderData?.glyphDy as number | undefined) ?? 0,
@@ -107,6 +120,11 @@ export function collectLabelBoxes(root: GoFishNode): LabelBox[] {
     for (const c of n.children) if (c instanceof GoFishNode) visit(c);
   };
   visit(root);
+  if (skipped > 0)
+    console.warn(
+      `[gofish:layout] firstFit check: ${skipped} label(s) have no finite ` +
+        "box after layout and are left out of the overlap check."
+    );
   return out;
 }
 

@@ -757,11 +757,15 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
     // choice among marks: `resolveMarkResult` resolves the alternative the
     // build's straightline spec gives it.
     if (mark instanceof FirstFit) {
-      // A relational mark (a line, a ribbon) connects the chart's items: it
-      // fuses with the chart, which becomes a chain. A choice in the mark
-      // position is made once for every item, so it cannot hold one; a
-      // choice between whole charts can.
+      // A relational mark (a line, a ribbon) over this chart's own rows
+      // fuses with the chart, which becomes a chain (below). A choice in the
+      // mark position is made once for every item, so it cannot hold one
+      // that would fuse; a choice between whole charts can. Over marks
+      // already drawn (refs, an empty `chart()` tier) nothing fuses, so a
+      // relational alternative is fine there.
       if (
+        this.hasOwnFlow() &&
+        !this.usesPreviousLayerMarks() &&
         mark.alternatives.some(
           (a) => (a as any)?.__relationalFusable !== undefined
         )

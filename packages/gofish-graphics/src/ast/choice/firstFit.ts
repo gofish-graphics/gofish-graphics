@@ -135,16 +135,34 @@ export function straightline<T>(
   value: Choosable<T>,
   line: Straightline | undefined
 ): T {
-  return Frontend.walk(value, (v) => {
-    if (!(v instanceof FirstFit)) return undefined;
+  // Not `Frontend.walk`: its swap reads `undefined` as "no swap", and an
+  // alternative may be `undefined`.
+  if (value instanceof FirstFit) {
     if (line === undefined)
       throw new Error(
         "[gofish] firstFit: met outside a render. A firstFit is resolved " +
           "when its chart is rendered: render it with chart(...).render(...), " +
           "a mark's .render(...), or a component thunk passed to gofish()."
       );
-    return straightline(line.pick(v.key, v.alternatives), line);
-  }) as T;
+    return straightline(line.pick(value.key, value.alternatives), line) as T;
+  }
+  if (Array.isArray(value)) {
+    let out: unknown[] | undefined;
+    value.forEach((v, i) => {
+      const s = straightline(v, line);
+      if (s !== v) (out ??= value.slice())[i] = s;
+    });
+    return (out ?? value) as T;
+  }
+  if (Frontend.isPlainObject(value)) {
+    let out: Record<string, unknown> | undefined;
+    for (const [k, v] of Object.entries(value)) {
+      const s = straightline(v, line);
+      if (s !== v) (out ??= { ...value })[k] = s;
+    }
+    return (out ?? value) as T;
+  }
+  return value as T;
 }
 
 /**

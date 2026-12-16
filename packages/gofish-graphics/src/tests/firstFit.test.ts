@@ -14,7 +14,19 @@ import {
   straightline,
 } from "../ast/choice/firstFit";
 import { scoreLabels, type LabelBox } from "../ast/choice/score";
-import { chart, createMark, firstFit, layer, line, rect, spread } from "../lib";
+import {
+  chart,
+  createMark,
+  firstFit,
+  group,
+  layer,
+  line,
+  rect,
+  ribbon,
+  selectAll,
+  spread,
+  stack,
+} from "../lib";
 import * as Serialize from "../serialize";
 import { Frontend } from "gofish-ir";
 import { check, items, report } from "./testHelpers";
@@ -95,6 +107,20 @@ async function main() {
       straightline(firstFit([{ a: firstFit([7, 8]) }]), new Straightline())
         .a === 7
     );
+    {
+      // An alternative may be `undefined`: it is taken as `undefined`, never
+      // as the choice itself.
+      const c = firstFit([{ w: 900, h: 900 }, undefined]);
+      const second = new Straightline();
+      straightline(c, second);
+      const next = second.next()!;
+      check(
+        "an undefined alternative is taken as undefined, at the root and in an option",
+        straightline(c, next) === undefined &&
+          "spacing" in straightline({ spacing: c }, next) &&
+          straightline({ spacing: c }, next).spacing === undefined
+      );
+    }
     check(
       "a choice met outside a render throws",
       (await thrown(() => straightline(firstFit([1]), undefined)))?.includes(
@@ -282,6 +308,15 @@ async function main() {
         )
       )?.includes("not rebuildable") === true
     );
+    const undefinedOptions = items(
+      await chart(visits, firstFit([{ w: 900, h: 900, axes: true }, undefined]))
+        .mark(line({ x: "day", y: "visitors" }))
+        .toDisplayList({ w: 200, h: 60 })
+    );
+    check(
+      "chart options firstFit([{...}, undefined]) renders",
+      undefinedOptions.some((i: any) => i.kind === "path")
+    );
     const series = [0, 1, 2, 3].map((t) => ({ t, v: 3 + 2 * t }));
     check(
       "a relational mark as an alternative of .mark(firstFit(...)) throws",
@@ -292,6 +327,36 @@ async function main() {
             .mark(firstFit([line({ h: "v" }) as any, rect({ h: "v" })]))
         )
       )?.includes("relational mark") === true
+    );
+    // Over marks already drawn nothing fuses, so a relational alternative
+    // is fine there.
+    const twoLakes = [
+      { lake: "A", species: "trout", count: 3 },
+      { lake: "A", species: "bass", count: 5 },
+      { lake: "B", species: "trout", count: 4 },
+      { lake: "B", species: "bass", count: 2 },
+    ];
+    const ribbons = items(
+      await (
+        layer([
+          chart(twoLakes)
+            .flow(
+              spread({ by: "lake", dir: "x", spacing: 40 }),
+              stack({ by: "species", dir: "y" })
+            )
+            .mark(rect({ w: 10, h: "count", fill: "species" }).name("bars")),
+          chart(selectAll("bars"))
+            .flow(group({ by: "species" }))
+            .mark(
+              firstFit([ribbon({ opacity: 0.8 }), ribbon({ opacity: 0.3 })])
+            ),
+        ]) as any
+      ).toDisplayList({ w: 200, h: 120 })
+    );
+    check(
+      "a ribbon choice over drawn marks (chart(selectAll(...))) renders",
+      ribbons.filter((i: any) => i.kind === "path").length === 2,
+      JSON.stringify(ribbons.map((i: any) => i.kind))
     );
     // A component body is resolved in a boundary of its own, which carries
     // the build's straightline spec, so a choice inside it is met.
