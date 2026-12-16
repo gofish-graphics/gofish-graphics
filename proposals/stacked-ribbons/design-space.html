@@ -1,887 +1,808 @@
-<title>Sums, Products, and Ribbons</title>
-<meta name="claude:viewport-fit-sides" content="cover" />
-<link
-  rel="stylesheet"
-  href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,650&family=Public+Sans:ital,wght@0,400;0,600;1,400&family=JetBrains+Mono:wght@400;600&display=swap"
-/>
-<style>
-  /* Layout: an essay column with wide "spec | picture" rows and two comparison tables. Same palette as the stacked-ribbons proposal. */
-  :root {
-    --paper: #f5f7f8;
-    --ink: #18212b;
-    --muted: #5a6672;
-    --rule: #d8dee3;
-    --plate: #ffffff;
-    --code-bg: #eaeef1;
-    --sum: #2c6e8a;
-    --sum-soft: #d6e7ee;
-    --prod: #a65f12;
-    --prod-soft: #f6e6d2;
-    --bad: #a3392f;
-    --font-display: "Fraunces", Georgia, "Times New Roman", serif;
-    --font-body:
-      "Public Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
-    --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) {
-      --paper: #12181e;
-      --ink: #e3e8ec;
-      --muted: #9aa6b1;
-      --rule: #2a343e;
-      --plate: #f4f6f7;
-      --code-bg: #1b232b;
-      --sum: #7fbcd6;
-      --sum-soft: #1d3440;
-      --prod: #e2a35a;
-      --prod-soft: #3a2a17;
-      --bad: #e38a80;
-      color-scheme: dark;
-    }
-  }
-  :root[data-theme="dark"] {
-    --paper: #12181e;
-    --ink: #e3e8ec;
-    --muted: #9aa6b1;
-    --rule: #2a343e;
-    --plate: #f4f6f7;
-    --code-bg: #1b232b;
-    --sum: #7fbcd6;
-    --sum-soft: #1d3440;
-    --prod: #e2a35a;
-    --prod-soft: #3a2a17;
-    --bad: #e38a80;
-    color-scheme: dark;
-  }
-  * {
-    box-sizing: border-box;
-  }
-  body {
-    background: var(--paper);
-    color: var(--ink);
-    font: 16px/1.6 var(--font-body);
-  }
-  .wrap {
-    max-width: 1120px;
-    margin: 0 auto;
-    padding-block: 40px 96px;
-    padding-left: max(16px, env(safe-area-inset-left, 0px));
-    padding-right: max(16px, env(safe-area-inset-right, 0px));
-  }
-  .prose {
-    max-width: 70ch;
-  }
-  h1,
-  h2,
-  h3 {
-    font-family: var(--font-display);
-    font-weight: 650;
-    line-height: 1.15;
-    text-wrap: balance;
-    margin: 0;
-  }
-  h1 {
-    font-size: clamp(2rem, 5vw, 3rem);
-  }
-  h2 {
-    font-size: 1.65rem;
-    margin-top: 60px;
-    padding-top: 18px;
-    border-top: 1px solid var(--rule);
-  }
-  h3 {
-    font-size: 1.18rem;
-    font-weight: 500;
-    margin-top: 32px;
-  }
-  p,
-  ul,
-  ol {
-    margin: 12px 0;
-  }
-  li {
-    margin: 4px 0;
-  }
-  a {
-    color: var(--sum);
-  }
-  code {
-    font-family: var(--font-mono);
-    font-size: 0.86em;
-    background: var(--code-bg);
-    padding: 1px 5px;
-    border-radius: 3px;
-  }
-  pre {
-    font-family: var(--font-mono);
-    font-size: 12.5px;
-    line-height: 1.55;
-    background: var(--code-bg);
-    padding: 14px 16px;
-    border-radius: 4px;
-    overflow-x: auto;
-    margin: 0;
-  }
-  pre code {
-    background: none;
-    padding: 0;
-    font-size: inherit;
-  }
-  .eyebrow {
-    font-size: 12px;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    color: var(--muted);
-    font-weight: 600;
-  }
-  .lede {
-    font-size: 1.15rem;
-  }
-  .small {
-    font-size: 14px;
-    color: var(--muted);
-  }
-  .table-scroll {
-    overflow-x: auto;
-    margin: 16px 0;
-  }
-  table {
-    border-collapse: collapse;
-    font-size: 14.5px;
-    min-width: 640px;
-    width: 100%;
-  }
-  th,
-  td {
-    text-align: left;
-    vertical-align: top;
-    padding: 9px 12px;
-    border-bottom: 1px solid var(--rule);
-  }
-  th {
-    font-size: 12px;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--muted);
-    font-weight: 600;
-  }
-  td.sum {
-    color: var(--sum);
-    font-weight: 600;
-  }
-  td.prod {
-    color: var(--prod);
-    font-weight: 600;
-  }
-  .status {
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    padding: 2px 8px;
-    border-radius: 999px;
-    white-space: nowrap;
-  }
-  .status.have {
-    background: var(--sum-soft);
-    color: var(--sum);
-  }
-  .status.part {
-    background: var(--prod-soft);
-    color: var(--prod);
-  }
-  .status.miss {
-    background: var(--code-bg);
-    color: var(--bad);
-  }
-  .ex {
-    display: grid;
-    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-    gap: 22px;
-    align-items: start;
-    margin-top: 16px;
-  }
-  .ex > div,
-  .ex > figure {
-    min-width: 0;
-  }
-  .ex > div {
-    display: grid;
-    gap: 10px;
-    align-content: start;
-  }
-  @media (max-width: 860px) {
-    .ex {
-      grid-template-columns: 1fr;
-    }
-  }
-  figure {
-    margin: 0;
-  }
-  .plate {
-    background: var(--plate);
-    border: 1px solid var(--rule);
-    border-radius: 4px;
-    overflow: hidden;
-  }
-  .plate img {
-    display: block;
-    width: 100%;
-    height: auto;
-    aspect-ratio: 16 / 10;
-    object-fit: cover;
-    object-position: left top;
-  }
-  figcaption {
-    font-size: 13px;
-    color: var(--muted);
-    margin-top: 6px;
-  }
-  .tag {
-    font-weight: 600;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    font-size: 11px;
-    margin-right: 6px;
-  }
-  .tag.ok {
-    color: var(--sum);
-  }
-  .tag.sketch {
-    color: var(--prod);
-  }
-  .tag.fail {
-    color: var(--bad);
-  }
-  .label {
-    font-size: 12px;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--muted);
-    font-weight: 600;
-  }
-  .duality {
-    display: grid;
-    grid-template-columns: 1fr auto 1fr;
-    gap: 18px;
-    align-items: stretch;
-    margin-top: 18px;
-  }
-  .duality > div {
-    min-width: 0;
-    padding: 16px;
-    border-radius: 4px;
-  }
-  .duality .p {
-    background: var(--prod-soft);
-    border-left: 4px solid var(--prod);
-  }
-  .duality .s {
-    background: var(--sum-soft);
-    border-left: 4px solid var(--sum);
-  }
-  .duality .iso {
-    align-self: center;
-    font-family: var(--font-display);
-    font-size: 1.6rem;
-    color: var(--muted);
-    text-align: center;
-  }
-  .duality h4 {
-    margin: 0 0 6px;
-    font-size: 15px;
-  }
-  @media (max-width: 760px) {
-    .duality {
-      grid-template-columns: 1fr;
-    }
-    .duality .iso {
-      transform: rotate(90deg);
-    }
-  }
-  .cand {
-    margin-top: 26px;
-    padding-top: 14px;
-    border-top: 1px dashed var(--rule);
-  }
-  .scores {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 10px;
-    margin-top: 10px;
-  }
-  .scores > div {
-    min-width: 0;
-    font-size: 13.5px;
-    background: var(--code-bg);
-    border-radius: 4px;
-    padding: 8px 10px;
-  }
-  .scores b {
-    display: block;
-    font-size: 11px;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--muted);
-  }
-  @media (max-width: 760px) {
-    .scores {
-      grid-template-columns: 1fr 1fr;
-    }
-  }
-  ol.qs {
-    list-style: none;
-    padding: 0;
-    counter-reset: q;
-    max-width: 84ch;
-  }
-  ol.qs li {
-    display: grid;
-    grid-template-columns: 2.2rem 1fr;
-    gap: 8px;
-    padding: 10px 0;
-    border-bottom: 1px solid var(--rule);
-  }
-  ol.qs li::before {
-    counter-increment: q;
-    content: counter(q);
-    font-family: var(--font-display);
-    font-size: 1.35rem;
-    color: var(--prod);
-    line-height: 1.2;
-  }
-  :focus-visible {
-    outline: 2px solid var(--sum);
-    outline-offset: 2px;
-  }
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Stacked ribbons and anchors</title>
+    <meta
+      name="claude:search"
+      content="An API design proposal for GoFish Graphics about anchors and stacked ribbons. An anchor is a hidden row of slots along one edge of a mark, made by ordinary flow operators, that ribbons, lines and labels attach to by name. The page shows seven examples (energy sankey, slack, node sizing, school days, FrankenSankey, chord, named ports) with pictures beside the proposed code and the code that runs today."
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="claude:viewport-fit-sides" content="cover" />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,650&family=Public+Sans:ital,wght@0,400;0,600;1,400&family=JetBrains+Mono:wght@400;600&display=swap"
+    />
+    <style>
+      :root {
+        --paper: #f5f7f8;
+        --ink: #18212b;
+        --muted: #5a6672;
+        --rule: #d8dee3;
+        --plate: #ffffff;
+        --code-bg: #eaeef1;
+        --card: #ffffff;
+        --sum: #2c6e8a;
+        --sum-soft: #d6e7ee;
+        --prod: #a65f12;
+        --prod-soft: #f6e6d2;
+        --bad: #a3392f;
+        --font-display: "Fraunces", Georgia, "Times New Roman", serif;
+        --font-body:
+          "Public Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+        --font-mono:
+          "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+        --hl-kw: #8a3ffc;
+        --hl-str: #1f7a4a;
+        --hl-num: #b5542a;
+        --hl-com: #6b7680;
+        --hl-fn: #1d5f86;
+        --hl-attr: #8a5a00;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-theme="light"]) {
+          --paper: #12181e;
+          --ink: #e3e8ec;
+          --muted: #9aa6b1;
+          --rule: #2a343e;
+          --plate: #f4f6f7;
+          --code-bg: #1b232b;
+          --card: #161d24;
+          --sum: #7fbcd6;
+          --sum-soft: #1d3440;
+          --prod: #e2a35a;
+          --prod-soft: #3a2a17;
+          --bad: #e38a80;
+          --hl-kw: #c4a2ff;
+          --hl-str: #7fd3a2;
+          --hl-num: #f0a37f;
+          --hl-com: #8b96a1;
+          --hl-fn: #8ccbe8;
+          --hl-attr: #e8c27a;
+          color-scheme: dark;
+        }
+      }
+      :root[data-theme="dark"] {
+        --paper: #12181e;
+        --ink: #e3e8ec;
+        --muted: #9aa6b1;
+        --rule: #2a343e;
+        --plate: #f4f6f7;
+        --code-bg: #1b232b;
+        --card: #161d24;
+        --sum: #7fbcd6;
+        --sum-soft: #1d3440;
+        --prod: #e2a35a;
+        --prod-soft: #3a2a17;
+        --bad: #e38a80;
+        --hl-kw: #c4a2ff;
+        --hl-str: #7fd3a2;
+        --hl-num: #f0a37f;
+        --hl-com: #8b96a1;
+        --hl-fn: #8ccbe8;
+        --hl-attr: #e8c27a;
+        color-scheme: dark;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+      }
+      body {
+        background: var(--paper);
+        color: var(--ink);
+        font: 16px/1.6 var(--font-body);
+      }
+      .wrap {
+        max-width: 1120px;
+        margin: 0 auto;
+        padding-block: 40px 96px;
+        padding-left: max(16px, env(safe-area-inset-left, 0px));
+        padding-right: max(16px, env(safe-area-inset-right, 0px));
+      }
+      .prose {
+        max-width: 72ch;
+      }
+      h1,
+      h2,
+      h3 {
+        font-family: var(--font-display);
+        font-weight: 650;
+        line-height: 1.15;
+        text-wrap: balance;
+        margin: 0;
+      }
+      h1 {
+        font-size: clamp(2rem, 5vw, 3rem);
+      }
+      h2 {
+        font-size: 1.65rem;
+        margin-top: 60px;
+        padding-top: 18px;
+        border-top: 1px solid var(--rule);
+      }
+      h3 {
+        font-size: 1.3rem;
+        font-weight: 500;
+      }
+      h4 {
+        margin: 0 0 6px;
+        font-size: 15px;
+      }
+      p,
+      ul,
+      ol {
+        margin: 12px 0;
+      }
+      li {
+        margin: 4px 0;
+      }
+      a {
+        color: var(--sum);
+      }
+      code {
+        font-family: var(--font-mono);
+        font-size: 0.86em;
+        background: var(--code-bg);
+        padding: 1px 5px;
+        border-radius: 3px;
+        overflow-wrap: anywhere;
+      }
+      pre {
+        font-family: var(--font-mono);
+        font-size: 12.5px;
+        line-height: 1.55;
+        background: var(--code-bg);
+        padding: 14px 16px;
+        border-radius: 4px;
+        overflow-x: auto;
+        margin: 12px 0;
+        max-width: 100%;
+      }
+      pre code {
+        background: none;
+        padding: 0;
+        font-size: inherit;
+        overflow-wrap: normal;
+      }
+      .lede {
+        font-size: 1.15rem;
+      }
+      .small {
+        font-size: 14px;
+        color: var(--muted);
+      }
+      .label {
+        font-size: 12px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--muted);
+        font-weight: 600;
+        margin: 18px 0 4px;
+      }
+      ol.rules {
+        max-width: 80ch;
+        padding-left: 1.4rem;
+      }
+      .rules-code {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 14px;
+        align-items: start;
+      }
+      .rules-code > div {
+        min-width: 0;
+      }
+      .rules-code > .full {
+        grid-column: 1 / -1;
+      }
+      .table-scroll {
+        overflow-x: auto;
+        margin: 16px 0;
+        max-width: 100%;
+      }
+      table {
+        border-collapse: collapse;
+        font-size: 14.5px;
+        min-width: 640px;
+        width: 100%;
+      }
+      th,
+      td {
+        text-align: left;
+        vertical-align: top;
+        padding: 9px 12px;
+        border-bottom: 1px solid var(--rule);
+      }
+      th {
+        font-size: 12px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--muted);
+        font-weight: 600;
+      }
+      td pre {
+        margin: 0;
+      }
+      .card {
+        background: var(--card);
+        border: 1px solid var(--rule);
+        border-radius: 6px;
+        padding: 22px 22px 14px;
+        margin-top: 26px;
+      }
+      .card > * {
+        min-width: 0;
+      }
+      .card h3 {
+        margin-bottom: 14px;
+      }
+      .row {
+        display: grid;
+        gap: 16px;
+        align-items: start;
+      }
+      .row.two {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .row.three {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+      .row.main-side {
+        grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+      }
+      .row > * {
+        min-width: 0;
+      }
+      /* code in narrow columns wraps instead of hiding its line ends */
+      .row pre,
+      .rules-code pre {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+      @media (max-width: 760px) {
+        .row.two,
+        .row.three,
+        .row.main-side,
+        .rules-code {
+          grid-template-columns: 1fr;
+        }
+      }
+      figure {
+        margin: 0;
+      }
+      .plate {
+        background: var(--plate);
+        border: 1px solid var(--rule);
+        border-radius: 4px;
+        overflow: hidden;
+      }
+      .plate img {
+        display: block;
+        width: 100%;
+        height: auto;
+      }
+      .plate.narrow {
+        max-width: 360px;
+      }
+      .plate.narrow img,
+      .plate.fit img {
+        width: auto;
+        max-width: 100%;
+        margin: 0 auto;
+      }
+      figcaption {
+        font-size: 13px;
+        color: var(--muted);
+        margin-top: 6px;
+      }
+      .tag {
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        font-size: 11px;
+        margin-right: 6px;
+      }
+      .tag.real {
+        color: var(--sum);
+      }
+      .tag.emu {
+        color: var(--prod);
+      }
+      .fig-title {
+        font-weight: 600;
+        font-size: 14px;
+        margin: 0 0 6px;
+      }
+      .thumbs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .thumbs figure {
+        width: 150px;
+      }
+      .thumbs figcaption {
+        margin-top: 2px;
+        font-size: 12px;
+      }
+      details {
+        margin: 14px 0;
+        border: 1px solid var(--rule);
+        border-radius: 4px;
+        padding: 0 14px;
+      }
+      details > summary {
+        cursor: pointer;
+        padding: 10px 0;
+        font-weight: 600;
+      }
+      details[open] > summary {
+        border-bottom: 1px solid var(--rule);
+        margin-bottom: 6px;
+      }
+      details.section > summary {
+        font-family: var(--font-display);
+        font-size: 1.25rem;
+        font-weight: 500;
+      }
+      :focus-visible {
+        outline: 2px solid var(--sum);
+        outline-offset: 2px;
+      }
+      .hljs-keyword,
+      .hljs-built_in,
+      .hljs-literal {
+        color: var(--hl-kw);
+      }
+      .hljs-string,
+      .hljs-regexp {
+        color: var(--hl-str);
+      }
+      .hljs-number {
+        color: var(--hl-num);
+      }
+      .hljs-comment {
+        color: var(--hl-com);
+        font-style: italic;
+      }
+      .hljs-title,
+      .hljs-title.function_ {
+        color: var(--hl-fn);
+      }
+      .hljs-attr,
+      .hljs-property,
+      .hljs-params {
+        color: var(--hl-attr);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header class="prose">
+        <h1>Stacked ribbons and anchors</h1>
+        <p class="lede">
+          An anchor is a hidden row of slots along one edge of a mark. The slots
+          are made by ordinary operators over the mark's own rows, and ribbons,
+          lines and labels attach to them by name. Recommendation: keep the
+          October design (the node brings its rows), spell the slots as a list
+          of operators with the existing <code>join</code>, and name the edge
+          with <code>at</code>.
+        </p>
+        <p class="small">
+          Proposal, not implemented and not signed off.
+          <a href="https://github.com/gofish-graphics/gofish-graphics/issues/47"
+            >gofish-graphics/gofish-graphics#47</a
+          >
+          (stacked and divided ribbons: sankey, chord, parallel sets). The
+          anchor is defined by a rewrite into code that already runs on main
+          today, and that code draws the full energy sankey.
+        </p>
+      </header>
 
-  /* Syntax highlighting tokens */
-  :root {
-    --hl-kw: #8a3ffc;
-    --hl-str: #1f7a4a;
-    --hl-num: #b5542a;
-    --hl-com: #6b7680;
-    --hl-fn: #1d5f86;
-    --hl-attr: #8a5a00;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) {
-      --hl-kw: #c4a2ff;
-      --hl-str: #7fd3a2;
-      --hl-num: #f0a37f;
-      --hl-com: #8b96a1;
-      --hl-fn: #8ccbe8;
-      --hl-attr: #e8c27a;
-    }
-  }
-  :root[data-theme="dark"] {
-    --hl-kw: #c4a2ff;
-    --hl-str: #7fd3a2;
-    --hl-num: #f0a37f;
-    --hl-com: #8b96a1;
-    --hl-fn: #8ccbe8;
-    --hl-attr: #e8c27a;
-  }
-  .hljs-keyword,
-  .hljs-built_in,
-  .hljs-literal {
-    color: var(--hl-kw);
-  }
-  .hljs-string,
-  .hljs-regexp {
-    color: var(--hl-str);
-  }
-  .hljs-number {
-    color: var(--hl-num);
-  }
-  .hljs-comment {
-    color: var(--hl-com);
-    font-style: italic;
-  }
-  .hljs-title,
-  .hljs-title.function_ {
-    color: var(--hl-fn);
-  }
-  .hljs-attr,
-  .hljs-property,
-  .hljs-params {
-    color: var(--hl-attr);
-  }
-</style>
-
-<div class="wrap">
-  <header class="prose" style="max-width: 80ch">
-    <div class="eyebrow">
-      GoFish design space · stacked ribbons (#47) · 2026-10-20
-    </div>
-    <h1 style="margin-top: 10px">Sums, products, and ribbons</h1>
-    <p class="lede">
-      A step back from spellings. What control-flow structure do parallel sets,
-      sankeys and trees actually have, which parts of it GoFish already has, and
-      which candidate constructs fill the gaps?
-    </p>
-    <p class="small">
-      Companion to the
-      <a href="https://claude.ai/artifact/QnDyewZaCKrvpFo9r8QYXE"
-        >stacked ribbons proposal</a
-      >. Precedent survey:
-      <code>proposals/stacked-ribbons/research/composition-precedent.md</code>.
-      Every picture is a real render from today's API unless marked otherwise;
-      the spellings here are hypothetical.
-    </p>
-    <p class="small">
-      <strong>New (10-21):</strong> a
-      <a href="#half-violin">half violin</a> ribboned to a 100% bar,
-      <a href="#arrows">arrows between boxes</a> with anchors, and a
-      <a href="#review">review</a> of the anchor design.
-      <strong>Before that:</strong>
-      <a href="#anchors">anchors</a> in the spelling agreed in review
-      (<code>name</code>, <code>position</code> as a part name,
-      <code>slots: data(...).flow(...)</code>) and
-      <a href="#compare">all proposals compared</a>, and
-      <a href="#composition">composition all the way down</a> (what anchors
-      unify); before that, <a href="#nodelink">node-link ribbons</a>.
-    </p>
-  </header>
-
-  <h2 id="anchors">Anchors</h2>
-  <p class="prose">
-    Your idea, worked through with you in review. A mark gets named
-    <strong>anchors</strong>, which are intervals or points laid out along one
-    part of its boundary. Ribbons, lines and labels attach to them. Stacking is
-    real again, and it lives on the node's edge, where you would point to it.
-    The ribbon goes back to a one-to-one band between two anchors, and its width
-    is their size.
-  </p>
-  <pre><code>rect({ w: 12, h: "value" }).anchor({
-  name: "out", // first, so a search finds it
-  position: "x-max", // where: as in .label(text, { position })
-  slots: data(links, { on: "source" }).flow(stack({ size: "value" })), // what and how: rows, then a flow
+      <h2>The proposal in five rules</h2>
+      <ol class="rules">
+        <li>
+          <code>mark.anchor({ name, at, slots })</code> adds a hidden chart to
+          the mark. The chart is laid along the edge <code>at</code>.
+        </li>
+        <li>
+          <code>slots</code> is a list of flow operators. They run over the
+          mark's own rows. <code>join(table, { on })</code> brings in the rows
+          of another table, as it does in any nested chart today.
+        </li>
+        <li>
+          Each slot is a hidden mark named <code>name</code>. Its size along the
+          edge is the operator's <code>size</code>, measured on the mark's own
+          scale. With no size the slot is a point.
+        </li>
+        <li>
+          Connectors reach slots the way they reach any named mark:
+          <code>chart(selectAll(name))</code> with <code>group</code>, or
+          <code>resolve</code> onto them.
+        </li>
+        <li>
+          A ribbon's width at each end is the size of its slot. The ribbon has
+          no size option.
+        </li>
+      </ol>
+      <div class="rules-code">
+        <div>
+          <div class="label">JavaScript</div>
+          <pre><code class="language-js">rect({ w: 12, h: "value" }).anchor({
+  name: "out",
+  at: "x-max",
+  slots: [join(links, { on: { name: "source" } }), stack({ size: "value" })],
 });</code></pre>
-  <div class="table-scroll">
-    <table>
-      <thead>
-        <tr>
-          <th>Field</th>
-          <th>Meaning</th>
-          <th>Where it comes from</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td><code>name</code></td>
-          <td>What ribbons, lines and labels refer to.</td>
-          <td>Written first by convention.</td>
-        </tr>
-        <tr>
-          <td><code>position</code></td>
-          <td>
-            A part name: the side of the mark whose 1D space the slots are laid
-            out in:
-            <code>x-min</code>, <code>x-max</code>, <code>y-min</code>,
-            <code>y-max</code>, or the coordinate's own dimension names (<code
-              >r-min</code
-            >
-            is a polar rect's inner arc).
-          </td>
-          <td>
-            The <code>position</code> key of <code>.label()</code>; the label
-            proposal's <code>Place.along</code>; GoFish's <code>min</code>/<code
-              >max</code
-            >
-            box anchors; dimension names from #838.
-          </td>
-        </tr>
-        <tr>
-          <td><code>slots</code></td>
-          <td>
-            The rows, then how they are arranged. <code>data()</code> is the
-            mark's own rows. <code>data(table, { on })</code> is the rows of
-            another table whose <code>on</code> column refers to this mark.
-            <code>.flow(...)</code> is ordinary operators with their ordinary
-            <code>size</code>, <code>spacing</code> and <code>by</code>;
-            <code>dir</code> comes from the part. Without <code>slots</code>,
-            there's one anchor covering the whole side.
-          </td>
-          <td>
-            <code>data</code> pairs with <code>datum</code> (rows and one
-            value); <code>on</code> as in polars and SQL joins; the operators
-            from the mosaic.
-          </td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
-  <p class="prose"><strong>Four rules:</strong></p>
-  <ul class="prose">
-    <li>
-      <strong>Sizes come from the operators.</strong> A slot's size is
-      <code>stack({ size })</code> or <code>spread({ size })</code>, measured on
-      the host mark's own scale along that side, because it's the same measure.
-      A node bigger than its slots leaves slack; slots longer than the node are
-      a loud error.
-    </li>
-    <li>
-      <strong>Without a <code>size</code>, slots are points.</strong>
-      <code>spread({ spacing })</code> sets their pitch.
-    </li>
-    <li>
-      <strong
-        >Ribbons and lines refer to anchors by mark name, then anchor
-        name:</strong
-      >
-      <code>ribbon({ from: "nodes.out", to: "nodes.in" })</code>. The ribbon for
-      a row runs from the slot holding that row in a
-      <code>nodes.out</code> anchor to the slot holding it in a
-      <code>nodes.in</code> anchor (<a href="#anchor-refs">how this resolves</a
-      >).
-    </li>
-    <li>
-      <strong
-        >A row in several anchors of the same names is threaded in layout
-        order.</strong
-      >
-      This is the parallel-sets case.
-    </li>
-  </ul>
+        </div>
+        <div>
+          <div class="label">Python</div>
+          <pre><code class="language-python">rect(w=12, h="value").anchor(
+    name="out",
+    at="x-max",
+    slots=[join(links, on={"name": "source"}), stack(size="value")],
+)</code></pre>
+        </div>
+        <div class="full">
+          <div class="label">
+            The anchor means this, which is code a user can write today
+          </div>
+          <pre><code class="language-js">layer([
+  rect({ w: 12, h: "value" }),
+  chart() // no data: the mark's own rows
+    .flow(join(outs, { on: "name" }), stack({ by: "id", dir: "y" }))
+    .mark(blank({ w: 12, h: "value" }).name("out")),
+]);</code></pre>
+        </div>
+      </div>
 
-  <h3 id="anchor-refs">
-    Referring to anchors: <code>&lt;markName&gt;.&lt;anchorName&gt;</code>
-  </h3>
-  <p class="prose">
-    A ribbon or line names an anchor by the mark's name, then the anchor's name:
-    <code>ribbon({ from: "nodes.out", to: "nodes.in" })</code>. This is GoFish's
-    existing <strong>reference path</strong> API, which already walks into a
-    mark's scope by tag: <code>ref(token).tag1[i].tag2</code>, or the array form
-    <code>ref([token, "tag1", i, "tag2"])</code>. An anchor is a tag in its
-    mark's scope, so <code>"nodes.out"</code> is a path with two steps.
-  </p>
-  <p class="prose">It resolves in three steps:</p>
-  <ol class="prose">
-    <li>
-      <strong>The mark:</strong> every mark named <code>nodes</code>. The name
-      is plural, as in <code>selectAll("nodes")</code>.
-    </li>
-    <li>
-      <strong>The anchor:</strong> the <code>out</code> anchor inside each of
-      them, which gives a selection of anchors.
-    </li>
-    <li>
-      <strong>The slot:</strong> for the ribbon drawn from a given link row, the
-      one slot that holds that row. There is exactly one, because
-      <code>data(links, { on: "source" })</code> put each link into its source
-      node's <code>out</code> anchor. A row in two such slots, or in none, is a
-      loud error.
-    </li>
-  </ol>
-  <p class="prose">
-    So the join is declared once, on the anchor, and the ribbon needs no
-    <code>resolve</code>. The precise form of the shorthand is a path on a
-    selection, <code>from: selectAll("nodes").out</code>, the same proxy style
-    as <code>ref(token).tag</code>. It would need <code>selectAll</code> to be
-    usable outside chart data, which today it isn't.
-  </p>
-  <p class="prose">
-    <strong>The alternative is to resolve the mark, then the anchor.</strong>
-    The links are resolved to nodes first, and the path starts from the row's
-    column:
-  </p>
-  <pre><code>chart(links)
-  .flow(resolve(["source", "target"], { from: selectAll("nodes") }))
-  .mark(ribbon({ from: ["source", "out"], to: ["target", "in"] })); // the array path form</code></pre>
-  <p class="prose small">
-    This says the same join in a second place. The ribbon's
-    <code>resolve</code> would make each anchor's
-    <code>data(links, { on })</code> redundant, so one of the two has to go. I'd
-    keep the join on the anchor and the qualified name on the ribbon. That keeps
-    the anchor's data flow visible where its stacking happens, which you asked
-    for, and the ribbon reads like the picture. One loose end: a dot in a name
-    position is a scope step (<code>"nodes.out"</code>), while a dot after
-    <code>datum</code> in <code>by</code> is a field path
-    (<code>"datum.lake"</code>). Both mean "walk into", but the overlap needs a
-    stated rule.
-  </p>
+      <h2>Examples</h2>
 
-  <h3>Energy sankey: rows from the links table</h3>
-  <div class="vs-head p1" style="margin-top: 14px">GoFish (anchors)</div>
-  <div class="ex">
-    <div>
-      <pre><code>layer([
-  chart(nodes)
+      <!-- 1 -->
+      <section class="card" id="energy">
+        <h3>1. Energy sankey</h3>
+        <figure>
+          <div class="plate">
+            <img
+              src="img/r2-real-today-energy-centered.png"
+              alt="The full energy sankey, drawn with today's API"
+            />
+          </div>
+          <figcaption>
+            <span class="tag real">Rendered on main today, no emulation</span>
+            Drawn by the code under "What runs today" below.
+          </figcaption>
+        </figure>
+        <div class="label">Proposed</div>
+        <pre><code class="language-js">layer([
+  chart(nodes) // { name, depth, value }
     .flow(
-      spread({ by: "depth", dir: "x", spacing: 100 }),
+      spread({ by: "depth", dir: "x", spacing: 150 }),
       spread({ by: "name", dir: "y", spacing: 10 })
     )
     .mark(
       rect({ w: 12, h: "value" })
         .anchor({
           name: "in",
-          position: "x-min",
-          slots: data(links, { on: "target" }).flow(stack({ size: "value" })),
+          at: "x-min",
+          slots: [
+            join(links, { on: { name: "target" } }),
+            stack({ by: field("id").sort("sourceOrder"), size: "value" }),
+          ],
         })
         .anchor({
           name: "out",
-          position: "x-max",
-          slots: data(links, { on: "source" }).flow(stack({ size: "value" })),
+          at: "x-max",
+          slots: [
+            join(links, { on: { name: "source" } }),
+            stack({ by: field("id").sort("targetOrder"), size: "value" }),
+          ],
         })
-        .name("nodes")
     ),
-  chart(links).mark(
-    ribbon({ from: "nodes.out", to: "nodes.in", opacity: 0.5 })
-  ),
+  chart(selectAll(["out", "in"]))
+    .flow(group({ by: "id" }))
+    .mark(ribbon({ fill: "source", opacity: 0.45 })),
 ]);</code></pre>
-      <p class="small">
-        <code>data(links, { on: "source" })</code> is the reverse of
-        <code>resolve</code>: <code>resolve</code> gives a link its node, and
-        <code>on</code> gives a node its links. Both match on the node's key.
-        Slot order defaults to where the far node was placed. Open: the node's
-        <code>value</code> (the larger of its two sides) still comes from data,
-        because reading it from the anchors is a cycle.
-      </p>
-    </div>
-    <figure>
-      <div class="plate">
-        <img src="img/anchors-energy.png" alt="Energy sankey with anchors" />
-      </div>
-      <figcaption>
-        <span class="tag ok">Rendered</span>Emulated anchors.
-      </figcaption>
-    </figure>
-  </div>
 
-  <div class="vs" style="margin-top: 12px">
-    <div>
-      <div class="vs-head p2">
-        PiCCL: its sankey example, with <code>.mapValue</code> as
-        <code>field(...)</code>
-      </div>
-      <pre><code>const rect = new PICCL.Rect({
-  width: 100,
-  height: field("Value"),
-  stroke: "white",
-  strokeWidth: 2,
-  linkId: field("id"),
-  fill: field("Value"),
-});
-const label = new PICCL.Text({
-  fill: "white",
-  fontSize: 20,
-  content: field("Name"),
-});
-const glyph = PICCL.union([rect, label]).pointSnap(label, rect, {
-  anchor: [1, 0.5],
-  offset: [10, -7],
-});
-const stack = PICCL.replicate(glyph, "Name").stackLayout("y", 6);
-const collection = PICCL.replicate(stack, "Kind")
-  .stackLayout("x", 500)
-  .alignLayout("y", 0.5);
-const link = PICCL.link(collection, {
-  linkByData: true,
-  filter: rect,
-  opacity: 0.5,
-  shape: "bezier",
-  curveness: 100,
-  linkWidth: field("Value"),
-  fill: field("Value"),
-});
-await PICCL.show(
-  [
-    [link, data["links.csv"]],
-    [collection, data["nodes.csv"]],
-  ],
-  container,
-  { padding: 200, background: "black" }
+        <h4 style="margin-top: 18px">
+          The slots, in this round and in October
+        </h4>
+        <div class="row two">
+          <div>
+            <div class="label">This round</div>
+            <pre><code class="language-js">.anchor({
+  name: "out",
+  at: "x-max",
+  slots: [join(links, { on: { name: "source" } }), stack({ size: "value" })],
+});</code></pre>
+            <pre><code class="language-js">chart(selectAll(["out", "in"]))
+  .flow(group({ by: "id" }))
+  .mark(ribbon({ fill: "source" }));</code></pre>
+          </div>
+          <div>
+            <div class="label">October</div>
+            <pre><code class="language-js">.anchor({
+  name: "out",
+  position: "x-max",
+  slots: data(links, { on: "source" }).flow(stack({ size: "value" })),
+});</code></pre>
+            <pre><code class="language-js">chart(links).mark(
+  ribbon({ from: "nodes.out", to: "nodes.in", fill: "source" })
 );</code></pre>
-      <p class="small">
-        PiCCL has no call that stacks the ends.
-        <code>PICCL.link(collection, { linkByData: true, filter: rect })</code>
-        lays the bands side by side along each node's edge on its own, with no
-        option for their order or packing. In the anchor version the division is
-        a visible <code>stack</code> on each side, with its order and sizes
-        stated. (The original also sets a constant
-        <code>height: 1000</code> before mapping height to <code>Value</code>;
-        the mapping replaces it here.) Source:
-        <a href="https://piccl.github.io/example/sankey%20diagram"
-          >https://piccl.github.io/example/sankey%20diagram</a
-        >.
-      </p>
-    </div>
-    <figure>
-      <div class="plate">
-        <img src="img/ref/piccl-sankey.png" alt="PiCCL rendering" />
-      </div>
-      <figcaption>
-        <span class="tag">PiCCL</span>PiCCL's own rendering.
-      </figcaption>
-    </figure>
-  </div>
+          </div>
+        </div>
 
-  <h3>School days: the mark's own rows</h3>
-  <div class="vs-head p1" style="margin-top: 14px">GoFish (anchors)</div>
-  <div class="ex">
-    <div>
-      <pre><code>layer([
+        <p>
+          What the anchor removes: the <code>layer</code> around the node, the
+          two copies of the links table, the <code>blank</code> and its width,
+          and the centered baseline on every stack.
+        </p>
+        <details>
+          <summary>What runs today</summary>
+          <p class="small">
+            Runs on main, story <code>RealToday.stories.tsx</code> on branch
+            <code>stacked-ribbons-real-today</code>.
+          </p>
+          <pre><code class="language-js">// Two copies of the links, keyed by the node each end sits on.
+// `far` is the row of the node at the other end, computed by hand.
+const outs = links.map((l) =&gt; ({ ...l, name: l.source, far: rank[l.target] }));
+const ins = links.map((l) =&gt; ({ ...l, name: l.target, far: rank[l.source] }));
+const by = field("id").sort("far", "desc");
+const mid = { baseline: Baseline.middle() };
+
+layer([
+  chart(nodes) // value = max(sum in, sum out), computed by hand
+    .flow(
+      spread({ by: "depth", dir: "x", spacing: 150 }),
+      spread({ by: field("name").sort(order), dir: "y", spacing: 10 })
+    )
+    .mark(
+      layer([
+        chart()
+          .flow(stack({ by: "name", dir: "y", ...mid }))
+          .mark(rect({ w: 12, h: "value", fill: gray })),
+        chart()
+          .flow(join(outs, { on: "name" }), stack({ by, dir: "y", ...mid }))
+          .mark(blank({ w: 12, h: "value" }).name("end")),
+        chart()
+          .flow(join(ins, { on: "name" }), stack({ by, dir: "y", ...mid }))
+          .mark(blank({ w: 12, h: "value" }).name("end")),
+      ])
+    ),
+  chart(selectAll("end"))
+    .flow(group({ by: "id" }))
+    .mark(ribbon({ fill: "source", opacity: 0.45 })),
+]);</code></pre>
+        </details>
+      </section>
+
+      <!-- 2 -->
+      <section class="card" id="slack">
+        <h3>2. Where the slack goes</h3>
+        <p>
+          A node can be longer than the ends on one side. D takes in 10 and
+          sends out 8.
+        </p>
+        <div class="row three">
+          <figure>
+            <p class="fig-title">
+              Start: no <code>baseline</code> (the default)
+            </p>
+            <div class="plate">
+              <img
+                src="img/r2-slack-start.png"
+                alt="Slack at the start of the edge"
+              />
+            </div>
+            <pre><code class="language-js">.anchor({ name: "out", at: "x-max", slots: stack({ size: "value" }) });</code></pre>
+          </figure>
+          <figure>
+            <p class="fig-title">
+              Middle: <code>baseline: Baseline.middle()</code>
+            </p>
+            <div class="plate">
+              <img
+                src="img/r2-slack-middle.png"
+                alt="Slack split around the middle of the edge"
+              />
+            </div>
+            <pre><code class="language-js">.anchor({
+  name: "out",
+  at: "x-max",
+  slots: stack({ size: "value", baseline: Baseline.middle() }),
+});</code></pre>
+          </figure>
+          <figure>
+            <p class="fig-title">End: <code>baseline: Baseline.end()</code></p>
+            <div class="plate">
+              <img
+                src="img/r2-slack-end.png"
+                alt="Slack at the end of the edge"
+              />
+            </div>
+            <pre><code class="language-js">.anchor({
+  name: "out",
+  at: "x-max",
+  slots: stack({ size: "value", baseline: Baseline.end() }),
+});</code></pre>
+          </figure>
+        </div>
+        <p class="small">
+          <span class="tag emu"
+            >Emulated: the layout is computed by a story helper</span
+          >
+          All three pictures.
+        </p>
+        <p>
+          The word is the stack's own <code>baseline</code>. The stack's
+          baseline sits on the same point of the edge: the start, the middle or
+          the end. The default is the start, which is d3-sankey's rule.
+        </p>
+        <figure style="margin-top: 16px">
+          <div class="plate narrow">
+            <img
+              src="img/r2-real-today-centered-slack.png"
+              alt="Today: slack centered by centering every stack"
+            />
+          </div>
+          <figcaption>
+            <span class="tag real">Rendered on main today, no emulation</span>
+            Today: every stack centered in the node.
+          </figcaption>
+        </figure>
+        <p>
+          Today only the middle can be written, and only by centering every
+          stack in the node. A <code>layer</code> has no alignment, and a
+          baseline on one stack alone moves it off the node.
+        </p>
+      </section>
+
+      <!-- 3 -->
+      <section class="card" id="node-size">
+        <h3>3. A node sized by its ends</h3>
+        <div class="row main-side">
+          <figure>
+            <p class="fig-title">Proposed</p>
+            <div class="plate">
+              <img
+                src="img/r2-node-from-anchors.png"
+                alt="Nodes sized by the longer of their two anchors"
+              />
+            </div>
+            <figcaption>
+              <span class="tag emu"
+                >Emulated: the layout is computed by a story helper</span
+              >
+              The node value is precomputed.
+            </figcaption>
+          </figure>
+          <figure>
+            <p class="fig-title">Today, a rect with no <code>h</code></p>
+            <div class="plate fit">
+              <img
+                src="img/r2-real-today-no-node-height.png"
+                alt="Today: every node gets the same height and they overlap"
+              />
+            </div>
+            <figcaption>
+              <span class="tag real">Rendered on main today, no emulation</span>
+              Every node gets the same height and they overlap.
+            </figcaption>
+          </figure>
+        </div>
+        <pre><code class="language-js">chart(nodes) // { name, depth }: no value column
+  .flow(/* as above */)
+  .mark(
+    rect({ w: 12 })
+      .anchor({
+        name: "in",
+        at: "x-min",
+        slots: [
+          join(links, { on: { name: "target" } }),
+          stack({ size: "value" }),
+        ],
+      })
+      .anchor({
+        name: "out",
+        at: "x-max",
+        slots: [
+          join(links, { on: { name: "source" } }),
+          stack({ size: "value" }),
+        ],
+      })
+  );</code></pre>
+        <p>
+          Rule: a mark with no size along an anchored edge is as long as its
+          longest anchor there. This is d3-sankey's node value, the larger of
+          the two sides. It is possible because the slots are the node's own
+          children, so their sizes are known before the node is placed.
+        </p>
+        <p>
+          Today this does not work. A <code>rect</code> with no
+          <code>h</code> fills the room its parent gives it, not the extent of
+          the stacks beside it. This is the open rule in
+          <a
+            href="https://github.com/gofish-graphics/gofish-graphics/issues/1292"
+            >gofish-graphics/gofish-graphics#1292</a
+          >
+          (what a rect with no height does). Shortcut for a first version: keep
+          the node value in the node table.
+        </p>
+      </section>
+
+      <!-- 4 -->
+      <section class="card" id="school-days">
+        <h3>4. School days: the nodes are drawn from the link rows</h3>
+        <figure>
+          <div class="plate">
+            <img
+              src="img/anchors-school-days.png"
+              alt="School days: days on top, emotions below, ribbons between"
+            />
+          </div>
+          <figcaption>
+            <span class="tag emu"
+              >Emulated: the layout is computed by a story helper</span
+            >
+            Drawn in October.
+          </figcaption>
+        </figure>
+        <pre><code class="language-js">layer([
   spread({ dir: "y", spacing: 200 }, [
-    chart(links)
+    chart(links) // { id, day, emotion, count }
       .flow(spread({ by: field("day").sort(DAYS), dir: "x", spacing: 60 }))
       .mark(
-        rect({ w: "count", h: 4 })
-          .anchor({
-            name: "out",
-            position: "y-min",
-            slots: data().flow(stack({ by: "emotion", size: "count" })),
-          })
-          .name("days")
+        rect({ w: "count", h: 4 }).anchor({
+          name: "out",
+          at: "y-min",
+          slots: stack({ by: "emotion", size: "count" }),
+        })
       ),
     chart(links)
       .flow(
         spread({ by: field("emotion").sort(EMOTIONS), dir: "x", spacing: 50 })
       )
       .mark(
-        rect({ w: "count", h: 90, fill: "emotion" })
-          .anchor({
-            name: "in",
-            position: "y-max",
-            slots: data().flow(stack({ by: "day", size: "count" })),
-          })
-          .name("emotions")
+        rect({ w: "count", h: 90, fill: "emotion" }).anchor({
+          name: "in",
+          at: "y-max",
+          slots: stack({ by: "day", size: "count" }),
+        })
       ),
   ]),
-  chart(links).mark(
-    ribbon({
-      from: "days.out",
-      to: "emotions.in",
-      fill: "emotion",
-      opacity: 0.6,
-    })
-  ),
+  chart(selectAll(["out", "in"]))
+    .flow(group({ by: "id" }))
+    .mark(ribbon({ fill: "emotion", opacity: 0.6 })),
 ]);</code></pre>
-      <p class="small">
-        Each node is drawn from the links, so <code>data()</code> is its own
-        rows. Each node is exactly the sum of its slots, so there's no slack.
-      </p>
-    </div>
-    <figure>
-      <div class="plate">
-        <img src="img/anchors-school-days.png" alt="School days with anchors" />
-      </div>
-      <figcaption>
-        <span class="tag ok">Rendered</span>Emulated anchors.
-      </figcaption>
-    </figure>
-  </div>
+        <p>
+          Each node is a group of link rows, so the slots need no
+          <code>join</code>. There is one rule for the rows of an anchor: they
+          are the mark's rows.
+        </p>
+      </section>
 
-  <div class="vs" style="margin-top: 12px">
-    <div>
-      <div class="vs-head p2">
-        PiCCL: the original, reduced to the parts that match (your edit), with
-        <code>.mapValue</code> as <code>field(...)</code>
-      </div>
-      <pre><code>const palette = [
-  "rgb(235,207,79)",
-  "rgb(159,115,166)",
-  "rgb(217,129,88)",
-  "rgb(121,178,86)",
-  "rgb(159,205,213)",
-];
-const dayRect = new PICCL.Rect({
-  fill: "white",
-  height: 30,
-  width: 50,
-  linkId: field("name"),
-});
-const label = new PICCL.Text({
-  fill: "#6a473b",
-  fontSize: 30,
-  textAnchor: "middle",
-  content: field("name"),
-});
-const glyphDay = PICCL.union([dayRect, label]).pointSnap(label, dayRect, {
-  anchor: [0.5, 0.3],
-});
-const daysCollection = PICCL.replicate(glyphDay, "name").stackLayout("x", 120);
-const waterCup = new PICCL.Picture({
-  url: "cup_of_water.png",
-  width: 90,
-  colorMode: "hue",
-  linkId: field("emotion"),
-  color: field("emotion", { palette }),
-});
-const emotionLabel = new PICCL.Text({
-  fill: "white",
-  fontSize: 20,
-  textAnchor: "middle",
-  fontFamily: "Impact ",
-  content: field("emotion"),
-});
-const glyphEmotion = PICCL.union([waterCup, emotionLabel]).pointSnap(
-  emotionLabel,
-  waterCup,
-  { anchor: [0.5, 0.3] }
-);
-const emotionsCollection = PICCL.replicate(glyphEmotion, "emotion").stackLayout(
-  "x",
-  140
-);
-const composite = PICCL.union([daysCollection, emotionsCollection]).pointSnap(
-  daysCollection,
-  emotionsCollection,
-  { sourceAnchor: [0.5, 0], targetAnchor: [0.5, 1], offset: [0, 400] }
-);
-const link = PICCL.link(composite, {
-  linkByData: true,
-  srcDirection: "bottom",
-  dstDirection: "top",
-  opacity: 0.4,
-  shape: "bezier",
-  curveness: 300,
-  linkWidth: field("count"),
-  fill: field("target_id"),
-});
-await PICCL.show(
-  [
-    [daysCollection, data["days.csv"]],
-    [emotionsCollection, data["emotions.csv"]],
-    [link, data["links.csv"]],
-  ],
-  container,
-  { pictures }
-);</code></pre>
-      <p class="small">
-        PiCCL attaches bands to rects that exist only to be attached to:
-        <code>dayRect</code>, and <code>rectForLink</code> /
-        <code>dropAnchor</code> at width or height 0, matched by
-        <code>linkId</code> against a separate edge table. Rows are placed with
-        <code>replicate(...).stackLayout()</code> and joined with
-        <code>pointSnap</code>. In the anchor version the attach points are
-        anchors, so there are no stand-in rects. Source:
-        <a href="https://piccl.github.io/example/7%20emotional%20school%20days"
-          >https://piccl.github.io/example/7%20emotional%20school%20days</a
-        >.
-      </p>
-    </div>
-    <figure>
-      <div class="plate">
-        <img
-          src="img/ref/piccl-school-days-reduced.png"
-          alt="PiCCL rendering"
-        />
-      </div>
-      <figcaption>
-        <span class="tag">PiCCL</span>PiCCL's rendering, cropped to the days and
-        glasses that the reduced spec keeps.
-      </figcaption>
-    </figure>
-  </div>
-
-  <h3>FrankenSankey: the area's own cells carry the anchors</h3>
-  <div class="ex">
-    <div>
-      <pre><code>// years: { year, decision, value }   links (2017): { year, country, decision, value }
+      <!-- 5 -->
+      <section class="card" id="frankensankey">
+        <h3>5. FrankenSankey: the cells of a stacked area carry the anchors</h3>
+        <figure>
+          <div class="plate">
+            <img
+              src="img/anchors-frankensankey-nobar.png"
+              alt="A stacked area whose 2017 cells fan out into ribbons to one bar per country"
+            />
+          </div>
+          <figcaption>
+            <span class="tag emu"
+              >Emulated: the layout is computed by a story helper</span
+            >
+            Drawn in October, with estimated data.
+          </figcaption>
+        </figure>
+        <pre><code class="language-js">// years: { year, decision, value }   links: { id, year, country, decision, value }
 layer([
   spread({ dir: "x", spacing: 150, alignment: "end" }, [
-    // the stacked area; its 2017 cells carry the sankey's out-ends
     chart(years)
       .flow(
         spread({ by: "year", dir: "x", spacing: 22 }),
@@ -891,2240 +812,608 @@ layer([
         rect({ w: 0, h: "value", fill: "decision" })
           .anchor({
             name: "out",
-            position: "x-max",
-            slots: data(links, { on: ["year", "decision"] }).flow(
-              stack({ size: "value" })
-            ),
+            at: "x-max",
+            slots: [
+              join(links, { on: ["year", "decision"] }),
+              stack({ size: "value" }),
+            ],
           })
           .name("area")
       ),
-    // the countries
     chart(links)
       .flow(spread({ by: "country", dir: "y", spacing: 6 }))
       .mark(
-        rect({ w: 14, h: "value" })
-          .anchor({
-            name: "in",
-            position: "x-min",
-            slots: data().flow(stack({ by: "decision", size: "value" })),
-          })
-          .name("countries")
+        rect({ w: 14, h: "value" }).anchor({
+          name: "in",
+          at: "x-min",
+          slots: stack({ by: "decision", size: "value" }),
+        })
       ),
   ]),
-  // the stacked area's bands
   chart(selectAll("area"))
     .flow(group({ by: "decision" }))
     .mark(ribbon({ fill: "decision" })),
-  // the sankey: from each link's slot on its 2017 cell to its slot at its country
-  chart(links).mark(
-    ribbon({
-      from: "area.out",
-      to: "countries.in",
-      fill: "decision",
-      opacity: 0.55,
-    })
-  ),
+  chart(selectAll(["out", "in"]))
+    .flow(group({ by: "id" }))
+    .mark(ribbon({ fill: "decision", opacity: 0.55 })),
 ]);</code></pre>
-      <p class="small">
-        There is no separate bar. The stacked area's 2017 column already holds
-        one cell per decision, and those cells carry the
-        <code>out</code> anchor, so the sankey leaves the area's last slice
-        directly. Decision-first order comes from the area's own stack. Within
-        each cell, the slots follow where each country was placed, the default,
-        so the anchor's flow needs no <code>by</code>.
-        <code>on: ["year", "decision"]</code> joins on the cell's full key,
-        outermost first, as a list of join columns does in polars. Every area
-        cell has the anchor, but only the 2017 cells get rows.
-      </p>
-    </div>
-    <figure>
-      <div class="plate">
-        <img
-          src="img/anchors-frankensankey-nobar.png"
-          alt="FrankenSankey with anchors"
-        />
-      </div>
-      <figcaption>
-        <span class="tag ok">Rendered</span>Estimated data.
-      </figcaption>
-    </figure>
-  </div>
+        <p>
+          Only the 2017 cells match link rows, so only they get slots. An anchor
+          with no rows is empty and draws nothing, which is what a nested chart
+          with an empty join does today.
+        </p>
+      </section>
 
-  <h3 id="half-violin">
-    Half violin: a side cut by value, ribboned to a 100% bar
-  </h3>
-  <div class="ex">
-    <div>
-      <pre><code>// penguins: { mass, ... }   kde(field, bandwidth): a derive giving rows { mass, density }
-const massBins = field("mass").bin(Bin.thresholds([3000, 4000, 5000, 6000]));
+      <!-- 6 -->
+      <section class="card" id="chord">
+        <h3>6. Chord: gaps between the ends</h3>
+        <div class="row two">
+          <figure>
+            <p class="fig-title">Inset (recommended)</p>
+            <div class="plate fit">
+              <img
+                src="img/r2-chord-inset.png"
+                alt="Chord with ribbon ends drawn in by an inset"
+              />
+            </div>
+            <figcaption>
+              <span class="tag emu"
+                >Emulated: the layout is computed by a story helper</span
+              >
+              The slots tile the group's arc with no gap, and each ribbon end is
+              drawn in by <code>inset</code> pixels on each side.
+            </figcaption>
+          </figure>
+          <figure>
+            <p class="fig-title">Grow</p>
+            <div class="plate fit">
+              <img
+                src="img/r2-chord-grow.png"
+                alt="Chord with gaps that make each group's arc longer"
+              />
+            </div>
+            <figcaption>
+              <span class="tag emu"
+                >Emulated: the layout is computed by a story helper</span
+              >
+              The slots are a <code>spread</code> with spacing, and the gaps
+              make the group's arc longer than its values.
+            </figcaption>
+          </figure>
+        </div>
+        <pre><code class="language-js">const chordPair = (d) =&gt; [d.from, d.to].sort().join("-");
+
 layer([
-  spread({ dir: "x", spacing: 160 }, [
-    // the half violin; its flat side is cut into mass cells
-    chart(penguins)
-      .flow(derive(kde("mass", 200)), scatter({ by: "mass", y: "mass" }))
-      .mark(
-        ribbon({ w: "density", dir: "y", align: "end", fill: "#c4c4c4" })
-          .anchor({
-            name: "out",
-            position: "x-max",
-            slots: data(penguins).flow(partition({ by: massBins })),
-          })
-          .name("violin")
-      ),
-    // the bar; its side is stacked by each cell's share of the penguins
-    chart(penguins).mark(
-      rect({ w: 14, h: field("mass").count() })
-        .anchor({
-          name: "in",
-          position: "x-min",
-          slots: data().flow(
-            stack({ by: massBins, size: field("mass").count() })
-          ),
-        })
-        .name("bar")
-    ),
-  ]),
-  chart(penguins)
-    .flow(group({ by: massBins }))
+  chart(cells, { coord: Coord.clock() }) // { from, to, value }: the matrix
+    .flow(spread({ by: "from", dir: "theta", spacing: 0.04 }))
     .mark(
-      ribbon({ from: "violin.out", to: "bar.in", fill: massBins, opacity: 0.55 })
-    ),
-]);</code></pre>
-      <p class="small">
-        Penguin body mass, 342 birds, cut at 3000, 4000, 5000 and 6000 g. The
-        left end of each ribbon is as tall as its cell's range of mass. The
-        right end is as tall as its cell's share of the birds, and the shares
-        add up to 100%. So the two ends of one ribbon are measured in different
-        units, grams and share, and each end is right on its own side. Cells of
-        equal count (quintiles) would make the bar five equal 20% pieces, so the
-        cuts are fixed values instead.
-      </p>
-      <p class="small">
-        <strong>What it adds to the rules.</strong> The violin's slots are not
-        stacked. <code>partition</code> places each cell where its values fall
-        on the violin's own mass scale. So an anchor's flow must get the host
-        mark's <em>position</em> scale along the side, not only its size scale.
-        With that rule, a stacked side and a partitioned side differ only in
-        their flow, and the axis sketch in
-        <a href="#composition">composition</a> (ticks placed by value) uses the
-        same rule. It is also the first example where one ribbon is drawn per
-        group of rows instead of per row.
-      </p>
-      <p class="small">
-        <strong>Open.</strong> A cell edge outside the side (<code
-          >Bin.thresholds(5)</code
-        >
-        rounds out to 2000 and 7000 g) needs a rule: a loud error, or clip. The
-        two charts must not share a y scale, but a <code>spread</code> of charts
-        merges their scales today without a warning, which is the same per-child
-        scale gap as parallel coordinates. Invented here: <code>align</code> on
-        <code>ribbon</code>, and the <code>kde</code>
-        derive (the library has no density helper).
-      </p>
-    </div>
-    <figure>
-      <div class="plate">
-        <img
-          src="img/anchors-half-violin.png"
-          alt="Half violin of penguin mass ribboned to a stacked bar"
-        />
-      </div>
-      <figcaption>
-        <span class="tag ok">Rendered</span>Emulated anchors; the KDE, the cells
-        and the bar heights are computed by hand.
-      </figcaption>
-    </figure>
-  </div>
-
-  <h3>Chord: sized slots with gaps, on the inner arc</h3>
-  <div class="vs-head p1" style="margin-top: 14px">GoFish (anchors)</div>
-  <div class="ex">
-    <div>
-      <pre><code>chart(cells, { coord: Coord.clock() }) // { from, to, value }
-  .flow(
-    spread({
-      by: field("from").sort(NAMES),
-      dir: "x",
-      spacing: 0.04,
-      y: 160,
-      h: 16,
-    })
-  )
-  .mark(
-    rect({ w: "value", fill: "from" })
-      .anchor({
+      rect({ w: "value", h: 16, fill: "from" }).anchor({
         name: "ends",
-        position: "r-min",
-        slots: data().flow(spread({ by: "to", spacing: 0.01, size: "value" })),
+        at: "r-min",
+        slots: stack({ by: "to", size: "value" }),
       })
-      .name("groups")
-  )
-  .layer(
-    chart(cells)
-      .flow(group({ by: chordPair }))
-      .mark(
-        ribbon({
-          ends: "groups.ends",
-          curve: Curve.chord(),
-          fill: "lead",
-          opacity: 0.67,
-        })
-      )
-  );</code></pre>
-      <p class="small">
-        <code>spread</code> with both <code>size</code> and
-        <code>spacing</code> gives slots sized by data with gaps between them,
-        d3's <code>padAngle</code>. Cells (i, j) and (j, i) are different rows,
-        so they pair by a key (<code>chordPair</code>), and each row ends at its
-        slot in <code>groups.ends</code>. The two ends have different widths
-        because the two slots do. Open: do gaps grow the group or come out of
-        the slots, and what unit is a polar spacing in?
-      </p>
-    </div>
-    <figure>
-      <div class="plate">
-        <img src="img/anchors-chord.png" alt="Chord with anchors" />
-      </div>
-      <figcaption>
-        <span class="tag ok">Rendered</span>Emulated anchors, throwaway chord
-        curve.
-      </figcaption>
-    </figure>
-  </div>
-
-  <div class="vs" style="margin-top: 12px">
-    <div>
-      <div class="vs-head p2">
-        PiCCL: the original spec, with <code>.mapValue</code> as
-        <code>field(...)</code>
-      </div>
-      <pre><code>const circle = new PICCL.Circle({ r: 800, innerRadius: 780 });
-const [chart, arc] = PICCL.divide(circle, "angular", {
-  key: "id",
-  sizeEncode: "Total",
-  gap: 0.5,
-});
-arc.sort("Region").set({ fill: field("Region"), linkId: field("id") });
-const label = new PICCL.Text({
-  fill: "white",
-  fontSize: 20,
-  content: field("Name"),
-});
-PICCL.union([arc, label])
-  .pointSnap(label, arc, { anchor: [0.5, 1], offset: [0.5, 20] })
-  .orientMatch(label, arc, -90);
-const link = PICCL.link(chart, {
-  linkByData: true,
-  filter: arc,
-  opacity: 0.5,
-  srcDirection: "inner",
-  dstDirection: "inner",
-  shape: "arc",
-  linkWidth: field("Amount"),
-  fill: field("Region"),
-});
-PICCL.show(
-  [
-    [link, data["links.csv"]],
-    [chart, data["nodes.csv"]],
-  ],
-  container,
-  { padding: 250, background: "black" }
-);</code></pre>
-      <p class="small">
-        PiCCL is closest here:
-        <code
-          >PICCL.divide(circle, "angular", { key, sizeEncode: "Total", gap
-          })</code
-        >
-        cuts the ring into arcs, and <code>link</code> attaches bands to their
-        <code>"inner"</code> edge. But the arc size (<code>Total</code>) and the
-        band widths (<code>Amount</code>) are separate encodings, so nothing
-        makes the bands fill their arc. In the anchor version both are on the
-        group's own scale, so a mismatch is a loud error. (<code>arc</code>
-        comes out of <code>divide</code> rather than a constructor, so
-        <code>.set({ ... })</code> stands in for its <code>.mapValue</code>
-        calls.) Source:
-        <a href="https://piccl.github.io/example/chord%20diagram"
-          >https://piccl.github.io/example/chord%20diagram</a
-        >.
-      </p>
-    </div>
-    <figure>
-      <div class="plate">
-        <img src="img/ref/piccl-trade-chord.png" alt="PiCCL rendering" />
-      </div>
-      <figcaption>
-        <span class="tag">PiCCL</span>PiCCL's own rendering.
-      </figcaption>
-    </figure>
-  </div>
-
-  <h3>Beatles: point slots for lines</h3>
-  <div class="vs-head p1" style="margin-top: 14px">GoFish (anchors)</div>
-  <div class="ex">
-    <div>
-      <pre><code>layer([
-  spread({ dir: "y", spacing: 260 }, [
-    chart(songs)
-      .flow(spread({ by: "song", dir: "x", spacing: 18 }))
-      .mark(
-        circle({ r: 2 })
-          .anchor({ name: "foot", position: "y-min" })
-          .name("songs")
-      ),
-    chart(writers)
-      .flow(
-        spread({ by: field("writer").sort(WRITERS), dir: "x", spacing: 90 })
-      )
-      .mark(
-        ellipse({ w: 70, h: 44, fill: "writer", opacity: 0.35 })
-          .anchor({
-            name: "credits",
-            position: "y-max",
-            slots: data(credits, { on: "writer" }).flow(spread({ spacing: 3 })),
-          })
-          .name("writers")
-      ),
-  ]),
-  chart(credits).mark(
-    line({ from: "songs.foot", to: "writers.credits", stroke: "writer" })
-  ),
+    ),
+  chart(selectAll("ends"))
+    .flow(group({ by: chordPair }))
+    .mark(ribbon({ inset: 2, fill: "from", opacity: 0.67 })),
 ]);</code></pre>
-      <p class="small">
-        No <code>size</code>, so the slots are points. Spreading them evenly
-        over the whole side would use the "spacing that fills" setting asked for
-        in #1165, rather than a rule of its own. Open: an ellipse has no
-        <code>y-max</code> part yet.
-      </p>
-    </div>
-    <figure>
-      <div class="plate">
-        <img src="img/anchors-beatles.png" alt="Beatles with anchors" />
-      </div>
-      <figcaption>
-        <span class="tag ok">Rendered</span>Synthetic credits.
-      </figcaption>
-    </figure>
-  </div>
+        <p>
+          Inset: the ring is exactly the sum of its values. This is d3-chord's
+          <code>padAngle</code> on ribbons, and <code>inset</code> already means
+          this on <code>rect</code> and on the shape form of
+          <code>ribbon</code>: paint only, the layout is unchanged.
+        </p>
+        <p>
+          The ribbons are in the outer layer, which has no coord, and read the
+          slots by <code>selectAll</code>. This is the rule from 2026-12-09 for
+          lines under a coord.
+        </p>
+      </section>
 
-  <div class="vs" style="margin-top: 12px">
-    <div>
-      <div class="vs-head p2">
-        PiCCL: the original spec, with <code>.mapValue</code> as
-        <code>field(...)</code>
-      </div>
-      <pre><code>const bar = new PICCL.Rect({
-  width: 2,
-  fill: field("writer"),
-  height: field("peak", { scale: new PICCL.LinearScale({ range: [200, 0] }) }),
-  linkId: field("name"),
-});
-const note = new PICCL.Picture({
-  url: "note.png",
-  width: 10,
-  color: field("year"),
-});
-const glyph = PICCL.union([bar, note]).pointSnap(note, bar, {
-  sourceAnchor: [0.5, 0.5],
-  targetAnchor: [0.5, 1],
-});
-const bars = PICCL.replicate(glyph).stackLayout("x", 5);
-const memberImage = new PICCL.Picture({
-  colorMode: "darkness",
-  width: 150,
-  url: field("url"),
-  color: field("name"),
-});
-const rectForLink = new PICCL.Rect({
-  width: 60,
-  height: 0,
-  linkId: field("name"),
-});
-const memberGlyph = PICCL.union([memberImage, rectForLink]).pointSnap(
-  rectForLink,
-  memberImage,
-  { anchor: [0.5, 1] }
-);
-const memberCollection = PICCL.replicate(memberGlyph).stackLayout("x", 20);
-const composite = PICCL.union([bars, memberCollection]).pointSnap(
-  bars,
-  memberCollection,
-  { sourceAnchor: [0.5, 0], targetAnchor: [0.5, 1], offset: [0, 200] }
-);
-const link = PICCL.link(composite, {
-  linkByData: true,
-  srcDirection: "bottom",
-  dstDirection: "top",
-  shape: "bezier",
-  curveness: 100,
-  fill: field("target_id"),
-});
-await PICCL.show(
-  [
-    [bars, data["songs.csv"]],
-    [memberCollection, data["members.csv"]],
-    [link, data["links.csv"]],
-  ],
-  container,
-  { pictures, padding: 20 }
-);</code></pre>
-      <p class="small">
-        PiCCL snaps a zero-height <code>rectForLink</code> (60 wide) to the
-        bottom of each head picture, and the song end is a 2-pixel bar. The
-        bands are split along that rect implicitly. In the anchor version the
-        head carries point anchors spread along its edge. Source:
-        <a href="https://piccl.github.io/example/beatles"
-          >https://piccl.github.io/example/beatles</a
-        >.
-      </p>
-    </div>
-    <figure>
-      <div class="plate">
-        <img src="img/ref/piccl-beatles.png" alt="PiCCL rendering" />
-      </div>
-      <figcaption>
-        <span class="tag">PiCCL</span>PiCCL's own rendering.
-      </figcaption>
-    </figure>
-  </div>
-
-  <h3>Labels and tags</h3>
-  <div class="ex">
-    <div>
-      <pre><code>// a label spot: one anchor over the whole side
-.anchor({ name: "label", position: "x-max" })
-  .label("name", { position: Place.along({ at: "label", side: "outset" }) })
-
-  // several tags along one edge
-  .anchor({
-    name: "tag",
-    position: "y-max",
-    slots: data().flow(spread({ size: 16, spacing: 2 })),
-  });</code></pre>
-      <p class="small">
-        An anchor is one more named part of the mark's outline, so the label
-        proposal's <code>Place.along({ at })</code> can place a label on it. A
-        label is on its own mark, so it names the anchor unqualified
-        (<code>"label"</code>). A cross-proposal choice: a part name here and
-        <code>Place.along({ at })</code>'s <code>at</code> there name the same
-        thing, so the two should share one vocabulary.
-      </p>
-    </div>
-    <figure>
-      <div class="plate">
-        <img
-          src="img/anchors-labels.png"
-          alt="Energy sankey with label anchors"
-        />
-      </div>
-      <figcaption>
-        <span class="tag ok">Rendered</span>Emulated label anchors.
-      </figcaption>
-    </figure>
-  </div>
-
-  <h3>Sankey tree</h3>
-  <div class="ex">
-    <div>
-      <pre><code>layer([
-  chart(treeNodes) // { key, depth, class, sub, leaf, count }
+      <!-- 7 -->
+      <section class="card" id="ports">
+        <h3>7. Named ports</h3>
+        <figure>
+          <div class="plate fit">
+            <img
+              src="img/r2-ports.png"
+              alt="Boxes with named ports on their sides, joined by curved edges"
+            />
+          </div>
+          <figcaption>
+            <span class="tag emu"
+              >Emulated: the layout is computed by a story helper</span
+            >
+          </figcaption>
+        </figure>
+        <pre><code class="language-js">// boxes: { id, col }   ports: { id, port, key }   edges: { from: "seed.out", to: "mix.a" }
+layer([
+  chart(boxes)
     .flow(
-      spread({ by: "class", dir: "y", spacing: 8 }),
-      spread({ by: "depth", dir: "x", spacing: 64, alignment: "middle" }),
-      spread({ by: "sub", dir: "y", spacing: 4 }),
-      spread({ by: "leaf", dir: "y", spacing: 2 })
+      spread({ by: "col", dir: "x", spacing: 130 }),
+      spread({ by: "id", dir: "y", spacing: 40 })
     )
     .mark(
-      rect({ w: 40, h: "count", fill: "class" })
+      rect({ w: 100, h: 90 })
         .anchor({
           name: "in",
-          position: "x-min",
-          slots: data(treeLinks, { on: "target", key: "key" }).flow(
-            stack({ size: "value" })
-          ),
+          at: "x-min",
+          slots: [join(inPorts, { on: "id" }), spread({ by: "port" })],
         })
         .anchor({
           name: "out",
-          position: "x-max",
-          slots: data(treeLinks, { on: "source", key: "key" }).flow(
-            stack({ size: "value" })
-          ),
+          at: "x-max",
+          slots: [join(outPorts, { on: "id" }), spread({ by: "port" })],
         })
-        .name("nodes")
     ),
-  chart(treeLinks).mark(
-    ribbon({ from: "nodes.out", to: "nodes.in", fill: "color", opacity: 0.6 })
-  ),
+  chart(edges)
+    .flow(
+      resolve(["from"], { from: selectAll("out"), key: "key" }),
+      resolve(["to"], { from: selectAll("in"), key: "key" })
+    )
+    .mark(line({ from: "from", to: "to", curve: Curve.bezier() })),
+  chart(selectAll(["in", "out"])).mark(circle({ r: 3.5, fill: "#d9534f" })),
 ]);</code></pre>
-      <p class="small">
-        Each parent's right side is a real stack of its children's slots.
-        <code>key</code> names the node field to match, as
-        <code>resolve</code>'s <code>key</code> does, because the innermost tier
-        is blank for most nodes.
+        <p>
+          The slots have no size, so they are points. A <code>spread</code> with
+          no spacing places them evenly along the edge. The node declares its
+          ports, so a port with no edge still exists (<code>scale.k</code>,
+          <code>sum.out</code>), and two edges to one port meet at one point
+          (<code>sum.b</code>). The edges reach the ports with the existing
+          <code>resolve</code>, because a slot is a named mark.
+        </p>
+      </section>
+
+      <h2>What the hand-written version shows</h2>
+      <p class="prose">
+        The experiment on main (branch <code>stacked-ribbons-real-today</code>)
+        answers what the anchor must add. Each row is a workaround in the code
+        that runs today.
       </p>
-    </div>
-    <figure>
-      <div class="plate">
-        <img src="img/anchors-sankey-tree.png" alt="Sankey tree with anchors" />
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th style="width: 36%">Today's workaround</th>
+              <th>Evidence</th>
+              <th style="width: 30%">What the anchor does</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>
+                Every stack needs <code>Baseline.middle()</code>, and the node
+                rect must be a one-part stack. Otherwise each column gets its
+                own pixels per unit.
+              </td>
+              <td>
+                <div class="thumbs">
+                  <figure style="width: 240px">
+                    <div class="plate">
+                      <img
+                        src="img/r2-real-today-energy-pinned.png"
+                        alt="Energy sankey where each column has its own scale"
+                      />
+                    </div>
+                    <figcaption>Real, without the workaround</figcaption>
+                  </figure>
+                </div>
+              </td>
+              <td>
+                Slots are on the mark's own scale. An anchor never starts a
+                scale scope.
+              </td>
+            </tr>
+            <tr>
+              <td>
+                The node value is computed by hand. A rect with no
+                <code>h</code>
+                fills its room.
+              </td>
+              <td>
+                <div class="thumbs">
+                  <figure>
+                    <div class="plate">
+                      <img
+                        src="img/r2-real-today-no-node-height.png"
+                        alt="Nodes with no height overlap"
+                      />
+                    </div>
+                    <figcaption>Real</figcaption>
+                  </figure>
+                </div>
+              </td>
+              <td>
+                A mark with no size along an anchored edge takes its longest
+                anchor (later; a first version keeps the value in the data).
+              </td>
+            </tr>
+            <tr>
+              <td>Slack can only be centered.</td>
+              <td>
+                <div class="thumbs">
+                  <figure>
+                    <div class="plate">
+                      <img
+                        src="img/r2-real-today-centered-slack.png"
+                        alt="Slack centered"
+                      />
+                    </div>
+                    <figcaption>Real</figcaption>
+                  </figure>
+                </div>
+              </td>
+              <td>
+                The stack's <code>baseline</code> places the block on the edge.
+              </td>
+            </tr>
+            <tr>
+              <td>
+                The order of the ends is a column computed by hand, sorted
+                <code>desc</code> because a stack counts up and a spread counts
+                down.
+              </td>
+              <td>
+                <div class="thumbs">
+                  <figure>
+                    <div class="plate">
+                      <img
+                        src="img/r2-real-today-pull.png"
+                        alt="Ends in data order: ribbons cross"
+                      />
+                    </div>
+                    <figcaption>Real, no order column</figcaption>
+                  </figure>
+                  <figure>
+                    <div class="plate">
+                      <img
+                        src="img/r2-real-today-ordered.png"
+                        alt="Ends ordered by the far node"
+                      />
+                    </div>
+                    <figcaption>Real, ordered</figcaption>
+                  </figure>
+                </div>
+              </td>
+              <td>Still a column. See below.</td>
+            </tr>
+            <tr>
+              <td>
+                Two copies of the links table, each with a
+                <code>name</code> column, because <code>join</code> needs one
+                shared key name.
+              </td>
+              <td>story code</td>
+              <td><code>join(links, { on: { name: "source" } })</code>.</td>
+            </tr>
+            <tr>
+              <td>
+                Both ends share one name, because <code>selectAll</code> takes
+                one name.
+              </td>
+              <td>story code</td>
+              <td><code>selectAll(["out", "in"])</code>.</td>
+            </tr>
+            <tr>
+              <td>
+                The <code>blank</code> is given the node's width so the ribbon
+                can find the facing edges.
+              </td>
+              <td>story code</td>
+              <td><code>at</code> puts the slots on the edge.</td>
+            </tr>
+          </tbody>
+        </table>
       </div>
-      <figcaption>
-        <span class="tag ok">Rendered</span>Emulated anchors.
-      </figcaption>
-    </figure>
-  </div>
+      <p class="prose">
+        The first row is a finding about scale scopes and not about ribbons. In
+        a spread along y, a <code>rect({ h: "value" })</code> in each slot
+        shares one scale, and a <code>stack</code> of one
+        <code>rect({ h: "value" })</code> in each slot does not: each slot
+        becomes its own scope (<code>_node.ts</code>, <code>isScope</code>:
+        pinned data in a slot). That differs from the rule of
+        <a href="https://github.com/gofish-graphics/gofish-graphics/pull/1445"
+          >gofish-graphics/gofish-graphics#1445</a
+        >
+        (only the root and a chart with <code>scales</code> start a scope) and
+        from "marks lay out alike". It may be intended for small multiples.
+      </p>
+      <h3 style="margin-top: 28px">The order of the ends</h3>
+      <p class="prose">
+        d3-sankey orders the ends at a node by where the far node is. In this
+        design the order is the stack's own sort over a column, such as
+        <code>field("id").sort("targetOrder")</code>. The column has to be in
+        the links data. This is a declared shortcut. The October page promised
+        this order with no option, but that needs the slots to know which
+        connector will pair them, which is the kind of rule a user has to guess
+        at. The helpers in the sankey node layout proposal (<code
+          >derive(order(links, ...))</code
+        >) already compute a node's order from the links and are the natural
+        place for this column.
+      </p>
 
-  <h3>Parallel sets (sketch)</h3>
-  <pre><code>chart(titanic)
-  .mark(
-    spread(
-      { dir: "x", spacing: 120 },
-      AXES.map((axis) =&gt;
-        chart()
-          .flow(spread({ by: axis, dir: "y", spacing: 12 }))
-          .mark(
-            rect({ w: 12, h: "count", fill: "class" })
-              .anchor({
-                name: "in",
-                position: "x-min",
-                slots: data().flow(stack({ size: "count" })),
-              })
-              .anchor({
-                name: "out",
-                position: "x-max",
-                slots: data().flow(stack({ size: "count" })),
-              })
-              .name("categories")
-          )
-      )
-    )
-  )
-  .layer(
-    chart(titanic).mark(
-      ribbon({ from: "categories.out", to: "categories.in", opacity: 0.6 })
-    )
-  );</code></pre>
-  <p class="prose small">
-    Not rendered in this spelling; the picture would match
-    <code>img/parallel-sets.png</code>. Each cohort row is held by one category
-    per axis, so its ribbon threads out to in, axis by axis. Ordering slots by
-    the far node gives a per-gap end order for free: the <code>in</code> slots
-    follow the left neighbor, the <code>out</code> slots the right. Round 1
-    needed a hand-made rank key for this.
-  </p>
-
-  <h3>What still needs deciding</h3>
-  <ul class="prose" style="max-width: 86ch">
-    <li>
-      <strong>Slack placement.</strong> Where a block of slots sits on a side
-      longer than it: the part's start by default (d3's rule). The word for
-      overriding it is open, since <code>alignment</code> means the cross axis
-      in <code>spread</code>.
-    </li>
-    <li>
-      <strong>Node value.</strong> A sankey node is as tall as its larger side,
-      which has to come from data (a column or a data helper).
-    </li>
-    <li>
-      <strong>Part names.</strong> Labels still use
-      <code>top</code>/<code>right</code>. Using axis-relative names for both is
-      one decision across the two proposals, together with
-      <code>Place.along</code>'s <code>at</code>.
-    </li>
-    <li>
-      <strong>Name scope.</strong> Anchor names need a scoping rule next to
-      <code>.name()</code>. On the wire, the join and the row lookup need the
-      system's row index.
-    </li>
-    <li>
-      <strong>The chord.</strong> Whether gaps grow the group or shrink the
-      slots, and the unit of a spacing inside a polar side.
-    </li>
-  </ul>
-  <p class="prose small">
-    <strong>How the spelling got here:</strong>
-    <code>chart().flow().mark(blank())</code> inside the modifier (it reused
-    words that mean drawing); <code>cut</code>-style options (the stacking was
-    invisible); a chained <code>.along().flow()</code> (the name came last and
-    the chain didn't nest when formatted); <code>size</code> on the context (it
-    didn't match how <code>size</code> works elsewhere);
-    <code>along(part)</code> in <code>position</code> with the rows and flow in
-    <code>slots</code>; and finally the <code>along</code> wrapper dropped, so
-    <code>position</code> is just the part name (this version).
-  </p>
-
-  <h2 id="arrows">Arrows between boxes</h2>
-  <p class="prose">
-    Your question: how would perfect arrows work with anchors? Two ideas were on
-    the table. One anchors the arrow inside the node and cuts it off at the
-    outline. The other lets the link pick its anchor. Both turn out to be
-    needed, and they do different jobs. Neither needs a new kind of slot.
-  </p>
-
-  <h3>What <code>arrow</code> does today</h3>
-  <p class="prose">
-    <code>arrow(opts, [a, b])</code> reads only the two laid-out bounding boxes
-    and calls perfect-arrows' <code>getBoxToBoxArrow</code>. When the two boxes
-    are nearly in line (within a few degrees of a multiple of 45°), it draws
-    center to center and cuts the line at each padded box. That is already
-    "anchor at the center, then clip". Otherwise it bends the center-to-center
-    ray by the <code>bow</code>, cuts it at the padded box, and nudges each end
-    toward the middle of the side it hit. Each arrow is computed on its own,
-    against boxes only. So arrows into one node pile up on one point, and an
-    arrow out of an ellipse starts off its outline.
-  </p>
-
-  <h3>How other systems pick the end point</h3>
-  <div class="table-scroll">
-    <table>
-      <thead>
-        <tr>
-          <th>System</th>
-          <th>Reference point</th>
-          <th>Cut at the outline</th>
-          <th>Choice among candidates</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td>
-            <a href="https://docs.jointjs.com/api/connectionPoints/">JointJS</a>
-          </td>
-          <td>
-            <code>anchor</code>: center, perpendicular, <code>midSide</code>
-            (the side facing the other end), top, left, ...
-          </td>
-          <td>
-            <code>connectionPoint</code>: <code>boundary</code> (the real
-            shape), <code>bbox</code>, <code>anchor</code> (no cut)
-          </td>
-          <td><code>midSide</code> picks the facing side per link</td>
-        </tr>
-        <tr>
-          <td>
-            <a href="https://graphviz.org/docs/attrs/headclip/">Graphviz</a>
-          </td>
-          <td>
-            center; ports and compass points <code>n</code>, <code>ne</code>,
-            ...
-          </td>
-          <td><code>headclip</code>, <code>tailclip</code>, on by default</td>
-          <td>
-            <code>_</code> means "a suitable outside side", chosen by layout
-          </td>
-        </tr>
-        <tr>
-          <td><a href="https://tikz.dev/tikz-shapes">TikZ</a></td>
-          <td>
-            <code>(a)</code> is the center; <code>a.east</code> is explicit
-          </td>
-          <td>
-            <code>(a) -- (b)</code> stops at the border toward the other point
-          </td>
-          <td>none</td>
-        </tr>
-        <tr>
-          <td><a href="https://js.cytoscape.org/">Cytoscape.js</a></td>
-          <td><code>source-endpoint</code>: a point or an angle</td>
-          <td><code>outside-to-node</code> (default)</td>
-          <td>none</td>
-        </tr>
-        <tr>
-          <td>
-            <a
-              href="https://www.drawio.com/docs/manual/connectors/connector-fixed-vs-floating/"
-              >draw.io</a
-            >
-          </td>
-          <td>fixed points, or floating</td>
-          <td>a perimeter function per shape</td>
-          <td>floating ends slide around the outline</td>
-        </tr>
-        <tr>
-          <td>
-            <a
-              href="https://docs.yworks.com/yfiles/doc/api/y/layout/PortCandidate.html"
-              >yFiles</a
-            >
-          </td>
-          <td><code>PortCandidate</code>: a side or a fixed point</td>
-          <td>—</td>
-          <td>a short list of candidates with costs, chosen by the layout</td>
-        </tr>
-        <tr>
-          <td>
-            <a
-              href="https://eclipse.dev/elk/reference/options/org-eclipse-elk-portConstraints.html"
-              >ELK</a
-            >
-          </td>
-          <td>ports with a side and an index</td>
-          <td>—</td>
-          <td>
-            <code>portConstraints</code>: the side is chosen first, then the
-            order within the side
-          </td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
-  <p class="prose">
-    JointJS keeps the two ideas apart, which is the model to copy. The
-    <strong>reference point</strong> is the anchor's job. The
-    <strong>cut</strong> is the connection's job.
-  </p>
-
-  <h3>Three ways, rendered</h3>
-  <div class="ex">
-    <figure>
-      <div class="plate">
-        <img
-          src="img/arrows-perfect-arrows.png"
-          alt="Node-link diagram with perfect arrows"
-        />
+      <h2>Additions to existing API</h2>
+      <ul class="prose">
+        <li><code>mark.anchor({ name, at, slots })</code>: new.</li>
+        <li>
+          <code>join(table, { on: { left: "right" } })</code>: a key with a
+          different name on each side. Today <code>on</code> is one shared name.
+        </li>
+        <li>
+          <code>selectAll([a, b])</code>: a list of names. Today it takes one.
+        </li>
+        <li>
+          <code>ribbon({ inset })</code> in the connector form. Today
+          <code>inset</code> is on the shape form.
+        </li>
+        <li>
+          <code>stack({ size })</code> and <code>spread({ by })</code> with no
+          child mark: inside <code>slots</code> the child is the hidden slot.
+        </li>
+      </ul>
+      <h3 style="margin-top: 28px">Changed from October</h3>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>October</th>
+              <th>Now</th>
+              <th>Why</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>position</code></td>
+              <td><code>at</code></td>
+              <td>
+                <code>Placement.along({ at: "x-max" })</code> and
+                <code>Spacing.pitch(distance, { at })</code> both use
+                <code>at</code> for a named place on a box, and the label
+                position strings turned out to be screen directions
+                (<code>"outset-top"</code>).
+              </td>
+            </tr>
+            <tr>
+              <td><code>data(table, { on }).flow(ops)</code></td>
+              <td><code>[join(table, { on }), ...ops]</code></td>
+              <td>
+                <code>join</code> is that operator and already works inside a
+                nested chart.
+              </td>
+            </tr>
+            <tr>
+              <td>
+                <code>ribbon({ from: "nodes.out", to: "nodes.in" })</code>
+              </td>
+              <td>gone</td>
+              <td>
+                The connector is today's bag form, and the pairing key is
+                written (<code>group({ by: "id" })</code>).
+              </td>
+            </tr>
+          </tbody>
+        </table>
       </div>
-      <figcaption>
-        <span class="tag ok">Rendered</span>Today's <code>arrow</code>: ends
-        chosen against boxes, one arrow at a time. Arrows meet on one point at
-        the right of <code>parser</code> and the top of <code>errors</code>, and
-        the arrow out of <code>input</code> starts off the ellipse.
-      </figcaption>
-    </figure>
-    <figure>
-      <div class="plate">
-        <img
-          src="img/arrows-center-clip.png"
-          alt="Node-link diagram, center anchors cut at the outline"
-        />
-      </div>
-      <figcaption>
-        <span class="tag ok">Rendered</span>Center anchor, cut at the outline.
-        The <code>input</code> arrow now starts on the ellipse.
-      </figcaption>
-    </figure>
-  </div>
-  <div class="ex">
-    <figure>
-      <div class="plate">
-        <img
-          src="img/arrows-side-slots.png"
-          alt="Node-link diagram, ends spread on the chosen side"
-        />
-      </div>
-      <figcaption>
-        <span class="tag ok">Rendered</span>Candidate sides. Each end takes the
-        side facing its far node, then the ends on each side are spread (red
-        dots are slots).
-      </figcaption>
-    </figure>
-    <figure>
-      <div class="plate">
-        <img
-          src="img/arrows-side-slots-left-right.png"
-          alt="Node-link diagram, only left and right sides allowed"
-        />
-      </div>
-      <figcaption>
-        <span class="tag ok">Rendered</span>Only left and right allowed. The
-        per-end rule loops the up and down edges around. Doing better is a joint
-        choice, which is a layout algorithm.
-      </figcaption>
-    </figure>
-  </div>
-  <p class="small">Emulated; stories in <code>Arrows.stories.tsx</code>.</p>
 
-  <h3>The spelling</h3>
-  <pre><code>// 1. center anchor, cut at the outline (perfect arrows is this with a bowed curve)
-rect({ w: 90, h: 36 })
-  .anchor({ name: "out", position: "center", slots: data(edges, { on: "from" }) })
-  .anchor({ name: "in", position: "center", slots: data(edges, { on: "to" }) })
+      <h2>Runner-up: the connector brings the rows</h2>
+      <pre><code class="language-js">rect({ w: 12, h: "value" })
+  .anchor({ name: "in", at: "x-min", slots: stack({ size: "value" }) })
+  .anchor({ name: "out", at: "x-max", slots: stack({ size: "value" }) })
   .name("nodes");
-chart(edges).mark(
-  arrow({
-    from: "nodes.out",
-    to: "nodes.in",
-    curve: Curve.perfectArrows({ bow: 0.2 }),
-    clip: "outline", // the default
-  })
-);
 
-// 2. candidate sides: each end picks one, then the side's flow runs
-rect({ w: 90, h: 36 })
-  .anchor({
-    name: "out",
-    position: ["x-min", "x-max", "y-min", "y-max"],
-    slots: data(edges, { on: "from" }).flow(spread()),
-  })
-  .anchor({
-    name: "in",
-    position: ["x-min", "x-max", "y-min", "y-max"],
-    slots: data(edges, { on: "to" }).flow(spread()),
-  })
-  .name("nodes");</code></pre>
-  <ul class="prose">
-    <li>
-      <strong><code>clip</code> belongs to the connection</strong>, as JointJS's
-      <code>connectionPoint</code>: <code>"outline"</code> (default),
-      <code>"box"</code>, or <code>false</code>. The rule is "the end is where
-      the route first crosses the outline of the mark it refers to". A slot
-      already on the outline is unchanged by it, so ribbons need no special
-      case. It cuts the route, not the straight line, so it works for any
-      <code>curve</code>.
-    </li>
-    <li>
-      <strong><code>"center"</code> is a point anchor.</strong> It is the same
-      kind of name as <code>spread</code>'s existing
-      <code>anchor: "start" | "middle" | "end" | "baseline"</code>, which
-      already names a reference point on each child.
-    </li>
-    <li>
-      <strong>A list in <code>position</code> is a set of candidates.</strong>
-      Each end takes the candidate that faces its far node's center. This is
-      ELK's order. First, each end picks a side from placed node centers.
-      Second, the ends on each side are ordered and the slot flow runs. There is
-      no cycle as long as the first step reads only node centers, never the far
-      slot.
-    </li>
-    <li>
-      <strong>It is not the label chooser.</strong> Labels are placed greedily
-      against obstacles, one at a time. Here each end is ranked on its own, and
-      a side's slots can be laid out only after all its ends are known. What the
-      two share is the input: <code>position</code> as a ranked list of parts,
-      like the label proposal's list of sides.
-    </li>
-    <li>
-      <strong>What it does not do</strong>: choose sides jointly to avoid
-      crossings (yFiles, ELK). That is a graph layout, out of scope like sankey
-      node layout.
-    </li>
-  </ul>
-  <p class="prose small">
-    Found along the way: <code>line</code>'s routers (<code>linear</code>,
-    <code>bezier</code>, ...) draw center to center with no cut, while
-    <code>arrow</code> stops at its padded box. So <code>line</code> and
-    <code>arrow</code> disagree today, and the router signature (two boxes in, a
-    path out) cannot express a cut at a real outline. Also,
-    <code>text({ cx })</code> puts the start of the text at
-    <code>cx</code> while <code>cy</code> centers it, against the rule that text
-    is placed like a rect of the same size.
-  </p>
-
-  <h2 id="review">Review: what holds up, and what should change</h2>
-  <p class="prose">
-    A fresh pass over the anchor design for simplicity, generality and fit with
-    the rest of GoFish, now that it has two more tests it wasn't built for: the
-    half violin and arrows.
-  </p>
-
-  <h3>What holds up</h3>
-  <ul class="prose">
-    <li>
-      <strong>The core idea is small and general.</strong> A named part of a
-      mark gets a 1D flow, and connectors attach to its slots. It covered the
-      half violin by swapping <code>stack</code> for <code>partition</code>, and
-      arrows by adding a point position and a list of positions. Neither needed
-      a new kind of slot.
-    </li>
-    <li>
-      <strong>It fits words GoFish already has.</strong>
-      <code>spread({ anchor: "middle" })</code> already means "a named point on
-      each child". User anchors add to that set of names instead of clashing
-      with it. The flows are the ordinary operators.
-    </li>
-    <li>
-      <strong>The stacking is visible</strong>, on the node's edge, which was
-      the reason node-link allocation was set aside.
-    </li>
-  </ul>
-
-  <h3>What should change or be decided</h3>
-  <ol class="prose" style="max-width: 80ch">
-    <li>
-      <strong>Where the join lives.</strong> This is the biggest one. Today the
-      anchor states the join, with <code>data(links, { on: "source" })</code>.
-      That has four costs. The energy sankey names <code>links</code> three
-      times. The center arrow above declares two anchors only to state a join;
-      it has no layout to do. The ribbon finds its slot by row identity across
-      separate <code>chart(links)</code> calls, so a <code>derive</code> or
-      <code>filter</code> on one side breaks the match without a word. And the
-      comparison table counted proposal 2's nest join as a workaround but this
-      same join as clean. The other way: the join is stated once, on the
-      connection, with the <code>resolve</code> we already have, and an anchor's
-      flow runs over the rows that attach to it.
-      <pre style="margin-top: 8px"><code>rect({ w: 12, h: "value" })
-  .anchor({ name: "in", position: "x-min", slots: stack({ size: "value" }) })
-  .anchor({ name: "out", position: "x-max", slots: stack({ size: "value" }) })
-  .name("nodes");
 chart(links)
   .flow(resolve(["source", "target"], { from: selectAll("nodes") }))
-  .mark(ribbon({ from: ["source", "out"], to: ["target", "in"] }));
-
-// a center arrow then needs no anchor at all
-chart(edges)
-  .flow(resolve(["from", "to"], { from: selectAll("nodes") }))
-  .mark(arrow({ from: "from", to: "to" }));</code></pre>
-      The stack stays on the node. What is lost is seeing, at the anchor, which
-      table its rows come from. <code>data()</code> (the mark's own rows, as in
-      school days and the half violin) and <code>data(ticks)</code>
-      for axes still make sense, because nothing else states those rows. I lean
-      toward this change, but it reverses the review's choice of
-      <code>data(table, { on })</code>, so it's your call.
-    </li>
-    <li>
-      <strong>One attachment rule for connectors.</strong> The chord uses
-      <code>ribbon({ ends: "groups.ends" })</code> over a group of two rows,
-      while sankeys use <code>from</code>/<code>to</code> over one row. One rule
-      covers both, and parallel sets too: a connector joins the slots that hold
-      its rows, in the order of the anchors it names. <code>from</code>/<code
-        >to</code
-      >
-      stays as the spelling of the common two-anchor case.
-    </li>
-    <li>
-      <strong>An anchor's position is any named geometry of the mark</strong>,
-      not only a side: a point (<code>"center"</code>, and <code>spread</code>'s
-      <code>start</code>/<code>middle</code>/<code>end</code>), a part
-      (<code>"x-max"</code>), or a list of parts (candidates). The definition on
-      this page ("a 1D space on the boundary") is too narrow for arrows. A
-      region (2D) is where <code>Place.interior</code> would go, but no example
-      needs it yet.
-    </li>
-    <li>
-      <strong>The slot flow gets the host's position scale</strong>, not only
-      its size scale. The half violin needs it, and so does the axis sketch.
-    </li>
-    <li>
-      <strong>State the order of evaluation once.</strong> Nodes are placed
-      first, then anchor flows run, then connectors draw. The default slot order
-      ("by the far node's position") and the side choice both read placed nodes,
-      so they depend on the connectors that attach. This is ELK's two-step
-      order, and it is fine, but it is the same fact as "a node's size can't
-      come from its anchors". One rule should explain both.
-    </li>
-    <li>
-      <strong>The comparison scores are mine.</strong> The same session wrote
-      proposal 5 and scored it at zero workarounds. Counted strictly, the
-      chord's <code>chordPair</code> key and the node value taken from data are
-      workarounds too. That puts anchors at about 2. It is still the lowest
-      count, but the margin is smaller than the table says.
-    </li>
-  </ol>
-  <p class="prose">
-    <strong>Common to every proposal</strong>, now seen three times (parallel
-    coordinates, the half violin's grams against shares, separate charts in a
-    <code>spread</code>): charts that measure different things need their own
-    scales. Today a <code>spread</code> of charts merges them without a warning.
-    The measure types work (#955) is the likely place to fix it.
-  </p>
-
-  <h2 id="compare">All the proposals, compared</h2>
-  <p class="prose">
-    A <strong>workaround</strong> means the user writes something the
-    visualization doesn't call for: a hand-made sort key, invisible rows, a fake
-    node, a copied row id, an accessor that switches on a tag, or normalized
-    columns. "Rejected" marks a construct you turned down in review. The cells
-    are about each example's spec, from the prototypes.
-  </p>
-  <div class="table-scroll">
-    <table>
-      <thead>
-        <tr>
-          <th>Example</th>
-          <th>1. Ends are rows</th>
-          <th>2. Syntax follows data (nested)</th>
-          <th>3. Node-link allocation</th>
-          <th>4. Grouping by a ref</th>
-          <th>5. Anchors</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td>Parallel sets</td>
-          <td>rank key; id column</td>
-          <td>clean with <code>.map</code></td>
-          <td>via <code>.map</code> (2)</td>
-          <td>via <code>.map</code> (2)</td>
-          <td>clean; per-gap end order for free (sketch)</td>
-        </tr>
-        <tr>
-          <td>Parallel coordinates</td>
-          <td>
-            <span style="color: var(--bad)">can't</span>: one mixed value column
-          </td>
-          <td>needs per-child scales</td>
-          <td>same as 2</td>
-          <td>same as 2</td>
-          <td>same as 2</td>
-        </tr>
-        <tr>
-          <td>Energy sankey</td>
-          <td>half-bar nodes (<code>spacing: 0</code>); rank key; id</td>
-          <td>half-bar nodes; <code>field("in")</code>; nest join</td>
-          <td>clean</td>
-          <td>
-            two charts of zero-width ends; <code>alignment</code> picks the edge
-          </td>
-          <td>
-            clean, with no <code>resolve</code>:
-            <code>data(links, { on })</code> gives each node its links
-          </td>
-        </tr>
-        <tr>
-          <td>Sankey tree</td>
-          <td>blank-key depth rows; rank key</td>
-          <td>zero-width end rects; <code>field("children")</code></td>
-          <td>clean</td>
-          <td>as energy</td>
-          <td>clean</td>
-        </tr>
-        <tr>
-          <td>School days</td>
-          <td>
-            <span style="color: var(--bad)">can't</span>: rows share one spacing
-          </td>
-          <td>clean</td>
-          <td>clean</td>
-          <td>as energy</td>
-          <td>clean</td>
-        </tr>
-        <tr>
-          <td>Beatles</td>
-          <td>
-            <span style="color: var(--bad)">can't</span>: rows share one spacing
-          </td>
-          <td>clean</td>
-          <td>clean (<code>ends: spread()</code>)</td>
-          <td>as energy, with <code>spread</code></td>
-          <td>clean</td>
-        </tr>
-        <tr>
-          <td>FrankenSankey</td>
-          <td>accessor switching on a tag; a union of row kinds</td>
-          <td>clean</td>
-          <td>an order override on the ribbon</td>
-          <td>nested stacks</td>
-          <td>clean: no bar; the area's 2017 cells carry the anchors</td>
-        </tr>
-        <tr>
-          <td>Chord</td>
-          <td>clean with <code>at</code></td>
-          <td>needs <code>at</code> and <code>by</code></td>
-          <td>clean (<code>size: { from, to }</code>)</td>
-          <td><code>alignment</code> on the radial axis</td>
-          <td>
-            clean: <code>spread</code> with <code>size</code> and
-            <code>spacing</code>; the pair key is the domain's
-          </td>
-        </tr>
-        <tr>
-          <td>Labels on edges</td>
-          <td>separate system</td>
-          <td>separate system</td>
-          <td>separate system</td>
-          <td>separate system</td>
-          <td>the same mechanism</td>
-        </tr>
-        <tr>
-          <td><strong>Workarounds, total</strong></td>
-          <td><strong>9, plus 3 can'ts</strong></td>
-          <td><strong>5</strong></td>
-          <td><strong>1</strong></td>
-          <td><strong>about 6</strong> (sketched, not rendered)</td>
-          <td><strong>0</strong></td>
-        </tr>
-        <tr>
-          <td>New concepts</td>
-          <td>
-            <code>unpivot</code>, ribbon <code>by</code>, ribbon <code>at</code>
-          </td>
-          <td>projection, nest join, scope passing, child scales</td>
-          <td>
-            ribbon <code>size</code>, <code>ends</code> option, per-end size,
-            part choice
-          </td>
-          <td>two rules about ref columns</td>
-          <td>
-            <code>.anchor({ name, position, slots })</code>,
-            <code>data(table, { on })</code>, axis-relative part names
-          </td>
-        </tr>
-        <tr>
-          <td>Rejected in review</td>
-          <td>—</td>
-          <td>
-            <code>cols</code> expansion, <code>field</code> in data position,
-            <code>spacing: 0</code>
-          </td>
-          <td>no real stacking</td>
-          <td>—</td>
-          <td>—</td>
-        </tr>
-        <tr>
-          <td>Stacking is visible</td>
-          <td>yes (<code>stack</code> in the flow)</td>
-          <td>yes, but faked</td>
-          <td>
-            <span style="color: var(--bad)">no</span>, hidden in the ribbon
-          </td>
-          <td>yes (<code>stack</code> on a ref)</td>
-          <td>
-            yes: a real <code>stack</code>/<code>spread</code> in the anchor's
-            flow, on the node's edge
-          </td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
-  <p class="prose">
-    Common to every proposal: parallel coordinates needs a scale per child
-    chart, and a sankey node's value has to come from data. Neither is about
-    divided ends.
-  </p>
-  <p class="prose">
-    <strong>Reading.</strong> Proposal 5 is the only one with no workarounds
-    across the suite, and the only one that serves labels with the same
-    mechanism. Its stacking is a real operator in a real flow, and its words all
-    come from elsewhere in GoFish: <code>position</code> from labels,
-    <code>size</code>, <code>spacing</code> and <code>by</code> from the
-    operators, <code>on</code> from joins, and <code>data</code> alongside
-    <code>datum</code>. The sankey also needs no <code>resolve</code>. Its
-    costs: two new names (<code>.anchor</code> and <code>data</code>); a shared
-    decision with the label proposal about part names and about sharing them
-    with <code>Place.along</code>'s <code>at</code>; a word for where slots sit
-    when a node has slack; and a node value that still comes from data.
-    Node-link allocation (3) is the runner-up: it is as clean on the examples,
-    but hides the stack inside the ribbon. Proposal 5 is proposal 3 with the
-    allocation moved onto the node and written as a flow.
-  </p>
-
-  <h2 id="composition">Composition all the way down</h2>
-  <p class="prose">
-    The anchor design keeps showing up in questions it wasn't built for. The
-    same happened when we worked on the time axis and partitioning together and
-    found they were one idea. It suggests three levels of one recursive
-    structure:
-  </p>
-  <div class="table-scroll">
-    <table>
-      <thead>
-        <tr>
-          <th>Level</th>
-          <th>Composes</th>
-          <th>In</th>
-          <th>Example</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td>Graphical operators</td>
-          <td>marks</td>
-          <td>a 2D space</td>
-          <td><code>spread</code>, <code>stack</code>, <code>layer</code></td>
-        </tr>
-        <tr>
-          <td><code>data().flow()</code></td>
-          <td>rows into groups and leaves</td>
-          <td>any space: a chart's 2D space, or a side's 1D space</td>
-          <td>
-            <code
-              >data(links, { on: "source" }).flow(stack({ size: "value"
-              }))</code
-            >
-          </td>
-        </tr>
-        <tr>
-          <td>Anchors</td>
-          <td>a 1D space on any mark's boundary</td>
-          <td>the mark's own frame</td>
-          <td><code>.anchor({ name, position, slots })</code></td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
-  <p class="prose">
-    Three things can then be defined by rewrite instead of by special code. The
-    principles essay says axes and labels "desugar in spirit more than in
-    implementation", and that "the aspiration is to fold both into the same
-    scheme". Anchors could be that scheme.
-  </p>
-
-  <h3>1. <code>chart()</code> is a data flow in a 2D space</h3>
-  <pre><code>// the data flow: rows → groups → leaves, with no space attached
-data(rows).flow(spread({ by: "lake" }), stack({ by: "species", size: "count" }))
-
-// chart = that flow in a 2D space (scales, coordinate transform, axes, legends)
-chart(rows, { coord, axes }).flow(...).mark(rect(...))
-  ≡ (a 2D space)( data(rows).flow(...).mark(rect(...)) )
-
-// an anchor = the same flow in a 1D space on one side of a mark
-.anchor({ name: "out", position: "x-max",
-          slots: data(links, { on: "source" }).flow(stack({ size: "value" })) })</code></pre>
-  <p class="prose small">
-    The code already splits this way:
-    <code>ChartBuilder.resolveNodes()</code> runs the flow, and
-    <code>frameNodes()</code> adds the frame, coordinate transform and axes.
-    Draft issue:
-    <code>proposals/stacked-ribbons/issues/1-data-flow-core.md</code> (a
-    behavior-preserving refactor first, then <code>data()</code>).
-  </p>
-
-  <h3>2. Boundary label strategies are anchors plus text</h3>
-  <pre><code>rect(...).label("name", { position: Place.along({ at: "x-max", side: "outset" }) })
-  ≡ rect(...).anchor({ name: ⟨fresh⟩, position: "x-max" })
-             + text("name") at that anchor, offset outward</code></pre>
-  <div class="table-scroll">
-    <table>
-      <thead>
-        <tr>
-          <th>Strategy</th>
-          <th>As anchors</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td><code>Place.along</code></td>
-          <td>one anchor, plus text offset by <code>side</code></td>
-        </tr>
-        <tr>
-          <td>labels along one edge</td>
-          <td>an anchor with a <code>spread</code> flow, one text per slot</td>
-        </tr>
-        <tr>
-          <td><code>Place.start</code> / <code>Place.end</code></td>
-          <td>anchors on a path's end parts</td>
-        </tr>
-        <tr>
-          <td><code>Place.around</code></td>
-          <td>
-            its candidates are point anchors; the first-fit chooser stays a
-            separate step
-          </td>
-        </tr>
-        <tr>
-          <td><code>Place.interior</code></td>
-          <td>
-            <span style="color: var(--bad)">doesn't fit</span>: it places inside
-            a region, not on a boundary
-          </td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
-  <p class="prose small">
-    This would also settle the part-name vocabulary that anchors and
-    <code>Place.along</code> share. Draft issue:
-    <code>issues/2-labels-as-anchors.md</code>.
-  </p>
-
-  <h3>3. An axis is a scatter of tick anchors on the frame</h3>
-  <pre><code>// sketch: the y axis as anchors along the frame's left side, placed by value
-frame.anchor({
-  name: "y-ticks",
-  position: "x-min",
-  slots: data(ticks).flow(scatter({ by: "value" })),
-});
-// tick marks and tick labels attach to the "y-ticks" anchors</code></pre>
-  <p class="prose small">
-    This continues the recursive-axes direction (every node renders its space as
-    an axis). Nested category labels and partitioned time axes would be nested
-    flows inside one anchor. Draft issue:
-    <code>issues/3-axes-as-frame-anchors.md</code>, which touches #1032, #493
-    and #1115.
-  </p>
-
-  <p class="prose">
-    <strong>What this changes for the stacked-ribbons decision:</strong> not the
-    spelling. It's evidence that anchors are a general mechanism, not a sankey
-    feature. The three follow-ups can come after anchors exist. The refactor in
-    (1) is the natural first step, because anchors need the space-free data flow
-    anyway.
-  </p>
-
-  <h2 id="background" style="margin-top: 96px">How we got here</h2>
-  <p class="prose small">
-    The exploration that led to anchors: the criteria, the sum/product reading,
-    the candidates for repeating over fields, the rejoin rule, and node-link
-    ribbons. Kept for the reasoning; the current design is above.
-  </p>
-
-  <h3>What a good answer must do</h3>
-  <ol class="prose" style="max-width: 80ch">
-    <li>
-      <strong>Compose without effort.</strong> Nesting one construct in another
-      needs no glue.
-    </li>
-    <li>
-      <strong>Fit known control flow.</strong> Each construct should be a
-      familiar idea: sequencing, a loop, a tuple, a case split, recursion, a
-      join.
-    </li>
-    <li>
-      <strong>Fit the pipeline and direct style split.</strong> The flow is
-      roughly a list monad; direct style is roughly tuple composition. A new
-      construct should land on one side for a reason.
-    </li>
-    <li>
-      <strong>Stay orthogonal to <code>.map()</code>.</strong> Host-language map
-      stays the generic tool, and a new construct must not be map in disguise.
-    </li>
-  </ol>
-
-  <h2>The structure underneath</h2>
-  <p class="prose">
-    The types from the pipeline-types essay say what the two styles are. A mark
-    is <code>Mark&lt;T&gt; = (d: T) =&gt; Node</code>. A pipeline tier is
-    <code
-      >spread(by) := mark =&gt; d =&gt; Spread(map(groupBy(d, by), mark))</code
-    >. A combinator in mark position is
-    <code>d =&gt; Spread([c1(d), c2(d), c3(d)])</code>. So:
-  </p>
-  <div class="duality">
-    <div class="s">
-      <h4>Pipeline tier = a sum</h4>
-      <p class="small" style="margin: 0; color: var(--ink)">
-        Its branches come from the data (<code>groupBy</code>), so the number of
-        children is known only at run time. Each branch sees a part of the rows.
-        In PL terms it is a monadic bind, or a case split over a data-dependent
-        set of tags. Names are never needed, because each tier only rebinds "the
-        current rows".
+  .mark(ribbon({ from: ["source", "out"], to: ["target", "in"] }));</code></pre>
+      <p class="prose">
+        The anchor declares only where it is and how the ends that attach share
+        it. The join is stated once, by <code>resolve</code>. This is how
+        node-link tools do ports: the node declares them and the edge names
+        them.
       </p>
-    </div>
-    <div class="iso">⇄</div>
-    <div class="p">
-      <h4>Direct-style combinator = a product</h4>
-      <p class="small" style="margin: 0; color: var(--ink)">
-        Its children are written in the spec, so the shape is static. Every
-        child sees the same scope. In PL terms it is applicative fanout, Arrows'
-        <code>f &amp;&amp;&amp; g &amp;&amp;&amp; h</code>. Children can differ
-        from one another, which a sum's branches cannot.
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>System</th>
+              <th>The node declares</th>
+              <th>The edge names</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Graphviz</td>
+              <td>
+                <code
+                  >a [shape=record, label="&lt;in&gt; in|&lt;out&gt; out"]</code
+                >
+              </td>
+              <td><code>a:out -&gt; b:in</code></td>
+            </tr>
+            <tr>
+              <td>React Flow</td>
+              <td>
+                <code
+                  >&lt;Handle id="out" type="source" position={Position.Right}
+                  /&gt;</code
+                >
+              </td>
+              <td>
+                <code
+                  >{ source: "a", sourceHandle: "out", target: "b",
+                  targetHandle: "in" }</code
+                >
+              </td>
+            </tr>
+            <tr>
+              <td>ELK</td>
+              <td>
+                <code
+                  >ports: [{ id: "a.out", layoutOptions: { "port.side": "EAST" }
+                  }]</code
+                >, <code>portConstraints</code>, <code>portAlignment</code>
+              </td>
+              <td><code>{ sources: ["a.out"], targets: ["b.in"] }</code></td>
+            </tr>
+            <tr>
+              <td>JointJS</td>
+              <td>
+                <code
+                  >ports: { groups: { in: { position: "left" } }, items: [{ id:
+                  "a", group: "in" }] }</code
+                >
+              </td>
+              <td><code>source: { id, port: "a" }</code></td>
+            </tr>
+            <tr>
+              <td>TikZ</td>
+              <td>built-in and shape-defined anchors</td>
+              <td><code>(a.east) -- (b.west)</code></td>
+            </tr>
+            <tr>
+              <td>d3-sankey</td>
+              <td>nothing; <code>linkSort</code> orders the ends</td>
+              <td><code>{ source, target, value }</code></td>
+            </tr>
+            <tr>
+              <td>PiCCL</td>
+              <td>
+                nothing;
+                <code>link(collection, { linkByData, linkWidth })</code>
+                packs the ends itself
+              </td>
+              <td>a links table</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="prose">
+        Why it is the runner-up: it does not reduce to code that runs today, a
+        node cannot size itself from ends that arrive later, a port with no edge
+        cannot exist, and the chord and the half violin need slots that hold the
+        mark's own rows anyway.
       </p>
-    </div>
-  </div>
-  <p class="prose">
-    The two connect by distributivity,
-    <code>rows × {class, sex, survived} ≅ rows + rows + rows</code>. Fanning the
-    rows out to three axis children (a product) and tagging each row once per
-    axis, then splitting on the tag (a sum), describe the same picture. That is
-    exactly how the two proposals relate. Proposal 2 keeps the fanout in the
-    program. Proposal 1's <code>unpivot</code> moves it into the data as a tag
-    column (<code>axis</code>), and <code>spread({ by: "axis" })</code> is the
-    case split on that tag.
-  </p>
-  <p class="prose">This explains two earlier puzzles at once:</p>
-  <ul class="prose">
-    <li>
-      <strong>Why proposal 1 needed an id.</strong> Its unpivot
-      <em>copied</em> rows. A fanout in the program shares them, so "same row,
-      same ribbon" is free there.
-    </li>
-    <li>
-      <strong>Why proposal 1 broke parallel coordinates.</strong> Its
-      <code>value</code> column lost what type it had. The honest type of a
-      tagged view is a <em>dependent</em> pair, <code>Σ f ∈ fields. T[f]</code>:
-      the type of the value depends on the tag. With the dependency kept, each
-      axis has its own type, scale and title, and mm never meets g.
-    </li>
-  </ul>
-
-  <h3>Control flow GoFish has, half has, and lacks</h3>
-  <div class="table-scroll">
-    <table>
-      <thead>
-        <tr>
-          <th>Control-flow idea</th>
-          <th>Side</th>
-          <th>GoFish construct</th>
-          <th>Status</th>
-          <th>Needed by</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td>sequencing</td>
-          <td class="sum">both</td>
-          <td><code>.flow(a, b)</code>, nesting</td>
-          <td><span class="status have">have</span></td>
-          <td>everything</td>
-        </tr>
-        <tr>
-          <td>loop over data-derived groups</td>
-          <td class="sum">sum</td>
-          <td><code>by</code> on any split</td>
-          <td><span class="status have">have</span></td>
-          <td>categories, nodes, links</td>
-        </tr>
-        <tr>
-          <td>tuple of different parts (fanout)</td>
-          <td class="prod">product</td>
-          <td>combinator children sharing the scope</td>
-          <td><span class="status part">half</span></td>
-          <td>
-            two rows of nodes (school days, Beatles), FrankenSankey's parts
-          </td>
-        </tr>
-        <tr>
-          <td>loop over a fixed set of fields</td>
-          <td class="prod">product</td>
-          <td>host <code>.map</code> (a Python comprehension)</td>
-          <td><span class="status part">half</span></td>
-          <td>parallel sets and coordinates, SPLOM</td>
-        </tr>
-        <tr>
-          <td>relation between two tables (node-link)</td>
-          <td>both</td>
-          <td>
-            <code>resolve</code> +
-            <code>ribbon({ from, to, size })</code> allocating ends
-          </td>
-          <td><span class="status part">half</span></td>
-          <td>sankeys, sankey tree, school days, Beatles, chord</td>
-        </tr>
-        <tr>
-          <td>projection into a sub-list, case split, recursion</td>
-          <td>—</td>
-          <td>
-            <code>chart(field("in"))</code>, <code>match</code>, a
-            self-referring mark
-          </td>
-          <td><span class="status miss">dropped</span></td>
-          <td>no example left once sankeys and trees are node-link data</td>
-        </tr>
-        <tr>
-          <td>join branches by identity</td>
-          <td>both</td>
-          <td><code>ribbon</code>/<code>line</code> over ends</td>
-          <td><span class="status part">half</span></td>
-          <td>every example</td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
-  <p class="prose small">
-    "Half": combinator children don't inherit the scope today (a one-line fix);
-    sibling child charts share one scale; <code>resolve</code> exists but no
-    ribbon allocates ends along an edge; ribbons join today only through an
-    explicit <code>selectAll</code> + <code>group</code> tier, and run backwards
-    when refs arrive out of order.
-  </p>
-
-  <h3>The shapes of the examples</h3>
-  <div class="table-scroll">
-    <table>
-      <thead>
-        <tr>
-          <th>Example</th>
-          <th>Data shape</th>
-          <th>Natural side</th>
-          <th>Rejoin by</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td>Ribbon chart (lakes × species)</td>
-          <td>list of rows</td>
-          <td class="sum">sum</td>
-          <td>a row-level key (species)</td>
-        </tr>
-        <tr>
-          <td>Parallel sets, parallel coordinates</td>
-          <td>rows × a fixed family of fields</td>
-          <td>either (distributivity)</td>
-          <td>row identity</td>
-        </tr>
-        <tr>
-          <td>SPLOM</td>
-          <td>rows × fields × fields</td>
-          <td>either</td>
-          <td>none</td>
-        </tr>
-        <tr>
-          <td>Energy sankey, sankey tree</td>
-          <td>node-link: a nodes table and a links table</td>
-          <td>nodes in the pipeline; links resolved</td>
-          <td>each link row is one ribbon</td>
-        </tr>
-        <tr>
-          <td>School days, Beatles, FrankenSankey</td>
-          <td>
-            node-link, with the nodes in a tuple of different rows or parts
-          </td>
-          <td class="prod">product of node charts</td>
-          <td>each link row is one ribbon</td>
-        </tr>
-        <tr>
-          <td>Chord</td>
-          <td>node-link: groups and pairs</td>
-          <td>nodes in the pipeline; pairs resolved</td>
-          <td>each pair row is one ribbon, with two end sizes</td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
-  <p class="prose">
-    So no single side covers everything, and that's expected: lists and
-    heterogeneous tuples are different data shapes. The one genuinely open row
-    is the <strong>fixed family of fields</strong>, which sits on the
-    distributivity line and could go either way. The candidates below are
-    answers to that row. The rest of the table follows from the shapes.
-  </p>
-
-  <h2>Candidates for "the same thing, once per field"</h2>
-  <p class="prose">
-    Each candidate is written on parallel sets and parallel coordinates, with
-    SPLOM where it differs. Scores use the four criteria above.
-  </p>
-
-  <div class="cand">
-    <h3>A. Product with host map</h3>
-    <pre><code>const axisColumn = (key) =&gt;
-  chart()
-    .flow(spread({ by: key, dir: "y", spacing: 12 }), stack({ dir: "y" }))
-    .mark(rect({ w: 12, h: "count", fill: "class" }));
-chart(titanic)
-  .mark(
-    spread(
-      { dir: "x", spacing: 120 },
-      ["class", "sex", "survived"].map(axisColumn)
-    )
-  )
-  .layer(ribbon({ opacity: 0.6 }));</code></pre>
-    <div class="scores">
-      <div><b>Compose</b>good; SPLOM is a nested map</div>
-      <div><b>Control flow</b>a plain loop</div>
-      <div><b>Pipeline / direct</b>product, in direct style</div>
-      <div>
-        <b>vs .map</b>uses <code>.map</code> honestly and adds no construct that
-        duplicates it. Each child reads its own field, so per-field titles and
-        scales become per-child scales (needed anyway). Python's comprehension
-        produces explicit children that serialize.
-      </div>
-    </div>
-  </div>
-
-  <div class="cand">
-    <h3>B. Sum with a typed view</h3>
-    <pre><code>// parallel sets
-chart(titanic)
-  .flow(
-    derive(
-      unpivot(["class", "sex", "survived"], { name: "axis", value: "category" })
-    ),
-    spread({ by: "axis", dir: "x", spacing: 120 }),
-    spread({ by: "category", dir: "y", spacing: 12 }),
-    stack({ dir: "y" })
-  )
-  .mark(rect({ w: 12, h: "count", fill: "class" }))
-  .layer(ribbon({ opacity: 0.6 }));
-
-// parallel coordinates: v's type depends on dim, so each axis gets its own scale and title
-chart(penguins)
-  .flow(
-    derive(unpivot(DIMS, { name: "dim", value: "v" })),
-    spread({ by: "dim", dir: "x", spacing: 120 }),
-    scatter({ y: "v" })
-  )
-  .mark(circle({ r: 1.5, fill: "Species" }))
-  .layer(line({ opacity: 0.3 }));
-
-// SPLOM: two views cross
-chart(penguins)
-  .flow(
-    derive(unpivot(DIMS, { name: "row", value: "y" })),
-    derive(unpivot(DIMS, { name: "col", value: "x" })),
-    spread({ by: "row", dir: "y" }),
-    spread({ by: "col", dir: "x" }),
-    scatter({ x: "x", y: "y" })
-  )
-  .mark(circle({ r: 1.5, fill: "Species" }));</code></pre>
-    <p class="prose small">
-      <code>unpivot</code> here is a <strong>view</strong>, not a copy. Each
-      output row is (original row, which field), so the rows are shared and a
-      row's three ends are still the same row. <code>name</code> and
-      <code>value</code> are ordinary fields, as you suggested;
-      <code>value</code>'s type is looked up per <code>name</code>. No
-      <code>id</code>, no <code>ribbon({ by })</code>, no <code>param</code>.
-    </p>
-    <div class="scores">
-      <div><b>Compose</b>strong; views stack (SPLOM is two)</div>
-      <div><b>Control flow</b>a tagged union and a case split on the tag</div>
-      <div>
-        <b>Pipeline / direct</b>sum, in the pipeline, for a reason: the branches
-        are homogeneous
-      </div>
-      <div>
-        <b>vs .map</b>fine, but it adds a construct (views plus dependent
-        typing) for a job <code>.map</code> already does
-      </div>
-    </div>
-  </div>
-
-  <div class="cand">
-    <h3>C. Named generator (a comprehension's <code>for</code>)</h3>
-    <pre><code>chart(titanic)
-  .flow(
-    over(["class", "sex", "survived"], { as: "axis" }), // rows broadcast; binds axis
-    spread({ dir: "x", spacing: 120 }),
-    spread({ by: field.of("axis"), dir: "y", spacing: 12 }), // the field the variable names
-    stack({ dir: "y" })
-  )
-  .mark(rect({ w: 12, h: "count", fill: "class" }))
-  .layer(ribbon({ opacity: 0.6 }));</code></pre>
-    <div class="scores">
-      <div><b>Compose</b>good; generators nest</div>
-      <div>
-        <b>Control flow</b>exactly <code>for f in fields</code> in a
-        comprehension (LINQ, Haskell, Python)
-      </div>
-      <div>
-        <b>Pipeline / direct</b>puts a product into the pipeline as a tier
-      </div>
-      <div>
-        <b>vs .map</b><span style="color: var(--bad)">overlaps it</span>: a
-        named loop variable is what the arrow parameter of
-        <code>.map</code> already gives, plus <code>field.of</code> indirection
-      </div>
-    </div>
-  </div>
-
-  <div class="cand">
-    <h3>D. Keyed <code>forEach</code> in a builder body</h3>
-    <pre><code>spread(
-  { dir: "x", spacing: 120 },
-  forEach(["class", "sex", "survived"], { key: (f) =&gt; f }, (f) =&gt;
-    chart()
-      .flow(spread({ by: f, dir: "y" }), stack({ dir: "y" }))
-      .mark(rect({ h: "count" }))
-  )
-).layer(ribbon());</code></pre>
-    <div class="scores">
-      <div><b>Compose</b>good, familiar from SwiftUI, Solid and Bluefish</div>
-      <div><b>Control flow</b>host loops plus a key</div>
-      <div>
-        <b>Pipeline / direct</b>direct only; pipeline and builder stay two
-        grammars
-      </div>
-      <div>
-        <b>vs .map</b><span style="color: var(--bad)">overlaps it</span>: it
-        differs from map only by a key, and shared rows already give identity
-      </div>
-    </div>
-  </div>
-
-  <p class="prose">
-    <strong>Where this points (revised).</strong> Criterion 4 means "don't build
-    a second map", and literally using <code>.map</code> is fine. With that
-    reading, <strong>A leads</strong>: it does well on all four criteria and
-    adds no construct at all. A family of fields is a static product, and the
-    host language already has the right tool for a static product generated from
-    a list. C and D now overlap <code>.map</code>. B is the runner-up: the same
-    picture from the sum side, worth having only as convenience for data that is
-    already long, or for a spec that has to stay inside one flow. What A needs
-    is the same plumbing B would need anyway: combinators passing their scope to
-    <code>chart()</code> children, a scale per child that reads a different
-    field, and the rejoin rule below. The sum/product reading still explains the
-    split:
-  </p>
-  <ul class="prose">
-    <li>
-      <strong>Sums live in the pipeline.</strong> Lists, and fixed families seen
-      through a typed view, belong there.
-    </li>
-    <li>
-      <strong>Products live in direct style.</strong> Heterogeneous tuples
-      belong there.
-    </li>
-    <li>
-      <strong>Distributivity is the bridge.</strong> It turns one into the other
-      when a family's members are treated alike.
-    </li>
-  </ul>
-  <p class="prose">
-    So the whole design reduces to the two styles GoFish already has, plus host
-    <code>.map</code>. Lists go in the pipeline. Tuples, whether written out or
-    generated with <code>.map</code>, go in direct style. Nothing new is needed
-    for iteration; the new work is projection, per-child scales, and the rejoin
-    rule.
-  </p>
-
-  <h2>The rejoin rule</h2>
-  <p class="prose">
-    One rule for every relational mark covers all the examples.
-    <strong
-      >A ribbon splits by keys that belong to the row, and treats keys that come
-      from a view, plus the row itself, as its path.</strong
-    >
-  </p>
-  <ul class="prose">
-    <li>
-      <strong>Ribbon chart.</strong> <code>lake</code> and
-      <code>species</code> are row keys. The path tier is <code>lake</code>, and
-      the ribbon splits by <code>species</code>, which is today's #786 behavior
-      unchanged.
-    </li>
-    <li>
-      <strong>Parallel sets.</strong> <code>axis</code> and
-      <code>category</code> come from the view, so they form the path. The last
-      stack has no <code>by</code>, so it splits per row: one ribbon per row,
-      threaded across the axes. That's the case the fused form fails on today,
-      and the rule fixes it from the view's typing rather than a heuristic.
-    </li>
-    <li>
-      <strong>Sankey.</strong> <code>side</code> and <code>node</code> come from
-      the view over a link's <code>source</code> and <code>target</code>, so
-      each link's two ends join.
-    </li>
-    <li>
-      <strong
-        >Products (parallel sets and coordinates written with
-        <code>.map</code>).</strong
-      >
-      Children share rows by reference, so ends from the same row join.
-    </li>
-    <li>
-      <strong>Node-link ribbons</strong> need no rejoin: each link row is one
-      ribbon, and <code>resolve</code> has already named its two nodes.
-    </li>
-  </ul>
-  <p class="prose">
-    In JS, identity is the object; on the wire, a row index is added when data
-    enters <code>chart()</code>. That is what Vega-Lite users build by hand with
-    <code>window</code>. <code>ribbon({ by })</code> stays as the override for
-    joining different rows, as in the chord's (i, j) with (j, i).
-  </p>
-
-  <h2 id="nodelink">Node-link data: the ribbon allocates its ends</h2>
-  <p class="prose">
-    Revised after review. A sankey is a node-link diagram, which is the case
-    <code>resolve</code> was built for. Nodes are placed by any chart. A links
-    table's endpoint columns are resolved into refs to those nodes, and the
-    ribbon takes <code>from</code>/<code>to</code> plus a <code>size</code>. At
-    each node the ribbon ends <strong>stack along the facing edge</strong>,
-    ordered by where the far node was placed. That drops the two things the
-    earlier sankey spec needed and you rejected: <code>field("in")</code> in
-    data position, and the <code>spacing: 0</code> spread that faked a node out
-    of two half-bars. Nodes are real marks again. It also solves the tree's open
-    edge-slice problem, because a parent's edge is divided among its children by
-    the same rule.
-  </p>
-  <p class="prose small">
-    Real signature: <code>resolve(cols, { from, key? })</code> replaces each
-    listed column in place with the matching node ref. The default
-    <code>key</code> is each node's innermost <code>by</code> field. All
-    pictures below come from an emulation that rewrites the links into ribbon
-    ends; in it, the far-end order is a proxy computed before layout (the far
-    node's index), because today's API cannot read placed positions.
-  </p>
-
-  <h3>Energy sankey</h3>
-  <div class="ex">
-    <div>
-      <pre><code>layer([
-  chart(nodes)
-    .flow(
-      spread({ by: "depth", dir: "x", spacing: 100 }),
-      spread({ by: "name", dir: "y", spacing: 10 })
-    )
-    .mark(rect({ w: 12, h: "value" }).name("nodes")),
-  chart(links)
-    .flow(resolve(["source", "target"], { from: selectAll("nodes") }))
-    .mark(
-      ribbon({ from: "source", to: "target", size: "value", opacity: 0.5 })
-    ),
-]);</code></pre>
-      <p class="small">
-        The d3-sankey inputs, used as they are: no nest join, no ends table.
+      <p class="prose">
+        What would change the pick: if the default order of the ends (by the far
+        node, with no column) matters more than these, since only this version
+        can give it. Underneath, this version would mean "a flow over the links,
+        grouped by a resolved ref and laid out in that node's box", which needs
+        engine work: today a group's cell is stated in data, not taken from a
+        placed mark.
       </p>
+
+      <h2>More detail</h2>
+      <details class="section">
+        <summary>How it composes</summary>
+        <ul>
+          <li>
+            <strong>Overlap check.</strong> <code>anchor</code> is exactly a
+            composition of existing operators (a <code>layer</code> of the mark
+            and a nested chart), plus placement along an edge.
+            <code>cut</code> divides a mark's interior into visible pieces with
+            relative sizes. An anchor's slots are hidden, sit on an edge, and
+            have data sizes on the mark's scale. The shared part is small: a 1D
+            flow over the mark's rows.
+          </li>
+          <li>
+            <strong>Coordinates.</strong> Slots are laid out in the mark's own
+            space, so under <code>Coord.clock()</code> the
+            <code>r-min</code> edge runs along theta. Connectors are written in
+            an outer layer with no coord.
+          </li>
+          <li>
+            <strong>Labels.</strong> A slot is a named mark, so
+            <code>.label()</code> and <code>Placement.along</code> work on it as
+            on any mark.
+          </li>
+          <li>
+            <strong>Curved outlines.</strong> A slot row along the top of an
+            ellipse needs layout along a path, which is the
+            <code>Coord.along</code> work in draft PR
+            <a
+              href="https://github.com/gofish-graphics/gofish-graphics/pull/1455"
+              >gofish-graphics/gofish-graphics#1455</a
+            >. Not in a first version.
+          </li>
+        </ul>
+      </details>
+      <details class="section">
+        <summary>Not in this proposal</summary>
+        <ul>
+          <li>
+            Sankey node layout (layers, order, relaxation): the sankey node
+            layout proposal.
+          </li>
+          <li>
+            Arrows that pick a side of a box and clip to its outline: the
+            October page (<code>design-space.html</code> at
+            <code>6a74f52c6</code>, section "Arrows between boxes").
+          </li>
+          <li>
+            The half violin, where bars are drawn in the slots: it is a nested
+            chart placed on an edge, and would use <code>at</code> without
+            <code>slots</code> being hidden. Left for a later round.
+          </li>
+        </ul>
+      </details>
+      <details class="section">
+        <summary>Terms</summary>
+        <ul>
+          <li>
+            <strong>Anchor.</strong> A named place on a mark that other marks
+            attach to. GoFish already uses the word for the handles of a box
+            (min, center, max, baseline). An anchor here is a place the user
+            declares.
+          </li>
+          <li>
+            <strong>Slot.</strong> One place inside an anchor. A slot is a
+            hidden mark. It is an interval when it has a size and a point when
+            it has none.
+          </li>
+          <li>
+            <strong>Edge.</strong> A side of a mark named by axis:
+            <code>x-min</code>, <code>x-max</code>, <code>y-min</code>,
+            <code>y-max</code>, or the coordinate's own names such as
+            <code>r-min</code>. These are the names
+            <code>Placement.along({ at })</code> already takes.
+          </li>
+          <li>
+            <strong>End.</strong> The part of a ribbon that touches a node. In a
+            sankey each link has two ends.
+          </li>
+          <li>
+            <strong>Connector.</strong> A mark drawn between other marks:
+            <code>ribbon</code>, <code>line</code>, <code>arrow</code>.
+          </li>
+        </ul>
+      </details>
+      <details class="section">
+        <summary>Record of choices made in this round</summary>
+        <ul>
+          <li>
+            The node brings its rows (October's choice), now because it is the
+            version that reduces to today's core.
+          </li>
+          <li>
+            <code>slots</code> is a list of operators, or one operator. Not a
+            builder with <code>.flow</code>, not a nested <code>chart()</code>.
+          </li>
+          <li><code>at</code>, not <code>position</code>.</li>
+          <li>Slack: the stack's <code>baseline</code>, default start.</li>
+          <li>Chord gaps: <code>inset</code> on the ribbon.</li>
+          <li>Order of ends: a column, sorted by the stack.</li>
+          <li>
+            Connectors: the bag form with a written key. No
+            <code>"nodes.out"</code> path syntax.
+          </li>
+        </ul>
+      </details>
     </div>
-    <figure>
-      <div class="plate">
-        <img src="img/approach-a-energy.png" alt="Energy sankey, node-link" />
-      </div>
-      <figcaption>
-        <span class="tag ok">Rendered</span>Emulated allocation.
-      </figcaption>
-    </figure>
-  </div>
 
-  <h3>Sankey tree</h3>
-  <div class="ex">
-    <div>
-      <pre><code>layer([
-  chart(treeNodes) // { key, depth, class, sub, leaf, count }
-    .flow(
-      spread({ by: "class", dir: "y", spacing: 8 }),
-      spread({ by: "depth", dir: "x", spacing: 64, alignment: "middle" }),
-      spread({ by: "sub", dir: "y", spacing: 4 }),
-      spread({ by: "leaf", dir: "y", spacing: 2 })
-    )
-    .mark(rect({ w: 40, h: "count", fill: "class" }).name("nodes")),
-  chart(treeLinks) // { source: parent key, target: child key, value }
-    .flow(
-      resolve(["source", "target"], { from: selectAll("nodes"), key: "key" })
-    )
-    .mark(
-      ribbon({
-        from: "source",
-        to: "target",
-        size: "value",
-        fill: "color",
-        opacity: 0.6,
-      })
-    ),
-]);</code></pre>
-      <p class="small">
-        Each parent's right edge is divided among its children's ribbons
-        automatically. <code>class</code> is nested outside <code>depth</code>:
-        the other way round, the gaps add up differently in each column and the
-        ribbons bend. <code>key: "key"</code> is needed because the innermost
-        tier (<code>leaf</code>) is blank for most nodes.
-      </p>
-    </div>
-    <figure>
-      <div class="plate">
-        <img src="img/nodelink-sankey-tree.png" alt="Sankey tree, node-link" />
-      </div>
-      <figcaption>
-        <span class="tag ok">Rendered</span>Nested gaps 8/4/2; last tier colored
-        by survived.
-      </figcaption>
-    </figure>
-  </div>
-
-  <h3>School days: two rows of nodes</h3>
-  <div class="ex">
-    <div>
-      <pre><code>layer([
-  spread({ dir: "y", spacing: 200 }, [
-    chart(links)
-      .flow(spread({ by: field("day").sort(DAYS), dir: "x", spacing: 60 }))
-      .mark(rect({ w: "count", h: 4 }).name("nodes")),
-    chart(links)
-      .flow(
-        spread({ by: field("emotion").sort(EMOTIONS), dir: "x", spacing: 50 })
-      )
-      .mark(rect({ w: "count", h: 90, fill: "emotion" }).name("nodes")),
-  ]),
-  chart(links)
-    .flow(resolve(["day", "emotion"], { from: selectAll("nodes") }))
-    .mark(
-      ribbon({
-        from: "day",
-        to: "emotion",
-        size: "count",
-        dir: "y",
-        fill: "emotion",
-        opacity: 0.6,
-      })
-    ),
-]);</code></pre>
-      <p class="small">
-        The two rows are a product (direct style), each a sum (a flow), so each
-        row has its own spacing and height. The node charts read the links table
-        directly, so node totals equal the ribbon sizes by construction.
-      </p>
-    </div>
-    <figure>
-      <div class="plate">
-        <img src="img/nodelink-school-days.png" alt="School days, node-link" />
-      </div>
-      <figcaption>
-        <span class="tag ok">Rendered</span>Emulated allocation.
-      </figcaption>
-    </figure>
-  </div>
-
-  <h3>Beatles: equal-size ends on a line</h3>
-  <div class="ex">
-    <div>
-      <pre><code>layer([
-  spread({ dir: "y", spacing: 260 }, [
-    chart(credits)
-      .flow(spread({ by: "song", dir: "x", spacing: 18 }))
-      .mark(circle({ r: 2 }).name("nodes")),
-    chart(credits)
-      .flow(
-        spread({ by: field("writer").sort(WRITERS), dir: "x", spacing: 90 })
-      )
-      .mark(
-        ellipse({ w: 70, h: 44, fill: "writer", opacity: 0.35 }).name("nodes")
-      ),
-  ]),
-  chart(credits)
-    .flow(resolve(["song", "writer"], { from: selectAll("nodes") }))
-    .mark(
-      line({
-        from: "song",
-        to: "writer",
-        ends: { to: spread() },
-        stroke: "writer",
-        dir: "y",
-      })
-    ),
-]);</code></pre>
-      <p class="small">
-        <code>ends: spread()</code> gives equal slots along the head's edge;
-        <code>ends: stack()</code> (the default when there is a
-        <code>size</code>) gives value-sized, touching ends. The choice reuses
-        the existing stack/spread distinction instead of a flag.
-      </p>
-    </div>
-    <figure>
-      <div class="plate">
-        <img src="img/nodelink-beatles.png" alt="Beatles, node-link" />
-      </div>
-      <figcaption>
-        <span class="tag ok">Rendered</span>Synthetic credits.
-      </figcaption>
-    </figure>
-  </div>
-
-  <h3>FrankenSankey: an end-order override</h3>
-  <div class="ex">
-    <div>
-      <pre><code>layer([
-  spread({ dir: "x", spacing: 150, alignment: "end" }, [
-    spread({ dir: "x", spacing: 0, alignment: "end" }, [
-      chart(years)
-        .flow(
-          spread({ by: "year", dir: "x", spacing: 22 }),
-          stack({ by: "decision", dir: "y" })
-        )
-        .mark(rect({ w: 0, h: "value", fill: "decision" }).name("area")),
-      chart([{ name: "2017", total: total2017 }]).mark(
-        rect({ w: 14, h: "total" }).name("nodes")
-      ),
-    ]),
-    chart(countries)
-      .flow(spread({ by: "name", dir: "y", spacing: 6 }))
-      .mark(rect({ w: 14, h: "total" }).name("nodes")),
-  ]),
-  chart(selectAll("area"))
-    .flow(group({ by: "decision" }))
-    .mark(ribbon({ fill: "decision" })),
-  chart(links) // { source: "2017", target: country, decision, value }
-    .flow(
-      resolve(["source", "target"], { from: selectAll("nodes"), key: "name" })
-    )
-    .mark(
-      ribbon({
-        from: "source",
-        to: "target",
-        size: "value",
-        fill: "decision",
-        opacity: 0.55,
-        ends: {
-          from: stack({ by: field("decision").sort(DECISIONS) }),
-          to: stack({ by: field("decision").sort(DECISIONS) }),
-        },
-      })
-    ),
-]);</code></pre>
-      <p class="small">
-        At the 2017 bar the ends go decision first; at each country they go by
-        decision too. <code>ends: stack({ by })</code> groups the ends in its
-        sort order, and the far node's position orders them within each group.
-        d3's <code>linkSort</code> is one comparator for every node and both
-        sides, so it can't say this; ggalluvial's <code>geom_flow</code> (each
-        node orders its own ends) is the precedent. One alternative removes the
-        override entirely: if the bar is two nodes (the area's two 2017 cells),
-        the default order is already right, and the bar is two-colored as in the
-        FT original.
-      </p>
-    </div>
-    <figure>
-      <div class="plate">
-        <img
-          src="img/nodelink-frankensankey.png"
-          alt="FrankenSankey, node-link"
-        />
-      </div>
-      <figcaption>
-        <span class="tag ok">Rendered</span>Estimated data.
-      </figcaption>
-    </figure>
-  </div>
-
-  <h3>Chord: asymmetric ends on one part</h3>
-  <div class="ex">
-    <div>
-      <pre><code>layer({ coord: Coord.clock() }, [
-  chart(groups)
-    .flow(
-      spread({
-        by: field("name").sort(NAMES),
-        dir: "x",
-        spacing: 0.04,
-        y: 160,
-        h: 16,
-      })
-    )
-    .mark(rect({ w: "total", fill: "name" }).name("nodes")),
-  chart(pairs) // { a, b, ab, ba, lead }, with a &lt;= b
-    .flow(resolve(["a", "b"], { from: selectAll("nodes") }))
-    .mark(
-      ribbon({
-        from: "a",
-        to: "b",
-        size: { from: "ab", to: "ba" },
-        at: "bottom",
-        curve: Curve.chord(),
-        fill: "lead",
-        opacity: 0.67,
-      })
-    ),
-]);</code></pre>
-      <p class="small">
-        A chord's two ends have different widths, so <code>size</code> takes one
-        per end. Both ends sit on the inner arc (<code>at: "bottom"</code>; the
-        spelling for choosing a part is still open), and ends on the same part
-        are ranked together. On a cycle, far position is measured around the
-        circle, <code>(i − j) mod N</code>, which crosses less than d3's order.
-        A self chord gets one end. <code>Curve.chord()</code> is a placeholder
-        name for the throwaway curve.
-      </p>
-    </div>
-    <figure>
-      <div class="plate">
-        <img src="img/nodelink-chord.png" alt="Chord, node-link" />
-      </div>
-      <figcaption>
-        <span class="tag ok">Rendered</span>Throwaway chord curve.
-      </figcaption>
-    </figure>
-  </div>
-
-  <h3>What the node-link ribbon has to define</h3>
-  <div class="table-scroll">
-    <table>
-      <thead>
-        <tr>
-          <th>Question</th>
-          <th>Proposed answer</th>
-          <th>Example that forces it</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td>Which nodes</td>
-          <td>
-            <code>from</code>, <code>to</code>: ref columns produced by
-            <code>resolve</code>
-          </td>
-          <td>all</td>
-        </tr>
-        <tr>
-          <td>End size</td>
-          <td>
-            <code>size: "value"</code>, or <code>size: { from, to }</code> when
-            the two ends differ
-          </td>
-          <td>sankeys; chord</td>
-        </tr>
-        <tr>
-          <td>Sized or equal ends</td>
-          <td>
-            <code>ends: stack()</code> (default when sized) or
-            <code>ends: spread({ spacing })</code>; with neither, ends meet at
-            the part's anchor point, which is what <code>line</code> does today
-          </td>
-          <td>Beatles</td>
-        </tr>
-        <tr>
-          <td>End order</td>
-          <td>
-            by the far <em>node</em>'s placed position, ties by row order (the
-            far <em>end</em> would be circular); override with
-            <code>ends: stack({ by })</code>, per side as
-            <code>ends: { from, to }</code>
-          </td>
-          <td>FrankenSankey</td>
-        </tr>
-        <tr>
-          <td>Order on a cycle</td>
-          <td>measured around the cycle</td>
-          <td>chord</td>
-        </tr>
-        <tr>
-          <td>Which part</td>
-          <td>
-            default: the facing edges along <code>dir</code>; otherwise a part
-            name per side (spelling open)
-          </td>
-          <td>chord</td>
-        </tr>
-        <tr>
-          <td>Shared scale</td>
-          <td>
-            <code>size</code> uses the node's measure along the part (<code
-              >h</code
-            >
-            for left and right, <code>w</code> for top and bottom); a unit
-            mismatch is a type error
-          </td>
-          <td>all sized</td>
-        </tr>
-        <tr>
-          <td>Slack and overflow</td>
-          <td>
-            node bigger than its ends: the rest is node body, ends start at the
-            part's start (d3's rule; another anchor is open). Smaller: a loud
-            error naming the node and both sums
-          </td>
-          <td>sankey tree mismatch</td>
-        </tr>
-        <tr>
-          <td>Self link</td>
-          <td>one end</td>
-          <td>chord</td>
-        </tr>
-        <tr>
-          <td>Paint from an endpoint</td>
-          <td>
-            a channel on a resolved column reads the ref's key (<code
-              >fill: "emotion"</code
-            >)
-          </td>
-          <td>school days, Beatles</td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
-  <p class="prose">
-    <strong>The case split goes away.</strong> The FrankenSankey no longer needs
-    a sum with different branches, so <code>match</code> has no motivating
-    example left. The two shapes that remain are node-link data (this section)
-    and rows across a fixed family of fields, the candidates above.
-  </p>
-
-  <h2>Pictures for candidate B</h2>
-  <p class="prose small">
-    Rendered from today's equivalents. B's unpivot is emulated by copying rows
-    and grouping ribbons by row; per-axis scales are emulated by normalized
-    columns where marked.
-  </p>
-  <div class="ex">
-    <figure>
-      <div class="plate">
-        <img src="img/parallel-sets.png" alt="Parallel sets" />
-      </div>
-      <figcaption>
-        <span class="tag ok">Rendered</span>Parallel sets.
-      </figcaption>
-    </figure>
-    <figure>
-      <div class="plate">
-        <img
-          src="img/direct-parallel-coordinates.png"
-          alt="Parallel coordinates"
-        />
-      </div>
-      <figcaption>
-        <span class="tag sketch">Shortcut</span>Parallel coordinates, normalized
-        columns standing in for per-axis types.
-      </figcaption>
-    </figure>
-  </div>
-  <div class="ex">
-    <figure>
-      <div class="plate">
-        <img src="img/splom-views.png" alt="SPLOM as two views" />
-      </div>
-      <figcaption>
-        <span class="tag sketch">Shortcut</span>SPLOM, candidate B (two views,
-        normalized per field).
-      </figcaption>
-    </figure>
-    <figure>
-      <div class="plate">
-        <img src="img/splom-products.png" alt="SPLOM as nested products" />
-      </div>
-      <figcaption>
-        <span class="tag sketch">Shortcut</span>SPLOM, candidate A (nested host
-        map). Byte-identical to B; both normalize each field because sibling
-        cells share one scale today.
-      </figcaption>
-    </figure>
-  </div>
-
-  <h2>Open questions</h2>
-  <ol class="qs">
-    <li>
-      <span
-        >Does the sum/product reading match your intuition for the pipeline vs
-        direct-style split: data-dependent branches in the pipeline, static
-        tuples in direct style?</span
-      >
-    </li>
-    <li>
-      <span
-        >Candidate A: are products generated with host <code>.map</code> (a
-        Python comprehension) the answer for fixed families of fields, with a
-        typed <code>unpivot</code> view (B) kept only as optional convenience,
-        or dropped?</span
-      >
-    </li>
-    <li>
-      <span
-        >Per-child scales: should a direct-style child chart that reads a
-        different field get its own scale and axis title by default, with a way
-        to ask for a shared one? (Under B this would instead be dependent typing
-        of <code>value</code>.)</span
-      >
-    </li>
-    <li>
-      <span
-        >Rejoin: one rule for relational marks, splitting by row-level keys
-        while view-level keys and row identity form the path, with
-        <code>ribbon({ by })</code> as the override?</span
-      >
-    </li>
-    <li>
-      <span
-        >Node-link ribbons: <code>ribbon({ from, to, size })</code> after
-        <code>resolve</code>, with ends stacked along the facing edge by the far
-        node's placed position, as the spelling for sankeys, sankey trees and
-        chords?</span
-      >
-    </li>
-    <li>
-      <span
-        >End layout and order: <code>ends: stack()</code> /
-        <code>ends: spread()</code> (reusing the operators, per side as
-        <code>{ from, to }</code>), with <code>stack({ by })</code> as the order
-        override? Or a separate <code>order</code> option?</span
-      >
-    </li>
-    <li>
-      <span
-        >Choosing a part (the chord's inner arc): a part name per side on the
-        ribbon, or something else, given that <code>.at</code> didn't
-        land?</span
-      >
-    </li>
-    <li>
-      <span
-        >Node versus ends: a node smaller than its ends is a loud error, and a
-        larger one leaves slack at the part's start. Is that the rule, and
-        should the slack anchor be configurable?</span
-      >
-    </li>
-  </ol>
-</div>
-
-<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
-<script>
-  try {
-    hljs.configure({
-      languages: ["javascript", "python"],
-      ignoreUnescapedHTML: true,
-    });
-    document.querySelectorAll("pre code").forEach((el) => {
-      const t = el.textContent;
-      const py =
-        /\blambda\b|\bfor \w+ in \b|^\(chart|\w+=["\[\w]/m.test(t) &&
-        !/=>|\bconst\b/.test(t);
-      el.classList.add(py ? "language-python" : "language-javascript");
-      hljs.highlightElement(el);
-    });
-  } catch (e) {}
-</script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+    <script>
+      try {
+        hljs.highlightAll();
+      } catch (e) {}
+    </script>
+  </body>
+</html>
