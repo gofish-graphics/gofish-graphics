@@ -41,8 +41,8 @@ let _temporal: TemporalApi | undefined;
 /**
  * Load Temporal: the native API when the runtime has it (Chrome 144+,
  * Firefox 139+, Node 26+), else `temporal-polyfill`, imported only then.
- * Everything that does calendar math awaits this once first (applying a
- * schema with a time column, laying out a chart); after that {@link temporal}
+ * Everything that does calendar math awaits this once first (typing data
+ * with a time column, laying out a chart); after that {@link temporal}
  * returns it synchronously.
  */
 export async function loadTemporal(): Promise<TemporalApi> {

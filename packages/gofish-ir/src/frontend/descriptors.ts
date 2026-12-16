@@ -228,7 +228,7 @@ export const t = {
   tuple: (...items: FieldType[]): FieldType => ({ kind: "tuple", items }),
   object: (fields: FieldGroup): FieldType => ({ kind: "object", fields }),
   /** `Record<string, valueType>` — a string-keyed bag with no fixed key set
-   *  (e.g. `derive`'s `schema`: column name → column type). */
+   *  (e.g. a Voronoi seed row: column name → value). */
   record: (valueType: FieldType = { kind: "string" }): FieldType => ({
     kind: "record",
     valueType,
@@ -512,7 +512,7 @@ const axisLabelOptions: FieldSpec = {
         t.enum("start", "center"),
         t.array(t.union(t.enum("start", "center"), t.literal(true)))
       ),
-      doc: 'Where each level\'s labels sit along the axis: "center" centers a label under what it names, "start" puts it at the start of its run, just past the divider before it (the first run starts at the axis start). Omitted, an ordinal axis\'s outer level over ordered groups (cells of time, numeric bins, or a column the schema declares ordered) starts its runs, and every other level centers: an outer level over unordered categories, the innermost level (one label per slot), and a continuous axis, whose labels name points. A plain value applies to every level where it can, so a plain "start" skips a continuous axis\'s levels; an array is per level, by the same depths as `levels`, nearest the plot first, with true keeping a level\'s inferred alignment, and "start" at a continuous level\'s depth, or an entry past the last level, is an error.',
+      doc: 'Where each level\'s labels sit along the axis: "center" centers a label under what it names, "start" puts it at the start of its run, just past the divider before it (the first run starts at the axis start). Omitted, an ordinal axis\'s outer level over ordered groups (cells of time, numeric bins, or a column typed as ordered) starts its runs, and every other level centers: an outer level over unordered categories, the innermost level (one label per slot), and a continuous axis, whose labels name points. A plain value applies to every level where it can, so a plain "start" skips a continuous axis\'s levels; an array is per level, by the same depths as `levels`, nearest the plot first, with true keeping a level\'s inferred alignment, and "start" at a continuous level\'s depth, or an entry past the last level, is an error.',
     },
   }),
 };
@@ -1431,11 +1431,59 @@ export const STRATEGIES = {
       },
     },
   },
+  Merge: {
+    doc: "How the entries of a value column from two cells of a key combine: the value of a `typed` value's `merge` option, one Merge for every key or a record of them by key name. A key the record does not name sums.",
+    kinds: {
+      sum: {
+        doc: "The sum of the entries. The default. The column's unit must add (`Trait.summable()`, or a unit whose traits are unknown).",
+        params: {},
+      },
+      max: {
+        doc: "The largest entry. The column's values must be ordered: numbers, or ordered levels.",
+        params: {},
+      },
+      min: {
+        doc: "The smallest entry. The column's values must be ordered: numbers, or ordered levels.",
+        params: {},
+      },
+      first: {
+        doc: "The entry of the earliest cell along the key. The key must be ordered: a `Cell` of a cutting of a line, a time, numbers, or a unit with `Trait.ordered()`.",
+        params: {},
+      },
+      last: {
+        doc: "The entry of the latest cell along the key. The key must be ordered, as for `first`.",
+        params: {},
+      },
+      constant: {
+        doc: "The value every cell holds. The rows that agree on every other key must agree on the value, which is checked against the data.",
+        params: {},
+      },
+      mean: {
+        doc: "The mean of the entries. Bare, each cell counts once.",
+        params: {
+          weight: {
+            type: t.string,
+            doc: "A value column of the same table to weight each entry by.",
+          },
+        },
+      },
+      none: {
+        doc: "No combination: combining the entries is an error.",
+        positional: ["reason"],
+        params: {
+          reason: {
+            type: t.enum("overlapping", "holistic"),
+            doc: 'Why, for the error: "overlapping", the same things are in more than one cell; "holistic", the combination needs the raw rows, as a median or a count of distinct values does.',
+          },
+        },
+      },
+    },
+  },
 } satisfies Record<string, StrategyFamily>;
 
 /** The name of a strategy family: `"Effect"`, `"Tiling"`, `"Overlap"`,
  *  `"Curve"`, `"Binning"`, `"Calendar"`, `"Shape"`, `"Placement"`,
- *  `"Baseline"`, `"Spacing"` or `"Pattern"`. */
+ *  `"Baseline"`, `"Spacing"`, `"Pattern"` or `"Merge"`. */
 export type StrategyFamilyName = keyof typeof STRATEGIES;
 
 /** The `Binning` kinds by the key they bin: one field, `field(x).bin(b)`, whose
@@ -1562,10 +1610,6 @@ export const CHART_OPTIONS: FieldGroup = group({
   effect: {
     type: EFFECT_TYPE,
     doc: "A filter over the whole figure, its axes, titles and legend included, drawn after layout so no box moves: an `Effect` strategy, or a list of them applied in order (`[Effect.roughen(), Effect.threshold()]`).",
-  },
-  schema: {
-    type: t.record(t.any),
-    doc: 'Column types, keyed by column name: a Unit (Unit("USD", { traits: [Trait.summable()] }), Unit({ domain: Domain.discrete(levels), traits: [Trait.ordered()] }), Unit.time() for a time), a unit\'s name ("km²"), or a column record { name, unit }.',
   },
 });
 
@@ -2120,10 +2164,6 @@ export const OPERATORS: Record<string, ConstructDescriptor> = {
         wireOnly: true,
         doc: "Python-bridge handle for the remote callable.",
       },
-      schema: {
-        type: t.record(t.any),
-        doc: "Column types of the result, keyed by column name, as in a chart's schema, e.g. Unit({ domain: Domain.discrete(levels), traits: [Trait.ordered()] }) or Unit.time(). They override the types the result keeps from its input or infers, and convert values (an ISO string in a time column becomes an instant).",
-      },
     },
   }),
 
@@ -2421,12 +2461,13 @@ export const OPERATORS: Record<string, ConstructDescriptor> = {
     fields: {
       by: {
         type: t.union(
+          t.string,
           t.ref("FieldAccessor"),
           t.ref("StructAccessor"),
           t.ref("DistAccessor")
         ),
         required: true,
-        doc: "A key that has a region: a binned field whose cells lie on the line, whose cells divide the axis `dir`: field(x).bin(p) with p Binning.step(size), Binning.thresholds(countOrEdges), Binning.quantiles(countOrProbabilities), or a Calendar level that is a part of nothing (Calendar.year, Calendar.week); a product that starts with one, field(x).bin([Calendar.year, Calendar.month]); or a chain that starts with one, field(x).bin(Calendar.year).bin(Calendar.month). A part of a cycle (field(x).bin(Calendar.month), the month of the year) has no one region on the time line and is an error. Or one binned field per axis, { x: field(a).bin(p), y: field(b).bin(q) }, whose cells divide both axes into rectangles; this is the partition on x, then the partition on y, and it is written as those two partitions. Or two fields binned together, struct({ x: a, y: b }).bin(Binning.hex({ radius })) or .bin(Binning.voronoi({ seeds })), whose cells are polygons over both axes. Or a distribution binned into cells, with p Binning.step, Binning.thresholds or Binning.quantiles: d.bin(p) with d a Dist family, or field(x).bin(p) where the column holds a distribution (after derive(kde(x))). Its cells are those of p over the interval its density is drawn over, Binning.quantiles(n) at its own quantiles; each cell's group holds every row, and the distribution in it is the whole one restricted to the cell (field(x).density(), d.density()). In a cell of a field's line, a ribbon or line through the rows over the field is the whole group's restricted to the cell too, so the cells of one curve meet. A plain field, or a struct with no bin, has no region and is an error.",
+        doc: "A key that has a region: a binned field whose cells lie on the line, whose cells divide the axis `dir`: field(x).bin(p) with p Binning.step(size), Binning.thresholds(countOrEdges), Binning.quantiles(countOrProbabilities), or a Calendar level that is a part of nothing (Calendar.year, Calendar.week); a product that starts with one, field(x).bin([Calendar.year, Calendar.month]); or a chain that starts with one, field(x).bin(Calendar.year).bin(Calendar.month); or the name of a column typed Cell(p) (typed), which is already binned by p. A part of a cycle (field(x).bin(Calendar.month), the month of the year) has no one region on the time line and is an error. Or one binned field per axis, { x: field(a).bin(p), y: field(b).bin(q) }, whose cells divide both axes into rectangles; this is the partition on x, then the partition on y, and it is written as those two partitions. Or two fields binned together, struct({ x: a, y: b }).bin(Binning.hex({ radius })) or .bin(Binning.voronoi({ seeds })), whose cells are polygons over both axes. Or a distribution binned into cells, with p Binning.step, Binning.thresholds or Binning.quantiles: d.bin(p) with d a Dist family, or field(x).bin(p) where the column holds a distribution (after derive(kde(x))). Its cells are those of p over the interval its density is drawn over, Binning.quantiles(n) at its own quantiles; each cell's group holds every row, and the distribution in it is the whole one restricted to the cell (field(x).density(), d.density()). In a cell of a field's line, a ribbon or line through the rows over the field is the whole group's restricted to the cell too, so the cells of one curve meet. A field that is neither binned nor typed Cell(p), or a struct with no bin, has no region and is an error.",
       },
       dir: {
         type: t.string,

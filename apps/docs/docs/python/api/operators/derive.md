@@ -27,7 +27,6 @@ chart(data).flow(
 
 ```python
 derive(fn) -> DeriveOperator
-derive(fn, schema={...}) -> DeriveOperator
 ```
 
 ## Parameters
@@ -35,13 +34,12 @@ derive(fn, schema={...}) -> DeriveOperator
 `fn` (required, `Callable`) receives the current group's rows and returns the
 new ones: a list of dicts, `None`, or a dataframe from any backend
 [narwhals](https://narwhals-dev.github.io/narwhals/) supports. It returns a
-list even for one row (`lambda d: [d[0]]`); a bare dict is not data. The
-options:
+list even for one row (`lambda d: [d[0]]`); a bare dict is not data. To
+give the result column types, `fn` returns [`typed`](/python/api/core/typed)
+rows. `derive` takes no options:
 
 ::: gofish-ref derive
 :::
-
-`schema` takes the same column types as [`chart`'s `schema`](/python/api/core/schema).
 
 Returns a `DeriveOperator` for use inside [`.flow()`](/python/api/core/flow).
 
@@ -56,19 +54,24 @@ Each column of the returned rows is typed like chart data:
 - A datetime column is a time.
 - Any other column has no type. A `derive` that rewrites a date to `"Mar"`
   makes the column plain text.
-- A `schema` entry overrides these for its column and converts the values
-  as a chart's schema does: an ISO 8601 string in a `Unit.time()` column
-  becomes an instant.
+- When `fn` returns `typed(rows, values={...})`, an entry in `values`
+  overrides these for its column and converts the values as chart data's
+  does: an ISO 8601 string in a `Unit.time()` column becomes an instant.
 
 Fitting reads the values, not what they mean: a `derive` that turns a time
 column into plain numbers, such as years, keeps the time type, because any
 number is a valid instant
 ([#1089](https://github.com/gofish-graphics/gofish-graphics/issues/1089)).
-Give the column its type with `derive(fn, schema={...})`.
+Give the column its type with `typed`.
 
 ```python
 # Monthly highs, months in calendar order
-derive(monthly_highs, schema={"month": Unit(domain=Domain.discrete(MONTHS), traits=[Trait.ordered()])})
+derive(
+    lambda rows: typed(
+        monthly_highs(rows),
+        values={"month": Unit(domain=Domain.discrete(MONTHS), traits=[Trait.ordered()])},
+    )
+)
 ```
 
 ## How it works
@@ -135,20 +138,20 @@ units to decide when two axes may share a scale. A column with no declared
 unit has an unknown unit, which shares an axis with any column, so the
 columns a `derive` computes (`lo`, `hi`, a box plot's quartiles) share an
 axis with no annotation. Two different declared units on one axis are an
-error. See [`Unit`](/python/api/core/schema).
+error. See [`Unit`](/python/api/core/typed).
 
-A `derive` lambda can declare the unit of a column it makes with its
-`schema`:
+A `derive` lambda can declare the unit of a column it makes by returning
+`typed` rows:
 
 ```python
-from gofish import Unit, derive
+from gofish import Unit, derive, typed
 
-derive(quartiles, schema={"lo": Unit("USD"), "hi": Unit("USD")})
+derive(lambda rows: typed(quartiles(rows), values={"lo": Unit("USD"), "hi": Unit("USD")}))
 ```
 
 An axis is titled by the quantities of its columns (each column's name,
-unless its schema declares a quantity), then a declared unit in parentheses:
-`"Pay (USD)"`. See [`Schema`](/python/api/core/schema).
+unless its type declares a quantity), then a declared unit in parentheses:
+`"Pay (USD)"`. See [`typed`](/python/api/core/typed).
 
 If an axis combines two different units, you have two remedies:
 

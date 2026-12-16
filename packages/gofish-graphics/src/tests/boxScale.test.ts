@@ -7,7 +7,16 @@
  *
  * Run: `tsx src/tests/boxScale.test.ts` (wired as `pnpm test:box-scale`).
  */
-import { chart, spread, scatter, stack, rect, join, layer } from "../lib";
+import {
+  chart,
+  spread,
+  scatter,
+  stack,
+  rect,
+  join,
+  layer,
+  typed,
+} from "../lib";
 import { check, items, report } from "./testHelpers";
 
 declare const process: { exit(code: number): never };
@@ -32,7 +41,7 @@ const intervals = [
   { chrom: "b", id: 0, start: 0, end: 60 },
   { chrom: "b", id: 1, start: 60, end: 100 },
 ];
-const schema = {
+const values = {
   length: "Mb",
   size: "Mb",
   start: "Mb",
@@ -43,7 +52,7 @@ const schema = {
 /** One box per chromosome, 30 px apart, in a 330 px wide chart: the boxes
  *  take 300 px, so 1 Mb is 1 px. */
 const boxes = (box: any) =>
-  chart(chroms, { schema, axes: false })
+  chart(typed(chroms, { values }), { axes: false })
     .flow(spread({ by: "chrom", dir: "x", spacing: 30 }))
     .mark(box)
     .toDisplayList({ w: 330, h: 100 });
@@ -68,7 +77,8 @@ async function main() {
     );
     check(
       "spread({ w: 'length' }) draws the same geometry",
-      JSON.stringify(geometry(viaLayer)) === JSON.stringify(geometry(viaSpread)),
+      JSON.stringify(geometry(viaLayer)) ===
+        JSON.stringify(geometry(viaSpread)),
       { layer: geometry(viaLayer), spread: geometry(viaSpread) }
     );
   }
@@ -78,7 +88,10 @@ async function main() {
     // A rect as long as the chromosome, in the box as long as it.
     for (const [name, box] of [
       ["layer", layer({ w: "length" }, [rect({ w: "length", h: 10 })])],
-      ["spread", spread({ dir: "y", w: "length" }, [rect({ w: "length", h: 10 })])],
+      [
+        "spread",
+        spread({ dir: "y", w: "length" }, [rect({ w: "length", h: 10 })]),
+      ],
     ] as const) {
       const widths = geometry(await boxes(box)).map((g) => g[2]);
       check(
@@ -92,7 +105,10 @@ async function main() {
       await boxes(
         spread({ dir: "y", w: "length" }, [
           chart()
-            .flow(join(segments, { on: "chrom" }), stack({ by: "start", dir: "x" }))
+            .flow(
+              join(segments, { on: "chrom" }),
+              stack({ by: "start", dir: "x" })
+            )
             .mark(rect({ w: "size", h: 10 })),
         ])
       )
@@ -138,9 +154,7 @@ async function main() {
     );
     check(
       "a box by count holds megabases at a scale of its own",
-      g.length === 2 &&
-        close(g[0][2], 75) &&
-        close(g[1][2], 225 / 2),
+      g.length === 2 && close(g[0][2], 75) && close(g[1][2], 225 / 2),
       g
     );
   }

@@ -78,7 +78,7 @@ baselines of its other children, so rows of centered stacks share one middle.
 A part that the data lacks takes no room, and the baseline falls on the
 boundary where the part would be. The stack finds that boundary from the order
 of the `by` column, so the column must declare its levels with
-`Domain.discrete(levels)` in the chart's `schema`. `Trait.diverging()` on the
+`Domain.discrete(levels)` in its `typed` entry. `Trait.diverging()` on the
 unit of the `by` column is `Baseline.at` at the midpoint of the column's order,
 and a stack over such a column takes no `baseline` option.
 

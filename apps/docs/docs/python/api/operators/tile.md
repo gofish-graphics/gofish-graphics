@@ -132,6 +132,10 @@ chart(country_populations).flow(
   calls.
 - A `tile` with no size of its own fills the shape its parent hands it: a
   cell of the `tile` around it, or the shape of an `enclose` around it.
+- The tiles' sizes are added, so a `size` read from a value of
+  [`typed`](/python/api/core/typed) rows with keys needs `Merge.sum` along
+  the tile's `by` (every key, when it is not a key), or it is the
+  `cannot-sum` error (see [typed › What reads the merges](/python/api/core/typed#what-reads-the-merges)).
 - In the combinator form, each child is applied to its row with
   `mark(d, key)` (see [Applying a mark to rows](/python/api/core/mark#applying-a-mark-to-rows)); chain `.label(accessor, ...)` on the mark to show
   a field's value on each tile. `size` in combinator form is an **explicit

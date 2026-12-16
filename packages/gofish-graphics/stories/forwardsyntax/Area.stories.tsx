@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/html";
 import { initializeContainer } from "../helper";
 import { unemployment } from "../../src/data/unemployment";
-import { chart, stack, Baseline } from "../../src/lib";
+import { chart, stack, Baseline, typed } from "../../src/lib";
 import { ribbon, line, group, Coord, Unit } from "../../src/lib";
 
 const meta: Meta = {
@@ -46,10 +46,9 @@ export const Basic: StoryObj<Args> = {
       (d) => d.series === "Construction"
     );
 
-    chart(construction, {
+    chart(typed(construction, { values: { date: Unit.time() } }), {
       w: args.w,
       h: args.h,
-      schema: { date: Unit.time() },
       axes: { x: { title: false }, y: { title: "Unemployed (thousands)" } },
     })
       .mark(ribbon({ x: "date", h: "count", opacity: 0.8 }))
@@ -73,10 +72,9 @@ export const Stacked: StoryObj<Args> = {
     const container = initializeContainer();
     const rows = unemployment.filter((d) => largest.includes(d.series));
 
-    chart(rows, {
+    chart(typed(rows, { values: { date: Unit.time() } }), {
       w: args.w,
       h: args.h,
-      schema: { date: Unit.time() },
       axes: { x: { title: false }, y: { title: "Unemployed (thousands)" } },
     })
       .flow(stack({ by: "series", dir: "y" }))
@@ -95,10 +93,9 @@ export const StackedMiddle: StoryObj<Args> = {
   render: (args: Args) => {
     const container = initializeContainer();
 
-    chart(unemployment, {
+    chart(typed(unemployment, { values: { date: Unit.time() } }), {
       w: args.w,
       h: args.h,
-      schema: { date: Unit.time() },
     })
       .flow(stack({ by: "series", dir: "y", baseline: Baseline.middle() }))
       .mark(ribbon({ x: "date", h: "count", fill: "series" }))
@@ -142,11 +139,10 @@ export const StackedPolar: StoryObj<Args> = {
       (d) => industries.includes(d.series) && d.date.startsWith("2009")
     );
 
-    chart(rows, {
+    chart(typed(rows, { values: { date: Unit.time() } }), {
       coord: Coord.clock(),
       w: args.w,
       h: args.h,
-      schema: { date: Unit.time() },
     })
       .flow(stack({ by: "series", dir: "y" }))
       .mark(ribbon({ x: "date", h: "count", fill: "series" }))
@@ -168,11 +164,10 @@ export const Polar: StoryObj<Args> = {
       (d) => industries.includes(d.series) && d.date.startsWith("2009")
     );
 
-    chart(rows, {
+    chart(typed(rows, { values: { date: Unit.time() } }), {
       coord: Coord.clock(),
       w: args.w,
       h: args.h,
-      schema: { date: Unit.time() },
     })
       .flow(group({ by: "series" }))
       .mark(ribbon({ x: "date", h: "count", fill: "series", opacity: 0.6 }))
@@ -190,7 +185,7 @@ export const Labeled: StoryObj<Args> = {
   args: { w: 560, h: 300 },
   render: (args: Args) => {
     const container = initializeContainer();
-    const schema = { date: Unit.time() };
+    const values = { date: Unit.time() };
     const construction = unemployment.filter(
       (d) => d.series === "Construction"
     );
@@ -198,10 +193,10 @@ export const Labeled: StoryObj<Args> = {
       (d) => d.series === "Finance" || d.series === "Information"
     );
 
-    chart(construction, { w: args.w, h: args.h, schema })
+    chart(typed(construction, { values }), { w: args.w, h: args.h })
       .mark(ribbon({ x: "date", h: "count", opacity: 0.4 }).label("series"))
       .layer(
-        chart(lines, { schema })
+        chart(typed(lines, { values }))
           .flow(group({ by: "series" }))
           .mark(
             line({ x: "date", y: "count", stroke: "series" }).label("series")
@@ -228,10 +223,9 @@ export const Layered: StoryObj<Args> = {
     const industries = ["Manufacturing", "Construction", "Finance"];
     const rows = unemployment.filter((d) => industries.includes(d.series));
 
-    chart(rows, {
+    chart(typed(rows, { values: { date: Unit.time() } }), {
       w: args.w,
       h: args.h,
-      schema: { date: Unit.time() },
       axes: { x: { title: false }, y: { title: "Unemployed (thousands)" } },
     })
       .flow(group({ by: "series" }))

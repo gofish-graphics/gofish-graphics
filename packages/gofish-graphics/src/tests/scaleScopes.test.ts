@@ -20,11 +20,13 @@ import {
   selectAll,
   Pattern,
   datum,
+  typed,
   field,
   Domain,
   Unit,
   Trait,
 } from "../lib";
+import type { TypedOptions } from "../lib";
 import { check, items, report } from "./testHelpers";
 import { GoFishNode } from "../ast/_node";
 import { createGradientScale } from "../ast/colorSchemes";
@@ -126,7 +128,9 @@ async function main() {
   {
     let message = "";
     try {
-      await panels({ scales: { snow: { domain: "independent" } } }).toDisplayList({
+      await panels({
+        scales: { snow: { domain: "independent" } },
+      }).toDisplayList({
         w: 300,
         h: 220,
       });
@@ -368,7 +372,10 @@ async function main() {
         .mark(
           chart({
             scales: {
-              quarter: { domain: "independent", color: Color.palette("tableau10") },
+              quarter: {
+                domain: "independent",
+                color: Color.palette("tableau10"),
+              },
             },
             axes: false,
             ...(legend === undefined ? {} : { legend }),
@@ -448,7 +455,10 @@ async function main() {
       .mark(
         chart({
           scales: {
-            temp: { domain: "independent", color: Color.gradient(["#ffffff", "#0000ff"]) },
+            temp: {
+              domain: "independent",
+              color: Color.gradient(["#ffffff", "#0000ff"]),
+            },
           },
         })
           .flow(spread({ by: "quarter", dir: "x" }))
@@ -540,10 +550,22 @@ async function main() {
       { quarter: "Q2", rain: 80, pop: 9e6 },
     ];
     const dl = await spread({ dir: "x", spacing: 10 }, [
-      chart(d, { w: 60, h: 60, scales: { continuous: { color: Color.gradient(["#eeeeff", "#0000ff"]) } } })
+      chart(d, {
+        w: 60,
+        h: 60,
+        scales: {
+          continuous: { color: Color.gradient(["#eeeeff", "#0000ff"]) },
+        },
+      })
         .flow(spread({ by: "quarter", dir: "x" }))
         .mark(rect({ h: 20, fill: "rain" })),
-      chart(d, { w: 60, h: 60, scales: { continuous: { color: Color.gradient(["#ffeeee", "#ff0000"]) } } })
+      chart(d, {
+        w: 60,
+        h: 60,
+        scales: {
+          continuous: { color: Color.gradient(["#ffeeee", "#ff0000"]) },
+        },
+      })
         .flow(spread({ by: "quarter", dir: "x" }))
         .mark(rect({ h: 20, fill: "pop" })),
     ]).toDisplayList({ w: 200, h: 100 });
@@ -611,7 +633,12 @@ async function main() {
       await chart(places, { w: 300, h: 200 })
         .flow(scatter({ by: "station", x: "east", y: "north" }))
         .mark(
-          chart({ w: 40, h: 40, axes: false, scales: { rain: { domain: "independent" } } })
+          chart({
+            w: 40,
+            h: 40,
+            axes: false,
+            scales: { rain: { domain: "independent" } },
+          })
             .flow(
               join(
                 rain.filter(() => false),
@@ -892,7 +919,11 @@ async function main() {
   // never take one color.
   {
     const p = (d: { k: string; v: number }[]) =>
-      chart(d, { w: 60, h: 60, scales: { discrete: { color: Color.palette("tableau10") } } })
+      chart(d, {
+        w: 60,
+        h: 60,
+        scales: { discrete: { color: Color.palette("tableau10") } },
+      })
         .flow(spread({ by: "k", dir: "x" }))
         .mark(rect({ h: "v", fill: "k" }));
     const dl = await spread({ dir: "x", spacing: 10 }, [
@@ -1421,11 +1452,10 @@ async function main() {
       { g: "b", id: 3, east: 0, north: 0 },
       { g: "b", id: 4, east: 20, north: 10 },
     ];
-    const dl = await chart(sites, {
-      w: 400,
-      h: 300,
-      schema: { east: "km", north: "km" },
-    })
+    const dl = await chart(
+      typed(sites, { values: { east: "km", north: "km" } }),
+      { w: 400, h: 300 }
+    )
       .flow(spread({ by: "g", dir: "x", spacing: 20 }))
       .mark((d: typeof sites) =>
         chart(d, { scales: "independent", axes: false })
@@ -1643,7 +1673,10 @@ async function main() {
     const blue = Color.gradient(["#ffffff", "#0000ff"]);
     const fillsBy = async (scales: any, fill: string) => {
       const dl = await chart(rain, { w: 200, h: 100, scales })
-        .flow(spread({ by: "station", dir: "x" }), stack({ by: "quarter", dir: "y" }))
+        .flow(
+          spread({ by: "station", dir: "x" }),
+          stack({ by: "quarter", dir: "y" })
+        )
         .mark(rect({ h: "rain", fill }))
         .toDisplayList({ axes: false, legend: false });
       return (items(dl) as any[])
@@ -1843,7 +1876,9 @@ async function statedDomains() {
       [...past]
     );
     const legend = textsOf(
-      await chart(scores, { scales: { pct: { domain: [0, 100], color: blue } } })
+      await chart(scores, {
+        scales: { pct: { domain: [0, 100], color: blue } },
+      })
         .flow(spread({ by: "task", dir: "x" }))
         .mark(rect({ w: 10, h: 10, fill: "pct" }))
         .toDisplayList({ axes: false })
@@ -1888,7 +1923,9 @@ async function statedDomains() {
   // the default is.
   {
     const def = heightsByPct(await bars(undefined));
-    const extent = heightsByPct(await bars({ pct: { domain: Domain.extent() } }));
+    const extent = heightsByPct(
+      await bars({ pct: { domain: Domain.extent() } })
+    );
     const nice = heightsByPct(
       await bars({ pct: { domain: Domain.extent().nice() } })
     );
@@ -1938,7 +1975,8 @@ async function statedDomains() {
   check(
     "Domain.extent() is { kind: extent } on the wire, .nice() adds rounded",
     JSON.stringify(Domain.extent()) === '{"kind":"extent"}' &&
-      JSON.stringify(Domain.extent().nice()) === '{"kind":"extent","rounded":true}'
+      JSON.stringify(Domain.extent().nice()) ===
+        '{"kind":"extent","rounded":true}'
   );
   // A malformed domain is an error naming what a domain takes.
   for (const domain of [
@@ -1961,9 +1999,9 @@ async function statedDomains() {
   }
   check(
     "a kind key's domain is an error",
-    (
-      await thrown(() => bars({ continuous: { domain: [0, 100] } }))
-    ).includes('"continuous" names a kind of values')
+    (await thrown(() => bars({ continuous: { domain: [0, 100] } }))).includes(
+      '"continuous" names a kind of values'
+    )
   );
 }
 
@@ -1982,15 +2020,14 @@ async function oneDomainPerField() {
     const over = createGradientScale(blue, [0, 95]);
     check(
       "a field on a bar's height and its fill: the gradient starts at 0",
-      f.get(40) === over(40) && f.get(95) === "#0000ff" && f.get(40) !== "#ffffff",
+      f.get(40) === over(40) &&
+        f.get(95) === "#0000ff" &&
+        f.get(40) !== "#ffffff",
       [...f]
     );
   }
   {
-    const f = fillsByKey(
-      await draw(rect({ w: 10, h: 10, fill: "v" })),
-      "v"
-    );
+    const f = fillsByKey(await draw(rect({ w: 10, h: 10, fill: "v" })), "v");
     check(
       "a field only on a fill keeps its own smallest to largest",
       f.get(40) === "#ffffff" && f.get(95) === "#0000ff",
@@ -2027,8 +2064,14 @@ async function midpoints() {
   const stops = ["#2166ac", "#f7f7f7", "#b2182b"];
   const anomalies = [-1.2, -0.5, 0, 0.5].map((a, i) => ({ year: `y${i}`, a }));
   const diverging = { a: Unit({ traits: [Trait.diverging(0)] }) };
-  const cells = (gradient: any, schema?: object, legend = false) =>
-    chart(anomalies, { schema, scales: { a: { color: gradient } } } as any)
+  const cells = (
+    gradient: any,
+    values?: TypedOptions["values"],
+    legend = false
+  ) =>
+    chart(typed(anomalies, { values }), {
+      scales: { a: { color: gradient } },
+    })
       .flow(spread({ by: "year", dir: "x" }))
       .mark(rect({ w: 10, h: 10, fill: "a" }))
       .toDisplayList({ legend, axes: false });
@@ -2078,18 +2121,15 @@ async function midpoints() {
     }),
     "a"
   );
-  check(
-    "a midpoint other than 0",
-    shifted.get(-0.5) === "#f7f7f7",
-    [...shifted]
-  );
+  check("a midpoint other than 0", shifted.get(-0.5) === "#f7f7f7", [
+    ...shifted,
+  ]);
   check(
     "a diverging field with a named scheme",
     (await cells(Color.gradient("blues"), diverging)) !== undefined
   );
   const kindKey = fillsByKey(
-    await chart(anomalies, {
-      schema: diverging,
+    await chart(typed(anomalies, { values: diverging }), {
       scales: { continuous: { color: Color.gradient(stops) } },
     })
       .flow(spread({ by: "year", dir: "x" }))
@@ -2127,12 +2167,14 @@ async function midpoints() {
     { q: "A", r: "meh", n: 2 },
     { q: "A", r: "yes", n: 4 },
   ];
-  const bars = (items(
-    await chart(votes, { w: 200, h: 100, schema: { r: likert } })
-      .flow(stack({ by: "r", dir: "x" }))
-      .mark(rect({ w: "n", h: 10 }))
-      .toDisplayList({ legend: false, axes: false })
-  ) as any[]).filter((i) => i.kind === "rect" && i.datum?.[0]?.r !== undefined);
+  const bars = (
+    items(
+      await chart(typed(votes, { values: { r: likert } }), { w: 200, h: 100 })
+        .flow(stack({ by: "r", dir: "x" }))
+        .mark(rect({ w: "n", h: 10 }))
+        .toDisplayList({ legend: false, axes: false })
+    ) as any[]
+  ).filter((i) => i.kind === "rect" && i.datum?.[0]?.r !== undefined);
   const meh = bars.find((b) => b.datum[0].r === "meh");
   const no = bars.find((b) => b.datum[0].r === "no");
   check(
@@ -2345,7 +2387,9 @@ async function nestedRanges() {
       )?.style?.fill;
     check(
       "a nested kind key colors its own subtree",
-      fillOf("B") === hues[1] && fillOf("A") === grays[1] && fillOf("C") === grays[1],
+      fillOf("B") === hues[1] &&
+        fillOf("A") === grays[1] &&
+        fillOf("C") === grays[1],
       ["A", "B", "C"].map(fillOf)
     );
   }
@@ -2367,7 +2411,11 @@ async function nestedRanges() {
     const fill = (items(dl) as any[]).find(
       (i) => i.kind === "rect" && i.datum?.[0]?.species === "Bass"
     )?.style?.fill;
-    check("a field's own entry comes before a nearer kind key", fill === grays[0], fill);
+    check(
+      "a field's own entry comes before a nearer kind key",
+      fill === grays[0],
+      fill
+    );
   }
 }
 
@@ -2443,7 +2491,9 @@ async function sizes() {
       .mark(circle({ area: "count" }))
       .toDisplayList({ axes: false, legend: false });
   const rowSizes = (dl: any) =>
-    (items(dl) as any[]).filter((i) => i.kind === "ellipse").map((i) => 2 * i.rx);
+    (items(dl) as any[])
+      .filter((i) => i.kind === "ellipse")
+      .map((i) => 2 * i.rx);
   const sizedRow = rowSizes(await row({ count: { size: 40 } }));
   check(
     "on a row of circles the largest is size wide, in a chart with a size",
@@ -2451,11 +2501,7 @@ async function sizes() {
     sizedRow
   );
   const freeRow = rowSizes(await row({ count: { size: 40 } }, {}));
-  check(
-    "and in a chart with none",
-    near(Math.max(...freeRow), 40),
-    freeRow
-  );
+  check("and in a chart with none", near(Math.max(...freeRow), 40), freeRow);
   const statedRow = rowSizes(
     await row({ count: { domain: [0, 160], size: 40 } })
   );
@@ -2465,7 +2511,11 @@ async function sizes() {
     statedRow
   );
   const statedRowR = rowSizes(
-    await chart(lakes, { w: 400, h: 200, scales: { count: { domain: [0, 80], size: 40 } } })
+    await chart(lakes, {
+      w: 400,
+      h: 200,
+      scales: { count: { domain: [0, 80], size: 40 } },
+    })
       .flow(spread({ by: "lake", dir: "x", spacing: 8 }))
       .mark(circle({ r: "count" }))
       .toDisplayList({ axes: false, legend: false })
@@ -2525,7 +2575,9 @@ async function sizes() {
   const nested = await thrown(() =>
     chart(lakes, { w: 300, h: 200 })
       .flow(spread({ by: "lake", dir: "x" }))
-      .mark(chart({ scales: { count: { size: 40 } } }).mark(rect({ h: "count" })))
+      .mark(
+        chart({ scales: { count: { size: 40 } } }).mark(rect({ h: "count" }))
+      )
       .toDisplayList({ axes: false, legend: false })
   );
   check(
@@ -2553,13 +2605,15 @@ async function sizes() {
     );
   }
   const shared = heights(
-    await bars({ count: { domain: [0, 80], size: 40, color: Color.gradient(["#fff", "#000"]) } })
+    await bars({
+      count: {
+        domain: [0, 80],
+        size: 40,
+        color: Color.gradient(["#fff", "#000"]),
+      },
+    })
   );
-  check(
-    "size, domain and color share one entry",
-    near(shared[1], 20),
-    shared
-  );
+  check("size, domain and color share one entry", near(shared[1], 20), shared);
 }
 
 /** A value that is a literal color is drawn as itself under every range,
@@ -2605,7 +2659,9 @@ async function literalColors() {
   );
   check(
     "a palette on a field of colors is an error",
-    message.includes("the values of `hex` are colors and are drawn as themselves"),
+    message.includes(
+      "the values of `hex` are colors and are drawn as themselves"
+    ),
     message
   );
   // A literal color starts as one and parses as one: "#1" and "#2" are
@@ -2640,12 +2696,12 @@ async function unitKeys() {
     { item: "a", price: 40, cost: 10, qty: 3 },
     { item: "b", price: 60, cost: 30, qty: 5 },
   ];
-  const twoCharts = (scales: object, schema: object) =>
+  const twoCharts = (scales: object, values: object) =>
     spread({ dir: "x" }, [
-      chart(prices, { w: 120, h: 100, schema, scales })
+      chart(typed(prices, { values } as any), { w: 120, h: 100, scales })
         .flow(spread({ by: "item", dir: "x" }))
         .mark(rect({ h: "price" })),
-      chart(prices, { w: 120, h: 100, schema, scales })
+      chart(typed(prices, { values } as any), { w: 120, h: 100, scales })
         .flow(spread({ by: "item", dir: "x" }))
         .mark(rect({ h: "cost" })),
     ]).toDisplayList({ w: 300, h: 140 });
@@ -2668,8 +2724,7 @@ async function unitKeys() {
     byColumn
   );
   const byColor = await thrown(() =>
-    chart(prices, {
-      schema: { qty: "pieces" },
+    chart(typed(prices, { values: { qty: "pieces" } }), {
       scales: { qty: { color: Color.gradient("blues") } },
     })
       .flow(spread({ by: "item", dir: "x" }))
@@ -2702,8 +2757,8 @@ async function unitKeys() {
     { team: "Reds", wins: 12, tone: "warm" },
     { team: "Blues", wins: 15, tone: "cool" },
   ];
-  const toneBars = (schema?: object) =>
-    chart(flags, { w: 200, h: 100, ...(schema ? { schema } : {}) })
+  const toneBars = (values?: TypedOptions["values"]) =>
+    chart(typed(flags, { values }), { w: 200, h: 100 })
       .flow(spread({ by: "team", dir: "x" }))
       .mark(rect({ h: "wins", fill: "tone" }))
       .toDisplayList({ axes: false, legend: false });
@@ -2728,7 +2783,11 @@ async function unitKeys() {
       .mark(rect({ h: "wins" }))
       .toDisplayList({ w: 200, h: 100 })
   );
-  check("a column named tone that is only split by is fine", splitOnly === "", splitOnly);
+  check(
+    "a column named tone that is only split by is fine",
+    splitOnly === "",
+    splitOnly
+  );
   // The theme's tone entry states a color only, so a plain tone column
   // drawn as a position is no ambiguity.
   const tonePosition = await thrown(() =>
@@ -2778,7 +2837,7 @@ async function unitKeys() {
     { t: "2024-02-01", instant: 4 },
   ];
   const instant = await thrown(() =>
-    chart(times, { schema: { t: Unit.time() } })
+    chart(typed(times, { values: { t: Unit.time() } }))
       .flow(scatter({ x: "t", y: "instant" }))
       .mark(circle({ r: 3 }))
       .toDisplayList({ w: 200, h: 100 })

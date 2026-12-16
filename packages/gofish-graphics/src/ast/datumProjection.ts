@@ -38,6 +38,7 @@ import {
   copyColumnTypes,
   getColumnTypes,
   orderByLevels,
+  type HasCells,
   type HasDomain,
 } from "./schema";
 import { describe } from "./calendar";
@@ -414,26 +415,30 @@ function domainOf(
 /** The cells `field(name).bin(a).bin(b)...` maps values to: the cells of the
  *  chain of bins (one per `bin` op, in order) over the column's domain, the
  *  one its type carries ({@link domainOf}), so every group of a split over
- *  the column has the same cells, whatever rows it holds. Memoized on the
- *  domain and the last `bin` op: an op is made by appending it to an
- *  expression, so the ops before it are always the same. */
+ *  the column has the same cells, whatever rows it holds. A column of cells
+ *  (`HasCells`, `Cell(c)`) is already binned by its cutting, so its chain
+ *  starts with it: `field(name)` alone is `field(x).bin(c)`, and a `.bin`
+ *  on it splits its cells. Memoized on the domain and the last bin (the
+ *  last `bin` op, else the column's `HasCells`): an op is made by appending
+ *  it to an expression, so the bins before it are always the same. */
 function domainCells(
   name: string,
   d: Record<string, any>[],
-  binOps: readonly Extract<FieldOp, { op: "bin" }>[]
+  binOps: readonly Extract<FieldOp, { op: "bin" }>[],
+  own: HasCells | undefined
 ): Cells {
   const where = `field("${name}").bin(...)`;
   const domain = domainOf(d, name, where);
   const build = () =>
     chainCells(
-      binStepsOf(binOps, where),
+      [...(own !== undefined ? [own.bin] : []), ...binStepsOf(binOps, where)],
       domain,
       columnType(d, name)?.HasUnit?.zone,
       where
     );
   return domain === undefined
     ? build()
-    : cellsMemo([domain], binOps[binOps.length - 1], name, build);
+    : cellsMemo([domain], binOps[binOps.length - 1] ?? own!, name, build);
 }
 
 const planeMemo = memoByDomains<PolygonCells>();
@@ -536,16 +541,19 @@ function binKey(
   const binOps = getFieldOps(by).filter(
     (o): o is Extract<FieldOp, { op: "bin" }> => o.op === "bin"
   );
-  if (binOps.length === 0) return undefined;
-  if (!isField(by))
+  // A column of cells (`Cell(c)`) is binned by its type.
+  const own = columnType(data, fieldNameOf(by))?.HasCells;
+  if (binOps.length === 0 && own === undefined) return undefined;
+  if (binOps.length > 0 && !isField(by))
     throw new Error(
       "field(...).bin() requires a field(name) accessor as `by`, not a function."
     );
-  const name = by.name;
+  const name = fieldNameOf(by)!;
   const { cells, cellOf } = domainCells(
     name,
     data as Record<string, any>[],
-    binOps
+    binOps,
+    own
   );
   return {
     cells,
@@ -732,8 +740,8 @@ export function splitEntries<T extends Record<string, any>>(
   }
   // A binned key's groups are its cells, in order, empty ones included
   // (`binEntries`). Any other key's are its values, in order of first
-  // appearance, or in the order of the column's levels when the chart's
-  // `schema` declares them (HasLevels). The groups have an order when the
+  // appearance, or in the order of the column's levels when the data's
+  // column types declare them (HasLevels). The groups have an order when the
   // levels are ordered (HasOrder). The ops below reorder from there.
   const binned = binKey(by, d);
   const column = fieldNameOf(by);

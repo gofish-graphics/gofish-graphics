@@ -55,7 +55,7 @@ takes `Curve.linear()`, `Curve.step()`, `Curve.monotone()` or
 `Curve.smooth()`.
 
 ```ts
-chart(unemployment, { schema: { date: Unit.time() } })
+chart(typed(unemployment, { values: { date: Unit.time() } }))
   .flow(group({ by: "series" }))
   .mark(ribbon({ x: "date", h: "count", fill: "series", opacity: 0.5 }));
 ```
@@ -65,7 +65,7 @@ stacked area. Each band keeps its thickness at every `x`, and sits on the
 bands before it. Outside its own rows a band has thickness 0.
 
 ```ts
-chart(unemployment, { schema: { date: Unit.time() } })
+chart(typed(unemployment, { values: { date: Unit.time() } }))
   .flow(stack({ by: "series", dir: "y" }))
   .mark(ribbon({ x: "date", h: "count", fill: "series" }));
 ```

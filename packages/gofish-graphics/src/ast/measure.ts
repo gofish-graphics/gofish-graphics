@@ -2,7 +2,8 @@
 // @wiki Underlying Space — /internals/core/underlying-space
 // </gofish-wiki>
 
-import type { ColumnType, HasUnit, UnitTraits } from "./schema";
+import type { ColumnType, ColumnTypes, HasUnit, UnitTraits } from "./schema";
+import { Diagnostics } from "./diagnostics";
 
 /**
  * Measures: what the values along an axis are amounts of, and in what unit.
@@ -11,7 +12,7 @@ import type { ColumnType, HasUnit, UnitTraits } from "./schema";
  * units of measure (and Siek and Vachharajani's gradual typing with
  * unification-based inference, 2008): a column whose
  * unit nobody declared has an UNKNOWN unit, a unit variable, which unifies
- * with anything. A declared unit (`Unit("USD")` or `"USD"` in a schema, `Unit.time()`'s
+ * with anything. A declared unit (`Unit("USD")` or `"USD"` in a `typed` entry, `Unit.time()`'s
  * "instant", the "count" of `.count()`) is concrete, and two different
  * concrete units on one shared axis are a type error ({@link MeasureClash};
  * the join itself is `joinUnits` in underlyingSpace.ts).
@@ -41,8 +42,8 @@ import type { ColumnType, HasUnit, UnitTraits } from "./schema";
  * occurrences meet their
  * traits meet by one rule ({@link meetUnitTraits}): unknown and known is
  * known, and two known definitions that disagree are a loud error. They
- * meet in two places: among the columns of one chart, when its schema is
- * applied (`applySchema` in schema.ts), and across the whole figure, in the
+ * meet in two places: among the columns of one chart, when its data is
+ * typed (`applySchema` in schema.ts), and across the whole figure, in the
  * type walk's {@link Units}. Every place that sums values checks the unit
  * of the values it sums ({@link checkSummable}).
  */
@@ -60,7 +61,7 @@ export type Quantity = {
    *  Absent: unknown, the variable `name`. */
   unit?: HasUnit;
   /** The column the values were read from, when they were read from one (a
-   *  count or a share was not): what a schema declares a unit for. */
+   *  count or a share was not): what `typed` declares a unit for. */
   column?: string;
   /** Set on the square root of an amount of a quantity, which an area
    *  channel hands its mark ({@link sqrtQuantity}): that quantity. */
@@ -69,6 +70,20 @@ export type Quantity = {
    *  unit: what computed them (`field("v").reduce(...)`). Their unit is
    *  unknown, and has no CanSum. */
   undeclared?: string;
+  /** The table the values' column was read from, when it declares its keys
+   *  (`typed`'s `keys`): their names and every column's type. The checks
+   *  that read merges (`ast/merge.ts`) find there how the column combines
+   *  along each key. Absent: the data declares no keys. */
+  table?: Table;
+};
+
+/** A table that declares its keys: the key columns' names, the names of
+ *  the values it declares (`typed`'s `values`, `TABLE_VALUES` in
+ *  schema.ts), and the column types it carries. */
+export type Table = {
+  readonly keys: readonly string[];
+  readonly values: readonly string[];
+  readonly types: ColumnTypes;
 };
 
 // A declared unit is a `HasUnit` (schema.ts): its `unit` says which units
@@ -129,29 +144,54 @@ export const PROBABILITY = {
 } satisfies HasUnit;
 
 /** The quantities {@link columnQuantity} has made, by column type and
- *  column: one object per column, so the marks that read a column share its
- *  quantity, and a list of quantities (`summands` in underlyingSpace.ts, the
- *  sums waiting in {@link Units}) holds it once. */
+ *  column, and by the table they were read from: one object per column, so
+ *  the marks that read a column share its quantity, and a list of
+ *  quantities (`summands` in underlyingSpace.ts, the sums waiting in
+ *  {@link Units}) holds it once. */
 const columnQuantities = new WeakMap<ColumnType, Map<string, Quantity>>();
+/** The quantity of an untyped column read from no declared table, by
+ *  column: it holds only the column's name, so one object per name. */
+const untypedQuantities = new Map<string, Quantity>();
+const tableQuantities = new WeakMap<
+  ColumnTypes,
+  WeakMap<readonly string[], Map<string, Quantity>>
+>();
+
+/** `m`'s entry for `k`, made by `make` the first time. */
+function getOrMake<K extends object, V>(
+  m: WeakMap<K, V>,
+  k: K,
+  make: () => V
+): V {
+  let v = m.get(k);
+  if (v === undefined) {
+    v = make();
+    m.set(k, v);
+  }
+  return v;
+}
 
 /** The {@link Quantity} of column `column`, whose type is `type`: its
- *  declared unit, with the unit's zone when its values are instants. */
+ *  declared unit, with the unit's zone when its values are instants, and
+ *  the table it was read from when that declares its keys. */
 export const columnQuantity = (
   column: string,
-  type: ColumnType | undefined
+  type: ColumnType | undefined,
+  table?: Table
 ): Quantity => {
-  if (type === undefined) return { name: column, column };
-  let byColumn = columnQuantities.get(type);
-  if (byColumn === undefined) {
-    byColumn = new Map();
-    columnQuantities.set(type, byColumn);
-  }
+  let byColumn: Map<string, Quantity> | undefined;
+  if (table !== undefined) {
+    const byKeys = getOrMake(tableQuantities, table.types, () => new WeakMap());
+    byColumn = getOrMake(byKeys, table.keys, () => new Map());
+  } else if (type === undefined) byColumn = untypedQuantities;
+  else byColumn = getOrMake(columnQuantities, type, () => new Map());
   let q = byColumn.get(column);
   if (q === undefined) {
     q = {
-      name: type.HasQuantity?.name ?? column,
+      name: type?.HasQuantity?.name ?? column,
       column,
-      ...(type.HasUnit !== undefined ? { unit: type.HasUnit } : {}),
+      ...(type?.HasUnit !== undefined ? { unit: type.HasUnit } : {}),
+      ...(table !== undefined ? { table } : {}),
     };
     byColumn.set(column, q);
   }
@@ -195,7 +235,7 @@ export const sqrtQuantity = (q: Quantity): Quantity => {
 };
 
 /** `xs` quoted and joined, for a message: `"a", "b"`. */
-const quoteList = (xs: readonly string[]): string =>
+export const quoteList = (xs: readonly string[]): string =>
   xs.map((x) => `"${x}"`).join(", ");
 
 /** Whether values of quantity `q` may be summed (#1197): its unit has
@@ -346,7 +386,7 @@ export class UnitVar {
   unit?: HasUnit;
   /** @internal at a root: the quantity names in the class. */
   names: string[];
-  /** @internal at a root: the columns in the class, the keys a schema
+  /** @internal at a root: the columns in the class, the keys `typed`
    *  declares their unit by. */
   columns: string[];
   /** @internal at a root: whether some mark draws one value of the class as
@@ -509,6 +549,10 @@ export const unitKey = (unit: UnitTerm): string =>
  * the walk meets them does not matter.
  */
 export class Units {
+  /** The render's findings (`RenderSession.diagnostics`): the checks the
+   *  walk runs on a sum record their notes here. */
+  constructor(readonly diagnostics: Diagnostics = new Diagnostics()) {}
+
   private readonly vars = new Map<string, UnitVar>();
   /** Each unit's traits as its occurrences have met so far, by name. */
   private readonly definitions = new Map<string, UnitOccurrence>();
@@ -749,15 +793,15 @@ export class MeasureClash extends Error {
         ? "This chart combines"
         : `The ${axisName ?? (site.axis === 0 ? "x" : "y")} axis combines`;
     const side = (s: ClashSide) => `"${s.unit}" (${quoteList(s.names)})`;
-    // A schema declares a unit by column, so the example names a column of
-    // one side, given the other side's unit. A side with no column is a
-    // count or a share, whose unit no schema declares.
+    // A unit is declared by column (`typed`), so the example names a column
+    // of one side, given the other side's unit. A side with no column is a
+    // count or a share, whose unit no column declares.
     const [named, other] = a.columns.length > 0 ? [a, b] : [b, a];
     const same =
       named.columns.length > 0
         ? `If they are the same kind of quantity, declare the same unit for ` +
-          `their columns in the chart's schema, e.g. ` +
-          `schema: { "${named.columns[0]}": "${other.unit}" }.\n`
+          `their columns with typed, e.g. ` +
+          `typed(rows, { values: { "${named.columns[0]}": "${other.unit}" } }).\n`
         : "";
     return (
       `${subject} two different units, ${side(a)} and ${side(b)} ` +

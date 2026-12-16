@@ -55,7 +55,7 @@ export const ConnectedDotsPerGroup: StoryObj<Args> = {
 };
 
 // Hourly temperatures from Feb 28 00:00 to Mar 2 12:00, 2024 (UTC), as JS
-// Dates: a Date column is a time without a schema entry.
+// Dates: a Date column is a time without a `typed` entry.
 const readings = (() => {
   const start = Date.UTC(2024, 1, 28);
   const out: { time: Date; temp: number }[] = [];

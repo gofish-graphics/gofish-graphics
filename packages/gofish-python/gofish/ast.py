@@ -132,18 +132,10 @@ class Operator:
 class DeriveOperator(Operator):
     """Operator for deriving new data via Python function."""
 
-    def __init__(
-        self,
-        fn: Callable,
-        schema: Optional[dict] = None,
-    ):
+    def __init__(self, fn: Callable):
         super().__init__("derive")
         self.fn = fn
         self.lambda_id = str(uuid.uuid4())
-        # The column types of the result (``derive(fn, schema={...})``), in
-        # the wire form of a chart's ``schema``; JS applies them to the rows
-        # the callback returns.
-        self.schema = schema
 
     def translate(
         self,
@@ -152,7 +144,7 @@ class DeriveOperator(Operator):
         y: Optional[float] = None,
     ) -> "DeriveOperator":
         """Translate a derived operator while preserving its lambda handle."""
-        new_op = DeriveOperator(self.fn, self.schema)
+        new_op = DeriveOperator(self.fn)
         new_op.lambda_id = self.lambda_id
         new_op._labels = list(self._labels)
         new_op._translate = {
@@ -181,14 +173,12 @@ class DeriveOperator(Operator):
         )
 
     def to_dict(self, payload: "_Payload") -> dict:
-        """The lambda id (+ the result's schema, if any). ``payload`` records
-        the callback, which answers with the rows ``fn`` returns."""
+        """The lambda id. ``payload`` records the callback, which answers
+        with the rows ``fn`` returns (typed, if it returns ``typed(...)``)."""
         out = {
             "type": "derive",
             "lambdaId": payload.callback(self.lambda_id, _table_reply(self.fn)),
         }
-        if self.schema is not None:
-            out["schema"] = self.schema
         if self._translate:
             out["translate"] = self._translate
         return out
@@ -905,19 +895,20 @@ class Mark(_Root):
         axes: Optional[Any] = None,
         legend: Optional[Any] = None,
         debug: bool = False,
+        strict: bool = False,
     ):
         """
         Render this Mark directly (no Chart wrapper) — mirrors the JS storybook
         pattern `spread({...}, [marks]).render(container, {w, h})`.
 
         The options are the JS ``.render(container, options)`` options
-        (``w``, ``h``, ``axes``, ``legend``, ``debug``); one left
+        (``w``, ``h``, ``axes``, ``legend``, ``debug``, ``strict``); one left
         unset (``None``) takes its default.
 
         Returns a GoFishChartWidget; in a notebook this auto-displays.
         """
         return _render_widget(
-            self, w=w, h=h, axes=axes, legend=legend, debug=debug
+            self, w=w, h=h, axes=axes, legend=legend, debug=debug, strict=strict
         )
 
     def save(
@@ -928,10 +919,11 @@ class Mark(_Root):
         axes: Optional[Any] = None,
         legend: Optional[Any] = None,
         debug: bool = False,
+        strict: bool = False,
     ):
         """Save this mark's render to ``path`` (see ``ChartBuilder.save``)."""
         widget = self.render(
-            w=w, h=h, axes=axes, legend=legend, debug=debug
+            w=w, h=h, axes=axes, legend=legend, debug=debug, strict=strict
         )
         widget.save(path)
         return widget
@@ -1763,6 +1755,7 @@ class ChartBuilder(_Root):
         axes: Optional[Any] = None,
         legend: Optional[Any] = None,
         debug: bool = False,
+        strict: bool = False,
     ):
         """
         Render the chart as an anywidget for Jupyter notebooks.
@@ -1780,6 +1773,9 @@ class ChartBuilder(_Root):
                 Leave unset for the default; a ``chart()`` ``legend`` option
                 wins over this one.
             debug: Whether to enable debug mode
+            strict: Whether a note the checks find (``widget.diagnostics``),
+                such as a sum of a number whose merge is not declared, is
+                an error instead (the JS render option ``strict``)
 
         Returns:
             GoFishChartWidget instance that will display in Jupyter
@@ -1796,7 +1792,7 @@ class ChartBuilder(_Root):
         if self._mark is None:
             raise ValueError("Chart must have a mark before rendering")
         return _render_widget(
-            self, w=w, h=h, axes=axes, legend=legend, debug=debug
+            self, w=w, h=h, axes=axes, legend=legend, debug=debug, strict=strict
         )
 
     def save(
@@ -1807,6 +1803,7 @@ class ChartBuilder(_Root):
         axes: Optional[Any] = None,
         legend: Optional[Any] = None,
         debug: bool = False,
+        strict: bool = False,
     ):
         """Save the rendered chart to ``path`` (format inferred from the
         extension — ``.svg`` today; PNG/HTML tracked in #578).
@@ -1820,7 +1817,7 @@ class ChartBuilder(_Root):
             >>> chart(data).mark(rect(h="y")).save("chart.svg")
         """
         widget = self.render(
-            w=w, h=h, axes=axes, legend=legend, debug=debug
+            w=w, h=h, axes=axes, legend=legend, debug=debug, strict=strict
         )
         widget.save(path)
         return widget
@@ -2133,29 +2130,24 @@ def stack(
     return Operator("stack", **_stack_opts(**options))
 
 
-def derive(fn: Callable, *, schema: Optional[dict] = None) -> DeriveOperator:
+def derive(fn: Callable) -> DeriveOperator:
     """
     Derive operator - apply a Python function to transform data.
 
     Args:
         fn: Function that takes the list of rows and returns the new list of
             rows (a list of dicts, ``None``, or a dataframe). It returns a
-            list even for one row: ``lambda d: [d[0]]``, not ``d[0]``.
-        schema: Column types of the result, keyed by column name, as in
-            ``chart(data, schema={...})``: a ``Unit`` (``Unit.time(zone=...)``
-            for a time), a unit's name, a column record
-            ``{"name": ..., "unit": ...}``, e.g.
-            ``Unit(domain=Domain.discrete(levels), traits=[Trait.ordered()])``.
-            Without it, a result column keeps the
-            type it had in the input while its values still fit it, a
-            datetime column is a time, and any other column has no type. A
-            ``schema`` entry overrides those and converts the column's
-            values, as a chart's schema does.
+            list even for one row: ``lambda d: [d[0]]``, not ``d[0]``. A
+            result column keeps the type it had in the input while its
+            values still fit it, a datetime column is a time, and any other
+            column has no type. To type the result's columns, return
+            ``typed(rows, values={...})``: its entries override those and
+            convert the column's values, as a chart's are.
 
     Returns:
         DeriveOperator object
     """
-    return DeriveOperator(fn, None if schema is None else _schema_wire(schema))
+    return DeriveOperator(fn)
 
 
 def group(*, by: Union[str, "FieldAccessor"], **options: Any) -> Operator:
@@ -2179,7 +2171,11 @@ def group(*, by: Union[str, "FieldAccessor"], **options: Any) -> Operator:
 def partition(
     *,
     by: Union[
-        "FieldAccessor", Dict[str, "FieldAccessor"], "StructAccessor", DistAccessor
+        str,
+        "FieldAccessor",
+        Dict[str, Union[str, "FieldAccessor"]],
+        "StructAccessor",
+        DistAccessor,
     ],
     dir: Optional[str] = None,
     **options: Any,
@@ -2192,7 +2188,7 @@ def partition(
     keeps its place. A mark with no size of its own fills its cell, and a mark
     with a size of its own is centered in it.
 
-        chart(daily, schema={"date": Unit.time()}).flow(
+        chart(typed(daily, values={"date": Unit.time()})).flow(
             partition(by=field("date").bin(Calendar.month), dir="x")
         ).mark(rect(h=field("value").sum()))
 
@@ -2217,9 +2213,11 @@ def partition(
 
     Args:
         by: A key that has a region: a binned field, ``field(x).bin(...)``,
-            a dict of one per axis, ``{"x": ..., "y": ...}``, or a binned
-            struct, ``struct(x=..., y=...).bin(...)``. A plain field, or a
-            struct with no bin, has no region and is an error.
+            the name of a column typed ``Cell(...)`` (already binned), a dict
+            of one per axis, ``{"x": ..., "y": ...}``, or a binned struct,
+            ``struct(x=..., y=...).bin(...)``. A field that is neither
+            binned nor typed ``Cell(...)``, or a struct with no bin, has no
+            region and is an error.
         dir: The axis to divide: ``"x"``, ``"y"``, or an axis name the
             enclosing coordinate space declares. Required with a single key,
             and not allowed with a key per axis.
@@ -2231,17 +2229,13 @@ def partition(
     """
 
     def check_key(key: Any) -> None:
-        if not (
-            isinstance(key, FieldAccessor)
-            and any(op.get("op") == "bin" for op in key.get("ops", []))
-        ):
-            name = key["name"] if isinstance(key, FieldAccessor) else key
+        # A field is a key with a region when it is binned or its column is
+        # typed Cell(...). The column's type is on the data, which a
+        # partition does not see, so the render checks it.
+        if not isinstance(key, (str, FieldAccessor)):
             raise ValueError(
                 f"partition: `by` must be a key that has a region, such as "
-                f'field("{name}").bin(Calendar.month) or '
-                f'field("{name}").bin(Binning.step(1)). Each group is placed in its '
-                f"cell, so the key must say what the cells are. To give each "
-                f"value an equal slot instead, use spread(by=..., dir=...)."
+                f'field("date").bin(Calendar.month), got {key!r}.'
             )
 
     if isinstance(by, DistAccessor):
@@ -2783,7 +2777,7 @@ class Unit:
 
         USD = Unit("USD", traits=[Trait.summable()])
         Likert = Unit(domain=Domain.discrete(LEVELS), traits=[Trait.diverging()])
-        chart(ledger, schema={"balance": {"name": "Balance", "unit": USD}})
+        chart(typed(ledger, values={"balance": {"name": "Balance", "unit": USD}}))
 
     Its name is its identity: two units are the same when their names are
     equal. Its ``domain`` (``Domain.discrete(levels)``) is which values it
@@ -2862,7 +2856,7 @@ class Unit:
         A value may be an ISO 8601 string (``"2024-03-05"`` is the start of
         that day in ``zone``; a string without an offset is a wall-clock time
         in ``zone``), a datetime, or epoch milliseconds. A pandas or polars
-        datetime column is a time without a schema entry. An axis over the
+        datetime column is a time without a ``typed`` entry. An axis over the
         column labels its ticks with calendar cells (see ``Calendar``).
         Instants do not add up; a difference of two is a ``Unit.duration``.
         """
@@ -2926,10 +2920,13 @@ _TRAIT_NAMES = (
     "HasQuantity",
     "HasDomain",
     "HasInteger",
+    "HasCells",
+    "HasMerge",
+    "HasPer",
 )
 
 # The keys a column record takes: JS ``ColumnRecord`` in schema.ts.
-_RECORD_KEYS = ("name", "unit")
+_RECORD_KEYS = ("name", "unit", "merge", "per")
 
 
 def _unit_type(unit: Union[Unit, str]) -> Dict[str, Any]:
@@ -2941,18 +2938,67 @@ def _unit_type(unit: Union[Unit, str]) -> Dict[str, Any]:
     return copy.deepcopy(unit._type)
 
 
+class Cell:
+    """The type of a column of cells: a column already binned by the cutting
+    ``bin``, a Calendar value, a product of them (a list), or a ``Binning``
+    call, as ``field(x).bin`` takes it. ``field(x).bin(c)`` yields a key of
+    type ``Cell(c)``, so a column typed ``Cell(c)`` splits, labels and
+    orders as ``field(x).bin(c)`` does::
+
+        typed(sales, keys={"month": Cell([Calendar.year, Calendar.month])})
+
+    Each value names the cell that holds it: any instant in the cell for a
+    calendar cutting (``"2026-01"``, ``"2026-01-15"``, a datetime), any
+    number in it for a ``Binning``. A calendar ``Cell`` is a time in UTC.
+    Mirrors JS ``Cell(bin)`` in schema.ts."""
+
+    __slots__ = ("_type", "_spelling")
+
+    def __init__(self, bin: Any):
+        wire = _bin_step_wire(bin, "Cell")
+        from ._generated import _OPTION_TYPES
+
+        calendar = isinstance(wire, list) or wire.get("kind") in _OPTION_TYPES[
+            "Calendar"
+        ][2]
+        object.__setattr__(
+            self,
+            "_type",
+            {
+                "HasCells": {"bin": wire},
+                **(Unit.time().type if calendar else {}),
+            },
+        )
+        object.__setattr__(self, "_spelling", repr(bin))
+
+    @property
+    def type(self) -> Dict[str, Any]:
+        """The traits of a column of these cells, as the wire writes them:
+        JS ``CellDefinition.type``."""
+        return copy.deepcopy(self._type)
+
+    def __setattr__(self, key: str, value: Any) -> None:
+        raise AttributeError("Cell is immutable.")
+
+    def __repr__(self) -> str:
+        return f"Cell({self._spelling})"
+
+
 def _column_type_of(column: str, entry: Any) -> Dict[str, Any]:
-    """The record of traits a schema entry stands for, the wire form: a
-    unit's, a column record's, or a wire record as is.
-    JS ``traitsOf`` in schema.ts, with the same messages, code spelled in
-    Python."""
-    who = f'schema: column "{column}"'
+    """The record of traits a ``keys`` or ``values`` entry stands for, the
+    wire form: a unit's, a cell's, a column record's, or a wire record as is
+    (``{}`` for a key with no type). JS ``traitsOf`` in schema.ts, with the
+    same messages, code spelled in Python."""
+    who = f'typed: column "{column}"'
     if isinstance(entry, (Unit, str)):
         return _unit_type(entry)
+    if isinstance(entry, Cell):
+        return entry.type
     if not isinstance(entry, dict):
         raise TypeError(
             f"{who} has the entry {entry!r}. A column's entry is a Unit, a "
-            "unit's name, or a column record {\"name\": ..., \"unit\": ...}."
+            "unit's name, a Cell, or a column record "
+            "{\"name\": ..., \"unit\": ...}."
         )
     if all(k in _TRAIT_NAMES for k in entry):
         return dict(entry)
@@ -2961,11 +3007,13 @@ def _column_type_of(column: str, entry: Any) -> Dict[str, Any]:
         keys = ", ".join(json.dumps(k, ensure_ascii=False) for k in unknown)
         raise TypeError(
             f"{who} has the unknown {'key' if len(unknown) == 1 else 'keys'} "
-            f'{keys}. A column record takes name and unit: {{"name": "Pay", '
-            '"unit": Unit("USD")}.'
+            f"{keys}. A column record takes name, unit, merge and per: "
+            '{"name": "Pay", "unit": Unit("USD")}.'
         )
     name = entry.get("name")
     unit = entry.get("unit")
+    merge = entry.get("merge")
+    per = entry.get("per")
     if name is not None and not isinstance(name, str):
         raise TypeError(f"{who} has the name {name!r}, which is not text.")
     if unit is not None and not isinstance(unit, (Unit, str)):
@@ -2973,19 +3021,144 @@ def _column_type_of(column: str, entry: Any) -> Dict[str, Any]:
             f"{who} has the unit {unit!r}, which is neither a Unit nor a "
             "unit's name."
         )
+    if merge is not None and not isinstance(merge, dict):
+        raise TypeError(
+            f"{who} has the merge {merge!r}. A value's merge is one Merge for "
+            'every key, "merge": Merge.max, or a dict of them by key name, '
+            '"merge": {"month": Merge.none("overlapping")}.'
+        )
+    if per is not None and not isinstance(per, str):
+        raise TypeError(
+            f"{who} has the per {per!r}. per names the value column that is "
+            'its bottom: "per": "sold".'
+        )
     return {
         **({"HasQuantity": {"name": name}} if name is not None else {}),
         **(_unit_type(unit) if unit is not None else {}),
+        # A Merge is a dict already in its wire form (a bare kind too), and
+        # the JS side checks the merges against the whole table.
+        **({"HasMerge": {"merge": _merge_wire(merge)}} if merge is not None else {}),
+        **({"HasPer": {"per": per}} if per is not None else {}),
     }
 
 
-def _schema_wire(schema: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
-    """A chart's (or a derive's) ``schema`` as the wire carries it: each
-    entry's record of traits (``_column_type_of``), as JS ``schemaToWire``
-    writes it."""
-    if not isinstance(schema, dict):
-        raise TypeError(f"schema must be a dict of column types, got {schema!r}")
-    return {column: _column_type_of(column, e) for column, e in schema.items()}
+def _merge_wire(merge: Dict[str, Any]) -> Dict[str, Any]:
+    """A value's ``merge`` as the wire writes it: one Merge, or a dict of
+    them by key name, each a plain dict (a bare kind is a dict subclass)."""
+    if isinstance(merge.get("kind"), str):
+        return dict(merge)
+    return {k: dict(m) if isinstance(m, dict) else m for k, m in merge.items()}
+
+
+class Typed:
+    """Rows with the types of their columns, what ``typed`` returns: the
+    rows as they were given (a list, a dataframe, ...), ``keys``, the
+    records of the columns that together pick out one row (``None`` when
+    the keys are not declared, ``{}`` when no column does), and ``values``,
+    the records of the other typed columns, each as the wire carries it.
+    ``chart`` and a ``derive``'s result send them together: the table of the
+    rows, and the types on the reference to it. Mirrors the typed copy JS
+    ``typed`` returns."""
+
+    __slots__ = ("rows", "keys", "values")
+
+    def __init__(
+        self,
+        rows: Any,
+        values: Dict[str, Dict[str, Any]],
+        keys: Optional[Dict[str, Dict[str, Any]]] = None,
+    ):
+        self.rows = rows
+        self.keys = keys
+        self.values = values
+
+    def __repr__(self) -> str:
+        keys = "" if self.keys is None else f", keys={self.keys!r}"
+        return f"typed({self.rows!r}{keys}, values={self.values!r})"
+
+
+def _entries_of(group: str, given: Any) -> Dict[str, Any]:
+    if given is None:
+        return {}
+    if not isinstance(given, dict):
+        raise TypeError(
+            f"typed: {group} must be a dict of column types, keyed by column "
+            f"name, got {given!r}"
+        )
+    return given
+
+
+def typed(
+    rows: Any,
+    *,
+    keys: Optional[Dict[str, Any]] = None,
+    values: Optional[Dict[str, Any]] = None,
+) -> Typed:
+    """``rows``, typed: the types of their columns, written on the data.
+    Mirrors JS ``typed(rows, { keys, values })``::
+
+        chart(typed(rows, values={"date": Unit.time()}))
+        chart(typed(survey, values={"response": Likert}))
+        chart(typed(stock, keys={"warehouse": {}, "month": Cell(Calendar.month)}))
+        derive(lambda d: typed(summarize(d), values={"day": Unit.time()}))
+
+    Args:
+        rows: The rows: a list of dicts, a dataframe, or rows already typed,
+            whose types the new ones are written over, and whose keys they
+            keep unless ``keys`` is given.
+        keys: The columns that together pick out one row, keyed by column
+            name, each with its type: what a ``values`` entry takes, a
+            ``Cell(...)`` for a column of cells, or ``{}`` for no type. With
+            one key or more, the rows must be unique on the keys. ``{}``
+            says no column picks out a row. Left out, the keys are not
+            declared and nothing is checked.
+        values: The types of the columns that hold the rows' values, keyed by
+            column name: a ``Unit`` (``Unit.time(zone=...)`` for a time), a
+            unit's name (``"km²"``), a ``Cell(...)``, or a column record
+            ``{"name": ..., "unit": ..., "merge": ..., "per": ...}``.
+            ``merge`` is how the value's entries from two cells of a key
+            combine: one ``Merge`` for every key, or a dict of them by key
+            name, where a key it does not name sums. ``per`` names the value
+            column that is the value's bottom, and takes no ``merge``. A
+            column is a key or a value, not both.
+
+    Returns:
+        The rows with their column types, which ``chart`` takes as data and
+        a ``derive`` function may return.
+    """
+    key_entries = _entries_of("keys", keys)
+    value_entries = _entries_of("values", values)
+    inherited = (
+        {**(rows.keys or {}), **rows.values} if isinstance(rows, Typed) else {}
+    )
+    key_names = (
+        list(key_entries)
+        if keys is not None
+        else list(rows.keys)
+        if isinstance(rows, Typed) and rows.keys is not None
+        else None
+    )
+    both = [c for c in value_entries if key_names is not None and c in key_names]
+    if both:
+        names = ", ".join(f'"{c}"' for c in both)
+        raise TypeError(
+            f"typed: {names} {'is' if len(both) == 1 else 'are'} in both keys "
+            "and values. A key picks out a row and a value says something "
+            "about it, so a column is one or the other."
+        )
+    types = {
+        **inherited,
+        **{c: _column_type_of(c, e) for c, e in key_entries.items()},
+        **{c: _column_type_of(c, e) for c, e in value_entries.items()},
+    }
+    base = rows.rows if isinstance(rows, Typed) else rows
+    if key_names is None:
+        return Typed(base, types)
+    return Typed(
+        base,
+        {c: t for c, t in types.items() if c not in key_names},
+        {c: types.get(c, {}) for c in key_names},
+    )
 
 
 # Color helpers (the scales themselves are the `Color` family, color.py)
@@ -3431,25 +3604,8 @@ class FieldAccessor(dict):
         empty cells are kept. Valid only in a `by` (domain) slot. Emits the
         wire op ``{"op": "bin", "partition": ...}``, one per ``.bin``."""
         op: dict = {"op": "bin"}
-        if isinstance(partition, (list, tuple)):
-            from ._generated import _OPTION_TYPES, _to_wire
-
-            calendar = _OPTION_TYPES["Calendar"]
-            if len(partition) < 2 or not all(
-                isinstance(p, dict) and p.get("kind") in calendar[2]
-                for p in partition
-            ):
-                raise TypeError(
-                    "field(...).bin: a product of bins is a list of two or more "
-                    "Calendar values, e.g. [Calendar.year, Calendar.month]; got "
-                    f"{partition!r}."
-                )
-            op["partition"] = [
-                _to_wire(calendar, p, f"field(...).bin[{i}]")
-                for i, p in enumerate(partition)
-            ]
-        elif partition is not None:
-            op["partition"] = _check_bin("field", partition, "field(...).bin")
+        if partition is not None:
+            op["partition"] = _bin_step_wire(partition, "field(...).bin")
         return self._with_op(op)
 
     def drop_nulls(self) -> "FieldAccessor":
@@ -3732,8 +3888,8 @@ def field(name: str) -> FieldAccessor:
     trichotomy). Equivalent to passing a bare field-name string. Use it when
     a field name could be read as a literal, or to chain a pipeline.
 
-    A column's unit is declared in the chart's schema
-    (``Unit("USD")``), not here. A column with no declared unit may
+    A column's unit is declared on the data with ``typed``
+    (``typed(rows, values={"col": Unit("USD")})``), not here. A column with no declared unit may
     share an axis with any other.
 
     The returned `FieldAccessor` is chainable, mirroring JS's
@@ -3797,6 +3953,30 @@ def chunk(size: int) -> ChunkKey:
     if isinstance(size, bool) or not isinstance(size, int) or size < 1:
         raise ValueError(f"chunk(size): size must be a positive integer, got {size!r}")
     return ChunkKey({"type": "chunk", "size": size})
+
+
+def _bin_step_wire(partition: Any, where: str) -> Any:
+    """The wire form of the cutting a field is binned by: a Calendar value,
+    a ``Binning`` call, or a product of two or more Calendar values (a
+    list), as ``field(x).bin`` and ``Cell`` take it. JS ``checkBinStep``
+    in cells.ts."""
+    from ._generated import _OPTION_TYPES, _to_wire
+
+    if isinstance(partition, (list, tuple)):
+        calendar = _OPTION_TYPES["Calendar"]
+        if len(partition) < 2 or not all(
+            isinstance(p, dict) and p.get("kind") in calendar[2]
+            for p in partition
+        ):
+            raise TypeError(
+                f"{where}: a product of bins is a list of two or more "
+                "Calendar values, e.g. [Calendar.year, Calendar.month]; got "
+                f"{partition!r}."
+            )
+        return [
+            _to_wire(calendar, p, f"{where}[{i}]") for i, p in enumerate(partition)
+        ]
+    return _check_bin("field", partition, where)
 
 
 def _check_bin(key: str, value: Any, where: str) -> Dict[str, Any]:
@@ -4270,29 +4450,28 @@ def chart(
 
         spread(by="species", dir="x", axes={"x": True, "y": False})
 
-    ``schema`` declares column types, keyed by column name (see ``Unit``,
-    ``Domain`` and ``Trait``):
+    The data's column types are written on the data with ``typed`` (see
+    ``Unit``, ``Domain`` and ``Trait``):
 
         Likert = Unit(domain=Domain.discrete(LEVELS), traits=[Trait.diverging()])
-        chart(survey, schema={"response": Likert})
-        chart(ledger, schema={"balance": {"name": "Balance", "unit": USD}})
+        chart(typed(survey, values={"response": Likert}))
+        chart(typed(ledger, values={"balance": {"name": "Balance", "unit": USD}}))
 
     Keys inside the per-axis dict are snake_case like every kwarg; an
     unknown key (such as the old flat ``"label_angle"``) raises TypeError
     naming the keys it takes.
 
     Args:
-        data: Input data, or `ref(name)` / `select_all(name)` for cross-chart
-            layer references
+        data: Input data (rows, or rows with their column types,
+            ``typed(...)``), or `ref(name)` / `select_all(name)` for
+            cross-chart layer references
         **options: Chart options as keywords — ``w``, ``h``, ``coord``,
-            ``axes``, ``legend``, ``padding``, ``scales``, ``effect``, ``schema``. Any
-            other keyword raises TypeError.
+            ``axes``, ``legend``, ``padding``, ``background``, ``scales``,
+            ``effect``. Any other keyword raises TypeError.
 
     Returns:
         ChartBuilder instance
     """
-    if options.get("schema") is not None:
-        options["schema"] = _schema_wire(options["schema"])
     return ChartBuilder(data, _chart_opts(**options) or None)
 
 
@@ -4333,7 +4512,16 @@ class _Payload:
         self._names: Dict[str, str] = {}
 
     def table(self, data: Any) -> dict:
-        """The data IR of a chart over ``data``: its table's id."""
+        """The data IR of a chart over ``data``: its table's id, and, for
+        rows ``typed(...)``, their column types (``keys``, when declared,
+        and ``values``, when any). The types are on the reference, so the
+        same rows typed two ways are one table."""
+        if isinstance(data, Typed):
+            return {
+                **self.table(data.rows),
+                **({"keys": data.keys} if data.keys is not None else {}),
+                **({"values": data.values} if data.values else {}),
+            }
         table_id = self._ids.get(id(data))
         if table_id is None:
             table_id = f"t{len(self._ids)}"
@@ -4537,6 +4725,7 @@ def _render_widget(
     axes: Optional[Any],
     legend: Optional[Any],
     debug: bool,
+    strict: bool,
 ):
     """Render ``root`` as a notebook widget: its document and the callbacks
     it names. The options are the JS ``.render(container, options)``
@@ -4552,6 +4741,7 @@ def _render_widget(
         axes=axes,
         legend=legend,
         debug=debug,
+        strict=strict,
     )
 
 
@@ -4595,6 +4785,7 @@ class LayerBuilder(_Root):
         axes: Optional[Any] = None,
         legend: Optional[Any] = None,
         debug: bool = False,
+        strict: bool = False,
     ):
         """
         Render the chain as an anywidget for Jupyter notebooks.
@@ -4612,12 +4803,15 @@ class LayerBuilder(_Root):
                 Leave unset for the default; a ``chart()`` ``legend`` option
                 wins over this one.
             debug: Whether to enable debug mode
+            strict: Whether a note the checks find (``widget.diagnostics``),
+                such as a sum of a number whose merge is not declared, is
+                an error instead (the JS render option ``strict``)
 
         Returns:
             GoFishChartWidget instance that will display in Jupyter
         """
         return _render_widget(
-            self, w=w, h=h, axes=axes, legend=legend, debug=debug
+            self, w=w, h=h, axes=axes, legend=legend, debug=debug, strict=strict
         )
 
     def save(
@@ -4628,10 +4822,11 @@ class LayerBuilder(_Root):
         axes: Optional[Any] = None,
         legend: Optional[Any] = None,
         debug: bool = False,
+        strict: bool = False,
     ):
         """Save the chain's render to ``path`` (see ``ChartBuilder.save``)."""
         widget = self.render(
-            w=w, h=h, axes=axes, legend=legend, debug=debug
+            w=w, h=h, axes=axes, legend=legend, debug=debug, strict=strict
         )
         widget.save(path)
         return widget

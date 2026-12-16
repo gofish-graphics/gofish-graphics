@@ -29,13 +29,13 @@ never mistaken for data.
 
 ## Parameters
 
-`data` (`T`) is the dataset to visualize.
+`data` (`T`) is the dataset to visualize. To give its columns types, pass
+[`typed`](/js/api/core/typed) rows: `chart(typed(rows, { values }))`.
 
 `options` holds the chart-level options. See [Axes](#axes) for the full `axes`
-shape, [Legend](#legend) for `legend`, [Scales](#scales) for `scales` (with
-[`Color.palette()`](/js/api/color/palette) and
-[`Color.gradient()`](/js/api/color/gradient) for the `color` of an entry), and
-[`Schema`](/js/api/core/schema) for `schema`.
+shape, [Legend](#legend) for `legend`, and [Scales](#scales) for `scales`
+(with [`Color.palette()`](/js/api/color/palette) and
+[`Color.gradient()`](/js/api/color/gradient) for the `color` of an entry).
 
 ::: gofish-ref ChartOptions
 :::
@@ -157,12 +157,12 @@ a label under what it names, and `"start"` puts it at the start of its run,
 3 pixels past the divider before it (the first run starts at the axis
 start). By default:
 
-| Level                                                                                                      | Labels                   |
-| ---------------------------------------------------------------------------------------------------------- | ------------------------ |
-| the innermost level of the dimension (one label per slot)                                                  | centered                 |
-| an outer level over unordered categories                                                                   | centered                 |
-| an outer level over ordered groups: cells of time, numeric bins, or a column the `schema` declares ordered | at the start of each run |
-| a continuous axis's ticks                                                                                  | centered on the tick     |
+| Level                                                                                         | Labels                   |
+| --------------------------------------------------------------------------------------------- | ------------------------ |
+| the innermost level of the dimension (one label per slot)                                     | centered                 |
+| an outer level over unordered categories                                                      | centered                 |
+| an outer level over ordered groups: cells of time, numeric bins, or a column typed as ordered | at the start of each run |
+| a continuous axis's ticks                                                                     | centered on the tick     |
 
 A single value applies to every level where it can: a single `"start"`
 skips a continuous axis's levels, since their labels name points. A list is
@@ -250,7 +250,7 @@ The legend sits beside the plot and holds one entry for each such scale:
 
 - **Color.** When the marks color by a field, the entry is a swatch column for
   a categorical scale, or a colorbar for a gradient. Each unit the marks
-  color by has its own entry: the unit the column's schema declares, else
+  color by has its own entry: the unit the column's type declares, else
   the column.
 - **Length.** A space with no origin is a length scale. Its data has lengths
   but no places, as in a streamgraph or a stack centered with
@@ -400,9 +400,10 @@ other values of a mixed column take the palette's slots in order. A column
 whose values are all colors states no color of its own:
 `{ hex: { color: ... } }` is an error.
 
-A key is always a unit's name. A column in a unit the
-[`schema`](/js/api/core/schema) declares is keyed by the unit's name, which
-covers every column in it: with `schema: { price: "usd", cost: "usd" }`,
+A key is always a unit's name. A column in a unit its
+[`typed`](/js/api/core/typed) entry declares is keyed by the unit's name,
+which covers every column in it: with
+`typed(rows, { values: { price: "usd", cost: "usd" } })`,
 `scales: { usd: { domain: [0, 200] } }` states the domain of both. A column
 in no declared unit is its own unit, keyed by its name, as `rain` and
 `species` are above. This holds for every part of an entry, and for a
@@ -420,7 +421,7 @@ message:
   draws through a part the entry states. The theme states the color of
   [`tone`](/js/api/core/theme), so a column named `tone` used as a fill is
   an error. Give the column a unit of its own:
-  `schema: { tone: Unit("mood") }`. With no such key there is nothing to
+  `typed(rows, { values: { tone: Unit("mood") } })`. With no such key there is nothing to
   confuse: a column named `count` beside `field("w").count()` is fine until
   a chart states `scales: { count: ... }`.
 
@@ -448,7 +449,7 @@ the scope around it. So the glyphs of a scatter draw their values to one
 domain, and pies of raw counts are parts of one turn.
 
 Within a scope, each unit a color reads has a scale of its own: the unit
-the column's schema declares, else the column. So a domain never mixes
+the column's type declares, else the column. So a domain never mixes
 units. Every color read from data takes a scale, a fill's and a stroke's
 alike: `stroke: d => d.rain > 50 ? "black" : "white"` draws in palette colors and has legend entries. A literal color is
 given as a constant. A function reads no column, so its values have a scale
@@ -559,11 +560,11 @@ quantity, so their scales must be equal — a circle stays circular, a 45° line
 looks 45°. The way maps, geometric data, and correlation plots need.
 
 GoFish does this from the **unit**, not a knob: declare both columns in the
-same unit with [`Unit`](/js/api/core/schema) or a unit's name and the shared scale
+same unit with [`Unit`](/js/api/core/typed) or a unit's name and the shared scale
 follows.
 
 ```ts
-chart(data, { schema: { x: "plane", y: "plane" } })
+chart(typed(data, { values: { x: "plane", y: "plane" } }))
   .flow(scatter({ x: "x", y: "y" }))
   .mark(circle({ r: 4 }))
   .render(container, { w: 640, h: 380 }); // a true circle, not an ellipse

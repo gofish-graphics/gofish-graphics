@@ -4,7 +4,17 @@
  *
  * Run: `tsx src/tests/unitValue.test.ts` (wired as `pnpm test:unit-value`).
  */
-import { chart, spread, rect, layer, Color, Domain, Unit, Trait } from "../lib";
+import {
+  chart,
+  spread,
+  rect,
+  layer,
+  Color,
+  Domain,
+  Unit,
+  Trait,
+  typed,
+} from "../lib";
 import { unwrapOpts } from "../serialize/fromJSON";
 import { check, items, report } from "./testHelpers";
 
@@ -84,7 +94,7 @@ async function main() {
 
   // A column in the unit and a hand-written value share one scale.
   const shared = await layer({ scales: { mood: { color: palette } } }, [
-    chart(rows, { schema: { mood: Mood } })
+    chart(typed(rows, { values: { mood: Mood } }))
       .flow(spread({ by: "k", dir: "x" }))
       .mark(rect({ h: "v", fill: "mood" })),
     chart(rows)
@@ -113,7 +123,7 @@ async function main() {
     { k: "b", pay: 1200 },
   ];
   const bars = await layer([
-    chart(money, { schema: { pay: USD } })
+    chart(typed(money, { values: { pay: USD } }))
       .flow(spread({ by: "k", dir: "x" }))
       .mark(rect({ h: "pay", fill: "#111" })),
     chart(money)

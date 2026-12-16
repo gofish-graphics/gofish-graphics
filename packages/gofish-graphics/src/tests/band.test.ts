@@ -18,6 +18,7 @@ import {
   Unit,
   Domain,
   Trait,
+  typed,
 } from "../lib";
 import { linear, monotone } from "../families/curve";
 import { add, constant, reparameterize, scale } from "../ast/fun";
@@ -296,7 +297,7 @@ console.log("# time: a time column is a parameter");
     { date: "2020-01-01", n: 5, s: "b" },
     { date: "2020-02-01", n: 4, s: "b" },
   ];
-  const root = (await chart(rows, { schema: { date: Unit.time() } })
+  const root = (await chart(typed(rows, { values: { date: Unit.time() } }))
     .flow(group({ by: "s" }))
     .mark(ribbon({ x: "date", h: "n" }))
     .resolve()) as GoFishNode;
@@ -312,7 +313,7 @@ console.log("# time: a time column is a parameter");
   );
   const dup = await (async () => {
     try {
-      const r = (await chart(rows, { schema: { date: Unit.time() } })
+      const r = (await chart(typed(rows, { values: { date: Unit.time() } }))
         .mark(ribbon({ x: "date", h: "n" }))
         .resolve()) as GoFishNode;
       await r.toDisplayList({ w: 200, h: 100, axes: false });
@@ -336,14 +337,16 @@ console.log("# ordinal: a column with levels is not a parameter");
   ];
   let message = "";
   try {
-    const r = (await chart(rows, {
-      schema: {
-        grade: Unit({
-          domain: Domain.discrete([1, 2]),
-          traits: [Trait.ordered()],
-        }),
-      },
-    })
+    const r = (await chart(
+      typed(rows, {
+        values: {
+          grade: Unit({
+            domain: Domain.discrete([1, 2]),
+            traits: [Trait.ordered()],
+          }),
+        },
+      })
+    )
       .mark(ribbon({ x: "grade", h: "n" }))
       .resolve()) as GoFishNode;
     await r.toDisplayList({ w: 200, h: 100, axes: false });
@@ -462,7 +465,7 @@ console.log("# cells: a partition's last cell is held whole past the last row");
     console.warn = (...a: unknown[]) => void warnings.push(a.join(" "));
     let dl: any;
     try {
-      dl = await chart(days, { schema: { date: Unit.time() } })
+      dl = await chart(typed(days, { values: { date: Unit.time() } }))
         .flow(
           partition({
             by: field("date").bin([Calendar.year, Calendar.month]),

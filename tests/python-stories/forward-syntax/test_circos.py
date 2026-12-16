@@ -14,6 +14,7 @@ from gofish import (
     rect,
     spread,
     stack,
+    typed,
 )
 
 
@@ -98,7 +99,7 @@ def _bins():
 BANDS = _bands()
 BINS = _bins()
 
-SCHEMA = {"length": "Mb", "size": "Mb"}
+VALUES = {"length": "Mb", "size": "Mb"}
 
 CHROMS = Color.palette(
     {
@@ -181,9 +182,8 @@ def _sector(rings):
 
 def _genome():
     return chart(
-        CHROMOSOMES,
+        typed(CHROMOSOMES, values=VALUES),
         coord=Coord.clock(inner_radius=0.35),
-        schema=SCHEMA,
         axes=False,
         legend=False,
         w=560,

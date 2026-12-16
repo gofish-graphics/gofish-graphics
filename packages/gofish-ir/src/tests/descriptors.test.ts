@@ -61,6 +61,7 @@ import type {
   TilingIR,
   BaselineIR,
   EffectIR,
+  MergeIR,
 } from "../frontend/schema.js";
 
 declare const process: { exit(code: number): never };
@@ -91,7 +92,7 @@ const BASE_FIELDS = ["type", "translate", "origin", "meta", "debug"] as const;
  * runtime.
  */
 const SCHEMA_OPERATOR_KEYS: Record<string, readonly string[]> = {
-  derive: ["lambdaId", "schema"],
+  derive: ["lambdaId"],
   resolve: ["cols", "from", "key"],
   join: ["on", "right"],
   filter: ["predicate"],
@@ -405,6 +406,16 @@ const SCHEMA_STRATEGY_KEYS: Record<
       anchor: true,
     },
   } satisfies StrategyKeys<PatternIR>,
+  Merge: {
+    sum: {},
+    max: {},
+    min: {},
+    first: {},
+    last: {},
+    constant: {},
+    mean: { weight: true },
+    none: { reason: true },
+  } satisfies StrategyKeys<MergeIR>,
 };
 
 console.log(

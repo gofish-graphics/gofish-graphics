@@ -22,6 +22,8 @@ covers:
   - packages/gofish-graphics/src/ast/groupCell.ts
   - packages/gofish-graphics/src/ast/datumProjection.ts
   - packages/gofish-graphics/src/ast/schema.ts
+  - packages/gofish-graphics/src/ast/merge.ts
+  - packages/gofish-graphics/src/ast/diagnostics.ts
   - packages/gofish-graphics/src/ast/calendar.ts
   - packages/gofish-graphics/src/ast/cells.ts
   - packages/gofish-graphics/src/ast/polygonCells.ts
@@ -31,6 +33,7 @@ covers:
   - packages/gofish-graphics/src/families/calendar.ts
   - packages/gofish-graphics/src/families/domain.ts
   - packages/gofish-graphics/src/families/spacing.ts
+  - packages/gofish-graphics/src/families/merge.ts
   - packages/gofish-graphics/src/families/trait.ts
   - packages/gofish-graphics/src/ast/graphicalOperators/partition.tsx
   - packages/gofish-graphics/src/ast/shapes/region.tsx
@@ -422,7 +425,7 @@ the two sides:
 "end"` on a parent draws what each child's `Baseline.start()`, `.middle()`
   or `.end()` under the default `alignment: "baseline"` draws.
 - A stack whose `by` column has `HasMidpoint` (see
-  [Column types](#column-types-the-chart-schema)) is `Baseline.at` at the
+  [Column types](#column-types-typed-data)) is `Baseline.at` at the
   midpoint of the column's order: the split builds that baseline from the
   trait, and the fold shifts the extent so the midpoint sits at 0. The parts
   before the midpoint (and the share of the level it falls in that lies
@@ -527,7 +530,7 @@ space, never off a datatype flag on the column.
 
 An `ORDINAL` also says whether its keys have an order
 (`ORDINAL_TYPE.hasOrder`). Cells are ordered by nature, so an ordinal over
-cells has it. A split over a column the chart's `schema` declares ordered
+cells has it. A split over a column typed as ordered
 (`HasOrder`) says so too: `spread`'s split reads the `by` column's type and
 returns `hasOrder` in its layout options, and the spread passes it through
 its distribute (`DistributeOptions.hasOrder`) to `ordinalOver`, as it passes
@@ -2307,7 +2310,7 @@ which unifies with anything. A declared unit is concrete. Two different
 concrete units on one axis are a type error. The concrete units are:
 
 - a column's unit, a `Unit(u)` definition or the name `u` alone (`HasUnit`,
-  see [column types](#column-types-the-chart-schema));
+  see [column types](#column-types-typed-data));
 - `"instant"`, the unit `Unit.time({ zone })` declares for every time
   column, so a start and an end time share an axis. The zone is a parameter
   of the unit (`HasUnit.zone`), not part of its name, so it does not split
@@ -2349,7 +2352,7 @@ name, so every occurrence of one name is one unit, and where two
 occurrences meet their traits meet by one rule, `meetUnitTraits`
 (`measure.ts`): unknown traits and known ones are the known ones, and two
 known definitions that disagree throw an error naming both columns. They
-meet in two places. When a chart's schema is applied, its columns of one
+meet in two places. When a chart types its data, its columns of one
 unit name meet (`meetChartUnits`, `schema.ts`), so a column declared
 `"USD"` beside `Unit("USD", { traits: [Trait.summable()] })` adds up. In the type walk, every
 declared unit read (`unitOf`) meets the figure's other occurrences of its
@@ -2512,8 +2515,9 @@ column's is `"instant"`), or else unknown. A function accessor or a
 literal has no column, so no quantity: its value makes no claim.
 `inferSize`/`inferPos` tag the `value(...)` they emit with it, and a pipeline
 that determines its own quantity (`.count()`) overrides it; `.sum()` and
-`.mean()` keep the column's. The channel aggregators are a sum for size
-and a mean for position (`sumIn` and `meanOf` in `fieldExpr.ts`), and both
+`.mean()` keep the column's. The channel aggregators for an undeclared
+number are a sum for size and a mean for position (a value of a keyed table
+draws its merge instead, `combineRows` below) (`sumIn` and `meanOf` in `fieldExpr.ts`), and both
 skip a missing value (null or undefined, `isMissing`, the rule `dropNulls`
 uses). The mean of no values has no value (see
 [Cells](#cells-a-binned-key)); so has the sum of values that are all
@@ -2521,8 +2525,8 @@ missing, as in SQL, while the sum of no rows is 0. A position with no value leav
 undrawn, and any data channel of a mark with no value leaves the mark
 undrawn, in its place
 ([The Mark Factory](/internals/frontend/mark-factory#what-happens-at-render-time)). A computed column a `derive`
-makes is a fresh variable named by its column, and `derive(fn, { schema })`
-can declare its unit. The ends of a `partition`'s cells are read from the
+makes is a fresh variable named by its column, and the derive can declare
+its unit by returning `typed` rows. The ends of a `partition`'s cells are read from the
 binned column the same way (`resolveColumn` on `field(x).bin(p)`'s `x`), so
 a histogram's x axis is `x`'s, titled and unified as `x` is (see
 [Cells](#cells-a-binned-key)).
@@ -2535,8 +2539,9 @@ operator re-tags each leaf with its parent's column types at the split
 site (`copyColumnTypes`, `schema.ts`, applied in `createOperator`), letting a
 mark bound to a column the chart types read the column's quantity off its
 own data instead of falling back to the literal field name. The column types
-can't ride the rows across the Python derive-RPC bridge; a derive's `schema`
-puts them back on the returned rows. Every leaf is an array: an operator
+can't ride the rows across the Python derive-RPC bridge, so the reply's
+table reference carries the types a Python callback's `typed(...)` gave its
+rows (`values`), and the registry puts them back on the returned rows. Every leaf is an array: an operator
 with no `by` splits by row identity (`chunk(1)`), so each leaf is `[row]` and
 is tagged like any other.
 
@@ -2579,16 +2584,16 @@ a grouped bar chart over a column declared in dollars and one in euros:
 > "EUR" ("Revenue") (where marks are lined up). One axis can show only one
 > unit.
 > If they are the same kind of quantity, declare the same unit for their
-> columns in the chart's schema, e.g. schema: { "Worldwide Gross":
-> "EUR" }.
+> columns with typed, e.g. typed(rows, { values: { "Worldwide Gross":
+> "EUR" } }).
 > If they are different kinds of quantity, each needs its own axis: give the
 > inner chart its own w and h so it scales on its own.
 
-A schema is keyed by column, so the example names a column of one side, given
+A `typed` entry is keyed by column, so the example names a column of one side, given
 the other side's unit, even when the column declares a quantity of another
 name (each class of the union-find keeps its columns beside its quantity
-names). A side read from no column, a count or a share, has no unit a schema
-can declare, so when neither side has a column the message leaves the
+names). A side read from no column, a count or a share, has no unit a
+`typed` entry can declare, so when neither side has a column the message leaves the
 example out.
 
 Each side lists the quantities bound to its unit, so a clash that a binding
@@ -2626,19 +2631,20 @@ sequel is a unit-keyed _family_ of underlying spaces per axis — true
 multi-scale, where a single axis can host several units at once (dual axes),
 keyed by `spaceUnit` (cf. issues #452, #386).
 
-## Column types: the chart schema
+## Column types: typed data
 
-`chart(data, { schema })` (`schema.ts`, #984) declares, per column, the
-traits the column's values have (`HasLevels`, `HasUnit`, ...). A column's
-entry is a unit definition, a unit's name, or a column record
-`{ name, unit }`:
+`typed(rows, { values })` (`schema.ts`, #984) declares, per column, the
+traits the column's values have (`HasLevels`, `HasUnit`, ...), on the data:
+it returns a copy of the array tagged with the types, which `chart` takes as
+its data and a `derive` may return. A column's entry is a unit definition, a
+unit's name, or a column record `{ name, unit }`:
 
 ```ts
 const Likert = Unit({
   domain: Domain.discrete(LEVELS),
   traits: [Trait.diverging()],
 });
-chart(survey, { schema: { response: Likert } });
+chart(typed(survey, { values: { response: Likert } }));
 ```
 
 A unit definition (`Unit(name?, { domain?, traits? })`, #1197) separates
@@ -2701,7 +2707,7 @@ to the domain instead of the value (see
 [Color scales](/internals/layout/color-scales#values-of-a-unit-written-by-hand)).
 
 A column type is a record keyed by trait name (`ColumnType`), and the engine
-reads only the traits, never the definition. Seven column traits exist, and
+reads only the traits, never the definition. Eight column traits exist, and
 a unit has one trait of its own (`CanSum`):
 
 - `HasLevels` (`{ levels }`, from a domain): the values are the levels of a
@@ -2767,13 +2773,13 @@ a unit has one trait of its own (`CanSum`):
   to the rows, as column types. A tz-aware timestamp is an instant: it decodes
   to epoch milliseconds, typed in its own zone. A naive timestamp or a date
   is a wall-clock value: it decodes to an ISO string without an offset,
-  typed UTC, so `applySchema` reads it in the zone of a declared `schema`
-  entry (which wins over the decoded type) exactly as it reads the same
+  typed UTC, so `applySchema` reads it in the zone of a `typed` entry
+  (which wins over the decoded type) exactly as it reads the same
   string from JS data, or in UTC without one. The decode only attaches
-  types: whoever reads the rows converts them first with its own schema (a
-  chart tier is chart data, a lambda accessor's values go through
-  `applySchema` in `serialize/fromJSON.ts`, and a `derive` types its
-  result with its own `schema`, so each holds epoch milliseconds). No schema names
+  types: whoever reads the rows converts them first (a chart tier is chart
+  data, a lambda accessor's values go through `applySchema` in
+  `serialize/fromJSON.ts`, and a `derive` types its result, with the
+  `values` its reply carries, so each holds epoch milliseconds). No `typed` entry names
   a value inside a list or a struct, so a time there decodes to epoch
   milliseconds (a naive one read in UTC), and a list of structs, a list of
   rows, carries its own column types. An instant has no zero. A position read from the column carries the
@@ -2832,6 +2838,23 @@ a unit has one trait of its own (`CanSum`):
   the same values in order, for the cells of `Binning.quantiles`: it reads them
   off the typed rows on its first call only and keeps them, so a column no
   quantile reads is never copied.
+- `HasCells` (`{ bin }`, from `Cell(c)`): the column is already binned by
+  the cutting `c` (a `Calendar` value, a product list of them, or a
+  `Binning` value; `checkBinStep` checks it as `.bin` does). Each value
+  names the cell that holds it: any instant in the cell for a calendar
+  cutting (`"2026-01"`, `"2026-01-15"`, a `Date`, epoch milliseconds), any
+  number in it for a `Binning`. The rule is the one `.bin` follows:
+  `field(x).bin(c)` yields a key of type `Cell(c)`, so a column typed
+  `Cell(c)` is read as that key. `binKey` (`datumProjection.ts`) puts the
+  column's own cutting first in the chain, so `by: "month"` over a column
+  typed `Cell(c)` splits, labels, orders and sizes as
+  `by: field("month").bin(c)` does, and a further `.bin(d)` refines it as
+  the chain `[c, d]`. `partition` takes the column too (`hasRegion`). A
+  calendar `Cell` writes the time unit as well (UTC, the one zone a `Cell`
+  has), so `applySchema` converts its values to instants and computes its
+  `HasDomain`, which its cells cover. On the wire `bin` is the cutting's
+  wire form (`binStepToJSON`), and `columnTypeOf` reads it back, rejecting a
+  calendar cutting with no time unit beside it.
 - `HasInteger` (`{}`): the values are integers. JS has one number type, so
   no JS column has it and no builder writes it: the Python hosts' Arrow
   decode attaches it to a column that arrived as integers, and their encode
@@ -2841,9 +2864,13 @@ a unit has one trait of its own (`CanSum`):
   type, and a `derive` keeps it only while the column still holds
   integers.
 
-The types ride the chart's data array under the `COLUMN_TYPES` symbol:
-`ChartBuilder` copies the array and tags it (`applySchema`, which keeps the
-types the array already carries, such as a bin's units), `createOperator`
+The types ride the chart's data array under the `COLUMN_TYPES` symbol.
+`typed` checks each entry (`columnTypeOf`) and tags a shallow copy of the
+array with them, on top of the types the array already carries. It is
+synchronous: it converts no values, so `chart(typed(rows, ...))` stays one
+plain expression. `ChartBuilder` then copies the array and applies the types
+it carries (`applySchema`, which converts time values, computes each
+column's domain and meets units of one name), `createOperator`
 copies the tag onto each
 split leaf, and each data-transform operator (`mapOperator` in
 `marks/chart.ts`) types its result by its own typing rule. A `derive`
@@ -2860,12 +2887,13 @@ epoch milliseconds; a string needs a zone to read, so it does not fit. The
 inherited types never reinterpret or check values, so a date rewritten to
 "Mar" is plain text, not an error. Fitting reads values, not meanings: a
 derive that recodes a time to plain numbers (years) keeps its time unit,
-since any finite number is epoch milliseconds (#1089), and
-`derive(fn, { schema })` is the fix. The result's own types override the
-inherited ones column by column, inference types a column of `Date`s as a
-UTC time, and `derive(fn, { schema })` overrides all of that for the columns
-it names and converts their values like a chart's schema (a datetime column
-a Python callback returns arrives typed from the widget's decode). The
+since any finite number is epoch milliseconds (#1089), and a function that
+returns `typed` rows is the fix. The result's own types (what the array the
+function returned carries: its `typed` values, or the types a Python
+callback's reply carries, or a datetime column's type from the widget's
+decode) override the inherited ones column by column, inference types a
+column of `Date`s as a UTC time, and `applySchema` converts the values of
+the columns typed as times. The
 result is a list, as all data is; `derive`'s type says so and nothing checks
 it at run time. The operator never tags the array its
 function returned. `log` returns its input, types and all. A `filter`
@@ -2873,7 +2901,8 @@ returns a subset of its input's row objects, so its typing rule carries the
 input's types over as they are, with no fit check (a predicate that changes
 the rows it tests is not supported); a filter that keeps a value outside an
 order keeps the order, so the stray-level error fires where the order is
-used, and that error names `derive(fn, { schema })` as a fix for an order a
+used, and that error names a typed derive result
+(`derive((rows) => typed(..., { values }))`) as a fix for an order a
 derive's renamed values inherited. `applySchema` copies
 the rows only when some time value is not epoch milliseconds already;
 otherwise it tags a shallow copy of the array. So the stack's split reads
@@ -2884,17 +2913,135 @@ later trait (`HasZero`, `HasCycle`, ...) is one more key on the record.
 
 A column's unit is one of these traits, `HasUnit`, so a unit moves with
 the rest of the column's type, by the same rules: it survives a split, a
-`filter`, and a `derive` whose column still holds numbers, and a `schema`
+`filter`, and a `derive` whose column still holds numbers, and a `typed`
 entry that names the column replaces it with the rest of the type (#994).
-`chart(data, { schema })` and `derive(fn, { schema })` declare it with a
-`Unit(u)` or the name `u`. `columnTypeOf` turns every entry (a builder, a
+`typed(rows, { values })` declares it with a `Unit(u)` or the name `u`. `columnTypeOf` turns every entry (a builder, a
 column record `{ name, unit }`, a `Unit`, a unit's name) into its record of
-traits, the wire form, in one place (`traitsOf`), which Python's `chart`
-mirrors before it serializes. A wire record may have only the keys of the
+traits, the wire form, in one place (`traitsOf`), which Python's `typed`
+mirrors before it serializes. On the wire the record rides the table
+reference (`{ type: "table", id, values }`), for chart data and for a
+callback's reply alike, and `typedRows` (`serialize/registry.ts`) applies
+it with `typed` where the rows are read. A wire record may have only the keys of the
 types: each trait's record has only its own keys, and a `HasUnit`'s
 `traits` is a record keyed by unit trait name. Both key lists are tables
 the compiler holds to the types (`TRAIT_KEYS`, `UNIT_TRAIT_KEYS`), so a
 misspelled key throws instead of being dropped.
+
+**Keys.** `typed(rows, { keys, values })` splits the typed columns in two:
+the keys, which together pick out one row, and the values, which say
+something about it. A key's entry takes what a value's does (an untyped key
+is `{}`), so one grammar, `ColumnEntry`, serves both groups, and a column in
+both is an error. The key names ride the array under a second symbol,
+`TABLE_KEYS`, beside `COLUMN_TYPES`, which holds the types of both groups:
+no `TABLE_KEYS` means the keys were not declared, and `[]` (`keys: {}`)
+declares that no column picks out a row. A third symbol, `TABLE_VALUES`,
+holds the names of the declared values: the columns `values` names, and a
+key that a later `typed`'s `keys` leaves out (its declared type stays, as in
+Python, where it moves to `values`). `typed` without `keys` keeps the
+keys the rows already declare. With one key or more, the rows must be
+unique on them. `applySchema` checks it (`checkKeysUnique`), not `typed`,
+because the check compares converted values: a key typed `Cell(c)`
+compares the cells its values fall in (`binCells(...).cellOf`), which needs
+the values as instants and the column's domain. A repeat is the
+`keys-not-unique` error, which names up to two repeated key tuples with
+their row counts and a column whose values differ inside each repeat. Keys
+are of the table they were declared on. A split leaf or a `filter`'s result
+holds some of the same rows, a part of the same table, so `copyColumnTypes`
+copies the keys and the value names with the types, each when the target
+declares none: one path, the one that already carries the types through
+splits. A `derive` makes a new table: `applySchema` keeps only the keys and
+value names the rows declare, so its result has those its function's
+`typed` rows declare, or none. On the wire the key columns' records ride
+the table reference as `keys`, the declared values' as `values`
+(`typesToWire`), and `typedRows` hands both back to `typed`. A column typed
+only by inference or a host's decode is not written: the other side types
+it the same way, and it stays undeclared.
+
+**Merges.** A value says how its entries from two cells of a key combine
+with `merge`, one Merge for every key or a record of them by key name, or
+with `per`, the value column that is its bottom (the `Merge` family,
+`families/merge.ts`). They are two more traits of the value's column type,
+`HasMerge: { merge }` and `HasPer: { per }`, stored as written: one Merge is
+not spread over the keys, since it holds along keys declared later, and
+`per` is not replaced by the merges it gives, since it re-derives when the
+keys change. So they ride the table reference with the rest of the value's
+record, and a wire record from Python reaches `columnTypeOf` the same way.
+`ast/merge.ts` reads them in four places. `columnTypeOf` checks one
+value's `merge` (`checkMergeOption`: each Merge against the family's
+`STRATEGIES` entry, a bare kind replaced by its value). `typed` checks the
+rules that need the whole table (`checkTableMerges`): a `merge` record names
+keys, `per` and a `weight` name value columns, a `per` chain does not loop,
+`Merge.first`/`last` have an ordered key, `Merge.max`/`min` ordered values,
+and a written `Merge.sum` a unit that adds by the rule every sum reads
+(`addsUp`: `CanSum`, no unit, or a unit's name alone). A default sum is not
+checked there: a value whose unit does not add is never summable, which the
+sum that takes it says (`checkSummable`). `applySchema` checks `Merge.constant` against the converted
+rows beside the key check, with the same key ids (`keyId`), so a key of
+cells compares by cell. Every check that compares keys reads `keyId`,
+including the keys a mark's rows differ in (`differingKeys`). A `typed`
+entry replaces the type its column carries, and `{}` declares a column with
+no type, in both languages. The one exception is a host's decode: a table
+reference's entry of `{}` keeps the type the decode attached to its rows (a
+time, `HasInteger`), since those are the only types the rows carry there
+(`typedRows`, `serialize/registry.ts`). The resolver, `mergeAlong(data, column, key)` and
+`mergesAlongKeys(data, column)`, gives the Merge a value combines by along
+a key after the default and `per` (a bottom that sums or takes a bare mean
+gives `Merge.mean({ weight: bottom })`, a constant bottom `Merge.sum`, any
+other `Merge.none`), and `combine(merge, entries, weights?)` folds entries
+by it. The unit rule for `per`, that the bottom is in the bottom of a ratio
+unit, waits for a ratio unit (`Unit.per`).
+
+**What reads the merges.** A column's `Quantity` carries the table it was
+read from when that declares keys (`Quantity.table`: the key names, the
+declared value names and the column types; `resolveColumn` reads it off the
+data with `tableOfData`, and `columnQuantity` caches one quantity per table
+and column). A value is a column the table names in `TABLE_VALUES`
+(`isDeclaredValue`); any other column is undeclared, whatever type it
+carries, so a time inferred from `Date`s or decoded from a host's datetime
+column, with no merge declared, takes the mean in a position as an
+undeclared number does. Four readers
+share the resolver, all in `ast/merge.ts`:
+
+- `checkDivides(q, divider, record)`: a stack (`distribute.ts`, for each
+  free part's summands, which now list every quantity and not only those in
+  a declared unit; an untyped column's quantity is one shared object per
+  name, so the list stays one entry per column) and a tile (`tile.tsx`, at
+  build, by its children's `keyBy`, whose note it keeps on its node) need `Merge.sum` along their `by` when it is a key, and along
+  every key when it is not. Otherwise `cannot-sum`.
+- `checkWrittenSum(q, rows, site)`: the `sum` fold of a field expression
+  (`NAMED_FOLDS.sum.check`, which now takes the group's rows when no map ran)
+  needs `Merge.sum` along each key the rows differ in (`differingKeys`).
+- `combineRows(rows, column, table, site, q)`: a channel given a column name
+  alone (`bareColumn` in `channels.ts`) over a value of a keyed table, in
+  `inferNumeric`, before the channel's own fold, for a size and a position
+  alike: a position over a value draws its merge, not the mean. With no
+  differing key it returns undefined and the channel sums or averages as an
+  undeclared number does. One key:
+  `combine` by its merge, `Merge.none` the `cannot-combine` error. Two or
+  more: only when every merge is a sum, or the value's `per` weighted mean;
+  those agree in any order, so the rows are combined one key at a time, the
+  bottom along with them by its own merge. Any other mix is `merge-order`.
+  `Merge.first`/`last` sort a key's cells by its levels, else by value.
+- `assumedSum(q, site, along, computed?)`: a sum of an undeclared number
+  goes ahead and makes the note `assumed-sum`, from `inferNumeric` (a size or
+  area channel over several rows that no written fold folded) and from
+  `checkDivides`. A map in the channel's expression computes new values, so
+  `inferNumeric` treats them as undeclared whatever their column declares,
+  and does not read the column's merges; `computed` is then the expression
+  (`field("stock").map(...)`), which the note names as the cause.
+
+The findings are `Diagnostic` records (`ast/diagnostics.ts`: `code`,
+`severity`, `site`, `message`). An error throws a `DiagnosticError`. A note
+goes on the render's one list, `RenderSession.diagnostics`, which the value
+`render` returns exposes as `View.diagnostics` and which `runLayout`
+returns. A note found during layout reaches the list through the type walk's
+`Units`, built with the session's `Diagnostics`. A note found while a chart
+is built, before it has a session, is collected in a synchronous scope
+(`collectNotes`) around a mark's channel inference (`withGoFish.ts`) and an
+operator's channels and layout call (`createOperator.ts`), kept on the node
+built (`GoFishNode.notes`), and read into the list when `layout` starts.
+The render option `strict` makes `Diagnostics.add` throw a note as an error.
+Notes are never printed.
 
 A column's **domain** (`HasDomain`) moves with the rest of its type, by the
 rules above, with one difference: it is of the rows it was computed over.
@@ -2907,7 +3054,7 @@ the domain of the whole data. A chart over a selection
 (`chart(selectAll(...))`) types a list of refs, so `ChartBuilder` passes
 `applySchema` the rows the refs stand for (`rowsReached`, which carries the
 column types of the bags it reads the rows from), and the domain is over
-those. Declaring a domain is not supported yet: a `schema` record that
+those. Declaring a domain is not supported yet: a `typed` record that
 gives a column one (`{ HasDomain: { lo, hi } }`, which no builder writes) is
 a loud error in `columnTypeOf`.
 
@@ -2966,7 +3113,7 @@ error rather than silently doing the wrong thing:
   `floor(i / size)` (an operator with no `by` splits by `chunk(1)`, row
   identity), and the groups come in
   order of first appearance, or in the order of the column's levels when the
-  data declares them (`HasLevels`, from `Domain.discrete`, see [Column types](#column-types-the-chart-schema)). A binned key (`bin`, or a
+  data declares them (`HasLevels`, from `Domain.discrete`, see [Column types](#column-types-typed-data)). A binned key (`bin`, or a
   binned struct) instead keys each row by its **cell**, and its groups are the
   cells of its partition, in order, one entry per cell, empty cells included
   (`binEntries`; see [Cells](#cells-a-binned-key)). The same key function
@@ -3159,7 +3306,7 @@ ordered by start.
 
 The cells are defined over the column's **domain**, not over the rows of the
 group being split. `binCells` takes the domain the column's type carries
-(`HasDomain`, see [Column types](#column-types-the-chart-schema)), read off
+(`HasDomain`, see [Column types](#column-types-typed-data)), read off
 the rows being split (`domainOf` in `datumProjection.ts`), and returns the
 cells in order and the cell each value falls in (`cellOf`). Since every
 split leaf has its column's type, `splitEntries` gives every group of a
@@ -3365,7 +3512,7 @@ column each axis it is placed along reads, as a map from a value to its
 datum. It reads the cell through them once: `PositionRegion.spans` holds,
 per axis, the cell's two edges as datums, and each datum carries what the
 column says about its values (its quantity and declared unit, so a
-histogram's x axis is titled and unified as `x` is, and its schema type, so
+histogram's x axis is titled and unified as `x` is, and its column type, so
 a time column gives a time axis). `collectPositionDomains` reads a region's spans
 as it reads an interval (the domain, and the units with their
 calendar), and

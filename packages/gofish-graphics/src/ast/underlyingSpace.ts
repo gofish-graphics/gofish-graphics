@@ -167,7 +167,7 @@ export type ORDINAL_TYPE = {
    *  has them ({@link mergeAxisCells}), as a continuous axis's cells are. */
   cells?: readonly AxisCell[];
   /** True when the keys have an order: they are the levels of a column the
-   *  chart's `schema` declares ordered (`HasOrder`), or cells, which are
+   *  data's types declare ordered (`HasOrder`), or cells, which are
    *  ordered by nature (cells of the line by their starts, parts of a cycle
    *  by the cycle). An axis puts an outer level's labels over ordered keys at
    *  the start of each run, and centers them over unordered ones
@@ -709,11 +709,10 @@ export const isPositioningSpace = (space: UnderlyingSpace): boolean =>
  *    ({@link joinUnits}).
  *  - `titles`: the quantities that title the axis, in the order they met:
  *    each column's declared quantity (`HasQuantity`), else its name.
- *  - `summands`: the quantities of the values in a declared unit, which a
- *    fold that adds the space sums (`Units.sum` in measure.ts checks their
- *    unit), so a stack checks the columns it adds, not every column its
- *    unit has met (#1197). A quantity in no declared unit passes any sum,
- *    so it is not listed.
+ *  - `summands`: the quantities of the values, which a fold that adds the
+ *    space sums (`Units.sum` in measure.ts checks their unit, and
+ *    `checkDivides` in merge.ts their merge), so a stack checks the
+ *    columns it adds, not every column its unit has met (#1197).
  */
 export type UnitRecord = {
   unit?: UnitVar;
@@ -723,8 +722,7 @@ export type UnitRecord = {
 
 /** The units of values of quantity `q`: its unit (`unitOf`: its declared
  *  unit, zone and all, else the variable of its name in the type walk's
- *  union-find), its name as the title (none when it has no name), and `q` itself as a summand when its
- *  unit is declared. */
+ *  union-find), its name as the title (none when it has no name), and `q` itself as a summand. */
 export const quantityUnits = (
   q: Quantity | undefined
 ): UnitRecord | undefined =>
@@ -733,7 +731,7 @@ export const quantityUnits = (
     : {
         unit: unitOf(q),
         titles: q.name === undefined ? [] : [q.name],
-        ...(q.unit !== undefined ? { summands: [q] } : {}),
+        summands: [q],
       };
 
 /** The units of a datum value: of the quantity it was read from; undefined

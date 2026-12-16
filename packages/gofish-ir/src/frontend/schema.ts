@@ -168,8 +168,22 @@ export type DataIR = TableRef | SelectRefIR | { type: "previous-tier" };
 
 /** A reference to one of a document's `tables`, by id: a chart's rows of
  *  its own. A bridge call's reply names the rows a callback returned the
- *  same way. */
-export type TableRef = { type: "table"; id: string };
+ *  same way. `keys` and `values` are the column types the rows were typed
+ *  with (`typed(rows, { keys, values })`), keyed by column name, each in its
+ *  wire form, a record keyed by trait name (e.g. `{ HasLevels: { levels } }`,
+ *  `{}` for a key with no type). `keys` names the columns that together pick
+ *  out one row; absent, the keys are not declared, and `{}` declares that no
+ *  column does. A value's record may hold its merges, `HasMerge: { merge }`
+ *  (one {@link MergeIR} for every key, or a record of them by key name), and
+ *  the column its `per` names, `HasPer: { per }`. The types are on the
+ *  reference, not on the table, so one table can be typed differently by two
+ *  charts. */
+export type TableRef = {
+  type: "table";
+  id: string;
+  keys?: Record<string, Record<string, unknown>>;
+  values?: Record<string, Record<string, unknown>>;
+};
 
 // ---------------------------------------------------------------------------
 // Operators
@@ -202,14 +216,6 @@ export interface DeriveOperator
     OperatorFlagsIR {
   type: "derive";
   lambdaId?: string;
-  /** The column types of the derive's result, keyed by column name, in the
-   *  wire form of a chart's `schema` (e.g. `{ HasLevels: { levels } }`). They
-   *  type the result over the types it keeps or infers, and convert values
-   *  as a chart's schema does. A transform (e.g. Python's `bin`) writes the
-   *  quantities of its output columns here (`{ HasQuantity: { name } }`), since the
-   *  column types the JS-side array carries can't ride the rows across the
-   *  derive RPC. */
-  schema?: Record<string, Record<string, unknown>>;
 }
 
 /**
@@ -734,6 +740,21 @@ export type SpacingIR =
       distance: number | LengthIR;
       at?: AlignAnchorIR;
     };
+
+/** How the entries of a value column from two cells of a key combine, made
+ *  by a member of the `Merge` family (`Merge.sum`, `Merge.mean({ weight })`,
+ *  `Merge.none("overlapping")`, ...): a `typed` value's `merge`, one for every
+ *  key or one per key. On the wire it rides the value's column type, under
+ *  `HasMerge` ({@link TableRef}). */
+export type MergeIR =
+  | { kind: "sum" }
+  | { kind: "max" }
+  | { kind: "min" }
+  | { kind: "first" }
+  | { kind: "last" }
+  | { kind: "constant" }
+  | { kind: "mean"; weight?: string }
+  | { kind: "none"; reason?: "overlapping" | "holistic" };
 
 /** A font, field by field: what a `text`'s or a label's `font` takes as a
  *  literal, and an entry of `Font.styles`. A size is pixels, or `em(k)` in

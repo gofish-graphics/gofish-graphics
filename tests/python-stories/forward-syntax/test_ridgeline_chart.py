@@ -1,6 +1,6 @@
 """Equivalent of RidgelineChart.stories.tsx — Forward Syntax/Ridgeline Chart."""
 
-from gofish import chart, derive, kde, spread, field, layer, rect, datum, ribbon, Spacing, Unit
+from gofish import chart, derive, kde, spread, field, layer, rect, datum, ribbon, Spacing, Unit, typed
 from python_stories.data import SEATTLE_WEATHER
 
 MONTH_NAMES = [
@@ -41,9 +41,11 @@ def story_default():
     temp = field("temp_max")
     return (
         chart(
-            DAYS,
+            typed(
+                DAYS,
+                values={"temp_max": {"name": "Max temperature", "unit": Unit("°C")}},
+            ),
             axes={"x": True, "y": False},
-            schema={"temp_max": {"name": "Max temperature", "unit": Unit("°C")}},
             w=500,
         )
         .flow(

@@ -330,9 +330,21 @@ export const FRONTEND_IR_JSON_SCHEMA = {
           properties: {
             type: { const: "table" },
             id: { type: "string" },
+            keys: {
+              type: "object",
+              additionalProperties: { type: "object" },
+              description:
+                "The types of the columns that together pick out one row (typed(rows, { keys })), keyed by column name, each a record keyed by trait name ({} for a key with no type). Absent, the keys are not declared; {} declares that no column picks out a row.",
+            },
+            values: {
+              type: "object",
+              additionalProperties: { type: "object" },
+              description:
+                "The column types the rows were typed with (typed(rows, { values })), keyed by column name, each a record keyed by trait name. A value's record may hold its merges, HasMerge: { merge }, one Merge for every key or a record of them by key name, and the column its per names, HasPer: { per }.",
+            },
           },
           description:
-            "Rows of the chart's own, by id: they travel beside the IR (a document's tables, or a Python host's Arrow tables).",
+            "Rows of the chart's own, by id: they travel beside the IR (a document's tables, or a Python host's Arrow tables), with the column types they were typed with.",
         },
         { $ref: "#/$defs/SelectRefIR" },
         {
@@ -828,7 +840,7 @@ export const FRONTEND_IR_JSON_SCHEMA = {
     },
     UnitValue: {
       description:
-        "A value of a unit written by hand, the unit called with a value (Tone(\"muted\"), USD(1200)): it maps through the scale of its unit. unit is the unit's type, as a schema's wire record writes it.",
+        "A value of a unit written by hand, the unit called with a value (Tone(\"muted\"), USD(1200)): it maps through the scale of its unit. unit is the unit's type, as a column type's wire record writes it.",
       type: "object",
       required: ["type", "unit", "value"],
       additionalProperties: false,

@@ -1,0 +1,599 @@
+# typed
+
+Declares the types of a chart's columns. `typed(rows, { keys, values })`
+returns the rows with a record of column types, to pass to
+[`chart`](/js/api/core/chart) or to return from a
+[`derive`](/js/api/operators/derive).
+
+::: gofish example:diverging-likert-chart
+:::
+
+## Signature
+
+```ts
+typed(rows, { values }); // the rows, with the column types in `values`
+typed(rows, { keys, values }); // the same, and the columns in `keys` pick out one row
+typed(rows, { keys: {} }); // no column picks out one row
+
+Unit(name); // a unit
+Unit(name, { domain, traits }); // a unit with a domain and traits
+Unit({ domain, traits }); // a unit with no name: a type of levels
+Unit({ traits: [Trait.diverging(0)] }); // a unit with no name: numbers that diverge from 0
+unit(value); // a value of the unit that no column supplied: Tone("muted"), USD(1200)
+
+Domain.discrete(levels); // the values are `levels`: HasLevels
+Domain.extent(); // a scale's domain is its values' extent, not rounded
+Domain.extent().nice(); // the same, rounded outward to round ticks
+
+Trait.ordered(); // the levels are ordered, first to last (HasOrder)
+Trait.diverging(); // the order has a midpoint (HasMidpoint), at n / 2; implies Trait.ordered()
+Trait.diverging(midpoint); // the same, at `midpoint`; over numbers, the value they diverge from
+Trait.summable(); // the unit's amounts add up (CanSum)
+
+Unit.time(); // the unit of instants (a time), read in UTC
+Unit.time({ zone }); // the same, read in the time zone `zone`
+Unit.duration; // the unit of a span of time, which adds up
+
+Cell(bin); // a column already binned by `bin`: HasCells
+
+{
+  (name, unit);
+} // a column record: HasQuantity and the unit's traits
+({ unit, merge }); // a value and how it combines along the keys: HasMerge
+({ unit, per }); // a ratio whose bottom is the value column `per`: HasPer
+unit; // a Unit: the same as { unit }
+("km²"); // a unit's name: the same as { unit: "km²" }
+({}); // in keys: a column with no type
+```
+
+A column type is a set of traits. A unit definition separates which values
+exist, its `domain`, from everything else about them, its `traits`: an
+order, a midpoint, whether they add up.
+`Domain` and `Trait` are families: a unit takes one domain and a list of
+traits. A `Unit` is declared once and used by every column in it, so its
+columns agree on what it can do:
+
+```ts
+const Likert = Unit({
+  domain: Domain.discrete(["SD", "D", "N", "A", "SA"]),
+  traits: [Trait.diverging()],
+});
+const Stars = Unit("stars", {
+  domain: Domain.discrete([1, 2, 3, 4, 5]),
+  traits: [Trait.ordered()],
+});
+const Party = Unit({ domain: Domain.discrete(["Dem", "Rep", "Ind"]) });
+const USD = Unit("USD", { traits: [Trait.summable()] });
+
+chart(
+  typed(survey, {
+    values: {
+      answer: Likert,
+      rating: { name: "Rating", unit: Stars },
+      party: Party,
+      cost: USD,
+      area: "km²",
+    },
+  })
+);
+```
+
+A column record takes the keys `name`, `unit`, `merge` and `per`. Any other
+key is an error. `unit` is a `Unit` or a unit's name. `merge` is one
+[`Merge`](/js/api/merge) or a record of them by key name, and `per` names a
+value column.
+
+| Entry                        | Trait                     | Meaning                                                 |
+| ---------------------------- | ------------------------- | ------------------------------------------------------- |
+| `Domain.discrete(levels)`    | `HasLevels`               | The column's values are `levels`, listed in this order. |
+| `Trait.ordered()`            | `HasOrder`                | The levels are ordered, first to last.                  |
+| `Trait.diverging(midpoint?)` | `HasOrder`, `HasMidpoint` | The values diverge from a midpoint. See below.          |
+| `Unit(name)`, `{ unit }`     | `HasUnit`                 | The column's values are amounts in the unit.            |
+| `Unit.time()`                | `HasUnit`                 | The column's values are instants, read on a calendar.   |
+| `Unit.duration`              | `HasUnit`, `CanSum`       | The column's values are spans of time.                  |
+| `Trait.summable()`           | `CanSum`                  | The unit's amounts add up. See below.                   |
+| `{ unit }`, a unit's name    | `HasUnit`                 | The same, with no word on whether the amounts add up.   |
+| `{ name }`                   | `HasQuantity`             | The column's values are amounts of the quantity `name`. |
+| `Cell(bin)`                  | `HasCells`                | The column is already binned by `bin`. See below.       |
+| `{ merge }`                  | `HasMerge`                | How the value's entries combine along each key.         |
+| `{ per }`                    | `HasPer`                  | The value is a ratio whose bottom is the column `per`.  |
+
+## Parameters
+
+| Parameter  | Type                             | Description                                                                                                                                                                                                                                |
+| ---------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `rows`     | `T[]`                            | The rows to type. `typed` returns a new array of the same rows; `rows` itself is left as it is.                                                                                                                                            |
+| `keys`     | `Record<string, entry>`          | The columns that together pick out one row, keyed by column name, each with its type: what `values` takes, or `{}` for a column with no type. `{}` says no column picks out a row. Default: the keys are not declared.                     |
+| `values`   | `Record<string, entry>`          | The column types, keyed by column name: a `Unit`, a unit's name, a `Cell`, or a column record `{ name, unit, merge, per }`.                                                                                                                |
+| `bin`      | `Calendar \| Binning`            | `Cell`'s cutting, as `field(x).bin` takes it: a `Calendar` value, a list of them (a product), or a `Binning` value.                                                                                                                        |
+| `name`     | `string`                         | `Unit`'s name, e.g. `"USD"` or `"mm"`. Two units are the same when their names are equal. A record's `name` is its quantity, e.g. `"Pay"`, which titles the axis in place of the column's name.                                            |
+| `domain`   | `Domain`                         | Which values the unit has: `Domain.discrete(levels)`. Without it, a named unit's values are amounts (numbers).                                                                                                                             |
+| `traits`   | `Trait[]`                        | The traits the unit's values have, as `Trait` values: `Trait.ordered()` declares `HasOrder`, `Trait.diverging()` declares `HasMidpoint` (and `HasOrder` over levels), and `Trait.summable()` declares `CanSum`. Each appears at most once. |
+| `levels`   | `(string \| number)[]`           | Every value the column takes, in the order to lay them out in.                                                                                                                                                                             |
+| `midpoint` | `number`                         | Over levels, where the midpoint lies along the order, from 0 (before the first level) to `n` (after the last), default `n / 2`. Over numbers, the value they diverge from, required.                                                       |
+| `zone`     | `string`                         | The IANA time zone the column's instants are read in, e.g. `"America/New_York"`. Default `"UTC"`.                                                                                                                                          |
+| `unit`     | `Unit \| string`                 | A record's unit: a `Unit`, or a unit's name.                                                                                                                                                                                               |
+| `merge`    | `Merge \| Record<string, Merge>` | How a value's entries from two cells of a key combine: one [`Merge`](/js/api/merge) for every key, or a record of them by key name. A key the record does not name sums. Default: `Merge.sum` along every key.                             |
+| `per`      | `string`                         | The value column that is the value's bottom. A value with `per` takes no `merge`.                                                                                                                                                          |
+
+## Behavior
+
+**`typed`.**
+
+- `typed` returns a new array that holds the same rows and carries the
+  column types. The rows are not copied, and `rows` itself carries no types.
+- Typing rows that already carry types keeps those types for the columns
+  `values` does not name.
+- Each entry is checked when `typed` is called: an entry that is not a
+  `Unit`, a unit's name, a `Cell` or a column record is an error that names
+  the column. `typed` takes the options `keys` and `values`. Any other
+  option is an error.
+- The values are converted when a chart reads the rows: a `Unit.time()`
+  column's values become epoch milliseconds then.
+- A `derive` whose function returns `typed(...)` rows gives its result those
+  types. They win over the types the result keeps from its input.
+
+**`keys`.**
+
+- A column is a key or a value. A column in both `keys` and `values` is an
+  error, and so is a value over a column the rows already declare a key.
+- With one key or more, the rows must be unique on the keys: no two rows
+  have the same value in every key column. Two rows that do are the
+  `keys-not-unique` error, raised when a chart reads the rows. It names up
+  to two repeated keys and the number of rows of each, and a column that
+  tells the repeated rows apart.
+- A key typed `Cell(bin)` compares cells: two values in the same cell are
+  the same key.
+- A key that no row holds is an error.
+- `keys: {}` declares that no column picks out a row, and checks nothing.
+  Without `keys`, the keys are not declared, and nothing is checked.
+- Typing rows that already declare keys keeps them, unless `keys` is given.
+  An operator that only splits or filters the rows (`spread`, `stack`,
+  `filter`, ...) hands the keys on with them. A `derive` makes a new table:
+  it declares the keys its function's `typed(...)` rows declare, and none
+  otherwise.
+
+**`merge` and `per`.**
+
+- A value's `merge` is stored as written. One Merge holds along every key,
+  the keys declared later included. A record of them names keys, so it needs
+  `keys`, and a key it does not name sums. `Merge.sum` is the default along
+  every key.
+- `per` is stored as written, not as the merges it gives. Along each key the
+  value combines as its bottom, the column `per` names, does:
+
+  | The bottom combines by       | The value combines by            |
+  | ---------------------------- | -------------------------------- |
+  | `Merge.sum`, or `Merge.mean` | `Merge.mean({ weight: bottom })` |
+  | `Merge.constant`             | `Merge.sum`                      |
+  | anything else                | `Merge.none`                     |
+
+- These are errors when `typed` is called, each naming the column: a name in
+  a `merge` record that is not a key; a `merge` record with no `keys`; a
+  `per` or a `weight` that names a key, the value itself, or no column of
+  the table; `per` and `merge` on one value; a chain of `per` that comes
+  back to a column; a key with `merge` or `per`. The Merges' own needs, an
+  order, a sum, are on the [`Merge`](/js/api/merge) page.
+- A unit that is a ratio of two units, whose bottom `per` must be in, is not
+  supported yet, so `per` is not checked against the value's unit.
+- `Merge.constant` along a key is checked when a chart reads the rows, with
+  the keys: rows that agree on every other key must agree on the value
+  (`merge-not-constant`).
+- What reads the merges is below, in
+  [What reads the merges](#what-reads-the-merges).
+
+**`Cell`.**
+
+- `field(x).bin(bin)` yields a key of type `Cell(bin)`. A column typed
+  `Cell(bin)` is that key already: `by: "month"` over it splits, orders,
+  labels and sizes its groups as `by: field("month").bin(bin)` does, and a
+  [`partition`](/js/api/operators/partition) takes it. A further
+  `field("month").bin(next)` splits each of its cells, as a chain does.
+- Each value names the cell that holds it. For a `Calendar` cutting, a value
+  is any instant in the cell: an ISO 8601 string (`"2026-01"`,
+  `"2026-01-15"`), a `Date`, or epoch milliseconds. For a `Binning`
+  cutting, it is any number in the cell.
+- A column typed with a `Calendar` cutting is a time in UTC, as
+  `Unit.time()`. A `Cell` has no zone of its own.
+- `Cell(Calendar.month)` is the month of the year, as
+  `field(x).bin(Calendar.month)` is: every January is one cell. The months
+  of the time line are `Cell([Calendar.year, Calendar.month])`.
+- A `bin` that `field(x).bin` does not take is an error from `Cell`.
+
+**`Unit`.**
+
+- A unit needs a name, a domain, or both, except a unit of numbers that
+  diverge from a value, which needs neither. A unit with a domain and no name
+  types its columns' levels and adds no unit to an axis title. Two such
+  units are not compared with each other.
+- A named unit with a domain is a unit whose values are its levels, and the
+  name keys its scale in a chart's [`scales`](/js/api/core/chart#scales):
+  `Unit("stars", { domain: Domain.discrete([1, 2, 3]) })`,
+  `Unit("tone", { domain: Domain.discrete(["ink", "muted"]) })`.
+- A key of [`scales`](/js/api/core/chart#scales) is a unit's name. A column
+  in a named unit is keyed by the unit's name and not its own:
+  `typed(rows, { values: { price: "usd", cost: "usd" } })` takes
+  `scales: { usd: ... }`, which covers both columns, and
+  `scales: { price: ... }` is an error. A column in no named unit is its own
+  unit, keyed by its name. A column with the name of a unit it is not in,
+  such as `tone`, is an error when a scale maps it: give it a unit of its
+  own, `values: { tone: Unit("mood") }`.
+- A unit is also a function. Called with a value, it gives a value of the
+  unit that no column supplied: `Tone("muted")`, `USD(1200)`. A channel
+  takes it where it takes a field (`fill: Tone("muted")`,
+  `h: USD(1200)`). It is drawn through the scale of its unit, found the way
+  a field's scale is, so a color comes from the unit's `scales` entry and a
+  length shares the unit's scale with its columns. It adds nothing to the
+  scale's domain: a unit of levels declares its values. A scale that only
+  such values reach draws no legend. A value the unit does not have (not one
+  of its levels, or not a number in a unit of amounts) is an error.
+- `domain` takes a `Domain` value. A bare list, or an interval, is an error.
+  A domain that is an interval of numbers is not supported yet.
+- `Domain.extent()` is not a unit's domain: it is the `domain` of an entry
+  in a chart's [`scales`](/js/api/core/chart#scales), where a pair of numbers
+  states an interval.
+- Over levels, `Trait.diverging()` implies `Trait.ordered()`. Listing both
+  is the same unit.
+- A trait listed twice is an error. `Trait.ordered()` needs a domain,
+  `Trait.diverging()` needs a domain or a midpoint, and `Trait.summable()`
+  needs a name.
+  Each is checked when the `Unit` is made.
+
+**`HasLevels`.**
+
+- Every `by` split over the column (`spread`, `stack`, `group`, `scatter`, ...)
+  lays its groups out in the order of `levels`, not in order of first
+  appearance. A `field(...).sort(...)` or `.reverse()` on the `by` reorders
+  from there.
+- A categorical color scale whose values all come from the column lists its
+  legend in the same order.
+- A value that is not in `levels` is an error that names the column and the
+  value. Add it to the levels, filter those rows out, or, if a `derive`
+  changed the values, type its result:
+  `derive((rows) => typed(..., { values }))`.
+
+**`HasOrder`.**
+
+- The groups of a split over the column are ordered. An outer level of an
+  ordinal axis over them starts each label at its run. Over levels without
+  `Trait.ordered()`, which are not ordered, it centers each label.
+- Only an ordered column of levels can have a midpoint along its order.
+
+**`HasMidpoint`.**
+
+- Over a unit of numbers (no domain), `midpoint` is the value they diverge
+  from, and must be given. A [`Color.gradient`](/js/api/color/gradient) over a column in the unit
+  puts its middle stop at the midpoint, with the same change of color per
+  unit of data on both sides. Its colorbar shows the data's domain only.
+  Nothing else reads it yet: a stack, a spread and an axis over the column
+  lay it out as any column of numbers.
+
+  ```ts
+  chart(
+    typed(anomalies, {
+      values: { anomaly: Unit({ traits: [Trait.diverging(0)] }) },
+    }),
+    {
+      scales: {
+        anomaly: { color: Color.gradient(["#2166ac", "#ffffff", "#b2182b"]) },
+      },
+    }
+  );
+  ```
+
+- Over levels, `midpoint` counts levels from the start of the order. Level `i` (counting
+  from 0) spans `i` to `i + 1`, so 0 is the start of the first level, `n` is
+  the end of the last, and 2.25 is a quarter of the way into the third level.
+- The default, `n / 2`, is the middle of the middle level when the number of
+  levels is odd, and the boundary between the two middle levels when it is
+  even.
+- A `midpoint` that is not a finite number, or that is below 0 or above `n`,
+  is an error from `Unit`. The message names the midpoint, the range `0..n`,
+  and the levels. `typed` checks a column-type record passed as is (the wire
+  form) the same way, with the same message.
+- A [`stack`](/js/api/operators/stack) whose `by` column has `HasMidpoint` puts its 0 at
+  the midpoint instead of at its first part's start. A stack laid out in the
+  reverse of the order keeps the same levels on each side.
+- The midpoint comes from the order, not from the data: a stack with no part
+  for some level keeps the same midpoint. When the midpoint falls inside a
+  level that a stack has no part for, the 0 is the boundary between that
+  stack's parts on either side. So the stacks of a `spread` line up on their
+  midpoints.
+- The parts of a centered stack must be nonnegative. A negative value is an
+  error.
+- An axis over a centered stack labels each tick with its distance from the
+  midpoint (`60 40 20 0 20 40 60`).
+- The parts must follow the column's order, or its reverse. Reordering them
+  some other way is an error.
+
+**`Unit.time()`.**
+
+- Each value becomes epoch milliseconds (UTC) when the chart reads the rows.
+  A value may be an ISO 8601 string, a `Date`, or epoch milliseconds.
+- A year (`"2024"`) or a year and month (`"2024-03"`) is the start of that
+  year or month in `zone`. A date alone (`"2024-03-05"`) is the start of that day in `zone`. A
+  date-time with an offset (`"2024-03-05T14:30:00Z"`) is that instant. A
+  date-time without one (`"2024-03-05T14:30"`) is that wall-clock time in
+  `zone`. Any other value is an error that names the column and the value.
+- A column whose values are JS `Date` objects is a time column in UTC
+  without a `typed` entry. Strings and numbers are never taken as times.
+- An instant has no zero.
+- An axis over the column is a time axis. Its ticks and labels are
+  calendar cells in rows: by default the level that gives about 10 ticks,
+  and below it that level's parent. Its domain is rounded outward to the
+  cells of its first row. See [`Calendar`](/js/api/core/calendar) for the rows.
+- An unknown `zone` is an error. Two time columns on one axis must have the
+  same zone.
+- Every time column is in one unit, the instant, whatever its zone, so two
+  time columns (a start and an end) share an axis. The zone is a parameter
+  of the unit.
+- A time column is named with a column record, as any column of amounts:
+  `{ name: "Sold", unit: Unit.time() }`.
+- The difference of two instants is in `Unit.duration`, which adds up.
+
+**`HasUnit`.**
+
+- Columns in the same unit share an axis and its scale. Two columns in
+  different units on one axis are an error that names the axis, both units,
+  and the columns in each.
+- A column with no declared unit has an unknown unit. It shares an axis with
+  any column. When it meets a column in a declared unit, it takes that unit
+  for the whole chart, so meeting another unit anywhere else is an error.
+- A column's unit is the same everywhere in a chart: columns with the same
+  name have the same unit.
+- A `Unit` and a unit's name are the same unit when their names are equal.
+- When x and y have the same unit, they get one scale: one data unit is the
+  same length on both axes.
+- An axis title shows a declared unit after its quantities, in
+  parentheses: `"Production Budget (USD)"`. The rule does not read the
+  names, so a column named `"Flipper Length (mm)"` in `"mm"` titles
+  `"Flipper Length (mm) (mm)"`. Declare its quantity
+  (`{ name: "Flipper Length", unit: Unit("mm") }`) or set the axis `title`
+  for `"Flipper Length (mm)"`.
+- `.count()` and `.distinct()` are in the unit `"count"`. The cells of
+  `field(x).bin(p)` are amounts of `x`'s quantity: a `partition` over them
+  titles its axis as `x` does and takes its unit. Counts, `.normalize()`
+  shares, and times add no unit to an axis title.
+
+**`CanSum`.**
+
+- A `size` channel (`w`, `h`, ...), a [`stack`](/js/api/operators/stack), a
+  [`tile`](/js/api/operators/tile) `size`, `field(x).sum()` and
+  `field(x).normalize()` add up their values. Adding up values in a declared
+  unit needs `CanSum`: without it, it is an error that names the column and
+  the unit, and says to declare the unit with `Unit(name, { traits: [Trait.summable()] })`, or,
+  for a unit whose differences add up (a time), to subtract a reference
+  first.
+- A time column never has `CanSum`: two instants do not add up. Its
+  difference does (`end - start` is a duration), and a mark with two
+  positions (`x: "start", x2: "end"`) adds nothing.
+- A column with no declared unit adds up without `Trait.summable()`, and so does
+  a column whose unit is a name alone (`"km²"`), since that says nothing
+  about whether the amounts add up.
+- A size channel adds up its rows whenever it reads a column, even when a
+  group has one row. A value of rows with keys combines by its merges
+  instead (see [What reads the merges](#what-reads-the-merges)). A pipeline op that folds the rows first
+  (`field(x).mean()`, `.count()`) adds nothing.
+- `.count()`, `.distinct()` and `.normalize()` shares add up.
+- The difference of two amounts is in their unit (USD − USD is USD, °C − °C
+  is °C), except the difference of two times, which is a duration
+  (`Unit.duration`). A size
+  read from a time column is a duration too, never a time.
+- `CanSum` is the unit's, not the column's. A unit is its name, so two
+  `Unit`s of one name in one chart's `typed` data, or in the columns two charts
+  of one figure draw, must agree on `Trait.summable()`: a disagreement is an
+  error that names both columns. A column whose unit is a name alone takes the `CanSum` of a
+  `Unit` of that name in the same chart; a stack of it also takes the
+  `CanSum` of a `Unit` of that name in another chart of the figure.
+- A stack checks only the columns it adds, so a `start` column in days may
+  share an axis with a stacked width in days.
+
+**`HasQuantity`.**
+
+- An axis is titled by the quantities of its columns, joined with commas, in
+  the order they meet. A column's quantity is its `HasQuantity` name, or else
+  the column's name.
+- Columns of the same quantity have the same unit, like columns with the
+  same name.
+- The cells of `field(x).bin(p)` take `x`'s quantity. `.sum()` and `.mean()`
+  keep the column's quantity. `.count()` is the quantity `"count"`.
+- An `axes` option's `title` replaces the inferred title.
+
+## What reads the merges
+
+Every visualization that combines a value's rows reads its merges. A value
+is a column `values` names, `{}` included, or a key that a later `typed`'s
+`keys` leaves out. Any other column of the table, and every column of rows
+with no keys, is an undeclared number, even when it has a type that was not
+declared, such as the time a column of dates gets.
+
+- A [`stack`](/js/api/operators/stack) and a
+  [`tile`](/js/api/operators/tile) show the sum of their parts, so the value
+  they add needs `Merge.sum` along their `by` when it is a key, and along
+  every key when it is not. A value that combines otherwise is the
+  `cannot-sum` error. A stack is checked when the chart is laid out, a tile
+  when it is built. A stack in [`Coord.polar()`](/js/api/coords/polar), a
+  pie, is a stack.
+- A channel given a column name alone (`h: "price"` or `field("price")`)
+  over rows that differ in one or more keys draws the value's merge, in
+  place of the sum a size takes and the mean a position takes:
+
+  | The rows differ in | The channel draws                                                                                                                                                                                   |
+  | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | no key             | the sum or the mean, as for an undeclared number                                                                                                                                                    |
+  | one key            | the merge along it; `Merge.none` is the `cannot-combine` error                                                                                                                                      |
+  | two keys or more   | the merge, when it is `Merge.sum` along each, or the value has `per` (the sum, or `Σ value · bottom / Σ bottom`, the bottom combined along the same keys); any other mix is the `merge-order` error |
+
+- A position channel draws the merge as a size does. `y: "price"` over rows of
+  a `Merge.sum` value draws their sum, and over rows of a `Merge.max`
+  value their largest, not their mean. A position over an undeclared
+  number, which includes every column of rows with no keys, draws the mean.
+- A fold written in the channel (`field(x).sum()`, `.mean()`, `.median()`)
+  is used as written. `field(x).sum()` over rows that differ in a key needs
+  `Merge.sum` along it, or it is the `cannot-sum` error.
+- A sum of a value checks its unit where it is taken (see `CanSum`). A
+  written `Merge.sum` is also checked when `typed` is called.
+- A sum of an undeclared number goes ahead and records the note
+  `assumed-sum` on the render's `view.diagnostics` (see
+  [render › Diagnostics](/js/api/core/render#diagnostics)). Notes are not
+  printed. The `strict` render option makes the note an error. A mark over
+  one row, and a fold written in the channel, sum nothing to note.
+- A map computes new values, so `field("stock").map((v) => v * 2)` is an
+  undeclared number even when `stock` is a declared value: a size over its
+  rows sums it and records the note, and does not read `stock`'s merges.
+
+```text
+error[cannot-sum] at stack({ by: "month" })
+  can't stack `stock` by month: stacking adds lengths, and `stock` does not combine along month: the same items are in more than one month.
+  stock: items; along warehouse: Merge.sum; along month: Merge.none("overlapping")
+  declared at values.stock.merge.month
+  fix: keep one month, or write the fold you mean, such as field("stock").mean()
+```
+
+```ts
+const inventory = typed(rows, {
+  keys: { warehouse: {}, month: Cell([Calendar.year, Calendar.month]) },
+  values: {
+    sold: Unit("items", { traits: [Trait.summable()] }),
+    stock: { unit: "items", merge: { month: Merge.none("overlapping") } },
+    price: { unit: Unit("USD"), per: "sold" },
+  },
+});
+
+// One bar per month over both warehouses: the mean of price weighted by sold.
+chart(inventory)
+  .flow(spread({ by: "month", dir: "x" }))
+  .mark(rect({ h: "price" }));
+
+// Refused: stock does not combine along month.
+chart(inventory)
+  .flow(spread({ by: "warehouse", dir: "x" }), stack({ by: "month", dir: "y" }))
+  .mark(rect({ h: "stock" }));
+```
+
+## Example
+
+```ts
+const LEVELS = [
+  "Strongly disagree",
+  "Disagree",
+  "Neutral",
+  "Agree",
+  "Strongly agree",
+];
+
+chart(
+  typed(survey, {
+    values: {
+      response: Unit({
+        domain: Domain.discrete(LEVELS),
+        traits: [Trait.diverging()],
+      }),
+    },
+  }),
+  { axes: true }
+)
+  .flow(
+    spread({ by: "question", dir: "y" }),
+    stack({ by: "response", dir: "x" })
+  )
+  .mark(rect({ w: "count", fill: "response" }))
+  .render(container, { w: 640, h: 300 });
+```
+
+A population pyramid is a two-level diverging order, with positive counts on
+both sides:
+
+```ts
+chart(
+  typed(population, {
+    values: {
+      sex: Unit({
+        domain: Domain.discrete(["Women", "Men"]),
+        traits: [Trait.diverging()],
+      }),
+    },
+  })
+)
+  .flow(
+    spread({ by: field("age").reverse(), dir: "y", spacing: 1 }),
+    stack({ by: "sex", dir: "x" })
+  )
+  .mark(rect({ w: "people", fill: "sex" }));
+```
+
+::: gofish example:population-pyramid hidden
+:::
+
+Two columns in the same unit share one scale on x and y, so a circle in the
+data stays a circle:
+
+```ts
+chart(typed(sunflower, { values: { x: "plane", y: "plane" } }))
+  .flow(scatter({ x: "x", y: "y" }))
+  .mark(circle({ r: 4, fill: "i" }));
+```
+
+::: gofish example:sunflower-equal-scale hidden
+:::
+
+A column of date strings is a time in `Unit.time()`:
+
+```ts
+chart(typed(prices, { values: { date: Unit.time() } }), { axes: true })
+  .mark(line({ x: "date", y: "price", stroke: "steelblue", strokeWidth: 2 }))
+  .render(container, { w: 560, h: 200 });
+```
+
+::: gofish example:daily-price-line hidden
+:::
+
+A month column already binned is a key typed `Cell`. With the warehouse, it
+picks out one row:
+
+```ts
+chart(
+  typed(shipped, {
+    keys: { warehouse: {}, month: Cell([Calendar.year, Calendar.month]) },
+    values: { units: Unit("units", { traits: [Trait.summable()] }) },
+  })
+)
+  .flow(
+    partition({ by: "month", dir: "x" }),
+    stack({ by: "warehouse", dir: "y" })
+  )
+  .mark(rect({ h: "units", fill: "warehouse" }));
+```
+
+A value says how it combines along each key. Cans on the shelf do not add up
+over months, and a price combines as the mean weighted by the cans sold:
+
+```ts
+const Items = Unit("items", { traits: [Trait.summable()] });
+
+typed(inventory, {
+  keys: { warehouse: {}, month: Cell([Calendar.year, Calendar.month]) },
+  values: {
+    sold: { unit: Items }, // Merge.sum along both keys
+    stock: { unit: Items, merge: { month: Merge.none("overlapping") } },
+    price: { unit: "USD/item", per: "sold" }, // Merge.mean({ weight: "sold" })
+  },
+});
+```
+
+Five summary columns of one quantity title their axis once:
+
+```ts
+const pay = { name: "Pay", unit: Unit("USD") };
+
+chart(typed(boxes, { values: { lo: pay, q1: pay, q3: pay, hi: pay } }), {
+  axes: true,
+})
+  .flow(spread({ by: "grade", dir: "x" }))
+  .mark(
+    layer([
+      rect({ w: 1, y: "lo", y2: "hi" }),
+      rect({ w: 16, y: "q1", y2: "q3" }),
+    ])
+  ); // y axis: "Pay (USD)"
+```

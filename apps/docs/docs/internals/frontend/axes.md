@@ -479,7 +479,7 @@ a length scale, whose guide is a length entry in the
   the tick mark, so the label text ends up offset by the tick + gap inside
   each tick's spread). Over a **mirrored** space (`CONTINUOUS_TYPE.mirrored`,
   e.g. a stack centered on a `HasMidpoint` column, see
-  [Underlying Space](/internals/core/underlying-space#column-types-the-chart-schema))
+  [Underlying Space](/internals/core/underlying-space#column-types-typed-data))
   both sides of 0 hold amounts measured away from it, so each tick is labeled
   with its distance from 0 (`60 40 20 0 20 40 60`). The label follows from the
   space's type; there is no format option.

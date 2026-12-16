@@ -1,5 +1,5 @@
 /**
- * Column types (#984): `chart(data, { schema })` with a unit's `domain`
+ * Column types (#984): `typed(rows, { values })` with a unit's `domain`
  * (`Domain.discrete`: HasLevels), `Trait.ordered()` (HasOrder) and
  * `Trait.diverging()` (HasMidpoint, implying HasOrder). Covers the unit definition's checks,
  * nominal levels beside ordered ones, the midpoint of an
@@ -28,11 +28,11 @@ import {
   columnTypeOf,
   getColumnTypes,
   orderByLevels,
-  schemaToWire,
   setColumnTypes,
   stackBaseline,
   Unit as SrcUnit,
   type ColumnType,
+  typed as srcTyped,
 } from "../ast/schema";
 import { interval } from "../util/interval";
 import schemaWireFixture from "./fixtures/schema-wire.json";
@@ -63,6 +63,7 @@ const {
   Trait,
   Serialize,
   Color,
+  typed,
 } = GoFish as any;
 
 declare const process: { exit(code: number): never };
@@ -294,19 +295,21 @@ async function main() {
     );
     const rendered = await errorOf(() =>
       chart(
-        [
-          { r: "SD", n: 10 },
-          { r: "N", n: -5 },
-          { r: "A", n: 20 },
-        ],
-        {
-          schema: {
-            r: Unit({
-              domain: Domain.discrete(LEVELS5),
-              traits: [Trait.diverging()],
-            }),
-          },
-        }
+        typed(
+          [
+            { r: "SD", n: 10 },
+            { r: "N", n: -5 },
+            { r: "A", n: 20 },
+          ],
+          {
+            values: {
+              r: Unit({
+                domain: Domain.discrete(LEVELS5),
+                traits: [Trait.diverging()],
+              }),
+            },
+          }
+        )
       )
         .flow(stack({ by: "r", dir: "x" }))
         .mark(rect({ w: "n" }))
@@ -348,10 +351,17 @@ async function main() {
     );
     const rendered = await errorOf(() =>
       chart(
-        rows.map((row) => ({ ...row, n: 1 })),
-        {
-          schema: { r: Unit({ domain: Domain.discrete(LEVELS5), traits: [Trait.ordered()] }) },
-        }
+        typed(
+          rows.map((row) => ({ ...row, n: 1 })),
+          {
+            values: {
+              r: Unit({
+                domain: Domain.discrete(LEVELS5),
+                traits: [Trait.ordered()],
+              }),
+            },
+          }
+        )
       )
         .flow(stack({ by: "r", dir: "x" }))
         .mark(rect({ w: "n" }))
@@ -366,8 +376,17 @@ async function main() {
     // text), so the error names the annotation that fixes it.
     const renamed = await errorOf(() =>
       chart(
-        LEVELS5.map((r) => ({ r, n: 1 })),
-        { schema: { r: Unit({ domain: Domain.discrete(LEVELS5), traits: [Trait.ordered()] }) } }
+        typed(
+          LEVELS5.map((r) => ({ r, n: 1 })),
+          {
+            values: {
+              r: Unit({
+                domain: Domain.discrete(LEVELS5),
+                traits: [Trait.ordered()],
+              }),
+            },
+          }
+        )
       )
         .flow(
           derive((d: any[]) => d.map((row) => ({ ...row, r: `${row.r}!` }))),
@@ -377,26 +396,30 @@ async function main() {
         .toDisplayList({ w: 100, h: 100 })
     );
     check(
-      "the stray-level error names derive(fn, { schema }) as a fix",
+      "the stray-level error names a typed derive result as a fix",
       renamed !== undefined &&
         renamed.includes("filter those rows out") &&
-        renamed.includes("derive(fn, { schema })"),
+        renamed.includes("derive((rows) => typed(..., { values }))"),
       renamed
     );
   }
 
   console.log("\n# a column's domain is computed, never declared");
   {
-    // The wire form of a schema is a record, so nothing but this check
+    // The wire form of a column type is a record, so nothing but this check
     // stops one from carrying a domain: declaring one is not supported yet.
     const declared = await errorOf(() =>
-      applySchema([{ v: 1 }, { v: 2 }], {
-        v: { HasDomain: { lo: 0, hi: 10 } },
-      } as any)
+      applySchema(
+        srcTyped([{ v: 1 }, { v: 2 }], {
+          values: {
+            v: { HasDomain: { lo: 0, hi: 10 } },
+          } as any,
+        })
+      )
     );
     check(
-      "a schema record with HasDomain is a loud error",
-      declared?.includes('schema: column "v" declares HasDomain') === true &&
+      "a typed record with HasDomain is a loud error",
+      declared?.includes('typed: column "v" declares HasDomain') === true &&
         declared.includes("not supported yet"),
       declared
     );
@@ -489,9 +512,7 @@ async function main() {
       );
     }
     const charted = await errorOf(() =>
-      chart([{ r: "SD", n: 1 }], {
-        schema: { r: centered(LEVELS5, 6) },
-      })
+      chart(typed([{ r: "SD", n: 1 }], { values: { r: centered(LEVELS5, 6) } }))
         .flow(stack({ by: "r", dir: "x" }))
         .mark(rect({ w: "n" }))
         .toDisplayList({ w: 100, h: 100 })
@@ -518,7 +539,7 @@ async function main() {
     check(
       "a HasOrder record without HasLevels is an error",
       noLevels ===
-        `schema: column "r" has HasOrder but no HasLevels. An order is an ` +
+        `typed: column "r" has HasOrder but no HasLevels. An order is an ` +
           `order of levels; declare them with a unit's domain: ` +
           `Unit({ domain: Domain.discrete(levels), traits: [Trait.ordered()] }).`,
       noLevels
@@ -749,7 +770,7 @@ async function main() {
       { party: "Dem", n: 3 },
     ];
     const bars = (unit: unknown) =>
-      chart(votes, { schema: { party: unit }, axes: true })
+      chart(typed(votes, { values: { party: unit } }), { axes: true })
         .flow(spread({ by: "party", dir: "x" }))
         .mark(rect({ h: "n", w: 10 }))
         .toDisplayList({ w: 120, h: 100 });
@@ -786,14 +807,16 @@ async function main() {
     );
     // Shuffle so the order comes from the schema, not from the data.
     rows.reverse();
-    const dl = await chart(rows, {
-      schema: {
-        r: Unit({
-          domain: Domain.discrete(LEVELS5),
-          traits: [Trait.diverging()],
-        }),
-      },
-    })
+    const dl = await chart(
+      typed(rows, {
+        values: {
+          r: Unit({
+            domain: Domain.discrete(LEVELS5),
+            traits: [Trait.diverging()],
+          }),
+        },
+      })
+    )
       .flow(spread({ by: "q", dir: "y" }), stack({ by: "r", dir: "x" }))
       .mark(rect({ w: "n" }))
       .toDisplayList({ w: 300, h: 200 });
@@ -825,23 +848,30 @@ async function main() {
       ],
       { start: edge, end: edge, count: { HasUnit: { unit: "count" } } }
     );
-    const typed = await applySchema(binned, {
-      count: SrcUnit({ domain: Domain.discrete([0, 1, 2]), traits: [Trait.ordered()] }),
-    });
-    check(
-      "a column's quantity survives a schema for another column",
-      getColumnTypes(typed)?.start?.HasQuantity?.name === "x",
-      JSON.stringify(getColumnTypes(typed))
+    const typedRows = await applySchema(
+      srcTyped(binned, {
+        values: {
+          count: SrcUnit({
+            domain: Domain.discrete([0, 1, 2]),
+            traits: [Trait.ordered()],
+          }),
+        },
+      })
     );
     check(
-      "a schema entry is the column's whole type, with its domain",
-      JSON.stringify(getColumnTypes(typed)?.count) ===
+      "a column's quantity survives a schema for another column",
+      getColumnTypes(typedRows)?.start?.HasQuantity?.name === "x",
+      JSON.stringify(getColumnTypes(typedRows))
+    );
+    check(
+      "a typed entry is the column's whole type, with its domain",
+      JSON.stringify(getColumnTypes(typedRows)?.count) ===
         JSON.stringify({
           HasLevels: { levels: [0, 1, 2] },
           HasOrder: {},
           HasDomain: { lo: 1, hi: 2 },
         }),
-      JSON.stringify(getColumnTypes(typed)?.count)
+      JSON.stringify(getColumnTypes(typedRows)?.count)
     );
     check(
       "applySchema does not tag the caller's array",
@@ -857,9 +887,16 @@ async function main() {
       { r: "A", n: 1, q: "q2" },
     ];
     const filtered = await errorOf(() =>
-      chart(rows, {
-        schema: { r: Unit({ domain: Domain.discrete(LEVELS5), traits: [Trait.ordered()] }) },
-      })
+      chart(
+        typed(rows, {
+          values: {
+            r: Unit({
+              domain: Domain.discrete(LEVELS5),
+              traits: [Trait.ordered()],
+            }),
+          },
+        })
+      )
         .flow(
           filter((row: any) => row.r !== "Refused"),
           stack({ by: "r", dir: "x" })
@@ -873,9 +910,16 @@ async function main() {
       filtered
     );
     const kept = await errorOf(() =>
-      chart(rows, {
-        schema: { r: Unit({ domain: Domain.discrete(LEVELS5), traits: [Trait.ordered()] }) },
-      })
+      chart(
+        typed(rows, {
+          values: {
+            r: Unit({
+              domain: Domain.discrete(LEVELS5),
+              traits: [Trait.ordered()],
+            }),
+          },
+        })
+      )
         .flow(
           filter((row: any) => row.n > 0),
           stack({ by: "r", dir: "x" })
@@ -889,10 +933,17 @@ async function main() {
       kept
     );
     const colored = await errorOf(() =>
-      chart(rows, {
-        schema: { r: Unit({ domain: Domain.discrete(LEVELS5), traits: [Trait.ordered()] }) },
-        scales: { discrete: { color: Color.palette(["red", "green", "blue", "cyan", "magenta"]) } },
-      })
+      chart(
+        typed(rows, {
+          values: {
+            r: Unit({
+              domain: Domain.discrete(LEVELS5),
+              traits: [Trait.ordered()],
+            }),
+          },
+        }),
+        { scales: { discrete: { color: Color.palette(["red", "green", "blue", "cyan", "magenta"]) } } }
+      )
         .flow(spread({ by: "q", dir: "x" }))
         .mark(rect({ h: "n", fill: "r" }))
         .toDisplayList({ w: 100, h: 100 })
@@ -913,11 +964,15 @@ async function main() {
       { g1: "high", g2: "mid", a: 1, b: 3 },
       { g1: "low", g2: "high", a: 2, b: 1 },
     ];
-    const grade = () => Unit({ domain: Domain.discrete(["low", "mid", "high"]), traits: [Trait.ordered()] });
-    const dl = await chart(rows, {
-      schema: { g1: grade(), g2: grade() },
-      scales: { discrete: { color: Color.palette(["red", "green", "blue"]) } },
-    })
+    const grade = () =>
+      Unit({
+        domain: Domain.discrete(["low", "mid", "high"]),
+        traits: [Trait.ordered()],
+      });
+    const dl = await chart(
+      typed(rows, { values: { g1: grade(), g2: grade() } }),
+      { scales: { discrete: { color: Color.palette(["red", "green", "blue"]) } } }
+    )
       .flow(scatter({ x: "a", y: "b" }))
       .mark(layer([circle({ r: 3, fill: "g1" }), circle({ r: 2, fill: "g2" })]))
       .toDisplayList({ w: 100, h: 100 });
@@ -939,14 +994,17 @@ async function main() {
       { grade: "mid", a: 3, b: 2 },
     ];
     const dots = (by?: unknown) =>
-      chart(grades, {
-        schema: {
-          grade: Unit({
-            domain: Domain.discrete(["low", "mid", "high"]), traits: [Trait.ordered()],
-          }),
-        },
-        scales: { discrete: { color: Color.palette(["red", "green", "blue"]) } },
-      })
+      chart(
+        typed(grades, {
+          values: {
+            grade: Unit({
+              domain: Domain.discrete(["low", "mid", "high"]),
+              traits: [Trait.ordered()],
+            }),
+          },
+        }),
+        { scales: { discrete: { color: Color.palette(["red", "green", "blue"]) } } }
+      )
         .flow(scatter({ ...(by === undefined ? {} : { by }), x: "a", y: "b" }))
         .mark(circle({ r: 3, fill: "grade" }))
         .toDisplayList({ w: 100, h: 100 });
@@ -1081,9 +1139,38 @@ async function main() {
     );
   }
 
+  console.log("\n# typed writes the types on a copy of the rows");
+  {
+    const rows = [{ a: 1, b: "x" }];
+    const once = srcTyped(rows, { values: { a: "USD" } });
+    const twice = srcTyped(once, { values: { b: SrcUnit({ domain: Domain.discrete(["x"]) }) } });
+    check(
+      "the caller's array is left untyped, and the rows are shared",
+      getColumnTypes(rows) === undefined && once !== rows && once[0] === rows[0]
+    );
+    check(
+      "typing typed rows keeps the types they carry",
+      getColumnTypes(twice)?.a?.HasUnit?.unit === "USD" &&
+        getColumnTypes(twice)?.b?.HasLevels !== undefined &&
+        getColumnTypes(once)?.b === undefined
+    );
+    const keys = await errorOf(() => srcTyped(rows, { schema: {} } as any));
+    check(
+      "an option other than keys and values is an error",
+      keys?.includes('typed has the unknown option "schema"') === true,
+      keys
+    );
+    const bad = await errorOf(() => srcTyped(rows, { values: { a: 3 as any } }));
+    check(
+      "an entry is checked where it is written",
+      bad?.includes('typed: column "a" has the entry 3') === true,
+      bad
+    );
+  }
+
   console.log("\n# units and column records cross the wire as traits");
   {
-    // The same schema, spelled in Python, writes the same wire form: Python's
+    // The same values, spelled in Python, write the same wire form: Python's
     // test_ast.py compares its `to_ir()` against this one fixture.
     const USD = Unit("USD", { traits: [Trait.summable()] });
     const Celsius = Unit("°C");
@@ -1091,23 +1178,28 @@ async function main() {
       domain: Domain.discrete([1, 2, 3, 4, 5]), traits: [Trait.ordered()],
     });
     const doc = await Serialize.toJSON(
-      chart([{ balance: 1 }], {
-        schema: {
-          balance: { name: "Balance", unit: USD },
-          revenue: USD,
-          area: "km²",
-          temp: { unit: Celsius },
-          region: Unit({
-            domain: Domain.discrete(["n", "s"]),
-            traits: [Trait.diverging()],
-          }),
-          party: Unit({ domain: Domain.discrete(["Dem", "Rep", "Ind"]) }),
-          rating: { name: "Rating", unit: Stars },
-          day: Unit.time({ zone: "UTC" }),
-          sold: { name: "Sold", unit: Unit.time({ zone: "America/New_York" }) },
-          wait: Unit.duration,
-        },
-      }).mark(rect({}))
+      chart(
+        typed([{ balance: 1 }], {
+          values: {
+            balance: { name: "Balance", unit: USD },
+            revenue: USD,
+            area: "km²",
+            temp: { unit: Celsius },
+            region: Unit({
+              domain: Domain.discrete(["n", "s"]),
+              traits: [Trait.diverging()],
+            }),
+            party: Unit({ domain: Domain.discrete(["Dem", "Rep", "Ind"]) }),
+            rating: { name: "Rating", unit: Stars },
+            day: Unit.time({ zone: "UTC" }),
+            sold: {
+              name: "Sold",
+              unit: Unit.time({ zone: "America/New_York" }),
+            },
+            wait: Unit.duration,
+          },
+        })
+      ).mark(rect({}))
     );
     const sorted = (v: unknown): unknown =>
       Array.isArray(v)
@@ -1119,52 +1211,17 @@ async function main() {
                 .map(([k, x]) => [k, sorted(x)])
             )
           : v;
-    const wire = JSON.stringify(sorted(doc.root.options?.schema));
+    const wire = JSON.stringify(sorted((doc.root.data as any)?.values));
     const fixture = JSON.stringify(sorted(schemaWireFixture));
     check(
-      "a schema of Units, names and records serializes to the shared fixture",
+      "typed values of Units, names and records serialize to the shared fixture",
       wire === fixture,
       wire
     );
-    // A derive's schema crosses the wire the same way (Python's test_ast.py
-    // checks its derive against the fixture too).
-    const deriveDoc = await Serialize.toJSON(
-      chart([{ balance: 1 }])
-        .flow(
-          derive((rows: any[]) => rows, {
-            schema: {
-              balance: { name: "Balance", unit: USD },
-              revenue: USD,
-              area: "km²",
-              temp: { unit: Celsius },
-              region: Unit({
-                domain: Domain.discrete(["n", "s"]),
-                traits: [Trait.diverging()],
-              }),
-              party: Unit({ domain: Domain.discrete(["Dem", "Rep", "Ind"]) }),
-              rating: { name: "Rating", unit: Stars },
-              day: Unit.time({ zone: "UTC" }),
-              sold: {
-                name: "Sold",
-                unit: Unit.time({ zone: "America/New_York" }),
-              },
-              wait: Unit.duration,
-            },
-          })
-        )
-        .mark(rect({}))
-    );
-    const deriveWire = JSON.stringify(
-      sorted(deriveDoc.root.operators?.[0]?.schema)
-    );
-    check(
-      "a derive's schema of Units, names and records serializes to the " +
-        "shared fixture",
-      deriveWire === fixture,
-      deriveWire
-    );
     // A record of the wire form is read back to the same column types.
-    const back = await applySchema([{ balance: 1 }], schemaWireFixture as any);
+    const back = await applySchema(
+      srcTyped([{ balance: 1 }], { values: schemaWireFixture as any })
+    );
     check(
       "and the wire form reads back with the area's unit name alone",
       getColumnTypes(back)?.area?.HasUnit?.traits === undefined &&
@@ -1209,12 +1266,14 @@ async function main() {
       midpoint
     );
     const wire = await errorOf(() =>
-      schemaToWire({
-        usd: { HasUnit: { unit: "USD", classes: { CanSum: {} } } } as any,
+      srcTyped([], {
+        values: {
+          usd: { HasUnit: { unit: "USD", classes: { CanSum: {} } } } as any,
+        },
       })
     );
     check(
-      "schemaToWire checks a wire record too",
+      "typed checks a wire record too",
       wire?.includes('"HasUnit.classes"') === true,
       wire
     );

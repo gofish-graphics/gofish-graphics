@@ -23,6 +23,7 @@ from gofish import (
     Baseline,
     Placement,
     Unit,
+    typed,
 )
 from python_stories.data import UNEMPLOYMENT
 from python_stories.vega_data_urls import read_csv, read_json
@@ -75,7 +76,7 @@ def story_scatter_point_labels():
 
 def story_line_end_labels():
     return (
-        chart(_yearly_stocks(), schema={"date": Unit.time()}, w=560, h=320)
+        chart(typed(_yearly_stocks(), values={"date": Unit.time()}), w=560, h=320)
         .flow(group(by="symbol"))
         .mark(
             line(x="date", y="price", stroke="symbol", stroke_width=2).label(
@@ -90,7 +91,7 @@ def story_line_end_labels():
 
 def story_inline_sloped_labels():
     return (
-        chart(_yearly_stocks(), schema={"date": Unit.time()}, w=560, h=320)
+        chart(typed(_yearly_stocks(), values={"date": Unit.time()}), w=560, h=320)
         .flow(group(by="symbol"))
         .mark(
             line(x="date", y="price", stroke="symbol", stroke_width=2).label(
@@ -119,7 +120,7 @@ LARGEST_INDUSTRIES = [
 def story_streamgraph_interior_labels():
     rows = [d for d in UNEMPLOYMENT if d["series"] in LARGEST_INDUSTRIES]
     return (
-        chart(rows, w=560, h=360, schema={"date": Unit.time()})
+        chart(typed(rows, values={"date": Unit.time()}), w=560, h=360)
         .flow(stack(by="series", dir="y", baseline=Baseline.wiggle()))
         .mark(ribbon(x="date", h="count", fill="series").label("series")),
         {"legend": {"color": False, "y": {"title": "unemployed (thousands)"}}},

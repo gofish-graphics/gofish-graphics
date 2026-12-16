@@ -27,7 +27,7 @@ import { resolveColumn } from "../ast/channels";
 import { applySchema, getColumnTypes } from "../ast/schema";
 import { penguins } from "../data/penguins";
 import { silvermanBandwidth } from "../ast/graphicalOperators/overlap";
-import { Unit as UnitNS } from "../lib";
+import { Unit as UnitNS, typed } from "../lib";
 import { Frontend } from "gofish-ir";
 
 declare const process: { exit(code: number): never };
@@ -395,19 +395,22 @@ console.log("\n# units");
   );
   const sup = evalGroup(field("v").domain() as any, rows, col);
   check("a domain is in the variable", sup.quantity === col);
-  const typedIn = await applySchema([{ v: 1 }, { v: 2 }, { v: 4 }], {
-    v: { unit: UnitNS("USD") },
-  } as any);
+  const typedIn = await applySchema(
+    typed([{ v: 1 }, { v: 2 }, { v: 4 }], {
+      values: {
+        v: { unit: UnitNS("USD") },
+      } as any,
+    })
+  );
   // As derive types its result: the input's column types, inherited.
-  const typed = await applySchema(
+  const typedRows = await applySchema(
     kde("v")(typedIn),
-    {},
     getColumnTypes(typedIn)
   );
   const fromSchema = evalGroup(
     field("v").density() as any,
-    typed,
-    resolveColumn(typed, field("v")).quantity
+    typedRows,
+    resolveColumn(typedRows, field("v")).quantity
   );
   check(
     "a column that holds a distribution keeps its unit",
@@ -440,9 +443,13 @@ console.log("\n# a distribution expression");
     "its variable is not the location column: no name",
     sup.quantity !== undefined && sup.quantity.name === undefined
   );
-  const usd = await applySchema([{ mean: 5, sd: 2 }], {
-    mean: { unit: UnitNS("USD") },
-  } as any);
+  const usd = await applySchema(
+    typed([{ mean: 5, sd: 2 }], {
+      values: {
+        mean: { unit: UnitNS("USD") },
+      } as any,
+    })
+  );
   const supUsd = evalGroup(d.domain() as any, usd, undefined);
   check(
     "its variable is in the location column's unit",
@@ -577,7 +584,7 @@ console.log("\n# a distribution's cells");
 console.log("\n# the cells of a field that holds a distribution");
 {
   const mass = field("Body Mass (g)");
-  const rows = await applySchema(kde("Body Mass (g)")(penguins), {});
+  const rows = await applySchema(kde("Body Mass (g)")(penguins));
   const groups = [...splitEntries(mass.bin(BinningNS.quantiles(4)) as any, rows)];
   check("Binning.quantiles(4) makes four cells", groups.length === 4);
   check(

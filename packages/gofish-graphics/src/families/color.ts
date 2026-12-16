@@ -37,7 +37,7 @@ export const palette = (
 
 /** A continuous color scale over its stops. Where a field diverges from a
  *  value is a fact about the field, so it is stated on its type, not here:
- *  `Unit({ traits: [Trait.diverging(0)] })` in the chart's `schema`. */
+ *  `Unit({ traits: [Trait.diverging(0)] })` in the column's `typed` entry. */
 export const gradient = (
   stops: string | string[],
   ...removed: never[]
@@ -46,8 +46,8 @@ export const gradient = (
     throw new Error(
       `Color.gradient takes only its stops; it was given ` +
         `${JSON.stringify(removed[0])}. A field's midpoint is stated on its ` +
-        `type: chart(data, { schema: { anomaly: Unit({ traits: ` +
-        `[Trait.diverging(0)] }) }, scales: { anomaly: { color: ` +
+        `type: chart(typed(data, { values: { anomaly: Unit({ traits: ` +
+        `[Trait.diverging(0)] }) } }), { scales: { anomaly: { color: ` +
         `Color.gradient([...]) } } }).`
     );
   return { _tag: "gradient", stops };

@@ -24,6 +24,7 @@ import {
   rect as rectMark,
   Unit,
   Trait,
+  typed,
 } from "../lib";
 import { check, items, report, type Item } from "./testHelpers";
 
@@ -95,10 +96,10 @@ async function main() {
     ];
     const Day = Unit("day", { traits: [Trait.summable()] });
     // No axes, so the plot is the whole canvas (#1032).
-    const dl = await chart(tasks, {
-      axes: false,
-      schema: { start: Day, width: Day },
-    })
+    const dl = await chart(
+      typed(tasks, { values: { start: Day, width: Day } }),
+      { axes: false }
+    )
       .flow(scatter({ by: "id", x: "start" }))
       .mark(rectMark({ w: "width", h: 10, fill: "green" }))
       .toDisplayList({ w: 200, h: 50 });

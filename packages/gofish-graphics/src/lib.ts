@@ -91,6 +91,7 @@ export type {
   View,
 } from "./ast/gofish";
 export type { LayoutWarning } from "./ast/layoutWarnings";
+export type { Diagnostic, DiagnosticCode } from "./ast/diagnostics";
 
 // Display-list (render-IR) export
 export { toDisplayList } from "./ast/displayList/toDisplayList";
@@ -124,12 +125,16 @@ export { GoFishRef } from "./ast/_ref";
 // from ./ast/datumProjection directly.)
 export { pluck, projectPath as project } from "./ast/datumProjection";
 
-// Column types for `chart(data, { schema })` (#984, #1197): `Unit` is a unit
+// Column types, written on the data with `typed(rows, { keys, values })`
+// (#984, #1197), which `chart` and `derive` read off the data. `Cell(c)` is
+// the type of a column of cells of the cutting `c` (`Cell` is also the type
+// of one cell of a line, the value a label formatter receives). `Unit` is a unit
 // definition, its domain and its traits (`Unit("USD", { traits:
 // [Trait.summable()] })`), declared once and used by every column in it.
 // `Domain` is the family of what a unit's values are (one choice), and
-// `Trait` the family of their traits (a set).
-export { Unit } from "./ast/schema";
+// `Trait` the family of their traits (a set). `Merge` is the family of how a
+// value's entries from two cells of a key combine (a value's `merge`).
+export { Unit, typed, Cell } from "./ast/schema";
 // The built-in role units, whose values name a job (`Tone("muted")`), and
 // the themes, plain `scales` records that state their ranges (#1324).
 export { Tone, TextStyle } from "./ast/roles";
@@ -137,6 +142,7 @@ export * as Theme from "./ast/theme";
 export * as Font from "./families/font";
 export * as Domain from "./families/domain";
 export * as Trait from "./families/trait";
+export * as Merge from "./families/merge";
 export type {
   ColumnRecord,
   UnitTraits,
@@ -151,7 +157,10 @@ export type {
   CanSum,
   HasQuantity,
   Level,
-  SchemaEntry,
+  ColumnEntry,
+  TypedOptions,
+  HasCells,
+  CellDefinition,
 } from "./ast/schema";
 // Calendar partitions (#1057): the cells of `field(x).bin(...)`, and the
 // cells a time axis's levels are made of
@@ -174,7 +183,6 @@ export type { LevelOption } from "./ast/axes/levels";
 // (`[Calendar.year, Calendar.month]`). A level that is a part of a larger
 // one (`Calendar.month`, the month of the year) gives parts of a cycle.
 export type {
-  Cell,
   CycleCell,
   HasCycle,
   BinStep,
@@ -292,11 +300,7 @@ export type {
   ExcludeOptions,
   AtopOptions,
 } from "./ast/graphicalOperators/porterDuff";
-export type {
-  RelatableMark,
-  DeriveOptions,
-  KdeOptions,
-} from "./ast/marks/chart";
+export type { RelatableMark, KdeOptions } from "./ast/marks/chart";
 export { compose } from "./ast/marks/compose";
 // Animation (JS-only, like the rest of the reactive layer: a sequence owns a
 // clock, which is a live signal and does not cross the Python bridge).

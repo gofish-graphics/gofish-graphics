@@ -43,6 +43,7 @@ import { applySchema, UnitDefinition, unitValue } from "../ast/schema";
 import {
   callBridge,
   callForRows,
+  typedRows,
   rebuild,
   cutSlices,
   cutMark,
@@ -811,9 +812,9 @@ export function readIR<T = any>(json: T | string): T {
 }
 
 /**
- * A chart's data, by its IR: the rows of the table it names (an array that
- * may carry column types, `setColumnTypes`, which the chart reads as it reads
- * its own `schema`'s, and its `schema` wins), a selection of named marks, or
+ * A chart's data, by its IR: the rows of the table it names, typed with the
+ * reference's `values` (`typed`, over the column types a host's decode put
+ * on the rows, `setColumnTypes`), a selection of named marks, or
  * the empty scope, which `LayerBuilder` (or the mark machinery, in a mark
  * position) binds to the rows of the enclosing scope.
  */
@@ -826,7 +827,7 @@ function dataFromIR(data: Frontend.DataIR, ctx: IRContext): unknown {
           `a chart names table "${data.id}", which its payload does not carry`
         );
       }
-      return rows;
+      return typedRows(rows, data);
     }
     case "select":
       return refOfSelect(data);
@@ -917,6 +918,9 @@ export interface RenderIROptions {
   axes?: AxesOptions;
   legend?: LegendOptions;
   debug?: boolean;
+  /** Whether a note the checks find is thrown as an error
+   *  (`GoFishRenderOptions.strict`). */
+  strict?: boolean;
 }
 
 /** Drop undefined fields, so a render option the host left unset is absent
@@ -934,8 +938,7 @@ function definedFields<T extends Record<string, unknown>>(o: T): Partial<T> {
  * `ChartBuilder`, a `LayerBuilder`, or a mark. A root holds anything a mark
  * position does, so it rebuilds as one ({@link mapMark}), reading the
  * document's `tables` (a table may carry column types, `setColumnTypes`,
- * which the chart reads as it reads its own `schema`'s, and its `schema`
- * wins). `bridge` runs the Python callbacks the IR names, and answers each
+ * which a reference's `values` type over). `bridge` runs the Python callbacks the IR names, and answers each
  * call with its reply read the same way. Building throws synchronously on a
  * bad document.
  */

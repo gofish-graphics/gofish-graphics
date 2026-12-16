@@ -55,6 +55,7 @@ import {
 } from "../fun";
 import type { Baseline, Point } from "../../families/baseline";
 import { currentUnits } from "../measure";
+import { checkDivides, divider } from "../merge";
 import {
   inCoordinateSpace,
   yDirection,
@@ -89,8 +90,8 @@ export interface DistributeOptions {
   /** The measure for an ORDINAL fold — the grouping field (spread's `by`) — so a
    *  category axis names itself off its own space, like a continuous axis does. */
   measure?: string;
-  /** The grouping field's values have an order (`HasOrder`, from the chart's
-   *  `schema`), so an ORDINAL fold's keys do too ({@link ORDINAL_TYPE}). */
+  /** The grouping field's values have an order (`HasOrder`, from the data's
+   *  column types), so an ORDINAL fold's keys do too ({@link ORDINAL_TYPE}). */
   hasOrder?: boolean;
   /** Where the chain puts its own 0, its `at` part one of the operands.
    *  Omitted, a stack's is `Baseline.start()`, the tail of the first part
@@ -99,7 +100,7 @@ export interface DistributeOptions {
    *  space stays a sequence of separate spaces. */
   baseline?: StackBaseline<ConstraintRef>;
   /** The grouping field's order has a midpoint (`HasMidpoint`, from the
-   *  chart's `schema`), which set the stack's baseline (glue only). Each
+   *  data's column types), which set the stack's baseline (glue only). Each
    *  part then lies on the side of the midpoint its level is on, so the fold
    *  checks that every part is a nonnegative amount. */
   hasMidpoint?: boolean;
@@ -521,10 +522,19 @@ export function distributeSpaceFold(
     // A pinned part is not summed: the stack adds only its width. The
     // figure's units decide (`Units.sum`): a unit known only by its name
     // here waits for a definition met elsewhere in the figure.
+    //
+    // A stack shows the sum of its parts, so the column it adds must also
+    // combine by a sum along the key the stack divides by (`checkDivides`
+    // in merge.ts): its merge, when the data declares it, or else a sum
+    // assumed and noted on the render's list.
+    const stackDivider = divider("stack", opts.measure);
     for (const t of targets)
       if (t.origin === "free")
-        for (const q of t.measure?.summands ?? [])
-          currentUnits().sum(q, "stack");
+        for (const q of t.measure?.summands ?? []) {
+          const units = currentUnits();
+          units.sum(q, "stack");
+          checkDivides(q, stackDivider, (d) => units.diagnostics.add(d));
+        }
     const { baseline } = opts;
     const sides = targets.map(tailSides);
     // How far each part reaches below its tail: read by the centered

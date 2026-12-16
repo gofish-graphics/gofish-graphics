@@ -47,7 +47,7 @@ def _readings():
 
 
 # Hourly temperatures from Feb 28 00:00 to Mar 2 12:00, 2024 (UTC): a
-# datetime column is a time without a schema entry.
+# datetime column is a time without a `typed` entry.
 READINGS = _readings()
 
 

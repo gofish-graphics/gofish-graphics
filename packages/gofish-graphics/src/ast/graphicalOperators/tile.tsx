@@ -38,6 +38,8 @@ import { SplitBy, splitEntries } from "../datumProjection";
 import type { FieldExpr } from "../fieldExpr";
 import type { ValueExpr } from "../groupExpr";
 import { checkSummable } from "../measure";
+import { checkDivides, divider } from "../merge";
+import { collectNotes, keepNotes, report } from "../diagnostics";
 import { squarify, type Tiling } from "../../families/tiling";
 import { Frontend } from "gofish-ir";
 import { insetConvex, isConvex } from "../geometry/clip";
@@ -210,9 +212,13 @@ function resolveWeight(
 /** A `tile` operator as an error message names it: by the field its children are
  *  split by, which each child records (`keyBy`). */
 const where = (children: readonly GoFishAST[]): string => {
-  const by = fieldNameOf((children[0] as GoFishNode | undefined)?.keyBy);
+  const by = byOf(children);
   return by === undefined ? "tile" : `tile (by "${by}")`;
 };
+
+/** The field a `tile`'s children are split by. */
+const byOf = (children: readonly GoFishAST[]): string | undefined =>
+  fieldNameOf((children[0] as GoFishNode | undefined)?.keyBy);
 
 const TileNode = createNodeOperator(
   (opts: TileProps, children: GoFishAST[]) => {
@@ -238,12 +244,17 @@ const TileNode = createNodeOperator(
     rejectLength("tile's spacing", spacing);
     rejectLength("tile's padding", padding);
     // A tile's area is its entry's share of the total, so the operator adds
-    // its entries: their unit must add up (`checkSummable`, #1197). It is
-    // checked once here, so the layout below sums the weights as they are.
-    checkSummable(
-      sizeChannel?.map(getQuantity).find((q) => q !== undefined),
-      "tile({ size })"
-    );
+    // its entries: their unit must add up (`checkSummable`, #1197), and
+    // they must sum along the key the tiling divides by (`checkDivides`).
+    // It is checked once here, so the layout below sums the weights as
+    // they are. The body runs after the children are built, outside the
+    // build's collection of notes, so its note is kept on the node itself.
+    const summed = sizeChannel?.map(getQuantity).find((q) => q !== undefined);
+    checkSummable(summed, "tile({ size })");
+    const [, notes] = collectNotes(() => {
+      if (summed !== undefined)
+        checkDivides(summed, divider("tile", byOf(children)), report);
+    });
 
     const node = new GoFishNode(
       {
@@ -434,6 +445,7 @@ const TileNode = createNodeOperator(
     // The operator's own box is named by axis in `dims` like a mark's; `bind`
     // defers it to the resolveAliases pass.
     own.bind(node);
+    keepNotes(node, notes);
     return node;
   }
 );

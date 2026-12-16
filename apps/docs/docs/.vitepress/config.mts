@@ -525,7 +525,7 @@ export default defineConfig({
               collapsed: true,
               items: [
                 { text: "chart", link: "/js/api/core/chart" },
-                { text: "Schema", link: "/js/api/core/schema" },
+                { text: "typed", link: "/js/api/core/typed" },
                 {
                   text: "Tone / TextStyle / Theme",
                   link: "/js/api/core/theme",
@@ -630,6 +630,11 @@ export default defineConfig({
               items: [{ text: "Effect", link: "/js/api/effect" }],
             },
             {
+              text: "Merge",
+              collapsed: true,
+              items: [{ text: "Merge", link: "/js/api/merge" }],
+            },
+            {
               text: "Pattern",
               collapsed: true,
               items: [{ text: "Pattern", link: "/js/api/pattern" }],
@@ -686,7 +691,7 @@ export default defineConfig({
               collapsed: true,
               items: [
                 { text: "chart", link: "/python/api/core/chart" },
-                { text: "Schema", link: "/python/api/core/schema" },
+                { text: "typed", link: "/python/api/core/typed" },
                 {
                   text: "Tone / TextStyle / Theme",
                   link: "/python/api/core/theme",
@@ -793,6 +798,11 @@ export default defineConfig({
               text: "Effect",
               collapsed: true,
               items: [{ text: "Effect", link: "/python/api/effect" }],
+            },
+            {
+              text: "Merge",
+              collapsed: true,
+              items: [{ text: "Merge", link: "/python/api/merge" }],
             },
             {
               text: "Pattern",

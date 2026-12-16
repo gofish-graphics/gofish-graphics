@@ -16,6 +16,7 @@ import {
   stack,
   text,
   Unit,
+  typed,
 } from "../../src/lib";
 
 const meta: Meta = { title: "Forward Syntax/Effects" };
@@ -258,11 +259,13 @@ export const PaperCutout: StoryObj = {
   render: () => {
     const container = initializeContainer();
     chart(
-      unemployment.filter((d) => largest.includes(d.series)),
+      typed(
+        unemployment.filter((d) => largest.includes(d.series)),
+        { values: { date: Unit.time() } }
+      ),
       {
         w: 560,
         h: 360,
-        schema: { date: Unit.time() },
         axes: { x: { title: false } },
         legend: { y: { title: "unemployed (thousands)" } },
         scales: { discrete: { color: Color.palette([

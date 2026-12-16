@@ -34,7 +34,7 @@ def gradient(stops: Union[str, List[str]], *removed: Any, **options: Any) -> dic
 
     Where a field diverges from a value is a fact about the field, so it is
     stated on its type, not here:
-    ``schema={"anomaly": Unit(traits=[Trait.diverging(0)])}``. A gradient
+    ``typed(rows, values={"anomaly": Unit(traits=[Trait.diverging(0)])})``. A gradient
     over the field then puts its middle stop there. JS ``Color.gradient``.
 
     Returns:
@@ -44,8 +44,8 @@ def gradient(stops: Union[str, List[str]], *removed: Any, **options: Any) -> dic
         given = removed[0] if removed else options
         raise TypeError(
             f"Color.gradient takes only its stops; it was given {given!r}. "
-            "A field's midpoint is stated on its type: chart(data, schema="
-            '{"anomaly": Unit(traits=[Trait.diverging(0)])}, scales='
+            "A field's midpoint is stated on its type: chart(typed(data, values="
+            '{"anomaly": Unit(traits=[Trait.diverging(0)])}), scales='
             '{"anomaly": {"color": Color.gradient([...])}}).'
         )
     return {"_tag": "gradient", "stops": stops}

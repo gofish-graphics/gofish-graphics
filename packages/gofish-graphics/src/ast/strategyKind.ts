@@ -34,18 +34,36 @@ const BARE: unique symbol = Symbol("gofish.bareKind");
  *  arguments, which can also be called like the factory. */
 export type BareKind<F extends (opts?: never) => object> = F & ReturnType<F>;
 
+/** Whether the kind `label` (`"Merge.none"`) takes its params as
+ *  arguments, as its family declares in gofish-ir's `STRATEGIES`
+ *  (`positional`). */
+const takesArguments = (label: string): boolean => {
+  const [family, name] = label.split(".");
+  const kinds = (
+    Frontend.STRATEGIES as Record<
+      string,
+      { kinds: Record<string, { positional?: readonly string[] }> }
+    >
+  )[family]?.kinds;
+  return (kinds?.[name]?.positional?.length ?? 0) > 0;
+};
+
 /**
  * The bare kind of a factory whose options are all optional. `label` names
  * the kind in errors (`"Curve.arc"`). A call takes one options object, or
- * nothing.
+ * nothing; a kind whose family declares its params positional
+ * (`Merge.none("overlapping")`) takes them as arguments, and its factory
+ * checks them.
  */
 export function bareKind<F extends (opts?: never) => object>(
   label: string,
   make: F
 ): BareKind<F> {
   const value = make();
+  const positional = takesArguments(label);
   const kind = ((opts?: unknown) => {
     if (
+      !positional &&
       opts !== undefined &&
       (opts === null || typeof opts !== "object" || Array.isArray(opts))
     ) {

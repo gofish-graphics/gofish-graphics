@@ -12,10 +12,10 @@ spot by the mark's box. A placement reads the mark's outline and tries spots in
 order.
 
 ```python
-from gofish import Placement, Unit, chart, group, line
+from gofish import Placement, Unit, chart, group, line, typed
 
 (
-    chart(stocks, schema={"date": Unit.time()})
+    chart(typed(stocks, values={"date": Unit.time()}))
     .flow(group(by="symbol"))
     .mark(
         line(x="date", y="price", stroke="symbol", stroke_width=2).label(

@@ -28,6 +28,12 @@ data `h`, or another stack. A part sized in pixels or by its content (a
 is an error that names the part. Parts like these only touch. Lay them out
 with [`spread`](/python/api/operators/spread)`(dir=..., spacing=0)`.
 
+The parts' amounts are added, so a value of [`typed`](/python/api/core/typed)
+rows with keys needs `Merge.sum` along the stack's `by` when it is a key, and
+along every key when it is not. Stacking a value that combines otherwise is
+the `cannot-sum` error, raised when the chart is laid out (see
+[typed › What reads the merges](/python/api/core/typed#what-reads-the-merges)).
+
 ## Signature
 
 ```python
@@ -84,15 +90,18 @@ stack(by="response", dir="x", baseline=Baseline.at("Neutral", 0.5))
 
 ## Centered stacks
 
-When the chart's `schema` gives the `by` column a midpoint
-([`Unit(domain=Domain.discrete(levels), traits=[Trait.diverging()])`](/python/api/core/schema)), the stack's 0 is
+When the `by` column is typed with a midpoint
+([`Unit(domain=Domain.discrete(levels), traits=[Trait.diverging()])`](/python/api/core/typed)), the stack's 0 is
 the midpoint of that order instead of the start of its first part: a
 `Baseline.at` at that midpoint. The parts must be nonnegative, and the stack
 takes no `baseline` option. This draws Likert charts and population pyramids:
 
 ```python
 chart(
-    survey, schema={"response": Unit(domain=Domain.discrete(LEVELS), traits=[Trait.diverging()])}
+    typed(
+        survey,
+        values={"response": Unit(domain=Domain.discrete(LEVELS), traits=[Trait.diverging()])},
+    )
 ).flow(
     spread(by="question", dir="y"),
     stack(by="response", dir="x"),
@@ -109,7 +118,7 @@ Outside its own rows a band has thickness 0, so series may be sampled at
 different `x`.
 
 ```python
-chart(unemployment, schema={"date": Unit.time()}).flow(
+chart(typed(unemployment, values={"date": Unit.time()})).flow(
     stack(by="series", dir="y"),
 ).mark(ribbon(x="date", h="count", fill="series"))
 ```
@@ -121,7 +130,7 @@ With `Baseline.wiggle()` the stack is a streamgraph. With `Baseline.middle()`
 it is centered at every `x`.
 
 ```python
-chart(unemployment, schema={"date": Unit.time()}).flow(
+chart(typed(unemployment, values={"date": Unit.time()})).flow(
     stack(by="series", dir="y", baseline=Baseline.wiggle()),
 ).mark(ribbon(x="date", h="count", fill="series"))
 ```

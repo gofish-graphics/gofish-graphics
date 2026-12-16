@@ -57,7 +57,7 @@ and takes `Curve.linear()`, `Curve.step()`, `Curve.monotone()` or
 
 ```python
 (
-    chart(unemployment, schema={"date": Unit.time()})
+    chart(typed(unemployment, values={"date": Unit.time()}))
     .flow(group(by="series"))
     .mark(ribbon(x="date", h="count", fill="series", opacity=0.5))
 )
@@ -69,7 +69,7 @@ bands before it. Outside its own rows a band has thickness 0.
 
 ```python
 (
-    chart(unemployment, schema={"date": Unit.time()})
+    chart(typed(unemployment, values={"date": Unit.time()}))
     .flow(stack(by="series", dir="y"))
     .mark(ribbon(x="date", h="count", fill="series"))
 )

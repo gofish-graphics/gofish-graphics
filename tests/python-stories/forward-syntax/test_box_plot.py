@@ -2,7 +2,7 @@
 
 import statistics
 
-from gofish import chart, field, layer, rect, spread, Domain, Trait, Unit
+from gofish import chart, field, layer, rect, spread, Domain, Trait, Unit, typed
 from python_stories.data import GENDER_PAY_GAP, PAY_GRADE, PENGUINS
 
 
@@ -13,15 +13,19 @@ def story_gender_pay_gap():
     pay = {"name": "Pay", "unit": Unit("USD")}
     return (
         chart(
-            GENDER_PAY_GAP,
-            schema={
-                "Pay Grade": Unit(domain=Domain.discrete(PAY_GRADE), traits=[Trait.ordered()]),
-                "Min": pay,
-                "25-Percentile": pay,
-                "Median": pay,
-                "75-Percentile": pay,
-                "Max": pay,
-            },
+            typed(
+                GENDER_PAY_GAP,
+                values={
+                    "Pay Grade": Unit(
+                        domain=Domain.discrete(PAY_GRADE), traits=[Trait.ordered()]
+                    ),
+                    "Min": pay,
+                    "25-Percentile": pay,
+                    "Median": pay,
+                    "75-Percentile": pay,
+                    "Max": pay,
+                },
+            ),
             h=320,
         )
         .flow(

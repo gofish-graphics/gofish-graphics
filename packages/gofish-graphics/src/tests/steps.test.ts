@@ -15,7 +15,7 @@ import { DEGREE } from "../ast/measure";
 import * as GoFish from "../../dist/index.js";
 import { check, report, textsOf } from "./testHelpers";
 
-const { chart, polygon, scatter, circle, Coord } = GoFish as any;
+const { chart, polygon, scatter, circle, Coord, typed } = GoFish as any;
 
 const same = (a: readonly number[], b: readonly number[]) =>
   a.length === b.length && a.every((x, i) => x === b[i]);
@@ -103,8 +103,8 @@ async function plainAxis() {
     { lat: -62, v: 1 },
     { lat: 71, v: 2 },
   ];
-  const draw = (schema?: object) =>
-    chart(rows, schema ? { schema } : {})
+  const draw = (values?: Record<string, object>) =>
+    chart(typed(rows, { values }))
       .flow(scatter({ x: "v", y: "lat" }))
       .mark(circle({ r: 3 }))
       .toDisplayList({ w: 300, h: 400 });

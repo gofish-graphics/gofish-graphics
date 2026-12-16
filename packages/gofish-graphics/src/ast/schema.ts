@@ -4,15 +4,35 @@
 
 import type { StackBaseline } from "./constraints/distribute";
 import type { Baseline } from "../families/baseline";
-import { loadTemporal, temporal } from "./calendar";
+import { CalendarPartition, loadTemporal, temporal } from "./calendar";
+import {
+  binCells,
+  binStepToJSON,
+  checkBinStep,
+  spell,
+  type BinStep,
+  type Cell as LineCell,
+} from "./cells";
 import { DatumValueImpl, tagArray } from "./data";
-import { DURATION, INSTANT, meetInto, type UnitOccurrence } from "./measure";
+import {
+  DURATION,
+  INSTANT,
+  meetInto,
+  quoteList,
+  type UnitOccurrence,
+} from "./measure";
 import { discrete } from "../families/domain";
 import { isDistData } from "./dist";
 import { Frontend } from "gofish-ir";
+import {
+  checkConstantMerges,
+  checkMergeOption,
+  checkTableMerges,
+  type MergeOption,
+} from "./merge";
 
 /**
- * Column types (#984): `chart(data, { schema })` declares, per column, the
+ * Column types (#984): `typed(rows, { values })` declares, per column, the
  * traits its values have (`HasLevels`, `HasUnit`, ...). The
  * engine reasons over the traits, never over the builder words that declare
  * them:
@@ -47,8 +67,8 @@ import { Frontend } from "gofish-ir";
  *    in the type walk across the figure. A time is a column in a unit read
  *    on a calendar: `Unit.time({ zone })`, the instant, whose `zone` is a
  *    parameter of the unit. A column of JS `Date` values is in it without a
- *    schema entry. Its values become epoch milliseconds (UTC) when the
- *    schema is applied, and an axis over them is a time axis whose ticks are
+ *    `values` entry. Its values become epoch milliseconds (UTC) when the
+ *    chart types its data, and an axis over them is a time axis whose ticks are
  *    calendar cells (calendar.ts). An instant has no zero.
  *  - {@link HasQuantity}: what the column's values are amounts of, its
  *    quantity, when that is not the column's name. Declared with the
@@ -65,6 +85,28 @@ import { Frontend } from "gofish-ir";
  *    column that arrived as integers (a Python int64 column, decoded from
  *    Arrow), and the host's encode reads it to send the column back as
  *    integers. Nothing in the engine reads it.
+ *  - {@link HasCells}: the column's values are cells of a cutting, `bin`,
+ *    declared with `Cell(bin)`. A value names the cell that holds it, as
+ *    `field(x).bin(bin)` puts a value in its cell, so a split by the column
+ *    is a split by `field(x).bin(bin)` (datumProjection.ts): its groups are
+ *    the cells over the column's domain, in order. A column of calendar
+ *    cells is also a time (`Unit.time()`), whose values name instants.
+ *  - {@link HasMerge}: how a value's entries from two cells of a key
+ *    combine, declared with its `merge`: one Merge for every key, or a
+ *    record of them by key name (the `Merge` family). A key the record does
+ *    not name sums. Stored as written; `ast/merge.ts` resolves it.
+ *  - {@link HasPer}: the value is a ratio whose bottom is another value
+ *    column, declared with its `per`. Along each key it combines as its
+ *    bottom gives (`ast/merge.ts`). Stored as written, not expanded, so it
+ *    follows the keys the table has.
+ *
+ * `typed`'s `keys` say which columns together pick out one row. The data
+ * array carries their names under {@link TABLE_KEYS}, and the names of the
+ * values `typed` declares under {@link TABLE_VALUES}: the columns its
+ * `values` names, and a key that new `keys` left out. A column typed any
+ * other way (a time inferred from `Date`s, a host's decode) is not
+ * declared. {@link applySchema} checks that the rows are unique on the
+ * keys.
  *
  * A unit definition ({@link Unit}) stands for every trait but HasQuantity,
  * HasDomain and HasInteger: its name is the column's HasUnit (with CanSum
@@ -78,12 +120,14 @@ import { Frontend } from "gofish-ir";
  *
  * A column type is a record keyed by trait name, so a later trait (`HasZero`,
  * `HasCycle`, ...) is one more optional key. The record is also the wire form:
- * {@link columnTypeOf} turns every schema entry into it, {@link schemaToWire}
- * writes it, and `chart` accepts it as is (that is what arrives from Python,
- * which turns its entries into it the same way).
+ * {@link columnTypeOf} turns every `values` entry into it, `toJSON` writes
+ * the records a data array carries, and `typed` accepts them as they are
+ * (that is what arrives from Python, which turns its entries into them the
+ * same way).
  *
- * The types ride the chart's data ARRAY under {@link COLUMN_TYPES}, so an
- * operator reads a column's type off the data it splits.
+ * The types ride the data ARRAY under {@link COLUMN_TYPES}: {@link typed}
+ * writes them there, `chart` and `derive` read them off the data they are
+ * handed, and an operator reads a column's type off the data it splits.
  */
 
 /** One level of a column with a declared domain. */
@@ -194,6 +238,21 @@ export type HasDomain = {
   sorted: () => readonly number[];
 };
 
+/** The trait of a column whose values are cells of the cutting `bin`
+ *  (`Cell(bin)`): what `field(x).bin(bin)` gives. `bin` is what `.bin` takes,
+ *  a Calendar value, a product of them, or a `Binning` partition of the
+ *  number line. Its wire form holds `bin`'s wire form. */
+export type HasCells = { bin: BinStep };
+
+/** The trait of a value column whose entries from two cells of a key combine
+ *  as `merge` says: one Merge for every key, or a record of them by key
+ *  name, as written in the value's `merge` (`ast/merge.ts`). */
+export type HasMerge = { merge: MergeOption };
+
+/** The trait of a value column that is a ratio whose bottom is the value
+ *  column `per`, as written in the value's `per` (`ast/merge.ts`). */
+export type HasPer = { per: string };
+
 /** A column's type: the traits it has, keyed by trait name. */
 export type ColumnType = {
   HasLevels?: HasLevels;
@@ -203,6 +262,9 @@ export type ColumnType = {
   HasQuantity?: HasQuantity;
   HasDomain?: HasDomain;
   HasInteger?: HasInteger;
+  HasCells?: HasCells;
+  HasMerge?: HasMerge;
+  HasPer?: HasPer;
 };
 
 /** Whether `v` is a time column's value as the engine reads it: epoch
@@ -222,12 +284,17 @@ const isEpochMs = (v: unknown): boolean =>
  *    calendar (one with a `zone`), an instant: epoch milliseconds (a finite
  *    number) or a valid `Date`. A `Date` is an instant, so turning it into
  *    epoch milliseconds reinterprets nothing; a string is not one, since
- *    reading it needs a zone (only a `schema` annotation converts strings).
+ *    reading it needs a zone (only a `typed` entry converts strings).
  *    And a distribution over such amounts (dist.ts's `DistData`, what
  *    `derive(kde(x))` puts in the column), so the column keeps its unit.
  *  - `HasQuantity`: anything; a name says nothing about the values.
  *  - `HasDomain`: numbers from `lo` to `hi`.
- *  - `HasInteger`: integers. */
+ *  - `HasInteger`: integers.
+ *  - `HasCells`: numbers, or valid `Date`s: the values a cutting puts in
+ *    its cells. A calendar cell's column is also a time, whose `HasUnit`
+ *    says which numbers.
+ *  - `HasMerge`, `HasPer`: anything; they say how values combine, not what
+ *    they are. */
 const ACCEPTS: {
   [K in keyof ColumnType]-?: (
     v: unknown,
@@ -245,6 +312,9 @@ const ACCEPTS: {
   HasDomain: (v, { lo, hi }) =>
     v == null || (typeof v === "number" && lo <= v && v <= hi),
   HasInteger: (v) => v == null || Number.isInteger(v),
+  HasCells: (v) => v == null || typeof v === "number" || isDate(v),
+  HasMerge: () => true,
+  HasPer: () => true,
 };
 
 /** Whether `v` is a valid `Date`. */
@@ -596,7 +666,7 @@ function unitTypeOf(name: string | undefined, options: UnitOptions): UnitType {
  *  an offset is a wall-clock time in `zone`), a `Date`, or epoch
  *  milliseconds, and an axis over it is a time axis. Instants do not add up;
  *  a difference of two is in {@link Unit.duration}. A column of JS `Date`
- *  values is in `Unit.time()` without a schema entry. */
+ *  values is in `Unit.time()` without a `typed` entry. */
 Unit.time = ({ zone = "UTC" }: { zone?: string } = {}): Unit =>
   UnitDefinition.of({ HasUnit: { ...INSTANT, zone } });
 
@@ -604,24 +674,81 @@ Unit.time = ({ zone = "UTC" }: { zone?: string } = {}): Unit =>
  *  ({@link Unit.time}). Durations add up. */
 Unit.duration = UnitDefinition.of({ HasUnit: DURATION });
 
-/** A column record in `chart`'s `schema`: the quantity the column's values
- *  are amounts of (`name`, `HasQuantity`), and the unit they are in
- *  (`unit`): a {@link Unit} definition, which gives the column every trait
- *  of the unit's type ({@link UnitType}), or a unit's name alone. */
-export type ColumnRecord = { name?: string; unit?: Unit | string };
+/** A column record in `typed`'s `values`: the quantity the column's values
+ *  are amounts of (`name`, `HasQuantity`), the unit they are in (`unit`): a
+ *  {@link Unit} definition, which gives the column every trait of the
+ *  unit's type ({@link UnitType}), or a unit's name alone; and how its
+ *  entries from two cells of a key combine: `merge` ({@link HasMerge}), one
+ *  Merge for every key or a record of them by key name, or `per`
+ *  ({@link HasPer}), the value column that is its bottom. */
+export type ColumnRecord = {
+  name?: string;
+  unit?: Unit | string;
+  merge?: MergeOption;
+  per?: string;
+};
 
 /** The keys a {@link ColumnRecord} takes. */
-const RECORD_KEYS: readonly string[] = ["name", "unit"];
+const RECORD_KEYS: readonly string[] = ["name", "unit", "merge", "per"];
 
-/** What `chart`'s `schema` option takes per column: a column record, or
+/**
+ * The type of a column whose values are cells of a cutting
+ * (`Cell(Calendar.month)`): what {@link Cell} returns, and an entry of
+ * `typed`'s `keys` or `values`. `type` is the column's traits: its
+ * {@link HasCells}, and for calendar cells the time's {@link HasUnit}.
+ */
+export class CellDefinition {
+  constructor(readonly type: ColumnType) {
+    Object.freeze(type);
+    Object.freeze(this);
+  }
+
+  toString(): string {
+    return `Cell(${spell(this.type.HasCells!.bin)})`;
+  }
+}
+
+/** Whether `bin` cuts the time line: a Calendar value, or a product of
+ *  them. */
+const isCalendarStep = (bin: BinStep): boolean =>
+  Array.isArray(bin) || bin instanceof CalendarPartition;
+
+/** The traits of a column of cells of `bin`: {@link HasCells}, and for a
+ *  cutting of time, the time's unit (`Unit.time()`, UTC), since its values
+ *  name instants. */
+const cellType = (bin: BinStep): ColumnType => ({
+  HasCells: { bin },
+  ...(isCalendarStep(bin) ? Unit.time().type : {}),
+});
+
+/** One cell of a line, the value a label formatter receives (cells.ts). */
+export type Cell = LineCell;
+
+/**
+ * The type of a column whose values are already cells of the cutting `bin`,
+ * for `typed`'s `keys` or `values`: `Cell(Calendar.year)`,
+ * `Cell([Calendar.year, Calendar.month])`, `Cell(Binning.step(10))`. `bin`
+ * is anything `field(x).bin(...)` takes, and the column behaves as the
+ * column `field(x).bin(bin)` gives: a split by it is a split by its cells.
+ * A value names the cell that holds it: a number, or for a calendar cutting
+ * an instant (an ISO 8601 string, such as "2026-01" for January 2026, a
+ * `Date`, or epoch milliseconds).
+ */
+export function Cell(bin: BinStep): CellDefinition {
+  return new CellDefinition(cellType(checkBinStep(bin, "Cell")));
+}
+
+/** What `typed`'s `keys` and `values` take per column: a column record, or
  *  one of its two shorthands: a {@link Unit} for `{ unit }`, and a unit's name for
- *  `{ unit: name }`. The engine also reads the record of traits every entry
+ *  `{ unit: name }`; or the type of a column of cells, `Cell(bin)`. `{}` says
+ *  nothing about the column. The engine also reads the record of traits every entry
  *  stands for (the wire form, which Python sends), which is not a user form.
  *  A column's domain ({@link HasDomain}) is computed from its values;
  *  declaring one is not supported yet. */
-export type SchemaEntry =
+export type ColumnEntry =
   | Unit
   | string
+  | CellDefinition
   | ColumnRecord
   | Omit<ColumnType, "HasDomain">;
 
@@ -630,16 +757,17 @@ export type SchemaEntry =
 const unitType = (unit: Unit | string): ColumnType =>
   typeof unit === "string" ? { HasUnit: { unit, symbol: unit } } : unit.type;
 
-/** The record of traits a schema entry stands for, before any check: a
- *  unit's ({@link unitType}), a column record's, or the record itself (the
- *  wire form). An object with any other key throws. */
-function traitsOf(who: string, entry: SchemaEntry): ColumnType {
+/** The record of traits an entry stands for, before any check: a
+ *  unit's ({@link unitType}), a `Cell`'s, a column record's, or the record
+ *  itself (the wire form). An object with any other key throws. */
+function traitsOf(who: string, entry: ColumnEntry): ColumnType {
   if (entry instanceof UnitDefinition || typeof entry === "string")
     return unitType(entry);
+  if (entry instanceof CellDefinition) return entry.type;
   if (entry === null || typeof entry !== "object")
     throw new Error(
       `${who} has the entry ${String(entry)}. A column's entry is a Unit, a ` +
-        `unit's name, or a column record { name, unit }.`
+        `unit's name, a Cell, or a column record { name, unit }.`
     );
   const keys = Object.keys(entry);
   if (keys.every((k) => (TRAITS as string[]).includes(k))) {
@@ -651,9 +779,10 @@ function traitsOf(who: string, entry: SchemaEntry): ColumnType {
     throw new Error(
       `${who} has the unknown ${unknown.length === 1 ? "key" : "keys"} ` +
         `${unknown.map((k) => JSON.stringify(k)).join(", ")}. A column ` +
-        `record takes name and unit: { name: "Pay", unit: Unit("USD") }.`
+        `record takes name, unit, merge and per: { name: "Pay", unit: ` +
+        `Unit("USD") }.`
     );
-  const { name, unit } = entry as ColumnRecord;
+  const { name, unit, merge, per } = entry as ColumnRecord;
   if (name !== undefined && typeof name !== "string")
     throw new Error(`${who} has the name ${String(name)}, which is not text.`);
   if (
@@ -668,6 +797,8 @@ function traitsOf(who: string, entry: SchemaEntry): ColumnType {
   return {
     ...(name !== undefined ? { HasQuantity: { name } } : {}),
     ...(unit !== undefined ? unitType(unit) : {}),
+    ...(merge !== undefined ? { HasMerge: { merge } } : {}),
+    ...(per !== undefined ? { HasPer: { per } } : {}),
   };
 }
 
@@ -697,6 +828,9 @@ const TRAIT_KEYS: {
   HasQuantity: { name: true },
   HasDomain: { lo: true, hi: true, sorted: true },
   HasInteger: {},
+  HasCells: { bin: true },
+  HasMerge: { merge: true },
+  HasPer: { per: true },
 };
 
 /** The keys of each unit trait's record ({@link KeysOf}). */
@@ -773,32 +907,42 @@ function checkWireRecord(who: string, type: Record<string, unknown>): void {
   );
 }
 
-/** A schema as the wire carries it: each entry's record of traits
- *  ({@link traitsOf}), as Python's `chart` writes it. */
-export const schemaToWire = (
-  schema: Record<string, SchemaEntry>
-): Record<string, ColumnType> =>
-  Object.fromEntries(
-    Object.entries(schema).map(([column, entry]) => [
-      column,
-      traitsOf(`schema: column "${column}"`, entry),
-    ])
-  );
-
-/** The record a schema entry stands for ({@link traitsOf}), checked for the
+/** The record a `values` entry stands for ({@link traitsOf}), checked for the
  *  rules `Unit` enforces (a record from the wire, as Python sends it, is
  *  not a `Unit`): its levels must fit ({@link checkLevelsFit}), an order
  *  needs levels, and a midpoint needs an order and must lie on it, with the
  *  same check `Trait.diverging()` runs. */
-export function columnTypeOf(column: string, entry: SchemaEntry): ColumnType {
-  const who = `schema: column "${column}"`;
-  const type = traitsOf(who, entry);
+export function columnTypeOf(column: string, entry: ColumnEntry): ColumnType {
+  const who = `typed: column "${column}"`;
+  let type = traitsOf(who, entry);
+  if (type.HasCells !== undefined && !(entry instanceof CellDefinition)) {
+    // A wire record holds its cutting's wire form: read it as `Cell` does,
+    // and check that calendar cells are a time, as `Cell` makes them.
+    const bin = checkBinStep(type.HasCells.bin, `${who}: HasCells.bin`);
+    if (isCalendarStep(bin) && type.HasUnit?.zone === undefined)
+      throw new Error(
+        `${who} has HasCells over ${spell(bin)}, a cutting of time, but no ` +
+          `time unit: its values name instants. Cell(${spell(bin)}) writes ` +
+          `both.`
+      );
+    type = { ...type, HasCells: { bin } };
+  }
+  if (type.HasMerge !== undefined)
+    type = {
+      ...type,
+      HasMerge: { merge: checkMergeOption(column, type.HasMerge.merge) },
+    };
+  if (type.HasPer !== undefined && typeof type.HasPer.per !== "string")
+    throw new Error(
+      `${who} has the per ${JSON.stringify(type.HasPer.per) ?? String(type.HasPer.per)}. ` +
+        `per names the value column that is its bottom: per: "sold".`
+    );
   if (type.HasDomain !== undefined)
     throw new Error(
       `${who} declares HasDomain ${JSON.stringify(type.HasDomain)}, but ` +
         `declaring a column's domain is not supported yet: a column's ` +
         `domain is computed from its values. Drop HasDomain from the ` +
-        `schema.`
+        `column's entry.`
     );
   checkLevelsFit(who, type);
   if (type.HasOrder !== undefined && type.HasLevels === undefined)
@@ -893,40 +1037,344 @@ export const setColumnTypes = <T>(data: T, types: ColumnTypes): T =>
   tagArray(data, COLUMN_TYPES, types);
 
 /** Copy `source`'s column types onto `target` (both arrays), for every
- *  column `target` does not type itself. A split leaf or a filter's result
- *  is a fresh array, so it has to be told. Without it, a mark channel over a
- *  split leaf would lose its column's order, time, unit, and quantity (see
- *  `resolveColumn`), and a binned key its domain ({@link HasDomain}). */
+ *  column `target` does not type itself, and `source`'s keys
+ *  ({@link TABLE_KEYS}) and declared values ({@link TABLE_VALUES}), each
+ *  when `target` declares none. A split leaf or a
+ *  filter's result is a fresh array of some of the same rows, a part of the
+ *  same table, so it has to be told. Without it, a mark channel over a
+ *  split leaf would lose its column's order, time, unit, quantity and
+ *  merges (see `resolveColumn`), and a binned key its domain
+ *  ({@link HasDomain}). A `derive` makes a new table, so it does not copy:
+ *  its result keeps only the types that still fit (`applySchema`). */
 export const copyColumnTypes = <T>(target: T, source: unknown): T => {
   const types = getColumnTypes(source);
   if (types === undefined) return target;
   const own = getColumnTypes(target);
-  return setColumnTypes(
-    target,
-    own === undefined ? types : { ...types, ...own }
-  );
+  setColumnTypes(target, own === undefined ? types : { ...types, ...own });
+  if (getTableValues(target) === undefined)
+    setTableValues(target, getTableValues(source));
+  return getTableKeys(target) === undefined
+    ? setTableKeys(target, getTableKeys(source))
+    : target;
 };
 
-const showLevel = (level: unknown): string =>
+export const showLevel = (level: unknown): string =>
   typeof level === "string" ? JSON.stringify(level) : String(level);
+
+/** A row's key, as a message quotes it: its one key's value, or the tuple
+ *  of its keys' values (`("North", "2026-01")`). */
+export const showRowKey = (row: unknown, keys: readonly string[]): string => {
+  const r = (row ?? {}) as Record<string, unknown>;
+  const parts = keys.map((k) => showLevel(r[k]));
+  return parts.length === 1 ? parts[0] : `(${parts.join(", ")})`;
+};
 
 /** The loud error for values of a column with levels that its levels do
  *  not list. The user defines the levels, so GoFish never guesses where a
  *  stray value goes. */
 export function strayLevelsError(column: string, strays: unknown[]): Error {
   return new Error(
-    `schema: column "${column}" has ${strays.length === 1 ? "a value" : "values"} ` +
+    `typed: column "${column}" has ${strays.length === 1 ? "a value" : "values"} ` +
       `outside its levels: ${strays.map(showLevel).join(", ")}. HasLevels ` +
       `(declared with a unit's \`domain\`) lists every level of the ` +
       `column, so add ${strays.length === 1 ? "it" : "them"} to the levels, ` +
-      `filter those rows out, or, if a derive changed the values, annotate ` +
-      `the derive's result type with \`derive(fn, { schema })\`.`
+      `filter those rows out, or, if a derive changed the values, type ` +
+      `the derive's result: \`derive((rows) => typed(..., { values }))\`.`
   );
 }
 
 /**
- * Type `rows` with `schema`: a copy of the array carrying the column types.
- * The types are, each winning over the one before:
+ * Well-known symbol under which a data array carries the names of its key
+ * columns (`typed`'s `keys`), the columns that together pick out one row.
+ * Absent, the keys are not declared; an empty list declares that no column
+ * picks out a row. Every other column the array types is a value.
+ */
+export const TABLE_KEYS: unique symbol = Symbol.for("gofish.tableKeys");
+
+/** The key columns a data array declares (`typed`'s `keys`), if it
+ *  declares them. */
+export const getTableKeys = (data: unknown): readonly string[] | undefined =>
+  data != null
+    ? ((data as any)[TABLE_KEYS] as readonly string[] | undefined)
+    : undefined;
+
+/** Tag a data array with the names of its key columns. */
+const setTableKeys = <T>(data: T, keys: readonly string[] | undefined): T =>
+  keys === undefined ? data : tagArray(data, TABLE_KEYS, keys);
+
+/**
+ * Well-known symbol under which a data array carries the names of the
+ * values `typed` declares: the columns its `values` names (`{}` included),
+ * and a key that later `keys` left out, whose declared type stays. Only
+ * these sum by default where a mark combines rows (`isDeclaredValue` in
+ * merge.ts); a column typed any other way, by inference or a host's decode,
+ * is not declared.
+ */
+export const TABLE_VALUES: unique symbol = Symbol.for("gofish.tableValues");
+
+/** The names of the values a data array declares ({@link TABLE_VALUES}),
+ *  if it was typed. */
+export const getTableValues = (data: unknown): readonly string[] | undefined =>
+  data != null
+    ? ((data as any)[TABLE_VALUES] as readonly string[] | undefined)
+    : undefined;
+
+/** Tag a data array with the names of the values it declares. */
+const setTableValues = <T>(
+  data: T,
+  values: readonly string[] | undefined
+): T => (values === undefined ? data : tagArray(data, TABLE_VALUES, values));
+
+/** One column type in its wire form, a record keyed by trait name whose
+ *  records are plain data: a `HasCells`'s cutting is written as its wire
+ *  form (a loud error for one with a JS `.format`). */
+const columnTypeToWire = (type: ColumnType): Record<string, unknown> =>
+  type.HasCells === undefined
+    ? type
+    : { ...type, HasCells: { bin: binStepToJSON(type.HasCells.bin) } };
+
+/** The column types a data array declares, split as `typed` declares them,
+ *  in their wire form: `keys`, the key columns' (present when the array
+ *  declares keys, `{}` for a key column with no type), and `values`, the
+ *  declared values' ({@link TABLE_VALUES}; absent when there are none). A
+ *  column typed only by inference or a host's decode is not written: the
+ *  other side types it the same way. `typed(rows, { keys, values })` reads
+ *  them back as they are. */
+export function typesToWire(data: unknown): {
+  keys?: Record<string, Record<string, unknown>>;
+  values?: Record<string, Record<string, unknown>>;
+} {
+  const types = getColumnTypes(data) ?? {};
+  const keyNames = getTableKeys(data);
+  const values = getTableValues(data) ?? [];
+  return {
+    ...(keyNames !== undefined
+      ? {
+          keys: Object.fromEntries(
+            keyNames.map((c) => [c, columnTypeToWire(types[c] ?? {})])
+          ),
+        }
+      : {}),
+    ...(values.length > 0
+      ? {
+          values: Object.fromEntries(
+            values.map((c) => [c, columnTypeToWire(types[c] ?? {})])
+          ),
+        }
+      : {}),
+  };
+}
+
+/** What `typed` takes besides the rows: `keys`, the types of the columns
+ *  that together pick out one row, and `values`, the types of the columns
+ *  that hold the rows' values, each keyed by column name
+ *  ({@link ColumnEntry}). */
+export type TypedOptions = {
+  keys?: Record<string, ColumnEntry>;
+  values?: Record<string, ColumnEntry>;
+};
+
+/** The options {@link typed} takes. */
+const TYPED_OPTIONS: readonly string[] = ["keys", "values"];
+
+/** `typed`'s option `name`, checked to be a record of entries. */
+function entriesOf(
+  name: "keys" | "values",
+  given: unknown
+): Record<string, ColumnEntry> {
+  if (given === undefined) return {};
+  if (!Frontend.isPlainObject(given))
+    throw new Error(
+      `typed: ${name} must be a record of column types, keyed by column ` +
+        `name, got ${String(given)}.`
+    );
+  return given as Record<string, ColumnEntry>;
+}
+
+/**
+ * `rows`, typed: a copy of the array carrying the column types `keys` and
+ * `values` declare, over the types `rows` already carries (a declared
+ * column's type replaces the one it had, and `{}` declares a column with
+ * no type). Each entry is checked here, as it is written
+ * ({@link columnTypeOf}). The copy leaves the caller's array
+ * untyped, so one array can feed charts typed differently, and shares its
+ * rows.
+ *
+ * `keys` names the columns that together pick out one row; the copy
+ * carries their names ({@link TABLE_KEYS}), in place of any `rows` carries.
+ * Left out, the keys `rows` declares stay, and with none the keys are not
+ * declared. `keys: {}` declares that no column picks out a row. A column
+ * may not be both a key and a value.
+ *
+ * The copy carries the names of the values it declares
+ * ({@link TABLE_VALUES}): those `rows` declares, those `values` names, and
+ * a key of `rows` that `keys` leaves out, less the keys.
+ *
+ * A value's `merge` and `per` are checked against the whole table here
+ * (`checkTableMerges` in merge.ts): the keys a `merge` names, the column a
+ * `per` or a `weight` names, the orders and sums the merges need.
+ *
+ * It only writes the types down. `chart` and `derive` read them off the
+ * data they are handed, where {@link applySchema} turns a time column's
+ * values into epoch milliseconds, computes each column's domain, and
+ * checks that the rows are unique on the keys and that a `Merge.constant`
+ * value is constant.
+ */
+export function typed<T>(rows: readonly T[], options: TypedOptions = {}): T[] {
+  if (!Array.isArray(rows))
+    throw new Error(
+      `typed: the data must be a list of rows, got ${
+        rows === null ? "null" : typeof rows
+      }.`
+    );
+  if (options === null || typeof options !== "object" || Array.isArray(options))
+    throw new Error(
+      `typed: the options must be { keys, values }, got ${String(options)}.`
+    );
+  const unknown = Object.keys(options).filter(
+    (k) => !TYPED_OPTIONS.includes(k)
+  );
+  if (unknown.length > 0)
+    throw new Error(
+      `typed has the unknown ${unknown.length === 1 ? "option" : "options"} ` +
+        `${unknown.map((k) => JSON.stringify(k)).join(", ")}. It takes ` +
+        `keys and values: typed(rows, { keys: { region: {} }, values: ` +
+        `{ sales: Unit("USD") } }).`
+    );
+  const keys = entriesOf("keys", options.keys);
+  const values = entriesOf("values", options.values);
+  const keyNames =
+    options.keys !== undefined ? Object.keys(keys) : getTableKeys(rows);
+  const both = Object.keys(values).filter((c) => keyNames?.includes(c));
+  if (both.length > 0)
+    throw new Error(
+      `typed: ${quoteList(both)} ` +
+        `${both.length === 1 ? "is" : "are"} in both keys and values. A key ` +
+        `picks out a row and a value says something about it, so a column ` +
+        `is one or the other.`
+    );
+  const types: ColumnTypes = { ...getColumnTypes(rows) };
+  for (const [column, entry] of [
+    ...Object.entries(keys),
+    ...Object.entries(values),
+  ])
+    types[column] = columnTypeOf(column, entry);
+  checkTableMerges(types, keyNames, (column) =>
+    rows.some((r) => r != null && typeof r === "object" && column in r)
+  );
+  const isKey = new Set(keyNames);
+  const valueNames = [
+    ...new Set([
+      ...(getTableValues(rows) ?? []),
+      ...(options.keys !== undefined ? (getTableKeys(rows) ?? []) : []),
+      ...Object.keys(values),
+    ]),
+  ].filter((c) => !isKey.has(c));
+  return setTableValues(
+    setTableKeys(setColumnTypes([...rows], types), keyNames),
+    valueNames
+  );
+}
+
+/** How a key value is compared: its type and its text, so 1 and "1" differ,
+ *  and a missing value (null, undefined) is one value. */
+export const keyText = (v: unknown): string =>
+  v == null ? "null" : `${typeof v}:${String(v)}`;
+
+/** The comparer of each key column's type, built once per type. */
+const keyIdMemo = new WeakMap<ColumnType, (v: unknown) => string>();
+
+/** How the values of the key column `key` are compared, given the rows'
+ *  column types `types` (after their values were converted and their
+ *  domains computed): a key of cells ({@link HasCells}) by the cell its
+ *  value is in, so "2026-01-05" and "2026-01-20" are one month, and any
+ *  other key by {@link keyText}. Every check that compares keys (the keys'
+ *  uniqueness, `Merge.constant`, the keys a mark's rows differ in) reads
+ *  this one rule. */
+export function keyId(types: ColumnTypes, key: string): (v: unknown) => string {
+  const t = types[key];
+  if (t?.HasCells === undefined) return keyText;
+  let id = keyIdMemo.get(t);
+  if (id === undefined) {
+    const { cellOf } = binCells(
+      t.HasCells.bin,
+      t.HasDomain,
+      t.HasUnit?.zone,
+      `typed: key "${key}"`
+    );
+    id = (v) =>
+      typeof v === "number" ? (cellOf(v)?.id ?? keyText(v)) : keyText(v);
+    keyIdMemo.set(t, id);
+  }
+  return id;
+}
+
+/**
+ * The rule that `rows` are unique on their key columns `keys`, a loud
+ * `keys-not-unique` error when two rows have the same key, each key's
+ * values compared by `idOf` ({@link keyId}). `written` are the rows as
+ * written, which the message quotes. A key column that no row holds is an
+ * error too.
+ */
+function checkKeysUnique(
+  rows: readonly unknown[],
+  written: readonly unknown[],
+  keys: readonly string[],
+  idOf: readonly ((v: unknown) => string)[]
+): void {
+  const records = rows as readonly (Record<string, unknown> | null)[];
+  const isRecord = (r: unknown): r is Record<string, unknown> =>
+    r != null && typeof r === "object";
+  const missing = keys.filter(
+    (k) => records.length > 0 && !records.some((r) => isRecord(r) && k in r)
+  );
+  if (missing.length > 0)
+    throw new Error(
+      `typed: keys names ${quoteList(missing)}, which ` + `no row holds.`
+    );
+  const byKey = new Map<string, number[]>();
+  records.forEach((r, i) => {
+    if (!isRecord(r)) return;
+    const id = keys.map((k, j) => idOf[j](r[k])).join("\u001f");
+    const at = byKey.get(id);
+    if (at === undefined) byKey.set(id, [i]);
+    else at.push(i);
+  });
+  const repeated = [...byKey.values()].filter((at) => at.length > 1);
+  if (repeated.length === 0) return;
+  const show = (i: number): string => showRowKey(written[i], keys);
+  const listed = repeated
+    .slice(0, 2)
+    .map((at) => `${show(at[0])} is on ${at.length} rows`);
+  const more =
+    repeated.length > 2
+      ? `; and ${repeated.length - 2} more ${repeated.length === 3 ? "key" : "keys"}`
+      : "";
+  // A column that tells the rows of every repeated key apart.
+  const first = records.find(isRecord) ?? {};
+  const apart = Object.keys(first).find(
+    (c) =>
+      !keys.includes(c) &&
+      repeated.every(
+        (at) =>
+          new Set(at.map((i) => keyText(records[i]![c]))).size === at.length
+      )
+  );
+  throw new Error(
+    `error[keys-not-unique] at typed(rows, { keys })\n` +
+      `  the rows are not unique on keys (${keys.join(", ")}):\n` +
+      `  ${listed.join("; ")}${more}.\n` +
+      `  declared at keys\n` +
+      (apart !== undefined
+        ? `  fix: add the column that tells them apart, such as ${apart}`
+        : `  fix: no other column tells them apart, so the rows repeat: ` +
+          `drop the repeats, or leave keys out`)
+  );
+}
+
+/**
+ * Type `rows` for an operator to read: a copy of the array carrying the
+ * column types. The types are, each winning over the one before:
  *
  *  1. `inherited` (an operator's input's, for its result), but its domains
  *     ({@link HasDomain}), each kept only
@@ -937,18 +1385,17 @@ export function strayLevelsError(column: string, strays: unknown[]): Error {
  *     A time column of `Date`s fits its inherited time, zone and all, and
  *     its Dates become epoch milliseconds below. Fitting reads values, not
  *     meanings: a time recoded to plain numbers (years) still fits, since
- *     any finite number is epoch milliseconds (#1089); `schema` fixes it.
- *  2. The types the array already carries, but their domains.
- *  3. `schema`'s.
+ *     any finite number is epoch milliseconds (#1089); `typed` fixes it.
+ *  2. The types the array carries ({@link typed}'s, or a host decode's),
+ *     but their domains.
  *
- * A column none of these type is a time column (in `Unit.time()`, UTC) when
+ * A column neither types is a time column (in `Unit.time()`, UTC) when
  * its first non-null value is a JS `Date` (a column is a key of the first
  * row): inference is local, from the value alone, and a missing value says
  * nothing about the column. Strings and numbers are never inferred as time;
  * they need `Unit.time()`. Every time column's values become epoch milliseconds (see
  * {@link toEpochMs}); the rows are copied only when some value is not one
- * already. The copy leaves the caller's array untagged, so one array can
- * feed charts with different schemas.
+ * already. The copy leaves the caller's array untagged.
  *
  * Then every column whose values are all finite numbers (missing values
  * aside, a time's values as epoch milliseconds) gets its domain
@@ -956,16 +1403,24 @@ export function strayLevelsError(column: string, strays: unknown[]): Error {
  * the rows typed here, or, for a list of refs (`chart(selectAll(...))`), in
  * `reached`, the rows they stand for. So the domain is decided once, here,
  * for every split after it; a `derive`'s result gets its own, and never its
- * input's. A `schema` that declares a domain is an error
+ * input's. A `typed` entry that declares a domain is an error
  * ({@link columnTypeOf}): declaring one is not supported yet.
  *
  * It does not check the values against an order: a value outside an order is
  * an error where the order is used (`orderByLevels`), so a `filter` in the
  * flow can drop it first.
+ *
+ * The rows keep the keys and values they declare (`typed`'s,
+ * {@link TABLE_KEYS}, {@link TABLE_VALUES}), never `inherited`'s: a type
+ * inferred here declares nothing. The rows must be unique on them ({@link checkKeysUnique}), and a
+ * value merged by `Merge.constant` along a key must be constant along it
+ * (`checkConstantMerges` in merge.ts). The checks run here and not in
+ * `typed`, because they compare converted values: a key of cells compares
+ * the cells its values are in, which needs the values as instants and the
+ * column's domain.
  */
 export async function applySchema<T>(
   rows: T[],
-  schema: Record<string, SchemaEntry> = {},
   inherited?: ColumnTypes,
   reached?: readonly unknown[]
 ): Promise<T[]> {
@@ -993,9 +1448,6 @@ export async function applySchema<T>(
   for (const [column, ownType] of Object.entries(own ?? {})) {
     const type = withoutDomain(ownType);
     if (type !== undefined) types[column] = type;
-  }
-  for (const [column, entry] of Object.entries(schema)) {
-    types[column] = columnTypeOf(column, entry);
   }
   meetChartUnits(types);
   // Date inference, in one pass over the rows: each untyped column of the
@@ -1053,11 +1505,25 @@ export async function applySchema<T>(
   }
   for (const [column, domain] of columnDomains(reached ?? out))
     types[column] = { ...types[column], HasDomain: domain };
-  return Object.keys(types).length === 0 ? out : setColumnTypes(out, types);
+  // The keys the rows declare (`typed`'s), which an operator's result does
+  // not inherit: its rows are new.
+  const keys = getTableKeys(rows);
+  if (keys !== undefined && keys.length > 0) {
+    const idOf = keys.map((k) => keyId(types, k));
+    checkKeysUnique(out, rows, keys, idOf);
+    checkConstantMerges(out, rows, keys, types, idOf);
+  }
+  return setTableValues(
+    setTableKeys(
+      Object.keys(types).length === 0 ? out : setColumnTypes(out, types),
+      keys
+    ),
+    getTableValues(rows)
+  );
 }
 
 /**
- * The units of one chart's column types (its schema, and the types its data
+ * The units of one chart's column types (the types its data
  * carries or inherits) meet, in place: every column in units of one name is
  * in one unit, so their traits meet by THE rule (`meetUnitTraits` in
  * measure.ts). Two definitions that disagree throw, and a column whose unit
@@ -1155,13 +1621,15 @@ function checkZone(column: string, zone: string): void {
     knownZones.add(zone);
   } catch {
     throw new Error(
-      `schema: column "${column}" has the time zone ${JSON.stringify(zone)}, ` +
+      `typed: column "${column}" has the time zone ${JSON.stringify(zone)}, ` +
         `which is not an IANA time zone (e.g. "UTC", "America/New_York").`
     );
   }
 }
 
 const DATE_ONLY = /^[+-]?\d{4,6}-\d{2}-\d{2}$/;
+const YEAR_MONTH = /^[+-]?\d{4,6}-\d{2}$/;
+const YEAR = /^[+-]?\d{4,6}$/;
 const HAS_OFFSET = /(?:[zZ]|[+-]\d{2}(?::?\d{2})?)(?:\[.*\])?$/;
 
 /**
@@ -1169,6 +1637,8 @@ const HAS_OFFSET = /(?:[zZ]|[+-]\d{2}(?::?\d{2})?)(?:\[.*\])?$/;
  * one; a `Date` is its time; a string is ISO 8601: a date alone is the start
  * of that day in `zone`, a date-time with an offset (`Z`, `+05:00`) is that
  * instant, and a date-time without one is that wall-clock time in `zone`.
+ * A year-month ("2026-01") or a year ("2026") alone, ISO 8601 with reduced
+ * precision, is the start of its first day in `zone`.
  * Missing values (null, undefined) stay missing. Anything else is a loud
  * error naming the column.
  */
@@ -1179,6 +1649,17 @@ export function toEpochMs(v: unknown, zone: string, column: string): unknown {
     const T = temporal();
     const s = v.trim();
     try {
+      if (YEAR.test(s) || YEAR_MONTH.test(s)) {
+        const [year, month = "01"] = s.split(/(?<=\d)-/);
+        return T.PlainDate.from(
+          {
+            year: Number(year),
+            month: Number(month),
+            day: 1,
+          },
+          { overflow: "reject" }
+        ).toZonedDateTime({ timeZone: zone }).epochMilliseconds;
+      }
       if (DATE_ONLY.test(s)) {
         return T.PlainDate.from(s).toZonedDateTime({ timeZone: zone })
           .epochMilliseconds;
@@ -1193,15 +1674,16 @@ export function toEpochMs(v: unknown, zone: string, column: string): unknown {
     }
   }
   throw new Error(
-    `schema: column "${column}" is a time (Unit.time()), but has the value ` +
+    `typed: column "${column}" is a time (Unit.time()), but has the value ` +
       `${typeof v === "string" ? JSON.stringify(v) : String(v)}, which is not ` +
-      `an ISO 8601 date or date-time ("2024-03-05", "2024-03-05T14:30:00Z"), ` +
+      `an ISO 8601 date or date-time ("2024-03", "2024-03-05", ` +
+      `"2024-03-05T14:30:00Z"), ` +
       `a Date, or epoch milliseconds.`
   );
 }
 
 /** Each level of `levels`, mapped to its rank (its index in the list). */
-const levelRanks = (levels: HasLevels): Map<unknown, number> =>
+export const levelRanks = (levels: HasLevels): Map<unknown, number> =>
   new Map(levels.levels.map((level, i) => [level, i]));
 
 /** `keys` in the order of `levels`. A key the levels do not list is a stray
@@ -1283,7 +1765,7 @@ export function stackBaseline(
         (levels === undefined
           ? `its \`by\` column declares no order to place a missing part by. ` +
             `Declare the column's levels with \`Domain.discrete(levels)\` in ` +
-            `the chart's \`schema\`, or name a part the ${operator} has.`
+            `its \`typed\` entry, or name a part the ${operator} has.`
           : `${showLevel(given.part)} is not one of the levels of its \`by\` ` +
             `column (${levels.levels.map(showLevel).join(", ")}).`)
     );

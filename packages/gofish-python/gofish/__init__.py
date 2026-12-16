@@ -14,6 +14,8 @@ from .ast import (
     position,
     Constraint,
     Unit,
+    Cell,
+    typed,
     ref,
     arrow,
     union,
@@ -79,6 +81,7 @@ from . import dist as Dist
 from . import domain as Domain
 from . import effect as Effect
 from . import font as Font
+from . import merge as Merge
 from . import overlap as Overlap
 from . import pattern as Pattern
 from . import placement as Placement
@@ -101,8 +104,11 @@ __all__ = [
     "position",
     "Constraint",
     "Unit",
+    "Cell",
+    "typed",
     "Domain",
     "Trait",
+    "Merge",
     "Tone",
     "TextStyle",
     "Theme",

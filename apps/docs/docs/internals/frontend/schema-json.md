@@ -84,9 +84,23 @@ for the API.
             },
             "id": {
               "type": "string"
+            },
+            "keys": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object"
+              },
+              "description": "The types of the columns that together pick out one row (typed(rows, { keys })), keyed by column name, each a record keyed by trait name ({} for a key with no type). Absent, the keys are not declared; {} declares that no column picks out a row."
+            },
+            "values": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object"
+              },
+              "description": "The column types the rows were typed with (typed(rows, { values })), keyed by column name, each a record keyed by trait name. A value's record may hold its merges, HasMerge: { merge }, one Merge for every key or a record of them by key name, and the column its per names, HasPer: { per }."
             }
           },
-          "description": "Rows of the chart's own, by id: they travel beside the IR (a document's tables, or a Python host's Arrow tables)."
+          "description": "Rows of the chart's own, by id: they travel beside the IR (a document's tables, or a Python host's Arrow tables), with the column types they were typed with."
         },
         {
           "$ref": "#/$defs/SelectRefIR"
@@ -1000,7 +1014,7 @@ for the API.
       ]
     },
     "UnitValue": {
-      "description": "A value of a unit written by hand, the unit called with a value (Tone(\"muted\"), USD(1200)): it maps through the scale of its unit. unit is the unit's type, as a schema's wire record writes it.",
+      "description": "A value of a unit written by hand, the unit called with a value (Tone(\"muted\"), USD(1200)): it maps through the scale of its unit. unit is the unit's type, as a column type's wire record writes it.",
       "type": "object",
       "required": ["type", "unit", "value"],
       "additionalProperties": false,
@@ -1069,11 +1083,6 @@ for the API.
         "lambdaId": {
           "type": "string",
           "description": "Python-bridge handle for the remote callable."
-        },
-        "schema": {
-          "type": "object",
-          "additionalProperties": {},
-          "description": "Column types of the result, keyed by column name, as in a chart's schema, e.g. Unit({ domain: Domain.discrete(levels), traits: [Trait.ordered()] }) or Unit.time(). They override the types the result keeps from its input or infers, and convert values (an ISO string in a time column becomes an instant)."
         },
         "label": {
           "$ref": "#/$defs/LabelIR"
@@ -1873,6 +1882,9 @@ for the API.
         "by": {
           "anyOf": [
             {
+              "type": "string"
+            },
+            {
               "$ref": "#/$defs/FieldAccessor"
             },
             {
@@ -1882,7 +1894,7 @@ for the API.
               "$ref": "#/$defs/DistAccessor"
             }
           ],
-          "description": "A key that has a region: a binned field whose cells lie on the line, whose cells divide the axis `dir`: field(x).bin(p) with p Binning.step(size), Binning.thresholds(countOrEdges), Binning.quantiles(countOrProbabilities), or a Calendar level that is a part of nothing (Calendar.year, Calendar.week); a product that starts with one, field(x).bin([Calendar.year, Calendar.month]); or a chain that starts with one, field(x).bin(Calendar.year).bin(Calendar.month). A part of a cycle (field(x).bin(Calendar.month), the month of the year) has no one region on the time line and is an error. Or one binned field per axis, { x: field(a).bin(p), y: field(b).bin(q) }, whose cells divide both axes into rectangles; this is the partition on x, then the partition on y, and it is written as those two partitions. Or two fields binned together, struct({ x: a, y: b }).bin(Binning.hex({ radius })) or .bin(Binning.voronoi({ seeds })), whose cells are polygons over both axes. Or a distribution binned into cells, with p Binning.step, Binning.thresholds or Binning.quantiles: d.bin(p) with d a Dist family, or field(x).bin(p) where the column holds a distribution (after derive(kde(x))). Its cells are those of p over the interval its density is drawn over, Binning.quantiles(n) at its own quantiles; each cell's group holds every row, and the distribution in it is the whole one restricted to the cell (field(x).density(), d.density()). In a cell of a field's line, a ribbon or line through the rows over the field is the whole group's restricted to the cell too, so the cells of one curve meet. A plain field, or a struct with no bin, has no region and is an error."
+          "description": "A key that has a region: a binned field whose cells lie on the line, whose cells divide the axis `dir`: field(x).bin(p) with p Binning.step(size), Binning.thresholds(countOrEdges), Binning.quantiles(countOrProbabilities), or a Calendar level that is a part of nothing (Calendar.year, Calendar.week); a product that starts with one, field(x).bin([Calendar.year, Calendar.month]); or a chain that starts with one, field(x).bin(Calendar.year).bin(Calendar.month); or the name of a column typed Cell(p) (typed), which is already binned by p. A part of a cycle (field(x).bin(Calendar.month), the month of the year) has no one region on the time line and is an error. Or one binned field per axis, { x: field(a).bin(p), y: field(b).bin(q) }, whose cells divide both axes into rectangles; this is the partition on x, then the partition on y, and it is written as those two partitions. Or two fields binned together, struct({ x: a, y: b }).bin(Binning.hex({ radius })) or .bin(Binning.voronoi({ seeds })), whose cells are polygons over both axes. Or a distribution binned into cells, with p Binning.step, Binning.thresholds or Binning.quantiles: d.bin(p) with d a Dist family, or field(x).bin(p) where the column holds a distribution (after derive(kde(x))). Its cells are those of p over the interval its density is drawn over, Binning.quantiles(n) at its own quantiles; each cell's group holds every row, and the distribution in it is the whole one restricted to the cell (field(x).density(), d.density()). In a cell of a field's line, a ribbon or line through the rows over the field is the whole group's restricted to the cell too, so the cells of one curve meet. A field that is neither binned nor typed Cell(p), or a struct with no bin, has no region and is an error."
         },
         "dir": {
           "type": "string",
@@ -4324,7 +4336,7 @@ for the API.
               }
             }
           ],
-          "description": "Where each level's labels sit along the axis: \"center\" centers a label under what it names, \"start\" puts it at the start of its run, just past the divider before it (the first run starts at the axis start). Omitted, an ordinal axis's outer level over ordered groups (cells of time, numeric bins, or a column the schema declares ordered) starts its runs, and every other level centers: an outer level over unordered categories, the innermost level (one label per slot), and a continuous axis, whose labels name points. A plain value applies to every level where it can, so a plain \"start\" skips a continuous axis's levels; an array is per level, by the same depths as `levels`, nearest the plot first, with true keeping a level's inferred alignment, and \"start\" at a continuous level's depth, or an entry past the last level, is an error."
+          "description": "Where each level's labels sit along the axis: \"center\" centers a label under what it names, \"start\" puts it at the start of its run, just past the divider before it (the first run starts at the axis start). Omitted, an ordinal axis's outer level over ordered groups (cells of time, numeric bins, or a column typed as ordered) starts its runs, and every other level centers: an outer level over unordered categories, the innermost level (one label per slot), and a continuous axis, whose labels name points. A plain value applies to every level where it can, so a plain \"start\" skips a continuous axis's levels; an array is per level, by the same depths as `levels`, nearest the plot first, with true keeping a level's inferred alignment, and \"start\" at a continuous level's depth, or an entry past the last level, is an error."
         }
       },
       "description": "How one axis's labels are drawn: their angle and their alignment, each per level by the same depths as `levels`."
@@ -4810,11 +4822,6 @@ for the API.
             }
           ],
           "description": "A filter over the whole figure, its axes, titles and legend included, drawn after layout so no box moves: an `Effect` strategy, or a list of them applied in order (`[Effect.roughen(), Effect.threshold()]`)."
-        },
-        "schema": {
-          "type": "object",
-          "additionalProperties": {},
-          "description": "Column types, keyed by column name: a Unit (Unit(\"USD\", { traits: [Trait.summable()] }), Unit({ domain: Domain.discrete(levels), traits: [Trait.ordered()] }), Unit.time() for a time), a unit's name (\"km²\"), or a column record { name, unit }."
         }
       },
       "description": "Chart-level options: chart(data, {...}) in JS, chart(data, **options) in Python."
@@ -6400,6 +6407,91 @@ for the API.
         }
       ],
       "description": "A paint that repeats a picture, the unit, across the shape it fills or strokes: the value `fill` and `stroke` take beside a color, and a value a `Color.palette` may hold. `repeat` repeats any mark but text; `lines`, `cross`, `dots` and `solid` are named cases of it. A pattern is anchored to the page by default, so it runs unbroken across neighboring shapes that share it, and it is not bent by a coordinate transform."
+    },
+    "Merge": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "sum"
+            }
+          },
+          "required": ["kind"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "max"
+            }
+          },
+          "required": ["kind"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "min"
+            }
+          },
+          "required": ["kind"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "first"
+            }
+          },
+          "required": ["kind"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "last"
+            }
+          },
+          "required": ["kind"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "constant"
+            }
+          },
+          "required": ["kind"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "mean"
+            },
+            "weight": {
+              "type": "string",
+              "description": "A value column of the same table to weight each entry by."
+            }
+          },
+          "required": ["kind"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "none"
+            },
+            "reason": {
+              "enum": ["overlapping", "holistic"],
+              "description": "Why, for the error: \"overlapping\", the same things are in more than one cell; \"holistic\", the combination needs the raw rows, as a median or a count of distinct values does."
+            }
+          },
+          "required": ["kind"]
+        }
+      ],
+      "description": "How the entries of a value column from two cells of a key combine: the value of a `typed` value's `merge` option, one Merge for every key or a record of them by key name. A key the record does not name sums."
     }
   }
 }

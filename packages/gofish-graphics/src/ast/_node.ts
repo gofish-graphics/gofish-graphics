@@ -94,6 +94,7 @@ import {
   valueUnitKey,
 } from "./data";
 import { hasUnits, tieUnit, Units, withUnits } from "./measure";
+import { Diagnostics, type Diagnostic } from "./diagnostics";
 import {
   isUnitValue,
   orderByLevels,
@@ -323,7 +324,7 @@ const isLiteralColor = (color: unknown): boolean => {
 };
 
 /** The unit a color value comes from, which keys its scale within a scope
- *  (`GoFishNode.resolveColorScale`): the unit its column's schema declares
+ *  (`GoFishNode.resolveColorScale`): the unit its column's type declares
  *  (by its name, or, for a unit of levels, by the levels, which compare by
  *  value since each column read from the wire has its own copy, #1197),
  *  else its column, since a bare column is its own unit (#1114). Values
@@ -541,7 +542,7 @@ const checkLiteralColorField = (
  *  is drawn with it and added to `found`. A palette gives each value its place in the domain: its values in
  *  first-seen order, or in the order of their columns' levels when every
  *  value comes from a column with declared levels and those levels are the
- *  same list, so the legend follows the order the schema declares. A
+ *  same list, so the legend follows the order the column types declare. A
  *  gradient's `scaleFn` is made once the
  *  keyed domains are built (`GoFishNode.fitColorDomains`). */
 const drawnScale = (
@@ -628,6 +629,12 @@ export type RenderSession = {
   /** What layout found and drew through anyway (`layoutWarnings.ts`):
    *  fixed parts larger than their slot, a drawing past the canvas. */
   warnings?: LayoutWarning[];
+  /** What the checks that read the data's merges found (`diagnostics.ts`,
+   *  `merge.ts`): the notes of every node built for the render
+   *  (`GoFishNode.notes`) and of the walk's sums, and an error that was
+   *  thrown during layout. Under the `strict` render option a note throws.
+   *  The value `render` returns exposes the list (`View.diagnostics`). */
+  diagnostics?: Diagnostics;
   /** The layers whose claim walk found ink children (`ClaimWalk.ink`), so
    *  the render looks for what is drawn past the root's box only where
    *  there is some (`drawnOverflow` in gofish.tsx). */
@@ -1240,6 +1247,11 @@ export class GoFishNode {
   /** The union-find of unknown units a walk rooted here owns, when there is
    *  no render session to hold it (see `walkUnits`). */
   private units?: Units;
+  /** The notes found while this node was built (`collectNotes` in
+   *  diagnostics.ts): a channel that summed rows of a column whose merge is
+   *  not declared. The render reads them into its list
+   *  (`RenderSession.diagnostics`) when it starts to lay the tree out. */
+  public notes?: Diagnostic[];
   public datum?: any;
   /** Paint-time reactive channels (a `live()` value per channel), stamped by the
    *  mark builders at resolve. Baked into the `liveSlots` side table at lower
@@ -4539,7 +4551,10 @@ export class GoFishNode {
    *  so they see the type walk's bindings. */
   private walkUnits(): Units {
     const session = this.tryGetRenderSession();
-    if (session !== undefined) return (session.units ??= new Units());
+    if (session !== undefined)
+      return (session.units ??= new Units(
+        (session.diagnostics ??= new Diagnostics())
+      ));
     for (let n: GoFishNode | undefined = this; n; n = n.parent) {
       if (n.units !== undefined) return n.units;
     }

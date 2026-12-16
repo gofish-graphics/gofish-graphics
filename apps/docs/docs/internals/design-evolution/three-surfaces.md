@@ -62,10 +62,10 @@ operator works both inside `.flow(...)` and as a combinator over marks, and a
 `createMark` resolves whatever its body returns the same way a combinator
 resolves a child. The async map over a collection, once the capitalized
 `For`, is now the lowercase `map`, so a capital letter now means only a
-namespace or a class: the factory namespaces `Constraint` (constraints) and
-`Schema` (column types for `chart`'s `schema` option), the strategy
-families described below, and `Unit`, which makes a unit definition, a
-class instance. The fluent
+namespace or a class: the factory namespace `Constraint` (constraints), the
+strategy families described below, and `Unit`, which makes a unit
+definition, a class instance. Column types are written on the data with the
+lowercase `typed(rows, { values })`. The fluent
 surface also carries the
 operators used inside `.flow(...)` — `spread`, `stack`, `scatter`, `group`,
 `tile`, `pack`, `derive`, `resolve`, and `join` (`tile` takes a tiling
@@ -146,7 +146,7 @@ one of which takes arguments, gets one **strategy family** (#1013): `Overlap`
 `Coord` (a chart's or a layer's `coord`), `Color`
 (the `color` of a `scales` entry), `Spacing` (`spread`'s and `Constraint.distribute`'s
 `spacing`, which also takes a bare amount for `Spacing.box(amount)`),
-`Baseline` (`stack`'s `baseline`, #1375), `Animation` (`.transition()`'s `enter`, `exit` and `update`) and `Pattern` (a paint of `fill` or `stroke`, beside a color, and an entry of `Color.palette`). Each family is one module with a lowercase file name,
+`Baseline` (`stack`'s `baseline`, #1375), `Animation` (`.transition()`'s `enter`, `exit` and `update`), `Pattern` (a paint of `fill` or `stroke`, beside a color, and an entry of `Color.palette`) and `Merge` (a `typed` value's `merge`, alone or per key, #984). `Merge.none(reason)` is the one member with no required option that takes its option as an argument: `bareKind` reads `positional` off the family's `STRATEGIES` entry, so the bare kind and the call share one factory. Each family is one module with a lowercase file name,
 `src/families/<name>.ts`, which `lib.ts` binds under the capitalized name with
 `export * as Curve from "./families/curve"`, the same mechanism as
 `Serialize`. The same module is published as the subpath

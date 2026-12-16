@@ -145,7 +145,8 @@ the tiers that `previous-tier` data (below) speaks of.
 
 A chart's `data` is one of three:
 
-- `{type: "table", id}` names rows of the chart's own. The rows travel
+- `{type: "table", id, keys?, values?}` names rows of the chart's own, and
+  `keys` and `values` the column types they were `typed` with. The rows travel
   beside the IR, keyed by that id, in the document's `tables`: JSON rows in a
   document JS `toJSON` or Python `to_ir()` writes, or base64 Arrow when a
   Python host ships it, which the host decodes before rebuilding (§ One
@@ -216,15 +217,35 @@ predicate that also carries its description, so the operator goes on the wire
 as `{ "type": "filter", "predicate": { "field": "day", "between": [100, 120],
 "closed": "right" } }`. The predicate is its own value, not an op in the field
 expression's `ops`. A `filter` over a hand-written JS predicate has no wire
-form and emits the opaque `derive`. A `derive`'s `schema` (`derive(fn, { schema })`, Python
-`derive(fn, schema={...})`) is plain data, the wire form of a chart's
-`schema`, and the registry passes it to the rebuilt `derive`, which applies
-it to the rows the Python callback returns. A chart's `schema` crosses as
-the record of traits each entry stands for, never as the entry a user
-wrote: JS `toJSON` writes a chart's with `schemaToWire` (`schema.ts`), JS
-`derive` keeps its own in that form from the moment it is built, and Python's
-`chart` and `derive` write theirs with `_schema_wire`, so a `Unit`, a unit's name and a
-column record `{ name, unit }` reach the wire the same from both languages.
+form and emits the opaque `derive`. Column types ride the table reference:
+rows written with `typed(rows, { keys, values })` (Python
+`typed(rows, keys={...}, values={...})`) go on the wire as
+`{ "type": "table", "id": "t0", "keys": { ... }, "values": { ... } }`, the
+record of traits each entry stands for, never the entry a user wrote. An
+untyped key is `{}`, and `keys: {}` (no key column) is an empty `keys`,
+which is not the same as no `keys` (keys not declared). That holds for a
+chart's data and for the reply to a bridge call alike, so a Python `derive`
+whose callback returns `typed(...)` rows answers with a table reference that
+carries their types, and the registry applies them (`typedRows`, which calls
+`typed`) to the rows it reads, as `dataFromIR` does for chart data. The only
+types those rows carry are the ones the host's decode attached (a time,
+`HasInteger`), so `typedRows` keeps a column's decoded type when its entry
+is `{}`, and any other entry replaces it. JS
+`toJSON` writes the types an array declares (`typesToWire`: the key
+columns' under `keys`, and under `values` only the columns `typed`'s
+`values` named, `TABLE_VALUES`, never a type inferred or decoded, so a
+round trip keeps declared and undeclared values apart; it writes a `Cell`'s
+cutting in its wire form; the rest is already in wire form since `typed` checks each entry
+with `columnTypeOf`), and Python's
+`typed` turns each entry into its record with `_column_type_of`, so a
+`Unit`, a unit's name and a column record `{ name, unit, merge, per }`
+reach the wire the same from both languages. A value's `merge` and `per`
+ride its record as `HasMerge: { merge }` (each Merge a `STRATEGIES`
+object) and `HasPer: { per }`, the one part of a column type whose shape
+the validator checks (`VALUE_TRAIT_TYPES` in `validate.ts`); the rest of the
+record is the JS side's to check. A JS document writes one table per typed
+array, so the same rows typed twice are two tables; Python's
+`_Payload.table` keys a typed table on its rows, so they are one.
 A unit's traits ride in its `HasUnit`: `Unit("USD", { traits: [Trait.summable()] })` is
 `{ "HasUnit": { "unit": "USD", "symbol": "USD", "traits": { "CanSum": {} } } }`,
 `Unit("°C")` has `"traits": {}`, and the name `"km²"` alone has no
@@ -648,7 +669,7 @@ kinds valid on each key, below), and one entry per strategy family. A
 `t.ref(name)` resolves against it first, so the validator, the JSON Schema,
 and the Python generator all read one declaration of each. `ChartOptions` is
 one of them: `t.object(CHART_OPTIONS)`, the chart-level options (`w`, `h`,
-`coord`, `color`, `axes`, `legend`, `padding`, `scales`, `schema`),
+`coord`, `color`, `axes`, `legend`, `padding`, `scales`, `effect`),
 mirroring the JS `ChartOptions`. The validator walks `ChartIR.options` as
 `t.ref("ChartOptions")`, the JSON Schema emits its `$def` with the others,
 the Python generator builds `_chart_opts` from `CHART_OPTIONS`, and the docs
@@ -1022,8 +1043,7 @@ Python's `chart()` now goes through a generated `_chart_opts` core built from
 as in `chart()`.
 
 The conversion is driven by the declared type, never by the dict itself, so
-dicts whose keys are data keep them: a `record` type's keys (a `schema` keyed
-by column name, the axis names of `dims`, a palette's map keyed by
+dicts whose keys are data keep them: a `record` type's keys (the axis names of `dims`, a palette's map keyed by
 category) are never renamed, and a field typed `any` (`coord`) passes
 through whole. A channel value built by `field(...)` or `datum(...)` is a
 dict already in wire form, so `_to_wire` passes it through by its class
@@ -1207,7 +1227,8 @@ when a wire option is not a key of its factory's options. `zAbove` and
 
 Five operators keep a hand-written builder in `OPERATOR_BUILDERS`, because
 their IR is not their factory's options object: `derive` (it calls a Python
-lambda through the bridge and types the returned rows with its `schema`),
+lambda through the bridge and types the returned rows with the `values` its
+reply's table reference carries),
 `resolve` (the IR names a layer, the factory takes a selection), `join` and
 `log` (their factories take positional arguments), and `filter` (the IR
 describes a field predicate, the factory takes the predicate function, which
@@ -1360,7 +1381,8 @@ transport:
   the same codec, `arrowBridge(send)`: the rows go out as base64 Arrow, and
   the reply is a document of the same shape, read by `decodeDocument`. Its root
   says what the callback produced: a table reference, `{type: "table",
-id}`, to the list a derive or an accessor returned (`callForRows` in
+id, values?}`, to the list a derive or an accessor returned, with the
+  types a callback's `typed(...)` gave it (`callForRows` in
   `registry.ts` reads it), or the mark-position IR a mark function drew.
   Only `send` differs: the widget sets its `call_request` trait and waits for
   `call_response`, and the harness POSTs to the derive server's
@@ -1397,24 +1419,24 @@ rows_b64)`, which decodes the ref sentinels in the rows, calls the
   accessor's batch call sends the rows inference reads with their types
   (the mark's rows, an operator's input and its split leaves, or the rows
   a group's refs reach, `rowsReached`), never a fresh untyped copy. A list inside a record carries its own types, for the
-  fields of its records. A `schema` entry the reader declares for a column
-  replaces its decoded type, integer included.
+  fields of its records. A `typed` entry for a column (the `values` on the
+  table reference) replaces its decoded type, integer included.
 - **Values.** The decode converts each column once by its Arrow type: a
   tz-aware timestamp becomes epoch milliseconds and marks the column as a
   time (`Unit.time({ zone })` in its zone);
   a naive timestamp or a date is a wall-clock value, so it becomes an ISO
   string without an offset and is marked `Unit.time()` (UTC), which
-  `applySchema` reads in the zone the chart declares for the column, as it
+  `applySchema` reads in the zone the column is typed with, as it
   reads the same string from JS data. The decode attaches types and converts
   no time to an instant itself: every reader of decoded rows runs
-  `applySchema` with its own schema before it reads a value. A table is
+  `applySchema` before it reads a value. A table is
   chart data; an accessor's values go through `applySchema` where the
-  deserializer reads them, and a `derive` types its result with its own
-  `schema` as it does a JS function's, so a derive's result and an
+  deserializer reads them, and a `derive` types its result with the types its
+  reply carries as it does a JS function's, so a derive's result and an
   accessor's result hold epoch milliseconds. A derive's lambda always gets a
   list: data flows as a list, and a split with no `by` hands on `[row]`. A
   list becomes a plain array, a struct a plain object, a 64-bit integer a JS
-  number, and a null stays `null`. No schema names a value inside a list or a
+  number, and a null stays `null`. No `typed` entry names a value inside a list or a
   struct, so a time there decodes to epoch milliseconds (a naive timestamp
   or a date read in UTC, as a chart with no zone reads it), and a list of
   structs, a list of rows, carries its own column types (`Unit.time({ zone })`

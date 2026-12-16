@@ -989,7 +989,7 @@ export function chainCells(
   if (calendar && zone === undefined) {
     throw new Error(
       `${where}: a Calendar partition bins times, but the column is not a ` +
-        `time. Declare its unit as \`Unit.time()\` in the chart's schema, or ` +
+        `time. Type the column as \`Unit.time()\` with \`typed\`, or ` +
         `pass JS Date values.`
     );
   }

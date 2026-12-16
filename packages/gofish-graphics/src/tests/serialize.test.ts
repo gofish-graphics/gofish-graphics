@@ -25,6 +25,7 @@ const itemsJSON = (dl: any): string =>
 
 const {
   chart,
+  typed,
   spread,
   stack,
   scatter,
@@ -1545,16 +1546,16 @@ async function main() {
       { date: "2020-01-01", n: 3, s: "b" },
       { date: "2020-02-01", n: 4, s: "b" },
     ];
-    const schema = { date: Unit.time() };
+    const values = { date: Unit.time() };
     const paint = async (b: any) =>
       JSON.stringify(await b.toDisplayList({ w: 300, h: 200 }), (k, v) =>
         k === "id" ? undefined : v
       );
-    const built = chart(rows, { schema })
+    const built = chart(typed(rows, { values }))
       .flow(group({ by: "s" }))
       .mark(ribbon({ x: "date", h: "n", fill: "s", opacity: 0.5 }).name("areas"))
       .layer(
-        chart(rows, { schema })
+        chart(typed(rows, { values }))
           .flow(group({ by: "s" }))
           .mark(line({ x: "date", y: "n", stroke: "s" }).label("s"))
       );
@@ -1562,8 +1563,11 @@ async function main() {
     validateDoc(doc, "shape-form ribbon and line");
     const text = JSON.stringify(doc);
     check(
-      "the shape form writes its position channels",
-      text.includes('"x":"date"') && text.includes('"h":"n"') && text.includes('"y":"n"'),
+      "the shape form writes its position channels, and the data its types",
+      text.includes('"x":"date"') &&
+        text.includes('"h":"n"') &&
+        text.includes('"y":"n"') &&
+        text.includes('"values":{"date":{"HasUnit":'),
       text.slice(0, 400)
     );
     const rebuilt = Serialize.buildIR(JSON.parse(text));
@@ -2014,6 +2018,53 @@ async function main() {
       "a bridged operator position accessor places the points",
       cxs.length === 2 && cxs.every(Number.isFinite) && cxs[0] < cxs[1],
       JSON.stringify(cxs)
+    );
+  }
+
+  console.log("\n# a bridged derive's reply carries the types it typed its rows with");
+  {
+    // A Python derive that returns `typed(rows, values=...)` answers with a
+    // table reference that carries the values, as chart data does. The
+    // levels order the spread, against the rows' own order.
+    const rows = [
+      { m: "Feb", n: 2 },
+      { m: "Jan", n: 1 },
+    ];
+    const reply = (values?: Record<string, unknown>) => ({
+      async call(_id: string, batch: any[]) {
+        return {
+          root: { type: "table" as const, id: "r", ...(values && { values }) },
+          tables: { r: batch },
+        };
+      },
+    });
+    const ir = {
+      type: "chart",
+      data: { type: "table", id: "t0" },
+      options: { axes: false },
+      operators: [
+        { type: "derive", lambdaId: "d" },
+        { type: "spread", by: "m", dir: "x" },
+      ],
+      mark: { type: "rect", w: 10, h: "n" },
+    } as any;
+    const hs = async (bridge: any) => {
+      const dl = await Serialize.buildIR(irDoc(ir, { t0: rows }), bridge).toDisplayList({ w: 100, h: 100 });
+      const out: { x: number; h: number }[] = [];
+      const walk = (it: any) => {
+        if (it.kind === "rect") out.push({ x: it.x, h: it.h });
+        for (const c of it.children ?? []) walk(c);
+      };
+      dl.items.forEach(walk);
+      return out.sort((a, b) => a.x - b.x).map((r) => r.h);
+    };
+    const levels = { m: { HasLevels: { levels: ["Jan", "Feb"] }, HasOrder: {} } };
+    const typedHs = await hs(reply(levels));
+    const plainHs = await hs(reply());
+    check(
+      "the reply's levels order the spread; with no values, the rows' order",
+      typedHs[0] < typedHs[1] && plainHs[0] > plainHs[1],
+      JSON.stringify({ typedHs, plainHs })
     );
   }
 

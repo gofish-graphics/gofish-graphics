@@ -10,15 +10,7 @@
  * the one with the least overlap wins, ties going to the more preferred angle.
  */
 // The library first, so its modules initialize in their usual order.
-import {
-  chart,
-  spread,
-  rect,
-  field,
-  scatter,
-  line,
-  Unit,
-} from "../lib";
+import { chart, spread, rect, field, scatter, line, Unit, typed } from "../lib";
 import * as Serialize from "../serialize";
 import { inferColor } from "../ast/channels";
 import { datum } from "../ast/data";
@@ -422,11 +414,13 @@ console.log("end to end");
       deltaRows.join(" ")
     );
     const timeChart = chart(
-      [
-        { date: "2024-01-01", v: 1 },
-        { date: "2024-06-01", v: 2 },
-      ],
-      { schema: { date: Unit.time() } }
+      typed(
+        [
+          { date: "2024-01-01", v: 1 },
+          { date: "2024-06-01", v: 2 },
+        ],
+        { values: { date: Unit.time() } }
+      )
     )
       .flow(scatter({ by: "date", x: "date", y: "v" }))
       .mark(line());

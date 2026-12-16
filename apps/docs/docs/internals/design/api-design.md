@@ -113,7 +113,7 @@ signed bar grows both ways from its measure's zero, not from an axis default of
 zero with an override knob (#773). Data types declare what they can do, marks
 and operators declare what they need, and a mismatch is a loud error that
 names the missing trait (#984). See
-[Column types](/internals/core/underlying-space#column-types-the-chart-schema).
+[Column types](/internals/core/underlying-space#column-types-typed-data).
 
 **Units are types.** A unit of measure on a value is a type, not a preference.
 When an explicit annotation and an inferred one disagree, such as a field

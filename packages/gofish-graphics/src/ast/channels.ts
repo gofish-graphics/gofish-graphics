@@ -42,6 +42,14 @@ import {
 import type { ValueExpr } from "./groupExpr";
 import { columnType, type ColumnType } from "./schema";
 import {
+  assumedSum,
+  combineRows,
+  differingKeys,
+  isDeclaredValue,
+  tableOfData,
+} from "./merge";
+import { report } from "./diagnostics";
+import {
   isAxisInterval,
   mapAxisDims,
   type AxisDims,
@@ -193,12 +201,12 @@ export type DeriveMarkProps<
 } & { debug?: boolean };
 
 /** What a channel's column says about its values: its {@link Quantity}
- *  (`columnQuantity` in measure.ts) and its type in the chart's schema
- *  (schema.ts). */
+ *  (`columnQuantity` in measure.ts) and its type on the chart's data
+ *  (`typed`, schema.ts). */
 export type ColumnInfo = { quantity?: Quantity; type?: ColumnType };
 
 /** `v` as a datum read from the column `name`: it carries what the column
- *  says about its values ({@link ColumnInfo}: its quantity, and its schema
+ *  says about its values ({@link ColumnInfo}: its quantity, and its column
  *  type, such as a time column's calendar), and, when the column has a type,
  *  the column's name. */
 export const columnValue = (
@@ -223,8 +231,35 @@ export const resolveColumn = (data: unknown, accessor: unknown): ColumnInfo => {
   const field = fieldNameOf(accessor);
   if (field === undefined) return {};
   const type = columnType(data, field);
-  return { quantity: columnQuantity(field, type), type };
+  return { quantity: columnQuantity(field, type, tableOfData(data)), type };
 };
+
+/** A channel as the checks that read merges name it (`diagnostics.ts`):
+ *  `rect({ h: "stock" })`, `rect({ h: field("price") })`. */
+export const channelSite = (
+  mark: string,
+  channel: string,
+  accessor: unknown
+): string => {
+  const name = fieldNameOf(accessor);
+  const value =
+    typeof accessor === "string"
+      ? JSON.stringify(accessor)
+      : name !== undefined
+        ? `field(${JSON.stringify(name)})`
+        : "...";
+  return `${mark}({ ${channel}: ${value} })`;
+};
+
+/** The column a channel names bare: a column name, or `field(name)` with no
+ *  steps. Only such a channel draws the column's merges, since a step
+ *  changes the values the merges are of. */
+const bareColumn = (accessor: unknown): string | undefined =>
+  typeof accessor === "string"
+    ? accessor
+    : isField(accessor) && getFieldOps(accessor).length === 0
+      ? accessor.name
+      : undefined;
 
 /**
  * Entry-flagged size resolver: produces a per-row array instead of a sum.
@@ -273,7 +308,7 @@ export const inferEntrySize = <T>(
  * Field/string accessors are tagged with what their column says
  * ({@link resolveColumn}): its {@link Quantity}, so the underlying-space
  * layer can unify units and title axes, and the column's type from
- * the chart's schema, when it has one, so a position over a time column
+ * the chart's data (`typed`), when it has one, so a position over a time column
  * (in `Unit.time()`) builds a time space. A value with a column type also
  * records the field it was read from. The caller may pass the column
  * (createOperator resolves it once per channel from the array carrying the
@@ -285,7 +320,7 @@ export const inferEntrySize = <T>(
  * operation is a sum whatever the group holds.
  */
 const inferNumeric =
-  (agg: (values: any[], quantity?: Quantity) => number | undefined) =>
+  (agg: Aggregation) =>
   <T>(
     accessor:
       | string
@@ -296,7 +331,8 @@ const inferNumeric =
       | Value<number>
       | undefined,
     data: T[],
-    column: ColumnInfo = resolveColumn(data, accessor)
+    column: ColumnInfo = resolveColumn(data, accessor),
+    site: string = agg.where
   ): MaybeValue<number> | undefined => {
     if (accessor === undefined) return undefined;
     if (typeof accessor === "number") return accessor;
@@ -305,6 +341,25 @@ const inferNumeric =
     if (isLength(accessor)) return accessor as unknown as number;
     if (isLiteral(accessor)) return accessor.value as number;
     if (isValue(accessor)) return accessor as MaybeValue<number>;
+    const quantity = column.quantity;
+    // A value of a table that declares its keys, named bare, over rows that
+    // differ along a key: the rows combine by the column's merges, with no
+    // fold written (`combineRows` in merge.ts).
+    const bare = bareColumn(accessor);
+    if (bare !== undefined && isDeclaredValue(quantity?.table, bare)) {
+      const drawn = combineRows(
+        data,
+        bare,
+        quantity!.table!,
+        site,
+        quantity,
+        agg.where
+      );
+      if (drawn !== undefined)
+        return typeof drawn.value === "number"
+          ? columnValue(drawn.value, column, bare)
+          : undefined;
+    }
     // The pipeline maps the rows to values, and an aggregate op (`.mean()`,
     // `.count()`, ...) folds them to a singleton. The rows are folded once:
     // by the op when `evalFieldValues` says it `folded` them, else by the
@@ -313,32 +368,78 @@ const inferNumeric =
       values,
       folded,
       quantity: pipelineQuantity,
-    } = evalFieldValues(accessor, data, column.quantity);
+    } = evalFieldValues(accessor, data, quantity);
+    // A sum of several rows of a column whose merge is not declared is
+    // assumed, and noted. A step that computed new values (a map: the
+    // pipeline then has its own quantity) leaves an undeclared number too,
+    // whatever its column declares: its merge is not the column's.
+    const computed = !folded && pipelineQuantity !== undefined;
+    const declared =
+      quantity?.column !== undefined &&
+      isDeclaredValue(quantity.table, quantity.column);
+    if (
+      !folded &&
+      agg.sums &&
+      data.length > 1 &&
+      quantity?.column !== undefined &&
+      (!declared || computed)
+    )
+      report(
+        assumedSum(
+          quantity,
+          site,
+          quantity.table && differingKeys(data, quantity.table),
+          declared ? stepsText(quantity.column, accessor) : undefined
+        )
+      );
     const result = folded
       ? (values[0] as number | undefined)
-      : agg(values, column.quantity);
+      : agg.fold(values, quantity);
     if (result === undefined) return undefined;
     return columnValue(
       result,
-      { quantity: pipelineQuantity ?? column.quantity, type: column.type },
+      { quantity: pipelineQuantity ?? quantity, type: column.type },
       fieldNameOf(accessor)
     );
   };
 
+/** A field expression's value steps as written, for a message:
+ *  `field("stock").map(...)`. */
+const stepsText = (column: string, accessor: unknown): string =>
+  `field(${JSON.stringify(column)})` +
+  getFieldOps(accessor)
+    .map((op) => (op.op === "map" ? ".map(...)" : `.${op.op}()`))
+    .join("");
+
+/** How a numeric channel folds its rows when no fold is written: `fold`,
+ *  given the column's quantity; whether that fold `sums`; and the channel
+ *  as an error names it (`where`). */
+type Aggregation = {
+  fold: (values: any[], quantity?: Quantity) => number | undefined;
+  sums: boolean;
+  where: string;
+};
+
 /** A channel that sums the field/function across the data array, missing
- *  values aside ({@link sumIn}); `channel` names it in the message of a sum
- *  its unit refuses. */
+ *  values skipped, checking that the column's amounts add (`sumIn`). */
 const inferSum = (channel: string) =>
-  inferNumeric((values, quantity) => sumIn(values, quantity, channel));
+  inferNumeric({
+    fold: (values, quantity) => sumIn(values, quantity, channel),
+    sums: true,
+    where: channel,
+  });
 
 /** Infer a size value (sums the field/function across the data array,
- *  missing values aside; see {@link sumIn}). */
+ *  missing values skipped). */
 export const inferSize = inferSum("A size channel");
 
 /** Infer a position value (averages the field/function across the data
- *  array, missing values aside). Over no rows, or only missing values, it
- *  has no value: undefined (see {@link meanOf}). */
-export const inferPos = inferNumeric(meanOf);
+ *  array, missing values skipped). */
+export const inferPos = inferNumeric({
+  fold: meanOf,
+  sums: false,
+  where: "A position channel",
+});
 
 /** The sum an area channel encodes: a size channel's sum, since areas add
  *  up (the area of a group is the sum of its rows' areas). */
@@ -652,13 +753,14 @@ export function resolveChannelAccessors<O extends Record<string, any>>(
  */
 export const CHANNEL_INFER: Record<
   ChannelType,
-  (val: any, data: any[], column?: ColumnInfo) => any
+  (val: any, data: any[], column?: ColumnInfo, site?: string) => any
 > = {
-  size: (val, data, column) => inferSize(val, data, column),
+  size: (val, data, column, site) => inferSize(val, data, column, site),
   // An area (#972) sums its rows as a size does and hands the mark the
   // square root of the sum, a length linear in the σ that scales it.
-  area: (val, data, column) => sqrtArea(inferAreaSum(val, data, column)),
-  pos: (val, data, column) => inferPos(val, data, column),
+  area: (val, data, column, site) =>
+    sqrtArea(inferAreaSum(val, data, column, site)),
+  pos: (val, data, column, site) => inferPos(val, data, column, site),
   color: (val, data) => inferColor(val, data),
   font: (val, data) => inferFont(val, data),
   raw: (val, data) => inferRaw(val, data),
@@ -666,7 +768,7 @@ export const CHANNEL_INFER: Record<
   // channels that happen to share one option.
   // A wrapped value (`datum(...)`) is one value, not a bag of axis names: it
   // goes in a slot (`dims: { x: datum(5) }`).
-  dims: (val: AxisDims<any>, data) => {
+  dims: (val: AxisDims<any>, data, _column, site) => {
     if (isValue(val as any))
       throw new Error(
         "A dims option takes axis names, each with a value or an interval " +
@@ -674,7 +776,7 @@ export const CHANNEL_INFER: Record<
           "(datum(...))."
       );
     return mapAxisDims(val, (v, slot) =>
-      CHANNEL_INFER[axisSlotKind(slot)](v, data)
+      CHANNEL_INFER[axisSlotKind(slot)](v, data, undefined, site)
     );
   },
 };

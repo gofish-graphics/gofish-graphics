@@ -10,6 +10,7 @@ import {
   Domain,
   Baseline,
   Color,
+  typed,
 } from "../../../src/lib";
 
 const meta: Meta = {
@@ -62,13 +63,17 @@ export const AtNeutral: StoryObj<Args> = {
   args: { w: 640, h: 300 },
   render: (args: Args) => {
     const container = initializeContainer();
-    chart(survey, {
-      schema: { response: Unit({ domain: Domain.discrete(LEVELS) }) },
-      scales: { discrete: { color: likertColors } },
-      axes: { x: { title: "Respondents" }, y: true },
-      w: args.w,
-      h: args.h,
-    })
+    chart(
+      typed(survey, {
+        values: { response: Unit({ domain: Domain.discrete(LEVELS) }) },
+      }),
+      {
+        scales: { discrete: { color: likertColors } },
+        axes: { x: { title: "Respondents" }, y: true },
+        w: args.w,
+        h: args.h,
+      }
+    )
       .flow(
         spread({ by: "question", dir: "y" }),
         stack({

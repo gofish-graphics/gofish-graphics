@@ -53,6 +53,7 @@ from gofish import (
     Color,
     Overlap,
     Tiling,
+    typed,
 )
 
 
@@ -128,10 +129,17 @@ def test_partition_serializes_a_binned_key():
     }
 
 
-def test_partition_requires_a_key_with_a_region():
-    for by in ["rating", field("rating")]:
-        with pytest.raises(ValueError, match=r'field\("rating"\)\.bin\('):
-            partition(by=by, dir="x")
+def test_partition_takes_a_column_of_cells():
+    # A plain field has a region when its column is typed Cell(...). The
+    # type is on the data, which a partition does not see, so the render
+    # checks it (JS typedKeys.test.ts); here it serializes as written.
+    assert ir(partition(by="month", dir="x"))["by"] == "month"
+    assert ir(partition(by=field("month"), dir="x"))["by"] == {
+        "type": "field",
+        "name": "month",
+    }
+    with pytest.raises(ValueError, match="a key that has a region"):
+        partition(by=3, dir="x")
 
 
 def test_partition_key_per_axis_is_two_partitions():
@@ -152,8 +160,8 @@ def test_partition_key_per_axis_checks():
         partition(by={"x": a, "y": a}, dir="x")
     with pytest.raises(ValueError, match="divides both axes"):
         partition(by={"x": a, "y": a}, alignment="middle")
-    with pytest.raises(ValueError, match=r'field\("b"\)\.bin\('):
-        partition(by={"x": a, "y": field("b")})
+    with pytest.raises(ValueError, match="a key that has a region"):
+        partition(by={"x": a, "y": 3})
     with pytest.raises(ValueError, match="`dir` names the axis"):
         partition(by=a)
 
@@ -583,14 +591,21 @@ def test_unknown_chart_option_is_rejected():
 
 
 def test_data_keyed_dicts_are_untouched():
-    # A palette keyed by category, a schema keyed by column, join rows, and
+    # A palette keyed by category, typed values keyed by column, join rows, and
     # inline data rows keep their keys exactly, camelCase or not.
     colors = {"fooBar": "#f00", "baz_qux": "#00f"}
     node = (
         chart(
-            [{"myCategory": "fooBar", "v": 1}],
+            typed(
+                [{"myCategory": "fooBar", "v": 1}],
+                values={
+                    "myCategory": Unit(
+                        domain=Domain.discrete(["fooBar", "baz_qux"]),
+                        traits=[Trait.ordered()],
+                    )
+                },
+            ),
             scales={"discrete": {"color": Color.palette(colors)}},
-            schema={"myCategory": Unit(domain=Domain.discrete(["fooBar", "baz_qux"]), traits=[Trait.ordered()])},
         )
         .flow(
             join([{"myCategory": "fooBar", "otherCol": 2}], on="myCategory"),
@@ -600,7 +615,7 @@ def test_data_keyed_dicts_are_untouched():
         .to_ir()["root"]
     )
     assert node["options"]["scales"]["discrete"]["color"]["values"] == colors
-    assert list(node["options"]["schema"]) == ["myCategory"]
+    assert list(node["data"]["values"]) == ["myCategory"]
     assert node["operators"][0]["right"] == [{"myCategory": "fooBar", "otherCol": 2}]
 
 

@@ -12,6 +12,7 @@ import {
   rect,
   spread,
   stack,
+  typed,
   Color,
   Coord,
 } from "../../src/lib";
@@ -86,15 +87,14 @@ const bins = chromosomes.flatMap(({ chrom, length }, c) => {
         ) / 100,
       density:
         Math.round(
-          100 *
-            (0.5 + 0.4 * Math.cos(start / 31 + 2 * c) + 0.1 * nextDensity())
+          100 * (0.5 + 0.4 * Math.cos(start / 31 + 2 * c) + 0.1 * nextDensity())
         ) / 100,
     });
   return out;
 });
 
 /** Every genomic coordinate is in megabases, so one scale reads them all. */
-const schema = { length: "Mb", size: "Mb" } as const;
+const values = { length: "Mb", size: "Mb" } as const;
 
 const CHROMS = Color.palette({
   chr1: "#e15759",
@@ -173,9 +173,8 @@ const sector = (rings: ReturnType<typeof chart>[]) =>
 
 /** The genome under the clock: one sector per chromosome. */
 const genome = () =>
-  chart(chromosomes, {
+  chart(typed(chromosomes, { values }), {
     coord: Coord.clock({ innerRadius: 0.35 }),
-    schema,
     axes: false,
     legend: false,
     w: 560,
@@ -195,7 +194,6 @@ export const Rings: StoryObj = {
 
 // ─── Stage 3: a tick scale on each sector ────────────────────────────────
 
-
 /** The whole plot: the rings, with a megabase scale along the outside of
  *  each sector's ideogram, from 0 at the sector's start. */
 export const Circos: StoryObj = {
@@ -210,13 +208,7 @@ export const Circos: StoryObj = {
   render: () => {
     const container = initializeContainer();
     genome()
-      .mark(
-        sector([
-          heatRing(),
-          barRing(),
-          ideogram({ theta: { at: "end" } }),
-        ])
-      )
+      .mark(sector([heatRing(), barRing(), ideogram({ theta: { at: "end" } })]))
       .render(container);
     return container;
   },

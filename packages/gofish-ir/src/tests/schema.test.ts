@@ -101,6 +101,34 @@ check(
 );
 
 check(
+  "a table reference carries the column types its rows were typed with",
+  validate({
+    irVersion: 0,
+    ir: "gofish-frontend",
+    root: {
+      type: "chart",
+      data: {
+        type: "table",
+        id: "t0",
+        values: { date: { HasUnit: { unit: "instant", zone: "UTC" } } },
+      },
+      mark: { type: "rect" },
+    },
+    tables: { t0: [] },
+  } as unknown as FrontendIRDocument).valid &&
+    !validate({
+      irVersion: 0,
+      ir: "gofish-frontend",
+      root: {
+        type: "chart",
+        data: { type: "table", id: "t0", values: { date: "USD" } },
+        mark: { type: "rect" },
+      },
+      tables: { t0: [] },
+    } as unknown as FrontendIRDocument).valid
+);
+
+check(
   "unknown root type is rejected",
   !validate({
     irVersion: 0,
@@ -539,7 +567,6 @@ check(
       },
       legend: false,
       padding: 20,
-      schema: { response: { type: "ordered", levels: ["a", "b"] } },
     })
   ).valid
 );
@@ -664,7 +691,6 @@ check(
         "background",
         "scales",
         "effect",
-        "schema",
       ])
 );
 

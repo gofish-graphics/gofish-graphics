@@ -16,6 +16,7 @@ import {
   text,
   Unit,
   Spacing,
+  typed,
 } from "../../src/lib";
 import { penguins } from "../../src/data/penguins";
 import { seattleWeather } from "../../src/data/seatle-weather";
@@ -207,7 +208,7 @@ const highs2012 = days2012.map((d, i) => {
     temp_smooth: window.reduce((s, w) => s + w.temp_max, 0) / window.length,
   };
 });
-const schema2012 = { date: Unit.time() };
+const values2012 = { date: Unit.time() };
 
 export const SeattleHighsByMonth: StoryObj<Args> = {
   args: { w: 560, h: 220 },
@@ -221,7 +222,7 @@ export const SeattleHighsByMonth: StoryObj<Args> = {
   },
   render: (args: Args) => {
     const container = initializeContainer();
-    chart(highs2012, { schema: schema2012 })
+    chart(typed(highs2012, { values: values2012 }))
       .flow(
         partition({
           by: field("date").bin([Calendar.year, Calendar.month]),

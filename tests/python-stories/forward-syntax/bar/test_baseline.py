@@ -1,6 +1,6 @@
 """Equivalent of Baseline.stories.tsx — Forward Syntax/Bar/Baseline."""
 
-from gofish import chart, spread, stack, rect, Unit, Domain, Baseline, Color
+from gofish import chart, spread, stack, rect, Unit, Domain, Baseline, Color, typed
 from python_stories.data import SEAFOOD
 
 LEVELS = [
@@ -38,8 +38,7 @@ SURVEY = [
 def story_at_neutral():
     return (
         chart(
-            SURVEY,
-            schema={"response": Unit(domain=Domain.discrete(LEVELS))},
+            typed(SURVEY, values={"response": Unit(domain=Domain.discrete(LEVELS))}),
             scales={"discrete": {"color": LIKERT_COLORS}},
             axes={"x": {"title": "Respondents"}, "y": True},
             w=640,

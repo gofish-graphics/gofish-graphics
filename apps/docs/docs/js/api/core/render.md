@@ -25,16 +25,18 @@ gofish(container, options, () => node): Promise<View>  // a component thunk reso
 | `options.h`      | `number?`        | Height of the whole graphic in pixels, axes, titles and legend included. Optional — see [Inferred size](#inferred-size).                                                                         |
 | `options.axes`   | `AxesOptions`    | Auto-generate axes, labels, and legends. See [Axes](#axes) below.                                                                                                                                |
 | `options.legend` | `LegendOptions?` | Which legend entries to draw: `true`, `false`, or `{ color?, x?, y? }`. Default `true`; see [chart › Legend](/js/api/core/chart#legend). A `chart()` option of the same name wins over this one. |
+| `options.strict` | `boolean?`       | Whether a note in `view.diagnostics` is thrown as an error instead. Default `false`. See [Diagnostics](#diagnostics) below.                                                                      |
 
 ## Returns
 
 A `View`, the handle to the chart now mounted in `container`:
 
-| Member      | Type                       | Description                                                                                                                   |
-| ----------- | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `container` | `HTMLElement`              | The element the chart was rendered into.                                                                                      |
-| `unmount()` | `() => void`               | Removes the chart's DOM and detaches it from every input it read. See [Unmounting](#unmounting) below.                        |
-| `warnings`  | `readonly LayoutWarning[]` | What the latest layout drew through anyway. Empty until the chart is laid out. See [Layout warnings](#layout-warnings) below. |
+| Member        | Type                       | Description                                                                                                                                       |
+| ------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `container`   | `HTMLElement`              | The element the chart was rendered into.                                                                                                          |
+| `unmount()`   | `() => void`               | Removes the chart's DOM and detaches it from every input it read. See [Unmounting](#unmounting) below.                                            |
+| `warnings`    | `readonly LayoutWarning[]` | What the latest layout drew through anyway. Empty until the chart is laid out. See [Layout warnings](#layout-warnings) below.                     |
+| `diagnostics` | `readonly Diagnostic[]`    | What the checks that read the data's merges noted in the latest layout. Empty until the chart is laid out. See [Diagnostics](#diagnostics) below. |
 
 `.render()` on a chart, a mark, or a combinator returns a `Promise<View>`, which
 settles once the chart's first resolve is done.
@@ -133,6 +135,35 @@ printed once with `console.warn`, prefixed `[gofish:layout]`:
 
 `view.warnings` holds the latest layout's warnings and is replaced on each
 re-render. The export terminals (`toSVG`, `toDisplayList`, …) print them too.
+
+## Diagnostics
+
+The checks that read a table's merges (see [typed › What reads the
+merges](/js/api/core/typed#what-reads-the-merges)) report what they find as a
+`Diagnostic`:
+
+| Field      | Type                                                                 | Description                                                        |
+| ---------- | -------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `code`     | `"cannot-sum" \| "cannot-combine" \| "merge-order" \| "assumed-sum"` | What was found.                                                    |
+| `severity` | `"note" \| "error"`                                                  | A note is recorded and the chart draws. An error is thrown.        |
+| `site`     | `string`                                                             | What it is about, as it is written, e.g. `stack({ by: "month" })`. |
+| `message`  | `string`                                                             | The whole text, its first line `severity[code] at site`.           |
+
+An error is thrown as an `Error` whose message is the diagnostic's. A note is
+`assumed-sum`: a number whose merge is not declared was summed, as GoFish sums
+any number. Notes are not printed. `view.diagnostics` holds the latest
+layout's notes and is replaced on each re-render. With `strict: true`, a note
+is thrown as an error instead.
+
+```text
+note[assumed-sum] at stack({ by: "month" })
+  `stock` is not in values, so it was assumed to sum along month.
+  fix: declare it, as stock: { unit: ... } if it sums, or stock: { unit: ..., merge: { month: Merge.none("overlapping") } } if not
+```
+
+A check that runs while the chart is laid out, such as a stack's, throws after
+`.render()`'s promise has settled. `toDisplayList` and the other export
+terminals reject with it.
 
 ## Axes
 
