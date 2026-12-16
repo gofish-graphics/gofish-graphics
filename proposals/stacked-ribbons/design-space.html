@@ -981,7 +981,8 @@ chart(boxes)
       .mark(line({ from: "from", to: "to", curve: Curve.bezier() }))
   );</code></pre>
         <p>
-          The dots are one more tier over the same anchors:
+          The dots are one more <code>.layer(...)</code> on the boxes, over the
+          same anchors:
           <code>chart().flow(anchors()).mark(circle({ r: 3 }))</code>.
         </p>
         <p>

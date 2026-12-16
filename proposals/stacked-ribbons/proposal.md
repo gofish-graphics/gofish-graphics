@@ -10,7 +10,7 @@ Status: proposal, not implemented. The anchor syntax was decided 2026-12-16; how
 
 1. **An anchor is a hidden mark.** It draws nothing. A ribbon, line or arrow can end on it. Its `size` is its length along the direction of the operator that lays it out, on the same scale as its neighbors. With no size it is a point.
 2. **A mark's anchors hang off it.** `.anchors({ ... })` takes an object whose keys are the anchor names. Each value is a flow over the mark's own rows that ends in `.anchor({ at, size })`. `join` brings in other rows, `stack` or `spread` lays them out. `at` names the edge: `"x-start"`, `"x-end"`, `"y-start"`, `"y-end"`. Start, center and end are the words for places on a box, and y counts up, so `"y-start"` is the bottom. Under a coord the same words name the coord's axes.
-3. **The form means a `spread`.** An anchor at `"x-end"` is `spread({ dir: "x", spacing: 0 }, [mark, chart().flow(...).mark(anchor({ size }))])`, and `"x-start"` puts the chart first. Each anchor wraps the result of the one before. `alignment` in the sink is that spread's `alignment`. That runs on main today. Where the slack goes and how tall the node is are whatever that spread already does.
+3. **The form means a `spread`.** An anchor at `"x-end"` is `spread({ dir: "x", spacing: 0 }, [mark, chart().flow(...).mark(anchor({ size }))])`, and `"x-start"` puts the chart first. The y edges work the same way along y. Each anchor wraps the result of the one before. `alignment` in the sink is that spread's `alignment`. That runs on main today. Where the slack goes and how tall the node is are whatever that spread already does.
 4. **Anchors belong to their mark.** Nothing outside sees `in` or `out` except through a node. In a flow, `anchors()` goes from each mark to all of its anchors and `anchors("out")` to one set. As the source of a `resolve`, `anchors("out")` reads the same marks the tier was given. One node's anchors are the path `ref(node).out`, the same paths Bluefish-style diagrams use.
 5. **A ribbon's width at each end is the size of its anchor.** The ribbon has no size option.
 
@@ -295,7 +295,7 @@ chart(boxes)
   );
 ```
 
-The dots are one more tier over the same anchors: `chart().flow(anchors()).mark(circle({ r: 3 }))`.
+The dots are one more `.layer(...)` on the boxes, over the same anchors: `chart().flow(anchors()).mark(circle({ r: 3 }))`.
 
 The node declares its ports, so a port with no edge still exists (`scale.k`, `sum.out`), and two edges to one port meet at one point (`sum.b`). The edges reach the ports with the existing `resolve`, over `anchors("out")` and `anchors("in")` of the boxes from the tier before. Each port takes an equal share of the box's height and the line ends at the middle of its share. Today this runs as the hand-written spread, with `blank` and `selectAll`. The real picture has no labels, and its nested charts needed `chart({ axes: false })` to keep axis titles from pushing the ports off the box.
 
