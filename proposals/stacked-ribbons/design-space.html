@@ -5,7 +5,7 @@
     <title>Stacked ribbons and anchors</title>
     <meta
       name="claude:search"
-      content="An API design proposal for GoFish Graphics about anchors and stacked ribbons. An anchor is a hidden mark that ribbons and lines attach to, and a node's anchors are an ordinary nested chart inside the node's mark. The page shows six examples (energy sankey, slack, node sizing, school days, named ports, chord) with pictures beside the proposed code and the code that runs today."
+      content="An API design proposal for GoFish Graphics about anchors and stacked ribbons. An anchor is a hidden mark that ribbons and lines attach to, and a mark's anchors hang off it as an ordinary chart on one of its edges. The page shows six examples (energy sankey, slack, node sizing, school days, named ports, chord) with pictures beside the proposed code and the code that runs today."
     />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="claude:viewport-fit-sides" content="cover" />
@@ -398,11 +398,13 @@
       <header class="prose">
         <h1>Stacked ribbons and anchors</h1>
         <p class="lede">
-          An anchor is a hidden mark that connectors attach to. The anchors of a
-          node are an ordinary chart inside the node's mark, written like any
-          other chart. The proposal adds two things: the
-          <code>anchor</code> mark, and a step in a flow that goes from a mark
-          to the named marks inside it.
+          An anchor is a hidden mark that connectors attach to. A mark's anchors
+          hang off it: <code>.anchor({ name, at }, chart)</code> puts an
+          ordinary chart on one edge of the mark, and that chart's marks are the
+          anchors. The proposal adds three things: the <code>anchor</code> mark,
+          the <code>.anchor(...)</code> modifier that hangs a chart off a mark,
+          and <code>anchors()</code>, a step in a flow from marks to their
+          anchors.
         </p>
         <p class="small">
           Proposal, not implemented and not signed off.
@@ -426,24 +428,32 @@
           With no size it is a point.
         </li>
         <li>
-          <strong>A node's anchors are a chart in the node's mark.</strong> The
-          chart has no data, so it takes the node's own rows, as a nested
-          <code>chart()</code> does today. <code>join</code> brings in the
-          links. <code>stack</code> or <code>spread</code> lays the anchors out.
-          Nothing here is new.
+          <strong>A mark's anchors hang off it.</strong>
+          <code>.anchor({ name, at }, chart)</code> puts a chart on one edge of
+          the mark (<code>at</code>: <code>"left"</code>, <code>"right"</code>,
+          <code>"top"</code>, <code>"bottom"</code>). The chart has no data, so
+          it takes the mark's own rows, as a nested <code>chart()</code> does
+          today. <code>join</code> brings in the links, <code>stack</code> or
+          <code>spread</code> lays the anchors out.
         </li>
         <li>
-          <strong>The node's mark is an ordinary composition.</strong> The
-          anchors sit beside the node's rect in a <code>spread</code>. Where the
-          slack goes and how tall the node is are whatever that composition
-          already does.
+          <strong>The modifier means a <code>spread</code>.</strong> A mark with
+          a left and a right anchor is
+          <code
+            >spread({ dir: "x", spacing: 0 }, [left chart, mark, right
+            chart])</code
+          >, which runs on main today. Where the slack goes and how tall the
+          node is are whatever that spread already does.
+          <code>alignment</code> on the modifier is the spread's
+          <code>alignment</code>.
         </li>
         <li>
-          <strong>Anchors are reached through their node.</strong> A connector
-          tier takes the nodes from the tier before it, as
-          <code>.layer(...)</code> already passes them, and
-          <code>selectAll("ends")</code> in its flow steps from each node to the
-          anchors named <code>ends</code> inside it.
+          <strong>Anchors belong to their mark.</strong> Nothing outside sees
+          <code>in</code> or <code>out</code> except through a node. In a flow,
+          <code>anchors()</code> goes from each mark to all of its anchors and
+          <code>anchors("out")</code> to one set. One node's anchors are the
+          path <code>ref(node).out</code>, the same paths Bluefish-style
+          diagrams use.
         </li>
         <li>
           <strong
@@ -473,29 +483,35 @@
           </figcaption>
         </figure>
         <div class="label">Proposed</div>
-        <pre><code class="language-js">const ends = (side, far) =&gt;
-  chart() // no data: this node's row
-    .flow(
-      join(links, { on: { name: side } }),
-      stack({ by: field("id").sort(far, "desc"), dir: "y" })
-    )
-    .mark(anchor({ size: "value" }).name("ends"));
-
-chart(nodes) // { name, depth, value }
+        <pre><code class="language-js">chart(nodes) // { name, depth, value }
   .flow(
     spread({ by: "depth", dir: "x", spacing: 150 }),
     spread({ by: "name", dir: "y", spacing: 10 })
   )
   .mark(
-    spread({ dir: "x", spacing: 0, alignment: "middle" }, [
-      ends("target", "sourceOrder"),
-      rect({ w: 12, h: "value" }),
-      ends("source", "targetOrder"),
-    ])
+    rect({ w: 12, h: "value" })
+      .anchor(
+        { name: "in", at: "left" },
+        chart() // no data: this node's row
+          .flow(
+            join(links, { on: { name: "target" } }),
+            stack({ by: field("id").sort("sourceOrder", "desc"), dir: "y" })
+          )
+          .mark(anchor({ size: "value" }))
+      )
+      .anchor(
+        { name: "out", at: "right" },
+        chart()
+          .flow(
+            join(links, { on: { name: "source" } }),
+            stack({ by: field("id").sort("targetOrder", "desc"), dir: "y" })
+          )
+          .mark(anchor({ size: "value" }))
+      )
   )
   .layer(
     chart() // no data: the nodes from the tier before
-      .flow(selectAll("ends"), group({ by: "id" }))
+      .flow(anchors(), group({ by: "id" }))
       .mark(ribbon({ fill: "source", opacity: 0.45 }))
   );</code></pre>
 
@@ -513,6 +529,17 @@ chart(nodes) // { name, depth, value }
             </thead>
             <tbody>
               <tr>
+                <td>
+                  a <code>spread</code> glyph of
+                  <code>[ends(ins), rect, ends(outs)]</code> written by hand
+                </td>
+                <td><code>rect(...).anchor({ name, at }, chart)</code></td>
+                <td>
+                  The anchors hang off the mark they belong to, and
+                  <code>at</code> says which edge.
+                </td>
+              </tr>
+              <tr>
                 <td><code>blank({ w: 0, h: "value" })</code></td>
                 <td><code>anchor({ size: "value" })</code></td>
                 <td>
@@ -526,13 +553,11 @@ chart(nodes) // { name, depth, value }
                   <code>chart(selectAll("end"))</code>, a name looked up in the
                   whole layer
                 </td>
+                <td><code>.layer(chart().flow(anchors(), ...))</code></td>
                 <td>
-                  <code>.layer(chart().flow(selectAll("ends"), ...))</code>, a
-                  step from each node into it
-                </td>
-                <td>
-                  Namespacing. Today two sankeys in one layer connect to each
-                  other's ends (tested).
+                  Namespacing. Anchors are seen only through their node. Today
+                  two sankeys in one layer connect to each other's ends
+                  (tested).
                 </td>
               </tr>
               <tr>
@@ -544,37 +569,44 @@ chart(nodes) // { name, depth, value }
           </table>
         </div>
 
-        <h4 style="margin-top: 18px">Two spellings for the anchor</h4>
-        <p>
-          Two spellings for the anchor were asked for. Both would draw this
-          picture.
-        </p>
+        <h4 style="margin-top: 18px">Two ways to write the inside</h4>
+        <p>Both hang off the mark.</p>
         <div class="row two">
           <div>
-            <div class="label">Anchor as a mark (recommended)</div>
-            <pre><code class="language-js">chart()
-  .flow(join(links, { on: { name: "source" } }), stack({ by: "id", dir: "y" }))
-  .mark(anchor({ size: "value" }).name("ends"));</code></pre>
+            <div class="label">A chart with an anchor mark (recommended)</div>
+            <pre><code class="language-js">rect({ w: 12, h: "value" }).anchor(
+  { name: "out", at: "right" },
+  chart()
+    .flow(
+      join(links, { on: { name: "source" } }),
+      stack({ by: "id", dir: "y" })
+    )
+    .mark(anchor({ size: "value" }))
+);</code></pre>
           </div>
           <div>
-            <div class="label">Anchor as the sink</div>
-            <pre><code class="language-js">chart()
-  .flow(join(links, { on: { name: "source" } }), stack({ by: "id", dir: "y" }))
-  .anchor({ name: "ends", size: "value" });</code></pre>
+            <div class="label">The modifier is the sink</div>
+            <pre><code class="language-js">rect({ w: 12, h: "value" }).anchor(
+  { name: "out", at: "right", size: "value" },
+  join(links, { on: { name: "source" } }),
+  stack({ by: "id", dir: "y" })
+);</code></pre>
           </div>
         </div>
         <p>
-          The mark form is recommended. It adds no second sink, it takes
-          <code>.name()</code> like every mark, and it can sit in a
-          <code>layer</code> with something visible, which the ports example
-          uses to draw a dot on each port.
+          The first is recommended. It is the same shape as the legend design,
+          where an option takes an ordinary chart, and the inside can be more
+          than one mark, such as an anchor with a dot on it for a port. The
+          second is shorter, but the operators are an argument list that is a
+          chart in all but name.
         </p>
 
         <details>
           <summary>What runs today</summary>
           <p class="small">
             Runs on main, story <code>RealToday2.stories.tsx</code> on branch
-            <code>stacked-ribbons-real-today</code>.
+            <code>stacked-ribbons-real-today</code>. The modifier is written out
+            by hand as its <code>spread</code>.
           </p>
           <pre><code class="language-js">// Two copies of the links, keyed by the node each end sits on.
 // `far` is the row of the node at the other end, computed by hand.
@@ -617,6 +649,10 @@ layer([
           <code>spread</code> does today.
         </p>
         <p>D takes in 7 and sends out 5, so its out side has slack.</p>
+        <p>
+          <code>ins</code> and <code>outs</code> are the anchor charts from
+          example 1.
+        </p>
         <div class="row two">
           <figure>
             <p class="fig-title">Default</p>
@@ -632,6 +668,10 @@ layer([
                 in for <code>anchor</code>)</span
               >
             </figcaption>
+            <pre><code class="language-js">rect({ w: 12, h: "value" })
+  .anchor({ name: "in", at: "left" }, ins)
+  .anchor({ name: "out", at: "right" }, outs);</code></pre>
+            <p class="small runs-as">Runs today as:</p>
             <pre><code class="language-js">spread({ dir: "x", spacing: 0 }, [
   ends(ins),
   rect({ w: 12, h: "value" }),
@@ -652,6 +692,10 @@ layer([
                 in for <code>anchor</code>)</span
               >
             </figcaption>
+            <pre><code class="language-js">rect({ w: 12, h: "value" })
+  .anchor({ name: "in", at: "left", alignment: "middle" }, ins)
+  .anchor({ name: "out", at: "right", alignment: "middle" }, outs);</code></pre>
+            <p class="small runs-as">Runs today as:</p>
             <pre><code class="language-js">spread({ dir: "x", spacing: 0, alignment: "middle" }, [
   ends(ins),
   rect({ w: 12, h: "value" }),
@@ -665,7 +709,8 @@ layer([
             stack beside a bar. Stacks grow up, so the slack is at the top.
           </li>
           <li>
-            <code>alignment: "middle"</code> centers the ends on the node.
+            <code>alignment: "middle"</code> on the node's <code>spread</code>
+            centers the ends on the node.
           </li>
           <li>
             <code>alignment: "start"</code> and <code>"end"</code> draw the same
@@ -675,6 +720,12 @@ layer([
             no way today to put the ends at the top of the node. That is a
             property of stacks and alignment in general, not of anchors.
           </li>
+          <li>
+            With the default alignment the energy data gets a different scale in
+            each column today (see
+            <a href="#general-rules">the table below</a>), so example 1's real
+            picture uses <code>"middle"</code>.
+          </li>
         </ul>
       </section>
 
@@ -682,8 +733,11 @@ layer([
       <section class="card" id="node-size">
         <h3>3. A node sized by its ends</h3>
         <p class="note">
-          Nothing is proposed here either. A node with no value of its own is
-          the box around its ends, and <code>enclose</code> already draws that.
+          Nothing is proposed here either. How big a mark with no size is, is
+          the rule for every mark with no size (<a
+            href="https://github.com/gofish-graphics/gofish-graphics/issues/1292"
+            >gofish-graphics/gofish-graphics#1292</a
+          >).
         </p>
         <div class="row two">
           <figure>
@@ -718,6 +772,22 @@ layer([
             </figcaption>
           </figure>
         </div>
+        <div class="label">Proposed</div>
+        <pre><code class="language-js">chart(nodes) // { name, depth }
+  .flow(
+    spread({ by: "depth", dir: "x", spacing: 100 }),
+    spread({ by: "name", dir: "y", spacing: 10 })
+  )
+  .mark(
+    rect({ w: 12 })
+      .anchor({ name: "in", at: "left" }, ins)
+      .anchor({ name: "out", at: "right" }, outs)
+  );</code></pre>
+        <p>
+          Today a <code>rect</code> with no <code>h</code> fills the room its
+          parent gives it (right picture). The picture on the left is drawn
+          today with <code>enclose</code> around the two anchor charts:
+        </p>
         <pre><code class="language-js">chart(nodes) // { name, depth }
   .flow(
     spread({ by: "depth", dir: "x", spacing: 100 }),
@@ -733,12 +803,8 @@ layer([
   );</code></pre>
         <p>
           Each node comes out as tall as its longer side, which is d3-sankey's
-          rule. A <code>rect</code> with no <code>h</code> does not do this: it
-          fills the room its parent gives it. That is the open rule in
-          <a
-            href="https://github.com/gofish-graphics/gofish-graphics/issues/1292"
-            >gofish-graphics/gofish-graphics#1292</a
-          >.
+          rule. If #1292 decides that a mark with no size takes the size of what
+          hangs off it, the proposed line draws the left picture.
         </p>
       </section>
 
@@ -759,41 +825,42 @@ layer([
             >
           </figcaption>
         </figure>
-        <pre><code class="language-js">const ends = (by) =&gt;
-  chart() // this bar's rows
-    .flow(stack({ by, dir: "x" }))
-    .mark(anchor({ size: "count" }).name("ends"));
-const bar = rect({ w: "count", h: 6 });
+        <pre><code class="language-js">const day = rect({ w: "count", h: 6 })
+  .anchor(
+    { name: "down", at: "bottom", alignment: "middle" },
+    chart()
+      .flow(stack({ by: "emotion", dir: "x" }))
+      .mark(anchor({ size: "count" }))
+  )
+  .name("bars");
+const emotion = rect({ w: "count", h: 6 })
+  .anchor(
+    { name: "up", at: "top", alignment: "middle" },
+    chart()
+      .flow(stack({ by: "day", dir: "x" }))
+      .mark(anchor({ size: "count" }))
+  )
+  .name("bars");
 
 layer([
   spread({ dir: "y", spacing: 140 }, [
     chart(feelings) // { id, day, emotion, count }
       .flow(spread({ by: "day", dir: "x", spacing: 16 }))
-      .mark(
-        spread({ dir: "y", spacing: 0, alignment: "middle" }, [
-          bar,
-          ends("emotion"),
-        ])
-      ),
+      .mark(day),
     chart(feelings)
       .flow(spread({ by: "emotion", dir: "x", spacing: 16 }))
-      .mark(
-        spread({ dir: "y", spacing: 0, alignment: "middle" }, [
-          ends("day"),
-          bar,
-        ])
-      ),
-  ]).name("rows"),
-  chart(selectAll("rows")) // the two rows of bars, then into them
-    .flow(selectAll("ends"), group({ by: "id" }))
+      .mark(emotion),
+  ]),
+  chart(selectAll("bars"))
+    .flow(anchors(), group({ by: "id" }))
     .mark(ribbon({ dir: "y", fill: "emotion", opacity: 0.6 })),
 ]);</code></pre>
         <p>
           Each bar is a group of link rows, so its anchors need no
-          <code>join</code>. The two charts have no tier before them to pass on,
-          so the connector starts from a named selection and steps into it. The
-          anchors run along x here, and <code>anchor({ size })</code> is the
-          same call as in the sankey.
+          <code>join</code>. The anchors run along x here, and
+          <code>anchor({ size })</code> is the same call as in the sankey. The
+          connector starts from the bars by name, because there are two charts
+          and no single tier before it.
         </p>
       </section>
 
@@ -832,13 +899,13 @@ layer([
           </figure>
         </div>
         <pre><code class="language-js">// boxes: { id, col }   inPorts, outPorts: { id, port, key }   edges: { from, to } hold port keys such as "mix.a"
-const ports = (table, name) =&gt;
+const ports = (table) =&gt;
   chart() // this box's row
     .flow(
       join(table, { on: "id" }),
-      spread({ by: "port", dir: "y", h: 90, spacing: 0 })
+      spread({ by: "port", dir: "y", spacing: 0 })
     )
-    .mark(layer([anchor({ size: fr(1) }).name(name), circle({ r: 3 })]));
+    .mark(layer([anchor({ size: fr(1) }), circle({ r: 3 })]));
 
 chart(boxes)
   .flow(
@@ -846,17 +913,15 @@ chart(boxes)
     spread({ by: "id", dir: "y", spacing: 40 })
   )
   .mark(
-    spread({ dir: "x", spacing: 0, alignment: "middle" }, [
-      ports(inPorts, "in"),
-      rect({ w: 100, h: 90 }),
-      ports(outPorts, "out"),
-    ])
+    rect({ w: 100, h: 90 })
+      .anchor({ name: "in", at: "left" }, ports(inPorts))
+      .anchor({ name: "out", at: "right" }, ports(outPorts))
   )
   .layer(
     chart(edges)
       .flow(
-        resolve(["from"], { from: selectAll("out"), key: "key" }),
-        resolve(["to"], { from: selectAll("in"), key: "key" })
+        resolve(["from"], { from: anchors("out"), key: "key" }),
+        resolve(["to"], { from: anchors("in"), key: "key" })
       )
       .mark(line({ from: "from", to: "to", curve: Curve.bezier() }))
   );</code></pre>
@@ -864,15 +929,17 @@ chart(boxes)
           The node declares its ports, so a port with no edge still exists
           (<code>scale.k</code>, <code>sum.out</code>), and two edges to one
           port meet at one point (<code>sum.b</code>). The edges reach the ports
-          with the existing <code>resolve</code>, because an anchor is a named
-          mark. Each port takes an equal share of the box's height and the line
-          ends at the middle of its share.
+          with the existing <code>resolve</code>, over
+          <code>anchors("out")</code> and <code>anchors("in")</code> of the
+          boxes from the tier before. Each port takes an equal share of the
+          box's height and the line ends at the middle of its share.
         </p>
         <p>
-          Today this runs with <code>blank</code> in place of
-          <code>anchor</code>. The real picture has no labels, and its nested
-          charts needed <code>chart({ axes: false })</code> to keep axis titles
-          from pushing the ports off the box.
+          Today this runs as the hand-written spread, with
+          <code>blank</code> and <code>selectAll</code>. The real picture has no
+          labels, and its nested charts needed
+          <code>chart({ axes: false })</code> to keep axis titles from pushing
+          the ports off the box.
         </p>
       </section>
 
@@ -921,10 +988,6 @@ chart(boxes)
                 alt="Today: the arcs build but no ribbons cross the circle"
               />
             </div>
-            <figcaption>
-              The arcs build; the ribbons follow the ring instead of crossing
-              it.
-            </figcaption>
           </figure>
         </div>
         <pre><code class="language-js">const chordPair = (d) =&gt; [d.from, d.to].sort().join("-");
@@ -932,18 +995,19 @@ chart(boxes)
 chart(cells, { coord: Coord.clock() }) // { from, to, value, lead }, lead = the larger end of the pair
   .flow(spread({ by: "from", dir: "theta", spacing: 0.04 }))
   .mark(
-    spread({ dir: "r", spacing: 0 }, [
+    rect({ w: "value", h: 16, fill: "from" }).anchor(
+      { name: "ends", at: "bottom" },
       chart()
         .flow(stack({ by: "to", dir: "theta" }))
-        .mark(anchor({ size: "value" }).name("ends")),
-      rect({ w: "value", h: 16, fill: "from" }),
-    ])
+        .mark(anchor({ size: "value" }))
+    )
   )
   .layer(
     chart()
-      .flow(selectAll("ends"), group({ by: chordPair }))
+      .flow(anchors(), group({ by: chordPair }))
       .mark(ribbon({ inset: 2, fill: "lead", opacity: 0.67 }))
   );</code></pre>
+        <p><code>at: "bottom"</code> is the inner edge of the arc.</p>
         <p>
           This is the one example that does not run today. The arcs and their
           stacks of ends build. The ribbons do not cross the circle: they follow
@@ -968,13 +1032,13 @@ chart(cells, { coord: Coord.clock() }) // { from, to, value, lead }, lead = the 
       <ul class="prose">
         <li><code>anchor({ size })</code>, a mark.</li>
         <li>
-          <code>selectAll(name)</code> as a step in a flow: from each incoming
-          mark, the marks named <code>name</code> inside it.
-          <code>selectAll(name)</code> as chart data stays as it is. The pair is
-          <code>document.querySelectorAll</code> and
-          <code>element.querySelectorAll</code>, and it is the plural of the
-          path <code>ref(token).tag</code> that Bluefish-style diagrams already
-          use.
+          <code>.anchor({ name, at, alignment? }, chart)</code>, a modifier on
+          any mark, defined as the <code>spread</code> in rule 3.
+        </li>
+        <li>
+          <code>anchors(name?)</code>, a step in a flow (and a source for
+          <code>resolve</code>) from marks to their anchors. It is the plural of
+          the path <code>ref(node).out</code>.
         </li>
         <li>
           <code>join(table, { on: { left: "right" } })</code>, a key with a
@@ -985,7 +1049,9 @@ chart(cells, { coord: Coord.clock() }) // { from, to, value, lead }, lead = the 
           uses it.
         </li>
       </ul>
-      <h3 style="margin-top: 28px">General rules the experiments ran into</h3>
+      <h3 style="margin-top: 28px" id="general-rules">
+        General rules the experiments ran into
+      </h3>
       <p class="prose">
         None is about anchors, and each has a small failing spec in the story
         files.
@@ -1114,28 +1180,18 @@ chart(cells, { coord: Coord.clock() }) // { from, to, value, lead }, lead = the 
         <summary>Record of choices made in this round</summary>
         <ul>
           <li>
-            Anchors are written as ordinary charts in the node's mark. The
-            <code>.anchor({ name, at, slots })</code> modifier is dropped.
+            Anchors hang off the mark they belong to, with
+            <code>.anchor({ name, at }, chart)</code>. The inside is an ordinary
+            chart; <code>slots</code> is dropped.
           </li>
           <li>The word is <code>anchor</code>, not <code>blank</code>.</li>
           <li>
-            The anchor is a mark, with the sink form shown as the alternative.
+            The modifier is defined as a <code>spread</code> of the mark and its
+            anchor charts, so slack and node size are not decided here.
           </li>
           <li>
-            Which side of the node an anchor chart is on is its place in the
-            node's
-            <code>spread</code>. There is no <code>at</code>.
-          </li>
-          <li>
-            Slack and node size are not decided here. They are what
-            <code>spread</code>, <code>alignment</code> and
-            <code>enclose</code> do.
-          </li>
-          <li>
-            Anchors are reached through their node with
-            <code>selectAll(name)</code> in a flow.
-            <code>selectAll([a, b])</code>
-            is dropped.
+            Anchors are reached through their mark with <code>anchors()</code>.
+            <code>selectAll([a, b])</code> is dropped.
           </li>
         </ul>
       </details>
