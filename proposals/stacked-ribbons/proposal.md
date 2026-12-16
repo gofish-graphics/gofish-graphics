@@ -38,7 +38,7 @@ rect(w=12, h="value").anchor(
 )
 ```
 
-The anchor means this, which is code a user can write today:
+The anchor means this. Example 1 has the exact version that runs today, with its workarounds:
 
 ```js
 layer([
@@ -128,7 +128,7 @@ What the anchor removes: the `layer` around the node, the two copies of the link
 
 ### 2. Where the slack goes
 
-A node can be longer than the ends on one side. D takes in 10 and sends out 8.
+A node can be longer than the ends on one side. D takes in 10 and sends out 8. The three spellings below leave out the `join` shown in example 1.
 
 Pictures: `img/r2-slack-start.png`, `img/r2-slack-middle.png`, `img/r2-slack-end.png` (emulated).
 
@@ -266,7 +266,7 @@ Pictures: `img/r2-chord-grow.png` and `img/r2-chord-inset.png` (emulated).
 const chordPair = (d) => [d.from, d.to].sort().join("-");
 
 layer([
-  chart(cells, { coord: Coord.clock() }) // { from, to, value }: the matrix
+  chart(cells, { coord: Coord.clock() }) // { from, to, value, lead }: the matrix; lead is the group with the larger value of the pair
     .flow(spread({ by: "from", dir: "theta", spacing: 0.04 }))
     .mark(
       rect({ w: "value", h: 16, fill: "from" }).anchor({
@@ -277,7 +277,7 @@ layer([
     ),
   chart(selectAll("ends"))
     .flow(group({ by: chordPair }))
-    .mark(ribbon({ inset: 2, fill: "from", opacity: 0.67 })),
+    .mark(ribbon({ inset: 2, fill: "lead", opacity: 0.67 })),
 ]);
 ```
 
@@ -293,7 +293,7 @@ The ribbons are in the outer layer, which has no coord, and read the slots by `s
 Picture: `img/r2-ports.png` (emulated).
 
 ```js
-// boxes: { id, col }   ports: { id, port, key }   edges: { from: "seed.out", to: "mix.a" }
+// boxes: { id, col }   inPorts, outPorts: { id, port, key }   edges: { from, to } hold port keys such as "mix.a"
 layer([
   chart(boxes)
     .flow(
@@ -352,6 +352,7 @@ d3-sankey orders the ends at a node by where the far node is. In this design the
 - `selectAll([a, b])`: a list of names. Today it takes one.
 - `ribbon({ inset })` in the connector form. Today `inset` is on the shape form.
 - `stack({ size })` and `spread({ by })` with no child mark: inside `slots` the child is the hidden slot.
+- A `spread` of point slots with no spacing places them evenly along the edge. Today a spread with no spacing does not do this.
 
 Changed from October: `position` is now `at`, because `Placement.along({ at: "x-max" })` and `Spacing.pitch(distance, { at })` both use `at` for a named place on a box, and the label position strings turned out to be screen directions (`"outset-top"`). `data(table, { on }).flow(ops)` is now `[join(table, { on }), ...ops]`, because `join` is that operator and already works inside a nested chart. `ribbon({ from: "nodes.out", to: "nodes.in" })` is gone: the connector is today's bag form, and the pairing key is written (`group({ by: "id" })`).
 
@@ -387,7 +388,7 @@ The anchor declares only where it is and how the ends that attach share it. The 
 | d3-sankey  | nothing; `linkSort` orders the ends                                                                    | `{ source, target, value }`                                             |
 | PiCCL      | nothing; `link(collection, { linkByData, linkWidth })` packs the ends itself                           | a links table                                                           |
 
-Why it is the runner-up: it does not reduce to code that runs today, a node cannot size itself from ends that arrive later, a port with no edge cannot exist, and the chord and the half violin need slots that hold the mark's own rows anyway. What would change the pick: if the default order of the ends (by the far node, with no column) matters more than these, since only this version can give it. Underneath, this version would mean "a flow over the links, grouped by a resolved ref and laid out in that node's box", which needs engine work: today a group's cell is stated in data, not taken from a placed mark.
+Why it is the runner-up: it does not reduce to code that runs today, a node cannot size itself from ends that arrive later, a port with no edge cannot exist, and the chord needs slots that hold the mark's own rows anyway. What would change the pick: if the default order of the ends (by the far node, with no column) matters more than these, since only this version can give it. Underneath, this version would mean "a flow over the links, grouped by a resolved ref and laid out in that node's box", which needs engine work: today a group's cell is stated in data, not taken from a placed mark.
 
 ## Not in this proposal
 

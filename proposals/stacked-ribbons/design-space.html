@@ -447,7 +447,8 @@
         </div>
         <div class="full">
           <div class="label">
-            The anchor means this, which is code a user can write today
+            The anchor means this. Example 1 has the exact version that runs
+            today, with its workarounds
           </div>
           <pre><code class="language-js">layer([
   rect({ w: 12, h: "value" }),
@@ -583,7 +584,8 @@ layer([
         <h3>2. Where the slack goes</h3>
         <p>
           A node can be longer than the ends on one side. D takes in 10 and
-          sends out 8.
+          sends out 8. The three spellings below leave out the
+          <code>join</code> shown in example 1.
         </p>
         <div class="row three">
           <figure>
@@ -884,7 +886,7 @@ layer([
         <pre><code class="language-js">const chordPair = (d) =&gt; [d.from, d.to].sort().join("-");
 
 layer([
-  chart(cells, { coord: Coord.clock() }) // { from, to, value }: the matrix
+  chart(cells, { coord: Coord.clock() }) // { from, to, value, lead }: the matrix; lead is the group with the larger value of the pair
     .flow(spread({ by: "from", dir: "theta", spacing: 0.04 }))
     .mark(
       rect({ w: "value", h: 16, fill: "from" }).anchor({
@@ -895,7 +897,7 @@ layer([
     ),
   chart(selectAll("ends"))
     .flow(group({ by: chordPair }))
-    .mark(ribbon({ inset: 2, fill: "from", opacity: 0.67 })),
+    .mark(ribbon({ inset: 2, fill: "lead", opacity: 0.67 })),
 ]);</code></pre>
         <p>
           Inset: the ring is exactly the sum of its values. This is d3-chord's
@@ -926,7 +928,7 @@ layer([
             >
           </figcaption>
         </figure>
-        <pre><code class="language-js">// boxes: { id, col }   ports: { id, port, key }   edges: { from: "seed.out", to: "mix.a" }
+        <pre><code class="language-js">// boxes: { id, col }   inPorts, outPorts: { id, port, key }   edges: { from, to } hold port keys such as "mix.a"
 layer([
   chart(boxes)
     .flow(
@@ -1150,6 +1152,11 @@ layer([
           <code>stack({ size })</code> and <code>spread({ by })</code> with no
           child mark: inside <code>slots</code> the child is the hidden slot.
         </li>
+        <li>
+          A <code>spread</code> of point slots with no spacing places them
+          evenly along the edge. Today a spread with no spacing does not do
+          this.
+        </li>
       </ul>
       <h3 style="margin-top: 28px">Changed from October</h3>
       <div class="table-scroll">
@@ -1289,8 +1296,8 @@ chart(links)
       <p class="prose">
         Why it is the runner-up: it does not reduce to code that runs today, a
         node cannot size itself from ends that arrive later, a port with no edge
-        cannot exist, and the chord and the half violin need slots that hold the
-        mark's own rows anyway.
+        cannot exist, and the chord needs slots that hold the mark's own rows
+        anyway.
       </p>
       <p class="prose">
         What would change the pick: if the default order of the ends (by the far
