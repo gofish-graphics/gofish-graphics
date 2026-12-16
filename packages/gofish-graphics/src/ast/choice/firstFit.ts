@@ -118,6 +118,11 @@ export class Straightline {
     return undefined;
   }
 
+  /** [ff-stats] How many alternatives each choice met has. */
+  get countsMet(): readonly number[] {
+    return this.counts;
+  }
+
   /** The alternatives taken, in the order the choices were met. */
   get taken(): readonly number[] {
     return this.picks;
@@ -177,18 +182,67 @@ export async function firstPassing<R>(
   score: (result: R) => Score,
   passes: (score: Score) => boolean
 ): Promise<{ result: R; line: Straightline; tries: number }> {
-  let next: Straightline | undefined = new Straightline();
-  let best: { result: R; line: Straightline; score: Score } | undefined;
-  let tries = 0;
-  while (next !== undefined) {
-    const { result, line } = await run(next);
-    tries++;
-    if (!line.hasChoices) return { result, line, tries };
-    const s = score(result);
-    if (passes(s)) return { result, line, tries };
-    if (best === undefined || compareScores(s, best.score) < 0)
-      best = { result, line, score: s };
-    next = line.next();
+  // [ff-stats] measurement for the engine design note (not for the PR):
+  // with `globalThis.__FF_EXHAUSTIVE`, every straightline spec is laid out
+  // and recorded, and the literal pick is still returned.
+  const g = globalThis as any;
+  const exhaustive = !!g.__FF_EXHAUSTIVE;
+  const story = g.__ffStory ?? null;
+  g.__ffActive = (g.__ffActive ?? 0) + 1;
+  try {
+    const log: any[] = [];
+    let literal: { result: R; line: Straightline; tries: number } | undefined;
+    let next: Straightline | undefined = new Straightline();
+    let best: { result: R; line: Straightline; score: Score } | undefined;
+    let tries = 0;
+    const t0 = performance.now();
+    while (next !== undefined) {
+      g.__ffTry = {};
+      const ta = performance.now();
+      const { result, line } = await run(next);
+      const tb = performance.now();
+      tries++;
+      if (!line.hasChoices) return { result, line, tries };
+      g.__ffScoreInfo = { labels: {}, pairs: [] };
+      const s = score(result);
+      const tc = performance.now();
+      const ok = passes(s);
+      log.push({
+        taken: [...line.taken],
+        counts: [...line.countsMet],
+        runMs: tb - ta,
+        buildMs: g.__ffTry.buildMs ?? null,
+        layoutMs: g.__ffTry.layoutMs ?? null,
+        scoreMs: tc - tb,
+        score: [...s],
+        passes: ok,
+        overflow: g.__ffTry.overflow ?? [],
+        perf: g.__ffTry.perf ?? {},
+        ...g.__ffScoreInfo,
+      });
+      if (ok && literal === undefined) {
+        literal = { result, line, tries };
+        if (!exhaustive) break;
+      }
+      if (best === undefined || compareScores(s, best.score) < 0)
+        best = { result, line, score: s };
+      next = line.next();
+    }
+    const out = literal ?? { result: best!.result, line: best!.line, tries };
+    console.log(
+      "[ff-stats] " +
+        JSON.stringify({
+          story,
+          literalTaken: [...out.line.taken],
+          literalTries: literal ? literal.tries : tries,
+          literalPassed: literal !== undefined,
+          exhaustive,
+          totalMs: performance.now() - t0,
+          tries: log,
+        })
+    );
+    return out;
+  } finally {
+    g.__ffActive--;
   }
-  return { result: best!.result, line: best!.line, tries };
 }

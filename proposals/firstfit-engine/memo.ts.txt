@@ -1,0 +1,9 @@
+// What a memo of one try's work must be keyed by, so that it is sound.
+type BuildKey = {
+  spec: object; // the subtree's spec value (identity)
+  picks: number[]; // the alternatives of every choice its build read
+};
+type LayoutKey = BuildKey & {
+  room: [number, number]; // the pixels its parent gives it on x and y
+  scales: number[]; // every scale factor its size reads
+};

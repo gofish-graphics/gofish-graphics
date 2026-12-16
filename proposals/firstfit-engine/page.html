@@ -1,0 +1,1169 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>A Faster Engine for firstFit</title>
+    <meta
+      name="claude:search"
+      content="A design note on making the GoFish firstFit engine lay out fewer straightline specs while drawing exactly what the literal engine draws. It has measurements from every story with a choice, chart renders of the hard cases with their specs, and a comparison of candidate engines. It reads like a journal article with figures and code."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Spectral:wght@500;600&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: light-dark(#ffffff, #0d0e18);
+        --ink: light-dark(#14110f, #e8e8ee);
+        --muted: light-dark(#5b5f6b, #a2a6b8);
+        --line: light-dark(#e3e4e8, #262838);
+        --blue: light-dark(#1d2bd8, #8f99ff);
+        --soft: light-dark(#eef0ff, #181b33);
+        --code: light-dark(#f6f6f8, #14152a);
+        --grey: light-dark(#c9cbd3, #3b3e55);
+        --orange: light-dark(#c2410c, #fb923c);
+      }
+      :root[data-theme="light"] {
+        color-scheme: light;
+      }
+      :root[data-theme="dark"] {
+        color-scheme: dark;
+      }
+      * {
+        box-sizing: border-box;
+        min-width: 0;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font:
+          16.5px/1.6 Inter,
+          system-ui,
+          sans-serif;
+        overflow-x: clip;
+      }
+      main {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding: 0 max(4vw, 16px) 80px;
+      }
+      h1,
+      h2,
+      h3 {
+        font-family: Spectral, Georgia, serif;
+        font-weight: 600;
+        line-height: 1.1;
+      }
+      h1 {
+        font-size: clamp(34px, 5vw, 50px);
+        margin: 48px 0 12px;
+        max-width: 20ch;
+      }
+      h2 {
+        font-size: clamp(26px, 3.2vw, 34px);
+        margin: 64px 0 12px;
+        padding-top: 12px;
+        border-top: 1px solid var(--line);
+      }
+      h3 {
+        font-size: 22px;
+        margin: 36px 0 8px;
+      }
+      p,
+      li {
+        max-width: 70ch;
+      }
+      a {
+        color: var(--blue);
+      }
+      .lede {
+        font-size: 19px;
+        max-width: 66ch;
+      }
+      .nav {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 18px;
+        margin: 20px 0 0;
+        font-size: 15px;
+      }
+      .nav a {
+        text-decoration: none;
+        border-bottom: 1px solid var(--grey);
+      }
+      .hero {
+        display: grid;
+        grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+        gap: 36px;
+        align-items: start;
+        margin-top: 24px;
+      }
+      @media (max-width: 860px) {
+        .hero {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+      .bars {
+        display: grid;
+        gap: 14px;
+      }
+      .bar h4 {
+        margin: 0 0 4px;
+        font:
+          600 15px Inter,
+          sans-serif;
+      }
+      .bar .row {
+        display: grid;
+        grid-template-columns: 8.5em minmax(0, 1fr) 3em;
+        gap: 8px;
+        align-items: center;
+        font-size: 14px;
+      }
+      .bar .track {
+        height: 14px;
+        background: var(--line);
+        border-radius: 2px;
+        position: relative;
+      }
+      .bar .fill {
+        height: 100%;
+        border-radius: 2px;
+      }
+      .bar .n {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+      .k-lit {
+        background: var(--grey);
+      }
+      .k-rel {
+        background: var(--blue);
+      }
+      .k-orc {
+        background: var(--orange);
+      }
+      .key {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 16px;
+        font-size: 14px;
+        color: var(--muted);
+        margin-bottom: 6px;
+      }
+      .key span::before {
+        content: "";
+        display: inline-block;
+        width: 12px;
+        height: 12px;
+        margin-right: 6px;
+        vertical-align: -1px;
+        border-radius: 2px;
+        background: var(--c);
+      }
+      .figure {
+        margin: 16px 0;
+        padding: 16px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: var(--bg);
+      }
+      .figure img {
+        max-width: 100%;
+        height: auto;
+        display: block;
+        background: #fff;
+        border-radius: 3px;
+      }
+      .cap {
+        font-size: 14px;
+        color: var(--muted);
+        margin-top: 8px;
+      }
+      .cards {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr));
+        gap: 24px;
+      }
+      .card {
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        padding: 18px;
+      }
+      .card h3 {
+        margin-top: 0;
+      }
+      .pair {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+        gap: 12px;
+      }
+      .stat {
+        font:
+          600 30px Spectral,
+          serif;
+        color: var(--blue);
+      }
+      .stats {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px 36px;
+        margin: 12px 0;
+      }
+      .stats div {
+        font-size: 14px;
+        color: var(--muted);
+      }
+      .stats b {
+        display: block;
+        font:
+          600 30px Spectral,
+          serif;
+        color: var(--ink);
+      }
+      .scroll {
+        overflow-x: auto;
+      }
+      table {
+        border-collapse: collapse;
+        font-size: 14px;
+        font-variant-numeric: tabular-nums;
+        width: 100%;
+      }
+      th,
+      td {
+        padding: 6px 8px;
+        border-bottom: 1px solid var(--line);
+        text-align: right;
+        white-space: nowrap;
+      }
+      th:first-child,
+      td:first-child {
+        text-align: left;
+      }
+      th {
+        font-weight: 600;
+        color: var(--muted);
+      }
+      td.diff {
+        color: var(--orange);
+        font-weight: 600;
+      }
+      pre {
+        background: var(--code);
+        border-radius: 6px;
+        padding: 14px 16px;
+        overflow-x: auto;
+        font:
+          13.5px/1.5 "JetBrains Mono",
+          ui-monospace,
+          monospace;
+        margin: 10px 0;
+      }
+      code {
+        font-family: "JetBrains Mono", ui-monospace, monospace;
+        font-size: 0.92em;
+      }
+      p code,
+      li code {
+        background: var(--code);
+        padding: 1px 4px;
+        border-radius: 3px;
+      }
+      .copy {
+        float: right;
+        font:
+          13px Inter,
+          sans-serif;
+        border: 1px solid var(--line);
+        background: var(--bg);
+        color: var(--ink);
+        border-radius: 4px;
+        padding: 4px 10px;
+        cursor: pointer;
+        min-height: 32px;
+      }
+      .fork {
+        border-left: 3px solid var(--blue);
+        background: var(--soft);
+        padding: 14px 18px;
+        border-radius: 0 6px 6px 0;
+        margin: 18px 0;
+      }
+      .fork h3 {
+        margin-top: 0;
+        font-size: 20px;
+      }
+      .verdict {
+        display: inline-block;
+        font-size: 13px;
+        font-weight: 600;
+        padding: 2px 8px;
+        border-radius: 3px;
+        background: var(--soft);
+        color: var(--blue);
+        margin-left: 6px;
+        vertical-align: 3px;
+      }
+      .verdict.no {
+        color: var(--orange);
+      }
+      details {
+        margin: 12px 0;
+      }
+      summary {
+        cursor: pointer;
+        font-weight: 600;
+      }
+      .hljs-keyword,
+      .hljs-built_in {
+        color: var(--blue);
+      }
+      .hljs-string {
+        color: light-dark(#067d17, #7ee2a0);
+      }
+      .hljs-comment {
+        color: var(--muted);
+        font-style: italic;
+      }
+      .hljs-number,
+      .hljs-literal {
+        color: var(--orange);
+      }
+      .hljs-title,
+      .hljs-title.function_ {
+        color: light-dark(#6d28d9, #c4b5fd);
+      }
+      .hljs-attr,
+      .hljs-property {
+        color: light-dark(#0e7490, #67e8f9);
+      }
+      @media (max-width: 600px) {
+        table {
+          font-size: 13px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>A faster engine for firstFit</h1>
+      <p class="lede">
+        The engine can skip most of the straightline specs that the literal
+        engine lays out on the hard <code>label.angle: "auto"</code> charts and
+        still draw the same chart. After a spec fails, it lays out one probe of
+        that spec's first picks with every later label row out of the way. If
+        even the probe fails, every spec with those first picks fails too, so
+        the engine skips them all. Memoization makes each layout about a sixth
+        to a third cheaper. The case where nothing passes needs a limit on
+        tries, because no exact method found here makes it cheaper.
+      </p>
+      <p>
+        This note follows the choice and cost proposal (<a
+          href="https://claude.ai/artifact/XNcR48ibrg14eDxHKiiZqJ"
+          >artifact</a
+        >) and the engine in
+        <a href="https://github.com/gofish-graphics/gofish-graphics/pull/1488"
+          >gofish-graphics/gofish-graphics#1488</a
+        >. It changes no semantics. The literal engine stays as the definition
+        of the pick and as the test oracle.
+      </p>
+      <div class="nav scroll">
+        <a href="#terms">Terms</a><a href="#measured">Measurements</a
+        ><a href="#hard">Hard cases</a><a href="#coupling">What is coupled</a
+        ><a href="#designs">Candidate designs</a><a href="#memo">Memoization</a
+        ><a href="#rec">Recommendation</a
+        ><a href="#appendix">Method and sources</a>
+      </div>
+
+      <div class="hero">
+        <div>
+          <div class="key">
+            <span style="--c: var(--grey)">literal engine</span
+            ><span style="--c: var(--blue)">relaxed probe (recommended)</span
+            ><span style="--c: var(--orange)"
+              >best any exact skipping could do</span
+            >
+          </div>
+          <div class="bars" id="herobars"></div>
+          <p class="cap">
+            Layouts per render for the four hard <code>"auto"</code> charts (a
+            grouped x axis and a y axis, 4 &times; 4 &times; 3 = 48 straightline
+            specs). Every bar draws the same chart as the literal engine. The
+            orange bar is computed from the full table of results, which no
+            engine knows ahead of time. It is a lower limit and not a design.
+          </p>
+        </div>
+        <div class="figure">
+          <img
+            src="IMG:auto-literal"
+            alt="Grouped bar chart of sales by region and product at 420 by 260. The product labels are hidden, the region labels are upright, and the y labels are upright."
+          />
+          <div class="cap">
+            AutoGroupedWithY at 420 by 260. The literal engine draws the 37th of
+            48 specs, with the product row hidden. The relaxed probe reaches the
+            same spec after 21 layouts.
+          </div>
+        </div>
+      </div>
+
+      <h2 id="terms">Terms</h2>
+      <ul>
+        <li>
+          <b>Choice.</b> One <code>firstFit</code> value, or one label row of an
+          axis with <code>label.angle: "auto"</code>. The row's alternatives are
+          0&deg;, 45&deg;, 90&deg; and, for a category row only, hidden.
+        </li>
+        <li>
+          <b>Straightline spec.</b> The spec with every choice replaced by one
+          of its alternatives. The literal engine lays them out in order. The
+          choice met later gives way first, so the specs are in the order of
+          their list of picks, e.g. [0,0,0], [0,0,1], and so on.
+        </li>
+        <li>
+          <b>Try.</b> One build and layout of one straightline spec, then the
+          check. The check passes when nothing is drawn past the render's size
+          and no two labels overlap.
+        </li>
+        <li>
+          <b>Prefix.</b> The picks of the first n choices. The specs that share
+          a prefix form a subtree of the list.
+        </li>
+        <li>
+          <b>Room.</b> The pixels the plot gets on an axis after the axes,
+          labels and legend take theirs. When the render gives the size and the
+          chart gives none, the plot takes what is left, so each label row's
+          depth changes the room.
+        </li>
+        <li>
+          <b>Relaxed probe.</b> A layout of a prefix with every choice past it
+          at its relaxation, the alternative that takes the least room and draws
+          no labels (a hidden row).
+        </li>
+      </ul>
+
+      <h2 id="measured">Every story with a choice, measured</h2>
+      <p>
+        I ran every story headlessly with the engine instrumented (723 at the
+        time, plus one hard case added after). 31 of them met a choice: 21 from
+        the library and 10 hard cases written for this note. For each of the 31,
+        the instrumented engine laid out every straightline spec and recorded
+        each spec's score, label boxes and overlapping pairs. It still drew the
+        literal pick. The table below is that run. "One layout" is the median
+        time of one try after the first. "Literal" is the time of the tries the
+        literal engine lays out. "With ticks" counts the specs if each
+        continuous axis also had a tick choice with three alternatives, which is
+        a count on paper only.
+      </p>
+      <div class="stats" id="stats"></div>
+      <div class="figure">
+        <div class="key">
+          <span style="--c: var(--grey)">straightline specs</span
+          ><span style="--c: var(--ink)">literal tries</span
+          ><span style="--c: var(--blue)">relaxed probe</span>
+        </div>
+        <div id="spark"></div>
+        <div class="cap">
+          Layouts per story, on a log scale. Stories are sorted by their number
+          of straightline specs.
+        </div>
+      </div>
+      <div class="scroll">
+        <table class="stack" id="tbl">
+          <thead>
+            <tr>
+              <th>Story</th>
+              <th>Choices</th>
+              <th>Specs</th>
+              <th>Literal tries</th>
+              <th>Passed</th>
+              <th>One layout</th>
+              <th>Literal</th>
+              <th>With ticks</th>
+              <th>Relaxed probe</th>
+              <th>Best skipping</th>
+              <th>Row at a time</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p class="cap">
+        Times are in milliseconds in headless Chromium on a laptop, so only
+        their ratios mean much. "Row at a time" says whether settling one choice
+        at a time, as main's <code>"auto"</code> did before #1488, draws the
+        same chart. A mark means it does not.
+      </p>
+
+      <h2 id="hard">The hard cases</h2>
+      <div class="cards">
+        <div class="card">
+          <h3><code>"auto"</code> on a grouped axis with a y axis</h3>
+          <div class="pair">
+            <div class="figure">
+              <img
+                src="IMG:auto-literal"
+                alt="The chart at 420 by 260 with product labels hidden."
+              />
+              <div class="cap">
+                420 by 260. Pick [hidden, 0&deg;, 0&deg;] at try 37 of 48.
+              </div>
+            </div>
+            <div class="figure">
+              <img
+                src="IMG:auto-short"
+                alt="The chart at 420 by 160 with both x rows hidden and y labels slanted and overlapping."
+              />
+              <div class="cap">
+                420 by 160. Nothing passes, so all 48 are laid out and the least
+                score is drawn.
+              </div>
+            </div>
+          </div>
+          <pre><code class="language-javascript">CODE:auto</code></pre>
+          <p>
+            The three choices are the product row, the region row and the y row.
+            At 420 by 260 no spec with the product row at 0&deg;, 45&deg; or
+            90&deg; passes. At 90&deg; the products fit, but the row is so deep
+            that the y labels overlap at every angle. So the first passing spec
+            hides the products, and the legend names them.
+          </p>
+        </div>
+        <div class="card">
+          <h3>Captions, axes and an angle</h3>
+          <div class="pair">
+            <div class="figure">
+              <img
+                src="IMG:captions-axes-angle"
+                alt="Bar chart of fish per lake with slanted lake labels and no captions."
+              />
+              <div class="cap">
+                200 by 300. Pick [axes, no captions, 45&deg;] at try 4 of 8.
+              </div>
+            </div>
+            <div class="figure">
+              <img
+                src="IMG:two-choices"
+                alt="TwoChoices story: bars with axes and no captions."
+              />
+              <div class="cap">
+                TwoChoices, 275 by 300. Pick [axes, no captions] at try 2 of 4.
+              </div>
+            </div>
+          </div>
+          <pre><code class="language-javascript">CODE:captions</code></pre>
+          <p>
+            The angle choice exists only in the specs that draw axes, so this
+            spec stands for 3 &times; 2 + 2 = 8 straightline specs. None of the
+            choices here has a relaxation, so the relaxed probe skips nothing,
+            and the literal 4 tries stay 4.
+          </p>
+        </div>
+        <div class="card">
+          <h3>A <code>firstFit</code> inside a component body</h3>
+          <div class="figure">
+            <img src="IMG:per-item6" alt="Six small narrow cards in a row." />
+            <div class="cap">
+              Six cards at 100 by 40. Nothing passes, so all 2<sup>6</sup> = 64
+              specs are laid out.
+            </div>
+          </div>
+          <pre><code class="language-javascript">CODE:peritem</code></pre>
+          <p>
+            The body runs once per item, so each card is its own choice (#1490).
+            Measured: 4 cards 16 layouts, 6 cards 64, 8 cards 256 (205 ms). When
+            the value is written once outside the body, it is one shared choice
+            and takes 2 layouts. No design below makes the per-item form cheap.
+            The fix is the decision in #1490, with a limit on tries as the
+            guard.
+          </p>
+        </div>
+        <div class="card">
+          <h3>Tick choices on both axes plus an angle</h3>
+          <p>
+            GoFish has no tick count option yet, so this case is counted on
+            paper. A tick choice with three alternatives per continuous axis
+            multiplies the specs by 3 for each axis. The grouped chart above
+            goes from 48 to 144 specs. A chart with continuous x and y and an
+            angle choice on each axis has 3 &times; 3 &times; 3 &times; 3 = 81.
+            The "With ticks" column gives the count for every measured story. A
+            tick choice fits the recommended design if its relaxation is the
+            fewest ticks, because fewer tick labels take less room and overlap
+            less.
+          </p>
+          <h3><code>bestFit</code> with a cost</h3>
+          <p>
+            <code>bestFit</code> must find the least cost, so it cannot stop at
+            the first pass. The literal form lays out every spec: 48 for the
+            grouped chart, 256 for eight cards. To skip anything, it needs a
+            lower bound on the cost of a whole subtree. The relaxed probe gives
+            one when the cost cannot drop as labels are added and room is taken
+            away. That is the same law the recommended design rests on. On the
+            one story here where nothing passes, the probe's bound was too loose
+            to skip anything (see the fallback below), so this is the weak part
+            of the design.
+          </p>
+        </div>
+      </div>
+
+      <h2 id="coupling">Which choices affect each other</h2>
+      <p>
+        All label rows in one chart affect each other through the room, unless
+        the chart has a size of its own. Two rows never overlap each other
+        directly. In all 4,803 overlapping pairs recorded over every spec of
+        every story, both labels were in the same row. A row affects another row
+        only by taking room from the plot. Here is how it works:
+      </p>
+      <ul>
+        <li>
+          Turning the x labels makes their row deeper, so the plot is shorter,
+          the y scale is smaller and the y ticks are closer. In AngleNarrow,
+          turning the fruit names to 45&deg; moves the y label 0 from y = 207 to
+          y = 165.9. In AutoGroupedWithY, [hidden, 0&deg;, 0&deg;] passes, while
+          [hidden, 45&deg;, 0&deg;] fails with 14 overlapping y pairs, because
+          slanting the region row shrinks the y labels' span from 207 to 191 px.
+        </li>
+        <li>
+          Turning the y labels changes how wide their row is, and so how much
+          room x has. In AutoGroupedWithYTall, where only the product row fails,
+          its overlap area changes with the y angle (5117, 5225 and 5095
+          px&sup2;), although the pass or fail of that row does not.
+        </li>
+      </ul>
+      <p>
+        When the chart has its own <code>w</code> and <code>h</code>, as in the
+        BarAxesPermutations stories and the Vega-Lite grouped bar chart, the
+        plot's size is fixed and the labels hang outside it. In 8 of those
+        stories no x choice ever moved a y label. In the two where the product
+        row ends up hidden, the y labels did move with the x choice, and I did
+        not trace why. So "cannot affect each other" is true for rows of a chart
+        with its own size, and false for rows of a chart that takes the render's
+        size.
+      </p>
+      <p>
+        This disagrees with the axes essay
+        (<code>apps/docs/docs/internals/frontend/axes.md</code>, section
+        "Automatic label angle"). It says a label's angle "only changes how far
+        the labels hang into the margin". That is true of the x scale's bar
+        widths, but at the render's size the margin comes out of the plot, so
+        the angle also changes the y scale.
+      </p>
+      <p>
+        The coupling has one useful property. It goes through a single number
+        per axis, the room, and in the data more room never added an overlap. I
+        checked this in all 633 places where hiding a category row is one of the
+        specs: the spec with the row hidden never had an overlap or an overflow
+        that the spec with the row shown did not have. I call this the room law.
+        A row's pass or fail depends on its own pick and on the room, and the
+        room only shrinks as rows take theirs.
+      </p>
+      <p>
+        Whether the check passes depends on far fewer choices than the geometry
+        does. From the full table, the overlaps in the product row of
+        AutoGroupedWithY are decided by the product row's pick alone, even
+        though every product label moves with all three picks. The y overlaps
+        are decided by all three picks. An engine that tracks geometry learns
+        that everything depends on everything. An engine that knows how the
+        outcome depends on the picks could skip far more. That gap is why the
+        designs below differ so much.
+      </p>
+
+      <h2 id="designs">Candidate designs</h2>
+
+      <h3>
+        1. Conflict-directed skipping
+        <span class="verdict no"
+          >exact, but skips nothing when tracking geometry</span
+        >
+      </h3>
+      <p>
+        The idea comes from constraint solvers. When a try fails, the engine
+        names the labels that overlap. If those labels' boxes depend only on a
+        subset S of the choices, then every spec with the same picks on S fails
+        too, so the engine can skip it. Prosser's conflict-directed backjumping
+        (1993) does this for constraint problems, and since the skipped region
+        has no solutions, the first solution found is the same as plain search
+        in the same order.
+      </p>
+      <p>The dependency has to come from somewhere. Two ways to get it:</p>
+      <ul>
+        <li>
+          Recorded reads. Tag every size and position with the set of choices it
+          was computed from, through build, the size fold and the scale solve.
+          Each spec gives sound sets. But every row's labels depend on every
+          room-taking choice, so with this tracking, skipping saves nothing on
+          any measured story ("geometry" column in the results: 37, 25 and 13
+          layouts on the hard cases, the same as literal). It also needs a tag
+          set on every number in the solver.
+        </li>
+        <li>
+          Comparing two runs. Change one choice and see what moves. That is not
+          sound. A choice can leave a box in place for one setting of the others
+          and move it for another.
+        </li>
+      </ul>
+      <p>
+        With perfect knowledge of how the outcome depends on the picks, skipping
+        would lay out 15, 3 and 2 specs instead of 37, 25 and 13. That is the
+        orange bar in the first figure. No engine has that knowledge ahead of
+        time. The relaxed probe below gets part of it from one extra layout.
+      </p>
+      <p>
+        For <code>bestFit</code>: skipping on failure does not help, because a
+        failing spec can still have the least cost.
+      </p>
+
+      <h3>
+        2. Settling one choice at a time
+        <span class="verdict no">not exact</span>
+      </h3>
+      <p>
+        This is what main's <code>"auto"</code> did before #1488. Each row takes
+        its first angle at which its own labels do not overlap, with the rows
+        after it at their first alternative. It takes 2 to 5 layouts, but it
+        draws a different chart than the literal engine on these stories:
+      </p>
+      <ul>
+        <li>
+          LabelRecordHidden, which has a single choice. At 90&deg; the fruit
+          names fit, so a check of their row alone picks 90&deg;. But the turned
+          names make the plot short enough that the y labels overlap. The
+          literal engine hides the names.
+        </li>
+        <li>
+          AutoGroupedWithY. Row by row, the engine picks products at 90&deg; and
+          then the y angle with the fewest overlaps. The literal engine hides
+          the products and keeps everything else upright.
+        </li>
+      </ul>
+      <div class="pair">
+        <div class="figure">
+          <img
+            src="IMG:auto-sequential"
+            alt="Row-at-a-time pick: product labels vertical, y labels turned and crowded."
+          />
+          <div class="cap">
+            Row at a time: products at 90&deg;, y labels turned and overlapping.
+          </div>
+        </div>
+        <div class="figure">
+          <img
+            src="IMG:auto-literal"
+            alt="Literal pick: products hidden, all upright."
+          />
+          <div class="cap">
+            Literal engine: products hidden, everything else upright.
+          </div>
+        </div>
+      </div>
+      <p>
+        It agrees with the literal engine exactly when no row's pick changes the
+        room any later row's check sees. That holds for a chart with its own
+        size, and it does not hold at the render's size. Plotly's
+        <code>autotickangles</code> is the same kind of rule. It is an attribute
+        of each axis, and the docs say the angle is set to "the first angle in
+        this array that is large enough to prevent label overlap", with the
+        default <code>[0, 30, 90]</code>.
+      </p>
+
+      <h3>
+        3. The relaxed probe
+        <span class="verdict">exact under the room law; recommended</span>
+      </h3>
+      <p>
+        The engine runs the literal order. After a straightline spec fails, it
+        looks for the shortest prefix of that spec whose relaxed probe also
+        fails. Under the room law, a failing probe means that every spec with
+        that prefix fails, because giving the undecided rows back their labels
+        and their room can only add overlaps. So the engine skips the whole
+        subtree. A prefix is probed at most once.
+      </p>
+      <pre><code class="language-typescript">CODE:sketch</code></pre>
+      <ul>
+        <li>
+          <b>What it assumes.</b> The room law: taking a row's labels away, or
+          giving the plot more room, never adds an overlap or an overflow. It
+          held in all 633 comparisons. It is a property of the layout, not
+          something the engine can check, so the test suite should check it by
+          running the literal engine as the oracle on every story with a choice.
+        </li>
+        <li>
+          <b>When it may skip.</b> Only when every choice after the prefix has a
+          relaxation. A category row has one, which is hidden. A continuous row
+          needs one that is not drawable today, which is a phantom row that
+          takes the least room of any of its angles and draws no labels. In the
+          simulation, I stood in for the phantom by probing each of the row's
+          angles with its labels left out of the check. A plain
+          <code>firstFit</code> over marks or options has no relaxation, so the
+          engine lays it out as today.
+        </li>
+        <li>
+          <b>Same pick as the literal engine.</b> On a pass: every spec the
+          engine skips is in a subtree whose probe failed, and by the room law
+          each of them fails. So the first spec that passes is the same. When
+          nothing passes, the engine opens each skipped subtree again unless its
+          probe's score already loses to the best spec found. The probe's score
+          is a lower bound on every score in its subtree, by the same law. The
+          simulation made the same pick on all 31 stories.
+        </li>
+        <li>
+          <b>Cost.</b> 21, 9 and 5 layouts on the three passing hard cases
+          instead of 37, 25 and 13, and never more than literal on any story.
+          Probing only after a failure keeps the stories whose first spec passes
+          at 1 layout. Probing before every descent costs 2 or 3 layouts on
+          those stories. On the story where nothing passes, it saves nothing (48
+          of 48), because the bound has zero overlap area for the ignored y row,
+          and the score compares area before pairs.
+        </li>
+        <li>
+          <b>For <code>bestFit</code>.</b> This is branch and bound. Skip a
+          subtree when its probe's cost is no less than the best cost found. It
+          needs a cost that cannot drop as labels and room are added, and a
+          tighter bound than the one above. A phantom continuous row would make
+          the bound tighter.
+        </li>
+      </ul>
+
+      <h3>
+        4. Frontiers of measures
+        <span class="verdict no">no measure for labels yet</span>
+      </h3>
+      <p>
+        Bernardy's printer and the pretty expressive printer of Porncharoenwase,
+        Pombrio and Torlak (OOPSLA 2023) never lay out each combination. Each
+        subdocument resolves to a set of measures. A measure is the length of
+        the last line, the cost and the choiceless document. A measure dominates
+        another "when both the cost and the last length of m<sub>a</sub> are no
+        worse than those of m<sub>b</sub>", so the dominated one is dropped, and
+        the set left is a Pareto frontier. Results are memoized per document and
+        printing context. That works because the cost factory obeys laws, e.g.
+        text placed further right never costs less, and costs add in a way that
+        keeps their order.
+      </p>
+      <p>
+        The same idea here would summarize each row alternative by the room it
+        takes and the least room at which it passes, then combine those numbers
+        with no layout. GoFish has neither number today. A label row is
+        elaborated inside each group and checked on the whole finished chart,
+        because a label under one group can hit a label under another (axes
+        essay, "Why the whole chart is the unit"). The silhouette note (<code
+          >notes/design/silhouette-interface.md</code
+        >
+        on main) proposes this summary for composition in general, with the laws
+        that keep choice pruning sound. It is the right long-term home, but it
+        does not exist yet. The relaxed probe needs no new summary.
+      </p>
+
+      <h3>
+        5. A limit on tries
+        <span class="verdict">the guard under any design</span>
+      </h3>
+      <p>
+        No exact design makes the nothing-passes case cheaper on these stories,
+        and the per-item case has 2<sup>n</sup> specs whatever the engine does.
+        A limit, e.g. 64 layouts, with a <code>[gofish:layout]</code> warning
+        that names the choices, keeps every render bounded. Prettier's docs make
+        the same call about <code>conditionalGroup</code>, which tries its
+        states in order and takes the first that fits: it "should be used as
+        last resort as it triggers an exponential complexity when nested".
+      </p>
+
+      <h2 id="memo">Memoization</h2>
+      <p>
+        Memoizing makes each try cheaper, and skipping makes fewer tries, so the
+        two multiply. On the measured stories, skipping gives more. I took the
+        share of each pass from the engine's own pass timer
+        (<code>src/ast/perf.ts</code>), averaged over all tries of all 31
+        stories:
+      </p>
+      <div class="bars" id="passbars"></div>
+      <p>
+        A memo is sound only if its key holds everything the result depends on:
+      </p>
+      <pre><code class="language-typescript">CODE:memo</code></pre>
+      <ul>
+        <li>
+          <b>The built subtree of an alternative</b> (build, 10%). Its key is
+          the subtree's spec and the picks its build read. A rebuild from a
+          different pick shares every subtree that read none of the changed
+          choices. That saves at most about 10% today.
+        </li>
+        <li>
+          <b>The data passes</b> (domains and color scales, 7%). A label angle
+          does not change a domain, so these are the same in every try of an
+          <code>"auto"</code> chart. A <code>firstFit</code> over marks or
+          options can change them, so the key needs the picks these passes read.
+        </li>
+        <li>
+          <b>A label row's boxes for an angle and a scale</b> (part of axes,
+          15%). The key needs the row, the angle, the tick values and the room
+          on its axis. The room changes in almost every try of a chart at the
+          render's size, so this would hit only for rows of a chart with its own
+          size.
+        </li>
+        <li>
+          <b>A subtree's layout for a given room and scale</b> (size fold and
+          solve, 67%). This is most of the cost, and the room changes in nearly
+          every try. The engine also writes each node's box once (the bbox
+          ledger, see the axes essay), so a laid-out subtree cannot be reused as
+          it is. Reuse would mean copying it or laying it out into a fresh
+          ledger.
+        </li>
+        <li>
+          <b>The score contribution of a part</b> (score, 1%). It is too cheap
+          to memoize.
+        </li>
+      </ul>
+      <p>
+        So memoization saves at most about 17% per try without new layout
+        machinery, and about 30% with row memos for charts with their own size.
+        On AutoGroupedWithY, the relaxed probe alone goes from 37 to 21 layouts,
+        which is 43% fewer. Both together would be about 21 &times; 0.83, about
+        17 layout equivalents. Josh's "memoize some choices" does have one place
+        where it pays: the relaxed probe memoizes each prefix's probe and each
+        spec's result, so a spec is never laid out twice. That is already
+        counted in the numbers above.
+      </p>
+
+      <h2 id="rec">Recommendation</h2>
+      <p>
+        Keep the literal engine as the definition and the test oracle. Add the
+        relaxed probe after each failure, for choices that have a relaxation:
+        category rows now, a phantom continuous row and tick choices later.
+        Check the pick against the literal engine on every story in the test
+        suite, which also tests the room law. Add a limit on tries with a
+        warning as the guard. Leave memoization until the layout can be reused,
+        except the cheap build and data reuse if profiling later shows it.
+      </p>
+
+      <div class="fork">
+        <h3>
+          Should a relaxation be part of the public <code>firstFit</code>?
+        </h3>
+        <p>
+          Today only built-in choices have one: an <code>"auto"</code> row, and
+          later a tick choice. A user's
+          <code>firstFit([withCaptions, withoutCaptions])</code> could declare
+          that its last alternative is the relaxation, e.g.
+          <code>firstFit([a, b], { relax: b })</code>, and the engine could then
+          skip subtrees on it. It would make the captions case faster, but it
+          adds an option users must get right, since a wrong relaxation makes
+          the pick wrong.
+        </p>
+        <p>
+          My pick: keep relaxation internal for now, and add it to
+          <code>firstFit</code> only if a real chart needs it.
+        </p>
+      </div>
+
+      <div class="fork">
+        <h3>
+          When nothing passes, is the least score over all specs worth its cost?
+        </h3>
+        <p>
+          Today the fallback draws the least score over all specs, so the 420 by
+          160 chart above lays out all 48. With a limit of 64, it still does. A
+          smaller limit would make the fallback draw the least score among the
+          specs tried, which is not always the same chart. The other option is
+          to keep the exact fallback and accept 48 layouts, about 390 ms here.
+        </p>
+        <p>
+          My pick: keep the exact fallback under a limit of 64 that warns, and
+          revisit this once the tick default lands, since tick choices triple
+          the counts.
+        </p>
+      </div>
+
+      <h2 id="appendix">Method, limits and sources</h2>
+      <h3>How this was measured and checked</h3>
+      <ul>
+        <li>
+          The instrumented engine is on the branch
+          <code>firstfit-engine-note</code>, in <code>choice/firstFit.ts</code>,
+          <code>choice/score.ts</code> and <code>gofish.tsx</code>. With
+          <code>__FF_EXHAUSTIVE</code> set, it lays out every straightline spec
+          and logs each spec's picks, timings, pass timings, score, overflow,
+          label boxes and overlapping pairs. It still returns the literal pick.
+          <code>tests/scripts/ff-measure.ts</code> runs every story headlessly
+          and saves the logs.
+        </li>
+        <li>
+          <code>proposals/firstfit-engine/analyze.py</code> reads the logs. It
+          checks that the recorded literal pick and try count match a replay of
+          the literal rule. Then it simulates each candidate engine on the full
+          table and compares its pick with the literal pick. The results are in
+          <code>results.json</code>.
+        </li>
+        <li>
+          The hard cases are in
+          <code>stories/forwardsyntax/FirstFitEngineNote.stories.tsx</code> on
+          that branch only.
+        </li>
+      </ul>
+      <h3>What I could not verify</h3>
+      <ul>
+        <li>
+          The relaxed probe is checked as a simulation on the full tables, not
+          as engine code. In these stories every probe is itself a straightline
+          spec (a hidden row is a real alternative), so the simulation reads its
+          result from the table. An engine prototype needs a relaxation step in
+          <code>Straightline</code> and a phantom continuous row, which
+          elaboration does not have. Elaboration throws if a continuous row is
+          hidden (<code>axes/elaborate.tsx</code>,
+          <code>resolvedLabelRotation</code>).
+        </li>
+        <li>
+          The room law is checked on 633 comparisons from these stories, not
+          proved. One case could break it: a <code>.label()</code> caption that
+          moves toward an axis label as the plot grows. No story does this.
+        </li>
+        <li>
+          The memoization savings come from pass timings, not from built memos.
+        </li>
+        <li>
+          The <code>bestFit</code> counts are the literal counts. There is no
+          cost function to measure yet.
+        </li>
+        <li>
+          Apple's ViewThatFits page did not load as text, and Vega's label
+          transform page does not describe its search, so neither is cited.
+        </li>
+      </ul>
+      <h3>Sources I read</h3>
+      <ul>
+        <li>
+          Porncharoenwase, Pombrio and Torlak, "A Pretty Expressive Printer",
+          OOPSLA 2023, arXiv 2310.01530: sections 6.1 to 6.3 (measures,
+          domination, measure sets), Figure 6 (cost factory contracts), section
+          8.3, and the related work on Bernardy (2017).
+        </li>
+        <li>
+          Prettier, <code>commands.md</code>, <code>conditionalGroup</code>.
+        </li>
+        <li>
+          Plotly, layout.xaxis reference, <code>tickangle</code> and
+          <code>autotickangles</code>.
+        </li>
+        <li>
+          Wikipedia, "Backjumping", on conflict-directed backjumping (Prosser
+          1993).
+        </li>
+        <li>
+          Wikipedia, "Knuth&ndash;Plass line-breaking algorithm". It says only
+          that the method is a dynamic program over break points, so I do not
+          rely on it.
+        </li>
+        <li>
+          GoFish: <code>notes/design/silhouette-interface.md</code> on main, and
+          <code>apps/docs/docs/internals/frontend/axes.md</code>.
+        </li>
+      </ul>
+    </main>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/typescript.min.js"></script>
+    <script>
+      {
+        const ROWS = DATA_ROWS;
+        const PASSES = DATA_PASSES;
+        const esc = (s) =>
+          String(s).replace(
+            /[&<>"']/g,
+            (c) =>
+              ({
+                "&": "&amp;",
+                "<": "&lt;",
+                ">": "&gt;",
+                '"': "&quot;",
+                "'": "&#39;",
+              })[c]
+          );
+        const hero = [
+          ["AutoGroupedWithY", "420 by 260"],
+          ["AutoGroupedWithYTall", "420 by 400"],
+          ["AutoGroupedWithYWide", "900 by 400"],
+          ["AutoGroupedWithYShort", "420 by 160, nothing passes"],
+        ];
+        const bar = (label, n, max, cls) =>
+          `<div class="row"><span>${esc(label)}</span><div class="track"><div class="fill ${cls}" style="width:${(100 * n) / max}%"></div></div><span class="n">${n}</span></div>`;
+        document.getElementById("herobars").innerHTML = hero
+          .map(([name, size]) => {
+            const r = ROWS.find((x) => x.name === name);
+            return `<div class="bar"><h4>${esc(size)}</h4>${bar("literal", r.literal, 48, "k-lit")}${bar("relaxed probe", r.relaxed, 48, "k-rel")}${bar("best skipping", r.oracle, 48, "k-orc")}</div>`;
+          })
+          .join("");
+        const sum = (k) => ROWS.reduce((a, r) => a + r[k], 0);
+        const ones = ROWS.map((r) => r.oneMs).sort((a, b) => a - b);
+        document.getElementById("stats").innerHTML = [
+          [ROWS.length, "stories meet a choice"],
+          [sum("specs"), "straightline specs in all"],
+          [sum("literal"), "layouts, literal engine"],
+          [sum("relaxed"), "layouts, relaxed probe"],
+          [ones[Math.floor(ones.length / 2)] + " ms", "median one layout"],
+          [
+            Math.max(...ROWS.map((r) => r.literalMs)).toFixed(0) + " ms",
+            "slowest render",
+          ],
+        ]
+          .map(([v, l]) => `<div><b>${esc(v)}</b>${esc(l)}</div>`)
+          .join("");
+        document.querySelector("#tbl tbody").innerHTML = ROWS.map(
+          (r) =>
+            `<tr><td>${esc(r.name)}</td><td>${r.choices}</td><td>${r.specs}</td><td>${r.literal}</td><td>${r.passed ? "yes" : "no"}</td><td>${r.oneMs}</td><td>${r.literalMs.toFixed(0)}</td><td>${r.withTicks}</td><td>${r.relaxed}</td><td>${r.oracle}</td><td class="${r.seqSame ? "" : "diff"}">${r.seqSame ? "same" : "differs"}</td></tr>`
+        ).join("");
+        document.getElementById("passbars").innerHTML =
+          `<div class="bar">${PASSES.map(([k, v]) => bar(k, v, 100, k.startsWith("size") ? "k-orc" : "k-rel")).join("")}</div>`;
+        document
+          .getElementById("passbars")
+          .querySelectorAll(".n")
+          .forEach((n) => (n.textContent += "%"));
+        const spark = document.getElementById("spark");
+        const draw = () => {
+          const W = spark.clientWidth,
+            H = 170,
+            pad = 28;
+          const rows = [...ROWS].sort(
+            (a, b) => a.specs - b.specs || a.literal - b.literal
+          );
+          const y = (v) =>
+            H - pad - (Math.log2(v) / Math.log2(256)) * (H - pad - 10);
+          const bw = (W - 40) / rows.length;
+          let s = `<svg width="${W}" height="${H}" role="img" aria-label="Layouts per story on a log scale">`;
+          for (const t of [1, 4, 16, 64, 256])
+            s += `<line x1="36" x2="${W}" y1="${y(t)}" y2="${y(t)}" stroke="var(--line)"/><text x="30" y="${y(t) + 4}" text-anchor="end" font-size="12" fill="var(--muted)">${t}</text>`;
+          rows.forEach((r, i) => {
+            const x = 40 + i * bw;
+            s += `<rect x="${x + 1}" y="${y(r.specs)}" width="${Math.max(2, bw - 3)}" height="${H - pad - y(r.specs)}" fill="var(--grey)"><title>${esc(r.name)}: ${r.specs} specs, ${r.literal} literal, ${r.relaxed} relaxed</title></rect>`;
+            s += `<line x1="${x + 1}" x2="${x + bw - 2}" y1="${y(r.literal)}" y2="${y(r.literal)}" stroke="var(--ink)" stroke-width="2"/>`;
+            s += `<circle cx="${x + bw / 2 - 0.5}" cy="${y(r.relaxed)}" r="3" fill="var(--blue)"/>`;
+          });
+          s += `<text x="40" y="${H - 8}" font-size="12" fill="var(--muted)">31 stories, fewest specs on the left</text></svg>`;
+          spark.innerHTML = s;
+        };
+        const ro = new ResizeObserver(draw);
+        ro.observe(spark);
+        document.querySelectorAll("pre").forEach((pre) => {
+          const b = document.createElement("button");
+          b.className = "copy";
+          b.textContent = "Copy";
+          b.addEventListener("click", () =>
+            navigator.clipboard
+              .writeText(pre.innerText.replace(/^Copy/, ""))
+              .then(
+                () => (b.textContent = "Copied"),
+                () => (b.textContent = "Copy failed")
+              )
+          );
+          pre.prepend(b);
+        });
+        if (window.hljs)
+          document
+            .querySelectorAll("pre code")
+            .forEach((c) => hljs.highlightElement(c));
+      }
+    </script>
+  </body>
+</html>

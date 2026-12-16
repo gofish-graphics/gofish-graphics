@@ -1,0 +1,28 @@
+// The literal engine, with one change: after a straightline spec fails,
+// skip the largest subtree around it whose relaxed probe also fails.
+async function firstPassing(run: Run, score: ScoreFn, passes: Check) {
+  const skipped: { prefix: number[]; bound: Score }[] = [];
+  const probes = new Map<string, Probe>(); // a prefix is probed once
+  for (let line = new Straightline(); line; line = line.next()) {
+    if (skipped.some((s) => startsWith(line.prefix, s.prefix))) continue;
+    const result = await run(line);
+    if (passes(score(result))) return result;
+    // Shortest prefix first: the shorter it is, the more specs it skips.
+    for (let n = 1; n < line.taken.length; n++) {
+      const prefix = line.taken.slice(0, n);
+      const probe = await probeOnce(probes, prefix, () =>
+        // Choices past the prefix take their relaxation: a category row is
+        // hidden, a tick row is dropped. A choice with no relaxation makes
+        // the probe unusable, and nothing is skipped on its account.
+        run(line.relaxedAfter(n)),
+      );
+      if (probe.usable && !passes(score(probe.result))) {
+        skipped.push({ prefix, bound: score(probe.result) });
+        break;
+      }
+    }
+  }
+  // Nothing passed: open every skipped subtree whose bound does not
+  // already lose to the best spec found, then draw the least score.
+  return leastScore(skipped);
+}

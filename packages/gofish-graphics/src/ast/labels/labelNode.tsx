@@ -363,7 +363,11 @@ export function LabelText(opts: LabelNodeOptions): LabelNode {
     []
   );
   const label = { node, state, metrics, halfSize };
-  labelNodes.set(node, { ...label, onPage: opts.moves !== undefined });
+  labelNodes.set(node, {
+    ...label,
+    onPage: opts.moves !== undefined,
+    text: opts.text,
+  } as any);
   return label;
 }
 

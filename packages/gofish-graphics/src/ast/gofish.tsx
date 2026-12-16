@@ -1361,7 +1361,9 @@ export async function runLayout(
               "chart builder or a mark (.render(...)), or pass a component " +
               "thunk to gofish()."
           );
+        const tb0 = performance.now();
         const rebuilt = await first.rebuild(line);
+        (globalThis as any).__ffTry.buildMs = performance.now() - tb0;
         // The render's interaction runtime is not part of the spec: the
         // render terminal adds it to the options after the first resolve
         // (`renderWithInteraction`), so every straightline spec keeps it.
@@ -1374,11 +1376,19 @@ export async function runLayout(
       // A node built by hand met no choice while it was built; a choice
       // made in its layout is still one of its straightline spec.
       const built = tree.straightline ?? line;
+      const tl0 = performance.now();
       const data = await layoutOnce(
         straightline(surface.options, built),
         tree,
         built
       );
+      (globalThis as any).__ffTry.layoutMs = performance.now() - tl0;
+      (globalThis as any).__ffTry.perf = {
+        ...((globalThis as any).__GOFISH_PERF__?.current?.labels ?? {}),
+      };
+      (globalThis as any).__ffTry.overflow = data.warnings
+        .filter((w) => w.kind === "fixed-overflow" || w.kind === "ink-overflow")
+        .map((w) => w.message);
       return { result: data, line: built };
     },
     scoreLayout,

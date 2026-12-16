@@ -33,6 +33,8 @@ const EPS = 1e-6;
  * (as `Text` and the label node apply it) about `pivot`.
  */
 export type LabelBox = {
+  /** [ff-stats] a key stable across straightline specs. */
+  key?: string;
   pivot: [number, number];
   rotate: number;
   rel: BoundingBox;
@@ -64,6 +66,12 @@ function inRootFrame(n: GoFishNode, local: [number, number]): [number, number] {
 export function collectLabelBoxes(root: GoFishNode): LabelBox[] {
   const out: LabelBox[] = [];
   let skipped = 0;
+  const seen = new Map<string, number>();
+  const keyOf = (base: string) => {
+    const i = seen.get(base) ?? 0;
+    seen.set(base, i + 1);
+    return `${base}#${i}`;
+  };
   // A box with a coordinate that is not finite would never overlap
   // anything, so it is skipped out loud instead of passing silently.
   const push = (b: LabelBox) => {
@@ -87,6 +95,7 @@ export function collectLabelBoxes(root: GoFishNode): LabelBox[] {
         // is not seen here (#1491).
         const [x, y] = n.intrinsicDims ?? [];
         push({
+          key: keyOf(`label:${(label as any).text ?? ""}`),
           pivot: inRootFrame(n, [
             x ? x.min! + x.size! / 2 : 0,
             y ? y.min! + y.size! / 2 : 0,
@@ -103,6 +112,9 @@ export function collectLabelBoxes(root: GoFishNode): LabelBox[] {
         // The pivot is the glyph anchor, which sits `glyphDy` below the
         // text's origin (its box's start edge).
         push({
+          key: keyOf(
+            `axis${n.axisLabel.dim}.${n.axisLabel.depth}:${String(n.args?.text ?? "")}`
+          ),
           pivot: inRootFrame(n, [
             0,
             (n.renderData?.glyphDy as number | undefined) ?? 0,
@@ -171,6 +183,12 @@ function boxOverlap(
  */
 export function scoreLabels(labels: readonly LabelBox[]): [number, number] {
   const screen = labels.map((b) => ({ b, box: boxIn(b, 0) }));
+  const info = (globalThis as any).__ffScoreInfo;
+  if (info)
+    for (const { b, box } of screen)
+      info.labels[b.key ?? "?"] = [box.minX, box.minY, box.maxX, box.maxY].map(
+        (v) => Math.round(v * 10) / 10
+      );
   // Sweep along screen x: once a box starts past the current one's widened
   // end, no later box (sorted by start) can touch it.
   screen.sort((a, b) => a.box.minX - b.box.minX);
@@ -189,6 +207,7 @@ export function scoreLabels(labels: readonly LabelBox[]): [number, number] {
       }
       pairs++;
       area += o.area;
+      (globalThis as any).__ffScoreInfo?.pairs.push([a.b.key, b.b.key]);
     }
   }
   return [area, pairs];
