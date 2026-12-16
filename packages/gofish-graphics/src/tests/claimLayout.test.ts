@@ -10,6 +10,8 @@ import {
   spread,
   stack,
   rect,
+  scatter,
+  circle,
   enclose,
   selectAll,
   text,
@@ -521,6 +523,53 @@ async function main() {
       "the ring's outer edge is the canvas's edge",
       bands.length === 12 && Math.abs(reach - 100) < 0.5,
       `reaches ${reach} px from the center`
+    );
+  }
+
+  console.log("\n# a coord claims its content where the layout puts it");
+  {
+    // A scatter's positions are pinned: when its data starts above 0, the
+    // coord's map puts data 0 off the plot, and the content is claimed
+    // there, where it is laid out. The plot solved from that claim is the
+    // one the content is laid out in: the polar chart fills its room, and
+    // the wavy one draws its dots where it draws the same data moved to
+    // start at 0 (whose data 0 is on the plot).
+    const scatterIn = (coord: any, shift: number) =>
+      chart(
+        [
+          { x: 50, y: 50 },
+          { x: 60, y: 70 },
+          { x: 80, y: 100 },
+        ].map(({ x, y }) => ({ x: x - shift, y: y - shift })),
+        { coord, axes: true }
+      )
+        .flow(scatter({ x: "x", y: "y" }))
+        .mark(circle({ r: 3 }));
+    const { child } = await runLayout(
+      { w: 300, h: 300 },
+      scatterIn(Coord.polar(), 0).resolve()
+    );
+    const size = child.dims.map((d: any) => d.size);
+    check(
+      "polar: the chart fills its room",
+      Math.abs(Math.max(...size) - 300) < 1,
+      size
+    );
+    const dots = async (shift: number) =>
+      items(
+        await scatterIn(Coord.wavy(), shift).toDisplayList({ w: 300, h: 300 })
+      )
+        .filter((i: any) => i.kind === "ellipse")
+        .map((i: any) => [i.cx, i.cy]);
+    const [above, atZero] = [await dots(0), await dots(50)];
+    check(
+      "wavy: data from 50 draws as data from 0",
+      above.length === 3 &&
+        above.every(
+          ([x, y], i) =>
+            close(x, atZero[i][0], 0.5) && close(y, atZero[i][1], 0.5)
+        ),
+      { above, atZero }
     );
   }
 

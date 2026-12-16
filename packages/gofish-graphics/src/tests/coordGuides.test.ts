@@ -494,6 +494,32 @@ async function nestedAxes() {
     one.filter((t: string) => t === "4").length === 2,
     one
   );
+  // A nested chart's ordinal ticks read the keys of its content, not the
+  // key its parent gave the chart: sector "2" ticks its own band "2", not
+  // its window's middle, where the label would overlap band "2"'s and one
+  // of them be dropped. So every sector draws all three labels.
+  const keyed = await chart(
+    ["1", "2", "3"].map((k) => ({ k })),
+    { coord: Coord.clock({ innerRadius: 0.3 }), axes: false }
+  )
+    .flow(spread({ by: "k", dir: "theta", spacing: 0.05 }))
+    .mark(() =>
+      chart(
+        ["1", "2", "3"].map((c) => ({ c })),
+        { axes: { r: true, theta: false } }
+      )
+        .flow(spread({ by: "c", dir: "r", spacing: 0 }))
+        .mark(rect({ h: 20 }))
+    )
+    .toDisplayList({ w: 300, h: 300 });
+  const labels = textsOf(keyed);
+  check(
+    "nested: each sector ticks its own keys, not the key it was given",
+    ["1", "2", "3"].every(
+      (t) => labels.filter((l: string) => l === t).length === 3
+    ),
+    labels
+  );
 }
 
 await clock();

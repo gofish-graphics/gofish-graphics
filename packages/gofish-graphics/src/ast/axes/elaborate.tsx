@@ -1151,7 +1151,9 @@ function timeRows(
  * key→node for an ordinal axis. Walks the subtree collecting both explicit
  * `_ordinalKeyMap`s (set by operators like `table`, possibly on a descendant
  * when a wrapping layer owns the axis) and per-node `.key`s (set by faceting
- * operators). Shallower entries win on collision.
+ * operators). Shallower entries win on collision. The node's own `.key` is
+ * not collected: it names the node in its parent's axis, not a band of its
+ * own (a nested chart's key from the spread that holds it).
  */
 export function collectKeyMap(node: GoFishNode): Record<string, GoFishNode> {
   const out: Record<string, GoFishNode> = {};
@@ -1169,7 +1171,7 @@ export function collectKeyMap(node: GoFishNode): Record<string, GoFishNode> {
         if (!(k in out)) out[k] = n._ordinalKeyMap[k];
       }
     }
-    if (n.key !== undefined && !(n.key in out)) out[n.key] = n;
+    if (n !== node && n.key !== undefined && !(n.key in out)) out[n.key] = n;
   }
   return out;
 }

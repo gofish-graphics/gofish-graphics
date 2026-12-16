@@ -881,7 +881,8 @@ walks its content for such charts, stopping at a nested coord, and builds a
 guide set for each: the chart's options read per coordinate, its box on
 each axis as a window, and the frame it lays its content out in, so its
 ticks start at its data 0, and its ordinal ticks at the keys in its own
-content. A frame of σ 0 (a scope over one value) maps no data across the
+content, not the key its parent gave the chart (`collectKeyMap` skips the
+node it starts from). A frame of σ 0 (a scope over one value) maps no data across the
 box, so such a chart's guides read its own data instead. All the sets of one coord go through one
 `coordGuides` call, so a tick label that would overlap one placed by any
 set on the same coordinate is dropped, and the room they take is measured
