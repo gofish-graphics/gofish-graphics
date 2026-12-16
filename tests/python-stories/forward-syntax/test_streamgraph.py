@@ -14,7 +14,9 @@ LARGEST = [
     "Education and Health",
 ]
 AXES = {"x": {"title": False}}
-LEGEND = {"y": {"title": "unemployed (thousands)"}}
+# TODO(#1322): `Legend.bracket(title=...)` once the Legend family is in
+# Python; until then the member is written as its wire form.
+SCALES = {"count": {"legend": {"kind": "bracket", "title": "unemployed (thousands)"}}}
 
 
 def story_default():
@@ -27,7 +29,7 @@ def story_default():
             w=560,
             h=400,
             axes=AXES,
-            legend=LEGEND,
+            scales=SCALES,
         )
         .flow(stack(by="series", dir="y", baseline=Baseline.wiggle()))
         .mark(ribbon(x="date", h="count", fill="series")),

@@ -1591,7 +1591,7 @@ export const CHART_OPTIONS: FieldGroup = group({
   },
   legend: {
     type: t.ref("LegendOptions"),
-    doc: "Draw this chart's legend: a boolean for every entry, or per-entry options {color?, x?, y?}. A legend holds the guides of the scales that have no place in the plot: the color scale, and a length scale (the widths of a space with no origin, such as a streamgraph's thickness), which gets a bracket of a round amount. Scales that have positions get axes instead. Omitted, the color entry is drawn, and a length entry is drawn along a dimension whose axes the chart draws (`axes`): it stands in for that dimension's axis. Turned off, the marks keep their colors and sizes and only the entry is dropped.",
+    doc: "This chart's legend block: false draws none, and { side, align, title } places it. The block holds the legend of each scale the chart owns that has no place in the plot: a color scale, and a length scale (the widths of a space with no origin, such as a streamgraph's thickness). What each field's legend is, or false for none, is stated in its `scales` entry (`legend`). Omitted, every legend is drawn right of the plot, top-aligned, and a length's legend only along a dimension whose axes the chart draws: it stands in for that dimension's axis. Turned off, the marks keep their colors and sizes and only the legends are dropped.",
   },
   padding: {
     type: t.number,
@@ -1649,37 +1649,26 @@ export const OPTION_TYPES: Readonly<Record<string, FieldSpec>> = {
     type: BACKGROUND,
   },
   LegendOptions: {
-    doc: "Which legend entries to draw: a boolean for every entry; an object sets each on its own, and an entry left out keeps its default (the color entry is drawn, and a length entry is drawn along a dimension whose axes are drawn).",
+    doc: "A chart's legend block: a boolean draws it or not; an object places it. Each field's legend in it is stated in the field's `scales` entry (`legend`).",
     type: t.union(
       t.boolean,
       t.object({
-        color: {
-          type: t.boolean,
-          doc: "The color scale's entry: its swatches, or its colorbar for a gradient.",
+        side: {
+          type: t.enum("right", "left", "top", "bottom"),
+          doc: "The side of the chart the block is seated past. A block on the top or the bottom lays its legends and their items out in a row.",
         },
-        x: {
-          type: t.ref("LengthEntryOptions"),
-          doc: "The length entry of the scales along x that have no origin.",
+        align: {
+          type: t.enum("start", "center", "end"),
+          doc: "Where the block sits along its side: start is the top of a side column and the left of a row.",
         },
-        y: {
-          type: t.ref("LengthEntryOptions"),
-          doc: "The length entry of the scales along y that have no origin.",
-        },
-      })
-    ),
-  },
-  LengthEntryOptions: {
-    doc: "One length entry's options: a boolean draws it or not; an object sets its title.",
-    type: t.union(
-      t.boolean,
-      t.object({
         title: {
-          type: t.union(t.string, t.literal(false)),
-          doc: "The name after the amount, as in 2000 unemployed (thousands). A string sets it; false drops it. Omitted, the measure's name, as an axis title is.",
+          type: t.string,
+          doc: "A line of text that heads the block.",
         },
       })
     ),
   },
+
   AxisInterval: {
     doc: "One axis of a `dims` option as an interval: `size` is a size channel, `min`/`center`/`max` are position channels.",
     type: t.object({
@@ -1787,6 +1776,10 @@ export const OPTION_TYPES: Readonly<Record<string, FieldSpec>> = {
       font: {
         type: t.ref("Font"),
         doc: "The unit's font range, made by a call in the Font family: Font.styles(...), a table of named fonts for a unit of levels such as TextStyle, or Font.modular(...), a ratio for a numeric or ordered field. A Font.styles that leaves out a style, or a field of one, takes it from the Font.styles around it. A kind key takes none.",
+      },
+      legend: {
+        type: t.any,
+        doc: "The unit's legend: false for none, a member of the Legend family (Legend.swatches(), Legend.ramp(), Legend.bracket()), or a node to draw in its place. Omitted, the member its scale's kind draws by default. The chart that owns the unit's scale draws it in its legend block.",
       },
       size: {
         type: t.num({ exclusiveMin: 0, finite: true }),
@@ -2995,7 +2988,7 @@ export const COMBINATOR_MARKS: Record<string, ConstructDescriptor> = {
       },
       legend: {
         type: t.ref("LegendOptions"),
-        doc: "Draw the legend of the color scales this layer owns (`scales`), as a chart's `legend`. Ignored on a layer that owns none.",
+        doc: "The legend block of the color scales this layer owns (`scales`), as a chart's `legend`. Ignored on a layer that owns none.",
       },
       padding: {
         type: t.number,

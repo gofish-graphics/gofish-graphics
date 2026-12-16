@@ -258,28 +258,30 @@ turns them off, so with `axes={"y": False}` the length entry along y is not
 drawn either. A figure rendered without `chart()` draws no axes by default,
 and no length entries. The color entry is drawn either way.
 
-`legend` turns entries on or off. The marks keep their colors and sizes; only
-the legend goes away.
+Each field's legend is set in its `scales` entry, as `"legend"`: `False`
+for none, or a member of the legend family. The family is not in Python
+yet, so a member is written as its dict, `{"kind": "bracket", "title": ...}`
+(the kinds are `"swatches"`, `"ramp"` and `"bracket"`). A length scale is
+named by its measure (`count`), a color scale by its field (`species`). The
+chart's own `legend` places the block that holds them, or turns it off. The
+marks keep their colors and sizes; only the legend goes away.
 
-| Value                     | Draws                                                        |
-| ------------------------- | ------------------------------------------------------------ |
-| omitted (default)         | the color entry, and the length entries where axes are drawn |
-| `True`                    | every entry                                                  |
-| `False`                   | no entries                                                   |
-| `{"color": False}`        | the length entries, no color entry                           |
-| `{"y": False}`            | no length entry for the scales along y                       |
-| `{"y": {"title": "..."}}` | the length entry along y, its amount named by the title      |
-
-A key left out of the dict keeps its default.
+| Value                        | Draws                                                          |
+| ---------------------------- | -------------------------------------------------------------- |
+| omitted (default)            | every legend, right of the plot, top-aligned                   |
+| `True`                       | the same                                                       |
+| `False`                      | no legends                                                     |
+| `{"side", "align", "title"}` | the block on `side`, aligned along it by `align`, with a title |
 
 ```python
 chart(data, legend=False)
-chart(data, legend={"color": False})
-chart(rows, legend={"y": {"title": "unemployed (thousands)"}})
+chart(data, scales={"species": {"legend": False}})
+chart(rows, scales={"count": {"legend": {"kind": "bracket", "title": "unemployed (thousands)"}}})
+chart(data, legend={"side": "top"})
 ```
 
-The length entry's title is set on `legend`, not on `axes`: a dimension with
-no origin draws no axis, so `axes={"y": ...}` does not apply there.
+The length entry's title is set on its `legend`, not on `axes`: a dimension
+with no origin draws no axis, so `axes={"y": ...}` does not apply there.
 
 ## Scales
 

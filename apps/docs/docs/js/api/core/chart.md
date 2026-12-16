@@ -266,28 +266,34 @@ turns them off, so with `axes: { y: false }` the length entry along y is not
 drawn either. A figure rendered without `chart()` draws no axes by default,
 and no length entries. The color entry is drawn either way.
 
-`legend` turns entries on or off. The marks keep their colors and sizes; only
-the legend goes away.
+Each field's legend is set in its `scales` entry, as `legend`: `false` for
+none, or a member of the `Legend` family (`Legend.swatches()`,
+`Legend.ramp()`, `Legend.bracket()`), each of which takes a `title`. A
+length scale is named by its measure (`count`), a color scale by its field
+(`species`). A stated member is drawn even where the default would not be.
+The chart's own `legend` places the block that holds them, or turns it off.
+The marks keep their colors and sizes; only the legend goes away.
 
-| Value                     | Draws                                                        |
-| ------------------------- | ------------------------------------------------------------ |
-| omitted (default)         | the color entry, and the length entries where axes are drawn |
-| `true`                    | every entry                                                  |
-| `false`                   | no entries                                                   |
-| `{ color: false }`        | the length entries, no color entry                           |
-| `{ y: false }`            | no length entry for the scales along y                       |
-| `{ y: { title: "..." } }` | the length entry along y, its amount named by the title      |
-
-A key left out of the object keeps its default.
+| Value                    | Draws                                                          |
+| ------------------------ | -------------------------------------------------------------- |
+| omitted (default)        | every legend, right of the plot, top-aligned                   |
+| `true`                   | the same                                                       |
+| `false`                  | no legends                                                     |
+| `{ side, align, title }` | the block on `side`, aligned along it by `align`, with a title |
 
 ```ts
 chart(data, { legend: false });
-chart(data, { legend: { color: false } });
-chart(rows, { legend: { y: { title: "unemployed (thousands)" } } });
+chart(data, { scales: { species: { legend: false } } });
+chart(rows, {
+  scales: {
+    count: { legend: Legend.bracket({ title: "unemployed (thousands)" }) },
+  },
+});
+chart(data, { legend: { side: "top" } });
 ```
 
-The length entry's title is set on `legend`, not on `axes`: a dimension with
-no origin draws no axis, so `axes.y` does not apply there.
+The length entry's title is set on its `legend`, not on `axes`: a dimension
+with no origin draws no axis, so `axes.y` does not apply there.
 
 Turn the legend off when it would cost more than it explains: a map colored by
 72 species, where the swatch column would take more room than the map itself,

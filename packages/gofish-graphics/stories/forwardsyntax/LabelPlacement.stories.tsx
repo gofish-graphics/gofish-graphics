@@ -5,6 +5,7 @@ import { unemployment } from "../../src/data/unemployment";
 import {
   arrow,
   Baseline,
+  Legend,
   chart,
   circle,
   Constraint,
@@ -188,12 +189,17 @@ export const StreamgraphInteriorLabels: StoryObj = {
     const rows = unemployment.filter((d) =>
       largestIndustries.includes(d.series)
     );
-    chart(typed(rows, { values: { date: Unit.time() } }), { w: 560, h: 360 })
+    chart(typed(rows, { values: { date: Unit.time() } }), {
+      w: 560,
+      h: 360,
+      scales: {
+        series: { legend: false },
+        count: { legend: Legend.bracket({ title: "unemployed (thousands)" }) },
+      },
+    })
       .flow(stack({ by: "series", dir: "y", baseline: Baseline.wiggle() }))
       .mark(ribbon({ x: "date", h: "count", fill: "series" }).label("series"))
-      .render(container, {
-        legend: { color: false, y: { title: "unemployed (thousands)" } },
-      });
+      .render(container);
     return container;
   },
 };

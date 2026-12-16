@@ -55,6 +55,10 @@
       "types": "./dist/families/font.d.ts",
       "import": "./dist/font.js"
     },
+    "./legend": {
+      "types": "./dist/families/legend.d.ts",
+      "import": "./dist/legend.js"
+    },
     "./merge": {
       "types": "./dist/families/merge.d.ts",
       "import": "./dist/merge.js"

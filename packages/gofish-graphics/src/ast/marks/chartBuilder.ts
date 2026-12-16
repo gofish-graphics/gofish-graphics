@@ -51,6 +51,7 @@ import {
 } from "../../animation/install";
 import { wireOf } from "../wire";
 import { createName } from "../createName";
+import { DomainSource, lateNode, scaleAt } from "../legends/domainSource";
 
 /**
  * Sentinel chart-data for an empty `Chart()` scope used inside `.layer(...)`:
@@ -991,7 +992,33 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
   /** Build this chart's node: its nodes ({@link resolveNodes}) in its frame
    *  ({@link frameNodes}). */
   async resolve(): Promise<GoFishNode> {
+    const source = this.domainSource();
+    if (source !== undefined)
+      return this.dressNode(
+        await lateNode((stand) => this.overDomainRows(stand).resolve())
+      );
     return this.frameNodes(await this.resolveNodes());
+  }
+
+  /** The `domain(...)` this chart is drawn over, if it is one: its rows
+   *  are known only once the render fixes its scales, so the chart builds
+   *  to a stand-in the render fills (`legends/domainSource.ts`). */
+  domainSource(): DomainSource | undefined {
+    const data = this.state.data as unknown;
+    return data instanceof DomainSource ? data : undefined;
+  }
+
+  /** This chart over the rows its `domain(...)` reads at `stand`, which
+   *  holds the chart's name, z-order and hiding, so the chart over the rows
+   *  carries none of them. */
+  overDomainRows(stand: GoFishNode): ChartBuilder<TInput, TOutput> {
+    const source = this.domainSource()!;
+    return this.with({
+      data: source.rows(scaleAt(stand, source.name).unit) as TInput,
+      nodeName: undefined,
+      nodeZOrder: undefined,
+      nodeHidden: undefined,
+    });
   }
 
   /** This chart's nodes, before its frame: its mark's content, then the
@@ -1082,10 +1109,11 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
    *  z-order and name. `LayerBuilder` frames every tier's
    *  nodes as its root chart. */
   async frameNodes(nodes: GoFishNode[]): Promise<GoFishNode> {
-    const node = await frameChart(this.state.options ?? {}, nodes);
+    return this.dressNode(await frameChart(this.state.options ?? {}, nodes));
+  }
 
-    const result: GoFishNode = node;
-
+  /** `result` with this chart's z-order, hiding and name. */
+  dressNode(result: GoFishNode): GoFishNode {
     if (this.state.nodeZOrder !== undefined) {
       result.zOrder(this.state.nodeZOrder);
     }
@@ -1121,6 +1149,11 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
    *  on its own, and its mark gets the empty scope as it is. */
   private async resolveData(): Promise<unknown> {
     if (this.usesPreviousLayerMarks()) return this.state.data;
+    if (this.domainSource() !== undefined)
+      throw new Error(
+        "[gofish] a chart of domain(...) is drawn in a figure, where a " +
+          "scale exists for it to read: place it beside the chart it reads."
+      );
     if (!(this.state.data instanceof GoFishRef))
       return applySchema(this.state.data as any);
     // A list of refs stands for the rows of the marks it names: its columns'
@@ -1430,6 +1463,19 @@ export class LayerBuilder extends RenderableBuilder {
   }
 
   async resolve(): Promise<GoFishNode> {
+    // A chain over `domain(...)` is drawn once its rows are known, as a
+    // chart over one is (`ChartBuilder.resolve`): its root tier's name,
+    // z-order and hiding go on the stand-in.
+    const first = this.rootChart();
+    if (first.domainSource() !== undefined)
+      return first.dressNode(
+        await lateNode((stand) =>
+          new LayerBuilder(
+            [first.overDomainRows(stand), ...this.tiers.slice(1)],
+            this.layerContext
+          ).resolve()
+        )
+      );
     const sharedContext = this.layerContext ?? new LayerContext();
     const nodes: GoFishNode[] = [];
     // The root tier's box is the CHART's box, not that one tier's. Its

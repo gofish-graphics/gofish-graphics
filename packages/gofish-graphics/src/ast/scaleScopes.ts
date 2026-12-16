@@ -48,6 +48,7 @@ import { getQuantity, getValueField, getValueFieldType, isValue } from "./data";
 import { ROLE_UNIT_NAMES } from "./roles";
 import type { Size } from "./dims";
 import type { Font as FontRange } from "../families/font";
+import type { LegendSlot } from "./legends/members";
 import type {
   Color as ColorRange,
   GradientScale,
@@ -103,6 +104,11 @@ export type ScaleEntry = {
   /** How long, in pixels, the top of the unit's domain is drawn: it fixes
    *  the unit's pixels per unit of data in the scope that owns the unit. */
   size?: number;
+  /** The unit's legend (#1322): `false` for none, a `Legend` member
+   *  (`Legend.swatches({ dir: "x" })`), or any node or chart to draw in its
+   *  place. Omitted, the member its scale's kind draws by default. Drawn by
+   *  the chart that owns the unit's scale, in its legend block. */
+  legend?: LegendSlot;
 };
 
 /** The color range of every unit of a kind of values that states no color
@@ -127,7 +133,7 @@ const KIND_KEYS: ReadonlySet<string> = new Set(["discrete", "continuous"]);
 /** Whether a key of `scales` names a kind of values, not a unit. */
 export const isKindKey = (key: string): boolean => KIND_KEYS.has(key);
 
-const ENTRY_KEYS = ["domain", "color", "font", "size"];
+const ENTRY_KEYS = ["domain", "color", "font", "size", "legend"];
 
 /**
  * Check the shape of a `scales` option before anything reads it, with an
@@ -162,7 +168,7 @@ export const checkScalesShape = (scales: unknown, where: string): void => {
           `${at} has the key "${part}". An entry takes ` +
             `${ENTRY_KEYS.map((k) => `"${k}"`).join(", ")}.`
         );
-    const { domain, color, font, size } = entry as ScaleEntry;
+    const { domain, color, font, size, legend } = entry as ScaleEntry;
     if (
       size !== undefined &&
       !(typeof size === "number" && Number.isFinite(size) && size > 0)
@@ -172,6 +178,12 @@ export const checkScalesShape = (scales: unknown, where: string): void => {
           `pixels above 0: how long the top of the domain is drawn.`
       );
     if (isKindKey(key)) {
+      if (legend !== undefined)
+        throw new Error(
+          `${at} states a legend. "${key}" names a kind of values, not a ` +
+            `unit, so it takes only a color. A legend is one field's: ` +
+            `state it on the field's own entry, { <field>: { legend } }.`
+        );
       if (size !== undefined)
         throw new Error(
           `${at} states a size. "${key}" names a kind of values, not a ` +

@@ -98,6 +98,7 @@ import { Diagnostics, type Diagnostic } from "./diagnostics";
 import {
   isUnitValue,
   orderByLevels,
+  type ColumnType,
   type HasLevels,
   type Level,
 } from "./schema";
@@ -240,6 +241,13 @@ export type ColorUnit = {
    *  values of a unit written by hand (`Tone("muted")`): the unit declared
    *  its values, and the scale gets no legend. */
   declared?: true;
+  /** The names its domain's values answer to as a key of `scales`
+   *  (`ColorDomain.names`): what `domain(name)` and a `scales` entry's
+   *  `legend` match. */
+  names?: ReadonlySet<string>;
+  /** The type of the column the domain's first value was read from, so
+   *  rows made of its values (`domain(name)`) read as that column does. */
+  fieldType?: ColumnType;
 };
 
 /** The domain of a color scale: the values of one unit ({@link colorKey})
@@ -263,6 +271,8 @@ type ColorDomain = ColorValues & {
    *  isLiteralColor}), which is drawn as itself and so is not one of its
    *  `values`. */
   literalColors?: boolean;
+  /** The type of the column its first value was read from. */
+  fieldType?: ColumnType;
 };
 
 /** Ids for the parts of a range that have no value to compare (a
@@ -555,6 +565,8 @@ const drawnScale = (
   if (known !== undefined) return known;
   const unit: ColorUnit = {
     fields: new Set(domain.fields),
+    names: domain.names,
+    fieldType: domain.fieldType,
     ...(domain.fromData ? {} : { declared: true as const }),
   };
   unit.colorConfig = config;
@@ -1491,6 +1503,10 @@ export class GoFishNode {
    *  option. A nested chart reads it for the legend of a color scale it
    *  owns (`scales`). Undefined on every other node. */
   public _chartLegend?: LegendOptions;
+  /** Set on a stand-in for a node made once the scales are fixed (a chart
+   *  of `domain(...)`, `legend(field)`; `legends/domainSource.ts`): what
+   *  fills it. Cleared once it is filled. */
+  public _lateBuild?: (stand: GoFishNode) => Promise<GoFishNode>;
   /**
    * Set by chrome elaboration (`elaborateChrome` in axes/elaborate.tsx) on
    * each ring of chrome it wraps around a node: a layer whose first child
@@ -1946,6 +1962,7 @@ export class GoFishNode {
               })
             );
           for (const name of colorNames(paint)) domain.names.add(name);
+          domain.fieldType ??= getValueFieldType(paint);
           h._paintDomains!.set(paint, domain);
         }
       }
@@ -2007,6 +2024,93 @@ export class GoFishNode {
             declared: true,
           });
         }
+  }
+
+  /** The color scopes around this node, nearest first, as the color pass
+   *  set them (`resolveColorScale`); for a node made after the pass, its
+   *  nearest visited ancestor's. Empty for a node the pass never reached. */
+  private colorScopesAround(): readonly GoFishNode[] {
+    for (let n: GoFishNode | undefined = this; n; n = n.parent)
+      if (n._colorScopes !== undefined) return n._colorScopes;
+    return [];
+  }
+
+  /** The scale of `domain` this node draws with: the one drawn under the
+   *  range its statements give, else the first one drawn over the domain
+   *  (a node made after the pass cannot add a scale to it). */
+  private drawnScaleOf(domain: ColorDomain): ColorUnit | undefined {
+    const statements = this.statements();
+    const key = rangeKey(
+      resolveRoleEntries(rangeAround(statements, domain), statements)
+    );
+    return domain.drawn.get(key) ?? domain.drawn.values().next().value;
+  }
+
+  /**
+   * The color scale `domain(name)` reads at this node: the domain, in the
+   * nearest color scope around the node that has one, whose values answer
+   * to `name` as a key of `scales` (a unit's name, or a column's), drawn
+   * with the range the statements around the node give it. Read after the
+   * color pass and the gradients' fit; `owner` is the scope that holds
+   * it. Undefined when no scope around the node colors by `name`.
+   */
+  public colorScaleNamed(
+    name: string
+  ): { unit: ColorUnit; owner: GoFishNode } | undefined {
+    for (const scope of this.colorScopesAround())
+      for (const domain of scope._colorScales?.values() ?? [])
+        if (domain.names.has(name)) {
+          const unit = this.drawnScaleOf(domain);
+          if (unit !== undefined) return { unit, owner: scope };
+        }
+    return undefined;
+  }
+
+  /**
+   * Bind the data paints of this subtree, made after the color pass (a
+   * chart of `domain(...)`, a legend), to the scales the pass made: each
+   * is drawn with the scale of its unit ({@link colorKey}) in the color
+   * scope around it that owns the value, as a paint the pass saw would
+   * be. Nothing is added to any scale: a value its scale does not hold is
+   * drawn as a scale draws a value it misses. This is the read-only rule
+   * of a guide: what is made after the scales are fixed reads them and
+   * never changes them. A paint with no domain in its scope is an error,
+   * since no scale exists for it to read.
+   *
+   * `drawn`, when given, is the one drawn scale this subtree is the guide
+   * of (a legend of a scope that draws one domain under two ranges, one
+   * legend each): a paint over its domain is drawn with it.
+   */
+  public bindLatePaints(drawn?: ColorUnit): void {
+    for (const n of breadthFirst(this)) {
+      if (n._colorScopes !== undefined) continue;
+      for (const h of n.paintHolders())
+        for (const paint of h.heldDataPaints()) {
+          if (isUnitValue(paint) || h._paintScales?.has(paint)) continue;
+          // A literal color, and a pattern already built, are drawn as
+          // themselves.
+          const raw = getValue(paint);
+          if (isLiteralColor(raw) || isResolvedPattern(raw)) continue;
+          const scopes = n.colorScopesAround();
+          const owner = colorOwner(scopes, paint) ?? scopes.at(-1);
+          const domain = owner?._colorScales?.get(colorKey(paint));
+          const unit =
+            domain &&
+            (drawn !== undefined && [...domain.drawn.values()].includes(drawn)
+              ? drawn
+              : n.drawnScaleOf(domain));
+          if (unit === undefined)
+            throw new Error(
+              `[gofish] a guide paints by ${
+                getValueField(paint) === undefined
+                  ? "a value"
+                  : `"${getValueField(paint)}"`
+              }, but no mark around it is colored by it: a chart of ` +
+                `domain(...) reads the scale its scope draws, and makes none.`
+            );
+          (h._paintScales ??= new Map()).set(paint, unit);
+        }
+    }
   }
 
   /** The `scales` statements around this node that state a range,
