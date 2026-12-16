@@ -47,6 +47,7 @@ import { Mark, MarkChild } from "./types";
 import type { RelateFn } from "./constraints";
 import type { LabelAccessor, LabelOptions } from "./labels/labelPlacement";
 import type { Token } from "./createName";
+import type { AnchorSink } from "./marks/chartBuilder";
 import type { MarkTransition } from "../animation/transition";
 import { attachTerminals } from "./marks/terminals";
 import { withWire } from "./wire";
@@ -384,6 +385,10 @@ export type NameableMark<T> = Mark<T> & {
    *  value on the mark, or `fields`, in order. */
   tooltip(fields?: readonly string[]): NameableMark<T>;
   translate(opts: TranslateModifierOptions): NameableMark<T>;
+  /** Hang named sets of anchors off the mark: each key is a set's name, and
+   *  its value a `flow(...).anchor({ at, size })` over the mark's own rows.
+   *  Short for a `spread` of the mark and each set's chart (anchors.ts). */
+  anchors(sets: Record<string, AnchorSink>): NameableMark<T>;
   render(
     container: Parameters<GoFishNode["render"]>[0],
     options: Parameters<GoFishNode["render"]>[1]

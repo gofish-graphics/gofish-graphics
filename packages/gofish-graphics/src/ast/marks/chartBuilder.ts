@@ -59,6 +59,29 @@ import { createName } from "../createName";
  */
 export const PREVIOUS_LAYER_MARKS = Symbol("gofish-previous-layer-marks");
 
+/** The edges of a mark a set of anchors can go on. Start, center and end
+ *  are the places on a box, and y counts up, so `"y-start"` is the bottom. */
+export const ANCHOR_EDGES = ["x-start", "x-end", "y-start", "y-end"] as const;
+export type AnchorEdge = (typeof ANCHOR_EDGES)[number];
+
+/** The options of `flow(...).anchor(...)`. */
+export type AnchorSinkOptions = {
+  /** The edge of the mark the anchors go on. */
+  at: AnchorEdge;
+  /** Each anchor's length along the direction of the operator that lays it
+   *  out (a field, a number of pixels, or a length such as `fr(1)`). None:
+   *  each anchor is a point. */
+  size?: unknown;
+  /** The `alignment` of the spread that puts the anchors beside the mark. */
+  alignment?: "start" | "middle" | "end" | "baseline";
+};
+
+/** A flow that ends in anchors (`flow(...).anchor(...)`), the value of one
+ *  key of a mark's `.anchors({ ... })`. */
+export type AnchorSink = AnchorSinkOptions & {
+  flow: ChartBuilder<any, any>;
+};
+
 export type ChartOptions = {
   /** The plot's width: pixels, a percent of the room the chart is laid out
    *  in, or an `fr` weight in its nearest scope (#1176 step 6). */
@@ -788,6 +811,23 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
   }
 
   /**
+   * End this flow in anchors, for a mark's `.anchors({ ... })`:
+   * `flow(...).anchor({ at, size, alignment })` is `flow(...).mark(anchor({
+   * size }))`, with the edge of the mark the anchors go on (`at`) and the
+   * `alignment` of the spread that puts them there. `.anchors` reads it
+   * (`anchorsMark` in anchors.ts); it is not a chart on its own.
+   */
+  anchor(sink: AnchorSinkOptions): AnchorSink {
+    if (!ANCHOR_EDGES.includes(sink.at))
+      throw new Error(
+        `.anchor({ at }): at is one of ${ANCHOR_EDGES.map((e) => `"${e}"`).join(
+          ", "
+        )}, got ${JSON.stringify(sink.at)}.`
+      );
+    return { ...sink, flow: this };
+  }
+
+  /**
    * Stack another tier over this one. `child` is usually its own `Chart(...)`
    * pipeline; an empty `Chart()` scope (no data) inherits *this* tier's marks (so
    * `.layer(Chart().flow(group({by})).mark(ribbon()))` connects what you just
@@ -1487,7 +1527,15 @@ export class LayerBuilder extends RenderableBuilder {
           tier = named.builder;
           autoName = named.name;
         }
-        tier = tier.withLayerContext(sharedContext);
+        // Every tier after the first resolves in a registry of its own,
+        // nested in the shared one, that holds the marks it is given (the
+        // previous tier's, `LayerContext.givenMarks`): an empty scope binds
+        // them as data, and any tier reads them through `anchors(name)` as
+        // the source of a `resolve`. Its names stay visible to the tiers
+        // after it through the shared registry's index.
+        const tierContext =
+          i === 0 ? sharedContext : sharedContext.child(prevRefs ?? []);
+        tier = tier.withLayerContext(tierContext);
         // The root tier is the chart, whose frame `frameNodes` builds below
         // around every tier, so its own nodes are not framed again: they are
         // one layer, a tier like the others in the paint order (a relational
@@ -1498,7 +1546,7 @@ export class LayerBuilder extends RenderableBuilder {
           nodes.push(await Layer({}, await tier.resolveNodes()));
         } else nodes.push(await tier.resolve());
         prevRefs = autoName
-          ? (sharedContext.get(autoName)?.nodes ?? []).map((n) =>
+          ? (tierContext.get(autoName)?.nodes ?? []).map((n) =>
               ref({ __ref: n })
             )
           : undefined;

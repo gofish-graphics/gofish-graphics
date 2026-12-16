@@ -112,6 +112,9 @@ import {
   PREVIOUS_LAYER_MARKS,
 } from "./chartBuilder";
 import { resolveRefData } from "./resolveRefData";
+import { anchorsOf, givenMarksOf, isAnchorsStep } from "./anchorRefs";
+import type { AnchorsStep } from "./anchorRefs";
+import type { AnchorSink } from "./chartBuilder";
 import type { ChartOptions, RelationalFusable } from "./chartBuilder";
 import { projectByValues, projectPath, rowsReached } from "../datumProjection";
 import {
@@ -334,18 +337,32 @@ export function log<T>(prefix?: string): Operator<T, T> {
  */
 export function resolve(
   cols: string[],
-  opts: { from: GoFishRef; key?: string }
+  opts: { from: GoFishRef | AnchorsStep; key?: string }
 ): Operator<any[], any[]> {
+  const { from } = opts;
+  // What `from` names, for messages.
+  const fromName = isAnchorsStep(from)
+    ? from.anchorsName === undefined
+      ? "anchors()"
+      : `anchors("${from.anchorsName}")`
+    : JSON.stringify(from.selection);
   return mapOperator<any[], any[]>(
     (rows, layerContext) => {
-      const refs = resolveRefData(opts.from, layerContext);
+      // `anchors(name)` is the anchors of the marks the `.layer(...)` tier
+      // was given (anchorRefs.ts).
+      const refs = isAnchorsStep(from)
+        ? anchorsOf(
+            givenMarksOf(layerContext, "resolve"),
+            from.anchorsName,
+            `resolve({ from: ${fromName} })`
+          )
+        : resolveRefData(from, layerContext);
       const matchField = (r: GoFishRef): string => {
         const field = opts.key ?? (r.targetNode as any)?.__splitBy;
         if (typeof field !== "string") {
           throw new Error(
-            `resolve: cannot infer the match key for from=${JSON.stringify(
-              opts.from.selection
-            )} — its nodes were not grouped by a named field (a function \`by\`?). ` +
+            `resolve: cannot infer the match key for from=${fromName} — its ` +
+              `nodes were not grouped by a named field (a function \`by\`?). ` +
               `Pass an explicit { key: "<field>" }.`
           );
         }
@@ -360,9 +377,8 @@ export function resolve(
           const matched = byKey.get(row[c]);
           if (matched === undefined) {
             throw new Error(
-              `resolve: no node in ${JSON.stringify(
-                opts.from.selection
-              )} matches ${JSON.stringify(row[c])} for column "${c}".`
+              `resolve: no node in ${fromName} matches ` +
+                `${JSON.stringify(row[c])} for column "${c}".`
             );
           }
           next[c] = matched;
@@ -375,8 +391,9 @@ export function resolve(
       opts: {
         cols,
         // `from` is a selectAll(layerName); serialize the layer name it selects.
-        ...(typeof opts.from.selection === "string"
-          ? { from: opts.from.selection }
+        // TODO(#47): `anchors(name)` as `from` does not cross the wire yet.
+        ...(!isAnchorsStep(from) && typeof from.selection === "string"
+          ? { from: from.selection }
           : {}),
         ...(opts.key !== undefined ? { key: opts.key } : {}),
       },
@@ -401,23 +418,32 @@ export function resolve(
  * lakes by location, then in each glyph
  * `chart(data).flow(join(seafood, { on: "lake" }), stack(...))` pulls in that
  * lake's catch rows.
+ *
+ * `on` is the key: one field name both sides share, or `{ left: "right" }`,
+ * a key with a different name on each side, the incoming rows' field on the
+ * left and `right`'s on the right (`join(links, { on: { name: "source" } })`
+ * pulls in the links whose `source` is the row's `name`).
  */
 export function join<
   L extends Record<string, any>,
   R extends Record<string, any>,
->(right: R[], opts: { on: string }): Operator<L[], (L & R)[]> {
+>(
+  right: R[],
+  opts: { on: string | Record<string, string> }
+): Operator<L[], (L & R)[]> {
+  const [leftKey, rightKey] = joinKeys(opts.on);
   return mapOperator<L[], (L & R)[]>(
     (left) => {
       const rightByKey = new Map<unknown, R[]>();
       for (const r of right) {
-        const k = r[opts.on];
+        const k = r[rightKey];
         const bucket = rightByKey.get(k);
         if (bucket) bucket.push(r);
         else rightByKey.set(k, [r]);
       }
       const joined: (L & R)[] = [];
       for (const l of left) {
-        for (const r of rightByKey.get(l[opts.on]) ?? []) {
+        for (const r of rightByKey.get(l[leftKey]) ?? []) {
           joined.push({ ...l, ...r });
         }
       }
@@ -426,6 +452,19 @@ export function join<
     { type: "join", opts: { on: opts.on, right } },
     typeLikeChartData
   );
+}
+
+/** The two fields `join`'s `on` matches: the incoming rows' and the right
+ *  table's. */
+function joinKeys(on: string | Record<string, string>): [string, string] {
+  if (typeof on === "string") return [on, on];
+  const pairs = Object.entries(on ?? {});
+  if (pairs.length !== 1 || typeof pairs[0][1] !== "string")
+    throw new Error(
+      `join({ on }): on is a field name, or one { left: "right" } pair; ` +
+        `got ${JSON.stringify(on)}.`
+    );
+  return pairs[0];
 }
 
 /* END Data Transformation Operators */
@@ -1516,6 +1555,8 @@ export type RelatableMark<T> = Mark<T> & {
   zOrder(value: ZOrderValue<T>): RelatableMark<T>;
   hidden(value?: HiddenValue<T>): RelatableMark<T>;
   relate(fn: RelateFn): RelatableMark<T>;
+  /** See `NameableMark.anchors`. */
+  anchors(sets: Record<string, AnchorSink>): RelatableMark<T>;
   render(
     container: Parameters<GoFishNode["render"]>[0],
     options: Parameters<GoFishNode["render"]>[1]

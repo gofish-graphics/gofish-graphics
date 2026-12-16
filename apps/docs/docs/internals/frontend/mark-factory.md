@@ -517,6 +517,19 @@ are, so `layer({ w: "length" }, [...])` has a data-valued size, as
 whose produced node is wrapped by a translation node. This keeps the modifier
 independent from the wrapped mark's channel grammar.
 
+`.anchors({ in: ..., out: ... })` is structural the same way (#47,
+`marks/anchors.ts`): it maps the mark to a `spread` of the mark and each set's
+chart, `flow(...).mark(anchor({ size }).name(createName(key)))`, one spread
+per set, and makes the outermost node a scope root, so the sets' names are
+its own. `attachModifiers` reaches it through `setAnchorsTransform`, since the
+module builds a `spread` and a `chart`, whose modules import this one. The
+`anchors(name?)` step reads a mark's anchors with `tagsInScope` (`_ref.tsx`).
+As the `from` of a `resolve` it reads the marks its `.layer(...)` tier was
+given: each tier after the first resolves in a registry of its own, nested in
+the chain's shared one, whose `givenMarks()` are the refs to the previous
+tier's marks. An empty `chart()` tier binds the same refs as its data. `join`
+takes its key as one shared field name or as one `{ left: "right" }` pair.
+
 ## Adding a new mark
 
 Suppose you write a new low-level shape `Diamond({ w, h, fill, stroke })`.

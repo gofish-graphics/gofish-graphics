@@ -301,6 +301,14 @@ export type {
   AtopOptions,
 } from "./ast/graphicalOperators/porterDuff";
 export type { RelatableMark, KdeOptions } from "./ast/marks/chart";
+// Anchors (#47): `anchor` marks hung off a mark with `.anchors({ ... })`,
+// written as `flow(...).anchor({ at, size })` and reached with `anchors()`.
+export { anchor, anchors, flow } from "./ast/marks/anchors";
+export type {
+  AnchorEdge,
+  AnchorSink,
+  AnchorSinkOptions,
+} from "./ast/marks/chartBuilder";
 export { compose } from "./ast/marks/compose";
 // Animation (JS-only, like the rest of the reactive layer: a sequence owns a
 // clock, which is a live signal and does not cross the Python bridge).

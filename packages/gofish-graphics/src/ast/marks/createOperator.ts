@@ -446,6 +446,20 @@ export function translateMark<T>(
 }
 
 /**
+ * What `.anchors({ ... })` makes of a mark: `anchorsMark` in anchors.ts,
+ * which sets it when it loads. It builds a `spread` and a `chart`, whose
+ * modules import this one, so this module cannot import it.
+ */
+let anchorsTransform:
+  | ((base: Mark<any>, sets: Record<string, unknown>) => Mark<any>)
+  | undefined;
+export function setAnchorsTransform(
+  f: (base: Mark<any>, sets: Record<string, unknown>) => Mark<any>
+): void {
+  anchorsTransform = f;
+}
+
+/**
  * Attach a set of chainable modifiers (plus a top-level `.render()`) to a base
  * mark. Each method returns a mark re-decorated with the same set, so chains
  * keep every modifier available.
@@ -464,6 +478,16 @@ export function attachModifiers<T>(
   }
   Object.defineProperty(base, "translate", {
     value: (opts: TranslateModifierOptions) => translateMark(base, opts),
+    writable: true,
+    configurable: true,
+  });
+  // `.anchors({ ... })` maps the mark to a new one, as `.translate` does.
+  Object.defineProperty(base, "anchors", {
+    value: (sets: Record<string, unknown>) => {
+      if (anchorsTransform === undefined)
+        throw new Error(".anchors: anchors.ts was not loaded.");
+      return anchorsTransform(base, sets);
+    },
     writable: true,
     configurable: true,
   });

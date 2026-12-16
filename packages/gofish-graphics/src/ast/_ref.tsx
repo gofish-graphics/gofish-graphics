@@ -781,6 +781,30 @@ export function resolution(node: GoFishNode): ResolvedConstraints {
   );
 }
 
+/**
+ * The nodes `registerTokens` files in the scope map of `scope`, a scope
+ * root, read off the tree as it is built, before any round: each node under
+ * it named with a token whose nearest scope ancestor is `scope`, by the
+ * token's tag, in tree order. A nested scope root's own token is filed here,
+ * the names inside it are not. `anchors(name)` reads a mark's anchors this
+ * way at build time, the same nodes a path `ref(token).name` reaches.
+ */
+export function tagsInScope(
+  scope: GoFishNode
+): { tag: string; node: GoFishNode }[] {
+  const out: { tag: string; node: GoFishNode }[] = [];
+  const visit = (node: GoFishNode): void => {
+    for (const child of node.children) {
+      if (!(child instanceof GoFishNode)) continue;
+      if (child._name !== undefined && isToken(child._name))
+        out.push({ tag: child._name.__tag, node: child });
+      if (!child._isScope) visit(child);
+    }
+  };
+  visit(scope);
+  return out;
+}
+
 /** Register the token name of every node under `node`, pre-order, in
  *  `tokens` and in its nearest scope root. A token is plural: each node that
  *  carries it joins its list. */
