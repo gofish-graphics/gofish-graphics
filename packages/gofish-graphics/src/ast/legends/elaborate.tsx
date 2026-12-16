@@ -365,7 +365,7 @@ export async function legendRing(
   // The top of the box, in the axis order of the ring.
   const top = orientSide<"start" | "end">("start", wrapperDirection(owner));
   const bottom = top === "start" ? "end" : "start";
-  const node = await blockNode(entries, block.side);
+  const node = await blockNode(entries, block.side, top);
   const along =
     dir === "y"
       ? { y: { start: top, center: "middle", end: bottom }[block.align] }
@@ -396,19 +396,34 @@ export async function legendRing(
 
 /** The legends of a block as one node: a column down the screen, each
  *  legend start-aligned (end-aligned on the left, so the column hugs the
- *  box), or a row aligned at its top. */
+ *  box), or a row aligned at its top. The block is a `layer` whose legends
+ *  are seated by `distribute` and `align`, so it lays out in the frame of
+ *  the box it is beside, as one legend alone is: `top` is that frame's top
+ *  (a spread down the screen would read top-down, and a bracket along x,
+ *  which hangs its ticks toward the start of y, would flip in it). */
 async function blockNode(
   entries: GoFishNode[],
-  side: LegendBlock["side"]
+  side: LegendBlock["side"],
+  top: "start" | "end"
 ): Promise<GoFishNode> {
   if (entries.length === 1) return entries[0];
   const dir = blockDir(side);
-  return (await (Spread as any)(
-    {
-      dir,
-      spacing: dir === "y" ? ENTRY_SWATCH_GAP : ENTRY_ROW_GAP,
-      alignment: side === "left" ? "end" : "start",
-    },
-    entries
-  )) as GoFishNode;
+  const root = (await (layer as any)(entries)) as GoFishNode;
+  const at = slotOf(root);
+  // Down the screen is toward the start of a y that grows upward.
+  const inOrder =
+    dir === "y" && top === "end" ? [...entries].reverse() : entries;
+  await root.INTERNAL_relate([
+    Constraint.distribute(
+      { dir, spacing: dir === "y" ? ENTRY_SWATCH_GAP : ENTRY_ROW_GAP },
+      inOrder.map(at)
+    ),
+    dir === "y"
+      ? Constraint.align(
+          { x: side === "left" ? "end" : "start" },
+          entries.map(at)
+        )
+      : Constraint.align({ y: top }, entries.map(at)),
+  ]);
+  return root;
 }
