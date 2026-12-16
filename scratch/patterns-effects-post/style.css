@@ -226,6 +226,20 @@ pre.code.col.tight {
   font-size: 22px;
 }
 
+.features {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  column-gap: 36px;
+  row-gap: 26px;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr 1fr;
+  grid-template-areas:
+    "s a"
+    "s r"
+    "p z";
+}
+
 /* Collage */
 
 .collage {
@@ -275,6 +289,15 @@ pre.code.col.tight {
   grid-template-areas:
     "a a a a a a a b b b b b"
     "c c c c d d d d e e e e";
+}
+
+.cover-zoom-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  gap: 14px;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
 }
 
 /* Stage: a picture, and its loupe when it has one */

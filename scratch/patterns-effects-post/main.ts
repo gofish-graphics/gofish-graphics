@@ -1,5 +1,5 @@
 // The specimen sheet: one view per PNG. `?view=card&id=<id>`, `?view=poster`,
-// `?view=collage`, `?view=cover`, `?view=list` (the ids, for render.mjs) and `?view=all`
+// `?view=collage`, `?view=cover`, `?view=cover-zoom`, `?view=poster-features`, `?view=list` (the ids, for render.mjs) and `?view=all`
 // (every card, for looking at in a browser). The page sets `window.__done`
 // when it has drawn, or `window.__error` when something failed.
 import * as gf from "../../packages/gofish-graphics/src/lib";
@@ -302,6 +302,8 @@ async function main() {
   else if (view === "poster") await layouts.poster(app, kit);
   else if (view === "collage") await layouts.collage(app, kit);
   else if (view === "cover") await layouts.cover(app, kit);
+  else if (view === "cover-zoom") await layouts.coverZoom(app, kit);
+  else if (view === "poster-features") await layouts.posterFeatures(app, kit);
   else
     for (const ex of examples) {
       const wrap = document.createElement("div");

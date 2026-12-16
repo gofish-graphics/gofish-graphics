@@ -1,5 +1,6 @@
 // The three arrangements: a card per example, the poster and the collage.
 import type { Kit } from "./main";
+import type { Loupe } from "./examples";
 
 const el = (tag: string, className = "", text?: string) => {
   const e = document.createElement(tag);
@@ -291,4 +292,185 @@ async function cover(app: HTMLElement, kit: Kit) {
   ]);
 }
 
-export const layouts = { card, poster, collage, cover };
+/** The poster where each example shows one feature, named by its
+ *  heading. `area` is its place in the grid (see style.css), `excerpt` the
+ *  markers that pick its snippet, `loupe` and `d` its loupe if it has one. */
+const FEATURES: {
+  area: string;
+  heading: string;
+  id: string;
+  excerpt: string[];
+  loupe?: Loupe;
+  d?: number;
+}[] = [
+  {
+    area: "a",
+    heading: "A pattern as a fill",
+    id: "actual-projected",
+    excerpt: ["actual:", "projected:", "color:", "gap:", "width:", "}),"],
+  },
+  {
+    area: "s",
+    heading: "A pattern made of marks",
+    id: "strata",
+    excerpt: [
+      "const bar",
+      "gf.rect({ x, y",
+      "const bricks",
+      "bar(0, 0, 16",
+      "bar(0, 0, 0.8",
+      "bar(0, 5",
+      "bar(8, 5",
+      "]);",
+      "limestone:",
+    ],
+    loupe: { x: 0.25, y: 0.68, zoom: 3.5, at: [2, 0.5] },
+    d: 230,
+  },
+  {
+    area: "r",
+    heading: "Effects on a mark, applied in order",
+    id: "vintage-rose",
+    excerpt: ["effect: [", "gf.Effect.roughen()", "gf.Effect.grain(", "],"],
+    loupe: { x: 0.31, y: 0.45, zoom: 4, at: [1.2, 0.62] },
+    d: 150,
+  },
+  {
+    area: "z",
+    heading: "An effect on the whole visualization",
+    id: "zine",
+    excerpt: [
+      "gf.chart(jobs, {",
+      "w: 560,",
+      "effect: [",
+      "gf.Effect.roughen(",
+      "gf.Effect.threshold(",
+      "],",
+      "})",
+    ],
+  },
+  {
+    area: "p",
+    heading: "Patterns and effects together",
+    id: "riso",
+    excerpt: [
+      "gf.Pattern.dots({ color: blue",
+      "effect: [",
+      "gf.Effect.roughen(",
+      "gf.Effect.grain(",
+      "],",
+    ],
+  },
+];
+
+/** The poster's frame: the title art and the intro line on top, the
+ *  install lines at the foot, and `body` between them. */
+function posterFrame(app: HTMLElement, body: HTMLElement) {
+  const page = el("section", "poster");
+  app.append(page);
+  const head = el("header", "poster-head");
+  const titleSlot = el("div", "pic poster-title");
+  head.append(titleSlot);
+  head.append(
+    el(
+      "p",
+      "deck",
+      "New in GoFish: pattern fills for any mark, and effects for any mark or whole visualization."
+    )
+  );
+  page.append(head, body);
+  const foot = el("footer", "poster-foot");
+  foot.append(
+    el("code", "", "npm install gofish-graphics"),
+    el("code", "", "pip install gofish-graphics"),
+    el("span", "url", "gofish.graphics")
+  );
+  page.append(foot);
+  return titleSlot;
+}
+
+async function posterFeatures(app: HTMLElement, kit: Kit) {
+  const grid = el("div", "features");
+  const titleSlot = posterFrame(app, grid);
+  const todo: [HTMLElement, (typeof FEATURES)[number]][] = [];
+  for (const f of FEATURES) {
+    const ex = await kit.format(kit.byId(f.id));
+    const cell = el("div", "poster-cell");
+    cell.style.gridArea = f.area;
+    cell.append(el("h2", "", f.heading));
+    const slot = el("div", "pic");
+    cell.append(
+      slot,
+      kit.codeBlock(kit.excerpt({ ...ex, excerpt: f.excerpt }), "code small")
+    );
+    grid.append(cell);
+    todo.push([slot, f]);
+  }
+  await kit.show(await kit.format(kit.byId("title")), titleSlot);
+  for (const [slot, f] of todo) {
+    const ex = await kit.format(kit.byId(f.id));
+    await kit.show(ex, slot, {
+      pad: ex.panel ? 14 : 0,
+      loupe: f.loupe,
+      d: f.d,
+    });
+  }
+}
+
+/** The cover with magnified details: each picture with a large loupe,
+ *  placed for this page rather than as on its card. */
+const COVER_ZOOM: { id: string; loupe: Loupe; d: number }[] = [
+  {
+    id: "riso",
+    loupe: { x: 0.2, y: 0.55, zoom: 3.5, at: [1.0, 0.92] },
+    d: 250,
+  },
+  {
+    id: "neon",
+    loupe: { x: 0.88, y: 0.37, zoom: 3, at: [0.32, 0.14] },
+    d: 200,
+  },
+  {
+    id: "vintage-rose",
+    loupe: { x: 0.31, y: 0.45, zoom: 4, at: [0.85, 0.75] },
+    d: 250,
+  },
+  {
+    id: "blueprint",
+    loupe: { x: 0.39, y: 0.71, zoom: 4, at: [1.02, 0.8] },
+    d: 250,
+  },
+];
+
+async function coverZoom(app: HTMLElement, kit: Kit) {
+  const page = el("section", "cover");
+  app.append(page);
+  const titleSlot = el("div", "pic cover-title");
+  page.append(titleSlot);
+  const grid = el("div", "cover-zoom-grid");
+  page.append(grid);
+  const slots = COVER_ZOOM.map(({ id }) => {
+    const ex = kit.byId(id);
+    const tile = el("div", `tile ${ex.panel ? `panel-${ex.panel}` : ""}`);
+    const slot = el("div", "pic");
+    tile.append(slot);
+    grid.append(tile);
+    return slot;
+  });
+  await kit.show(await kit.format(kit.byId("title")), titleSlot);
+  for (const [i, t] of COVER_ZOOM.entries())
+    await kit.show(await kit.format(kit.byId(t.id)), slots[i], {
+      pad: 14,
+      loupe: t.loupe,
+      d: t.d,
+    });
+}
+
+export const layouts = {
+  card,
+  poster,
+  posterFeatures,
+  collage,
+  cover,
+  coverZoom,
+};
