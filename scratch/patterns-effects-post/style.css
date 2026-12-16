@@ -278,6 +278,36 @@ pre.code.col.tight {
   margin-bottom: 4px;
 }
 
+/* The two-page split of poster-code: each example full width, its
+   picture taking what the headings and code leave. */
+.poster-pair .poster-title {
+  height: 90px;
+}
+.pair {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto auto minmax(0, 1fr) auto;
+}
+.pair h2 {
+  margin: 0 0 6px;
+  font-size: 24px;
+  font-weight: 600;
+}
+.pair h2 ~ h2 {
+  margin-top: 26px;
+}
+.pair .pic {
+  margin-bottom: 12px;
+  justify-content: flex-start;
+}
+pre.code.pair {
+  font-size: 17.5px;
+  line-height: 1.2;
+  padding: 12px 12px;
+  margin: 0;
+}
+
 /* Collage */
 
 .collage {

@@ -1,5 +1,5 @@
 // The three arrangements: a card per example, the poster and the collage.
-import type { Kit } from "./main";
+import type { Formatted, Kit } from "./main";
 import type { Loupe } from "./examples";
 import type { LensStyle } from "./lens";
 
@@ -368,19 +368,17 @@ const FEATURES: {
 
 /** The poster's frame: the title art and the intro line on top, the
  *  install lines at the foot, and `body` between them. */
-function posterFrame(app: HTMLElement, body: HTMLElement, className = "") {
+function posterFrame(
+  app: HTMLElement,
+  body: HTMLElement,
+  className = "",
+  deck = "New in GoFish: pattern fills for any mark, and effects for any mark or whole visualization."
+) {
   const page = el("section", `poster ${className}`);
   app.append(page);
   const head = el("header", "poster-head");
   const titleSlot = el("div", "pic poster-title");
-  head.append(titleSlot);
-  head.append(
-    el(
-      "p",
-      "deck",
-      "New in GoFish: pattern fills for any mark, and effects for any mark or whole visualization."
-    )
-  );
+  head.append(titleSlot, el("p", "deck", deck));
   page.append(head, body);
   const foot = el("footer", "poster-foot");
   foot.append(
@@ -547,6 +545,107 @@ async function posterCode(
   }
 }
 
+/** Draw `ex` (whose code ends in `.render(root, size)`) at the size whose
+ *  drawing, axes and legend included, fills W by H. Those sit outside the
+ *  size given, so draw a few times, each time scaling the size by how far
+ *  the drawing missed the box. */
+async function fit(kit: Kit, ex: Formatted, W: number, H: number) {
+  let size = { w: Math.round(W * 0.7), h: Math.round(H * 0.7) };
+  for (let i = 0; i < 5; i++) {
+    const probe = await kit.draw({ ...ex, vars: { size } });
+    const r = probe.getBoundingClientRect();
+    probe.parentElement!.remove();
+    size = {
+      w: Math.round(size.w * Math.min(1.5, W / r.width)),
+      h: Math.round(size.h * Math.min(1.5, H / r.height)),
+    };
+  }
+  return { ...ex, vars: { size } };
+}
+
+/** The two pages that split poster-code.png: two examples each, stacked,
+ *  with full-width code and a loupe beside each picture. */
+const POSTER_PAIR: Record<
+  string,
+  {
+    deck: string;
+    /** Each picture is as tall as the page allows and `aspect` times as
+     *  wide, plus `legend` px for a legend beside the plot. */
+    examples: { id: string; aspect: number; legend: number; loupe: Loupe }[];
+  }
+> = {
+  "poster-patterns": {
+    deck: "A pattern is a paint: fill and stroke take one beside a color, and a palette may hold one.",
+    examples: [
+      {
+        id: "pc-fill",
+        aspect: 1.8,
+        legend: 90,
+        loupe: { x: 0.565, y: 0.3, zoom: 3, at: [2, 0.5] },
+      },
+      {
+        id: "pc-custom",
+        aspect: 1.8,
+        legend: 80,
+        loupe: { x: 0.24, y: 0.52, zoom: 3.5, at: [2, 0.5] },
+      },
+    ],
+  },
+  "poster-effects": {
+    deck: "The effect option of a mark, or of a whole visualization, takes an effect or a list of them.",
+    examples: [
+      {
+        id: "pp-paper",
+        aspect: 1.25,
+        legend: 180,
+        loupe: { x: 0.47, y: 0.68, zoom: 3, at: [2, 0.5] },
+      },
+      {
+        id: "pc-zine",
+        aspect: 1.9,
+        legend: 0,
+        loupe: { x: 0.12, y: 0.72, zoom: 3, at: [2, 0.5] },
+      },
+    ],
+  },
+};
+const PAIR_LOUPE = 330;
+
+async function posterPair(app: HTMLElement, kit: Kit, view: string) {
+  const { deck, examples } = POSTER_PAIR[view];
+  const body = el("div", "pair");
+  const titleSlot = posterFrame(app, body, "poster-pair", deck);
+  const m = codeMetrics("code pair");
+  const width = Math.floor((body.clientWidth - m.padX - 4) / m.cw);
+  const todo: [HTMLElement, Formatted, (H: number) => number, Loupe][] = [];
+  const H0 = (aspect: number, legend: number) => (H: number) =>
+    H * aspect + legend;
+  for (const { id, aspect, legend, loupe } of examples) {
+    const ex = await kit.format(kit.byId(id), width);
+    const slot = el("div", "pic");
+    body.append(
+      el("h2", "", ex.title),
+      slot,
+      kit.codeBlock(ex.formatted, "code pair")
+    );
+    todo.push([slot, ex, H0(aspect, legend), loupe]);
+  }
+  await kit.show(await kit.format(kit.byId("title")), titleSlot);
+  for (const [slot, ex, widthFor, loupe] of todo) {
+    const d = Math.min(PAIR_LOUPE, slot.clientHeight - 16);
+    // The loupe sits just right of the picture: 16 px gap, its rim 7 px.
+    const H = slot.clientHeight - 8;
+    const W = Math.min(slot.clientWidth - (d + 16 + 7) - 24, widthFor(H));
+    await kit.show(await fit(kit, ex, W, H), slot, {
+      loupe,
+      d,
+      lens: "glass",
+    });
+  }
+}
+
+export const POSTER_PAIR_VIEWS = Object.keys(POSTER_PAIR);
+
 export const POSTER_CODE_VARIANTS: Record<string, string[][]> = {
   "poster-code": POSTER_CODE,
   "poster-code-og": POSTER_CODE_OG,
@@ -561,4 +660,5 @@ export const layouts = {
   collage,
   cover,
   coverZoom,
+  posterPair,
 };

@@ -9,7 +9,7 @@ import estree from "prettier/plugins/estree";
 import { examples, type Example, type Loupe } from "./examples";
 import { dressLens, type LensStyle } from "./lens";
 import { data } from "./data";
-import { layouts, POSTER_CODE_VARIANTS } from "./layouts";
+import { layouts, POSTER_CODE_VARIANTS, POSTER_PAIR_VIEWS } from "./layouts";
 import "./style.css";
 
 declare const hljs: {
@@ -25,7 +25,7 @@ declare global {
 
 /** `vars` are extra names the code can use besides the datasets, such as
  *  the `size` the poster picks for a picture. */
-type Formatted = Example & {
+export type Formatted = Example & {
   formatted: string;
   lines: string[];
   vars?: Record<string, unknown>;
@@ -320,6 +320,11 @@ async function main() {
   else if (view.startsWith("cover-zoom-"))
     await layouts.coverZoom(app, kit, view.slice(11) as LensStyle);
   else if (view === "poster-features") await layouts.posterFeatures(app, kit);
+  // Runs the code in ?code= into the page, to reproduce a library warning.
+  else if (view === "repro")
+    new Function("gf", "root", params.get("code")!)(gf, app);
+  else if (POSTER_PAIR_VIEWS.includes(view))
+    await layouts.posterPair(app, kit, view);
   else if (view in POSTER_CODE_VARIANTS)
     await layouts.posterCode(app, kit, POSTER_CODE_VARIANTS[view]);
   else
