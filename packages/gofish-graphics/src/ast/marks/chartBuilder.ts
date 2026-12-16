@@ -812,10 +812,12 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
 
   /**
    * End this flow in anchors, for a mark's `.anchors({ ... })`:
-   * `flow(...).anchor({ at, size, alignment })` is `flow(...).mark(anchor({
-   * size }))`, with the edge of the mark the anchors go on (`at`) and the
-   * `alignment` of the spread that puts them there. `.anchors` reads it
-   * (`anchorsMark` in anchors.ts); it is not a chart on its own.
+   * `flow(...).anchor({ at, size, alignment })` is `chart({ axes: false })
+   * .flow(...).mark(anchor({ size }))`, with the edge of the mark the
+   * anchors go on (`at`) and the `alignment` of the spread that puts them
+   * there. The chart draws no axes: a row of hidden marks has nothing to
+   * label. `.anchors` reads it (`anchorsMark` in anchors.ts); it is not a
+   * chart on its own.
    */
   anchor(sink: AnchorSinkOptions): AnchorSink {
     if (!ANCHOR_EDGES.includes(sink.at))
@@ -824,7 +826,10 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
           ", "
         )}, got ${JSON.stringify(sink.at)}.`
       );
-    return { ...sink, flow: this };
+    return {
+      ...sink,
+      flow: this.with({ options: { ...this.state.options, axes: false } }),
+    };
   }
 
   /**

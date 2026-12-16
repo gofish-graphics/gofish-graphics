@@ -8,7 +8,8 @@
  * - `flow(...ops)` is `chart().flow(...ops)`: a chart with no data of its
  *   own, which takes the rows of the place it sits in.
  * - `flow(...).anchor({ at, size, alignment })` ends a flow in anchors, for
- *   `.anchors` (`ChartBuilder.anchor`).
+ *   `.anchors` (`ChartBuilder.anchor`). Its chart draws no axes
+ *   (`axes: false`): hidden marks have nothing to label.
  * - `mark.anchors({ in: ..., out: ... })` is short for a `spread` of the
  *   mark and each set's chart, `flow(...).mark(anchor({ size })
  *   .name(createName(key)))`, along the axis of `at`, the chart before the
@@ -98,7 +99,7 @@ export function flow(...ops: Operator<any, any>[]): ChartBuilder<any, any> {
  * What `mark.anchors(sets)` means: for each set, in order, a `spread` along
  * the axis of its `at`, with no spacing and the set's `alignment`, of the
  * mark so far and the set's chart, `flow.mark(anchor({ size })
- * .name(createName(name)))`; the chart goes first at an `x-start` or a
+ * .name(createName(name)))` (its flow already `axes: false`); the chart goes first at an `x-start` or a
  * `y-end` (a spread along y lays its first child at the top). The result's
  * node is a scope root (`GoFishNode.scope`), so the names of its anchors
  * are its own.

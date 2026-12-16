@@ -520,7 +520,8 @@ independent from the wrapped mark's channel grammar.
 `.anchors({ in: ..., out: ... })` is structural the same way (#47,
 `marks/anchors.ts`): it maps the mark to a `spread` of the mark and each set's
 chart, `flow(...).mark(anchor({ size }).name(createName(key)))`, one spread
-per set, and makes the outermost node a scope root, so the sets' names are
+per set (`flow(...).anchor(...)` makes that chart `axes: false`, since hidden
+marks have nothing to label), and makes the outermost node a scope root, so the sets' names are
 its own. `attachModifiers` reaches it through `setAnchorsTransform`, since the
 module builds a `spread` and a `chart`, whose modules import this one. The
 `anchors(name?)` step reads a mark's anchors with `tagsInScope` (`_ref.tsx`).

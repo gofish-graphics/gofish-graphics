@@ -12,6 +12,7 @@ import {
   createName,
   field,
   flow,
+  fr,
   group,
   join,
   layer,
@@ -24,7 +25,7 @@ import {
   stack,
 } from "../lib";
 import type { Mark } from "../ast/types";
-import { check, items, report } from "./testHelpers";
+import { check, items, report, textsOf } from "./testHelpers";
 
 const links = [
   { id: "a-c", source: "A", target: "C", value: 5, so: 0, to: 0 },
@@ -41,16 +42,18 @@ const nodes = [
   { name: "E", depth: 2, value: 5 },
 ];
 
-const inFlow = () =>
-  flow(
+const inOps = () =>
+  [
     join(links, { on: { name: "target" } }),
-    stack({ by: field("id").sort("so", "desc"), dir: "y" })
-  );
-const outFlow = () =>
-  flow(
+    stack({ by: field("id").sort("so", "desc"), dir: "y" }),
+  ] as const;
+const outOps = () =>
+  [
     join(links, { on: { name: "source" } }),
-    stack({ by: field("id").sort("to", "desc"), dir: "y" })
-  );
+    stack({ by: field("id").sort("to", "desc"), dir: "y" }),
+  ] as const;
+const inFlow = () => flow(...inOps());
+const outFlow = () => flow(...outOps());
 
 const nodesChart = () =>
   chart(nodes).flow(
@@ -76,15 +79,20 @@ const sugared = (alignment?: "middle") => {
 };
 
 /** The same sankey with `.anchors` written out by hand: one spread per set,
- *  each wrapping the one before, and a node made a scope root. */
+ *  each wrapping the one before, each set's chart `axes: false`, and a node
+ *  made a scope root. */
 const written = (alignment?: "middle") => {
   const al = alignment === undefined ? {} : { alignment };
   const glyph = spread({ dir: "x", spacing: 0, ...al }, [
     spread({ dir: "x", spacing: 0, ...al }, [
-      inFlow().mark(anchor({ size: "value" }).name(createName("in"))),
+      chart({ axes: false })
+        .flow(...inOps())
+        .mark(anchor({ size: "value" }).name(createName("in"))),
       rect({ w: 12, h: "value" }),
     ]),
-    outFlow().mark(anchor({ size: "value" }).name(createName("out"))),
+    chart({ axes: false })
+      .flow(...outOps())
+      .mark(anchor({ size: "value" }).name(createName("out"))),
   ]);
   const scoped: Mark<any> = async (d, key, ctx) =>
     ((await glyph(d, key, ctx)) as GoFishNode).scope();
@@ -119,6 +127,47 @@ async function main() {
     check("one ribbon per link", paths.length === links.length, paths.length);
   }
 
+  console.log("\n# an anchor flow draws no axes");
+  {
+    // One box with a port per row, the ports spread by name: a chart over
+    // that spread labels each port and titles the axis "port".
+    const ports = [
+      { box: "m", port: "p" },
+      { box: "m", port: "q" },
+    ];
+    const ops = () =>
+      [
+        join(ports, { on: "box" }),
+        spread({ by: "port", dir: "y", spacing: 0 }),
+      ] as const;
+    const box = (sink: "anchor" | "mark") =>
+      layer([
+        chart([{ box: "m" }], { axes: false }).mark(
+          sink === "anchor"
+            ? rect({ w: 20, h: 40 }).anchors({
+                in: flow(...ops()).anchor({ at: "x-start", size: fr(1) }),
+              })
+            : spread({ dir: "x", spacing: 0 }, [
+                flow(...ops()).mark(anchor({ size: fr(1) })),
+                rect({ w: 20, h: 40 }),
+              ])
+        ),
+      ]);
+    const opts = { w: 200, h: 100, axes: false, legend: false };
+    const anchorTexts = textsOf(await box("anchor").toDisplayList(opts));
+    check(
+      "flow(...).anchor(...) draws no axis labels or titles",
+      anchorTexts.length === 0,
+      anchorTexts
+    );
+    const userTexts = textsOf(await box("mark").toDisplayList(opts));
+    check(
+      "a user-written flow(...).mark(...) keeps its axes",
+      userTexts.includes("p") && userTexts.includes("q"),
+      userTexts
+    );
+  }
+
   console.log("\n# at: y-start is the bottom, y-end the top");
   {
     const box = rect({ w: 20, h: 20 }).anchors({
@@ -127,7 +176,11 @@ async function main() {
     });
     const dl = await chart([{ k: 1 }])
       .mark(box)
-      .layer(chart().flow(anchors()).mark(line({ stroke: "black" })))
+      .layer(
+        chart()
+          .flow(anchors())
+          .mark(line({ stroke: "black" }))
+      )
       .toDisplayList({ w: 100, h: 100, axes: false });
     const drawn = items(dl);
     const rectItem = drawn.find((it) => it.kind === "rect");
@@ -150,9 +203,10 @@ async function main() {
   console.log("\n# anchors are reached only through their mark");
   {
     // Two sankeys in one layer: each ribbon tier reads its own nodes.
-    const dl = await layer([sugared("middle"), sugared("middle")]).toDisplayList(
-      { w: 400, h: 300, axes: false }
-    );
+    const dl = await layer([
+      sugared("middle"),
+      sugared("middle"),
+    ]).toDisplayList({ w: 400, h: 300, axes: false });
     const paths = items(dl).filter((it) => it.kind === "path");
     check(
       "two sankeys in one layer draw a ribbon per link each",
@@ -284,7 +338,8 @@ async function main() {
     }
     check(
       "on with two pairs is an error",
-      error instanceof Error && /one \{ left: "right" \} pair/.test(error.message),
+      error instanceof Error &&
+        /one \{ left: "right" \} pair/.test(error.message),
       String(error)
     );
   }

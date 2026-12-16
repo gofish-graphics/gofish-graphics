@@ -371,7 +371,8 @@ export const Ports: StoryObj = {
             .mark(line({ from: "from", to: "to", curve: Curve.bezier() }))
         )
         // The dots read the boxes by name: a tier is given the marks of
-        // the tier before it, which here are the edges.
+        // the tier before it, which here are the edges. Today this draws one
+        // circle at the origin, not one per anchor (#1493).
         .layer(chart(selectAll("boxes")).flow(anchors()).mark(circle({ r: 3 }))),
       { w: 800, h: 420 }
     ),
