@@ -20,7 +20,8 @@ pub/ holds a few dozen files instead of one image per work:
                       file holds which image, loaded at boot
   teasers.json        {"teasers": {id: data URI}}: small teasers (TEASER_PX)
                       of the works shown outside the rooms (beside the atrium
-                      doors and on the map, in every grouping), loaded when
+                      doors, beside the doors between rooms and on the map,
+                      in every grouping), loaded when
                       the museum opens
   preview-<n>.json    {id: data URI}: the same works, and the lobby's
                       candidates, at PREVIEW_PX: the sharp previews on the
@@ -135,12 +136,15 @@ def main() -> None:
     for f in ["halls.json", "manifest.json"]:
         shutil.copy(HALLS / f, PUB / f)
 
-    # the works shown outside the rooms: the first few with a thumbnail in
-    # each room's hanging order, as the page picks them, in both groupings
+    # the works shown outside the rooms: the first few with a thumbnail at
+    # each end of each room's wall, as the page picks them, in every
+    # grouping. The first ones hang beside the room's atrium door; the works
+    # at either end hang beside the doors into the room from its neighbors.
     shown = []
     for plan in plans.values():
         for r in plan["rooms"]:
-            shown += [pid for pid in r["members"] if has(pid)][:PREVIEWS_PER_ROOM]
+            ids = [pid for pid in r["members"] if has(pid)]
+            shown += ids[:PREVIEWS_PER_ROOM] + ids[::-1][:PREVIEWS_PER_ROOM]
     shown = list(dict.fromkeys(shown))
     lobby = [pid for pid in tags["featured"] if has(pid)]
 

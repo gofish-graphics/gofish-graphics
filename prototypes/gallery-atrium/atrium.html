@@ -934,6 +934,129 @@
       .door-row .doorway {
         width: var(--slot, 196px);
       }
+      .doorway .dbody {
+        display: flex;
+        align-items: flex-end;
+        gap: 10px;
+      }
+      /* a door to a room: its works hang beside it, under the same sign */
+      .doorway.to-room .dsign {
+        align-self: stretch;
+      }
+      .doorway .dprev {
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-end;
+        padding-bottom: 4px;
+      }
+      .doorway .pf {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 3px;
+        background: #fff;
+        border: 2px solid #3a2a1a;
+        box-shadow:
+          0 1px 2px rgba(0, 0, 0, 0.18),
+          3px 6px 10px rgba(25, 18, 10, 0.22);
+        transition: transform 0.25s var(--ease-out);
+      }
+      .doorway .pf img {
+        max-width: 100%;
+        max-height: 100%;
+        object-fit: contain;
+      }
+      .doorway.to-room::before {
+        content: "";
+        position: absolute;
+        inset: -10px -14px 0;
+        border-radius: 6px;
+        background: radial-gradient(
+          80% 90% at 50% 60%,
+          rgba(255, 236, 190, 0.55),
+          rgba(255, 236, 190, 0) 75%
+        );
+        opacity: 0;
+        transition: opacity 0.25s ease;
+        pointer-events: none;
+      }
+      .doorway.to-room:hover::before,
+      .doorway.to-room:focus-visible::before {
+        opacity: 1;
+      }
+      .doorway:hover .pf,
+      .doorway:focus-visible .pf {
+        transform: translateY(-2px);
+      }
+      /* the way out: daylight from the atrium, a small hanging sign */
+      .doorway.exit .dsign {
+        position: relative;
+        margin-top: 14px;
+        margin-bottom: 12px;
+        padding: 4px 9px 5px;
+        font-family: "Spline Sans Mono", monospace;
+        font-weight: 500;
+        font-size: 10.5px;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: #f4ede0;
+        background: #3b342c;
+        border: 0;
+        border-radius: 3px;
+        box-shadow: 0 3px 8px rgba(25, 18, 10, 0.25);
+      }
+      .doorway.exit .dsign::before,
+      .doorway.exit .dsign::after {
+        content: "";
+        position: absolute;
+        bottom: 100%;
+        width: 1px;
+        height: 14px;
+        background: #6b6157;
+      }
+      .doorway.exit .dsign::before {
+        left: 18%;
+      }
+      .doorway.exit .dsign::after {
+        right: 18%;
+      }
+      .doorway.exit .opening {
+        border: 6px solid #e9e0cc;
+        border-bottom: 0;
+        border-image: none;
+        background:
+          linear-gradient(
+            180deg,
+            rgba(255, 255, 255, 0) 55%,
+            rgba(233, 214, 170, 0.6)
+          ),
+          linear-gradient(90deg, #fdf8ec, #fffdf7 50%, #f6ecd6);
+        box-shadow:
+          inset 0 6px 10px rgba(120, 95, 55, 0.16),
+          0 0 26px rgba(255, 240, 200, 0.8);
+      }
+      .doorway.exit .opening::after {
+        content: "";
+        position: absolute;
+        left: -40%;
+        right: -40%;
+        top: 100%;
+        height: 46px;
+        background: radial-gradient(
+          60% 100% at 50% 0,
+          rgba(255, 244, 214, 0.7),
+          rgba(255, 244, 214, 0) 100%
+        );
+        pointer-events: none;
+      }
+      .doorway.exit:hover .opening,
+      .doorway.exit:focus-visible .opening {
+        filter: brightness(1.04);
+      }
+      .doorway.exit:hover .dsign,
+      .doorway.exit:focus-visible .dsign {
+        background: var(--accent-deep);
+      }
       .door-row .dsign {
         white-space: normal;
         text-align: center;
@@ -5320,6 +5443,7 @@
           entranceW: mobile ? Math.min(vw * 0.78, 320) : 470,
           endW: mobile ? 290 : 420,
           doorH: clamp(wallH * 0.36, 130, 230),
+          prevW: mobile ? 52 : 80, // a door's previews, framed beside it
         };
       }
 
@@ -5397,20 +5521,43 @@
         el("div", "floor", track);
         const spotsEl = el("div", "spots", track);
 
-        // a row of doors needs this much wall
+        // a row of doors needs this much wall. A door to a room carries up
+        // to three of that room's works beside it (one on a phone when the
+        // row is crowded); the way out to the atrium is narrower.
         const slot = e.mobile ? 136 : 190,
-          dgap = e.mobile ? 14 : 26,
+          dgap = e.mobile ? 22 : 44,
           pad = e.mobile ? 26 : 56;
-        const rowW = (n) => (n ? n * slot + (n - 1) * dgap + 2 * pad : 0);
         const startDoors = spec.startDoors || [],
           endDoors = spec.endDoors || [];
-        e.entranceW = Math.max(e.entranceW, rowW(startDoors.length));
-        e.endW = Math.max(e.endW, rowW(endDoors.length));
+        const fit = (links) => {
+          const rooms = links.filter((l) => l.previews).length;
+          const n = e.mobile && rooms >= 3 ? 1 : 3;
+          for (const l of links) {
+            l.shown = (l.previews || []).slice(0, n);
+            l.w = l.exit
+              ? e.mobile
+                ? 96
+                : 130
+              : Math.max(
+                  slot,
+                  e.doorH * 0.56 + (l.shown.length ? e.prevW + 10 : 0)
+                );
+          }
+          return links.length
+            ? links.reduce((s, l) => s + l.w, 0) +
+                (links.length - 1) * dgap +
+                2 * pad
+            : 0;
+        };
+        e.entranceW = Math.max(e.entranceW, fit(startDoors));
+        e.endW = Math.max(e.endW, fit(endDoors));
         const row = (links) => {
           const r = el("div", "door-row");
-          r.style.setProperty("--slot", slot + "px");
           r.style.setProperty("--door-gap", dgap + "px");
-          for (const l of links) r.appendChild(doorway(l, e));
+          for (const l of links) {
+            const d = r.appendChild(doorway(l, e));
+            d.style.width = Math.round(l.w) + "px";
+          }
           return r;
         };
 
@@ -5518,14 +5665,47 @@
         return face;
       }
 
+      // A doorway: its sign, its opening and, for a door to a room, a few of
+      // that room's works framed beside it, all one button. The way out to
+      // the atrium is lighter, with a small hanging sign and no works.
       function doorway(link, e) {
-        const b = el("button", "doorway");
+        const b = el(
+          "button",
+          "doorway" +
+            (link.exit ? " exit" : link.shown?.length ? " to-room" : "")
+        );
         b.type = "button";
         if (link.to) b.dataset.to = link.to;
         const sub = link.sub
           ? `<span class="dsub">${esc(link.sub)}</span>`
           : "";
-        b.innerHTML = `<span class="dsign">${esc(link.label)}${sub}</span><span class="opening" style="--dh:${e.doorH | 0}px;--dw:${(e.doorH * 0.56) | 0}px"></span>`;
+        const dh = link.exit ? e.doorH * 0.9 : e.doorH;
+        const shown = link.shown || [];
+        const gap = 6;
+        const ph = Math.min(
+          e.prevW * 0.85,
+          (dh - (shown.length - 1) * gap) / Math.max(1, shown.length)
+        );
+        b.innerHTML =
+          `<span class="dsign">${esc(link.label)}${sub}</span>` +
+          `<span class="dbody"><span class="opening" style="--dh:${dh | 0}px;--dw:${(dh * 0.56) | 0}px"></span>` +
+          (shown.length
+            ? `<span class="dprev" style="gap:${gap}px">${shown
+                .map(
+                  () =>
+                    `<span class="pf" style="width:${e.prevW}px;height:${ph | 0}px"><img alt="" decoding="async"></span>`
+                )
+                .join("")}</span>`
+            : "") +
+          `</span>`;
+        const imgs = b.querySelectorAll(".pf img");
+        if (imgs.length)
+          thumbs.teasersReady().then(() =>
+            shown.forEach((p, k) => {
+              const u = thumbs.teaser(p.id);
+              if (u) imgs[k].src = u;
+            })
+          );
         b.setAttribute("aria-label", link.aria || link.label);
         b.addEventListener("click", link.go);
         return b;
@@ -5630,6 +5810,13 @@
       // A room's wall: its doors back at the start (the atrium first, then
       // the rooms before it around the ring), its works in hanging order,
       // and its doors onward at the end.
+      // The works of room `to` that hang nearest its door to room `from`: the
+      // first ones a visitor sees on walking through, nearest the door first.
+      function nearDoor(to, from) {
+        const n = to.neighbors.find((m) => m.room === from);
+        const list = to.pieces.filter((p) => p.hasThumb);
+        return (n && n.offset > 0 ? list.slice().reverse() : list).slice(0, 3);
+      }
       function roomSpec(id) {
         const r = data.roomById.get(id);
         const back = [],
@@ -5637,7 +5824,8 @@
         if (r.atriumDoor)
           back.push({
             to: "atrium",
-            label: "← Atrium",
+            exit: true,
+            label: "Exit to atrium",
             aria: "Back to the atrium",
             go: () => go(null),
           });
@@ -5646,8 +5834,9 @@
           if (!o) continue;
           const link = {
             to: o.id,
-            label: n.offset < 0 ? `← ${o.name}` : `${o.name} →`,
+            label: o.name,
             aria: `Go through to ${o.name}`,
+            previews: nearDoor(o, id),
             go: () => go(o.id),
           };
           (n.offset < 0 ? back : on).push(link);
