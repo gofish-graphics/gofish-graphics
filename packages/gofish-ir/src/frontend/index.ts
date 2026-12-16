@@ -68,6 +68,7 @@ export {
   splitDottedName,
   optionsRequired,
   taggedBranches,
+  isChoiceBranch,
   type ChannelInner,
   type FieldType,
   type FieldSpec,

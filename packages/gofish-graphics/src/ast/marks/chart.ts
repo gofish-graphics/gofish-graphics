@@ -123,7 +123,8 @@ import {
 import { withWire } from "../wire";
 import { withKindValues } from "../strategyKind";
 import { LayerContext, datumOfInput, markContext } from "./markResult";
-import { withRegistrar } from "../../interaction/resolveContext";
+import { inBuildScope } from "../../interaction/resolveContext";
+import type { Choosable } from "../choice/firstFit";
 import { withFlowStep } from "./compose";
 export { ChartBuilder, LayerBuilder, chart, PREVIOUS_LAYER_MARKS };
 export type { ChartOptions };
@@ -146,9 +147,7 @@ function mapOperator<T, U>(
     (async (d: T, key?: string | number, given?: LayerContext) => {
       const layerContext = markContext(given);
       // The one call of a `derive` function or a `filter` predicate.
-      const out = await withRegistrar(layerContext.registrar, () =>
-        fn(d, layerContext)
-      );
+      const out = await inBuildScope(layerContext, () => fn(d, layerContext));
       return resolveMarkResult(
         mark,
         layerContext,
@@ -908,7 +907,7 @@ export function createRelationalMark<O extends Record<string, unknown>>(
       const paint = await resolveGroupPaint(type, o, group);
       // The one call of its `produce`, with its `live()` channels evaluated
       // at resolve, in the scope of the context it is applied in.
-      const node = await withRegistrar(layerContext?.registrar, () =>
+      const node = await inBuildScope(layerContext, () =>
         produce(
           resolveLive(paint, datum),
           operands,
@@ -1199,7 +1198,7 @@ function shapeForm(
       accessor: o[value],
       kind: closed ? ("amount" as const) : ("position" as const),
     };
-    const node = withRegistrar(layerContext.registrar, () =>
+    const node = inBuildScope(layerContext, () =>
       Band({
         axis,
         ...(ofT
@@ -1512,7 +1511,10 @@ export function blank<T extends Record<string, any>>({
  */
 export type RelatableMark<T> = Mark<T> & {
   name(layerName: string | Token): RelatableMark<T>;
-  label(accessor: LabelAccessor, options?: LabelOptions): RelatableMark<T>;
+  label(
+    accessor: LabelAccessor,
+    options?: Choosable<LabelOptions>
+  ): RelatableMark<T>;
   zOrder(value: ZOrderValue<T>): RelatableMark<T>;
   hidden(value?: HiddenValue<T>): RelatableMark<T>;
   relate(fn: RelateFn): RelatableMark<T>;
@@ -1604,7 +1606,7 @@ export function layer<T>(
       const rows = d as unknown as unknown[];
       const pending = resolveChannelAccessors(opts, LAYER_CHANNELS, () => rows);
       const accessors = isThenable(pending) ? await pending : pending;
-      const box = withRegistrar(sharedContext.registrar, () =>
+      const box = inBuildScope(sharedContext, () =>
         Object.fromEntries(
           Object.entries(accessors).map(([k, v]) => {
             const kind = LAYER_CHANNELS[k];

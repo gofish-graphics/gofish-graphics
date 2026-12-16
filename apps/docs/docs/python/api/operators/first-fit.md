@@ -4,9 +4,10 @@ order: 85
 
 # first_fit
 
-Draws the first of its children, in order, that fits the room it is given.
-Each child is one alternative. When none fits, it draws the one that
-overflows least, and the layout warns that it overflows.
+A choice among alternatives, tried in order. A spec with `first_fit` values
+stands for the specs you get by replacing each `first_fit(...)` with one of
+its alternatives, its straightline specs. The render draws the first
+straightline spec whose layout passes the check.
 
 ```python
 import math
@@ -17,57 +18,64 @@ visits = [
     for day in range(28)
 ]
 
-first_fit([
-    chart(visits, w=360, h=180, axes=True).mark(line(x="day", y="visitors")),
-    chart(visits, axes=False).mark(line(x="day", y="visitors")),
-]).render(w=200, h=60)
+chart(
+    visits, first_fit([dict(w=360, h=180, axes=True), dict(axes=False)])
+).mark(line(x="day", y="visitors")).render(w=200, h=60)
 ```
 
-At 200 by 60 pixels the full chart does not fit, so the sparkline is drawn.
+At 200 by 60 pixels the chart with axes does not fit, so the chart without
+axes is drawn.
 
 ## Signature
 
 ```python
-first_fit(children) -> Mark
+first_fit([alternative, ...]) -> FirstFit
 ```
 
-Each alternative is a mark, a chart, or a node, as a child of
-[`layer`](/python/api/operators/layer) is. A `first_fit` can be a mark of its
-own, so a mark function can return one for each item of a `.flow(...)`:
+`first_fit` returns a value. It goes where one of its alternatives would go:
 
-```python
-from gofish import chart, datum, first_fit, rect, spread
+| Where                            | Example                                                              |
+| -------------------------------- | -------------------------------------------------------------------- |
+| A chart's options                | `chart(data, first_fit([dict(axes=True), dict(axes=False)]))`        |
+| A mark position                  | `.mark(first_fit([rect(h="n").label("caption"), rect(h="n")]))`      |
+| `axes[<axis>]["label"]`          | `axes={"x": {"label": first_fit([{"angle": 0}, {"hidden": True}])}}` |
+| `axes[<axis>]["label"]["angle"]` | `axes={"x": {"label": {"angle": first_fit([0, 45, 90])}}}`           |
 
-(
-    chart(totals)
-    .flow(spread(by="lake", dir="x"))
-    .mark(
-        lambda d: first_fit([
-            rect(w=40, h=datum(d[0]["count"])),
-            rect(w=10, h=datum(d[0]["count"])),
-        ])
-    )
-)
-```
+A chart's options are passed as the second argument, a `first_fit` of dicts
+of `chart` keywords, in place of keyword options. A mark position is a
+chart's `.mark(...)`, a child of a combinator such as
+[`layer`](/python/api/operators/layer), or a tier of `.layer(...)`. A list
+with no alternatives raises `ValueError`.
 
-## Parameters
+## The check
 
-::: gofish-ref firstFit
-:::
+A straightline spec passes when its laid-out result:
+
+- draws nothing past the size it is given, and
+- has no two labels that overlap. Labels are the axes' tick and category
+  labels and the text of `.label()`. Two labels overlap when they come closer
+  than 2 pixels.
+
+## Order
+
+With one choice, its alternatives are tried in order. With several, the
+choice written later gives way first: for `first_fit([a, b])` followed by
+`first_fit([x, y])`, the straightline specs are tried as `a x`, `a y`, `b x`,
+`b y`. A chart's options are written before its flow and its mark. A choice
+inside an alternative of another is tried only with that alternative.
+
+When no straightline spec passes, the one that draws the fewest pixels past
+its size is drawn; among those, the one with the least label overlap; and
+among those, the earlier.
 
 ## Notes
 
-- **What fits.** An alternative fits when the sizes in it given in pixels
-  (literal sizes, text, axes and other chrome) fit the room. The parts that
-  scale with the data are not tested: they take whatever room is left.
-- **The room.** The room is the render size, or the size in pixels of the
-  nearest node above the `first_fit` that has one. Where the room is only
-  known at layout (an alternative with `scales="independent"` and no size of
-  its own), it is an error.
-- **The same data.** Every alternative maps the same data on each axis, so
-  the scales the `first_fit` shares with its parent are the same whichever is
-  drawn. Alternatives that map different data are an error.
-- **Order.** Several `first_fit`s are picked one at a time, in tree order.
-  Each is picked with the ones after it still holding their first
-  alternative. A `first_fit` inside an alternative is picked only in the
-  alternative that is drawn.
+- **Layouts.** Each straightline spec tried is built and laid out on its own,
+  so a spec with choices costs up to one layout per straightline spec.
+- **One value, two places.** In Python a `first_fit` value used in two places
+  is two choices, one per place.
+- **`label.angle: "auto"`.** An axis with `"angle": "auto"` has one choice per
+  label row, among 0, 45 and 90 degrees and, for a category row, hidden (see
+  [chart](/python/api/core/chart#axes)).
+- **`.label()` options.** A choice among the options of `.label()` is
+  JavaScript-only for now.

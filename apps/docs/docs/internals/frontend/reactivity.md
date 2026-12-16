@@ -71,15 +71,18 @@ in `gofish()`), and every `LayerContext` below carries it on
 (`LayerContext.registrar`): a nested registry has its parent's, and a name
 boundary (a `createMark` body) is a root built with the registrar of the scope
 it bounds. `GoFishNode.rebuild` resolves again with the same registrar, so a
-rebuild for `label.angle: "auto"` registers with the same chart.
+rebuild for another straightline spec of a spec with `firstFit` choices
+registers with the same chart.
 
 The last hop cannot be explicit. A user callback reads an input through a
 zero-argument accessor (`n()`, `p.datum()`), so there is no argument to hand the
 registrar in. This is the one special case, and it is the one Solid has for its
 tracked reads (its `Listener`): a dynamic scope. `resolveContext.ts` holds one
-module variable, and `withRegistrar(registrar, fn)` sets it for one
+module variable, and `inBuildScope(context, fn)` sets it for one
 SYNCHRONOUS call and restores it after (it calls `fn` straight through when
-`registrar` is already the one in scope). One rule says where: `callMark`
+`context` is already the one in scope). The scope is the call's
+`LayerContext`: its registrar, and the straightline spec the build builds
+(`choice/firstFit.ts`), which a `firstFit` met in the call reads. One rule says where: `callMark`
 scopes the synchronous part of every mark call (a component thunk, a widget,
 a mark's resolve-time `live()` evaluation, which comes before its first
 `await`), and every user callback GoFish calls after an `await` is wrapped

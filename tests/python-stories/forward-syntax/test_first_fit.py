@@ -1,13 +1,15 @@
 """Equivalent of forwardsyntax/FirstFit.stories.tsx — Forward Syntax/First Fit.
 
-`first_fit([a, b, c])` draws the first alternative that fits the room it is
-given. Each pair of stories renders one spec at two sizes, so the switch
-shows.
+`first_fit([a, b, c])` is a choice: the spec stands for the straightline
+specs that take one alternative for each choice, and the first of them whose
+layout draws nothing past the render's size and has no two labels
+overlapping is drawn. Each pair of stories renders one spec at two sizes, so
+the switch shows.
 """
 
 import math
 
-from gofish import chart, datum, first_fit, line, rect, spread
+from gofish import chart, first_fit, line, rect, spread
 from python_stories.data import SEAFOOD
 
 LAKES = ["Lake A", "Lake B", "Lake C", "Lake D", "Lake E", "Lake F"]
@@ -35,18 +37,28 @@ VISITS = [
     for day in range(28)
 ]
 
+# Boxes of fruit sold, by fruit.
+FRUIT = [
+    {"fruit": "Strawberries", "boxes": 42},
+    {"fruit": "Blueberries", "boxes": 35},
+    {"fruit": "Watermelons", "boxes": 18},
+    {"fruit": "Pineapples", "boxes": 23},
+    {"fruit": "Raspberries", "boxes": 29},
+    {"fruit": "Clementines", "boxes": 31},
+]
+
 
 def _visits_line():
     return line(x="day", y="visitors", stroke="#4e79a7", stroke_width=2)
 
 
+# ─── A full chart or a sparkline ─────────────────────────────────────────
+
+
 def _full_or_sparkline():
-    return first_fit(
-        [
-            chart(VISITS, w=360, h=180, axes=True).mark(_visits_line()),
-            chart(VISITS, axes=False).mark(_visits_line()),
-        ]
-    )
+    return chart(
+        VISITS, first_fit([dict(w=360, h=180, axes=True), dict(axes=False)])
+    ).mark(_visits_line())
 
 
 def story_sparkline_wide():
@@ -57,57 +69,121 @@ def story_sparkline_narrow():
     return (_full_or_sparkline(), {"w": 200, "h": 60})
 
 
-def _labeled():
-    return first_fit(
-        [
-            chart(TOTALS, axes=True)
-            .flow(spread(by="lake", dir="x", spacing=4))
-            .mark(rect(w=56, h="count", fill="#59a14f").label("caption")),
-            chart(TOTALS, axes=True)
-            .flow(spread(by="lake", dir="x", spacing=4))
-            .mark(rect(h="count", fill="#59a14f")),
-        ]
-    )
+# ─── Captions where they fit ─────────────────────────────────────────────
 
 
-def story_labels_wide():
-    return (_labeled(), {"w": 480, "h": 260})
-
-
-def story_labels_narrow():
-    return (_labeled(), {"w": 260, "h": 260})
-
-
-def _wide_or_thin():
+def _captions():
     return (
         chart(TOTALS, axes=True)
         .flow(spread(by="lake", dir="x", spacing=4))
         .mark(
-            lambda d: first_fit(
+            first_fit(
                 [
-                    rect(w=40, h=datum(d[0]["count"]), fill="#e15759"),
-                    rect(w=10, h=datum(d[0]["count"]), fill="#e15759"),
+                    rect(h="count", fill="#59a14f").label("caption"),
+                    rect(h="count", fill="#59a14f"),
                 ]
             )
         )
     )
 
 
-def story_per_bar_wide():
-    return (_wide_or_thin(), {"w": 360, "h": 260})
+def story_captions_wide():
+    return (_captions(), {"w": 480, "h": 260})
 
 
-def story_per_bar_narrow():
-    return (_wide_or_thin(), {"w": 220, "h": 260})
+def story_captions_narrow():
+    return (_captions(), {"w": 260, "h": 260})
 
 
-def story_none_fits():
+# ─── An angle for the axis labels ────────────────────────────────────────
+
+
+def _angled():
     return (
-        first_fit(
-            [
-                rect(w=320, h=120, fill="#f28e2b"),
-                rect(w=260, h=120, fill="#76b7b2"),
-            ]
-        ),
-        {"w": 200, "h": 160},
+        chart(FRUIT, axes={"x": {"label": {"angle": first_fit([0, 45, 90])}}})
+        .flow(spread(by="fruit", dir="x", spacing=6))
+        .mark(rect(h="boxes", fill="#f28e2b"))
     )
+
+
+def story_angle_wide():
+    return (_angled(), {"w": 560, "h": 260})
+
+
+def story_angle_narrow():
+    return (_angled(), {"w": 300, "h": 260})
+
+
+# ─── The whole label option, hidden last ─────────────────────────────────
+
+
+def story_label_record_hidden():
+    spec = (
+        chart(
+            FRUIT,
+            axes={
+                "x": {
+                    "label": first_fit(
+                        [{"angle": 0}, {"angle": 45}, {"angle": 90}, {"hidden": True}]
+                    )
+                }
+            },
+        )
+        .flow(spread(by="fruit", dir="x", spacing=2))
+        .mark(rect(h="boxes", fill="#76b7b2"))
+    )
+    return (spec, {"w": 120, "h": 200})
+
+
+# ─── A grouped axis ──────────────────────────────────────────────────────
+
+REGION_PRODUCT = [
+    {"region": region, "product": product, "sales": 30 + ((i * 17 + j * 11) % 40)}
+    for i, product in enumerate(["Laptops", "Smartphones", "Accessories", "Wearables"])
+    for j, region in enumerate(["North", "South", "West"])
+]
+
+
+def story_grouped_axis():
+    spec = (
+        chart(
+            REGION_PRODUCT,
+            axes={"x": {"label": {"angle": first_fit([0, 45, 90])}}},
+        )
+        .flow(
+            spread(by="region", dir="x", spacing=24),
+            spread(by="product", dir="x", spacing=0),
+        )
+        .mark(rect(h="sales", fill="product"))
+    )
+    return (spec, {"w": 420, "h": 400})
+
+
+# ─── Two choices ─────────────────────────────────────────────────────────
+
+
+def story_two_choices():
+    spec = (
+        chart(TOTALS, first_fit([dict(axes=True), dict(axes=False)]))
+        .flow(spread(by="lake", dir="x", spacing=4))
+        .mark(
+            first_fit(
+                [
+                    rect(h="count", fill="#e15759").label("caption"),
+                    rect(h="count", fill="#e15759"),
+                ]
+            )
+        )
+    )
+    return (spec, {"w": 275, "h": 300})
+
+
+# ─── None passes ─────────────────────────────────────────────────────────
+
+
+def story_none_passes():
+    spec = chart(
+        VISITS,
+        first_fit([dict(w=360, h=180, axes=True), dict(w=260, h=140, axes=True)]),
+    ).mark(_visits_line())
+    return (spec, {"w": 200, "h": 120})

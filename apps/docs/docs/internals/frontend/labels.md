@@ -311,7 +311,12 @@ spot, because a rectangle's center is the center of its rotated bounding box.
 It is its own node, not a `Text`, because a label holds state a placement may
 write after layout: the angle it is drawn at and whether it is hidden. A
 transition moves it rigidly, as it moves a `Text` (`RIGID_SHAPES` in
-`tween.tsx`).
+`tween.tsx`). Every label node is filed by its node in `labelNodes`, so the
+check a `firstFit` choice runs on a laid-out result reads each label's box
+from there (`collectLabelBoxes` in `choice/score.ts`; see
+[Choices](/internals/core/rendering#choices)). A label placed on the page
+inside a coordinate space is placed only when it is lowered, so the check
+does not read it.
 
 Its size is known before layout, so its claim (`resolveExtent`) is its box at
 its base angle, centered on its origin, as a `Text` claims its own box. A label

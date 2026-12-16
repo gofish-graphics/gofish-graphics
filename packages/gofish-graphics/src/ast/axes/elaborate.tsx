@@ -133,8 +133,12 @@ export type LabelRow = {
  *  taking no space. Only an ordinal row can be hidden. */
 export type LabelRowSetting = number | "hidden" | undefined;
 
-/** The setting of every label row. Axis elaboration asks it once per row. */
-export type LabelRowSettings = (row: LabelRow) => LabelRowSetting;
+/** The setting of every label row, given the row and, for a category row,
+ *  the field it labels. Axis elaboration asks it once per row. */
+export type LabelRowSettings = (
+  row: LabelRow,
+  field?: string
+) => LabelRowSetting;
 
 /** The row settings a manual `label.angle` per axis describes (see
  *  `AxisLabelOptions.angle`): a number for every level, or per level. */
@@ -1491,7 +1495,7 @@ function elaborationsFor(
           align: align === true ? undefined : align,
           divider: optionAt(dim, "divider", depth),
         };
-        return labelSettings(row) === "hidden"
+        return labelSettings(row, spaceTitle(s)) === "hidden"
           ? { hidden: true, ...explicit }
           : {
               hidden: false,

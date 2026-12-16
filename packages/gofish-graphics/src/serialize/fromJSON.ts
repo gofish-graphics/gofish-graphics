@@ -13,6 +13,7 @@
  */
 
 // Source-module imports — see the note in registry.ts.
+import { firstFit } from "../ast/choice/firstFit";
 import {
   chart,
   selectAll,
@@ -527,6 +528,19 @@ function relateCallback(relate: RelateIR, ctx: IRContext): RelateFn {
  *  Python-returned) mark tree resolves back to `inputRefs[i]`, letting a
  *  Python mark-fn embed the ref it was handed directly in its returned
  *  layout (mirrors JS `spread({...}, [d[0], text(...)])`). */
+/** `value` with every `firstFit` choice in it (`Frontend.FirstFitIR`, in an
+ *  option field whose type declares one) read back as a choice. */
+function choicesFromIR<T>(value: T): T {
+  if (Array.isArray(value)) return value.map(choicesFromIR) as T;
+  if (value === null || typeof value !== "object") return value;
+  const v = value as Record<string, unknown>;
+  if (v.type === "firstFit" && Array.isArray(v.alternatives))
+    return firstFit(v.alternatives.map(choicesFromIR)) as T;
+  return Object.fromEntries(
+    Object.entries(v).map(([k, x]) => [k, choicesFromIR(x)])
+  ) as T;
+}
+
 export function mapMark(markSpec: MarkSpec, ctx: IRContext): Mark<any> {
   const mark = buildMark(markSpec, ctx);
   if (!("__datum" in markSpec)) return mark;
@@ -589,6 +603,12 @@ function withMarkMeta<M>(
 function buildMark(markSpec: MarkSpec, ctx: IRContext): Mark<any> {
   const { bridge, resolveToken, inputRefs } = ctx;
   const spec = markSpec as any;
+
+  // A choice among marks (`Frontend.FirstFitIR`): the choice of their marks.
+  if (spec.type === "firstFit")
+    return firstFit(
+      (spec.alternatives as MarkSpec[]).map((alt) => mapMark(alt, ctx))
+    ) as unknown as Mark<any>;
 
   // `{__inputRef: i}` sentinel — round-trip back to the real `GoFishRef` a
   // mark-fn's input held (see `encodeInputRefs` in registry.ts), rather than
@@ -858,14 +878,21 @@ function chartFromIR(chartSpec: ChartSpec, ctx: IRContext): ChartBuilder<any> {
   // A chart's options are read like any construct's, by their declared
   // types (`Frontend.CHART_OPTIONS`): a palette's `Pattern.repeat` unit is
   // its mark again.
-  const resolvedOptions = resolveHeldNodes(
-    Frontend.CHART_OPTIONS,
-    resolveCoordOption(
-      ((chartSpec as any).options ?? {}) as Record<string, any>,
+  // A choice among them (`Frontend.FirstFitIR`) is the choice of each read
+  // so, and a choice inside them is a choice again.
+  const readOptions = (options: Record<string, any>) =>
+    resolveHeldNodes(
+      Frontend.CHART_OPTIONS,
+      resolveCoordOption(choicesFromIR(options), ctx),
       ctx
-    ),
-    ctx
-  );
+    );
+  const specOptions = ((chartSpec as any).options ?? {}) as Record<string, any>;
+  const resolvedOptions =
+    specOptions.type === "firstFit"
+      ? firstFit(
+          (specOptions.alternatives as Record<string, any>[]).map(readOptions)
+        )
+      : readOptions(specOptions);
   const chartData = dataFromIR(chartSpec.data, ctx);
 
   // Cast the flow chain: `chart(...).flow(...).mark(...)` is typed with

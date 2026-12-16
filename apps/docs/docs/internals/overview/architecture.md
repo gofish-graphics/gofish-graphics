@@ -79,9 +79,6 @@ pipeline before layout), authors each dim's `embedded` flag — whether a coord
 warps that axis's extent into an arc/wedge (point/line/area) — gating a mark's
 own size on whether it is the same quantity as the position it sits at (see
 [Pass 8.5](/internals/layout/passes#pass-8-5-embedding-resolution)).
-Just before the claim walk, `resolveChoices` makes each `firstFit` node keep
-the one alternative it draws: the first whose claim fits the room that holds
-it (see [Pass 8.6](/internals/layout/passes#pass-8-6-choice-resolution)).
 
 The placement pass treats every real node as a `Placeable`: it can expose its
 dimensions, accept final placement pins, report whether an axis is already

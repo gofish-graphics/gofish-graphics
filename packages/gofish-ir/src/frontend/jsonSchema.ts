@@ -366,7 +366,7 @@ export const FRONTEND_IR_JSON_SCHEMA = {
         data: { $ref: "#/$defs/DataIR" },
         operators: { type: "array", items: { $ref: "#/$defs/OperatorIR" } },
         mark: { $ref: "#/$defs/MarkIR" },
-        options: { $ref: "#/$defs/ChartOptions" },
+        options: fieldTypeToSchema(t.choosable(t.ref("ChartOptions"))),
         zOrder: { $ref: "#/$defs/Number" },
         hidden: { type: "boolean" },
         name: {
@@ -599,8 +599,24 @@ export const FRONTEND_IR_JSON_SCHEMA = {
         },
       ],
     },
+    FirstFitMarkIR: {
+      description:
+        "A firstFit choice among marks: the alternatives, in the order they are tried. The render draws the first straightline spec whose layout fits its size with no two labels overlapping.",
+      type: "object",
+      required: ["type", "alternatives"],
+      properties: {
+        type: { const: "firstFit" },
+        alternatives: {
+          type: "array",
+          minItems: 1,
+          items: { $ref: "#/$defs/MarkIR" },
+        },
+      },
+      additionalProperties: false,
+    },
     MarkIR: {
       oneOf: [
+        { $ref: "#/$defs/FirstFitMarkIR" },
         { $ref: "#/$defs/LeafMarkIR" },
         { $ref: "#/$defs/CombinatorMarkIR" },
         { $ref: "#/$defs/RefMarkIR" },

@@ -1,25 +1,28 @@
 /**
- * `firstFit([a, b, c])` (graphicalOperators/firstFit.tsx): it draws the first
- * alternative, in order, that fits the room it is given, and when none fits,
- * the one that overflows least, the earlier one on a tie. It shares its
- * parent's scales, so every alternative maps the same domain.
+ * `firstFit([a, b, c])` (choice/firstFit.ts): a choice. A spec with choices
+ * stands for the straightline specs that take one alternative for each, in
+ * order, the choice written later giving way first; the render draws the
+ * first whose layout draws nothing past its size and has no two labels
+ * overlapping (choice/score.ts), and when none passes, the least bad, the
+ * earlier on a tie.
  */
-import { chart, firstFit, line, rect, spread, v } from "../lib";
+import {
+  compareScores,
+  FirstFit,
+  firstPassing,
+  Straightline,
+  straightline,
+} from "../ast/choice/firstFit";
+import { scoreLabels, type LabelBox } from "../ast/choice/score";
+import { chart, firstFit, line, rect, spread } from "../lib";
+import * as Serialize from "../serialize";
+import { Frontend } from "gofish-ir";
 import { check, items, report } from "./testHelpers";
 
 declare const process: { exit(code: number): never };
 
-const rectsOf = async (node: any, size: { w?: number; h?: number }) =>
-  items(await node.toDisplayList(size)).filter((i) => i.kind === "rect");
-
-const fills = (rects: { style?: { fill?: string } }[]) =>
-  rects.map((r) => r.style?.fill);
-
-const near = (a: number | undefined, b: number) =>
-  a !== undefined && Math.abs(a - b) < 0.01;
-
 /** The message `f` throws, or undefined. */
-const thrown = async (f: () => Promise<unknown>) => {
+const thrown = async (f: () => unknown) => {
   try {
     await f();
     return undefined;
@@ -28,211 +31,307 @@ const thrown = async (f: () => Promise<unknown>) => {
   }
 };
 
+/** Every straightline spec of `build`, in the order the engine tries them:
+ *  `build` meets its choices through `line`. */
+const allOrders = (build: (line: Straightline) => string): string[] => {
+  const out: string[] = [];
+  let next: Straightline | undefined = new Straightline();
+  while (next) {
+    out.push(build(next));
+    next = next.next();
+  }
+  return out;
+};
+
 async function main() {
-  console.log("\n# it draws the first alternative that fits");
+  console.log("\n# the straightline specs, in order");
   {
-    const spec = () =>
-      firstFit([
-        rect({ w: 300, h: 20, fill: "red" }),
-        rect({ w: 100, h: 20, fill: "blue" }),
-      ]);
-    const wide = await rectsOf(spec(), { w: 400, h: 100 });
-    const narrow = await rectsOf(spec(), { w: 200, h: 100 });
-    check("wide: the first", fills(wide).join() === "red", fills(wide));
-    check("narrow: the second", fills(narrow).join() === "blue", fills(narrow));
-    check("it sizes itself to its pick", near(narrow[0]?.w, 100), narrow[0]);
-  }
-
-  console.log("\n# a fit is tested on both axes");
-  {
-    const spec = () =>
-      firstFit([
-        rect({ w: 50, h: 300, fill: "red" }),
-        rect({ w: 50, h: 50, fill: "blue" }),
-      ]);
-    const tall = await rectsOf(spec(), { w: 100, h: 400 });
-    const short = await rectsOf(spec(), { w: 100, h: 100 });
-    check("tall: the first", fills(tall).join() === "red", fills(tall));
-    check("short: the second", fills(short).join() === "blue", fills(short));
-  }
-
-  console.log("\n# none fits: the least overflow, the earlier on a tie");
-  {
-    const least = await rectsOf(
-      firstFit([
-        rect({ w: 320, h: 20, fill: "red" }),
-        rect({ w: 260, h: 20, fill: "blue" }),
-        rect({ w: 290, h: 20, fill: "green" }),
-      ]),
-      { w: 200, h: 100 }
+    const outer = firstFit(["a", "b"]);
+    const inner = firstFit(["x", "y"]);
+    const order = allOrders(
+      (l) => straightline<string>(outer, l) + straightline<string>(inner, l)
     );
-    check("the least overflow", fills(least).join() === "blue", fills(least));
-    const tie = await rectsOf(
-      firstFit([
-        rect({ w: 320, h: 20, fill: "red" }),
-        rect({ w: 260, h: 20, fill: "blue" }),
-        rect({ w: 260, h: 20, fill: "green" }),
-      ]),
-      { w: 200, h: 100 }
+    check(
+      "the choice written later gives way first",
+      order.join() === "ax,ay,bx,by",
+      order
     );
-    check("a tie: the earlier", fills(tie).join() === "blue", fills(tie));
+  }
+  {
+    const c = firstFit([1, 2, 3]);
+    const order = allOrders((l) => {
+      const v = straightline({ a: c, b: [c, { c }] }, l);
+      return JSON.stringify(v);
+    });
+    check(
+      "one firstFit value is one choice wherever it appears",
+      order.length === 3 &&
+        order[1] === JSON.stringify({ a: 2, b: [2, { c: 2 }] }),
+      order
+    );
+  }
+  {
+    const order = allOrders((l) => {
+      const first = straightline<string>(firstFit(["p", "q"]), l);
+      // A choice met only under one alternative of another.
+      return first === "q"
+        ? first + straightline<string>(firstFit(["1", "2"]), l)
+        : first;
+    });
+    check(
+      "a choice met under one alternative only is tried there only",
+      order.join() === "p,q1,q2",
+      order
+    );
+  }
+  {
+    const v = { w: 3, axes: { x: true } };
+    check(
+      "a value with no choice is returned as is",
+      straightline(v, new Straightline()) === v
+    );
+    check(
+      "a choice nested in a choice is replaced too",
+      straightline(firstFit([{ a: firstFit([7, 8]) }]), new Straightline())
+        .a === 7
+    );
+    check(
+      "a choice met outside a render throws",
+      (await thrown(() => straightline(firstFit([1]), undefined)))?.includes(
+        "firstFit"
+      ) === true
+    );
+    check(
+      "an empty list throws",
+      (await thrown(() => firstFit([])))?.includes("firstFit") === true
+    );
+    check("firstFit returns a choice value", firstFit([1]) instanceof FirstFit);
   }
 
-  console.log("\n# with no render size every alternative fits");
+  console.log("\n# the engine");
   {
-    const rects = await rectsOf(
-      firstFit([
-        rect({ w: 3000, h: 20, fill: "red" }),
-        rect({ w: 10, h: 20, fill: "blue" }),
-      ]),
-      {}
+    const c = firstFit([3, 1, 2, 1]);
+    const run = async (l: Straightline) => ({
+      result: straightline<number>(c, l),
+      line: l,
+    });
+    const passing = await firstPassing(
+      run,
+      (r) => [r],
+      (s) => s[0] <= 1
     );
-    check("the first", fills(rects).join() === "red", fills(rects));
+    check(
+      "it draws the first that passes, and stops there",
+      passing.result === 1 && passing.tries === 2,
+      passing
+    );
+    const none = await firstPassing(
+      run,
+      (r) => [r],
+      () => false
+    );
+    check(
+      "none passes: the least score, the earlier on a tie",
+      none.result === 1 && none.line.taken.join() === "1" && none.tries === 4,
+      none
+    );
+    const plain = await firstPassing(
+      async (l) => ({ result: "only", line: l }),
+      () => {
+        throw new Error("scored");
+      },
+      () => false
+    );
+    check(
+      "a spec with no choice is laid out once and not scored",
+      plain.tries === 1 && plain.result === "only"
+    );
+    check(
+      "scores compare in order",
+      compareScores([0, 5, 1], [1, 0, 0]) < 0 &&
+        compareScores([0, 2], [0, 1]) > 0
+    );
   }
 
-  console.log("\n# beside siblings it shares their scale");
+  console.log("\n# the label check");
   {
-    const spec = () =>
-      spread({ dir: "x", spacing: 10 }, [
-        rect({ w: 40, h: v(10), fill: "gray" }),
-        firstFit([
-          rect({ w: 300, h: v(20), fill: "red" }),
-          rect({ w: 40, h: v(20), fill: "blue" }),
-        ]),
-        rect({ w: 40, h: v(30), fill: "gray" }),
-      ]);
-    for (const [w, pick] of [
-      [400, "red"],
-      [200, "blue"],
-    ] as const) {
-      const rects = await rectsOf(spec(), { w, h: 300 });
-      check(`w ${w}: ${pick}`, fills(rects)[1] === pick, fills(rects));
-      // One σ for all three: heights 10, 20, 30 at the one scale.
-      const hs = rects.map((r) => r.h ?? 0);
+    const box = (x: number, y: number, rotate = 0, w = 20): LabelBox => ({
+      pivot: [x, y],
+      rotate,
+      rel: { minX: -w / 2, maxX: w / 2, minY: -5, maxY: 5 },
+    });
+    check(
+      "apart: no overlap",
+      scoreLabels([box(0, 0), box(30, 0)])[1] === 0
+    );
+    check(
+      "overlapping: one pair, with its area",
+      (() => {
+        const [area, pairs] = scoreLabels([box(0, 0), box(10, 0)]);
+        return pairs === 1 && Math.abs(area - 100) < 1e-6;
+      })()
+    );
+    check(
+      "closer than the clearance counts, with no area",
+      (() => {
+        const [area, pairs] = scoreLabels([box(0, 0), box(21, 0)]);
+        return pairs === 1 && area === 0;
+      })()
+    );
+    check(
+      "parallel slanted labels are compared exactly",
+      scoreLabels([box(0, 0, 45, 40), box(20, 0, 45, 40)])[1] === 0
+    );
+  }
+
+  console.log("\n# in a render");
+  const visits = Array.from({ length: 10 }, (_, day) => ({
+    day,
+    visitors: 100 + day,
+  }));
+  const fullOrSparkline = () =>
+    chart(
+      visits,
+      firstFit([{ w: 360, h: 180, axes: true }, { axes: false }])
+    ).mark(line({ x: "day", y: "visitors" }));
+  {
+    const wide = items(await fullOrSparkline().toDisplayList({ w: 480, h: 260 }));
+    const narrow = items(
+      await fullOrSparkline().toDisplayList({ w: 200, h: 60 })
+    );
+    check(
+      "chart options: the first where it fits (axes drawn)",
+      wide.some((i) => i.kind === "text"),
+      wide.map((i) => i.kind)
+    );
+    check(
+      "chart options: the second where it does not (no axes)",
+      !narrow.some((i) => i.kind === "text"),
+      narrow.map((i) => i.kind)
+    );
+  }
+  {
+    const totals = ["A", "B", "C", "D", "E", "F"].map((lake, i) => ({
+      lake,
+      count: 100 + i,
+      caption: `${100 + i} fish caught`,
+    }));
+    const captions = () =>
+      chart(totals, { axes: false })
+        .flow(spread({ by: "lake", dir: "x", spacing: 4 }))
+        .mark(
+          firstFit([rect({ h: "count" }).label("caption"), rect({ h: "count" })])
+        );
+    const texts = async (w: number) =>
+      items(await captions().toDisplayList({ w, h: 200 })).filter(
+        (i) => i.kind === "text"
+      ).length;
+    check("marks: captions where they do not overlap", (await texts(900)) === 6);
+    check("marks: none where they would", (await texts(200)) === 0);
+  }
+  {
+    const fruit = ["Strawberries", "Blueberries", "Watermelons", "Pineapples"].map(
+      (f, i) => ({ f, n: 10 + i })
+    );
+    const angled = () =>
+      chart(fruit, {
+        axes: { x: { label: { angle: firstFit([0, 90]) } }, y: false },
+      })
+        .flow(spread({ by: "f", dir: "x", spacing: 4 }))
+        .mark(rect({ h: "n" }));
+    const rotations = async (w: number) =>
+      items(await angled().toDisplayList({ w, h: 300 }))
+        .filter((i) => i.kind === "text")
+        .map((i: any) => i.rotate ?? 0);
+    check(
+      "label.angle: 0 where the labels fit",
+      (await rotations(800)).every((r) => r === 0),
+      await rotations(800)
+    );
+    check(
+      "label.angle: 90 where they do not",
+      (await rotations(160)).some((r) => r !== 0),
+      await rotations(160)
+    );
+  }
+  {
+    check(
+      "a choice in a chart built outside a render throws",
+      (
+        await thrown(() =>
+          chart(visits, firstFit([{ w: 900, h: 900 }, {}]))
+            .mark(line({ x: "day", y: "visitors" }))
+            .resolve()
+        )
+      )?.includes("outside a render") === true
+    );
+    const crowded = ["Strawberries", "Blueberries", "Watermelons"].map(
+      (f, i) => ({ f, n: 10 + i })
+    );
+    const node = await chart(crowded, {
+      axes: { x: { label: { angle: "auto" } } },
+    })
+      .flow(spread({ by: "f", dir: "x" }))
+      .mark(rect({ h: "n" }))
+      .resolve();
+    check(
+      "a node built before the render cannot be laid out again",
+      (
+        await thrown(() =>
+          node.toDisplayList({ w: 120, h: 200, axes: { x: { label: { angle: "auto" } } } } as any)
+        )
+      )?.includes("not rebuildable") === true
+    );
+  }
+
+  console.log("\n# on the wire");
+  {
+    const specs: [string, () => any][] = [
+      ["chart options", fullOrSparkline],
+      [
+        "a mark position",
+        () =>
+          chart(visits, { axes: false })
+            .flow(spread({ by: "day", dir: "x" }))
+            .mark(
+              firstFit([rect({ h: "visitors", fill: "red" }), rect({ h: "visitors" })])
+            ),
+      ],
+      [
+        "label and label.angle",
+        () =>
+          chart(visits, {
+            axes: {
+              x: { label: firstFit([{ angle: firstFit([0, 90]) }, { hidden: true }]) },
+            },
+          })
+            .flow(spread({ by: "day", dir: "x" }))
+            .mark(rect({ h: "visitors" })),
+      ],
+    ];
+    for (const [name, spec] of specs) {
+      const doc = await spec().toJSON();
+      const v = Frontend.validate(doc);
+      check(`${name}: the IR validates`, v.valid, JSON.stringify(v.errors?.slice(0, 2)));
       check(
-        `w ${w}: one scale`,
-        near(hs[1], 2 * hs[0]) && near(hs[2], 3 * hs[0]),
-        hs
+        `${name}: a choice crosses as { type: "firstFit", alternatives }`,
+        JSON.stringify(doc).includes('"type":"firstFit","alternatives"')
+      );
+      const back = await Serialize.buildIR(doc).toJSON();
+      check(
+        `${name}: it reads back as the same choice`,
+        JSON.stringify(back) === JSON.stringify(doc)
+      );
+      const a = items(await spec().toDisplayList({ w: 200, h: 60 }));
+      const b = items(await Serialize.buildIR(doc).toDisplayList({ w: 200, h: 60 }));
+      // Node ids count up across renders, so they are left out.
+      const geometry = (xs: unknown[]) =>
+        JSON.stringify(xs, (k, v) => (k === "id" ? undefined : v));
+      check(
+        `${name}: it renders the same read back`,
+        geometry(a) === geometry(b)
       );
     }
-  }
-
-  console.log("\n# choices in tree order: the earlier gives way first");
-  {
-    // Three bars that are each 60 px wide or 10 px wide, in 160 px: all
-    // three wide need 196 px; the first thin leaves 146 px.
-    const spec = () =>
-      spread(
-        { dir: "x", spacing: 8 },
-        [0, 1, 2].map(() =>
-          firstFit([
-            rect({ w: 60, h: 20, fill: "orange" }),
-            rect({ w: 10, h: 20, fill: "purple" }),
-          ])
-        )
-      );
-    const rects = await rectsOf(spec(), { w: 160, h: 50 });
-    check(
-      "thin, wide, wide (purple, orange, orange)",
-      fills(rects).join() === "purple,orange,orange",
-      fills(rects)
-    );
-  }
-
-  console.log("\n# a nested firstFit is picked in the drawn alternative");
-  {
-    const spec = () =>
-      firstFit([
-        rect({ w: 500, h: 20, fill: "gray" }),
-        firstFit([
-          rect({ w: 300, h: 20, fill: "red" }),
-          rect({ w: 100, h: 20, fill: "blue" }),
-        ]),
-      ]);
-    const mid = await rectsOf(spec(), { w: 400, h: 50 });
-    const small = await rectsOf(spec(), { w: 200, h: 50 });
-    check("400: the inner wide one", fills(mid).join() === "red", fills(mid));
-    check(
-      "200: the inner narrow one",
-      fills(small).join() === "blue",
-      fills(small)
-    );
-  }
-
-  console.log("\n# inside a node with a size of its own");
-  {
-    const spec = () =>
-      chart([{ a: 1 }], { w: 150, h: 40 }).mark(() =>
-        firstFit([
-          rect({ w: 200, h: 20, fill: "red" }),
-          rect({ w: 100, h: 20, fill: "blue" }),
-        ])
-      );
-    const rects = await rectsOf(spec(), { w: 600, h: 100 });
-    check(
-      "its size is the room, not the canvas",
-      fills(rects).join() === "blue",
-      fills(rects)
-    );
-  }
-
-  console.log("\n# a choice never changes a domain");
-  {
-    const data = [
-      { x: 0, y: 1 },
-      { x: 4, y: 3 },
-    ];
-    const more = [
-      { x: 0, y: 1 },
-      { x: 9, y: 3 },
-    ];
-    const msg = await thrown(() =>
-      (
-        firstFit([
-          chart(data).mark(line({ x: "x", y: "y" })),
-          chart(more).mark(line({ x: "x", y: "y" })),
-        ]) as any
-      ).toDisplayList({ w: 300, h: 100 })
-    );
-    check(
-      "differing domains are an error",
-      msg?.includes("map different domains on x") === true,
-      msg
-    );
-    const same = await thrown(() =>
-      (
-        firstFit([
-          chart(data, { w: 280, h: 80 }).mark(line({ x: "x", y: "y" })),
-          chart(data).mark(line({ x: "x", y: "y" })),
-        ]) as any
-      ).toDisplayList({ w: 300, h: 100 })
-    );
-    check("the same domain at two sizes is not", same === undefined, same);
-  }
-
-  console.log("\n# an alternative that owns its scales cannot be tested yet");
-  {
-    const data = [
-      { k: "a", n: 3 },
-      { k: "b", n: 5 },
-    ];
-    const msg = await thrown(() =>
-      (
-        firstFit([
-          chart(data, { scales: "independent" })
-            .flow(spread({ by: "k", dir: "x" }))
-            .mark(rect({ w: 40, h: "n" })),
-          chart(data, { scales: "independent" })
-            .flow(spread({ by: "k", dir: "x" }))
-            .mark(rect({ w: 10, h: "n" })),
-        ]) as any
-      ).toDisplayList({ w: 60, h: 100 })
-    );
-    check(
-      "the error names the room given at layout",
-      msg?.includes("given at layout") === true,
-      msg
-    );
   }
 
   report();

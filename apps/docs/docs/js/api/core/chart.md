@@ -17,6 +17,7 @@ gf.chart(seafood, { axes: true })
 
 ```ts
 chart(data, options?)
+chart(data, firstFit([options, ...])) // a choice among options
 chart(options?) // empty scope — data inherited from context
 ```
 
@@ -32,7 +33,8 @@ never mistaken for data.
 `data` (`T`) is the dataset to visualize. To give its columns types, pass
 [`typed`](/js/api/core/typed) rows: `chart(typed(rows, { values }))`.
 
-`options` holds the chart-level options. See [Axes](#axes) for the full `axes`
+`options` holds the chart-level options, or is a
+[`firstFit`](/js/api/operators/first-fit) choice among them. See [Axes](#axes) for the full `axes`
 shape, [Legend](#legend) for `legend`, and [Scales](#scales) for `scales`
 (with [`Color.palette()`](/js/api/color/palette) and
 [`Color.gradient()`](/js/api/color/gradient) for the `color` of an entry).
@@ -73,18 +75,22 @@ type AxisOptions =
       title?: string | false;
       at?: "start" | "end" | number | string; // under a coord
       side?: "start" | "end";
-      label?: AxisLabelOptions;
+      label?: AxisLabelOptions | FirstFit<AxisLabelOptions>;
       levels?: (boolean | CalendarPartition)[];
       divider?: boolean | boolean[];
     };
 type AxisLabelOptions = {
-  angle?: number | number[] | "auto";
+  angle?: number | number[] | "auto" | FirstFit<number | number[]>;
+  hidden?: boolean;
   align?: "start" | "center" | ("start" | "center" | true)[];
 };
 ```
 
-`label` sets how the axis's labels are drawn: `angle` rotates them and
-`align` places them along the axis. An axis object or a `label` object with any
+`label` sets how the axis's labels are drawn: `angle` rotates them,
+`hidden: true` hides every level's labels, and `align` places them along the
+axis. `angle: "auto"` makes each level a choice among 0, 45 and 90 degrees
+and, for a category level, hidden. `label`, and `angle`, may be a
+[`firstFit`](/js/api/operators/first-fit) choice. An axis object or a `label` object with any
 other key is an error that lists the keys it takes.
 
 `levels` sets the axis's levels, its bands of labels, by depth, nearest the

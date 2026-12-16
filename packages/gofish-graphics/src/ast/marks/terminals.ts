@@ -22,6 +22,7 @@
  */
 
 import type { GoFishNode } from "../_node";
+import { Straightline } from "../choice/firstFit";
 import {
   renderWithInteraction,
   type RenderPass,
@@ -30,16 +31,25 @@ import {
 /** Options a terminal call carries through to the node method. */
 export type RenderOptions = Record<string, unknown>;
 
-/** A surface resolved to the node to export and the options to export it with. */
-export type ResolvedSurface = { node: GoFishNode; options: RenderOptions };
+/** A surface resolved to the node to export and the options to export it
+ *  with. `built` marks a node built before the render (a node operator
+ *  builds when it is called), which the render cannot build again. */
+export type ResolvedSurface = {
+  node: GoFishNode;
+  options: RenderOptions;
+  built?: true;
+};
 
 /** A surface's resolution strategy. Called with `this` bound to the surface so
  *  a class can attach terminals to its prototype. `pass` is set when `render`
- *  runs under the interactive render loop, which can re-render the chart. */
+ *  runs under the interactive render loop, which can re-render the chart.
+ *  `line` is the straightline spec to build (`choice/firstFit.ts`), which
+ *  the resolve puts on its root `LayerContext`. */
 export type ResolveForRender = (
   this: any,
   options: RenderOptions,
-  pass?: RenderPass
+  pass: RenderPass | undefined,
+  line: Straightline
 ) => Promise<ResolvedSurface>;
 
 /** One export method: its name, where its options argument sits, and how to
@@ -110,6 +120,7 @@ export function attachTerminals(
   attachBuilderTerminals(target, async (options) => ({
     node: await resolveNode(),
     options,
+    built: true,
   }));
 }
 
@@ -131,18 +142,22 @@ export function attachBuilderTerminals(
     Object.defineProperty(target, t.name, {
       value: function (this: unknown, ...args: any[]) {
         const resolveHere = async (
-          pass?: RenderPass
+          pass?: RenderPass,
+          line: Straightline = new Straightline()
         ): Promise<ResolvedSurface> => {
           const surface = await resolve.call(
             this,
             args[t.optionsArg] ?? {},
-            pass
+            pass,
+            line
           );
-          // The surface can build its chart again, which a choice that lays
-          // the chart out once per candidate needs (`label.angle: "auto"`, see
+          // The surface can build its chart again as another straightline
+          // spec, which a spec with `firstFit` choices needs (see
           // `GoFishNode.rebuild`). A rebuild is the same resolve for the same
           // render pass.
-          surface.node.rebuild = async () => (await resolveHere(pass)).node;
+          if (surface.built) return surface;
+          surface.node.straightline = line;
+          surface.node.rebuild = (next) => resolveHere(pass, next);
           return surface;
         };
         return t.viaRenderLoop

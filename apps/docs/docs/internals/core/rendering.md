@@ -6,6 +6,8 @@ group: Rendering
 status: stable
 covers:
   - packages/gofish-graphics/src/ast/gofish.tsx
+  - packages/gofish-graphics/src/ast/choice/firstFit.ts
+  - packages/gofish-graphics/src/ast/choice/score.ts
   - packages/gofish-graphics/src/ast/displayList/lower.ts
   - packages/gofish-graphics/src/ast/displayList/paintSVG.tsx
   - packages/gofish-graphics/src/ast/displayList/toDisplayList.ts
@@ -564,20 +566,54 @@ The mechanism is: `data-gf-id` is the hit-test hook; the side table + JSX
 attribute calls are the paint reactivity; the runtime carries neither — it owns
 scheduling, event dispatch, and hit-testing only.
 
-## Laying out more than once: `label.angle: "auto"`
+## Choices
 
-Every render path reaches layout through `runLayout`, which normally runs the
-pipeline once (`layoutOnce`). The one exception is an axis with
-`label.angle: "auto"`: `runLayout` then hands off to
-`layoutWithAutoLabelAngles` (`axes/autoLabelAngle.ts`), which builds and lays out
-the chart once per candidate angle, scores the finished label geometry per label
-row, and returns the winning `LayoutData` (laying out once more when the rows
-chose different angles). `LayoutData.legendFields` (the fields a rendered
-legend shows) lets it warn when a hidden category row is left unnamed. Paint
-then proceeds from that data
-exactly as above. Because layout writes each node's box once, each run needs a
-fresh tree, which comes from the root's `rebuild` (set by the surface that built
-it). See [Axes](/internals/frontend/axes#automatic-label-angle-label-angle-auto).
+Every render path reaches layout through `runLayout`, and a spec without
+choices is laid out once (`layoutOnce`). A choice is a `firstFit([a, b, c])`
+value (`choice/firstFit.ts`), or a label row of an axis whose `label.angle` is
+`"auto"`. A spec with choices stands for the ordered list of straightline
+specs, the specs with each choice replaced by one of its alternatives. One
+`firstFit` value is one choice wherever it appears, and with several choices
+the one written later gives way first: `[a, b]` then `[x, y]` is tried as ax,
+ay, bx, by.
+
+**The engine.** `firstPassing(run, score, passes)` runs one straightline spec
+at a time, as a `Straightline`: the alternatives taken by the choices met so
+far, in the order they were met. A build or a layout meets a choice and asks
+the `Straightline` for its alternative (`pick`), the first one unless the
+current spec names another. After a run, `next()` advances the last choice met
+that has alternatives left and forgets every choice met after it, so a choice
+met only under one alternative of another is tried only there. A run whose
+`Straightline` met no choice is the only one, and it is not scored. The order
+choices are met in is the order they are written in: a chart builder reads its
+options before its flow and its mark (`resolveNodes`), and marks are built in
+order.
+
+**Where a choice is replaced.** A choice is replaced where its value is read,
+by `straightline(value, line)`, which copies a plain value with each choice in
+it replaced: a mark position (`resolveMarkResult`), a chart's options
+(`ChartBuilder.options`), a `.label()` call's options (`labelOptionsIn`), the
+render options (`runLayout`), and a label row of an `"auto"` axis
+(`autoRowSetting`). The build-time places read the trace from the build's
+`LayerContext.straightline`, which each child context inherits, and the
+layout-time places from `RenderSession.straightline`. A choice met with
+neither throws: it is outside a render.
+
+**The check.** `runLayout` lays out each straightline spec on a fresh tree,
+which comes from the root's `rebuild` (set by the surface that built it: the
+builder terminals and the `gofish()` component thunk), together with the
+render options that spec renders with, since a chart's own options fill in the
+render's. `scoreLayout` (`choice/score.ts`) scores the finished layout:
+`[pixels drawn past the size, label overlap area, overlapping label pairs]`,
+read off the layout's warnings and every label's box (axis labels and the text
+of `.label()`, `collectLabelBoxes`). The first spec with no pixels past the
+size and no overlapping pair is drawn; when none passes, the one with the
+least score, the earlier on a tie. Each try is a full build and layout, with no
+work shared between tries. A node built before the render has no `rebuild`, so
+if its first spec does not pass and another must be tried, `runLayout` throws.
+After the choice, `warnUnlabeledRows` warns about the hidden category rows of
+the chosen layout (see
+[Axes](/internals/frontend/axes#automatic-label-angle-label-angle-auto)).
 
 ## `toDisplayList`: stopping at the IR
 

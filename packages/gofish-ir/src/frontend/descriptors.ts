@@ -174,6 +174,27 @@ export function pyKwarg(fieldName: string): string {
 }
 
 /** The small type DSL referenced by the design doc as `t.*`. */
+/** The wire form of a `firstFit` choice among values of `type`. */
+const firstFitOf = (type: FieldType): FieldType => ({
+  kind: "object",
+  fields: {
+    type: { type: { kind: "literal", value: "firstFit" }, required: true },
+    alternatives: {
+      type: { kind: "array", items: type, minItems: 1 },
+      required: true,
+      doc: "The alternatives, in the order they are tried.",
+    },
+  },
+});
+
+/** Whether `type` is the wire form of a `firstFit` choice (`t.choosable`'s
+ *  second branch), which a value tagged `type: "firstFit"` selects. */
+export function isChoiceBranch(type: FieldType): boolean {
+  if (type.kind !== "object") return false;
+  const tag = type.fields.type?.type;
+  return tag?.kind === "literal" && tag.value === "firstFit";
+}
+
 export const t = {
   string: { kind: "string" } as FieldType,
   number: { kind: "number" } as FieldType,
@@ -227,6 +248,13 @@ export const t = {
   }),
   tuple: (...items: FieldType[]): FieldType => ({ kind: "tuple", items }),
   object: (fields: FieldGroup): FieldType => ({ kind: "object", fields }),
+  /** A value of `type`, or a `firstFit` choice among such values: on the
+   *  wire `{ type: "firstFit", alternatives: [...] }`, each alternative a
+   *  value of `type` (gofish-graphics `choice/firstFit.ts`). */
+  choosable: (type: FieldType): FieldType => ({
+    kind: "union",
+    options: [type, firstFitOf(type)],
+  }),
   /** `Record<string, valueType>` — a string-keyed bag with no fixed key set
    *  (e.g. a Voronoi seed row: column name → value). */
   record: (valueType: FieldType = { kind: "string" }): FieldType => ({
@@ -504,8 +532,17 @@ const axisLabelOptions: FieldSpec = {
   doc: "How one axis's labels are drawn: their angle and their alignment, each per level by the same depths as `levels`.",
   type: t.object({
     angle: {
-      type: t.union(t.number, t.array(t.number), t.enum("auto")),
-      doc: 'Rotate tick and category labels by this many degrees, clockwise on screen (like Vega-Lite\'s labelAngle). A number applies to every level of the axis where it can (a time axis does not rotate its labels yet, so it skips their rows); an array is per level, by the same depths as `levels`, nearest the plot first, and an entry that cannot apply at its depth, or one past the last level, is an error; "auto" picks 0, 45, or 90 degrees per level so labels do not collide.',
+      type: t.union(
+        t.number,
+        t.array(t.number),
+        t.enum("auto"),
+        firstFitOf(t.union(t.number, t.array(t.number)))
+      ),
+      doc: 'Rotate tick and category labels by this many degrees, clockwise on screen (like Vega-Lite\'s labelAngle). A number applies to every level of the axis where it can (a time axis does not rotate its labels yet, so it skips their rows); an array is per level, by the same depths as `levels`, nearest the plot first, and an entry that cannot apply at its depth, or one past the last level, is an error; "auto" makes each level a choice of 0, 45 or 90 degrees (or, for a category level, hidden), so labels do not collide; a firstFit value is a choice among angles.',
+    },
+    hidden: {
+      type: t.boolean,
+      doc: "Hide the axis's labels: no level's labels are drawn, and they take no space. A category axis's labels can be hidden; a continuous axis's cannot (nothing else carries its tick values), and hiding them is an error.",
     },
     align: {
       type: t.union(
@@ -538,8 +575,8 @@ const axisOptions: FieldSpec = {
         doc: 'Which frame edge the axis sits on: "start" is the near (origin) edge, "end" the far edge. Omitted, a continuous x-axis sits at the visual bottom.',
       },
       label: {
-        type: t.ref("AxisLabelOptions"),
-        doc: "How the axis's labels are drawn: their angle and their alignment, per level.",
+        type: t.choosable(t.ref("AxisLabelOptions")),
+        doc: "How the axis's labels are drawn: their angle and their alignment, per level, or whether they are hidden. A firstFit value is a choice among such options.",
       },
       levels: {
         type: t.array(t.union(t.boolean, t.ref("Calendar"))),
@@ -3097,11 +3134,6 @@ export const COMBINATOR_MARKS: Record<string, ConstructDescriptor> = {
         doc: "Draw a dot at the start endpoint.",
       },
     },
-  }),
-
-  firstFit: combinatorMark("firstFit", {
-    doc: "Draw the first alternative, in order, that fits the room it is given; when none fits, the one that overflows least. Each child is one alternative, and every alternative maps the same data on each axis.",
-    fields: {},
   }),
 
   line: combinatorMark("line", { fields: resolveFields(LEAF_MARKS.line) }),

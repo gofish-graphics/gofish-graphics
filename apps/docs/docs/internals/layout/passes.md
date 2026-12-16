@@ -25,7 +25,6 @@ covers:
   - packages/gofish-graphics/src/ast/graphicalOperators/pack.tsx
   - packages/gofish-graphics/src/ast/graphicalOperators/overlap.ts
   - packages/gofish-graphics/src/ast/constraints/overlap.ts
-  - packages/gofish-graphics/src/ast/graphicalOperators/firstFit.tsx
 ---
 
 # Layout and Render Passes in GoFish Graphics
@@ -498,41 +497,6 @@ polygon, region or band records `true` (its outline is drawn through the
 space). A group's box records none. Only a rect's own lowering reads the
 record; a label under a coord is placed against what its mark drew instead
 (see [Labels](/internals/frontend/labels)).
-
-### Pass 8.6: Choice Resolution
-
-**Location**: `src/ast/gofish.tsx` (`resolveChoices(root)`, just before the
-root's claim walk), `src/ast/graphicalOperators/firstFit.tsx`
-
-A `firstFit([a, b, c])` node holds every alternative as a child through the
-passes above, so names, types, keyed domains, chrome, labels and embedding see
-them all. Every alternative must map the same domain on each axis, and that is
-the node's type, so the choice never changes a scale's domain; alternatives
-that differ are an error.
-
-This pass picks the alternative each `firstFit` draws, in tree order, breadth
-first. For each one it tries the alternatives in order: it makes the
-alternative the node's one child, clears the claims of the node and of every
-node that holds it (`GoFishNode.clearClaims`), and tests the room that holds
-the node: the nearest node at or above it with a size of its own in pixels,
-or the render root. Its content's claim fits when its fixed parts fit
-(`Pwl.at(claim.width, 0)`, the same test the scope fit warns with), on both
-axes. The pass keeps the first alternative that fits. When none does, it
-keeps the one whose overflow, summed over both axes, is least, the earlier
-one on a tie. A render axis with no size is no limit, so there the first
-alternative fits. A choice inside an alternative is picked only in the
-alternative that is drawn. A choice later in the tree sits at its first
-alternative while an earlier one is tested.
-
-After the picks, the pass puts back the side tables the tries wrote to (the
-layout warnings, the ink layers and the literal-size solves of
-`ScopeRegistry`) and clears every claim, so the claim walk below runs once on
-the picked tree. Each `firstFit` then claims, and lays out, its one child.
-
-Two rooms cannot be tested yet, and the pass throws there: a room given at
-layout (a spread's slot that is a share, a tile cell, a coordinate space), and
-an alternative that is a scope of its own with no size of its own (a chart
-that owns its scales), which claims none of its content outward.
 
 ### Pass 9: Layout Calculation
 

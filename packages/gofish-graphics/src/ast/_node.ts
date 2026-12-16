@@ -8,6 +8,7 @@
 
 // Type-only (erased) so no runtime cycle with solver/scopes.ts, which imports
 // RenderSession from here.
+import type { Straightline } from "./choice/firstFit";
 import type { ScopeRegistry } from "./solver/scopes";
 import type { LocalSpan } from "./constraints/placementProgramLowerer";
 import { LayerContext } from "./marks/markResult";
@@ -592,6 +593,13 @@ export type DataPaint = Exclude<MaybeValue<string>, string>;
 
 export type RenderSession = {
   tokenContext: TokenContext;
+  /** The straightline spec this render lays out (`choice/firstFit.ts`): the
+   *  one its tree was built as, which a choice made during layout (a label
+   *  row of `label.angle: "auto"`) is added to. */
+  straightline?: Straightline;
+  /** The category label rows `label.angle: "auto"` hid in this render, and
+   *  the field each labels (`axes/autoLabelAngle.ts`). */
+  hiddenLabelRows?: { row: LabelRow; field?: string }[];
   /** The render's union-find of unknown units (measure.ts): the unit
    *  variable of each quantity and what it is bound to, for the whole
    *  figure. Created on first use by the type walk
@@ -1619,12 +1627,19 @@ export class GoFishNode {
    *  does where it has a size of its own; a coordinate space does on both
    *  axes, as its room is its own coordinates. */
   public ownsScopeOn?: (axis: 0 | 1) => boolean;
-  /** Set on a ROOT node by the surface that built it (a chart builder or a
-   *  component thunk): builds a fresh, unlaid-out copy of the same chart.
-   *  Layout writes each node's box once, so a choice that must lay the chart
-   *  out once per candidate (`label.angle: "auto"`) needs a new tree for each
-   *  run (see `runLayout` in gofish.tsx). A node built by hand has none. */
-  public rebuild?: () => Promise<GoFishNode>;
+  /** Set on a ROOT node by the surface that built it (a chart builder, a
+   *  mark, or a component thunk): the straightline spec it was built as
+   *  (`choice/firstFit.ts`), and how to build the chart again, fresh and
+   *  not laid out, as another straightline spec, with the render options
+   *  that spec renders with (a chart's own options, such as `axes`, fill
+   *  in the render's). Layout writes each node's box once, so a spec with
+   *  `firstFit` choices, laid out once per straightline spec it tries,
+   *  needs a new tree for each (see `runLayout` in gofish.tsx). A node
+   *  built by hand has neither. */
+  public straightline?: Straightline;
+  public rebuild?: (
+    line: Straightline
+  ) => Promise<{ node: GoFishNode; options: GoFishRenderOptions }>;
   /**
    * Stack direction of the operator that created this node.
    * Used in coord.tsx collectOverrides to route axis: overrides to the
@@ -3242,24 +3257,6 @@ export class GoFishNode {
     this.children.forEach((c) => {
       if (c instanceof GoFishNode) c.clearUnderlyingSpace();
     });
-  }
-
-  /**
-   * Drop this node's size claims and the claim walk's memos, keeping its
-   * types, and with `subtree`, those of every node below it. A choice
-   * (`firstFit`) measures each alternative it tries by the claims of the
-   * nodes that hold it, so it clears theirs between tries
-   * (`graphicalOperators/firstFit.tsx`).
-   */
-  public clearClaims(subtree = false): void {
-    this._extent = undefined;
-    this._plotExtent = undefined;
-    this._bareExtent = undefined;
-    this._mixedPlot = undefined;
-    this._claimMemo = freshClaimMemo();
-    if (subtree)
-      for (const c of this.children)
-        if (c instanceof GoFishNode) c.clearClaims(true);
   }
 
   /**

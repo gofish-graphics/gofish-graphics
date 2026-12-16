@@ -4,9 +4,10 @@ order: 85
 
 # firstFit
 
-Draws the first of its children, in order, that fits the room it is given.
-Each child is one alternative. When none fits, it draws the one that
-overflows least, and the layout warns that it overflows.
+A choice among alternatives, tried in order. A spec with `firstFit` values
+stands for the specs you get by replacing each `firstFit(...)` with one of its
+alternatives, its straightline specs. The render draws the first straightline
+spec whose layout passes the check.
 
 ::: gofish
 
@@ -16,17 +17,15 @@ const visits = Array.from({ length: 28 }, (_, day) => ({
   visitors: Math.round(120 + 40 * Math.sin(day / 3)),
 }));
 
-gf.firstFit([
-  gf
-    .chart(visits, { w: 360, h: 180, axes: true })
-    .mark(gf.line({ x: "day", y: "visitors" })),
-  gf.chart(visits, { axes: false }).mark(gf.line({ x: "day", y: "visitors" })),
-]).render(root, { w: 200, h: 60 });
+gf.chart(visits, gf.firstFit([{ w: 360, h: 180, axes: true }, { axes: false }]))
+  .mark(gf.line({ x: "day", y: "visitors" }))
+  .render(root, { w: 200, h: 60 });
 ```
 
 :::
 
-At 200 by 60 pixels the full chart does not fit, so the sparkline is drawn.
+At 200 by 60 pixels the chart with axes does not fit, so the chart without
+axes is drawn.
 
 ## Signature
 
@@ -34,39 +33,54 @@ At 200 by 60 pixels the full chart does not fit, so the sparkline is drawn.
 firstFit([alternative, ...]);
 ```
 
-Each alternative is a mark, a chart, or a node, as a child of
-[`layer`](/js/api/operators/layer) is. A `firstFit` can be a mark of its own,
-so a mark function can return one for each item of a `.flow(...)`:
+`firstFit` returns a value. It goes where one of its alternatives would go:
 
-```ts
-chart(totals)
-  .flow(spread({ by: "lake", dir: "x" }))
-  .mark((d) =>
-    firstFit([
-      rect({ w: 40, h: value(d[0].count) }),
-      rect({ w: 10, h: value(d[0].count) }),
-    ])
-  );
-```
+| Where                     | Example                                                                                  |
+| ------------------------- | ---------------------------------------------------------------------------------------- |
+| A chart's options         | `chart(data, firstFit([{ axes: true }, { axes: false }]))`                               |
+| A mark position           | `.mark(firstFit([rect({ h: "n" }).label("caption"), rect({ h: "n" })]))`                 |
+| `axes.<axis>.label`       | `{ axes: { x: { label: firstFit([{ angle: 0 }, { hidden: true }]) } } }`                 |
+| `axes.<axis>.label.angle` | `{ axes: { x: { label: { angle: firstFit([0, 45, 90]) } } } }`                           |
+| The options of `.label()` | `.label("caption", firstFit([{ placement: "outset-top" }, { placement: "inset-top" }]))` |
 
-## Parameters
+A mark position is a chart's `.mark(...)`, a child of a combinator such as
+[`layer`](/js/api/operators/layer), or a tier of `.layer(...)`. A list with no
+alternatives is an error.
 
-::: gofish-ref firstFit
-:::
+## The check
+
+A straightline spec passes when its laid-out result:
+
+- draws nothing past the size it is given, and
+- has no two labels that overlap. Labels are the axes' tick and category
+  labels and the text of `.label()`. Two labels overlap when they come closer
+  than 2 pixels.
+
+## Order
+
+With one choice, its alternatives are tried in order. With several, the
+choice written later gives way first: for `firstFit([a, b])` followed by
+`firstFit([x, y])`, the straightline specs are tried as `a x`, `a y`, `b x`,
+`b y`. A chart's options are written before its flow and its mark. One
+`firstFit` value is one choice wherever it appears. A choice inside an
+alternative of another is tried only with that alternative.
+
+When no straightline spec passes, the one that draws the fewest pixels past
+its size is drawn; among those, the one with the least label overlap; and
+among those, the earlier.
 
 ## Notes
 
-- **What fits.** An alternative fits when the sizes in it given in pixels
-  (literal sizes, text, axes and other chrome) fit the room. The parts that
-  scale with the data are not tested: they take whatever room is left.
-- **The room.** The room is the render size, or the size in pixels of the
-  nearest node above the `firstFit` that has one. Where the room is only
-  known at layout (an alternative with `scales: "independent"` and no size of
-  its own), it is an error.
-- **The same data.** Every alternative maps the same data on each axis, so
-  the scales the `firstFit` shares with its parent are the same whichever is
-  drawn. Alternatives that map different data are an error.
-- **Order.** Several `firstFit`s are picked one at a time, in tree order. Each
-  is picked with the ones after it still holding their first alternative.
-  A `firstFit` inside an alternative is picked only in the alternative that
-  is drawn.
+- **Layouts.** Each straightline spec tried is built and laid out on its own,
+  so a spec with choices costs up to one layout per straightline spec.
+- **Rendering.** A spec with choices is built again for each straightline spec
+  it tries, so it must be rendered from a chart, a mark, or a component thunk
+  passed to [`gofish()`](/js/api/core/render), not from a node built before the
+  render.
+- **`label.angle: "auto"`.** An axis with `label.angle: "auto"` has one choice
+  per label row, among 0, 45 and 90 degrees and, for a category row, hidden
+  (see [chart](/js/api/core/chart#axes)).
+- **Serialization.** A `firstFit` crosses to the IR as
+  `{ type: "firstFit", alternatives }`, except in the options of `.label()`,
+  which have no IR form yet: such a label is left out of the IR, with a
+  warning.
