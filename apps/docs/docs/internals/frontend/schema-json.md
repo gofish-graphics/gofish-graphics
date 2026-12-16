@@ -4438,46 +4438,22 @@ for the API.
         {
           "type": "object",
           "properties": {
-            "color": {
-              "type": "boolean",
-              "description": "The color scale's entry: its swatches, or its colorbar for a gradient."
+            "side": {
+              "enum": ["right", "left", "top", "bottom"],
+              "description": "The side of the chart the block is seated past. A block on the top or the bottom lays its legends and their items out in a row."
             },
-            "x": {
-              "$ref": "#/$defs/LengthEntryOptions",
-              "description": "The length entry of the scales along x that have no origin."
+            "align": {
+              "enum": ["start", "center", "end"],
+              "description": "Where the block sits along its side: start is the top of a side column and the left of a row."
             },
-            "y": {
-              "$ref": "#/$defs/LengthEntryOptions",
-              "description": "The length entry of the scales along y that have no origin."
-            }
-          }
-        }
-      ],
-      "description": "Which legend entries to draw: a boolean for every entry; an object sets each on its own, and an entry left out keeps its default (the color entry is drawn, and a length entry is drawn along a dimension whose axes are drawn)."
-    },
-    "LengthEntryOptions": {
-      "anyOf": [
-        {
-          "type": "boolean"
-        },
-        {
-          "type": "object",
-          "properties": {
             "title": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "const": false
-                }
-              ],
-              "description": "The name after the amount, as in 2000 unemployed (thousands). A string sets it; false drops it. Omitted, the measure's name, as an axis title is."
+              "type": "string",
+              "description": "A line of text that heads the block."
             }
           }
         }
       ],
-      "description": "One length entry's options: a boolean draws it or not; an object sets its title."
+      "description": "A chart's legend block: a boolean draws it or not; an object places it. Each field's legend in it is stated in the field's `scales` entry (`legend`)."
     },
     "AxisInterval": {
       "type": "object",
@@ -4650,6 +4626,9 @@ for the API.
           "$ref": "#/$defs/Font",
           "description": "The unit's font range, made by a call in the Font family: Font.styles(...), a table of named fonts for a unit of levels such as TextStyle, or Font.modular(...), a ratio for a numeric or ordered field. A Font.styles that leaves out a style, or a field of one, takes it from the Font.styles around it. A kind key takes none."
         },
+        "legend": {
+          "description": "The unit's legend: false for none, a member of the Legend family (Legend.swatches(), Legend.ramp(), Legend.bracket()), or a node to draw in its place. Omitted, the member its scale's kind draws by default. The chart that owns the unit's scale draws it in its legend block."
+        },
         "size": {
           "type": "number",
           "exclusiveMinimum": 0,
@@ -4792,7 +4771,7 @@ for the API.
         },
         "legend": {
           "$ref": "#/$defs/LegendOptions",
-          "description": "Draw this chart's legend: a boolean for every entry, or per-entry options {color?, x?, y?}. A legend holds the guides of the scales that have no place in the plot: the color scale, and a length scale (the widths of a space with no origin, such as a streamgraph's thickness), which gets a bracket of a round amount. Scales that have positions get axes instead. Omitted, the color entry is drawn, and a length entry is drawn along a dimension whose axes the chart draws (`axes`): it stands in for that dimension's axis. Turned off, the marks keep their colors and sizes and only the entry is dropped."
+          "description": "This chart's legend block: false draws none, and { side, align, title } places it. The block holds the legend of each scale the chart owns that has no place in the plot: a color scale, and a length scale (the widths of a space with no origin, such as a streamgraph's thickness). What each field's legend is, or false for none, is stated in its `scales` entry (`legend`). Omitted, every legend is drawn right of the plot, top-aligned, and a length's legend only along a dimension whose axes the chart draws: it stands in for that dimension's axis. Turned off, the marks keep their colors and sizes and only the legends are dropped."
         },
         "padding": {
           "$ref": "#/$defs/Number",

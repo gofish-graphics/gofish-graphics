@@ -1,3 +1,7 @@
+// <gofish-wiki> AUTO-GENERATED — see covers: in the essay; run `pnpm --filter docs sync-backlinks`
+// @wiki Legends — /internals/frontend/legends
+// </gofish-wiki>
+
 /**
  * `domain(name)`: a data source whose rows are a scale's values (#1322).
  *

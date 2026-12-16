@@ -5,6 +5,8 @@ order: 51
 status: draft
 covers:
   - packages/gofish-graphics/src/ast/legends/elaborate.tsx
+  - packages/gofish-graphics/src/ast/legends/members.ts
+  - packages/gofish-graphics/src/ast/legends/domainSource.ts
 ---
 
 # Legends
@@ -39,61 +41,56 @@ encoding (see [Axes](/internals/frontend/axes#the-elaboration-pass) for how
 the whole render, by a walk from the chart root (`resolveColorScale`), and the
 root owns every scale no chart below it owns, one per column its values come
 from (see [Color Scales](/internals/layout/color-scales)). `layout()` builds
-`legendRing({ colors, lengths }, root)` over those of the root's scales that
-have something to show (a non-empty categorical color map, or a resolved
-continuous color scale) and stamps it on the root's chrome request, before chrome elaboration
-wraps any node of the tree; `elaborateChrome` seats it as the root's outermost
-ring. The
-`axes` option plays no part in the color entry, so a color legend appears
-whenever a color encoding resolved. A length entry does follow `axes`
-([below](#length-entries)).
+one legend node per scale the root owns that has something to show (a
+non-empty categorical color map, or a resolved continuous color scale), and
+`legendRing(legends, root, block)` stamps them on the root's chrome request,
+before chrome elaboration wraps any node of the tree; `elaborateChrome` seats
+it as the root's outermost ring. The `axes` option plays no part in a color
+legend, so one appears whenever a color encoding resolved. A length entry
+does follow `axes` ([below](#length-entries)).
 
-The chart option `legend` sets which entries the ring holds: `false` drops
-all of them, and `{ color: false }` or `{ y: false }` drops one. With no
-entries the root gets no legend ring, and nothing reserves the column's
-width. The scale still colors the marks. A chart with 72 categories can keep its colors and drop a swatch
-column that would be taller than the chart.
+What each legend is comes from the field's `scales` entry: its `legend` is
+`false`, a member of the `Legend` family (`families/legend.ts`), or a node to
+draw in its place (`legendSlot` in `legends/members.ts` reads the records
+around the owner, nearest first, the render root's `scales` last). Left out,
+it is the member the scale's kind gives (`defaultColorMember`: swatches for a
+palette, a ramp for a gradient). The chart option `legend` places the block
+(`{ side, align, title }`, read by `readLegendOptions`), or with `false`
+draws none. With no legends the root gets no legend ring, and nothing
+reserves its width. The scale still colors the marks.
 
-`legendRing` reads each resolved color scale (the `color` map for a
-categorical scale, or the `scaleFn` and `domain` for a continuous one) and
-builds a `legendColumn` or a `legendColorbar` from it, one entry per scale. The color scale is resolved
-before chrome is elaborated and is not resolved again afterward. Chrome adds no
-data colors: legend fills are literal color strings (each colorbar band is
-`scaleFn(value)`, baked at elaboration time), never `isValue` data references.
+The members are built in `legends/members.ts`. `Legend.swatches()` is a chart
+of the scale's values (`swatchesNode`): a `spread` of one item per value, each
+a sample and the value's text in the caption style and the muted tone, laid
+out along the block's direction unless the member gives a `dir`. The sample
+is the member's `mark`, or a square filled by the field. `Legend.ramp()` is
+today's colorbar (`legendColorbar`), and `Legend.bracket()` today's length
+entry (`lengthEntryNode`), both kept as built-in bodies (TODO(#1322)). A
+member's `title` heads its legend; a bracket's names its amount instead.
 
 The ring holds the box inside it (the root with its axes and titles) plus the
-legend:
+legend block:
 
 ```
-root = Layer([ titled, legend ])
+root = Layer([ titled, block ])
 ```
 
-`legendColumn` is a `Spread({ dir: "y" })` of one row per color-map entry. Each
-`legendRow` is a `Spread({ dir: "x" })` of a `Rect` swatch and a 10px gray
-`Text` label, centered on each other, so a row is as tall as its swatch or its
-label. Every swatch of the column is one size, so every label starts at one x. The column's y is ordinal, so the spread reads top-down (see
-[Axis direction](/internals/layout/passes#axis-direction)): the entries are listed
-top to bottom in the order they are given.
+A sample filled by the field reads the color scale after it is fixed
+([below](#late-nodes-domain-and-the-read-only-rule)), so it takes the plot's
+color and adds none. A palette that holds patterns is the exception: its
+sample's fill is the pattern the scale built (`swatchPaint`), copied with
+`anchor: "box"`, so each swatch starts with a whole tile at its corner while
+the marks keep the palette's own anchor (TODO(#1322): a pattern anchor a mark
+can state). A colorbar's bands are literal colors, `scaleFn(value)`.
 
-A swatch's fill is the paint the legend's own scale maps the entry to: a
-color is drawn as it is, since the legend reads the scale it describes and
-needs no binding. An entry whose paint is
-a pattern is filled with the pattern the scale built for it (`swatchFill`; see
-[Rendering: Pattern paints](/internals/core/rendering#pattern-paints)), copied
-with `anchor: "box"`, and `resolvePaint` reads that anchor as it does a mark's.
-So each swatch starts with a whole tile at its corner, wherever the swatch sits
-on the page, while the marks keep the palette's own anchor.
+Every sample of a swatch legend is one size (`swatchSizeOf`): the largest any
+value needs each way. A value's need is its paint's (`swatchSize`): 10×10 px
+for a color, and for a pattern at least two of its tiles each way, so a coarse
+pattern still reads as a pattern. The tile is known only once the pattern is
+laid out; `layoutPatterns` lays out every pattern a scale maps a value to once
+the gradients are fit, before any legend is built.
 
-The column's swatches are one size (`legendColumn`): the largest any entry
-needs each way. An entry's need is its paint's (`swatchSize`): 10×10 px for a
-color, and for a pattern at least two of its tiles each way, so a coarse
-pattern still reads as a pattern. Each color scale a scope owns has its own
-swatch column, sized apart; the length entries above them are drawn apart and
-do not join their size. The tile is known only once the pattern is laid out;
-`layoutPatterns` lays out every pattern a scale maps a value to once the
-gradients are fit, before any legend is built.
-
-The order is the one the plot lays its color series out in down the screen,
+The order of the swatches (`legendOrder`) is the one the plot lays its color series out in down the screen,
 when it lays them out along y, and the color scale's own otherwise. The legend
 does not work that out from the shape of the plot. Each operator that chains its parts
 along y (a stack or a spread, a `distribute` on y) reports the keys of its parts
@@ -114,24 +111,26 @@ A continuous (gradient) colorbar is a continuous value axis, so it grows upward:
 the domain max is at the top. Its bands are listed from the top, each showing the
 value at its center, and each tick sits `valueToPx(v)` above the bar's base.
 
-### The three constraints
+### The constraints
 
-The ring is wired with three constraints, and **the order matters** because
-the first one places the box the other two read:
+The legends of a block are one node (`blockNode`): a `Spread` down the screen
+for a block beside the box (14 px apart, start-aligned, or end-aligned on the
+left so it hugs the box), or across it for one above or below (24 px apart,
+aligned at their tops). A block title, if any, is its first item. The ring is
+wired with three constraints, and **the order matters** because the first one
+places the box the other two read:
 
 1. `position({ x: 0, y: 0, anchor: "baseline" })` on the box inside, a
    literal-pixel pin at the origin that means "stay exactly where you were laid
-   out". Every ring starts with this pin (`wrapRing`). The box is referenced by
-   the `distribute` below, and a constraint-referenced child skips the layer's
-   phase-1 baseline placement (placement is first-write-wins), so the pin
-   states that placement explicitly. It pins the baseline (the local 0 point),
-   not the bounding-box corner, so the box never moves however far its axis
-   labels reach.
-2. `distribute({ dir: "x", spacing: 20 }, [box, column])` seats the column just
-   right of the box, which includes the axis labels and titles.
-3. `align({ y: top }, [box, column])` top-aligns the column with the box. The
-   constraint runs in the ring's axis order, so "top" is the `end` of a y that
-   grows upward and the `start` of one that reads top-down (a heatmap):
+   out". Every ring starts with this pin (`wrapRing`). It pins the baseline
+   (the local 0 point), not the bounding-box corner, so the box never moves
+   however far its axis labels reach.
+2. `distribute({ spacing: 20 }, ...)` seats the block 20 px past the box on its
+   `side`: along x for right and left, along y for top and bottom, in the
+   ring's axis order.
+3. `align` places it along that side by `align`. The constraint runs in the
+   ring's axis order, so the top is the `end` of a y that grows upward and the
+   `start` of one that reads top-down (a heatmap):
    `orientSide("start", wrapperDirection(root))`.
 
 The outermost ring inherits the root's `key`, so faceting keeps resolving to it.
@@ -143,7 +142,7 @@ refs and `selectAll` still resolve to the root.
 Inserting a `Layer` around the content could in principle change the chart's
 inferred underlying space. It does not, because of `unionChildSpaces`' rule that
 an **UNDEFINED** sibling contributes "no opinion" and is ignored in the all-SIZE
-gate (the same way ORDINAL siblings are filtered). The swatch column resolves to
+gate (the same way ORDINAL siblings are filtered). The legend block resolves to
 UNDEFINED on both axes (fixed-pixel shapes, no data-driven extent), so the
 ring's space is the content's space. See
 [Underlying Space](/internals/core/underlying-space).
@@ -163,20 +162,22 @@ A length entry stands in for the axis its dimension would have if its space
 had an origin, so it is drawn exactly where that axis would be drawn by
 default, and nowhere else. `layout()` reads one decision for both: the
 render's `axes`, read by `axesEnabled`, is what `resolveAxes` starts the axis
-walk from, and `readLegendOptions` takes the same map, so a length entry that
-`legend` leaves out is drawn along a dim the root's axes are on. A chart's
+walk from, and a length entry whose field states no `legend` is drawn along
+a dim the root's axes are on. A chart's
 axes are on unless it turns them off, so its entries are drawn. A bare node
 rendered with no `chart()` (`gofish(container, {}, node)`, or a combinator's
 `.render`) decides no dim, so it draws no axes and no length entries, though
-its color entry is still drawn. `legend: true`, or `legend: { y: true }`,
-draws an entry anyway, and `false` drops it.
+its color legend is still drawn. A member stated under the measure's name
+(`scales: { count: { legend: Legend.bracket() } }`) draws an entry anyway,
+and `legend: false` there drops it. A length scale is found under the names
+of its measure (`spaceUnit`).
 
 Each length scale gets one entry (`lengthEntryNode`): a thin bracket, a line
 with a short tick at each end, and one label beside it. Its length is a round
 amount near a quarter of the scale's widest extent (`entryAmount`, d3's
 `tickStep(0, width, 4)`), and the label is that amount and the measure's name
-(`fmtNum`, as an axis labels its ticks), or the title from
-`legend: { y: { title } }`. Titles do not flow from `axes`: a dimension with
+(`fmtNum`, as an axis labels its ticks), or the member's title
+(`Legend.bracket({ title })`). Titles do not flow from `axes`: a dimension with
 no origin draws no axis, so `axes.y` does not apply there.
 
 The entry is not pinned in pixels. Its line is an ordinary `Rect` whose
@@ -190,9 +191,7 @@ domain (`chart({ w, h })`), the root takes that node's σ
 (`ScopeRegistry.keyedSigma`, `rootSizes` in `gofish.tsx`). The render's size
 sets no second σ for the entry.
 
-The entries are stacked in the legend column: length entries first, then the
-swatches or colorbar, each distributed down the column 14 px apart and aligned
-at the start. A horizontal stack's entry lies along x. Small multiples whose
+The block lists length entries first, then the color legends. A horizontal stack's entry lies along x. Small multiples whose
 stacks share the root's space share one entry.
 
 The entry is drawn at the root's σ, so two cases are not covered yet
@@ -204,16 +203,34 @@ sized panels map one domain at different σs, there is no one σ to show: the
 root fits its own, and the entry is drawn at it.
 
 A chart or layer below the root that owns color scales (`scales`) draws their
-color entries beside itself: the render's legend pass gives its node a
-`legendRing` of its own (`ownColorScales`, in `gofish.tsx`). A scope draws one
-color entry per range each of its domains is drawn in (see
+legends beside itself, in a block of its own placed by its own `legend`
+option (`_chartLegend`, on a chart or a `layer`). A scope draws one legend per
+range each of its domains is drawn in (see
 [Color scales](/internals/layout/color-scales#color-resolution-node-ts-resolvecolorscale)),
-so a nested chart that states only a range adds an entry to the legend of the
-chart that owns the domain, not a legend of its own. Its own `legend`
-option (`_chartLegend`, on a chart or a `layer`) turns it off, and so does the
-render's, which reaches every legend under it. It has no length entries.
-Where such a legend goes, and whether panels that own the same scale share
-one, is the legends step (TODO(#1322)).
+so a nested chart that states only a range adds a legend to the block of the
+chart that owns the domain, not a block of its own. Each such legend's paints
+are bound to the one drawn scale it shows (`bindLatePaints(drawn)`). The
+render's `legend: false` turns every block off. A nested chart's own
+`legend: false` does not reach a scale the render root owns
+(TODO(#1322)), and whether panels that own the same scale share one legend is
+open too.
+
+## Late nodes: domain() and the read-only rule
+
+`domain(field)` (`legends/domainSource.ts`) is a chart's data read off a
+scale: one row per value of a palette in the scale's order, or for a gradient
+`.ticks(n)` (d3's ticks over the domain, about 10 by default) or `.sample(n)`
+(n values from the bottom of the domain to its top). A row holds the value
+under the field's name, typed as the field is. Such a chart, and
+`legend(field)`, resolve at build time to an empty stand-in (`lateNode`). The
+render fills each stand-in (`expandLateNodes`) after `fitColorDomains` and
+`layoutPatterns`, from the scale its scope draws (`colorScaleNamed`), and
+re-resolves the tree. The filled nodes bind their paints with
+`bindLatePaints`: each is drawn with the scale its scope already holds, and
+none is added to any domain. A guide made after every pass that collects a
+domain cannot change one, so a legend placed before its plot does not
+recolor it. Only color scales are read so far (TODO(#1322): size and
+position scales).
 
 ## Sizing: the legend takes room
 
@@ -242,18 +259,17 @@ legend.
 
 ## The customization seam
 
-`legendRow` / `legendColumn` (categorical) and `legendColorbar` (continuous) are
-**pure, exported builders** (no mutation, no context) — the seam a future public
-legend API would override, exactly as `elaborateAxis` is for axes. The visual
-constants (swatch/bar size, gaps, label font and color) live as module constants
-chosen to match the previous bespoke styling.
+The `Legend` family is the seam: a field's legend is a member, or any node
+or chart placed in its stead. The visual constants (swatch and bar size,
+gaps, label font and color) are module constants chosen to match the
+previous bespoke styling.
 
 `legendColorbar` builds the bar as a `layer` of fixed-pixel shapes —
 `BAND_COUNT` thin band `Rect`s (each filled `scaleFn(value)`) plus a tick mark +
 label per d3 tick — each placed by a literal-pixel `Constraint.position` in the
 colorbar's y-down layer (value `v` sits `t·BAR_HEIGHT` above the bar's base, so the
 domain max is at the top). The layer's bbox is the union of those shapes, so the
-colorbar is measured by normal layout exactly like the swatch column.
+colorbar is measured by normal layout like any other legend.
 
 ## Limitations
 
