@@ -27,7 +27,7 @@ const ends = (side, far) =>
   chart() // no data: this node's row
     .flow(
       join(links, { on: { name: side } }),
-      stack({ by: field("id").sort(far), dir: "y" })
+      stack({ by: field("id").sort(far, "desc"), dir: "y" })
     )
     .mark(anchor({ size: "value" }).name("ends"));
 
@@ -93,7 +93,7 @@ The differences, which are the whole proposal:
 | `chart(selectAll("end"))`, a name looked up in the whole layer | `.layer(chart().flow(selectAll("ends"), ...))`, a step from each node into it | Namespacing. Today two sankeys in one layer connect to each other's ends (tested).                                                             |
 | Two copies of the links with a renamed key                     | `join(links, { on: { name: "source" } })`                                     | `join` takes one shared key name today.                                                                                                        |
 
-Two spellings for the anchor were asked for. Both draw this picture.
+Two spellings for the anchor were asked for. Both would draw this picture.
 
 ```js
 // anchor as a mark (recommended)
@@ -152,10 +152,10 @@ chart(nodes) // { name, depth }
   .mark(
     layer([
       spread({ dir: "x", spacing: 12, alignment: "middle" }, [
-        ends("target"),
-        ends("source"),
-      ]).name("ends"),
-    ]).relate(({ ends }) => [enclose({ padding: 0, fill: gray }, [ends])])
+        ends("target", "sourceOrder"),
+        ends("source", "targetOrder"),
+      ]).name("sides"),
+    ]).relate(({ sides }) => [enclose({ padding: 0, fill: gray }, [sides])])
   );
 ```
 
@@ -244,7 +244,7 @@ Pictures: `img/r2-chord-inset.png` and `img/r2-chord-grow.png` (emulated). `img/
 ```js
 const chordPair = (d) => [d.from, d.to].sort().join("-");
 
-chart(cells, { coord: Coord.clock() }) // { from, to, value, lead }
+chart(cells, { coord: Coord.clock() }) // { from, to, value, lead }, lead = the larger end of the pair
   .flow(spread({ by: "from", dir: "theta", spacing: 0.04 }))
   .mark(
     spread({ dir: "r", spacing: 0 }, [

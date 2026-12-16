@@ -477,7 +477,7 @@
   chart() // no data: this node's row
     .flow(
       join(links, { on: { name: side } }),
-      stack({ by: field("id").sort(far), dir: "y" })
+      stack({ by: field("id").sort(far, "desc"), dir: "y" })
     )
     .mark(anchor({ size: "value" }).name("ends"));
 
@@ -546,7 +546,8 @@ chart(nodes) // { name, depth, value }
 
         <h4 style="margin-top: 18px">Two spellings for the anchor</h4>
         <p>
-          Two spellings for the anchor were asked for. Both draw this picture.
+          Two spellings for the anchor were asked for. Both would draw this
+          picture.
         </p>
         <div class="row two">
           <div>
@@ -725,10 +726,10 @@ layer([
   .mark(
     layer([
       spread({ dir: "x", spacing: 12, alignment: "middle" }, [
-        ends("target"),
-        ends("source"),
-      ]).name("ends"),
-    ]).relate(({ ends }) =&gt; [enclose({ padding: 0, fill: gray }, [ends])])
+        ends("target", "sourceOrder"),
+        ends("source", "targetOrder"),
+      ]).name("sides"),
+    ]).relate(({ sides }) =&gt; [enclose({ padding: 0, fill: gray }, [sides])])
   );</code></pre>
         <p>
           Each node comes out as tall as its longer side, which is d3-sankey's
@@ -910,7 +911,10 @@ chart(boxes)
             </figcaption>
           </figure>
           <figure>
-            <p class="fig-title">Real: what today's library draws</p>
+            <p class="fig-title">
+              Real: what today's library draws. The ribbons lie along the ring,
+              under the arcs.
+            </p>
             <div class="plate fit small-plate">
               <img
                 src="img/r3-chord-fails.png"
@@ -925,7 +929,7 @@ chart(boxes)
         </div>
         <pre><code class="language-js">const chordPair = (d) =&gt; [d.from, d.to].sort().join("-");
 
-chart(cells, { coord: Coord.clock() }) // { from, to, value, lead }
+chart(cells, { coord: Coord.clock() }) // { from, to, value, lead }, lead = the larger end of the pair
   .flow(spread({ by: "from", dir: "theta", spacing: 0.04 }))
   .mark(
     spread({ dir: "r", spacing: 0 }, [
