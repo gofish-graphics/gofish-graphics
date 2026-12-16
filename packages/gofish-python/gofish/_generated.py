@@ -32,8 +32,9 @@ if TYPE_CHECKING:
 # ("class", ((py_class, shape), ...), rest_shape),
 # ("either", list_shape, dict_shape); None passes a value through.
 _OPTION_TYPES: Dict[str, Any] = {
-    "AxisOptions": ("object", {"title": ("title", None), "side": ("side", None), "label": ("label", ("ref", "AxisLabelOptions")), "levels": ("levels", ("array", ("ref", "Calendar"))), "divider": ("divider", None)}),
+    "AxisOptions": ("object", {"title": ("title", None), "at": ("at", None), "side": ("side", None), "label": ("label", ("ref", "AxisLabelOptions")), "levels": ("levels", ("array", ("ref", "Calendar"))), "divider": ("divider", None)}),
     "AxisLabelOptions": ("object", {"angle": ("angle", None), "align": ("align", None)}),
+    "CoordAxesOptions": ("record", ("ref", "AxisOptions")),
     "AxesOptions": ("object", {"x": ("x", ("ref", "AxisOptions")), "y": ("y", ("ref", "AxisOptions"))}),
     "Background": ("class", (("UnitValue", None),), ("keyed", ((("kind",), ("ref", "Pattern")), (("fill",), ("object", {"fill": ("fill", ("class", (("UnitValue", None),), ("ref", "Pattern"))), "padding": ("padding", None)})),))),
     "LegendOptions": ("object", {"color": ("color", None), "x": ("x", ("ref", "LengthEntryOptions")), "y": ("y", ("ref", "LengthEntryOptions"))}),
@@ -46,7 +47,7 @@ _OPTION_TYPES: Dict[str, Any] = {
     "ScaleEntry": ("object", {"domain": ("domain", ("ref", "ExtentDomain")), "color": ("color", ("ref", "Color")), "font": ("font", ("ref", "Font")), "size": ("size", None)}),
     "ExtentDomain": ("object", {"kind": ("kind", None), "rounded": ("rounded", None)}),
     "Color": ("tagged", "_tag", {"palette": ("object", {"_tag": ("_tag", None), "values": ("values", ("either", ("array", ("class", (("UnitValue", None),), ("ref", "Pattern"))), ("record", ("class", (("UnitValue", None),), ("ref", "Pattern")))))}), "gradient": ("object", {"_tag": ("_tag", None), "stops": ("stops", None)})}),
-    "ChartOptions": ("object", {"w": ("w", ("ref", "Length")), "h": ("h", ("ref", "Length")), "coord": ("coord", None), "axes": ("axes", ("ref", "AxesOptions")), "legend": ("legend", ("ref", "LegendOptions")), "padding": ("padding", None), "background": ("background", ("ref", "Background")), "scales": ("scales", ("ref", "Scales")), "effect": ("effect", ("either", ("array", ("ref", "Effect")), ("ref", "Effect")))}),
+    "ChartOptions": ("object", {"w": ("w", ("ref", "Length")), "h": ("h", ("ref", "Length")), "coord": ("coord", None), "axes": ("axes", ("ref", "CoordAxesOptions")), "grid": ("grid", None), "legend": ("legend", ("ref", "LegendOptions")), "padding": ("padding", None), "background": ("background", ("ref", "Background")), "scales": ("scales", ("ref", "Scales")), "effect": ("effect", ("either", ("array", ("ref", "Effect")), ("ref", "Effect")))}),
     "AxisDimsValue": ("ref", "AxisInterval"),
     "Partition": ("tagged", "kind", {"second": ("object", {"kind": ("kind", None), "every": ("every", None)}), "minute": ("object", {"kind": ("kind", None), "every": ("every", None)}), "hour": ("object", {"kind": ("kind", None), "every": ("every", None)}), "day": ("object", {"kind": ("kind", None), "every": ("every", None)}), "weekday": ("object", {"kind": ("kind", None), "start": ("start", None)}), "week": ("object", {"kind": ("kind", None), "every": ("every", None), "start": ("start", None)}), "month": ("object", {"kind": ("kind", None), "every": ("every", None)}), "quarter": ("object", {"kind": ("kind", None), "every": ("every", None)}), "year": ("object", {"kind": ("kind", None), "every": ("every", None)}), "step": ("object", {"kind": ("kind", None), "size": ("size", None)}), "thresholds": ("object", {"kind": ("kind", None), "thresholds": ("thresholds", None)}), "quantiles": ("object", {"kind": ("kind", None), "quantiles": ("quantiles", None)})}),
     "StructBinning": ("tagged", "kind", {"hex": ("object", {"kind": ("kind", None), "radius": ("radius", ("object", {"x": ("x", None), "y": ("y", None)}))}), "voronoi": ("object", {"kind": ("kind", None), "seeds": ("seeds", None)})}),
@@ -787,7 +788,7 @@ def _scatter_opts(*, by: Optional[str | FieldAccessor | ChunkKey] = None, x: Opt
         x_max: Range form: right/top edge, x.
         y_min: Range form: left/bottom edge, y.
         y_max: Range form: right/top edge, y.
-        dims: Placement by axis name: x/y, or a name the enclosing coordinate space declares (polar theta/r, geo lon/lat). A bare value or {center} is the point, {min, max} the span.
+        dims: Placement by axis name: x/y, or a name the enclosing coordinate space declares (polar theta/r, geo lon/lat). A bare value or {center} is the point, {min, max} the span. Under Coord.ternary(), a point is written in all of a, b and c, and divided by their sum.
         alignment: Cross-axis alignment for the axis without an explicit position. Default "baseline".
         overlap: How children keep clear of each other on the axis no field places, made by a call in the Overlap family. Overlap.separate({padding}) is a beeswarm: each dot moves to the free spot nearest the alignment line, so the counts set the width. Overlap.noise({randomness, smoothing, padding, seed}) spreads the dots inside an outline that follows how many dots share each part of the data axis: each dot adds a small bell-shaped bump, and the outline is the sum of the bumps. randomness is "blue" (default), "quasi" or "uniform". smoothing is the bandwidth of each bell in data units, 0 or more (default 0: no smoothing beyond the size of the dots), Infinity for a flat band, or "silverman" to compute it from the data. Overlap.sina() is noise with smoothing "silverman" (a violin outline), and Overlap.jitter() is noise with randomness "uniform" and smoothing Infinity (classic jitter); both make kind "noise". Both kinds grow from the `alignment` line: "middle" both ways, "start"/"baseline" to the positive side, "end" to the negative side. Omit it and every child sits on the line. Strategies move only the free axis. Linear coordinate spaces only.
         w: Fixed cross-axis extent, or a field name sizing this operator's own box from data.
@@ -1262,31 +1263,32 @@ def _enclose_opts(*, effect: Optional[dict | list] = None, padding: Optional[int
             opts[_k] = _v
     return opts
 
-def _layer_opts(*, x: Optional[int | float | str] = None, cx: Optional[int | float | str] = None, x2: Optional[int | float | str] = None, w: Optional[int | float | str | LengthValue] = None, em_x: Optional[bool] = None, y: Optional[int | float | str] = None, cy: Optional[int | float | str] = None, y2: Optional[int | float | str] = None, h: Optional[int | float | str | LengthValue] = None, em_y: Optional[bool] = None, dims: Optional[dict] = None, effect: Optional[dict | list] = None, key: Optional[str] = None, coord: Optional[Any] = None, scales: Optional[str | dict] = None, axes: Optional[bool | dict] = None, legend: Optional[bool | dict] = None, padding: Optional[float] = None, background: Optional[str | dict | UnitValue] = None, transform: Optional[dict] = None, box: Optional[bool] = None) -> Dict[str, Any]:
+def _layer_opts(*, x: Optional[int | float | str] = None, cx: Optional[int | float | str] = None, x2: Optional[int | float | str] = None, w: Optional[int | float | str | LengthValue] = None, em_x: Optional[bool] = None, y: Optional[int | float | str] = None, cy: Optional[int | float | str] = None, y2: Optional[int | float | str] = None, h: Optional[int | float | str | LengthValue] = None, em_y: Optional[bool] = None, dims: Optional[dict] = None, effect: Optional[dict | list] = None, key: Optional[str] = None, coord: Optional[Any] = None, scales: Optional[str | dict] = None, axes: Optional[bool | dict] = None, grid: Optional[bool | dict] = None, legend: Optional[bool | dict] = None, padding: Optional[float] = None, background: Optional[str | dict | UnitValue] = None, transform: Optional[dict] = None, box: Optional[bool] = None) -> Dict[str, Any]:
     """Compose children on the same canvas at (0, 0) unless placed by constraints. Also accepts explicit box dims when given a self-scaling size.
 
     Args:
         x: Left edge position.
         cx: Center x.
         x2: Right edge position.
-        w: Width. Also `percent(n)`, n percent of the room it is laid out in (its parent's, or the canvas), or `fr(k)`, k shares of the room its nearest scope divides.
+        w: Width of the layer's box: pixels, or a field name sizing it from data, as on spread. Also `percent(n)`, n percent of the room it is laid out in (its parent's, or the canvas), or `fr(k)`, k shares of the room its nearest scope divides.
         em_x: Embed x in the parent's x space.
         y: Start edge on y: the top edge where y reads top-down, the bottom edge where it grows upward.
         cy: Center y.
         y2: Other y edge position.
-        h: Height. Also `percent(n)`, n percent of the room it is laid out in (its parent's, or the canvas), or `fr(k)`, k shares of the room its nearest scope divides.
+        h: Height of the layer's box: pixels, or a field name sizing it from data, as on spread. Also `percent(n)`, n percent of the room it is laid out in (its parent's, or the canvas), or `fr(k)`, k shares of the room its nearest scope divides.
         em_y: Embed y in the parent's y space.
         dims: Box dimensions by axis name: x/y, or a name the enclosing coordinate space declares (polar theta/r, geo lon/lat). Each value is a position (like x) or an interval {min, center, max, size, embedded}.
         effect: A filter over this whole drawing, drawn after layout so no box moves: an `Effect` strategy (`Effect.shadow()`), or a list of them applied in order (`[Effect.roughen(), Effect.shadow()]`).
         key: Internal per-node key override.
         coord: Coordinate transform (`Coord.polar()`, `Coord.clock()`, `Coord.wavy()`, ...) the children are drawn in. Given one, the layer becomes that coordinate boundary.
         scales: This layer's scales, as a chart's `scales`: an entry's `domain` ("independent", a pair [low, high], or Domain.extent()) makes the layer own that unit's domain, take it over its own children only unless it states it, map it onto its room, and draw its axis; an entry's `color` gives the unit's color range. Default "shared".
-        axes: Draw the axes of this layer's `coord`, or of the scales it owns (`scales`). Ignored on a layer with neither.
+        axes: Draw the axes of this layer's `coord`, keyed by its coordinates' names (theta and r under Coord.polar()) or x and y, or of the scales it owns (`scales`). Ignored on a layer with neither.
+        grid: Draw grid lines of this layer's `coord`: lines of constant coordinate at each continuous axis's ticks. A boolean, or one per coordinate keyed by its name. Ignored on a layer with no `coord`. Default false.
         legend: Draw the legend of the color scales this layer owns (`scales`), as a chart's `legend`. Ignored on a layer that owns none.
-        padding: Pixels the content of this layer's `coord` keeps from the edge of its box (a polar space's outer radius is half the shorter side less this). Ignored on a layer with no `coord`. Default 30.
+        padding: A margin in pixels the content of this layer's `coord` keeps from the edge of its box (a polar space's outer radius is half the shorter side less this). Ignored on a layer with no `coord`. Default 0.
         background: The page under the layer's whole box, the axes and legend it draws included, as a chart's `background`: a color, a role such as Tone("background"), read in the layer's own `scales`, or a pattern; or a record { fill, padding } whose padding, in pixels, grows the page and the layer's box. Omitted, the layer has no page.
         transform: Non-affine-foldable scale applied to the composed children.
-        box: True renders this as a coordinate-space transparent "box" boundary rather than a plain layer.
+        box: True draws the children in pixels, not bent by an enclosing coordinate space. Inside one, the box is placed as a text is: the point its position names (its start on an axis where it has `x` or `y`, its center on an axis where it has neither) goes through the transform, and the box keeps its size and stays upright.
     """
     opts: Dict[str, Any] = {}
     for _k, _v in [
@@ -1305,7 +1307,8 @@ def _layer_opts(*, x: Optional[int | float | str] = None, cx: Optional[int | flo
         ("key", key),
         ("coord", coord),
         ("scales", _channel(_to_wire(("ref", "Scales"), scales, "scales"))),
-        ("axes", _to_wire(("ref", "AxesOptions"), axes, "axes")),
+        ("axes", _to_wire(("ref", "CoordAxesOptions"), axes, "axes")),
+        ("grid", grid),
         ("legend", _to_wire(("ref", "LegendOptions"), legend, "legend")),
         ("padding", padding),
         ("background", _channel(_to_wire(("ref", "Background"), background, "background"))),
@@ -1392,16 +1395,17 @@ def _nest_constraint_opts(*, x: Optional[float] = None, y: Optional[float] = Non
             opts[_k] = _v
     return opts
 
-def _chart_opts(*, w: Optional[float | LengthValue] = None, h: Optional[float | LengthValue] = None, coord: Optional[Any] = None, axes: Optional[bool | dict] = None, legend: Optional[bool | dict] = None, padding: Optional[float] = None, background: Optional[str | dict | UnitValue] = None, scales: Optional[str | dict] = None, effect: Optional[dict | list] = None) -> Dict[str, Any]:
+def _chart_opts(*, w: Optional[float | LengthValue] = None, h: Optional[float | LengthValue] = None, coord: Optional[Any] = None, axes: Optional[bool | dict] = None, grid: Optional[bool | dict] = None, legend: Optional[bool | dict] = None, padding: Optional[float] = None, background: Optional[str | dict | UnitValue] = None, scales: Optional[str | dict] = None, effect: Optional[dict | list] = None) -> Dict[str, Any]:
     """Chart-level options for chart(data, **options).
 
     Args:
         w: Width of the chart's plot in pixels. Its axes, titles and legend, and labels placed beside its marks, add around it. Also `percent(n)`, n percent of the room it is laid out in (its parent's, or the canvas), or `fr(k)`, k shares of the room its nearest scope divides.
         h: Height of the chart's plot in pixels. Its axes, titles and legend, and labels placed beside its marks, add around it. Also `percent(n)`, n percent of the room it is laid out in (its parent's, or the canvas), or `fr(k)`, k shares of the room its nearest scope divides.
         coord: Coordinate transform for the whole chart, made by a call in the Coord family: Coord.polar(), Coord.clock(), Coord.wavy(), ...
-        axes: Draw this chart's axes: a boolean for both axes, or per-axis options {x?, y?}. It applies at this chart: a nested chart reads its own, and draws only the axes of the domains it owns. A chart that turns an axis off hides it; no chart inside it draws that axis instead. Default true.
+        axes: Draw this chart's axes: a boolean for both axes, or per-axis options keyed by axis name. It applies at this chart: a nested chart reads its own, and draws only the axes of the domains it owns. A chart that turns an axis off hides it; no chart inside it draws that axis instead. Under a coord, the keys are its coordinates' names (theta and r under Coord.polar() and Coord.clock(), lon and lat under Coord.geo(), a, b and c under Coord.ternary()) or x and y, and an object turns on each axis it leaves out. A coord's axes are drawn only when axes is given (#1110). A chart nested in a coord takes the same keys, the nearest enclosing coord's names or x and y, and the coord draws its axes along the chart's own box, ticked from the chart's data 0. Default true.
+        grid: Under a coord, draw grid lines: lines of constant coordinate at the ticks of each continuous axis, drawn through the coord so they bend with it. A boolean for both coordinates, or one per coordinate keyed by its name. A chart in linear coordinates has no grid lines yet. Default false.
         legend: Draw this chart's legend: a boolean for every entry, or per-entry options {color?, x?, y?}. A legend holds the guides of the scales that have no place in the plot: the color scale, and a length scale (the widths of a space with no origin, such as a streamgraph's thickness), which gets a bracket of a round amount. Scales that have positions get axes instead. Omitted, the color entry is drawn, and a length entry is drawn along a dimension whose axes the chart draws (`axes`): it stands in for that dimension's axis. Turned off, the marks keep their colors and sizes and only the entry is dropped.
-        padding: Room in pixels between a non-linear coordinate space's drawing (a polar disc, a map) and the edge of the chart's box. It has no effect on a chart in linear coordinates. Default 30.
+        padding: A margin in pixels between a non-linear coordinate space's drawing (a polar disc, a map) and the edge of the chart's box. Under a coordinate space `w` and `h` are the size of its plot, and its axes and labels take their own room around it, so the default is none. It has no effect on a chart in linear coordinates. Default 0.
         background: The page under the chart's whole box, its axes, titles, legend and labels included: a color, a role such as Tone("background"), read in the chart's own `scales`, or a pattern; or a record { fill, padding } whose padding, in pixels, grows the page and the chart's box past the chart on each side. It is a rect nested around the chart with that padding (default 0) and painted below it. Omitted, the chart has no page and what is under it shows through.
         scales: This chart's scales: "shared" (every scale is the one around it), "independent" (it owns the scale of every unit its marks use), or a record with one entry per unit, keyed by the unit's name (a declared unit's name, which covers every column in it, or the name of a column in no declared unit, which is its own unit), that states the parts of the unit's scale it sets: { rain: { domain: "independent" } } owns the domain, { pct: { domain: [0, 100] } } owns it and states it, { species: { color: Color.palette("tableau10") } } gives the color range. { Population: { size: 60 } } draws the top of its domain 60 pixels long, in the chart that owns the domain. A part an entry leaves out is the one around it: a nested chart that states only a `color` draws its own marks in it over the domain around it, and the chart that owns the domain draws one legend entry per range its values are drawn in. A mark takes the nearest statement around it. The keys `discrete` and `continuous` give the color range of every unit that states none: `discrete` a palette for values that are not numbers, `continuous` a gradient for numbers. `discrete` never colors numbers; a column of numbers that wants a palette names itself ({ cyl: { color: Color.palette(...) } }). A unit has one domain in a scope, everything its marks occupy on any channel (a bar occupies 0 to its value, so a gradient over a field drawn as bars starts at 0). A chart that owns a unit's domain takes it over its own marks only, unless it states it, maps it onto the room it is given, and draws its own axis and legend for it. The render root owns every scale; nothing else does, so a glyph at a datum, a mosaic column or a chart with a `coord` shares the domain around it. Default "shared".
         effect: A filter over the whole figure, its axes, titles and legend included, drawn after layout so no box moves: an `Effect` strategy, or a list of them applied in order (`[Effect.roughen(), Effect.threshold()]`).
@@ -1411,7 +1415,8 @@ def _chart_opts(*, w: Optional[float | LengthValue] = None, h: Optional[float | 
         ("w", _to_wire(("ref", "Length"), w, "w")),
         ("h", _to_wire(("ref", "Length"), h, "h")),
         ("coord", coord),
-        ("axes", _to_wire(("ref", "AxesOptions"), axes, "axes")),
+        ("axes", _to_wire(("ref", "CoordAxesOptions"), axes, "axes")),
+        ("grid", grid),
         ("legend", _to_wire(("ref", "LegendOptions"), legend, "legend")),
         ("padding", padding),
         ("background", _channel(_to_wire(("ref", "Background"), background, "background"))),

@@ -30,9 +30,17 @@ import { isFr, printLength, type Length, type LengthValue } from "./length";
  *   that data sizes. It is drawn that many data units wide.
  * - `no-room`: an `fr` gap sits in a scope that nothing gives room (an
  *   axis the render gives no size), so it is 0.
+ * - `past-frame`: marks inside a coord lie past the budget it fits its
+ *   content to, which is all of its frame on that axis, so they are not
+ *   drawn.
  */
 export type LayoutWarning = {
-  kind: "fixed-overflow" | "ink-overflow" | "mixed-sizes" | "no-room";
+  kind:
+    | "fixed-overflow"
+    | "ink-overflow"
+    | "mixed-sizes"
+    | "no-room"
+    | "past-frame";
   /** The node, as its operator or mark and key: `spread(by: "site")`. */
   node: string;
   axis: "x" | "y";
@@ -434,6 +442,38 @@ function noRoom(
     message:
       `${what}: \`spacing: ${printLength(gap)}\` has no room on ${name}, so its gaps ` +
       `are 0; give the chart a ${axis === 0 ? "w" : "h"}.`,
+  };
+}
+
+/**
+ * A `past-frame` warning: `count` marks inside the coord `node` lie wholly
+ * past the end of its `space` space on `axis`, where its frame is only the
+ * budget it fits its content to, so they are not drawn. The content claims
+ * more there than the space holds; a fixed spacing or size is read in the
+ * space's own units there, not pixels (#1176).
+ */
+export function pastBudget(
+  node: GoFishNode,
+  axis: 0 | 1,
+  count: number,
+  space: string
+): LayoutWarning {
+  const name = axisName(axis);
+  const what = describeNode(node);
+  return {
+    kind: "past-frame",
+    node: what,
+    axis: name,
+    needed: 0,
+    available: 0,
+    parts: [],
+    message:
+      `${what}: ${count} mark${count === 1 ? " lies" : "s lie"} past the end ` +
+      `of the ${space} space on ${name}, so ${count === 1 ? "it is" : "they are"} ` +
+      `not drawn: its content claims more on ${name} than the space holds. ` +
+      `A fixed spacing or size on ${name} (a spread's default spacing) is ` +
+      `read in the space's own units there, not pixels; give it \`spacing: 0\` ` +
+      `or a size in data.`,
   };
 }
 

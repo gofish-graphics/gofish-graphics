@@ -129,6 +129,7 @@ export const Region = ({
         };
         return [axisSpace(0), axisSpace(1)];
       },
+      // Its outline is drawn through the space, so its box embeds both axes.
       layout: (size, scales, _children, _node, shape) => {
         // A datum of the cell through the map its parent hands it. Its space
         // claimed the cell on this axis, pinned, so its parent treats it as
@@ -186,8 +187,8 @@ export const Region = ({
           );
         return {
           intrinsicDims: [
-            { min: x.min, size: x.size },
-            { min: y.min, size: y.size },
+            { min: x.min, size: x.size, embedded: true },
+            { min: y.min, size: y.size, embedded: true },
           ],
           transform: { translate: [x.translate, y.translate] },
         };

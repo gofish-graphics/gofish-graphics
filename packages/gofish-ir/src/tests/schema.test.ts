@@ -685,6 +685,7 @@ check(
         "h",
         "coord",
         "axes",
+        "grid",
         "legend",
         "padding",
         "background",

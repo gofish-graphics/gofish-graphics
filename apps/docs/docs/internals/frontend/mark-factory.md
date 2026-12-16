@@ -507,7 +507,11 @@ options: `union`, `intersect`, `subtract` and `exclude` take paint (`fill`,
 `blendMode`. A `fill` and a `stroke` are color channels, read off the rows of
 its input by `resolveGroupPaint`, the same resolution a connector's paint
 goes through: `paintChannelsOf` finds them in `MARK_CHANNELS`, which holds
-the combinator-only marks' channels as well as the leaf marks'.
+the combinator-only marks' channels as well as the leaf marks'. The
+`layer([...])` combinator reads its box the same way: its `x`, `y`, `w`, `h`
+and `dims` are its channels there, inferred over its input as a leaf mark's
+are, so `layer({ w: "length" }, [...])` has a data-valued size, as
+`spread({ w: "length" }, [...])` has.
 
 `.translate()` is structural: `attachModifiers` maps the base mark to a new mark
 whose produced node is wrapped by a translation node. This keeps the modifier

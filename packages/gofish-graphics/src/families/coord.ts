@@ -18,4 +18,14 @@ export type { PolarOptions } from "../ast/coordinateTransforms/polar";
 export { clock } from "../ast/coordinateTransforms/clock";
 export { wavy } from "../ast/coordinateTransforms/wavy";
 export { geo } from "../ast/coordinateTransforms/geo";
+export { ternary } from "../ast/coordinateTransforms/ternary";
 export type { Projection, GeoOptions } from "../ast/coordinateTransforms/geo";
+export { along } from "../ast/coordinateTransforms/along";
+export type { AlongOptions } from "../ast/coordinateTransforms/along";
+export { spiral } from "../ast/coordinateTransforms/spiral";
+export type { SpiralOptions } from "../ast/coordinateTransforms/spiral";
+export { envelope } from "../ast/coordinateTransforms/envelope";
+export type {
+  EnvelopeOptions,
+  EnvelopeMeasure,
+} from "../ast/coordinateTransforms/envelope";

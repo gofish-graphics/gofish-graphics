@@ -521,13 +521,17 @@ const axisLabelOptions: FieldSpec = {
  *  object of named options. Mirrors the JS `AxisOptions` in
  *  `gofish-graphics/src/ast/gofish.tsx`. */
 const axisOptions: FieldSpec = {
-  doc: "One axis's options: a boolean shows or hides it (title inferred); an object sets title, side, label (angle and align), its levels, and their dividers.",
+  doc: "One axis's options: a boolean shows or hides it (title inferred); an object sets title, side, label (angle and align), its levels, and their dividers, or, under a coordinate transform, title and at.",
   type: t.union(
     t.boolean,
     t.object({
       title: {
         type: t.union(t.string, t.literal(false)),
         doc: "Axis title. A string sets it; false suppresses the inferred title.",
+      },
+      at: {
+        type: t.union(t.enum("start", "end"), t.number, t.string),
+        doc: 'Under a coordinate transform, where the axis sits along the other coordinate: "start" or "end" for an edge of the coordinate space, or a value of the other coordinate (a number, or a category). Omitted, the axis sits at the start, or at the end where the other coordinate grows out of a fixed zero, as a radius does from the center: a polar angle axis sits on the outer ring. Under a coordinate transform the options are title and at only.',
       },
       side: {
         type: t.enum("start", "end"),
@@ -1576,9 +1580,14 @@ export const CHART_OPTIONS: FieldGroup = group({
     doc: "Coordinate transform for the whole chart, made by a call in the Coord family: Coord.polar(), Coord.clock(), Coord.wavy(), ...",
   },
   axes: {
-    type: t.ref("AxesOptions"),
+    type: t.ref("CoordAxesOptions"),
     default: true,
-    doc: "Draw this chart's axes: a boolean for both axes, or per-axis options {x?, y?}. It applies at this chart: a nested chart reads its own, and draws only the axes of the domains it owns. A chart that turns an axis off hides it; no chart inside it draws that axis instead.",
+    doc: "Draw this chart's axes: a boolean for both axes, or per-axis options keyed by axis name. It applies at this chart: a nested chart reads its own, and draws only the axes of the domains it owns. A chart that turns an axis off hides it; no chart inside it draws that axis instead. Under a coord, the keys are its coordinates' names (theta and r under Coord.polar() and Coord.clock(), lon and lat under Coord.geo(), a, b and c under Coord.ternary()) or x and y, and an object turns on each axis it leaves out. A coord's axes are drawn only when axes is given (#1110). A chart nested in a coord takes the same keys, the nearest enclosing coord's names or x and y, and the coord draws its axes along the chart's own box, ticked from the chart's data 0.",
+  },
+  grid: {
+    type: t.ref("GridOptions"),
+    default: false,
+    doc: "Under a coord, draw grid lines: lines of constant coordinate at the ticks of each continuous axis, drawn through the coord so they bend with it. A boolean for both coordinates, or one per coordinate keyed by its name. A chart in linear coordinates has no grid lines yet.",
   },
   legend: {
     type: t.ref("LegendOptions"),
@@ -1586,8 +1595,8 @@ export const CHART_OPTIONS: FieldGroup = group({
   },
   padding: {
     type: t.number,
-    default: 30,
-    doc: "Room in pixels between a non-linear coordinate space's drawing (a polar disc, a map) and the edge of the chart's box. It has no effect on a chart in linear coordinates.",
+    default: 0,
+    doc: "A margin in pixels between a non-linear coordinate space's drawing (a polar disc, a map) and the edge of the chart's box. Under a coordinate space `w` and `h` are the size of its plot, and its axes and labels take their own room around it, so the default is none. It has no effect on a chart in linear coordinates.",
   },
   background: {
     type: t.ref("Background"),
@@ -1617,6 +1626,14 @@ export const CHART_OPTIONS: FieldGroup = group({
 export const OPTION_TYPES: Readonly<Record<string, FieldSpec>> = {
   AxisOptions: axisOptions,
   AxisLabelOptions: axisLabelOptions,
+  CoordAxesOptions: {
+    doc: "A chart's or coord layer's axes: a boolean shows or hides every axis; an object sets each axis on its own, keyed by its name (x and y, or under a coord its coordinates' names).",
+    type: t.union(t.boolean, t.record(t.ref("AxisOptions"))),
+  },
+  GridOptions: {
+    doc: "A coord's grid lines: a boolean for every coordinate, or one per coordinate keyed by its name.",
+    type: t.union(t.boolean, t.record(t.boolean)),
+  },
   AxesOptions: {
     doc: "Per-node axis override: a boolean shows or hides both axes; an object sets each axis on its own.",
     type: t.union(
@@ -2293,7 +2310,7 @@ export const OPERATORS: Record<string, ConstructDescriptor> = {
       yMin: ch.pos("Range form: left/bottom edge, y."),
       yMax: ch.pos("Range form: right/top edge, y."),
       dims: axisDims(
-        "Placement by axis name: x/y, or a name the enclosing coordinate space declares (polar theta/r, geo lon/lat). A bare value or {center} is the point, {min, max} the span."
+        "Placement by axis name: x/y, or a name the enclosing coordinate space declares (polar theta/r, geo lon/lat). A bare value or {center} is the point, {min, max} the span. Under Coord.ternary(), a point is written in all of a, b and c, and divided by their sum."
       ),
       alignment: {
         type: t.string,
@@ -2944,6 +2961,14 @@ export const COMBINATOR_MARKS: Record<string, ConstructDescriptor> = {
     include: [lengthBoxDims, withEffect],
     fields: {
       key: { type: t.string, doc: "Internal per-node key override." },
+      w: lengthSize(
+        "Width of the layer's box: pixels, or a field name sizing it from data, as on spread." +
+          PERCENT_FR
+      ),
+      h: lengthSize(
+        "Height of the layer's box: pixels, or a field name sizing it from data, as on spread." +
+          PERCENT_FR
+      ),
       // A real `layer` option, not a chart-only one: `layer({ coord }, children)`
       // makes the layer the `coord` transform's box (layer.tsx's
       // `options.coord !== undefined` branch), and the deserializer resolves a
@@ -2960,8 +2985,13 @@ export const COMBINATOR_MARKS: Record<string, ConstructDescriptor> = {
         doc: "This layer's scales, as a chart's `scales`: an entry's `domain` (\"independent\", a pair [low, high], or Domain.extent()) makes the layer own that unit's domain, take it over its own children only unless it states it, map it onto its room, and draw its axis; an entry's `color` gives the unit's color range.",
       },
       axes: {
-        type: t.ref("AxesOptions"),
-        doc: "Draw the axes of this layer's `coord`, or of the scales it owns (`scales`). Ignored on a layer with neither.",
+        type: t.ref("CoordAxesOptions"),
+        doc: "Draw the axes of this layer's `coord`, keyed by its coordinates' names (theta and r under Coord.polar()) or x and y, or of the scales it owns (`scales`). Ignored on a layer with neither.",
+      },
+      grid: {
+        type: t.ref("GridOptions"),
+        default: false,
+        doc: "Draw grid lines of this layer's `coord`: lines of constant coordinate at each continuous axis's ticks. A boolean, or one per coordinate keyed by its name. Ignored on a layer with no `coord`.",
       },
       legend: {
         type: t.ref("LegendOptions"),
@@ -2969,8 +2999,8 @@ export const COMBINATOR_MARKS: Record<string, ConstructDescriptor> = {
       },
       padding: {
         type: t.number,
-        default: 30,
-        doc: "Pixels the content of this layer's `coord` keeps from the edge of its box (a polar space's outer radius is half the shorter side less this). Ignored on a layer with no `coord`.",
+        default: 0,
+        doc: "A margin in pixels the content of this layer's `coord` keeps from the edge of its box (a polar space's outer radius is half the shorter side less this). Ignored on a layer with no `coord`.",
       },
       background: {
         type: t.ref("Background"),
@@ -2989,7 +3019,7 @@ export const COMBINATOR_MARKS: Record<string, ConstructDescriptor> = {
       },
       box: {
         type: t.boolean,
-        doc: 'True renders this as a coordinate-space transparent "box" boundary rather than a plain layer.',
+        doc: "True draws the children in pixels, not bent by an enclosing coordinate space. Inside one, the box is placed as a text is: the point its position names (its start on an axis where it has `x` or `y`, its center on an axis where it has neither) goes through the transform, and the box keeps its size and stays upright.",
       },
     },
   }),
@@ -3184,17 +3214,70 @@ export const COORDS: Record<string, ConstructDescriptor> = {
       projection: {
         type: t.enum("equalEarth", "mercator"),
         required: true,
-        doc: 'The map projection, by name: "equalEarth" or "mercator" (latitude clamped to ±85°). In JS it may also be a function [lon, lat] => [x, y], such as a d3-geo projection, which cannot cross the wire.',
+        doc: 'The map projection, by name: "equalEarth" or "mercator" (latitude clamped to ±85°). In JS it may also be a function [lon, lat] => [x, y], such as a d3-geo projection, or an object { project, facing, outline } for a surface seen from one side; neither can cross the wire.',
       },
       lon: {
         type: t.tuple(t.number, t.number),
-        doc: "Longitude window in degrees. Omitted, the extent of the data in scope.",
+        doc: "Longitude window in degrees. Omitted, the extent of the data in scope, or, for a projection with an outline, the whole globe.",
       },
       lat: {
         type: t.tuple(t.number, t.number),
-        doc: "Latitude window in degrees. Omitted, the extent of the data in scope.",
+        doc: "Latitude window in degrees. Omitted, the extent of the data in scope, or, for a projection with an outline, the whole globe.",
       },
     },
+  }),
+  along: coordTransform("along", {
+    doc: "Coordinates along a path: x is length along it, from its start, and y the distance to its left (in a frame where y runs up), so a straight path from left to right is the plain chart and a clockwise circle is the clock. When x holds lengths (a bar's `w`, a stack of them), each line beside the path is measured by its own length instead, so a unit of x is as long at every distance from the path. The path is a shape the coord reads and never draws: a mark laid out in the coord's room, or a `ref` to one drawn elsewhere. Its first outline is the path. The band of the path and its width is fit into the room.",
+    positional: "path",
+    fields: {
+      path: {
+        type: t.ref("MarkIR"),
+        required: true,
+        doc: "The path: a mark whose first outline is an open path (a `line`) or a closed one (a rect, an ellipse, a polygon, read from its first point), or a `ref` to one.",
+      },
+      width: {
+        type: t.num({ exclusiveMin: 0, finite: true }),
+        doc: "How far y reaches across the path, in pixels: the room y's data is fit to. Omitted, the pixels the content takes on y, when it has no data there; with data on y it is required.",
+      },
+    },
+  }),
+  envelope: coordTransform("envelope", {
+    doc: "Coordinates inside a closed shape: each row of the shape is the whole of x, and y runs up it by length or by the area under it. The shape is read, never drawn: a mark laid out in the coord's room, or a `ref` to one drawn elsewhere.",
+    positional: "shape",
+    fields: {
+      shape: {
+        type: t.ref("MarkIR"),
+        required: true,
+        doc: "The shape: a mark that draws a closed outline (a polygon, an ellipse, a rect), or a `ref` to one.",
+      },
+      x: {
+        type: t.enum("length", "area"),
+        default: "length",
+        doc: 'How x measures its data. "area": equal steps of x fill equal areas, and the shape is cut into columns. Not with y "area".',
+      },
+      y: {
+        type: t.enum("length", "area"),
+        default: "length",
+        doc: 'How y measures its data. "area": equal steps of y fill equal areas, as a liquid fills a glass. Not with x "area".',
+      },
+    },
+  }),
+  spiral: coordTransform("spiral", {
+    doc: "An Archimedean spiral: x runs clockwise from 12 o'clock and y out from the center, each turn farther out than the one before. The spiral is fit into the room.",
+    fields: {
+      pitch: {
+        type: t.num({ exclusiveMin: 0, finite: true }),
+        doc: "How far apart the turns are, in data units of y. Omitted, the whole room y's data is fit to, so a turn sits just outside the one before.",
+      },
+      period: {
+        type: t.num({ exclusiveMin: 0, finite: true }),
+        doc: "How much of x one turn is, in data units. Omitted, all of x is one turn.",
+      },
+    },
+  }),
+  ternary: coordTransform("ternary", {
+    doc: "Ternary coordinates: three shares of a whole, a at the top corner, b at the bottom left and c at the bottom right. A point is written in all three (`dims` with a, b and c) and divided by its own sum, so its shares add to 100 percent. The triangle keeps its shape. No options.",
+    fields: {},
   }),
 };
 

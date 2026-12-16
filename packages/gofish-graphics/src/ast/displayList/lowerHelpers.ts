@@ -104,6 +104,50 @@ export const pixelBox = (
   };
 };
 
+/**
+ * How far a coordinate transform moves the point `p` (in the frame `toPixel`
+ * reads): `space.transform(p) - p`, or nothing with no transform. A mark that
+ * is PLACED rather than bent (a text, an image, a label) moves every point it
+ * draws by this shift of its center, so its center goes through the
+ * transform and the mark keeps its own size, upright, as a rect with no
+ * embedded axis does.
+ */
+export const placedShift = (
+  space: CoordinateTransform | undefined,
+  p: Point
+): Point => {
+  if (space === undefined) return [0, 0];
+  const [x, y] = space.transform(p);
+  return [x - p[0], y - p[1]];
+};
+
+/** The step {@link pageDirection} measures a direction over, in the frame's
+ *  pixels. */
+const DIRECTION_STEP = 1e-3;
+
+/**
+ * The page direction that `dir`, a unit vector of the coordinate space,
+ * takes at `p` under `space`: the image of a short step along `dir` that ends
+ * at `p`, as a unit vector. The step is taken back from `p`, so for a point
+ * on a mark's edge and `dir` pointing out of the mark it stays on the mark.
+ * Where the transform folds the step to a point (the center of a polar
+ * space, for a step along θ), there is no direction, and `dir` is kept.
+ */
+export const pageDirection = (
+  space: CoordinateTransform,
+  p: Point,
+  dir: Point
+): Point => {
+  const [x0, y0] = space.transform([
+    p[0] - DIRECTION_STEP * dir[0],
+    p[1] - DIRECTION_STEP * dir[1],
+  ]);
+  const [x1, y1] = space.transform(p);
+  const len = Math.hypot(x1 - x0, y1 - y0);
+  if (!(len > DIRECTION_STEP * 1e-6)) return dir;
+  return [(x1 - x0) / len, (y1 - y0) / len];
+};
+
 /** A rect's corner radii as in SVG: one of `rx` / `ry` given is both, and
  *  neither is `fallback` (0 for `rect`, 2 for `Shape.box`). An explicit 0
  *  stays 0. */

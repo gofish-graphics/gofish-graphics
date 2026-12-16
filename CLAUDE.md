@@ -65,7 +65,7 @@ All paths are relative to `packages/gofish-graphics/`:
 - `src/ast/` - Core AST implementation and rendering engine
 - `src/ast/shapes/` - Basic visual elements (rect, ellipse, petal, text, image, polygon, region, ref)
 - `src/ast/graphicalOperators/` - Composition operators (stack, stackX, stackY, spread, spreadX, spreadY, layer, scatter, tile, pack, partition, group, table, arrow, enclose, position, offset, cut, the region-compositing operators in `porterDuff.tsx`; `connect` is internal)
-- `src/ast/coordinateTransforms/` - Coordinate system transformations (polar, clock, wavy, geo; plus the internal identity `linear`)
+- `src/ast/coordinateTransforms/` - Coordinate system transformations (polar, clock, wavy, geo, ternary; plus the internal identity `linear`)
 - `src/ast/marks/` - Fluent chart builder (`chart(data).flow(...).mark(...)`) and the mark factories
 - `src/tests/` - Example charts, visual test cases, and the `*.test.ts` unit tests
 - `src/data/` - Sample datasets used in examples
@@ -117,6 +117,7 @@ Key coordinate systems available, all in the `Coord` family (`Coord.polar()`):
 - `Coord.clock` - Polar preset (0° at 12 o'clock, clockwise)
 - `Coord.wavy` - Wavy/curved coordinate transformations
 - `Coord.geo` - Geographic coordinates through a map projection
+- `Coord.ternary` - Three shares of a whole in a triangle
 
 ### Build Configuration (packages/gofish-graphics/)
 

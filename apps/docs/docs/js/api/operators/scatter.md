@@ -278,13 +278,12 @@ channels; `.translate()` is an outer pixel translation that preserves the
 scatter-computed axis.
 
 ```ts
-chart(seafood, { coord: Coord.clock() })
+chart(seafood, { coord: Coord.clock(), axes: { theta: false } })
   .flow(
     scatter({
       by: "lake",
       x: "lake",
       w: 2 * Math.PI,
-      axes: { x: false, y: true },
     }).translate({ y: 50 }),
     stack({ by: "species", dir: "y", label: false })
   )

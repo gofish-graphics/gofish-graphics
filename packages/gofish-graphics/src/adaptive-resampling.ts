@@ -12,6 +12,7 @@
 
 import { CoordinateTransform } from "./ast/coordinateTransforms/coord";
 import { catmullRomPath } from "./spline";
+import { cutPath } from "./ast/coordinateTransforms/cut";
 import {
   Path,
   PathSegment,
@@ -62,14 +63,48 @@ function lineSourceDistance(seg: LineSegment): number {
  * Source space operations for bezier curves
  * Uses subdivideCurve1 to get midpoint efficiently (avoids redundant de Casteljau)
  */
-function bezierSourceMidpoint(curve: BezierCurve): Point {
-  const [leftCurve] = subdivideCurve1(curve, 0.5);
-  return leftCurve.end; // This is the split point at t=0.5
-}
-
 function bezierSourceDistance(curve: BezierCurve): number {
   // Use chord length for simplicity
   return distance(curve.start, curve.end);
+}
+
+/**
+ * Whether a piece of a path whose ends map to `p0` and `p1` and whose source
+ * midpoint maps to `pMid` is split at that midpoint.
+ *
+ * Where the ends land more than a pixel apart, the piece is split when its
+ * midpoint lands off the chord or away from its middle, or when the piece is
+ * long in source space (d3-geo's test). Where they land on one point (a full
+ * turn of a polar angle maps both ends of a ring to one spot), there is no
+ * chord to measure against, so the piece is split when its midpoint lands
+ * away from them: its image is a loop, not a point.
+ */
+function shouldSplit(
+  p0: Point,
+  p1: Point,
+  pMid: Point,
+  sourceDistance: number,
+  options: ResamplingOptions
+): boolean {
+  const [x0, y0] = p0;
+  const dx = p1[0] - x0;
+  const dy = p1[1] - y0;
+  const d2 = dx * dx + dy * dy; // squared distance in projected space
+  const dx2 = pMid[0] - x0;
+  const dy2 = pMid[1] - y0;
+
+  if (d2 <= 4 * options.delta2)
+    return dx2 * dx2 + dy2 * dy2 > 4 * options.delta2;
+
+  // Perpendicular distance (cross product)
+  const dz = dy * dx2 - dx * dy2;
+  // 1. Perpendicular distance exceeds threshold
+  const perpendicularCheck = (dz * dz) / d2 > options.delta2;
+  // 2. Midpoint is too close to an endpoint (not near center)
+  const midpointCheck = Math.abs((dx * dx2 + dy * dy2) / d2 - 0.5) > 0.3;
+  // 3. Source space distance exceeds threshold
+  const sourceDistanceCheck = sourceDistance > options.minSourceDistance;
+  return perpendicularCheck || midpointCheck || sourceDistanceCheck;
 }
 
 /**
@@ -80,58 +115,36 @@ function resampleLineSegment(
   transform: (p: Point) => Point,
   options: ResamplingOptions,
   depth: number,
-  result: Point[]
+  result: Sample[]
 ): void {
-  const p0 = transform(seg.points[0]);
-  const p1 = transform(seg.points[1]);
-
-  const [x0, y0] = p0;
-  const [x1, y1] = p1;
-
-  const dx = x1 - x0;
-  const dy = y1 - y0;
-  const d2 = dx * dx + dy * dy; // squared distance in projected space
-
-  // Check if we need to subdivide
-  if (d2 > 4 * options.delta2 && depth > 0) {
-    // Calculate midpoint in source space
-    const sMid = lineSourceMidpoint(seg);
-    const pMid = transform(sMid);
-    const [x2, y2] = pMid;
-
-    // Vector from start to midpoint
-    const dx2 = x2 - x0;
-    const dy2 = y2 - y0;
-
-    // Perpendicular distance (cross product)
-    const dz = dy * dx2 - dx * dy2;
-
-    // Check subdivision criteria:
-    // 1. Perpendicular distance exceeds threshold
-    const perpendicularCheck = (dz * dz) / d2 > options.delta2;
-
-    // 2. Midpoint is too close to an endpoint (not near center)
-    const midpointCheck = Math.abs((dx * dx2 + dy * dy2) / d2 - 0.5) > 0.3;
-
-    // 3. Source space distance exceeds threshold
-    const sourceDistanceCheck =
-      lineSourceDistance(seg) > options.minSourceDistance;
-
-    if (perpendicularCheck || midpointCheck || sourceDistanceCheck) {
-      // Create left and right segments
-      const leftSeg: LineSegment = segment(seg.points[0], sMid);
-      const rightSeg: LineSegment = segment(sMid, seg.points[1]);
-
-      // Recursively process first half
-      resampleLineSegment(leftSeg, transform, options, depth - 1, result);
-
-      // Add midpoint
-      result.push(pMid);
-
-      // Recursively process second half
-      resampleLineSegment(rightSeg, transform, options, depth - 1, result);
-    }
-  }
+  if (depth <= 0) return;
+  const sMid = lineSourceMidpoint(seg);
+  const pMid = transform(sMid);
+  if (
+    !shouldSplit(
+      transform(seg.points[0]),
+      transform(seg.points[1]),
+      pMid,
+      lineSourceDistance(seg),
+      options
+    )
+  )
+    return;
+  resampleLineSegment(
+    segment(seg.points[0], sMid),
+    transform,
+    options,
+    depth - 1,
+    result
+  );
+  result.push({ src: sMid, out: pMid });
+  resampleLineSegment(
+    segment(sMid, seg.points[1]),
+    transform,
+    options,
+    depth - 1,
+    result
+  );
 }
 
 /**
@@ -143,56 +156,47 @@ function resampleBezierCurve(
   transform: (p: Point) => Point,
   options: ResamplingOptions,
   depth: number,
-  result: Point[]
+  result: Sample[]
 ): void {
-  const p0 = transform(curve.start);
-  const p1 = transform(curve.end);
+  if (depth <= 0) return;
+  // subdivideCurve1 gives the midpoint AND the sub-curves in one operation,
+  // avoiding a redundant de Casteljau evaluation.
+  const [leftCurve, rightCurve] = subdivideCurve1(curve, 0.5);
+  const pMid = transform(leftCurve.end); // the split point at t=0.5
+  if (
+    !shouldSplit(
+      transform(curve.start),
+      transform(curve.end),
+      pMid,
+      bezierSourceDistance(curve),
+      options
+    )
+  )
+    return;
+  resampleBezierCurve(leftCurve, transform, options, depth - 1, result);
+  result.push({ src: leftCurve.end, out: pMid });
+  resampleBezierCurve(rightCurve, transform, options, depth - 1, result);
+}
 
-  const [x0, y0] = p0;
-  const [x1, y1] = p1;
+/** A point of a resampled segment: where it is in source space and where
+ *  the transform puts it. */
+export type Sample = { src: Point; out: Point };
 
-  const dx = x1 - x0;
-  const dy = y1 - y0;
-  const d2 = dx * dx + dy * dy; // squared distance in projected space
-
-  // Check if we need to subdivide
-  if (d2 > 4 * options.delta2 && depth > 0) {
-    // Use subdivideCurve1 to get midpoint AND sub-curves in one operation
-    // This avoids redundant de Casteljau evaluation
-    const [leftCurve, rightCurve] = subdivideCurve1(curve, 0.5);
-    const sMid = leftCurve.end; // This is the split point at t=0.5
-    const pMid = transform(sMid);
-    const [x2, y2] = pMid;
-
-    // Vector from start to midpoint
-    const dx2 = x2 - x0;
-    const dy2 = y2 - y0;
-
-    // Perpendicular distance (cross product)
-    const dz = dy * dx2 - dx * dy2;
-
-    // Check subdivision criteria:
-    // 1. Perpendicular distance exceeds threshold
-    const perpendicularCheck = (dz * dz) / d2 > options.delta2;
-
-    // 2. Midpoint is too close to an endpoint (not near center)
-    const midpointCheck = Math.abs((dx * dx2 + dy * dy2) / d2 - 0.5) > 0.3;
-
-    // 3. Source space distance exceeds threshold
-    const sourceDistanceCheck =
-      bezierSourceDistance(curve) > options.minSourceDistance;
-
-    if (perpendicularCheck || midpointCheck || sourceDistanceCheck) {
-      // Recursively process first half
-      resampleBezierCurve(leftCurve, transform, options, depth - 1, result);
-
-      // Add midpoint
-      result.push(pMid);
-
-      // Recursively process second half
-      resampleBezierCurve(rightCurve, transform, options, depth - 1, result);
-    }
-  }
+/** The samples of one segment: its ends, and between them the points the
+ *  adaptive test split it at, in order. */
+function sampleSegment(
+  seg: PathSegment,
+  transform: (p: Point) => Point,
+  opts: ResamplingOptions
+): Sample[] {
+  const start = seg.type === "line" ? seg.points[0] : seg.start;
+  const end = seg.type === "line" ? seg.points[1] : seg.end;
+  const samples: Sample[] = [{ src: start, out: transform(start) }];
+  if (seg.type === "line")
+    resampleLineSegment(seg, transform, opts, opts.maxDepth, samples);
+  else resampleBezierCurve(seg, transform, opts, opts.maxDepth, samples);
+  samples.push({ src: end, out: transform(end) });
+  return samples;
 }
 
 /**
@@ -202,6 +206,11 @@ function resampleBezierCurve(
  *
  * Each input segment is processed independently to preserve piecewise smoothness
  * and prevent smoothing across segment boundaries.
+ *
+ * Under a space that faces the reader on one side only (`facing`), or one
+ * that frames its window (`frame`), the path is cut to what the space
+ * draws, the part seen inside its frame (`cutPath`): the result then has
+ * gaps, each piece starting where the one before it did not end.
  */
 export function adaptiveResamplePath(
   path: Path,
@@ -210,38 +219,11 @@ export function adaptiveResamplePath(
 ): Path {
   const opts = { ...DEFAULT_OPTIONS, ...options };
   const transform = (p: Point) => space.transform(p);
-
-  if (path.length === 0) {
-    return [];
-  }
-
-  const outputSegments: PathSegment[] = [];
-
-  // Process each input segment independently
-  for (let i = 0; i < path.length; i++) {
-    const seg = path[i];
-    const segmentPoints: Point[] = [];
-
-    // Add start point (transformed)
-    const startPoint = seg.type === "line" ? seg.points[0] : seg.start;
-    segmentPoints.push(transform(startPoint));
-
-    // Resample this segment only, collecting points into segmentPoints
-    if (seg.type === "line") {
-      resampleLineSegment(seg, transform, opts, opts.maxDepth, segmentPoints);
-    } else {
-      resampleBezierCurve(seg, transform, opts, opts.maxDepth, segmentPoints);
-    }
-
-    // Add end point (transformed)
-    const endPoint = seg.type === "line" ? seg.points[1] : seg.end;
-    segmentPoints.push(transform(endPoint));
-
-    // Thread this segment's points with a centripetal Catmull-Rom (within
-    // this segment only). This preserves boundaries - no smoothing across
-    // segments
-    outputSegments.push(...catmullRomPath(segmentPoints));
-  }
-
-  return outputSegments;
+  const pieces = path.map((seg) => sampleSegment(seg, transform, opts));
+  if (space.facing !== undefined || space.frame !== undefined)
+    return cutPath(pieces, space);
+  // Thread each segment's points with a centripetal Catmull-Rom (within
+  // that segment only). This preserves boundaries - no smoothing across
+  // segments.
+  return pieces.flatMap((samples) => catmullRomPath(samples.map((s) => s.out)));
 }
