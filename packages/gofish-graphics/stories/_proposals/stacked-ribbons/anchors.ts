@@ -46,6 +46,11 @@ export type AnchorSpec<N> = {
   /** The ribbon pairing key of a slot (S1 default: the slot's row ids). */
   pair: (rows: any[], n: N) => string;
   end?: number;
+  /** Where the block of slots sits on the part when the part has slack (the
+   *  node is longer than its slots): at the part's start (the slack row goes
+   *  after the slots, the default), in the middle (half the slack on each
+   *  side), or at the end. */
+  align?: "start" | "middle" | "end";
   /** Extra fields copied onto the slot row (e.g. a fill). */
   fields?: (rows: any[], n: N) => Record<string, any>;
 };
@@ -109,8 +114,18 @@ export function anchorSlots<N extends Record<string, any>>(o: {
           end: a.end ?? 0,
         });
       });
-      if (target - len > 1e-9)
-        out.push({ ...n, node, anchor: a.name, slot: 1e6, value: target - len, kind: "slack", pair: "", end: 0 });
+      if (target - len > 1e-9) {
+        const slack = target - len;
+        const pad = (slot: number, value: number) =>
+          out.push({ ...n, node, anchor: a.name, slot, value, kind: "slack", pair: "", end: 0 });
+        const align = a.align ?? "start";
+        if (align === "start") pad(1e6, slack);
+        else if (align === "end") pad(-1, slack);
+        else {
+          pad(-1, slack / 2);
+          pad(1e6, slack / 2);
+        }
+      }
     }
   }
   return { slots: out, report };
