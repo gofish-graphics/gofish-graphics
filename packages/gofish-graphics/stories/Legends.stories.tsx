@@ -21,9 +21,13 @@ import {
   field,
   Binning,
   derive,
+  petal,
+  Coord,
 } from "../src/lib";
-import { seafood } from "../src/data/catch";
+import { seafood, catchLocations } from "../src/data/catch";
 import { penguins } from "../src/data/penguins";
+import { gapminderCountries } from "../src/data/gapminderCountries";
+import { color } from "../src/color";
 
 const meta: Meta = {
   title: "Legends",
@@ -223,4 +227,92 @@ export const RampWithHistogram: StoryObj = {
       ]),
       handPlaced
     ),
+};
+
+
+// ─── Guides hung on an example of the mark ───────────────────────────────────
+
+// The catch at each lake, placed along x by the lake's location.
+const catchByLake = seafood.map((d) => ({
+  ...d,
+  x: catchLocations[d.lake].x,
+}));
+
+/** The flower glyph: a stem as tall as the lake's catch, and a fan of
+ *  petals, one per species, each as wide as its share of the catch. */
+const flower = (radius: number) =>
+  layer([
+    rect({ w: 4, h: "count", fill: color.green[5] }).name("stem"),
+    chart({ coord: Coord.polar(), axes: false })
+      .flow(
+        stack({
+          by: "species",
+          dir: "x",
+          h: radius,
+          size: field("count").normalize(),
+        })
+      )
+      .mark(petal({ fill: "species" }))
+      .name("head"),
+  ]).relate(({ stem, head }: any) => [
+    Constraint.align({ x: "middle", y: ["end", "middle"] }, [stem, head]),
+  ]);
+
+/** The flower chart with its two guides hung on Lake B's flower, drawn
+ *  300 px tall: a bracket along its stem, and the species' swatches beside
+ *  its head. */
+export const FlowerOnExample: StoryObj = {
+  render: () =>
+    show(
+      chart(catchByLake, {
+        w: 380,
+        h: 340,
+        axes: false,
+        scales: {
+          count: {
+            legend: Legend.bracket({ title: "stem height = the lake's catch" }),
+          },
+          species: { legend: Legend.swatches({ title: "petal color = species" }) },
+        },
+        legend: {
+          title: "one flower = one lake",
+          example: { where: { lake: "Lake B" }, h: 300 },
+        },
+      })
+        .flow(scatter({ by: "lake", x: "x" }))
+        .mark(flower(30))
+    ),
+};
+
+/** A bubble chart with its region guide hung on China's bubble, the
+ *  leader running to China's own row. */
+export const BubbleOnExample: StoryObj = {
+  render: () =>
+    show(
+      chart(gapminderCountries, {
+        w: 420,
+        h: 300,
+        scales: {
+          Population: { legend: Legend.bracket({ title: "area = population" }) },
+          Region: { legend: Legend.swatches({ title: "color = region" }) },
+        },
+        legend: { example: { where: { Country: "China" } } },
+      })
+        .flow(
+          scatter({ by: "Country", x: "FertilityRate", y: "LifeExpectancy" })
+        )
+        .mark(circle({ area: "Population", fill: "Region", opacity: 0.7 }))
+    ),
+};
+
+/** Stacked bars with the guides hung on the bar GoFish picks: the one
+ *  nearest the middle of the counts and of the species. */
+export const BarsOnExample: StoryObj = {
+  render: () => show(bars({ legend: { example: true } })),
+};
+
+/** The same, the block left of the plot, the example 160 px tall. */
+export const BarsOnExampleLeft: StoryObj = {
+  render: () =>
+    show(bars({ legend: { side: "left", example: { h: 160 } } })),
 };

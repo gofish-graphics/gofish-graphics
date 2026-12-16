@@ -7,6 +7,7 @@ covers:
   - packages/gofish-graphics/src/ast/legends/elaborate.tsx
   - packages/gofish-graphics/src/ast/legends/members.ts
   - packages/gofish-graphics/src/ast/legends/domainSource.ts
+  - packages/gofish-graphics/src/ast/legends/example.ts
 ---
 
 # Legends
@@ -258,6 +259,45 @@ with no size of its own takes room from it; the axis keeps its ticks. And
 the glyph fit (`fitGlyphs`) counts a guide's areas, so a guide of
 `circle({ area })` beside the plot widens the plot's size scale (the
 `BugAreaKeyWidensPlotAxis` story), and size guides are not drawn yet.
+
+## Guides on an example
+
+`legend: { example }` (`legends/example.ts`) hangs a block's guides on one
+example of the chart's own mark instead of listing them. The chart node keeps
+a way to draw itself again (`_chartOver`, set in `ChartBuilder.frameNodes`):
+`overExampleRows(rows)` is the same flow and mark over some of its rows, with
+no size, axes, legend or `scales`, and a name registry of its own. The block
+builds it when the legend step runs (`blockLegends` in `gofish.tsx`), in a
+`layer` with a room of its own (`w`, `h`, 120px each by default), so the
+example owns its length scales, and `bindIn` binds its paints to the plot's
+color scales, as it binds every guide's.
+
+`where` picks the rows: those that hold each of its values. `true`
+picks among the chart's marks, read off a copy of the chart built apart
+(`ChartBuilder.exampleMarks`, which names the mark as a `.layer()` tier
+does): the mark whose lengths and paints sit nearest the middle of their
+ranges, written as the values of the fields the chart split by down to it.
+Rows that match nothing are an error.
+
+Each guide is the member body the listed block draws, seated on the part of
+the example its field drives, found from the part's own values (`ownDims`,
+`paints`):
+
+- A length (`h`, `w`): `bracketNode` over the part's value, beside the part
+  in the room, so it shares the room's σ and is as long as the part. Its
+  caption is the guide's title and the value read (three significant
+  digits, compact, and the measure's name: "137 count").
+- An area: the same caption under the part. The size an area is drawn at
+  is fit for the whole render (`fitGlyphs`), so a bracket cannot be as long
+  as it (TODO(#1322)).
+- A paint: its swatches or ramp in a column beside the example, with a
+  leader (an `arrow` drawn as a relate clause, after the solve) from the row
+  of the example's own value to the part, or from the whole guide.
+
+A title left out is made from the binding, "height = count". Constraints move
+direct children only; a node inside one is a fixed reference
+(`NestedOperand`). So the column is centered on the part a leader reaches,
+not on the leader's row, and a bracket aligns its own box with the part.
 
 ## Sizing: the legend takes room
 

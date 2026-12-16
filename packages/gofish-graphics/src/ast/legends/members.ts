@@ -93,7 +93,7 @@ export const defaultColorMember = (unit: ColorUnit): Legend =>
 /** The name a scale's rows are read under: the first column its values
  *  were read from, else the first name it answers to. Undefined for a
  *  scale of values read through a function, which no name reaches. */
-const rowName = (unit: ColorUnit): string | undefined =>
+export const rowName = (unit: ColorUnit): string | undefined =>
   [...(unit.fields ?? [])][0] ?? [...(unit.names ?? [])][0];
 
 /**
@@ -314,9 +314,9 @@ const BRACKET_LABEL_GAP = 4; // between the bracket and its text
 /**
  * `Legend.bracket()` over a length scale along `dim`: a chart of one round
  * amount of it, drawn as a bracket of that length (a line with a short
- * tick at each end) through the scale, and its text, `label(amount)`. The
- * row holds the amount under `column`, a name its unit answers to
- * (`"value"` for a scale no name reaches), typed as that column
+ * tick at each end) through the scale, and its text, `lines` one under
+ * the other. The row holds the amount under `column`, a name its unit
+ * answers to (`"value"` for a scale no name reaches), typed as that column
  * (`fieldType`). Spelled out, along y, for a scale of `count`:
  *
  * ```js
@@ -335,12 +335,16 @@ const BRACKET_LABEL_GAP = 4; // between the bracket and its text
  *   ]));
  * ```
  */
-async function bracketNode(
+export async function bracketNode(
   dim: 0 | 1,
   amount: number,
   column: string,
   fieldType: ColumnType | undefined,
-  label: string
+  lines: readonly string[],
+  /** Mirrored: the text before the line and the ticks toward the end of
+   *  the axis across it, for a bracket on the start side of what it
+   *  measures. */
+  mirrored = false
 ): Promise<GoFishNode> {
   const along = dim === 1 ? "y" : "x";
   const across = dim === 1 ? "x" : "y";
@@ -356,27 +360,55 @@ async function bracketNode(
         : { w: 1, h: BRACKET_TICK, fill: DEFAULT_TONE.muted }
     );
   // The ticks hang from the line, one at each end, toward the start of
-  // the axis across it.
+  // the axis across it (the end, mirrored).
+  const toward = mirrored ? "end" : "start";
   const bracket = (layer as any)([
     line.name("line"),
     tick().name("lo"),
     tick().name("hi"),
   ]).relate(({ line, lo, hi }: any) => [
-    Constraint.align({ [across]: "start" } as any, [line, lo, hi]),
+    Constraint.align({ [across]: toward } as any, [line, lo, hi]),
     Constraint.align({ [along]: "start" } as any, [line, lo]),
     Constraint.align({ [along]: "end" } as any, [line, hi]),
   ]);
   return chart(domainRows(column, [amount], fieldType), { axes: false })
     .mark(
-      spread({ dir: "x", spacing: BRACKET_LABEL_GAP, alignment: "middle" }, [
-        bracket,
-        text({
-          text: label,
-          font: DEFAULT_STYLE.caption,
-          fill: DEFAULT_TONE.muted,
-        } as any),
-      ]) as any
+      spread(
+        { dir: "x", spacing: BRACKET_LABEL_GAP, alignment: "middle" },
+        mirrored
+          ? [captionLines(lines, "end"), bracket]
+          : [bracket, captionLines(lines)]
+      ) as any
     )
+    .withLayerContext(new LayerContext())
+    .resolve();
+}
+
+const LINE_GAP = 2; // between the lines of a guide's text
+
+/** A guide's text: `lines` one under the other, aligned at `edge`, in the
+ *  caption style and the muted tone. */
+const captionLines = (
+  lines: readonly string[],
+  edge: "start" | "end" = "start"
+) => {
+  const one = (line: string) =>
+    text({
+      text: line,
+      font: DEFAULT_STYLE.caption,
+      fill: DEFAULT_TONE.muted,
+    } as any);
+  return lines.length === 1
+    ? one(lines[0])
+    : spread({ dir: "y", spacing: LINE_GAP, alignment: edge }, lines.map(one));
+};
+
+/** A guide's text alone (`captionLines`), as a node. */
+export async function captionNode(
+  lines: readonly string[]
+): Promise<GoFishNode> {
+  return chart([{}], { axes: false })
+    .mark(captionLines(lines) as any)
     .withLayerContext(new LayerContext())
     .resolve();
 }
@@ -403,13 +435,9 @@ export async function lengthMemberNode(
   const title =
     member.title === false ? undefined : (member.title ?? scale.inferred);
   const amount = fmtNum(scale.amount);
-  return bracketNode(
-    scale.dim,
-    scale.amount,
-    scale.column,
-    scale.fieldType,
-    title === undefined ? amount : `${amount} ${title}`
-  );
+  return bracketNode(scale.dim, scale.amount, scale.column, scale.fieldType, [
+    title === undefined ? amount : `${amount} ${title}`,
+  ]);
 }
 
 /** A legend slot that is a node or a builder, as a node (bound where it

@@ -291,6 +291,78 @@ async function main() {
     );
   }
 
+  console.log("\n# legend: { example } hangs the guides on one mark");
+  {
+    // The rects drawn over the chart's rows: the plot's, then the example's.
+    const dataRects = (dl: any) =>
+      items(dl).filter(
+        (i) => i.kind === "rect" && Array.isArray(i.datum) && "lake" in i.datum[0]
+      );
+    const plain = await bars().toDisplayList({});
+    const withExample = (example: unknown) =>
+      chart(DATA, { w: 200, h: 150, legend: { example } } as any)
+        .flow(
+          spread({ by: "lake", dir: "x" }),
+          stack({ by: "species", dir: "y" })
+        )
+        .mark(rect({ h: "count", fill: "species" }))
+        .toDisplayList({});
+    const dl = await withExample({
+      where: { lake: "B", species: "Perch" },
+      h: 100,
+    });
+    const before = dataRects(plain);
+    const after = dataRects(dl);
+    // Each rect's box, from the first one's corner.
+    const boxes = (rs: any[]) =>
+      rs.map((r) => [r.x - rs[0].x, r.y - rs[0].y, r.w, r.h]);
+    const perch = before.find((r) => r.datum[0].species === "Perch");
+    const drawn = after.filter((r) => r.datum[0].species === "Perch");
+    check(
+      "the example is painted with the plot's color for its species",
+      drawn.length === 2 &&
+        drawn.every((r) => r.style.fill === perch?.style.fill),
+      drawn.map((r) => r.style.fill)
+    );
+    check(
+      "the example owns its length scale: its one bar fills its room",
+      drawn.some((r) => Math.abs((r.h ?? 0) - 100) < 0.5),
+      drawn.map((r) => r.h)
+    );
+    check(
+      "the plot's scales are as without the example",
+      JSON.stringify(boxes(before)) ===
+        JSON.stringify(boxes(after.slice(0, before.length))),
+      { before: before.map((r) => [r.x, r.y, r.w, r.h]), after: after.map((r) => [r.x, r.y, r.w, r.h]) }
+    );
+    const texts = textsOf(dl);
+    check(
+      "its guides are titled from their bindings and read its value",
+      ["height = count", "5 count", "fill = species"].every((t) =>
+        texts.includes(t)
+      ),
+      texts
+    );
+    let error = "";
+    try {
+      await withExample({ where: { lake: "Z" } });
+    } catch (e) {
+      error = String(e);
+    }
+    check(
+      "a where that picks no row is an error",
+      error.includes("picks none"),
+      error
+    );
+    const middle = textsOf(await withExample(true));
+    // Trout at A: the most count (1, half off), the middle species (0).
+    check(
+      "example: true picks the mark nearest the middle of each field",
+      middle.includes("20 count"),
+      middle
+    );
+  }
+
   report();
 }
 

@@ -155,6 +155,24 @@ export type LegendBlock = {
   side: "right" | "left" | "top" | "bottom";
   align: "start" | "center" | "end";
   title?: string;
+  /** Hang the guides on one example of the chart's own mark
+   *  (`legends/example.ts`) instead of listing them. */
+  example?: true | LegendExample;
+};
+
+/** `legend: { example }`: the rows the example is drawn over, and its
+ *  room. `true` is `{}`: GoFish picks the rows. */
+export type LegendExample = {
+  /** The rows of the chart the example draws: those that hold each of the
+   *  record's values. Omitted, the rows of the mark whose bound values sit
+   *  nearest the middle of each field. TODO(#1322): a predicate, which
+   *  needs Python's function bridge. */
+  where?: Record<string, unknown>;
+  /** The example's width in pixels. It owns its length scales, so its
+   *  marks fill this room. Default 120. */
+  w?: number;
+  /** The example's height in pixels, as `w`. */
+  h?: number;
 };
 
 export const DEFAULT_BLOCK: LegendBlock = { side: "right", align: "start" };
@@ -230,7 +248,7 @@ export async function legendRing(
  *  the box it is beside, as one legend alone is: `top` is that frame's top
  *  (a spread down the screen would read top-down, and a bracket along x,
  *  which hangs its ticks toward the start of y, would flip in it). */
-async function blockNode(
+export async function blockNode(
   entries: GoFishNode[],
   side: LegendBlock["side"],
   top: "start" | "end"

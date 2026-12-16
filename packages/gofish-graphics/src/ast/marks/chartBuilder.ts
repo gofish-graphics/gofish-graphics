@@ -88,22 +88,20 @@ export type ChartOptions = {
    *  every coordinate, or per coordinate name. Default `false`. */
   grid?: GridOptions;
   /**
-   * Which legend entries to draw for this chart. A legend holds the guides
-   * of the scales that have no place in the plot: a color scale (a swatch
-   * column, or a colorbar for a gradient), and a length scale (the widths
-   * of a space with no origin, such as a streamgraph's thickness), drawn as
-   * a bracket of a round amount. Scales that have positions get axes
-   * instead (`axes`). By default the color entry is drawn, and a length
-   * entry is drawn on a dim whose axes the chart draws (`axes`), since it
-   * stands in for that dim's axis.
-   * - `true` draws every entry; `false` draws none. The scales still paint
-   *   the marks: only the chrome is dropped (e.g. a 72-species basemap
-   *   where a swatch column would eat the canvas).
-   * - `{ color?, x?, y? }` sets each entry on its own, and one left out
-   *   keeps its default: `color: false` drops the color entry, `y: false` drops the
-   *   length entry of the scales along y, and `y: { title }` names its
-   *   amount ("2000 unemployed (thousands)"; without a title, the measure's
-   *   name, as an axis title is).
+   * This chart's legend block. A legend holds the guides of the scales
+   * that have no place in the plot: a color scale (swatches, or a ramp for
+   * a gradient), and a length scale (the widths of a space with no origin,
+   * such as a streamgraph's thickness), drawn as a bracket of a round
+   * amount. Scales that have positions get axes instead (`axes`). What
+   * each scale's guide is, or that it has none, is its `scales` entry's
+   * `legend`.
+   * - `true` draws the block where it goes by default, right of the plot;
+   *   `false` draws none. The scales still paint the marks: only the
+   *   guides are dropped.
+   * - `{ side, align, title }` places the block and heads it.
+   * - `{ example }` hangs the guides on one example of the chart's own
+   *   mark instead of listing them: `true`, or `{ where, w, h }`, the rows
+   *   it draws and its room (`legends/example.ts`).
    */
   legend?: LegendOptions;
   /** A margin (px) between a coordinate space's drawing (a polar disc, a
@@ -1109,7 +1107,52 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
    *  z-order and name. `LayerBuilder` frames every tier's
    *  nodes as its root chart. */
   async frameNodes(nodes: GoFishNode[]): Promise<GoFishNode> {
-    return this.dressNode(await frameChart(this.state.options ?? {}, nodes));
+    const node = this.dressNode(
+      await frameChart(this.state.options ?? {}, nodes)
+    );
+    // The chart can be drawn again over some of its rows, as the example
+    // its legend block hangs its guides on (`legend: { example }`).
+    node._chartOver = {
+      rows: this.state.data,
+      over: (rows) => this.overExampleRows(rows),
+      marks: () => this.exampleMarks(),
+    };
+    return node;
+  }
+
+  /** The nodes this chart's `.mark()` draws, one per group of rows, from a
+   *  copy of the chart built apart, with its own registry (what
+   *  `legend: { example: true }` picks its example among). */
+  async exampleMarks(): Promise<GoFishNode[]> {
+    const { builder, name } = this.with({
+      layerContext: new LayerContext(),
+    }).ensureNamedMark();
+    await builder.resolveNamed(name);
+    return [...(builder.state.layerContext.get(name)?.nodes ?? [])];
+  }
+
+  /** This chart over `rows`, as its legend draws its example
+   *  (`legends/example.ts`): the same flow and mark, with no size, axes,
+   *  legend or `scales` of its own, so its lengths fit the example's room
+   *  and its paints are bound to the plot's scales. It carries no name,
+   *  z-order or hiding, and names its marks in a registry of its own. */
+  overExampleRows(rows: Record<string, unknown>[]): ChartBuilder<any, any> {
+    const {
+      w: _w,
+      h: _h,
+      legend: _legend,
+      scales: _scales,
+      background: _background,
+      ...rest
+    } = this.state.options ?? {};
+    return this.with({
+      data: rows as unknown as TInput,
+      options: { ...rest, axes: false, legend: false },
+      nodeName: undefined,
+      nodeZOrder: undefined,
+      nodeHidden: undefined,
+      layerContext: new LayerContext(),
+    });
   }
 
   /** `result` with this chart's z-order, hiding and name. */

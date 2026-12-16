@@ -1591,7 +1591,7 @@ export const CHART_OPTIONS: FieldGroup = group({
   },
   legend: {
     type: t.ref("LegendOptions"),
-    doc: "This chart's legend block: false draws none, and { side, align, title } places it. The block holds the legend of each scale the chart owns that has no place in the plot: a color scale, and a length scale (the widths of a space with no origin, such as a streamgraph's thickness). What each field's legend is, or false for none, is stated in its `scales` entry (`legend`). Omitted, every legend is drawn right of the plot, top-aligned, and a length's legend only along a dimension whose axes the chart draws: it stands in for that dimension's axis. Turned off, the marks keep their colors and sizes and only the legends are dropped.",
+    doc: "This chart's legend block: false draws none, and { side, align, title } places it; { example } hangs its guides on one example of the chart's mark. The block holds the legend of each scale the chart owns that has no place in the plot: a color scale, and a length scale (the widths of a space with no origin, such as a streamgraph's thickness). What each field's legend is, or false for none, is stated in its `scales` entry (`legend`). Omitted, every legend is drawn right of the plot, top-aligned, and a length's legend only along a dimension whose axes the chart draws: it stands in for that dimension's axis. Turned off, the marks keep their colors and sizes and only the legends are dropped.",
   },
   padding: {
     type: t.number,
@@ -1665,8 +1665,31 @@ export const OPTION_TYPES: Readonly<Record<string, FieldSpec>> = {
           type: t.string,
           doc: "A line of text that heads the block.",
         },
+        example: {
+          type: t.union(t.literal(true), t.ref("LegendExample")),
+          doc: "Hang the guides on one example of the chart's own mark instead of listing them: the chart drawn again over some of its rows, in a room of its own, with each field's guide seated on the part of the mark the field drives. A length gets a bracket along its part with the guide's title and the value read; a paint gets its swatches or ramp beside the example, with a leader to the part. `true` lets GoFish pick the rows: those of the mark whose bound values sit nearest the middle of each field.",
+        },
       })
     ),
+  },
+  LegendExample: {
+    doc: "The example a legend block hangs its guides on (`legend: { example }`): the rows it is drawn over, and its room.",
+    type: t.object({
+      where: {
+        type: t.record(t.any),
+        doc: "The chart's rows the example draws: those that hold each of the record's values. Omitted, the rows of the mark whose bound values sit nearest the middle of each field. None is an error.",
+      },
+      w: {
+        type: t.number,
+        doc: "The example's width in pixels. It owns its length scales, so its marks fill this room.",
+        default: 120,
+      },
+      h: {
+        type: t.number,
+        doc: "The example's height in pixels, as `w`.",
+        default: 120,
+      },
+    }),
   },
 
   AxisInterval: {

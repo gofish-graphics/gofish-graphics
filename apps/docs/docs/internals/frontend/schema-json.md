@@ -4449,11 +4449,43 @@ for the API.
             "title": {
               "type": "string",
               "description": "A line of text that heads the block."
+            },
+            "example": {
+              "anyOf": [
+                {
+                  "const": true
+                },
+                {
+                  "$ref": "#/$defs/LegendExample"
+                }
+              ],
+              "description": "Hang the guides on one example of the chart's own mark instead of listing them: the chart drawn again over some of its rows, in a room of its own, with each field's guide seated on the part of the mark the field drives. A length gets a bracket along its part with the guide's title and the value read; a paint gets its swatches or ramp beside the example, with a leader to the part. `true` lets GoFish pick the rows: those of the mark whose bound values sit nearest the middle of each field."
             }
           }
         }
       ],
       "description": "A chart's legend block: a boolean draws it or not; an object places it. Each field's legend in it is stated in the field's `scales` entry (`legend`)."
+    },
+    "LegendExample": {
+      "type": "object",
+      "properties": {
+        "where": {
+          "type": "object",
+          "additionalProperties": {},
+          "description": "The chart's rows the example draws: those that hold each of the record's values. Omitted, the rows of the mark whose bound values sit nearest the middle of each field. None is an error."
+        },
+        "w": {
+          "$ref": "#/$defs/Number",
+          "description": "The example's width in pixels. It owns its length scales, so its marks fill this room.",
+          "default": 120
+        },
+        "h": {
+          "$ref": "#/$defs/Number",
+          "description": "The example's height in pixels, as `w`.",
+          "default": 120
+        }
+      },
+      "description": "The example a legend block hangs its guides on (`legend: { example }`): the rows it is drawn over, and its room."
     },
     "AxisInterval": {
       "type": "object",
@@ -4771,7 +4803,7 @@ for the API.
         },
         "legend": {
           "$ref": "#/$defs/LegendOptions",
-          "description": "This chart's legend block: false draws none, and { side, align, title } places it. The block holds the legend of each scale the chart owns that has no place in the plot: a color scale, and a length scale (the widths of a space with no origin, such as a streamgraph's thickness). What each field's legend is, or false for none, is stated in its `scales` entry (`legend`). Omitted, every legend is drawn right of the plot, top-aligned, and a length's legend only along a dimension whose axes the chart draws: it stands in for that dimension's axis. Turned off, the marks keep their colors and sizes and only the legends are dropped."
+          "description": "This chart's legend block: false draws none, and { side, align, title } places it; { example } hangs its guides on one example of the chart's mark. The block holds the legend of each scale the chart owns that has no place in the plot: a color scale, and a length scale (the widths of a space with no origin, such as a streamgraph's thickness). What each field's legend is, or false for none, is stated in its `scales` entry (`legend`). Omitted, every legend is drawn right of the plot, top-aligned, and a length's legend only along a dimension whose axes the chart draws: it stands in for that dimension's axis. Turned off, the marks keep their colors and sizes and only the legends are dropped."
         },
         "padding": {
           "$ref": "#/$defs/Number",

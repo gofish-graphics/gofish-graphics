@@ -1507,6 +1507,16 @@ export class GoFishNode {
    *  of `domain(...)`, `legend(field)`; `legends/domainSource.ts`): what
    *  fills it. Cleared once it is filled. */
   public _lateBuild?: (stand: GoFishNode) => Promise<GoFishNode>;
+  /** On a chart's node: the chart's rows, and the chart drawn again over
+   *  some of them, which its legend block draws as its example
+   *  (`legend: { example }`, `legends/example.ts`). */
+  public _chartOver?: {
+    rows: unknown;
+    over: (rows: Record<string, unknown>[]) => {
+      resolve(): Promise<GoFishNode>;
+    };
+    marks: () => Promise<GoFishNode[]>;
+  };
   /**
    * Set by chrome elaboration (`elaborateChrome` in axes/elaborate.tsx) on
    * each ring of chrome it wraps around a node: a layer whose first child
