@@ -23,7 +23,13 @@ declare global {
   }
 }
 
-type Formatted = Example & { formatted: string; lines: string[] };
+/** `vars` are extra names the code can use besides the datasets, such as
+ *  the `size` the poster picks for a picture. */
+type Formatted = Example & {
+  formatted: string;
+  lines: string[];
+  vars?: Record<string, unknown>;
+};
 
 const byId = (id: string) => {
   const ex = examples.find((e) => e.id === id);
@@ -120,9 +126,10 @@ async function draw(ex: Formatted): Promise<HTMLElement> {
   holder.className = "offstage";
   holder.append(root);
   document.body.append(holder);
-  const names = Object.keys(data);
+  const scope: Record<string, unknown> = { ...data, ...ex.vars };
+  const names = Object.keys(scope);
   const run = new Function("gf", "root", ...names, ex.formatted);
-  run(gf, root, ...names.map((n) => data[n]));
+  run(gf, root, ...names.map((n) => scope[n]));
   for (let t = 0; !root.querySelector("svg"); t += 20) {
     if (t > 15000) throw new Error(`${ex.id}: nothing drawn`);
     await sleep(20);
@@ -166,7 +173,7 @@ type Opts = { pad?: number; loupe?: Loupe; d?: number; lens?: LensStyle };
 
 /** Where the picture (with its panel's padding) and the loupe sit at a
  *  scale, relative to the top left of the area they cover together. */
-function arrange(box: Box, s: number, { pad = 0, loupe, d = 320 }: Opts) {
+function arrange(box: Box, s: number, { pad = 0, loupe, d = 320, lens }: Opts) {
   const pw = box.w * s + 2 * pad;
   const ph = box.h * s + 2 * pad;
   let [x0, y0, x1, y1] = [0, 0, pw, ph];
@@ -177,7 +184,8 @@ function arrange(box: Box, s: number, { pad = 0, loupe, d = 320 }: Opts) {
     const place = (f: number, len: number, outer: number) =>
       f > 1 ? outer + 16 + d / 2 : f < 0 ? -16 - d / 2 : pad + f * len * s;
     center = [place(loupe.at[0], box.w, pw), place(loupe.at[1], box.h, ph)];
-    const r = d / 2 + 2;
+    // A dressed lens has a rim past d/2.
+    const r = d / 2 + (lens ? 7 : 2);
     x0 = Math.min(x0, center[0] - r);
     y0 = Math.min(y0, center[1] - r);
     x1 = Math.max(x1, center[0] + r);
@@ -308,6 +316,7 @@ async function main() {
   else if (view === "collage") await layouts.collage(app, kit);
   else if (view === "cover") await layouts.cover(app, kit);
   else if (view === "cover-zoom") await layouts.coverZoom(app, kit);
+  else if (view === "cover-final") await layouts.coverZoom(app, kit, "glass");
   else if (view.startsWith("cover-zoom-"))
     await layouts.coverZoom(app, kit, view.slice(11) as LensStyle);
   else if (view === "poster-features") await layouts.posterFeatures(app, kit);

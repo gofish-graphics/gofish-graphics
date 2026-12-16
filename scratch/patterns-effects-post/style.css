@@ -261,16 +261,21 @@ pre.code.col.tight {
   margin-top: 24px;
 }
 .poster-code {
-  padding: 36px 40px 30px;
+  padding: 28px 32px 24px;
 }
 .poster-code .poster-title {
-  height: 100px;
+  height: 78px;
 }
 .poster-code pre.code.small {
-  line-height: 1.22;
+  font-size: 16.5px;
+  line-height: 1.2;
+  padding: 10px 8px;
 }
 .poster-code .pcode {
-  gap: 28px;
+  gap: 22px;
+}
+.poster-code .pcode-col h2 {
+  margin-bottom: 4px;
 }
 
 /* Collage */

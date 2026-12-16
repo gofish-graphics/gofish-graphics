@@ -7,11 +7,13 @@
 // b  glass lens: (a), plus a fisheye that grows toward the rim, color
 //    fringes at the rim, a highlight arc and an inner shadow. The middle
 //    of the lens is left untouched.
+// glass  (b) with a gentler bulge, confined to the outer band: the one
+//    used on the cards, the posters and cover-final.
 // c  liquid glass: a thick clear ring around the loupe that bends and
 //    slightly magnifies the tile under it (`backdrop-filter: url(#..)`),
 //    with highlights, color fringes and a soft shadow.
 
-export type LensStyle = "a" | "b" | "c";
+export type LensStyle = "a" | "b" | "c" | "glass";
 
 const NS = "http://www.w3.org/2000/svg";
 let count = 0;
@@ -126,10 +128,12 @@ export function dressLens(
   cy: number,
   d: number
 ) {
-  lens.classList.add(`lens-${style}`);
+  lens.classList.add(`lens-${style === "glass" ? "b" : style}`);
   if (style === "a") return 5;
 
-  if (style === "b") {
+  if (style === "b" || style === "glass") {
+    const [band, strength, fringe] =
+      style === "glass" ? [0.12, 0.05, 0.35] : [0.22, 0.2, 0.12];
     // The optics layer is larger than the lens, so the fisheye at the rim
     // has picture to pull in from outside the circle.
     const m = Math.round(d * 0.15);
@@ -147,10 +151,14 @@ export function dressLens(
     hold.style.top = `${parseFloat(hold.style.top) + m}px`;
     hold.replaceWith(optics);
     optics.append(hold);
-    // Zero inside 78% of the radius, then growing to the rim: a pixel
-    // near the rim shows picture from further out, so the edge bulges.
-    const map = radialMap(size, (r) => smooth((r / R - 0.78) / 0.22) ** 2);
-    optics.style.filter = refraction(size, map, d * 0.2, 0.12);
+    // Zero inside the outer band of the radius, then growing to the rim:
+    // a pixel near the rim shows picture from further out, so the edge
+    // bulges.
+    const map = radialMap(
+      size,
+      (r) => smooth((r / R - (1 - band)) / band) ** 2
+    );
+    optics.style.filter = refraction(size, map, d * strength, fringe);
     const glass = document.createElement("div");
     glass.className = "lens-glass";
     lens.append(glass);

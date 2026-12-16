@@ -67,6 +67,7 @@ try {
     "cover-zoom-a",
     "cover-zoom-b",
     "cover-zoom-c",
+    "cover-final",
   ];
   const wanted = process.argv.slice(2);
   const views = wanted.length ? wanted : all;

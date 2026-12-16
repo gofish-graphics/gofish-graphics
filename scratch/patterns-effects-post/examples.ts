@@ -312,14 +312,14 @@ gf.chart(seafood, {
       "gf.Effect.grain(",
     ],
   },
+  // The poster-code examples are drawn at a size the page picks for each
+  // picture, which it passes in as `size`, like the datasets.
   {
     id: "pc-fill",
     title: "A pattern as a fill",
     cardless: true,
     code: `
 gf.chart(sales, {
-  w: 480,
-  h: 200,
   color: gf.Color.palette({
     actual: "teal",
     projected: gf.Pattern.lines({ color: "teal" }),
@@ -327,7 +327,27 @@ gf.chart(sales, {
 })
   .flow(gf.spread({ by: "year", dir: "x" }))
   .mark(gf.rect({ h: "value", fill: "status" }))
-  .render(root);
+  .render(root, size);
+`,
+    excerpt: [],
+  },
+  {
+    id: "pc-custom",
+    title: "A pattern made from any mark",
+    cardless: true,
+    code: `
+const drop = gf.ellipse({ w: 3, h: 7, fill: "#36c" });
+const flake = gf.circle({ r: 1.5, fill: "white" });
+
+gf.chart(weather, {
+  color: gf.Color.palette({
+    rain: gf.Pattern.repeat(drop, { spacing: 4 }),
+    snow: gf.Pattern.repeat(flake, { spacing: 3, background: "#bcd" }),
+  }),
+})
+  .flow(gf.spread({ by: "month", dir: "x" }), gf.stack({ by: "kind", dir: "y" }))
+  .mark(gf.rect({ h: "mm", fill: "kind" }))
+  .render(root, size);
 `,
     excerpt: [],
   },
@@ -336,7 +356,10 @@ gf.chart(sales, {
     title: "An effect on a mark",
     cardless: true,
     code: `
-gf.chart(jobs3, { w: 480, h: 200, schema: { date: gf.Unit.time() } })
+gf.chart(jobs3, {
+  schema: { date: gf.Unit.time() },
+  color: gf.Color.palette(["#246", "#2a9", "#e75"]),
+})
   .flow(gf.stack({ by: "series", dir: "y" }))
   .mark(
     gf.ribbon({
@@ -346,7 +369,7 @@ gf.chart(jobs3, { w: 480, h: 200, schema: { date: gf.Unit.time() } })
       effect: gf.Effect.shadow({ y: 4, blur: 4 }),
     }),
   )
-  .render(root);
+  .render(root, size);
 `,
     excerpt: [],
   },
@@ -356,15 +379,13 @@ gf.chart(jobs3, { w: 480, h: 200, schema: { date: gf.Unit.time() } })
     cardless: true,
     code: `
 gf.chart(jobs3, {
-  w: 480,
-  h: 200,
   schema: { date: gf.Unit.time() },
   color: gf.Color.palette([gf.Pattern.lines, gf.Pattern.dots, gf.Pattern.cross]),
   effect: [gf.Effect.roughen(), gf.Effect.threshold({ level: 0.25 })],
 })
   .flow(gf.stack({ by: "series", dir: "y" }))
   .mark(gf.ribbon({ x: "date", h: "count", fill: "series", stroke: "black" }))
-  .render(root);
+  .render(root, size);
 `,
     excerpt: [],
   },

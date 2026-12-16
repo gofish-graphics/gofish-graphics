@@ -102,9 +102,10 @@ async function card(app: HTMLElement, kit: Kit, id: string) {
     pad: source.panel ? PANEL_PAD : 0,
     loupe: source.loupe,
     d: LOUPE,
+    lens: "glass" as const,
   };
   // The loupe is no wider than the room it has.
-  const dIn = (w: number) => Math.min(LOUPE, w - 4);
+  const dIn = (w: number) => Math.min(LOUPE, w - 14);
   const scaleIn = (w: number, h: number) =>
     kit.scaleFor(box, w, h, { ...opts, d: dIn(w) });
   const size = (lines: string[], m = one) => ({
@@ -242,6 +243,7 @@ async function poster(app: HTMLElement, kit: Kit) {
       pad: ex.panel ? 14 : 0,
       loupe: POSTER_LOUPES.has(id) ? ex.loupe : undefined,
       d: 150,
+      lens: "glass",
     });
   }
 }
@@ -414,6 +416,7 @@ async function posterFeatures(app: HTMLElement, kit: Kit) {
       pad: ex.panel ? 14 : 0,
       loupe: f.loupe,
       d: f.d,
+      lens: "glass",
     });
   }
 }
@@ -480,9 +483,10 @@ async function coverZoom(app: HTMLElement, kit: Kit, lens?: LensStyle) {
 /** The poster where every example shows its complete code: two columns,
  *  read down the left one and then the right. */
 const POSTER_CODE: string[][] = [
-  ["pc-fill", "custom-pattern"],
+  ["pc-fill", "pc-custom"],
   ["pc-shadow", "pc-zine"],
 ];
+const POSTER_CODE_WIDTH = 54;
 
 async function posterCode(app: HTMLElement, kit: Kit) {
   const body = el("div", "pcode");
@@ -492,15 +496,9 @@ async function posterCode(app: HTMLElement, kit: Kit) {
     const col = el("div", "pcode-col");
     body.append(col);
     for (const id of ids) {
-      const ex = await kit.format(kit.byId(id), 52);
+      const ex = await kit.format(kit.byId(id), POSTER_CODE_WIDTH);
       const cell = el("div", "poster-cell");
-      cell.append(
-        el(
-          "h2",
-          "",
-          id === "custom-pattern" ? "A pattern made from any mark" : ex.title
-        )
-      );
+      cell.append(el("h2", "", ex.title));
       const slot = el("div", "pic");
       cell.append(slot, kit.codeBlock(ex.formatted, "code small"));
       col.append(cell);
@@ -508,8 +506,21 @@ async function posterCode(app: HTMLElement, kit: Kit) {
     }
   }
   await kit.show(await kit.format(kit.byId("title")), titleSlot);
-  for (const [slot, id] of todo)
-    await kit.show(await kit.format(kit.byId(id), 52), slot);
+  for (const [slot, id] of todo) {
+    // Draw each picture for its own box. The axes and legend sit outside
+    // the size given, so draw once to measure them, then again at the
+    // size that leaves them room.
+    const ex = await kit.format(kit.byId(id), POSTER_CODE_WIDTH);
+    const [W, H] = [slot.clientWidth, slot.clientHeight];
+    const guess = { w: Math.round(W * 0.7), h: Math.round(H * 0.7) };
+    const probe = await kit.draw({ ...ex, vars: { size: guess } });
+    const r = probe.getBoundingClientRect();
+    const size = {
+      w: Math.round(W - (r.width - guess.w)),
+      h: Math.round(H - (r.height - guess.h)),
+    };
+    await kit.show({ ...ex, vars: { size } }, slot);
+  }
 }
 
 export const layouts = {
