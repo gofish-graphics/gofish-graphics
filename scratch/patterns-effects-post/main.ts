@@ -7,6 +7,7 @@ import * as prettier from "prettier/standalone";
 import babel from "prettier/plugins/babel";
 import estree from "prettier/plugins/estree";
 import { examples, type Example, type Loupe } from "./examples";
+import { dressLens, type LensStyle } from "./lens";
 import { data } from "./data";
 import { layouts } from "./layouts";
 import "./style.css";
@@ -161,7 +162,7 @@ function crop(root: HTMLElement, margin = 24): HTMLElement {
 }
 
 type Box = { w: number; h: number };
-type Opts = { pad?: number; loupe?: Loupe; d?: number };
+type Opts = { pad?: number; loupe?: Loupe; d?: number; lens?: LensStyle };
 
 /** Where the picture (with its panel's padding) and the loupe sit at a
  *  scale, relative to the top left of the area they cover together. */
@@ -202,7 +203,7 @@ function scaleFor(box: Box, w: number, h: number, opts: Opts = {}) {
  *  shows a second drawing of the same code magnified, a ring on the
  *  picture around the part it shows, and a line between the two. */
 async function show(ex: Formatted, slot: HTMLElement, opts: Opts = {}) {
-  const { pad = 0, loupe, d = 320 } = opts;
+  const { pad = 0, loupe, d = 320, lens: lensStyle } = opts;
   const drawing = await draw(ex);
   const r0 = drawing.getBoundingClientRect();
   const box = { w: r0.width, h: r0.height };
@@ -246,8 +247,11 @@ async function show(ex: Formatted, slot: HTMLElement, opts: Opts = {}) {
     const line = document.createElementNS(NS, "line");
     line.setAttribute("x1", String(fx + ux * ring));
     line.setAttribute("y1", String(fy + uy * ring));
-    line.setAttribute("x2", String(cx - (ux * d) / 2));
-    line.setAttribute("y2", String(cy - (uy * d) / 2));
+    const setEnd = (reach: number) => {
+      line.setAttribute("x2", String(cx - ux * (d / 2 + reach)));
+      line.setAttribute("y2", String(cy - uy * (d / 2 + reach)));
+    };
+    setEnd(0);
     const mark = document.createElementNS(NS, "circle");
     mark.setAttribute("cx", String(fx));
     mark.setAttribute("cy", String(fy));
@@ -274,6 +278,7 @@ async function show(ex: Formatted, slot: HTMLElement, opts: Opts = {}) {
     hold.append(detail);
     lens.append(hold);
     stage.append(lens);
+    if (lensStyle) setEnd(dressLens(lensStyle, lens, hold, stage, cx, cy, d));
   }
   return s;
 }
@@ -292,7 +297,7 @@ async function main() {
   const params = new URLSearchParams(location.search);
   const view = params.get("view") ?? "all";
   if (view === "list") {
-    window.__ids = examples.map((e) => e.id);
+    window.__ids = examples.filter((e) => !e.cardless).map((e) => e.id);
     return;
   }
   await document.fonts.ready;
@@ -303,7 +308,10 @@ async function main() {
   else if (view === "collage") await layouts.collage(app, kit);
   else if (view === "cover") await layouts.cover(app, kit);
   else if (view === "cover-zoom") await layouts.coverZoom(app, kit);
+  else if (view.startsWith("cover-zoom-"))
+    await layouts.coverZoom(app, kit, view.slice(11) as LensStyle);
   else if (view === "poster-features") await layouts.posterFeatures(app, kit);
+  else if (view === "poster-code") await layouts.posterCode(app, kit);
   else
     for (const ex of examples) {
       const wrap = document.createElement("div");

@@ -47,6 +47,26 @@ const sales = [
   { year: "2028", value: 52, status: "projected" },
 ];
 
+/** Monthly precipitation, in millimeters, split by whether it fell as
+ *  rain or snow: made-up numbers for a northern city. */
+const weather = [
+  ["Jan", 18, 42],
+  ["Feb", 16, 38],
+  ["Mar", 34, 22],
+  ["Apr", 58, 8],
+  ["May", 76, 0],
+  ["Jun", 84, 0],
+  ["Jul", 88, 0],
+  ["Aug", 80, 0],
+  ["Sep", 70, 0],
+  ["Oct", 56, 6],
+  ["Nov", 38, 20],
+  ["Dec", 22, 40],
+].flatMap(([month, rain, snow]) => [
+  { month, kind: "rain", mm: rain },
+  ...(snow ? [{ month, kind: "snow", mm: snow }] : []),
+]);
+
 export const data: Record<string, unknown> = {
   nightingale,
   seafood,
@@ -55,4 +75,5 @@ export const data: Record<string, unknown> = {
   jobs3,
   strata,
   sales,
+  weather,
 };

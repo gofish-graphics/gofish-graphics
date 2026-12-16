@@ -51,14 +51,22 @@ try {
   const ids = await probe.evaluate(() => window.__ids);
   await probe.close();
 
-  const sizes = { poster: [1200, 1500], "poster-features": [1200, 1500] };
+  const sizes = {
+    poster: [1200, 1500],
+    "poster-features": [1200, 1500],
+    "poster-code": [1200, 1500],
+  };
   const all = [
     ...ids.map((id) => `card-${id}`),
     "poster",
     "poster-features",
+    "poster-code",
     "collage",
     "cover",
     "cover-zoom",
+    "cover-zoom-a",
+    "cover-zoom-b",
+    "cover-zoom-c",
   ];
   const wanted = process.argv.slice(2);
   const views = wanted.length ? wanted : all;

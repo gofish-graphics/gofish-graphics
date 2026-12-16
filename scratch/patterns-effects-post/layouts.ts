@@ -1,6 +1,7 @@
 // The three arrangements: a card per example, the poster and the collage.
 import type { Kit } from "./main";
 import type { Loupe } from "./examples";
+import type { LensStyle } from "./lens";
 
 const el = (tag: string, className = "", text?: string) => {
   const e = document.createElement(tag);
@@ -365,8 +366,8 @@ const FEATURES: {
 
 /** The poster's frame: the title art and the intro line on top, the
  *  install lines at the foot, and `body` between them. */
-function posterFrame(app: HTMLElement, body: HTMLElement) {
-  const page = el("section", "poster");
+function posterFrame(app: HTMLElement, body: HTMLElement, className = "") {
+  const page = el("section", `poster ${className}`);
   app.append(page);
   const head = el("header", "poster-head");
   const titleSlot = el("div", "pic poster-title");
@@ -442,7 +443,15 @@ const COVER_ZOOM: { id: string; loupe: Loupe; d: number }[] = [
   },
 ];
 
-async function coverZoom(app: HTMLElement, kit: Kit) {
+/** The lens variants draw a thicker rim, so their loupes sit a little
+ *  higher, clear of the bottom of their tiles. */
+const LENS_AT: Record<string, [number, number]> = {
+  riso: [1.0, 0.86],
+  "vintage-rose": [0.85, 0.71],
+  blueprint: [1.02, 0.76],
+};
+
+async function coverZoom(app: HTMLElement, kit: Kit, lens?: LensStyle) {
   const page = el("section", "cover");
   app.append(page);
   const titleSlot = el("div", "pic cover-title");
@@ -461,15 +470,53 @@ async function coverZoom(app: HTMLElement, kit: Kit) {
   for (const [i, t] of COVER_ZOOM.entries())
     await kit.show(await kit.format(kit.byId(t.id)), slots[i], {
       pad: 14,
-      loupe: t.loupe,
+      loupe:
+        lens && LENS_AT[t.id] ? { ...t.loupe, at: LENS_AT[t.id] } : t.loupe,
       d: t.d,
+      lens,
     });
+}
+
+/** The poster where every example shows its complete code: two columns,
+ *  read down the left one and then the right. */
+const POSTER_CODE: string[][] = [
+  ["pc-fill", "custom-pattern"],
+  ["pc-shadow", "pc-zine"],
+];
+
+async function posterCode(app: HTMLElement, kit: Kit) {
+  const body = el("div", "pcode");
+  const titleSlot = posterFrame(app, body, "poster-code");
+  const todo: [HTMLElement, string][] = [];
+  for (const ids of POSTER_CODE) {
+    const col = el("div", "pcode-col");
+    body.append(col);
+    for (const id of ids) {
+      const ex = await kit.format(kit.byId(id), 52);
+      const cell = el("div", "poster-cell");
+      cell.append(
+        el(
+          "h2",
+          "",
+          id === "custom-pattern" ? "A pattern made from any mark" : ex.title
+        )
+      );
+      const slot = el("div", "pic");
+      cell.append(slot, kit.codeBlock(ex.formatted, "code small"));
+      col.append(cell);
+      todo.push([slot, id]);
+    }
+  }
+  await kit.show(await kit.format(kit.byId("title")), titleSlot);
+  for (const [slot, id] of todo)
+    await kit.show(await kit.format(kit.byId(id), 52), slot);
 }
 
 export const layouts = {
   card,
   poster,
   posterFeatures,
+  posterCode,
   collage,
   cover,
   coverZoom,

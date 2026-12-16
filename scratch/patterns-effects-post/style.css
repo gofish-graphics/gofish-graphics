@@ -240,6 +240,39 @@ pre.code.col.tight {
     "p z";
 }
 
+.pcode {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 32px;
+}
+/* Both pictures of a column get the same height: whatever the two
+   headings and code blocks leave. */
+.pcode-col {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto auto minmax(0, 1fr) auto;
+}
+.pcode-col .poster-cell {
+  display: contents;
+}
+.pcode-col .poster-cell + .poster-cell h2 {
+  margin-top: 24px;
+}
+.poster-code {
+  padding: 36px 40px 30px;
+}
+.poster-code .poster-title {
+  height: 100px;
+}
+.poster-code pre.code.small {
+  line-height: 1.22;
+}
+.poster-code .pcode {
+  gap: 28px;
+}
+
 /* Collage */
 
 .collage {
@@ -337,4 +370,102 @@ pre.code.col.tight {
 }
 .loupe-hold {
   position: absolute;
+}
+
+/* Loupe glass for the cover-zoom-a/b/c variants (see lens.ts). Each
+   backing differs from its tile: lighter paper on paper tiles, a lifted
+   dark on the neon tile, a deeper blue on the blueprint tile. */
+
+.loupe.lens-a,
+.loupe.lens-b,
+.loupe.lens-c {
+  --backing: #fffdf8;
+  --rim-in: #fffdf8;
+  --rim-out: var(--ink);
+  background: var(--backing);
+}
+.loupe.panel-neon.lens-a,
+.loupe.panel-neon.lens-b,
+.loupe.panel-neon.lens-c {
+  --backing: #1d1a3a;
+  --rim-in: #f2efff;
+  --rim-out: #05040d;
+}
+.loupe.panel-blueprint.lens-a,
+.loupe.panel-blueprint.lens-b,
+.loupe.panel-blueprint.lens-c {
+  --backing: #173f75;
+  --rim-in: #ffffff;
+  --rim-out: #0c2240;
+}
+.loupe.lens-a,
+.loupe.lens-b {
+  box-shadow:
+    0 0 0 3.5px var(--rim-in),
+    0 0 0 5px var(--rim-out),
+    0 14px 28px -6px rgba(0, 0, 0, 0.45),
+    0 4px 8px rgba(0, 0, 0, 0.25);
+}
+.loupe.panel-neon.lens-a,
+.loupe.panel-neon.lens-b {
+  box-shadow:
+    0 0 0 3.5px var(--rim-in),
+    0 0 0 5px var(--rim-out),
+    0 0 26px 4px rgba(150, 140, 255, 0.45),
+    0 14px 28px -6px rgba(0, 0, 0, 0.8);
+}
+.lens-optics {
+  position: absolute;
+  background: var(--backing);
+}
+.lens-glass {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  pointer-events: none;
+  box-shadow:
+    inset 0 0 0 1.5px rgba(255, 255, 255, 0.75),
+    inset -10px -14px 22px -8px rgba(0, 0, 0, 0.35);
+  background: radial-gradient(
+    ellipse 60% 45% at 30% 18%,
+    rgba(255, 255, 255, 0.22),
+    rgba(255, 255, 255, 0) 70%
+  );
+}
+.lens-glass::before {
+  content: "";
+  position: absolute;
+  inset: 4.5%;
+  border-radius: 50%;
+  border: 5px solid transparent;
+  border-top-color: rgba(255, 255, 255, 0.85);
+  transform: rotate(-42deg);
+  filter: blur(1.5px);
+}
+
+/* c: the loupe sits in a clear ring */
+.loupe.lens-c {
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.35),
+    inset 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+.lens-liquid {
+  position: absolute;
+  border-radius: 50%;
+  box-shadow:
+    0 18px 36px -10px rgba(0, 0, 0, 0.45),
+    0 3px 8px rgba(0, 0, 0, 0.18),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.7),
+    inset 3px 4px 3px -1px rgba(255, 255, 255, 0.9),
+    inset -4px -6px 8px -2px rgba(0, 0, 0, 0.22);
+}
+.lens-liquid-shine {
+  position: absolute;
+  inset: 2.5%;
+  border-radius: 50%;
+  border: 6px solid transparent;
+  border-top-color: rgba(255, 255, 255, 0.9);
+  border-left-color: rgba(255, 255, 255, 0.35);
+  transform: rotate(-20deg);
+  filter: blur(2px);
 }

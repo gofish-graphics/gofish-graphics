@@ -18,6 +18,8 @@ export type Example = {
    *  fractions of the picture's box; past 0 or 1, just outside that
    *  edge). */
   loupe?: Loupe;
+  /** Drawn only on poster-code.png, so it gets no card. */
+  cardless?: boolean;
 };
 
 export type Loupe = {
@@ -309,5 +311,83 @@ gf.chart(seafood, {
       "gf.Effect.roughen(",
       "gf.Effect.grain(",
     ],
+  },
+  {
+    id: "pc-fill",
+    title: "A pattern as a fill",
+    cardless: true,
+    code: `
+gf.chart(sales, {
+  w: 480,
+  h: 200,
+  color: gf.Color.palette({
+    actual: "teal",
+    projected: gf.Pattern.lines({ color: "teal" }),
+  }),
+})
+  .flow(gf.spread({ by: "year", dir: "x" }))
+  .mark(gf.rect({ h: "value", fill: "status" }))
+  .render(root);
+`,
+    excerpt: [],
+  },
+  {
+    id: "pc-shadow",
+    title: "An effect on a mark",
+    cardless: true,
+    code: `
+gf.chart(jobs3, { w: 480, h: 200, schema: { date: gf.Unit.time() } })
+  .flow(gf.stack({ by: "series", dir: "y" }))
+  .mark(
+    gf.ribbon({
+      x: "date",
+      h: "count",
+      fill: "series",
+      effect: gf.Effect.shadow({ y: 4, blur: 4 }),
+    }),
+  )
+  .render(root);
+`,
+    excerpt: [],
+  },
+  {
+    id: "pc-zine",
+    title: "An effect on the whole visualization",
+    cardless: true,
+    code: `
+gf.chart(jobs3, {
+  w: 480,
+  h: 200,
+  schema: { date: gf.Unit.time() },
+  color: gf.Color.palette([gf.Pattern.lines, gf.Pattern.dots, gf.Pattern.cross]),
+  effect: [gf.Effect.roughen(), gf.Effect.threshold({ level: 0.25 })],
+})
+  .flow(gf.stack({ by: "series", dir: "y" }))
+  .mark(gf.ribbon({ x: "date", h: "count", fill: "series", stroke: "black" }))
+  .render(root);
+`,
+    excerpt: [],
+  },
+  {
+    id: "custom-pattern",
+    title: "Rain and Snow",
+    loupe: { x: 0.8, y: 0.48, zoom: 3.5, at: [2, 0.6] },
+    code: `
+const drop = gf.ellipse({ w: 3, h: 7, fill: "#36c" });
+const flake = gf.circle({ r: 1.5, fill: "white" });
+
+gf.chart(weather, {
+  w: 480,
+  h: 200,
+  color: gf.Color.palette({
+    rain: gf.Pattern.repeat(drop, { spacing: 4 }),
+    snow: gf.Pattern.repeat(flake, { spacing: 3, background: "#bcd" }),
+  }),
+})
+  .flow(gf.spread({ by: "month", dir: "x" }), gf.stack({ by: "kind", dir: "y" }))
+  .mark(gf.rect({ h: "mm", fill: "kind" }))
+  .render(root);
+`,
+    excerpt: [],
   },
 ];
