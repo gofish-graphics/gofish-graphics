@@ -1,6 +1,6 @@
 """Equivalent of Streamgraph.stories.tsx — Forward Syntax/Streamgraph."""
 
-from gofish import chart, stack, ribbon, Baseline, Unit, typed
+from gofish import chart, stack, ribbon, Baseline, Legend, Unit, typed
 from python_stories.data import UNEMPLOYMENT
 
 # The six industries with the most unemployment over the decade, one for
@@ -14,9 +14,7 @@ LARGEST = [
     "Education and Health",
 ]
 AXES = {"x": {"title": False}}
-# TODO(#1322): `Legend.bracket(title=...)` once the Legend family is in
-# Python; until then the member is written as its wire form.
-SCALES = {"count": {"legend": {"kind": "bracket", "title": "unemployed (thousands)"}}}
+SCALES = {"count": {"legend": Legend.bracket(title="unemployed (thousands)")}}
 
 
 def story_default():

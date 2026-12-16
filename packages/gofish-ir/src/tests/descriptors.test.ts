@@ -52,6 +52,7 @@ import type {
   CurveIR,
   ShapeIR,
   PlacementIR,
+  LegendIR,
   SpacingIR,
   FontIR,
   PatternIR,
@@ -357,6 +358,11 @@ const SCHEMA_STRATEGY_KEYS: Record<
       separate: true,
     },
   } satisfies StrategyKeys<ShapeIR>,
+  Legend: {
+    swatches: { dir: true, title: true, mark: true },
+    ramp: { dir: true, title: true },
+    bracket: { title: true },
+  } satisfies StrategyKeys<LegendIR>,
   Placement: {
     around: { directions: true, side: true, offset: true },
     along: { at: true, side: true, orient: true, offset: true },

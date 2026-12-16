@@ -22,6 +22,7 @@
  * `legend(field, member?)` is the node a field's legend is, for placing by
  * hand.
  */
+import { Frontend } from "gofish-ir";
 import { GoFishNode } from "../_node";
 import type { ColorUnit } from "../_node";
 import type { Legend } from "../../families/legend";
@@ -79,7 +80,11 @@ export function legendSlot(
     if (typeof scales !== "object" || scales === null) continue;
     for (const key of keys) {
       const entry = (scales as Record<string, ScaleEntry | undefined>)[key];
-      if (entry?.legend !== undefined) return entry.legend;
+      if (entry?.legend === undefined) continue;
+      // A member is checked against its family's table (#1011).
+      if (entry.legend !== false && isLegendMember(entry.legend))
+        Frontend.checkStrategy("Legend", entry.legend, `scales.${key}.legend`);
+      return entry.legend;
     }
   }
   return undefined;

@@ -553,21 +553,56 @@ def test_nested_axes_keys_serialize_to_wire_keys():
 
 
 def test_legend_option_serializes_to_wire():
-    # `legend` is a bool or a dict of entries, as in JS: `color`, and a
-    # length entry per dimension (`False`, or a dict with a `title`).
-    legend = {"color": False, "y": {"title": "unemployed (thousands)"}}
+    # `legend` is a bool or a dict that places the block, as in JS:
+    # `side`, `align`, `title`, and `example`, the rows and room of the
+    # example the guides hang on.
+    legend = {
+        "side": "top",
+        "align": "center",
+        "title": "the catch",
+        "example": {"where": {"lake": "Lake B"}, "h": 300},
+    }
     node = chart([], legend=legend).mark(rect()).to_ir()["root"]
     assert node["options"]["legend"] == legend
     assert chart([], legend=False).mark(rect()).to_ir()["root"]["options"]["legend"] is False
-    with pytest.raises(TypeError, match="unexpected key 'z'"):
-        chart([], legend={"z": False})
+    with pytest.raises(TypeError, match="unexpected key 'color'"):
+        chart([], legend={"color": False})
+
+
+def test_legend_member_in_scales_serializes_to_wire():
+    # A field's legend is a member of the Legend family under its `scales`
+    # entry, or False for none; each member is a plain `{kind, ...}` dict.
+    from gofish import Legend
+    from gofish.legend import bracket
+
+    assert bracket is Legend.bracket
+    scales = {
+        "species": {"legend": Legend.swatches(dir="x", title="Species")},
+        "count": {"legend": Legend.bracket(title="fish")},
+        "lake": {"legend": False},
+        "temp": {"legend": Legend.ramp},
+    }
+    node = chart([], scales=scales).mark(rect()).to_ir()["root"]
+    assert node["options"]["scales"] == {
+        "species": {"legend": {"kind": "swatches", "dir": "x", "title": "Species"}},
+        "count": {"legend": {"kind": "bracket", "title": "fish"}},
+        "lake": {"legend": False},
+        "temp": {"legend": {"kind": "ramp"}},
+    }
+    # A swatch's sample is a mark, which crosses as its IR.
+    member = Legend.swatches(mark=rect(w=10, h=10, fill="species"))
+    node = chart([], scales={"species": {"legend": member}}).mark(rect()).to_ir()["root"]
+    sample = node["options"]["scales"]["species"]["legend"]["mark"]
+    assert sample["type"] == "rect" and sample["fill"] == "species"
+    with pytest.raises(ValueError, match="dir"):
+        Legend.ramp(dir="z")
 
 
 def test_render_legend_option_reaches_the_widget():
     from gofish.widget import GoFishChartWidget  # noqa: F401
 
-    widget = chart([], w=10, h=10).mark(rect()).render(legend={"color": False, "y": False})
-    assert widget.legend == {"color": False, "y": False}
+    widget = chart([], w=10, h=10).mark(rect()).render(legend={"side": "top"})
+    assert widget.legend == {"side": "top"}
 
 
 def test_nested_unknown_key_is_rejected():

@@ -7,6 +7,7 @@ from gofish import (
     Color,
     Coord,
     Effect,
+    Legend,
     Pattern,
     Unit,
     chart,
@@ -227,11 +228,9 @@ def story_paper_cutout():
             w=560,
             h=360,
             axes={"x": {"title": False}},
-            # TODO(#1322): `Legend.bracket(title=...)` once the Legend
-            # family is in Python.
             scales={
                 "count": {
-                    "legend": {"kind": "bracket", "title": "unemployed (thousands)"}
+                    "legend": Legend.bracket(title="unemployed (thousands)")
                 },
                 "discrete": {"color": Color.palette(
                 ["#264653", "#2a9d8f", "#8ab17d", "#e9c46a", "#f4a261", "#e76f51"]

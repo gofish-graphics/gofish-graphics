@@ -857,6 +857,19 @@ export type PlacementDirectionIR =
   | "top"
   | "bottom";
 
+/** What a field's legend is, made by a call in the `Legend` family
+ *  (`Legend.swatches()`, `Legend.ramp()`, `Legend.bracket()`): the value of
+ *  the `legend` part of a `scales` entry. */
+export type LegendIR =
+  | {
+      kind: "swatches";
+      dir?: "x" | "y";
+      title?: string | false;
+      mark?: MarkIR;
+    }
+  | { kind: "ramp"; dir?: "x" | "y"; title?: string | false }
+  | { kind: "bracket"; title?: string | false };
+
 /** A side of an outline, for `Placement.along`. */
 export type PlacementSideIR =
   | "on"

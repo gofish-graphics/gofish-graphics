@@ -55,7 +55,12 @@ What each legend is comes from the field's `scales` entry: its `legend` is
 draw in its place (`legendSlot` in `legends/members.ts` reads the records
 around the owner, nearest first, the render root's `scales` last). Left out,
 it is the member the scale's kind gives (`defaultColorMember`: swatches for a
-palette, a ramp for a gradient). The chart option `legend` places the block
+palette, a ramp for a gradient). A member is checked against its kind in
+the `Legend` entry of `STRATEGIES` where `legendSlot` finds it, and crosses
+the wire as the plain `{ kind, ...params }` it is, its `mark` as that mark's
+IR. A node in the slot has no wire form yet: beside a member, a mark's IR
+would be a second branch of the same shape, so the descriptor takes `false`
+or a member, and the node is a JS-only spelling. The chart option `legend` places the block
 (`{ side, align, title }`, read by `readLegendOptions`), or with `false`
 draws none. With no legends the root gets no legend ring, and nothing
 reserves its width. The scale still colors the marks.

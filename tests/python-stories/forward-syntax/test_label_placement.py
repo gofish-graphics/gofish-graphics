@@ -21,6 +21,7 @@ from gofish import (
     spread,
     stack,
     Baseline,
+    Legend,
     Placement,
     Unit,
     typed,
@@ -124,12 +125,10 @@ def story_streamgraph_interior_labels():
             typed(rows, values={"date": Unit.time()}),
             w=560,
             h=360,
-            # TODO(#1322): `Legend.bracket(title=...)` once the Legend
-            # family is in Python.
             scales={
                 "series": {"legend": False},
                 "count": {
-                    "legend": {"kind": "bracket", "title": "unemployed (thousands)"}
+                    "legend": Legend.bracket(title="unemployed (thousands)")
                 },
             },
         )

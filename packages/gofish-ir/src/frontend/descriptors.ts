@@ -711,6 +711,12 @@ const lineParams = {
  * `type`-tagged config (`COORDS` above), and a color scale is tagged by
  * `_tag` and takes its one argument by position.
  */
+/** The `title` every `Legend` member takes. */
+const legendTitle: FieldSpec = {
+  type: t.union(t.string, t.literal(false)),
+  doc: "A line of text above the legend, or false for none. Omitted, none.",
+};
+
 export const STRATEGIES = {
   Effect: {
     doc: "How a mark's or a layer's drawing is filtered as one picture, after layout, so no box moves: the value of its `effect` option, alone or in a list applied in order. Each is drawn as an SVG `<filter>`. `luminanceToAlpha` turns a drawing into a mask shape.",
@@ -1258,6 +1264,45 @@ export const STRATEGIES = {
       },
     },
   },
+  Legend: {
+    doc: "What a field's legend is: the value of the `legend` part of the field's `scales` entry. Each member is an ordinary chart over the field's scale, made once the render has fixed the scale, so it reads the scale and adds nothing to it. Omitted, the member the field's scale draws by default: `ramp` for a gradient, `swatches` for any other color scale, and `bracket` for a length with no origin.",
+    kinds: {
+      swatches: {
+        doc: "One item per value of the field, in the scale's order: a sample filled through the field's scale, with the value's text beside it. A chart of `domain(field)`.",
+        params: {
+          dir: {
+            type: t.enum("x", "y"),
+            doc: 'The direction the items are laid out in: "y", a column, or "x", a row. Omitted, along the legend block: a column beside the plot, a row above or below it.',
+          },
+          title: legendTitle,
+          mark: {
+            type: t.ref("MarkIR"),
+            doc: "The sample each item is drawn with: a mark over one row of `domain(field)`, which fills itself by the field. Omitted, a 10 by 10 square filled by the field.",
+          },
+        },
+      },
+      ramp: {
+        doc: "A strip of the field's gradient from the low end of its domain to the high end, with the scale's round ticks beside it. A chart of `domain(field).sample(40)` beside a chart of `domain(field).ticks()`.",
+        params: {
+          dir: {
+            type: t.enum("x", "y"),
+            default: "y",
+            doc: 'The direction the strip runs: "y", up the screen with its ticks on its right, or "x", along it with its ticks below.',
+          },
+          title: legendTitle,
+        },
+      },
+      bracket: {
+        doc: "One round amount of a length with no origin, such as a streamgraph's thickness, drawn as a bracket of that length through the field's scale, with the amount's text.",
+        params: {
+          title: {
+            type: t.union(t.string, t.literal(false)),
+            doc: 'The name after the amount, as in "2000 unemployed (thousands)", or false for the amount alone. Omitted, the measure\'s name, as an axis title is.',
+          },
+        },
+      },
+    },
+  },
   Baseline: {
     doc: "Where a stack or a spread puts its own 0, the point its parent lines up with other baselines: the value of the `baseline` option of `stack` and `spread`. On a spread the start is its first child's start, the end its last child's end, and the gaps between children are part of the way; a spread's baseline only places it. For a stack, the parts are laid end to end from the start of the stack (the first part's tail) to its end (the last part's head), and the baseline is a place on that chain. With `start`, `end` and `at`, the stack's 0 is data 0, and a position on its axis is an amount from 0. With `middle` and `wiggle` it is not: a position on the stack's axis is no amount, and its axis shows only differences. The 0 is still the stack's baseline, which its parent lines up.",
     kinds: {
@@ -1801,8 +1846,11 @@ export const OPTION_TYPES: Readonly<Record<string, FieldSpec>> = {
         doc: "The unit's font range, made by a call in the Font family: Font.styles(...), a table of named fonts for a unit of levels such as TextStyle, or Font.modular(...), a ratio for a numeric or ordered field. A Font.styles that leaves out a style, or a field of one, takes it from the Font.styles around it. A kind key takes none.",
       },
       legend: {
-        type: t.any,
-        doc: "The unit's legend: false for none, a member of the Legend family (Legend.swatches(), Legend.ramp(), Legend.bracket()), or a node to draw in its place. Omitted, the member its scale's kind draws by default. The chart that owns the unit's scale draws it in its legend block.",
+        // TODO(#1322): a node in the slot has no wire form yet: beside a
+        // Legend member, a MarkIR branch is a second node-holding branch of
+        // the same shape (descriptors.test.ts), so it is JS-only for now.
+        type: t.union(t.literal(false), t.ref("Legend")),
+        doc: "The unit's legend: false for none, or a member of the Legend family (Legend.swatches(), Legend.ramp(), Legend.bracket()). In JS, a node to draw in its place. Omitted, the member its scale's kind draws by default. The chart that owns the unit's scale draws it in its legend block.",
       },
       size: {
         type: t.num({ exclusiveMin: 0, finite: true }),

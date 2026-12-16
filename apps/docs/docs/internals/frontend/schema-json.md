@@ -4659,7 +4659,15 @@ for the API.
           "description": "The unit's font range, made by a call in the Font family: Font.styles(...), a table of named fonts for a unit of levels such as TextStyle, or Font.modular(...), a ratio for a numeric or ordered field. A Font.styles that leaves out a style, or a field of one, takes it from the Font.styles around it. A kind key takes none."
         },
         "legend": {
-          "description": "The unit's legend: false for none, a member of the Legend family (Legend.swatches(), Legend.ramp(), Legend.bracket()), or a node to draw in its place. Omitted, the member its scale's kind draws by default. The chart that owns the unit's scale draws it in its legend block."
+          "anyOf": [
+            {
+              "const": false
+            },
+            {
+              "$ref": "#/$defs/Legend"
+            }
+          ],
+          "description": "The unit's legend: false for none, or a member of the Legend family (Legend.swatches(), Legend.ramp(), Legend.bracket()). In JS, a node to draw in its place. Omitted, the member its scale's kind draws by default. The chart that owns the unit's scale draws it in its legend block."
         },
         "size": {
           "type": "number",
@@ -6054,6 +6062,84 @@ for the API.
         }
       ],
       "description": "Where a label goes on the mark it labels: the value of `.label()`'s `placement` option, beside the position strings. Each kind reads one kind of geometry from the mark's outline and proposes spots in order. The labels of one `.label()` call take, in data order, their first spot that covers no labeled mark, no label already placed and no node in `avoiding`; a label with no free spot is hidden."
+    },
+    "Legend": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "swatches"
+            },
+            "dir": {
+              "enum": ["x", "y"],
+              "description": "The direction the items are laid out in: \"y\", a column, or \"x\", a row. Omitted, along the legend block: a column beside the plot, a row above or below it."
+            },
+            "title": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "const": false
+                }
+              ],
+              "description": "A line of text above the legend, or false for none. Omitted, none."
+            },
+            "mark": {
+              "$ref": "#/$defs/MarkIR",
+              "description": "The sample each item is drawn with: a mark over one row of `domain(field)`, which fills itself by the field. Omitted, a 10 by 10 square filled by the field."
+            }
+          },
+          "required": ["kind"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "ramp"
+            },
+            "dir": {
+              "enum": ["x", "y"],
+              "description": "The direction the strip runs: \"y\", up the screen with its ticks on its right, or \"x\", along it with its ticks below.",
+              "default": "y"
+            },
+            "title": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "const": false
+                }
+              ],
+              "description": "A line of text above the legend, or false for none. Omitted, none."
+            }
+          },
+          "required": ["kind"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "bracket"
+            },
+            "title": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "const": false
+                }
+              ],
+              "description": "The name after the amount, as in \"2000 unemployed (thousands)\", or false for the amount alone. Omitted, the measure's name, as an axis title is."
+            }
+          },
+          "required": ["kind"]
+        }
+      ],
+      "description": "What a field's legend is: the value of the `legend` part of the field's `scales` entry. Each member is an ordinary chart over the field's scale, made once the render has fixed the scale, so it reads the scale and adds nothing to it. Omitted, the member the field's scale draws by default: `ramp` for a gradient, `swatches` for any other color scale, and `bracket` for a length with no origin."
     },
     "Baseline": {
       "anyOf": [
