@@ -189,6 +189,16 @@ export function scoreLabels(labels: readonly LabelBox[]): [number, number] {
       info.labels[b.key ?? "?"] = [box.minX, box.minY, box.maxX, box.maxY].map(
         (v) => Math.round(v * 10) / 10
       );
+  if (info)
+    for (const { b } of screen)
+      (info.geo ??= {})[b.key ?? "?"] = [
+        ...b.pivot,
+        b.rotate,
+        b.rel.minX,
+        b.rel.minY,
+        b.rel.maxX,
+        b.rel.maxY,
+      ].map((v) => Math.round(v * 100) / 100);
   // Sweep along screen x: once a box starts past the current one's widened
   // end, no later box (sorted by start) can touch it.
   screen.sort((a, b) => a.box.minX - b.box.minX);

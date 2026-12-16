@@ -36,6 +36,28 @@ for r in R:
     })
     assert r["relaxed"]["lazySame"] and r["skipOracle"]["same"] and r["skipGeom"]["same"]
     assert r["relaxed"]["lazyTries"] <= r["literalTries"]
+S = {r["story"]: r for r in json.load(open(os.path.join(here, "solve.json")))}
+short = lambda st: st.split("/")[-1] if "Default" not in st else "Vega-Lite grouped bars (repeat)"
+solve_rows, thr = [], []
+for r in R:
+    sv = S[r["story"]].get("solve")
+    row = next(x for x in rows if x["name"] == short(r["story"]))
+    row["solve"] = sv["certifiedLayouts"] if sv else None
+    if not sv:
+        continue
+    assert sv["certifiedSame"], r["story"]
+    solve_rows.append({
+        "name": short(r["story"]), "specs": r["specs"], "literal": r["literalTries"],
+        "relaxed": r["relaxed"]["lazyTries"], "fixed": sv["fixedLayouts"],
+        "fixedSame": sv["fixedSame"], "certified": sv["certifiedLayouts"],
+    })
+    for t in sv["thresholds"]:
+        if t["byPlotly"] != t["exact"]:
+            thr.append({"story": short(r["story"]), **t})
+    assert all(t["byOurs"] == t["exact"] for t in sv["thresholds"])
+assert len(thr) == 9 and len(solve_rows) == 19
+assert sum(x["certified"] for x in solve_rows) == 68 and sum(x["fixed"] for x in solve_rows) == 33
+s = s.replace("DATA_SOLVE", json.dumps(solve_rows)).replace("DATA_THR", json.dumps(thr))
 n = len(R)
 share = {}
 for r in R:

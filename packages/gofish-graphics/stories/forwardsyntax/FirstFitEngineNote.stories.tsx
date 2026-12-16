@@ -124,3 +124,20 @@ const sequentialPick = () =>
 export const SequentialPick: StoryObj = {
   render: show(sequentialPick, 420, 260),
 };
+
+// Where solving each row's angle from its tick spacing settles for
+// AutoGroupedWithY: product labels at 90 degrees, region labels upright, y
+// labels at 45 degrees. The y labels still overlap.
+const solveSettles = () =>
+  chart(regionProduct, {
+    axes: { x: { label: { angle: [90, 0] } }, y: { label: { angle: 45 } } },
+  })
+    .flow(
+      spread({ by: "region", dir: "x", spacing: 24 }),
+      spread({ by: "product", dir: "x", spacing: 0 })
+    )
+    .mark(rect({ h: "sales", fill: "product" }));
+
+export const SolveSettles: StoryObj = {
+  render: show(solveSettles, 420, 260),
+};

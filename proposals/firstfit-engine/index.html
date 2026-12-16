@@ -25,6 +25,7 @@
         --code: light-dark(#f6f6f8, #14152a);
         --grey: light-dark(#c9cbd3, #3b3e55);
         --orange: light-dark(#c2410c, #fb923c);
+        --green: light-dark(#15803d, #4ade80);
       }
       :root[data-theme="light"] {
         color-scheme: light;
@@ -146,6 +147,9 @@
       }
       .k-orc {
         background: var(--orange);
+      }
+      .k-sol {
+        background: var(--green);
       }
       .key {
         display: flex;
@@ -353,14 +357,18 @@
     <main>
       <h1>A faster engine for firstFit</h1>
       <p class="lede">
-        The engine can skip most of the straightline specs that the literal
-        engine lays out on the hard <code>label.angle: "auto"</code> charts and
-        still draw the same chart. After a spec fails, it lays out one probe of
-        that spec's first picks with every later label row out of the way. If
-        even the probe fails, every spec with those first picks fails too, so
-        the engine skips them all. Memoization makes each layout about a sixth
-        to a third cheaper. The case where nothing passes needs a limit on
-        tries, because no exact method found here makes it cheaper.
+        For label angles the engine does not need to search. One layout gives
+        each row's tick spacing, and a formula gives the angle at which its
+        labels stop overlapping, so the engine can jump to the angle the literal
+        order would reach. Solving, confirming with one more layout and
+        certifying with relaxed probes draws the literal pick on all 19 angle
+        stories in 68 layouts, where the literal engine takes 184 and the
+        relaxed probe alone 124. For choices with no formula, the relaxed probe
+        stays: after a spec fails, it lays out that spec's first picks with
+        every later label row out of the way, and if even that fails, it skips
+        every spec with those first picks. The case where nothing passes still
+        needs a limit on tries, though for angle rows two layouts can tell that
+        nothing passes.
       </p>
       <p>
         This note follows the choice and cost proposal (<a
@@ -375,7 +383,8 @@
       <div class="nav scroll">
         <a href="#terms">Terms</a><a href="#measured">Measurements</a
         ><a href="#hard">Hard cases</a><a href="#coupling">What is coupled</a
-        ><a href="#designs">Candidate designs</a><a href="#memo">Memoization</a
+        ><a href="#designs">Candidate designs</a
+        ><a href="#solve">Solve, do not search</a><a href="#memo">Memoization</a
         ><a href="#rec">Recommendation</a
         ><a href="#appendix">Method and sources</a>
       </div>
@@ -384,9 +393,11 @@
         <div>
           <div class="key">
             <span style="--c: var(--grey)">literal engine</span
-            ><span style="--c: var(--blue)">relaxed probe (recommended)</span
+            ><span style="--c: var(--blue)">relaxed probe</span
+            ><span style="--c: var(--green)"
+              >solve, confirm, certify (recommended)</span
             ><span style="--c: var(--orange)"
-              >best any exact skipping could do</span
+              >best skipping with no formula</span
             >
           </div>
           <div class="bars" id="herobars"></div>
@@ -395,7 +406,10 @@
             grouped x axis and a y axis, 4 &times; 4 &times; 3 = 48 straightline
             specs). Every bar draws the same chart as the literal engine. The
             orange bar is computed from the full table of results, which no
-            engine knows ahead of time. It is a lower limit and not a design.
+            engine knows ahead of time. It is the lower limit for an engine that
+            only skips, and solving beats it on the 420 by 260 chart. On the
+            chart where nothing passes, the solve bar counts the layouts that
+            show nothing passes, before the fallback.
           </p>
         </div>
         <div class="figure">
@@ -406,7 +420,7 @@
           <div class="cap">
             AutoGroupedWithY at 420 by 260. The literal engine draws the 37th of
             48 specs, with the product row hidden. The relaxed probe reaches the
-            same spec after 21 layouts.
+            same spec after 21 layouts, and solving with a certificate after 13.
           </div>
         </div>
       </div>
@@ -935,6 +949,319 @@ async function firstPassing(run: Run, score: ScoreFn, passes: Check) {
         last resort as it triggers an exponential complexity when nested".
       </p>
 
+      <h2 id="solve">Solve, do not search</h2>
+      <p>
+        Josh asked whether a continuous choice would be faster than trying
+        0&deg;, 45&deg;, 90&deg; and hidden in turn. Plotly does this for axis
+        labels (<a
+          href="https://plotly.com/blog/plotly-autotickangles-improves-axis-label-readability/"
+          >blog post</a
+        >). It computes the angle at which two labels stop overlapping from the
+        tick spacing and the label height, and takes the first allowed angle
+        past it. The same idea fits GoFish's label rows. A row's check passes or
+        fails by its angle at a given tick spacing. So one layout gives the
+        spacing, a formula gives the threshold, and the engine jumps to the
+        alternative the literal order would reach. The semantics stay the same.
+        The literal engine stays the definition and the oracle, and a choice
+        with no formula is tried in order as before.
+      </p>
+
+      <h3>The threshold that matches our check</h3>
+      <ul>
+        <li>
+          <b>How labels are placed.</b> Each label turns about its anchor on the
+          tick (<code>resolveLabelRotation</code> in
+          <code>axes/elaborate.tsx</code>). On an x row the anchor is the middle
+          of the text at 0&deg; and its start at 45&deg; and 90&deg;. On a y row
+          it is the end at 0&deg; and 45&deg; and the middle at 90&deg;.
+        </li>
+        <li>
+          <b>How the check measures them.</b> For two labels at the same angle,
+          <code>scoreLabels</code> turns both back upright and compares their
+          boxes, each widened by 1 px on every side. So it tests the turned
+          rectangles themselves, not their screen bounding boxes. Labels at
+          different angles are compared by screen boxes, but all labels in one
+          row share an angle.
+        </li>
+        <li>
+          <b>The formula.</b> Take two labels of height h at angle &theta; whose
+          anchors are d apart along the axis. Turned upright, they are d cos
+          &theta; apart along the text and d sin &theta; apart across it. With
+          start anchors they clear when d sin &theta; &ge; h + 2 or d cos
+          &theta; &ge; w + 2, where w is the width of the first label. Labels
+          long enough to need turning clear only by the first condition, so the
+          threshold is <span class="math">&theta;* = asin((h + 2) / d)</span>.
+          At 0&deg;, centered labels of widths w<sub>1</sub> and w<sub>2</sub>
+          clear when d &ge; (w<sub>1</sub> + w<sub>2</sub>) / 2 + 2.
+        </li>
+        <li>
+          <b>Plotly's formula does not match our check.</b> As the post states
+          it, cos &alpha; = d / &radic;(d&sup2; + h&sup2;), so &alpha; = atan(h
+          / d). That is smaller than asin(h / d), and labels turned to &alpha;
+          still overlap by our check. On the first layout of the 19 stories with
+          angle rows, asin names the same alternative as the exact check on all
+          38 rows. Plotly's formula names a different one on 9: 45&deg; where
+          90&deg; is needed on 4 rows, and 90&deg; or 45&deg; where no angle
+          clears on 5. Plotly's own check may differ from ours, so this says
+          only that its formula is wrong for GoFish.
+        </li>
+        <li>
+          <b>When no angle is enough.</b> At 90&deg; the condition is d &ge; h +
+          2, so 14 px for 12 px labels. If the tightest pair in a row is closer
+          than that, no angle clears. A category row then passes only hidden,
+          and a continuous row cannot pass in that room.
+        </li>
+        <li>
+          <b>Unequal slots.</b> In a grouped row the gaps between groups make
+          the slots unequal, and the labels differ in width. All labels share a
+          height, so the row's threshold is the threshold of its tightest pair.
+        </li>
+      </ul>
+      <div class="scroll">
+        <table id="thr">
+          <thead>
+            <tr>
+              <th>Story</th>
+              <th>Row</th>
+              <th>Tightest spacing</th>
+              <th>asin((h+2)/d)</th>
+              <th>atan(h/d)</th>
+              <th>Exact check</th>
+              <th>By asin</th>
+              <th>By Plotly</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p class="cap">
+        The 9 rows where Plotly's formula names a different alternative, read
+        from each story's first layout. "Hidden" on a y row means no angle
+        clears.
+      </p>
+
+      <h3>Measured on every angle row</h3>
+      <p>
+        19 of the 31 stories have only angle choices (<code>"auto"</code> rows
+        and <code>firstFit</code> over angles). I simulated two engines on their
+        full tables. Both predict a row at a new angle from a layout by turning
+        each label about its anchor and running the same pair test as the check,
+        with no new layout.
+      </p>
+      <ul>
+        <li>
+          <b>Solve and confirm.</b> Lay out the first spec. Give each choice the
+          first alternative its rows are predicted to clear, or the one
+          predicted to overlap least. Lay out that spec, and repeat until the
+          picks stop changing.
+        </li>
+        <li>
+          <b>Solve, confirm and certify.</b> As above, then prove that the
+          settled spec is the literal pick. For each choice with an earlier
+          alternative, lay out the relaxed probes of the picks before it, and
+          check that every earlier alternative is predicted to overlap in all of
+          them. By the room law it then fails in every spec. If the settled spec
+          fails, or a check fails, run the literal order with the relaxed probe,
+          and skip each alternative predicted to overlap in every probe.
+        </li>
+      </ul>
+      <div class="scroll">
+        <table id="solvetbl">
+          <thead>
+            <tr>
+              <th>Story</th>
+              <th>Specs</th>
+              <th>Literal</th>
+              <th>Relaxed probe</th>
+              <th>Solve and confirm</th>
+              <th>Same pick</th>
+              <th>Solve, confirm, certify</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p class="cap">
+        Layouts per render. On AutoGroupedWithYShort nothing passes. Its counts
+        are the layouts until each engine knows that, before the least score
+        fallback, which needs all 48 today.
+      </p>
+      <ul>
+        <li>
+          The thresholds from the first layout name the literal pick on 17 of 19
+          stories.
+        </li>
+        <li>
+          Solve and confirm settles within 3 layouts on every story and never
+          cycles. It settles on the literal pick on 17 of 19, in 33 layouts in
+          all, where the literal engine takes 184 and the relaxed probe 124.
+        </li>
+        <li>
+          Solve, confirm and certify draws the literal pick on all 19, in 68
+          layouts. On the hard cases it takes 13, 5 and 5 layouts where the
+          literal engine takes 37, 25 and 13.
+        </li>
+        <li>
+          I checked the prediction itself on every spec and every other
+          alternative of each choice: 2,298 of 2,307 predictions match the
+          check. The 9 misses are the overhang case below.
+        </li>
+      </ul>
+
+      <h3>Where it breaks</h3>
+      <div class="cards">
+        <div class="card">
+          <h3>Two rows trading room</h3>
+          <img
+            src="data:image/png;base64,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o0fJyMjgejzyyCP09PSQNDIywsqVK8nJyUGPWCxGe3s79fX1bN++nbq6Opqamjh16hSlpaWMF1euXCEej3PPPfdwrXg8jsFgYKwURWH+/PmMunLlCkePHiUjI4Pr8cgjj9DT00PSyMgIK1euJCcnBz1isRjt7e3U19ezfft26urqaGpq4tSpU5SWljIeXLlyhXg8zj333MO14vE4BoMBPRRFYf78+Yy6cuUKR48eJSMjA70eeeQRenp6SBoZGWHlypXk5OSgVywWo729nfr6erZv305dXR1NTU2cOnWK0tJShIlP4SbU2NhIIBAgkUigaRqSJKFpGkm1tbWUlZUxVrIsM2fOHK52/vx5WltbWbJkCXplZ2djMplobW0lMzOTwsJC9AqFQiiKgtlsZpTFYiESiTCeNDY2EggESCQSaJqGJElomkZSbW0tZWVljJUsy8yZM4ernT9/ntbWVpYsWYJe2dnZmEwmWltbyczMpLCwEL1CoRCKomA2mxllsViIRCKMF42NjQQCARKJBJqmIUkSmqaRVFtbS1lZGXrIssycOXO42vnz52ltbWXJkiXokZ2djclkorW1lczMTAoLC7keoVAIRVEwm82MslgsRCIRhMlB4Sb0xBNPoGkaL774InV1dRQUFBAMBmlsbCQ7Oxs9VFVlz549jIrFYnR2djJnzhyux759+zhx4gR2u51gMEh6ejobNmxAURTGymazYTQaOXHiBD6fj23btiFJEg888ADjyRNPPIGmabz44ovU1dVRUFBAMBiksbGR7Oxs9FBVlT179jAqFovR2dnJnDlzuB779u3jxIkT2O12gsEg6enpbNiwAUVRGCubzYbRaOTEiRP4fD62bduGJEk88MADjBdPPPEEmqbx4osvUldXR0FBAcFgkMbGRrKzs9FLVVX27NnDqFgsRmdnJ3PmzEGvffv2ceLECex2O8FgkPT0dDZs2ICiKOhhs9kwGo2cOHECn8/Htm3bkCSJBx54AGFyULhJ+f1+VFWloKCApPT0dKZNm4bX62XKlCnokZqayiiz2cyPfvQjXC4XesViMVpaWvj5z3+O1WpF0zReeuklvF4vHo8HPR577DGCwSArV65E0zSKi4sxmUyMN36/H1VVKSgoICk9PZ1p06bh9XqZMmUKeqSmpjLKbDbzox/9CJfLhV6xWIyWlhZ+/vOfY7Va0TSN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"
+            alt="The grouped bar chart at 420 by 260 with the product labels turned 90 degrees, the region labels upright, and the y labels at 45 degrees overlapping each other."
+          />
+          <p>
+            AutoGroupedWithY. In the first layout the product row clears at
+            90&deg;, and the y row clears at no angle, because its ticks are
+            13.8 px apart. Solving settles on the spec above, and its y labels
+            overlap. The literal engine hides the product row instead: with the
+            product row at 90&deg; no y angle passes, and hiding it gives the y
+            ticks 14.8 px. Each row's threshold cannot see that one row's choice
+            is the other row's room. Certifying catches this, because the
+            settled spec fails.
+          </p>
+        </div>
+        <div class="card">
+          <h3>A row's angle changes its own spacing</h3>
+          <p>
+            Labels that hang past the ends of the axis shrink the plot (<a
+              href="https://github.com/gofish-graphics/gofish-graphics/issues/1115"
+              >#1115</a
+            >). In LabelRecordHidden the wide fruit labels hang past the ends at
+            0&deg; and 45&deg;, so at 90&deg; the row gets more spacing than the
+            first layout shows. The prediction says 90&deg; fails, and the row
+            clears. In Tall and Wide the y labels at 45&deg; hang past the top,
+            so the prediction says 45&deg; clears, and the row overlaps. The
+            second kind is safe, because the confirming layout catches it. The
+            first kind is not safe for skipping. In LabelRecordHidden the pick
+            stayed right only because the 90&deg; spec fails for another reason,
+            its y labels. The solver needs to count the row's own overhang
+            before a "fails" can skip anything.
+          </p>
+        </div>
+        <div class="card">
+          <h3>Grouped rows with unequal slots</h3>
+          <p>
+            No failure. The prediction tests each pair, and the closed form uses
+            the tightest pair. The 8 grouped stories settle in 1 or 2 layouts.
+          </p>
+        </div>
+        <div class="card">
+          <h3>Nothing passes</h3>
+          <p>
+            AutoGroupedWithYShort. Two layouts say it directly. Lay out the most
+            giving spec, with every category row hidden. Its y ticks are 9.1 px
+            apart, under 14 px, so no y angle clears there, and by the room law
+            none clears in any spec. A good guess at the least bad spec is to
+            hide what can be hidden and give each continuous row the angle
+            predicted to overlap least. That is [hidden, hidden, 45&deg;], the
+            same spec the literal engine picks after all 48. With the confirming
+            layout this is 3 layouts. It is not exact in general: nothing proves
+            that the spec with the most room has the least score.
+          </p>
+        </div>
+      </div>
+
+      <h3>Can the engine find the threshold inside one layout?</h3>
+      <p>
+        Not today. Label rows are elaborated with a fixed angle before the scale
+        solve. The size fold claims each row's depth, and the solve then splits
+        the room, so the spacing is known only after the row's depth is fixed.
+        To settle the angle inside one layout, three things would move:
+      </p>
+      <ul>
+        <li>
+          The row's angle is settled after its axis's scale is solved, from the
+          spacing, and before the row's depth is claimed.
+        </li>
+        <li>
+          The row's depth claim becomes a function of the angle, and the label
+          nodes read their rotation late, the way a mark reads its scale.
+        </li>
+        <li>
+          At the render's size the two axes form a small loop. The x row's depth
+          sets the y room, the y spacing sets the y angle, the y row's width
+          sets the x room, and the x spacing sets the x angle. A chart with its
+          own size has no loop, so one pass settles it. The loop pushes back on
+          itself: a steeper x row takes y room, which turns the y labels, which
+          makes the y row narrower and gives x room back. So nothing guarantees
+          that it settles. In the simulation it settled within 3 rounds and
+          never cycled.
+        </li>
+      </ul>
+      <p>
+        This is the same split as "pick a basin, then solve inside it" in the
+        choice note. Hidden is not a point on the angle line. A row is drawn or
+        not, which is the discrete basin, and the angle inside a drawn row is
+        solved. The AutoGroupedWithY failure is a basin choice, hiding the
+        product row, which no threshold can make. So the search stays over
+        basins (shown or hidden rows, and <code>firstFit</code> lists), and the
+        angle leaves the search. It is the same change in kind, but it needs
+        more than the threshold: the late angle and the depth as a function. I
+        have not built it.
+      </p>
+      <p>
+        A truly continuous <code>"auto"</code> would take &theta;* itself, e.g.
+        48&deg; or 78&deg;, instead of the next of 0&deg;, 45&deg; and 90&deg;.
+        It costs the same number of layouts, because the formula gives either
+        one. It changes how charts look. At 0&deg; the anchor jumps from the
+        middle of the text to its start, so the line of angles starts just past
+        0&deg;, and 0&deg; stays its own case.
+      </p>
+
+      <h3>Tick count, on paper</h3>
+      <p>
+        n labels fit on an axis of length L when L / (n &minus; 1) &ge; e + 2,
+        so n &le; 1 + L / (e + 2). Here e is the label's extent along the axis:
+        the widest label at 0&deg;, or (h + 2) / sin &theta; &minus; 2 for
+        turned labels. But d3's <code>ticks(count)</code> takes the count as a
+        hint. It picks a step of 1, 2 or 5 times a power of ten near the domain
+        divided by the count, so the number of ticks does not grow steadily with
+        the count, and the labels change with the step ("2.5" against "2"). So
+        the formula should run over the ladder of steps, not over counts. The
+        spacing L &times; step / domain grows with the step. The widest label of
+        a step comes from text measures alone, by formatting the step's ticks.
+        Walk the ladder from the densest step and take the first whose spacing
+        is at least its widest label plus 2. That is a few text measures and no
+        layout. L still comes from a layout, through the same room loop as the
+        angles, because a y axis with shorter labels is narrower. This needs the
+        tick choice written as a ladder of steps, not a list of counts.
+      </p>
+
+      <h3>How a choice says it can be solved</h3>
+      <p>
+        As an internal trait. A choice may carry a solver. Given a finished
+        layout, it predicts which of its alternatives pass, and it says whether
+        a "fails" can be trusted (not while overhang is uncounted). Label angle
+        knows this today, and tick count would. A user's
+        <code>firstFit</code> has no solver and is tried in order. A public
+        option would let a wrong solver make a wrong pick that users cannot see,
+        so it stays internal.
+      </p>
+      <ul>
+        <li>
+          <b>With the relaxed probe.</b> The solver runs on the probe's layout.
+          The probe has the most room any completion can have, so a "fails"
+          there rules out an alternative in every spec. That makes the probe a
+          certificate for all of a choice's earlier alternatives in one layout.
+          The relaxed probe is still needed: to certify the solved pick when
+          rows trade room, and for choices with no solver, like captions. It is
+          no longer the main saving on angle rows. The solver is.
+        </li>
+        <li>
+          <b>With the limit on tries.</b> On these stories angle rows cost at
+          most 13 layouts when something passes, and 5 or fewer except where
+          rows trade room. The limit matters mostly for user
+          <code>firstFit</code> lists and the per-item case.
+        </li>
+      </ul>
+
       <h2 id="memo">Memoization</h2>
       <p>
         Memoizing makes each try cheaper, and skipping makes fewer tries, so the
@@ -1002,50 +1329,58 @@ type LayoutKey = BuildKey &amp; {
 
       <h2 id="rec">Recommendation</h2>
       <p>
-        Keep the literal engine as the definition and the test oracle. Add the
-        relaxed probe after each failure, for choices that have a relaxation:
-        category rows now, a phantom continuous row and tick choices later.
-        Check the pick against the literal engine on every story in the test
-        suite, which also tests the room law. Add a limit on tries with a
-        warning as the guard. Leave memoization until the layout can be reused,
-        except the cheap build and data reuse if profiling later shows it.
+        Keep the literal engine as the definition and the test oracle. Give the
+        label angle an internal solver: lay out the first spec, jump each row to
+        its threshold, confirm with one layout, and certify the pick with
+        relaxed probes. When the confirming spec fails or a certificate fails,
+        fall back to the literal order with the relaxed probe, skipping the
+        alternatives the solver rules out. Use the relaxed probe alone for
+        choices with no solver. Count a row's own overhang (#1115) before a
+        predicted "fails" may skip anything. Add the tick count's solver over
+        its ladder of steps when the tick default lands. Check the pick against
+        the literal engine on every story in the test suite, and keep a limit on
+        tries with a warning. Leave memoization until the layout can be reused.
+        Settling the angle inside one layout is the longer-term home, but it
+        needs the late angle and the depth as a function first.
       </p>
 
       <div class="fork">
         <h3>
-          Should a relaxation be part of the public <code>firstFit</code>?
+          Should <code>"auto"</code> take the exact threshold angle instead of
+          the next of 0&deg;, 45&deg; and 90&deg;?
         </h3>
         <p>
-          Today only built-in choices have one: an <code>"auto"</code> row, and
-          later a tick choice. A user's
-          <code>firstFit([withCaptions, withoutCaptions])</code> could declare
-          that its last alternative is the relaxation, e.g.
-          <code>firstFit([a, b], { relax: b })</code>, and the engine could then
-          skip subtrees on it. It would make the captions case faster, but it
-          adds an option users must get right, since a wrong relaxation makes
-          the pick wrong.
+          This is the continuous choice. It costs the same number of layouts,
+          because the formula gives either angle. It would draw angles like
+          48&deg; or 78&deg;, so it changes how every <code>"auto"</code> chart
+          looks. Plotly offers both: a computed angle and a list. A list keeps a
+          few familiar angles. The exact angle keeps labels as flat as the room
+          allows.
         </p>
         <p>
-          My pick: keep relaxation internal for now, and add it to
-          <code>firstFit</code> only if a real chart needs it.
+          My pick: keep the list for now, and revisit when the angle is settled
+          inside the layout, where the exact angle comes for free.
         </p>
       </div>
 
       <div class="fork">
         <h3>
-          When nothing passes, is the least score over all specs worth its cost?
+          When nothing passes, should the fallback be the least score over all
+          specs, or the solved guess?
         </h3>
         <p>
           Today the fallback draws the least score over all specs, so the 420 by
-          160 chart above lays out all 48. With a limit of 64, it still does. A
-          smaller limit would make the fallback draw the least score among the
-          specs tried, which is not always the same chart. The other option is
-          to keep the exact fallback and accept 48 layouts, about 390 ms here.
+          160 chart above lays out all 48, about 390 ms. The solved guess hides
+          what can be hidden and gives each continuous row the angle predicted
+          to overlap least. It took 3 layouts and drew the same chart here, but
+          nothing proves it always does, so it would change the definition of
+          the fallback.
         </p>
         <p>
-          My pick: keep the exact fallback under a limit of 64 that warns, and
-          revisit this once the tick default lands, since tick choices triple
-          the counts.
+          My pick: the solved guess, with the <code>[gofish:layout]</code>
+          warning that already says nothing passed, and the least score over all
+          specs kept as the test oracle so that any story where the two differ
+          shows up.
         </p>
       </div>
 
@@ -1068,6 +1403,12 @@ type LayoutKey = BuildKey &amp; {
           the literal rule. Then it simulates each candidate engine on the full
           table and compares its pick with the literal pick. The results are in
           <code>results.json</code>.
+        </li>
+        <li>
+          <code>solve.py</code> reads a second sweep that also logs each label's
+          pivot, angle and unturned box (<code>score.ts</code> on the branch).
+          It simulates the two solving engines, checks every prediction against
+          the table, and writes <code>solve.json</code>.
         </li>
         <li>
           The hard cases are in
@@ -1096,6 +1437,26 @@ type LayoutKey = BuildKey &amp; {
           The memoization savings come from pass timings, not from built memos.
         </li>
         <li>
+          The solve is a simulation on the full tables, written in
+          <code>proposals/firstfit-engine/solve.py</code>. It predicts each row
+          from logged anchors and boxes with the anchor rule written out by
+          hand, not from engine code. The anchor rule covers only the angles in
+          these stories (0&deg;, 45&deg; and 90&deg;), not negative angles.
+        </li>
+        <li>
+          The certificate in LabelRecordHidden relied on a wrong "fails" (the
+          overhang case), and still drew the right chart. I did not build the
+          overhang count, so I have not shown the certificate is sound with it.
+        </li>
+        <li>
+          The settling of the room loop is observed on these 19 stories, not
+          proved. The loop pushes back on itself, so another chart could cycle.
+          A limit on rounds would guard it.
+        </li>
+        <li>
+          The tick count section is on paper. No story has a tick choice yet.
+        </li>
+        <li>
           The <code>bestFit</code> counts are the literal counts. There is no
           cost function to measure yet.
         </li>
@@ -1114,6 +1475,10 @@ type LayoutKey = BuildKey &amp; {
         </li>
         <li>
           Prettier, <code>commands.md</code>, <code>conditionalGroup</code>.
+        </li>
+        <li>
+          Plotly, "Plotly autotickangles improves axis label readability", the
+          blog post, for its formula.
         </li>
         <li>
           Plotly, layout.xaxis reference, <code>tickangle</code> and
@@ -1151,6 +1516,7 @@ type LayoutKey = BuildKey &amp; {
             relaxed: 1,
             oracle: 1,
             seqSame: true,
+            solve: 1,
           },
           {
             name: "GroupedLabelAngleAuto0",
@@ -1164,6 +1530,7 @@ type LayoutKey = BuildKey &amp; {
             relaxed: 1,
             oracle: 1,
             seqSame: true,
+            solve: 1,
           },
           {
             name: "GroupedLabelAngleAutoInner45Outer0",
@@ -1177,6 +1544,7 @@ type LayoutKey = BuildKey &amp; {
             relaxed: 3,
             oracle: 2,
             seqSame: true,
+            solve: 3,
           },
           {
             name: "GroupedLabelAngleAutoInnerHiddenNoLegend",
@@ -1190,6 +1558,7 @@ type LayoutKey = BuildKey &amp; {
             relaxed: 7,
             oracle: 4,
             seqSame: true,
+            solve: 3,
           },
           {
             name: "GroupedLabelAngleAutoInnerHiddenOuter0",
@@ -1203,6 +1572,7 @@ type LayoutKey = BuildKey &amp; {
             relaxed: 7,
             oracle: 4,
             seqSame: true,
+            solve: 3,
           },
           {
             name: "GroupedLabelAngleAutoLong0",
@@ -1216,6 +1586,7 @@ type LayoutKey = BuildKey &amp; {
             relaxed: 1,
             oracle: 1,
             seqSame: true,
+            solve: 1,
           },
           {
             name: "GroupedLabelAngleAutoLongInner45Outer0",
@@ -1229,6 +1600,7 @@ type LayoutKey = BuildKey &amp; {
             relaxed: 3,
             oracle: 2,
             seqSame: true,
+            solve: 3,
           },
           {
             name: "GroupedLabelAngleAutoLongInner90Outer0",
@@ -1242,6 +1614,7 @@ type LayoutKey = BuildKey &amp; {
             relaxed: 5,
             oracle: 3,
             seqSame: true,
+            solve: 3,
           },
           {
             name: "GroupedMonthBars",
@@ -1255,6 +1628,7 @@ type LayoutKey = BuildKey &amp; {
             relaxed: 1,
             oracle: 1,
             seqSame: true,
+            solve: 1,
           },
           {
             name: "MonthBarsProduct",
@@ -1268,6 +1642,7 @@ type LayoutKey = BuildKey &amp; {
             relaxed: 1,
             oracle: 1,
             seqSame: true,
+            solve: 1,
           },
           {
             name: "AngleNarrow",
@@ -1281,6 +1656,7 @@ type LayoutKey = BuildKey &amp; {
             relaxed: 2,
             oracle: 2,
             seqSame: true,
+            solve: 2,
           },
           {
             name: "AngleWide",
@@ -1294,6 +1670,7 @@ type LayoutKey = BuildKey &amp; {
             relaxed: 1,
             oracle: 1,
             seqSame: true,
+            solve: 1,
           },
           {
             name: "CaptionsNarrow",
@@ -1307,6 +1684,7 @@ type LayoutKey = BuildKey &amp; {
             relaxed: 2,
             oracle: 2,
             seqSame: true,
+            solve: null,
           },
           {
             name: "CaptionsWide",
@@ -1320,6 +1698,7 @@ type LayoutKey = BuildKey &amp; {
             relaxed: 1,
             oracle: 1,
             seqSame: true,
+            solve: null,
           },
           {
             name: "GroupedAxis",
@@ -1333,6 +1712,7 @@ type LayoutKey = BuildKey &amp; {
             relaxed: 2,
             oracle: 2,
             seqSame: true,
+            solve: 2,
           },
           {
             name: "LabelRecordHidden",
@@ -1346,6 +1726,7 @@ type LayoutKey = BuildKey &amp; {
             relaxed: 4,
             oracle: 4,
             seqSame: false,
+            solve: 2,
           },
           {
             name: "NonePasses",
@@ -1359,6 +1740,7 @@ type LayoutKey = BuildKey &amp; {
             relaxed: 2,
             oracle: 2,
             seqSame: false,
+            solve: null,
           },
           {
             name: "SparklineNarrow",
@@ -1372,6 +1754,7 @@ type LayoutKey = BuildKey &amp; {
             relaxed: 2,
             oracle: 2,
             seqSame: true,
+            solve: null,
           },
           {
             name: "SparklineWide",
@@ -1385,6 +1768,7 @@ type LayoutKey = BuildKey &amp; {
             relaxed: 1,
             oracle: 1,
             seqSame: true,
+            solve: null,
           },
           {
             name: "TwoChoices",
@@ -1398,6 +1782,7 @@ type LayoutKey = BuildKey &amp; {
             relaxed: 2,
             oracle: 2,
             seqSame: false,
+            solve: null,
           },
           {
             name: "AutoGroupedWithY",
@@ -1411,6 +1796,7 @@ type LayoutKey = BuildKey &amp; {
             relaxed: 21,
             oracle: 15,
             seqSame: false,
+            solve: 13,
           },
           {
             name: "AutoGroupedWithYTall",
@@ -1424,6 +1810,7 @@ type LayoutKey = BuildKey &amp; {
             relaxed: 9,
             oracle: 3,
             seqSame: true,
+            solve: 5,
           },
           {
             name: "AutoGroupedWithYWide",
@@ -1437,6 +1824,7 @@ type LayoutKey = BuildKey &amp; {
             relaxed: 5,
             oracle: 2,
             seqSame: true,
+            solve: 5,
           },
           {
             name: "CaptionsAxesAngle",
@@ -1450,6 +1838,7 @@ type LayoutKey = BuildKey &amp; {
             relaxed: 4,
             oracle: 2,
             seqSame: true,
+            solve: null,
           },
           {
             name: "CaptionsAxesAngleWide",
@@ -1463,6 +1852,7 @@ type LayoutKey = BuildKey &amp; {
             relaxed: 1,
             oracle: 1,
             seqSame: true,
+            solve: null,
           },
           {
             name: "PerItem4",
@@ -1476,6 +1866,7 @@ type LayoutKey = BuildKey &amp; {
             relaxed: 16,
             oracle: 16,
             seqSame: false,
+            solve: null,
           },
           {
             name: "PerItem4Fits",
@@ -1489,6 +1880,7 @@ type LayoutKey = BuildKey &amp; {
             relaxed: 1,
             oracle: 1,
             seqSame: true,
+            solve: null,
           },
           {
             name: "PerItem6",
@@ -1502,6 +1894,7 @@ type LayoutKey = BuildKey &amp; {
             relaxed: 64,
             oracle: 64,
             seqSame: false,
+            solve: null,
           },
           {
             name: "PerItem8",
@@ -1515,6 +1908,7 @@ type LayoutKey = BuildKey &amp; {
             relaxed: 256,
             oracle: 256,
             seqSame: false,
+            solve: null,
           },
           {
             name: "Vega-Lite grouped bars (repeat)",
@@ -1528,6 +1922,7 @@ type LayoutKey = BuildKey &amp; {
             relaxed: 2,
             oracle: 2,
             seqSame: true,
+            solve: 2,
           },
           {
             name: "AutoGroupedWithYShort",
@@ -1541,6 +1936,7 @@ type LayoutKey = BuildKey &amp; {
             relaxed: 48,
             oracle: 48,
             seqSame: false,
+            solve: 16,
           },
         ];
         const PASSES = [
@@ -1550,6 +1946,280 @@ type LayoutKey = BuildKey &amp; {
           ["size fold", 47],
           ["size solve", 20],
           ["score", 1],
+        ];
+        const SOLVE = [
+          {
+            name: "GroupedHorizontalLabelAngleAuto0",
+            specs: 16,
+            literal: 1,
+            relaxed: 1,
+            fixed: 1,
+            fixedSame: true,
+            certified: 1,
+          },
+          {
+            name: "GroupedLabelAngleAuto0",
+            specs: 16,
+            literal: 1,
+            relaxed: 1,
+            fixed: 1,
+            fixedSame: true,
+            certified: 1,
+          },
+          {
+            name: "GroupedLabelAngleAutoInner45Outer0",
+            specs: 16,
+            literal: 5,
+            relaxed: 3,
+            fixed: 2,
+            fixedSame: true,
+            certified: 3,
+          },
+          {
+            name: "GroupedLabelAngleAutoInnerHiddenNoLegend",
+            specs: 16,
+            literal: 13,
+            relaxed: 7,
+            fixed: 2,
+            fixedSame: true,
+            certified: 3,
+          },
+          {
+            name: "GroupedLabelAngleAutoInnerHiddenOuter0",
+            specs: 16,
+            literal: 13,
+            relaxed: 7,
+            fixed: 2,
+            fixedSame: true,
+            certified: 3,
+          },
+          {
+            name: "GroupedLabelAngleAutoLong0",
+            specs: 16,
+            literal: 1,
+            relaxed: 1,
+            fixed: 1,
+            fixedSame: true,
+            certified: 1,
+          },
+          {
+            name: "GroupedLabelAngleAutoLongInner45Outer0",
+            specs: 16,
+            literal: 5,
+            relaxed: 3,
+            fixed: 2,
+            fixedSame: true,
+            certified: 3,
+          },
+          {
+            name: "GroupedLabelAngleAutoLongInner90Outer0",
+            specs: 16,
+            literal: 9,
+            relaxed: 5,
+            fixed: 2,
+            fixedSame: true,
+            certified: 3,
+          },
+          {
+            name: "GroupedMonthBars",
+            specs: 64,
+            literal: 1,
+            relaxed: 1,
+            fixed: 1,
+            fixedSame: true,
+            certified: 1,
+          },
+          {
+            name: "MonthBarsProduct",
+            specs: 4,
+            literal: 1,
+            relaxed: 1,
+            fixed: 1,
+            fixedSame: true,
+            certified: 1,
+          },
+          {
+            name: "AngleNarrow",
+            specs: 3,
+            literal: 2,
+            relaxed: 2,
+            fixed: 2,
+            fixedSame: true,
+            certified: 2,
+          },
+          {
+            name: "AngleWide",
+            specs: 3,
+            literal: 1,
+            relaxed: 1,
+            fixed: 1,
+            fixedSame: true,
+            certified: 1,
+          },
+          {
+            name: "GroupedAxis",
+            specs: 3,
+            literal: 2,
+            relaxed: 2,
+            fixed: 2,
+            fixedSame: true,
+            certified: 2,
+          },
+          {
+            name: "LabelRecordHidden",
+            specs: 4,
+            literal: 4,
+            relaxed: 4,
+            fixed: 2,
+            fixedSame: true,
+            certified: 2,
+          },
+          {
+            name: "AutoGroupedWithY",
+            specs: 48,
+            literal: 37,
+            relaxed: 21,
+            fixed: 3,
+            fixedSame: false,
+            certified: 13,
+          },
+          {
+            name: "AutoGroupedWithYTall",
+            specs: 48,
+            literal: 25,
+            relaxed: 9,
+            fixed: 2,
+            fixedSame: true,
+            certified: 5,
+          },
+          {
+            name: "AutoGroupedWithYWide",
+            specs: 48,
+            literal: 13,
+            relaxed: 5,
+            fixed: 2,
+            fixedSame: true,
+            certified: 5,
+          },
+          {
+            name: "Vega-Lite grouped bars (repeat)",
+            specs: 4,
+            literal: 2,
+            relaxed: 2,
+            fixed: 2,
+            fixedSame: true,
+            certified: 2,
+          },
+          {
+            name: "AutoGroupedWithYShort",
+            specs: 48,
+            literal: 48,
+            relaxed: 48,
+            fixed: 2,
+            fixedSame: false,
+            certified: 16,
+          },
+        ];
+        const THR = [
+          {
+            story: "GroupedLabelAngleAutoInnerHiddenNoLegend",
+            row: "axis0.0",
+            d: 3.5,
+            h: 12,
+            ours: null,
+            plotly: 73.8,
+            exact: "hidden",
+            byOurs: "hidden",
+            byPlotly: 90,
+          },
+          {
+            story: "GroupedLabelAngleAutoInnerHiddenOuter0",
+            row: "axis0.0",
+            d: 3.5,
+            h: 12,
+            ours: null,
+            plotly: 73.8,
+            exact: "hidden",
+            byOurs: "hidden",
+            byPlotly: 90,
+          },
+          {
+            story: "GroupedLabelAngleAutoLongInner90Outer0",
+            row: "axis0.0",
+            d: 14.3,
+            h: 12,
+            ours: 77.8,
+            plotly: 40.0,
+            exact: 90,
+            byOurs: 90,
+            byPlotly: 45,
+          },
+          {
+            story: "LabelRecordHidden",
+            row: "axis0.0",
+            d: 11.8,
+            h: 12,
+            ours: null,
+            plotly: 45.4,
+            exact: "hidden",
+            byOurs: "hidden",
+            byPlotly: 90,
+          },
+          {
+            story: "AutoGroupedWithY",
+            row: "axis0.0",
+            d: 18.8,
+            h: 12,
+            ours: 48.1,
+            plotly: 32.5,
+            exact: 90,
+            byOurs: 90,
+            byPlotly: 45,
+          },
+          {
+            story: "AutoGroupedWithY",
+            row: "axis1.0",
+            d: 13.8,
+            h: 12,
+            ours: null,
+            plotly: 41.1,
+            exact: "hidden",
+            byOurs: "hidden",
+            byPlotly: 45,
+          },
+          {
+            story: "AutoGroupedWithYTall",
+            row: "axis0.0",
+            d: 18.8,
+            h: 12,
+            ours: 48.1,
+            plotly: 32.5,
+            exact: 90,
+            byOurs: 90,
+            byPlotly: 45,
+          },
+          {
+            story: "AutoGroupedWithYShort",
+            row: "axis0.0",
+            d: 18.8,
+            h: 12,
+            ours: 48.1,
+            plotly: 32.5,
+            exact: 90,
+            byOurs: 90,
+            byPlotly: 45,
+          },
+          {
+            story: "AutoGroupedWithYShort",
+            row: "axis1.0",
+            d: 6.6,
+            h: 12,
+            ours: null,
+            plotly: 61.0,
+            exact: "hidden",
+            byOurs: "hidden",
+            byPlotly: 90,
+          },
         ];
         const esc = (s) =>
           String(s).replace(
@@ -1574,10 +2244,19 @@ type LayoutKey = BuildKey &amp; {
         document.getElementById("herobars").innerHTML = hero
           .map(([name, size]) => {
             const r = ROWS.find((x) => x.name === name);
-            return `<div class="bar"><h4>${esc(size)}</h4>${bar("literal", r.literal, 48, "k-lit")}${bar("relaxed probe", r.relaxed, 48, "k-rel")}${bar("best skipping", r.oracle, 48, "k-orc")}</div>`;
+            return `<div class="bar"><h4>${esc(size)}</h4>${bar("literal", r.literal, 48, "k-lit")}${bar("relaxed probe", r.relaxed, 48, "k-rel")}${bar("solve", r.solve, 48, "k-sol")}${bar("best skipping", r.oracle, 48, "k-orc")}</div>`;
           })
           .join("");
         const sum = (k) => ROWS.reduce((a, r) => a + r[k], 0);
+        const ang = (a) => (typeof a === "number" ? a + "\u00b0" : a);
+        document.querySelector("#thr tbody").innerHTML = THR.map(
+          (t) =>
+            `<tr><td>${esc(t.story)}</td><td>${esc(t.row)}</td><td>${t.d} px</td><td>${t.ours === null ? "none" : t.ours + "\u00b0"}</td><td>${t.plotly}\u00b0</td><td>${ang(t.exact)}</td><td>${ang(t.byOurs)}</td><td class="diff">${ang(t.byPlotly)}</td></tr>`
+        ).join("");
+        document.querySelector("#solvetbl tbody").innerHTML = SOLVE.map(
+          (r) =>
+            `<tr><td>${esc(r.name)}</td><td>${r.specs}</td><td>${r.literal}</td><td>${r.relaxed}</td><td>${r.fixed}</td><td class="${r.fixedSame ? "" : "diff"}">${r.fixedSame ? "yes" : "no"}</td><td>${r.certified}</td></tr>`
+        ).join("");
         const ones = ROWS.map((r) => r.oneMs).sort((a, b) => a - b);
         document.getElementById("stats").innerHTML = [
           [ROWS.length, "stories meet a choice"],

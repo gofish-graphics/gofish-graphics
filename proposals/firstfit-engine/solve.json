@@ -1,0 +1,1143 @@
+[
+  {
+    "story": "Forward Syntax/Bar/Axes Permutations/GroupedHorizontalLabelAngleAuto0",
+    "specs": 16,
+    "literal": 1,
+    "pick": [0, 0],
+    "passed": true,
+    "solve": {
+      "rows": {
+        "0": ["axis1.0"],
+        "1": ["axis1.1"]
+      },
+      "first": [0, 0],
+      "firstSame": true,
+      "fixed": [0, 0],
+      "fixedLayouts": 1,
+      "fixedHow": "settles",
+      "fixedSame": true,
+      "fixedPasses": true,
+      "ordered": [0, 0],
+      "orderedLayouts": 1,
+      "orderedSame": true,
+      "predict": {
+        "agree": 72,
+        "disagree": 0,
+        "misses": []
+      },
+      "certified": [0, 0],
+      "certifiedLayouts": 1,
+      "certifiedSame": true,
+      "thresholds": [
+        {
+          "row": "axis1.0",
+          "d": 30.7,
+          "h": 12,
+          "ours": 27.2,
+          "plotly": 21.4,
+          "exact": 0,
+          "byOurs": 0,
+          "byPlotly": 0
+        },
+        {
+          "row": "axis1.1",
+          "d": 138.7,
+          "h": 12,
+          "ours": 5.8,
+          "plotly": 4.9,
+          "exact": 0,
+          "byOurs": 0,
+          "byPlotly": 0
+        }
+      ],
+      "doomed": false,
+      "leastGuess": [3, 3]
+    }
+  },
+  {
+    "story": "Forward Syntax/Bar/Axes Permutations/GroupedLabelAngleAuto0",
+    "specs": 16,
+    "literal": 1,
+    "pick": [0, 0],
+    "passed": true,
+    "solve": {
+      "rows": {
+        "0": ["axis0.0"],
+        "1": ["axis0.1"]
+      },
+      "first": [0, 0],
+      "firstSame": true,
+      "fixed": [0, 0],
+      "fixedLayouts": 1,
+      "fixedHow": "settles",
+      "fixedSame": true,
+      "fixedPasses": true,
+      "ordered": [0, 0],
+      "orderedLayouts": 1,
+      "orderedSame": true,
+      "predict": {
+        "agree": 72,
+        "disagree": 0,
+        "misses": []
+      },
+      "certified": [0, 0],
+      "certifiedLayouts": 1,
+      "certifiedSame": true,
+      "thresholds": [
+        {
+          "row": "axis0.0",
+          "d": 39.1,
+          "h": 12,
+          "ours": 21.0,
+          "plotly": 17.1,
+          "exact": 0,
+          "byOurs": 0,
+          "byPlotly": 0
+        },
+        {
+          "row": "axis0.1",
+          "d": 141.3,
+          "h": 12,
+          "ours": 5.7,
+          "plotly": 4.9,
+          "exact": 0,
+          "byOurs": 0,
+          "byPlotly": 0
+        }
+      ],
+      "doomed": false,
+      "leastGuess": [3, 3]
+    }
+  },
+  {
+    "story": "Forward Syntax/Bar/Axes Permutations/GroupedLabelAngleAutoInner45Outer0",
+    "specs": 16,
+    "literal": 5,
+    "pick": [1, 0],
+    "passed": true,
+    "solve": {
+      "rows": {
+        "0": ["axis0.0"],
+        "1": ["axis0.1"]
+      },
+      "first": [1, 0],
+      "firstSame": true,
+      "fixed": [1, 0],
+      "fixedLayouts": 2,
+      "fixedHow": "settles",
+      "fixedSame": true,
+      "fixedPasses": true,
+      "ordered": [1, 0],
+      "orderedLayouts": 3,
+      "orderedSame": true,
+      "predict": {
+        "agree": 72,
+        "disagree": 0,
+        "misses": []
+      },
+      "certified": [1, 0],
+      "certifiedLayouts": 3,
+      "certifiedSame": true,
+      "thresholds": [
+        {
+          "row": "axis0.0",
+          "d": 22.4,
+          "h": 12,
+          "ours": 38.6,
+          "plotly": 28.1,
+          "exact": 45,
+          "byOurs": 45,
+          "byPlotly": 45
+        },
+        {
+          "row": "axis0.1",
+          "d": 91.3,
+          "h": 12,
+          "ours": 8.8,
+          "plotly": 7.5,
+          "exact": 0,
+          "byOurs": 0,
+          "byPlotly": 0
+        }
+      ],
+      "doomed": false,
+      "leastGuess": [3, 3]
+    }
+  },
+  {
+    "story": "Forward Syntax/Bar/Axes Permutations/GroupedLabelAngleAutoInnerHiddenNoLegend",
+    "specs": 16,
+    "literal": 13,
+    "pick": [3, 0],
+    "passed": true,
+    "solve": {
+      "rows": {
+        "0": ["axis0.0"],
+        "1": ["axis0.1"]
+      },
+      "first": [3, 0],
+      "firstSame": true,
+      "fixed": [3, 0],
+      "fixedLayouts": 2,
+      "fixedHow": "settles",
+      "fixedSame": true,
+      "fixedPasses": true,
+      "ordered": [3, 0],
+      "orderedLayouts": 3,
+      "orderedSame": true,
+      "predict": {
+        "agree": 72,
+        "disagree": 0,
+        "misses": []
+      },
+      "certified": [3, 0],
+      "certifiedLayouts": 3,
+      "certifiedSame": true,
+      "thresholds": [
+        {
+          "row": "axis0.0",
+          "d": 3.5,
+          "h": 12,
+          "ours": null,
+          "plotly": 73.8,
+          "exact": "hidden",
+          "byOurs": "hidden",
+          "byPlotly": 90
+        },
+        {
+          "row": "axis0.1",
+          "d": 38.0,
+          "h": 12,
+          "ours": 21.6,
+          "plotly": 17.5,
+          "exact": 0,
+          "byOurs": 0,
+          "byPlotly": 0
+        }
+      ],
+      "doomed": false,
+      "leastGuess": [3, 3]
+    }
+  },
+  {
+    "story": "Forward Syntax/Bar/Axes Permutations/GroupedLabelAngleAutoInnerHiddenOuter0",
+    "specs": 16,
+    "literal": 13,
+    "pick": [3, 0],
+    "passed": true,
+    "solve": {
+      "rows": {
+        "0": ["axis0.0"],
+        "1": ["axis0.1"]
+      },
+      "first": [3, 0],
+      "firstSame": true,
+      "fixed": [3, 0],
+      "fixedLayouts": 2,
+      "fixedHow": "settles",
+      "fixedSame": true,
+      "fixedPasses": true,
+      "ordered": [3, 0],
+      "orderedLayouts": 3,
+      "orderedSame": true,
+      "predict": {
+        "agree": 72,
+        "disagree": 0,
+        "misses": []
+      },
+      "certified": [3, 0],
+      "certifiedLayouts": 3,
+      "certifiedSame": true,
+      "thresholds": [
+        {
+          "row": "axis0.0",
+          "d": 3.5,
+          "h": 12,
+          "ours": null,
+          "plotly": 73.8,
+          "exact": "hidden",
+          "byOurs": "hidden",
+          "byPlotly": 90
+        },
+        {
+          "row": "axis0.1",
+          "d": 38.0,
+          "h": 12,
+          "ours": 21.6,
+          "plotly": 17.5,
+          "exact": 0,
+          "byOurs": 0,
+          "byPlotly": 0
+        }
+      ],
+      "doomed": false,
+      "leastGuess": [3, 3]
+    }
+  },
+  {
+    "story": "Forward Syntax/Bar/Axes Permutations/GroupedLabelAngleAutoLong0",
+    "specs": 16,
+    "literal": 1,
+    "pick": [0, 0],
+    "passed": true,
+    "solve": {
+      "rows": {
+        "0": ["axis0.0"],
+        "1": ["axis0.1"]
+      },
+      "first": [0, 0],
+      "firstSame": true,
+      "fixed": [0, 0],
+      "fixedLayouts": 1,
+      "fixedHow": "settles",
+      "fixedSame": true,
+      "fixedPasses": true,
+      "ordered": [0, 0],
+      "orderedLayouts": 1,
+      "orderedSame": true,
+      "predict": {
+        "agree": 72,
+        "disagree": 0,
+        "misses": []
+      },
+      "certified": [0, 0],
+      "certifiedLayouts": 1,
+      "certifiedSame": true,
+      "thresholds": [
+        {
+          "row": "axis0.0",
+          "d": 71.0,
+          "h": 12,
+          "ours": 11.4,
+          "plotly": 9.6,
+          "exact": 0,
+          "byOurs": 0,
+          "byPlotly": 0
+        },
+        {
+          "row": "axis0.1",
+          "d": 308.0,
+          "h": 12,
+          "ours": 2.6,
+          "plotly": 2.2,
+          "exact": 0,
+          "byOurs": 0,
+          "byPlotly": 0
+        }
+      ],
+      "doomed": false,
+      "leastGuess": [3, 3]
+    }
+  },
+  {
+    "story": "Forward Syntax/Bar/Axes Permutations/GroupedLabelAngleAutoLongInner45Outer0",
+    "specs": 16,
+    "literal": 5,
+    "pick": [1, 0],
+    "passed": true,
+    "solve": {
+      "rows": {
+        "0": ["axis0.0"],
+        "1": ["axis0.1"]
+      },
+      "first": [1, 0],
+      "firstSame": true,
+      "fixed": [1, 0],
+      "fixedLayouts": 2,
+      "fixedHow": "settles",
+      "fixedSame": true,
+      "fixedPasses": true,
+      "ordered": [1, 0],
+      "orderedLayouts": 3,
+      "orderedSame": true,
+      "predict": {
+        "agree": 72,
+        "disagree": 0,
+        "misses": []
+      },
+      "certified": [1, 0],
+      "certifiedLayouts": 3,
+      "certifiedSame": true,
+      "thresholds": [
+        {
+          "row": "axis0.0",
+          "d": 29.3,
+          "h": 12,
+          "ours": 28.5,
+          "plotly": 22.3,
+          "exact": 45,
+          "byOurs": 45,
+          "byPlotly": 45
+        },
+        {
+          "row": "axis0.1",
+          "d": 141.3,
+          "h": 12,
+          "ours": 5.7,
+          "plotly": 4.9,
+          "exact": 0,
+          "byOurs": 0,
+          "byPlotly": 0
+        }
+      ],
+      "doomed": false,
+      "leastGuess": [3, 3]
+    }
+  },
+  {
+    "story": "Forward Syntax/Bar/Axes Permutations/GroupedLabelAngleAutoLongInner90Outer0",
+    "specs": 16,
+    "literal": 9,
+    "pick": [2, 0],
+    "passed": true,
+    "solve": {
+      "rows": {
+        "0": ["axis0.0"],
+        "1": ["axis0.1"]
+      },
+      "first": [2, 0],
+      "firstSame": true,
+      "fixed": [2, 0],
+      "fixedLayouts": 2,
+      "fixedHow": "settles",
+      "fixedSame": true,
+      "fixedPasses": true,
+      "ordered": [2, 0],
+      "orderedLayouts": 3,
+      "orderedSame": true,
+      "predict": {
+        "agree": 72,
+        "disagree": 0,
+        "misses": []
+      },
+      "certified": [2, 0],
+      "certifiedLayouts": 3,
+      "certifiedSame": true,
+      "thresholds": [
+        {
+          "row": "axis0.0",
+          "d": 14.3,
+          "h": 12,
+          "ours": 77.8,
+          "plotly": 40.0,
+          "exact": 90,
+          "byOurs": 90,
+          "byPlotly": 45
+        },
+        {
+          "row": "axis0.1",
+          "d": 81.3,
+          "h": 12,
+          "ours": 9.9,
+          "plotly": 8.4,
+          "exact": 0,
+          "byOurs": 0,
+          "byPlotly": 0
+        }
+      ],
+      "doomed": false,
+      "leastGuess": [3, 3]
+    }
+  },
+  {
+    "story": "Forward Syntax/Bin/GroupedMonthBars",
+    "specs": 64,
+    "literal": 1,
+    "pick": [0, 0, 0],
+    "passed": true,
+    "solve": {
+      "rows": {
+        "0": ["axis0.0"],
+        "1": ["axis0.1"],
+        "2": ["axis0.2"]
+      },
+      "first": [0, 0, 0],
+      "firstSame": true,
+      "fixed": [0, 0, 0],
+      "fixedLayouts": 1,
+      "fixedHow": "settles",
+      "fixedSame": true,
+      "fixedPasses": true,
+      "ordered": [0, 0, 0],
+      "orderedLayouts": 1,
+      "orderedSame": true,
+      "predict": {
+        "agree": 432,
+        "disagree": 0,
+        "misses": []
+      },
+      "certified": [0, 0, 0],
+      "certifiedLayouts": 1,
+      "certifiedSame": true,
+      "thresholds": [
+        {
+          "row": "axis0.0",
+          "d": 30.8,
+          "h": 12,
+          "ours": 27.0,
+          "plotly": 21.3,
+          "exact": 0,
+          "byOurs": 0,
+          "byPlotly": 0
+        },
+        {
+          "row": "axis0.1",
+          "d": 98.3,
+          "h": 12,
+          "ours": 8.2,
+          "plotly": 7.0,
+          "exact": 0,
+          "byOurs": 0,
+          "byPlotly": 0
+        },
+        {
+          "row": "axis0.2",
+          "d": 338.3,
+          "h": 12,
+          "ours": 2.4,
+          "plotly": 2.0,
+          "exact": 0,
+          "byOurs": 0,
+          "byPlotly": 0
+        }
+      ],
+      "doomed": false,
+      "leastGuess": [3, 3, 3]
+    }
+  },
+  {
+    "story": "Forward Syntax/Bin/MonthBarsProduct",
+    "specs": 4,
+    "literal": 1,
+    "pick": [0],
+    "passed": true,
+    "solve": {
+      "rows": {
+        "0": ["axis0.0"]
+      },
+      "first": [0],
+      "firstSame": true,
+      "fixed": [0],
+      "fixedLayouts": 1,
+      "fixedHow": "settles",
+      "fixedSame": true,
+      "fixedPasses": true,
+      "ordered": [0],
+      "orderedLayouts": 1,
+      "orderedSame": true,
+      "predict": {
+        "agree": 9,
+        "disagree": 0,
+        "misses": []
+      },
+      "certified": [0],
+      "certifiedLayouts": 1,
+      "certifiedSame": true,
+      "thresholds": [
+        {
+          "row": "axis0.0",
+          "d": 50.7,
+          "h": 12,
+          "ours": 16.0,
+          "plotly": 13.3,
+          "exact": 0,
+          "byOurs": 0,
+          "byPlotly": 0
+        }
+      ],
+      "doomed": false,
+      "leastGuess": [3]
+    }
+  },
+  {
+    "story": "Forward Syntax/First Fit/AngleNarrow",
+    "specs": 3,
+    "literal": 2,
+    "pick": [1],
+    "passed": true,
+    "solve": {
+      "rows": {
+        "0": ["axis0.0"]
+      },
+      "first": [1],
+      "firstSame": true,
+      "fixed": [1],
+      "fixedLayouts": 2,
+      "fixedHow": "settles",
+      "fixedSame": true,
+      "fixedPasses": true,
+      "ordered": [1],
+      "orderedLayouts": 2,
+      "orderedSame": true,
+      "predict": {
+        "agree": 6,
+        "disagree": 0,
+        "misses": []
+      },
+      "certified": [1],
+      "certifiedLayouts": 2,
+      "certifiedSame": true,
+      "thresholds": [
+        {
+          "row": "axis0.0",
+          "d": 44.9,
+          "h": 12,
+          "ours": 18.2,
+          "plotly": 15.0,
+          "exact": 45,
+          "byOurs": 45,
+          "byPlotly": 45
+        }
+      ],
+      "doomed": false,
+      "leastGuess": [1]
+    }
+  },
+  {
+    "story": "Forward Syntax/First Fit/AngleWide",
+    "specs": 3,
+    "literal": 1,
+    "pick": [0],
+    "passed": true,
+    "solve": {
+      "rows": {
+        "0": ["axis0.0"]
+      },
+      "first": [0],
+      "firstSame": true,
+      "fixed": [0],
+      "fixedLayouts": 1,
+      "fixedHow": "settles",
+      "fixedSame": true,
+      "fixedPasses": true,
+      "ordered": [0],
+      "orderedLayouts": 1,
+      "orderedSame": true,
+      "predict": {
+        "agree": 6,
+        "disagree": 0,
+        "misses": []
+      },
+      "certified": [0],
+      "certifiedLayouts": 1,
+      "certifiedSame": true,
+      "thresholds": [
+        {
+          "row": "axis0.0",
+          "d": 90.0,
+          "h": 12,
+          "ours": 8.9,
+          "plotly": 7.6,
+          "exact": 0,
+          "byOurs": 0,
+          "byPlotly": 0
+        }
+      ],
+      "doomed": false,
+      "leastGuess": [0]
+    }
+  },
+  {
+    "story": "Forward Syntax/First Fit/CaptionsNarrow",
+    "specs": 2,
+    "literal": 2,
+    "pick": [1],
+    "passed": true
+  },
+  {
+    "story": "Forward Syntax/First Fit/CaptionsWide",
+    "specs": 2,
+    "literal": 1,
+    "pick": [0],
+    "passed": true
+  },
+  {
+    "story": "Forward Syntax/First Fit/GroupedAxis",
+    "specs": 3,
+    "literal": 2,
+    "pick": [1],
+    "passed": true,
+    "solve": {
+      "rows": {
+        "0": ["axis0.0", "axis0.1"]
+      },
+      "first": [1],
+      "firstSame": true,
+      "fixed": [1],
+      "fixedLayouts": 2,
+      "fixedHow": "settles",
+      "fixedSame": true,
+      "fixedPasses": true,
+      "ordered": [1],
+      "orderedLayouts": 2,
+      "orderedSame": true,
+      "predict": {
+        "agree": 12,
+        "disagree": 0,
+        "misses": []
+      },
+      "certified": [1],
+      "certifiedLayouts": 2,
+      "certifiedSame": true,
+      "thresholds": [
+        {
+          "row": "axis0.0",
+          "d": 20.6,
+          "h": 12,
+          "ours": 42.9,
+          "plotly": 30.3,
+          "exact": 45,
+          "byOurs": 45,
+          "byPlotly": 45
+        },
+        {
+          "row": "axis0.1",
+          "d": 106.3,
+          "h": 12,
+          "ours": 7.6,
+          "plotly": 6.4,
+          "exact": 0,
+          "byOurs": 0,
+          "byPlotly": 0
+        }
+      ],
+      "doomed": false,
+      "leastGuess": [1]
+    }
+  },
+  {
+    "story": "Forward Syntax/First Fit/LabelRecordHidden",
+    "specs": 4,
+    "literal": 4,
+    "pick": [3],
+    "passed": true,
+    "solve": {
+      "rows": {
+        "0": ["axis0.0"]
+      },
+      "first": [3],
+      "firstSame": true,
+      "fixed": [3],
+      "fixedLayouts": 2,
+      "fixedHow": "settles",
+      "fixedSame": true,
+      "fixedPasses": true,
+      "ordered": [3],
+      "orderedLayouts": 2,
+      "orderedSame": true,
+      "predict": {
+        "agree": 7,
+        "disagree": 2,
+        "misses": [
+          [[0], [2], "axis0.0", false, true],
+          [[1], [2], "axis0.0", false, true]
+        ]
+      },
+      "certified": [3],
+      "certifiedLayouts": 2,
+      "certifiedSame": true,
+      "thresholds": [
+        {
+          "row": "axis0.0",
+          "d": 11.8,
+          "h": 12,
+          "ours": null,
+          "plotly": 45.4,
+          "exact": "hidden",
+          "byOurs": "hidden",
+          "byPlotly": 90
+        }
+      ],
+      "doomed": false,
+      "leastGuess": [3]
+    }
+  },
+  {
+    "story": "Forward Syntax/First Fit/NonePasses",
+    "specs": 2,
+    "literal": 2,
+    "pick": [1],
+    "passed": false
+  },
+  {
+    "story": "Forward Syntax/First Fit/SparklineNarrow",
+    "specs": 2,
+    "literal": 2,
+    "pick": [1],
+    "passed": true
+  },
+  {
+    "story": "Forward Syntax/First Fit/SparklineWide",
+    "specs": 2,
+    "literal": 1,
+    "pick": [0],
+    "passed": true
+  },
+  {
+    "story": "Forward Syntax/First Fit/TwoChoices",
+    "specs": 4,
+    "literal": 2,
+    "pick": [0, 1],
+    "passed": true
+  },
+  {
+    "story": "Engine Note/First Fit/AutoGroupedWithY",
+    "specs": 48,
+    "literal": 37,
+    "pick": [3, 0, 0],
+    "passed": true,
+    "solve": {
+      "rows": {
+        "0": ["axis0.0"],
+        "1": ["axis0.1"],
+        "2": ["axis1.0"]
+      },
+      "first": [2, 0, 0],
+      "firstSame": false,
+      "fixed": [2, 0, 1],
+      "fixedLayouts": 3,
+      "fixedHow": "settles",
+      "fixedSame": false,
+      "fixedPasses": false,
+      "ordered": [3, 0, 0],
+      "orderedLayouts": 13,
+      "orderedSame": true,
+      "predict": {
+        "agree": 309,
+        "disagree": 3,
+        "misses": [
+          [[0, 3, 1], [0, 3, 2], "axis1.0", false, true],
+          [[3, 0, 0], [3, 0, 2], "axis1.0", false, true],
+          [[3, 0, 1], [3, 0, 2], "axis1.0", false, true]
+        ]
+      },
+      "certified": [3, 0, 0],
+      "certifiedLayouts": 13,
+      "certifiedSame": true,
+      "thresholds": [
+        {
+          "row": "axis0.0",
+          "d": 18.8,
+          "h": 12,
+          "ours": 48.1,
+          "plotly": 32.5,
+          "exact": 90,
+          "byOurs": 90,
+          "byPlotly": 45
+        },
+        {
+          "row": "axis0.1",
+          "d": 99.3,
+          "h": 12,
+          "ours": 8.1,
+          "plotly": 6.9,
+          "exact": 0,
+          "byOurs": 0,
+          "byPlotly": 0
+        },
+        {
+          "row": "axis1.0",
+          "d": 13.8,
+          "h": 12,
+          "ours": null,
+          "plotly": 41.1,
+          "exact": "hidden",
+          "byOurs": "hidden",
+          "byPlotly": 45
+        }
+      ],
+      "doomed": false,
+      "leastGuess": [3, 3, 0]
+    }
+  },
+  {
+    "story": "Engine Note/First Fit/AutoGroupedWithYShort",
+    "specs": 48,
+    "literal": 48,
+    "pick": [3, 3, 1],
+    "passed": false,
+    "solve": {
+      "rows": {
+        "0": ["axis0.0"],
+        "1": ["axis0.1"],
+        "2": ["axis1.0"]
+      },
+      "first": [2, 0, 1],
+      "firstSame": false,
+      "fixed": [2, 0, 1],
+      "fixedLayouts": 2,
+      "fixedHow": "settles",
+      "fixedSame": false,
+      "fixedPasses": false,
+      "ordered": null,
+      "orderedLayouts": 16,
+      "orderedSame": true,
+      "predict": {
+        "agree": 312,
+        "disagree": 0,
+        "misses": []
+      },
+      "certified": null,
+      "certifiedLayouts": 16,
+      "certifiedSame": true,
+      "thresholds": [
+        {
+          "row": "axis0.0",
+          "d": 18.8,
+          "h": 12,
+          "ours": 48.1,
+          "plotly": 32.5,
+          "exact": 90,
+          "byOurs": 90,
+          "byPlotly": 45
+        },
+        {
+          "row": "axis0.1",
+          "d": 99.3,
+          "h": 12,
+          "ours": 8.1,
+          "plotly": 6.9,
+          "exact": 0,
+          "byOurs": 0,
+          "byPlotly": 0
+        },
+        {
+          "row": "axis1.0",
+          "d": 6.6,
+          "h": 12,
+          "ours": null,
+          "plotly": 61.0,
+          "exact": "hidden",
+          "byOurs": "hidden",
+          "byPlotly": 90
+        }
+      ],
+      "doomed": true,
+      "leastGuess": [3, 3, 1]
+    }
+  },
+  {
+    "story": "Engine Note/First Fit/AutoGroupedWithYTall",
+    "specs": 48,
+    "literal": 25,
+    "pick": [2, 0, 0],
+    "passed": true,
+    "solve": {
+      "rows": {
+        "0": ["axis0.0"],
+        "1": ["axis0.1"],
+        "2": ["axis1.0"]
+      },
+      "first": [2, 0, 0],
+      "firstSame": true,
+      "fixed": [2, 0, 0],
+      "fixedLayouts": 2,
+      "fixedHow": "settles",
+      "fixedSame": true,
+      "fixedPasses": true,
+      "ordered": [2, 0, 0],
+      "orderedLayouts": 7,
+      "orderedSame": true,
+      "predict": {
+        "agree": 310,
+        "disagree": 2,
+        "misses": [
+          [[2, 0, 0], [2, 0, 1], "axis1.0", true, false],
+          [[2, 0, 2], [2, 0, 1], "axis1.0", true, false]
+        ]
+      },
+      "certified": [2, 0, 0],
+      "certifiedLayouts": 5,
+      "certifiedSame": true,
+      "thresholds": [
+        {
+          "row": "axis0.0",
+          "d": 18.8,
+          "h": 12,
+          "ours": 48.1,
+          "plotly": 32.5,
+          "exact": 90,
+          "byOurs": 90,
+          "byPlotly": 45
+        },
+        {
+          "row": "axis0.1",
+          "d": 99.3,
+          "h": 12,
+          "ours": 8.1,
+          "plotly": 6.9,
+          "exact": 0,
+          "byOurs": 0,
+          "byPlotly": 0
+        },
+        {
+          "row": "axis1.0",
+          "d": 23.8,
+          "h": 12,
+          "ours": 36.1,
+          "plotly": 26.8,
+          "exact": 0,
+          "byOurs": 0,
+          "byPlotly": 0
+        }
+      ],
+      "doomed": false,
+      "leastGuess": [3, 3, 0]
+    }
+  },
+  {
+    "story": "Engine Note/First Fit/AutoGroupedWithYWide",
+    "specs": 48,
+    "literal": 13,
+    "pick": [1, 0, 0],
+    "passed": true,
+    "solve": {
+      "rows": {
+        "0": ["axis0.0"],
+        "1": ["axis0.1"],
+        "2": ["axis1.0"]
+      },
+      "first": [1, 0, 0],
+      "firstSame": true,
+      "fixed": [1, 0, 0],
+      "fixedLayouts": 2,
+      "fixedHow": "settles",
+      "fixedSame": true,
+      "fixedPasses": true,
+      "ordered": [1, 0, 0],
+      "orderedLayouts": 7,
+      "orderedSame": true,
+      "predict": {
+        "agree": 310,
+        "disagree": 2,
+        "misses": [
+          [[2, 0, 0], [2, 0, 1], "axis1.0", true, false],
+          [[2, 0, 2], [2, 0, 1], "axis1.0", true, false]
+        ]
+      },
+      "certified": [1, 0, 0],
+      "certifiedLayouts": 5,
+      "certifiedSame": true,
+      "thresholds": [
+        {
+          "row": "axis0.0",
+          "d": 58.8,
+          "h": 12,
+          "ours": 13.8,
+          "plotly": 11.5,
+          "exact": 45,
+          "byOurs": 45,
+          "byPlotly": 45
+        },
+        {
+          "row": "axis0.1",
+          "d": 259.3,
+          "h": 12,
+          "ours": 3.1,
+          "plotly": 2.6,
+          "exact": 0,
+          "byOurs": 0,
+          "byPlotly": 0
+        },
+        {
+          "row": "axis1.0",
+          "d": 23.8,
+          "h": 12,
+          "ours": 36.1,
+          "plotly": 26.8,
+          "exact": 0,
+          "byOurs": 0,
+          "byPlotly": 0
+        }
+      ],
+      "doomed": false,
+      "leastGuess": [3, 3, 0]
+    }
+  },
+  {
+    "story": "Engine Note/First Fit/CaptionsAxesAngle",
+    "specs": 8,
+    "literal": 4,
+    "pick": [0, 1, 1],
+    "passed": true
+  },
+  {
+    "story": "Engine Note/First Fit/CaptionsAxesAngleWide",
+    "specs": 8,
+    "literal": 1,
+    "pick": [0, 0, 0],
+    "passed": true
+  },
+  {
+    "story": "Engine Note/First Fit/PerItem4",
+    "specs": 16,
+    "literal": 16,
+    "pick": [1, 1, 1, 1],
+    "passed": false
+  },
+  {
+    "story": "Engine Note/First Fit/PerItem4Fits",
+    "specs": 16,
+    "literal": 1,
+    "pick": [0, 0, 0, 0],
+    "passed": true
+  },
+  {
+    "story": "Engine Note/First Fit/PerItem6",
+    "specs": 64,
+    "literal": 64,
+    "pick": [1, 1, 1, 1, 1, 1],
+    "passed": false
+  },
+  {
+    "story": "Engine Note/First Fit/PerItem8",
+    "specs": 256,
+    "literal": 256,
+    "pick": [1, 1, 1, 1, 1, 1, 1, 1],
+    "passed": false
+  },
+  {
+    "story": "Vega-Lite/Grouped Bar chart (Multiple Measure with Repeat)/Default",
+    "specs": 4,
+    "literal": 2,
+    "pick": [1],
+    "passed": true,
+    "solve": {
+      "rows": {
+        "0": ["axis0.0"]
+      },
+      "first": [1],
+      "firstSame": true,
+      "fixed": [1],
+      "fixedLayouts": 2,
+      "fixedHow": "settles",
+      "fixedSame": true,
+      "fixedPasses": true,
+      "ordered": [1],
+      "orderedLayouts": 2,
+      "orderedSame": true,
+      "predict": {
+        "agree": 9,
+        "disagree": 0,
+        "misses": []
+      },
+      "certified": [1],
+      "certifiedLayouts": 2,
+      "certifiedSame": true,
+      "thresholds": [
+        {
+          "row": "axis0.0",
+          "d": 51.4,
+          "h": 12,
+          "ours": 15.8,
+          "plotly": 13.1,
+          "exact": 45,
+          "byOurs": 45,
+          "byPlotly": 45
+        }
+      ],
+      "doomed": false,
+      "leastGuess": [3]
+    }
+  }
+]
