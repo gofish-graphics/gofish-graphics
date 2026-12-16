@@ -1,4 +1,4 @@
-<div style="margin: 20px; font-family: system-ui, -apple-system, sans-serif; max-width: 1400px;"><h1 style="font-size: 22px; margin: 0px 0px 4px;">Build-in animations: prototype
+<h1 style="font-size: 22px; margin: 0px 0px 4px;">Build-in animations: prototype
 </h1><p style="font-size: 14px; color: rgb(68, 68, 68); margin: 0px 0px 12px; max-width: 900px;">The syntax of sketches/build-in, running. `time.*` says WHEN (stagger, parallel), `animation.*` says WHAT (grow, fadeIn, wipe, …). Chained: an operator's .transition({ enter }) arranges its children in time and a mark's .transition({ enter }) says how it looks as it enters. Selection: .layer(chart(selectAll(...)).flow(time.stagger(...)).mark(time.transition({ enter }))). Both are read by one core: a small time layout, one clock per chart, and paint-time patches (layout runs once). Hold a build still with the render options { playing: false, at: &lt;ms&gt; }. Under an arrangement, a mark with no effect of its own fades in (the #892 default).
 </p><button style="font-size: 14px; padding: 6px 14px; margin-bottom: 16px;">Replay all
 </button><h2 style="font-size: 18px; margin: 28px 0px 8px; border-bottom: 1px solid rgb(221, 221, 221); padding-bottom: 4px;">1. All bars grow at once
@@ -1566,4 +1566,4 @@ enter: Animation.wipe({ from: "left", duration: "days" }),
 </li><li>Polar or radial grow: a mark in a polar coord lowers to a path, which a grow cannot collapse yet.
 </li><li>A total budget for a stagger (3c's OPEN line): not built.
 </li><li>Labels riding the growing bar's end (#894): a label waits until its bar has arrived, then appears.
-</li></ul></div>
+</li></ul>
