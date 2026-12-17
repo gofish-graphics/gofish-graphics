@@ -177,9 +177,17 @@
       .toc-btn {
         max-width: 100%;
         overflow: hidden;
-        text-overflow: ellipsis;
+      }
+      /* "Directory" whole; the room's name after it is what gives way */
+      .toc-btn > span {
+        display: inline-flex;
+        min-width: 0;
       }
       .toc-btn .toc-here {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: pre;
         font-family: "Spline Sans Mono", monospace;
         font-weight: 500;
         font-size: 12.5px;
@@ -1013,13 +1021,6 @@
       @media (max-width: 640px) {
         .directory .dir-review {
           display: none;
-        }
-        .arrows-mode .am-label {
-          display: none;
-        }
-        .arrows-mode button {
-          padding: 5px 6px;
-          font-size: 11px;
         }
       }
       .map-tools {
@@ -2575,7 +2576,9 @@
           aria-expanded="false"
           aria-controls="toc-panel"
         >
-          Directory<span class="toc-here" id="toc-here"></span>
+          <!-- one flex item, so the button's gap falls only before the
+               chevron, not before the colon -->
+          <span>Directory<span class="toc-here" id="toc-here"></span></span>
         </button>
         <div
           class="toc-panel"
@@ -2584,20 +2587,6 @@
           aria-label="The directory: the museum's places and rooms"
           hidden
         ></div>
-      </div>
-      <!-- for review: the three ways of showing where the keys go -->
-      <div
-        class="grouping arrows-mode"
-        id="arrows-mode"
-        role="group"
-        aria-label="Arrows, for review"
-      >
-        <span class="am-label">Arrows</span>
-        <span class="seg"
-          ><button type="button" data-mode="floor">Floor</button
-          ><button type="button" data-mode="air">Air</button
-          ><button type="button" data-mode="sign">Sign</button></span
-        >
       </div>
       <input
         class="search"
@@ -3930,14 +3919,16 @@
           // ask for WebGL once, quietly, before three would log its failure
           const probe = document.createElement("canvas");
           const gl = probe.getContext("webgl2") || probe.getContext("webgl");
-          if (!gl) throw new Error("WebGL is not available");
+          if (!gl)
+            throw Object.assign(new Error("WebGL is not available"), {
+              noWebGL: true,
+            });
           gl.getExtension("WEBGL_lose_context")?.loseContext();
           T = await import(THREE_URL);
           const fonts = await fontsLoaded(); // signs use the page's fonts
           if (LITE) return;
           initRenderer();
           buildScene();
-          placeArrows();
           buildDoorKeys();
           C3.ready = true;
           await litLight();
@@ -3954,7 +3945,12 @@
               },
               () => {}
             );
-        })());
+        })().catch((err) => {
+          // A broken build is an error, logged before the lite fallback;
+          // a browser without WebGL is not (the lite atrium is for it).
+          if (!err?.noWebGL) console.error("The 3D atrium failed:", err);
+          throw err;
+        }));
       }
       function fontsLoaded() {
         const faces = [
@@ -3988,7 +3984,6 @@
       function rebuildScene() {
         disposeTree(C3.scene);
         buildScene();
-        placeArrows();
         buildDoorKeys();
         litLight();
         loadArts();
@@ -4036,7 +4031,6 @@
         c.aspect = G.vw / G.vh;
         c.fov = G.vfov;
         c.updateProjectionMatrix();
-        if (C3.ready) placeArrows(); // (each in view at this size)
         requestRender();
       }
       function teardown3D() {
@@ -7918,7 +7912,7 @@
           if (reduceMotion || Math.abs(dp) < 0.04) cam.pitch = cam.pitchTarget;
           else cam.pitch += dp * k;
           applyCam();
-          if (Math.abs(turn(G.stand.yaw, cam.yaw)) > 25)
+          if (Math.abs(turn((PLACES()[state.at] || G.stand).yaw, cam.yaw)) > 25)
             hint.classList.add("gone");
           if (cam.yaw === cam.yawTarget && cam.pitch === cam.pitchTarget) {
             lastTick = 0;
@@ -8066,14 +8060,9 @@
       // a wing's word, as its rooms' group is named
       const wingWord = (at) => G.wings?.[at]?.word || "upper";
       // ---- the arrows: where each key goes from here ----
-      // Shown one of three ways, for review (the top strip's switch):
-      // painted on the floor along each way, hovering over it facing the
-      // eye, or on the directory board. Each arrow is a target: a click
-      // makes its key's move.
-      const ARROW_MODES = ["floor", "air", "sign"];
-      let arrowsMode = ARROW_MODES.includes(window.__arrows)
-        ? window.__arrows
-        : "sign";
+      // On the directory board, on the face toward the visitor: each
+      // group's head marks the key to its rooms, the foot the others. Each
+      // arrow is a target: a click makes its key's move.
       // the moves of the keys from a place, each with its word
       const groupWord = (floor) =>
         data.groups.find((g) => g.floor === floor)?.word;
@@ -8120,8 +8109,7 @@
       // the foot.
       function signMarks(face) {
         const at = state.at;
-        if (arrowsMode !== "sign" || (face === "front") !== (at === "landing"))
-          return null;
+        if ((face === "front") !== (at === "landing")) return null;
         const heads = {},
           foot = [];
         for (const k of keyArrows(at)) {
@@ -8151,241 +8139,6 @@
         }
         requestRender();
       }
-      // the painted and the hovering arrows: a picture of each
-      function arrowPicture(kind, dir, word, stretch = 1) {
-        if (kind === "floor") {
-          // paint on the floor, long, as the eye sees it foreshortened
-          const W = 256,
-            H = Math.round(300 * stretch);
-          const [c, x] = canvas2d(W, H);
-          x.scale(1, stretch);
-          x.fillStyle = "rgba(252, 246, 230, 0.93)";
-          x.strokeStyle = "rgba(70, 48, 22, 0.55)";
-          x.lineWidth = 8;
-          drawArrow(x, dir, W / 2, 96, 170);
-          x.stroke();
-          x.fill();
-          let sz = 64;
-          x.font = BOARD_FONT.word(sz);
-          const m = x.measureText(word).width;
-          if (m > W - 16) sz = Math.floor((sz * (W - 16)) / m);
-          x.font = BOARD_FONT.word(sz);
-          x.textAlign = "center";
-          x.lineJoin = "round";
-          x.lineWidth = 6;
-          x.strokeText(word, W / 2, 262);
-          x.fillText(word, W / 2, 262);
-          return c;
-        }
-        // a card, hovering: dark, the arrow gold, the word cream
-        const [c, x] = canvas2d(560, 180);
-        x.fillStyle = "rgba(40, 34, 28, 0.86)";
-        x.beginPath();
-        x.roundRect(4, 4, 552, 172, 30);
-        x.fill();
-        x.strokeStyle = "rgba(242, 193, 90, 0.8)";
-        x.lineWidth = 4;
-        x.stroke();
-        x.fillStyle = "#f2c15a";
-        drawArrow(x, dir, 96, 90, 120);
-        x.fill();
-        let sz = 70;
-        x.font = BOARD_FONT.word(sz);
-        const m = x.measureText(word).width;
-        if (m > 380) sz = Math.floor((sz * 380) / m);
-        x.font = BOARD_FONT.word(sz);
-        x.fillStyle = "#fbf3e1";
-        x.textBaseline = "middle";
-        x.fillText(word, 168, 94);
-        return c;
-      }
-      // Each place's arrows, along the way each key walks: as near as can
-      // be while still in the place's own view at this screen's size, and
-      // clear of the board; a way that starts behind the view gets its
-      // arrow just behind the visitor.
-      function placeArrows() {
-        if (!C3.scene || !G.wings) return;
-        const S = C3.scene;
-        if (C3.arrows) {
-          disposeTree(C3.arrows.grp);
-          S.remove(C3.arrows.grp);
-        }
-        S.updateMatrixWorld(true);
-        const grp = new T.Group();
-        S.add(grp);
-        C3.arrows = { grp, items: [] };
-        C3.hits = C3.hits.filter((h) => !h.userData.arrow);
-        const ray = new T.Raycaster();
-        const board = C3.board?.mesh;
-        for (const at of Object.keys(KEYS)) {
-          const pl = PLACES()[at];
-          const eye = new T.Vector3(pl.x, at === "floor" ? 0 : STORY, pl.z);
-          const pitch = pl.pitch ?? STAND_PITCH;
-          // how far off a view (along `yaw`) a point is: [across, up] in
-          // degrees
-          const off = (p, yaw) => {
-            const dx = p.x - eye.x,
-              dz = p.z - eye.z;
-            const h = Math.hypot(dx, dz);
-            return [
-              ((yawOf(dx, dz) - yaw + 540) % 360) - 180,
-              deg(Math.atan2(p.y - eye.y, h)) - pitch,
-            ];
-          };
-          const inView = (p, mx, my, yaw) => {
-            const [ax, ay] = off(p, yaw);
-            return (
-              Math.abs(ax) < G.hfov / 2 - mx && Math.abs(ay) < G.vfov / 2 - my
-            );
-          };
-          const hidden = (p) => {
-            if (!board) return false;
-            const d = p.clone().sub(eye);
-            const len = d.length();
-            ray.set(eye, d.normalize());
-            const h = ray.intersectObject(board, false)[0];
-            return h && h.distance < len;
-          };
-          for (const k of keyArrows(at)) {
-            let route;
-            if (k.to === "out") {
-              const o = G.outside;
-              const len = Math.hypot(o.x - pl.x, o.z - pl.z);
-              route = (d) => {
-                const t = Math.min(1, d / len);
-                return new T.Vector3(
-                  lerp(pl.x, o.x, t),
-                  STORY,
-                  lerp(pl.z, o.z, t)
-                );
-              };
-            } else {
-              const path = walkPath(
-                placeAt(at),
-                placeAt(k.to),
-                pl,
-                PLACES()[k.to] || pl
-              );
-              route = (d) => {
-                const q = path(clamp(d / path.len, 0, 1));
-                return new T.Vector3(q.x, q.y, q.z);
-              };
-            }
-            const make = (kind) => {
-              // (on a flight, over the treads' backs, a riser above their
-              // noses)
-              const lift = kind === "floor" ? -1.7 * U + 4 : -1.4 * U;
-              // (clear of the view's foot, where the hint and the map are)
-              // in the place's own view if it can be; else (a way that
-              // sets off behind or aside) in the view turned to face it
-              let d = null,
-                yaw = pl.yaw;
-              const find = () => {
-                for (
-                  let dd = (kind === "floor" ? 2.5 : 4.5) * U;
-                  dd <= 16 * U && d == null;
-                  dd += 0.25 * U
-                ) {
-                  const p = route(dd).add(new T.Vector3(0, lift, 0));
-                  if (kind === "floor" && route(dd - 20).y !== route(dd + 20).y)
-                    p.y += 0.2 * U;
-                  if (
-                    inView(p, kind === "floor" ? 4 : 6.5, 13, yaw) &&
-                    !hidden(p)
-                  )
-                    d = dd;
-                }
-              };
-              find();
-              if (d == null) {
-                const q = route(4 * U);
-                yaw = yawOf(q.x - eye.x, q.z - eye.z);
-                find();
-              }
-              const behind = d == null;
-              d ??= 3 * U;
-              const p = route(d).add(new T.Vector3(0, lift, 0));
-              if (kind === "floor" && route(d - 20).y !== route(d + 20).y)
-                p.y += 0.2 * U;
-              let mesh;
-              if (kind === "floor") {
-                // laid on the way (tilted down a flight), upright to the eye
-                const a0 = route(d - 20),
-                  a1 = route(d + 20);
-                const slope = Math.atan2(
-                  a0.y - a1.y,
-                  Math.hypot(a1.x - a0.x, a1.z - a0.z)
-                );
-                const dist = Math.hypot(p.x - eye.x, p.z - eye.z);
-                const view = Math.atan2(eye.y - p.y, dist) + slope;
-                const stretch = behind
-                  ? 1.6
-                  : clamp(0.55 / Math.max(0.05, Math.sin(view)), 1, 5);
-                const c = arrowPicture("floor", k.dir, k.word, stretch);
-                const w = clamp(0.12 * dist, 1.3 * U, 1.7 * U);
-                mesh = quadMesh(
-                  w,
-                  (w * c.height) / c.width,
-                  decal(texture(c, S), { fog: false, toneMapped: false })
-                );
-                mesh.rotation.order = "YXZ";
-                mesh.rotation.set(-Math.PI / 2 - slope, -rad(yaw), 0);
-              } else {
-                const c = arrowPicture("air", k.dir, k.word);
-                mesh = new T.Sprite(
-                  new T.SpriteMaterial({
-                    map: texture(c, S),
-                    transparent: true,
-                    depthWrite: false,
-                    // over the railings that cross it (placed clear of
-                    // the board, and shown only at its own place)
-                    depthTest: false,
-                    fog: false,
-                    toneMapped: false,
-                  })
-                );
-                // about the same size to the eye, near or far
-                const w = 0.15 * p.distanceTo(eye);
-                mesh.scale.set(w, (w * c.height) / c.width, 1);
-              }
-              mesh.position.copy(p);
-              mesh.userData.exact = true;
-              mesh.userData.arrow = { at, to: k.to, kind };
-              mesh.renderOrder = 3;
-              mesh.visible = false;
-              grp.add(mesh);
-              C3.hits.push(mesh);
-              C3.arrows.items.push(mesh);
-            };
-            make("floor");
-            make("air");
-          }
-        }
-        showArrows();
-      }
-      // only the arrows of the way shown, from where the visitor is
-      function showArrows() {
-        paintBoardFaces();
-        if (!C3.arrows) return;
-        const lit = C3.moveFocus || C3.hover;
-        for (const m of C3.arrows.items) {
-          const u = m.userData.arrow;
-          m.visible = u.kind === arrowsMode && u.at === state.at;
-          const on = lit === ":" + u.to;
-          m.material.opacity = on ? 1 : 0.9;
-          const s = on ? 1.1 : 1;
-          m.userData.s0 ||= m.scale.clone();
-          m.scale.copy(m.userData.s0).multiplyScalar(s);
-        }
-        requestRender();
-      }
-      function setArrowsMode(mode) {
-        arrowsMode = mode;
-        for (const b of document.querySelectorAll("#arrows-mode button"))
-          b.setAttribute("aria-pressed", String(b.dataset.mode === mode));
-        showArrows();
-      }
-
       // what the pointer says over a move, and its key's label
       const moveTip = (to) =>
         to === "floor"
@@ -8516,10 +8269,34 @@
           if (shown) showAtriumAt();
         }
       }
+      // the keys' moves from a place, in words: "Down arrow: landing."
+      const KEY_NAME = {
+        up: "Up arrow",
+        down: "Down arrow",
+        left: "Left arrow",
+        right: "Right arrow",
+      };
+      const keyWords = (at) =>
+        Object.entries(KEYS[at] || {})
+          .map(
+            ([dir, to]) =>
+              `${KEY_NAME[dir]}: ${
+                to === "landing"
+                  ? at === "floor"
+                    ? "back up to the landing"
+                    : "landing"
+                  : to === "floor"
+                    ? "down to the atrium"
+                    : isWing(to)
+                      ? `${wingWord(to)} wing`
+                      : "out to the entrance"
+              }.`
+          )
+          .join(" ");
       // what the hint, the moves' keys and the map say depends on the place
       function markPlace() {
         document.body.dataset.at = state.at;
-        showArrows();
+        paintBoardFaces();
         const to = new Set(Object.values(MOVES[state.at] || {}));
         for (const k of document.querySelectorAll("[data-move]")) {
           k.hidden = !to.has(k.dataset.move);
@@ -8527,13 +8304,20 @@
         }
         for (const k of document.querySelectorAll("[data-board]"))
           k.hidden = state.at !== "landing";
-        // (the arrows show where each key goes; the line says only how)
-        hint.querySelector(".wide").textContent =
-          "Arrow keys walk where the arrows point. Pick a door to go in. Drag, or Q and E, to turn.";
-        hint.querySelector(".narrow").textContent =
-          "Tap an arrow or a door. Drag to turn.";
-        hint.classList.toggle("on-landing", state.at === "landing");
-        if (state.at === "landing") hint.classList.remove("gone");
+        // On the landing the board's arrows show where each key goes, and
+        // the line says only how. Elsewhere the board is behind or beside
+        // the visitor, so the line names the keys' moves in words.
+        const landing = state.at === "landing";
+        hint.querySelector(".wide").textContent = landing
+          ? "Arrow keys walk where the sign's arrows point. Pick a door or a room on the sign to go in. Drag, or Q and E, to turn."
+          : `${keyWords(state.at)} Pick a door to go in. Drag, or Q and E, to turn.`;
+        hint.querySelector(".narrow").textContent = landing
+          ? "Tap an arrow or a room on the sign. Drag to turn."
+          : state.at === "floor"
+            ? "Tap a door, or the stairs to go up. Drag to turn."
+            : "Tap a door, the floor below, the stairs or the way across. Drag to turn.";
+        hint.classList.toggle("on-landing", landing);
+        hint.classList.remove("gone");
         if (map.open) markMap();
       }
       // an input during the descent ends it at once, and does nothing else
@@ -8577,15 +8361,6 @@
             const u = hit.object.userData;
             if (u.room) return u.room;
             if (u.board) return state.at === "landing" ? "@" + u.board : null;
-            if (u.arrow) {
-              if (
-                u.arrow.at === state.at &&
-                u.arrow.kind === arrowsMode &&
-                hit.object.visible
-              )
-                return ":" + u.arrow.to;
-              continue;
-            }
             if (u.sign) {
               const m = C3.board?.marks?.[u.sign.face];
               const k =
@@ -8710,7 +8485,6 @@
         for (const [thing, glow] of Object.entries(C3.moveGlows || {}))
           glow.visible =
             lit?.[0] === ":" && MOVES[state.at]?.[thing] === lit.slice(1);
-        showArrows();
       }
       // The canvas is not keyboard accessible, so each doorway has a visually
       // hidden button, in order around the atrium: focus turns to face the
@@ -11630,9 +11404,6 @@
         );
         $("walk-in").addEventListener("click", walkIn);
         $("shuffle").addEventListener("click", shuffleEntrance);
-        for (const b of document.querySelectorAll("#arrows-mode button"))
-          b.addEventListener("click", () => setArrowsMode(b.dataset.mode));
-        setArrowsMode(arrowsMode);
         bindIndex();
         if (innerWidth <= 640) searchInput.placeholder = "Search";
       }
