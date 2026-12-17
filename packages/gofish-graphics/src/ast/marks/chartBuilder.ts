@@ -1,5 +1,5 @@
 import { Frontend } from "gofish-ir";
-import { checkScalesShape, type Scales } from "../scaleScopes";
+import { checkScales, type Scales } from "../scaleScopes";
 import { GoFishNode, type Background } from "../_node";
 import { checkLengths, type LengthValue } from "../length";
 import { CoordinateTransform } from "../coordinateTransforms/coord";
@@ -1269,8 +1269,7 @@ export function chart<T>(
     );
   // A null or undefined `scales` is no option.
   if (opts?.scales != null) {
-    checkScalesShape(opts.scales, "chart");
-    Frontend.checkOption("Scales", opts.scales, "chart({ scales })");
+    checkScales(opts.scales, "chart", "chart({ scales })");
   }
   return new ChartBuilder<any, any>({
     data: resolvedData,

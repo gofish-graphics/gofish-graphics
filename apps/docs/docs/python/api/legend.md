@@ -63,6 +63,11 @@ With no `"legend"` in the field's entry, the field gets the member its
 scale's kind gives. `"legend": False` draws none, and the marks keep their
 colors and sizes.
 
+A field that drives both a color and a length (a stream colored by its
+lengths) takes one member: the color draws it when it is a color's member,
+and the length when it is `Legend.bracket()`. Each draws its default where
+the member is of the other kind.
+
 ```python
 chart(
     rows,

@@ -25,7 +25,7 @@
 import { Frontend } from "gofish-ir";
 import { GoFishNode } from "../_node";
 import type { ColorUnit } from "../_node";
-import type { Legend } from "../../families/legend";
+import type { Bracket, Legend } from "../../families/legend";
 import type { Scales, ScaleEntry } from "../scaleScopes";
 import { chart, RenderableBuilder } from "../marks/chartBuilder";
 import { layer, rect } from "../marks/chart";
@@ -94,6 +94,22 @@ export function legendSlot(
  *  swatches for a palette. */
 export const defaultColorMember = (unit: ColorUnit): Legend =>
   unit.scaleFn !== undefined ? { kind: "ramp" } : { kind: "swatches" };
+
+/** The member a color scale's legend draws for what its field's `scales`
+ *  entry states: the member stated, or the default where none is, or where
+ *  it is a length's (`Legend.bracket()`), which the field's length draws
+ *  when the field drives one too. */
+export const colorMember = (stated: Legend | undefined, unit: ColorUnit) =>
+  stated === undefined || stated.kind === "bracket"
+    ? defaultColorMember(unit)
+    : stated;
+
+/** The member a length's legend draws for what its field's `scales` entry
+ *  states: the `Legend.bracket()` stated, else the default one, also where
+ *  a color's member is stated, which the field's color draws when the
+ *  field drives one too. */
+export const lengthMember = (stated: Legend | undefined): Bracket =>
+  stated?.kind === "bracket" ? stated : { kind: "bracket" };
 
 /** The name a scale's rows are read under: the first column its values
  *  were read from, else the first name it answers to. Undefined for a
@@ -429,7 +445,7 @@ export async function captionNode(
  *  member's `title` names the amount, as "20 fish"; omitted, the scale's
  *  own title, `inferred`, does; `false` leaves the amount alone. */
 export async function lengthMemberNode(
-  member: Legend,
+  member: Bracket,
   scale: {
     dim: 0 | 1;
     amount: number;
@@ -438,11 +454,6 @@ export async function lengthMemberNode(
     inferred: string | undefined;
   }
 ): Promise<GoFishNode> {
-  if (member.kind !== "bracket")
-    throw new Error(
-      `[gofish] Legend.${member.kind}() draws a color; a length with no ` +
-        `origin is drawn as Legend.bracket().`
-    );
   const title =
     member.title === false ? undefined : (member.title ?? scale.inferred);
   const amount = fmtNum(scale.amount);

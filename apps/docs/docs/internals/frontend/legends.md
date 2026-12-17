@@ -123,13 +123,15 @@ stacked bar chart lists its last series first, the one at the top of each bar. T
 reads the legend.
 
 A continuous (gradient) colorbar is a continuous value axis, so it grows upward:
-the domain max is at the top. Its bands are listed from the top, each showing the
-value at its center, and each tick sits `valueToPx(v)` above the bar's base.
+the domain max is at the top. `Legend.ramp()` draws it as two charts that share
+the position along the strip (`rampNode`): a scatter of the rows of
+`domain(field).sample(40)`, each a short rect filled through the scale, and a
+scatter of the rows of `domain(field).ticks(5)`, each a tick and its label.
 
 ### The constraints
 
-The legends of a block are one node (`blockNode`): a `Spread` down the screen
-for a block beside the box (14 px apart, start-aligned, or end-aligned on the
+The legends of a block are one node (`blockNode`): a `layer` whose legends are
+seated by `distribute` and `align`, down the screen for a block beside the box (14 px apart, start-aligned, or end-aligned on the
 left so it hugs the box), or across it for one above or below (24 px apart,
 aligned at their tops). A block title, if any, is its first item. The ring is
 wired with three constraints, and **the order matters** because the first one
@@ -185,7 +187,12 @@ rendered with no `chart()` (`gofish(container, {}, node)`, or a combinator's
 its color legend is still drawn. A member stated under the measure's name
 (`scales: { count: { legend: Legend.bracket() } }`) draws an entry anyway,
 and `legend: false` there drops it. A length scale is found under the names
-of its measure (`spaceUnit`).
+its unit answers to as a key of `scales` (`lengthScales`' `names`: a declared
+unit's name, else its column's), then the names of its measure (`spaceUnit`).
+A member of the other kind stated for a field that also drives a color (a
+`Legend.ramp()`) is the color's: the entry draws its default bracket
+(`lengthMember`), as the color draws its default for a `Legend.bracket()`
+(`colorMember`).
 
 Each length scale gets one entry (`lengthMemberNode`, which draws
 `bracketNode`): a thin bracket, a line with a short tick at each end, and one
@@ -239,7 +246,8 @@ open too.
 
 `domain(field)` (`legends/domainSource.ts`) is a chart's data read off a
 scale: one row per value of a palette in the scale's order, or for a gradient
-`.ticks(n)` (d3's ticks over the domain, about 10 by default) or `.sample(n)`
+`.ticks(n)` (round values inside the domain on the unit's steps, as an axis
+over it ticks: `ticksIn`, about 10 by default) or `.sample(n)`
 (n values from the bottom of the domain to its top). A row holds the value
 under the field's name, typed as the field is. Such a chart, and
 `legend(field)`, resolve at build time to an empty stand-in (`lateNode`). The

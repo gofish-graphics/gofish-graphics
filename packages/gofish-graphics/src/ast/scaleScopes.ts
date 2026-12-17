@@ -32,6 +32,7 @@
 // error, and so is a key that names a column in a declared unit, and a
 // plain column named as a unit it is not in.
 
+import { Frontend } from "gofish-ir";
 import {
   isCONTINUOUS,
   unitKeyOf,
@@ -212,6 +213,37 @@ export const checkScalesShape = (scales: unknown, where: string): void => {
         );
     } else if (domain !== undefined) checkDomain(domain, `${at}.domain`);
   }
+};
+
+/** Whether a `legend` slot holds a node or a chart to draw in the member's
+ *  place: an instance of a class, where a `Legend` member is a `{ kind }`. */
+const holdsNode = (slot: unknown): boolean =>
+  typeof slot === "object" &&
+  slot !== null &&
+  Object.getPrototypeOf(slot) !== Object.prototype &&
+  typeof (slot as { kind?: unknown }).kind !== "string";
+
+/**
+ * Check a `scales` option: its shape ({@link checkScalesShape}), then its
+ * declared type (`Frontend.checkOption`), naming `at` where it was written.
+ * A legend that is a node is JS only: the declared type, which is the wire
+ * form, has none yet (TODO(#1322)), so it is left out of the type check
+ * and checked where it is drawn.
+ */
+export const checkScales = (scales: unknown, where: string, at: string) => {
+  checkScalesShape(scales, where);
+  const wire =
+    typeof scales === "object" && scales !== null && !Array.isArray(scales)
+      ? Object.fromEntries(
+          Object.entries(scales).map(([key, entry]) => {
+            if (!holdsNode((entry as ScaleEntry | undefined)?.legend))
+              return [key, entry];
+            const { legend: _node, ...rest } = entry as ScaleEntry;
+            return [key, rest];
+          })
+        )
+      : scales;
+  Frontend.checkOption("Scales", wire, at);
 };
 
 /** Check a `scales` entry's `domain` ({@link DomainStatement}). */

@@ -28,11 +28,11 @@
  * (they are the domains, fixed before it is made), so it adds no axis
  * demand, as an axis's ticks add none.
  */
-import { ticks as d3Ticks } from "d3-array";
 import { breadthFirst, type ColorUnit, GoFishNode } from "../_node";
 import { layer } from "../graphicalOperators/layer";
 import { setColumnTypes, type ColumnType } from "../schema";
 import { DEFAULT_AXIS_TICKS } from "../underlyingSpace";
+import { ticksIn } from "../steps";
 
 /** How a continuous scale's values are read as rows. */
 type Reading =
@@ -42,8 +42,9 @@ type Reading =
 /**
  * The rows of the scale that the scope around a chart owns for one key of
  * `scales`. A discrete scale gives one row per value, in the scale's order.
- * A continuous one gives rows at its ticks (`.ticks(n)`, about `n` nice
- * values inside the domain, by default about as many as an axis draws) or
+ * A continuous one gives rows at its ticks (`.ticks(n)`, about `n` round
+ * values inside the domain, on its unit's steps as an axis over it ticks,
+ * by default about as many as an axis draws) or
  * at `n` evenly spaced values from its low end to its high end
  * (`.sample(n)`). Each row holds the value under `name`, typed as the
  * column it was read from, so `fill: name` draws it through the scale.
@@ -91,7 +92,9 @@ export class DomainSource {
       kind: "ticks",
       count: DEFAULT_AXIS_TICKS.count,
     };
-    if (reading.kind === "ticks") return d3Ticks(lo, hi, reading.count);
+    // As an axis over the field ticks: on its unit's steps, if it has any.
+    if (reading.kind === "ticks")
+      return ticksIn(lo, hi, reading.count, scale.fieldType?.HasUnit?.steps);
     const step = (hi - lo) / (reading.count - 1);
     return Array.from({ length: reading.count }, (_, i) =>
       i === reading.count - 1 ? hi : lo + i * step

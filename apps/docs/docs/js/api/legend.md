@@ -71,6 +71,11 @@ kind gives. `legend: false` draws none, and the marks keep their colors and
 sizes. In place of a member, the slot also takes any node or chart, which is
 drawn where the member would be. A node in the slot has no wire form yet.
 
+A field that drives both a color and a length (a stream colored by its
+lengths) takes one member: the color draws it when it is a color's member,
+and the length when it is `Legend.bracket()`. Each draws its default where
+the member is of the other kind.
+
 ```ts
 chart(rows, {
   scales: {

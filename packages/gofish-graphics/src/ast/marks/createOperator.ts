@@ -998,7 +998,12 @@ export function tagCombinator<M extends object>(
 }
 
 export type DualModeOperator<Datum, Options> = {
-  (opts: Options): TranslatableOperator<Datum[], Datum[]>;
+  /** An operator whose options are all optional takes none (`group()`). */
+  (
+    ...opts: Partial<Options> extends Options
+      ? [opts?: Options]
+      : [opts: Options]
+  ): TranslatableOperator<Datum[], Datum[]>;
   (
     opts: Options,
     marks: MarkChild[] | Promise<MarkChild[]>
@@ -1384,11 +1389,12 @@ export function createOperator<Datum, Options extends Record<string, any>>(
     marks: MarkChild[] | Promise<MarkChild[]>
   ): NameableMark<Datum[]>;
   function dual(
-    given: Options,
+    given?: Options,
     marks?: MarkChild[] | Promise<MarkChild[]>
   ): TranslatableOperator<Datum[], Datum[]> | NameableMark<Datum[]> {
-    // A strategy kind used bare is read as its value from here on.
-    const opts = withKindValues(given);
+    // A strategy kind used bare is read as its value from here on. Options
+    // left out are none (`group()`).
+    const opts = withKindValues(given ?? ({} as Options));
     if (marks !== undefined) {
       // Combinator form: apply each mark to the same data d, then layout.
       const withChildren =

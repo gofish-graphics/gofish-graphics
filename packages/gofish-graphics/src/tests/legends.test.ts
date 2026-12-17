@@ -23,7 +23,10 @@ import {
   layer,
   group,
   Constraint,
+  Baseline,
+  typed,
 } from "../lib";
+import { DEGREE } from "../ast/measure";
 import { check, items, report, textsOf } from "./testHelpers";
 
 const DATA = [
@@ -622,6 +625,162 @@ async function main() {
         grouped[0][3] !== grouped[1][3],
       grouped
     );
+  }
+
+  console.log("\n# a node in a field's legend slot");
+  {
+    const keyed = (legend: object) =>
+      chart(DATA, {
+        w: 200,
+        h: 150,
+        ...legend,
+        scales: {
+          species: {
+            legend: chart(domain("species"))
+              .flow(spread({ dir: "y", spacing: 4 }))
+              .mark(text({ text: (d: any) => `${d.species}!` })),
+          },
+        },
+      } as any)
+        .flow(spread({ by: "lake", dir: "x" }), stack({ by: "species", dir: "y" }))
+        .mark(rect({ h: "count", fill: "species" }))
+        .toDisplayList({});
+    const listed = textsOf(await keyed({}));
+    check(
+      "a chart in the slot is drawn as the field's legend",
+      ["Bass!", "Trout!", "Perch!"].every((t) => listed.includes(t)),
+      listed
+    );
+    const hung = textsOf(await keyed({ legend: { example: true } }));
+    check(
+      "and beside an example",
+      ["Bass!", "Trout!", "Perch!"].every((t) => hung.includes(t)),
+      hung
+    );
+    let wrong = "";
+    try {
+      chart(DATA, { scales: { species: { legend: { title: "x" } } } } as any);
+    } catch (e) {
+      wrong = String(e);
+    }
+    check(
+      "a record that is no Legend member is still an error",
+      wrong.includes("species.legend"),
+      wrong
+    );
+  }
+
+  console.log("\n# a field that drives a color and a length states one member");
+  {
+    // `count` paints the bars and is their length in a stream, which has
+    // no origin, so the field has a ramp and a bracket. Each reads the
+    // member of its kind and draws its default for the other's.
+    const stream = (member: unknown) =>
+      chart(DATA, {
+        w: 200,
+        h: 150,
+        scales: { count: { legend: member } },
+      } as any)
+        .flow(
+          spread({ by: "lake", dir: "x" }),
+          stack({ by: "species", dir: "y", baseline: Baseline.middle() })
+        )
+        .mark(rect({ h: "count", fill: "count" }))
+        .toDisplayList({});
+    const ramp = await stream(Legend.ramp({ dir: "x" }));
+    check(
+      "Legend.ramp() draws the color's ramp, and the length its bracket",
+      items(ramp).filter((i) => i.kind === "rect" && i.h === 14).length ===
+        40 && textsOf(ramp).includes("10 count"),
+      textsOf(ramp)
+    );
+    const bracket = textsOf(await stream(Legend.bracket({ title: "fish" })));
+    check(
+      "Legend.bracket() titles the length's bracket, and the color draws its ramp",
+      bracket.includes("10 fish") && bracket.includes("30"),
+      bracket
+    );
+  }
+
+  console.log("\n# a length in a declared unit is keyed by the unit's name");
+  {
+    const kg = typed(
+      DATA.map(({ lake, species, count }) => ({ lake, species, v: count })),
+      { values: { v: "kg" } } as any
+    );
+    const stream = (options: object) =>
+      chart(kg, { w: 200, h: 150, ...options } as any)
+        .flow(
+          spread({ by: "lake", dir: "x" }),
+          stack({ by: "species", dir: "y", baseline: Baseline.middle() })
+        )
+        .mark(rect({ h: "v", fill: "species" }))
+        .toDisplayList({});
+    const drawn = textsOf(await stream({}));
+    const off = textsOf(await stream({ scales: { kg: { legend: false } } }));
+    check(
+      "scales: { kg: { legend: false } } turns its bracket off",
+      drawn.includes("10 v (kg)") && !off.some((t) => t.startsWith("10 ")),
+      { drawn, off }
+    );
+    const titled = textsOf(
+      await stream({ scales: { kg: { legend: Legend.bracket({ title: "KG" }) } } })
+    );
+    check("and a member stated there titles it", titled.includes("10 KG"), titled);
+    const hung = textsOf(
+      await stream({
+        legend: { example: true },
+        scales: { kg: { legend: Legend.bracket({ title: "KG" }) } },
+      })
+    );
+    check(
+      "as it titles the bracket seated on an example",
+      hung.includes("KG") && !hung.includes("height = v"),
+      hung
+    );
+  }
+
+  console.log("\n# a legend ticks on its unit's steps, as an axis does");
+  {
+    const rows = [
+      { lat: -62, v: 1 },
+      { lat: 71, v: 2 },
+      { lat: 10, v: 3 },
+    ];
+    // The plot's y axis over the same values in degrees goes by 15.
+    const dl = await spread({ dir: "x", spacing: 20 }, [
+      chart(typed(rows, { values: { lat: { HasUnit: DEGREE } } } as any), {
+        w: 150,
+        h: 300,
+      })
+        .flow(scatter({ x: "v", y: "lat" }))
+        .mark(circle({ r: 3, fill: "lat" })),
+      chart(domain("degree").ticks(10), { axes: false })
+        .flow(spread({ dir: "y" }))
+        .mark(text({ text: (d: any) => `${d.degree}°` })),
+    ]).toDisplayList(NO_LEGEND);
+    const ticks = textsOf(dl).filter((t) => t.endsWith("°"));
+    check(
+      "domain(...).ticks(n) over degrees goes by 15, not 10",
+      JSON.stringify(ticks) ===
+        JSON.stringify(
+          ["-60", "-45", "-30", "-15", "0", "15", "30", "45", "60"].map(
+            (t) => `${t}°`
+          )
+        ),
+      ticks
+    );
+  }
+
+  console.log("\n# group() takes no options");
+  {
+    const grouped = items(
+      await chart(DATA, { axes: false })
+        .flow(group())
+        .mark(rect({ w: 10, h: "count" }))
+        .toDisplayList(NO_LEGEND)
+    ).filter((i) => i.kind === "rect");
+    check("group() draws one child per row", grouped.length === 4, grouped);
   }
 
   report();

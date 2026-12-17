@@ -34,7 +34,7 @@ import type { KeyedDomains } from "../keyedDomains";
 import { isValue } from "../data";
 import { Frontend } from "gofish-ir";
 import {
-  checkScalesShape,
+  checkScales,
   ownsSpace,
   startsScope,
   type Scales,
@@ -321,8 +321,7 @@ export const layer = createNodeOperatorSequential(
     // `"shared"`, what an omitted option means, owns nothing. A record is
     // kept even when it owns nothing, so its keys are checked.
     if (options.scales !== undefined) {
-      checkScalesShape(options.scales, "layer");
-      Frontend.checkOption("Scales", options.scales, "scales");
+      checkScales(options.scales, "layer", "scales");
     }
 
     // With a coord, the layer is the coordinate space's box: the space takes

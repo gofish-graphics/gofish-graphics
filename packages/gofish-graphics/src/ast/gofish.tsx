@@ -95,9 +95,10 @@ import {
   type LegendBlock,
 } from "./legends/elaborate";
 import {
+  colorMember,
   colorMemberNode,
-  defaultColorMember,
   legendSlot,
+  lengthMember,
   lengthMemberNode,
   slotNode,
   guideIn,
@@ -667,7 +668,7 @@ export async function layout(
       for (const { unit, slot } of colors)
         out.push(
           isLegendMember(slot)
-            ? await draw(unit, slot ?? defaultColorMember(unit))
+            ? await draw(unit, colorMember(slot, unit))
             : await guideIn(
                 await slotNode(slot as RenderableBuilder | GoFishNode),
                 owner,
@@ -712,7 +713,8 @@ export async function layout(
         dim
       )) {
         const r = spaceUnit(space);
-        const slot = legendSlot(records, r?.titles ?? []);
+        // A declared unit is keyed by its name, a plain column by its own.
+        const slot = legendSlot(records, [...names, ...(r?.titles ?? [])]);
         if (slot === false || (slot === undefined && !enabled.get(dim)))
           continue;
         // The amount is read under the first name its unit answers to as
@@ -722,7 +724,7 @@ export async function layout(
           names: [...names, ...(r?.titles ?? [])],
           node: await guideIn(
             isLegendMember(slot)
-              ? await lengthMemberNode(slot ?? { kind: "bracket" }, {
+              ? await lengthMemberNode(lengthMember(slot), {
                   dim,
                   amount: entryAmount(intervalWidth(interval)),
                   column,

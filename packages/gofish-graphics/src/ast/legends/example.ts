@@ -55,6 +55,7 @@ import {
 } from "../data";
 import { copyColumnTypes, type ColumnType } from "../schema";
 import { colorNames } from "../scaleScopes";
+import { unitKeyNames } from "../measure";
 import type { Legend } from "../../families/legend";
 import { blockNode, type LegendBlock, type LegendExample } from "./elaborate";
 import { Text } from "../shapes/text";
@@ -62,8 +63,9 @@ import { DEFAULT_STYLE, DEFAULT_TONE } from "../roles";
 import {
   bracketNode,
   captionNode,
-  defaultColorMember,
+  colorMember,
   isLegendMember,
+  lengthMember,
   rowName,
   type LegendSlot,
 } from "./members";
@@ -98,6 +100,9 @@ type LengthPart = {
   area: boolean;
   /** The name of the value's measure, as a listed bracket names it. */
   measure: string;
+  /** The names its unit answers to as a key of `scales`, nearest first:
+   *  its declared unit's name, else its column's, then its measure's. */
+  names: string[];
   /** The column the value is read from: an area's, the column under the
    *  root. */
   column: string;
@@ -114,12 +119,15 @@ function lengthOf(v: unknown): Omit<LengthPart, "node" | "axis"> | undefined {
   const field =
     getValueField(v as any) ?? q?.column ?? q?.rootOf?.column ?? undefined;
   if (field === undefined) return undefined;
+  const measure = q?.rootOf?.name ?? q?.name ?? field;
+  const column = q?.rootOf?.column ?? field;
   return {
     field,
     value,
     area: q?.rootOf !== undefined,
-    measure: q?.rootOf?.name ?? q?.name ?? field,
-    column: q?.rootOf?.column ?? field,
+    measure,
+    names: [...unitKeyNames((q?.rootOf ?? q)?.unit?.unit, [column]), measure],
+    column,
     fieldType: getValueFieldType(v as any),
   };
 }
@@ -391,21 +399,18 @@ export async function exampleNode(args: {
   const seats: ((at: ReturnType<typeof slotOf>) => any[])[] = [];
   const seatedFields = new Set<string>();
   for (const part of lengthParts(ex)) {
-    const slot = args.lengthSlot([part.field, part.measure]);
+    const slot = args.lengthSlot(part.names);
     if (slot === false) continue;
     // TODO(#1322): a node stated as a length's legend, seated on the
     // example. It is listed beside it.
-    if (
-      !isLegendMember(slot) ||
-      (slot !== undefined && slot.kind !== "bracket")
-    )
-      continue;
+    if (!isLegendMember(slot)) continue;
+    const member = lengthMember(slot);
     seatedFields.add(part.field);
-    seatedFields.add(part.measure);
+    for (const n of part.names) seatedFields.add(n);
     const title =
-      slot?.title === false
+      member.title === false
         ? undefined
-        : (slot?.title ?? `${lengthChannel(part)} = ${part.field}`);
+        : (member.title ?? `${lengthChannel(part)} = ${part.field}`);
     const lines = [
       ...(title === undefined ? [] : [title]),
       `${compact.format(part.value)} ${part.measure}`,
@@ -513,7 +518,7 @@ export async function exampleNode(args: {
   const leaders: { from: GoFishNode; to: GoFishNode }[] = [];
   for (const [i, p] of paints.entries()) {
     const part = painted[i];
-    const member = p.member ?? defaultColorMember(p.unit);
+    const member = colorMember(p.member, p.unit);
     const column = rowName(p.unit);
     const title =
       member.title ??

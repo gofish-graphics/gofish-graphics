@@ -262,8 +262,11 @@ and no length entries. The color entry is drawn either way.
 Each field's legend is set in its `scales` entry, as `"legend"`: `False`
 for none, or a member of the [`Legend`](/python/api/legend) family
 (`Legend.swatches()`, `Legend.ramp()`, `Legend.bracket()`), each of which
-takes a `title`. A length scale is named by its measure (`count`), a color
-scale by its field (`species`). A stated member is drawn even where the
+takes a `title`. A length scale is keyed as its unit is in any `scales` entry: by the name
+of its declared unit (`kg`), else by its column (`count`). A color scale is
+keyed by its field (`species`). A field that drives both a color and a length
+takes one member: each draws the member of its own kind, and its default
+where the member is of the other kind. A stated member is drawn even where the
 default would not be. The chart's own `legend` places the block that holds
 them, or turns it off. The marks keep their colors and sizes; only the
 legend goes away.
