@@ -3783,8 +3783,10 @@
       }
       function renderNow() {
         renderQueued = false;
-        // nothing to draw while a hall covers the corridor
+        // nothing to draw while a hall covers the corridor, or on a lost
+        // context (lost before its event has come)
         if (!C3.ready || atriumView.hidden) return;
+        if (C3.renderer.getContext().isContextLost()) return;
         C3.renderer.render(C3.active, C3.camera);
       }
 
