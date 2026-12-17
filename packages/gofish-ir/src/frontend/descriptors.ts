@@ -540,7 +540,7 @@ const axisLabelOptions: FieldSpec = {
         // choice per level, so it is not an alternative of a firstFit.
         firstFitOf(t.union(t.number, t.array(t.number)))
       ),
-      doc: 'Rotate tick and category labels by this many degrees, clockwise on screen (like Vega-Lite\'s labelAngle). A number applies to every level of the axis where it can (a time axis does not rotate its labels yet, so it skips their rows); an array is per level, by the same depths as `levels`, nearest the plot first, and an entry that cannot apply at its depth, or one past the last level, is an error; "auto" makes each category level a choice of 0, 45 or 90 degrees or hidden, so labels do not collide, and leaves a number level upright (a number axis draws fewer ticks instead); a firstFit value is a choice among angles, on a category axis only.',
+      doc: 'Rotate tick and category labels by this many degrees, clockwise on screen (like Vega-Lite\'s labelAngle). A number applies to every level of the axis where it can (a time axis does not rotate its labels yet, so it skips their rows); an array is per level, by the same depths as `levels`, nearest the plot first, and an entry that cannot apply at its depth, or one past the last level, is an error; "auto" makes each category level a choice of 0, -45 or -90 degrees (reading up, ending at the tick) or hidden, so labels do not collide, and leaves a number level upright (a number axis draws fewer ticks instead); a firstFit value is a choice among angles, on a category axis only.',
     },
     hidden: {
       type: t.boolean,

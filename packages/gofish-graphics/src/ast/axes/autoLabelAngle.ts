@@ -5,7 +5,7 @@
 /**
  * `label.angle: "auto"`: each category label ROW (one row per axis level)
  * is a choice of its own among upright, turned and hidden, in that order of
- * preference: the choice `firstFit([0, 45, 90, "hidden"])` made where the
+ * preference: the choice `firstFit([0, -45, -90, "hidden"])` made where the
  * row is elaborated, so it is one of the render's choices
  * (`choice/firstFit.ts`). It is a choice of labels: the render tests it on
  * the row's own labels in one layout (`choice/labelRows.ts`), then lays the
@@ -23,13 +23,15 @@ import type { AngleChoice } from "../choice/labelChoice";
 
 /**
  * The alternatives of a category (ordinal) row, most readable first:
- * upright, then turned, then hidden. A row that collides at every angle is hidden rather than drawn
+ * upright, then turned, then hidden. A turned row reads up: angles are
+ * screen-clockwise, so the defaults are negative, and a label at a
+ * negative angle ends at its tick (`labelPlacement` in `elaborate.tsx`). A row that collides at every angle is hidden rather than drawn
  * overlapping: hidden always fits, and a legend can carry the categories.
  */
 export const ORDINAL_CANDIDATES: readonly LabelRowSetting[] = [
   0,
-  45,
-  90,
+  -45,
+  -90,
   "hidden",
 ];
 

@@ -84,7 +84,7 @@ among those, the earlier.
 - **One value, two places.** In Python a `first_fit` value used in two places
   is two choices, one per place ([#1485](https://github.com/gofish-graphics/gofish-graphics/issues/1485)).
 - **`label.angle: "auto"`.** An axis with `"angle": "auto"` has one choice per
-  label row, among 0, 45 and 90 degrees and hidden, for a category row only (see
+  label row, among 0, -45 and -90 degrees and hidden, for a category row only (see
   [chart](/python/api/core/chart#axes)).
 - **`.label()` options.** A choice among the options of `.label()` is
   JavaScript-only for now ([#1484](https://github.com/gofish-graphics/gofish-graphics/issues/1484)).

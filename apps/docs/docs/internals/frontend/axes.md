@@ -320,7 +320,12 @@ error lists every level of the chart's dim, not only the axis that found it.
 ### Automatic label angle (`label.angle: "auto"`)
 
 `label.angle: "auto"` makes each category row a choice of its own among 0°,
-45°, 90° and hidden, in that order. A numeric row is never turned or hidden:
+−45°, −90° and hidden, in that order. Angles are screen-clockwise, so the
+turned defaults read up: by the placement rule above, a bottom row's label
+rises to its tick from the lower left and ends there, and at −90° it reads
+bottom to top, ending under its tick. An explicit angle means what it says:
+`angle: 45` or `firstFit([0, 45, 90])` turns clockwise and starts at the
+tick. A numeric row is never turned or hidden:
 `"auto"` there is upright, and the axis draws fewer ticks instead (see
 [Tick steps](#tick-steps) below). A `firstFit` of angles on a numeric axis
 is an error for the same reason, while a fixed angle there still turns its

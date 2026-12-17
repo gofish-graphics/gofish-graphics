@@ -98,7 +98,9 @@ and category labels clockwise by that many
 degrees. A list rotates each level of the axis separately, by the same
 depths as `"levels"`, nearest the plot first (`[45]` rotates only the
 innermost level), and `"auto"` makes each category level a choice among 0,
-45 and 90 degrees and hidden, in that order. A number axis never turns its
+-45 and -90 degrees and hidden, in that order, so a turned level reads up
+and ends at its tick. A label at a negative angle ends at its tick, and one
+at a positive angle starts there. A number axis never turns its
 labels: `"auto"` there is upright, and an `"angle"` choice there is an
 error. Instead, by default, a number axis draws the densest 1-2-5 step of
 ticks whose labels do not overlap. `"hidden": True` hides every level's

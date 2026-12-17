@@ -5,7 +5,7 @@
  * and the option's validation. Run: `tsx src/tests/autoLabelAngle.test.ts`
  * (wired into `pnpm test` as `test:auto-label-angle`).
  *
- * The contract: each label row (axis depth) is a choice among 0°, 45°, 90°
+ * The contract: each label row (axis depth) is a choice among 0°, -45°, -90°
  * (and, for a category row, hidden), in that order. The render draws the
  * first straightline spec whose labels do not overlap; when none passes, the
  * one with the least overlap, ties going to the earlier.
@@ -99,7 +99,8 @@ ok(
 // --- choosing a setting on synthetic label geometry --------------------------
 
 // A labels-only "chart" with an inner row (depth 0) and an outer row (depth
-// 1), each its own choice (`autoRowSetting`), laid out by the engine. A
+// 1, far enough below that no turn reaches it), each its own choice
+// (`autoRowSetting`), laid out by the engine. A
 // hidden row draws no labels. The angle Text receives is counterclockwise;
 // the screen-clockwise user angle is its negation.
 const pickRows = async (
@@ -110,7 +111,7 @@ const pickRows = async (
   const draw = (c: LabelRowSetting, spec: [number, number], depth: number) =>
     c === "hidden"
       ? []
-      : row(depth === 0 ? 6 : 2, spec[0], spec[1], -(c ?? 0), depth * 50);
+      : row(depth === 0 ? 6 : 2, spec[0], spec[1], -(c ?? 0), depth * 200);
   const { result } = await firstPassing(
     async (line) => {
       const session = { straightline: line } as RenderSession;
@@ -133,18 +134,20 @@ const pickRows = async (
 console.log("choosing a setting per row");
 ok("0° fits → 0°", (await pickRows([20, 30], [30, 100])).join() === "0,0");
 ok(
-  "inner collides at 0°, outer fits → inner 45°, outer 0°",
-  (await pickRows([60, 20], [30, 100])).join() === "45,0"
+  "inner collides at 0°, outer fits → inner -45°, outer 0°",
+  (await pickRows([60, 20], [30, 100])).join() === "-45,0",
+  (await pickRows([60, 20], [30, 100])).join()
 );
 ok(
-  "inner fits only at 90°, outer fits → inner 90°, outer 0°",
-  (await pickRows([60, 13], [30, 100])).join() === "90,0"
+  "inner fits only at -90°, outer fits → inner -90°, outer 0°",
+  (await pickRows([60, 13], [30, 100])).join() === "-90,0",
+  (await pickRows([60, 13], [30, 100])).join()
 );
 {
   const first = await pickRows([60, 4], [30, 100]);
   const again = await pickRows([60, 4], [30, 100]);
   ok(
-    "a category row colliding at 0°, 45° and 90° is hidden, deterministically",
+    "a category row colliding at 0°, -45° and -90° is hidden, deterministically",
     first.join() === "hidden,0" && again.join() === "hidden,0",
     first.join()
   );
@@ -274,8 +277,8 @@ console.log("end to end");
   );
   const [narrowIn, narrowOut] = await rowAngles(220);
   ok(
-    "a narrow chart turns the inner row and leaves the outer row upright",
-    narrowIn.length === 1 && narrowIn[0] !== 0 && narrowOut.join() === "0",
+    "a narrow chart turns the inner row to read up and leaves the outer row upright",
+    narrowIn.length === 1 && narrowIn[0] < 0 && narrowOut.join() === "0",
     `${narrowIn}|${narrowOut}`
   );
   // 130 px is the whole graphic, its y axis included (#1032).

@@ -87,7 +87,7 @@ among those, the earlier.
   passed to [`gofish()`](/js/api/core/render), not from a node built before the
   render.
 - **`label.angle: "auto"`.** An axis with `label.angle: "auto"` has one choice
-  per label row, among 0, 45 and 90 degrees and hidden, for a category row only
+  per label row, among 0, -45 and -90 degrees and hidden, for a category row only
   (see [chart](/js/api/core/chart#axes)).
 - **Serialization.** A `firstFit` crosses to the IR as
   `{ type: "firstFit", alternatives }`, except in the options of `.label()`,
