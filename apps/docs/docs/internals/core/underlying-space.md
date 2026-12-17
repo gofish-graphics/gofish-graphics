@@ -1758,6 +1758,15 @@ of one axis its parent places it on is a length on both axes of the mark,
 so `circle({ r: "a" })` at `x: "a", y: "b"` is a length of x drawn at the
 x and y σs, which the aspect lock reconciles by the smaller.
 
+Where both sizes of a locked box are lengths of the space (`circle({ r:
+value(2) })` in a spread), the lock ties their unit, so the ratio already
+holds in data units. Outside a coordinate space both axes are pixels, and
+the lock still compares the two drawn sizes and keeps the smaller, so a
+circle stays round where the two axes' σ differ. Inside a coordinate space
+the two sizes need not be in units that compare (radians and pixels in
+polar), so the lock compares nothing there: each axis maps its own size,
+and the ellipse's outline bends with the space (`ellipse.tsx`).
+
 ## Layout dispatch
 
 After both walks, layout proceeds on a single principle:

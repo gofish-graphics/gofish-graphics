@@ -34,6 +34,9 @@ import {
   roleFor,
 } from "../displayList/lowerHelpers";
 import { DEFAULT_TONE } from "../roles";
+/** How many points an ellipse bent by its space is sampled at. */
+const OUTLINE_SAMPLES = 360;
+
 /* TODO: what should default embedding behavior be when all values are aesthetic? */
 export const Ellipse = ({
   fill = DEFAULT_TONE.accent,
@@ -108,6 +111,18 @@ export const Ellipse = ({
             h = w / aspectRatio;
           } else if (hIsData && !wIsData) {
             w = h * aspectRatio;
+          } else if (
+            wIsData &&
+            hIsData &&
+            node.insideCoord &&
+            !node.isGlyph(0) &&
+            !node.isGlyph(1)
+          ) {
+            // Inside a coordinate space, both sizes are data lengths of the
+            // space, in units that need not compare (radians and pixels in
+            // polar): each axis maps its own size, and the outline bends
+            // with the map. Outside one, both axes are pixels, and the lock
+            // keeps the ellipse in its ratio where the axes' σ differ.
           } else {
             const containedW = Math.min(w, h * aspectRatio);
             w = containedW;
@@ -261,16 +276,23 @@ export const Ellipse = ({
           return [ellipseItem(cx, cy, width / 2, height / 2)];
         }
 
-        const corners = path(
-          [
-            [displayDims[0].min ?? 0, displayDims[1].min ?? 0],
-            [displayDims[0].max ?? 0, displayDims[1].min ?? 0],
-            [displayDims[0].max ?? 0, displayDims[1].max ?? 0],
-            [displayDims[0].min ?? 0, displayDims[1].max ?? 0],
-          ],
-          { closed: true, subdivision: 1000 }
+        // An ellipse in the space's coordinates, its outline bent through
+        // the map (its box's corners would map to a wedge).
+        const [cx, cy] = [0, 1].map(
+          (k) => ((displayDims[k].min ?? 0) + (displayDims[k].max ?? 0)) / 2
         );
-        const transformed = transformPath(corners, space);
+        const [rx, ry] = [0, 1].map(
+          (k) => ((displayDims[k].max ?? 0) - (displayDims[k].min ?? 0)) / 2
+        );
+        const outline: [number, number][] = [];
+        for (let i = 0; i < OUTLINE_SAMPLES; i++) {
+          const t = (i / OUTLINE_SAMPLES) * 2 * Math.PI;
+          outline.push([cx + rx * Math.cos(t), cy + ry * Math.sin(t)]);
+        }
+        const transformed = transformPath(
+          path(outline, { closed: true, subdivision: 4 }),
+          space
+        );
 
         return [
           {

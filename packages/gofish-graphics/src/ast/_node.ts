@@ -3338,6 +3338,10 @@ export class GoFishNode {
    * like {@link resolveAliases} it mutates the shared `args.dims` element so the
    * captured render closure observes it.
    */
+  /** Whether it sits inside a coordinate space, set by
+   *  {@link resolveEmbedding}. */
+  public insideCoord = false;
+
   public resolveEmbedding(insideCoord: boolean = false): void {
     // Unit equality reads the type walk's union-find.
     if (!hasUnits()) {
@@ -3346,6 +3350,7 @@ export class GoFishNode {
       );
     }
     const within = insideCoord || this.type === "coord";
+    this.insideCoord = insideCoord;
 
     const dims = this.args?.dims as OwnDims<unknown> | undefined;
     if (dims) {
