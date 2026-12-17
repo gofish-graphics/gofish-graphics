@@ -456,7 +456,8 @@ export async function slotNode(
 }
 
 /** `node`, made after the color pass, read in `owner`'s scopes: its
- *  stand-ins filled and its paints bound to the scales there (to `drawn`,
+ *  stand-ins filled and its channels bound to the scales there
+ *  (`bindLateChannels`; its paints to `drawn`,
  *  the scale it is the legend of, where it is given, as a legend draws
  *  it: `asLegendDraws`). It is
  *  attached under `owner` while it reads them; the ring it is placed in
@@ -467,8 +468,11 @@ export async function bindIn(
   drawn?: ColorUnit
 ): Promise<GoFishNode> {
   node.parent = owner;
+  // Bound before its stand-ins are filled, so the nodes they are filled
+  // with are read at `owner` too: the ring the node is placed in is not
+  // in `owner`'s scopes.
+  node.bindLateChannels(owner, drawn, drawn && asLegendDraws(drawn));
   await expandLateNodes(node);
-  node.bindLatePaints(drawn, drawn && asLegendDraws(drawn));
   return node;
 }
 

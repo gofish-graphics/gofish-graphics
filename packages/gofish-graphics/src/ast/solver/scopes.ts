@@ -380,6 +380,27 @@ export class ScopeRegistry {
     return sigma === Infinity ? 0 : sigma;
   }
 
+  /** The σ a guide's glyph reads for its unit (`GoFishNode.bindLateChannels`):
+   *  the bound the plot's glyphs at points set, which a guide's glyph adds
+   *  no room to. An error when no glyph of the plot draws the unit, and
+   *  when its glyphs are placed in cells, whose σ depends on the frame of
+   *  each cell. TODO(#1322): a guide of glyphs fit to cells. */
+  readGlyphSigma(unit: string): number {
+    const g = this.glyphs?.get(unit);
+    const inCells = g?.cellFit.some((fit) => fit !== Infinity) === true;
+    if (g === undefined || inCells)
+      throw new Error(
+        `[gofish] a guide draws a glyph sized by the unit "${unit}", but ` +
+          (inCells
+            ? `the plot's glyphs of that unit are fit to the cells they ` +
+              `are placed in, `
+            : `no mark of the plot draws that unit as a glyph, `) +
+          `so there is no one size per value for the guide to read. A ` +
+          `guide reads the sizes of glyphs placed at points.`
+      );
+    return g.pointSigma === Infinity ? 0 : g.pointSigma;
+  }
+
   /**
    * Solve the scope of a node with a literal size on one axis (#1114): its
    * content's type and its claim's forms (`PlotForms`: what it draws and

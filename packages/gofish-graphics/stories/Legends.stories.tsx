@@ -172,6 +172,55 @@ export const HandWrittenLength: StoryObj = {
     ),
 };
 
+/** The rows of a size legend: round values of the population scale, each
+ *  with its place in the column. */
+const populationRows = () =>
+  chart(domain("Population").ticks(3), { axes: false, w: 60, h: 90 }).flow(
+    derive((rows) =>
+      rows
+        .filter((d) => (d.Population as number) > 0)
+        .map((d, i) => ({ ...d, i }))
+    ),
+    scatter({ x: 0, y: "i" })
+  );
+
+/** A size legend written by hand beside a bubble chart: a chart of round
+ *  values of the population scale, each a circle drawn at the plot's own
+ *  size for that value, and a chart of the same rows that writes each
+ *  value beside its circle. */
+export const SizeLegend: StoryObj = {
+  render: () =>
+    show(
+      spread({ dir: "x", spacing: 24, alignment: "start" }, [
+        chart(gapminderCountries, { w: 420, h: 300 })
+          .flow(
+            scatter({ by: "Country", x: "FertilityRate", y: "LifeExpectancy" })
+          )
+          .mark(circle({ area: "Population", fill: "Region", opacity: 0.7 })),
+        // Circles and values are two charts over the same rows: a circle
+        // and its text in one layer crowd the rows together
+        // (Proposals/Legends and Guides/BugAreaInLayerCollapsesScatter).
+        spread({ dir: "x", spacing: 8 }, [
+          populationRows().mark(
+            circle({
+              area: "Population",
+              fill: "none",
+              stroke: "#555",
+              strokeWidth: 1,
+            })
+          ),
+          populationRows().mark(
+            text({
+              text: (d: any) => `${(d.Population as number) / 1e6}M`,
+              fill: "#555",
+            })
+          ),
+        ]),
+      ]),
+      handPlaced
+    ),
+};
+
 const blues = Color.gradient(["#deebf7", "#08306b"]);
 
 // The catch, its count of fish named `fish`, so it is not read in the

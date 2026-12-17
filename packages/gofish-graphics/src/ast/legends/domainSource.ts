@@ -15,15 +15,18 @@
  *
  * That order is the read-only rule. The rows join no scale's domain, its
  * level order or a fit, because every pass that collects them ran before
- * the rows exist. The chart's paints are bound to the scales the pass made
- * (`GoFishNode.bindLatePaints`), which reads them and adds nothing.
+ * the rows exist. The chart's channels are bound to the scales of the
+ * scopes around it (`GoFishNode.bindLateChannels`), which reads them and
+ * adds nothing: its paints are drawn with the color scales the pass made,
+ * and its glyphs (a circle at a point, sized by `area`) at the σ the plot's
+ * glyphs fit, to which they add no room.
  *
  * A scale is read by name ({@link scaleAt}): a color scale the scope
  * draws, else the keyed domain of a length or a position in the nearest
  * space root around the chart. A guide takes no seat in the keyed domains,
- * so it adds no axis demand. Two later passes still see it (TODO(#1322)):
- * the root's room fit counts its extent, and the glyph fit counts its
- * areas, so a size guide widens the plot's size scale.
+ * so it adds no axis demand. TODO(#1322): a guide's lengths (a circle
+ * that is no glyph, a bar's `h`) are still sized by its own place in the
+ * layout, and its units still join the type walk of the tree around it.
  */
 import { ticks as d3Ticks } from "d3-array";
 import { breadthFirst, type ColorUnit, GoFishNode } from "../_node";
@@ -195,7 +198,9 @@ export function scaleAt(stand: GoFishNode, name: string): ScaleRead {
 
 /**
  * Fill every stand-in under `root` ({@link lateNode}), outermost first, and
- * bind the paints of what it holds to the scales (`bindLatePaints`). A
+ * bind the channels of what it holds to the scales of the scopes around
+ * the stand-in (`bindLateChannels`), or around the node a guide it is in
+ * is read at. A
  * node a stand-in is filled with may hold stand-ins of its own, which are
  * filled in turn. Returns whether any was filled, so the caller resolves
  * the tree again.
@@ -213,7 +218,7 @@ export async function expandLateNodes(root: GoFishNode): Promise<boolean> {
       const node = await build(stand);
       stand.children = [node];
       node.parent = stand;
-      node.bindLatePaints();
+      node.bindLateChannels(stand._sizesReadAt ?? stand);
       any = true;
     }
   }

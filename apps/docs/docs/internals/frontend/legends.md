@@ -93,7 +93,7 @@ A sample filled by the field reads the color scale after it is fixed
 ([below](#late-nodes-domain-and-the-read-only-rule)), so it takes the plot's
 color and adds none. A legend draws its scale with the scale's patterns
 anchored to the box of each shape they fill (`asLegendDraws`, passed to
-`bindLatePaints`), so each swatch starts with a whole tile at its corner
+`bindLateChannels`), so each swatch starts with a whole tile at its corner
 while the marks keep the palette's own anchor. A chart of `domain(...)`
 written by hand draws them anchored as the palette says. A ramp's samples
 are filled by the field, through the scale, as any mark is.
@@ -228,7 +228,7 @@ range each of its domains is drawn in (see
 [Color scales](/internals/layout/color-scales#color-resolution-node-ts-resolvecolorscale)),
 so a nested chart that states only a range adds a legend to the block of the
 chart that owns the domain, not a block of its own. Each such legend's paints
-are bound to the one drawn scale it shows (`bindLatePaints(drawn)`). The
+are bound to the one drawn scale it shows (`bindLateChannels(owner, drawn)`). The
 render's `legend: false` turns every block off. A nested chart's own
 `legend: false` does not reach a scale the render root owns
 (TODO(#1322)), and whether panels that own the same scale share one legend is
@@ -247,7 +247,9 @@ render fills each stand-in (`expandLateNodes`) after `fitColorDomains` and
 (`scaleAt`): a color scale its scope draws (`colorScaleNamed`), else a keyed
 domain of a unit the name reaches, in the nearest space root up from the
 stand-in (`KeyedDomains.unitDomain`), so a guide reads lengths and positions
-too. The filled nodes bind their paints with `bindLatePaints`: each is drawn
+too. The filled nodes bind their channels with `bindLateChannels`, which
+records on each node the one it is read at (`_sizesReadAt`: the stand-in, or
+the scope a legend block is drawn for) and adds to no scale. A paint is drawn
 with the scale its scope already holds, and none is added to any domain. A
 guide made after every pass that collects a domain cannot change one, so a
 legend placed before its plot does not recolor it, and a guide past the
@@ -258,12 +260,25 @@ the plot's. Axis ownership (`resolveAxes`) runs after the stand-ins are
 filled, so a guide chart draws its own axes as any chart does; the legend
 block, built after it, draws none.
 
-Two later passes still see a guide (TODO(#1322)). The room fit of the root
-counts a guide's extent, so a guide past the data's extent beside a plot
-with no size of its own takes room from it; the axis keeps its ticks. And
-the glyph fit (`fitGlyphs`) counts a guide's areas, so a guide of
-`circle({ area })` beside the plot widens the plot's size scale (the
-`BugAreaKeyWidensPlotAxis` story), and size guides are not drawn yet.
+A glyph of a guide (a `circle({ area })` at a point) is a reader of the
+plot's glyph sizes. Its unit is keyed in the scale scope that owns it around
+the node it is read at (`glyphUnitKey`), so a guide inside a panel that owns
+its sizes follows that panel. It gives no room to the glyph fit
+(`glyphRooms` is empty), so it cannot widen or shrink the σ the plot's glyphs
+fit, and it is drawn at that σ in whatever frame it is in
+(`ScopeRegistry.readGlyphSigma`): a value past the plot's domain is drawn
+past the plot's largest glyph, at the same pixels per unit. A guide of
+glyphs that the plot fits to cells is an error, since their σ depends on
+the frame of each cell (TODO(#1322)).
+
+What is still read from the guide's place (TODO(#1322)). The room fit of the
+root counts a guide's extent, so a guide past the data's extent beside a
+plot with no size of its own takes room from it; the axis keeps its ticks. A
+guide's lengths (a bar's `h`, a circle that is not placed at a point) take
+the σ of the frame they are in, so a length guide with a size of its own
+fits its own σ. And a guide's units join the type walk of the tree around it,
+so a row of `circle({ area })` in a `spread` beside a bubble chart unifies
+its unit with the plot's `y` and changes the plot's bubbles.
 
 ## Guides on an example
 
