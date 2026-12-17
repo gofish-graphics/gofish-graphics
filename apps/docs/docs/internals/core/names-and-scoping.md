@@ -410,8 +410,10 @@ embedded the mark is ink of a fixed pixel size at a mapped point, and on an
 axis that is, it is an extent that warps. So a circle in polar gives its
 mapped center with its own radius, and a bar gives the bounding box of its
 warped shape. The middle of that box is not in general the image of the bar's
-own middle. A ref across a space claims no data and embeds nothing, as the
-space itself claims nothing of its interior.
+own middle. The box is read each time the ref is read, as its translate is:
+the space may lay its interior out after the ref, or again. A ref across a
+space claims no data and embeds nothing, as the space itself claims nothing
+of its interior.
 
 Two cases are errors, not answers. A reader outside two nested spaces would
 need the outer space's map of the inner space's interior, which the outer

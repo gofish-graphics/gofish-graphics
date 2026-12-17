@@ -75,26 +75,11 @@ export class GoFishRef {
   // a sample instance and must see it regardless of field-init config.
   public readonly multiplicity?: "one" | "all";
 
-  /**
-   * The ref's local box, set by `layout`. A ref stands where its target is
-   * drawn. In the usual case its target and its parent sit in frames that
-   * differ by translates only, and the box is a copy of its target's local
-   * box, moved by the ref's translate (`transform`). When the target is
-   * inside a coordinate space the ref is not inside ({@link crossing}), it
-   * is the target's box where the space draws it ({@link drawnBox}), in the
-   * space's own frame, and the translate is read from the space up.
-   */
-  private intrinsicDims?: Dimensions;
+  /** The target's local box, read by `layout` (see `intrinsicDims`). */
+  private targetDims?: Dimensions;
   /** The common ancestor of this ref and its target, set by `layout`: the
    *  ref stands where its target is, read through it (see `transform`). */
   private lca?: GoFishAST;
-  /** {@link crossing}'s answer for the target and parent it was read with:
-   *  the tree is built before any pass, so it is walked once. */
-  private crossingRead?: {
-    target: GoFishNode;
-    parent: GoFishNode | undefined;
-    across: GoFishNode | undefined;
-  };
   /** Per axis, a translate an authoritative pin (`pinAnchor`) set, which
    *  replaces the one read off the target. */
   private pinned: [number | undefined, number | undefined] = [
@@ -125,6 +110,25 @@ export class GoFishRef {
       translateUpTo(this.crossing() ?? this.selectedNode, this.lca, dir) -
         translateUpTo(this.parent, this.lca, dir)
     );
+  }
+
+  /**
+   * The ref's local box, once it is laid out. A ref stands where its target
+   * is drawn. In the usual case its target and its parent sit in frames
+   * that differ by translates only, and the box is a copy of its target's
+   * local box, moved by the ref's translate (`transform`). When the target
+   * is inside a coordinate space the ref is not inside ({@link crossing}),
+   * it is the target's box where the space draws it ({@link drawnBox}), in
+   * the space's own frame, and the translate is read from the space up.
+   * It is read each time, as the translate is: the space may lay its
+   * interior out after the ref, or again.
+   */
+  private get intrinsicDims(): Dimensions | undefined {
+    if (this.lca === undefined || !this.selectedNode) return undefined;
+    const across = this.crossing();
+    return across === undefined
+      ? this.targetDims
+      : drawnBox(this.selectedNode, across);
   }
 
   public readonly selection?: string | Token | (Token | string | number)[];
@@ -221,9 +225,6 @@ export class GoFishRef {
   private crossing(): GoFishNode | undefined {
     const target = this.selectedNode;
     if (!target) return undefined;
-    const read = this.crossingRead;
-    if (read?.target === target && read.parent === this.parent)
-      return read.across;
     const lca = findLeastCommonAncestor(this, target);
     const spaces = spacesAbove(target, lca);
     if (spaces.length > 1)
@@ -243,7 +244,6 @@ export class GoFishRef {
           `space's transform. Move the reader outside the space, or the ` +
           `mark inside it.`
       );
-    this.crossingRead = { target, parent: this.parent, across: spaces[0] };
     return spaces[0];
   }
 
@@ -436,11 +436,7 @@ export class GoFishRef {
     this.lca = findLeastCommonAncestor(this, this.selectedNode);
     this.pinned = [undefined, undefined];
 
-    const across = this.crossing();
-    this.intrinsicDims =
-      across === undefined
-        ? this.selectedNode.intrinsicDims
-        : drawnBox(this.selectedNode, across);
+    this.targetDims = this.selectedNode.intrinsicDims;
 
     // The box above is in pixels; the parent reads it in its own axis order.
     return orientView(this as Placeable, yDirection(this.parent));
@@ -500,7 +496,7 @@ export class GoFishRef {
     // recordable (mirrors GoFishNode.place).
     if (!anchorDetermined(intrinsic, anchor)) {
       if (anchor === "min" && this.crossing() === undefined)
-        this.intrinsicDims![dir].min = value;
+        this.targetDims![dir].min = value;
       return;
     }
     // A laid-out ref is where its target is (`transform`), and `place()` is
