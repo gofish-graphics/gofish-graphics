@@ -23,6 +23,7 @@ import {
   derive,
   petal,
   Coord,
+  Placement,
 } from "../src/lib";
 import { seafood, catchLocations } from "../src/data/catch";
 import { penguins } from "../src/data/penguins";
@@ -172,6 +173,12 @@ export const HandWrittenLength: StoryObj = {
     ),
 };
 
+/** A bubble chart of the countries, each circle's area its population. */
+const bubbles = () =>
+  chart(gapminderCountries, { w: 420, h: 300 })
+    .flow(scatter({ by: "Country", x: "FertilityRate", y: "LifeExpectancy" }))
+    .mark(circle({ area: "Population", fill: "Region", opacity: 0.7 }));
+
 /** The rows of a size legend: round values of the population scale, each
  *  with its place in the column. */
 const populationRows = () =>
@@ -192,11 +199,7 @@ export const SizeLegend: StoryObj = {
   render: () =>
     show(
       spread({ dir: "x", spacing: 24, alignment: "start" }, [
-        chart(gapminderCountries, { w: 420, h: 300 })
-          .flow(
-            scatter({ by: "Country", x: "FertilityRate", y: "LifeExpectancy" })
-          )
-          .mark(circle({ area: "Population", fill: "Region", opacity: 0.7 })),
+        bubbles(),
         // Circles and values are two charts over the same rows: a circle
         // and its text in one layer crowd the rows together
         // (Proposals/Legends and Guides/BugAreaInLayerCollapsesScatter).
@@ -220,6 +223,50 @@ export const SizeLegend: StoryObj = {
       handPlaced
     ),
 };
+
+/**
+ * A nested size legend beside a bubble chart: circles of round values of
+ * the population scale, drawn at the plot's own sizes and sharing one
+ * center, each labeled with its value above its top.
+ *
+ * TODO(#1322): the classic nested legend shares one bottom, not one center,
+ * and writes each value right of the largest circle at the level of its
+ * circle's top. Both are blocked: a circle sized by `area` on an axis the
+ * scatter does not place (`scatter({ x: "at", alignment: "start" })`)
+ * gives the glyph fit no bound there, so its size blows up and takes the
+ * plot's bubbles with it; and a circle and a text in one `layer` per row
+ * moves the rows off their points (BugAreaInLayerCollapsesScatter).
+ */
+export const NestedCircles: StoryObj = {
+  render: () =>
+    show(
+      spread({ dir: "x", spacing: 24, alignment: "start" }, [
+        bubbles(),
+        chart(domain("Population").ticks(3), { axes: false })
+          .flow(
+            derive((rows) =>
+              rows
+                .filter((d) => (d.Population as number) > 0)
+                .map((d) => ({ ...d, at: 0 }))
+            ),
+            scatter({ x: "at", y: "at" })
+          )
+          .mark(
+            circle({
+              area: "Population",
+              fill: "none",
+              stroke: "#555",
+              strokeWidth: 1,
+            }).label((d: any) => compact.format(d[0].Population), {
+              placement: Placement.around({ directions: ["top-right"] }),
+            })
+          ),
+      ]),
+      handPlaced
+    ),
+};
+
+const compact = new Intl.NumberFormat("en-US", { notation: "compact" });
 
 const blues = Color.gradient(["#deebf7", "#08306b"]);
 

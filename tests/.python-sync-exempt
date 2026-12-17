@@ -206,4 +206,5 @@ packages/gofish-graphics/stories/Legends.stories.tsx::RampAndSamples
 packages/gofish-graphics/stories/Legends.stories.tsx::PlacedByRelate
 packages/gofish-graphics/stories/Legends.stories.tsx::HandWrittenLength
 packages/gofish-graphics/stories/Legends.stories.tsx::SizeLegend
+packages/gofish-graphics/stories/Legends.stories.tsx::NestedCircles
 packages/gofish-graphics/stories/Legends.stories.tsx::RampWithHistogram
