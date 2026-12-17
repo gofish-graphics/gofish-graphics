@@ -684,6 +684,7 @@ const GENERATED_LEAF_MARKS = [
   "image",
   "polygon",
   "blank",
+  "anchor",
   "region",
 ];
 
@@ -737,6 +738,7 @@ const COMBINATOR_ONLY = [
   "atop",
   "position",
   "arrow",
+  "attach",
 ];
 for (const wireType of COMBINATOR_ONLY) {
   const d = COMBINATOR_MARKS[wireType];
