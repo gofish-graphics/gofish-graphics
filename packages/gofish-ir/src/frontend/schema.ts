@@ -200,6 +200,7 @@ export type OperatorIR =
   | ScatterOperator
   | TableOperator
   | LogOperator
+  | AnchorsOperator
   | TileOperator
   | PackOperator
   | PartitionOperator
@@ -221,7 +222,8 @@ export interface DeriveOperator
 /**
  * `resolve(cols, { from, key? })` — dereference reference columns into the
  * drawn nodes they name. Each listed column's value is matched against the
- * keyed nodes of `from` (a layer selected by name) and replaced in place with
+ * keyed nodes of `from` (a layer selected by name, or the anchors of the
+ * marks the `.layer(...)` tier was given) and replaced in place with
  * the matching node ref (many-to-one, grain preserved). Backs node-link edges
  * and label anchoring. The match key defaults to the field `from`'s nodes were
  * grouped by; `key` overrides it.
@@ -233,15 +235,18 @@ export interface ResolveOperator
   type: "resolve";
   /** Local columns holding references to resolve in place. */
   cols: string[];
-  /** Layer name whose nodes the columns are resolved against (a `selectAll`). */
-  from?: string;
+  /** Layer name whose nodes the columns are resolved against (a
+   *  `selectAll`), or `anchors(name?)`: the anchors of the marks the
+   *  `.layer(...)` tier was given. */
+  from?: string | { type: "anchors"; name?: string };
   /** Explicit match field; defaults to the producing operator's `by`. */
   key?: string;
 }
 
 /**
  * `join(right, { on })` — one-to-many equi-join of the incoming rows against
- * an inlined `right` table on a shared `on` key. Each incoming row fans out to
+ * an inlined `right` table on an `on` key (a shared field, or one
+ * `{ left: right }` pair of fields). Each incoming row fans out to
  * one output row per matching `right` row, merging their columns
  * (`{ ...left, ...right }`); unmatched incoming rows drop out. Relates two plain
  * data tables (contrast `resolve`, which dereferences columns into drawn
@@ -252,8 +257,8 @@ export interface JoinOperator
     TranslatableIR,
     OperatorFlagsIR {
   type: "join";
-  /** Shared key field matched between the incoming rows and `right`. */
-  on: string;
+  /** The key: a field both sides have, or one `{ left: right }` pair. */
+  on: string | Record<string, string>;
   /** The right-hand table, inlined as JSON rows. */
   right: Record<string, unknown>[];
 }
@@ -478,6 +483,20 @@ export interface TableOperator
   /** Pixels or `percent(n)`, one for both axes or `[x, y]`. */
   spacing?: number | LengthIR | [number | LengthIR, number | LengthIR];
   numCols?: number;
+}
+
+/**
+ * `anchors(name?)` — from marks to their anchors: for each incoming ref to a
+ * mark built with `.anchors({ ... })`, the refs to its anchors (all of them,
+ * or the set `name`).
+ */
+export interface AnchorsOperator
+  extends BaseIRNode,
+    TranslatableIR,
+    OperatorFlagsIR {
+  type: "anchors";
+  /** The set of anchors to take. Omitted, every set's. */
+  name?: string;
 }
 
 export interface LogOperator
@@ -926,6 +945,7 @@ export type LeafMarkType =
   | "ribbon"
   | "enclose"
   | "blank"
+  | "anchor"
   | "region"
   | "ellipse"
   | "petal"
@@ -945,6 +965,7 @@ export type CombinatorMarkType =
   | "enclose"
   | "position"
   | "arrow"
+  | "attach"
   // `line`/`ribbon` are derived marks with a low-level combinator form
   // (children = the refs/marks to connect) — the drop-in for the removed
   // `connect`. They are ALSO leaf marks (bag/pairwise forms); the
@@ -1473,6 +1494,7 @@ export const OPERATOR_TYPES = [
   "scatter",
   "table",
   "log",
+  "anchors",
   "tile",
   "pack",
   "partition",
@@ -1486,6 +1508,7 @@ export const LEAF_MARK_TYPES: readonly LeafMarkType[] = [
   "ribbon",
   "enclose",
   "blank",
+  "anchor",
   "region",
   "ellipse",
   "petal",
@@ -1506,6 +1529,7 @@ export const COMBINATOR_MARK_TYPES: readonly CombinatorMarkType[] = [
   "enclose",
   "position",
   "arrow",
+  "attach",
   "line",
   "ribbon",
   "tile",

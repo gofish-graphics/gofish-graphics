@@ -89,6 +89,9 @@ export const MARK_CHANNELS = {
     fill: "color",
     stroke: "color",
   },
+  anchor: {
+    size: "size",
+  },
   blank: {
     w: "size",
     h: "size",

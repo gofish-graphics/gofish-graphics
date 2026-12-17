@@ -1,7 +1,7 @@
 /**
  * From marks to their anchors (#47): the part of `anchors(name?)` (see
  * anchors.ts) that `resolve` reads too, kept apart so chart.ts can import it
- * without the `spread` and `chart` that anchors.ts builds on.
+ * without the `chart` that anchors.ts builds on.
  */
 import { GoFishNode } from "../_node";
 import { GoFishRef, tagsInScope } from "../_ref";

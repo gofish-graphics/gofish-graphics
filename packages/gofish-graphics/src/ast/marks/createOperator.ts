@@ -97,7 +97,9 @@ import { isThenable } from "../../util";
 import { withKindValues } from "../strategyKind";
 import { resolveRefData } from "./resolveRefData";
 import { GoFishRef } from "../_ref";
-import type { Token } from "../createName";
+import { isToken, type Token } from "../createName";
+import { anchorsMark } from "./attach";
+import type { AnchorSink } from "./chartBuilder";
 import { rejectRemovedFontOptions } from "../font";
 import {
   functionInChannelError,
@@ -446,20 +448,6 @@ export function translateMark<T>(
 }
 
 /**
- * What `.anchors({ ... })` makes of a mark: `anchorsMark` in anchors.ts,
- * which sets it when it loads. It builds a `spread` and a `chart`, whose
- * modules import this one, so this module cannot import it.
- */
-let anchorsTransform:
-  | ((base: Mark<any>, sets: Record<string, unknown>) => Mark<any>)
-  | undefined;
-export function setAnchorsTransform(
-  f: (base: Mark<any>, sets: Record<string, unknown>) => Mark<any>
-): void {
-  anchorsTransform = f;
-}
-
-/**
  * Attach a set of chainable modifiers (plus a top-level `.render()`) to a base
  * mark. Each method returns a mark re-decorated with the same set, so chains
  * keep every modifier available.
@@ -483,11 +471,7 @@ export function attachModifiers<T>(
   });
   // `.anchors({ ... })` maps the mark to a new one, as `.translate` does.
   Object.defineProperty(base, "anchors", {
-    value: (sets: Record<string, unknown>) => {
-      if (anchorsTransform === undefined)
-        throw new Error(".anchors: anchors.ts was not loaded.");
-      return anchorsTransform(base, sets);
-    },
+    value: (sets: Record<string, AnchorSink>) => anchorsMark(base, sets),
     writable: true,
     configurable: true,
   });
@@ -527,11 +511,12 @@ export const nameModifier = {
   },
   tag: (wrapped, base, layerName) => {
     // Propagate `__serialize` through the chain (so toJSON still emits this
-    // mark) and surface the name as the IR's canonical top-level `name` field.
-    // Tokens aren't supported by toJSON — the tag still propagates, the name
-    // is omitted. Also stash the name for `LayerBuilder`'s producer lookup.
+    // mark) and surface the name as the IR's canonical top-level `name` field:
+    // a string, or a `createName` token, which toJSON writes as a token
+    // sentinel. Also stash the name for `LayerBuilder`'s producer lookup.
     propagateSerialize(base, wrapped, (tag) => {
-      if (typeof layerName === "string") tag.name = layerName;
+      if (typeof layerName === "string" || isToken(layerName))
+        tag.name = layerName;
     });
     stashLayerName(wrapped, layerName);
   },

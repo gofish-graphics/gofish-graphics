@@ -390,11 +390,20 @@ export function resolve(
       type: "resolve",
       opts: {
         cols,
-        // `from` is a selectAll(layerName); serialize the layer name it selects.
-        // TODO(#47): `anchors(name)` as `from` does not cross the wire yet.
-        ...(!isAnchorsStep(from) && typeof from.selection === "string"
-          ? { from: from.selection }
-          : {}),
+        // `from` is a selectAll(layerName), written as the layer name it
+        // selects, or an `anchors(name?)` step, written as its own wire.
+        ...(isAnchorsStep(from)
+          ? {
+              from: {
+                type: "anchors",
+                ...(from.anchorsName !== undefined && {
+                  name: from.anchorsName,
+                }),
+              },
+            }
+          : typeof from.selection === "string"
+            ? { from: from.selection }
+            : {}),
         ...(opts.key !== undefined ? { key: opts.key } : {}),
       },
     },

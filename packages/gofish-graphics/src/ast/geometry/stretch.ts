@@ -8,8 +8,8 @@
  * outline or one of its named parts (`OutlinePart`, a box's `x-min` edge).
  * Along it are a point at each arc length, the direction of travel there,
  * and the normal to a side. Label placement walks a stretch for spots
- * (`labels/strategies.ts`), and `within` lays contents out along a box's
- * edge (`graphicalOperators/within.tsx`).
+ * (`labels/strategies.ts`), and `attach` lays contents out along a box's
+ * edge (`graphicalOperators/attach.tsx`).
  *
  * Everything is in the frame of the outline it was read from.
  */

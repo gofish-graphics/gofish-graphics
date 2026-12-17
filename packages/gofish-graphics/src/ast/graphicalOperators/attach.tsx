@@ -1,23 +1,24 @@
 /**
- * `Within({ at, alignment }, [container, ...contents])`: contents laid out
- * in the space of a mark's edge (#47). Internal: `.anchors` builds it.
+ * `Attach({ at, alignment }, [mark, ...contents])`: the node of the
+ * `attach` combinator (#47; marks/attach.ts).
  *
- * The first child is the container. It is laid out as if it were alone: the
- * node's box, its space and its claim are the container's, so the contents
- * change neither its size nor the scale its parent solves. Each content is
- * then laid out in the space of the container's edge named by `at`:
+ * It is one-sided. The first child, the mark, is laid out alone, as if it
+ * were not attached to anything: the node's box, its space and its claim
+ * are the mark's, so the contents change nothing about it, neither its size
+ * nor the scale its parent solves. Each content is then laid out in the
+ * space of the mark's edge named by `at`:
  *
- * - along the edge, a room as long as the edge, on the scale the container
- *   was laid out with, so a data size there is on the container's scale and
- *   an `fr` share divides the edge's length;
+ * - along the edge, a room as long as the edge, on the scale the mark was
+ *   laid out with, so a data size there is on the mark's scale and an `fr`
+ *   share divides the edge's length;
  * - across the edge, no room: the content sits on the edge.
  *
- * The edge is a stretch of the container's outline (`geometry/stretch.ts`):
- * the part its outline names for `at`, read in this node's axis order, so
- * the container must be a mark with straight named edges (a box).
+ * The edge is a stretch of the mark's outline (`geometry/stretch.ts`): the
+ * part its outline names for `at`, read in this node's axis order, so the
+ * mark must be one with straight named edges (a box).
  *
  * In the room, `alignment` places the content: `"start"` (the default) puts
- * its start at the edge's start, which on a data axis is the container's 0,
+ * its start at the edge's start, which on a data axis is the mark's 0,
  * `"middle"` centers it, and `"end"` puts its end at the edge's end. A
  * content longer than its room overhangs it the same way.
  */
@@ -27,30 +28,30 @@ import { placedOutlines } from "../geometry/outline";
 import { partNamed, pointAt, stretchOf } from "../geometry/stretch";
 import { createNodeOperator } from "../withGoFish";
 
-export const WITHIN_EDGES = ["x-start", "x-end", "y-start", "y-end"] as const;
-export type WithinEdge = (typeof WITHIN_EDGES)[number];
+export const ATTACH_EDGES = ["x-start", "x-end", "y-start", "y-end"] as const;
+export type AttachEdge = (typeof ATTACH_EDGES)[number];
 
-export type WithinOptions = {
-  /** The edge of the container the contents are laid out along. */
-  at: WithinEdge;
+export type AttachOptions = {
+  /** The edge of the mark the contents are laid out along. */
+  at: AttachEdge;
   /** Where each content sits in the edge's length. Default `"start"`. */
   alignment?: "start" | "middle" | "end";
 };
 
 /** The outline part each edge names: `start` and `end` are the low and
- *  high ends of the axis, in the container's axis order. */
-const EDGE_PART: Record<WithinEdge, string> = {
+ *  high ends of the axis, in the mark's axis order. */
+const EDGE_PART: Record<AttachEdge, string> = {
   "x-start": "x-min",
   "x-end": "x-max",
   "y-start": "y-min",
   "y-end": "y-max",
 };
 
-/** How far a container's sampled outline may stray from it, in pixels. */
+/** How far a mark's sampled outline may stray from it, in pixels. */
 const OUTLINE_TOLERANCE = 0.25;
 
 const ALIGN_ANCHOR: Record<
-  NonNullable<WithinOptions["alignment"]>,
+  NonNullable<AttachOptions["alignment"]>,
   { anchor: Anchor; at: number }
 > = {
   start: { anchor: "min", at: 0 },
@@ -58,21 +59,23 @@ const ALIGN_ANCHOR: Record<
   end: { anchor: "max", at: 1 },
 };
 
-export const Within = createNodeOperator<WithinOptions, GoFishNode>(
+export const Attach = createNodeOperator<AttachOptions, GoFishNode>(
   (opts, children) => {
-    if (!WITHIN_EDGES.includes(opts.at))
+    if (!ATTACH_EDGES.includes(opts.at))
       throw new Error(
-        `within({ at }): at is one of ${WITHIN_EDGES.map((e) => `"${e}"`).join(
+        `attach({ at }): at is one of ${ATTACH_EDGES.map((e) => `"${e}"`).join(
           ", "
         )}, got ${JSON.stringify(opts.at)}.`
       );
     if (children.length === 0)
-      throw new Error("within: the first child is the container.");
+      throw new Error(
+        "attach: the first child is the mark the others attach to."
+      );
     const alignment = opts.alignment ?? "start";
     const place = ALIGN_ANCHOR[alignment];
     if (place === undefined)
       throw new Error(
-        `within({ alignment }): "start", "middle" or "end", got ${JSON.stringify(
+        `attach({ alignment }): "start", "middle" or "end", got ${JSON.stringify(
           alignment
         )}.`
       );
@@ -83,27 +86,27 @@ export const Within = createNodeOperator<WithinOptions, GoFishNode>(
     const along: 0 | 1 = across === 0 ? 1 : 0;
     return new GoFishNode(
       {
-        type: "within",
+        type: "attach",
         resolveUnderlyingSpace: (childSpaces) => childSpaces[0] ?? [],
         resolveExtent: (childExtents) =>
           childExtents[0] ?? [undefined, undefined],
         layout: (size, scales, layoutChildren) => {
-          const [containerAst, ...contents] = layoutChildren;
-          const container = containerAst.layout(size, scales);
-          placeUnplacedChild(container);
-          const box = container.dims;
-          // The edge, a stretch of the container's outline in this node's
+          const [markAst, ...contents] = layoutChildren;
+          const mark = markAst.layout(size, scales);
+          placeUnplacedChild(mark);
+          const box = mark.dims;
+          // The edge, a stretch of the mark's outline in this node's
           // axis order: where it starts along its axis, how long it is, and
           // where it sits across.
           const named = partNamed(
-            placedOutlines(container, OUTLINE_TOLERANCE),
+            placedOutlines(mark, OUTLINE_TOLERANCE),
             partName
           );
           if (named === undefined)
             throw new Error(
-              `[gofish] .anchors({ at: "${opts.at}" }): anchors need a mark ` +
-                `with straight named edges (a box, such as a rect) for now; ` +
-                `${containerAst.type} has no edge "${partName}".`
+              `[gofish] attach({ at: "${opts.at}" }): the mark needs ` +
+                `straight named edges (a box, such as a rect) for now; ` +
+                `${markAst.type} has no edge "${partName}".`
             );
           const stretch = stretchOf(named.outline, named.part);
           const a = pointAt(stretch.path, stretch.from);
@@ -113,7 +116,7 @@ export const Within = createNodeOperator<WithinOptions, GoFishNode>(
           const edge = a[across];
           const room: Size = along === 0 ? [length, 0] : ([0, length] as Size);
           for (const content of contents) {
-            // `within` places its contents: a content that placed itself
+            // `attach` places its contents: a content that placed itself
             // (a data-sized stack at its 0, a literal box at 0) is moved, as
             // an authoritative pin moves it (`pinAnchor`).
             const placed = content.layout(room, scales);

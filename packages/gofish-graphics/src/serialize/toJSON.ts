@@ -28,6 +28,7 @@ import {
   RenderableBuilder,
 } from "../ast/marks/chartBuilder";
 import { GoFishRef } from "../ast/_ref";
+import { isToken, type Token } from "../ast/createName";
 import { GoFishNode } from "../ast/_node";
 import { RelateOperand } from "../ast/constraints/relate";
 import { wireOf, type CoordWire } from "../ast/wire";
@@ -46,8 +47,12 @@ interface SerializeTag {
   opts: AnyObject;
   __combinator?: true;
   children?: Mark<any>[] | Promise<Mark<any>[]>;
-  /** Set when `.name(layerName)` is chained on a mark. Strings pass through; Tokens become bridge-style sentinels. */
-  name?: string | { __gofish_token: string; __tag: string };
+  /** Set when `.name(layerName)` is chained on a mark: a string, or a
+   *  `createName` token, which the emitter writes as a token sentinel
+   *  (`{ __gofish_token, __tag }`, one id per token in the document). */
+  name?: string | Token;
+  /** Set on a component (`componentMark`): the IR's `__scope: true`. */
+  scope?: true;
   /** Set when `.label(accessor, options)` is chained on a mark or an
    *  operator's traversal form (createOperator.ts's `translateOperator` /
    *  bottom-of-`dual` attachment, and `labelModifier`'s mark-side tag).
@@ -279,11 +284,25 @@ export async function toJSON(
  * The tables one document's walk collects: the rows of every chart in it
  * that has rows of its own, each under the id its `{type: "table", id}` data
  * names. Ids are minted in walk order (`t0`, `t1`, ...), and the same rows
- * object, used by two charts, is one table.
+ * object, used by two charts, is one table. The walk also numbers the
+ * `createName` tokens that name its marks (`token`).
  */
 class TableIds {
   readonly tables: Frontend.Tables = {};
   private readonly ids = new Map<object, string>();
+  private readonly tokenIds = new Map<symbol, string>();
+
+  /** A `createName` token as its wire sentinel. Each token in the document
+   *  gets an id of its own (`n0`, `n1`, ...), in walk order, so two marks
+   *  named by one token are named by one sentinel, as a Python `Token` is. */
+  token(token: Token): { __gofish_token: string; __tag: string } {
+    let id = this.tokenIds.get(token.__id);
+    if (id === undefined) {
+      id = `n${this.tokenIds.size}`;
+      this.tokenIds.set(token.__id, id);
+    }
+    return { __gofish_token: id, __tag: token.__tag };
+  }
 
   add(rows: AnyObject[]): Frontend.TableRef {
     let id = this.ids.get(rows);
@@ -507,7 +526,9 @@ async function markToIR(
   // Python's `to_dict()` shape).
   const held: HeldMarks = [];
   const chained: AnyObject = {};
-  if (tag.name !== undefined) chained.name = tag.name;
+  if (tag.name !== undefined)
+    chained.name = isToken(tag.name) ? tables.token(tag.name) : tag.name;
+  if (tag.scope) chained.__scope = true;
   if (tag.label !== undefined) chained.label = wireLabels(tag.label, held);
   if (tag.hidden !== undefined) chained.hidden = tag.hidden;
   if (tag.tooltip !== undefined) chained.tooltip = tag.tooltip;

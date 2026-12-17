@@ -1,15 +1,16 @@
 /**
  * Anchors (#47): `.anchors({ ... })` lays each set out in the space of the
- * mark's edge (`within`), the anchors are reached only through their mark
- * (`anchors()`), and `join` takes a key with a different name on each side. Run via `tsx`
- * (`pnpm test:anchors`).
+ * mark's edge (`attach`), the anchors are reached only through their mark
+ * (`anchors()`), `join` takes a key with a different name on each side, and
+ * all of it crosses the wire. Run via `tsx` (`pnpm test:anchors`).
  */
-import { GoFishNode } from "../ast/_node";
-import { within } from "../ast/marks/anchors";
+import { Frontend } from "gofish-ir";
+import { componentMark } from "../ast/withGoFish";
 import { energy } from "../data/energy";
 import {
   anchor,
   anchors,
+  attach,
   chart,
   createName,
   field,
@@ -21,12 +22,13 @@ import {
   line,
   rect,
   ref,
+  resolve,
   ribbon,
   selectAll,
+  Serialize,
   spread,
   stack,
 } from "../lib";
-import type { Mark } from "../ast/types";
 import { check, items, report, textsOf } from "./testHelpers";
 
 const links = [
@@ -82,13 +84,13 @@ const sugared = (alignment?: Alignment) => {
     .layer(ribbons());
 };
 
-/** The same sankey with `.anchors` written out: one `within` per set, each
- *  wrapping the one before, each set's chart `axes: false`, and a node made
- *  a scope root. */
+/** The same sankey with `.anchors` written out: one `attach` per set, each
+ *  wrapping the one before, each set's chart `axes: false`, and the whole
+ *  made a component (`componentMark`, which a Python `@mark` makes). */
 const written = (alignment?: Alignment) => {
   const al = alignment === undefined ? {} : { alignment };
-  const glyph = within({ at: "x-end", ...al }, [
-    within({ at: "x-start", ...al }, [
+  const glyph = attach({ at: "x-end", ...al }, [
+    attach({ at: "x-start", ...al }, [
       rect({ w: 12, h: "value" }),
       chart({ axes: false })
         .flow(...inOps())
@@ -98,10 +100,12 @@ const written = (alignment?: Alignment) => {
       .flow(...outOps())
       .mark(anchor({ size: "value" }).name(createName("out"))),
   ]);
-  const scoped: Mark<any> = async (d, key, ctx) =>
-    ((await glyph(d, key, ctx)) as GoFishNode).scope();
-  return nodesChart().mark(scoped).layer(ribbons());
+  return nodesChart().mark(componentMark(glyph)).layer(ribbons());
 };
+
+/** `b` sent over the wire and read back. */
+const overTheWire = async (b: any) =>
+  Serialize.buildIR(Serialize.readIR(JSON.stringify(await Serialize.toJSON(b))));
 
 /** Every drawn rect with an area, as `[x, y, w, h]`: the nodes, not the
  *  anchors, which have no width across their edge. */
@@ -124,12 +128,12 @@ const geometry = async (b: { toDisplayList: (o: object) => unknown }) =>
   ).replace(/"(id|key)":"[^"]*"/g, "");
 
 async function main() {
-  console.log("\n# .anchors({ ... }) is the within it means");
+  console.log("\n# .anchors({ ... }) is the attach it means");
   for (const alignment of [undefined, "start", "middle", "end"] as const) {
     const a = await geometry(sugared(alignment));
     const b = await geometry(written(alignment));
     check(
-      `same drawing as the written-out within (alignment ${alignment ?? "default"})`,
+      `same drawing as the written-out attach (alignment ${alignment ?? "default"})`,
       a === b,
       { sugared: a.slice(0, 300), written: b.slice(0, 300) }
     );
@@ -508,6 +512,64 @@ async function main() {
       error instanceof Error &&
         /one \{ left: "right" \} pair/.test(error.message),
       String(error)
+    );
+  }
+
+  console.log("\n# it crosses the wire");
+  {
+    const ir = await Serialize.toJSON(sugared("middle"));
+    const written_ = await Serialize.toJSON(written("middle"));
+    const strip = (x: unknown) =>
+      JSON.stringify(x).replace(/"__gofish_token":"[^"]*"/g, "");
+    check(
+      ".anchors writes the IR of its written-out form",
+      strip(ir) === strip(written_),
+      { sugared: strip(ir).slice(0, 400), written: strip(written_).slice(0, 400) }
+    );
+    check(
+      "the IR validates",
+      Frontend.validate(ir).valid,
+      Frontend.validate(ir).errors
+    );
+    for (const alignment of [undefined, "middle", "end"] as const) {
+      const a = await geometry(sugared(alignment));
+      const b = await geometry(await overTheWire(sugared(alignment)));
+      check(
+        `read back, it draws the same (alignment ${alignment ?? "default"})`,
+        a === b,
+        { here: a.slice(0, 300), back: b.slice(0, 300) }
+      );
+    }
+    const resolved = () =>
+      nodesChart()
+        .mark(
+          rect({ w: 12, h: "value" })
+            .anchors({
+              in: inFlow().anchor({ at: "x-start", size: "value" }),
+              out: outFlow().anchor({ at: "x-end", size: "value" }),
+            })
+            .name("nodes")
+        )
+        .layer(
+          chart(links.map((l) => ({ start: l.id, end: l.id })))
+            .flow(
+              resolve(["start"], { from: anchors("out"), key: "id" }),
+              resolve(["end"], { from: anchors("in"), key: "id" })
+            )
+            .mark(line({ from: "start", to: "end", stroke: "black" }))
+        );
+    const paths = async (b: any) =>
+      JSON.stringify(
+        items(await b.toDisplayList({ w: 400, h: 300, axes: false }))
+          .filter((it) => it.kind === "path")
+          .map((it) => it.d)
+      );
+    const a = await paths(resolved());
+    const b = await paths(await overTheWire(resolved()));
+    check(
+      "resolve({ from: anchors(name) }) reads back the same",
+      a === b && JSON.parse(a).length === links.length,
+      { here: a.slice(0, 300), back: b.slice(0, 300) }
     );
   }
 

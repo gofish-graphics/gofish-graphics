@@ -1,3 +1,4 @@
+import type { AttachOptions } from "../graphicalOperators/attach";
 import { Frontend } from "gofish-ir";
 import { checkScalesShape, type Scales } from "../scaleScopes";
 import { GoFishNode, type Background } from "../_node";
@@ -59,23 +60,14 @@ import { createName } from "../createName";
  */
 export const PREVIOUS_LAYER_MARKS = Symbol("gofish-previous-layer-marks");
 
-/** The edges of a mark a set of anchors can go on. Start and end follow the
- *  mark's axis order (axisDirection.ts): on a quantity y, which counts up,
- *  `"y-start"` is the bottom; on a pixel or ordinal y, the top. */
-export const ANCHOR_EDGES = ["x-start", "x-end", "y-start", "y-end"] as const;
-export type AnchorEdge = (typeof ANCHOR_EDGES)[number];
-
-/** The options of `flow(...).anchor(...)`. */
-export type AnchorSinkOptions = {
-  /** The edge of the mark the anchors go on. */
-  at: AnchorEdge;
+/** The options of `flow(...).anchor(...)`: `attach`'s, the edge of the
+ *  mark the anchors go on (`at`) and where they sit in its length
+ *  (`alignment`), and each anchor's `size`. */
+export type AnchorSinkOptions = AttachOptions & {
   /** Each anchor's length along the direction of the operator that lays it
    *  out (a field, a number of pixels, or a length such as `fr(1)`). None:
    *  each anchor is a point. */
   size?: unknown;
-  /** Where the anchors sit in the length of the mark's edge (`within`'s
-   *  `alignment`). Default `"start"`: from the mark's 0. */
-  alignment?: "start" | "middle" | "end";
 };
 
 /** A flow that ends in anchors (`flow(...).anchor(...)`), the value of one
@@ -817,17 +809,11 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
    * `flow(...).anchor({ at, size, alignment })` is `chart({ axes: false })
    * .flow(...).mark(anchor({ size }))`, with the edge of the mark the
    * anchors are laid out along (`at`) and where they sit in its length
-   * (`alignment`), as `within` takes them. The chart draws no axes: a row of hidden marks has nothing to
-   * label. `.anchors` reads it (`anchorsMark` in anchors.ts); it is not a
-   * chart on its own.
+   * (`alignment`), as `attach` takes them. The chart draws no axes: a row
+   * of hidden marks has nothing to label. `.anchors` reads it
+   * (`anchorsMark` in attach.ts); it is not a chart on its own.
    */
   anchor(sink: AnchorSinkOptions): AnchorSink {
-    if (!ANCHOR_EDGES.includes(sink.at))
-      throw new Error(
-        `.anchor({ at }): at is one of ${ANCHOR_EDGES.map((e) => `"${e}"`).join(
-          ", "
-        )}, got ${JSON.stringify(sink.at)}.`
-      );
     return {
       ...sink,
       flow: this.with({ options: { ...this.state.options, axes: false } }),
