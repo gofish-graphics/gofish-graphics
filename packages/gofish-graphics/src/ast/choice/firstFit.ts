@@ -26,7 +26,7 @@
  */
 
 import { Frontend } from "gofish-ir";
-import { labelsAt as axisLabelsAt } from "./labelChoice";
+import { labelsAt } from "./labelChoice";
 
 /** A lexicographic score: compare the first entry, then the second, and so
  *  on. Lower is better. */
@@ -103,12 +103,8 @@ export type MetChoice = {
  * (`choice/labelChoice.ts`): they are not in `prefix`'s order, and each
  * takes the alternative `labels` gives its key, else its first. Without, it
  * puts every choice in order, which the tests use as their oracle.
- * `labelsAt` says which choices met in a spec's options are choices of
- * labels, by where they sit.
  */
 export class Straightline {
-  /** How many alternatives each choice met has, in the order met. */
-  private readonly counts: number[] = [];
   /** Which alternative each choice met takes. */
   private readonly picks: number[] = [];
   private readonly positions = new Map<unknown, number>();
@@ -117,11 +113,7 @@ export class Straightline {
 
   constructor(
     private readonly prefix: readonly number[] = [],
-    readonly labels?: ReadonlyMap<unknown, number>,
-    readonly labelsAt: (
-      path: readonly (string | number)[],
-      alternatives: readonly unknown[]
-    ) => LabelChoice | undefined = axisLabelsAt
+    readonly labels?: ReadonlyMap<unknown, number>
   ) {}
 
   /** A render's first straightline spec, which settles its choices of
@@ -141,9 +133,8 @@ export class Straightline {
   pick<T>(key: unknown, alternatives: readonly T[], labels?: LabelChoice): T {
     let i = this.positions.get(key);
     if (i === undefined) {
-      i = this.counts.length;
+      i = this.met.length;
       this.positions.set(key, i);
-      this.counts.push(alternatives.length);
       const m: MetChoice = { key, alternatives, labels };
       this.met.push(m);
       const at = this.apart(m)
@@ -162,7 +153,7 @@ export class Straightline {
 
   /** Whether the build met any choice. */
   get hasChoices(): boolean {
-    return this.counts.length > 0;
+    return this.met.length > 0;
   }
 
   /** The straightline after this one in the list: the last choice met that
@@ -173,11 +164,10 @@ export class Straightline {
     const order = this.inOrder();
     for (let j = order.length - 1; j >= 0; j--) {
       const i = order[j];
-      if (this.picks[i] + 1 < this.counts[i])
+      if (this.picks[i] + 1 < this.met[i].alternatives.length)
         return new Straightline(
           [...order.slice(0, j).map((k) => this.picks[k]), this.picks[i] + 1],
-          this.labels && new Map(),
-          this.labelsAt
+          this.labels && new Map()
         );
     }
     return undefined;
@@ -187,8 +177,7 @@ export class Straightline {
   withLabels(labels: ReadonlyMap<unknown, number>): Straightline {
     return new Straightline(
       this.inOrder().map((i) => this.picks[i]),
-      labels,
-      this.labelsAt
+      labels
     );
   }
 
@@ -204,7 +193,7 @@ export class Straightline {
  * (an alternative can hold choices of its own). What has no choice in it is
  * returned as is. Without a straightline (a node built outside a render), a
  * choice is an error. `path` is where `value` sits in the spec's options,
- * which says whether a choice is one of labels (`Straightline.labelsAt`).
+ * which says whether a choice is one of labels (`labelsAt`).
  */
 export function straightline<T>(
   value: Choosable<T>,
@@ -222,7 +211,7 @@ export function straightline<T>(
       );
     const alternatives = value.alternatives;
     return straightline(
-      line.pick(value.key, alternatives, line.labelsAt(path, alternatives)),
+      line.pick(value.key, alternatives, labelsAt(path, alternatives)),
       line,
       path
     ) as T;
@@ -251,7 +240,7 @@ export function straightline<T>(
 export type LabelTest<R> = {
   /** The first alternative whose labels pass the check in the layout the
    *  test was made from, else the last. */
-  solve: () => number;
+  pick: number;
   /** Whether the choice's labels fail the check in `result`. */
   failsIn: (result: R) => boolean;
 };
@@ -312,7 +301,7 @@ export async function firstPassing<R>(
         : tests(laid.result, laid.line);
     if (labels.size > 0) {
       const picks = new Map<unknown, number>();
-      for (const [key, t] of labels) picks.set(key, t.solve());
+      for (const [key, t] of labels) picks.set(key, t.pick);
       const counts = new Map(
         laid.line.met.map((m) => [m.key, m.alternatives.length])
       );

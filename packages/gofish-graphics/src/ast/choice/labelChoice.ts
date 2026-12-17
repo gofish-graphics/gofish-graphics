@@ -16,17 +16,12 @@
  */
 import type { LabelChoice } from "./firstFit";
 
-/** What an angle choice sets a row to: an angle, or hidden. */
-export type RowAngle = number | "hidden";
-
 /** A choice of angle for label rows on `dim`: the rows at `depth`, or, with
- *  no depth, every row of the axis. `angles` is what each alternative sets
- *  the rows to. */
+ *  no depth, every row of the axis. */
 export type AngleChoice = LabelChoice & {
   kind: "angle";
   dim: 0 | 1;
   depth?: number;
-  angles: readonly RowAngle[];
 };
 
 /** A numeric axis's choice of tick step: its labels are the ones tagged
@@ -43,22 +38,19 @@ export type TickChoice = LabelChoice & {
 
 export type AxisLabelChoice = AngleChoice | TickChoice;
 
-/** What one alternative of an axis's `label` or `label.angle` sets its rows
- *  to, if it sets nothing else. */
-function rowAngleOf(alternative: unknown, whole: boolean): RowAngle | null {
-  if (!whole)
-    return alternative === undefined
-      ? 0
-      : typeof alternative === "number"
-        ? alternative
-        : null;
-  if (alternative === undefined) return 0;
-  if (alternative === null || typeof alternative !== "object") return null;
+/** Whether one alternative of an axis's `label` (`whole`) or `label.angle`
+ *  sets its rows to one angle, or hidden, and nothing else. */
+function setsRowAngle(alternative: unknown, whole: boolean): boolean {
+  const isAngle = (a: unknown) => a === undefined || typeof a === "number";
+  if (!whole) return isAngle(alternative);
+  if (alternative === undefined) return true;
+  if (alternative === null || typeof alternative !== "object") return false;
   const { angle, hidden, ...rest } = alternative as Record<string, unknown>;
-  if (Object.keys(rest).length > 0) return null;
-  if (hidden === true) return "hidden";
-  if (hidden !== undefined && hidden !== false) return null;
-  return angle === undefined ? 0 : typeof angle === "number" ? angle : null;
+  return (
+    Object.keys(rest).length === 0 &&
+    (hidden === undefined || typeof hidden === "boolean") &&
+    isAngle(angle)
+  );
 }
 
 /**
@@ -78,7 +70,6 @@ export function labelsAt(
   if (!whole && tail[3] !== "angle") return undefined;
   const dim = tail[1] === "x" ? 0 : tail[1] === "y" ? 1 : undefined;
   if (dim === undefined) return undefined;
-  const angles = alternatives.map((a) => rowAngleOf(a, whole));
-  if (angles.some((a) => a === null)) return undefined;
-  return { kind: "angle", dim, angles: angles as RowAngle[] };
+  if (!alternatives.every((a) => setsRowAngle(a, whole))) return undefined;
+  return { kind: "angle", dim };
 }

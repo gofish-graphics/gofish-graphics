@@ -69,13 +69,6 @@ export function niceIn(
   return [lo, hi];
 }
 
-/** d3's decimal step for `count` ticks over `[lo, hi]`, as a length (d3's
- *  `tickStep` gives a step below 1 as its negative inverse). */
-function decimalStep(lo: number, hi: number, count: number): number {
-  const s = tickStep(lo, hi, count);
-  return s < 0 ? -1 / s : s;
-}
-
 /** The multiples of `step` in `[lo, hi]`. */
 export function ticksAtStep(lo: number, hi: number, step: number): number[] {
   const out: number[] = [];
@@ -93,7 +86,7 @@ export function ticksAtStep(lo: number, hi: number, step: number): number[] {
  * in it, and the marks do not move.
  */
 export function tickLadder(lo: number, hi: number, count: number): number[] {
-  const first = decimalStep(lo, hi, count);
+  const first = tickStep(lo, hi, count);
   if (!(first > 0) || !Number.isFinite(first)) return [];
   const out = [first];
   for (let s = first; ; ) {

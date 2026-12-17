@@ -1515,6 +1515,7 @@ function elaborationsFor(
         rows.map((r) => String(r.level))
       );
     } else if (kind === "absolute" && isCONTINUOUS(s)) {
+      const steps = spaceSteps(s);
       continuousAxis(
         dim,
         elaborateContinuousAxis(
@@ -1526,14 +1527,14 @@ function elaborationsFor(
           resolvedLabelRotation({ dim, kind: "continuous", depth: depth0 }),
           s.mirrored === true,
           depth0,
-          spaceSteps(s),
+          steps,
           pixelSide(dim),
           tickStepChoice(
             node,
             dim,
             nices[dim]!,
             ticks.count,
-            spaceSteps(s),
+            steps,
             s.mirrored === true
           )
         ),

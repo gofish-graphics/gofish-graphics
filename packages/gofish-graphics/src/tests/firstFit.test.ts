@@ -463,17 +463,17 @@ async function main() {
   console.log("\n# choices of axis labels");
   {
     const at = (path: (string | number)[], alternatives: unknown[]) =>
-      labelsAt(path, alternatives)?.angles.join() ?? "none";
+      labelsAt(path, alternatives)?.kind ?? "none";
     check(
       "an axis's label.angle is a choice of labels",
-      at(["axes", "x", "label", "angle"], [0, 45, 90]) === "0,45,90"
+      at(["axes", "x", "label", "angle"], [0, 45, 90]) === "angle"
     );
     check(
       "so is its label, when each alternative sets only angle and hidden",
       at(
         ["axes", "y", "label"],
         [{ angle: 0 }, { angle: 90 }, { hidden: true }]
-      ) === "0,90,hidden"
+      ) === "angle"
     );
     check(
       "a label alternative that sets more is not",
@@ -501,7 +501,7 @@ async function main() {
       () => [0, 1, 1],
       (s) => s[1] === 0,
       Straightline.first(),
-      () => new Map([["row", { solve: () => 0, failsIn: () => true }]])
+      () => new Map([["row", { pick: 0, failsIn: () => true }]])
     ).finally(() => (console.warn = warn));
     check(
       "a choice of labels that never passes is laid out again at most MAX_RELAYOUTS times",

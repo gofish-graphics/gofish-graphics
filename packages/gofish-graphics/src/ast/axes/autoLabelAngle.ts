@@ -65,7 +65,6 @@ export function autoRowSetting(
     kind: "angle",
     dim: row.dim,
     depth: row.depth,
-    angles: ORDINAL_CANDIDATES.map((c) => c ?? 0),
   };
   const setting = line.pick(
     `label.angle auto ${key}`,
