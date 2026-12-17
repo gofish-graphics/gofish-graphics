@@ -35,6 +35,16 @@ const EPS = 1e-6;
 export type LabelBox = {
   /** [ff-stats] a key stable across straightline specs. */
   key?: string;
+  /** [prototype] The axis label row the label is in, if it is one. */
+  row?: {
+    dim: 0 | 1;
+    kind: "ordinal" | "continuous";
+    depth: number;
+    pixelSide?: "start" | "end";
+    value?: number;
+  };
+  /** [prototype] The font an axis label is drawn in. */
+  font?: unknown;
   pivot: [number, number];
   rotate: number;
   rel: BoundingBox;
@@ -106,7 +116,11 @@ export function collectLabelBoxes(root: GoFishNode): LabelBox[] {
       }
     } else if (n.axisLabel) {
       const layout = n.renderData?.layout as
-        | { bbox: BoundingBox; anchor: { x: number; y: number } }
+        | {
+            bbox: BoundingBox;
+            anchor: { x: number; y: number };
+            font: unknown;
+          }
         | undefined;
       if (layout) {
         // The pivot is the glyph anchor, which sits `glyphDy` below the
@@ -115,6 +129,8 @@ export function collectLabelBoxes(root: GoFishNode): LabelBox[] {
           key: keyOf(
             `axis${n.axisLabel.dim}.${n.axisLabel.depth}:${String(n.args?.text ?? "")}`
           ),
+          row: n.axisLabel,
+          font: layout.font,
           pivot: inRootFrame(n, [
             0,
             (n.renderData?.glyphDy as number | undefined) ?? 0,
@@ -147,7 +163,7 @@ const overlap1 = (a0: number, a1: number, b0: number, b1: number, pad = 0) =>
 
 /** `b`'s box, turned by `turn` about the frame's origin first: in the
  *  frame where labels at angle `-turn` are upright. */
-const boxIn = (b: LabelBox, turn: number): BoundingBox => {
+export const boxIn = (b: LabelBox, turn: number): BoundingBox => {
   const [px, py] = turnPoint(b.pivot, turn);
   const r = turnedBox(b.rel, b.rotate + turn);
   return {

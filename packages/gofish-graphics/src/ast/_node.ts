@@ -600,6 +600,9 @@ export type RenderSession = {
   /** The category label rows `label.angle: "auto"` hid in this render, and
    *  the field each labels (`axes/autoLabelAngle.ts`). */
   hiddenLabelRows?: { row: LabelRow; field?: string }[];
+  /** [prototype] Each numeric axis's tick-step choice, by its key: the
+   *  niced interval its ticks fall in, and whether it labels distances. */
+  tickChoices?: Map<string, { lo: number; hi: number; mirrored: boolean }>;
   /** The render's union-find of unknown units (measure.ts): the unit
    *  variable of each quantity and what it is bound to, for the whole
    *  figure. Created on first use by the type walk
@@ -1554,7 +1557,13 @@ export class GoFishNode {
    *  row, the data field it labels (its ordinal space's measure).
    *  `label.angle: "auto"` reads these tags after layout to score label
    *  collisions per row across the whole chart (see axes/autoLabelAngle.ts). */
-  public axisLabel?: LabelRow & { field?: string };
+  public axisLabel?: LabelRow & {
+    field?: string;
+    /** [prototype] The screen side of the plot the label sits on. */
+    pixelSide?: "start" | "end";
+    /** [prototype] A numeric axis label's tick value. */
+    value?: number;
+  };
   /** Per axis, whether this node reads its place there from refs (an
    *  ordinal axis's label span, which lies along the slots it spans): where
    *  it lands only layout knows, so it is ink there. It draws its box, but

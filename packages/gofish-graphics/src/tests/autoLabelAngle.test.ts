@@ -150,8 +150,10 @@ ok(
 {
   const s = await pickRows([60, 4], [30, 100], "continuous");
   ok(
-    "a continuous row is never hidden: it falls back to the least overlap (90°)",
-    s.join() === "90,0",
+    // [prototype] A numeric axis never turns its labels: it draws fewer
+    // ticks instead (the tick step choice in `axes/elaborate.tsx`).
+    "a continuous row is never turned or hidden",
+    s.join() === ",0",
     s.join()
   );
 }

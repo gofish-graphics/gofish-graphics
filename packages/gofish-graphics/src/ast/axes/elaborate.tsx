@@ -24,6 +24,8 @@ import {
 } from "../elaborationUtils";
 import { datum } from "../data";
 import { ticksIn } from "../steps";
+import { tickStep } from "d3-array";
+import { round12 } from "../cells";
 import {
   isORDINAL,
   isCONTINUOUS,
@@ -250,7 +252,8 @@ function tickMark(
   side: "start" | "end",
   crossDirection: AxisDirection,
   labelAngle: number | undefined,
-  depth: number
+  depth: number,
+  value?: number
 ): GoFishNode {
   const atPixelStart = side === orientSide("start", crossDirection);
   const text = Text({
@@ -260,7 +263,13 @@ function tickMark(
     rotate: labelAngle,
   });
   // A numeric axis is one level, at `depth` among the levels of the dim.
-  text.axisLabel = { dim, kind: "continuous", depth };
+  text.axisLabel = {
+    dim,
+    kind: "continuous",
+    depth,
+    pixelSide: atPixelStart ? "start" : "end",
+    value,
+  };
   const tick = tickRect(dim);
   return (Spread as any)(
     {
@@ -481,10 +490,18 @@ function elaborateContinuousAxis(
   labelRotation: LabelRotation | undefined,
   mirrored: boolean,
   depth: number,
-  steps: readonly number[] | undefined
+  steps: readonly number[] | undefined,
+  step?: number
 ): AxisElaboration {
   const [niceMin, niceMax] = nice;
-  const tickValues = ticksIn(niceMin, niceMax, ticks.count, steps);
+  // [prototype] A tick step the render chose (`tickLadder`), else the
+  // default ticks.
+  const tickValues =
+    step === undefined
+      ? ticksIn(niceMin, niceMax, ticks.count, steps)
+      : ticksAtStep(niceMin, niceMax, step);
+  const pixelSide =
+    side === orientSide("start", crossDirection) ? "start" : "end";
   const oblique = labelRotation?.trackAlign === "baseline";
   const tickText = (v: number) => fmtNum(mirrored ? Math.abs(v) : v);
   return positionAxis({
@@ -501,7 +518,8 @@ function elaborateContinuousAxis(
             side,
             crossDirection,
             labelRotation?.rotate,
-            depth
+            depth,
+            v
           ),
     tickLabel: oblique
       ? (v) => {
@@ -512,7 +530,13 @@ function elaborateContinuousAxis(
             rotate: labelRotation!.rotate,
             textAnchor: labelRotation!.textAnchor,
           });
-          label.axisLabel = { dim, kind: "continuous", depth };
+          label.axisLabel = {
+            dim,
+            kind: "continuous",
+            depth,
+            pixelSide,
+            value: v,
+          };
           return label;
         }
       : undefined,
@@ -826,7 +850,8 @@ function elaborateOrdinalAxis(
   entries: readonly (LevelEntry | undefined)[],
   outermost: boolean,
   below: DimFold,
-  labelFont: ResolvedFont
+  labelFont: ResolvedFont,
+  pixelSide?: "start" | "end"
 ): {
   elaboration: AxisElaboration;
   names: string[];
@@ -1026,6 +1051,7 @@ function elaborateOrdinalAxis(
         kind: "ordinal",
         depth: depth0 + k,
         field: title,
+        pixelSide,
       };
       if (aligns[k] === "start") {
         const box = runStartBox({
@@ -1480,7 +1506,16 @@ function elaborationsFor(
           resolvedLabelRotation({ dim, kind: "continuous", depth: depth0 }),
           s.mirrored === true,
           depth0,
-          spaceSteps(s)
+          spaceSteps(s),
+          tickStepChoice(
+            node,
+            dim,
+            depth0,
+            nices[dim]!,
+            ticks,
+            spaceSteps(s),
+            s.mirrored === true
+          )
         ),
         numericNames(dim)
       );
@@ -1512,7 +1547,10 @@ function elaborationsFor(
         entriesFor(dim),
         !hasOuterAxis(node, dim),
         d,
-        labelFont()
+        labelFont(),
+        axisSide(dim) === orientSide("start", crossDirection(dim))
+          ? "start"
+          : "end"
       );
       refBased.push(axis.elaboration);
       anchors[dim] = axis.elaboration.anchor;
@@ -1889,4 +1927,57 @@ function axisTitles(
       return cs;
     },
   };
+}
+
+/** [prototype] Multiples of `step` in `[lo, hi]`. */
+export function ticksAtStep(lo: number, hi: number, step: number): number[] {
+  const out: number[] = [];
+  for (let k = Math.ceil(lo / step - 1e-9); k * step <= hi + 1e-9 * step; k++)
+    out.push(round12(k * step));
+  return out;
+}
+
+/** [prototype] The tick steps a numeric axis may take, densest first: the
+ *  default step for `count` ticks, then the next 1, 2 and 5 times a power
+ *  of ten, while at least two ticks fall in `[lo, hi]`. */
+export function tickLadder(lo: number, hi: number, count: number): number[] {
+  const s0 = Math.abs(tickStep(lo, hi, count));
+  if (!(s0 > 0) || !Number.isFinite(s0)) return [];
+  const out = [s0];
+  for (let s = s0; ; ) {
+    const e = Math.floor(Math.log10(s) + 1e-9);
+    const m = round12(s / 10 ** e);
+    s = round12((m < 1.5 ? 2 : m < 3.5 ? 5 : 10) * 10 ** e);
+    if (ticksAtStep(lo, hi, s).length < 2) break;
+    out.push(s);
+  }
+  return out;
+}
+
+/** [prototype] The tick step a numeric axis is drawn at: its choice among
+ *  {@link tickLadder}'s steps, met as `ticks <dim>:<depth>`. The first
+ *  alternative is `undefined`, the default ticks. A unit with its own steps
+ *  (degrees, ...) keeps its default ticks: no choice. */
+function tickStepChoice(
+  node: GoFishNode,
+  dim: 0 | 1,
+  depth: number,
+  nice: [number, number],
+  ticks: AxisTicks,
+  steps: readonly number[] | undefined,
+  mirrored: boolean
+): number | undefined {
+  const session = node.getRenderSession();
+  const line = session.straightline;
+  if (line === undefined || steps !== undefined) return undefined;
+  const ladder = tickLadder(nice[0], nice[1], ticks.count);
+  if (ladder.length < 2) return undefined;
+  const key = `ticks ${dim}:${depth}`;
+  (session.tickChoices ??= new Map()).set(key, {
+    lo: nice[0],
+    hi: nice[1],
+    mirrored,
+  });
+  const alternatives: (number | undefined)[] = [undefined, ...ladder.slice(1)];
+  return line.pick(key, alternatives);
 }

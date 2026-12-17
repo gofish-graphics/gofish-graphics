@@ -72,6 +72,9 @@ async function main() {
         window as any
       ).location.search.includes("exhaustive");
       (window as any).__GOFISH_PERF__ = { enabled: true, current: null };
+      (window as any).__FF_LITERAL = (
+        window as unknown as { location: Location }
+      ).location.search.includes("literal");
     });
 
     // Collect console output into a per-story buffer. Cleared before each render.
@@ -88,7 +91,7 @@ async function main() {
     );
 
     await page.goto(
-      `http://localhost:${VITE_PORT}/stories-runner.html${process.env.FF_EXHAUSTIVE ? "?exhaustive" : ""}`,
+      `http://localhost:${VITE_PORT}/stories-runner.html?${process.env.FF_EXHAUSTIVE ? "exhaustive&" : ""}${process.env.FF_LITERAL ? "literal" : ""}`,
       {
         waitUntil: "domcontentloaded",
       }

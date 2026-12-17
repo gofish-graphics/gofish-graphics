@@ -141,3 +141,27 @@ const solveSettles = () =>
 export const SolveSettles: StoryObj = {
   render: show(solveSettles, 420, 260),
 };
+
+// ─── Which way turned labels read ─────────────────────────────────────────
+// One chart, four label directions, for the label direction question.
+const fruit = [
+  { fruit: "Strawberries", boxes: 42 },
+  { fruit: "Blueberries", boxes: 35 },
+  { fruit: "Watermelons", boxes: 18 },
+  { fruit: "Pineapples", boxes: 23 },
+  { fruit: "Raspberries", boxes: 29 },
+  { fruit: "Clementines", boxes: 31 },
+];
+const fruitAt = (angle: number) => () =>
+  chart(fruit, { axes: { x: { label: { angle } } } })
+    .flow(spread({ by: "fruit", dir: "x", spacing: 6 }))
+    .mark(rect({ h: "boxes", fill: "#f28e2b" }));
+
+export const DirectionPlus45: StoryObj = { render: show(fruitAt(45), 320, 260) };
+export const DirectionMinus45: StoryObj = {
+  render: show(fruitAt(-45), 320, 260),
+};
+export const DirectionPlus90: StoryObj = { render: show(fruitAt(90), 320, 260) };
+export const DirectionMinus90: StoryObj = {
+  render: show(fruitAt(-90), 320, 260),
+};

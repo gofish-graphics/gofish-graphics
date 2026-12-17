@@ -60,6 +60,9 @@ export function autoRowSetting(
       'label.angle: "auto" is chosen by the render: lay the chart out with ' +
         "runLayout(), gofish(), or a chart builder's .render(...)."
     );
+  // [prototype] A numeric axis never turns its labels: it draws fewer
+  // ticks instead (`tickStepChoice` in elaborate.tsx).
+  if (row.kind === "continuous") return undefined;
   const key = rowKey(row);
   const setting = line.pick(`label.angle auto ${key}`, candidatesFor(row));
   if (setting === "hidden") {

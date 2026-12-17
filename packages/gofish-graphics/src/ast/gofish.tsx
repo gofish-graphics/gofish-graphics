@@ -72,12 +72,16 @@ import { width as intervalWidth } from "../util/interval";
 import { autoRowSetting, warnUnlabeledRows } from "./axes/autoLabelAngle";
 import {
   firstPassing,
+  firstPassingLocal,
   straightline,
+  type LocalChoice,
+  type Score,
   Straightline,
   type Choosable,
   type FirstFit,
 } from "./choice/firstFit";
 import { layoutPasses, scoreLayout } from "./choice/score";
+import { localChoices } from "./choice/rowLocal";
 import { dumpKeyedDomains, dumpSharing } from "./debug/dump";
 import {
   levelOptionsError,
@@ -1306,7 +1310,7 @@ export type GoFishExportOptions = GoFishRenderOptions & {
   background?: string | null;
 };
 
-type LayoutData = {
+export type LayoutData = {
   underlyingSpaceX: UnderlyingSpace;
   underlyingSpaceY: UnderlyingSpace;
   /** Root data → layout-pixel maps (see `PixelPosScales`). */
@@ -1347,53 +1351,94 @@ export async function runLayout(
     node: first,
     options,
   };
-  const { result } = await firstPassing(
-    async (line) => {
-      let surface = handed;
-      handed = undefined;
-      if (surface === undefined) {
-        if (!first.rebuild)
-          throw new Error(
-            "[gofish] firstFit: this chart has choices (a firstFit, or " +
-              'label.angle: "auto") and its first straightline spec does ' +
-              "not fit, so it must be laid out again as the next one, but it " +
-              "was built before the render and is not rebuildable. Render a " +
-              "chart builder or a mark (.render(...)), or pass a component " +
-              "thunk to gofish()."
-          );
-        const tb0 = performance.now();
-        const rebuilt = await first.rebuild(line);
-        (globalThis as any).__ffTry.buildMs = performance.now() - tb0;
-        // The render's interaction runtime is not part of the spec: the
-        // render terminal adds it to the options after the first resolve
-        // (`renderWithInteraction`), so every straightline spec keeps it.
-        surface = {
-          node: rebuilt.node,
-          options: { ...rebuilt.options, interaction: options.interaction },
+  let firstData: LayoutData | undefined;
+  let firstLine: Straightline | undefined;
+  const engine = (globalThis as any).__FF_LITERAL
+    ? firstPassing
+    : <R,>(
+        run: (line: Straightline) => Promise<{ result: R; line: Straightline }>,
+        score: (r: R) => Score,
+        passes: (s: Score) => boolean
+      ) =>
+        firstPassingLocal(
+          run,
+          score,
+          passes,
+          localChoices as unknown as (
+            r: R,
+            l: Straightline
+          ) => Map<unknown, LocalChoice<R>>
+        );
+  const NOT_REBUILDABLE = Symbol("not rebuildable");
+  let result: LayoutData;
+  try {
+    ({ result } = await engine(
+      async (line) => {
+        let surface = handed;
+        handed = undefined;
+        if (surface === undefined) {
+          // [prototype] A tree built by hand cannot be laid out as another
+          // straightline spec. When the only choices it met are tick steps,
+          // which every numeric axis has now, it is drawn as it is.
+          if (
+            !first.rebuild &&
+            firstLine?.met.every(
+              (m) => typeof m.key === "string" && m.key.startsWith("ticks ")
+            )
+          )
+            throw NOT_REBUILDABLE;
+          if (!first.rebuild)
+            throw new Error(
+              "[gofish] firstFit: this chart has choices (a firstFit, or " +
+                'label.angle: "auto") and its first straightline spec does ' +
+                "not fit, so it must be laid out again as the next one, but it " +
+                "was built before the render and is not rebuildable. Render a " +
+                "chart builder or a mark (.render(...)), or pass a component " +
+                "thunk to gofish()."
+            );
+          const tb0 = performance.now();
+          const rebuilt = await first.rebuild(line);
+          (globalThis as any).__ffTry.buildMs = performance.now() - tb0;
+          // The render's interaction runtime is not part of the spec: the
+          // render terminal adds it to the options after the first resolve
+          // (`renderWithInteraction`), so every straightline spec keeps it.
+          surface = {
+            node: rebuilt.node,
+            options: { ...rebuilt.options, interaction: options.interaction },
+          };
+        }
+        const tree = surface.node;
+        // A node built by hand met no choice while it was built; a choice
+        // made in its layout is still one of its straightline spec.
+        const built = tree.straightline ?? line;
+        const tl0 = performance.now();
+        const data = await layoutOnce(
+          straightline(surface.options, built),
+          tree,
+          built
+        );
+        (globalThis as any).__ffTry.layoutMs = performance.now() - tl0;
+        (globalThis as any).__ffTry.perf = {
+          ...((globalThis as any).__GOFISH_PERF__?.current?.labels ?? {}),
         };
-      }
-      const tree = surface.node;
-      // A node built by hand met no choice while it was built; a choice
-      // made in its layout is still one of its straightline spec.
-      const built = tree.straightline ?? line;
-      const tl0 = performance.now();
-      const data = await layoutOnce(
-        straightline(surface.options, built),
-        tree,
-        built
-      );
-      (globalThis as any).__ffTry.layoutMs = performance.now() - tl0;
-      (globalThis as any).__ffTry.perf = {
-        ...((globalThis as any).__GOFISH_PERF__?.current?.labels ?? {}),
-      };
-      (globalThis as any).__ffTry.overflow = data.warnings
-        .filter((w) => w.kind === "fixed-overflow" || w.kind === "ink-overflow")
-        .map((w) => w.message);
-      return { result: data, line: built };
-    },
-    scoreLayout,
-    layoutPasses
-  );
+        (globalThis as any).__ffTry.overflow = data.warnings
+          .filter(
+            (w) => w.kind === "fixed-overflow" || w.kind === "ink-overflow"
+          )
+          .map((w) => w.message);
+        if (firstData === undefined) {
+          firstData = data;
+          firstLine = built;
+        }
+        return { result: data, line: built };
+      },
+      scoreLayout,
+      layoutPasses
+    ));
+  } catch (e) {
+    if (e !== NOT_REBUILDABLE) throw e;
+    result = firstData!;
+  }
   warnUnlabeledRows(
     result.child.tryGetRenderSession()?.hiddenLabelRows ?? [],
     result.legendFields
