@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/html";
 import { ellipse, line, layer, Coord, Curve } from "gofish-graphics";
 import { initializeContainer } from "../helper";
-import { flareVis, type FlareNode } from "./_flareVis";
+import { flareVis, type FlareNode } from "../data";
 
 // GoTree gallery port — RadialTreeIncline (a radial node-link tree with a
 // pinwheel "incline": every parent leans off to one side of its own subtree).

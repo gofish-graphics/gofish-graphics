@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/html";
 import { ellipse, line, layer, Coord, Curve } from "gofish-graphics";
 import { initializeContainer } from "../helper";
-import { flareVis, type FlareNode } from "./_flareVis";
+import { flareVis, type FlareNode } from "../data";
 
 // GoTree gallery port — radial-deep (deep radial node-link tree).
 //

@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/html";
 import { rect, layer, Coord } from "gofish-graphics";
 import { initializeContainer } from "../helper";
-import { flareVis, type FlareNode } from "./_flareVis";
+import { flareVis, type FlareNode } from "../data";
 
 // GoTree gallery port — outside-in-tree (INVERTED filled sunburst).
 //
