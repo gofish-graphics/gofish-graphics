@@ -100,7 +100,7 @@ import {
   legendSlot,
   lengthMemberNode,
   slotNode,
-  bindIn,
+  guideIn,
   isLegendMember,
 } from "./legends/members";
 import type { Scales } from "./scaleScopes";
@@ -655,20 +655,20 @@ export async function layout(
     });
     drawnColorScales.push(...colors.map((c) => c.unit));
     const draw = async (unit: ColorUnit & ColorScale, member: Legend) =>
-      bindIn(
+      guideIn(
         await colorMemberNode(member, unit, owner, blockDir(block.side)),
         owner,
         unit
       );
     const nodes = async (slot: LegendSlot) =>
-      bindIn(await slotNode(slot as RenderableBuilder | GoFishNode), owner);
+      guideIn(await slotNode(slot as RenderableBuilder | GoFishNode), owner);
     if (block.example === undefined) {
       const out = lengths.map((l) => l.node);
       for (const { unit, slot } of colors)
         out.push(
           isLegendMember(slot)
             ? await draw(unit, slot ?? defaultColorMember(unit))
-            : await bindIn(
+            : await guideIn(
                 await slotNode(slot as RenderableBuilder | GoFishNode),
                 owner,
                 unit
@@ -693,7 +693,7 @@ export async function layout(
       side: block.side,
       top: orientSide<"start" | "end">("start", wrapperDirection(owner)),
     });
-    return [await bindIn(example, owner)];
+    return [await guideIn(example, owner)];
   };
   // Every color scale a drawn legend shows, the root's and each nested
   // owner's.
@@ -719,7 +719,7 @@ export async function layout(
         const column = names[0] ?? "value";
         lengths.push({
           names: [...names, ...(r?.titles ?? [])],
-          node: await bindIn(
+          node: await guideIn(
             isLegendMember(slot)
               ? await lengthMemberNode(slot ?? { kind: "bracket" }, {
                   dim,

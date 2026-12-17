@@ -60,6 +60,7 @@ import {
 export type KeyedNode = ScopeSpaced & {
   readonly uid: string;
   type: string;
+  parent?: KeyedNode;
   children: readonly unknown[];
   /** Set on a coordinate transform: the space it opens for its subtree. */
   _space?: unknown;
@@ -711,10 +712,14 @@ export class KeyedDomains {
   /** The key of the glyph unit of `node` on `axis` (#972): its unit
    *  (`unitKeyOf`) in the scope that owns it there, so the glyphs of a unit
    *  in each scale scope are sized over that scope's domain, as every other
-   *  value of the unit there is. The table's root owns a node it never
-   *  seated. */
+   *  value of the unit there is. A node made after the table was built (a
+   *  guide, made once the domains are fixed) is in the scope of the nearest
+   *  node around it that the table seated; the table's root owns a node
+   *  with none. */
   glyphUnitKey(node: KeyedNode, axis: 0 | 1, unit: string): string {
-    const seat = this.seatOf(node, axis);
+    let seat: Seat | undefined;
+    for (let n: KeyedNode | undefined = node; n && !seat; n = n.parent)
+      seat = this.seatOf(n, axis);
     return scopedUnitKey(
       seat === undefined ? this.root! : rootFor(seat.scope, unit),
       unit

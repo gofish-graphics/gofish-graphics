@@ -47,7 +47,7 @@ import {
   scaleAt,
 } from "./domainSource";
 import type { ColumnType } from "../schema";
-import { legendOrder, asLegendDraws, swatchSizeOf } from "./elaborate";
+import { legendOrder, swatchPaint, swatchSizeOf } from "./elaborate";
 
 /** What the `legend` part of a field's `scales` entry holds: no legend, a
  *  `Legend` member, or any node (a chart, a combinator, a builder). */
@@ -137,7 +137,13 @@ async function swatchesNode(
     name === undefined ? undefined : unit.fieldType
   );
   const size = swatchSizeOf(unit);
-  const fill = name ?? ((d: Record<string, unknown>) => d.value);
+  // A palette of patterns fills each sample with its value's pattern
+  // anchored to the sample's box (`swatchPaint`); any other is filled by
+  // the field, through the scale.
+  const fill =
+    (unit.patterns?.size ?? 0) > 0
+      ? (d: Record<string, unknown>) => swatchPaint(unit, d[column])
+      : (name ?? ((d: Record<string, unknown>) => d.value));
   const sample =
     member.mark ?? rect({ w: size.w, h: size.h, fill: fill as any });
   const dir = member.dir ?? blockDir;
@@ -446,7 +452,7 @@ export async function lengthMemberNode(
 }
 
 /** A legend slot that is a node or a builder, as a node (bound where it
- *  is drawn, `bindIn`). */
+ *  is drawn, `guideIn`). */
 export async function slotNode(
   slot: RenderableBuilder | GoFishNode
 ): Promise<GoFishNode> {
@@ -455,23 +461,29 @@ export async function slotNode(
     : slot;
 }
 
-/** `node`, made after the color pass, read in `owner`'s scopes: its
- *  stand-ins filled and its channels bound to the scales there
- *  (`bindLateChannels`; its paints to `drawn`,
- *  the scale it is the legend of, where it is given, as a legend draws
- *  it: `asLegendDraws`). It is
- *  attached under `owner` while it reads them; the ring it is placed in
- *  attaches it for good. */
-export async function bindIn(
+/** `node`, a guide made once the domains are fixed, set in `owner`'s
+ *  scopes: attached under `owner` while its stand-ins are filled (they
+ *  read the scales of the scopes around them), until the ring of
+ *  `owner`'s chrome it is placed in, which is drawn in `owner`'s scopes,
+ *  attaches it for good. `shows`, when given, is the color scale it is the
+ *  legend of: the node states that scale's range for its field, as a
+ *  chart drawn in that range would, so its paints are drawn with it where
+ *  its scope draws the field's domain in more than one range. */
+export async function guideIn(
   node: GoFishNode,
   owner: GoFishNode,
-  drawn?: ColorUnit
+  shows?: ColorUnit
 ): Promise<GoFishNode> {
   node.parent = owner;
-  // Bound before its stand-ins are filled, so the nodes they are filled
-  // with are read at `owner` too: the ring the node is placed in is not
-  // in `owner`'s scopes.
-  node.bindLateChannels(owner, drawn, drawn && asLegendDraws(drawn));
+  const name = shows && [...(shows.names ?? [])][0];
+  if (name !== undefined && shows!.colorConfig !== undefined)
+    node._scales = {
+      ...(node._scales as object | undefined),
+      [name]: {
+        ...((node._scales as Record<string, object> | undefined)?.[name] ?? {}),
+        color: shows!.colorConfig,
+      },
+    } as Scales;
   await expandLateNodes(node);
   return node;
 }

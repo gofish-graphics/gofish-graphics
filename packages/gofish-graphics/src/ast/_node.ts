@@ -1884,10 +1884,6 @@ export class GoFishNode {
   /** Set by {@link resolveColorScale} on every node that holds data
    *  paints ({@link heldDataPaints}): the scale each is drawn with. */
   private _paintScales?: Map<DataPaint, ColorUnit>;
-  /** Set by {@link bindLateChannels} on every node of a guide: the node
-   *  in whose scale scopes its glyph sizes are read. Such a glyph reads its
-   *  unit's σ there and adds no room to it. */
-  public _sizesReadAt?: GoFishNode;
 
   /** The color scale a data paint this node holds is drawn with: the
    *  domain of its unit ({@link colorKey}) in the color scope of the node
@@ -2015,28 +2011,62 @@ export class GoFishNode {
   }
 
   /**
-   * Bind the values of a unit written by hand (`Tone("muted")`) that nodes
-   * made after the color pass hold: the chrome and labels elaboration adds
-   * (an axis's ticks and text, a legend's labels, a `.label()`'s text),
-   * whose default paints refer to roles. Such a value never joins a
-   * domain (its unit declares its values), so binding it late changes no
-   * scale: it is drawn with the paint the statements around its node give
-   * it ({@link roleColor}), as the pass would have. A node the pass did
-   * not visit takes its parent's color scopes and statements, its own
-   * `scales` first. Run once, before lowering.
+   * Bind the paints of the nodes made after the color pass, in the scopes
+   * they sit in, as the pass would have bound them: the chrome and labels
+   * elaboration adds (an axis's ticks and text, a `.label()`'s text), and
+   * the guides made once the domains are fixed (a chart of `domain(...)`,
+   * a legend; `legends/domainSource.ts`). Run once, on the final tree,
+   * before lowering. A node the pass did not visit takes the color scopes
+   * and statements of the nodes around it, its own `scales` first; a ring
+   * of chrome takes its content's (`INTERNAL_dress`).
+   *
+   * A value of a unit written by hand (`Tone("muted")`) never joins a
+   * domain (its unit declares its values): it is drawn with the paint the
+   * statements give it ({@link roleColor}). A data paint is drawn with the
+   * scale its domain is drawn with under the range around the node
+   * ({@link drawnScaleOf}), in the nearest scope that holds a domain of its
+   * unit. The domains
+   * are fixed by then: a value they do not hold is drawn as a scale draws
+   * a value it misses, and a paint by a field no scope around the node
+   * has a domain of is an error.
    */
-  public bindRolePaints(): void {
+  public bindLatePaints(): void {
     for (const n of breadthFirst(this))
       for (const h of n.paintHolders())
         for (const paint of h.heldDataPaints()) {
-          if (!isUnitValue(paint) || h._paintScales?.has(paint)) continue;
-          const drawn = roleColor(paint, n.statements());
-          (h._paintScales ??= new Map()).set(paint, {
-            color: new Map(
-              drawn === undefined ? [] : [[getValue(paint), drawn]]
-            ),
-            declared: true,
-          });
+          if (h._paintScales?.has(paint)) continue;
+          if (isUnitValue(paint)) {
+            const drawn = roleColor(paint, n.statements());
+            (h._paintScales ??= new Map()).set(paint, {
+              color: new Map(
+                drawn === undefined ? [] : [[getValue(paint), drawn]]
+              ),
+              declared: true,
+            });
+            continue;
+          }
+          if (isLiteralColor(getValue(paint))) continue;
+          // The nearest scope that holds a domain of the paint's unit: the
+          // one that owns it (a ring of chrome holds its chart's `scales`,
+          // `wrapPreservingIdentity`, so ownership is read off the domains
+          // the pass made, not off the statements).
+          const key = colorKey(paint);
+          const domain = n
+            .colorScopesAround()
+            .find((s) => s._colorScales?.has(key))
+            ?._colorScales!.get(key);
+          const unit = domain && n.drawnScaleOf(domain);
+          if (unit === undefined)
+            throw new Error(
+              `[gofish] a mark made after the color scales were fixed (a ` +
+                `chart of domain(...), a legend) paints by ${
+                  getValueField(paint) === undefined
+                    ? "a value"
+                    : `"${getValueField(paint)}"`
+                }, but no mark around it is colored by it: a chart of ` +
+                `domain(...) draws the scale its scope has, and makes none.`
+            );
+          (h._paintScales ??= new Map()).set(paint, unit);
         }
   }
 
@@ -2078,64 +2108,6 @@ export class GoFishNode {
           if (unit !== undefined) return { unit, owner: scope };
         }
     return undefined;
-  }
-
-  /**
-   * Bind the channels of this subtree, made after the scales are fixed (a
-   * chart of `domain(...)`, a legend), to the scales of the scopes around
-   * `at`, the node it is read at. This is the read-only rule of a guide:
-   * what is made after the scales are fixed reads them and never changes
-   * them. Nothing is added to any scale.
-   *
-   * A data paint is drawn with the scale of its unit ({@link colorKey}) in
-   * the color scope around it that owns the value, as a paint the pass saw
-   * would be; a value its scale does not hold is drawn as a scale draws a
-   * value it misses. A paint with no domain in its scope is an error,
-   * since no scale exists for it to read.
-   *
-   * A glyph size (#972) is drawn at the σ its unit has in the scale scope
-   * around `at` that owns the unit (`glyphUnitKey`), which the plot's
-   * glyphs fit; the guide's glyphs add no room to that fit
-   * (`glyphRooms`), so a guide's value past the plot's domain is drawn
-   * past the plot's largest glyph, at the same pixels per unit.
-   *
-   * `drawn`, when given, is the one drawn scale this subtree is the guide
-   * of (a legend of a scope that draws one domain under two ranges, one
-   * legend each): a paint over its domain is drawn with it, as `as` (the
-   * same scale as a legend draws it).
-   */
-  public bindLateChannels(
-    at: GoFishNode,
-    drawn?: ColorUnit,
-    as: ColorUnit | undefined = drawn
-  ): void {
-    for (const n of breadthFirst(this)) {
-      if (n._colorScopes !== undefined) continue;
-      n._sizesReadAt ??= at;
-      for (const h of n.paintHolders())
-        for (const paint of h.heldDataPaints()) {
-          if (isUnitValue(paint) || h._paintScales?.has(paint)) continue;
-          if (isLiteralColor(getValue(paint))) continue;
-          const scopes = n.colorScopesAround();
-          const owner = colorOwner(scopes, paint) ?? scopes.at(-1);
-          const domain = owner?._colorScales?.get(colorKey(paint));
-          const unit =
-            domain &&
-            (drawn !== undefined && [...domain.drawn.values()].includes(drawn)
-              ? as
-              : n.drawnScaleOf(domain));
-          if (unit === undefined)
-            throw new Error(
-              `[gofish] a guide paints by ${
-                getValueField(paint) === undefined
-                  ? "a value"
-                  : `"${getValueField(paint)}"`
-              }, but no mark around it is colored by it: a chart of ` +
-                `domain(...) reads the scale its scope draws, and makes none.`
-            );
-          (h._paintScales ??= new Map()).set(paint, unit);
-        }
-    }
   }
 
   /** The `scales` statements around this node that state a range,
@@ -2206,9 +2178,11 @@ export class GoFishNode {
   /** Draw this node, made after the color pass to dress `content` (a ring
    *  of chrome around a chart), in the scopes of the content: a chart's
    *  axes and legends are the chart's, so a theme its `scales` states
-   *  restyles them too, though the ring is around the chart's node. */
+   *  restyles them too, and a legend's paints are drawn with the color
+   *  scales the chart owns, though the ring is around the chart's node. */
   public INTERNAL_dress(content: GoFishNode): void {
     this._statements ??= content._statements;
+    this._colorScopes ??= content._colorScopes;
   }
 
   /** The color a value of a unit written by hand (`Tone("muted")`) is
@@ -2475,26 +2449,23 @@ export class GoFishNode {
   }
 
   /** The σ this glyph is sized at on `dim`: its unit's σ at `frame`
-   *  (`ScopeRegistry.glyphSigma`); with no `frame`, its points' bound. A
-   *  glyph of a guide reads the σ the plot's glyphs fit, whatever frame
-   *  it is in (`ScopeRegistry.readGlyphSigma`). */
+   *  (`ScopeRegistry.glyphSigma`); with no `frame`, its points' bound. */
   public glyphSigma(
     dim: 0 | 1,
     frame?: readonly [number | undefined, number | undefined]
   ): number {
-    const registry = getScopeRegistry(this.getRenderSession());
-    return this._sizesReadAt !== undefined
-      ? registry.readGlyphSigma(this.glyphUnitKey(dim))
-      : registry.glyphSigma(this.glyphUnitKey(dim), frame);
+    return getScopeRegistry(this.getRenderSession()).glyphSigma(
+      this.glyphUnitKey(dim),
+      frame
+    );
   }
 
   /** The key of this glyph's unit on `dim` in the scale scope that owns it
    *  there (`KeyedDomains.glyphUnitKey`): the glyphs of one unit in one
-   *  scope share one σ. A guide's glyph is in the scope around the node it
-   *  is read at ({@link bindLateChannels}). */
+   *  scope share one σ. */
   private glyphUnitKey(dim: 0 | 1): string {
     return this.getRenderSession().keyedDomains!.glyphUnitKey(
-      this._sizesReadAt ?? this,
+      this,
       dim,
       this.unitKeyAt(dim)!
     );
@@ -2502,10 +2473,8 @@ export class GoFishNode {
 
   /** This node's glyph rooms (#972): on each axis where it is a glyph
    *  (`isGlyph`), its unit's key in its scope and the room it is placed in there
-   *  (`ScopeRegistry.fitGlyphs`). A guide's glyph has none: it reads the
-   *  fit and does not help determine it ({@link bindLateChannels}). */
+   *  (`ScopeRegistry.fitGlyphs`). */
   public glyphRooms(): [string, GlyphRoom][] {
-    if (this._sizesReadAt !== undefined) return [];
     return ([0, 1] as const)
       .filter((dim) => this.isGlyph(dim))
       .map((dim) => [this.glyphUnitKey(dim), this.glyphRoom(dim)]);
@@ -2524,13 +2493,7 @@ export class GoFishNode {
       const e = claim[dim];
       if (e === undefined || kinds[dim] === "length") return e;
       if (kinds[dim] === "follows") return Extent(Pwl.ZERO);
-      // A glyph in a cell is fit to the cell's frame, so it claims nothing;
-      // a guide's glyph reads a σ no frame changes.
-      if (
-        this._sizesReadAt === undefined &&
-        this.glyphRoom(dim).kind === "cell"
-      )
-        return Extent(Pwl.ZERO);
+      if (this.glyphRoom(dim).kind === "cell") return Extent(Pwl.ZERO);
       const sigma = this.glyphSigma(dim);
       return Extent(
         Pwl.constant(Pwl.at(e.ascent, sigma)),

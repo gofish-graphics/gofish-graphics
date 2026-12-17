@@ -1,6 +1,9 @@
 /**
- * Legends (#1322): the rows of a chart of `domain(field)`, and the
- * read-only rule (a guide reads the scales and adds to none of them).
+ * Legends (#1322): the rows of a chart of `domain(field)`, and the rule
+ * guides follow, as axes do: the data marks fix the domains, a guide is
+ * made from them (its rows are inside them, so it changes no domain or
+ * order), and then it is an ordinary part of the one layout, sharing the
+ * pixels per unit of the scope it sits in, both ways.
  * Run: `tsx src/tests/legends.test.ts` (wired into `pnpm test` as
  * `test:legends`).
  */
@@ -63,7 +66,7 @@ async function main() {
     );
   }
 
-  console.log("\n# the read-only rule");
+  console.log("\n# a guide changes no domain or order");
   {
     const alone = barFills(await bars().toDisplayList(NO_LEGEND));
     const first = barFills(
@@ -145,6 +148,18 @@ async function main() {
         samples.includes("47"),
       samples
     );
+    // The legend's five texts come last, after the plot's axis labels.
+    const rows = samples.slice(-5).map(Number);
+    check(
+      "every row of domain(...) is inside the domain",
+      rows.length === 5 && rows.every((v) => v >= 3 && v <= 47),
+      rows
+    );
+    check(
+      "the samples do not move the gradient",
+      JSON.stringify(fills(sampled)) === JSON.stringify(alone),
+      { alone, sampled: fills(sampled) }
+    );
   }
 
   console.log("\n# legend members and errors");
@@ -215,29 +230,16 @@ async function main() {
   console.log("\n# a chart of domain(field) over a length draws through it");
   {
     // The bars' tallest stack is 30 count in 150 px: 5 px a count.
-    const guide = (rows: (r: Record<string, unknown>[]) => unknown[]) =>
-      chart(domain("count").ticks(4), { axes: false })
-        .flow(derive(rows as any), spread({ dir: "x", spacing: 2 }))
-        .mark(rect({ w: 7, h: "count" }));
+    const guide = chart(domain("count").ticks(4), { axes: false })
+      .flow(spread({ dir: "x", spacing: 2 }))
+      .mark(rect({ w: 7, h: "count" }));
     const guideHeights = (dl: unknown) =>
       items(dl)
         .filter((i) => i.kind === "rect" && i.w === 7)
         .map((i) => Math.round(i.h ?? 0));
-    // The plot's rects, measured from the top of the first: a taller
-    // guide beside it may move the plot as a whole, never its parts.
-    const plot = (dl: unknown) => {
-      const rs = items(dl).filter((i) => i.kind === "rect" && i.w !== 7);
-      const top = rs[0]?.y ?? 0;
-      return JSON.stringify(
-        rs.map((i) =>
-          [i.x, (i.y ?? 0) - top, i.w, i.h].map((v) => Math.round(v ?? 0))
-        )
-      );
-    };
-    const alone = await bars().toDisplayList(NO_LEGEND);
     const same = await spread({ dir: "x", spacing: 20 }, [
       bars(),
-      guide((r) => r),
+      guide,
     ]).toDisplayList(NO_LEGEND);
     check(
       "its lengths are drawn at the plot's scale",
@@ -245,26 +247,87 @@ async function main() {
         JSON.stringify([0, 50, 100, 150]),
       guideHeights(same)
     );
-    // Rows past the data's extent: three times each tick.
+  }
+
+  console.log("\n# a guide shares the pixels per unit of its scope, both ways");
+  {
+    // The plot has no size of its own: the render's 300 px tall slot is
+    // fit to everything in its scope, the guide included.
+    const unsized = () =>
+      chart(DATA)
+        .flow(
+          spread({ by: "lake", dir: "x" }),
+          stack({ by: "species", dir: "y" })
+        )
+        .mark(rect({ h: "count", fill: "species" }));
+    const guide = (
+      options: object = {},
+      rows: (r: Record<string, unknown>[]) => unknown[] = (r) => r
+    ) =>
+      chart(domain("count").ticks(3), { axes: false, ...options })
+        .flow(derive(rows as any), spread({ dir: "x", spacing: 2 }))
+        .mark(rect({ w: 7, h: "count" }));
+    const R = { legend: false, w: 400, h: 300 } as any;
+    // The height of the plot's tallest stack (30 count), and of each of
+    // the guide's rects.
+    const tallest = (dl: unknown) =>
+      Math.round(
+        Math.max(
+          ...items(dl)
+            .filter((i) => i.kind === "rect" && i.w !== 7 && i.w !== 30)
+            .map((i) => i.h ?? 0)
+        )
+      );
+    const guideHeights = (dl: unknown) =>
+      items(dl)
+        .filter((i) => i.kind === "rect" && i.w === 7)
+        .map((i) => Math.round(i.h ?? 0));
+    const alone = await unsized().toDisplayList(R);
+    const ticks = await spread({ dir: "x", spacing: 20 }, [
+      unsized(),
+      guide(),
+    ]).toDisplayList(R);
+    check(
+      "a guide of the domain's ticks leaves the plot's scale as it was",
+      tallest(ticks) === tallest(alone) &&
+        Math.max(...guideHeights(ticks)) === tallest(alone),
+      { alone: tallest(alone), ticks: tallest(ticks), guide: guideHeights(ticks) }
+    );
+    // The guide stands on a 150 px block: the scope's one σ shrinks to fit
+    // both, and the guide's 30 is still as tall as the plot's 30.
+    const squeezed = await spread({ dir: "x", spacing: 20, alignment: "end" }, [
+      unsized(),
+      spread({ dir: "y", spacing: 4 }, [guide(), rect({ w: 30, h: 150 })]),
+    ]).toDisplayList(R);
+    check(
+      "squeezing the guide shrinks the scale it shares with the plot",
+      tallest(squeezed) < tallest(alone) - 50 &&
+        Math.max(...guideHeights(squeezed)) === tallest(squeezed),
+      { alone: tallest(alone), squeezed: tallest(squeezed), guide: guideHeights(squeezed) }
+    );
+    // Rows written past the domain (three times each tick) are lengths of
+    // the scope like any sibling's: they take room, and the plot shrinks.
     const past = await spread({ dir: "x", spacing: 20 }, [
-      bars(),
-      guide((r) => r.map((d) => ({ count: (d.count as number) * 3 }))),
-    ]).toDisplayList(NO_LEGEND);
+      unsized(),
+      guide({}, (r) => r.map((d) => ({ count: (d.count as number) * 3 }))),
+    ]).toDisplayList(R);
     check(
-      "a guide past the data's extent draws past it",
-      Math.max(...guideHeights(past)) === 450,
-      guideHeights(past)
+      "a guide's lengths past the domain take room from the shared scale",
+      Math.abs(Math.max(...guideHeights(past)) - 3 * tallest(past)) <= 1 &&
+        tallest(past) < tallest(alone) / 2,
+      { alone: tallest(alone), past: tallest(past), guide: guideHeights(past) }
     );
+    const apart = await spread({ dir: "x", spacing: 20 }, [
+      unsized(),
+      guide(
+        { scales: { count: { domain: "independent" } } },
+        (r) => r.map((d) => ({ count: (d.count as number) * 3 }))
+      ),
+    ]).toDisplayList(R);
     check(
-      "and moves none of the plot's marks",
-      plot(past) === plot(alone),
-      [plot(alone), plot(past)]
-    );
-    const ticks = (dl: unknown) => textsOf(dl).filter((t) => /^\d+$/.test(t));
-    check(
-      "nor its axis",
-      JSON.stringify(ticks(past)) === JSON.stringify(ticks(alone)),
-      [ticks(alone), ticks(past)]
+      'a guide whose scales are "independent" fits its own and leaves the plot\'s',
+      tallest(apart) === tallest(alone),
+      { alone: tallest(alone), apart: tallest(apart), guide: guideHeights(apart) }
     );
   }
 
@@ -292,10 +355,10 @@ async function main() {
     );
   }
 
-  console.log("\n# a guide's glyphs read the plot's glyph sizes (#972)");
+  console.log("\n# a guide's glyphs share the plot's glyph sizes (#972)");
   {
     // At points, the plot's largest bubble (100) is 30 px across, so 25 is
-    // 15 px, and the guide's 400 is 60 px: diameters go as √value.
+    // 15 px: diameters go as √value.
     const P = [
       { x: 1, y: 1, v: 25 },
       { x: 2, y: 2, v: 100 },
@@ -304,15 +367,18 @@ async function main() {
       chart(P, { w: 200, h: 150 })
         .flow(scatter({ x: "x", y: "y" }))
         .mark(circle({ area: "v" }));
-    // The guide's rows: the plot's values and one past them, in a row.
-    const rows = derive(() => [
-      { v: 25, i: 0 },
-      { v: 100, i: 1 },
-      { v: 400, i: 2 },
-    ]);
+    // The guide's rows: the domain's values 25 and 100 (an area's domain
+    // runs from 0, so `.sample(5)` reads 0, 25, 50, 75 and 100), in a row.
     const guide = (mark: any = circle({ area: "v" })) =>
-      chart(domain("v"), { axes: false, w: 200, h: 80 })
-        .flow(rows as any, scatter({ x: "i", y: 0 }))
+      chart(domain("v").sample(5), { axes: false, w: 200, h: 80 })
+        .flow(
+          derive((rows: any[]) =>
+            rows
+              .filter((r) => r.v === 25 || r.v === 100)
+              .map((r, i) => ({ ...r, i }))
+          ),
+          scatter({ x: "i", y: 0 })
+        )
         .mark(mark);
     // Each circle's center and diameter, by its value; the plot's first.
     const circles = (dl: unknown) =>
@@ -340,14 +406,14 @@ async function main() {
       guide(),
     ]).toDisplayList(NO_LEGEND);
     check(
-      "a guide row past the domain leaves the plot's bubbles as they were",
-      JSON.stringify(plotOf(beside)) === JSON.stringify(alone),
-      { alone, beside: plotOf(beside) }
+      "a guide's bubbles of the domain's values are the plot's sizes",
+      JSON.stringify(guideOf(beside)) === JSON.stringify([15, 30]),
+      guideOf(beside)
     );
     check(
-      "and draws 400 at 60 px across, the same value the same size",
-      JSON.stringify(guideOf(beside)) === JSON.stringify([15, 30, 60]),
-      guideOf(beside)
+      "and the plot's bubbles keep their places and sizes",
+      JSON.stringify(plotOf(beside)) === JSON.stringify(alone),
+      { alone, beside: plotOf(beside) }
     );
     const labeled = await spread({ dir: "x", spacing: 20 }, [
       plot(),
@@ -355,13 +421,8 @@ async function main() {
     ]).toDisplayList(NO_LEGEND);
     check(
       "a guide's circle in a layer with its label keeps its size",
-      JSON.stringify(guideOf(labeled)) === JSON.stringify([15, 30, 60]),
+      JSON.stringify(guideOf(labeled)) === JSON.stringify([15, 30]),
       guideOf(labeled)
-    );
-    check(
-      "and the plot's bubbles keep their places and sizes",
-      JSON.stringify(plotOf(labeled)) === JSON.stringify(alone),
-      { alone, labeled: plotOf(labeled) }
     );
 
     // Two panels that each own their sizes: 100 is 30 px across in the
@@ -377,9 +438,9 @@ async function main() {
       ]).toDisplayList(NO_LEGEND)
     ).map((c) => c.d);
     check(
-      "each guide reads the sizes of the panel it is in",
+      "each guide shares the sizes of the panel it is in",
       JSON.stringify(panels) ===
-        JSON.stringify([15, 30, 15, 30, 60, 30, 60, 30, 60, 120]),
+        JSON.stringify([15, 30, 15, 30, 30, 60, 30, 60]),
       panels
     );
   }

@@ -16,7 +16,7 @@
  * (`ChartBuilder.overExampleRows`): the same flow and mark, in a room of
  * its own (`w`, `h`), made once the plot's scales are fixed, so its
  * lengths fit its room and its paints are bound to the plot's scales
- * (`bindIn`). Each guide is the same member body the listed block draws,
+ * (`guideIn`). Each guide is the same member body the listed block draws,
  * over other rows, and seated on the part of the example its field drives:
  *
  *  - A field that drives a length of a part (`h`, `w`): `Legend.bracket()`

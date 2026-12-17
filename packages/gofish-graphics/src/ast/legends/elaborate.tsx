@@ -16,6 +16,7 @@ import {
   isPattern,
   resolvedPattern,
   type ResolvedPattern,
+  type PaintValue,
   type PalettePaint,
   type ScalePatterns,
 } from "../paint";
@@ -56,24 +57,20 @@ function builtPattern(
   return built;
 }
 
-/** `unit` as a legend draws it: the same scale, its patterns anchored to
- *  the box of each shape they fill rather than to the page, so each
- *  sample starts with a whole tile at its corner wherever it sits, while
- *  the marks keep the palette's own anchor. */
-export function asLegendDraws(unit: ColorUnit): ColorUnit {
-  if (unit.patterns === undefined || unit.patterns.size === 0) return unit;
-  return {
-    ...unit,
-    patterns: new Map(
-      [...unit.patterns].map(([paint, built]) => [
-        paint,
-        resolvedPattern({
-          ...built,
-          pattern: { ...built.pattern, anchor: "box" },
-        }),
-      ])
-    ) as ScalePatterns,
-  };
+/** What a swatch of `value` is filled with when its scale's palette holds
+ *  patterns: the paint the scale maps the value to, a pattern as the
+ *  scale built it but anchored to the box of the swatch rather than to the
+ *  page, so each sample starts with a whole tile at its corner wherever it
+ *  sits, while the marks keep the palette's own anchor. */
+export function swatchPaint(unit: ColorUnit, value: unknown): PaintValue {
+  const paint = unit.color?.get(value);
+  const built =
+    paint === undefined ? undefined : builtPattern(paint, unit.patterns);
+  if (built === undefined) return paint as PaintValue;
+  return resolvedPattern({
+    ...built,
+    pattern: { ...built.pattern, anchor: "box" },
+  });
 }
 
 /** The size a swatch needs: a color's (`built` undefined) is `SWATCH_SIZE`

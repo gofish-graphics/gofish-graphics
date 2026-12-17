@@ -13,20 +13,20 @@
  * once its scales are fixed ({@link expandLateNodes}): after the color
  * pass and the gradients' fit, before the chrome is elaborated.
  *
- * That order is the read-only rule. The rows join no scale's domain, its
- * level order or a fit, because every pass that collects them ran before
- * the rows exist. The chart's channels are bound to the scales of the
- * scopes around it (`GoFishNode.bindLateChannels`), which reads them and
- * adds nothing: its paints are drawn with the color scales the pass made,
- * and its glyphs (a circle at a point, sized by `area`) at the σ the plot's
- * glyphs fit, to which they add no room.
+ * That order is the rule axes follow too: the data marks fix each field's
+ * domain and order first, and a guide is made from the domains (an axis's
+ * ticks, a legend's rows). Its rows are inside the domain, so they cannot
+ * change it. Once filled, the stand-in's contents are ordinary nodes of
+ * the scope they sit in: their paints are drawn with the color scales
+ * that scope has (`GoFishNode.bindLatePaints`), and their lengths and
+ * glyph sizes join that scope's layout as any sibling's do, sharing its
+ * pixels per unit and taking room in it.
  *
  * A scale is read by name ({@link scaleAt}): a color scale the scope
  * draws, else the keyed domain of a length or a position in the nearest
- * space root around the chart. A guide takes no seat in the keyed domains,
- * so it adds no axis demand. TODO(#1322): a guide's lengths (a circle
- * that is no glyph, a bar's `h`) are still sized by its own place in the
- * layout, and its units still join the type walk of the tree around it.
+ * space root around the chart. A guide takes no seat in the keyed domains
+ * (they are the domains, fixed before it is made), so it adds no axis
+ * demand, as an axis's ticks add none.
  */
 import { ticks as d3Ticks } from "d3-array";
 import { breadthFirst, type ColorUnit, GoFishNode } from "../_node";
@@ -197,10 +197,7 @@ export function scaleAt(stand: GoFishNode, name: string): ScaleRead {
 }
 
 /**
- * Fill every stand-in under `root` ({@link lateNode}), outermost first, and
- * bind the channels of what it holds to the scales of the scopes around
- * the stand-in (`bindLateChannels`), or around the node a guide it is in
- * is read at. A
+ * Fill every stand-in under `root` ({@link lateNode}), outermost first. A
  * node a stand-in is filled with may hold stand-ins of its own, which are
  * filled in turn. Returns whether any was filled, so the caller resolves
  * the tree again.
@@ -218,7 +215,6 @@ export async function expandLateNodes(root: GoFishNode): Promise<boolean> {
       const node = await build(stand);
       stand.children = [node];
       node.parent = stand;
-      node.bindLateChannels(stand._sizesReadAt ?? stand);
       any = true;
     }
   }
