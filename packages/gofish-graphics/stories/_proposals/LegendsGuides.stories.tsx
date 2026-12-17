@@ -384,64 +384,36 @@ export const SizeLadder: StoryObj = {
     ),
 };
 
-// The nested key: the circles share their bottom point (`alignment:
-// "start"` on the scatter's free y). They are bare marks at points, so
-// they are drawn by the plot's size scale, stated on the root (1 billion
-// = 40 px across) so the values below can be placed from it. The key sits
-// below the plot: beside it, in a spread on x, it trips
-// BugAreaKeyWidensPlotAxis.
-// SKETCH: hand-placed. Each leader and value is set at its circle's top,
-// 40 * sqrt(p / 1e9) px up from the shared bottom, computed by hand from
-// the stated size: a `.label()` on the circle is hidden (it covers the
-// larger circle), and a text in the circle's own cell refits the circle
-// to the room.
+// The nested key: the circles share their center and their bottom (a
+// `group` aligned on x's middle and y's start). The plot draws Population
+// as bubbles at datums, so Population is a glyph unit of the scope the plot
+// and the key share, and the key's circles are drawn by the plot's size
+// scale, stated on the root (1 billion = 40 px across).
 const popSize = { Population: { domain: [0, 1e9], size: 40 } };
 const nestedValues = [2e8, 5e8, 1e9].map((p) => ({
   Population: p,
   label: p >= 1e9 ? `${p / 1e9}B` : `${p / 1e6}M`,
-  at: 0,
 }));
-// Pixels down from the top of the largest circle (40 px across) to the
-// top of a circle of value p. In this layer, position y grows downward.
-const topOf = (p: number) => 40 - 40 * Math.sqrt(p / 1e9);
 
 export const SizeNested: StoryObj = {
   render: () =>
     show(
       layer({ scales: popSize }, [
-        spread({ dir: "y", spacing: 16, alignment: "start" }, [
+        spread({ dir: "x", spacing: 24, alignment: "start" }, [
           bubbles(),
-          layer([
-            chart(nestedValues, { axes: false, w: 40 })
-              .flow(scatter({ by: "Population", x: "at", alignment: "start" }))
-              .mark(ring())
-              .name("rings"),
-            ...nestedValues.map((d) =>
-              rect({ w: 30, h: 0.75, fill: "gray" }).name(`l${d.label}`)
+          // TODO(#1322): the labels belong in one column right of the
+          // largest ring, each with a line to its ring's top; that waits on
+          // the annotations work (a ref to a part of a mark, a label that is
+          // its own node with a leader).
+          chart(nestedValues, { axes: false })
+            .flow(group({ alignment: { x: "middle", y: "start" } }))
+            .mark(
+              ring().label((d: any) => d[0].label, {
+                placement: "outset-right",
+                color: "gray",
+                font: { size: 9 },
+              })
             ),
-            ...nestedValues.map((d) =>
-              note(d.label, { fill: "gray" }).name(`t${d.label}`)
-            ),
-          ]).relate((n) => [
-            Constraint.position({ y: 0, anchor: "start" }, [n.rings]),
-            ...nestedValues.flatMap((d) => [
-              Constraint.align({ x: ["middle", "start"] }, [
-                n.rings,
-                n[`l${d.label}`],
-              ]),
-              Constraint.position({ y: topOf(d.Population) }, [
-                n[`l${d.label}`],
-              ]),
-              Constraint.distribute({ dir: "x", spacing: 3 }, [
-                n[`l${d.label}`],
-                n[`t${d.label}`],
-              ]),
-              Constraint.align({ y: "middle" }, [
-                n[`l${d.label}`],
-                n[`t${d.label}`],
-              ]),
-            ]),
-          ]),
         ]),
       ]),
       { legend: false }
@@ -701,12 +673,14 @@ export const BugAreaInLayerCollapsesScatter: StoryObj = {
     ),
 };
 
-// OPEN (a design question): a key of area-sized circles in a spread,
-// beside a scatter plot, widens the plot's LifeExpectancy axis to 0..40000
-// (about √1e9). Circles in a spread's slots are lengths of the space, not
-// glyphs, so their heights are a length of y in √Population, and the outer
-// spread's y joins that unit with the plot's. Whether every size in a unit
-// another mark draws as a glyph is a glyph too is open.
+// FIXED: a key of area-sized circles in a spread, beside a scatter plot,
+// widened the plot's LifeExpectancy axis to 0..40000 (about √1e9): circles
+// in a spread's slots were lengths of the space, so their heights were a
+// length of y in √Population, and the outer spread's y joined that unit
+// with the plot's. A size's kind now belongs to its unit in its scale
+// scope: the plot draws √Population as glyphs, so the key's circles are
+// glyphs too, drawn at the plot's sizes, side by side, and their unit
+// joins no axis.
 export const BugAreaKeyWidensPlotAxis: StoryObj = {
   render: () =>
     show(

@@ -473,6 +473,8 @@ const DISC_PER_SQUARE = 2 / Math.sqrt(Math.PI);
  * A circle its parent places at a datum in another unit (a bubble in a
  * scatter, a circle in a 2D histogram's cell) is a glyph
  * (`GoFishNode.isGlyph`): its size is a scale of its own, fit to its room.
+ * So is every circle sized in the same unit in that scale scope, whatever
+ * holds it (a key of circles beside the bubbles).
  *
  * With none of them, the circle fills the space it is given.
  */

@@ -1657,82 +1657,115 @@ size).
 
 ### Glyph sizes and lengths of the space
 
-A data size is one of two things, by one rule (#972).
+A data size is one of two things, by one rule (#972). The rule belongs to
+the size's unit in its scale scope, not to the mark that draws it.
 
-- A **glyph size**. The rule is per axis and belongs to the size's unit. A
-  unit is a glyph unit when, on some axis, the mark is placed at a datum in
-  another unit, and the size the mark is given on that same axis is in the
-  unit. Its parent places it there (at a point or in a cell, when the
-  parent's axis is in another unit), or its own value position does (a
-  `cx` or `x` in another unit). Every size in a
-  glyph unit is a glyph size (`GoFishNode.isGlyph`), so `circle({ area })`
-  placed on x only is a glyph on y too: it is given one size, in one unit,
-  on both axes, and one unit has one σ in each scale scope. A glyph size is
+- A **glyph size**. A unit is a glyph unit of a scale scope when some node
+  in the scope is given a size in the unit on an axis where a datum in
+  another unit places the node. Its parent places it there (at a point or
+  in a cell, when the parent's axis is in another unit), or its own value
+  position does (a `cx` or `x` in another unit). Then every size in that
+  unit in that scope is a glyph size (`GoFishNode.isGlyph`), whatever
+  holds it: a bubble in a scatter, and a circle of the same field in a
+  `group`, in a `spread`, or in a `scatter` at a pixel beside it, which is
+  a key of the bubbles. `circle({ area })` placed on x only is a glyph on
+  y too: it is given one size, in one unit, on both axes. A glyph size is
   a scale of its own, keyed by its unit in the scope that owns the unit
-  (`KeyedDomains.glyphUnitKey`), so a chart with `scales` that owns the
-  unit sizes its glyphs over its own domain. No axis's σ scales it, and a coordinate transform does
-  not warp it. A bubble in a scatter and a circle in a 2D histogram's cell
-  are glyphs.
-- A **length of the space**. Every other data size is a length along its
-  axis: one whose unit has no datum position on an axis it is given on, or
-  one in the unit of the parent's axis that places it. The axis's σ scales it,
-  its claim is part of the axis's claim, and a coordinate transform warps
-  it. A bar in a stack, a circle in a spread's slot, and a histogram bar
-  are lengths. The histogram bar sits in a bin cell on x, but its height is
-  a size on y, where nothing places it at a datum.
+  (`KeyedDomains.glyphUnitKey`). No axis's σ scales it, and a coordinate
+  transform does not warp it. An operator places a glyph by its pixels,
+  as it places any child with a size of its own: a spread puts glyphs side
+  by side, and a group lays them over each other.
+- A **length of the space**. Every size in a unit that is no glyph unit of
+  its scope is a length along its axis. The axis's σ scales it, its claim
+  is part of the axis's claim, and a coordinate transform warps it. A bar
+  in a stack, a circle in a spread's slot with no bubble of its unit in the
+  scope, and a histogram bar are lengths. The histogram bar sits in a bin
+  cell on x, but its height is a size on y, where nothing places it at a
+  datum.
+
+A chart with `scales` that owns the unit is a scope of its own, and decides
+for itself: a key of circles under `scales: "independent"` beside a bubble
+chart sizes its circles as lengths of its own space, as before. A unit
+that no mark in a scope draws at a datum stays a length everywhere in it,
+so a chart with no sized mark at a datum draws as it did before the rule
+was per unit.
+
+Two channels of one field can be two units. A bar's `h: "pop"` is in `pop`,
+and a bubble's `area: "pop"` is in `√pop` (`sqrtQuantity`), so bars of
+`pop` beside bubbles of `pop` stay lengths. `circle({ r: "pop" })` and
+`rect({ w: "pop" })` are in one unit. When the circle is placed at a datum,
+the rect's width in the same scope is a glyph size too, drawn at the
+circle's pixels per unit: a circle draws `r` twice its value across, so a
+rect as wide as a value is as wide as that value's circle's radius.
+
+The glyph units are collected once per tree, before the type walk
+(`collectGlyphUnits`, read through `GoFishNode.glyphUnitsIn`), since the
+type walk reads them. Every fact the collection reads is stated before any
+type. A size's unit is the quantity of its value, which a channel gives at
+build time (an `area` hands its mark the square root of its quantity).
+Whether a datum places a node is in its parent's sharing plan, which reads
+only children and constraints. The datum's unit is the quantity of the
+`position` constraint's value. And the scope that owns a unit is the
+nearest node whose `scales` names it, else the root. A node's size reaches
+a datum that places a node around it (`GoFishNode.datumPlacement`) when
+each node between them shares the axis with it (its parent's own set, not
+nested) and reports the size upward. The walk up stops at a slot, at a
+node placed elsewhere, at a coordinate space, at a node with a size of its
+own there, and at a chart that owns the unit. So a circle in a layer with
+its label, placed at a point, makes its unit a glyph unit as the bare
+circle does, while the bars of a 40-pixel chart placed at a point do not:
+the chart's size is pixels, and the bars are lengths of it.
 
 Sizing and embedding ask this one question (`GoFishNode.isGlyph`, decided
-once per node and axis and memoized with the claim walk). The embedding
-pass keeps a glyph flat (`resolveEmbedding`), and layout hands a glyph its
-unit's σ in place of its frame's (`GoFishNode.layout`), so a layer passes
-its children its frame's σ and nothing more.
-
-The type walk asks it too, at the layer that holds the glyph, with the
-units as the walk knows them then (`GoFishNode.sizeKindsGiven`, which
-`sizeKind` reads once the walk is done). A glyph's size is no part of
-the layer's type on any axis (`withoutGlyphs` in `layer.tsx`): it is
-UNDEFINED there, as a box of pixels is. A layer already leaves a child
-out of its type on an axis a datum places it on. The glyph's size on
-the other axis is left out the same way, so a circle at a point on x
-only adds nothing in its unit to y. Otherwise that unit would join the
-unit of whatever shares y with it, as in a key of circles beside a
-bubble plot, whose √population would join the plot's life expectancy.
-A layer that holds a glyph is a glyph itself when its size is in the
-glyph's unit. Its parent reads its claim, not its plan, whose box is in
-the layer's own σ (`planOf` in `solver/plan.ts` skips a glyph as it
-skips a scope), so a circle in a layer at a point is placed and sized
-as the bare circle is.
+once per node and axis and memoized with the claim walk). The type walk
+asks it too: a glyph's size is no part of its parent's type on any axis
+(`resolveUnderlyingSpace`). It is UNDEFINED there, as a box of pixels is,
+for every kind of parent. Otherwise its unit would join the unit of
+whatever shares the axis with it, as in a key of circles beside a bubble
+plot, whose √population would join the plot's life expectancy. The
+embedding pass keeps a glyph flat (`resolveEmbedding`), layout hands a
+glyph its unit's σ in place of its frame's (`GoFishNode.layout`), and the
+keyed domain table seats a glyph as the top of a set of its own, measured
+from its own origin, as a child placed at a datum is (`KeyedDomains.walk`).
+A layer that holds a glyph has no size in the glyph's unit, so it is no
+glyph itself: it is a box of the glyph's pixels. Its parent reads its
+claim, not its plan (`planOf` in `solver/plan.ts` skips a glyph as it skips
+a scope), so a circle in a layer at a point is placed and sized as the bare
+circle is.
 
 The litmus test is whether the coordinate system should warp the shape. In
 a bubble chart it should not: the bubble's area measures population, and
-the axes measure GDP and life expectancy. In a spread of circles it should:
-the circles are the axis's extent, as the bars of a bar chart are. A
-histogram bar's height should warp too: in polar it becomes a ring
-segment's depth.
+the axes measure GDP and life expectancy. In a key of circles beside the
+bubbles it should not either: the key draws the bubbles' sizes. In a spread
+of circles with no bubbles it should: the circles are the axis's extent, as
+the bars of a bar chart are. A histogram bar's height should warp too: in
+polar it becomes a ring segment's depth.
 
 A box declares its aspect lock once (`AspectLock`, from
 `elaborateOwnDims`, shared by rect and ellipse). A size the lock derives is
-not given on its axis, so it takes no part in the rule: it follows the size
-it is derived from, and its data size is that size times the ratio. `circle({ h:
-"value" })` placed at a year on x only is given its height on y, where
-nothing places it, so the height is a length of y and reads against the
-value axis, as the histogram bar's does, and in polar it warps. Its width is
-the height's pixels. On x the width sits at a datum in another unit, so its
-pixels are at y's σ, which no claim on x can be written in: it claims
-nothing there (its size kind is "follows"), and the circles at the ends may
-reach past the plot. `circle({ w: "value" })` there is given its width on x,
-where a year places it, so it is a glyph, and its height is the same glyph
-size.
+not given on its axis, so it adds no glyph unit: it follows the size it is
+derived from, and its data size is that size times the ratio, in that
+size's unit. `circle({ h: "value" })` placed at a year on x only is given
+its height on y, where nothing places it, so unless another mark in the
+scope makes `value` a glyph unit, the height is a length of y and reads
+against the value axis, as the histogram bar's does, and in polar it warps.
+Its width is the height's pixels. On x the width sits at a datum in another
+unit, so its pixels are at y's σ, which no claim on x can be written in: it
+claims nothing there (its size kind is "follows"), and the circles at the
+ends may reach past the plot. `circle({ w: "value" })` there is given its
+width on x, where a year places it, so `value` is a glyph unit, and its
+height is the same glyph size.
 
 Each glyph unit has one σ in each scope, found as the shared-measure σ is (#582): every
 glyph bounds it, and it is the smallest bound
 (`ScopeRegistry.glyphSigma`). A glyph's bound is the σ at which its own
-domain fills its room. A glyph in a cell has the cell for its room, which is
-data on the axis that places it, so its pixels are known at its frame's σ;
-the largest σ that fits every glyph in its cell is
-`k = min_i(cell_i / d_i)`. A glyph at a point has the glyph range for its
-room, the same for every glyph, so the points bound σ by the range over the
-glyph of the top of the unit's domain in the scope
+domain fills its room. A glyph in a cell has the cell for its room (its own
+cell, or the cell of the node around it its size reaches), which is data on
+the axis that places it, so its pixels are known at its frame's σ; the
+largest σ that fits every glyph in its cell is `k = min_i(cell_i / d_i)`.
+A glyph at a point, and a glyph no datum places, has the glyph range for
+its room, the same for every glyph, so the points bound σ by the range over
+the glyph of the top of the unit's domain in the scope
 (`KeyedDomains.glyphScale`). That glyph is the widest one, or, where the
 scope states the domain, the glyph a value at the stated top would be: the
 top times the largest factor the unit's marks in the scope draw a value at
@@ -1758,11 +1791,11 @@ gives rooms to the fit as the plot's glyphs do (see
 
 A glyph claims pixels, not σ (`GoFishNode.glyphClaim`). A glyph in a cell
 claims nothing past the cell, since the cell's data already claims the
-cell. A glyph at a point claims its size at its unit's σ as the claim walk
+cell. Any other glyph claims its size at its unit's σ as the claim walk
 knows it. So the axes the glyphs are placed on fit their positions alone,
 and the glyphs' sizes do not shrink the plot.
 
-Three shortcuts remain. The claim walk runs before any frame's σ is solved,
+Four shortcuts remain. The claim walk runs before any frame's σ is solved,
 so it cannot turn a cell into pixels: it sizes a glyph at a point by the
 points' bound alone (`glyphSigma` with no frame). When a cell of the same
 unit binds lower (a circle in a bin on x, unplaced on y, whose cells are
@@ -1771,10 +1804,13 @@ the claim is an upper bound, never an overflow. Writing the exact claim
 needs a claim on y that reads x's σ, which a claim, a function of its own
 axis's σ, cannot express. A cell is turned into pixels at the σ of the frame
 asking for the glyph's σ, so every frame that places one unit's glyphs must
-map its axis at one σ, which holds within one chart. And a size in the unit
-of one axis its parent places it on is a length on both axes of the mark,
-so `circle({ r: "a" })` at `x: "a", y: "b"` is a length of x drawn at the
-x and y σs, which the aspect lock reconciles by the smaller.
+map its axis at one σ, which holds within one chart. The collection
+compares units as the union-find knows them before the type walk, so two
+columns that the walk later unifies through some other axis are two units
+to it. And a node with a size of its own, such as a 40-pixel chart of bars
+at a point, is no glyph: its content's type still reaches its parent, so
+where its parent places it on one axis only, its content's unit joins the
+parent's other axis.
 
 ## Layout dispatch
 
@@ -2164,7 +2200,9 @@ box, as does the content of a coordinate transform. Its values are **local**:
 measured from its own origin, so they never widen its parent's domain. The
 local values of a unit share one domain in the scope (the key's `/local`
 suffix), so the glyphs of a scatter or the columns of a mosaic are drawn to
-one domain, each at its own range. Where the scope's axis maps the same unit,
+one domain, each at its own range. A glyph is measured the same way,
+whatever holds it, so a glyph no datum places (a circle of a size key) is
+the top of a set of its own too. Where the scope's axis maps the same unit,
 the local domain also holds the axis's domain of positions (`joinLocal`), so
 a mosaic column's bars of rain are drawn over the whole rain axis, and the
 glyphs of a scatter over a rain axis share one domain that covers it. The

@@ -2436,7 +2436,8 @@ export class GoFishNode {
    *  once per type walk from facts the tree states before it: the size's
    *  unit, the glyph units of the scope that owns the unit, and where the
    *  node is placed. It reads no type, so the type walk can ask it of a
-   *  child (`withoutGlyphs`) and get the answer every later pass gets. */
+   *  child (`resolveUnderlyingSpace`) and get the answer every later pass
+   *  gets. */
   private sizeKind(dim: 0 | 1): SizeKind {
     const memo = this._claimMemo.sizeKinds;
     if (memo !== undefined) return memo[dim];

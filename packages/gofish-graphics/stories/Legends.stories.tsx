@@ -25,6 +25,7 @@ import {
   Coord,
   Placement,
   datum,
+  group,
 } from "../src/lib";
 import { seafood, catchLocations } from "../src/data/catch";
 import { penguins } from "../src/data/penguins";
@@ -180,16 +181,12 @@ const bubbles = () =>
     .flow(scatter({ by: "Country", x: "FertilityRate", y: "LifeExpectancy" }))
     .mark(circle({ area: "Population", fill: "Region", opacity: 0.7 }));
 
-/** The rows of a size legend: round values of the population scale, each
- *  with its place in the column. */
+/** The rows of a size legend: round values of the population scale, one
+ *  above another. */
 const populationRows = () =>
-  chart(domain("Population").ticks(3), { axes: false, w: 60, h: 90 }).flow(
-    derive((rows) =>
-      rows
-        .filter((d) => (d.Population as number) > 0)
-        .map((d, i) => ({ ...d, i }))
-    ),
-    scatter({ x: 0, y: "i" })
+  chart(domain("Population").ticks(3), { axes: false }).flow(
+    derive((rows) => rows.filter((d) => d.Population > 0)),
+    spread({ dir: "y", spacing: 8 })
   );
 
 /** A size legend written by hand beside a bubble chart: a chart of round
@@ -218,53 +215,37 @@ export const SizeLegend: StoryObj = {
 
 /**
  * A nested size legend beside a bubble chart: circles of round values of
- * the population scale, drawn at the plot's own sizes, sharing one center
- * and one bottom, each labeled with its value right of the largest circle,
- * at the level of its own circle's top. Each row is placed at one datum
- * on x, so its circle is a glyph, drawn by the plot's size scale; the
- * rows sit on one bottom (`alignment: "start"`). The largest value's
- * circle, drawn hidden in every row, puts every label in one column. The
- * label hangs off `tip`, an empty rect at that column and the level of the
- * circle's top, so a wider value does not widen its row. No leader line:
- * no mark spans from one part's middle to another part's end.
+ * the population scale, sharing one center and one bottom, each labeled
+ * with its value on its right. The plot draws `Population` as bubbles,
+ * placed at datums, so `Population` is a glyph unit of the scale scope the
+ * plot and the key share, and every circle sized by it there is drawn by
+ * the plot's size scale, here in a `group` that lays them over each other.
  */
 export const NestedCircles: StoryObj = {
   render: () =>
     show(
       spread({ dir: "x", spacing: 24, alignment: "start" }, [
         bubbles(),
+        // TODO(#1322): the labels belong in one column right of the largest
+        // ring, each with a line to its ring's top; that waits on the
+        // annotations work (a ref to a part of a mark, a label that is its
+        // own node with a leader).
         chart(domain("Population").ticks(3), { axes: false })
           .flow(
-            derive((rows) => {
-              const values = rows.filter((d) => (d.Population as number) > 0);
-              const largest = Math.max(
-                ...values.map((d) => d.Population as number)
-              );
-              return values.map((d) => ({ ...d, largest }));
-            }),
-            scatter({ x: datum(0), alignment: "start" })
+            derive((rows) => rows.filter((d) => d.Population > 0)),
+            group({ alignment: { x: "middle", y: "start" } })
           )
           .mark(
-            layer([
-              circle({
-                area: "Population",
-                fill: "none",
-                stroke: "#555",
-                strokeWidth: 1,
-              }).name("ring"),
-              circle({ area: "largest" }).hidden(true).name("largest"),
-              rect({ w: 0, h: 0 })
-                .label((d: any) => compact.format(d[0].Population), {
-                  placement: "outset-right",
-                  color: "#555",
-                  font: { size: 9 },
-                })
-                .name("tip"),
-            ]).relate(({ largest, ring, tip }: any) => [
-              Constraint.align({ x: "middle", y: "start" }, [largest, ring]),
-              Constraint.align({ x: ["end", "middle"] }, [largest, tip]),
-              Constraint.align({ y: ["end", "middle"] }, [ring, tip]),
-            ])
+            circle({
+              area: "Population",
+              fill: "none",
+              stroke: "#555",
+              strokeWidth: 1,
+            }).label((d) => compact.format(d[0].Population), {
+              placement: "outset-right",
+              color: "#555",
+              font: { size: 9 },
+            })
           ),
       ]),
       handPlaced

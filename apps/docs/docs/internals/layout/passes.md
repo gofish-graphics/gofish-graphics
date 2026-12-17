@@ -483,8 +483,9 @@ captured render closure observes it. Explicit `emX`/`emY` (and `connect`'s
 
 A dim embeds iff its size is a data value or unsized (`baseEmbedded`, `data.ts`)
 AND, only inside a coordinate space, it is no glyph size (`GoFishNode.isGlyph`,
-#972): a size placed at a datum in another unit, by its parent's position or
-by the mark's own `min`/`center`/`max`, stays ink, a flat point at the mapped
+#972): a size in a glyph unit of its scale scope (a unit some mark there is
+given a size in where a datum in another unit places it, by its parent's
+position or by the mark's own `min`/`center`/`max`) stays ink, a flat point at the mapped
 center (a scatter bubble), not a swept wedge. Units are read through the
 render's union-find, which `resolveEmbedding` installs as the type walk does.
 Embedding and sizing ask this one question, so a glyph is never warped and a

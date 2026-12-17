@@ -289,9 +289,12 @@ Guides and axes still differ in two ways. An axis places its ticks with
 `position` constraints at data values in its content's frame, while a
 guide's rows are laid out as the marks of their own chart, at the scales of
 the scope they sit in. And a guide's units join the type walk of the tree
-around it, so a row of `circle({ area })` in a `spread` beside a bubble
-chart unifies its unit with the plot's `y` and changes the plot's bubbles
-(TODO(#1322)). A guide of glyphs that the plot fits to cells is an error,
+around it. A size in a unit the plot draws as a glyph is a glyph in the
+guide too, since a glyph unit belongs to its scale scope, not to a mark
+([glyph sizes](/internals/core/underlying-space#glyph-sizes-and-lengths-of-the-space)):
+a row of `circle({ area })` in a `spread` or a `group` beside a bubble
+chart is drawn at the bubbles' size scale, and its unit never joins the
+plot's `y`. A guide of glyphs that the plot fits to cells is an error,
 since their σ depends on the frame of each cell (TODO(#1322)).
 
 ## Guides on an example
