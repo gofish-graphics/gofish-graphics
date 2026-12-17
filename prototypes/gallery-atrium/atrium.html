@@ -8337,6 +8337,9 @@
                     map: texture(c, S),
                     transparent: true,
                     depthWrite: false,
+                    // over the railings that cross it (placed clear of
+                    // the board, and shown only at its own place)
+                    depthTest: false,
                     fog: false,
                     toneMapped: false,
                   })
@@ -11445,6 +11448,7 @@
         scatter: "colored-scatter-plot", // a few faint dots in facets
         line: "bump-chart", // one thin gray line
         diagram: "node-link-diagram",
+        time: "seattle-highs-calendar-heatmap", // Ribbon's area chart, too
         timer: "gapminder-animated", // a faint map
         label: "stacked-bar-chart-with-labels", // a faint line with a tag
         effect: "paper-cutout-streamgraph", // gray hatched bars
