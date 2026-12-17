@@ -81,7 +81,7 @@ async function open(name, hash = "", opts = {}) {
   await page.waitForFunction(() => window.__galleryReady, null, {
     timeout: 30000,
   });
-  // no hash is the lobby now: walk in, as a visitor does
+  // no hash is the entrance: walk in, as a visitor does
   if (!hash) await page.click("#walk-in");
   await page.waitForFunction(() => window.__atriumReady, null, {
     timeout: 30000,
@@ -174,7 +174,15 @@ if (want("arrive")) {
       const g = window.__gallery;
       if (g.cam.anim) g.cam.anim = null;
       g.arrival.running = false;
-      Object.assign(g.cam, g.arrivePath()(t));
+      Object.assign(
+        g.cam,
+        g.walkPath(
+          g.placeAt("landing"),
+          g.placeAt("floor"),
+          g.G.landing,
+          g.G.stand
+        )(t)
+      );
       g.applyCam();
     }, t);
     await settle(p, 1500);

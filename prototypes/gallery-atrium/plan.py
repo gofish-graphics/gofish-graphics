@@ -331,15 +331,11 @@ def make_plan(groups, label, fixed=None, shape="full"):
     # atrium. `shape` says which parts of the ring this floor uses:
     #   full   all of it
     #   near   the south wall and the south `RET` meters of the side walls
-    #   sides  the south and side walls (the north wall is a mezzanine's)
-    #   far    the north wall only, onto a mezzanine of MEZZ meters at the
-    #          atrium's north end
     # A room never spans a break between two separate runs of the ring.
     ATRIUM_W, ATRIUM_H = 34, 26
     ENTRY_W = 10
     MIN_DEPTH = 7
     RET = 15
-    MEZZ = 7  # the mezzanine and its steps (atrium.html: MEZ_D and the steps' run)
     T = sum(c["target"] for c in groups)
     G = ATRIUM_W + 2 * (fixed["depth"] if fixed else 22) + 8
     GH = ATRIUM_H + 2 * (fixed["depth"] if fixed else 22) + 8
@@ -354,35 +350,29 @@ def make_plan(groups, label, fixed=None, shape="full"):
     def ring(Dp):
         """The ring's slices (lists of cells across its depth, in walking
         order), its turns, its breaks, and the empty grid around it."""
-        grid = np.full((G, G), -1, int)  # -1 outside, -2 atrium, -3 entrance, -4 atrium not faced, else room
+        grid = np.full((G, G), -1, int)  # -1 outside, -2 atrium, -3 entrance, else room
         grid[ay0:ay1, ax0:ax1] = -2
-        if shape == "sides":
-            grid[ay0 : ay0 + MEZZ, ax0:ax1] = -4
-        if shape == "far":
-            grid[ay0 + MEZZ : ay1, ax0:ax1] = -4
         grid[ay1 : ay1 + Dp, ex0:ex1] = -3
         slices, corners, breaks = [], [], []
-        if shape != "far":
-            for x in range(ex0 - 1, ax0 - Dp - 1, -1):  # south strip, west of the entrance
-                slices.append([(y, x) for y in range(ay1, ay1 + Dp)])
-            corners.append(len(slices))
-            ys = range(ay1 - 1, ay1 - 1 - RET, -1) if shape == "near" else range(ay1 - 1, ay0 - 1, -1)
-            for y in ys:  # west strip, going north
-                slices.append([(y, x) for x in range(ax0 - Dp, ax0)])
-            corners.append(len(slices))
-            if shape != "full":
-                breaks.append(len(slices))
-        if shape in ("full", "far"):
+        for x in range(ex0 - 1, ax0 - Dp - 1, -1):  # south strip, west of the entrance
+            slices.append([(y, x) for y in range(ay1, ay1 + Dp)])
+        corners.append(len(slices))
+        ys = range(ay1 - 1, ay1 - 1 - RET, -1) if shape == "near" else range(ay1 - 1, ay0 - 1, -1)
+        for y in ys:  # west strip, going north
+            slices.append([(y, x) for x in range(ax0 - Dp, ax0)])
+        corners.append(len(slices))
+        if shape == "near":
+            breaks.append(len(slices))
+        else:
             for x in range(ax0 - Dp, ax1 + Dp):  # north strip, going east
                 slices.append([(y, x) for y in range(ay0 - Dp, ay0)])
             corners.append(len(slices))
-        if shape != "far":
-            ys = range(ay1 - RET, ay1) if shape == "near" else range(ay0, ay1)
-            for y in ys:  # east strip, going south
-                slices.append([(y, x) for x in range(ax1, ax1 + Dp)])
-            corners.append(len(slices))
-            for x in range(ax1 + Dp - 1, ex1 - 1, -1):  # south strip, east of the entrance
-                slices.append([(y, x) for y in range(ay1, ay1 + Dp)])
+        ys = range(ay1 - RET, ay1) if shape == "near" else range(ay0, ay1)
+        for y in ys:  # east strip, going south
+            slices.append([(y, x) for x in range(ax1, ax1 + Dp)])
+        corners.append(len(slices))
+        for x in range(ax1 + Dp - 1, ex1 - 1, -1):  # south strip, east of the entrance
+            slices.append([(y, x) for y in range(ay1, ay1 + Dp)])
         corners = sorted(set(c for c in corners if 0 < c < len(slices)))
         return grid, slices, corners, breaks
 
@@ -742,7 +732,7 @@ def make_plan(groups, label, fixed=None, shape="full"):
                 "halls": c["halls"],
             }
         )
-    atrium_loops = outline((grid == -2) | (grid == -4))
+    atrium_loops = outline(grid == -2)
     entrance_loops = outline(grid == -3)
 
     # ---- distortion ------------------------------------------------------------------
@@ -793,7 +783,7 @@ def make_plan(groups, label, fixed=None, shape="full"):
     y0, y1, x0, x1 = ys.min(), ys.max(), xs.min(), xs.max()
     sym = "0123456789ab"
     for y in range(y0, y1 + 1):
-        print("".join({-1: " ", -2: ".", -3: "=", -4: ","}.get(v, sym[v] if v >= 0 else "?") for v in grid[y, x0 : x1 + 1]))
+        print("".join({-1: " ", -2: ".", -3: "="}.get(v, sym[v] if v >= 0 else "?") for v in grid[y, x0 : x1 + 1]))
     for i, r in enumerate(out_rooms):
         print(r["id"], sym[i], r["name"], r["area"], "/", r["target"], "cap", r["wall_capacity"], "works", len(r["members"]), "holes", r["holes"])
     print(json.dumps(stats, indent=1))
@@ -807,20 +797,11 @@ def write(plan, out_name):
     (HERE / out_name).write_text(json.dumps(plan, indent=1, default=lambda o: o.item() if hasattr(o, "item") else str(o)))
 
 
-# The museum's layouts: which parts of the ring each floor uses, and the
-# plan file each is written to. The ground floor is the same in the first two.
-LAYOUTS = {
-    "rings": ("full", "full", "plan-operators.json"),
-    "near": ("full", "near", "plan-near.json"),
-    "mezzanine": ("sides", "far", "plan-mezzanine.json"),
-}
-
-
-def museum(layout="rings"):
-    """The museum: the construct rooms on the ground floor and the upper
-    floor's rooms over the same footprint, as `layout` places them. One plan
-    file per layout."""
-    gshape, ushape, out = LAYOUTS[layout]
+def museum():
+    """The museum: the operator rooms all round the ground floor, and the
+    upper floor's rooms over the entrance end (the entrance wall and the
+    side walls' stretches nearest it), written to plan-museum.json."""
+    gshape, ushape, out, layout = "full", "near", "plan-museum.json", "near"
     ground = make_plan(operator_groups(), f"ground floor ({layout})", shape=gshape)
     upper = make_plan(upper_groups(), f"upper floor ({layout})", fixed=ground["_fixed"], shape=ushape)
     for r in ground["rooms"]:
@@ -835,7 +816,6 @@ def museum(layout="rings"):
     plan["grouping"] = "museum"
     plan["layout"] = layout
     plan["shapes"] = [gshape, ushape]
-    plan["mezzanine_depth"] = 7 if ushape == "far" else 0
     plan["near_return"] = 15  # RET in make_plan
     plan["floors"] = [
         {"name": "Ground floor", "ring_order": ground["ring_order"], "stats": ground["stats"], "adjacency": ground["adjacency"]},
@@ -852,5 +832,4 @@ def museum(layout="rings"):
 if __name__ == "__main__":
     write(make_plan(computed_groups(), "computed"), "plan.json")
     write(make_plan(curated_groups(), "curated"), "plan-curated.json")
-    for layout in LAYOUTS:
-        museum(layout)
+    museum()

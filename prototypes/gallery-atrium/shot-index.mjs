@@ -1,4 +1,4 @@
-// Screenshots of the lobby, the index and the by-operator atrium, headless.
+// Screenshots of the entrance, the index and the by-operator atrium, headless.
 //   node prototypes/gallery-atrium/shot-index.mjs [base-url] [only]
 // base-url defaults to the local page; pass .../gallery-atrium/pub/index.html
 // for the hosted copy. Shots go to tests/tmp/gallery-atrium-idx/.
@@ -87,17 +87,17 @@ const shot = (p, name) => p.screenshot({ path: `${OUT}/${name}.png` });
 const want = (name) => !ONLY || name.includes(ONLY);
 
 for (const size of ["desk", "phone"]) {
-  if (want("lobby")) {
+  if (want("entrance")) {
     const p = await open("", size);
     await settle(p, 1400);
-    await shot(p, `lobby-${size}`);
+    await shot(p, `entrance-${size}`);
     await p.click("#shuffle");
     await settle(p, 1400);
-    await shot(p, `lobby-${size}-shuffle`);
+    await shot(p, `entrance-${size}-shuffle`);
     console.log(
       size,
-      "lobby works",
-      await p.evaluate(() => window.__gallery.lobby.set.join(", "))
+      "entrance works",
+      await p.evaluate(() => window.__gallery.ent.set.join(", "))
     );
     await p.context().close();
   }

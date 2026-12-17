@@ -10,8 +10,7 @@ pub/ holds a few dozen files instead of one image per work:
 
   index.html          atrium.html, with THUMB_PACKS flipped to true
   review.html         the review page (this folder's index.html), likewise
-  plan.json, plan-curated.json, plan-operators.json (and the other layouts' plan-near.json,
-  plan-mezzanine.json), analysis.json,
+  plan.json, plan-curated.json, plan-museum.json, analysis.json,
   tags.json, gallery-index.json, gallery-index.md
                       copied as is
   halls.json, manifest.json
@@ -116,7 +115,7 @@ def main() -> None:
     if not THUMBS.is_dir():
         sys.exit("No prototypes/gallery-halls/thumbs/; run its prepare.sh first.")
     manifest = json.loads((HALLS / "manifest.json").read_text())
-    museum = json.loads((HERE / "plan-operators.json").read_text())
+    museum = json.loads((HERE / "plan-museum.json").read_text())
     tags = json.loads((HERE / "tags.json").read_text())
     has = lambda pid: pid in manifest and (THUMBS / f"{pid}.png").is_file()
 
@@ -133,7 +132,7 @@ def main() -> None:
         sys.exit("a cross link was left unfixed")
     (PUB / "index.html").write_text(atrium)
     (PUB / "review.html").write_text(review)
-    for f in ["plan.json", "plan-curated.json", "plan-operators.json", "plan-near.json", "plan-mezzanine.json", "analysis.json", "tags.json", "gallery-index.json", "gallery-index.md"]:
+    for f in ["plan.json", "plan-curated.json", "plan-museum.json", "analysis.json", "tags.json", "gallery-index.json", "gallery-index.md"]:
         shutil.copy(HERE / f, PUB / f)
     for f in ["halls.json", "manifest.json"]:
         shutil.copy(HALLS / f, PUB / f)

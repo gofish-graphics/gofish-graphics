@@ -1,5 +1,5 @@
-// Screenshots and frame traces of the two-floor museum: the lobby, the
-// arrival landing, the atrium showing both floors, every atrium door with
+// Screenshots and frame traces of the two-floor museum: the entrance, the
+// landing, the atrium showing both floors, every atrium door with
 // its previews, the balcony, the walk up to an upper door and back down, a
 // ground-floor door walk, the start of each room's wall, the map on both
 // floors and the index. Headless, off screen.
@@ -42,7 +42,7 @@ async function open(hash, size) {
     isMobile: size === "phone",
   });
   const page = await ctx.newPage();
-  const tag = `${hash || "lobby"} ${size}`;
+  const tag = `${hash || "entrance"} ${size}`;
   page.on(
     "console",
     (m) => m.type() === "error" && errors.push(`${tag}: ${m.text()}`)
@@ -111,26 +111,21 @@ const face = (p, yaw) =>
 
 const traces = {};
 for (const size of ["desk", "phone"]) {
-  // the lobby, then the walk in and down the stairs
+  // the entrance, then the step in through its doors onto the landing
   {
     const p = await open("", size);
     await p.waitForSelector("#walk-in");
     await p.waitForTimeout(1200);
-    await shot(p, `lobby-${size}`);
+    await shot(p, `entrance-${size}`);
     await traceStart(p);
     await p.click("#walk-in");
     await ready(p);
     await p.waitForFunction(() => !window.__gallery.arrival.running, null, {
       timeout: 20000,
     });
-    traces[`descent ${size}`] = await traceEnd(p, "arrive");
-    // the arrival landing: the first frame of the descent
-    await p.evaluate(() => {
-      const g = window.__gallery;
-      Object.assign(g.cam, g.arrivePath()(0));
-      g.applyCam();
-    });
-    await p.waitForTimeout(300);
+    traces[`walk in ${size}`] = await traceEnd(p, "arrive");
+    // where the visitor stops: the landing
+    await p.waitForTimeout(500);
     await shot(p, `landing-${size}`);
     await p.context().close();
   }
@@ -163,7 +158,10 @@ for (const size of ["desk", "phone"]) {
     await p.evaluate((id) => {
       const g = window.__gallery;
       const d = g.G.doors.find((x) => x.room.id === id);
-      const path = g.upperPath(d, { ...g.G.stand, pitch: 8 }, false);
+      const path = g.walkPath(g.placeAt("floor"), g.doorPlace(d), {
+        ...g.G.stand,
+        pitch: 8,
+      });
       Object.assign(g.cam, path(0.72));
       g.applyCam();
     }, up.id);
