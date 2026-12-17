@@ -1,4 +1,4 @@
-// The chain of places (floor, landing, balcony, out to the entrance),
+// The places (floor, landing, the balcony's two wings, out to the entrance),
 // looking around, up and down, headless and off screen:
 //   node prototypes/gallery-atrium/shot-landing.mjs [base-url]
 // Each place forward, back, up (and down from upstairs); each move's thing
@@ -76,16 +76,25 @@ const traceEnd = (p, mark) =>
     };
   }, mark);
 // face a way and tilt, eased, and wait for it
-const look = async (p, dyaw, pitch) => {
+// (dyaw from the atrium's own way; `toward`: from the way to that place,
+// or "here": from the way the place where one stands faces)
+const look = async (p, dyaw, pitch, toward) => {
   await p.evaluate(
-    ([dyaw, pitch]) => {
+    ([dyaw, pitch, toward]) => {
       const g = window.__gallery,
         c = g.cam;
-      c.yawTarget = g.G.stand.yaw + dyaw;
+      const P = { floor: g.G.stand, landing: g.G.landing, ...g.G.wings };
+      const t = toward === "here" ? P[g.state.at] : P[toward];
+      const base = !t
+        ? g.G.stand.yaw
+        : toward === "here"
+          ? t.yaw
+          : (Math.atan2(t.x - c.x, -(t.z - c.z)) * 180) / Math.PI;
+      c.yawTarget = base + dyaw;
       c.pitchTarget = pitch ?? c.pitchTarget;
       g.turnTo(c.yawTarget);
     },
-    [dyaw, pitch]
+    [dyaw, pitch, toward]
   );
   await p.waitForFunction(
     () => {
@@ -148,7 +157,7 @@ const pose = (p, from, to, t) =>
   p.evaluate(
     ([from, to, t]) => {
       const g = window.__gallery;
-      const P = { floor: g.G.stand, balcony: g.G.bstand, landing: g.G.landing };
+      const P = { floor: g.G.stand, landing: g.G.landing, ...g.G.wings };
       const path = g.walkPath(g.placeAt(from), g.placeAt(to), P[from], P[to]);
       g.cam.anim = null;
       Object.assign(g.cam, path(t));
@@ -226,25 +235,31 @@ for (const size of ["desk", "phone"].filter(
   report[`floor to landing ${size}`] = r;
   await settle(p, 300);
   await shot(p, `landing-from-floor-${size}`);
-  // on to the balcony
-  r = await move(p, size, "balcony", "landing-to-balcony", 0, -6);
-  report[`landing to balcony ${size}`] = r;
-  await settle(p, 300);
-  await shot(p, `balcony-forward-${size}`);
-  await look(p, 180, -5);
-  await shot(p, `balcony-back-${size}`);
-  await look(p, 0, 55);
-  await shot(p, `balcony-up-${size}`);
-  await look(p, 0, -35);
-  await shot(p, `balcony-down-${size}`);
-  for (const dy of [-75, 75]) {
-    await look(p, dy, -5);
-    await shot(p, `balcony-${dy < 0 ? "left" : "right"}-${size}`);
+  // on to each wing of the balcony, across, and back
+  for (const [from, to] of [
+    ["landing", "left"],
+    ["left", "right"],
+    ["right", "landing"],
+  ]) {
+    if (from !== "landing") await look(p, 0, -12, to);
+    r = await move(p, size, to, `${from}-to-${to}`);
+    report[`${from} to ${to} ${size}`] = r;
+    await settle(p, 300);
+    if (to === "landing") break;
+    await shot(p, `${to}-forward-${size}`);
+    await look(p, 180, -5, "here");
+    await shot(p, `${to}-back-${size}`);
+    await look(p, 0, 60, "here");
+    await shot(p, `${to}-up-${size}`);
+    await look(p, 0, -35, "here");
+    await shot(p, `${to}-down-${size}`);
+    // the atrium floor over the railing: lit, and the way down
+    await look(p, 0, -30, "here");
+    const fl = await hoverFind(p, size, "floor");
+    await settle(p, 150);
+    await shot(p, `${to}-floor-hover-${size}`);
+    if (!fl) errors.push(`${size}: the floor is not lit from ${to}`);
   }
-  // back to the landing
-  r = await move(p, size, "landing", "balcony-to-landing", 180, -5);
-  report[`balcony to landing ${size}`] = r;
-  await settle(p, 300);
   // out to the entrance
   r = await move(p, size, "out", "landing-to-out", 180, 0);
   report[`landing to out ${size}`] = r;
@@ -263,8 +278,8 @@ for (const size of ["desk", "phone"].filter(
   // the moves part way
   for (const [a, b] of [
     ["floor", "landing"],
-    ["landing", "balcony"],
-    ["balcony", "landing"],
+    ["landing", "left"],
+    ["left", "right"],
   ]) {
     await pose(p, a, b, 0.5);
     await settle(p, 250);
@@ -298,7 +313,7 @@ for (const size of ["desk", "phone"].filter(
     await shot(q, `mid-landing-to-out-late-${size}`);
     await c.close();
   }
-  // the Rooms dropdown: in the atrium, and in a room with the keyboard
+  // the Directory: in the atrium, and in a room with the keyboard
   {
     const c = await browser.newContext({
       viewport: SIZES[size],
@@ -331,6 +346,10 @@ for (const size of ["desk", "phone"].filter(
     });
     await settle(q, 300);
     await shot(q, `toc-atrium-${size}`);
+    // the keyboard's focus, shown
+    await q.keyboard.press("ArrowDown");
+    await q.keyboard.press("ArrowDown");
+    await shot(q, `toc-atrium-focus-${size}`);
     await q.keyboard.press("Escape");
     // into a room by the dropdown, then open it again from the keyboard
     await q.click("#toc-btn");
@@ -354,7 +373,7 @@ for (const size of ["desk", "phone"].filter(
     const wide = await q.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth
     );
-    report[`rooms dropdown ${size}`] = { opened, label, focus, back, wide };
+    report[`directory ${size}`] = { opened, label, focus, back, wide };
     await c.close();
   }
 }

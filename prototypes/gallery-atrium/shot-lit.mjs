@@ -125,8 +125,8 @@ const VIEWS = () => {
       yaw: look(close[0], close[1], closeAt[0], closeAt[1]),
       pitch: 4,
     },
-    balcony: { ...G.bstand, y: STORY },
-    "balcony-side": { ...G.bstand, y: STORY, yaw: G.bstand.yaw + 70, pitch: 0 },
+    balcony: { ...G.wings.left, y: STORY },
+    "balcony-side": { ...G.wings.right, y: STORY, pitch: 0 },
     bench: { x: bx, z: bz, y: 0, yaw: look(bx, bz, b.x, b.z), pitch: -14 },
   };
 };

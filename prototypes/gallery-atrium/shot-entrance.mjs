@@ -105,7 +105,7 @@ const pose = (p, from, to, t) =>
   p.evaluate(
     ([from, to, t]) => {
       const g = window.__gallery;
-      const P = { floor: g.G.stand, balcony: g.G.bstand, landing: g.G.landing };
+      const P = { floor: g.G.stand, landing: g.G.landing, ...g.G.wings };
       const path = g.walkPath(g.placeAt(from), g.placeAt(to), P[from], P[to]);
       g.cam.anim = null;
       Object.assign(g.cam, path(t));
@@ -290,21 +290,24 @@ for (const size of ["desk", "phone"]) {
   if (!at) errors.push(`${size}: the stairs did not light from the floor`);
   await traceStart(p);
   if (at) await p.mouse.click(...at);
-  else await p.keyboard.press("ArrowUp");
+  else await p.keyboard.press("ArrowDown"); // (the stairs are behind)
   await p
     .waitForFunction(() => window.__gallery.state.busy, null, { timeout: 5000 })
     .catch(() => {});
   await idle(p);
   traces[`stairs up ${size}`] = await traceEnd(p, "stairs-walk");
   await settle(p, 500);
-  // on from the landing to the balcony, by the key
+  // on from the landing to the Customization wing, by the key (right)
   await traceStart(p);
-  await p.keyboard.press("ArrowUp");
+  await p.keyboard.press("ArrowRight");
   await p
     .waitForFunction(() => window.__gallery.state.busy, null, { timeout: 5000 })
     .catch(() => {});
   await idle(p);
-  traces[`landing to balcony ${size}`] = await traceEnd(p, "stairs-walk");
+  traces[`landing to the right wing ${size}`] = await traceEnd(
+    p,
+    "stairs-walk"
+  );
   await settle(p, 500);
   await shot(p, `balcony-forward-${size}`);
   for (const dy of [-70, 70]) {
@@ -341,10 +344,11 @@ for (const size of ["desk", "phone"]) {
   await settle(p, 500);
   await shot(p, `out-of-timer-${size}`);
   const where = await p.evaluate(() => window.__gallery.state.at);
-  if (where !== "balcony") errors.push(`${size}: out of Timer onto ${where}`);
-  // down by the keys (to the landing, then the floor), the map on the floor
-  for (let i = 0; i < 2; i++) {
-    await p.keyboard.press("ArrowDown");
+  if (where !== "right") errors.push(`${size}: out of Timer onto ${where}`);
+  // by the keys: back to the landing (down), then ahead down the stairs
+  // (up); the map on the floor
+  for (const key of ["ArrowDown", "ArrowUp"]) {
+    await p.keyboard.press(key);
     await p
       .waitForFunction(() => window.__gallery.state.busy, null, {
         timeout: 5000,

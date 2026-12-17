@@ -233,10 +233,11 @@ for (const size of ["desk", "phone"]) {
     "tree",
     "distribution",
     "time",
+    "diagram",
   ];
   for (const id of size === "desk"
     ? rooms
-    : ["ribbon", "label", "coord", "distribution", "time"]) {
+    : ["ribbon", "label", "coord", "distribution", "time", "diagram"]) {
     const p = await open(id, size);
     await ready(p);
     await p.waitForTimeout(900);

@@ -105,7 +105,6 @@ OPERATOR_BLURBS = {
     "tile": "Treemaps: an area divided among the leaves of a hierarchy.",
     "line": "Lines through ordered points: series, slopes, bumps.",
     "ribbon": "Bands between two edges: areas, streams, violins, sankey flows.",
-    "layer": "Pictures put together by hand, with constraints, names and arrows.",
 }
 UPPER_BLURBS = {
     "label": "Text and marks drawn over a picture to point at its parts: labels, callouts, outlines.",
@@ -117,6 +116,7 @@ UPPER_BLURBS = {
     "tree": "Hierarchies laid out by GoTree: node-link trees, treemaps, icicles, sunbursts.",
     "distribution": "How values spread: histograms, densities, swarms, violins, boxes, bins in two dimensions.",
     "time": "Data over time: series, calendars, months and days.",
+    "diagram": "Pictures of structure rather than numbers: graphs, circuits, memory, sets, boxes and arrows.",
 }
 
 

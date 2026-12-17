@@ -9,7 +9,6 @@
     "tile": "Tile",
     "line": "Line",
     "ribbon": "Ribbon",
-    "layer": "Layer",
     "none": "None"
   },
   "floors": {
@@ -21,8 +20,7 @@
       "table",
       "tile",
       "line",
-      "ribbon",
-      "layer"
+      "ribbon"
     ],
     "upper": [
       "label",
@@ -33,10 +31,16 @@
       "Coord",
       "tree",
       "distribution",
-      "time"
+      "time",
+      "diagram"
     ]
   },
   "groups": [
+    {
+      "word": "Data",
+      "floor": 1,
+      "rooms": ["tree", "distribution", "time", "diagram"]
+    },
     {
       "word": "Operators",
       "floor": 0,
@@ -48,19 +52,13 @@
         "table",
         "tile",
         "line",
-        "ribbon",
-        "layer"
+        "ribbon"
       ]
     },
     {
       "word": "Customization",
       "floor": 1,
       "rooms": ["label", "Pattern", "Effect", "Color", "timer", "Coord"]
-    },
-    {
-      "word": "Data",
-      "floor": 1,
-      "rooms": ["tree", "distribution", "time"]
     }
   ],
   "data_out": {
@@ -80,12 +78,11 @@
   },
   "counts": {
     "operator": {
+      "none": 41,
       "spread": 39,
-      "none": 26,
       "stack": 25,
       "scatter": 24,
       "partition": 17,
-      "layer": 15,
       "ribbon": 11,
       "line": 10,
       "tile": 5,
@@ -134,7 +131,8 @@
     "dataRooms": {
       "time": 36,
       "tree": 27,
-      "distribution": 23
+      "distribution": 23,
+      "diagram": 15
     }
   },
   "overrides": {
@@ -534,45 +532,101 @@
           "gotree-readable-tree-layout",
           "gotree-orthogonal-tree",
           "gotree-spiral-layout",
-          "gotree-radial-deep-tree"
+          "gotree-radial-deep-tree",
+          "balloon-chart",
+          "three-point-set-topologies",
+          "annotated-planets",
+          "insertion-sort",
+          "nested-boxes-tree",
+          "dfscq-file-system-log",
+          "quantum-circuit-equivalence",
+          "pulley-diagram",
+          "node-link-diagram",
+          "baking-recipes",
+          "ohm-parse-tree",
+          "python-tutor-memory-diagram",
+          "munkres-three-point-sets",
+          "hyperedges-over-a-graph"
         ]
       ],
       [
-        "partition",
+        "scatter",
         [
-          "croissant",
-          "croissant-ridgeline-of-seattle-highs-by-month",
-          "penguin-body-mass-croissant",
-          "marginal-histogram-jointplot",
-          "voronoi-cells-of-a-scatterplot",
-          "us-airports-by-nearest-hub",
-          "airport-counts-in-hexagons",
-          "hexbin-of-us-airports",
-          "hexbin-of-car-mileage-and-weight",
-          "2d-histogram-of-movie-ratings",
-          "penguin-counts-by-flipper-length-and-body-mass",
-          "rating-histogram-on-a-continuous-axis",
-          "stacked-monthly-sales-on-a-time-axis",
-          "seattle-highs-cut-by-month"
+          "flower-chart",
+          "scatter-plot-with-pie-glyphs",
+          "bird-migration-e-controls",
+          "connected-scatter-plot-animated",
+          "gapminder-trails",
+          "gapminder-animated",
+          "connected-scatter-plot",
+          "point-labels-avoiding-a-trend-line",
+          "colored-scatter-plot",
+          "scatter-plot-with-point-labels",
+          "scatter-plot",
+          "faceted-scatter-plot",
+          "penguin-mass-sina-plot",
+          "penguin-mass-noise",
+          "penguin-mass-beeswarm",
+          "1d-strip-plot",
+          "circle-timeline",
+          "sunflower-equal-scale",
+          "chartaccent-sub-saharan-africa",
+          "penguins-four-shapes"
         ]
       ],
       [
-        "table",
+        "line",
         [
-          "seattle-highs-calendar-heatmap",
-          "activity-heatmap",
-          "titanic-survival-unit-grid",
-          "labeled-heatmap"
+          "bump-chart",
+          "stringline-chart",
+          "gotree-multilevel-silhouette-tree",
+          "hourly-temperature-line",
+          "line-chart",
+          "barley-slope-chart",
+          "daily-price-line",
+          "line-chart-with-end-labels",
+          "line-chart-with-inline-labels",
+          "surplus-and-deficit-line"
         ]
       ],
       [
-        "tile",
+        "ribbon",
         [
-          "circle-treemap",
-          "treemap",
-          "bubble-treemap",
-          "voronoi-treemap",
-          "titanic-fare-circle-treemap"
+          "streamgraph-with-band-labels",
+          "area-chart",
+          "layered-area-chart",
+          "stacked-area-chart",
+          "streamgraph",
+          "paper-cutout-streamgraph",
+          "violin-plot",
+          "ridgeline-chart",
+          "sankey-tree",
+          "polar-ribbon-chart"
+        ]
+      ],
+      [
+        "stack",
+        [
+          "nested-mosaic-chart",
+          "mosaic-chart",
+          "titanic-survival-mosaic",
+          "normalized-stacked-bar-with-labels",
+          "highlighted-ribbon-chart",
+          "ribbon-chart",
+          "ribbon-chart-with-flexible-gaps",
+          "stacked-bar-chart-with-labels",
+          "stacked-bar-chart",
+          "small-multiple-pie-charts",
+          "pie-chart",
+          "donut-chart",
+          "nightingale-rose-chart",
+          "nightingale-rose-diagram",
+          "vintage-nightingale-rose",
+          "hatched-stacked-bars",
+          "color-and-pattern",
+          "stratigraphic-column",
+          "diverging-likert-chart",
+          "population-pyramid"
         ]
       ],
       [
@@ -603,112 +657,51 @@
           "grouped-box-and-whisker-plot",
           "bottle-fill-chart",
           "what-s-in-a-bottle-of-wine",
-          "rating-histogram",
-          "histogram",
-          "seattle-winter-weather-by-month",
-          "seattle-highs-by-day-of-the-week",
-          "bar-chart-race",
+          "layered-bars-and-area",
           "bar-chart-with-value-labels",
-          "layered-bars-and-area"
+          "bar-chart-race",
+          "seattle-highs-by-day-of-the-week",
+          "seattle-winter-weather-by-month",
+          "histogram",
+          "rating-histogram"
         ]
       ],
       [
-        "stack",
+        "tile",
         [
-          "nested-mosaic-chart",
-          "mosaic-chart",
-          "titanic-survival-mosaic",
-          "normalized-stacked-bar-with-labels",
-          "highlighted-ribbon-chart",
-          "ribbon-chart",
-          "ribbon-chart-with-flexible-gaps",
-          "stacked-bar-chart-with-labels",
-          "stacked-bar-chart",
-          "small-multiple-pie-charts",
-          "pie-chart",
-          "donut-chart",
-          "nightingale-rose-chart",
-          "nightingale-rose-diagram",
-          "vintage-nightingale-rose",
-          "hatched-stacked-bars",
-          "color-and-pattern",
-          "stratigraphic-column",
-          "diverging-likert-chart",
-          "population-pyramid"
+          "circle-treemap",
+          "treemap",
+          "bubble-treemap",
+          "voronoi-treemap",
+          "titanic-fare-circle-treemap"
         ]
       ],
       [
-        "ribbon",
+        "table",
         [
-          "paper-cutout-streamgraph",
-          "streamgraph",
-          "stacked-area-chart",
-          "layered-area-chart",
-          "area-chart",
-          "streamgraph-with-band-labels",
-          "violin-plot",
-          "ridgeline-chart",
-          "polar-ribbon-chart",
-          "sankey-tree"
+          "titanic-survival-unit-grid",
+          "activity-heatmap",
+          "labeled-heatmap",
+          "seattle-highs-calendar-heatmap"
         ]
       ],
       [
-        "line",
+        "partition",
         [
-          "stringline-chart",
-          "bump-chart",
-          "gotree-multilevel-silhouette-tree",
-          "line-chart",
-          "hourly-temperature-line",
-          "surplus-and-deficit-line",
-          "line-chart-with-inline-labels",
-          "line-chart-with-end-labels",
-          "daily-price-line",
-          "barley-slope-chart"
-        ]
-      ],
-      [
-        "scatter",
-        [
-          "penguin-mass-sina-plot",
-          "penguin-mass-noise",
-          "penguin-mass-beeswarm",
-          "1d-strip-plot",
-          "faceted-scatter-plot",
-          "scatter-plot",
-          "scatter-plot-with-point-labels",
-          "colored-scatter-plot",
-          "point-labels-avoiding-a-trend-line",
-          "connected-scatter-plot",
-          "gapminder-animated",
-          "gapminder-trails",
-          "connected-scatter-plot-animated",
-          "bird-migration-e-controls",
-          "penguins-four-shapes",
-          "chartaccent-sub-saharan-africa",
-          "sunflower-equal-scale",
-          "circle-timeline",
-          "scatter-plot-with-pie-glyphs",
-          "flower-chart"
-        ]
-      ],
-      [
-        "layer",
-        [
-          "hyperedges-over-a-graph",
-          "munkres-three-point-sets",
-          "python-tutor-memory-diagram",
-          "pulley-diagram",
-          "node-link-diagram",
-          "baking-recipes",
-          "ohm-parse-tree",
-          "dfscq-file-system-log",
-          "quantum-circuit-equivalence",
-          "nested-boxes-tree",
-          "insertion-sort",
-          "annotated-planets",
-          "three-point-set-topologies",
-          "balloon-chart"
+          "stacked-monthly-sales-on-a-time-axis",
+          "seattle-highs-cut-by-month",
+          "croissant-ridgeline-of-seattle-highs-by-month",
+          "penguin-body-mass-croissant",
+          "croissant",
+          "voronoi-cells-of-a-scatterplot",
+          "us-airports-by-nearest-hub",
+          "airport-counts-in-hexagons",
+          "hexbin-of-us-airports",
+          "hexbin-of-car-mileage-and-weight",
+          "2d-histogram-of-movie-ratings",
+          "rating-histogram-on-a-continuous-axis",
+          "penguin-counts-by-flipper-length-and-body-mass",
+          "marginal-histogram-jointplot"
         ]
       ]
     ],
@@ -1818,7 +1811,7 @@
     },
     "bump-chart": {
       "operator": "line",
-      "operators": ["line", "spread", "layer"],
+      "operators": ["line", "spread"],
       "scores": {
         "layer": 0.5,
         "line": 2.0,
@@ -1855,7 +1848,7 @@
     },
     "ridgeline-chart": {
       "operator": "ribbon",
-      "operators": ["ribbon", "spread", "layer"],
+      "operators": ["ribbon", "spread"],
       "scores": {
         "layer": 0.5,
         "ribbon": 3.0,
@@ -1998,7 +1991,7 @@
     },
     "croissant": {
       "operator": "partition",
-      "operators": ["partition", "ribbon", "layer"],
+      "operators": ["partition", "ribbon"],
       "scores": {
         "layer": 0.5,
         "partition": 3.0,
@@ -2384,7 +2377,7 @@
     },
     "polar-ribbon-chart": {
       "operator": "ribbon",
-      "operators": ["scatter", "ribbon", "stack", "layer"],
+      "operators": ["scatter", "ribbon", "stack"],
       "scores": {
         "layer": 0.5,
         "scatter": 2.0,
@@ -2426,7 +2419,7 @@
     },
     "what-s-in-a-bottle-of-wine": {
       "operator": "spread",
-      "operators": ["layer", "spread"],
+      "operators": ["spread"],
       "scores": {
         "layer": 2.12,
         "spread": 1.5
@@ -2465,7 +2458,7 @@
     },
     "flower-chart": {
       "operator": "scatter",
-      "operators": ["scatter", "stack", "layer"],
+      "operators": ["scatter", "stack"],
       "scores": {
         "layer": 1.5,
         "scatter": 2.0,
@@ -2541,7 +2534,7 @@
     },
     "bubble-treemap": {
       "operator": "tile",
-      "operators": ["tile", "layer"],
+      "operators": ["tile"],
       "scores": {
         "layer": 1.06,
         "tile": 2.83
@@ -2607,7 +2600,7 @@
     },
     "voronoi-treemap": {
       "operator": "tile",
-      "operators": ["tile", "layer"],
+      "operators": ["tile"],
       "scores": {
         "layer": 0.75,
         "tile": 3.54
@@ -2642,8 +2635,8 @@
       ]
     },
     "python-tutor-memory-diagram": {
-      "operator": "layer",
-      "operators": ["layer"],
+      "operator": "none",
+      "operators": [],
       "scores": {},
       "coord": "none",
       "data": ["relations"],
@@ -2651,7 +2644,7 @@
       "grammar": "bluefish",
       "constructs": [".name()", ".path()"],
       "kind": "diagram",
-      "dataRooms": [],
+      "dataRooms": ["diagram"],
       "also": [],
       "upper": [],
       "similar": [
@@ -2665,8 +2658,8 @@
       ]
     },
     "pulley-diagram": {
-      "operator": "layer",
-      "operators": ["layer", "line"],
+      "operator": "none",
+      "operators": ["line"],
       "scores": {
         "layer": 3.54,
         "line": 2.83
@@ -2693,7 +2686,7 @@
         "text"
       ],
       "kind": "diagram",
-      "dataRooms": [],
+      "dataRooms": ["diagram"],
       "also": [],
       "upper": ["label"],
       "similar": [
@@ -2707,8 +2700,8 @@
       ]
     },
     "quantum-circuit-equivalence": {
-      "operator": "layer",
-      "operators": ["layer", "line", "spread"],
+      "operator": "none",
+      "operators": ["line", "spread"],
       "scores": {
         "layer": 6.72,
         "line": 2.83,
@@ -2739,7 +2732,7 @@
         "text"
       ],
       "kind": "diagram",
-      "dataRooms": [],
+      "dataRooms": ["diagram"],
       "also": [],
       "upper": [],
       "similar": [
@@ -2753,8 +2746,8 @@
       ]
     },
     "hyperedges-over-a-graph": {
-      "operator": "layer",
-      "operators": ["line", "layer"],
+      "operator": "none",
+      "operators": ["line"],
       "scores": {
         "layer": 1.46,
         "line": 2.0
@@ -2774,7 +2767,7 @@
         "line"
       ],
       "kind": "diagram",
-      "dataRooms": [],
+      "dataRooms": ["diagram"],
       "also": [],
       "upper": [],
       "similar": [
@@ -2789,7 +2782,7 @@
     },
     "chartaccent-sub-saharan-africa": {
       "operator": "scatter",
-      "operators": ["scatter", "layer"],
+      "operators": ["scatter"],
       "scores": {
         "layer": 0.75,
         "scatter": 2.0
@@ -2865,7 +2858,7 @@
     },
     "penguins-four-shapes": {
       "operator": "scatter",
-      "operators": ["scatter", "layer"],
+      "operators": ["scatter"],
       "scores": {
         "layer": 0.75,
         "scatter": 2.0
@@ -2938,7 +2931,7 @@
     },
     "gapminder-trails": {
       "operator": "scatter",
-      "operators": ["scatter", "line", "layer"],
+      "operators": ["scatter", "line"],
       "scores": {
         "layer": 0.5,
         "scatter": 2.83,
@@ -3029,7 +3022,7 @@
     },
     "bird-migration-d-trails": {
       "operator": "scatter",
-      "operators": ["scatter", "layer"],
+      "operators": ["scatter"],
       "scores": {
         "layer": 0.5,
         "scatter": 2.0
@@ -3181,7 +3174,7 @@
     },
     "stratigraphic-column": {
       "operator": "stack",
-      "operators": ["stack", "layer"],
+      "operators": ["stack"],
       "scores": {
         "layer": 0.71,
         "stack": 2.0
@@ -3245,8 +3238,8 @@
       ]
     },
     "munkres-three-point-sets": {
-      "operator": "layer",
-      "operators": ["layer", "spread"],
+      "operator": "none",
+      "operators": ["spread"],
       "scores": {
         "layer": 1.56,
         "spread": 1.5
@@ -3267,7 +3260,7 @@
         "spread"
       ],
       "kind": "diagram",
-      "dataRooms": [],
+      "dataRooms": ["diagram"],
       "also": [],
       "upper": [],
       "similar": [
@@ -3414,7 +3407,7 @@
     },
     "penguin-body-mass-croissant": {
       "operator": "partition",
-      "operators": ["partition", "ribbon", "layer"],
+      "operators": ["partition", "ribbon"],
       "scores": {
         "layer": 0.5,
         "partition": 3.0,
@@ -3456,7 +3449,7 @@
     },
     "croissant-ridgeline-of-seattle-highs-by-month": {
       "operator": "partition",
-      "operators": ["partition", "ribbon", "spread", "layer"],
+      "operators": ["partition", "ribbon", "spread"],
       "scores": {
         "layer": 0.5,
         "partition": 3.0,
@@ -3504,7 +3497,7 @@
     },
     "seattle-highs-cut-by-month": {
       "operator": "partition",
-      "operators": ["partition", "ribbon", "layer"],
+      "operators": ["partition", "ribbon"],
       "scores": {
         "layer": 0.5,
         "partition": 2.0,
@@ -4020,7 +4013,7 @@
     },
     "fish-pictogram-bars": {
       "operator": "spread",
-      "operators": ["spread", "layer"],
+      "operators": ["spread"],
       "scores": {
         "layer": 0.5,
         "spread": 1.5
@@ -4056,8 +4049,8 @@
       ]
     },
     "node-link-diagram": {
-      "operator": "layer",
-      "operators": ["layer", "line"],
+      "operator": "none",
+      "operators": ["line"],
       "scores": {
         "layer": 5.24,
         "line": 2.83
@@ -4082,7 +4075,7 @@
         "text"
       ],
       "kind": "diagram",
-      "dataRooms": [],
+      "dataRooms": ["diagram"],
       "also": [],
       "upper": [],
       "similar": [
@@ -5155,7 +5148,7 @@
     },
     "us-airports-by-nearest-hub": {
       "operator": "partition",
-      "operators": ["partition", "scatter", "layer"],
+      "operators": ["partition", "scatter"],
       "scores": {
         "layer": 0.5,
         "partition": 3.0,
@@ -5198,7 +5191,7 @@
     },
     "voronoi-cells-of-a-scatterplot": {
       "operator": "partition",
-      "operators": ["partition", "scatter", "layer"],
+      "operators": ["partition", "scatter"],
       "scores": {
         "layer": 0.5,
         "partition": 3.0,
@@ -5649,7 +5642,7 @@
     },
     "marginal-histogram-jointplot": {
       "operator": "partition",
-      "operators": ["partition", "scatter", "layer"],
+      "operators": ["partition", "scatter"],
       "scores": {
         "layer": 1.91,
         "partition": 4.24,
@@ -5696,7 +5689,7 @@
     },
     "bottle-fill-chart": {
       "operator": "spread",
-      "operators": ["layer", "spread"],
+      "operators": ["spread"],
       "scores": {
         "layer": 1.91,
         "spread": 1.5
@@ -5789,7 +5782,7 @@
     },
     "colored-scatter-plot": {
       "operator": "scatter",
-      "operators": ["scatter", "layer"],
+      "operators": ["scatter"],
       "scores": {
         "layer": 0.5,
         "scatter": 2.0
@@ -5906,7 +5899,7 @@
     },
     "layered-bars-and-area": {
       "operator": "spread",
-      "operators": ["spread", "ribbon", "stack", "layer"],
+      "operators": ["spread", "ribbon", "stack"],
       "scores": {
         "layer": 0.5,
         "ribbon": 2.0,
@@ -6125,7 +6118,7 @@
     },
     "bird-migration-e-controls": {
       "operator": "scatter",
-      "operators": ["spread", "scatter", "layer"],
+      "operators": ["spread", "scatter"],
       "scores": {
         "layer": 0.5,
         "scatter": 2.0,
@@ -6283,8 +6276,8 @@
       ]
     },
     "balloon-chart": {
-      "operator": "layer",
-      "operators": ["layer"],
+      "operator": "none",
+      "operators": [],
       "scores": {
         "layer": 0.71
       },
@@ -6309,9 +6302,9 @@
       "also": [],
       "upper": ["Coord"],
       "similar": [
-        "gotree-radial-deep-tree",
         "icicle-chart",
         "treemap",
+        "gotree-radial-deep-tree",
         "grouped-box-and-whisker-plot"
       ],
       "pc": [
@@ -6321,7 +6314,7 @@
     },
     "stringline-chart": {
       "operator": "line",
-      "operators": ["line", "spread", "layer"],
+      "operators": ["line", "spread"],
       "scores": {
         "layer": 0.71,
         "line": 2.0,
@@ -6359,7 +6352,7 @@
     },
     "grouped-box-and-whisker-plot": {
       "operator": "spread",
-      "operators": ["spread", "line", "layer"],
+      "operators": ["spread", "line"],
       "scores": {
         "layer": 0.71,
         "line": 2.0,
@@ -6537,7 +6530,7 @@
     },
     "sankey-tree": {
       "operator": "ribbon",
-      "operators": ["spread", "ribbon", "layer"],
+      "operators": ["spread", "ribbon"],
       "scores": {
         "layer": 0.5,
         "ribbon": 2.83,
@@ -6578,8 +6571,8 @@
       ]
     },
     "nested-boxes-tree": {
-      "operator": "layer",
-      "operators": ["layer", "spread"],
+      "operator": "none",
+      "operators": ["spread"],
       "scores": {
         "layer": 3.12,
         "spread": 1.5
@@ -6601,7 +6594,7 @@
         "text"
       ],
       "kind": "diagram",
-      "dataRooms": [],
+      "dataRooms": ["diagram"],
       "also": [],
       "upper": [],
       "similar": [
@@ -6640,8 +6633,8 @@
       ]
     },
     "baking-recipes": {
-      "operator": "layer",
-      "operators": ["layer"],
+      "operator": "none",
+      "operators": [],
       "scores": {
         "layer": 4.18
       },
@@ -6662,7 +6655,7 @@
         "text"
       ],
       "kind": "diagram",
-      "dataRooms": [],
+      "dataRooms": ["diagram"],
       "also": [],
       "upper": [],
       "similar": [
@@ -6676,8 +6669,8 @@
       ]
     },
     "ohm-parse-tree": {
-      "operator": "layer",
-      "operators": ["layer"],
+      "operator": "none",
+      "operators": [],
       "scores": {
         "layer": 3.83
       },
@@ -6699,7 +6692,7 @@
         "text"
       ],
       "kind": "diagram",
-      "dataRooms": [],
+      "dataRooms": ["diagram"],
       "also": [],
       "upper": [],
       "similar": [
@@ -6713,8 +6706,8 @@
       ]
     },
     "dfscq-file-system-log": {
-      "operator": "layer",
-      "operators": ["layer", "line", "spread"],
+      "operator": "none",
+      "operators": ["line", "spread"],
       "scores": {
         "layer": 6.72,
         "line": 2.83,
@@ -6744,7 +6737,7 @@
         "text"
       ],
       "kind": "diagram",
-      "dataRooms": [],
+      "dataRooms": ["diagram"],
       "also": [],
       "upper": [],
       "similar": [
@@ -6758,8 +6751,8 @@
       ]
     },
     "three-point-set-topologies": {
-      "operator": "layer",
-      "operators": ["spread", "layer"],
+      "operator": "none",
+      "operators": ["spread"],
       "scores": {
         "layer": 1.91,
         "spread": 2.12
@@ -6778,7 +6771,7 @@
         "text"
       ],
       "kind": "diagram",
-      "dataRooms": [],
+      "dataRooms": ["diagram"],
       "also": [],
       "upper": ["label"],
       "similar": [
@@ -6792,8 +6785,8 @@
       ]
     },
     "three-point-set-topologies-outline-only": {
-      "operator": "layer",
-      "operators": ["spread", "layer"],
+      "operator": "none",
+      "operators": ["spread"],
       "scores": {
         "layer": 1.91,
         "spread": 2.12
@@ -6812,7 +6805,7 @@
         "text"
       ],
       "kind": "diagram",
-      "dataRooms": [],
+      "dataRooms": ["diagram"],
       "also": [],
       "upper": [],
       "variantOf": "three-point-set-topologies",
@@ -6838,7 +6831,7 @@
       "grammar": "bluefish",
       "constructs": ["ellipse", "map", "spread"],
       "kind": "diagram",
-      "dataRooms": [],
+      "dataRooms": ["diagram"],
       "also": [],
       "upper": [],
       "similar": [
@@ -6852,8 +6845,8 @@
       ]
     },
     "annotated-planets": {
-      "operator": "layer",
-      "operators": ["layer", "spread"],
+      "operator": "none",
+      "operators": ["spread"],
       "scores": {
         "layer": 2.5,
         "spread": 2.12
@@ -6874,7 +6867,7 @@
         "text"
       ],
       "kind": "diagram",
-      "dataRooms": [],
+      "dataRooms": ["diagram"],
       "also": [],
       "upper": ["label"],
       "similar": [
@@ -6888,8 +6881,8 @@
       ]
     },
     "insertion-sort": {
-      "operator": "layer",
-      "operators": ["layer", "spread"],
+      "operator": "none",
+      "operators": ["spread"],
       "scores": {
         "layer": 6.89,
         "spread": 3.62
@@ -6918,7 +6911,7 @@
         "text"
       ],
       "kind": "diagram",
-      "dataRooms": [],
+      "dataRooms": ["diagram"],
       "also": [],
       "upper": [],
       "similar": [
@@ -7055,7 +7048,7 @@
         "gotree-radial-deep-tree",
         "gotree-orthogonal-tree",
         "treemap",
-        "balloon-chart"
+        "circle-treemap"
       ],
       "pc": [
         0.3742, 0.0179, -0.0192, -0.0466, -0.1099, 0.001, 0.0363, -0.0023,
@@ -7325,7 +7318,7 @@
     },
     "gotree-multilevel-silhouette-tree": {
       "operator": "line",
-      "operators": ["line", "layer"],
+      "operators": ["line"],
       "scores": {
         "layer": 0.71,
         "line": 2.0

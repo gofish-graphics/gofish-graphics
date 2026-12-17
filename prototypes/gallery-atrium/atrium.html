@@ -197,133 +197,66 @@
       .toc-btn[aria-expanded="true"]::after {
         transform: translateY(3px) rotate(225deg);
       }
+      /* the board itself (drawn on a canvas, as over the stairs), centered
+         under the strip; its entries are clear buttons over the drawing */
       .toc-panel {
-        position: absolute;
-        top: calc(100% + 8px);
-        left: 0;
+        position: fixed;
+        top: calc(var(--dir-h) + 8px);
+        left: 50%;
+        transform: translateX(-50%);
         z-index: 60;
-        width: min(660px, calc(100vw - 28px));
-        max-height: calc(100vh - var(--dir-h) - 24px);
+        max-height: calc(100vh - var(--dir-h) - 16px);
         overflow-y: auto;
         overscroll-behavior: contain;
-        padding: 14px 16px 16px;
-        background: #2e2924;
-        color: #f2e8d4;
-        border: 3px solid #b8955a;
-        border-radius: 4px;
-        box-shadow:
-          inset 0 0 0 1px rgba(0, 0, 0, 0.5),
-          0 14px 34px rgba(20, 12, 4, 0.45);
+        border-radius: 3px;
+        box-shadow: 0 14px 34px rgba(20, 12, 4, 0.45);
       }
       .toc-panel[hidden] {
         display: none;
       }
-      .toc-group {
-        margin: 0 0 10px;
+      .toc-board {
+        position: relative;
       }
-      .toc-head {
-        margin: 2px 2px 6px;
-        padding-bottom: 4px;
-        border-bottom: 1px solid rgba(232, 200, 120, 0.35);
-        font-family: "Fraunces", Georgia, serif;
-        font-weight: 700;
-        font-size: 15px;
-        color: #e8c878;
-      }
-      .toc-head small {
-        font-family: "Spline Sans Mono", monospace;
-        font-weight: 400;
-        font-size: 10px;
-        letter-spacing: 0.08em;
-        text-transform: uppercase;
-        color: #b9ab92;
-        margin-right: 8px;
-      }
-      .toc-items {
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
-        gap: 4px;
-      }
-      .toc-places {
-        grid-template-columns: repeat(4, 1fr);
+      .toc-board canvas {
+        display: block;
       }
       .toc-item {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        min-height: 48px;
-        padding: 4px 8px 4px 4px;
-        border: 1px solid transparent;
+        position: absolute;
+        padding: 0;
+        border: 0;
         border-radius: 3px;
         background: none;
-        color: inherit;
+        color: transparent;
         font: inherit;
-        text-align: left;
         cursor: pointer;
+        overflow: hidden;
       }
       .toc-item:hover,
       .toc-item:focus-visible {
         background: rgba(255, 236, 190, 0.1);
-        border-color: rgba(232, 200, 120, 0.55);
+        box-shadow: 0 0 0 3px #f2c15a;
         outline: none;
       }
-      .toc-item:focus-visible {
-        box-shadow: 0 0 0 2px #e8c878;
-      }
       .toc-item[aria-current] {
-        background: rgba(47, 158, 110, 0.32);
-        border-color: #2f9e6e;
+        box-shadow: 0 0 0 3px #2f9e6e;
+        background: rgba(47, 158, 110, 0.18);
       }
-      .toc-thumb {
-        flex: none;
-        width: 52px;
-        height: 40px;
-        border-radius: 2px;
-        background: #f6f1e6;
-        object-fit: contain;
-        box-shadow: 0 0 0 2px #6b5236;
-      }
-      .toc-places .toc-item {
-        padding-left: 10px;
-      }
-      .toc-name {
-        display: block;
-        font-family: "Spline Sans Mono", monospace;
-        font-size: 13.5px;
-        font-weight: 600;
-        color: #fbf4e4;
-      }
-      .toc-places .toc-name {
-        font-family: "Fraunces", Georgia, serif;
-        font-size: 14px;
-      }
-      .toc-count {
-        display: block;
-        font-size: 11.5px;
-        color: #b9ab92;
+      .toc-item[aria-current]:focus-visible {
+        box-shadow:
+          0 0 0 3px #2f9e6e,
+          0 0 0 6px #f2c15a;
       }
       @media (max-width: 640px) {
         .directory #go-atrium {
           display: none;
         }
         .toc-panel {
-          position: fixed;
           top: var(--dir-h);
           left: 0;
+          transform: none;
           width: 100vw;
           max-height: calc(100dvh - var(--dir-h));
-          border-width: 0 0 3px;
           border-radius: 0;
-          padding: 10px 10px 14px;
-        }
-        .toc-items {
-          grid-template-columns: 1fr 1fr;
-        }
-        .toc-places {
-          grid-template-columns: 1fr 1fr;
-        }
-        .toc-item {
-          min-height: 52px;
         }
       }
       .search {
@@ -1080,6 +1013,13 @@
       @media (max-width: 640px) {
         .directory .dir-review {
           display: none;
+        }
+        .arrows-mode .am-label {
+          display: none;
+        }
+        .arrows-mode button {
+          padding: 5px 6px;
+          font-size: 11px;
         }
       }
       .map-tools {
@@ -2111,8 +2051,10 @@
         filter: brightness(1.06);
       }
       .ent-people {
+        /* on the pavement in front of the wall: over its frames and plates */
         position: absolute;
         inset: 0;
+        z-index: 2;
         pointer-events: none;
       }
       .ent-people .fig {
@@ -2633,15 +2575,29 @@
           aria-expanded="false"
           aria-controls="toc-panel"
         >
-          Rooms<span class="toc-here" id="toc-here"></span>
+          Directory<span class="toc-here" id="toc-here"></span>
         </button>
         <div
           class="toc-panel"
           id="toc-panel"
           role="menu"
-          aria-label="The museum's places and rooms"
+          aria-label="The directory: the museum's places and rooms"
           hidden
         ></div>
+      </div>
+      <!-- for review: the three ways of showing where the keys go -->
+      <div
+        class="grouping arrows-mode"
+        id="arrows-mode"
+        role="group"
+        aria-label="Arrows, for review"
+      >
+        <span class="am-label">Arrows</span>
+        <span class="seg"
+          ><button type="button" data-mode="floor">Floor</button
+          ><button type="button" data-mode="air">Air</button
+          ><button type="button" data-mode="sign">Sign</button></span
+        >
       </div>
       <input
         class="search"
@@ -3867,7 +3823,7 @@
       // The balcony's middle line runs out along one side wall's return,
       // along the entrance wall and out along the other's.
       function placesGeometry(RET) {
-        const { E, A } = G;
+        const { E, A, doors } = G;
         const P = (a, t) => [
           E.c[0] + E.up[0] * a + E.across[0] * t,
           E.c[1] + E.up[1] * a + E.across[1] * t,
@@ -3903,6 +3859,42 @@
         G.bstand = { x: B[0], z: B[1], yaw: G.stand.yaw, pitch: -13 };
         const L = P(E.aLand, 0);
         G.landing = { x: L[0], z: L[1], yaw: G.stand.yaw, pitch: ARRIVE_PITCH };
+        // The balcony's two wings, one each side of the stairs, each a
+        // group of upper rooms: "left" and "right" as seen from the
+        // landing. Each wing's place is on the bridge where the walk beside
+        // the stairs comes out, facing its own doors along the side wall.
+        const tOf = (p) =>
+          (p[0] - E.c[0]) * E.across[0] + (p[1] - E.c[1]) * E.across[1];
+        const aOf = (p) =>
+          (p[0] - E.c[0]) * E.up[0] + (p[1] - E.c[1]) * E.up[1];
+        // (the landing looks into the atrium, along -up; its right is that
+        // turned a quarter clockwise: (x, z) to (-z, x), x east, z south)
+        const rightT =
+          Math.sign(E.up[1] * E.across[0] - E.up[0] * E.across[1]) || 1;
+        G.wings = {};
+        for (const [side, sx] of [
+          ["left", -rightT],
+          ["right", rightT],
+        ]) {
+          const mine = doors.filter((d) => d.up && Math.sign(tOf(d.c)) === sx);
+          const word = mine[0]?.room.group;
+          // its doors out along the side wall, past the entrance wall's
+          const far = mine.filter((d) => aOf(d.c) < -2 * BALCONY_D);
+          const aim = (far.length ? far : mine).reduce(
+            (s, d) => [s[0] + d.c[0], s[1] + d.c[1]],
+            [0, 0]
+          );
+          const n = (far.length ? far : mine).length || 1;
+          const W = P(-h - 0.25 * U, sx * (E.sw + WALK_W / 2));
+          G.wings[side] = {
+            x: W[0],
+            z: W[1],
+            yaw: yawOf(aim[0] / n - W[0], aim[1] / n - W[1]),
+            pitch: -10,
+            word,
+            sx,
+          };
+        }
         const O = P(E.Lh - 0.3 * U, 0); // just inside the front doors
         G.outside = { x: O[0], z: O[1], yaw: G.stand.yaw, pitch: 0 };
         G.foot = P(E.aFoot - 0.6 * U, 0);
@@ -3945,6 +3937,7 @@
           if (LITE) return;
           initRenderer();
           buildScene();
+          placeArrows();
           buildDoorKeys();
           C3.ready = true;
           await litLight();
@@ -3995,6 +3988,7 @@
       function rebuildScene() {
         disposeTree(C3.scene);
         buildScene();
+        placeArrows();
         buildDoorKeys();
         litLight();
         loadArts();
@@ -4042,6 +4036,7 @@
         c.aspect = G.vw / G.vh;
         c.fov = G.vfov;
         c.updateProjectionMatrix();
+        if (C3.ready) placeArrows(); // (each in view at this size)
         requestRender();
       }
       function teardown3D() {
@@ -5320,17 +5315,36 @@
             up + 2
           )
         );
-        const walks = [...ws, flat(-hw, hw, 0, BALCONY_D, up + 2)]; // + the bridge
-        // and the bridge ahead across the stairwell, its edge and railing
-        // seen from the landing: a large target (just in front of the
-        // edge, which blocks picks), lit by the walks' glow
-        const rail = [
-          [-hw, up - 0.6 * U, -4],
-          [hw, up - 0.6 * U, -4],
-          [hw, up + 1.2 * U, -4],
-          [-hw, up + 1.2 * U, -4],
-        ];
-        thing("walks", [...walks, rail], walks);
+        // each side's walk, its half of the bridge, and that half of the
+        // bridge's edge and railing seen from the landing: a large target
+        // (just in front of the edge, which blocks picks), lit with the
+        // walk. (Hall x runs the other way to the landing's view: the left
+        // wing's side is the one whose sx says so.)
+        const sideOf = (side) => {
+          // hall x of the wing's walk: the sign of its place in hall x
+          const w = G.wings[side];
+          const p = new T.Vector3(w.x, 0, w.z);
+          grp.worldToLocal(p);
+          return Math.sign(p.x) || 1;
+        };
+        for (const [side, key] of [
+          ["left", "walkL"],
+          ["right", "walkR"],
+        ]) {
+          const s = sideOf(side);
+          const [x0, x1] = s < 0 ? [-hw, 0] : [0, hw];
+          const sheets = [
+            ws[s < 0 ? 0 : 1],
+            flat(x0, x1, 0, BALCONY_D, up + 2),
+          ];
+          const rail = [
+            [x0, up - 0.6 * U, -4],
+            [x1, up - 0.6 * U, -4],
+            [x1, up + 1.2 * U, -4],
+            [x0, up + 1.2 * U, -4],
+          ];
+          thing(key, [...sheets, rail], sheets);
+        }
         thing("landing", [flat(-hw + 4, hw - 4, -L + 8, -E.aTop, up + 2)]);
         const door = (z) => [
           [-DW2, up, z],
@@ -5360,117 +5374,356 @@
         floor.userData.move = "floor";
         S.add(floor);
         C3.hits.push(floor);
+        // and its soft light when it is the way
+        const fg = glowMat.clone();
+        fg.opacity = 0.16;
+        const fl = new T.Mesh(g.clone().translate(0, 1, 0), fg);
+        fl.visible = false;
+        S.add(fl);
+        C3.moveGlows.floor = fl;
       }
-      // The floor directory: a board hung from the hall's ceiling over the
-      // head of the stairs, facing the visitor who arrives on the landing,
-      // listing each floor's rooms under its word. Low enough to read from
-      // the landing, high enough to walk under.
-      function directoryBoard(S, VC, grp) {
-        const { E } = G;
-        // ahead of where the eye arrives on the landing, all of it in view
-        // there below the top strip, the stairs still seen under it
-        const a = E.aLand - 6.2 * U;
-        const BW = 3.6 * U,
-          BH = 1.02 * U;
-        const y0 = FLOOR + STORY + 2.05 * U,
-          y1 = y0 + BH;
-        const px = 2;
-        const [c, x] = canvas2d(BW * px, BH * px);
-        x.scale(px, px);
+      // ---- the directory: one board, over the stairs and brought to you ----
+      // The museum's table of contents is one board: each group of rooms
+      // under its floor and word, each room a small picture with its name.
+      // It hangs over the stairs (directoryBoard) and opens as an overlay
+      // from the top strip's Directory button (buildDirectory). Both are
+      // laid out by boardLayout and drawn by paintBoard, in board units
+      // (the 3D board's world units: U to a meter).
+      const BOARD = {
+        PAD: 34, // the board's margin, inside its gold rule
+        TW: 112, // a tile's picture
+        TH: 86,
+        NAME: 30, // the name under it
+        GX: 18, // between tiles
+        GY: 16,
+        GG: 60, // between groups
+        HEAD: 72, // a group's floor and word
+        PLACE: 66, // the overlay's row of places
+        FOOT: 46, // the 3D board's foot: the arrows to the places off it
+      };
+      // `narrow`: the groups one under another, three tiles across (a
+      // phone); else side by side, each three tiles down. `places`: the row
+      // of places across the top (the overlay; the board over the stairs is
+      // the landing's own, so it has none)
+      function boardLayout({
+        narrow = false,
+        places = false,
+        foot = false,
+      } = {}) {
+        const { PAD, TW, TH, NAME, GX, GY, GG, HEAD, PLACE, FOOT } = BOARD;
+        const groups = data.groups.map((g) => {
+          const n = g.rooms.length;
+          const cols = narrow ? 3 : Math.ceil(n / 3);
+          const rows = Math.ceil(n / cols);
+          return {
+            g,
+            cols,
+            w: cols * TW + (cols - 1) * GX,
+            h: HEAD + rows * (TH + NAME) + (rows - 1) * GY,
+          };
+        });
+        const inner = narrow
+          ? Math.max(...groups.map((q) => q.w))
+          : groups.reduce((s, q) => s + q.w, 0) + GG * (groups.length - 1);
+        const L = {
+          w: inner + 2 * PAD,
+          places: [],
+          heads: [],
+          tiles: [],
+          rules: [],
+        };
+        let y = PAD;
+        if (places) {
+          const per = narrow ? 2 : PLACES_TOC.length;
+          const pw = (inner - GX * (per - 1)) / per;
+          PLACES_TOC.forEach(([key, name, sub], i) =>
+            L.places.push({
+              key,
+              name,
+              sub,
+              x: PAD + (i % per) * (pw + GX),
+              y: y + Math.floor(i / per) * (PLACE + GY / 2),
+              w: pw,
+              h: PLACE,
+            })
+          );
+          y += Math.ceil(PLACES_TOC.length / per) * (PLACE + GY / 2) + GY / 2;
+          L.rules.push({ x0: PAD, x1: PAD + inner, y0: y, y1: y });
+          y += GY + 6;
+        }
+        let x = PAD;
+        groups.forEach((q, gi) => {
+          L.heads.push({ x, y, w: q.w, floor: q.g.floor, word: q.g.word });
+          q.g.rooms.forEach((r, i) =>
+            L.tiles.push({
+              key: r.id,
+              name: r.name,
+              pick: tocPickOf(r),
+              x: x + (i % q.cols) * (TW + GX),
+              y: y + HEAD + Math.floor(i / q.cols) * (TH + NAME + GY),
+              w: TW,
+              h: TH + NAME,
+            })
+          );
+          if (gi === groups.length - 1) {
+            L.h = y + q.h + PAD - 4;
+            return;
+          }
+          if (narrow) {
+            y += q.h + GG / 2;
+            L.rules.push({
+              x0: PAD,
+              x1: PAD + inner,
+              y0: y - GG / 4,
+              y1: y - GG / 4,
+            });
+          } else {
+            L.rules.push({
+              x0: x + q.w + GG / 2,
+              x1: x + q.w + GG / 2,
+              y0: y,
+              y1: y + q.h,
+            });
+            x += q.w + GG;
+          }
+        });
+        if (!narrow) L.h = y + Math.max(...groups.map((q) => q.h)) + PAD - 4;
+        if (foot) {
+          L.foot = { x: PAD, y: L.h - PAD + 8, w: inner, h: FOOT };
+          L.h += FOOT + 4;
+        }
+        return L;
+      }
+      const BOARD_FONT = {
+        floor: (s) => `600 ${s}px "Spline Sans Mono", monospace`,
+        word: (s) => `600 ${s}px "Fraunces", Georgia, serif`,
+        name: (s) => `500 ${s}px "Spline Sans Mono", monospace`,
+        sub: (s) => `400 ${s}px "Spline Sans Mono", monospace`,
+      };
+      // the board, drawn at `s` pixels to a board unit; `imgs` the rooms'
+      // pictures as far as they have come (a missing one leaves its paper)
+      // `marks`: the arrows of the keys from where the visitor stands, as
+      // { heads: { word: key }, foot: [key, ...] }, a key { dir, word }
+      function paintBoard(x, L, s, imgs, marks) {
+        const { TH } = BOARD;
+        const mh = marks?.heads || {};
+        x.save();
+        x.scale(s, s);
         x.fillStyle = "#2c2620";
-        x.fillRect(0, 0, BW, BH);
+        x.fillRect(0, 0, L.w, L.h);
         x.strokeStyle = "#c79a3e";
         x.lineWidth = 3;
-        x.strokeRect(9, 9, BW - 18, BH - 18);
-        // a column for each group, as wide as its names need: its floor,
-        // its word, its rooms in rows
-        const PAD = 28,
-          GAP = 30;
-        const cols = data.groups.map((g) => ({
-          head: floorName(g.floor).toUpperCase(),
-          word: g.word,
-          names: g.rooms.map((r) => r.name),
-        }));
-        x.font = '500 20px "Spline Sans Mono", monospace';
-        const nameW = (n) => x.measureText(n).width;
-        // names per row: three for a long list, fewer for a short one
-        for (const k of cols)
-          k.per = Math.min(3, Math.ceil(k.names.length / 2));
-        const colW = cols.map((k) => {
-          let w = 0;
-          for (let r = 0; r < k.names.length; r += k.per)
-            w = Math.max(w, nameW(k.names.slice(r, r + k.per).join("  ")));
-          return w;
-        });
-        const free = BW - 2 * PAD - GAP * (cols.length - 1);
-        const sc = Math.min(1, free / colW.reduce((p, q) => p + q, 0));
-        let cx = PAD;
-        cols.forEach((k, n) => {
-          const w =
-            colW[n] * sc +
-            (free - colW.reduce((p, q) => p + q, 0) * sc) / cols.length;
-          let y = PAD + 4;
-          x.textBaseline = "alphabetic";
+        x.strokeRect(9, 9, L.w - 18, L.h - 18);
+        // one size for every group's word and every name, the largest that
+        // fits the narrowest place
+        const fit = (font, max, items) => {
+          let sz = max;
+          for (const [text, w] of items) {
+            x.font = font(sz);
+            const m = x.measureText(text).width;
+            if (m > w) sz = Math.floor((sz * w) / m);
+          }
+          return sz;
+        };
+        const wordSz = fit(
+          BOARD_FONT.word,
+          36,
+          L.heads.map((h) => [h.word, h.w - (mh[h.word] ? 44 : 0)])
+        );
+        const nameSz = fit(
+          BOARD_FONT.name,
+          20,
+          L.tiles.map((t) => [t.name, t.w + BOARD.GX - 4])
+        );
+        x.textBaseline = "alphabetic";
+        for (const h of L.heads) {
           x.textAlign = "left";
           x.fillStyle = "#e3c27a";
-          x.font = '600 13px "Spline Sans Mono", monospace';
-          x.fillText(k.head, cx, y + 12);
+          x.font = BOARD_FONT.floor(15);
+          x.fillText(floorName(h.floor).toUpperCase(), h.x, h.y + 14);
+          x.font = BOARD_FONT.word(wordSz);
+          let wx = h.x;
+          if (mh[h.word]) {
+            // the key's arrow, in gold, before the word
+            x.fillStyle = "#f2c15a";
+            drawArrow(x, mh[h.word].dir, wx + 16, h.y + 40, 32);
+            x.fill();
+            wx += 44;
+          }
           x.fillStyle = "#fbf3e1";
-          x.font = '600 28px "Fraunces", Georgia, serif';
-          x.fillText(k.word, cx, y + 44);
-          y += 58;
+          x.fillText(h.word, wx, h.y + 52);
+        }
+        if (L.foot && marks?.foot?.length) {
+          const f = L.foot,
+            n = marks.foot.length;
+          x.fillStyle = "rgba(199,154,62,0.45)";
+          x.fillRect(f.x, f.y - 1, f.w, 2);
+          x.font = BOARD_FONT.word(26);
+          x.textAlign = "center";
+          marks.foot.forEach(({ dir, word }, i) => {
+            const cx = f.x + ((i + 0.5) * f.w) / n;
+            const gw = 38;
+            const ww = x.measureText(word).width;
+            x.textAlign = "left";
+            x.fillStyle = "#f2c15a";
+            drawArrow(x, dir, cx - (gw + ww) / 2 + 13, f.y + 25, 26);
+            x.fill();
+            x.fillStyle = "#fbf3e1";
+            x.fillText(word, cx - (gw + ww) / 2 + gw, f.y + 34);
+          });
+        }
+        for (const p of L.places) {
+          x.textAlign = "left";
+          x.fillStyle = "#fbf3e1";
+          x.font = BOARD_FONT.word(24);
+          x.fillText(p.name, p.x + 4, p.y + 30);
+          x.fillStyle = "#b9ab92";
+          x.font = BOARD_FONT.sub(13);
+          x.fillText(p.sub, p.x + 4, p.y + 52, p.w - 8);
+        }
+        x.fillStyle = "rgba(199,154,62,0.45)";
+        for (const r of L.rules)
+          x.fillRect(r.x0 - 1, r.y0 - 1, r.x1 - r.x0 + 2, r.y1 - r.y0 + 2);
+        x.font = BOARD_FONT.name(nameSz);
+        x.textAlign = "center";
+        for (const t of L.tiles) {
+          x.fillStyle = "#6b5236";
+          x.fillRect(t.x - 2, t.y - 2, t.w + 4, TH + 4);
+          x.fillStyle = "#f6f1e6";
+          x.fillRect(t.x, t.y, t.w, TH);
+          const im = imgs?.get(t.pick);
+          if (im) {
+            const k = Math.min((t.w - 8) / im.width, (TH - 8) / im.height);
+            const w = im.width * k,
+              h = im.height * k;
+            x.drawImage(im, t.x + (t.w - w) / 2, t.y + (TH - h) / 2, w, h);
+          }
           x.fillStyle = "#efe5d0";
-          x.font = `500 ${Math.round(20 * sc)}px "Spline Sans Mono", monospace`;
-          for (let r = 0; r < k.names.length; r += k.per) {
-            x.fillText(k.names.slice(r, r + k.per).join("  "), cx, y + 20);
-            y += 27;
-          }
-          // a rule between columns
-          if (n < cols.length - 1) {
-            x.fillStyle = "rgba(199,154,62,0.45)";
-            x.fillRect(cx + w + GAP / 2 - 1, PAD, 2, BH - 2 * PAD);
-          }
-          cx += w + GAP;
+          x.fillText(t.name, t.x + t.w / 2, t.y + TH + 22);
+        }
+        x.restore();
+      }
+      // the rooms' pictures, decoded once (the index's small thumbnails,
+      // never a room's pack)
+      let boardImgsP = null;
+      function boardImages() {
+        return (boardImgsP ||= Promise.all(
+          data.rooms.map(async (r) => {
+            const id = tocPickOf(r);
+            const u = id && (await thumbs.small(id));
+            if (!u) return null;
+            const im = new Image();
+            im.src = u;
+            await im.decode().catch(() => {});
+            return [id, im];
+          })
+        ).then((l) => new Map(l.filter(Boolean))));
+      }
+      // The directory board over the stairs: ahead of where the eye arrives
+      // on the landing, all of it in view there below the top strip (and
+      // narrow enough for a phone's view across), the stairs still seen
+      // under it. Drawn unlit, so its pictures are true; the same on both
+      // sides, so it reads from the stairs too. Each room's tile is a target
+      // from the landing: it lights, and a click walks to that room.
+      function directoryBoard(S, VC, grp) {
+        const { E } = G;
+        const L = boardLayout({ foot: true });
+        const a = E.aLand - 7.2 * U;
+        const BW = L.w,
+          BH = L.h;
+        const y1 = STORY + 2.3 * U,
+          y0 = y1 - BH;
+        const px = 2;
+        const yc = (y0 + y1) / 2;
+        // its two faces, each its own drawing: the same board, with the
+        // arrows of the keys from the places that face it
+        C3.board = { L, px, imgs: null, faces: {} };
+        for (const [face, z, ry] of [
+          ["front", -a - 4, Math.PI], // facing the landing
+          ["back", -a + 14, 0], // facing the atrium
+        ]) {
+          const [c, x] = canvas2d(BW * px, BH * px);
+          const tex = texture(c, S);
+          const m = quadMesh(
+            BW,
+            BH,
+            basic({ map: tex, side: T.FrontSide, fog: false })
+          );
+          m.rotation.y = ry;
+          m.position.set(0, yc, z);
+          m.userData.exact = true;
+          grp.add(m);
+          C3.board.faces[face] = { x, tex, key: null };
+          if (face === "front") C3.board.mesh = m;
+        }
+        paintBoardFaces();
+        boardImages().then((imgs) => {
+          C3.board.imgs = imgs;
+          paintBoardFaces(true);
         });
-        // its back, seen from the atrium floor: the museum's name, framed
-        const [cb, xb] = canvas2d(BW * px, BH * px);
-        xb.scale(px, px);
-        xb.fillStyle = "#2c2620";
-        xb.fillRect(0, 0, BW, BH);
-        xb.strokeStyle = "#c79a3e";
-        xb.lineWidth = 3;
-        xb.strokeRect(9, 9, BW - 18, BH - 18);
-        xb.textAlign = "center";
-        xb.textBaseline = "middle";
-        xb.fillStyle = "#fbf3e1";
-        xb.font = '600 64px "Fraunces", Georgia, serif';
-        const nm = "GoFish ",
-          it = "gallery";
-        const w1 = xb.measureText(nm).width;
-        xb.font = 'italic 600 64px "Fraunces", Georgia, serif';
-        const w2 = xb.measureText(it).width;
-        const sx0 = BW / 2 - (w1 + w2) / 2;
-        xb.textAlign = "left";
-        xb.font = '600 64px "Fraunces", Georgia, serif';
-        xb.fillText(nm, sx0, BH / 2 + 2);
-        xb.fillStyle = "#e3c27a";
-        xb.font = 'italic 600 64px "Fraunces", Georgia, serif';
-        xb.fillText(it, sx0 + w1, BH / 2 + 2);
-        const back = quadMesh(
-          BW,
-          BH,
-          basic({ map: texture(cb, S), side: T.FrontSide })
-        );
-        back.position.set(0, (y0 + y1) / 2, -a + 14); // facing the atrium
-        grp.add(back);
-        const face = quadMesh(
-          BW,
-          BH,
-          basic({ map: texture(c, S), side: T.FrontSide })
-        );
-        face.rotation.y = Math.PI; // facing the landing
-        face.position.set(0, (y0 + y1) / 2, -a - 4);
-        grp.add(face);
+        // the arrows on it are targets: each group's head, the foot's
+        // halves and the whole foot (which one is meant depends on the
+        // marks there now), on each face (board x runs the other way on
+        // the front, seen from behind)
+        const signHit = (face, sign, r) => {
+          const mx = r.x + r.w / 2 - BW / 2;
+          const hit = quadMesh(r.w, r.h, hitMat());
+          hit.material.side = T.DoubleSide;
+          hit.position.set(
+            face === "front" ? -mx : mx,
+            y1 - (r.y + r.h / 2),
+            face === "front" ? -a - 8 : -a + 18
+          );
+          hit.userData.sign = { face, ...sign };
+          grp.add(hit);
+          C3.hits.push(hit);
+        };
+        for (const face of ["front", "back"]) {
+          for (const h of L.heads)
+            signHit(
+              face,
+              { head: h.word },
+              { x: h.x, y: h.y, w: h.w, h: BOARD.HEAD - 8 }
+            );
+          const f = L.foot;
+          signHit(face, { foot: 0, of: 1 }, f);
+          for (const i of [0, 1])
+            signHit(
+              face,
+              { foot: i, of: 2 },
+              { ...f, x: f.x + (i * f.w) / 2, w: f.w / 2 }
+            );
+        }
+        // each tile: a target, and its gold ring when lit (the board is
+        // seen from behind, so board x runs the other way: -x is its left)
+        const ringC = canvas2d(64, 64);
+        ringC[1].strokeStyle = "#f2c15a";
+        ringC[1].lineWidth = 7;
+        ringC[1].strokeRect(4, 4, 56, 56);
+        const ringMat = basic({
+          map: texture(ringC[0], S),
+          transparent: true,
+          depthWrite: false,
+          fog: false,
+        });
+        C3.boardRings = new Map();
+        for (const t of L.tiles) {
+          const cx = BW / 2 - (t.x + t.w / 2),
+            cy = y1 - (t.y + t.h / 2);
+          const hit = quadMesh(t.w + BOARD.GX, t.h + BOARD.GY, hitMat());
+          hit.material.side = T.DoubleSide;
+          hit.position.set(cx, cy, -a - 8);
+          hit.userData.board = t.key;
+          grp.add(hit);
+          C3.hits.push(hit);
+          const ring = quadMesh(t.w + 14, t.h + 10, ringMat);
+          ring.rotation.y = Math.PI;
+          ring.position.set(cx, cy, -a - 6);
+          ring.userData.exact = true;
+          ring.visible = false;
+          grp.add(ring);
+          C3.boardRings.set(t.key, ring);
+        }
         VC.matrix(grp.matrixWorld);
         VC.box(
           -BW / 2 - 6,
@@ -5715,7 +5968,10 @@
       };
       // Two or three of the room's first works, large, flat on the wall on
       // either side of its door and within the room's own stretch of wall.
-      // The largest size at which three fit wins; else two, else one.
+      // The largest size at which three fit wins; else two, else one. A
+      // room with only a short stretch beside its door still gets one (or
+      // two), smaller and closer to the door and the corner: every door
+      // has a picture of its room.
       function hangPreviews(S, VC, d, lights) {
         const grp = d.side.grp;
         const pool = previewsOf(d.room, 3);
@@ -5727,10 +5983,7 @@
         const bw = (p) => FRAME_STYLE[p.frameClass].b * 2.6;
         const rim = (p) => 2 * (MAT + bw(p));
         const asp = (p) => clamp(p.w / p.h, 0.62, 2.1);
-        const sides = [
-          [d.run[0] + 0.45 * U, d.at - d.w / 2 - 0.5 * U],
-          [d.at + d.w / 2 + 0.5 * U, d.run[1] - 0.45 * U],
-        ];
+        let sides;
         const fit = (k, th) => {
           // left fills from the door outward, right likewise
           const L = { lo: sides[0][0], pos: sides[0][1] },
@@ -5763,12 +6016,18 @@
         };
         let placed = null,
           th = 0;
-        for (const [k, minTh] of [
-          [3, 1.45 * U],
-          [2, 0.9 * U],
-          [1, 0.7 * U],
+        for (const [k, minTh, edge, door] of [
+          [3, 1.45 * U, 0.45 * U, 0.5 * U],
+          [2, 0.9 * U, 0.45 * U, 0.5 * U],
+          [1, 0.7 * U, 0.45 * U, 0.5 * U],
+          [2, 0.55 * U, 0.2 * U, 0.25 * U],
+          [1, 0.4 * U, 0.2 * U, 0.25 * U],
         ]) {
           if (pool.length < k) continue;
+          sides = [
+            [d.run[0] + edge, d.at - d.w / 2 - door],
+            [d.at + d.w / 2 + door, d.run[1] - edge],
+          ];
           const maxTh = TOP - BOT - Math.max(...pool.slice(0, k).map(rim));
           for (let t = maxTh; t >= minTh; t -= 0.05 * U) {
             placed = fit(k, t);
@@ -7687,9 +7946,12 @@
       // along `yaw` (else the way that place faces)
       const PLACES = () => ({
         floor: G.stand,
-        balcony: G.bstand,
         landing: G.landing,
+        left: G.wings.left,
+        right: G.wings.right,
       });
+      // a place on the balcony: one of its wings
+      const isWing = (at) => at === "left" || at === "right";
       function showAtriumAt(yaw) {
         const pl = PLACES()[state.at] || G.stand;
         yaw ??= pl.yaw;
@@ -7749,30 +8011,386 @@
         arrival.running = false;
         markPlace();
       }
-      // The places are a chain, each one move from the next: the floor, the
-      // landing at the head of the stairs, the balcony; and from the landing,
-      // out through the front doors. MOVES[place][thing] is where picking
-      // that thing goes from that place (the things: the stairs, the atrium
-      // floor below, the walks to the balcony, the landing, the front doors).
+      // The places: the floor, the landing at the head of the stairs, and
+      // the balcony's two wings; from the landing, out through the front
+      // doors. MOVES[place][thing] is where picking that thing goes from
+      // that place (the things: the stairs, the atrium floor below, the
+      // walk on each side of the stairs to its wing, the landing, the front
+      // doors).
       const MOVES = {
         floor: { stairs: "landing" },
         landing: {
           stairs: "floor",
           floor: "floor",
-          walks: "balcony",
+          walkL: "left",
+          walkR: "right",
           doors: "out",
         },
-        balcony: { stairs: "landing", landing: "landing" },
+        // (and from a wing, the atrium floor seen over the railing: down
+        // the stairs in one walk)
+        left: {
+          stairs: "landing",
+          landing: "landing",
+          walkR: "right",
+          floor: "floor",
+        },
+        right: {
+          stairs: "landing",
+          landing: "landing",
+          walkL: "left",
+          floor: "floor",
+        },
       };
-      // the keys: up (Up, W) and down (Down, S) the chain
-      const UP = { floor: "landing", landing: "balcony" },
-        DOWN = { balcony: "landing", landing: "floor" };
+      // The keys follow the space: at each place an arrow key (or W, A, S,
+      // D) goes to the place that lies that way from the place's own view,
+      // and a key with nothing that way does nothing. From the landing the
+      // stairs go on ahead, the walks set off left and right, and the front
+      // doors are behind; from the floor the stairs are behind; from a wing
+      // the landing is back, the other wing across the bridge.
+      const KEYS = {
+        landing: { up: "floor", left: "left", right: "right", down: "out" },
+        floor: { down: "landing" },
+        left: { down: "landing", right: "right" },
+        right: { down: "landing", left: "left" },
+      };
+      const KEY_DIR = {
+        ArrowUp: "up",
+        w: "up",
+        ArrowDown: "down",
+        s: "down",
+        ArrowLeft: "left",
+        a: "left",
+        ArrowRight: "right",
+        d: "right",
+      };
+      // a wing's word, as its rooms' group is named
+      const wingWord = (at) => G.wings?.[at]?.word || "upper";
+      // ---- the arrows: where each key goes from here ----
+      // Shown one of three ways, for review (the top strip's switch):
+      // painted on the floor along each way, hovering over it facing the
+      // eye, or on the directory board. Each arrow is a target: a click
+      // makes its key's move.
+      const ARROW_MODES = ["floor", "air", "sign"];
+      let arrowsMode = ARROW_MODES.includes(window.__arrows)
+        ? window.__arrows
+        : "sign";
+      // the moves of the keys from a place, each with its word
+      const groupWord = (floor) =>
+        data.groups.find((g) => g.floor === floor)?.word;
+      const placeWord = (from, to) =>
+        to === "floor"
+          ? from === "landing"
+            ? groupWord(0)
+            : "Atrium"
+          : to === "out"
+            ? "Entrance"
+            : to === "landing"
+              ? "Landing"
+              : wingWord(to);
+      const keyArrows = (at) =>
+        Object.entries(KEYS[at] || {}).map(([dir, to]) => ({
+          dir,
+          to,
+          word: placeWord(at, to),
+        }));
+      // an arrow pointing `dir`, centered on (cx, cy), `s` long
+      const ARROW_TURN = { up: 0, right: 90, down: 180, left: -90 };
+      function drawArrow(x, dir, cx, cy, s) {
+        x.save();
+        x.translate(cx, cy);
+        x.rotate(rad(ARROW_TURN[dir]));
+        x.scale(s, s);
+        x.beginPath();
+        for (const [px, py] of [
+          [-0.13, 0.5],
+          [0.13, 0.5],
+          [0.13, -0.02],
+          [0.4, -0.02],
+          [0, -0.5],
+          [-0.4, -0.02],
+          [-0.13, -0.02],
+        ])
+          x.lineTo(px, py);
+        x.closePath();
+        x.restore();
+      }
+      // the words of the board's marks, for where the visitor stands: the
+      // front (seen from the landing) or the back (from the atrium side).
+      // A key to a group's rooms marks that group's head; the others go in
+      // the foot.
+      function signMarks(face) {
+        const at = state.at;
+        if (arrowsMode !== "sign" || (face === "front") !== (at === "landing"))
+          return null;
+        const heads = {},
+          foot = [];
+        for (const k of keyArrows(at)) {
+          const word =
+            k.to === "floor" && at === "landing"
+              ? groupWord(0)
+              : isWing(k.to)
+                ? wingWord(k.to)
+                : null;
+          if (word) heads[word] = k;
+          else foot.push(k);
+        }
+        return { heads, foot };
+      }
+      function paintBoardFaces(force) {
+        const B = C3.board;
+        if (!B) return;
+        B.marks = {};
+        for (const [face, f] of Object.entries(B.faces)) {
+          const m = signMarks(face);
+          B.marks[face] = m;
+          const key = JSON.stringify(m);
+          if (!force && key === f.key) continue;
+          f.key = key;
+          paintBoard(f.x, B.L, B.px, B.imgs, m);
+          f.tex.needsUpdate = true;
+        }
+        requestRender();
+      }
+      // the painted and the hovering arrows: a picture of each
+      function arrowPicture(kind, dir, word, stretch = 1) {
+        if (kind === "floor") {
+          // paint on the floor, long, as the eye sees it foreshortened
+          const W = 256,
+            H = Math.round(300 * stretch);
+          const [c, x] = canvas2d(W, H);
+          x.scale(1, stretch);
+          x.fillStyle = "rgba(252, 246, 230, 0.93)";
+          x.strokeStyle = "rgba(70, 48, 22, 0.55)";
+          x.lineWidth = 8;
+          drawArrow(x, dir, W / 2, 96, 170);
+          x.stroke();
+          x.fill();
+          let sz = 64;
+          x.font = BOARD_FONT.word(sz);
+          const m = x.measureText(word).width;
+          if (m > W - 16) sz = Math.floor((sz * (W - 16)) / m);
+          x.font = BOARD_FONT.word(sz);
+          x.textAlign = "center";
+          x.lineJoin = "round";
+          x.lineWidth = 6;
+          x.strokeText(word, W / 2, 262);
+          x.fillText(word, W / 2, 262);
+          return c;
+        }
+        // a card, hovering: dark, the arrow gold, the word cream
+        const [c, x] = canvas2d(560, 180);
+        x.fillStyle = "rgba(40, 34, 28, 0.86)";
+        x.beginPath();
+        x.roundRect(4, 4, 552, 172, 30);
+        x.fill();
+        x.strokeStyle = "rgba(242, 193, 90, 0.8)";
+        x.lineWidth = 4;
+        x.stroke();
+        x.fillStyle = "#f2c15a";
+        drawArrow(x, dir, 96, 90, 120);
+        x.fill();
+        let sz = 70;
+        x.font = BOARD_FONT.word(sz);
+        const m = x.measureText(word).width;
+        if (m > 380) sz = Math.floor((sz * 380) / m);
+        x.font = BOARD_FONT.word(sz);
+        x.fillStyle = "#fbf3e1";
+        x.textBaseline = "middle";
+        x.fillText(word, 168, 94);
+        return c;
+      }
+      // Each place's arrows, along the way each key walks: as near as can
+      // be while still in the place's own view at this screen's size, and
+      // clear of the board; a way that starts behind the view gets its
+      // arrow just behind the visitor.
+      function placeArrows() {
+        if (!C3.scene || !G.wings) return;
+        const S = C3.scene;
+        if (C3.arrows) {
+          disposeTree(C3.arrows.grp);
+          S.remove(C3.arrows.grp);
+        }
+        S.updateMatrixWorld(true);
+        const grp = new T.Group();
+        S.add(grp);
+        C3.arrows = { grp, items: [] };
+        C3.hits = C3.hits.filter((h) => !h.userData.arrow);
+        const ray = new T.Raycaster();
+        const board = C3.board?.mesh;
+        for (const at of Object.keys(KEYS)) {
+          const pl = PLACES()[at];
+          const eye = new T.Vector3(pl.x, at === "floor" ? 0 : STORY, pl.z);
+          const pitch = pl.pitch ?? STAND_PITCH;
+          // how far off a view (along `yaw`) a point is: [across, up] in
+          // degrees
+          const off = (p, yaw) => {
+            const dx = p.x - eye.x,
+              dz = p.z - eye.z;
+            const h = Math.hypot(dx, dz);
+            return [
+              ((yawOf(dx, dz) - yaw + 540) % 360) - 180,
+              deg(Math.atan2(p.y - eye.y, h)) - pitch,
+            ];
+          };
+          const inView = (p, mx, my, yaw) => {
+            const [ax, ay] = off(p, yaw);
+            return (
+              Math.abs(ax) < G.hfov / 2 - mx && Math.abs(ay) < G.vfov / 2 - my
+            );
+          };
+          const hidden = (p) => {
+            if (!board) return false;
+            const d = p.clone().sub(eye);
+            const len = d.length();
+            ray.set(eye, d.normalize());
+            const h = ray.intersectObject(board, false)[0];
+            return h && h.distance < len;
+          };
+          for (const k of keyArrows(at)) {
+            let route;
+            if (k.to === "out") {
+              const o = G.outside;
+              const len = Math.hypot(o.x - pl.x, o.z - pl.z);
+              route = (d) => {
+                const t = Math.min(1, d / len);
+                return new T.Vector3(
+                  lerp(pl.x, o.x, t),
+                  STORY,
+                  lerp(pl.z, o.z, t)
+                );
+              };
+            } else {
+              const path = walkPath(
+                placeAt(at),
+                placeAt(k.to),
+                pl,
+                PLACES()[k.to] || pl
+              );
+              route = (d) => {
+                const q = path(clamp(d / path.len, 0, 1));
+                return new T.Vector3(q.x, q.y, q.z);
+              };
+            }
+            const make = (kind) => {
+              // (on a flight, over the treads' backs, a riser above their
+              // noses)
+              const lift = kind === "floor" ? -1.7 * U + 4 : -1.4 * U;
+              // (clear of the view's foot, where the hint and the map are)
+              // in the place's own view if it can be; else (a way that
+              // sets off behind or aside) in the view turned to face it
+              let d = null,
+                yaw = pl.yaw;
+              const find = () => {
+                for (
+                  let dd = (kind === "floor" ? 2.5 : 4.5) * U;
+                  dd <= 16 * U && d == null;
+                  dd += 0.25 * U
+                ) {
+                  const p = route(dd).add(new T.Vector3(0, lift, 0));
+                  if (kind === "floor" && route(dd - 20).y !== route(dd + 20).y)
+                    p.y += 0.2 * U;
+                  if (
+                    inView(p, kind === "floor" ? 4 : 6.5, 13, yaw) &&
+                    !hidden(p)
+                  )
+                    d = dd;
+                }
+              };
+              find();
+              if (d == null) {
+                const q = route(4 * U);
+                yaw = yawOf(q.x - eye.x, q.z - eye.z);
+                find();
+              }
+              const behind = d == null;
+              d ??= 3 * U;
+              const p = route(d).add(new T.Vector3(0, lift, 0));
+              if (kind === "floor" && route(d - 20).y !== route(d + 20).y)
+                p.y += 0.2 * U;
+              let mesh;
+              if (kind === "floor") {
+                // laid on the way (tilted down a flight), upright to the eye
+                const a0 = route(d - 20),
+                  a1 = route(d + 20);
+                const slope = Math.atan2(
+                  a0.y - a1.y,
+                  Math.hypot(a1.x - a0.x, a1.z - a0.z)
+                );
+                const dist = Math.hypot(p.x - eye.x, p.z - eye.z);
+                const view = Math.atan2(eye.y - p.y, dist) + slope;
+                const stretch = behind
+                  ? 1.6
+                  : clamp(0.55 / Math.max(0.05, Math.sin(view)), 1, 5);
+                const c = arrowPicture("floor", k.dir, k.word, stretch);
+                const w = clamp(0.12 * dist, 1.3 * U, 1.7 * U);
+                mesh = quadMesh(
+                  w,
+                  (w * c.height) / c.width,
+                  decal(texture(c, S), { fog: false, toneMapped: false })
+                );
+                mesh.rotation.order = "YXZ";
+                mesh.rotation.set(-Math.PI / 2 - slope, -rad(yaw), 0);
+              } else {
+                const c = arrowPicture("air", k.dir, k.word);
+                mesh = new T.Sprite(
+                  new T.SpriteMaterial({
+                    map: texture(c, S),
+                    transparent: true,
+                    depthWrite: false,
+                    fog: false,
+                    toneMapped: false,
+                  })
+                );
+                // about the same size to the eye, near or far
+                const w = 0.15 * p.distanceTo(eye);
+                mesh.scale.set(w, (w * c.height) / c.width, 1);
+              }
+              mesh.position.copy(p);
+              mesh.userData.exact = true;
+              mesh.userData.arrow = { at, to: k.to, kind };
+              mesh.renderOrder = 3;
+              mesh.visible = false;
+              grp.add(mesh);
+              C3.hits.push(mesh);
+              C3.arrows.items.push(mesh);
+            };
+            make("floor");
+            make("air");
+          }
+        }
+        showArrows();
+      }
+      // only the arrows of the way shown, from where the visitor is
+      function showArrows() {
+        paintBoardFaces();
+        if (!C3.arrows) return;
+        const lit = C3.moveFocus || C3.hover;
+        for (const m of C3.arrows.items) {
+          const u = m.userData.arrow;
+          m.visible = u.kind === arrowsMode && u.at === state.at;
+          const on = lit === ":" + u.to;
+          m.material.opacity = on ? 1 : 0.9;
+          const s = on ? 1.1 : 1;
+          m.userData.s0 ||= m.scale.clone();
+          m.scale.copy(m.userData.s0).multiplyScalar(s);
+        }
+        requestRender();
+      }
+      function setArrowsMode(mode) {
+        arrowsMode = mode;
+        for (const b of document.querySelectorAll("#arrows-mode button"))
+          b.setAttribute("aria-pressed", String(b.dataset.mode === mode));
+        showArrows();
+      }
+
       // what the pointer says over a move, and its key's label
       const moveTip = (to) =>
         to === "floor"
           ? "Walk down to the atrium"
-          : to === "balcony"
-            ? "On to the balcony"
+          : isWing(to)
+            ? isWing(state.at)
+              ? `Across to the ${wingWord(to)} rooms`
+              : `On to the ${wingWord(to)} rooms`
             : to === "out"
               ? "Out to the entrance"
               : state.at === "floor"
@@ -7780,7 +8398,13 @@
                 : "Back to the landing";
       // the way to face, to see a move's thing from where one stands
       const moveYaw = (to) =>
-        to === "floor" || to === "balcony" ? G.stand.yaw : G.stand.yaw + 180;
+        to === "floor"
+          ? G.stand.yaw
+          : isWing(to)
+            ? state.at === "landing"
+              ? G.stand.yaw
+              : PLACES()[state.at].yaw
+            : G.stand.yaw + 180;
       // A walk between the places: one step along the chain.
       async function walkTo(at) {
         if (!use3D() || state.view !== null || state.overlay) return;
@@ -7892,27 +8516,19 @@
       // what the hint, the moves' keys and the map say depends on the place
       function markPlace() {
         document.body.dataset.at = state.at;
+        showArrows();
         const to = new Set(Object.values(MOVES[state.at] || {}));
         for (const k of document.querySelectorAll("[data-move]")) {
           k.hidden = !to.has(k.dataset.move);
           k.textContent = moveTip(k.dataset.move);
         }
-        const LOOK = "Drag, or Page Up and Page Down, to look up and down.";
+        for (const k of document.querySelectorAll("[data-board]"))
+          k.hidden = state.at !== "landing";
+        // (the arrows show where each key goes; the line says only how)
         hint.querySelector(".wide").textContent =
-          state.at === "landing"
-            ? "Pick the stairs down into the atrium, a walk on to the balcony, or the front doors behind you to go out. " +
-              LOOK
-            : state.at === "balcony"
-              ? "Drag to look around. Pick a doorway, or the stairs back to the landing. " +
-                LOOK
-              : "Drag to look around. Pick a doorway, or the stairs up to the landing. " +
-                LOOK;
+          "Arrow keys walk where the arrows point. Pick a door to go in. Drag, or Q and E, to turn.";
         hint.querySelector(".narrow").textContent =
-          state.at === "landing"
-            ? "Tap the stairs, the balcony, or the doors behind you."
-            : state.at === "balcony"
-              ? "Tap a doorway, or the stairs back to the landing."
-              : "Tap a doorway, or the stairs up to the landing.";
+          "Tap an arrow or a door. Drag to turn.";
         hint.classList.toggle("on-landing", state.at === "landing");
         if (state.at === "landing") hint.classList.remove("gone");
         if (map.open) markMap();
@@ -7951,11 +8567,32 @@
             ),
             C3.camera
           );
-          // a room id, or a move (":" and where it goes); a thing that is
-          // no move from here lets the pick through
+          // a room id, a move (":" and where it goes), or a room on the
+          // directory board ("@" and the room, from the landing); a thing
+          // that is no move from here lets the pick through
           for (const hit of ray.intersectObjects(C3.hits, false)) {
             const u = hit.object.userData;
             if (u.room) return u.room;
+            if (u.board) return state.at === "landing" ? "@" + u.board : null;
+            if (u.arrow) {
+              if (
+                u.arrow.at === state.at &&
+                u.arrow.kind === arrowsMode &&
+                hit.object.visible
+              )
+                return ":" + u.arrow.to;
+              continue;
+            }
+            if (u.sign) {
+              const m = C3.board?.marks?.[u.sign.face];
+              const k =
+                m &&
+                (u.sign.head
+                  ? m.heads[u.sign.head]
+                  : m.foot.length === u.sign.of && m.foot[u.sign.foot]);
+              if (k) return ":" + k.to;
+              continue;
+            }
             const to = u.move && MOVES[state.at]?.[u.move];
             if (to) return ":" + to;
             if (!u.move) return null;
@@ -7986,10 +8623,11 @@
               setHover(null);
             }
             if (down.drag) {
-              // the world follows the finger, across and up and down
+              // the world follows the finger across; up and down, the eye
+              // does (a drag up looks up, to the skylight)
               cam.yawTarget = down.yaw0 - dx * (G.hfov / G.vw);
               cam.pitchTarget = clamp(
-                down.pitch0 + dy * (G.vfov / G.vh),
+                down.pitch0 - dy * (G.vfov / G.vh),
                 PITCH_MIN,
                 PITCH_MAX
               );
@@ -8018,19 +8656,23 @@
           if (!d || !click || d.drag || cam.anim || state.busy) return;
           const id = pick(ev.clientX, ev.clientY);
           if (id?.[0] === ":") walkTo(id.slice(1));
+          else if (id?.[0] === "@") go(id.slice(1));
           else if (id) go(id);
         };
         cv.addEventListener("pointerup", (ev) => end(ev, true));
         cv.addEventListener("pointercancel", (ev) => end(ev, false));
       }
-      // over a move, the pointer says where it goes
+      // over a move or a room on the board, the pointer says where it goes
+      const boardTip = (id) => `Walk to ${data.roomById.get(id)?.name}`;
       function stairsTip(x, y) {
         const tip = $("stairs-tip");
-        const on = C3.hover?.[0] === ":" && x !== undefined;
+        const k = C3.hover?.[0];
+        const on = (k === ":" || k === "@") && x !== undefined;
         tip.hidden = !on;
         if (!on) return;
         const r = C3.canvas.getBoundingClientRect();
-        tip.textContent = moveTip(C3.hover.slice(1));
+        tip.textContent =
+          k === "@" ? boardTip(C3.hover.slice(1)) : moveTip(C3.hover.slice(1));
         tip.style.left = x - r.left + "px";
         tip.style.top = y - r.top + "px";
       }
@@ -8040,7 +8682,7 @@
         if (id === C3.hover) return;
         C3.hover = id;
         if (C3.canvas) C3.canvas.style.cursor = id ? "pointer" : "";
-        if (id?.[0] !== ":") $("stairs-tip").hidden = true;
+        if (id?.[0] !== ":" && id?.[0] !== "@") $("stairs-tip").hidden = true;
         lightGroups();
       }
       function setFocusRing(target) {
@@ -8056,12 +8698,16 @@
           d.glow.visible = on;
           for (const o of d.outlines) o.visible = on;
         }
+        // a room on the board lights its tile
+        const tile = C3.moveFocus || C3.hover;
+        for (const [k, ring] of C3.boardRings || [])
+          ring.visible = tile === "@" + k;
         // a move lights every thing that makes it from here
         const lit = C3.moveFocus || C3.hover;
         for (const [thing, glow] of Object.entries(C3.moveGlows || {}))
           glow.visible =
             lit?.[0] === ":" && MOVES[state.at]?.[thing] === lit.slice(1);
-        requestRender();
+        showArrows();
       }
       // The canvas is not keyboard accessible, so each doorway has a visually
       // hidden button, in order around the atrium: focus turns to face the
@@ -8070,7 +8716,7 @@
         const box = $("door-keys");
         box.innerHTML = "";
         // a key for each move (only the moves from here show)
-        for (const to of ["landing", "floor", "balcony", "out"]) {
+        for (const to of ["landing", "floor", "left", "right", "out"]) {
           const k = el("button", "", box);
           k.type = "button";
           k.dataset.move = to;
@@ -8079,6 +8725,24 @@
             skipArrival();
             turnTo(moveYaw(to));
             C3.moveFocus = ":" + to;
+            lightGroups();
+          });
+          k.addEventListener("blur", () => {
+            C3.moveFocus = null;
+            lightGroups();
+          });
+        }
+        // a key for each room on the directory board (from the landing)
+        for (const r of data.groups.flatMap((g) => g.rooms)) {
+          const k = el("button", "", box);
+          k.type = "button";
+          k.dataset.board = r.id;
+          k.textContent = `${boardTip(r.id)}, from the directory board`;
+          k.addEventListener("click", () => go(r.id));
+          k.addEventListener("focus", () => {
+            skipArrival();
+            turnTo(G.landing.yaw);
+            C3.moveFocus = "@" + r.id;
             lightGroups();
           });
           k.addEventListener("blur", () => {
@@ -8158,7 +8822,7 @@
       }
       // where the visitor stands, and the place a door's walk ends at
       function placeAt(at) {
-        if (at === "balcony") return linePlace([G.bstand.x, G.bstand.z]);
+        if (isWing(at)) return linePlace([G.wings[at].x, G.wings[at].z]);
         if (at === "landing")
           return { lvl: 1, landing: true, p: [G.landing.x, G.landing.z] };
         return floorPlace([G.stand.x, G.stand.z]);
@@ -9033,7 +9697,7 @@
         overlay: undefined, // "entrance" or "index" over the museum, or null
         museum: false, // the museum below has been shown
         walkIn: false, // the visitor walked in from the entrance
-        at: "floor", // where in the atrium: "floor", "balcony" or "landing"
+        at: "floor", // where in the atrium: "floor", "landing", or a wing ("left", "right")
         highlight: null, // a work to light once its room is on screen
         fromMap: false, // the move was picked on the map
         moveAnims: [], // the running room-to-room animations
@@ -9164,9 +9828,9 @@
         if (d.up) {
           path = walkPath(
             doorPlace(d),
-            placeAt("balcony"),
+            placeAt(wingOf(d)),
             { yaw, pitch: 0 },
-            { yaw, pitch: G.bstand.pitch }
+            { yaw, pitch: G.wings[wingOf(d)].pitch }
           );
           reverse = false;
         } else {
@@ -9189,10 +9853,19 @@
       }
       // coming out of a room into the atrium: the visitor stands on that
       // room's floor; the way to face there
+      // the wing an upper door is on
+      function wingOf(d) {
+        const w = G.wings;
+        return d &&
+          Math.hypot(d.c[0] - w.left.x, d.c[1] - w.left.z) <
+            Math.hypot(d.c[0] - w.right.x, d.c[1] - w.right.z)
+          ? "left"
+          : "right";
+      }
       function comeOutOf(id) {
         const d = doorOf(id);
         const r = data.roomById.get(id);
-        state.at = r?.floor ? "balcony" : "floor";
+        state.at = r?.floor ? wingOf(d) : "floor";
         if (d?.up) return yawOf(d.side.n[0], d.side.n[1]);
         return r?.floor ? undefined : d ? d.yaw : yawToward(id);
       }
@@ -9467,7 +10140,7 @@
       function openEntrance() {
         if (!ent.set.length) shuffleEntrance();
         else layoutEntrance();
-        if (!ent.people) placePeople();
+        placePeople();
         // three comes while the visitor looks (after the windows' works)
         if (!ent.preload && !LITE) {
           ent.preload = true;
@@ -9628,26 +10301,86 @@
             a.style.width = f.style.width;
           });
         }
+        placePeople();
       }
-      // a few visitors on the pavement, clear of the doors
+      // A few visitors on the pavement, clear of the doors. They stand in
+      // front of the wall, so each is placed (again after every shuffle) to
+      // hide at most a lower corner or edge of a work: never a plate, and
+      // the head no higher than the frame's lower third. A visitor that
+      // does not fit near its spot at nearly its height is left out.
       function placePeople() {
         ent.people = true;
         const box = $("ent-people");
+        box.innerHTML = "";
+        if (entranceView.hidden) return;
         const mobile = innerWidth <= 640;
         const who = mobile
-          ? [["pondering", 13, 0.12]]
+          ? [["pondering", 0.13, 0.12]]
           : [
-              ["pondering", 13, 0.25],
-              ["child", 30, 0.15],
-              ["pointing", 71, 0.25],
+              ["pondering", 0.13, 0.25],
+              ["child", 0.3, 0.15],
+              ["pointing", 0.71, 0.25],
             ];
-        for (const [pose, left, h] of who) {
+        const B = box.getBoundingClientRect();
+        // where their feet are: the pavement's front, or on a phone its
+        // back by the wall, behind the Shuffle button (no room beside it)
+        const ground = mobile
+          ? $("shuffle").getBoundingClientRect().top - B.top - 4
+          : B.height * 0.97;
+        const rect = (e) => {
+          const r = e.getBoundingClientRect();
+          return {
+            x0: r.left - B.left,
+            x1: r.right - B.left,
+            y0: r.top - B.top,
+            y1: r.bottom - B.top,
+          };
+        };
+        const frames = [...entranceView.querySelectorAll(".ew-frame")].map(
+          rect
+        );
+        const keep = [
+          ...entranceView.querySelectorAll(
+            ".ew-plate, .ed-surround, .ent-shuffle, .ent-index"
+          ),
+        ].map(rect);
+        const taken = [];
+        const ASP = 180 / 230;
+        for (const [pose, at, hf] of who) {
+          const h0 = B.height * hf;
+          let best = null;
+          for (let k = 0; k <= 40 && !best; k++) {
+            for (const sgn of k ? [1, -1] : [1]) {
+              const x0 = B.width * (at + (sgn * k) / 200);
+              // the tallest it can be standing here, down to 70%
+              let h = h0;
+              for (let it = 0; it < 3; it++) {
+                const x1 = x0 + h * ASP * 0.75; // the drawn body, not the box
+                const over = (r) => r.x0 < x1 && r.x1 > x0 + h * ASP * 0.1;
+                for (const f of frames)
+                  if (over(f))
+                    h = Math.min(h, ground - (f.y0 + (2 / 3) * (f.y1 - f.y0)));
+                for (const r of [...keep, ...taken])
+                  if (over(r) && r.y0 < ground && r.y1 > ground - h)
+                    h = Math.min(h, ground - r.y1);
+              }
+              if (h >= 0.7 * h0 && x0 >= 0 && x0 + h * ASP <= B.width) {
+                best = { x0, h };
+                break;
+              }
+            }
+          }
+          if (!best) continue;
           const f = el("div", "fig", box);
-          f.style.left = left + "%";
-          f.innerHTML = figureSVG(
-            pose,
-            Math.round(entranceView.clientHeight * h)
-          );
+          f.style.left = best.x0 + "px";
+          f.style.bottom = B.height - ground + "px";
+          f.innerHTML = figureSVG(pose, Math.round(best.h));
+          taken.push({
+            x0: best.x0,
+            x1: best.x0 + best.h * ASP,
+            y0: ground - best.h,
+            y1: ground,
+          });
         }
       }
       // Through the front doors: they open, the view closes in on them, and
@@ -10711,7 +11444,7 @@
       const TOC_PICK = {
         scatter: "colored-scatter-plot", // a few faint dots in facets
         line: "bump-chart", // one thin gray line
-        layer: "hyperedges-over-a-graph", // pale boxes of text
+        diagram: "node-link-diagram",
         timer: "gapminder-animated", // a faint map
         label: "stacked-bar-chart-with-labels", // a faint line with a tag
         effect: "paper-cutout-streamgraph", // gray hatched bars
@@ -10722,60 +11455,72 @@
       const tocPickOf = (r) =>
         r.pieces.find((p) => p.id === TOC_PICK[r.id] && p.hasThumb)?.id ||
         r.picks[0]?.id;
+      // The overlay: the board, laid out for the screen (its groups side
+      // by side if it is wide enough, else one under another), with the
+      // places across the top. Laid out again when the screen's width
+      // changes; drawn again when the pictures come.
+      const toc = { key: "" };
       function buildDirectory() {
+        const W = Math.min(innerWidth - (innerWidth <= 640 ? 0 : 28), 1100);
+        const narrow = W < 640;
+        const key = `${W}`;
+        if (toc.key === key) return;
+        toc.key = key;
+        const L = boardLayout({ narrow, places: true });
+        const k = W / L.w; // css pixels to a board unit
         tocPanel.innerHTML = "";
-        const item = (box, key, name, sub) => {
+        const box = el("div", "toc-board", tocPanel);
+        const dpr = Math.min(devicePixelRatio || 1, 2);
+        const [c, x] = canvas2d(
+          Math.round(L.w * k * dpr),
+          Math.round(L.h * k * dpr)
+        );
+        c.style.width = W + "px";
+        c.style.height = L.h * k + "px";
+        box.append(c);
+        const paint = (imgs) => paintBoard(x, L, k * dpr, imgs);
+        paint(null);
+        toc.paint = paint;
+        const at = (b, r, grow) => {
+          Object.assign(b.style, {
+            left: (r.x - grow) * k + "px",
+            top: (r.y - grow) * k + "px",
+            width: (r.w + 2 * grow) * k + "px",
+            height: (r.h + 2 * grow) * k + "px",
+          });
+        };
+        const item = (key, name, sub, r, grow) => {
           const b = el("button", "toc-item", box);
           b.type = "button";
           b.setAttribute("role", "menuitem");
           b.tabIndex = -1;
           b.dataset.key = key;
-          const t = el("span", "", b);
-          el("span", "toc-name", t, esc(name));
-          el("span", "toc-count", t, esc(sub));
+          b.textContent = name; // read out, and typed ahead to; not drawn
+          b.setAttribute("aria-label", `${name}, ${sub}`);
+          at(b, r, grow);
           b.addEventListener("click", () => tocPick(key));
           return b;
         };
-        const group = (label, cls) => {
-          const g = el("div", "toc-group", tocPanel);
-          g.setAttribute("role", "group");
-          g.setAttribute("aria-label", label);
-          return [g, el("div", "toc-items " + (cls || ""), g)];
-        };
-        const [pg, places] = group("Places", "toc-places");
-        for (const [k, n, sub] of PLACES_TOC) item(places, k, n, sub);
-        // each group, by its word, its rooms in ring order
-        for (const grp of data.groups) {
-          const [g, box] = group(grp.word);
-          const h = el("div", "toc-head", g);
-          h.setAttribute("aria-hidden", "true");
-          h.innerHTML = `<small>${esc(floorName(grp.floor))}</small>${esc(grp.word)}`;
-          g.insertBefore(h, box);
-          for (const r of grp.rooms) {
-            const n = r.pieces.length;
-            const b = item(box, r.id, r.name, `${n} work${n === 1 ? "" : "s"}`);
-            const img = el("img", "toc-thumb");
-            img.alt = "";
-            img.decoding = "async";
-            const pick = tocPickOf(r);
-            if (pick) img.dataset.small = pick;
-            b.prepend(img);
-          }
+        for (const p of L.places) item(p.key, p.name, p.sub, p, 4);
+        for (const t of L.tiles) {
+          const n = data.roomById.get(t.key).pieces.length;
+          item(t.key, t.name, `${n} work${n === 1 ? "" : "s"}`, t, 5);
         }
-        void pg;
       }
       // the pictures, once: from the small thumbnails (never a room's pack)
       function tocThumbs() {
-        for (const img of tocPanel.querySelectorAll("img[data-small]")) {
-          const id = img.dataset.small;
-          img.removeAttribute("data-small");
-          thumbs.small(id).then((u) => u && (img.src = u));
-        }
+        boardImages().then((imgs) => {
+          toc.imgs = imgs;
+          toc.paint?.(imgs);
+        });
       }
       const tocItems = () => [...tocPanel.querySelectorAll(".toc-item")];
       function openToc(focusFirst) {
         if (!tocPanel.hidden) return;
         if (map.open) closeMap();
+        buildDirectory();
+        markDirectory();
+        toc.paint(toc.imgs || null); // (again: the fonts may have come since)
         tocThumbs();
         tocPanel.hidden = false;
         tocBtn.setAttribute("aria-expanded", "true");
@@ -10881,6 +11626,9 @@
         );
         $("walk-in").addEventListener("click", walkIn);
         $("shuffle").addEventListener("click", shuffleEntrance);
+        for (const b of document.querySelectorAll("#arrows-mode button"))
+          b.addEventListener("click", () => setArrowsMode(b.dataset.mode));
+        setArrowsMode(arrowsMode);
         bindIndex();
         if (innerWidth <= 640) searchInput.placeholder = "Search";
       }
@@ -11001,7 +11749,11 @@
           const printable =
             ev.key.length === 1 && ev.key !== " " && ev.key !== "/";
           if (state.overlay === "entrance") {
-            if (ev.key === "Enter" && !ev.target.closest?.("a, button")) {
+            // ahead (Up) is in; letters type a search, so W does not
+            if (
+              (ev.key === "Enter" && !ev.target.closest?.("a, button")) ||
+              (ev.key === "ArrowUp" && !typing)
+            ) {
               ev.preventDefault();
               walkIn();
             } else if (ev.key === "i" || ev.key === "I" || ev.key === "/") {
@@ -11086,14 +11838,43 @@
             case "W":
             case "s":
             case "S":
-              // one place up or down the chain
+            case "a":
+            case "A":
+            case "d":
+            case "D":
+            case "ArrowLeft":
+            case "ArrowRight": {
+              // the place that lies that way (KEYS); nothing, if none
               if (atriumActive && use3D()) {
-                const down = ev.key === "ArrowDown" || /s/i.test(ev.key);
-                const to = (down ? DOWN : UP)[state.at];
-                if (to) {
-                  ev.preventDefault();
-                  walkTo(to);
-                }
+                ev.preventDefault();
+                const to =
+                  KEYS[state.at]?.[
+                    KEY_DIR[ev.key.length > 1 ? ev.key : ev.key.toLowerCase()]
+                  ];
+                if (to && !cam.anim && !state.busy) walkTo(to);
+              } else if (
+                (ev.key === "ArrowLeft" || ev.key === "ArrowRight") &&
+                face &&
+                face._scroller
+              ) {
+                ev.preventDefault();
+                const s = face._scroller;
+                s.scrollBy({
+                  left:
+                    (ev.key === "ArrowRight" ? 1 : -1) * s.clientWidth * 0.8,
+                  behavior: reduceMotion ? "auto" : "smooth",
+                });
+              }
+              break;
+            }
+            case "q":
+            case "Q":
+            case "e":
+            case "E":
+              // turn
+              if (atriumActive && use3D()) {
+                ev.preventDefault();
+                turnBy((/e/i.test(ev.key) ? 1 : -1) * 30);
               }
               break;
             case "PageUp":
@@ -11102,21 +11883,6 @@
               if (atriumActive && use3D()) {
                 ev.preventDefault();
                 tiltTo(cam.pitchTarget + (ev.key === "PageUp" ? 15 : -15));
-              }
-              break;
-            case "ArrowLeft":
-            case "ArrowRight":
-              if (atriumActive && use3D()) {
-                ev.preventDefault();
-                turnBy((ev.key === "ArrowRight" ? 1 : -1) * 30);
-              } else if (face && face._scroller) {
-                ev.preventDefault();
-                const s = face._scroller;
-                s.scrollBy({
-                  left:
-                    (ev.key === "ArrowRight" ? 1 : -1) * s.clientWidth * 0.8,
-                  behavior: reduceMotion ? "auto" : "smooth",
-                });
               }
               break;
           }
@@ -11132,6 +11898,11 @@
         window.addEventListener("resize", () => {
           clearTimeout(rT);
           rT = setTimeout(() => {
+            if (!tocPanel.hidden) {
+              buildDirectory();
+              markDirectory();
+              toc.paint(toc.imgs || null);
+            }
             if (state.busy) return;
             if (LITE) buildLiteAtrium();
             else sizeRenderer();

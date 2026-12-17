@@ -1,14 +1,14 @@
 {
   "version": 2,
-  "plan": "403ffe13",
-  "sig": "496e3b1f",
+  "plan": "21b4d450",
+  "sig": "01efc227",
   "W": 1024,
-  "H": 891,
-  "Ha": 820,
+  "H": 900,
+  "Ha": 828,
   "emax": 4,
-  "texels": 558102,
-  "vertices": 36051,
-  "probes": 33,
-  "triangles": 35526,
-  "ms": 76749
+  "texels": 563182,
+  "vertices": 36539,
+  "probes": 31,
+  "triangles": 36054,
+  "ms": 69016
 }
