@@ -2045,7 +2045,13 @@ export class GoFishNode {
             });
             continue;
           }
-          if (isLiteralColor(getValue(paint))) continue;
+          // A value that is a paint (a literal color, a built pattern) is
+          // drawn as itself.
+          if (
+            isLiteralColor(getValue(paint)) ||
+            isResolvedPattern(getValue(paint))
+          )
+            continue;
           // The nearest scope that holds a domain of the paint's unit: the
           // one that owns it (a ring of chrome holds its chart's `scales`,
           // `wrapPreservingIdentity`, so ownership is read off the domains

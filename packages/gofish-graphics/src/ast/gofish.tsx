@@ -692,6 +692,7 @@ export async function layout(
       lengthSlot: (names) => legendSlot(records, names),
       side: block.side,
       top: orientSide<"start" | "end">("start", wrapperDirection(owner)),
+      title: block.title,
     });
     return [await guideIn(example, owner)];
   };

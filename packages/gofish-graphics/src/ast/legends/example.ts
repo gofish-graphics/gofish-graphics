@@ -56,8 +56,10 @@ import { copyColumnTypes, type ColumnType } from "../schema";
 import { colorNames } from "../scaleScopes";
 import type { Legend } from "../../families/legend";
 import { blockNode, type LegendBlock, type LegendExample } from "./elaborate";
+import { zoomNode, type ZoomSeat } from "./zoom";
+import { Text } from "../shapes/text";
+import { DEFAULT_STYLE, DEFAULT_TONE } from "../roles";
 import {
-  bracketNode,
   captionNode,
   defaultColorMember,
   isLegendMember,
@@ -67,13 +69,7 @@ import {
 
 type Row = Record<string, unknown>;
 
-// The example's room on an axis `w` or `h` leaves out. The example owns
-// its length scales, so it needs a room of its own on both axes: drawn at
-// the plot's scale instead, a part the plot places by data (a scatter's
-// `x`) would size the guides beside it by data too.
-const EXAMPLE_ROOM = 120;
-const GUIDE_GAP = 40; // between the example and the guides beside it
-const SEAT_GAP = 6; // between a part and the bracket seated on it
+const GUIDE_GAP = 48; // between the example and the guides beside it
 // The leader is an `arrow`, thin, straight, with its head at the part.
 // TODO(#1322, #521): a leader of its own (no head, ending on the part's
 // outline, #975), whose stroke reads the muted tone as the guides' text
@@ -366,6 +362,8 @@ export async function exampleNode(args: {
   lengthSlot: (names: readonly string[]) => LegendSlot | undefined;
   side: LegendBlock["side"];
   top: "start" | "end";
+  /** The block's title, drawn above the example. */
+  title?: string;
 }): Promise<GoFishNode> {
   const { owner, example, paints, top } = args;
   // The guides sit on the far side of the example from the plot.
@@ -376,11 +374,7 @@ export async function exampleNode(args: {
     paints.map((p) => p.unit)
   );
   const ex = await owner._chartOver!.over(rows).resolve();
-  const stated = example === true ? {} : example;
-  const room = {
-    w: stated.w ?? EXAMPLE_ROOM,
-    h: stated.h ?? EXAMPLE_ROOM,
-  };
+  const room = example === true ? {} : { w: example.w, h: example.h };
 
   const painted = paints.map((p) => paintPart(ex, p.unit));
   const holds = (a: GoFishNode, b: GoFishNode) => {
@@ -389,9 +383,8 @@ export async function exampleNode(args: {
     return false;
   };
 
-  // The brackets on the example's lengths, in its room.
-  const seated: GoFishNode[] = [];
-  const seats: ((at: ReturnType<typeof slotOf>) => any[])[] = [];
+  // The brackets on the example's lengths, drawn by the zoom around it.
+  const seats: ZoomSeat[] = [];
   const seatedFields = new Set<string>();
   for (const part of lengthParts(ex)) {
     const slot = args.lengthSlot([part.field, part.measure]);
@@ -413,7 +406,6 @@ export async function exampleNode(args: {
       ...(title === undefined ? [] : [title]),
       `${compact.format(part.value)} ${part.measure}`,
     ];
-    const p = new NodeOperand(part.node);
     // A bracket beside a part a leader runs to goes on the part's other
     // side, so the leader does not cross it.
     const led = painted.some(
@@ -421,56 +413,29 @@ export async function exampleNode(args: {
         q !== undefined &&
         (holds(q.node, part.node) || holds(part.node, q.node))
     );
-    const awayFromGuides = led !== guidesLeft;
-    const guide = part.area
-      ? await captionNode(lines)
-      : await bracketNode(
-          part.axis,
-          part.value,
-          part.field,
-          part.fieldType,
-          lines,
-          part.axis === 1 && awayFromGuides
-        );
-    seated.push(guide);
-    // Below the part: toward the start of a y that grows upward.
-    const below = (g: any) => (top === "end" ? [g, p] : [p, g]);
-    seats.push((at) => {
-      if (part.area)
-        return [
-          Constraint.distribute(
-            { dir: "y", spacing: SEAT_GAP },
-            below(at(guide))
-          ),
-          Constraint.align({ x: "middle" }, [p, at(guide)]),
-        ];
-      // The bracket is moved to the part: a constraint moves a child of
-      // the layer it is in, and only measures a node inside one
-      // (`NestedOperand`), so the bracket's own box, not its line, is
-      // aligned with the part's start. Its caption sits beside its line,
-      // within its length, unless the part is shorter than the caption.
-      return part.axis === 1
-        ? [
-            Constraint.distribute(
-              { dir: "x", spacing: SEAT_GAP },
-              awayFromGuides ? [at(guide), p] : [p, at(guide)]
-            ),
-            Constraint.align({ y: "start" }, [p, at(guide)]),
-          ]
-        : [
-            Constraint.distribute(
-              { dir: "y", spacing: SEAT_GAP },
-              below(at(guide))
-            ),
-            Constraint.align({ x: "start" }, [p, at(guide)]),
-          ];
+    seats.push({
+      part: part.node,
+      axis: part.axis,
+      before: led !== guidesLeft,
+      caption: await captionNode(lines),
     });
   }
-  const roomNode = (await (Layer as any)(room, [ex, ...seated])) as GoFishNode;
-  if (seats.length > 0) {
-    const at = slotOf(roomNode);
-    await roomNode.INTERNAL_relate(seats.flatMap((s) => s(at)));
-  }
+  const leadTo = painted.flatMap((q) => (q === undefined ? [] : [q.node]));
+  const zoomed = await zoomNode({
+    room,
+    mark: ex,
+    title:
+      args.title === undefined
+        ? undefined
+        : Text({
+            text: args.title,
+            font: DEFAULT_STYLE.label,
+            fill: DEFAULT_TONE.muted,
+          }),
+    seats,
+    parts: leadTo,
+  });
+  const roomNode = zoomed.node;
 
   // The paint guides beside it, each with a leader to its part.
   const guides: GoFishNode[] = [];
@@ -494,7 +459,7 @@ export async function exampleNode(args: {
       part.values.length === 1 && column !== undefined
         ? rowOf(guide, column, part.values[0])
         : undefined;
-    leaders.push({ from: row ?? guide, to: part.node });
+    leaders.push({ from: row ?? guide, to: zoomed.stand(part.node) });
   }
   for (const l of args.listed)
     if (!l.names.some((n) => seatedFields.has(n))) guides.push(l.node);

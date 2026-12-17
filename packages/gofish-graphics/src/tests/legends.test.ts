@@ -502,10 +502,31 @@ async function main() {
         drawn.every((r) => r.style.fill === perch?.style.fill),
       drawn.map((r) => r.style.fill)
     );
+    // The group the example's mark is drawn in, magnified.
+    const zoomOf = (d: any): number[] | undefined => {
+      const walk = (it: any): any =>
+        it?.kind === "group" && it.transform?.scale
+          ? it
+          : (it?.children ?? []).map(walk).find((g: any) => g);
+      return (d.items ?? []).map(walk).find((g: any) => g)?.transform.scale;
+    };
     check(
-      "the example owns its length scale: its one bar fills its room",
-      drawn.some((r) => Math.abs((r.h ?? 0) - 100) < 0.5),
+      "the example is the plot's own bar, drawn at the plot's scale",
+      drawn.length === 2 && drawn[0].h === drawn[1].h,
       drawn.map((r) => r.h)
+    );
+    check(
+      "and magnified as a whole until it fills its room",
+      Math.abs((zoomOf(dl)?.[1] ?? 0) * (drawn[1]?.h ?? 0) - 100) < 0.5 &&
+        zoomOf(dl)?.[0] === zoomOf(dl)?.[1],
+      zoomOf(dl)
+    );
+    check(
+      "with no room stated, it is drawn at the plot's size",
+      JSON.stringify(
+        zoomOf(await withExample({ where: { lake: "B", species: "Perch" } }))
+      ) === "[1,1]",
+      zoomOf(await withExample({ where: { lake: "B", species: "Perch" } }))
     );
     check(
       "the plot's scales are as without the example",

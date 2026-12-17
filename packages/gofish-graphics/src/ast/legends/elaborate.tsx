@@ -21,6 +21,7 @@ import {
   type ScalePatterns,
 } from "../paint";
 import { DEFAULT_STYLE, DEFAULT_TONE } from "../roles";
+import { formatRgb, parse as parseColor } from "../../colorModes";
 
 /**
  * Legend elaboration: the legend block of a chart, the outermost ring of
@@ -36,6 +37,8 @@ import { DEFAULT_STYLE, DEFAULT_TONE } from "../roles";
 const SWATCH_SIZE = 10;
 const LABEL_COLOR = DEFAULT_TONE.muted;
 const LEGEND_CONTENT_GAP = 20; // gap between content and the legend column
+// An example is a mark like the plot's, so it is set farther apart.
+const EXAMPLE_CONTENT_GAP = 56;
 
 const SWATCH_TILES = 2; // a pattern swatch shows at least this many tiles each way
 
@@ -58,15 +61,20 @@ function builtPattern(
 }
 
 /** What a swatch of `value` is filled with when its scale's palette holds
- *  patterns: the paint the scale maps the value to, a pattern as the
- *  scale built it but anchored to the box of the swatch rather than to the
- *  page, so each sample starts with a whole tile at its corner wherever it
- *  sits, while the marks keep the palette's own anchor. */
+ *  patterns: the paint the scale maps the value to, written so it is drawn
+ *  as itself. A pattern is the one the scale built, but anchored to the
+ *  box of the swatch rather than to the page, so each sample starts with a
+ *  whole tile at its corner wherever it sits, while the marks keep the
+ *  palette's own anchor. A color is written in `rgb()`, a literal color
+ *  (a named one, `"steelblue"`, would read as a category). */
 export function swatchPaint(unit: ColorUnit, value: unknown): PaintValue {
   const paint = unit.color?.get(value);
   const built =
     paint === undefined ? undefined : builtPattern(paint, unit.patterns);
-  if (built === undefined) return paint as PaintValue;
+  if (built === undefined) {
+    const color = typeof paint === "string" ? parseColor(paint) : undefined;
+    return (color === undefined ? paint : formatRgb(color)) as PaintValue;
+  }
   return resolvedPattern({
     ...built,
     pattern: { ...built.pattern, anchor: "box" },
@@ -165,8 +173,9 @@ export type LegendExample = {
    *  nearest the middle of each field. TODO(#1322): a predicate, which
    *  needs Python's function bridge. */
   where?: Record<string, unknown>;
-  /** The example's width in pixels. It owns its length scales, so its
-   *  marks fill this room. Default 120. */
+  /** The example's width in pixels. The mark is drawn at the plot's
+   *  scales, then magnified as a whole to fit this width and `h`. Omitted
+   *  with `h`, it is drawn at the plot's size. */
   w?: number;
   /** The example's height in pixels, as `w`. */
   h?: number;
@@ -197,7 +206,8 @@ export async function legendRing(
 ): Promise<ChromeRing | undefined> {
   if (legends.length === 0) return undefined;
   const entries = [...legends];
-  if (block.title !== undefined)
+  // An example's title heads the example itself (`exampleNode`).
+  if (block.title !== undefined && block.example === undefined)
     entries.unshift(
       Text({
         text: block.title,
@@ -229,7 +239,13 @@ export async function legendRing(
       const pick = (k: "inner" | "block") => (k === "inner" ? inner : at(node));
       return [
         Constraint.distribute(
-          { dir: dir === "y" ? "x" : "y", spacing: LEGEND_CONTENT_GAP },
+          {
+            dir: dir === "y" ? "x" : "y",
+            spacing:
+              block.example === undefined
+                ? LEGEND_CONTENT_GAP
+                : EXAMPLE_CONTENT_GAP,
+          },
           [pick(before), pick(after)]
         ),
         Constraint.align(along as any, [inner, at(node)]),

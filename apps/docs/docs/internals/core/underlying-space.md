@@ -1731,10 +1731,11 @@ builds each unit's bounds once, before the claim walk, from every glyph's
 room in the final tree (`ScopeRegistry.fitGlyphs`: the points' bound, and per
 axis the smallest `cell_i / d_i`), and each parent's sharing plan holds the
 cell it places each child in (`SharingPlan.cells`), so sizing N glyphs takes
-time linear in N. A glyph of a guide (a chart of `domain(...)`, bound by
-`GoFishNode.bindLateChannels`) has no room: it reads its unit's σ in the
-scope around the node it is read at (`ScopeRegistry.readGlyphSigma`), and
-does not help fit it.
+time linear in N. A glyph of a guide (a chart of `domain(...)`) is an
+ordinary glyph: its unit is keyed in the scope of the nearest node around it
+that has a seat in the keyed domains (`KeyedDomains.glyphUnitKey`), and it
+gives rooms to the fit as the plot's glyphs do (see
+[Legends](/internals/frontend/legends#late-nodes-guides-follow-the-axis-rule)).
 
 A glyph claims pixels, not σ (`GoFishNode.glyphClaim`). A glyph in a cell
 claims nothing past the cell, since the cell's data already claims the

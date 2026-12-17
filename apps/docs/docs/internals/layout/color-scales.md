@@ -301,12 +301,15 @@ palette entry that is itself a role (`Color.palette({ yes:
 Tone("accent") })`) is resolved in the scale's scope before the scale is
 made (`resolveRoleEntries`, `roleColor`), and a loop of roles is an error.
 
-The chrome and labels are made after the pass, so their roles are bound
-before lowering (`bindRolePaints`, called by `lowerToDisplayList`). Each
-such node reads the statements of its parent, its own `scales` first. A
-ring of chrome is around the chart's node, not under it, so `wrapRing`
-gives the ring its content's statements (`INTERNAL_dress`): a theme on a
-chart restyles its axes and legends. Guides drawn straight into the
+The chrome, the labels and the guides are made after the pass, so their
+paints are bound before lowering (`bindLatePaints`, called by
+`lowerToDisplayList`). A role reads the statements of its node's parent,
+its own `scales` first. A data paint takes the drawn scale of the nearest
+scope around it that holds its column; with none it is an error, since a
+guide paints only by a field a mark around it is colored by. A ring of
+chrome is around the chart's node, not under it, so `wrapRing` gives the
+ring its content's statements and color scopes (`INTERNAL_dress`): a theme
+on a chart restyles its axes and legends. Guides drawn straight into the
 display list (the polar axes in `coord.tsx`, an `axisSpan`'s line, a
 label's color) read a role with `node.roleColor(value)`.
 

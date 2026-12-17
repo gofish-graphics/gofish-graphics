@@ -78,7 +78,8 @@ When the recursion reaches a **leaf** or a **bake boundary**, it emits one draw
 entry for the node at the accumulated transform. A boundary is a node that lowers its
 own subtree (`GoFishNode.isBakeBoundary()`, described under the root bake below): a
 relational node (`connect`, `tween`), a `box`, a compositor, an `enclose`, an `arrow`,
-an `offset`, a nested `coord`, or a node with an `effect`. Other internal nodes recurse
+an `offset`, a nested `coord`, a legend's magnified example (`zoom`, which draws its
+mark in one scaled group), or a node with an `effect`. Other internal nodes recurse
 over their children, so the whole tree bottoms out into a single flat array.
 
 The recursion does **not** visit children in raw array order — it orders them first

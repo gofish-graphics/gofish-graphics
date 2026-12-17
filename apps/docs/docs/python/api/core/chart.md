@@ -287,12 +287,13 @@ The length entry's title is set on its `legend`, not on `axes`: a dimension
 with no origin draws no axis, so `axes={"y": ...}` does not apply there.
 
 With `"example"`, the block draws the chart's own mark again over some of
-its rows, in a room of its own, and seats each field's legend on the part of
+its rows, at the plot's scales, and seats each field's legend on the part of
 the mark the field drives: a length gets a bracket along its part, and a
 color its swatches or ramp beside the example, with a leader to the part.
 `"example": True` takes the rows of the mark whose values sit nearest the
 middle of each field; `{"where": ..., "w": ..., "h": ...}` names the rows by
-their values and sets the room (120 by 120 by default).
+their values and sets the room the mark is magnified to fit, as a whole
+(drawn at the plot's size by default).
 
 ```python
 chart(

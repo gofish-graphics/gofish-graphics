@@ -4459,7 +4459,7 @@ for the API.
                   "$ref": "#/$defs/LegendExample"
                 }
               ],
-              "description": "Hang the guides on one example of the chart's own mark instead of listing them: the chart drawn again over some of its rows, in a room of its own, with each field's guide seated on the part of the mark the field drives. A length gets a bracket along its part with the guide's title and the value read; a paint gets its swatches or ramp beside the example, with a leader to the part. `true` lets GoFish pick the rows: those of the mark whose bound values sit nearest the middle of each field."
+              "description": "Hang the guides on one example of the chart's own mark instead of listing them: the chart's own mark drawn again over some of its rows, at the plot's scales and magnified to its room, with each field's guide seated on the part of the mark the field drives. A length gets a bracket along its part with the guide's title and the value read; a paint gets its swatches or ramp beside the example, with a leader to the part. `true` lets GoFish pick the rows: those of the mark whose bound values sit nearest the middle of each field."
             }
           }
         }
@@ -4476,13 +4476,11 @@ for the API.
         },
         "w": {
           "$ref": "#/$defs/Number",
-          "description": "The example's width in pixels. It owns its length scales, so its marks fill this room.",
-          "default": 120
+          "description": "The example's width in pixels: the mark, drawn at the plot's scales, is magnified as a whole, its fixed sizes included, until it fits this width and `h`. Omitted with `h`, it is drawn at the plot's size."
         },
         "h": {
           "$ref": "#/$defs/Number",
-          "description": "The example's height in pixels, as `w`.",
-          "default": 120
+          "description": "The example's height in pixels, as `w`."
         }
       },
       "description": "The example a legend block hangs its guides on (`legend: { example }`): the rows it is drawn over, and its room."

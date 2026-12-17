@@ -8,6 +8,7 @@ covers:
   - packages/gofish-graphics/src/ast/legends/members.ts
   - packages/gofish-graphics/src/ast/legends/domainSource.ts
   - packages/gofish-graphics/src/ast/legends/example.ts
+  - packages/gofish-graphics/src/ast/legends/zoom.ts
 ---
 
 # Legends
@@ -90,10 +91,10 @@ root = Layer([ titled, block ])
 ```
 
 A sample filled by the field reads the color scale after it is fixed
-([below](#late-nodes-domain-and-the-read-only-rule)), so it takes the plot's
-color and adds none. A legend draws its scale with the scale's patterns
-anchored to the box of each shape they fill (`asLegendDraws`, passed to
-`bindLateChannels`), so each swatch starts with a whole tile at its corner
+([below](#late-nodes-guides-follow-the-axis-rule)), so it takes the plot's
+color and adds none. When the palette holds patterns, a swatch is filled
+with the value's paint directly (`swatchPaint`), the pattern anchored to the
+swatch's own box, so each swatch starts with a whole tile at its corner
 while the marks keep the palette's own anchor. A chart of `domain(...)`
 written by hand draws them anchored as the palette says. A ramp's samples
 are filled by the field, through the scale, as any mark is.
@@ -203,7 +204,7 @@ amount under a name the scale's unit answers to (the first of `lengthScales`'
 scale's axis is that field, so the solver sizes it as it sizes a mark: the
 ring's claim is the hull of what it holds, and the entry adds an ordinary
 term in σ to the root's claim. The entry is built after the keyed domains,
-so its row joins none of them (`bindIn`). The root maps the scale's
+so its row joins none of them (`guideIn`). The root maps the scale's
 domain at the plot's σ: when it fits its content to the render's size, the
 entry shares the σ it solves, and when a node with a size of its own maps the
 domain (`chart({ w, h })`), the root takes that node's σ
@@ -228,13 +229,14 @@ range each of its domains is drawn in (see
 [Color scales](/internals/layout/color-scales#color-resolution-node-ts-resolvecolorscale)),
 so a nested chart that states only a range adds a legend to the block of the
 chart that owns the domain, not a block of its own. Each such legend's paints
-are bound to the one drawn scale it shows (`bindLateChannels(owner, drawn)`). The
+are bound to the one drawn scale it shows: `guideIn` states that range on
+the legend's own `scales`, so the scope picks it when the paints are bound. The
 render's `legend: false` turns every block off. A nested chart's own
 `legend: false` does not reach a scale the render root owns
 (TODO(#1322)), and whether panels that own the same scale share one legend is
 open too.
 
-## Late nodes: domain() and the read-only rule
+## Late nodes: guides follow the axis rule
 
 `domain(field)` (`legends/domainSource.ts`) is a chart's data read off a
 scale: one row per value of a palette in the scale's order, or for a gradient
@@ -242,43 +244,56 @@ scale: one row per value of a palette in the scale's order, or for a gradient
 (n values from the bottom of the domain to its top). A row holds the value
 under the field's name, typed as the field is. Such a chart, and
 `legend(field)`, resolve at build time to an empty stand-in (`lateNode`). The
-render fills each stand-in (`expandLateNodes`) after `fitColorDomains` and
-`layoutPatterns`, and re-resolves the tree. The scale is found by name
-(`scaleAt`): a color scale its scope draws (`colorScaleNamed`), else a keyed
-domain of a unit the name reaches, in the nearest space root up from the
-stand-in (`KeyedDomains.unitDomain`), so a guide reads lengths and positions
-too. The filled nodes bind their channels with `bindLateChannels`, which
-records on each node the one it is read at (`_sizesReadAt`: the stand-in, or
-the scope a legend block is drawn for) and adds to no scale. A paint is drawn
-with the scale its scope already holds, and none is added to any domain. A
-guide made after every pass that collects a domain cannot change one, so a
-legend placed before its plot does not recolor it, and a guide past the
-data's extent does not move its axis. A guide takes no seat in the keyed
-domains, so `refreshDemand` adds no axis demand for it; its lengths are
-drawn at the σ its place in the layout gives it, which beside the plot is
-the plot's. Axis ownership (`resolveAxes`) runs after the stand-ins are
+scale is found by name (`scaleAt`): a color scale its scope draws
+(`colorScaleNamed`), else a keyed domain of a unit the name reaches, in the
+nearest space root up from the stand-in (`KeyedDomains.unitDomain`), so a
+guide reads lengths and positions too.
+
+A guide is made and drawn in four stages, the same four an axis goes
+through:
+
+1. **The data marks set each field's domain and order.** The color scales,
+   the keyed domains and the glyph domains are collected from the plot's
+   marks only. A stand-in holds no rows yet, so it adds nothing.
+2. **The guides are made from the domains.** The render fills each stand-in
+   (`expandLateNodes`) after `fitColorDomains` and `layoutPatterns`, and
+   re-resolves the tree. The keyed domains are not built again, so a guide
+   cannot change a domain or an order: a legend placed before its plot does
+   not recolor it. The rows of `domain(...)` are inside the domain anyway.
+   An axis's ticks are made the same way, from the domain, and take no seat
+   in it.
+3. **There is one layout solve, and a guide is an ordinary node in it.** A
+   guide's lengths share pixels per unit with the plot through the scope it
+   sits in, both ways: its claim joins the solve as any node's does, so it
+   can take room, and through that room it can change the shared scale. A
+   guide of the domain's ticks beside a plot leaves the plot's scale as it
+   was; a guide whose lengths run past the domain takes room from it. A
+   glyph of a guide (a `circle({ area })` at a point) is keyed in the scale
+   scope around it (`glyphUnitKey`, which walks up to the nearest node with a
+   seat), so it gives rooms to the glyph fit as the plot's glyphs do, and a
+   guide inside a panel that owns its sizes follows that panel. A guide (or
+   a chart around it) whose `scales` are `"independent"`, or that owns its
+   field, fits its own scale instead. There is no read-only rule in layout
+   and no check for whether a node is a guide.
+4. **After layout, the guides on an example are drawn.** The example is
+   drawn magnified, and the leaders are laid out after the solve, as relate
+   clauses ([below](#guides-on-an-example)).
+
+A guide's paints are bound before lowering (`bindLatePaints`), once the
+color scales are fixed: each data paint takes the drawn scale of the
+nearest scope around it that holds the paint's column, and none is added to
+any domain. Axis ownership (`resolveAxes`) runs after the stand-ins are
 filled, so a guide chart draws its own axes as any chart does; the legend
 block, built after it, draws none.
 
-A glyph of a guide (a `circle({ area })` at a point) is a reader of the
-plot's glyph sizes. Its unit is keyed in the scale scope that owns it around
-the node it is read at (`glyphUnitKey`), so a guide inside a panel that owns
-its sizes follows that panel. It gives no room to the glyph fit
-(`glyphRooms` is empty), so it cannot widen or shrink the σ the plot's glyphs
-fit, and it is drawn at that σ in whatever frame it is in
-(`ScopeRegistry.readGlyphSigma`): a value past the plot's domain is drawn
-past the plot's largest glyph, at the same pixels per unit. A guide of
-glyphs that the plot fits to cells is an error, since their σ depends on
-the frame of each cell (TODO(#1322)).
-
-What is still read from the guide's place (TODO(#1322)). The room fit of the
-root counts a guide's extent, so a guide past the data's extent beside a
-plot with no size of its own takes room from it; the axis keeps its ticks. A
-guide's lengths (a bar's `h`, a circle that is not placed at a point) take
-the σ of the frame they are in, so a length guide with a size of its own
-fits its own σ. And a guide's units join the type walk of the tree around it,
-so a row of `circle({ area })` in a `spread` beside a bubble chart unifies
-its unit with the plot's `y` and changes the plot's bubbles.
+Guides and axes still differ in two ways. An axis places its ticks with
+`position` constraints at data values in its content's frame, while a
+guide's rows are laid out as the marks of their own chart, at the scales of
+the scope they sit in. And a guide's units join the type walk of the tree
+around it, so a row of `circle({ area })` in a `spread` beside a bubble
+chart unifies its unit with the plot's `y` and changes the plot's bubbles
+(TODO(#1322)). A guide of glyphs that the plot fits to cells is an error,
+since their σ depends on the frame of each cell (TODO(#1322)).
 
 ## Guides on an example
 
@@ -287,10 +302,9 @@ example of the chart's own mark instead of listing them. The chart node keeps
 a way to draw itself again (`_chartOver`, set in `ChartBuilder.frameNodes`):
 `overExampleRows(rows)` is the same flow and mark over some of its rows, with
 no size, axes, legend or `scales`, and a name registry of its own. The block
-builds it when the legend step runs (`blockLegends` in `gofish.tsx`), in a
-`layer` with a room of its own (`w`, `h`, 120px each by default), so the
-example owns its length scales, and `bindIn` binds its paints to the plot's
-color scales, as it binds every guide's.
+builds it when the legend step runs (`blockLegends` in `gofish.tsx`), and
+`guideIn` places it in the owner's scope, so the mark is laid out at the
+plot's scales, as any guide is.
 
 `where` picks the rows: those that hold each of its values. `true`
 picks among the chart's marks, read off a copy of the chart built apart
@@ -299,25 +313,43 @@ does): the mark whose lengths and paints sit nearest the middle of their
 ranges, written as the values of the fields the chart split by down to it.
 Rows that match nothing are an error.
 
+The example is drawn by a `zoom` node (`legends/zoom.ts`). It lays the mark
+out at the plot's scales, then magnifies it as a whole by the largest zoom
+`k` that fits it in the room `w` and `h` state; with neither, `k` is 1 and
+the mark is drawn at the plot's size. The mark is lowered inside one group
+scaled by `k`, so everything in it grows together: its literal sizes, its
+glyphs, a coordinate space inside it (a flower's polar head), and its
+strokes. The block's title is drawn centered above the example, and the
+example is set farther from the plot than a listed block is.
+
+This is a declared shortcut (TODO(#1322)). The right tool would be a
+coordinate transform, but a `coord` is a σ scope of its own: its content is
+fit to the coord's budget instead of laid out at the plot's scales, glyph
+sizes are not mapped through it, and a coord nested inside it is not mapped.
+The zoom is also known only after the mark is laid out, so the node claims
+the mark's own claim on an axis the room does not state, and on one it
+states, the larger of that and the room.
+
 Each guide is the member body the listed block draws, seated on the part of
 the example its field drives, found from the part's own values (`ownDims`,
 `paints`):
 
-- A length (`h`, `w`): `bracketNode` over the part's value, beside the part
-  in the room, so it shares the room's σ and is as long as the part. Its
-  caption is the guide's title and the value read (three significant
-  digits, compact, and the measure's name: "137 count").
-- An area: the same caption under the part. The size an area is drawn at
-  is fit for the whole render (`fitGlyphs`), so a bracket cannot be as long
-  as it (TODO(#1322)).
+- A length (`h`, `w`): a bracket beside the part, as long as the part is
+  drawn, with a caption of the guide's title and the value read (three
+  significant digits, compact, and the measure's name: "137 count").
+- An area: a bracket across the part, below it, with the same caption.
 - A paint: its swatches or ramp in a column beside the example, with a
   leader (an `arrow` drawn as a relate clause, after the solve) from the row
   of the example's own value to the part, or from the whole guide.
 
-A title left out is made from the binding, "height = count". Constraints move
-direct children only; a node inside one is a fixed reference
-(`NestedOperand`). So the column is centered on the part a leader reaches,
-not on the leader's row, and a bracket aligns its own box with the part.
+The zoom node draws the brackets and places the captions itself, from the
+box each part is drawn in: the part's box in the mark, times `k`. It also
+holds an empty stand-in box over each painted part. A constraint reads a
+node inside another through translates only (`NestedOperand`) and cannot
+see the zoom, so the leaders run to the stand-ins, and the column is
+centered on the stand-in of the first part a leader reaches.
+
+A title left out is made from the binding, "height = count".
 
 ## Sizing: the legend takes room
 
