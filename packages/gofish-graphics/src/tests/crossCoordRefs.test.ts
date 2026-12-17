@@ -22,6 +22,7 @@ const {
   Curve,
   layer,
   line,
+  polygon,
   rect,
   ref,
   scatter,
@@ -232,6 +233,40 @@ async function main() {
       "a reader inside a space reading a mark outside it is an error",
       /inverse of the space's transform/.test(message),
       message || "no error"
+    );
+  }
+
+  // A space's operand (the shape it reads) is no reader inside it: a space
+  // built on a ref to a shape drawn beside it reads that shape.
+  {
+    const glass = createName("glass");
+    let message = "";
+    let drawn = 0;
+    try {
+      const dl = await layer({ w: W, h: W }, [
+        polygon({
+          points: [
+            [0, 0],
+            [80, 0],
+            [60, 200],
+            [20, 200],
+          ],
+          fill: "white",
+          stroke: "black",
+        }).name(glass),
+        chart([{ part: "wine", amount: 40 }], {
+          coord: Coord.envelope(ref(glass)),
+          axes: false,
+        }).mark(rect({ h: "amount", fill: "red" })),
+      ]).toDisplayList();
+      drawn = pathsIn(dl, "red").length;
+    } catch (e) {
+      message = (e as Error).message;
+    }
+    check(
+      "a space built on a ref to a shape outside it reads that shape",
+      message === "" && drawn === 1,
+      message || `${drawn} red paths`
     );
   }
 

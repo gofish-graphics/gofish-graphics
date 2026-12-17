@@ -257,8 +257,14 @@ export class GoFishRef {
         );
       across = n;
     }
-    for (let n = this.parent; n && n !== lca; n = n.parent) {
-      if (n.interiorTransform !== undefined)
+    // A space's operand (the shape it reads) is its child, read in the
+    // space's own frame, not inside it.
+    for (
+      let child: GoFishAST = this, n = this.parent;
+      n && n !== lca;
+      child = n, n = n.parent
+    ) {
+      if (n.interiorTransform !== undefined && n._space?.operand !== child)
         throw new Error(
           `[gofish] ${this.describe()} is inside a ` +
             `${n._space?.type ?? n.type} coordinate space that the mark it ` +
