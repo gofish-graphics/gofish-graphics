@@ -21,10 +21,13 @@ pub/ holds a few dozen files instead of one image per work:
   teasers.json        {"teasers": {id: data URI}}: small teasers (TEASER_PX)
                       of the works shown outside the rooms (each room's
                       door picks, beside every door into it and on the
-                      map), loaded when the museum opens
-  preview-<n>.json    {id: data URI}: the same works, and the lobby's
-                      candidates, at PREVIEW_PX: the sharp previews on the
-                      atrium walls and the lobby's large works
+                      map), loaded while the visitor looks at the entrance
+  poster-<n>.json     {id: data URI}: one of the entrance's candidates at
+                      PREVIEW_PX, one to a file so the six shown come at
+                      once (also its preview on the atrium walls)
+  preview-<n>.json    {id: data URI}: the other works shown outside the
+                      rooms at PREVIEW_PX: the sharp previews on the
+                      atrium walls
   room-<room>-<n>.json
                       {id: data URI}: the frames (FULL_PX) of the works
                       whose own room (their leading construct) is this
@@ -152,7 +155,14 @@ def main() -> None:
         tmp = Path(t)
         for pid in shown:
             teasers[pid] = encode(THUMBS / f"{pid}.png", TEASER_PX, tmp)
-        for n, ids in enumerate(chunks(list(dict.fromkeys(shown + lobby))), 1):
+        # the entrance's posters one to a file, so its six come at once;
+        # the other previews packed
+        for n, pid in enumerate(lobby, 1):
+            name = f"poster-{n}.json"
+            write(name, {pid: encode(THUMBS / f"{pid}.png", PREVIEW_PX, tmp)})
+            preview_of[pid] = name
+        rest = [pid for pid in shown if pid not in set(lobby)]
+        for n, ids in enumerate(chunks(rest), 1):
             name = f"preview-{n}.json"
             write(name, {pid: encode(THUMBS / f"{pid}.png", PREVIEW_PX, tmp) for pid in ids})
             for pid in ids:

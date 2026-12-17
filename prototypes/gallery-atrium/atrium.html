@@ -7506,8 +7506,9 @@
         // three comes while the visitor looks (after the windows' works)
         if (!ent.preload && !LITE) {
           ent.preload = true;
+          // (and the teasers the atrium's walls start with)
           const go3 = () =>
-            import(THREE_URL)
+            Promise.all([import(THREE_URL), thumbs.teasersReady()])
               .then(() => performance.mark("three-loaded"))
               .catch(() => {});
           Promise.race([ent.worksLoaded, wait(2500)]).then(() =>
